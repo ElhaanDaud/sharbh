@@ -1,4 +1,4 @@
-//! Canonical 14-variant Sharbh MIT Nerd Font suite builder and manifest verifier.
+//! Canonical 14-variant Sharbh Apache-2.0 Nerd Font suite builder and manifest verifier.
 
 use crate::devanagari::{
     DEVA_ABOVE_MARKS, DEVA_BELOW_MARKS, DEVA_RAKAR_ANCHOR, DEVA_REPHA_ANCHOR, build_devanagari,
@@ -88,7 +88,7 @@ pub struct FontVariantSpec {
     pub panose_proportion: u8,
 }
 
-/// All 14 canonical Sharbh clean-room MIT Nerd Font binaries.
+/// All 14 canonical Sharbh clean-room Apache-2.0 Nerd Font binaries.
 pub const FONT_VARIANTS: &[FontVariantSpec] = &[
     // 1-4: Normal proportional UI sans with Normal-width Nerd Font icons and kern table
     FontVariantSpec {
@@ -249,7 +249,7 @@ pub const FONT_VARIANTS: &[FontVariantSpec] = &[
         is_fixed_pitch: true,
         panose_proportion: 9,
     },
-    // 13-14: Symbols-only MIT Nerd Font fallbacks (Normal & strict Mono)
+    // 13-14: Symbols-only Apache-2.0 Nerd Font fallbacks (Normal & strict Mono)
     FontVariantSpec {
         filename: "SharbhSymbolsNerdFont-Regular.ttf",
         family: "Sharbh Symbols Nerd Font",
@@ -622,11 +622,11 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
         copyright: "Copyright (c) 2026 Sarvex Jatasra and Sharbh Contributors".to_owned(),
         manufacturer: "Sharbh".to_owned(),
         designer: "Sarvex Jatasra".to_owned(),
-        description: "Clean-room pure-Rust MIT Nerd Font suite with Sharbh Trinity PUA glyphs."
+        description: "Clean-room pure-Rust Apache-2.0 Nerd Font suite with Sharbh Trinity PUA glyphs."
             .to_owned(),
         vendor_url: "https://github.com/SharbhDev/sharbh".to_owned(),
-        license_desc: "MIT License".to_owned(),
-        license_url: "https://opensource.org/license/mit".to_owned(),
+        license_desc: "Apache-2.0 License".to_owned(),
+        license_url: "https://www.apache.org/licenses/LICENSE-2.0".to_owned(),
     };
 
     let bytes = build_ttf_full(
@@ -803,7 +803,7 @@ pub fn build_all_variants() -> Result<Vec<BuiltVariant>, String> {
 pub fn render_manifest_toml(variants: &[BuiltVariant]) -> String {
     let version = env!("CARGO_PKG_VERSION");
     let mut out = String::new();
-    let _ = writeln!(out, "# Sharbh clean-room MIT Nerd Font build manifest.");
+    let _ = writeln!(out, "# Sharbh clean-room Apache-2.0 Nerd Font build manifest.");
     let _ = writeln!(
         out,
         "# Generated deterministically by `cargo xtask font sync-manifest`."
@@ -814,7 +814,7 @@ pub fn render_manifest_toml(variants: &[BuiltVariant]) -> String {
     );
     let _ = writeln!(out, "schema_version = 1");
     let _ = writeln!(out, "version = \"{version}\"");
-    let _ = writeln!(out, "spdx = \"MIT\"");
+    let _ = writeln!(out, "spdx = \"Apache-2.0\"");
     let _ = writeln!(out, "generator = \"crates/srx-font\"");
     let _ = writeln!(out, "sharbh_pua_range = \"U+E900..=U+E936\"");
     let _ = writeln!(out, "variant_count = {}", variants.len());
@@ -841,7 +841,7 @@ pub fn render_manifest_toml(variants: &[BuiltVariant]) -> String {
         let _ = writeln!(out, "gpos_lookups = {}", v.audit.gpos_lookup_count);
         let _ = writeln!(out, "has_kern = {}", v.audit.has_kern);
         let _ = writeln!(out, "kern_pairs = {}", v.audit.kern_pair_count);
-        let _ = writeln!(out, "spdx = \"MIT\"");
+        let _ = writeln!(out, "spdx = \"Apache-2.0\"");
         let _ = writeln!(out, "bytes = {}", v.audit.byte_len);
         let _ = writeln!(out, "glyphs = {}", v.audit.glyph_count);
         let _ = writeln!(out, "codepoints = {}", v.audit.codepoint_count);

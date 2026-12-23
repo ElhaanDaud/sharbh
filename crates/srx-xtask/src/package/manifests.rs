@@ -393,7 +393,7 @@ pub fn render_homebrew_formula_named(
   desc "Modular pure-Rust Agentic Development Environment (CLI and TUI)"
   homepage "https://sharbh.dev"
   version "{version}"
-  license "MIT"
+  license "Apache-2.0"
 
   on_macos do
     on_arm do
@@ -508,7 +508,7 @@ pub fn render_homebrew_font_cask(
   url "{archive_url}",
       verified: "github.com/SharbhDev/sharbh/"
   name "Sharbh Nerd Font"
-  desc "Clean-room MIT Nerd Font suite for Sharbh (Normal, Mono, Strict Mono, Symbols)"
+  desc "Clean-room Apache-2.0 Nerd Font suite for Sharbh (Normal, Mono, Strict Mono, Symbols)"
   homepage "https://sharbh.dev"
 
 {font_lines}end
@@ -530,7 +530,7 @@ pub fn render_scoop_manifest(version: &str, hashes: &BTreeMap<String, ArtifactEn
   "version": "{version}",
   "description": "Modular pure-Rust Agentic Development Environment (CLI and TUI)",
   "homepage": "https://sharbh.dev",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "architecture": {{
     "64bit": {{
       "url": "{x64_url}",
@@ -626,7 +626,7 @@ PackageLocale: en-US
 Publisher: Sarvex Jatasra
 PackageName: Sharbh
 PackageUrl: https://sharbh.dev
-License: MIT
+License: Apache-2.0
 ShortDescription: Modular pure-Rust Agentic Development Environment
 Installers:
 {installers}ManifestType: singleton
@@ -655,7 +655,7 @@ pkgrel=1
 pkgdesc="Modular pure-Rust Agentic Development Environment (CLI and TUI)"
 arch=('x86_64' 'aarch64')
 url="https://sharbh.dev"
-license=('MIT')
+license=('Apache-2.0')
 provides=('sharbh')
 conflicts=('sharbh')
 source_x86_64=("{x64_url}")
@@ -692,7 +692,7 @@ pub fn render_aur_srcinfo(version: &str, hashes: &BTreeMap<String, ArtifactEntry
          \turl = https://sharbh.dev\n\
          \tarch = x86_64\n\
          \tarch = aarch64\n\
-         \tlicense = MIT\n\
+         \tlicense = Apache-2.0\n\
          \tprovides = sharbh\n\
          \tconflicts = sharbh\n\
          \tsource_x86_64 = {x64_url}\n\
@@ -718,6 +718,7 @@ pub fn render_chocolatey_nuspec(version: &str) -> String {
     <authors>Sarvex Jatasra</authors>
     <projectUrl>https://sharbh.dev</projectUrl>
     <projectSourceUrl>{REPO_URL}</projectSourceUrl>
+    <license type="expression">Apache-2.0</license>
     <licenseUrl>{REPO_URL}/blob/main/LICENSE</licenseUrl>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
     <tags>sharbh ade agent cli tui rust</tags>
@@ -801,7 +802,7 @@ stdenvNoCC.mkDerivation {{
   meta = with lib; {{
     description = "Modular pure-Rust Agentic Development Environment (CLI and TUI)";
     homepage = "https://sharbh.dev";
-    license = licenses.mit;
+    license = licenses.asl20;
     platforms = builtins.attrNames sources;
   }};
 }}

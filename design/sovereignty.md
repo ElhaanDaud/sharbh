@@ -3,12 +3,12 @@
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-23
 * **Version:** `0.0.1`
-* **Status:** Draft (Revised after EGM Stages 5–9 Review)
+* **Status:** Accepted (`ADR-0019`, `0.0.1` Minimal Viable Defense Set)
 * **Snapshot:** `origin/main` at `5c92a449`
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Concept Brief](./sharbh.md) | [Business Model](./business.md) | [GTM Strategy](./gtm.md) | [Dedicated Platforms](./platforms.md) | [Icon System](./icons.md) | [Two-Track Architecture](./shulini.md) | [Core Principles](../principles/README.md) | [P-01 Clean-Room](../principles/cleanroom.md) | [P-05 Provenance](../principles/provenance.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0014](../adr/0014-platforms.md) | [Governance](../GOVERNANCE.md) | [Workspace Rules](../AGENTS.md)
 
-> **Supersession Notice:** This draft proposes a change from the live `MIT` baseline in [AGENTS.md](../AGENTS.md), [GOVERNANCE.md](../GOVERNANCE.md), [P-01](../principles/cleanroom.md), [ADR-0009](../adr/0009-shulini.md), [ADR-0014](../adr/0014-platforms.md), [business.md](./business.md), [platforms.md](./platforms.md), [icons.md](./icons.md), and [sharbh.md](./sharbh.md). Until an accepted licensing ADR lands, `MIT` remains active.
+> **Adoption Notice:** Sole `Apache-2.0` (`shulni/crates/sn-base` under `Apache-2.0 WITH LLVM-exception`) and DCO-only (`Signed-off-by:`) governance are accepted via [ADR-0019](../adr/0019-licensing.md). `deny.toml` `all-features = true` awaits CI/local `cargo-deny` verification.
 
 ---
 
@@ -87,13 +87,13 @@ Audit snapshot of `origin/main` at `5c92a449` (plus earlier history audit at `c7
 
 ## Open Questions
 
-* **`OQ-S1` (Sibling Repository History Audits):** Run `git log --all --format='%H %ae %ce %G? %s'` across public `SharbhDev/shulni`, `SharbhDev/prangri`, and `SharbhDev/gateway` (not populated locally in this workspace). Record any corporate email or unsigned commit before cutover.
-* **`OQ-S2` (Sequential ADR Numbering):** `adr/0015-plugin.md` is now accepted on `origin/main` (`15` accepted ADRs total), leaving `adr/0016-licensing.md` as the next sequential slot with no numbering gap (`design/business.md` still references an unlanded `adr/0015-commercial.md`, which must shift to `adr/0017-commercial.md` or later). Confirm `adr/0016-licensing.md`.
-* **`OQ-S3` (Legal Counsel Track):** Obtain jurisdiction-specific counsel review for: (a) written employer IP carve-out or waiver for `25aefaa0` and `adb75978`, (b) `SRX` clearance against Juniper Networks plus India Trade Marks Act Section 9(2)(b) screening on `Sharbh`/`Shulni`/`Prangri`, and (c) `v0.1.0` Steward-Owned Purpose Trust or Golden-Share charter text.
-* **`OQ-S4` (`[patch.crates-io]` Pre-`0.1.0` Exit):** Retire `[patch.crates-io]` (`Cargo.toml:165`) before publishing `srx-ui` to `crates.io` by upstreaming patches, publishing renamed permissive `srx-*` forks with Section 4(b) notices, or keeping `srx-ui` binary-only via `StranglerSeam` ([ADR-0001](../adr/0001-ui.md), `P-12`).
-* **`OQ-S5` (Sibling & `srx-font`/`srx-icons`/`srx-arcade` License Scope):** Confirm whether `SharbhDev/hub`, `SharbhDev/gateway`, `srx-font`, `srx-icons` (shares source with `srx-font` via `#[path]`), `srx-arcade`, and `srx-arcade-sys` all switch to sole `Apache-2.0` together, and align [business.md](./business.md) Enterprise MSA value on indemnity, warranty, SLA, and escrow.
-* **`OQ-S6` (Canonical Crate Count Reconciliation):** Workspace `Cargo.toml` lists `44` checked-in members (`srx-docgen` reports `36 + 3 + 1 + 4 = 44`) plus `11` excluded `crates/srx-*` crates (`8` tools plus `srx-pqc-sys`, `srx-arcade`, `srx-arcade-sys`), while [GOVERNANCE.md](../GOVERNANCE.md), [AGENTS.md](../AGENTS.md), [ADR-0009](../adr/0009-shulini.md), [ADR-0013](../adr/0013-arcade.md), [ADR-0014](../adr/0014-platforms.md), and [business.md](./business.md) report inconsistent partitions. Reconcile one canonical table in `adr/0016-licensing.md`.
-* **`OQ-S7` (Merge History & `dependabot[bot]` Policy):** Pick one simple `main` rule at `v0.1.0`: (a) flat linear history where maintainers rebase and SSH-sign occasional `dependabot[bot]` PRs, or (b) allow `dependabot[bot]` `web-flow` merges explicitly under a narrow branch-ruleset exception.
+* **`OQ-S1` (Closed — Sibling Repository History Audits):** Audited on `2026-12-23`; zero external third-party human contributors found across `gateway` (`c673bb25`), `hub` (`a0826663`), `shulni` (`fce11051`, 1 founding commit `8abe6a2` by `sarvex@ethara.ai`), and `prangri` (`7d145bcf`, 1 founding commit `6ccb536` by `sarvex@ethara.ai`). All four sibling repos cut over to sole `Apache-2.0` (`sn-base` `LLVM-exception`).
+* **`OQ-S2` (Closed — Sequential ADR Numbering):** `adr/0015-plugin.md` and `adr/0016-blobs.md` occupy slots `0015`–`0018` on `origin/main`. Licensing ADR landed as [ADR-0019](../adr/0019-licensing.md), and the future commercial ADR shifts to `adr/0020-commercial.md`.
+* **`OQ-S3` (Open — Legal Counsel Track):** Obtain jurisdiction-specific counsel review for: (a) written employer IP carve-out or waiver for `25aefaa0`, `adb75978`, `8abe6a2`, and `6ccb536`, (b) `SRX` clearance against Juniper Networks plus India Trade Marks Act Section 9(2)(b) screening on `Sharbh`/`Shulni`/`Prangri`, and (c) `v0.1.0` Steward-Owned Purpose Trust or Golden-Share charter text.
+* **`OQ-S4` (Open — `[patch.crates-io]` Pre-`0.1.0` Exit):** Retire `[patch.crates-io]` (`Cargo.toml:165`) before publishing `srx-ui` to `crates.io` by upstreaming patches, publishing renamed permissive `srx-*` forks with Section 4(b) notices, or keeping `srx-ui` binary-only via `StranglerSeam` ([ADR-0001](../adr/0001-ui.md), `P-12`).
+* **`OQ-S5` (Closed — Sibling & `srx-font`/`srx-icons`/`srx-arcade` License Scope):** All `SharbhDev` public OSS repositories and crates (`sharbh`, `shulni` with `sn-base` `LLVM-exception`, `prangri`, `gateway`, `hub`, `srx-font`, `srx-icons`, `srx-arcade`, `srx-arcade-sys`) switched to sole `Apache-2.0`. [business.md](./business.md) Enterprise MSA value shifts to indemnity, warranty, SLA, and escrow.
+* **`OQ-S6` (Closed — Canonical Crate Count Reconciliation):** Reconciled in [ADR-0019](../adr/0019-licensing.md) (`36 + 3 + 1 + 4 = 44` workspace members plus `11` excluded first-party crates).
+* **`OQ-S7` (Closed — Merge History & `dependabot[bot]` Policy):** Flat linear history on `main` with local maintainer SSH-signed commits; maintainers rebase and sign occasional `dependabot[bot]` PRs locally without `web-flow`.
 
 ---
 

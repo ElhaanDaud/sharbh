@@ -18,7 +18,7 @@ pub fn package_fonts(
     if dry_run {
         println!("[fonts v{version}] Dry-run plan:");
         println!(
-            "  - Build and verify 14 MIT Sharbh Nerd Font TTFs, MANIFEST.toml, and specimen.html"
+            "  - Build and verify 14 Apache-2.0 Sharbh Nerd Font TTFs, MANIFEST.toml, and specimen.html"
         );
         println!(
             "  - Bundle {}/sharbh-fonts-v{version}.tar.gz (and .zip when zip is available)",
@@ -72,7 +72,7 @@ pub fn package_fonts(
 
     let _ = fs::remove_dir_all(&stage);
     println!(
-        "==> Packaged {count} MIT Sharbh Nerd Fonts into {}",
+        "==> Packaged {count} Apache-2.0 Sharbh Nerd Fonts into {}",
         tar_path.display()
     );
     Ok(())

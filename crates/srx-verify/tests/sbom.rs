@@ -122,6 +122,13 @@ fn spdx_allowlist_dual_license_and_scoped_exceptions() {
         audit_spdx_expression("other-crate", "Unicode-3.0"),
         Err(SupplyChainError::ForbiddenLicense(_))
     ));
+    assert!(audit_spdx_expression("parakeet-tdt-0.6b-int8", "CC-BY-4.0").is_ok());
+    assert!(audit_spdx_expression("model.gguf", "CC-BY-4.0").is_ok());
+    assert!(audit_spdx_expression("spec-rfc.md", "CC-BY-4.0").is_ok());
+    assert!(matches!(
+        audit_spdx_expression("any-lib", "CC-BY-4.0"),
+        Err(SupplyChainError::ForbiddenLicense(_))
+    ));
 
     // Malformed expressions fail closed.
     for bad in [

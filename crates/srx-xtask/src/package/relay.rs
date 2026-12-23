@@ -57,7 +57,7 @@ pub fn package_triple(
     let _ = fs::remove_dir_all(&stage);
 
     let containerfile = format!(
-        "FROM gcr.io/distroless/cc-debian12:nonroot\nLABEL org.opencontainers.image.title=\"Sharbh Relay\"\nLABEL org.opencontainers.image.version=\"{version}\"\nLABEL org.opencontainers.image.licenses=\"MIT\"\nCOPY srx-relay /usr/local/bin/srx-relay\nCOPY srx-relay.toml /etc/srx/srx-relay.toml\nEXPOSE 443\nENTRYPOINT [\"/usr/local/bin/srx-relay\", \"--config\", \"/etc/srx/srx-relay.toml\"]\n"
+        "FROM gcr.io/distroless/cc-debian12:nonroot\nLABEL org.opencontainers.image.title=\"Sharbh Relay\"\nLABEL org.opencontainers.image.version=\"{version}\"\nLABEL org.opencontainers.image.licenses=\"Apache-2.0\"\nCOPY srx-relay /usr/local/bin/srx-relay\nCOPY srx-relay.toml /etc/srx/srx-relay.toml\nEXPOSE 443\nENTRYPOINT [\"/usr/local/bin/srx-relay\", \"--config\", \"/etc/srx/srx-relay.toml\"]\n"
     );
     fs::write(opts.out_dir.join("Containerfile.relay"), containerfile)
         .map_err(|e| format!("Cannot write Containerfile.relay: {e}"))?;

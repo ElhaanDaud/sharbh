@@ -459,7 +459,7 @@ pub fn build_rpm_pure_rust(
         ),
     );
     hdr.insert(RPMTAG_SIZE, HeaderVal::Int32(total_size_i32));
-    hdr.insert(RPMTAG_LICENSE, HeaderVal::String("MIT".to_owned()));
+    hdr.insert(RPMTAG_LICENSE, HeaderVal::String("Apache-2.0".to_owned()));
     hdr.insert(
         RPMTAG_GROUP,
         HeaderVal::I18nString("Development/Tools".to_owned()),

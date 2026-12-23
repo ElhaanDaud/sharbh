@@ -1,4 +1,4 @@
-//! Clean-room MIT geometric file/folder icon catalog (`100` entries) and zero-allocation
+//! Clean-room Apache-2.0 geometric file/folder icon catalog (`100` entries) and zero-allocation
 //! BiDi-demoting `FileIconResolver` (`INV-SURF-02`, `INV-SURF-13`).
 //!
 //! Zero external dependencies. Included directly by both `crates/srx-icons` and `crates/srx-font`.
@@ -1846,7 +1846,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▤",
         tui_ascii: "F",
         a11y_label: "Generic file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::GenericOpen,
@@ -1856,7 +1856,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▥",
         tui_ascii: "FO",
         a11y_label: "Document file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Folder,
@@ -1866,7 +1866,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▣",
         tui_ascii: "D",
         a11y_label: "Folder closed",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::FolderOpen,
@@ -1876,7 +1876,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▢",
         tui_ascii: "DO",
         a11y_label: "Folder open",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::FolderSrc,
@@ -1886,7 +1886,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▣",
         tui_ascii: "DS",
         a11y_label: "Source folder",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::FolderTests,
@@ -1896,7 +1896,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▣",
         tui_ascii: "DT",
         a11y_label: "Tests folder",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::FolderCrates,
@@ -1906,7 +1906,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▣",
         tui_ascii: "DC",
         a11y_label: "Crates folder",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::FolderDocs,
@@ -1916,7 +1916,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▣",
         tui_ascii: "DD",
         a11y_label: "Docs folder",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::FolderDesign,
@@ -1926,7 +1926,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▣",
         tui_ascii: "DG",
         a11y_label: "Design folder",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::FolderDossiers,
@@ -1936,7 +1936,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▣",
         tui_ascii: "DR",
         a11y_label: "Dossiers folder",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::FolderConfig,
@@ -1946,7 +1946,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▣",
         tui_ascii: "CF",
         a11y_label: "Config folder",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::FolderAssets,
@@ -1956,7 +1956,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▣",
         tui_ascii: "DA",
         a11y_label: "Assets folder",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::FolderScripts,
@@ -1966,7 +1966,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▣",
         tui_ascii: "SC",
         a11y_label: "Scripts folder",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::FolderGithub,
@@ -1976,7 +1976,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▣",
         tui_ascii: "GH",
         a11y_label: "CI folder",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::FolderBuild,
@@ -1986,7 +1986,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▣",
         tui_ascii: "BD",
         a11y_label: "Build folder",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::FolderSecret,
@@ -1996,7 +1996,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▣",
         tui_ascii: "SK",
         a11y_label: "Private folder",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     // --- 2. Systems & Compiled (14) ---
     FileIconSpec {
@@ -2007,7 +2007,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "R",
         tui_ascii: "RS",
         a11y_label: "Rust source file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Shulni,
@@ -2017,7 +2017,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "λ",
         tui_ascii: "SN",
         a11y_label: "Shulni source file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::C,
@@ -2027,7 +2027,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "C",
         tui_ascii: "C",
         a11y_label: "C source file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Cpp,
@@ -2037,7 +2037,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "C",
         tui_ascii: "CC",
         a11y_label: "C++ source file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::CHeader,
@@ -2047,7 +2047,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "H",
         tui_ascii: "H",
         a11y_label: "C header file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Zig,
@@ -2057,7 +2057,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "Z",
         tui_ascii: "ZG",
         a11y_label: "Zig source file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Go,
@@ -2067,7 +2067,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "G",
         tui_ascii: "GO",
         a11y_label: "Go source file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Swift,
@@ -2077,7 +2077,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "S",
         tui_ascii: "SW",
         a11y_label: "Swift source file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Java,
@@ -2087,7 +2087,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "J",
         tui_ascii: "JV",
         a11y_label: "Java source file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Kotlin,
@@ -2097,7 +2097,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "K",
         tui_ascii: "KT",
         a11y_label: "Kotlin source file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Scala,
@@ -2107,7 +2107,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "S",
         tui_ascii: "SC",
         a11y_label: "Scala source file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::CSharp,
@@ -2117,7 +2117,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "C",
         tui_ascii: "CS",
         a11y_label: "C sharp file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::FSharp,
@@ -2127,7 +2127,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "F",
         tui_ascii: "FS",
         a11y_label: "F sharp file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Wasm,
@@ -2137,7 +2137,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "W",
         tui_ascii: "WA",
         a11y_label: "WebAssembly module",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     // --- 3. Scripting & Dynamic (12) ---
     FileIconSpec {
@@ -2148,7 +2148,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "P",
         tui_ascii: "PY",
         a11y_label: "Python source file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::JavaScript,
@@ -2158,7 +2158,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "J",
         tui_ascii: "JS",
         a11y_label: "JavaScript file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::TypeScript,
@@ -2168,7 +2168,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "T",
         tui_ascii: "TS",
         a11y_label: "TypeScript file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::TypeScriptDts,
@@ -2178,7 +2178,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "T",
         tui_ascii: "DT",
         a11y_label: "TypeScript declarations",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Jsx,
@@ -2188,7 +2188,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⚛",
         tui_ascii: "JX",
         a11y_label: "JSX component file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Tsx,
@@ -2198,7 +2198,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⚛",
         tui_ascii: "TX",
         a11y_label: "TSX component file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Ruby,
@@ -2208,7 +2208,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "♦",
         tui_ascii: "RB",
         a11y_label: "Ruby source file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Php,
@@ -2218,7 +2218,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "P",
         tui_ascii: "PH",
         a11y_label: "PHP source file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Lua,
@@ -2228,7 +2228,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "L",
         tui_ascii: "LU",
         a11y_label: "Lua source file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Perl,
@@ -2238,7 +2238,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "P",
         tui_ascii: "PL",
         a11y_label: "Perl source file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Elixir,
@@ -2248,7 +2248,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "E",
         tui_ascii: "EX",
         a11y_label: "Elixir source file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Shell,
@@ -2258,7 +2258,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "$",
         tui_ascii: "SH",
         a11y_label: "Shell script file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     // --- 4. Functional, Logic & Proof (8) ---
     FileIconSpec {
@@ -2269,7 +2269,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "λ",
         tui_ascii: "HS",
         a11y_label: "Haskell source file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::OCaml,
@@ -2279,7 +2279,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "λ",
         tui_ascii: "ML",
         a11y_label: "OCaml source file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Clojure,
@@ -2289,7 +2289,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "(",
         tui_ascii: "CL",
         a11y_label: "Clojure source file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Erlang,
@@ -2299,7 +2299,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "E",
         tui_ascii: "ER",
         a11y_label: "Erlang source file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Lean,
@@ -2309,7 +2309,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⊢",
         tui_ascii: "LN",
         a11y_label: "Lean proof file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Coq,
@@ -2319,7 +2319,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⊢",
         tui_ascii: "CQ",
         a11y_label: "Coq proof file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Nix,
@@ -2329,7 +2329,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "❄",
         tui_ascii: "NX",
         a11y_label: "Nix expression file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Smt,
@@ -2339,7 +2339,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⊨",
         tui_ascii: "SM",
         a11y_label: "SMT logic file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     // --- 5. Web, Style & Markup (10) ---
     FileIconSpec {
@@ -2350,7 +2350,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "<",
         tui_ascii: "HT",
         a11y_label: "HTML document",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Css,
@@ -2360,7 +2360,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "#",
         tui_ascii: "CS",
         a11y_label: "CSS stylesheet",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Scss,
@@ -2370,7 +2370,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "#",
         tui_ascii: "SS",
         a11y_label: "SCSS stylesheet",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Svg,
@@ -2380,7 +2380,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "◇",
         tui_ascii: "SG",
         a11y_label: "SVG vector image",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Xml,
@@ -2390,7 +2390,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "<",
         tui_ascii: "XM",
         a11y_label: "XML document",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Markdown,
@@ -2400,7 +2400,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "M",
         tui_ascii: "MD",
         a11y_label: "Markdown document",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Mdx,
@@ -2410,7 +2410,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "M",
         tui_ascii: "MX",
         a11y_label: "MDX document",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::AsciiDoc,
@@ -2420,7 +2420,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "A",
         tui_ascii: "AD",
         a11y_label: "AsciiDoc document",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Tex,
@@ -2430,7 +2430,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "T",
         tui_ascii: "TX",
         a11y_label: "TeX document",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Rst,
@@ -2440,7 +2440,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "R",
         tui_ascii: "RT",
         a11y_label: "RST document",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     // --- 6. Data, Config & Schemas (14) ---
     FileIconSpec {
@@ -2451,7 +2451,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "{",
         tui_ascii: "JN",
         a11y_label: "JSON data file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Jsonl,
@@ -2461,7 +2461,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "{",
         tui_ascii: "JL",
         a11y_label: "JSON lines file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Yaml,
@@ -2471,7 +2471,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "Y",
         tui_ascii: "YM",
         a11y_label: "YAML config file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Toml,
@@ -2481,7 +2481,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "T",
         tui_ascii: "TM",
         a11y_label: "TOML config file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Ini,
@@ -2491,7 +2491,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⚙",
         tui_ascii: "IN",
         a11y_label: "INI config file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Env,
@@ -2501,7 +2501,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▤",
         tui_ascii: "EV",
         a11y_label: "Environment config file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Sql,
@@ -2511,7 +2511,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⌸",
         tui_ascii: "SQ",
         a11y_label: "SQL query file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::GraphQl,
@@ -2521,7 +2521,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⬡",
         tui_ascii: "GQ",
         a11y_label: "GraphQL schema file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Proto,
@@ -2531,7 +2531,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "[",
         tui_ascii: "PB",
         a11y_label: "Protobuf schema file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Wit,
@@ -2541,7 +2541,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "[",
         tui_ascii: "WT",
         a11y_label: "WIT interface file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Csv,
@@ -2551,7 +2551,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▦",
         tui_ascii: "CV",
         a11y_label: "CSV table file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Cedar,
@@ -2561,7 +2561,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⛨",
         tui_ascii: "CD",
         a11y_label: "Cedar policy file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Kdl,
@@ -2571,7 +2571,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "K",
         tui_ascii: "KD",
         a11y_label: "KDL config file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Hcl,
@@ -2581,7 +2581,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "H",
         tui_ascii: "HC",
         a11y_label: "HCL config file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     // --- 7. Build, Package & Infra (14) ---
     FileIconSpec {
@@ -2592,7 +2592,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⬡",
         tui_ascii: "CT",
         a11y_label: "Cargo manifest file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::CargoLock,
@@ -2602,7 +2602,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⌺",
         tui_ascii: "CL",
         a11y_label: "Cargo lockfile",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Dockerfile,
@@ -2612,7 +2612,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▭",
         tui_ascii: "DK",
         a11y_label: "Containerfile",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::DockerCompose,
@@ -2622,7 +2622,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▭",
         tui_ascii: "DC",
         a11y_label: "Compose config file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Makefile,
@@ -2632,7 +2632,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⚒",
         tui_ascii: "MK",
         a11y_label: "Makefile build script",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::CMake,
@@ -2642,7 +2642,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⚒",
         tui_ascii: "CM",
         a11y_label: "CMake build script",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Bazel,
@@ -2652,7 +2652,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⬡",
         tui_ascii: "BZ",
         a11y_label: "Bazel build file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Justfile,
@@ -2662,7 +2662,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⚒",
         tui_ascii: "JF",
         a11y_label: "Just task file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::PackageJson,
@@ -2672,7 +2672,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "{",
         tui_ascii: "PJ",
         a11y_label: "Package manifest",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Lockfile,
@@ -2682,7 +2682,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⌺",
         tui_ascii: "LK",
         a11y_label: "Dependency lockfile",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::GitIgnore,
@@ -2692,7 +2692,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⌥",
         tui_ascii: "GI",
         a11y_label: "Git ignore file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::GitConfig,
@@ -2702,7 +2702,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⌥",
         tui_ascii: "GC",
         a11y_label: "Git config file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::CiWorkflow,
@@ -2712,7 +2712,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⚙",
         tui_ascii: "CI",
         a11y_label: "Workflow file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Wix,
@@ -2722,7 +2722,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⬡",
         tui_ascii: "WX",
         a11y_label: "WiX installer file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     // --- 8. Media, Archive, Security & Docs (12) ---
     FileIconSpec {
@@ -2733,7 +2733,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▣",
         tui_ascii: "IM",
         a11y_label: "Image file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Audio,
@@ -2743,7 +2743,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "♪",
         tui_ascii: "AU",
         a11y_label: "Audio file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Video,
@@ -2753,7 +2753,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▶",
         tui_ascii: "VD",
         a11y_label: "Video file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Font,
@@ -2763,7 +2763,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "A",
         tui_ascii: "FN",
         a11y_label: "Font file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Pdf,
@@ -2773,7 +2773,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▤",
         tui_ascii: "PD",
         a11y_label: "PDF document",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Archive,
@@ -2783,7 +2783,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▭",
         tui_ascii: "AR",
         a11y_label: "Archive file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Binary,
@@ -2793,7 +2793,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "◫",
         tui_ascii: "BN",
         a11y_label: "Binary file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::KeyFile,
@@ -2803,7 +2803,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "⚷",
         tui_ascii: "KY",
         a11y_label: "Key file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Certificate,
@@ -2813,7 +2813,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "▤",
         tui_ascii: "CR",
         a11y_label: "Certificate file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::License,
@@ -2823,7 +2823,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "§",
         tui_ascii: "LC",
         a11y_label: "License file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Readme,
@@ -2833,7 +2833,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "i",
         tui_ascii: "RM",
         a11y_label: "Readme document",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     FileIconSpec {
         icon: FileIcon::Changelog,
@@ -2843,7 +2843,7 @@ pub const FILE_ICON_SPECS: &[FileIconSpec] = &[
         tui_unicode: "◷",
         tui_ascii: "CL",
         a11y_label: "Changelog document",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
 ];
 

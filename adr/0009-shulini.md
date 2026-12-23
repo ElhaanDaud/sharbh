@@ -49,7 +49,7 @@ Sharbh authorizes a two-track architecture defined in [design/shulini.md](../des
 
 ## First-Party Library and Fork Path
 
-Track B develops `srx-sn` and `srx-sbc` cleanly under `MIT` inside Sharbh. Audited `Foundation` crates (`rustls`, `ring`, `iroh`, `rusqlite`, `cedar-policy`, `tree-sitter`, `ropey`, `loro`, `alacritty_terminal`, `tokio`) stay permanently behind traits unless a dedicated ADR replaces one crate after external audit.
+Track B develops `srx-sn` and `srx-sbc` cleanly under `Apache-2.0` inside Sharbh (`shulni/crates/sn-base` uses `Apache-2.0 WITH LLVM-exception` per [ADR-0019](./0019-licensing.md)). Audited `Foundation` crates (`rustls`, `ring`, `iroh`, `rusqlite`, `cedar-policy`, `tree-sitter`, `ropey`, `loro`, `alacritty_terminal`, `tokio`) stay permanently behind traits unless a dedicated ADR replaces one crate after external audit.
 
 ## Future Enhancements
 

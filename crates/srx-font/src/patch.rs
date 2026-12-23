@@ -1,6 +1,6 @@
 //! Pure-Rust TrueType `.ttf` Nerd Font patcher (`srx-font patch`).
 //!
-//! Appends clean-room MIT Sharbh Trinity (`U+E900..=U+E936`) and Nerd Font v3 PUA glyphs
+//! Appends clean-room Apache-2.0 Sharbh Trinity (`U+E900..=U+E936`) and Nerd Font v3 PUA glyphs
 //! to an existing TrueType font (such as BSD-3-Clause `Go` or `Go Mono`), emitting both
 //! Normal and Mono patched `.ttf` outputs.
 
@@ -78,7 +78,7 @@ pub struct PatchedPair {
     pub mono_bytes: Vec<u8>,
 }
 
-/// Patches a base TrueType `.ttf` binary with clean-room MIT Sharbh + Nerd Font v3 PUA glyphs,
+/// Patches a base TrueType `.ttf` binary with clean-room Apache-2.0 Sharbh + Nerd Font v3 PUA glyphs,
 /// producing both Normal (`<Family> Nerd Font`) and Mono (`<Family> Nerd Font Mono`) outputs.
 ///
 /// # Errors
@@ -654,7 +654,7 @@ fn rewrite_patched_name(
     preserved.insert(17, subfamily.to_owned());
     preserved
         .entry(10)
-        .or_insert_with(|| "Patched with clean-room MIT Sharbh Nerd Font glyphs.".to_owned());
+        .or_insert_with(|| "Patched with clean-room Apache-2.0 Sharbh Nerd Font glyphs.".to_owned());
 
     struct Rec {
         plat: u16,

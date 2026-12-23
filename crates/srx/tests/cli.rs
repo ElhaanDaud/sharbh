@@ -1678,7 +1678,7 @@ fn doctor_and_font_subcommands_verify_cleanroom_mit_and_fail_closed()
     std::fs::create_dir_all(&src_bad)?;
     std::fs::create_dir_all(&empty_dir)?;
 
-    let mit = make_synthetic_cleanroom_ttf("MIT License");
+    let mit = make_synthetic_cleanroom_ttf("Apache-2.0 License");
     let ofl = make_synthetic_cleanroom_ttf("SIL Open Font License 1.1 (OFL-1.1)");
     for f in SHARBH_NF_EXPECTED_FILES {
         std::fs::write(src_ok.join(f), &mit)?;
@@ -1686,7 +1686,7 @@ fn doctor_and_font_subcommands_verify_cleanroom_mit_and_fail_closed()
     }
     std::fs::write(src_bad.join("SharbhNerdFont-Regular.ttf"), &ofl)?;
 
-    // Doctor reports verified 14 sidecars when SRX_FONT_DIR points to clean-room MIT suite.
+    // Doctor reports verified 14 sidecars when SRX_FONT_DIR points to clean-room Apache-2.0 suite.
     let doc_ok = srx_cmd()
         .env("SRX_FONT_DIR", &src_ok)
         .args(["--font-profile", "sharbh-nf", "doctor", "--json"])
@@ -1732,7 +1732,7 @@ fn doctor_and_font_subcommands_verify_cleanroom_mit_and_fail_closed()
     assert_eq!(st_json["glyph_audit"]["ok"], true);
     assert_eq!(st_json["glyph_audit"]["unique_pua_count"], 55);
 
-    // srx font check succeeds on valid MIT dir and fails on OFL or incomplete dir.
+    // srx font check succeeds on valid Apache-2.0 dir and fails on OFL or incomplete dir.
     assert!(
         srx_cmd()
             .args(["font", "check", "--dir", &src_ok.to_string_lossy()])

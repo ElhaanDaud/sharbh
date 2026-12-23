@@ -1,38 +1,42 @@
-# Sharbh Trademark Policy
+# Trademark Policy
 
-* **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
+* **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active Policy
-* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
+* **Status:** Normative
+* **Standard:** ASD-STE100 Issue 9
 
-This policy governs the `Sharbh` and `srx` names, logos, and brand assets defined in [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md). All core source code remains licensed under `MIT` ([LICENSE](./LICENSE)).
+This policy states how third parties may use Sharbh project marks. It is policy documentation and is not formal legal advice.
 
-## Open-Source Freedom
+## 1. Relationship to `Apache-2.0`
 
-You may copy, modify, fork, and redistribute all `MIT`-licensed Sharbh source code under the terms of [LICENSE](./LICENSE). This trademark policy does not restrict copyright or license rights inside `LICENSE`. Forks with material changes must use a distinct name and logo.
+Section 6 of `LICENSE` (`Apache-2.0`) grants no permission to use trade names, trademarks, service marks, or product names of the Licensor. Forks and redistributions retain full copyright and patent rights under `Apache-2.0`, but they must remove confusing brand branding.
 
-## Permitted Uses
+## 2. Covered Marks
 
-You may use the `Sharbh` and `srx` marks without written permission in these cases:
+The project anchors brand identity on three coined names and human-authored geometric vector sources:
 
-* **Truthful attribution:** State that your software originates from or builds on Sharbh `MIT` source code.
-* **Compatibility statements:** State that a plugin, tool, or integration works with Sharbh (for example, "Compatible with Sharbh").
-* **Unmodified official builds:** Redistribute unmodified official Sharbh binaries with original checksums and signatures intact.
-* **Editorial and research references:** Cite Sharbh in documentation, reviews, papers, and educational material.
+* **Sharbh** (product and organization name)
+* **Shulni** (programming language name)
+* **Prangri** (GUI toolkit name)
+* Human-authored geometric SVG masters under `brand/assets/`
 
-## Prohibited Uses
+### Technical Prefix Notice (`srx` and `prx` Ban)
 
-Do not use the `Sharbh` or `srx` marks in these cases without written permission:
+* **`srx` prefix:** `srx` serves strictly as a technical CLI, daemon, and crate prefix (`srx`, `srxd`, `srx-*`) pending formal Juniper Networks Class 9/42 trademark clearance (`OQ-S3`). Do not market `srx` as a standalone brand mark. If clearance flags a conflict, the project triggers a pre-`v0.1.0` prefix rename.
+* **`prx` regression ban:** Do not use `prx` as a binary, crate, or documentation prefix.
 
-* **Modified forks:** Do not name a modified fork, derivative distribution, or competing service "Sharbh", "Sharbh Enterprise", or "Official Sharbh".
-* **Unverified trust claims:** Do not claim official Apple or Windows notarization, long-term support (`LTS`) service-level agreements (`SLAs`), or FIPS certification for unofficial builds.
-* **Endorsement claims:** Do not imply that the Sharbh project or maintainer endorses, sponsors, or certifies a third-party product.
-* **Brand asset reuse:** Do not reuse logos or visual identity marks from [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) in ways that confuse users about build origin.
+## 3. Permitted Uses
 
-## Commercial Boundary
+* State truthful compatibility, such as "plugin for Sharbh" or "built with Sharbh".
+* Reference official repository URLs (`https://github.com/SharbhDev/sharbh`).
+* Display unmodified badges or links to official releases.
 
-Official commercial offerings under `SharbhDev/sharbh-enterprise` follow [design/business.md](./design/business.md). Commercial packaging never restricts the `MIT` license rights on public Sharbh crates.
+## 4. Restricted Uses
 
-## Contact
+* Do not name a fork, commercial service, or incompatible build `Sharbh`, `Shulni`, or `Prangri`.
+* Do not use `Sharbh` logos or wordmarks to imply official endorsement without written approval.
+* Do not register confusingly similar domains or trademarks.
 
-Send trademark questions or permission requests to `sarvex.jatasra@gmail.com`.
+## 5. Questions and Clearance
+
+Send trademark questions to `sarvex.jatasra@gmail.com`. Formal multi-class filings and custodial entity transfer follow `v0.1.0` GA readiness (`design/sovereignty.md`).

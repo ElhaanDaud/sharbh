@@ -1,4 +1,4 @@
-# Sharbh Clean-Room MIT Icon System (`srx-icons` and `srx-font`)
+# Sharbh Clean-Room Apache-2.0 Icon System (`srx-icons` and `srx-font`)
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-23
@@ -11,7 +11,7 @@
 
 ## 1. Purpose and Scope
 
-Sharbh ships a first-party, clean-room `MIT` icon system across all six product surfaces and the Nerd Font suite. The system supersedes third-party **Lucide** (`ISC`) for ADE runtime UI icons, brand glyphs, terminal symbols, and file trees.
+Sharbh ships a first-party, clean-room `Apache-2.0` icon system across all six product surfaces and the Nerd Font suite. The system supersedes third-party **Lucide** (`ISC`) for ADE runtime UI icons, brand glyphs, terminal symbols, and file trees.
 
 Core invariants govern this icon system:
 
@@ -49,7 +49,7 @@ flowchart LR
     IconsCrate --> Web["srx-web (/assets/icons.svg, 313 Symbols)"]
     IconsCrate --> Site["srx-site (Zero-Dep #[path] Inline SVGs)"]
     IconsCrate --> Tui["srx-tui and srx CLI (BMP Unicode / ASCII)"]
-    FontCrate --> Ttf["14 MIT TTF Variants (PUA U+E900..=U+E936)"]
+    FontCrate --> Ttf["14 Apache-2.0 TTF Variants (PUA U+E900..=U+E936)"]
     FontCrate --> Mobile["Build-Time Export (Android XML and Apple SVG)"]
 ```
 
@@ -125,7 +125,7 @@ Each icon renders on a `24×24` viewBox grid with `round` caps and `round` joins
 * **Web (`srx-web`):** Serves `GET /assets/icons.svg` containing all `313` semantic `<symbol id="srx-i-...">` entries. Each sprite passes `validate_repo_icon` within `256 KiB` and `4,096` elements.
 * **Static Portal (`srx-site`):** Compiles `ir.rs` and `ui_icons.rs` directly via `#[path]` and caches inline `<svg>` strings at zero added dependencies.
 * **Terminal (`srx-tui` and `srx`):** Uses BMP Unicode symbols by default. Forces ASCII through `--ascii-icons`, `TERM=dumb`, or `NO_COLOR`. Enables PUA glyphs only via user opt-in `IconMode::NerdFontOptIn`.
-* **Fonts (`srx-font`):** Compiles all `55` Trinity icons and `421` Nerd v3 glyphs directly from the shared IR into `14` deterministic `MIT` `.ttf` variants.
+* **Fonts (`srx-font`):** Compiles all `55` Trinity icons and `421` Nerd v3 glyphs directly from the shared IR into `14` deterministic `Apache-2.0` `.ttf` variants.
 * **Mobile (`srx-font` export):** Generates Android VectorDrawable XML (`android/ic_srx_<snake>.xml`) and Apple SVG templates (`apple/<id>.svg`) at build time. The frozen `8`-symbol `srx-mobile` C-ABI stays unchanged.
 * **Validation CLI (`cargo xtask icons`):** Runs `check`, `preview` (`dist/icons/preview.html`), and `export --set trinity|ui|file|all --target svg|mobile`.
 * **Freshness tracking (`srx-xtask`):** `prebuilt_is_fresh` watches five shared files for `srx-font` and two (`ir.rs`, `ui_icons.rs`) for `srx-site`.
@@ -134,7 +134,7 @@ Each icon renders on a `24×24` viewBox grid with `round` caps and `round` joins
 
 ## 5. SWOT Analysis
 
-* **Strengths:** Clean-room `MIT` ownership, `14.8 KiB` unique vector footprint, zero-dependency compiler reuse, optical sizing, BiDi-safe file resolution, and unified font/UI geometry.
+* **Strengths:** Clean-room `Apache-2.0` ownership, `14.8 KiB` unique vector footprint, zero-dependency compiler reuse, optical sizing, BiDi-safe file resolution, and unified font/UI geometry.
 * **Weaknesses:** Hand-authored geometric bytecode lacks automatic bezier simplification and covers `100` core file types instead of `1,000+` brand logos.
 * **Opportunities:** Add automated SVG-to-IR authoring checks, expand `FileIcon` language coverage, and emit standalone external icon packs for ecosystem consumers.
 * **Threats:** Third-party contributors could paste copyleft or trademarked SVG paths; mitigate with clean-room review and `validate_repo_icon` checks.
@@ -147,7 +147,7 @@ Each icon renders on a `24×24` viewBox grid with `round` caps and `round` joins
 | :--- | :--- | :--- |
 | **Spoofing** | BiDi control characters disguise an executable file icon as a doc. | `ir::is_bidi_control` demotes spoofing names and flags `suspicious_name = true` (`INV-SURF-02`). |
 | **Tampering** | Malformed bytecode causes panics or infinite loops in renderers. | `validate_bytecode` rejects unknown opcodes, truncation, invalid flags, and out-of-bounds values. |
-| **Repudiation** | Unverified icons enter builds without license or provenance checks. | All `734` entries live in audited Rust source under `MIT`, checked by `cargo xtask icons check`. |
+| **Repudiation** | Unverified icons enter builds without license or provenance checks. | All `734` entries live in audited Rust source under `Apache-2.0`, checked by `cargo xtask icons check`. |
 | **Information Disclosure** | Embedded SVG strings bloat `srx-tui` or leak internal paths. | Keep `svg-assets` behind optional feature (`default-features = false` in `srx-kit`); emit zero raw host paths. |
 | **Denial of Service** | Unbounded path strings or huge SVG sprites stall UI frames. | Enforce `MAX_FILE_ICON_PATH_BYTES = 1,024`, `MAX_CACHED_ICONS = 512`, `256 KiB` sprite cap, and `4,096` element cap. |
 | **Elevation of Privilege** | File icon lookup accidentally displays a verified-trust shield badge. | Return `ResolvedFileIcon` as a type structurally disjoint from trust and `VerificationEnvelope` enums. |
@@ -157,7 +157,7 @@ Each icon renders on a `24×24` viewBox grid with `round` caps and `round` joins
 ## 7. Competitive Positioning and TCO
 
 * **vs. Lucide (`ISC`) + Nerd Fonts (`MIT`/`OFL`):** Prior stacks maintain separate SVG trees, Python font patchers, and duplicate stroke tables. Sharbh replaces both with one `14.8 KiB` pure-Rust bytecode IR.
-* **vs. Material Symbols / Font Awesome:** External icon packs carry large asset payloads, inconsistent stroke weights, or restrictive licenses on extended sets. Sharbh ships `0 B` external icon files under `MIT`.
+* **vs. Material Symbols / Font Awesome:** External icon packs carry large asset payloads, inconsistent stroke weights, or restrictive licenses on extended sets. Sharbh ships `0 B` external icon files under `Apache-2.0`.
 * **TCO:** Zero licensing fees, zero Node/Python icon build steps, fast compile times, and one single maintenance surface for UI and font glyphs.
 
 ---
@@ -165,7 +165,7 @@ Each icon renders on a `24×24` viewBox grid with `round` caps and `round` joins
 ## 8. Jobs-to-be-Done, Personas, and Switching Costs
 
 * **Personas:** Desktop/web developers scanning dense file trees, terminal users over SSH without Nerd Fonts, screen-reader users requiring ASD-STE100 labels, and maintainers auditing license compliance.
-* **Switching Cost:** Low for users (`default-features = false` preserves BMP/ASCII fallbacks). All internal surfaces, including `crates/srx-site`, now run on the shared `MIT` IR with zero third-party UI icon entries in `NOTICE`.
+* **Switching Cost:** Low for users (`default-features = false` preserves BMP/ASCII fallbacks). All internal surfaces, including `crates/srx-site`, now run on the shared `Apache-2.0` IR with zero third-party UI icon entries in `NOTICE`.
 
 ---
 
@@ -186,7 +186,7 @@ Each icon renders on a `24×24` viewBox grid with `round` caps and `round` joins
 
 * **Zero-config inclusion:** Every `srx`, `srx-tui`, `srx-ui`, and `srx-web` build ships the complete clean-room icon system automatically with zero downloads.
 * **Standalone developer proof:** `cargo xtask icons preview` generates `dist/icons/preview.html`, an offline interactive contact sheet covering all `734` entries across four optical sizes and both themes.
-* **Migration close-out:** All surfaces, including `srx-site`, compile from the shared `MIT` vector IR. `NOTICE` carries zero third-party UI icon attributions.
+* **Migration close-out:** All surfaces, including `srx-site`, compile from the shared `Apache-2.0` vector IR. `NOTICE` carries zero third-party UI icon attributions.
 
 ---
 

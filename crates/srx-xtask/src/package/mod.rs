@@ -85,7 +85,7 @@ pub const PASS3_DESKTOP_CRATES: &[&str] = &[
     "srx-wasm",
 ];
 
-/// Canonical 14 clean-room MIT Sharbh Nerd Font desktop sidecar `.ttf` files (`VER-SURF-64`).
+/// Canonical 14 clean-room Apache-2.0 Sharbh Nerd Font desktop sidecar `.ttf` files (`VER-SURF-64`).
 pub const DESKTOP_SIDECAR_FONT_FILES: &[&str] = &[
     "SharbhNerdFont-Regular.ttf",
     "SharbhNerdFont-Bold.ttf",
@@ -103,7 +103,7 @@ pub const DESKTOP_SIDECAR_FONT_FILES: &[&str] = &[
     "SharbhSymbolsNerdFontMono-Regular.ttf",
 ];
 
-/// Builds, verifies, and stages all 14 MIT Sharbh Nerd Font sidecar TTFs + `MANIFEST.toml`
+/// Builds, verifies, and stages all 14 Apache-2.0 Sharbh Nerd Font sidecar TTFs + `MANIFEST.toml`
 /// for desktop installers only (`srx-web`, `srx-cli`, `srx-mobile`, and `srx-relay` stay 0 B).
 pub fn stage_desktop_sidecar_fonts(repo_root: &Path, dst_dir: &Path) -> Result<usize, String> {
     if !repo_root.join("crates/srx-font/Cargo.toml").is_file() {

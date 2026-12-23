@@ -252,7 +252,7 @@ pub fn package_web(
     )?;
 
     let containerfile = format!(
-        "FROM gcr.io/distroless/cc-debian12:nonroot\nLABEL org.opencontainers.image.title=\"Sharbh Web\"\nLABEL org.opencontainers.image.version=\"{version}\"\nLABEL org.opencontainers.image.licenses=\"MIT\"\nCOPY srx /usr/local/bin/srx\nCOPY web /srv/sharbh-web\nEXPOSE 8443\nENTRYPOINT [\"/usr/local/bin/srx\", \"web\", \"serve\", \"--root\", \"/srv/sharbh-web\"]\n"
+        "FROM gcr.io/distroless/cc-debian12:nonroot\nLABEL org.opencontainers.image.title=\"Sharbh Web\"\nLABEL org.opencontainers.image.version=\"{version}\"\nLABEL org.opencontainers.image.licenses=\"Apache-2.0\"\nCOPY srx /usr/local/bin/srx\nCOPY web /srv/sharbh-web\nEXPOSE 8443\nENTRYPOINT [\"/usr/local/bin/srx\", \"web\", \"serve\", \"--root\", \"/srv/sharbh-web\"]\n"
     );
     fs::write(out_dir.join("Containerfile"), containerfile)
         .map_err(|e| format!("Cannot write Containerfile: {e}"))?;

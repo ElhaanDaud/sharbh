@@ -782,7 +782,7 @@ fn bootstrap_feature_status(
         return (
             ItemStatus::PendingApproval,
             None,
-            Some("Clean-room concept candidate from Disqualified dossier: evaluate for MIT pure-Rust design with zero code, prompt, or schema reuse.".to_owned()),
+            Some("Clean-room concept candidate from Disqualified dossier: evaluate for Apache-2.0 pure-Rust design with zero code, prompt, or schema reuse.".to_owned()),
         );
     }
     (ItemStatus::PendingApproval, None, None)

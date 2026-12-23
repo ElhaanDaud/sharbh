@@ -1,4 +1,4 @@
-//! Self-contained HTML specimen page generator for Sharbh MIT Nerd Fonts.
+//! Self-contained HTML specimen page generator for Sharbh Apache-2.0 Nerd Fonts.
 
 use crate::nerd::SHARBH_PUA_SPECS;
 use crate::variants::BuiltVariant;
@@ -13,7 +13,7 @@ pub fn render_specimen_html(variants: &[BuiltVariant]) -> String {
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Sharbh MIT Nerd Font Suite — Specimen</title>
+<title>Sharbh Apache-2.0 Nerd Font Suite — Specimen</title>
 <style>
 "#,
     );
@@ -49,14 +49,14 @@ th, td { border-bottom: 1px solid #30363D; padding: 6px 8px; text-align: left; }
 </style>
 </head>
 <body>
-<h1>Sharbh Clean-Room MIT Nerd Font Suite</h1>
-<p class="meta">Zero-dependency pure-Rust generator (crates/srx-font). All 14 deterministic TTF binaries carry MIT License metadata and zero OFL text.</p>
+<h1>Sharbh Clean-Room Apache-2.0 Nerd Font Suite</h1>
+<p class="meta">Zero-dependency pure-Rust generator (crates/srx-font). All 14 deterministic TTF binaries carry Apache-2.0 License metadata and zero OFL text.</p>
 
 <section>
 <h2>1. Sharbh Nerd Font (Proportional UI Sans + kern)</h2>
 <div class="row" style="font-weight:400;">Regular: AVATAR WAVE To Ty Va We Yo — 0123456789 (slashed zero)</div>
 <div class="row" style="font-weight:700;">Bold: AVATAR WAVE To Ty Va We Yo — 0123456789</div>
-<div class="row" style="font-weight:400;font-style:italic;">Italic: Clean-room MIT typography for Sharbh ADE.</div>
+<div class="row" style="font-weight:400;font-style:italic;">Italic: Clean-room Apache-2.0 typography for Sharbh ADE.</div>
 <div class="row" style="font-weight:700;font-style:italic;">Bold Italic: Deterministic SFNT checksums and zero OFL.</div>
 </section>
 

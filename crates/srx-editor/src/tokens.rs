@@ -1,3 +1,5 @@
+// Portions adapted from RSCode (https://github.com/rokartur/rscode, Apache-2.0): TokenStore and incremental tokenization algorithms.
+// See NOTICE for upstream attribution.
 //! Provides `TokenStore` with `min_quality` merges, incremental edit shifts, and `MirrorText`.
 //! Includes resumable `TokenizeCursor`, bounded fallback syntax highlight (`INV-SURF-15`),
 //! and a native `tree-sitter` bridge (no `wasmtime`, no `onig`, `wasm32`-safe).
@@ -37,7 +39,7 @@ pub fn scope_id_for_name(scope: &str) -> u16 {
     }
 }
 
-/// Optional trait for MIT fallback highlighters (`specs/surfaces.md` Section 2.1).
+/// Optional trait for Apache-2.0 fallback highlighters (`specs/surfaces.md` Section 2.1).
 pub trait SyntaxFallback: Send + Sync {
     fn supports_extension(&self, ext: &str) -> bool;
     fn highlight_line(

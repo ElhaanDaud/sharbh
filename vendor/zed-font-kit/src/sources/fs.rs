@@ -1,3 +1,4 @@
+// Modified 2026-12-23 by Sarvex Jatasra: replaced dirs (transitive MPL-2.0 option-ext) with std::env lookups.
 // font-kit/src/sources/fs.rs
 //
 // Copyright © 2018 The Pathfinder Project Developers.

@@ -75,7 +75,7 @@ The brand system unites three pillars derived from classical *Sharabheshwara* ic
 | Pillar | Source & Path | CLI / Extension | Palette & Syntax Strategy | Architecture Boundary |
 | :--- | :--- | :--- | :--- | :--- |
 | **`Sharbh`** (Center) | *Sharabha* / *Sharabheshwara* — Sovereign Synthesis | `sharbh` / `sr` (`srx`) | Slate / White (`258°`), balanced hexadic 6-hue spectrum, marbled emerald-green and cosmic sapphire-blue wings. | Immutable `srxd` kernel and 6 native surfaces. |
-| **`Prangri`** (Left Wing) | *Pratyangira* — Left-Hand Path (`Vamacara` / `Aghora`) | `prangri` / `pn` | `Indranila` midnight-sapphire (`237°`), flame-gold (`L <= 0.76`), lion-crimson; component chiaroscuro. | Out-of-tree `MIT` GUI toolkit or conditional Phase B2 `srx-gui` behind `StranglerSeam`. |
+| **`Prangri`** (Left Wing) | *Pratyangira* — Left-Hand Path (`Vamacara` / `Aghora`) | `prangri` / `pn` | `Indranila` midnight-sapphire (`237°`), flame-gold (`L <= 0.76`), lion-crimson; component chiaroscuro. | Out-of-tree `Apache-2.0` GUI toolkit or conditional Phase B2 `srx-gui` behind `StranglerSeam`. |
 | **`Shulni`** (Right Wing) | *Shulini* — Right-Hand Path (`Dakshinacara`) | `shulni` / `sn` (`.sn`) | Emerald obsidian (`166°`), bright emerald, jade-teal; 4-anchor algebraic editorial. | External `Interop` language over frozen 20-role `SyntaxTokens` (dot-prefix fallback, zero invented `.sn` keywords). |
 
 * **`Prangri` toolkit contract:** Consume `brand/tokens.toml` and `brand/themes/*.toml` via `From<Rgba8>`, enforce the 4 sealed `Safety Capsule` palettes, align to the `4 px` grid, and obey motion caps (`120/200 ms`, `<= 3 Hz`, `0 ms` reduced). Keep `pn` types out of `srx-kit`, `srx-tui`, `srx-mobile`, and `srx-web`.
@@ -143,12 +143,12 @@ Sharbh ships **10 symmetric light/dark Indic-Scholarly families (`20` themes)** 
 
 All six surfaces default to native OS font stacks (`0 B` bundled font binaries in `srx-icons`, `srx`, `srx-tui`, `srx-mobile`, and `srx-web`).
 
-The official Sharbh brand typography uses four first-party `MIT` font families: `Sharbh Nerd Font`, `Sharbh Mono Nerd Font`, `Sharbh Mono Nerd Font Mono`, and `Sharbh Symbols Nerd Font`.
+The official Sharbh brand typography uses four first-party `Apache-2.0` font families: `Sharbh Nerd Font`, `Sharbh Mono Nerd Font`, `Sharbh Mono Nerd Font Mono`, and `Sharbh Symbols Nerd Font`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/typography-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="./assets/typography-light.svg" />
-  <img alt="Sharbh clean-room MIT Nerd Font specimen with Normal UI sans, Mono coding ligatures, and Symbols fallback" src="./assets/typography-dark.svg" width="100%" />
+  <img alt="Sharbh clean-room Apache-2.0 Nerd Font specimen with Normal UI sans, Mono coding ligatures, and Symbols fallback" src="./assets/typography-dark.svg" width="100%" />
 </picture>
 
 <!-- srx:sync:start:brand_fonts_table -->
@@ -166,10 +166,10 @@ The official Sharbh brand typography uses four first-party `MIT` font families: 
 * Keep standard transitions inside `120 ms` (fast) and `200 ms` (normal). Limit flash rates to `<= 3 Hz` (`WCAG` 2.3.1).
 * Do not bundle `OFL-1.1`, `Bitstream-Vera`, or unverified-provenance fonts. Do not download fonts at runtime.
 * Stage `Go` and `Go Mono` (`BSD-3-Clause`) as desktop `srx-ui` sidecars at Checkpoint `0D` under `brand/fonts/go/`.
-* Build the first-party `MIT` Nerd Font suite (`sharbh-nf` and `sharbh-nf-mono`) with `cargo xtask font build`.
+* Build the first-party `Apache-2.0` Nerd Font suite (`sharbh-nf` and `sharbh-nf-mono`) with `cargo xtask font build`.
 * Generate both `Normal` proportional UI fonts and `Mono` coding fonts into gitignored `dist/fonts/` with zero tracked font binaries.
 * Audit generated and patched `.ttf` files with `cargo xtask font check` against `brand/fonts/sharbh/MANIFEST.toml`.
-* Stage all 14 `MIT` `.ttf` sidecar files in desktop installers only (`Contents/Resources/Fonts/`, `usr/share/fonts/sharbh/`, and WiX `SharbhFontFiles`); `srx-ui` checks them with `VER-SURF-64` before load.
+* Stage all 14 `Apache-2.0` `.ttf` sidecar files in desktop installers only (`Contents/Resources/Fonts/`, `usr/share/fonts/sharbh/`, and WiX `SharbhFontFiles`); `srx-ui` checks them with `VER-SURF-64` before load.
 
 ---
 

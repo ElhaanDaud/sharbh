@@ -3,7 +3,9 @@ name = "srx-pqc-sys"
 version = "0.0.1"
 edition = "2024"
 rust-version = "1.92.0"
-license = "MIT"
+license = "Apache-2.0"
+repository = "https://github.com/SharbhDev/sharbh"
+authors = ["Sarvex Jatasra <sarvex.jatasra@gmail.com>"]
 description = "Excluded non-LTO C-ABI static archive for Track A and Track B PQC primitives (ADR-0010)."
 
 [lib]

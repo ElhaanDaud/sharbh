@@ -34,7 +34,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [research/README.md](./research/README.md) — {papers} verified academic papers (`catalog.yaml`, `papers.yaml`, `references.bib`, and {briefs} domain briefs).\n\
              * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.\n\
              * [design/gtm.md](./design/gtm.md) — Master Go-to-Market (GTM) strategy, ICPs, PLG flywheel, and 16-track displacement playbook.\n\
-             * [design/business.md](./design/business.md) — Business model, two-pillar commercial boundary, unit economics, and permanent MIT pledge.\n\
+             * [design/business.md](./design/business.md) — Business model, two-pillar commercial boundary, unit economics, and permanent Apache-2.0 pledge.\n\
              * [design/venture.md](./design/venture.md) — Trinity 90/10 priority, `M0`–`M4` proof gates, and angel-readiness controls.\n\
              * [design/platforms.md](./design/platforms.md) — Dedicated platforms (`hub.sharbh.dev`, `api.sharbh.dev`, `ADR-0014`), manifest trust, and aggregator interop.\n\
              * [design/marketplace.md](./design/marketplace.md) — Federated marketplace catalog, static discovery, and verified distribution.\n\
@@ -44,8 +44,8 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [design/venture.md](./design/venture.md) — Trinity venture readiness and empirical proof gates.\n\
              * [design/sovereignty.md](./design/sovereignty.md) — Hostile-takeover and copyright-claim defense across Sharbh, Shulni, and Prangri.\n\
              * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.\n\
-             * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, first-party `MIT` vector IR icons, and TUI glyph fallbacks.\n\
-             * [brand/fonts/README.md](./brand/fonts/README.md) — Clean-room `MIT` Sharbh Nerd Font suite (14 Normal, Mono, and Symbols variants).\n\
+             * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, first-party `Apache-2.0` vector IR icons, and TUI glyph fallbacks.\n\
+             * [brand/fonts/README.md](./brand/fonts/README.md) — Clean-room `Apache-2.0` Sharbh Nerd Font suite (14 Normal, Mono, and Symbols variants).\n\
              * [scripts/README.md](./scripts/README.md) — pure-Rust `cargo xtask` automation and cross-platform packager ({scnt} manifests/tools, dry-run ready ahead of `v0.1.0`).",
             p_count = facts.principles.len(),
             total_d = d.total,

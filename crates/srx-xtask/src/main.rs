@@ -14,7 +14,7 @@ fn print_usage() {
     println!("  site <build|check|deploy>  Delegate to srx-site (pure-HTML/CSS static portal)");
     println!("  arcade <build|check>   Build and budget-check srx-arcade WASM and boot.js");
     println!(
-        "  font <cmd> [args...]   Build, check, patch, inspect, or install Sharbh MIT Nerd Fonts"
+        "  font <cmd> [args...]   Build, check, patch, inspect, or install Sharbh Apache-2.0 Nerd Fonts"
     );
     println!(
         "  icons <check|preview|export> [args...] Validate, preview, or export Sharbh Trinity icons"

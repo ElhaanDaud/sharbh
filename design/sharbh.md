@@ -232,7 +232,7 @@ One `<50 MB` idle-RSS Rust kernel serves all 16 tracks through one typed contrac
 ## Goals vs. Non-Goals
 
 ### Full-Vision Goals
-* One pure-Rust `MIT` runtime: `srxd`, crash-surviving `srx-pty`, isolated `srx-oracle`, and lazy workers (see [architecture.md](./architecture.md) for all `44` crates and binaries).
+* One pure-Rust `Apache-2.0` runtime: `srxd`, crash-surviving `srx-pty`, isolated `srx-oracle`, and lazy workers (see [architecture.md](./architecture.md) for all `44` crates and binaries).
 * Six client surfaces use one framed `srx-proto` contract: `CLI`/`TUI` (`srx`/`srx-tui`) and desktop `GUI` (`srx-ui` on `gpui`, `ADR-0001`). It also covers `Web` (`srx-web` DOM + Canvas2D PTY), unified `Mobile`/`Tablet` (`srx-mobile` + `srx-kit::breakpoints`), and `TV` (`srx-kit::tv`, `srx-ui --kiosk-tv`, `srx-web?mode=tv`).
 * Native Git 3.0 (`SHA-1`/`SHA-256`/`reftable`), `ChangeId`, CoW worktrees, single-lease SQLite DAGs, and Refinery merge queue.
 * `cvc5`-checked `Cedar` policies, OS confinement, credential-injecting proxy, blind holdouts, `Bucket D`/`N`, `two-halves` liveness, `TrustRank × ActionRisk`, and 5 breakers.
@@ -253,14 +253,14 @@ One `<50 MB` idle-RSS Rust kernel serves all 16 tracks through one typed contrac
 
 | Quadrant | Evidence-Backed Assessment |
 | :--- | :--- |
-| **Strengths** | Pure-Rust `MIT` core (`srxd` target `<50 MB` idle RSS, zero Electron or Node runtime); 44-crate modular workspace with isolated lazy workers; `cvc5`-checked `Cedar` policy engine; blind-holdout `srx-oracle` verification outside `srx-verify`; native Git 3.0 (`ChangeId`, `reftable`, CoW worktrees); zero-K8s-tax solo laptop baseline with nine local-default traits. |
+| **Strengths** | Pure-Rust `Apache-2.0` core (`srxd` target `<50 MB` idle RSS, zero Electron or Node runtime); 44-crate modular workspace with isolated lazy workers; `cvc5`-checked `Cedar` policy engine; blind-holdout `srx-oracle` verification outside `srx-verify`; native Git 3.0 (`ChangeId`, `reftable`, CoW worktrees); zero-K8s-tax solo laptop baseline with nine local-default traits. |
 | **Weaknesses** | Pre-ADE codebase (`0.0.1`) with unproven cold-start and idle RSS benchmarks until Checkpoint `0B`; high Rust compile cost (`gpui`, `wasmtime`, `tree-sitter`, optional `libwebrtc`); small initial extension ecosystem relative to VS Code and Open VSX; macOS Seatbelt remains a best-effort Tier 2 guardrail without Linux Landlock parity; solo maintainer bus factor until external contributors join. |
 | **Opportunities** | Rising enterprise demand for `AirgapLocal` agentic coding after high-severity rival CVEs (`CVE-2025-54135`, `CVE-2026-50548`, `CVE-2026-25725`, `CVE-2026-19592`); developer fatigue from Electron RAM overhead (`234-1,674 MiB` RSS) and SaaS seat sprawl; open-protocol momentum (`MCP`, `ACP`, `LSP`, `SCIP`, `WASI 0.3`, `SKILL.md`); clean-room capture of displaced OSS users after Continue Dev archival and Warp license split. |
 | **Threats** | Rapid vertical integration by well-funded incumbents (Anysphere/Cursor acquiring Graphite and Continue, Anthropic Claude Code, OpenAI Codex CLI); shifting `gpui`, `rune`, or `wasmtime` APIs forcing fork maintenance; upstream model-provider API restrictions blocking BYO-subscription ACP paths; supply-chain compromises in external packages or downloaded weights; local LLM quality lagging frontier cloud models on multi-file refactors. |
 
 ### Strategic Takeaways
 
-* **SO (Strengths + Opportunities):** Position `AirgapLocal`, `MIT` license transparency, and `cvc5`-checked `Cedar` confinement directly at security-sensitive teams fleeing cloud-indexed Electron forks.
+* **SO (Strengths + Opportunities):** Position `AirgapLocal`, `Apache-2.0` license transparency, and `cvc5`-checked `Cedar` confinement directly at security-sensitive teams fleeing cloud-indexed Electron forks.
 * **WO (Weaknesses + Opportunities):** Ship zero-config `srx` CLI/TUI, `SKILL.md`, and `MCP`/`ACP` compatibility early so developers adopt Sharbh workflows before native plugin marketplaces mature.
 * **ST (Strengths + Threats):** Isolate fast-moving dependencies (`gpui`, `loro`, `opencode-ai`, `wasmtime`) behind first-party traits and `ADR-0001` through `ADR-0008` exit triggers to absorb upstream churn.
 * **WT (Weaknesses + Threats):** Freeze `v0.1.0` around Checkpoint `0A-0F` essentials with deterministic `cargo xtask` CI gates and publish reproducible `ADEMark` benchmarks before expanding optional surface scope.
@@ -272,7 +272,7 @@ One `<50 MB` idle-RSS Rust kernel serves all 16 tracks through one typed contrac
 | Force | Rating | Market Evidence | Sharbh Counter-Measure |
 | :--- | :--- | :--- | :--- |
 | **Threat of New Entrants** | High | Low barrier for thin Electron, TypeScript, or Python agent wrappers; 458 tools already cataloged in `dossiers/README.md`. | Build a deep pure-Rust kernel moat (`srx-pty`, `srx-oracle`, `Cedar`+`cvc5`, four-DB SQLite split, six unified client surfaces) that thin wrappers cannot match. |
-| **Bargaining Power of Buyers** | High | Developers switch editors rapidly, expect free local tiers, and reject opaque SaaS lock-in or surprise token bills. | Keep core `MIT`, zero mandatory accounts, zero default telemetry, local-first `AirgapLocal`, and transparent BYOK or local model routing. |
+| **Bargaining Power of Buyers** | High | Developers switch editors rapidly, expect free local tiers, and reject opaque SaaS lock-in or surprise token bills. | Keep core `Apache-2.0`, zero mandatory accounts, zero default telemetry, local-first `AirgapLocal`, and transparent BYOK or local model routing. |
 | **Bargaining Power of Suppliers** | High | Frontier coding quality concentrates in a small set of closed model vendors (Anthropic, OpenAI, Google) controlling pricing and rate limits. | Abstract model access behind `srx-llm` (`opencode-ai`, `genai`, `mistral.rs`, `llama-server`, `mlx-lm`), monotonic KV-cache reuse, and local LoRA distillation. |
 | **Threat of Substitutes** | High | Classic editors (`Neovim`, `Zed`, `VS Code`), standalone CLIs (`Codex`, `Claude Code`), and cloud sandboxes solve subsets of the workflow. | Unify terminal, editor, worktree DAG, `Refinery` queue, and blind oracle into one `<50 MB` daemon while preserving `ACP`/`MCP` escape hatches. |
 | **Competitive Rivalry** | Very High | Cursor, Windsurf, Claude Code, Codex CLI, OpenCode, Orca, and Zed ship weekly features and compete aggressively on latency and UX. | Differentiate on provable safety (`Cedar`, `srx-oracle`), pure-Rust RSS budgets, strict ASD-STE100 specs, and full six-surface parity (`CLI`, `TUI`, `GUI`, `Web`, `Mobile`/`Tablet`, `TV`). |
@@ -285,7 +285,7 @@ Note: Exact commercial seat pricing fluctuates frequently and is marked `Undiscl
 
 | Tool / Platform | Idle RSS / Footprint | Pricing / TCO Model | Offline / Air-Gap | License | Verification & Security | Primary Surfaces |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Sharbh** (target) | `<50 MB` `srxd` (`<15 MB` `srx-pty`) target | `MIT` free core (`BYOK` or local weights); optional Enterprise licensing in [business.md](./business.md) | `AirgapLocal` default | `MIT` core | `Cedar`+`cvc5`, uniform OS sandbox, blind `srx-oracle`, 3 lanes | 6 (`CLI`, `TUI`, `GUI`, `Web`, `Mobile`/`Tablet`, `TV`) |
+| **Sharbh** (target) | `<50 MB` `srxd` (`<15 MB` `srx-pty`) target | `Apache-2.0` free core (`BYOK` or local weights); optional Enterprise licensing in [business.md](./business.md) | `AirgapLocal` default | `Apache-2.0` core | `Cedar`+`cvc5`, uniform OS sandbox, blind `srx-oracle`, 3 lanes | 6 (`CLI`, `TUI`, `GUI`, `Web`, `Mobile`/`Tablet`, `TV`) |
 | **Cursor** | `Unmeasured` (Electron/`Code - OSS` fork) | Commercial subscription tiers (`Undisclosed`) | Cloud-coupled index & agents | Proprietary | Prompt-era CVEs (`CurXecute`, `DuneSlide`); dotfile/sandbox fixes added | `IDE`, `CLI`, `TUI`, `Web`, `iOS` beta |
 | **Claude Code** | `Unmeasured` (Bun binary + optional Node ACP) | Commercial Anthropic API / subscription (`Undisclosed`) | Requires Anthropic cloud API | Proprietary (`claude-agent-acp` `Apache-2.0`) | Shell-only `bwrap`/`Seatbelt`; native tools/MCP outside kernel wrapper | `CLI`, `TUI`, `Desktop`, `IDE`, `Web`, `Mobile` |
 | **Codex CLI** | `Unmeasured` (pure Rust `codex-rs`) | OSS CLI; OpenAI API / ChatGPT tiers (`Undisclosed`) | Primary flow targets OpenAI API | `Apache-2.0` CLI | `bwrap`+`Landlock`/`Seatbelt`; `CVE-2026-19592` hardened via `--trust` | `CLI`, `TUI`, `Desktop`, `IDE`, `Web` |
@@ -303,7 +303,7 @@ Note: Exact commercial seat pricing fluctuates frequently and is marked `Undiscl
 | **Solo Staff Engineer** | Ship multi-file refactors rapidly with low RAM overhead and zero surprise breakages. | Electron RAM bloat (`234-1,674 MiB`), context drift, and silent edits outside scope. | Muscle memory on keybindings (`VS Code`, `Vim`), dotfiles, and prompt recipes. | Drop-in `AGENTS.md`, `SKILL.md`, `MCP`, and `<50 MB` `srxd` with instant `srx-tui` SSH start. |
 | **Enterprise Air-Gapped Team** | Run auditable coding agents inside strict zero-egress, compliance-bound repos. | Cloud Merkle indexing, untrusted repo hooks (`CVE-2025-59536`), and plaintext `0600` secrets. | Existing SSO/SCIM contracts, cloud admin dashboards, and proprietary PR bots. | `AirgapLocal` default, host credential-injecting proxy, Z3-checked `Cedar`, and `srx-audit.db` hash chain. |
 | **Parallel Agent Fleet Operator** | Orchestrate 5-20 concurrent isolated worktrees and land verified merges without babysitting. | No local merge queue, process crashes killing PTYs, and manual conflict triage. | Custom `tmux`/shell scripts, `orca.yaml` recipes, or GitHub-only PR automation. | CoW worktrees (`clonefile`/`FICLONE`), single-lease SQLite DAG, `Refinery` queue, and crash-surviving `srx-pty`. |
-| **Open-Source Maintainer** | Review PRs and enforce license, security, and style quality with minimal CI cost. | Noisy AI PR comments, copyleft contamination risk, and opaque verification verdicts. | GitHub Actions YAML debt, repository rulesets, and contributor tooling habits. | Pure-Rust `cargo xtask` checks, `srx-oracle` blind holdouts, `srx-lint` STE-100 rules, and `MIT` licensing. |
+| **Open-Source Maintainer** | Review PRs and enforce license, security, and style quality with minimal CI cost. | Noisy AI PR comments, copyleft contamination risk, and opaque verification verdicts. | GitHub Actions YAML debt, repository rulesets, and contributor tooling habits. | Pure-Rust `cargo xtask` checks, `srx-oracle` blind holdouts, `srx-lint` STE-100 rules, and `Apache-2.0` licensing. |
 
 ---
 
@@ -342,9 +342,9 @@ See the full master specification in [design/gtm.md](./gtm.md).
 | GTM Dimension | Strategy Analysis |
 | :--- | :--- |
 | **Target ICP & Buyer** | Solo staff engineers, air-gapped enterprise teams, parallel agent fleet operators, OSS maintainers, and embedded systems architects. |
-| **Positioning & Messaging** | Pure-Rust `MIT` 6-surface ADE delivering `<50 MB` `srxd` idle RSS target, `AirgapLocal` defaults, Z3-checked `Cedar`, and blind `srx-oracle` checks. |
+| **Positioning & Messaging** | Pure-Rust `Apache-2.0` 6-surface ADE delivering `<50 MB` `srxd` idle RSS target, `AirgapLocal` defaults, `cvc5`-checked `Cedar`, and blind `srx-oracle` checks. |
 | **Distribution & Acquisition Channels** | Signed `Homebrew`, `cargo`, `winget`, GitHub Releases (`SHA256SUMS` + `sigstore`), `sharbh-fonts` cask, `sharbhdev.github.io/sharbh`, `sharbh.dev`, and `v0.3.0` `app.sharbh.dev`. |
-| **Pricing, Packaging & Monetization** | Unconditional `MIT` core with zero feature walls, BYOK keyring routing, and local weights. Optional future enterprise support and managed relays remain `Undisclosed`. |
+| **Pricing, Packaging & Monetization** | Unconditional `Apache-2.0` core with zero feature walls, BYOK keyring routing, and local weights. Optional future enterprise support and managed relays remain `Undisclosed`. |
 | **Sales Motion & Adoption Loop** | Zero-account bottom-up PLG install reading existing `AGENTS.md`, `SKILL.md`, and `MCP` configs, expanding to CoW worktrees, `Refinery`, and `iroh` mobile pairing. |
 | **Ecosystem, Partnerships & Moats** | Trait-wrapped permissive `Foundation` crates, zero-lock-in `Interop` bridges, open protocols (`MCP`, `ACP`, `LSP`, `SCIP`, `WASI 0.3`), and pure-Rust runtime moat. |
 | **Retention, Expansion & Risks** | Pre-ADE `0.0.1` credibility gap, VS Code extension breadth, and incumbent bundling (`Cursor`, `Claude Code`, `Codex`) require proof-backed `ADEMark` launches. |
@@ -353,7 +353,7 @@ See the full master specification in [design/gtm.md](./gtm.md).
 
 * **Lead with verifiable proof:** Gate every public performance and adoption claim behind reproducible `ADEMark` runs at `Checkpoint 0B` and release-gated `design/roadmap.md` milestones.
 * **Lower switching friction to zero:** Reuse repository `AGENTS.md`, `SKILL.md`, `MCP`, `ACP`, and `LSP` configurations on day one while enforcing fail-closed `Cedar` boundaries.
-* **Protect license and privacy trust:** Keep Sharbh core `MIT` with zero mandatory accounts, zero default telemetry, and `cargo deny` enforcement across all 44 planned crates.
+* **Protect license and privacy trust:** Keep Sharbh core `Apache-2.0` with zero mandatory accounts, zero default telemetry, and `cargo deny` enforcement across all 44 planned crates.
 
 ---
 
@@ -365,7 +365,7 @@ See the full master specification in [design/gtm.md](./gtm.md).
 | `LiteLLM` | Repeated 2026 compromises (`v1.82.7`/`v1.82.8`, `v1.107.0`) and CVEs (`CVE-2026-42271`, `CVE-2026-42208`). |
 | `CodeQL` | Proprietary engine restricts free automated CI to OSI OSS repos on GitHub.com. |
 | `Smithery` | Legacy proxy shut down; CLI is `AGPL-3.0`. |
-| `Renovate` / `bacon` / `unsloth_cli` | `AGPL-3.0` incompatible with `MIT`. |
+| `Renovate` / `bacon` / `unsloth_cli` | `AGPL-3.0` incompatible with `Apache-2.0`. |
 | `Piper TTS` / `espeak-ng` | `GPL-3.0-or-later` copyleft; excluded from builds. |
 | `ste_checker` (`BlueOak-1.0.0`) | Outside Sharbh's Cargo license allowlist; superseded by `srx-lint` on `Apache-2.0` `harper-core`. |
 | Restricted `LiveKit` turn-detection weights | License restricts weights to LiveKit Agents only. |

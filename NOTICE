@@ -1,7 +1,7 @@
 Sharbh
 Copyright 2026 Sarvex Jatasra <sarvex.jatasra@gmail.com>
 
-This product is licensed under the MIT License (LICENSE).
+This product is licensed under the Apache License, Version 2.0 (LICENSE).
 
 Third-party dependency allowlist:
 Core Rust crates must use one of: MIT, Apache-2.0, BSD-2-Clause,
@@ -18,17 +18,18 @@ Selective upstream attribution (clean-room / permissive ports):
   credits from Visual Studio Code where derived): Sharbh selectively adapts
   diff, native TokenStore algorithms (zero wasmtime), search matchers,
   pixeldiff (dev/CI srx-drive only), and PartView/keybinding/contextkey
-  patterns. Sharbh excludes onig, OFL-1.1 fonts, exthost, storage, and
-  config precedence.
+  patterns in crates/srx-editor/src/diff.rs and
+  crates/srx-editor/src/tokens.rs. Sharbh excludes onig, OFL-1.1 fonts,
+  exthost, storage, and config precedence.
 - Orca (https://github.com/stablyai/orca, MIT, Copyright (c) 2026 Lovecast
   Inc.): clean-room architecture study of CoW worktrees, PTY handover,
   orchestration lifecycle, OSC 7501 status, and mobile pairing protocols.
 - Transitive Unicode-3.0 data-table crates (cedar-policy, idna, ratatui,
-  harper-core, unicode-ident, unicode-normalization, icu_collections, icu_locale_core,
-  icu_locale_fallback, icu_locale_fallback_data, icu_normalizer,
-  icu_normalizer_data, icu_properties, icu_properties_data, icu_provider,
-  icu_segmenter, icu_segmenter_data, litemap, potential_utf, tinystr,
-  writeable, yoke, yoke-derive, zerofrom, zerofrom-derive, zerotrie,
+  harper-core, unicode-ident, unicode-normalization, icu_collections,
+  icu_locale_core, icu_locale_fallback, icu_locale_fallback_data,
+  icu_normalizer, icu_normalizer_data, icu_properties, icu_properties_data,
+  icu_provider, icu_segmenter, icu_segmenter_data, litemap, potential_utf,
+  tinystr, writeable, yoke, yoke-derive, zerofrom, zerofrom-derive, zerotrie,
   zerovec, zerovec-derive): retain upstream Unicode License v3 notices in
   Cargo-generated attribution files.
 - zlib-rs (https://github.com/trifectatechfoundation/zlib-rs, Zlib License),
@@ -36,12 +37,13 @@ Selective upstream attribution (clean-room / permissive ports):
   dependencies retained under crate-scoped deny.toml exceptions with
   OSI-approved Zlib terms.
 - Vendored gpui_platform_apple 0.3.0 (https://github.com/zed-industries/gpui,
-  Apache-2.0): patched under vendor/gpui_platform_apple to replace MPL-2.0
-  cbindgen code generation with checked-in src/scene.h and compile-time
-  size_of, align_of, and offset_of! ABI assertions in src/scene_abi.rs.
+  Apache-2.0): modified under vendor/gpui_platform_apple (build.rs,
+  src/gpui_platform_apple.rs, src/scene.h, src/scene_abi.rs) to replace
+  MPL-2.0 cbindgen code generation with checked-in src/scene.h and
+  compile-time size_of, align_of, and offset_of! ABI assertions.
 - Vendored zed-font-kit 0.3.0 (https://github.com/servo/font-kit,
-  MIT OR Apache-2.0): patched under vendor/zed-font-kit to replace dirs
-  (transitive MPL-2.0 option-ext) with pure std::env lookups.
+  MIT OR Apache-2.0): modified under vendor/zed-font-kit (src/sources/fs.rs)
+  to replace dirs (transitive MPL-2.0 option-ext) with pure std::env lookups.
 
 No copyrighted ASD-STE100 Issue 9 specification text or official ASD
 dictionary files are bundled or redistributed with this repository.

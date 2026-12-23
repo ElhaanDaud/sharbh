@@ -1490,7 +1490,7 @@ fn desktop_shell_cycles_font_profiles_and_loads_verified_sidecar_bytes() {
     let dir = std::env::temp_dir().join(format!("srx-ui-cycle-fonts-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
-    let mit = synthetic_ttf("MIT License");
+    let mit = synthetic_ttf("Apache-2.0 License");
     let bsd = synthetic_ttf("BSD-3-Clause");
     for file in SHARBH_NF_EXPECTED_FILES {
         fs::write(dir.join(file), &mit).unwrap_or_else(|e| panic!("write {file}: {e}"));

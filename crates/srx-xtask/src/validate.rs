@@ -137,7 +137,7 @@ fn check_workspace_hygiene(repo_root: &Path, errors: &mut Vec<String>) {
         for required in [
             "edition = \"2024\"",
             "rust-version = \"1.92.0\"",
-            "license = \"MIT\"",
+            "license = \"Apache-2.0\"",
             "unsafe_code = \"forbid\"",
         ] {
             if !content.contains(required) {

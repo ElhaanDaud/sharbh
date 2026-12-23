@@ -401,7 +401,7 @@ fn page_shell_compact(
 {mobile_nav}\
 <main id=\"content\"><div class=\"container\">\n{body_html}\n</div></main>\n\
 <footer class=\"site-footer\"><div class=\"footer-bottom\"><div class=\"footer-inner\">\
-<span><strong>SHARBH</strong> v{} &middot; <code>{}</code> &middot; MIT License</span>\
+<span><strong>SHARBH</strong> v{} &middot; <code>{}</code> &middot; Apache-2.0 License</span>\
 <span class=\"nowrap\"><a href=\"{}\">{}</a> &middot; <a href=\"{}\">Docs</a> &middot; <a href=\"https://sharbh.dev/\">sharbh.dev</a> &middot; <a href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\">Prangri</a> &middot; <a href=\"https://shulni.sharbh.dev/\" rel=\"noopener noreferrer\">Shulni</a></span>\
 </div></div></footer>\n</body>\n</html>\n",
         html_escape(&page_title),
@@ -622,7 +622,7 @@ fn page_shell(
 </ul></div>\
 </div>\
 <div class=\"footer-bottom\"><div class=\"footer-inner\">\
-<span><strong>SHARBH</strong> &middot; MIT License &middot; NOTICE &middot; ASD-STE100 Issue 9</span>\
+<span><strong>SHARBH</strong> &middot; Apache-2.0 License &middot; NOTICE &middot; ASD-STE100 Issue 9</span>\
 <span class=\"nowrap\">{footer_mode_note} &middot; Commit <code>{}</code></span>\
 </div></div></footer>\n",
         html_escape(&resolver.href("/")),
@@ -2770,10 +2770,10 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix, target: SiteTarget) 
     s.push_str(
         "</tbody></table></div>\n\
 <h2>Sharbh Nerd Font Typography</h2>\n\
-<p class=\"muted\">First-party clean-room <code>MIT</code> font suite (14 TrueType variants across Normal UI sans, Mono coding ligatures, and Symbols fallback). Zero web font binaries are bundled (<code>0 B</code> over the wire); install locally with <code>cargo xtask font install</code>.</p>\n\
+<p class=\"muted\">First-party clean-room <code>Apache-2.0</code> font suite (14 TrueType variants across Normal UI sans, Mono coding ligatures, and Symbols fallback). Zero web font binaries are bundled (<code>0 B</code> over the wire); install locally with <code>cargo xtask font install</code>.</p>\n\
 <div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Profile Slug</th><th>Source</th><th>SPDX</th><th>UI Family</th><th>Monospace Family</th></tr></thead><tbody>\n\
-<tr><td><code>sharbh-nf</code></td><td><code>first-party-sidecar</code></td><td><code>MIT</code></td><td><code>Sharbh Nerd Font</code></td><td><code>Sharbh Mono Nerd Font</code></td></tr>\n\
-<tr><td><code>sharbh-nf-mono</code></td><td><code>first-party-sidecar</code></td><td><code>MIT</code></td><td><code>Sharbh Nerd Font</code></td><td><code>Sharbh Mono Nerd Font Mono</code></td></tr>\n\
+<tr><td><code>sharbh-nf</code></td><td><code>first-party-sidecar</code></td><td><code>Apache-2.0</code></td><td><code>Sharbh Nerd Font</code></td><td><code>Sharbh Mono Nerd Font</code></td></tr>\n\
+<tr><td><code>sharbh-nf-mono</code></td><td><code>first-party-sidecar</code></td><td><code>Apache-2.0</code></td><td><code>Sharbh Nerd Font</code></td><td><code>Sharbh Mono Nerd Font Mono</code></td></tr>\n\
 <tr><td><code>sharbh-go</code></td><td><code>desktop-sidecar</code></td><td><code>BSD-3-Clause</code></td><td><code>Go</code></td><td><code>Go Mono</code></td></tr>\n\
 <tr><td><code>system-native</code></td><td><code>os</code></td><td><code>Host OS</code></td><td><code>system-ui</code></td><td><code>ui-monospace</code></td></tr>\n\
 </tbody></table></div>\n\

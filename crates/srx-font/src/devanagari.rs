@@ -1,4 +1,4 @@
-//! Core geometric Devanagari script generator (`U+0900..=U+097F`) for Sharbh MIT Nerd Fonts.
+//! Core geometric Devanagari script generator (`U+0900..=U+097F`) for Sharbh Apache-2.0 Nerd Fonts.
 //!
 //! Uses a unified Shirorekha (headline bar) at `y = 1220` so connected words such as
 //! `शरभ`, `शूलिनी`, and `प्रत्यङ्गिरा` align continuously along the top bar.

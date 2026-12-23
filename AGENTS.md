@@ -4,8 +4,8 @@
 
 * Analyze rival ADEs, terminals, multiplexers, editors, orchestrators, CLI agents, review bots, and voice tools. Build first-party pure-Rust replacements inside Sharbh. Do not wrap rival tools as the primary runtime.
 * Study public specifications, wire protocols, observable UX, benchmarks, and open-source designs. Build lower idle-RSS, lower-latency, memory-safe Rust equivalents.
-* **Clean-room license boundary:** Keep Sharbh core code under `MIT` (`LICENSE`).
-* **Cargo license allowlist:** Allow only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, or `Apache-2.0 WITH LLVM-exception`. Allow `CC-BY-4.0` for specification documents and external model weights with attribution. Allow `Unicode-3.0` strictly for transitive data-table crates with `NOTICE` attribution. Add crate-scoped `[[licenses.clarify]]` plus `[[licenses.exceptions]]` for `ring` (`MIT AND ISC AND OpenSSL`). Scope `CDLA-Permissive-2.0` (`webpki-roots >= 0.26.11`) strictly to crates that pull it transitively through `iroh` or `rustls-platform-verifier`. Scope `Zlib` strictly to `zlib-rs` (transitive via `gix`) with `NOTICE` attribution.
+* **Clean-room license boundary:** Keep Sharbh core code under `Apache-2.0` (`LICENSE`), with zero relicensing CLA (DCO-only via `Signed-off-by:`).
+* **Cargo license allowlist:** Allow only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, or `Apache-2.0 WITH LLVM-exception`. Allow `CC-BY-4.0` strictly for specification documents and external model weights with attribution. Allow `Unicode-3.0` strictly for transitive data-table crates with `NOTICE` attribution. Add crate-scoped `[[licenses.clarify]]` plus `[[licenses.exceptions]]` for `ring` (`MIT AND ISC AND OpenSSL`). Scope `CDLA-Permissive-2.0` (`webpki-roots >= 0.26.11`) strictly to crates that pull it transitively through `iroh` or `rustls-platform-verifier`. Scope `Zlib` strictly to `zlib-rs` (transitive via `gix`), `foldhash`, and `slotmap` with `NOTICE` attribution.
 * **Excluded licenses:** Do not copy source code, prompts, templates, or verbatim schemas from incompatible repos. This includes proprietary, copyleft (`GPL`, `AGPL`, `LGPL`, `MPL`, `EPL`), `BSD-4-Clause`, and all-rights-reserved repos. It also excludes source-available licenses (`SUL-1.0`, `FSL`, `BSL`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`).
 * **ASD-STE100 IP boundary:** Do not copy, commit, or redistribute copyrighted ASD-STE100 Issue 9 specification text or official ASD dictionary files.
 * **Latest technology baseline:** Use stable Rust (`Edition 2024`, Cargo resolver `3`, `1.100.x`, rolling MSRV `1.92.0+`). Support `WASI 0.3`, `MCP Apps`, `ACP v2`, `Git 3.0`, `HTTP/3`, and `WebTransport`.
@@ -21,7 +21,7 @@ Assign exactly one verdict tier to each external tool, crate, protocol, or infra
 * **`Foundation` (Reuse Permissive OSS, CNCF, Open Formats, and Protocols):** Reuse commodity blocks that do not differentiate the product. Examples include permissive crates: `tokio`, `rustls`, `ropey`, `tree-sitter`, `alacritty_terminal`, `wasmtime`, `cedar-policy`, `iroh`, `loro`, `llguidance`, `mistral.rs`, and `harper-core`. Examples also include Git formats, OCI, Kubernetes/CNCF, and open specs (`MCP`, `ACP`, `LSP`, `DAP`, `SCIP`, `OTLP`, `SARIF`, `WASI`).
   * Wrap every `Foundation` crate behind a first-party Sharbh trait. If a crate lacks needed features, fork permissive code with attribution. Alternatively, build a clean-room pure-Rust library crate. Document trade-offs, fork paths, and future plans in `adr/`.
 * **`Interop` (Optional External Targets Only):** Invoke external ecosystems that Sharbh does not replace. Examples include Xcode, Unity, Godot, Figma, Postgres/Dolt/Neon, `git` CLI (`GPL-2.0`), and `cvc5` (`BSD-3-Clause`). They also include `duckdb` CLI, Lean 4, Verus, Kani, and remote K8s cluster runners. Also allow optional BYO-subscription `ACP` escape hatches. Do not use `Interop` targets as the primary runtime.
-* **`Disqualified`:** Exclude tools from code, prompt, template, schema, or runtime linkage due to incompatible licenses, compromised supply chains, or archived status. Still analyze public observable UX and unique functional concepts to build clean-room pure-Rust `MIT` equivalents inside `srx`.
+* **`Disqualified`:** Exclude tools from code, prompt, template, schema, or runtime linkage due to incompatible licenses, compromised supply chains, or archived status. Still analyze public observable UX and unique functional concepts to build clean-room pure-Rust `Apache-2.0` equivalents inside `srx`.
 
 ## 3. Design and Dossier Conventions (`design/`)
 
@@ -82,11 +82,11 @@ Follow ASD-STE100 Issue 9 strictly in all Sharbh Markdown documents, ADRs, speci
 * Do not edit crate versions by hand. Run `cargo xtask version sync`, `cargo xtask version check`, or `cargo xtask release prepare`.
 * Sign release tags (`vMAJOR.MINOR.PATCH` or prerelease tags) with SSH per `tag.gpgsign=true`.
 * Make small atomic commits right after each verified milestone passes checks. Group each commit around one logical change.
-* Use repo-local name `Sarvex ☠ Jatasra` (`@sarvex`) and email `sarvex.jatasra@gmail.com` for Sharbh commits, disclosures, and community docs.
+* Use repo-local name `Sarvex ☠ Jatasra` (`@sarvex`) and email `sarvex.jatasra@gmail.com` for maintainer Sharbh commits, disclosures, and community docs.
 * Keep `user.signingkey`, `gpg.format=ssh`, `commit.gpgsign=true`, and `pull.rebase=true` from `~/.gitconfig`. Do not pass `--no-gpg-sign`.
 * Push verified signed commits to `origin/main` after each logical batch passes checks. Do not force-push `main`.
 * Create a dedicated Git worktree under `~/Knowledge/worktrees/sharbh-<slug>` for each agent session or parallel task. Do not use `/tmp` or share the primary `main` working tree across concurrent sessions.
-* Verify `git config user.name` equals `Sarvex ☠ Jatasra` and `git config user.email` equals `sarvex.jatasra@gmail.com` inside every Sharbh worktree before each commit.
+* Verify `git config user.name` and `git config user.email` match the contributor's `Signed-off-by:` DCO identity (or `Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>` when using the maintainer signing key) inside every Sharbh worktree before each commit.
 * Run `.githooks/pre-commit` and workspace checks inside the dedicated worktree. Do not pass `--no-verify` or `--no-gpg-sign`.
 * Rebase verified atomic commits onto `origin/main` per `pull.rebase=true`, push periodically without force-push, and remove the worktree once pushed.
 * Direct maintainer commits use `commit.gpgsign=true`. Unattended parallel workers inside Refinery create unsigned local commits; one human SSH-signed wave commit promotes them onto `origin/main`.

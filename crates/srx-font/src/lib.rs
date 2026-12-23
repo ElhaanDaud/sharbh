@@ -1,4 +1,4 @@
-//! Zero-dependency pure-Rust clean-room MIT Nerd Font compiler, patcher, and SFNT verifier.
+//! Zero-dependency pure-Rust clean-room Apache-2.0 Nerd Font compiler, patcher, and SFNT verifier.
 
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]

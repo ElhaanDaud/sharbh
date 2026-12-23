@@ -1222,7 +1222,7 @@ fn check_header(rel: &str, text: &str, version: &str, out: &mut Vec<Violation>) 
                 rel.to_owned(),
                 line_no,
                 "HEADER_STALE",
-                "Core Sharbh license is `MIT`, not `MIT OR Apache-2.0`.".to_owned(),
+                "Core Sharbh license is `Apache-2.0`, not `MIT OR Apache-2.0`.".to_owned(),
             ));
         }
     }

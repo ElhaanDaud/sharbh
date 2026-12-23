@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-0F766E?style=flat-square" alt="License: MIT" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-0F766E?style=flat-square" alt="License: Apache-2.0" /></a>
   <a href="./Cargo.toml"><img src="https://img.shields.io/badge/Rust-Edition_2024_%C2%B7_1.92.0+-0F1115?style=flat-square&logo=rust&logoColor=white" alt="Rust Edition 2024, MSRV 1.92.0+" /></a>
   <a href="./specs/README.md"><img src="https://img.shields.io/badge/Workspace-44_Crates_%C2%B7_6_Surfaces-1E293B?style=flat-square" alt="44 crates across 6 native surfaces" /></a>
   <a href="https://github.com/SharbhDev/sharbh/actions/workflows/ci.yml"><img src="https://github.com/SharbhDev/sharbh/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
@@ -45,7 +45,7 @@
 
 <!-- srx:sync:start:readme_status -->
 > [!NOTE]
-> **Release status (`VERSION 0.0.1`):** This repository holds architecture specs, 15 core principles, 18 accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [640-tool audit](./dossiers/README.md), [211 papers](./research/README.md), and [10 crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, Verify/Index, and full pure-Rust RSCode IDE ADE (`36` crates; `8` CLI binaries, `15` desktop binaries, `srx-mobile`, and `srx-relay`).
+> **Release status (`VERSION 0.0.1`):** This repository holds architecture specs, 15 core principles, 19 accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [640-tool audit](./dossiers/README.md), [211 papers](./research/README.md), and [10 crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, Verify/Index, and full pure-Rust RSCode IDE ADE (`36` crates; `8` CLI binaries, `15` desktop binaries, `srx-mobile`, and `srx-relay`).
 <!-- srx:sync:end:readme_status -->
 
 ---
@@ -240,8 +240,8 @@ Each external library sits behind a first-party Sharbh trait in [adr/README.md](
 | [ADR-0009](./adr/0009-shulini.md) | Two-Track isolation (`srx-sn`, `srx-sbc`) | Separates Track A Rust ADE from Track B `Shulni` and `Prangri` wings. |
 | [ADR-0010](./adr/0010-pqc.md) | `ring` + `libcrux-ml-kem` + `srx-pqc-sys` | Hybrid PQC TLS 1.3 (`X25519MLKEM768`) and external `-fno-lto` archive. |
 | [ADR-0011](./adr/0011-inference.md) | Local-first hybrid LLM routing | `srxd`-owned leases, Phase 1 `Interop`, gated Phase 2 `srx-llm-local`. |
-| [ADR-0012](./adr/0012-font.md) | Zero-dependency `srx-font` (`MIT`) | Clean-room `Normal`, `Mono`, and `Symbols` TTFs with TrueType hinting, Extended Latin, Greek/Math, and Devanagari. |
-| [ADR-0013](./adr/0013-arcade.md) | Zero-dependency WebGL2 `srx-arcade` (`MIT`) | Procedural 3D developer arcade (`srx-arcade`, `srx-arcade-sys`) behind a route-scoped CSP airlock. |
+| [ADR-0012](./adr/0012-font.md) | Zero-dependency `srx-font` (`Apache-2.0`) | Clean-room `Normal`, `Mono`, and `Symbols` TTFs with TrueType hinting, Extended Latin, Greek/Math, and Devanagari. |
+| [ADR-0013](./adr/0013-arcade.md) | Zero-dependency WebGL2 `srx-arcade` (`Apache-2.0`) | Procedural 3D developer arcade (`srx-arcade`, `srx-arcade-sys`) behind a route-scoped CSP airlock. |
 | [ADR-0014](./adr/0014-platforms.md) | Sibling-repo `Sharbh Hub` + `Sharbh Gateway` | `DSSE`+`TUF` manifest trust, `ZdrAssurance`, and Hugging Face / OpenCode Zen & Go `Interop`. |
 | [ADR-0015](./adr/0015-plugin.md) | Unified Plugin Ecosystem (`plugin.toml` + `JCS`) | Staged `v0.1.0`–`v0.4.0` plugins, `BLAKE3` lockfile, `Cedar` templates, and `WASI 0.3` boundary. |
 | [ADR-0016](./adr/0016-blobs.md) | Content-Verified Blob and Torrent Distribution | `iroh-blobs`, `hub_download.rs`, `BEP 52` codec, and default-off `--features blob-bt`. |
@@ -284,7 +284,7 @@ Clone the repository and use the live research catalog, normative specs, fonts, 
 | [Normative Crate Specs](./specs/README.md) | Rust trait contracts, IPC frames, SQLite schemas, Cedar rules, and test gates. |
 | [Core Principles](./principles/README.md) | Normative Rank 1–4 design rules with conflict precedence and literature backing. |
 | [Accepted ADRs](./adr/README.md) | Locked foundation choices, trade-offs, fork paths, and exit triggers. |
-| [Sharbh MIT Nerd Fonts](./brand/fonts/README.md) | Zero-dependency `srx-font` suite (`Normal`, `Mono`, `Symbols`) with TrueType hinting, Extended Latin, Greek/Math, and Devanagari. |
+| [Sharbh Apache-2.0 Nerd Fonts](./brand/fonts/README.md) | Zero-dependency `srx-font` suite (`Normal`, `Mono`, `Symbols`) with TrueType hinting, Extended Latin, Greek/Math, and Devanagari. |
 | [CEDAR: BREACH Arcade](https://sharbh.dev/learn/play/cedar/) | Procedural WebGL2 containment trainer (`srx-arcade`) behind a route-scoped CSP airlock ([ADR-0013](./adr/0013-arcade.md)). |
 
 ```bash
@@ -358,7 +358,7 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 * [research/README.md](./research/README.md) — 211 verified academic papers (`catalog.yaml`, `papers.yaml`, `references.bib`, and 12 domain briefs).
 * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.
 * [design/gtm.md](./design/gtm.md) — Master Go-to-Market (GTM) strategy, ICPs, PLG flywheel, and 16-track displacement playbook.
-* [design/business.md](./design/business.md) — Business model, two-pillar commercial boundary, unit economics, and permanent MIT pledge.
+* [design/business.md](./design/business.md) — Business model, two-pillar commercial boundary, unit economics, and permanent Apache-2.0 pledge.
 * [design/venture.md](./design/venture.md) — Trinity 90/10 priority, `M0`–`M4` proof gates, and angel-readiness controls.
 * [design/platforms.md](./design/platforms.md) — Dedicated platforms (`hub.sharbh.dev`, `api.sharbh.dev`, `ADR-0014`), manifest trust, and aggregator interop.
 * [design/marketplace.md](./design/marketplace.md) — Federated marketplace catalog, static discovery, and verified distribution.
@@ -368,8 +368,8 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 * [design/venture.md](./design/venture.md) — Trinity venture readiness and empirical proof gates.
 * [design/sovereignty.md](./design/sovereignty.md) — Hostile-takeover and copyright-claim defense across Sharbh, Shulni, and Prangri.
 * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.
-* [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, first-party `MIT` vector IR icons, and TUI glyph fallbacks.
-* [brand/fonts/README.md](./brand/fonts/README.md) — Clean-room `MIT` Sharbh Nerd Font suite (14 Normal, Mono, and Symbols variants).
+* [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, first-party `Apache-2.0` vector IR icons, and TUI glyph fallbacks.
+* [brand/fonts/README.md](./brand/fonts/README.md) — Clean-room `Apache-2.0` Sharbh Nerd Font suite (14 Normal, Mono, and Symbols variants).
 * [scripts/README.md](./scripts/README.md) — pure-Rust `cargo xtask` automation and cross-platform packager (2 manifests/tools, dry-run ready ahead of `v0.1.0`).
 <!-- srx:sync:end:readme_research_drawer -->
 
@@ -379,7 +379,7 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 
 ## License and Author
 
-MIT License — Copyright (c) 2026 Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`). Zero CLA required. Clean-room `MIT` core ([LICENSE](./LICENSE), [NOTICE](./NOTICE)); see [AGENTS.md](./AGENTS.md) for the strict Cargo license allowlist.
+Apache-2.0 License — Copyright 2026 Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`). Zero CLA required (DCO-only via `Signed-off-by:`). Clean-room `Apache-2.0` core ([LICENSE](./LICENSE), [NOTICE](./NOTICE), [DCO](./DCO), [TRADEMARKS.md](./TRADEMARKS.md)); see [AGENTS.md](./AGENTS.md) for the strict Cargo license allowlist.
 
 * **Follow releases:** Star or Watch this repository and track [Releases](https://github.com/SharbhDev/sharbh/releases).
 * **Contribute & security:** [CONTRIBUTING.md](./CONTRIBUTING.md) · [SECURITY.md](./SECURITY.md) · [CONDUCT.md](./CONDUCT.md) · [GOVERNANCE.md](./GOVERNANCE.md) · [MAINTAINERS.md](./MAINTAINERS.md) · [SUPPORT.md](./SUPPORT.md) · [CHANGELOG.md](./CHANGELOG.md).

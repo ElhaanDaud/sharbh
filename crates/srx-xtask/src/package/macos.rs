@@ -321,7 +321,7 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
                 "  - Generate Sharbh.icns from brand/assets/icon.jpg via sips -s format png + iconutil"
             );
             println!(
-                "  - Stage 14 MIT Sharbh Nerd Font sidecar TTFs + MANIFEST.toml into Contents/Resources/Fonts/"
+                "  - Stage 14 Apache-2.0 Sharbh Nerd Font sidecar TTFs + MANIFEST.toml into Contents/Resources/Fonts/"
             );
             println!(
                 "  - Assemble {} with Info.plist CFBundleShortVersionString={version} and ATSApplicationFontsPath=Fonts",

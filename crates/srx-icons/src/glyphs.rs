@@ -120,7 +120,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E900}",
             color: ColorToken::ForgedRust,
             a11y_label: "Sharbh mark",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -135,7 +135,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E901}",
             color: ColorToken::SilverCrescent,
             a11y_label: "Sharbh tray mark",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     // 2. Custom first-party domain glyphs (7)
@@ -153,7 +153,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E902}",
             color: ColorToken::ForgedRust,
             a11y_label: "Kernel daemon",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -168,7 +168,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E903}",
             color: ColorToken::StormCobalt,
             a11y_label: "Change identifier",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -185,7 +185,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E904}",
             color: ColorToken::EmeraldSeal,
             a11y_label: "Holistic checkpoint",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -202,7 +202,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E905}",
             color: ColorToken::LuminousGold,
             a11y_label: "Blind oracle barrier",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -219,7 +219,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E906}",
             color: ColorToken::MoltenAmber,
             a11y_label: "Egress lattice posture",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -236,7 +236,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E907}",
             color: ColorToken::StormCobalt,
             a11y_label: "Technical English lint",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -253,7 +253,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E908}",
             color: ColorToken::MoltenAmber,
             a11y_label: "Resource lease slot",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     // 3. OSC 7501 agent lifecycle states (7) — strictly disjoint from PlanTaskStatus
@@ -269,7 +269,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E909}",
             color: ColorToken::MutedAsh,
             a11y_label: "Agent idle",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -286,7 +286,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E90A}",
             color: ColorToken::StormCobalt,
             a11y_label: "Agent thinks",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -301,7 +301,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E90B}",
             color: ColorToken::StormCobalt,
             a11y_label: "Tool active",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -318,7 +318,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E90C}",
             color: ColorToken::MoltenAmber,
             a11y_label: "Approval needed",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -335,7 +335,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E90D}",
             color: ColorToken::CrimsonFury,
             a11y_label: "Agent blocked",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -352,7 +352,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E90E}",
             color: ColorToken::EmeraldSeal,
             a11y_label: "Task complete",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -369,7 +369,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E90F}",
             color: ColorToken::CrimsonFury,
             a11y_label: "Worker crash",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     // 4. Three orthogonal control axes (11)
@@ -387,7 +387,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E910}",
             color: ColorToken::SilverCrescent,
             a11y_label: "Autonomy manual",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -404,7 +404,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E911}",
             color: ColorToken::StormCobalt,
             a11y_label: "Autonomy pair",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -421,7 +421,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E912}",
             color: ColorToken::MoltenAmber,
             a11y_label: "Autonomy wave",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -436,7 +436,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E913}",
             color: ColorToken::ForgedRust,
             a11y_label: "Autonomy dark factory",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -453,7 +453,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E914}",
             color: ColorToken::EmeraldSeal,
             a11y_label: "Sandbox tier 1 microVM",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -468,7 +468,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E915}",
             color: ColorToken::StormCobalt,
             a11y_label: "Sandbox tier 2 OS",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -485,7 +485,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E916}",
             color: ColorToken::MoltenAmber,
             a11y_label: "Sandbox tier 3 worktree",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -502,7 +502,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E917}",
             color: ColorToken::EmeraldSeal,
             a11y_label: "Egress airgap local",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -519,7 +519,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E918}",
             color: ColorToken::StormCobalt,
             a11y_label: "Egress LAN mesh",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -536,7 +536,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E919}",
             color: ColorToken::MoltenAmber,
             a11y_label: "Egress internet relay",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -551,7 +551,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E91A}",
             color: ColorToken::CrimsonFury,
             a11y_label: "Context tainted",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     // 5. Eight VerificationEnvelope statuses (8)
@@ -567,7 +567,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E91B}",
             color: ColorToken::EmeraldSeal,
             a11y_label: "Check pass",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -582,7 +582,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E91C}",
             color: ColorToken::CrimsonFury,
             a11y_label: "Check fail",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -599,7 +599,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E91D}",
             color: ColorToken::MoltenAmber,
             a11y_label: "Check unknown",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -616,7 +616,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E91E}",
             color: ColorToken::MoltenAmber,
             a11y_label: "Check timeout",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -631,7 +631,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E91F}",
             color: ColorToken::CrimsonFury,
             a11y_label: "Resource limit hit",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -646,7 +646,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E920}",
             color: ColorToken::MutedAsh,
             a11y_label: "Check cancel",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -661,7 +661,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E921}",
             color: ColorToken::MutedAsh,
             a11y_label: "Check skip",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -676,7 +676,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E922}",
             color: ColorToken::MutedAsh,
             a11y_label: "Not applicable",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     // 6. Safety, voice, collaboration, and cluster badges (10)
@@ -692,7 +692,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E923}",
             color: ColorToken::CrimsonFury,
             a11y_label: "Breaker open",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -709,7 +709,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E924}",
             color: ColorToken::CrimsonFury,
             a11y_label: "Action irreversible",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -726,7 +726,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E925}",
             color: ColorToken::MutedAsh,
             a11y_label: "Voice off",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -743,7 +743,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E926}",
             color: ColorToken::StormCobalt,
             a11y_label: "Voice listening standby",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -758,7 +758,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E927}",
             color: ColorToken::MoltenAmber,
             a11y_label: "Voice loading model",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -775,7 +775,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E928}",
             color: ColorToken::ForgedRust,
             a11y_label: "Microphone live",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -792,7 +792,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E929}",
             color: ColorToken::EmeraldSeal,
             a11y_label: "Call active",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -809,7 +809,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E92A}",
             color: ColorToken::StormCobalt,
             a11y_label: "Cluster burst active",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -826,7 +826,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E92B}",
             color: ColorToken::MoltenAmber,
             a11y_label: "Offline queue mode",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -843,7 +843,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E92C}",
             color: ColorToken::EmeraldSeal,
             a11y_label: "Local full mode",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     // 7. Plan task status glyphs (7) — strictly disjoint from OSC 7501 AgentLifecycle
@@ -861,7 +861,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E92D}",
             color: ColorToken::MutedAsh,
             a11y_label: "Task status backlog",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -876,7 +876,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E92E}",
             color: ColorToken::SilverCrescent,
             a11y_label: "Task status todo",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -893,7 +893,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E92F}",
             color: ColorToken::StormCobalt,
             a11y_label: "Task status in progress",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -910,7 +910,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E930}",
             color: ColorToken::MoltenAmber,
             a11y_label: "Task status in review",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -927,7 +927,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E931}",
             color: ColorToken::CrimsonFury,
             a11y_label: "Task status blocked",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -944,7 +944,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E932}",
             color: ColorToken::EmeraldSeal,
             a11y_label: "Task status done",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -961,7 +961,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E933}",
             color: ColorToken::MutedAsh,
             a11y_label: "Task status cancelled",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     // 8. Reduced-motion static fallback (1)
@@ -977,7 +977,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E934}",
             color: ColorToken::MoltenAmber,
             a11y_label: "Operation waiting",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     // 9. Sharbh Trinity wings (2)
@@ -995,7 +995,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E935}",
             color: ColorToken::EmeraldSeal,
             a11y_label: "Shulni language",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
     GlyphEntry {
@@ -1012,7 +1012,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_nerd_font: "\u{E936}",
             color: ColorToken::StormCobalt,
             a11y_label: "Prangri graphics engine",
-            license_tag: "MIT",
+            license_tag: "Apache-2.0",
         },
     },
 ];

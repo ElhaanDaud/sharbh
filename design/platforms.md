@@ -13,7 +13,7 @@
 
 Sharbh stays local-first under `P-08` with `AirgapLocal` defaults, zero mandatory accounts, and zero default telemetry. Some developers also need verified ecosystem catalogs, managed cloud routing, and direct bridges to external platforms.
 
-This document specifies two opt-in, self-hostable pure-Rust (`MIT`) platforms packaged in dedicated sibling repositories outside the frozen `36 + 3 + 1 + 4 = 44` ADE runtime crate partition:
+This document specifies two opt-in, self-hostable pure-Rust (`Apache-2.0`) platforms packaged in dedicated sibling repositories outside the frozen `36 + 3 + 1 + 4 = 44` ADE runtime crate partition:
 
 1. **Sharbh Hub (`hub.sharbh.dev`, `SharbhDev/hub`):** A signed manifest catalog for `WeightCasStore` model weights, `SKILL.md` skills, `Cedar` policy packs, brand themes, public smoke evaluation suites, and future `WASI 0.3` plugins. Multi-gigabyte weight blobs federate to external mirrors (Cloudflare R2, `OCI` 1.1 registries, S3, or Hugging Face mirrors). Pre-GA Hub runs as a static signed catalog snapshot (`< 2 MiB`).
 2. **Sharbh Gateway (`api.sharbh.dev` and `console.sharbh.dev`, `SharbhDev/gateway`):** A stateless pure-Rust inference router with two non-colliding billing modes: **`metered`** (prepaid pay-as-you-go with pre-flight reservations) and **`pack`** (quota-capped monthly open-weight tier denominated in `wholesale_usd_micros`). Hosted multi-tenant operation waits until after `v0.1.0` GA.
@@ -167,7 +167,7 @@ Rolling-window depletion differs from both transient HTTP `429` bursts and perma
 
 | Quadrant | Evidence-Backed Assessment |
 | :--- | :--- |
-| **Strengths** | Signed `TUF` + `DSSE` Ed25519 provenance; `4 MiB` chunk verification; zero-markup direct BYOK baseline; pure-Rust `MIT` sibling servers; `AirgapLocal` default with zero mandatory accounts. |
+| **Strengths** | Signed `TUF` + `DSSE` Ed25519 provenance; `4 MiB` chunk verification; zero-markup direct BYOK baseline; pure-Rust `Apache-2.0` sibling servers; `AirgapLocal` default with zero mandatory accounts. |
 | **Weaknesses** | External aggregators lack verifiable wire-level `ZDR`; no native Xet download protocol pre-`v0.4.0`; hosted `api.sharbh.dev` and `console.sharbh.dev` remain gated post-`v0.1.0` GA. |
 | **Opportunities** | Fill the trust gap left by unsigned model hubs and opaque SaaS gateways; let enterprises self-host wire-identical `Sharbh Hub` and `Sharbh Gateway` mirrors. |
 | **Threats** | `pack` adverse selection under parallel `Refinery` waves; upstream ToS blocks on third-party clients (`opencode-go`); carding fraud on self-serve `metered` accounts; malicious GGUF `chat_template` payloads. |
@@ -185,10 +185,10 @@ Rolling-window depletion differs from both transient HTTP `429` bursts and perma
 
 ### 7.3 Competitive Positioning and TCO
 
-| Dimension | Hugging Face (`Interop`) | OpenCode Zen / Go (`Interop`) | `Sharbh Hub` + `Gateway` (`MIT`) |
+| Dimension | Hugging Face (`Interop`) | OpenCode Zen / Go (`Interop`) | `Sharbh Hub` + `Gateway` (`Apache-2.0`) |
 | :--- | :--- | :--- | :--- |
 | **Primary Artifact** | Raw weights + Inference Providers router | Curated PAYG (`Zen`) + open-weight plan (`Go`) | Signed manifests + blind-streaming router |
-| **Platform Markup** | `0%` on Inference Providers; Pro credits | Usage pricing (`Zen`); ~$10–$40/mo (`Go`) | Self-hostable `MIT`; hosted pricing in [gtm.md](./gtm.md) |
+| **Platform Markup** | `0%` on Inference Providers; Pro credits | Usage pricing (`Zen`); ~$10–$40/mo (`Go`) | Self-hostable `Apache-2.0`; hosted pricing in [gtm.md](./gtm.md) |
 | **Self-Hostable** | No (managed SaaS) | No (managed SaaS) | Yes (static index + pure-Rust sibling binary) |
 | **Offline / Airgap** | Manual cache download only | Blocked (cloud-only) | Local snapshot + `WeightCasStore` offline mode |
 | **Provenance** | Repository commit hashes | No signed per-turn route receipt | `TUF` + `DSSE` Ed25519 + `X-Srx-Route-Attestation` |
@@ -199,7 +199,7 @@ Rolling-window depletion differs from both transient HTTP `429` bursts and perma
 | :--- | :--- | :--- | :--- | :--- |
 | **Air-Gapped Security Lead** | Approve verified weights and `Cedar` packs offline | Unsigned mirrors and opaque SaaS gateways | Low (static mirror import) | `TUF` + `DSSE` snapshot + `SupervisedAirgap` |
 | **Daily Coding Agent User** | Predictable monthly spend without surprise overages | Silent paid spillover and `429` quarantine loops | Low (drop-in `UserGlobal` config) | `BillingClass` barrier + local spillover notice |
-| **Enterprise Platform Team** | Centralize team inference with zero payload logging | SaaS data-processing risk and fragmented keys | Low (single `srx-gateway` binary) | Self-hosted `MIT` gateway + `X-Srx-Route-Attestation` |
+| **Enterprise Platform Team** | Centralize team inference with zero payload logging | SaaS data-processing risk and fragmented keys | Low (single `srx-gateway` binary) | Self-hosted `Apache-2.0` gateway + `X-Srx-Route-Attestation` |
 
 ### 7.5 Failure-Mode and Effects Analysis (FMEA)
 
@@ -220,7 +220,7 @@ Rolling-window depletion differs from both transient HTTP `429` bursts and perma
 | **Phase 0 (Landed)** | `v0.0.1` | `design/platforms.md`, `adr/0014-platforms.md`, Track 9 `Interop` dossiers (`huggingface`, `opencode-zen`), `features/ledger.yaml` parity, `srx-proto`/`srx-policy`/`srx-kernel`/`srx-llm` hardening. |
 | **Phase 1 (Landed)** | `v0.1.0` | `srx-proxy` outbound `tokio-rustls`, dial-time DNS IP pinning, OS-keyring injection, and JSON-body `model`/`:subprovider` checks for `DeclassificationReceipt`s; `srx-llm` OpenAI Responses API (`/v1/responses`), `upstream_path`/`wire_protocol`, honest `User-Agent`/`X-Request-Id`, and rolling-window `429` mapping. |
 | **Phase 2 (Landed)** | `v0.1.x`–`v0.2.0` | Shared `TUF` + `DSSE` Ed25519 verifier in `srx-proto::hub` and `srx-policy::hub`, `4 MiB` chunk-verified streaming download in `srx-sandbox::hub_download`, sibling `provenance.json` in `srx-llm`, and offline `srx hub` CLI (`verify`, `list`, `pin-check`). |
-| **Phase 3 (Landed)** | `v0.2.0`–`v0.3.0+` | Phase 3A client contracts (`srx-proto::gateway`, `srx-policy::gateway`, `srx-llm::gateway`, provider slug `gateway`), offline `srx gateway` CLI (`verify-attestation`, `check-admission`, `parse-headers`), and linked sibling submodule `SharbhDev/gateway` (`srx-gateway`: self-hostable `MIT`, blind streaming, pre-flight reservation, route attestations, canaries). Hosted `api.sharbh.dev` / `console.sharbh.dev` wait for post-`v0.1.0` sign-off. |
+| **Phase 3 (Landed)** | `v0.2.0`–`v0.3.0+` | Phase 3A client contracts (`srx-proto::gateway`, `srx-policy::gateway`, `srx-llm::gateway`, provider slug `gateway`), offline `srx gateway` CLI (`verify-attestation`, `check-admission`, `parse-headers`), and linked sibling submodule `SharbhDev/gateway` (`srx-gateway`: self-hostable `Apache-2.0`, blind streaming, pre-flight reservation, route attestations, canaries). Hosted `api.sharbh.dev` / `console.sharbh.dev` wait for post-`v0.1.0` sign-off. |
 | **Phase 4 (Landed)** | `v0.4.0` | Activated `WASI 0.3` plugin manifests and `Cedar` capability proofs (`WasiCapabilityProof`, `.wasm` mirror checks, `--allow-wasi-plugins` CLI flag) across `srx-proto`, `srx-policy`, `srx`, and linked sibling submodule `SharbhDev/hub`. |
 
 ---

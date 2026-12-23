@@ -1,3 +1,5 @@
+// Portions adapted from RSCode (https://github.com/rokartur/rscode, Apache-2.0): diff algorithms.
+// See NOTICE for upstream attribution.
 //! Provides a line and word diff engine in pure Rust. Deduplicates moved blocks and
 //! re-anchors `HashAnchoredAnnotation` (`design/roadmap.md` §3.2, `FF-041`).
 

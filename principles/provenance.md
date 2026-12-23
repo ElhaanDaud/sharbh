@@ -39,6 +39,7 @@ Local workspace edits must rewind atomically without losing concurrent human wor
 | Offline `in-toto` / `DSSE` bundle export | Live | `crates/srx-verify/tests/dsse.rs` and `srx-verify --self-test` (`V-INV-14`, `V-INV-15`, `V-INV-21`, `V-TEST-22`) |
 | `SSHSIG` release signature and pre-upload verification | Live | `crates/srx-xtask/tests/xtask.rs` (`crates/srx-xtask/src/release.rs`) |
 | Detached hybrid PQC (`id-MLDSA65-Ed25519-SHA512` + `SLH-DSA`) release manifest check | Live | `crates/srx-verify/tests/pqc.rs` and `srx-verify --self-test` (`ADR-0010`, `G17.5`) |
+| `DCO` 1.1 `Signed-off-by:` trailers and `.srx/allowed_signers` SSH signing | Live | [DCO](../DCO), `.srx/allowed_signers`, and [ADR-0019](../adr/0019-licensing.md) |
 | Startup orphan GC for `Preparing`/`RollingBack` | Live | `crates/srx-kernel/` checkpoint lifecycle tests |
 
 ## 4. Refused Anti-Patterns

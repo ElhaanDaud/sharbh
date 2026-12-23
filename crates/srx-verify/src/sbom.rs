@@ -19,7 +19,6 @@ pub const ALLOWED_BASE_SPDX: &[&str] = &[
     "Unlicense",
     "CC0-1.0",
     "Apache-2.0 WITH LLVM-exception",
-    "CC-BY-4.0",
 ];
 
 /// Components forbidden from bundling inside Sharbh release archives (`deny.toml`, `specs/verify.md` Gate 3).
@@ -218,12 +217,23 @@ fn is_unicode_exception_crate(name: &str) -> bool {
         || name.starts_with("zerovec")
 }
 
+fn is_doc_or_weight_component(name: &str) -> bool {
+    let lower = normalize_component_name(name);
+    lower.starts_with("parakeet")
+        || lower.ends_with(".onnx")
+        || lower.ends_with(".gguf")
+        || lower.ends_with(".safetensors")
+        || lower.ends_with(".md")
+        || lower.starts_with("spec-")
+}
+
 /// Checks one SPDX atom (or `<id> WITH <exception>`) against Sharbh's base allowlist and scoped exceptions.
 fn is_spdx_atom_allowed(component_name: &str, spdx_atom: &str) -> bool {
     if ALLOWED_BASE_SPDX.contains(&spdx_atom) {
         return true;
     }
     match spdx_atom {
+        "CC-BY-4.0" => is_doc_or_weight_component(component_name),
         "OpenSSL" => component_name == "ring",
         "CDLA-Permissive-2.0" => component_name == "webpki-roots",
         "Zlib" => matches!(component_name, "zlib-rs" | "foldhash" | "slotmap"),

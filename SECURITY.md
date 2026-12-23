@@ -40,3 +40,8 @@ Reports on these boundaries receive top priority:
 * `BEP 27` `private=1` swarm isolation and `Egress Tier` leak paths in `BlobSwarm`.
 * Supply-chain or license violations against the Cargo allowlist in [AGENTS.md](./AGENTS.md).
 * Plaintext credential leaks in SQLite tables, logs, or child process environments.
+
+## Historical Commit Provenance and Signing
+
+* **Maintainer SSH signing key fingerprint:** `SHA256:WwQ2rJYJd1x9u6KG1Fe/2yxGG1XXIxbY4cH+xewWaSQ` (`.srx/allowed_signers`, ED25519).
+* **Preserved founding commits:** Pushed founding commits `25aefaa0` and `adb75978` in `sharbh` (plus `8abe6a2` in `shulni` and `6ccb536` in `prangri`) carry `sarvex@ethara.ai` author metadata. Sharbh keeps those pushed commits untouched to avoid history rewriting or discovery spoliation. Offline employer IP waiver review is tracked under `OQ-S3` in [design/sovereignty.md](./design/sovereignty.md).

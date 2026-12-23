@@ -72,7 +72,7 @@ fn inv_surf_13_registry_integrity_unique_ids_and_embedded_cap() {
     for spec in specs {
         assert!(ids.insert(spec.id), "duplicate glyph id: {}", spec.id);
         assert!(
-            matches!(spec.license_tag, "ISC" | "MIT"),
+            matches!(spec.license_tag, "Apache-2.0" | "ISC" | "MIT"),
             "disallowed license tag on {}: {}",
             spec.id,
             spec.license_tag
@@ -375,7 +375,7 @@ fn phase2_ui_icons_nerd_vectors_sprite_and_tessellator() {
             "UI icon collides with Trinity id: {}",
             spec.id
         );
-        assert_eq!(spec.license_tag, "MIT");
+        assert_eq!(spec.license_tag, "Apache-2.0");
         assert!(!spec.a11y_label.trim().is_empty());
         assert!(
             spec.a11y_label.split_whitespace().count() <= 6,
@@ -493,7 +493,7 @@ fn phase3_file_icons_uniqueness_resolver_bidi_tinting_and_mobile_vd() {
             "collision or duplicate File id: {}",
             spec.id
         );
-        assert_eq!(spec.license_tag, "MIT");
+        assert_eq!(spec.license_tag, "Apache-2.0");
         assert!(!spec.a11y_label.trim().is_empty());
         assert!(spec.a11y_label.split_whitespace().count() <= 6);
         assert!(!spec.a11y_label.contains('\''));

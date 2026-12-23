@@ -1580,7 +1580,7 @@ impl DriveRunner {
             if spec.tui_ascii.is_empty() || !spec.tui_ascii.is_ascii() {
                 registry_ok = false;
             }
-            if !matches!(spec.license_tag, "ISC" | "MIT") {
+            if !matches!(spec.license_tag, "Apache-2.0" | "ISC" | "MIT") {
                 registry_ok = false;
             }
         }
@@ -3462,7 +3462,7 @@ impl DriveRunner {
         let mut all_a11y_labels_valid = glyphs_audited > 0;
 
         for spec in specs {
-            if !matches!(spec.license_tag, "ISC" | "MIT") {
+            if !matches!(spec.license_tag, "Apache-2.0" | "ISC" | "MIT") {
                 all_licenses_valid = false;
             }
             if spec.id.is_empty()

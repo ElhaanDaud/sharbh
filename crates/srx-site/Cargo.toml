@@ -6,9 +6,9 @@ version = "0.0.1"
 publish = false
 edition = "2024"
 rust-version = "1.92.0"
-license = "MIT"
+license = "Apache-2.0"
 repository = "https://github.com/SharbhDev/sharbh"
-authors = ["Sarvex <sarvex.jatasra@gmail.com>"]
+authors = ["Sarvex Jatasra <sarvex.jatasra@gmail.com>"]
 description = "Pure-Rust static site generator for Sharbh GitHub Pages and sharbh.dev"
 
 [dependencies]

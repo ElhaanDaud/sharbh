@@ -10,7 +10,7 @@
 
 ## Context
 
-Sharbh currently holds four overlapping plugin/manifest schemas (`srx-mcp::customizations::PluginBundleManifest` `plugin.json`, `srx-wit::manifest::PluginManifest`, `srx-proto::hub::HubManifest`/`HubDsseEnvelope`, and `srx-verify::dsse::DsseEnvelope`). Rival ecosystems depend on Node/Bun JavaScript extension hosts, native `.dylib`/`.so` dynamic libraries, or mandatory SaaS marketplaces that violate Sharbh's `<50 MiB` `srxd` idle-RSS budget, `AirgapLocal` default, clean-room `MIT` boundary, and `Cedar` confinement rules.
+Sharbh currently holds four overlapping plugin/manifest schemas (`srx-mcp::customizations::PluginBundleManifest` `plugin.json`, `srx-wit::manifest::PluginManifest`, `srx-proto::hub::HubManifest`/`HubDsseEnvelope`, and `srx-verify::dsse::DsseEnvelope`). Rival ecosystems depend on Node/Bun JavaScript extension hosts, native `.dylib`/`.so` dynamic libraries, or mandatory SaaS marketplaces that violate Sharbh's `<50 MiB` `srxd` idle-RSS budget, `AirgapLocal` default, clean-room `Apache-2.0` boundary, and `Cedar` confinement rules.
 
 Live checks on `origin/main` also confirm four gaps:
 

@@ -11,7 +11,7 @@
 * **Total Tool Dossiers:** 640 (7 manual source-level audits + 633 track dossiers)
 * **Verdict Breakdown:** `Supersede`: 258 | `Foundation`: 65 | `Interop`: 245 | `Disqualified`: 72
 * **Roadmap Partition:** `36 + 3 + 1 + 4 = 44` crates (`v0.1.0` through `v1.0.0`)
-* **Core Artifacts:** 15 principles | 10 crate specs | 18 ADRs | 20 feature docs (16 subsystem) | 211 papers
+* **Core Artifacts:** 15 principles | 10 crate specs | 19 ADRs | 20 feature docs (16 subsystem) | 211 papers
 <!-- srx:sync:end:design_index_stats -->
 
 > [!NOTE]
@@ -21,7 +21,7 @@
 
 ## Overview
 
-Sharbh targets a bootstrapped software company (`$1M–$20M` annual recurring revenue (`ARR`), `1–18` staff). It accepts zero venture capital growth mandates. All planned runtime crates listed in [Release Roadmap](./roadmap.md) stay pure `MIT`, local-first (`AirgapLocal` default), zero-account, and zero-default-telemetry under [P-01](../principles/cleanroom.md), [P-08](../principles/offline.md), and [P-10](../principles/tokens.md).
+Sharbh targets a bootstrapped software company (`$1M–$20M` annual recurring revenue (`ARR`), `1–18` staff). It accepts zero venture capital growth mandates. All planned runtime crates listed in [Release Roadmap](./roadmap.md) stay pure `Apache-2.0`, local-first (`AirgapLocal` default), zero-account, and zero-default-telemetry under [P-01](../principles/cleanroom.md), [P-08](../principles/offline.md), and [P-10](../principles/tokens.md).
 
 Primary commercial revenue comes from a separate, self-hosted offering (`SharbhDev/sharbh-enterprise`) sold to regulated enterprises and air-gapped networks. Buyers are Chief Information Security Officers (`CISOs`) and Vice Presidents of Engineering. Zero customer source code, bearer keys, or telemetry leave customer infrastructure.
 
@@ -36,7 +36,7 @@ This document owns commercial strategy and keeps architecture, product-led growt
 | [Concept Brief](./sharbh.md) | Product concept, `16`-track architecture, idle-RAM targets, dossier verdicts, and local workstation threat model. |
 | [GTM Strategy](./gtm.md) | Acquisition channels, PLG flywheel, `16`-track displacement matrix, and `0.0.1` pre-launch posture. |
 | [Dedicated Platforms](./platforms.md) | Wire contracts, `The Update Framework (TUF)` and `Dead Simple Signing Envelope (DSSE)` manifest trust, and six-origin isolation ([ADR-0014](../adr/0014-platforms.md)). |
-| `business.md` (this doc) | Commercial model, `MIT` vs. paid boundary, packaging, pricing hypothesis, unit economics, and commercial risk frameworks. |
+| `business.md` (this doc) | Commercial model, `Apache-2.0` vs. paid boundary, packaging, pricing hypothesis, unit economics, and commercial risk frameworks. |
 | [Venture Readiness](./venture.md) | Trinity 90/10 priority, `M0`–`M4` proof gates, angel-readiness economics, and bus-factor controls. |
 
 ### Buyer-Facing Value Translation Table
@@ -55,7 +55,7 @@ External sales material explains internal terms in plain outcomes on first use a
 
 ### Developer and Small-Team Permanence Pledge
 
-Individual developers and small teams that share `Cedar` policies in Git and run local audits stay `MIT` with no feature gates. Paid terms cover enterprise accountability, notarized release distribution, curated security feeds, compliance crosswalks, and service-level agreements (`SLAs`).
+Individual developers and small teams that share `Cedar` policies in Git and run local audits stay `Apache-2.0` with no feature gates. Paid terms cover enterprise indemnity, warranty, notarized release distribution, curated security feeds, compliance crosswalks, and service-level agreements (`SLAs`).
 
 ---
 
@@ -63,7 +63,7 @@ Individual developers and small teams that share `Cedar` policies in Git and run
 
 Five economic and procurement contradictions shape this business model:
 
-1. **Free-rider and fork risk:** Pure `MIT` code lets cloud vendors or platform teams compile `srxd` (the local daemon) themselves. They can connect existing MDM, GitOps, and SIEM tools for `$0`.
+1. **Free-rider and fork risk:** Pure `Apache-2.0` code lets cloud vendors or platform teams compile `srxd` (the local daemon) themselves. They can connect existing MDM, GitOps, and SIEM tools for `$0`.
 2. **Zero frontier model-vendor subsidy:** Model vendors subsidize free command-line clients through proprietary API revenue. Sharbh owns no frontier model API and rejects forced token markups on `BYOK` or local models.
 3. **Regulated buyer requirements:** CISOs reject unsigned binaries, uncurated threat feeds, and unverified agent sessions inside regulated networks. Procurement teams require an accountable legal entity with master services agreements (`MSAs`), SLAs, indemnity, insurance, and escrow.
 4. **Solo-maintainer bandwidth constraint:** One Lead Maintainer ([Governance](../GOVERNANCE.md)) cannot build the full multi-surface runtime, a persistent enterprise server, and `$150k–$400k+` custom National Institute of Standards and Technology (`NIST`) FIPS 140-3 certification before first revenue.
@@ -74,11 +74,11 @@ Five economic and procurement contradictions shape this business model:
 ## Goals
 
 * **Bootstrapped revenue goal:** Reach `$1M–$20M` ARR across `50–400` paying organizations (`$15k–$250k+` annual contract value (`ACV`)) with self-hosted delivery.
-* **Preserve `MIT` runtime boundary:** Keep all planned runtime crates pure `MIT` with zero license checks, zero account gates, and zero telemetry defaults. Use Developer Certificate of Origin (`DCO`) sign-off on open-source pull requests.
+* **Preserve `Apache-2.0` runtime boundary:** Keep all planned runtime crates pure `Apache-2.0` with zero license checks, zero account gates, and zero telemetry defaults. Use Developer Certificate of Origin (`DCO`) sign-off on open-source pull requests.
 * **Phase 0 (Pre-Pilot Readiness):**
   * Keep the `v0.1.0` GA partition in [Release Roadmap](./roadmap.md) intact. Run Phase-1 Design Partner pilots on a **dedicated headless CLI pilot track** based on Checkpoint `0C` (CLI/TUI, sandbox, `Cedar`, guest-agent wrapper) plus the lightweight `TUF` and `DSSE` checks placed in `srx-policy` and `srx-proto` by [ADR-0014](../adr/0014-platforms.md). Leave heavy `srx-verify` and `srx-oracle` crates in Checkpoint `0F`.
   * Reuse accepted [ADR-0010](../adr/0010-pqc.md) and [ADR-0014](../adr/0014-platforms.md) (`DSSE v1 PAE Ed25519` and `WeightManifest`). Note that `DEF-004` (`cvc5` proofs) is already closed in [DEFERRED.md](../DEFERRED.md).
-  * Fix `DefaultConfigResolver` tighten-only enforcement ([P-02](../principles/confinement.md)) and Windows ACL checks as a standalone `MIT` security task in `srx-kernel`.
+  * Fix `DefaultConfigResolver` tighten-only enforcement ([P-02](../principles/confinement.md)) and Windows ACL checks as a standalone `Apache-2.0` security task in `srx-kernel`.
 * **Phase 1 (Smallest Viable Commercial Artifact — Zero-Infra Git/CI Control Plane):**
   * Sign `3–5` fixed-scope `90-day` Design Partner pilots (`$15k–$50k`, `100%` creditable to Year-1 licensing).
   * Deliver reproducible, Apple-notarized, Windows Authenticode-signed, post-quantum-ready ([ADR-0010](../adr/0010-pqc.md)), `SLSA`-attested air-gap archives with CycloneDX 1.6 software bills of materials (`SBOMs`) from private `SharbhDev/sharbh-enterprise`.
@@ -93,7 +93,7 @@ Five economic and procurement contradictions shape this business model:
 ## Non-Goals
 
 * Sharbh does not add token markups to `BYOK` or local model routing.
-* Sharbh does not add license checks, expiry warnings, or feature gates inside the `MIT` runtime crates or repository tools.
+* Sharbh does not add license checks, expiry warnings, or feature gates inside the `Apache-2.0` runtime crates or repository tools.
 * Sharbh does not run outbound license telemetry, require vendor accounts, or enforce default telemetry.
 * Sharbh does not disable local `srxd`, active policy enforcement, emergency freeze commands, or audit writes when a license expires.
 * Sharbh does not claim Year-1 NIST CMVP FIPS 140-3 validation or `FedRAMP` authorization.
@@ -113,10 +113,10 @@ Five economic and procurement contradictions shape this business model:
 
 ## Critical User Journeys (CUJs)
 
-### CUJ 1: Staff Engineer Adopts `MIT` CLI/TUI and Unblocks Security
+### CUJ 1: Staff Engineer Adopts `Apache-2.0` CLI/TUI and Unblocks Security
 
 * **Given:** A staff engineer runs `Claude Code`, `Codex`, or `OpenCode` inside a restricted repository without Security approval.
-* **When:** The engineer installs `MIT` `srx`, wraps those tools with `ByoProxyInjected`, uses copy-on-write (`CoW`) worktrees and local `Cedar` rules, and runs `srx audit-report`.
+* **When:** The engineer installs `Apache-2.0` `srx`, wraps those tools with `ByoProxyInjected`, uses copy-on-write (`CoW`) worktrees and local `Cedar` rules, and runs `srx audit-report`.
 * **Then:**
   * The engineer obtains parallel worktrees, turn rollback, and local guest-agent metrics (RSS, latency, denials, token count) with zero editor migration.
   * Raw API keys do not enter child process environments.
@@ -154,28 +154,28 @@ Five economic and procurement contradictions shape this business model:
 
 ### 1. Four-Tier Artifact Taxonomy
 
-Sharbh separates software artifacts across four tiers to keep commercial logic out of the `MIT` workspace.
+Sharbh separates software artifacts across four tiers to keep commercial logic out of the `Apache-2.0` workspace.
 
 | Tier | Location | License | Scope | Commercial Entitlement Code |
 | :--- | :--- | :--- | :--- | :--- |
-| **Runtime Workspace** | Public repo (`crates/`) | `MIT` | Planned ADE crates (see [Release Roadmap](./roadmap.md)) | **None (forbidden)** |
-| **Repository Tooling** | Public repo (excluded standalone `crates/srx-*`) | `MIT` | `7` tools (`srx-xtask`, `srx-docgen`, `srx-track`, `srx-flow`, `srx-research`, `srx-dossier`, `srx-site`) | **None (forbidden)** |
-| **Opt-In Catalog (`Hub`)** | `SharbhDev/hub` | `MIT` | Static `TUF` + `DSSE` snapshot (`< 2 MiB`, [ADR-0014](../adr/0014-platforms.md)) | **None (forbidden)** |
-| **Opt-In Convenience (`Gateway`)** | `SharbhDev/gateway` | `MIT` | Post-GA prepaid `metered`/`pack` router ([ADR-0014](../adr/0014-platforms.md)) | Optional Gateway quota only (exempt from workspace ban) |
+| **Runtime Workspace** | Public repo (`crates/`) | `Apache-2.0` | Planned ADE crates (see [Release Roadmap](./roadmap.md)) | **None (forbidden)** |
+| **Repository Tooling** | Public repo (excluded standalone `crates/srx-*`) | `Apache-2.0` | `7` tools (`srx-xtask`, `srx-docgen`, `srx-track`, `srx-flow`, `srx-research`, `srx-dossier`, `srx-site`) | **None (forbidden)** |
+| **Opt-In Catalog (`Hub`)** | `SharbhDev/hub` | `Apache-2.0` | Static `TUF` + `DSSE` snapshot (`< 2 MiB`, [ADR-0014](../adr/0014-platforms.md)) | **None (forbidden)** |
+| **Opt-In Convenience (`Gateway`)** | `SharbhDev/gateway` | `Apache-2.0` | Post-GA prepaid `metered`/`pack` router ([ADR-0014](../adr/0014-platforms.md)) | Optional Gateway quota only (exempt from workspace ban) |
 | **Commercial Enterprise** | Private repo (`SharbhDev/sharbh-enterprise`) | Commercial | `srx-control`, `srx-mirror`, air-gap `.tar.zst` bundles, VEX, compliance packs, LTS builds | **Exclusive owner** |
 
-The private repository consumes versioned `MIT` `srx-*` crates and `ADR-0014` `TUF`/`DSSE` schemas one-way with `NOTICE` attribution.
+The private repository consumes versioned `Apache-2.0` `srx-*` crates and `ADR-0014` `TUF`/`DSSE` schemas one-way with `NOTICE` attribution.
 
 ### 2. Clean-Room Boundary Diagram
 
-Zero customer source code, bearer keys, or telemetry flow back to Sharbh under the Enterprise offering. Public `MIT` `Sharbh Hub` stays separate from private commercial `srx-advisory.db` feeds.
+Zero customer source code, bearer keys, or telemetry flow back to Sharbh under the Enterprise offering. Public `Apache-2.0` `Sharbh Hub` stays separate from private commercial `srx-advisory.db` feeds.
 
 ```mermaid
 flowchart LR
     subgraph Vendor["Sharbh Release Pipeline (One-Way Outbound)"]
         HSM["HSM/KMS Signer + Apple/Windows Notarization"]
         CommFeeds["Commercial VEX + Exploit Feed Builder"]
-        PubHub["Sharbh Hub (MIT, Public TUF + DSSE Catalog)"]
+        PubHub["Sharbh Hub (Apache-2.0, Public TUF + DSSE Catalog)"]
         HSM --> Bundle["Signed Air-Gap .tar.zst + SBOM"]
         CommFeeds --> Adv["Commercial srx-advisory.db"]
         PubHub --> Manifest["Public WeightManifest Snapshot"]
@@ -186,7 +186,7 @@ flowchart LR
         CP1["Phase 1: Stateless CI srx-control (cvc5)"]
         OrgSign["Offline / Protected Org Approval Key"]
         MDM["Enterprise MDM (Jamf / Intune / Ansible)"]
-        Fleet["MIT srxd Fleet (Zero Entitlement Code)"]
+        Fleet["Apache-2.0 srxd Fleet (Zero Entitlement Code)"]
 
         CP1 -->|"Unsigned validated artifact"| OrgSign
         OrgSign -->|"Signed OrgMdm (tighten-only)"| MDM
@@ -202,20 +202,20 @@ flowchart LR
 
 ### 3. Commercial Interface Summary (Strategy Altitude)
 
-Detailed Rust traits, wire frames, `Cargo.toml` edits, and DDL belong in `specs/` and `adr/` PRs, not in this strategy document. Six concise boundaries connect the `MIT` runtime to the commercial offering:
+Detailed Rust traits, wire frames, `Cargo.toml` edits, and DDL belong in `specs/` and `adr/` PRs, not in this strategy document. Six concise boundaries connect the `Apache-2.0` runtime to the commercial offering:
 
 1. **Separated Policy Validation and Signing:** CI runners run `cvc5` validation and emit unsigned policy artifacts. An offline or protected organization approval key signs `OrgMdm` bundles. Phase-1 MDM push gives **sync-interval revocation (`15 min`–`24+ hr` check-in latency)**, not an instant kill-switch.
 2. **Reuse `ADR-0010` and `ADR-0014` Trust Formats:** Standardize on `DSSE v1 PAE Ed25519`, `TUF` metadata, and `WeightManifest` hoisted into `srx-proto` and `srx-policy` per [ADR-0014](../adr/0014-platforms.md). Do not create a competing `CryptoProvider` trait or duplicate manifest schema. (`BLAKE3` is a cryptographic hash, just non-FIPS.)
-3. **Private Air-Gap Bundle Assembly:** Assemble commercial `srx-advisory.db` archives exclusively inside `SharbhDev/sharbh-enterprise` (`srx-mirror`). Do not bundle commercial feeds inside public `MIT` `crates/srx-xtask/src/release.rs`.
-4. **Daemon Digest Attribution and Audit Export:** `srxd` owns `DaemonStatus`; future `specs/` PRs add active policy/advisory digest fields and multi-table `srx-audit.db` cursor export with no license checks inside `MIT`.
+3. **Private Air-Gap Bundle Assembly:** Assemble commercial `srx-advisory.db` archives exclusively inside `SharbhDev/sharbh-enterprise` (`srx-mirror`). Do not bundle commercial feeds inside public `Apache-2.0` `crates/srx-xtask/src/release.rs`.
+4. **Daemon Digest Attribution and Audit Export:** `srxd` owns `DaemonStatus`; future `specs/` PRs add active policy/advisory digest fields and multi-table `srx-audit.db` cursor export with no license checks inside `Apache-2.0`.
 5. **Strict-Allowlist Air-Gap Diagnostics:** Default support bundles emit only numeric counters, enum codes, version flags, and SHA-256 digests (zero free-form text, zero paths, zero code). Regex matching alone does not guard vendor support transfers.
-6. **Standalone `MIT` Security Fixes:** `DefaultConfigResolver` tighten-only enforcement (`P-02`) and Windows ACL checks live in `srx-kernel` as unconditional `MIT` security fixes, separate from commercial scope.
+6. **Standalone `Apache-2.0` Security Fixes:** `DefaultConfigResolver` tighten-only enforcement (`P-02`) and Windows ACL checks live in `srx-kernel` as unconditional `Apache-2.0` security fixes, separate from commercial scope.
 
 ### 4. Product Packaging and Pricing (`Target Model`)
 
 | Tier / SKU | Price (`Target Model`) | Deployment | Deliverables |
 | :--- | :--- | :--- | :--- |
-| **Community `MIT`** | `$0` | Local laptop / DIY Git | All `MIT` crates, self-signed `OrgMdm`, local `srx-audit.db`, zero accounts. |
+| **Community `Apache-2.0`** | `$0` | Local laptop / DIY Git | All `Apache-2.0` crates, self-signed `OrgMdm`, local `srx-audit.db`, zero accounts. |
 | **Design Partner Pilot** | `$15k–$50k` (`90 days`) | Zero-Infra CI/Git | Fixed scope, notarized bundles, VEX/`srx-advisory.db`, `Cedar` packs, `SOC 2` CLI, `4` hrs/week cap, `100%` Year-1 credit. |
 | **Enterprise VPC** | `$25k–$75k` Base + Seat Bands | Self-hosted VPC | Air-gap bundles, LTS SLA, triaged VEX, policy validator, compliance crosswalks, first-party patent grant, indemnity, escrow. |
 | **Sovereign Air-Gap** | `$100k+` Base + Seat Bands | Disconnected enclave (`SCIF`) | Dedicated offline archive delivery, higher-touch SLA, optional Year-2+ FIPS-provider builds. |
@@ -257,10 +257,10 @@ These capabilities stay deferred until paid contracts justify dedicated engineer
 
 ### 7. Governance, Trademark, Legal, and Web Surface Boundary
 
-* **Pure `MIT` + First-Party MSA Patent Grant:** Keep pure `MIT` and `DCO` sign-off on all public OSS crates (zero CLA barrier). Restrict Commercial MSA patent grants and IP indemnity strictly to Sharbh first-party code inside `SharbhDev/sharbh-enterprise` (excluding external PRs and third-party crates).
-* **Brand Protection:** Publish `TRADEMARKS.md` reserving `Sharbh` and `srx` marks for official signed distributions so third-party `MIT` forks use distinct names.
+* **Sole `Apache-2.0` + Enterprise MSA Value:** Keep sole `Apache-2.0` and `DCO` 1.1 sign-off on all public OSS crates (zero CLA barrier, per [ADR-0019](../adr/0019-licensing.md)). Differentiate Commercial MSAs on indemnity, warranty, SLA, notarized releases, and escrow inside `SharbhDev/sharbh-enterprise`.
+* **Brand Protection:** Publish `TRADEMARKS.md` reserving `Sharbh`, `Shulni`, and `Prangri` marks for official signed distributions so third-party forks use distinct names (`srx` remains strictly a technical prefix pending Juniper Class 9/42 clearance, `OQ-S3`).
 * **Pre-Pilot `#1` Signing Checklist (Gated on First Pilot Letter of Intent):** Do not block `0.0.1` engineering on pre-revenue filings. Trigger these steps once Pilot `#1` signs a Letter of Intent (`LOI`):
-  * Incorporate operating entity (`EIN`, bank account, `D-U-N-S`) and execute founder IP assignment (preserving `MIT` grant on OSS crates).
+  * Incorporate operating entity (`EIN`, bank account, `D-U-N-S`) and execute founder IP assignment (preserving `Apache-2.0` grant on OSS crates).
   * Obtain Apple Developer ID certificates (`notarytool`, `$99/yr`), Windows HSM Authenticode (`$300–$600/yr`), dedicated HSM/KMS release keys, and immutable object storage.
   * Purchase `$2M+` Tech E&O and Cyber Liability certificate of insurance (`COI`) and set up reproducible source escrow for `srx-control`.
   * Complete legal counsel review for US export classification (`ECCN 5D002`), trademark registration (Class 9 / Class 42), and the four-document legal kit (Mutual NDA, `90-day` Pilot SOW, Self-Hosted MSA/SLA, Zero-Data-Access Security Addendum).
@@ -276,12 +276,12 @@ Technical architecture SWOT lives in [Concept Brief](./sharbh.md). This table co
 
 | Quadrant | Evidence-Backed Commercial Assessment |
 | :--- | :--- |
-| **Strengths** | Low infra-only COGS (`self-hosted` delivery); zero `BYOK` token markup aligns with FinOps; pure `MIT` core gives exit continuity with no vendor-imposed expiry. |
-| **Weaknesses** | Pre-revenue (`0.0.1`) with zero `ADEMark` runs or paid logos; single Lead Maintainer bus factor; pure `MIT` omits an inbound patent grant; no commercial Apple/Windows signing certs yet. |
+| **Strengths** | Low infra-only COGS (`self-hosted` delivery); zero `BYOK` token markup aligns with FinOps; sole `Apache-2.0` core gives exit continuity, explicit patent grant, and zero vendor-imposed expiry. |
+| **Weaknesses** | Pre-revenue (`0.0.1`) with zero `ADEMark` runs or paid logos; single Lead Maintainer bus factor; no commercial Apple/Windows signing certs yet. |
 | **Opportunities** | Enterprise demand to contain cloud-indexed coding agents; audit demand (`SOC 2`, `ISO 42001`, `EU AI Act`) for signed agent logs; AWS committed-spend Private Offers. |
-| **Threats** | Incumbent IDEs bundling free compliance dashboards; hyperscalers forking `MIT` `srxd`; `12–18` month regulated procurement cycles; CVE spikes straining solo support capacity. |
+| **Threats** | Incumbent IDEs bundling free compliance dashboards; hyperscalers forking `Apache-2.0` `srxd`; `12–18` month regulated procurement cycles; CVE spikes straining solo support capacity. |
 
-* **SO:** Market zero-custody, zero-token-tax, `MIT`-continuity guarantees to regulated teams.
+* **SO:** Market zero-custody, zero-token-tax, `Apache-2.0`-continuity guarantees to regulated teams.
 * **WO:** Use Phase-1 Zero-Infra CI `srx-control`, `90-day` fixed-scope pilots, and `TRADEMARKS.md` to clear buyer risk quickly.
 * **ST:** Focus the moat on notarized bundles, SLA CVE turnaround, triaged VEX, compliance crosswalks, and indemnity.
 * **WT:** Cap concurrent pilots at `3`, cap LTS to `1` headless branch before `v1.0.0`, and defer HA/DRM/FIPS until funded.
@@ -292,11 +292,11 @@ Unverified rival commercial enterprise pricing is marked `Undisclosed` ([P-06](.
 
 | Platform | Commercial Pricing Shape | Token Markup | Hosting / Custody | Air-Gap Support | Audit / Policy Proof | Exit Path |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Sharbh Enterprise** (`Target Model`) | Platform Base + Seat Bands (`$25k–$100k+` base) | `0%` on `BYOK`/local | Self-hosted VPC / enclave | Full (signed archives) | `Cedar`+`cvc5`, `DSSE` chain | Keep `MIT` `srxd` with zero vendor expiry |
+| **Sharbh Enterprise** (`Target Model`) | Platform Base + Seat Bands (`$25k–$100k+` base) | `0%` on `BYOK`/local | Self-hosted VPC / enclave | Full (signed archives) | `Cedar`+`cvc5`, `DSSE` chain | Keep `Apache-2.0` `srxd` with zero vendor expiry |
 | **Cursor Enterprise** | Per-seat tiers (`Undisclosed`) | Cloud plans (`Undisclosed`) | Cloud index and relay | No full air-gap | Proprietary dashboard | Closed fork |
 | **Claude Code Enterprise** | API / seat tiers (`Undisclosed`) | Model-vendor API | Anthropic cloud API | No offline frontier model | Vendor API logs | Closed CLI / API |
 | **Codex / OpenAI Enterprise** | API / seat tiers (`Undisclosed`) | Model-vendor API | OpenAI cloud API | No offline frontier model | Vendor API logs | OSS CLI, cloud API |
-| **DIY `MIT` Sharbh** | `$0` + internal staff hours | `0%` | Self-managed | Full (manual build/sign) | Self-authored rules | Full ownership; no SLA/indemnity |
+| **DIY `Apache-2.0` Sharbh** | `$0` + internal staff hours | `0%` | Self-managed | Full (manual build/sign) | Self-authored rules | Full ownership; no SLA/indemnity |
 
 ### Jobs-to-be-Done, Personas, and Switching Costs
 
@@ -307,7 +307,7 @@ Developer personas live in [Concept Brief](./sharbh.md) and [GTM Strategy](./gtm
 | **CISO / Security Architect** | Approve coding agents without secret leaks or prompt injection. | Opaque cloud agents, unsigned builds, no policy proof. | AppSec review of new servers; CVE liability. | Zero-Infra CI validator, `Cedar`+`cvc5`, signed `OrgMdm`, triaged VEX. |
 | **VP Engineering** | Scale agent output without surprise token bills or editor migration. | Per-token markups, vendor lock-in, shell wrapper churn. | Developer pushback on editor changes. | Wraps current CLIs; predictable seat bands with `0%` `BYOK` markup. |
 | **Compliance Officer** | Prove who approved which AI change under which policy version. | Manual screenshots, mutable local logs. | Auditor acceptance of evidence format. | `DSSE` hash-chained archives mapped to `SOC 2` controls. |
-| **Procurement / FinOps** | Sign predictable low-risk contracts with clean exit terms. | Unincorporated vendors, variable token bills, lock-in. | COI, vendor review, security questionnaire. | Zero-Data-Access Addendum, COI, escrow, AWS Private Offer, `MIT` exit. |
+| **Procurement / FinOps** | Sign predictable low-risk contracts with clean exit terms. | Unincorporated vendors, variable token bills, lock-in. | COI, vendor review, security questionnaire. | Zero-Data-Access Addendum, COI, escrow, AWS Private Offer, `Apache-2.0` exit. |
 
 ### Go-to-Market (GTM) Strategy
 
@@ -315,7 +315,7 @@ Full acquisition channels, PLG flywheel, and `16`-track displacement matrix live
 
 | Stage | Gate | Commercial Deliverable | Channel |
 | :--- | :--- | :--- | :--- |
-| **Phase 0** | `0.0.x` (`0C` + `ADR-0014` seams) | Headless CLI/TUI, sandbox, `Cedar`, `ByoProxyInjected`, `srx audit-report` | Free `MIT` install |
+| **Phase 0** | `0.0.x` (`0C` + `ADR-0014` seams) | Headless CLI/TUI, sandbox, `Cedar`, `ByoProxyInjected`, `srx audit-report` | Free `Apache-2.0` install |
 | **Phase 1** | CLI Pilot Track (`0C`) | `3–5` Design Partner pilots (`$15k–$50k`), Zero-Infra CI `srx-control`, signed bundles | Direct ACH/wire PO |
 | **Phase 1.5** | `v0.1.x` LTS | Regulated VPC annual subscriptions (`FinTech`, `HealthTech`, SaaS) | AWS Contract-Only Private Offer (`~3%` fee) |
 | **Phase 2** | `v0.2.0–v0.4.0` + Revenue | Optional HA Control Plane, remote oracle pools, Year-2+ FIPS | AWS Private Offer + direct PO / resellers |
@@ -326,14 +326,14 @@ Use the phrase **"Self-Hosted / Customer-VPC Deployment"** instead of `"BYOC"` i
 
 | # | Contradiction | Pattern | Resolution | Trade-Off |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | Pure `MIT` core vs. paid moat | Extraction | Keep raw feeds open; sell notarization, SLA, triaged VEX, crosswalks, indemnity, escrow. | Continuous curation and HSM discipline. |
+| 1 | Sole `Apache-2.0` core vs. paid moat | Extraction | Keep raw feeds open; sell notarization, SLA, triaged VEX, crosswalks, indemnity, escrow. | Continuous curation and HSM discipline. |
 | 2 | Offline air-gap vs. seat accuracy | Inversion | Annual PO reconciliation for `#1–#25`; defer offline attestation DRM to `#26+`. | Trust-based reconciliation pre-`$1M` ARR. |
 | 3 | `0%` `BYOK` markup vs. agent output | Segmentation | Unlimited local agents; scale Base bands by Governed Policy Domains. | Clear Policy Domain contract rules. |
-| 4 | Solo team vs. enterprise trust | Intermediary | AWS Private Offers, COI, escrow, `MIT` exit proof; defer FIPS to Year 2+. | `~3%` marketplace fee. |
+| 4 | Solo team vs. enterprise trust | Intermediary | AWS Private Offers, COI, escrow, `Apache-2.0` exit proof; defer FIPS to Year 2+. | `~3%` marketplace fee. |
 | 5 | Zero SaaS vs. fast team setup | Self-Service | Zero-Infra CI `srx-control` runs in existing Git/CI in `<15` minutes. | Sync-interval MDM latency (`15m–24h+`). |
 | 6 | Guest wrapper vs. ADE sovereignty | Inversion | Host rival CLIs as untrusted guests inside `0C`; surface local benchmarks. | Guest-CLI compatibility maintenance. |
 
-**Ideal Final Result (`IFR`):** The `MIT` runtime spreads bottom-up as a local kernel that contains existing coding agents. The Enterprise offering requires zero SaaS custody, zero license telemetry, zero `BYOK` token tax, and zero Day-1 VPC servers, earning revenue from notarized distribution, curated threat intelligence, compliance crosswalks, and SLA accountability.
+**Ideal Final Result (`IFR`):** The `Apache-2.0` runtime spreads bottom-up as a local kernel that contains existing coding agents. The Enterprise offering requires zero SaaS custody, zero license telemetry, zero `BYOK` token tax, and zero Day-1 VPC servers, earning revenue from notarized distribution, curated threat intelligence, compliance crosswalks, and SLA accountability.
 
 ---
 
@@ -350,7 +350,7 @@ Local `srxd` threats live in [Concept Brief](./sharbh.md). Gateway threats live 
 | **Repudiation** | Admin alters `OrgMdm` policy without audit record. | Git signing, `srx-audit.db` | Protected org approval key outside CI; active policy digests logged per decision. | Colluding org approvers. |
 | **Information Disclosure** | Support bundle leaks secrets or source code. | Allowlist diagnostic bundle | Emit only numeric counters, enum codes, and digests by default (no free-form text). | User-approved opt-in logs. |
 | **Denial of Service** | Compromised PR job signs bad policy or maxes `policy_epoch`. | Split CI validation vs. signing | CI runners hold zero signing keys; protected key signs approved artifacts. | Stale policy during key rotation. |
-| **Elevation of Privilege** | Commercial license bug locks out safety controls. | Zero-entitlement `MIT` wall | No license code in `MIT` crates; future Phase-2 expiry never halts `srxd` or freeze orders. | None in Phase 1 (PO-only). |
+| **Elevation of Privilege** | Commercial license bug locks out safety controls. | Zero-entitlement `Apache-2.0` wall | No license code in `Apache-2.0` crates; future Phase-2 expiry never halts `srxd` or freeze orders. | None in Phase 1 (PO-only). |
 
 ### Failure-Mode and Effects Analysis (FMEA)
 
@@ -360,7 +360,7 @@ Local `srxd` threats live in [Concept Brief](./sharbh.md). Gateway threats live 
 | **Solo-maintainer overload** | Critical | High | Missed SLA | Slip `>4` weeks; CVE lag | Max `3` active pilots; `1` headless LTS branch pre-`v1.0.0`. |
 | **Release signing key compromise** | Critical | Low | All update mirrors | Transparency alerts | Revoke intermediate key via pinned root; rotate keys. |
 | **Air-gap support burden** | High | Medium | `>6` hrs/week/pilot | Ticket hours metric | Require allowlist diag bundle first; `$100k+` SCIF floor. |
-| **Community open-core backlash** | High | Medium | Lost adoption | Issue/social signal | Enforce Zero-Entitlement-Code-in-MIT CI audit + Permanence Pledge. |
+| **Community open-core backlash** | High | Medium | Lost adoption | Issue/social signal | Enforce Zero-Entitlement-Code-in-Apache-2.0 CI audit + Permanence Pledge. |
 
 ---
 
@@ -378,7 +378,7 @@ Local `srxd` threats live in [Concept Brief](./sharbh.md). Gateway threats live 
 * **Cons:** Violates [P-01](../principles/cleanroom.md), splits community trust, and increases fork incentives.
 * **Reason for Rejection:** Weakens bottom-up developer adoption and complicates `cargo deny` audits.
 
-### Alternative C: Pure `MIT` Studio With Zero Commercial Product
+### Alternative C: Sole `Apache-2.0` Studio With Zero Commercial Product
 
 * **Pros:** Zero private repository or commercial licensing overhead.
 * **Cons:** Relies on sponsorships and custom consulting without recurring product revenue.
@@ -417,8 +417,8 @@ Local `srxd` threats live in [Concept Brief](./sharbh.md). Gateway threats live 
 ### Alternative I: `Apache-2.0` / Inbound Patent Grant for OSS Core
 
 * **Pros:** Grants explicit inbound patents from external contributors, simplifying full-codebase commercial indemnity.
-* **Cons:** Requires amending [P-01](../principles/cleanroom.md), `LICENSE`, and `AGENTS.md` `MIT`-only core policy.
-* **Reason for Rejection:** Kept pure `MIT` core and limited Commercial MSA patent grants and indemnity strictly to Sharbh first-party code inside `SharbhDev/sharbh-enterprise`.
+* **Cons:** Requires amending [P-01](../principles/cleanroom.md), `LICENSE`, and `AGENTS.md` (completed via [ADR-0019](../adr/0019-licensing.md)).
+* **Status:** Adopted sole `Apache-2.0` via [ADR-0019](../adr/0019-licensing.md); future commercial ADR shifts to `adr/0020-commercial.md`.
 
 ### Alternative J: GitOps + S3 Object-Lock + DuckDB Instead of Persistent HA Server
 
@@ -431,7 +431,7 @@ Local `srxd` threats live in [Concept Brief](./sharbh.md). Gateway threats live 
 ## Non-Functional Requirements
 
 * **Zero Custody (Enterprise):** Zero customer source code, bearer keys, prompts, or telemetry leave customer VPC or air-gap infrastructure.
-* **Zero Entitlement Code in `MIT`:** CI audits must verify zero commercial licensing, telemetry, or expiry code inside the `MIT` runtime crates and `7` repository tools (`SharbhDev/gateway` quota logic stays in its sibling repo).
+* **Zero Entitlement Code in `Apache-2.0`:** CI audits must verify zero commercial licensing, telemetry, or expiry code inside the `Apache-2.0` runtime crates and `7` repository tools (`SharbhDev/gateway` quota logic stays in its sibling repo).
 * **Supply-Chain Integrity:** Separate offline HSM/KMS release keys from personal SSH commit keys. Verify offline archives with [ADR-0014](../adr/0014-platforms.md) `TUF` and `DSSE v1 PAE Ed25519` chains plus anti-rollback epoch counters.
 * **Phase-1 CI Runtime:** Stateless `cvc5` policy validation finishes in under `15` minutes inside existing customer CI.
 * **Local Runtime Impact:** Local `srxd` stays `<50 MB` idle RSS with zero entitlement overhead.
@@ -445,7 +445,7 @@ Local `srxd` threats live in [Concept Brief](./sharbh.md). Gateway threats live 
 Execution stays split across dedicated docs and PRs to preserve single-source boundaries:
 
 1. **Cross-Doc Ownership Sync (Next PR):** Update [GTM Strategy](./gtm.md) §5 (link `business.md` for Target Model pricing), [Dedicated Platforms](./platforms.md) §1 (point commercial pricing to `business.md`), [Concept Brief](./sharbh.md) TCO row, and `AGENTS.md` §3 (`design/business.md` inventory). Reconcile stale crate-partition strings (`34+3+2+5` / `31+3+2+8` / `30+4+2+8`) to the synced [Release Roadmap](./roadmap.md) partition (`36+3+1+4`).
-2. **Standalone `MIT` Security Fix (`srx-kernel`):** Enforce `P-02` tighten-only `OrgMdm` precedence in `DefaultConfigResolver` and add Windows owner SID/DACL verification inside a dedicated `MIT` security PR.
+2. **Standalone `Apache-2.0` Security Fix (`srx-kernel`):** Enforce `P-02` tighten-only `OrgMdm` precedence in `DefaultConfigResolver` and add Windows owner SID/DACL verification inside a dedicated `Apache-2.0` security PR.
 3. **Lightweight `ADR-0014` Seams (`specs/` PRs):** Hoist `DSSE v1 PAE Ed25519` and `TUF` verification into `srx-proto` and `srx-policy` per [ADR-0014](../adr/0014-platforms.md), add `srxd` active-digest fields (`DaemonStatus` lives in `crates/srxd/src/lib.rs`), and spec multi-table `srx-audit.db` export and allowlist `srx diag bundle`.
 4. **Governance & Brand (`TRADEMARKS.md`):** Publish `TRADEMARKS.md` and link `business.md` from [Governance](../GOVERNANCE.md).
 5. **Private Repository (`SharbhDev/sharbh-enterprise`):** Create `srx-control` (stateless CI validator) and `srx-mirror` (commercial `srx-advisory.db` and air-gap bundle builder) only after Pilot `#1` LOI triggers the Pre-Pilot `#1` Signing Checklist.

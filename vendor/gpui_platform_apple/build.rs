@@ -1,3 +1,4 @@
+// Modified 2026-12-23 by Sarvex Jatasra: replaced MPL-2.0 cbindgen codegen with checked-in src/scene.h.
 #![allow(clippy::disallowed_methods, reason = "build scripts are exempt")]
 
 fn main() {

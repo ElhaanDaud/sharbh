@@ -247,7 +247,7 @@ pub fn build_arch_pkg(
          packager = Sarvex Jatasra <sarvex.jatasra@gmail.com>\n\
          size = {size}\n\
          arch = {arch}\n\
-         license = MIT\n"
+         license = Apache-2.0\n"
     );
     fs::write(stage_root.join(".PKGINFO"), pkginfo)
         .map_err(|e| format!("Cannot write .PKGINFO: {e}"))?;
@@ -267,7 +267,7 @@ pub fn render_rpm_spec(version: &str, rpm_arch: &str, bin_names: &[&str]) -> Str
          Version: {rpm_ver}\n\
          Release: {rpm_rel}\n\
          Summary: Modular pure-Rust Agentic Development Environment\n\
-         License: MIT\n\
+         License: Apache-2.0\n\
          URL: https://sharbh.dev\n\
          BuildArch: {rpm_arch}\n\
          AutoReqProv: no\n\
@@ -346,7 +346,7 @@ pub fn render_rpm_spec_for_stage(
          Version: {rpm_ver}\n\
          Release: {rpm_rel}\n\
          Summary: Modular pure-Rust Agentic Development Environment\n\
-         License: MIT\n\
+         License: Apache-2.0\n\
          URL: https://sharbh.dev\n\
          BuildArch: {rpm_arch}\n\
          AutoReqProv: no\n\

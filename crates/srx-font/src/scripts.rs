@@ -1,5 +1,5 @@
 //! Extended Latin (Latin-1 Supplement, Latin Extended-A, Sanskrit IAST),
-//! full Greek alphabet, and Mathematical Operators for Sharbh MIT Nerd Fonts.
+//! full Greek alphabet, and Mathematical Operators for Sharbh Apache-2.0 Nerd Fonts.
 
 use crate::latin::{FontStyle, FontWeight, GeneratedGlyph, GlyphMetricMode, draw_ascii};
 use crate::outline::{

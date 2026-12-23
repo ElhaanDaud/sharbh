@@ -1,4 +1,4 @@
-//! First-party clean-room MIT ADE UI Chrome icon catalog (`158` semantic icons).
+//! First-party clean-room Apache-2.0 ADE UI Chrome icon catalog (`158` semantic icons).
 //!
 //! Zero external dependencies. Included directly by both `crates/srx-icons` and `crates/srx-font`.
 
@@ -411,7 +411,7 @@ impl UiIcon {
     }
 }
 
-/// Complete ordered catalog of `158` first-party clean-room MIT ADE UI Chrome icons.
+/// Complete ordered catalog of `158` first-party clean-room Apache-2.0 ADE UI Chrome icons.
 pub const UI_ICON_SPECS: &[UiIconSpec] = &[
     // --- 1. Navigation (16) ---
     UiIconSpec {
@@ -432,7 +432,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "^",
         pua_codepoint: None,
         a11y_label: "Chevron up",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::ChevronDown,
@@ -452,7 +452,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "v",
         pua_codepoint: None,
         a11y_label: "Chevron down",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::ChevronLeft,
@@ -472,7 +472,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "<",
         pua_codepoint: None,
         a11y_label: "Chevron left",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::ChevronRight,
@@ -492,7 +492,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: ">",
         pua_codepoint: None,
         a11y_label: "Chevron right",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::ChevronsUp,
@@ -521,7 +521,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "^^",
         pua_codepoint: None,
         a11y_label: "Double chevron up",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::ChevronsDown,
@@ -550,7 +550,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "vv",
         pua_codepoint: None,
         a11y_label: "Double chevron down",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::ChevronsLeft,
@@ -579,7 +579,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "<<",
         pua_codepoint: None,
         a11y_label: "Double chevron left",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::ChevronsRight,
@@ -608,7 +608,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: ">>",
         pua_codepoint: None,
         a11y_label: "Double chevron right",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::ArrowUp,
@@ -634,7 +634,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "^",
         pua_codepoint: None,
         a11y_label: "Arrow up",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::ArrowDown,
@@ -660,7 +660,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "v",
         pua_codepoint: None,
         a11y_label: "Arrow down",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::ArrowLeft,
@@ -686,7 +686,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "<-",
         pua_codepoint: None,
         a11y_label: "Arrow left",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::ArrowRight,
@@ -712,7 +712,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "->",
         pua_codepoint: None,
         a11y_label: "Arrow right",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::ArrowUpRight,
@@ -738,7 +738,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "NE",
         pua_codepoint: None,
         a11y_label: "Arrow up right",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Home,
@@ -782,7 +782,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "HM",
         pua_codepoint: None,
         a11y_label: "Home",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Menu,
@@ -811,7 +811,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "=",
         pua_codepoint: None,
         a11y_label: "Menu",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::MoreHorizontal,
@@ -831,7 +831,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "...",
         pua_codepoint: None,
         a11y_label: "More options",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     // --- 2. Actions & Editing (18) ---
     UiIconSpec {
@@ -855,7 +855,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "+",
         pua_codepoint: None,
         a11y_label: "Add",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Minus,
@@ -865,7 +865,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "-",
         pua_codepoint: None,
         a11y_label: "Remove",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Close,
@@ -888,7 +888,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "x",
         pua_codepoint: Some(0xF0156),
         a11y_label: "Close",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Check,
@@ -908,7 +908,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "OK",
         pua_codepoint: None,
         a11y_label: "Confirm",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Copy,
@@ -940,7 +940,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "CP",
         pua_codepoint: None,
         a11y_label: "Copy",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Paste,
@@ -975,7 +975,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "PA",
         pua_codepoint: None,
         a11y_label: "Paste",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Cut,
@@ -1012,7 +1012,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "CT",
         pua_codepoint: None,
         a11y_label: "Cut",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Undo,
@@ -1050,7 +1050,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "UN",
         pua_codepoint: None,
         a11y_label: "Undo",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Redo,
@@ -1088,7 +1088,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "RD",
         pua_codepoint: None,
         a11y_label: "Redo",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Edit,
@@ -1121,7 +1121,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "ED",
         pua_codepoint: None,
         a11y_label: "Edit",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Trash,
@@ -1174,7 +1174,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "DL",
         pua_codepoint: None,
         a11y_label: "Delete",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Save,
@@ -1222,7 +1222,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "SV",
         pua_codepoint: None,
         a11y_label: "Save",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Refresh,
@@ -1275,7 +1275,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "RF",
         pua_codepoint: None,
         a11y_label: "Refresh",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Sync,
@@ -1304,7 +1304,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "SY",
         pua_codepoint: None,
         a11y_label: "Sync",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Download,
@@ -1342,7 +1342,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "DN",
         pua_codepoint: None,
         a11y_label: "Download",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Upload,
@@ -1380,7 +1380,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "UP",
         pua_codepoint: None,
         a11y_label: "Upload",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Share,
@@ -1415,7 +1415,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "SH",
         pua_codepoint: None,
         a11y_label: "Share",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::ExternalLink,
@@ -1456,7 +1456,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "EX",
         pua_codepoint: None,
         a11y_label: "External link",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     // --- 3. Search & Filter (10) ---
     UiIconSpec {
@@ -1478,7 +1478,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "?",
         pua_codepoint: Some(0xF002),
         a11y_label: "Search",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Filter,
@@ -1508,7 +1508,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "FL",
         pua_codepoint: None,
         a11y_label: "Filter",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::SortAsc,
@@ -1552,7 +1552,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "SA",
         pua_codepoint: None,
         a11y_label: "Sort ascending",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::SortDesc,
@@ -1596,7 +1596,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "SD",
         pua_codepoint: None,
         a11y_label: "Sort descending",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Sliders,
@@ -1637,7 +1637,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "SL",
         pua_codepoint: None,
         a11y_label: "Adjust sliders",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Replace,
@@ -1672,7 +1672,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "RP",
         pua_codepoint: None,
         a11y_label: "Replace text",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::CaseSensitive,
@@ -1708,7 +1708,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "Aa",
         pua_codepoint: None,
         a11y_label: "Match case",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Regex,
@@ -1740,7 +1740,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: ".*",
         pua_codepoint: None,
         a11y_label: "Regular expression",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::WholeWord,
@@ -1777,7 +1777,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "ab",
         pua_codepoint: None,
         a11y_label: "Whole word",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Sparkle,
@@ -1813,7 +1813,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "*",
         pua_codepoint: None,
         a11y_label: "Highlight",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     // --- 4. Layout & Panes (14) ---
     UiIconSpec {
@@ -1837,7 +1837,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "SL",
         pua_codepoint: None,
         a11y_label: "Left sidebar",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::SidebarRight,
@@ -1860,7 +1860,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "SR",
         pua_codepoint: None,
         a11y_label: "Right sidebar",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::PanelBottom,
@@ -1883,7 +1883,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "PB",
         pua_codepoint: None,
         a11y_label: "Bottom panel",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::SplitHorizontal,
@@ -1906,7 +1906,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "||",
         pua_codepoint: None,
         a11y_label: "Split left right",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::SplitVertical,
@@ -1929,7 +1929,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "--",
         pua_codepoint: None,
         a11y_label: "Split top bottom",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Maximize,
@@ -1939,7 +1939,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "MX",
         pua_codepoint: None,
         a11y_label: "Maximize pane",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Minimize,
@@ -1949,7 +1949,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "__",
         pua_codepoint: None,
         a11y_label: "Minimize pane",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Fullscreen,
@@ -1996,7 +1996,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "FS",
         pua_codepoint: None,
         a11y_label: "Fullscreen",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Columns,
@@ -2025,7 +2025,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "CL",
         pua_codepoint: None,
         a11y_label: "Columns view",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Rows,
@@ -2054,7 +2054,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "RW",
         pua_codepoint: None,
         a11y_label: "Rows view",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Grid,
@@ -2089,7 +2089,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "GD",
         pua_codepoint: None,
         a11y_label: "Grid view",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::List,
@@ -2127,7 +2127,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "LS",
         pua_codepoint: None,
         a11y_label: "List view",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::LayoutDashboard,
@@ -2162,7 +2162,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "DB",
         pua_codepoint: None,
         a11y_label: "Dashboard layout",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::CommandPalette,
@@ -2194,7 +2194,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: ">_",
         pua_codepoint: None,
         a11y_label: "Command palette",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     // --- 5. Files & Workspace (14) ---
     UiIconSpec {
@@ -2231,7 +2231,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "F",
         pua_codepoint: Some(0xE60B),
         a11y_label: "File",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::FilePlus,
@@ -2270,7 +2270,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "F+",
         pua_codepoint: None,
         a11y_label: "New file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::FileCode,
@@ -2315,7 +2315,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "FC",
         pua_codepoint: None,
         a11y_label: "Code file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::FileText,
@@ -2354,7 +2354,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "FT",
         pua_codepoint: None,
         a11y_label: "Text file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::FileDiff,
@@ -2399,7 +2399,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "DF",
         pua_codepoint: None,
         a11y_label: "File diff",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Folder,
@@ -2429,7 +2429,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "D",
         pua_codepoint: Some(0xE5FA),
         a11y_label: "Folder",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::FolderOpen,
@@ -2468,7 +2468,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "DO",
         pua_codepoint: Some(0xE5FB),
         a11y_label: "Open folder",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::FolderPlus,
@@ -2510,7 +2510,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "D+",
         pua_codepoint: None,
         a11y_label: "New folder",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::FolderTree,
@@ -2548,7 +2548,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "DT",
         pua_codepoint: None,
         a11y_label: "Folder tree",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Archive,
@@ -2583,7 +2583,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "AR",
         pua_codepoint: None,
         a11y_label: "Archive",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Bookmark,
@@ -2610,7 +2610,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "BM",
         pua_codepoint: None,
         a11y_label: "Bookmark",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Pin,
@@ -2646,7 +2646,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "PN",
         pua_codepoint: None,
         a11y_label: "Pin item",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Tag,
@@ -2676,7 +2676,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "TG",
         pua_codepoint: None,
         a11y_label: "Tag",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Paperclip,
@@ -2717,7 +2717,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "AT",
         pua_codepoint: None,
         a11y_label: "Attach file",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     // --- 6. Git & VCS (14) ---
     UiIconSpec {
@@ -2757,7 +2757,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "BR",
         pua_codepoint: Some(0xE706),
         a11y_label: "Git branch",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::GitCommit,
@@ -2784,7 +2784,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "CM",
         pua_codepoint: None,
         a11y_label: "Git commit",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::GitMerge,
@@ -2823,7 +2823,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "MG",
         pua_codepoint: None,
         a11y_label: "Git merge",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::GitPullRequest,
@@ -2867,7 +2867,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "PR",
         pua_codepoint: None,
         a11y_label: "Pull request",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::GitCompare,
@@ -2916,7 +2916,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "GC",
         pua_codepoint: None,
         a11y_label: "Compare branches",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::GitFork,
@@ -2969,7 +2969,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "FK",
         pua_codepoint: None,
         a11y_label: "Fork repository",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::GitStash,
@@ -3001,7 +3001,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "ST",
         pua_codepoint: None,
         a11y_label: "Stash changes",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::History,
@@ -3039,7 +3039,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "HS",
         pua_codepoint: None,
         a11y_label: "History",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::DiffAdded,
@@ -3068,7 +3068,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "++",
         pua_codepoint: None,
         a11y_label: "Diff added",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::DiffRemoved,
@@ -3091,7 +3091,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "--",
         pua_codepoint: None,
         a11y_label: "Diff removed",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::DiffModified,
@@ -3111,7 +3111,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "~~",
         pua_codepoint: None,
         a11y_label: "Diff modified",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::CherryPick,
@@ -3150,7 +3150,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "CP",
         pua_codepoint: None,
         a11y_label: "Cherry pick",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Revert,
@@ -3179,7 +3179,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "RV",
         pua_codepoint: None,
         a11y_label: "Revert commit",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Worktree,
@@ -3220,7 +3220,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "WT",
         pua_codepoint: None,
         a11y_label: "Git worktree",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     // --- 7. Terminal, Debug & Build (14) ---
     UiIconSpec {
@@ -3247,7 +3247,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: ">_",
         pua_codepoint: Some(0xF120),
         a11y_label: "Terminal",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::TerminalSquare,
@@ -3279,7 +3279,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "TM",
         pua_codepoint: None,
         a11y_label: "Terminal window",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Play,
@@ -3300,7 +3300,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: ">",
         pua_codepoint: None,
         a11y_label: "Run",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Pause,
@@ -3323,7 +3323,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "||",
         pua_codepoint: None,
         a11y_label: "Pause",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Stop,
@@ -3333,7 +3333,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "[]",
         pua_codepoint: None,
         a11y_label: "Stop",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::StepOver,
@@ -3365,7 +3365,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "SO",
         pua_codepoint: None,
         a11y_label: "Step over",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::StepInto,
@@ -3394,7 +3394,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "SI",
         pua_codepoint: None,
         a11y_label: "Step into",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::StepOut,
@@ -3423,7 +3423,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "SU",
         pua_codepoint: None,
         a11y_label: "Step out",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Breakpoint,
@@ -3433,7 +3433,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "BP",
         pua_codepoint: None,
         a11y_label: "Breakpoint",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Bug,
@@ -3485,7 +3485,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "BG",
         pua_codepoint: Some(0xF188),
         a11y_label: "Bug report",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Hammer,
@@ -3515,7 +3515,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "BL",
         pua_codepoint: None,
         a11y_label: "Build tool",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Wrench,
@@ -3556,7 +3556,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "WR",
         pua_codepoint: None,
         a11y_label: "Repair tool",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Package,
@@ -3601,7 +3601,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "PK",
         pua_codepoint: None,
         a11y_label: "Package",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Flask,
@@ -3642,7 +3642,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "TS",
         pua_codepoint: None,
         a11y_label: "Run tests",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     // --- 8. AI, Agents & Code Intel (12) ---
     UiIconSpec {
@@ -3681,7 +3681,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "AI",
         pua_codepoint: None,
         a11y_label: "Agent bot",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Brain,
@@ -3740,7 +3740,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "BR",
         pua_codepoint: None,
         a11y_label: "Reasoning model",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Cpu,
@@ -3811,7 +3811,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "CP",
         pua_codepoint: None,
         a11y_label: "Processor",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Workflow,
@@ -3843,7 +3843,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "WF",
         pua_codepoint: None,
         a11y_label: "Workflow graph",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Layers,
@@ -3885,7 +3885,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "LY",
         pua_codepoint: None,
         a11y_label: "Layers",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::SymbolClass,
@@ -3914,7 +3914,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "C",
         pua_codepoint: None,
         a11y_label: "Class symbol",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::SymbolFunction,
@@ -3943,7 +3943,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "fn",
         pua_codepoint: None,
         a11y_label: "Function symbol",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::SymbolVariable,
@@ -3963,7 +3963,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "v",
         pua_codepoint: None,
         a11y_label: "Variable symbol",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::SymbolInterface,
@@ -3988,7 +3988,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "I",
         pua_codepoint: None,
         a11y_label: "Interface symbol",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Lightbulb,
@@ -4020,7 +4020,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "!",
         pua_codepoint: None,
         a11y_label: "Suggestion",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Wand,
@@ -4055,7 +4055,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "FX",
         pua_codepoint: None,
         a11y_label: "Quick fix",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::MessageSquare,
@@ -4082,7 +4082,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "MS",
         pua_codepoint: None,
         a11y_label: "Message",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     // --- 9. Security & Policy (12) ---
     UiIconSpec {
@@ -4115,7 +4115,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "LK",
         pua_codepoint: Some(0xE6B2),
         a11y_label: "Locked",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Unlock,
@@ -4144,7 +4144,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "UL",
         pua_codepoint: None,
         a11y_label: "Unlocked",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Key,
@@ -4177,7 +4177,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "KY",
         pua_codepoint: None,
         a11y_label: "Access key",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Shield,
@@ -4215,7 +4215,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "SD",
         pua_codepoint: None,
         a11y_label: "Policy shield",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::ShieldCheck,
@@ -4262,7 +4262,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "SC",
         pua_codepoint: None,
         a11y_label: "Policy passed",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::ShieldAlert,
@@ -4309,7 +4309,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "SA",
         pua_codepoint: None,
         a11y_label: "Policy alert",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Eye,
@@ -4356,7 +4356,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "VW",
         pua_codepoint: None,
         a11y_label: "Show",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::EyeOff,
@@ -4405,7 +4405,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "HD",
         pua_codepoint: None,
         a11y_label: "Hide",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Fingerprint,
@@ -4452,7 +4452,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "FP",
         pua_codepoint: None,
         a11y_label: "Identity key",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Verified,
@@ -4476,7 +4476,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "VR",
         pua_codepoint: None,
         a11y_label: "Verified",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Ban,
@@ -4497,7 +4497,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "NO",
         pua_codepoint: None,
         a11y_label: "Blocked",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::AlertCircle,
@@ -4521,7 +4521,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "!",
         pua_codepoint: None,
         a11y_label: "Alert",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     // --- 10. Status & Alerts (10) ---
     UiIconSpec {
@@ -4546,7 +4546,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "i",
         pua_codepoint: None,
         a11y_label: "Information",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Warning,
@@ -4576,7 +4576,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "!",
         pua_codepoint: None,
         a11y_label: "Warning",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Error,
@@ -4603,7 +4603,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "X",
         pua_codepoint: None,
         a11y_label: "Error",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Help,
@@ -4637,7 +4637,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "?",
         pua_codepoint: None,
         a11y_label: "Help",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Bell,
@@ -4679,7 +4679,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "BL",
         pua_codepoint: None,
         a11y_label: "Notifications",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::BellOff,
@@ -4718,7 +4718,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "BM",
         pua_codepoint: None,
         a11y_label: "Mute notifications",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Clock,
@@ -4742,7 +4742,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "CL",
         pua_codepoint: None,
         a11y_label: "Clock",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Calendar,
@@ -4777,7 +4777,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "CA",
         pua_codepoint: None,
         a11y_label: "Calendar",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Flame,
@@ -4826,7 +4826,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "FM",
         pua_codepoint: None,
         a11y_label: "Critical priority",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Zap,
@@ -4856,7 +4856,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "ZP",
         pua_codepoint: None,
         a11y_label: "Fast action",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     // --- 11. Media, Voice & Hardware (8) ---
     UiIconSpec {
@@ -4889,7 +4889,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "MC",
         pua_codepoint: None,
         a11y_label: "Microphone",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::MicOff,
@@ -4927,7 +4927,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "MO",
         pua_codepoint: None,
         a11y_label: "Microphone off",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Volume,
@@ -4975,7 +4975,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "VL",
         pua_codepoint: None,
         a11y_label: "Audio volume",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::VolumeMute,
@@ -5017,7 +5017,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "VM",
         pua_codepoint: None,
         a11y_label: "Audio muted",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Headphones,
@@ -5055,7 +5055,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "HP",
         pua_codepoint: None,
         a11y_label: "Headphones",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Monitor,
@@ -5084,7 +5084,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "MN",
         pua_codepoint: None,
         a11y_label: "Desktop monitor",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Smartphone,
@@ -5104,7 +5104,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "MB",
         pua_codepoint: None,
         a11y_label: "Mobile device",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Tv,
@@ -5130,7 +5130,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "TV",
         pua_codepoint: None,
         a11y_label: "Television display",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     // --- 12. Connectivity, Cloud & Settings (8) ---
     UiIconSpec {
@@ -5194,7 +5194,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "ST",
         pua_codepoint: Some(0xE615),
         a11y_label: "Settings",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Wifi,
@@ -5235,7 +5235,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "WF",
         pua_codepoint: None,
         a11y_label: "Wireless online",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::WifiOff,
@@ -5282,7 +5282,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "WO",
         pua_codepoint: None,
         a11y_label: "Wireless offline",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Globe,
@@ -5321,7 +5321,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "GL",
         pua_codepoint: None,
         a11y_label: "Global network",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Cloud,
@@ -5357,7 +5357,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "CD",
         pua_codepoint: None,
         a11y_label: "Cloud",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Server,
@@ -5386,7 +5386,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "SV",
         pua_codepoint: None,
         a11y_label: "Server node",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Database,
@@ -5426,7 +5426,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "DB",
         pua_codepoint: None,
         a11y_label: "Database",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Link,
@@ -5473,7 +5473,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "LN",
         pua_codepoint: None,
         a11y_label: "Link",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::BookOpen,
@@ -5538,7 +5538,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "BK",
         pua_codepoint: None,
         a11y_label: "Open book",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Gamepad,
@@ -5573,7 +5573,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "GP",
         pua_codepoint: None,
         a11y_label: "Arcade controller",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::GitForge,
@@ -5612,7 +5612,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "GF",
         pua_codepoint: None,
         a11y_label: "Source repository",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Sun,
@@ -5675,7 +5675,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "LT",
         pua_codepoint: None,
         a11y_label: "Light theme",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Moon,
@@ -5702,7 +5702,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "DK",
         pua_codepoint: None,
         a11y_label: "Dark theme",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::SunMoon,
@@ -5761,7 +5761,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "AT",
         pua_codepoint: None,
         a11y_label: "Auto theme",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Palette,
@@ -5821,7 +5821,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "PL",
         pua_codepoint: None,
         a11y_label: "Theme palette",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
     UiIconSpec {
         icon: UiIcon::Compass,
@@ -5849,7 +5849,7 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         tui_ascii: "CM",
         pua_codepoint: None,
         a11y_label: "Explore guide",
-        license_tag: "MIT",
+        license_tag: "Apache-2.0",
     },
 ];
 

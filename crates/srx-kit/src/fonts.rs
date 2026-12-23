@@ -171,7 +171,7 @@ fn read_regular_nofollow_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, 
     Ok(buf)
 }
 
-/// All 14 canonical Sharbh MIT Nerd Font sidecar filenames.
+/// All 14 canonical Sharbh Apache-2.0 Nerd Font sidecar filenames.
 pub const SHARBH_NF_EXPECTED_FILES: &[&str] = &[
     "SharbhNerdFont-Regular.ttf",
     "SharbhNerdFont-Bold.ttf",
@@ -783,8 +783,8 @@ mod tests {
 
     #[test]
     fn ver_surf_64_audits_mit_and_rejects_ofl_and_digest_mismatch() {
-        let mit = synthetic_ttf("MIT License");
-        assert_eq!(audit_ttf_cleanroom(&mit).as_deref(), Ok("MIT License"));
+        let mit = synthetic_ttf("Apache-2.0 License");
+        assert_eq!(audit_ttf_cleanroom(&mit).as_deref(), Ok("Apache-2.0 License"));
 
         let ofl = synthetic_ttf("SIL Open Font License 1.1 (OFL-1.1)");
         assert!(audit_ttf_cleanroom(&ofl).is_err());
@@ -889,7 +889,7 @@ mod tests {
 
     #[test]
     fn load_verified_sidecar_font_bytes_checks_toctou_and_ofl() {
-        let mit = synthetic_ttf("MIT License");
+        let mit = synthetic_ttf("Apache-2.0 License");
         let ofl = synthetic_ttf("SIL Open Font License 1.1 (OFL-1.1)");
         let dir = std::env::temp_dir().join(format!("srx-kit-toctou-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);

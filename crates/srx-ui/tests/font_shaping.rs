@@ -1,6 +1,6 @@
 //! Independent OpenType verification using real `skrifa` and `harfrust` (HarfBuzz).
 //!
-//! Verifies all 14 canonical Sharbh clean-room MIT Nerd Font binaries emitted by `srx-font`:
+//! Verifies all 14 canonical Sharbh clean-room Apache-2.0 Nerd Font binaries emitted by `srx-font`:
 //! - `GDEF` v1.0 `ClassDefFormat2`, `GSUB`, `GPOS`, vertical metrics, and glyph outlines via `skrifa`
 //! - Latin kerning (`GPOS` `kern`), coding ligatures (`calt`/`liga`), and PUA/astral icon advances via `harfrust`
 //! - Devanagari Indic `dev2` shaping (`rphf` Repha reordering, `blwf`/`vatu` Rakar, `akhn`, `half`, `cjct`, `GPOS` `mark`) via `harfrust`

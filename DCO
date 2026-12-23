@@ -1,0 +1,21 @@
+Developer Certificate of Origin
+Version 1.1
+
+Every contribution to Sharbh requires a `Signed-off-by:` trailer in each
+commit message. By adding `Signed-off-by: Name <email>`, you certify the
+four conditions of the Developer Certificate of Origin, Version 1.1,
+published at https://developercertificate.org/ (inbound = outbound under
+Apache-2.0, zero relicensing CLA).
+
+Summary of certification (canonical text lives at developercertificate.org):
+(a) You created the contribution and have the right to submit it under the
+    open-source license indicated in the file or repository (Apache-2.0).
+(b) It is based upon previous work covered under an appropriate open-source
+    license and you have the right to submit that modified work.
+(c) It was provided directly to you by some other person who certified (a),
+    (b), or (c), and you have not modified it.
+(d) You understand that the contribution and record of it are public and
+    may be redistributed indefinitely under Apache-2.0.
+
+Use `git commit -s` to add your `Signed-off-by:` trailer automatically.
+The `.githooks/commit-msg` hook verifies this trailer on every commit.

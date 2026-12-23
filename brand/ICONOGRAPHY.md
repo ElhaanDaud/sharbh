@@ -123,7 +123,7 @@ Store all `17` official Sharbh and shared Trinity assets in `brand/assets/`. Sto
 
 ### Standard UI Library
 
-Sharbh supersedes third-party **`Lucide`** (`ISC`) with a first-party, clean-room `MIT` icon system inside `crates/srx-icons`. All `734` glyphs share one zero-dependency quarter-pixel (`0.25 px`) packed vector IR (`crates/srx-icons/src/ir.rs`) across UI surfaces, `srx-site`, and `crates/srx-font` (see [Icon Spec](../design/icons.md)).
+Sharbh supersedes third-party **`Lucide`** (`ISC`) with a first-party, clean-room `Apache-2.0` icon system inside `crates/srx-icons`. All `734` glyphs share one zero-dependency quarter-pixel (`0.25 px`) packed vector IR (`crates/srx-icons/src/ir.rs`) across UI surfaces, `srx-site`, and `crates/srx-font` (see [Icon Spec](../design/icons.md)).
 
 * `55` Trinity icons (`1,430` B, `U+E900..=U+E936`): Brand, lifecycle, orthogonal axes, verification, voice, and plan task states.
 * `158` ADE UI icons (`3,724` B): Navigation, editor, Git, terminal, search, debug, theme, docs, arcade, and layout controls.
@@ -165,7 +165,7 @@ All custom domain glyphs live natively in the same `24×24 px` quarter-pixel IR 
 * Do not require Nerd Fonts in the default build. Offer an opt-in `nerd-font` preset in user configuration.
 * Bind all `55` canonical Sharbh glyphs to Private Use Area (`PUA`) codepoints `U+E900..=U+E936` inside `srx-icons`.
 * Pair `IconMode::NerdFontOptIn` with `Sharbh Nerd Font`, `Sharbh Mono Nerd Font`, `Sharbh Mono Nerd Font Mono`, or `Sharbh Symbols Nerd Font`.
-* Build those `MIT` fonts locally with `cargo xtask font build` (see [brand/fonts/README.md](./fonts/README.md) and [design/font.md](../design/font.md)).
+* Build those `Apache-2.0` fonts locally with `cargo xtask font build` (see [brand/fonts/README.md](./fonts/README.md) and [design/font.md](../design/font.md)).
 
 ### Accessibility (`AccessKit`) Contract
 
@@ -260,10 +260,10 @@ flowchart LR
     Tokens["brand/tokens.toml (Canonical Source)"] --> Docgen["srx-docgen (Zero-Dep Validator)"]
     Docgen --> Design["brand/DESIGN.md and ICONOGRAPHY.md"]
     Docgen --> GenRs["brand/generated/tokens.rs"]
-    Ir["Packed 0.25 px Vector IR (MIT)"] --> Crate["srx-icons Crate (0B Fonts, GPUI-Free)"]
+    Ir["Packed 0.25 px Vector IR (Apache-2.0)"] --> Crate["srx-icons Crate (0B Fonts, GPUI-Free)"]
     Glyphs["TUI Unicode and ASCII Tables"] --> Crate
     GenRs --> Crate
-    Ir --> Font["srx-font (14 MIT TTF Variants)"]
+    Ir --> Font["srx-font (14 Apache-2.0 TTF Variants)"]
     Crate --> Gpu["gpui Desktop Client (srx-ui Cache)"]
     Crate --> Tui["Ratatui TUI (srx-tui)"]
     Crate --> Mobile["CLI, Web Sprite (313), Site Inline, Mobile Export, and srx-kit::tv"]

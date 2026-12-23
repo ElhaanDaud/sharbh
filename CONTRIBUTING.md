@@ -9,7 +9,7 @@ Read these files first:
 <!-- srx:sync:start:contributing_start -->
 * [AGENTS.md](./AGENTS.md) for license boundaries, verdict tiers, naming, and writing standards.
 * [principles/README.md](./principles/README.md) for all 15 normative core principles and conflict precedence.
-* [README.md](./README.md) for project overview, `v0.1.0` workflow, and links to all 18 accepted ADRs.
+* [README.md](./README.md) for project overview, `v0.1.0` workflow, and links to all 19 accepted ADRs.
 * [dossiers/README.md](./dossiers/README.md) for all 640 cataloged tool dossiers.
 * [specs/README.md](./specs/README.md) for all 10 normative crate specifications (44 planned crates).
 * [features/matrix.md](./features/matrix.md) for cross-ADE capabilities and subsystem owners.
@@ -45,7 +45,7 @@ Run `cargo xtask backlog next` to inspect the next ready feature under `plan/`.
 
 ## Mandatory Standards
 
-* **Clean-room license boundary:** Core code uses `MIT` (`LICENSE`). Allow only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, or `Apache-2.0 WITH LLVM-exception`.
+* **Clean-room license boundary:** Core code uses `Apache-2.0` (`LICENSE`). Allow only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, or `Apache-2.0 WITH LLVM-exception`.
 * **Excluded code:** Do not copy source code, prompts, templates, or schemas from proprietary, copyleft, source-available, `BSD-4-Clause`, or all-rights-reserved repositories.
 * **No copyrighted ASD dictionary files:** Do not commit or bundle official ASD-STE100 dictionary files or specification text.
 * **Single-word filenames:** Prefer single-word filenames for new authored files when one word stays clear.
@@ -55,6 +55,6 @@ Run `cargo xtask backlog next` to inspect the next ready feature under `plan/`.
 
 ## Licensing of Contributions
 
-Contributions enter Sharbh under `MIT`. See [LICENSE](./LICENSE) and [NOTICE](./NOTICE).
+Contributions enter Sharbh under `Apache-2.0` via DCO 1.1 (`Signed-off-by:`, zero CLA). See [LICENSE](./LICENSE), [NOTICE](./NOTICE), [DCO](./DCO), and [TRADEMARKS.md](./TRADEMARKS.md).
 
 For security issues, follow [SECURITY.md](./SECURITY.md) instead of opening a public pull request.

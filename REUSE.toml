@@ -1,0 +1,103 @@
+# Explicit REUSE 3.3 licensing map for Sharbh (zero bare '**' catch-all).
+version = 1
+SPDX-PackageName = "sharbh"
+SPDX-PackageSupplier = "Sarvex Jatasra <sarvex.jatasra@gmail.com>"
+SPDX-PackageDownloadLocation = "https://github.com/SharbhDev/sharbh"
+
+[[annotations]]
+path = [
+  "Cargo.toml",
+  "Cargo.lock",
+  "VERSION",
+  "about.toml",
+  "deny.toml",
+  ".gitmodules",
+  ".gitignore",
+  ".gitattributes",
+  ".editorconfig",
+  ".githooks/**",
+  ".github/**",
+  ".agents/**",
+  ".claude/**",
+  ".codex/**",
+  ".cursor/**",
+  ".gemini/**",
+  ".srx/**",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Sarvex Jatasra <sarvex.jatasra@gmail.com>"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = [
+  "LICENSE",
+  "NOTICE",
+  "DCO",
+  "TRADEMARKS.md",
+  "README.md",
+  "AGENTS.md",
+  "GEMINI.md",
+  "CLAUDE.md",
+  "CONTRIBUTING.md",
+  "GOVERNANCE.md",
+  "MAINTAINERS.md",
+  "SECURITY.md",
+  "SUPPORT.md",
+  "CONDUCT.md",
+  "CHANGELOG.md",
+  "DEFERRED.md",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Sarvex Jatasra <sarvex.jatasra@gmail.com>"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = [
+  "adr/**",
+  "app/**",
+  "brand/**",
+  "design/**",
+  "dossiers/**",
+  "features/**",
+  "learn/**",
+  "principles/**",
+  "research/**",
+  "scripts/**",
+  "specs/**",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Sarvex Jatasra <sarvex.jatasra@gmail.com>"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = [
+  "crates/**",
+  "benches/**",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Sarvex Jatasra <sarvex.jatasra@gmail.com>"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "crates/srx-editor/src/diff.rs"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Sarvex Jatasra; portions adapted from RSCode contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "crates/srx-editor/src/tokens.rs"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Sarvex Jatasra; portions adapted from RSCode contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "vendor/gpui_platform_apple/**"
+precedence = "override"
+SPDX-FileCopyrightText = "Zed Industries and 2026 Sarvex Jatasra"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "vendor/zed-font-kit/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2018 The Pathfinder Project Developers and 2026 Sarvex Jatasra"
+SPDX-License-Identifier = "MIT OR Apache-2.0"

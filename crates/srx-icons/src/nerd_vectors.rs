@@ -1,4 +1,4 @@
-//! Clean-room MIT Nerd Font v3 compatibility icon vectors (`421` PUA entries) in packed `0.25 px` IR.
+//! Clean-room Apache-2.0 Nerd Font v3 compatibility icon vectors (`421` PUA entries) in packed `0.25 px` IR.
 //!
 //! Deduplicated into unique vector slices so shared shapes occupy `.rodata` once.
 //! Zero external dependencies. Included directly by both `crates/srx-icons` and `crates/srx-font`.

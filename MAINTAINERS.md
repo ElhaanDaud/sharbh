@@ -15,7 +15,7 @@ This file lists active Sharbh maintainers and area owners.
 | Kernel and Task DAG | `@sarvex` (`sarvex.jatasra@gmail.com`) | `srxd`, `srx-kernel`, `srx-vcs`, Resource Lease Broker |
 | Surfaces and Iconography | `@sarvex` (`sarvex.jatasra@gmail.com`) | CLI, GUI, Web, Mobile, Tablet, TV, `brand/ICONOGRAPHY.md` |
 | Collaboration and Swarm | `@sarvex` (`sarvex.jatasra@gmail.com`) | `loro` CRDT, `iroh` QUIC, `BlobSwarm` (`BEP 52` / `BEP 27`), voice |
-| Security and Verification | `@sarvex` (`sarvex.jatasra@gmail.com`) | `srx-sandbox`, `Cedar`/`OPA`, `srx-oracle`, `srx-lint` |
+| Security and Verification | `@sarvex` (`sarvex.jatasra@gmail.com`) | `srx-sandbox`, `Cedar`/`cvc5`, `srx-oracle`, `srx-lint` |
 | Docs and Research | `@sarvex` (`sarvex.jatasra@gmail.com`) | `design/`, `features/`, `research/`, ASD-STE100 compliance |
 
 ## Security Contact

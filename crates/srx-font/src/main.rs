@@ -190,7 +190,7 @@ fn print_usage() {
     println!("Usage: srx-font <command> [options]");
     println!("Commands:");
     println!(
-        "  build [--out-dir <dir>]                       Build and verify all 14 MIT Nerd Font TTFs"
+        "  build [--out-dir <dir>]                       Build and verify all 14 Apache-2.0 Nerd Font TTFs"
     );
     println!("  sync-manifest [--out-dir <dir>] [--manifest <path>]");
     println!(
@@ -321,7 +321,7 @@ fn cmd_build(out_dir: &Path) -> Result<(), String> {
     fs::create_dir_all(out_dir).map_err(|e| format!("Cannot create {}: {e}", out_dir.display()))?;
     let variants = build_all_variants()?;
     println!(
-        "Built and verified {} MIT Nerd Font binaries into {}:",
+        "Built and verified {} Apache-2.0 Nerd Font binaries into {}:",
         variants.len(),
         out_dir.display()
     );
@@ -388,7 +388,7 @@ fn cmd_check(manifest_path: &Path) -> Result<(), String> {
         }
     }
     println!(
-        "OK: all {} Sharbh MIT Nerd Font variants passed SFNT, MIT license, metric, PUA, GSUB, and SHA-256 parity checks.",
+        "OK: all {} Sharbh Apache-2.0 Nerd Font variants passed SFNT, Apache-2.0 license, metric, PUA, GSUB, and SHA-256 parity checks.",
         variants.len()
     );
     Ok(())

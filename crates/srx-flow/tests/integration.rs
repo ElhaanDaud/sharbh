@@ -1046,7 +1046,7 @@ fn report_prepare_validate_secret_scan_and_offline_file() -> TestResult {
   "target_release": "v0.1.0",
   "problem": "Manual checks miss drift.",
   "proposal": "Add pure-Rust validator in srx-flow.",
-  "license_impact": "Zero new crates (MIT std-only).",
+  "license_impact": "Zero new crates (Apache-2.0 std-only).",
   "acceptance_criteria": ["Exits 0 on valid input", "Exits non-zero on invalid input"]
 }"#;
     let feat = validate_report(&fix.repo, feat_json)?;

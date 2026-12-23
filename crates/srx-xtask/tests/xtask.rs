@@ -1103,7 +1103,7 @@ fn validate_rejects_benches_scripts_cleanroom_assets_and_unsafe_drift() {
     let _ = fs::create_dir_all(dir.join("crates/srx-mobile"));
     let _ = fs::write(
         dir.join("Cargo.toml"),
-        "[workspace]\n[workspace.package]\nedition = \"2024\"\nrust-version = \"1.92.0\"\nlicense = \"MIT\"\n[workspace.lints.rust]\nunsafe_code = \"forbid\"\n",
+        "[workspace]\n[workspace.package]\nedition = \"2024\"\nrust-version = \"1.92.0\"\nlicense = \"Apache-2.0\"\n[workspace.lints.rust]\nunsafe_code = \"forbid\"\n",
     );
     let _ = fs::write(
         dir.join("crates/srx-demo/Cargo.toml"),
@@ -1400,7 +1400,7 @@ fn pure_rust_rpm_builder_produces_valid_lead_headers_and_cpio() {
     let _ = fs::create_dir_all(&bin_dir);
     let _ = fs::create_dir_all(&doc_dir);
     let _ = fs::write(bin_dir.join("srx"), b"fake-srx-binary");
-    let _ = fs::write(doc_dir.join("LICENSE"), b"MIT License\n");
+    let _ = fs::write(doc_dir.join("LICENSE"), b"Apache-2.0 License\n");
     // Deterministic 512 KB pseudo-random payload so compressed output exceeds 64 KB pipe buffer.
     let mut state: u32 = 0x1234_5678;
     let mut large = vec![0u8; 512 * 1024];
@@ -1963,7 +1963,7 @@ fn package_fonts_tarball_manifests_and_release_verify_end_to_end() {
         .unwrap_or_else(|e| panic!("fonts dry-run failed: {e}"));
     assert!(!out_dir.join("sharbh-fonts-v0.0.1.tar.gz").exists());
 
-    // Real archive build packages all 14 MIT TTFs, MANIFEST.toml, specimen.html, LICENSE, NOTICE.
+    // Real archive build packages all 14 Apache-2.0 TTFs, MANIFEST.toml, specimen.html, LICENSE, NOTICE.
     fonts::package_fonts(&repo_root, "0.0.1", &out_dir, false)
         .unwrap_or_else(|e| panic!("fonts package failed: {e}"));
     let tar_path = out_dir.join("sharbh-fonts-v0.0.1.tar.gz");

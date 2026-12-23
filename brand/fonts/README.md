@@ -9,9 +9,9 @@
 
 This directory stores deterministic font manifests, never binary `.ttf`, `.otf`, `.woff`, or `.woff2` files. Binary font artifacts are excluded from Git under `P-01` and `P-06`.
 
-## 1. Generated `MIT` Nerd Font Suite (`dist/fonts/`)
+## 1. Generated `Apache-2.0` Nerd Font Suite (`dist/fonts/`)
 
-Run `cargo xtask font build` to emit fourteen deterministic `MIT` TrueType binaries into gitignored `dist/fonts/` with per-glyph `SVTCA[0]`/`MIAP[1]`/`IUP[0]` bytecode hinting (`gasp`/`cvt `/`fpgm`/`prep`), OpenType `GDEF` v1.0 (`ClassDefFormat2`), `GPOS` (`kern` + `mark` + `mkmk`), Extended Latin/IAST, full Greek, Mathematical Operators, `93` Devanagari glyphs plus `15` `GSUB` conjuncts/rakar forms, `16` `half` forms, `pres` wide `ि`, and `rphf`/`blwf`/`vatu` shaping (`dev2`/`deva`), and `516` PUA icons:
+Run `cargo xtask font build` to emit fourteen deterministic `Apache-2.0` TrueType binaries into gitignored `dist/fonts/` with per-glyph `SVTCA[0]`/`MIAP[1]`/`IUP[0]` bytecode hinting (`gasp`/`cvt `/`fpgm`/`prep`), OpenType `GDEF` v1.0 (`ClassDefFormat2`), `GPOS` (`kern` + `mark` + `mkmk`), Extended Latin/IAST, full Greek, Mathematical Operators, `93` Devanagari glyphs plus `15` `GSUB` conjuncts/rakar forms, `16` `half` forms, `pres` wide `ि`, and `rphf`/`blwf`/`vatu` shaping (`dev2`/`deva`), and `516` PUA icons:
 
 * **Normal (proportional UI sans + `Normal`-width icons + `kern`):**
   * `SharbhNerdFont-Regular.ttf`, `SharbhNerdFont-Bold.ttf`, `SharbhNerdFont-Italic.ttf`, `SharbhNerdFont-BoldItalic.ttf`
@@ -25,13 +25,13 @@ Run `cargo xtask font build` to emit fourteen deterministic `MIT` TrueType binar
 ## 2. Common Commands
 
 ```bash
-# Build and verify all 14 MIT Nerd Font binaries into dist/fonts/
+# Build and verify all 14 Apache-2.0 Nerd Font binaries into dist/fonts/
 cargo xtask font build
 
 # Rebuild fonts and update brand/fonts/sharbh/MANIFEST.toml
 cargo xtask font sync-manifest
 
-# Verify SFNT checksums, MIT license, metrics, PUA coverage, GSUB, and SHA-256 parity
+# Verify SFNT checksums, Apache-2.0 license, metrics, PUA coverage, GSUB, and SHA-256 parity
 cargo xtask font check
 
 # Install all 14 fonts into your OS user font directory

@@ -515,7 +515,7 @@ pub fn prepare_report(
             );
             obj.set(
                 "license_impact",
-                JsonValue::String("Zero new crates (MIT std-only)".to_owned()),
+                JsonValue::String("Zero new crates (Apache-2.0 std-only)".to_owned()),
             );
             obj.set(
                 "acceptance_criteria",

@@ -1,3 +1,4 @@
+// Modified 2026-12-23 by Sarvex Jatasra: added compile-time ABI assertions in src/scene_abi.rs for src/scene.h.
 #![cfg(any(target_os = "macos", target_os = "ios"))]
 //! Shared Apple rendering, task dispatch, and system services for GPUI.
 //!

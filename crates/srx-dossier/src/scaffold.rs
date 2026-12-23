@@ -235,11 +235,11 @@ flowchart LR
 
 | Dimension | {title} | Direct Category Rivals | Sharbh Target |
 | :--- | :--- | :--- | :--- |
-| **Pricing / TCO** | Undisclosed or verified tier | Compare peer seat or BYOK cost | Open `MIT` core + BYOK or local |
+| **Pricing / TCO** | Undisclosed or verified tier | Compare peer seat or BYOK cost | Open `Apache-2.0` core + BYOK or local |
 | **Idle Footprint** | `Unmeasured` or verified RSS | Compare peer baseline memory | `<50 MB` idle `srxd` |
 | **Offline / Air-Gap** | Document local-only posture | Compare cloud dependencies | `AirgapLocal` default |
 | **Extensibility** | Document plugin or SDK model | Compare rival extension APIs | `SKILL.md`, `MCP`, `ACP`, `WASI 0.3` |
-| **Governance / License** | Verified SPDX or commercial | Compare license and auditability | `MIT` core + `Cedar` + `srx-audit.db` |
+| **Governance / License** | Verified SPDX or commercial | Compare license and auditability | `Apache-2.0` core + `Cedar` + `srx-audit.db` |
 
 ---
 
@@ -289,7 +289,7 @@ flowchart LR
 ### Sharbh Counter-GTM Playbook
 
 * **Wedge & target trigger:** Record verdict-aligned displacement, attribution, or bridge wedge.
-* **Migration & proof-of-value:** Map concrete transition or trait-wrapper path to `srx-*` crates and `MIT` core.
+* **Migration & proof-of-value:** Map concrete transition or trait-wrapper path to `srx-*` crates and `Apache-2.0` core.
 * **Counter-messaging:** Record clear boundary message grounded in verified differentiators.
 
 ---
@@ -302,7 +302,7 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* Map Sharbh's replacement or integration to concrete crates (`srxd`, `srx-*`), ADRs (`ADR-0001`..`ADR-0008`), and `FF-*` IDs. Core Sharbh license stays `MIT`.
+* Map Sharbh's replacement or integration to concrete crates (`srxd`, `srx-*`), ADRs (`ADR-0001`..`ADR-0008`), and `FF-*` IDs. Core Sharbh license stays `Apache-2.0`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

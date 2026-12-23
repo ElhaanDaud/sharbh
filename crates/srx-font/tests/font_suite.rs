@@ -28,7 +28,7 @@ fn pua_catalog_has_300_plus_unique_codepoints() {
 }
 
 #[test]
-fn builds_all_14_variants_deterministically_with_mit_metadata() {
+fn builds_all_14_variants_deterministically_with_apache2_metadata() {
     let run1 = build_all_variants().unwrap_or_else(|e| panic!("build 1 failed: {e}"));
     let run2 = build_all_variants().unwrap_or_else(|e| panic!("build 2 failed: {e}"));
     assert_eq!(run1.len(), 14);
@@ -136,8 +136,8 @@ fn builds_all_14_variants_deterministically_with_mit_metadata() {
             a.audit
                 .license_records
                 .iter()
-                .any(|(_, id, txt)| *id == 13 && txt == "MIT License"),
-            "missing MIT License name[13] on {}",
+                .any(|(_, id, txt)| *id == 13 && txt == "Apache-2.0 License"),
+            "missing Apache-2.0 License name[13] on {}",
             a.spec.filename
         );
         for (_, _, txt) in &a.audit.license_records {

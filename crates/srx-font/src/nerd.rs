@@ -1,4 +1,4 @@
-//! Clean-room MIT Nerd Font v3 and Sharbh Trinity (`U+E900..=U+E936`) PUA icon catalog.
+//! Clean-room Apache-2.0 Nerd Font v3 and Sharbh Trinity (`U+E900..=U+E936`) PUA icon catalog.
 //!
 //! Every glyph is original first-party Sharbh geometric vector art on a 24x24 grid.
 //! Zero code, outlines, or templates are copied from proprietary or copyleft icon sets.
@@ -16,7 +16,7 @@ pub use crate::trinity_vectors::{SHARBH_PUA_END, SHARBH_PUA_START};
 /// Canonical Sharbh Trinity PUA glyph definitions sourced directly from shared packed vector IR.
 pub const SHARBH_PUA_SPECS: &[(u32, &str, &[u8])] = crate::trinity_vectors::TRINITY_VECTORS;
 
-/// Builds all clean-room MIT Nerd Font v3 and Sharbh Trinity PUA glyphs.
+/// Builds all clean-room Apache-2.0 Nerd Font v3 and Sharbh Trinity PUA glyphs.
 #[must_use]
 pub fn build_nerd_font_glyphs(weight: FontWeight, mode: IconWidthMode) -> Vec<GeneratedGlyph> {
     let mut glyphs = Vec::with_capacity(220);
@@ -309,7 +309,7 @@ fn build_powerline_glyph(
     (pl_adv, o)
 }
 
-/// Core Nerd Font v3 PUA compatibility glyphs (original clean-room MIT vectors).
+/// Core Nerd Font v3 PUA compatibility glyphs (original clean-room Apache-2.0 vectors).
 /// Spans Seti-UI, Devicons, Codicons, Font Awesome, Octicons, and Plane-15 Material Design Icons.
 /// Canonical clean-room Nerd Font v3 compatibility icon definitions sourced from shared packed IR.
 pub const NERD_V3_COMPAT_SPECS: &[(u32, &str, &[u8])] = crate::nerd_vectors::NERD_V3_COMPAT_VECTORS;

@@ -227,7 +227,7 @@ enum Commands {
         #[command(subcommand)]
         action: ThemeAction,
     },
-    /// Inspect, verify, preview, or install Sharbh MIT Nerd Fonts.
+    /// Inspect, verify, preview, or install Sharbh Apache-2.0 Nerd Fonts.
     Font {
         #[command(subcommand)]
         action: FontAction,
@@ -624,7 +624,7 @@ enum FontAction {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// Verify clean-room MIT license, checksums, and SHA-256 parity.
+    /// Verify clean-room Apache-2.0 license, checksums, and SHA-256 parity.
     Check {
         #[arg(long)]
         profile: Option<String>,
@@ -638,7 +638,7 @@ enum FontAction {
         #[arg(long)]
         all_modes: bool,
     },
-    /// Verify and install all 14 Sharbh MIT Nerd Fonts locally.
+    /// Verify and install all 14 Sharbh Apache-2.0 Nerd Fonts locally.
     Install {
         #[arg(long)]
         from: Option<PathBuf>,
@@ -2364,7 +2364,7 @@ fn cmd_font_install(from: Option<PathBuf>, to: Option<PathBuf>) -> Result<ExitCo
             let _ = std::fs::copy(&manifest_src, manifest_dst);
         }
         println!(
-            "Installed {} verified MIT fonts to {}.",
+            "Installed {} verified Apache-2.0 fonts to {}.",
             verified.len(),
             dst.display()
         );

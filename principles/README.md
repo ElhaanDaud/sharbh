@@ -30,7 +30,7 @@ This directory is the single normative constitution of Sharbh. Each principle go
 
 | ID | Title | Precedence | Status | Scope |
 | :--- | :--- | :--- | :--- | :--- |
-| [P-01](./cleanroom.md) | Pure-Rust Clean-Room and Permissive Boundary | Rank 1 — Hard Boundary | **Normative** | MIT core, closed SPDX allowlist, `#![forbid(unsafe_code)]`, trait-wrapped `Foundation`, and four-class `Interop` wall. |
+| [P-01](./cleanroom.md) | Pure-Rust Clean-Room and Permissive Boundary | Rank 1 — Hard Boundary | **Normative** | `Apache-2.0` core, closed SPDX allowlist, `#![forbid(unsafe_code)]`, trait-wrapped `Foundation`, and four-class `Interop` wall. |
 | [P-02](./confinement.md) | Capability Confinement and Fail-Closed Isolation | Rank 1 — Hard Boundary | **Normative** | Single-hop `Cedar` gate, zero ambient secrets, scoped proxy, SSRF guard, tighten-only `ConfigLayer`, and honest OS disclosure. |
 | [P-03](./consent.md) | Non-Bypassable Human Authority and Consent | Rank 1 — Hard Boundary | **Normative** | Signed `ApprovalReceipt` and `DeclassificationReceipt`, OS biometrics, voice and TV destructive blocks, and non-override rules. |
 | [P-04](./determinism.md) | Deterministic Verification and Blind Holdouts | Rank 2 — Epistemic Integrity | **Normative** | `Bucket D` over `Bucket N`, `Unknown` is not pass, isolated `srx-oracle`, `two-halves` liveness, risk-tiered lanes, and anti-cheat checks. |

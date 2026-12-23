@@ -10,7 +10,7 @@ Sharbh operates under a lead maintainer model at version `0.0.1` (`44` workspace
 
 * **Lead Maintainer:** Sets architecture direction, approves ADRs, enforces clean-room license boundaries, and stewards the Sharbh brand.
 * **Contributors:** Submit documentation, dossiers, ADRs, specifications, tests, and code through pull requests.
-* **Cold Reviewers:** Perform fresh-context reviews for architectural decisions and security-sensitive changes.
+* **Cold Reviewers:** Perform fresh-context reviews for architectural decisions and security-sensitive changes. Human cold review is distinct from automated LLM review and is required for `main` ruleset changes, legal files, and release workflows.
 
 ## Decision Process
 
@@ -21,7 +21,7 @@ Sharbh operates under a lead maintainer model at version `0.0.1` (`44` workspace
 
 ## Brand and Clean-Room Stewardship
 
-All brand assets and visual rules follow [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) and [TRADEMARKS.md](./TRADEMARKS.md). All core source code remains licensed under `MIT` (`LICENSE`) with `DCO` sign-off on open-source pull requests. Commercial offerings live in a separate repository with a one-way boundary described in [design/business.md](./design/business.md).
+All brand assets and visual rules follow [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) and [TRADEMARKS.md](./TRADEMARKS.md). All core source code remains licensed under `Apache-2.0` (`LICENSE`) with `DCO` 1.1 sign-off (`Signed-off-by:`, zero CLA) on open-source pull requests. Commercial offerings live in a separate repository with a one-way boundary described in [design/business.md](./design/business.md).
 
 ## Contact
 
