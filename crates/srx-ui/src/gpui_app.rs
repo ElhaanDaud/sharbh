@@ -4,7 +4,7 @@
 //! Linux Wayland/X11, and Windows Direct3D windows through vendored zero-`cbindgen`
 //! `gpui_platform_apple` and zero-`option-ext` `zed-font-kit`.
 
-use crate::backend::HeadlessDesktopBackend;
+use crate::backend::GpuiSurfaceBackend;
 use crate::daemon::{DesktopDaemonClient, DesktopLiveAction, DesktopLiveResult};
 use crate::fonts::{
     DesktopFontProfile, ResolvedFontProfile, default_sidecar_font_dirs,
@@ -25,17 +25,17 @@ use crate::terminal::{
 use crate::workspace::{DEFAULT_EDITOR_PAGE_LINES, FilePreviewKind, WorkspaceWorkbenchState};
 use gpui::{
     App, AsyncApp, Bounds, ClipboardItem, Context, FocusHandle, KeyDownEvent, MouseButton,
-    MouseMoveEvent, MouseUpEvent, Pixels, Rgba, ScrollHandle, SharedString, TitlebarOptions,
-    WeakEntity, Window, WindowBounds, WindowOptions, canvas, div, point, prelude::*, px, relative,
-    size,
+    MouseMoveEvent, MouseUpEvent, Pixels, Rgba, ScrollHandle, ScrollStrategy, SharedString,
+    TitlebarOptions, UniformListScrollHandle, WeakEntity, Window, WindowBounds, WindowOptions,
+    canvas, div, point, prelude::*, px, relative, size,
 };
 use sha2::{Digest, Sha256};
 use srx_editor::{KeymapMode, ModalEngine, ModalKey, TextBuffer};
 use srx_icons::theme::{Rgba8, ThemeId, ThemePolarity};
 use srx_kit::{
-    DiffReviewController, DiffScopeMode, OverlayKind, PlanDagLayout, ReviewHunkEntry, SurfaceError,
-    SwarmSlashCommand, UiIntent, WorkspaceMode, parse_mermaid_flowchart_to_board,
-    parse_swarm_slash_command,
+    DiffReviewController, DiffScopeMode, DpadDir, OverlayKind, PacingTier, PartFlushReport,
+    PartRegion, PlanDagLayout, RenderBudget, ReviewHunkEntry, SurfaceError, SwarmSlashCommand,
+    UiIntent, WorkspaceMode, parse_mermaid_flowchart_to_board, parse_swarm_slash_command,
 };
 use srx_proto::{
     ActionRisk, ApprovalDecideReq, ChangeId, GateResolveReq, GateStatus, IndexStatusResp,
@@ -455,10 +455,15 @@ pub struct SharbhDesktopView {
     last_term_dims: BTreeMap<String, (u16, u16)>,
     pub last_term_bounds: Option<Bounds<Pixels>>,
     pub rail_scroll: ScrollHandle,
-    pub code_scroll: ScrollHandle,
+    pub code_scroll: UniformListScrollHandle,
     pub inspector_scroll: ScrollHandle,
     pub thread_scroll: ScrollHandle,
     pub collapsed_dirs: BTreeSet<String>,
+    pub last_part_flush: PartFlushReport,
+    pub window_dormant: bool,
+    pub live_stream_loop_running: bool,
+    pub tv_disconnected_secs: u64,
+    pub tv_minute_tick: u64,
     prior_input: InputTarget,
     pub streaming_enabled: bool,
     pub stream_poll_count: u64,
@@ -517,7 +522,7 @@ impl SharbhDesktopView {
         theme_id: ThemeId,
         cvd_safe: bool,
     ) -> Self {
-        let backend = Box::new(HeadlessDesktopBackend::default());
+        let backend = Box::new(GpuiSurfaceBackend::for_os(std::env::consts::OS, kiosk_tv));
         let mut shell = DesktopShell::new(backend, kiosk_tv, theme_id);
         shell.set_theme(theme_id, cvd_safe);
         let has_state_dir = state_dir.is_some();
@@ -616,10 +621,15 @@ impl SharbhDesktopView {
             last_term_dims: BTreeMap::new(),
             last_term_bounds: None,
             rail_scroll: ScrollHandle::new(),
-            code_scroll: ScrollHandle::new(),
+            code_scroll: UniformListScrollHandle::new(),
             inspector_scroll: ScrollHandle::new(),
             thread_scroll: ScrollHandle::new(),
             collapsed_dirs: BTreeSet::new(),
+            last_part_flush: PartFlushReport::default(),
+            window_dormant: false,
+            live_stream_loop_running: false,
+            tv_disconnected_secs: 0,
+            tv_minute_tick: 0,
             prior_input: InputTarget::None,
             streaming_enabled: has_state_dir,
             stream_poll_count: 0,
@@ -727,6 +737,59 @@ impl SharbhDesktopView {
     /// Selects the active center workspace tab.
     pub fn select_tab(&mut self, tab: DesktopTab) {
         self.active_tab = tab;
+        self.mark_region_dirty(PartRegion::MainStage);
+        self.mark_region_dirty(PartRegion::TopBar);
+    }
+
+    /// Marks one workbench [`PartRegion`] dirty for the next `RenderGuard`-checked flush.
+    pub fn mark_region_dirty(&mut self, region: PartRegion) {
+        self.shell.mark_part_dirty(region);
+    }
+
+    /// Flushes visible dirty workbench regions through [`srx_kit::PartViewHost`] and `RenderGuard`.
+    pub fn flush_render_parts(&mut self) -> Result<PartFlushReport, SurfaceError> {
+        self.shell.begin_render_cycle();
+        let report = self.shell.flush_dirty_parts(&RenderBudget::default())?;
+        self.last_part_flush = report;
+        Ok(report)
+    }
+
+    /// Marks the desktop window dormant (`0 Hz` pacing halt) or active.
+    pub fn set_window_dormant(&mut self, dormant: bool) {
+        self.window_dormant = dormant;
+        self.mark_region_dirty(PartRegion::StatusBar);
+    }
+
+    /// Focuses a tile on the read-only TV kiosk wallboard grid (`INV-SURF-10`).
+    pub fn focus_tv_tile(&mut self, tile_id: u64) -> bool {
+        if self.shell.tv_grid.tiles.iter().any(|t| t.id == tile_id) {
+            self.shell.tv_focus = Some(tile_id);
+            self.mark_region_dirty(PartRegion::StatusBar);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Navigates the read-only TV kiosk wallboard focus one cardinal D-pad step.
+    pub fn navigate_tv_dpad(&mut self, dir: DpadDir) -> Option<u64> {
+        let _ = self.shell.dispatch_intent(UiIntent::TvNavigate(dir));
+        self.mark_region_dirty(PartRegion::StatusBar);
+        self.shell.tv_focus
+    }
+
+    /// Resolves the active 4-tier [`PacingTier`] (`Dormant0Hz`, `TvWallboard2Hz`, `BackgroundStream15Hz`, `Interactive120Hz`).
+    pub fn active_pacing_tier(&self) -> PacingTier {
+        let dormant =
+            self.window_dormant || !self.streaming_enabled || !self.shell.live_state().connected;
+        let interactive = !self.shell.is_kiosk_tv()
+            && (self.active_tab == DesktopTab::Sessions || self.terminal_drawer_open)
+            && self.selected_session.is_some();
+        let background_stream = self.streaming_enabled
+            && self.shell.live_state().connected
+            && (!self.shell.live_state().sessions.is_empty() || self.shell.is_kiosk_tv());
+        self.shell
+            .pacing_tier(dormant, interactive, background_stream)
     }
 
     /// Cycles to the next compiled `srx-icons` schema v2 theme while preserving CVD-safe mode.
@@ -782,6 +845,8 @@ impl SharbhDesktopView {
             WorkspaceMode::ThreadFirst => "Layout: Thread".to_owned(),
             WorkspaceMode::IdeFull => "Layout: IDE".to_owned(),
         };
+        self.mark_region_dirty(PartRegion::MainStage);
+        self.mark_region_dirty(PartRegion::TopBar);
         self.shell.layout.mode
     }
 
@@ -1103,6 +1168,7 @@ impl SharbhDesktopView {
                 data_utf8,
             }))?;
         let _ = self.poll_selected_session_incremental();
+        self.mark_region_dirty(PartRegion::TerminalDock);
         Ok(())
     }
 
@@ -1148,17 +1214,13 @@ impl SharbhDesktopView {
         self.streaming_enabled
     }
 
-    /// Returns the active polling interval in milliseconds for live PTY streaming.
+    /// Returns the active polling interval in milliseconds derived from [`AdaptiveFramePacer`].
     pub fn stream_interval_ms(&self) -> Option<u64> {
-        if !self.streaming_enabled || !self.shell.live_state().connected {
-            return None;
-        }
-        if (self.active_tab == DesktopTab::Sessions || self.terminal_drawer_open)
-            && self.selected_session.is_some()
-        {
-            Some(50)
-        } else {
-            Some(500)
+        match self.active_pacing_tier() {
+            PacingTier::Dormant0Hz => None,
+            PacingTier::TvWallboard2Hz => Some(crate::gpui::kiosk::TV_KIOSK_POLL_MS),
+            PacingTier::Interactive120Hz => Some(50),
+            PacingTier::BackgroundStream15Hz => Some(500),
         }
     }
 
@@ -1407,6 +1469,7 @@ impl SharbhDesktopView {
         } else {
             self.inspector_open = !self.inspector_open;
         }
+        self.mark_region_dirty(PartRegion::DiffDrawer);
         self.persist_workbench_layout();
     }
 
@@ -2074,35 +2137,103 @@ impl SharbhDesktopView {
             self.active_input = InputTarget::None;
             self.status_message = "Terminal hidden.".to_owned();
         }
+        self.mark_region_dirty(PartRegion::TerminalDock);
     }
 
-    /// Spawns a background timer loop that polls all visible PTY sessions off the UI thread.
-    pub fn start_live_stream_loop(&self, cx: &mut Context<'_, Self>) {
+    /// Restarts the background stream loop if it halted under `Dormant0Hz` and is now active.
+    pub fn wake_live_stream_loop(&mut self, cx: &mut Context<'_, Self>) {
+        if !self.live_stream_loop_running && self.stream_interval_ms().is_some() {
+            self.start_live_stream_loop(cx);
+        }
+    }
+
+    /// Spawns a paced background loop that halts completely under `Dormant0Hz`.
+    pub fn start_live_stream_loop(&mut self, cx: &mut Context<'_, Self>) {
+        if self.live_stream_loop_running || self.stream_interval_ms().is_none() {
+            return;
+        }
+        self.live_stream_loop_running = true;
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let started = std::time::Instant::now();
             let mut swarm_elapsed_ms: u64 = 0;
             loop {
-                let Ok((interval, state_dir_opt, targets)) = this.read_with(cx, |view, _| {
-                    let mut reqs = Vec::new();
-                    for sess in view.shell.live_state().sessions.iter().take(4) {
-                        let cursor = *view.session_cursors.get(&sess.session_id).unwrap_or(&0);
-                        reqs.push((sess.session_id.clone(), cursor));
-                    }
-                    (
-                        view.stream_interval_ms(),
-                        view.shell.daemon_state_dir(),
-                        reqs,
-                    )
-                }) else {
+                let Ok((interval, tier, kiosk_tv, state_dir_opt, targets)) =
+                    this.read_with(cx, |view, _| {
+                        let mut reqs = Vec::new();
+                        for sess in view.shell.live_state().sessions.iter().take(4) {
+                            let cursor = *view.session_cursors.get(&sess.session_id).unwrap_or(&0);
+                            reqs.push((sess.session_id.clone(), cursor));
+                        }
+                        (
+                            view.stream_interval_ms(),
+                            view.active_pacing_tier(),
+                            view.shell.is_kiosk_tv(),
+                            view.shell.daemon_state_dir(),
+                            reqs,
+                        )
+                    })
+                else {
                     break;
                 };
-                let wait_ms = interval.unwrap_or(500);
+                let Some(wait_ms) = interval else {
+                    let _ = this.update(cx, |view, _| {
+                        view.live_stream_loop_running = false;
+                    });
+                    break;
+                };
+                if tier == PacingTier::Dormant0Hz {
+                    let _ = this.update(cx, |view, _| {
+                        view.live_stream_loop_running = false;
+                    });
+                    break;
+                }
                 cx.background_executor()
                     .timer(Duration::from_millis(wait_ms))
                     .await;
+                let elapsed_us = started.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
+                let Ok(should_wake) = this.update(cx, |view, _| {
+                    view.shell.pacer.should_wake(elapsed_us, tier)
+                }) else {
+                    break;
+                };
+                if !should_wake {
+                    continue;
+                }
                 swarm_elapsed_ms = swarm_elapsed_ms.saturating_add(wait_ms);
 
-                if interval.is_some()
-                    && !targets.is_empty()
+                if kiosk_tv {
+                    if let Some(state_dir) = state_dir_opt {
+                        let refresh_res = cx
+                            .background_executor()
+                            .spawn(async move {
+                                DesktopDaemonClient::new(state_dir)
+                                    .execute(DesktopLiveAction::Refresh)
+                            })
+                            .await;
+                        let updated = this.update(cx, |view, cx| {
+                            view.tv_minute_tick = started.elapsed().as_secs() / 60;
+                            match refresh_res {
+                                Ok(DesktopLiveResult::Snapshot(snapshot)) => {
+                                    view.tv_disconnected_secs = 0;
+                                    view.shell.daemon_snapshot = snapshot.to_snapshot();
+                                    view.mark_region_dirty(PartRegion::StatusBar);
+                                }
+                                _ => {
+                                    view.tv_disconnected_secs =
+                                        view.tv_disconnected_secs.saturating_add(1);
+                                    view.mark_region_dirty(PartRegion::StatusBar);
+                                }
+                            }
+                            cx.notify();
+                        });
+                        if updated.is_err() {
+                            break;
+                        }
+                    }
+                    continue;
+                }
+
+                if !targets.is_empty()
                     && let Some(state_dir) = state_dir_opt.clone()
                 {
                     let batch = cx
@@ -2151,8 +2282,10 @@ impl SharbhDesktopView {
                                         .feed(&resp.data_utf8);
                                     view.stream_poll_count =
                                         view.stream_poll_count.saturating_add(1);
+                                    view.mark_region_dirty(PartRegion::TerminalDock);
                                     any_changed = true;
                                 } else if resp.next_seq != after_seq || !resp.alive {
+                                    view.mark_region_dirty(PartRegion::TerminalDock);
                                     any_changed = true;
                                 }
                             }
@@ -2165,8 +2298,7 @@ impl SharbhDesktopView {
                         }
                     }
                 }
-                if interval.is_some()
-                    && swarm_elapsed_ms >= 1000
+                if swarm_elapsed_ms >= 1000
                     && let Some(state_dir) = state_dir_opt
                 {
                     swarm_elapsed_ms = 0;
@@ -2188,6 +2320,7 @@ impl SharbhDesktopView {
                     {
                         let push_res = this.update(cx, |view, cx| {
                             if view.apply_polled_swarm_events(events) > 0 {
+                                view.mark_region_dirty(PartRegion::StatusBar);
                                 cx.notify();
                             }
                         });
@@ -2258,6 +2391,7 @@ impl SharbhDesktopView {
         self.hunk_headers = headers;
         self.last_rejected_patches.clear();
         self.selected_hunk_index = 0;
+        self.mark_region_dirty(PartRegion::DiffDrawer);
         self.status_message = format!("Loaded {count} diff hunks.");
         count
     }
@@ -3201,6 +3335,10 @@ impl SharbhDesktopView {
         };
         let clamped = line_idx.min(doc.line_count().saturating_sub(1));
         doc.cursor_line = clamped;
+        if let Some(vis) = doc.folds.buffer_to_visible_line(clamped as u64) {
+            self.code_scroll
+                .scroll_to_item(vis as usize, ScrollStrategy::Nearest);
+        }
         let line_text = doc
             .visible_lines(clamped, 1)
             .into_iter()
@@ -3638,6 +3776,27 @@ impl SharbhDesktopView {
         alt: bool,
     ) -> bool {
         let lower_key = key.to_ascii_lowercase();
+
+        // Read-only TV kiosk permits directional D-pad navigation and read-only search focus (`INV-SURF-10`).
+        if self.shell.is_kiosk_tv() {
+            if !ctrl && !platform && !alt {
+                let dir = match lower_key.as_str() {
+                    "up" => Some(DpadDir::Up),
+                    "down" => Some(DpadDir::Down),
+                    "left" => Some(DpadDir::Left),
+                    "right" => Some(DpadDir::Right),
+                    _ => None,
+                };
+                if let Some(d) = dir {
+                    let _ = self.navigate_tv_dpad(d);
+                    return true;
+                }
+            }
+            let is_read_only_search = (ctrl || platform) && !alt && lower_key == "f";
+            if !is_read_only_search {
+                return false;
+            }
+        }
 
         // Alt+A opens or minimizes the non-stealing Cedar approval capsule without deciding.
         if alt && !ctrl && !platform && lower_key == "a" {
@@ -4170,6 +4329,8 @@ impl SharbhDesktopView {
             FilePreviewKind::Code | FilePreviewKind::Markdown => DesktopTab::Editor,
         };
         self.status_message = format!("Opened {rel_path} ({}).", kind.label());
+        self.mark_region_dirty(PartRegion::MainStage);
+        self.mark_region_dirty(PartRegion::TopBar);
         self.refresh_active_code_lenses();
         Ok(())
     }
@@ -4252,6 +4413,7 @@ impl SharbhDesktopView {
     pub(crate) fn apply_action_status(&mut self, res: Result<(), SurfaceError>) {
         if let Err(err) = res {
             self.status_message = format!("Action failed: {err}");
+            self.mark_region_dirty(PartRegion::StatusBar);
         }
     }
 
@@ -8807,6 +8969,35 @@ impl SharbhDesktopView {
 
 impl Render for SharbhDesktopView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let _ = self.flush_render_parts();
+        if self.shell.is_kiosk_tv() {
+            let win_size = window.bounds().size;
+            let mut root = div()
+                .id("sharbh-tv-kiosk-root")
+                .size_full()
+                .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                    let ks = &event.keystroke;
+                    if this.handle_key_input_full(
+                        &ks.key,
+                        ks.key_char.as_deref(),
+                        ks.modifiers.control,
+                        ks.modifiers.platform,
+                        ks.modifiers.shift,
+                        ks.modifiers.alt,
+                    ) {
+                        cx.notify();
+                    }
+                }))
+                .child(crate::gpui::kiosk::render_tv_wallboard(
+                    self,
+                    (f32::from(win_size.width), f32::from(win_size.height)),
+                    cx,
+                ));
+            if let Some(handle) = &self.focus_handle {
+                root = root.track_focus(handle);
+            }
+            return root.into_any_element();
+        }
         let theme_id = self.shell.theme_id();
         let chrome = self.shell.active_theme().chrome();
         let sash_line = crate::gpui::tokens::chrome_border(theme_id, chrome);
@@ -9083,7 +9274,7 @@ impl Render for SharbhDesktopView {
         } else if self.settings_open {
             root = root.child(crate::gpui::palette::render_settings(self, cx));
         }
-        root
+        root.into_any_element()
     }
 }
 
@@ -10195,5 +10386,49 @@ diff --git a/src/net.rs b/src/net.rs
         assert!(!view.settings_open);
         assert!(!view.shell.overlays.contains(OverlayKind::Modal));
         assert_eq!(view.active_input, InputTarget::ChatComposer);
+    }
+
+    #[test]
+    fn gpui_view_uses_gpui_surface_backend_and_flushes_part_render_guard() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        let summary = match view.shell.smoke_summary() {
+            Ok(s) => s,
+            Err(err) => panic!("smoke_summary failed: {err}"),
+        };
+        assert_eq!(summary.backend, "gpui-native");
+        assert_eq!(summary.tick_hz_idle, 0);
+
+        view.mark_region_dirty(PartRegion::MainStage);
+        view.mark_region_dirty(PartRegion::StatusBar);
+        let report = match view.flush_render_parts() {
+            Ok(r) => r,
+            Err(err) => panic!("flush_render_parts failed: {err}"),
+        };
+        assert!(report.was_painted(PartRegion::MainStage));
+        assert!(report.was_painted(PartRegion::StatusBar));
+        assert_eq!(report.painted_count, 2);
+
+        let second = match view.flush_render_parts() {
+            Ok(r) => r,
+            Err(err) => panic!("second flush_render_parts failed: {err}"),
+        };
+        assert_eq!(second.painted_count, 0);
+    }
+
+    #[test]
+    fn adaptive_frame_pacer_halts_dormant_0hz_and_caps_kiosk_2hz() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        assert_eq!(view.active_pacing_tier(), PacingTier::Dormant0Hz);
+        assert_eq!(view.stream_interval_ms(), None);
+
+        view.streaming_enabled = true;
+        view.set_window_dormant(true);
+        assert_eq!(view.active_pacing_tier(), PacingTier::Dormant0Hz);
+        assert_eq!(view.stream_interval_ms(), None);
+
+        let kiosk = SharbhDesktopView::new(None, true, ThemeId::SharbhDark, false);
+        assert_eq!(kiosk.shell.tick_hz(true), crate::backend::TV_KIOSK_TICK_HZ);
+        assert_eq!(kiosk.active_pacing_tier(), PacingTier::Dormant0Hz);
+        assert_eq!(kiosk.stream_interval_ms(), None);
     }
 }

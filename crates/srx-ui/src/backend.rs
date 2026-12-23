@@ -10,6 +10,8 @@ pub const GPU_RESET_TRIP_COUNT: usize = 3;
 pub const GPU_RESET_WINDOW_SECS: u64 = 60;
 /// Active streaming frame rate target in Hz.
 pub const ACTIVE_TICK_HZ: u32 = 60;
+/// Maximum refresh rate target in Hz for read-only TV kiosk wallboards (`INV-SURF-10`).
+pub const TV_KIOSK_TICK_HZ: u32 = 2;
 /// Default headless smoke frame width in pixels.
 pub const HEADLESS_FRAME_WIDTH: u32 = 160;
 /// Default headless smoke frame height in pixels.
@@ -331,6 +333,75 @@ impl SurfaceBackend for HeadlessDesktopBackend {
     }
 }
 
+/// Native GPUI surface backend descriptor wired into `DesktopShell` (`ADR-0001`).
+///
+/// Reports the active OS GPU backend name and enforces the `2 Hz` TV kiosk ceiling
+/// and `0 Hz` dormant idle rate. Delegates smoke frames to [`HeadlessDesktopBackend`]
+/// so deterministic headless callers work without requiring an active display server.
+#[derive(Debug, Clone)]
+pub struct GpuiSurfaceBackend {
+    width: u32,
+    height: u32,
+    kind: GpuBackend,
+    kiosk_tv: bool,
+}
+
+impl Default for GpuiSurfaceBackend {
+    fn default() -> Self {
+        Self::for_os(std::env::consts::OS, false)
+    }
+}
+
+impl GpuiSurfaceBackend {
+    /// Creates a GPUI surface backend descriptor with explicit dimensions, GPU kind, and kiosk flag.
+    pub const fn new(width: u32, height: u32, kind: GpuBackend, kiosk_tv: bool) -> Self {
+        Self {
+            width,
+            height,
+            kind,
+            kiosk_tv,
+        }
+    }
+
+    /// Creates a default `1360x860` GPUI surface backend descriptor for the given OS name.
+    pub fn for_os(os: &str, kiosk_tv: bool) -> Self {
+        Self::new(1360, 860, select_default_backend(os), kiosk_tv)
+    }
+}
+
+impl SurfaceBackend for GpuiSurfaceBackend {
+    fn name(&self) -> &'static str {
+        "gpui-native"
+    }
+
+    fn backend_kind(&self) -> GpuBackend {
+        self.kind
+    }
+
+    fn render_frame(
+        &mut self,
+        frame_index: u64,
+        theme: &ThemeSpec,
+        mode: WorkspaceMode,
+    ) -> Result<RgbaFrame, SurfaceError> {
+        HeadlessDesktopBackend::new(self.width, self.height, self.kind).render_frame(
+            frame_index,
+            theme,
+            mode,
+        )
+    }
+
+    fn tick_hz(&self, active_streaming: bool) -> u32 {
+        if !active_streaming {
+            0
+        } else if self.kiosk_tv {
+            TV_KIOSK_TICK_HZ
+        } else {
+            ACTIVE_TICK_HZ
+        }
+    }
+}
+
 fn fill_rgba_span(row: &mut [u8], start_x: usize, end_x: usize, color: [u8; 4]) {
     if start_x >= end_x {
         return;
@@ -417,5 +488,30 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn gpui_surface_backend_reports_native_identity_and_kiosk_2hz_cap() {
+        let mut mac_desktop = GpuiSurfaceBackend::for_os("macos", false);
+        let mac_kiosk = GpuiSurfaceBackend::for_os("macos", true);
+        let win_desktop = GpuiSurfaceBackend::for_os("windows", false);
+        let linux_desktop = GpuiSurfaceBackend::for_os("linux", false);
+
+        assert_eq!(mac_desktop.name(), "gpui-native");
+        assert_eq!(mac_desktop.backend_kind(), GpuBackend::Metal);
+        assert_eq!(win_desktop.backend_kind(), GpuBackend::DirectX);
+        assert_eq!(linux_desktop.backend_kind(), GpuBackend::Vulkan);
+
+        assert_eq!(mac_desktop.tick_hz(false), 0);
+        assert_eq!(mac_desktop.tick_hz(true), ACTIVE_TICK_HZ);
+        assert_eq!(mac_kiosk.tick_hz(false), 0);
+        assert_eq!(mac_kiosk.tick_hz(true), TV_KIOSK_TICK_HZ);
+
+        let theme = spec_for(ThemeId::SharbhDark, false);
+        let frame = mac_desktop
+            .render_frame(0, theme, WorkspaceMode::ThreadFirst)
+            .unwrap_or_else(|e| panic!("gpui backend render_frame failed: {e}"));
+        assert_eq!(frame.width, 1360);
+        assert_eq!(frame.height, 860);
     }
 }

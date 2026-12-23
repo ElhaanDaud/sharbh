@@ -6,6 +6,7 @@ pub mod chrome;
 pub mod code;
 pub mod input;
 pub mod inspector;
+pub mod kiosk;
 pub mod palette;
 pub mod pty;
 pub mod rail;

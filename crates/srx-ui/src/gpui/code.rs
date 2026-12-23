@@ -9,11 +9,10 @@ use crate::syntax::tokenize_line;
 use gpui::{
     Context, FontWeight, HighlightStyle, InteractiveElement, IntoElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, StyledText, div, prelude::FluentBuilder, px,
+    uniform_list,
 };
 use srx_editor::{KeymapMode, ModalEngine};
-
-/// Maximum code lines rendered in one scrollable viewport pass.
-const MAX_CODE_RENDER_LINES: usize = 600;
+use std::ops::Range;
 
 /// Renders the Zed-style syntax-highlighted multi-tab code pane.
 pub fn render_code_pane(
@@ -105,7 +104,6 @@ pub fn render_code_pane(
 
     let body = match &view.workspace.active_doc {
         Some(doc) => {
-            let rel_path = doc.rel_path.clone();
             let line_count = doc.line_count();
             let cursor_line = doc.cursor_line;
             let find_focused = view.active_input == InputTarget::EditorFind;
@@ -367,15 +365,114 @@ pub fn render_code_pane(
                 div().into_any_element()
             };
 
-            let mut lines_el = div()
-                .id("code-scroll-viewport")
+            let visible_count = doc.visible_line_count();
+            let list_el = uniform_list(
+                "code-scroll-viewport",
+                visible_count,
+                cx.processor(|this, range: Range<usize>, _window, cx| {
+                    let Some(doc) = this.workspace.active_doc.as_ref() else {
+                        return Vec::new();
+                    };
+                    let spec = this.shell.active_theme();
+                    let chrome = spec.chrome();
+                    let syn = spec.syntax();
+                    let rel_path = doc.rel_path.clone();
+                    let cursor_line = doc.cursor_line;
+                    let lines = doc.visible_lines_with_folds(range.start, range.len());
+                    let mut rows = Vec::with_capacity(lines.len());
+                    for (line_no, text, is_fold_start, is_collapsed) in lines {
+                        let line_idx = line_no.saturating_sub(1);
+                        let is_cursor = line_idx == cursor_line;
+                        let fold_glyph = if is_fold_start {
+                            if is_collapsed { "▸" } else { "▾" }
+                        } else {
+                            " "
+                        };
+                        let spans = tokenize_line(&rel_path, &text);
+                        let highlights: Vec<_> = spans
+                            .into_iter()
+                            .map(|(r, role)| {
+                                (
+                                    r,
+                                    HighlightStyle {
+                                        color: Some(hsla8(role.color(syn))),
+                                        ..HighlightStyle::default()
+                                    },
+                                )
+                            })
+                            .collect();
+                        rows.push(
+                            div()
+                                .id(SharedString::from(format!("code-ln-{line_no}")))
+                                .flex()
+                                .flex_row()
+                                .h(px(TERM_LINE_H))
+                                .px_2()
+                                .whitespace_nowrap()
+                                .bg(rgba8(if is_cursor {
+                                    chrome.bg_selection
+                                } else {
+                                    chrome.bg_canvas
+                                }))
+                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    let res = this.select_editor_line(line_idx);
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child(
+                                    div()
+                                        .id(SharedString::from(format!("code-fold-{line_no}")))
+                                        .w(px(14.0))
+                                        .text_color(rgba8(chrome.fg_muted))
+                                        .cursor_pointer()
+                                        .when(is_fold_start, |el| {
+                                            el.on_click(cx.listener(move |this, _, _, cx| {
+                                                if let Some(d) = this.workspace.active_doc.as_mut()
+                                                {
+                                                    d.cursor_line = line_idx;
+                                                    let _ = d.toggle_fold_at_cursor();
+                                                }
+                                                cx.notify();
+                                            }))
+                                        })
+                                        .child(fold_glyph),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(40.0))
+                                        .pr_3()
+                                        .text_color(rgba8(if is_cursor {
+                                            chrome.fg_secondary
+                                        } else {
+                                            chrome.fg_muted
+                                        }))
+                                        .child(format!("{line_no:>4}")),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .text_color(rgba8(chrome.fg_primary))
+                                        .child(StyledText::new(text).with_highlights(highlights)),
+                                ),
+                        );
+                    }
+                    rows
+                }),
+            )
+            .flex_1()
+            .h_full()
+            .track_scroll(&view.code_scroll);
+
+            let lines_el = div()
+                .id("code-scroll-container")
                 .flex()
                 .flex_col()
                 .flex_1()
                 .min_h_0()
+                .overflow_hidden()
                 .py_2()
-                .overflow_y_scroll()
-                .track_scroll(&view.code_scroll)
                 .font_family(mono)
                 .text_size(px(TERM_FONT_PX))
                 .when(canvas_focused, |el| {
@@ -385,85 +482,8 @@ pub fn render_code_pane(
                     let res = this.focus_input(InputTarget::EditorCanvas);
                     this.apply_action_status(res);
                     cx.notify();
-                }));
-
-            let lines = doc.visible_lines_with_folds(0, MAX_CODE_RENDER_LINES);
-            for (line_no, text, is_fold_start, is_collapsed) in lines {
-                let line_idx = line_no.saturating_sub(1);
-                let is_cursor = line_idx == cursor_line;
-                let fold_glyph = if is_fold_start {
-                    if is_collapsed { "▸" } else { "▾" }
-                } else {
-                    " "
-                };
-                let spans = tokenize_line(&rel_path, &text);
-                let highlights: Vec<_> = spans
-                    .into_iter()
-                    .map(|(range, role)| {
-                        (
-                            range,
-                            HighlightStyle {
-                                color: Some(hsla8(role.color(syn))),
-                                ..HighlightStyle::default()
-                            },
-                        )
-                    })
-                    .collect();
-                lines_el = lines_el.child(
-                    div()
-                        .id(SharedString::from(format!("code-ln-{line_no}")))
-                        .flex()
-                        .flex_row()
-                        .h(px(TERM_LINE_H))
-                        .px_2()
-                        .bg(rgba8(if is_cursor {
-                            chrome.bg_selection
-                        } else {
-                            chrome.bg_canvas
-                        }))
-                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
-                        .cursor_pointer()
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            let res = this.select_editor_line(line_idx);
-                            this.apply_action_status(res);
-                            cx.notify();
-                        }))
-                        .child(
-                            div()
-                                .id(SharedString::from(format!("code-fold-{line_no}")))
-                                .w(px(14.0))
-                                .text_color(rgba8(chrome.fg_muted))
-                                .cursor_pointer()
-                                .when(is_fold_start, |el| {
-                                    el.on_click(cx.listener(move |this, _, _, cx| {
-                                        if let Some(d) = this.workspace.active_doc.as_mut() {
-                                            d.cursor_line = line_idx;
-                                            let _ = d.toggle_fold_at_cursor();
-                                        }
-                                        cx.notify();
-                                    }))
-                                })
-                                .child(fold_glyph),
-                        )
-                        .child(
-                            div()
-                                .w(px(40.0))
-                                .pr_3()
-                                .text_color(rgba8(if is_cursor {
-                                    chrome.fg_secondary
-                                } else {
-                                    chrome.fg_muted
-                                }))
-                                .child(format!("{line_no:>4}")),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .text_color(rgba8(chrome.fg_primary))
-                                .child(StyledText::new(text).with_highlights(highlights)),
-                        ),
-                );
-            }
+                }))
+                .child(list_el);
 
             let show_ide_overlay = view.ag.ide_completion.is_active()
                 || view.ag.inline_command.is_some()

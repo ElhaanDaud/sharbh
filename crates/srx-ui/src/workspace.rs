@@ -600,6 +600,11 @@ impl EditorDocument {
             .collect()
     }
 
+    /// Returns the number of lines currently visible after applying collapsed folds.
+    pub fn visible_line_count(&self) -> usize {
+        self.folds.visible_line_count(self.line_count() as u64) as usize
+    }
+
     /// Returns visible lines honoring collapsed folds: `(1-based line_no, text, fold_start, collapsed)`.
     pub fn visible_lines_with_folds(
         &self,
@@ -610,14 +615,15 @@ impl EditorDocument {
             return Vec::new();
         }
         let total = self.line_count();
-        let mut vis_idx = 0usize;
+        let Some(start_buf) = self
+            .folds
+            .visible_to_buffer_line(start_vis as u64, total as u64)
+        else {
+            return Vec::new();
+        };
         let mut out = Vec::with_capacity(max_lines.min(total));
-        for line_idx in 0..total {
+        for line_idx in (start_buf as usize)..total {
             if self.folds.is_line_hidden(line_idx as u64) {
-                continue;
-            }
-            if vis_idx < start_vis {
-                vis_idx += 1;
                 continue;
             }
             let Some(range) = self.buffer.line_byte_range(line_idx as u64) else {
@@ -632,7 +638,6 @@ impl EditorDocument {
             let is_start = self.folds.is_fold_start(line_idx as u64);
             let is_collapsed = self.folds.is_collapsed(line_idx as u64);
             out.push((line_idx + 1, stripped, is_start, is_collapsed));
-            vis_idx += 1;
             if out.len() >= max_lines {
                 break;
             }
@@ -1650,5 +1655,50 @@ impl WorkspaceWorkbenchState {
         let cur = isize::try_from(self.editor_scroll_line).unwrap_or(isize::MAX);
         let next = cur.saturating_add(delta).max(0) as usize;
         self.editor_scroll_line = next.min(max_start);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn visible_lines_virtualizes_past_600_lines_with_and_without_folds() {
+        let dir = std::env::temp_dir().join(format!("srx-ws-virt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        if let Err(err) = std::fs::create_dir_all(&dir) {
+            panic!("failed to create temp dir: {err}");
+        }
+        let mut content = String::new();
+        for idx in 1..=2500 {
+            content.push_str(&format!("let line_{idx} = {idx};\n"));
+        }
+        let file_path = dir.join("big.rs");
+        if let Err(err) = std::fs::write(&file_path, content) {
+            panic!("failed to write big.rs: {err}");
+        }
+
+        let mut doc = match EditorDocument::open_confined(&dir, "big.rs") {
+            Ok(d) => d,
+            Err(err) => panic!("open_confined failed: {err}"),
+        };
+        // RopeBuffer counts the trailing empty line after the final `\n`.
+        assert_eq!(doc.visible_line_count(), 2501);
+
+        let slice = doc.visible_lines_with_folds(1900, 40);
+        assert_eq!(slice.len(), 40);
+        assert_eq!(slice[0].0, 1901);
+        assert_eq!(slice[39].0, 1940);
+
+        assert!(doc.folds.add_manual_fold(10, 100, true));
+        assert_eq!(doc.visible_line_count(), 2411);
+        let folded_slice = doc.visible_lines_with_folds(10, 5);
+        assert_eq!(folded_slice.len(), 5);
+        assert_eq!(folded_slice[0].0, 11);
+        assert!(folded_slice[0].2);
+        assert!(folded_slice[0].3);
+        assert_eq!(folded_slice[1].0, 102);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
