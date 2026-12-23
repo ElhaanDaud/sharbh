@@ -262,6 +262,65 @@ mod unix_opencode_cli_tests {
         let m_rm = run_srx(&["machine", "remove", "buildbox", "--state-dir", &state_str]);
         assert!(m_rm.status.success());
 
+        // `srx settings catalog --json`.
+        let sc = run_srx(&["settings", "catalog", "--json"]);
+        assert!(
+            sc.status.success(),
+            "settings catalog failed: {}",
+            String::from_utf8_lossy(&sc.stderr)
+        );
+        let sc_json: Value = serde_json::from_slice(&sc.stdout)
+            .unwrap_or_else(|e| panic!("parse catalog json: {e}"));
+        assert_eq!(sc_json["category_count"], 14);
+        assert_eq!(sc_json["slash_command_count"], 16);
+        assert_eq!(sc_json["compaction_buffer_pct"], 20);
+        assert_eq!(sc_json["secret_storage"], "os_keyring_only");
+        assert_eq!(sc_json["ct_log_leaks"], false);
+
+        // `srx pins replace` / `list`.
+        let pin_set = run_srx(&["pins", "replace", &sid, "--state-dir", &state_str, "--json"]);
+        assert!(
+            pin_set.status.success(),
+            "pins replace failed: {}",
+            String::from_utf8_lossy(&pin_set.stderr)
+        );
+        let pin_list = run_srx(&["pins", "list", "--state-dir", &state_str, "--json"]);
+        assert!(pin_list.status.success());
+        assert!(String::from_utf8_lossy(&pin_list.stdout).contains(&sid));
+
+        // `srx diff-comments add` / `list`.
+        let dc_add = run_srx(&[
+            "diff-comments",
+            "add",
+            "--file",
+            "src/lib.rs",
+            "--line-start",
+            "1",
+            "--line-end",
+            "2",
+            "--body",
+            "verify invariant",
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        assert!(
+            dc_add.status.success(),
+            "diff-comments add failed: {}",
+            String::from_utf8_lossy(&dc_add.stderr)
+        );
+        let dc_list = run_srx(&[
+            "diff-comments",
+            "list",
+            "--file",
+            "src/lib.rs",
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        assert!(dc_list.status.success());
+        assert!(String::from_utf8_lossy(&dc_list.stdout).contains("verify invariant"));
+
         // `srx pair-qr`, `srx uninstall --dry-run`, `srx upgrade` (fail-closed without manifest).
         let qr = run_srx(&["pair-qr", "--surface", "ios", "--state-dir", &state_str]);
         assert!(qr.status.success());

@@ -621,6 +621,16 @@ enum AgentCommands {
         #[command(subcommand)]
         action: Box<opencode_cli::SkillAction>,
     },
+    /// Manage cross-surface pinned chat sessions.
+    Pins {
+        #[command(subcommand)]
+        action: Box<opencode_cli::PinsAction>,
+    },
+    /// List or add hash-anchored inline diff comments.
+    DiffComments {
+        #[command(subcommand)]
+        action: Box<opencode_cli::DiffCommentsAction>,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -1855,6 +1865,14 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             }
             AgentCommands::Skill { action } => {
                 opencode_cli::run_skill(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            AgentCommands::Pins { action } => {
+                opencode_cli::run_pins(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            AgentCommands::DiffComments { action } => {
+                opencode_cli::run_diff_comments(*action)?;
                 Ok(ExitCode::SUCCESS)
             }
         },

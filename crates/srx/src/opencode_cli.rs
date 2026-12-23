@@ -8,11 +8,13 @@ use srx_proto::{
     AuthProviderReq, AuthProviderResp, CMD_AUTH_PROVIDER, CMD_CHAT_COMPACT, CMD_CHAT_PROMPT,
     CMD_CHAT_REVERT, CMD_CHAT_SESSION_CREATE, CMD_CHAT_SESSION_DELETE, CMD_CHAT_SESSION_EXPORT,
     CMD_CHAT_SESSION_GET, CMD_CHAT_SESSION_IMPORT, CMD_CHAT_SESSION_LIST, CMD_CHAT_SESSION_MOVE,
-    CMD_MACHINE_LIST, CMD_MACHINE_MANAGE, CMD_PAIR_CREATE, CMD_USAGE_SUMMARY, ChatCompactReq,
-    ChatCompactResp, ChatPromptReq, ChatPromptResp, ChatRevertReq, ChatRevertResp,
-    ChatSessionCreateReq, ChatSessionDetailResp, ChatSessionExportResp, ChatSessionIdReq,
-    ChatSessionMoveReq, ChatSessionRecord, InboxDeliveryMode, MachineManageReq, MachineRecord,
-    PairCreateReq, PairedDeviceRecord, RevertPhaseDto, SocketPlane, UsageSummaryResp,
+    CMD_DIFF_COMMENT_ADD, CMD_DIFF_COMMENT_LIST, CMD_MACHINE_LIST, CMD_MACHINE_MANAGE,
+    CMD_PAIR_CREATE, CMD_PIN_SYNC, CMD_USAGE_SUMMARY, ChatCompactReq, ChatCompactResp,
+    ChatPromptReq, ChatPromptResp, ChatRevertReq, ChatRevertResp, ChatSessionCreateReq,
+    ChatSessionDetailResp, ChatSessionExportResp, ChatSessionIdReq, ChatSessionMoveReq,
+    ChatSessionRecord, DiffCommentAddReq, DiffCommentListReq, DiffCommentRecord, InboxDeliveryMode,
+    MachineManageReq, MachineRecord, PairCreateReq, PairedDeviceRecord, PinSyncAction, PinSyncReq,
+    PinSyncResp, RevertPhaseDto, SocketPlane, UsageSummaryResp,
 };
 use std::path::{Path, PathBuf};
 
@@ -774,6 +776,258 @@ fn verify_not_symlink_dir(path: &Path) -> Result<(), String> {
             "UnverifiedTerminalDaemonError: {} is not a regular directory",
             path.display()
         ));
+    }
+    Ok(())
+}
+
+/// Canonical 14 settings categories shared across CLI, TUI, Desktop, Web, and Mobile.
+pub const OPENCODE_SETTINGS_CATEGORIES: &[&str] = &[
+    "General",
+    "Appearance",
+    "Providers",
+    "Models",
+    "Agents",
+    "Permissions",
+    "Timeline",
+    "Shortcuts",
+    "Servers",
+    "Worktrees",
+    "MCP",
+    "Notifications",
+    "Secrets",
+    "About",
+];
+
+/// Canonical 16 slash commands shared across CLI, TUI, Desktop, Web, and Mobile.
+pub const OPENCODE_SLASH_COMMANDS: &[&str] = &[
+    "/new",
+    "/compact",
+    "/undo",
+    "/redo",
+    "/btw",
+    "/models",
+    "/agent",
+    "/themes",
+    "/sessions",
+    "/pins",
+    "/review",
+    "/machines",
+    "/pair",
+    "/voice",
+    "/settings",
+    "/export",
+];
+
+/// Subcommands for `srx pins` (cross-surface pinned session sync).
+#[derive(Debug, Subcommand)]
+pub enum PinsAction {
+    /// List pinned session IDs.
+    List {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Toggle pinned state for one session ID.
+    Toggle {
+        session_id: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Replace the ordered pinned session list.
+    Replace {
+        session_ids: Vec<String>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+/// Subcommands for `srx diff-comments` (hash-anchored inline review comments).
+#[derive(Debug, Subcommand)]
+pub enum DiffCommentsAction {
+    /// List persisted inline diff comments.
+    List {
+        #[arg(long)]
+        file: Option<String>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Add a hash-anchored inline diff comment.
+    Add {
+        #[arg(long)]
+        file: String,
+        #[arg(
+            long,
+            default_value = "0000000000000000000000000000000000000000000000000000000000000000"
+        )]
+        content_hash: String,
+        #[arg(long, default_value_t = 1)]
+        line_start: u32,
+        #[arg(long, default_value_t = 1)]
+        line_end: u32,
+        #[arg(long, default_value = "cli-reviewer")]
+        author: String,
+        #[arg(long)]
+        body: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+/// Dispatches `srx pins`.
+pub fn run_pins(action: PinsAction) -> Result<(), String> {
+    let (state_dir, req, show_json) = match action {
+        PinsAction::List { state_dir, json } => (state_dir, PinSyncReq::default(), json),
+        PinsAction::Toggle {
+            session_id,
+            state_dir,
+            json,
+        } => (
+            state_dir,
+            PinSyncReq {
+                action: PinSyncAction::Toggle,
+                session_ids: vec![session_id],
+            },
+            json,
+        ),
+        PinsAction::Replace {
+            session_ids,
+            state_dir,
+            json,
+        } => (
+            state_dir,
+            PinSyncReq {
+                action: PinSyncAction::Replace,
+                session_ids,
+            },
+            json,
+        ),
+    };
+    let dir = default_state_dir(state_dir);
+    let resp: PinSyncResp = client::rpc_call(&dir, SocketPlane::Client, CMD_PIN_SYNC, &req)?;
+    if show_json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&resp).map_err(|e| e.to_string())?
+        );
+    } else {
+        println!("Pins (rev {}): {}", resp.revision, resp.pinned_ids.len());
+        for id in &resp.pinned_ids {
+            println!("  - {id}");
+        }
+    }
+    Ok(())
+}
+
+/// Dispatches `srx diff-comments`.
+pub fn run_diff_comments(action: DiffCommentsAction) -> Result<(), String> {
+    match action {
+        DiffCommentsAction::List {
+            file,
+            state_dir,
+            json,
+        } => {
+            let dir = default_state_dir(state_dir);
+            let rows: Vec<DiffCommentRecord> = client::rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_DIFF_COMMENT_LIST,
+                &DiffCommentListReq { file_path: file },
+            )?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&rows).map_err(|e| e.to_string())?
+                );
+            } else {
+                for c in &rows {
+                    println!(
+                        "{}:{}-{} [{}] {}",
+                        c.file_path, c.line_start, c.line_end, c.author, c.body
+                    );
+                }
+                if rows.is_empty() {
+                    println!("No inline diff comments.");
+                }
+            }
+        }
+        DiffCommentsAction::Add {
+            file,
+            content_hash,
+            line_start,
+            line_end,
+            author,
+            body,
+            state_dir,
+            json,
+        } => {
+            let dir = default_state_dir(state_dir);
+            let rec: DiffCommentRecord = client::rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_DIFF_COMMENT_ADD,
+                &DiffCommentAddReq {
+                    worktree_id: None,
+                    file_path: file,
+                    content_hash,
+                    line_start,
+                    line_end,
+                    author,
+                    body,
+                },
+            )?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&rec).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!(
+                    "Added comment {} on {}:{}-{}",
+                    rec.annotation_id, rec.file_path, rec.line_start, rec.line_end
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Prints the canonical 14-category settings and 16 slash-command catalog (`srx settings catalog`).
+pub fn run_settings_catalog(json: bool) -> Result<(), String> {
+    if json {
+        let payload = serde_json::json!({
+            "categories": OPENCODE_SETTINGS_CATEGORIES,
+            "category_count": OPENCODE_SETTINGS_CATEGORIES.len(),
+            "slash_commands": OPENCODE_SLASH_COMMANDS,
+            "slash_command_count": OPENCODE_SLASH_COMMANDS.len(),
+            "compaction_buffer_pct": 20,
+            "secret_storage": "os_keyring_only",
+            "ct_log_leaks": false,
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?
+        );
+    } else {
+        println!(
+            "Settings categories ({}): {}",
+            OPENCODE_SETTINGS_CATEGORIES.len(),
+            OPENCODE_SETTINGS_CATEGORIES.join(", ")
+        );
+        println!(
+            "Slash commands ({}): {}",
+            OPENCODE_SLASH_COMMANDS.len(),
+            OPENCODE_SLASH_COMMANDS.join(" ")
+        );
+        println!("compaction_buffer_pct=20 secret_storage=os_keyring_only ct_log_leaks=false");
     }
     Ok(())
 }

@@ -746,6 +746,11 @@ pub enum SettingsAction {
         #[arg(long)]
         json: bool,
     },
+    /// Show the 14-category OpenCode settings and 16 slash-command parity catalog.
+    Catalog {
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 /// Handles `srx settings <action>`.
@@ -819,5 +824,6 @@ pub fn cmd_settings(action: SettingsAction) -> Result<(), String> {
             }
             Ok(())
         }
+        SettingsAction::Catalog { json } => crate::opencode_cli::run_settings_catalog(json),
     }
 }
