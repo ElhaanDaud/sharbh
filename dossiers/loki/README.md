@@ -37,11 +37,11 @@
 ## Core Concepts and Technical Mechanisms
 
 * **Why Sharbh disqualifies Loki:** Strong network copyleft **`AGPL-3.0`** prohibits copying source code, schemas, templates, or runtime linkage inside Sharbh's `MIT` core (`AGENTS.md`).
-* **Label-indexed log chunks:** Indexes only stream metadata labels rather than full log text, keeping object-store costs low at cluster scale.
-* **Object-store persistence:** Stores compressed log chunks in S3, GCS, Azure Blob, or IBM COS instead of heavy inverted-index clusters.
-* **Single-binary and microservices modes:** Runs as one process for small clusters or separates ingester, distributor, querier, scheduler, and compactor roles.
-* **Query frontend and scheduler:** Splits LogQL range queries across parallel workers; `v3.7.11` fixed encoder failures from closing scheduler streams (`#26770`).
-* **Clean-room `MIT` alternative in Sharbh:** Store local agent/daemon logs inside Sharbh's pure-Rust SQLite FTS5 (`srx-audit.db`) and export optional open OTLP logs for external stacks.
+* **Label-indexed log chunks:** Indexes only stream metadata labels rather than full log text, keeping object-store costs low at cluster scale (`go 1.27.5`).
+* **Object-store persistence:** Stores compressed log chunks in `S3`, `GCS`, `Azure Blob`, or `IBM COS` instead of heavy inverted-index clusters.
+* **Single-binary and microservices modes:** Runs as one process for small clusters or separates `ingester`, `distributor`, `querier`, `scheduler`, and `compactor` roles.
+* **Query frontend and scheduler:** Splits `LogQL` range queries across parallel workers; `v3.7.11` fixed encoder failures from closing `scheduler` streams (`#26770`).
+* **Clean-room `MIT` alternative in Sharbh:** Store local agent/daemon logs inside Sharbh's pure-Rust `SQLite` `FTS5` (`srx-audit.db`) and export optional open `OTLP` logs over `HTTP/gRPC` for external stacks.
 
 ```mermaid
 flowchart LR

@@ -36,10 +36,10 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Pull-based GitOps reconciliation:** Continuously reconciles desired cluster state from Git repos, OCI registries, and Helm charts without exposing cluster-admin credentials to external CI runners.
+* **Pull-based GitOps reconciliation:** Continuously reconciles desired cluster state from `Git` repos, `OCI` registries, and `Helm` charts without exposing cluster-admin credentials to external CI runners.
 * **Composable controller architecture:** Splits duties across `source-controller`, `kustomize-controller`, `helm-controller`, and `notification-controller` rather than one monolith.
-* **Strict OCI layer integrity (`v2.10.2`):** Validates per-layer digests after extraction, closing partial-artifact tampering and truncation gaps.
-* **Offline dry-run & diff (`flux build` / `flux diff`):** Renders Kustomizations and compares proposed changes before pushing commits.
+* **Strict `OCI` layer integrity (`v2.10.2`):** Validates per-layer digests after extraction, closing partial-artifact tampering and truncation gaps.
+* **Offline dry-run & diff (`flux build` / `flux diff`):** Renders `Kustomizations` and compares proposed changes before pushing commits.
 * **YAML & crypto baseline (`go.mod`):** Targets `go 1.27.0` with `ProtonMail/go-crypto v1.5.2`, `semver/v3 v3.5.0`, and pinned `yaml.v3`.
 * **Why Sharbh uses it as Interop:** Sharbh runs local agent workflows in pure Rust (`srxd`) and invokes external `flux` (`Apache-2.0`) strictly as optional `Interop` for GitOps manifest validation, dry-runs, and diffs.
 

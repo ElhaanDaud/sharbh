@@ -36,12 +36,12 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Decoupled SBOM-to-CVE matching:** Separates inventory discovery (`syft`) from vulnerability correlation (`grype`), letting CI pipelines cache SBOMs and re-evaluate against fresh advisory DBs offline.
-* **Data-driven distro rules (`v0.124.0`):** Matches OS packages using customizable distro lookup rules and CPU architecture tags (`#3751`, `#3917`), reducing false positives on multi-arch images.
-* **Local vulnerability database:** Downloads and queries a periodically updated advisory DB (NVD, GHSA, distro feeds) — requiring explicit air-gap/freshness checks.
-* **SARIF & machine-readable reports:** Emits SARIF, JSON, and CycloneDX VEX-compatible outputs consumable by Sharbh's review and audit views.
+* **Decoupled `SBOM`-to-`CVE` matching:** Separates inventory discovery (`syft`) from vulnerability correlation (`grype`), letting CI pipelines cache `SPDX`/`CycloneDX` `SBOM` files and re-evaluate against fresh advisory DBs offline.
+* **Data-driven distro rules (`v0.124.0`):** Matches OS packages using customizable distro lookup rules and CPU architecture tags (`#3751`, `#3917`), reducing false positives on multi-arch `OCI` images.
+* **Local vulnerability database:** Downloads and queries a periodically updated advisory DB (`NVD`, `GHSA`, distro feeds) — requiring explicit air-gap/freshness checks.
+* **`SARIF` & machine-readable reports:** Emits `SARIF`, `JSON`, and `CycloneDX` `VEX`-compatible outputs consumable by Sharbh's review and audit views.
 * **External Go parser/DB footprint:** Targets `go 1.26.10` with large matcher/distro libraries unsuitable for embedding in Sharbh's Rust core.
-* **Why Sharbh uses it as Interop:** Sharbh checks its own Rust dependencies natively via `cargo xtask` and invokes external `grype` (`Apache-2.0`) strictly as optional non-root `Interop` when scanning OCI images or polyglot SBOMs.
+* **Why Sharbh uses it as Interop:** Sharbh checks its own Rust dependencies natively via `cargo xtask` and invokes external `grype` (`Apache-2.0`) strictly as optional non-root `Interop` when scanning `OCI` images or polyglot `SBOM` artifacts.
 
 ```mermaid
 flowchart LR

@@ -36,12 +36,12 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Keyboard-driven K8s watch loop:** Streams Kubernetes API resource changes into tabular `tview` screens with Vim-style navigation, `:alias` jumps (`jumps/`), and instant filtering.
-* **One-keystroke operational actions:** Supports pod logs, shell `exec`, port-forward, YAML edit, drain, scale, and delete inside one standalone terminal app.
+* **Keyboard-driven K8s watch loop:** Streams Kubernetes API resource changes into tabular `tview` screens with Vim-style navigation, `:alias` jumps (`jumps/`), and instant filtering over `KUBECONFIG` contexts.
+* **One-keystroke operational actions:** Supports pod logs, shell `exec`, port-forward, `YAML` edit, drain, scale, and delete inside one standalone terminal app (`go 1.26.10`).
 * **Inline image vulnerability scanning:** Embeds `grype` and `syft` directly to score running container images without shelling out separately.
-* **Skin and plugin customization:** Ships built-in YAML color themes (`SKINS.md`) and user-defined shell command bindings (`plugins/`).
+* **Skin and plugin customization:** Ships built-in `YAML` color themes (`SKINS.md`) and user-defined shell command bindings (`plugins/`).
 * **Heavy Go dependency footprint:** Embedding Kubernetes client libraries, `grype`, and `syft` pushes binary size and update churn far above lightweight TUIs.
-* **Why Sharbh supersedes it:** Sharbh's native pure-Rust `srx-tui` and `srx-desktop` workspace inspectors supersede standalone Go `tview` TUIs with `<30 MB` RSS, `Cedar`-gated mutations, secret redaction, and optional external `Interop` with K8s/Grype/Syft CLIs.
+* **Why Sharbh supersedes it:** Sharbh's native pure-Rust `srx-tui` and `srx-ui` workspace inspectors supersede standalone Go `tview` TUIs with `<30 MB` RSS, `srx-policy` (`Cedar`) gated mutations, `srx-sandbox` isolation, secret redaction, and optional external `Interop` with K8s/`grype`/`syft` CLIs.
 
 ```mermaid
 flowchart LR
