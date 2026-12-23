@@ -707,6 +707,7 @@ pub struct TuiApp {
     pub output_cap: OutputCapability,
     pub icon_mode: IconMode,
     pub font_profile: ResolvedFontProfile,
+    pub usage: Option<srx_proto::UsageSummaryResp>,
     secrets: LinearSecretMatcher,
 }
 
@@ -761,6 +762,7 @@ impl TuiApp {
             output_cap: OutputCapability::TrueColor,
             icon_mode: IconMode::BmpUnicode,
             font_profile: ResolvedFontProfile::default(),
+            usage: None,
             secrets: LinearSecretMatcher::new(),
         }
     }

@@ -174,18 +174,38 @@ fn render_header(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
             None => base,
         }
     };
-    let header_line = if app.has_pending_approval() {
-        Line::from(vec![
-            Span::raw(status),
-            Span::raw(" | "),
-            Span::styled(
-                "[APPROVAL PENDING (Alt+A)]",
-                safety_badge_style(app.theme.spec, true, app.output_cap),
-            ),
-        ])
-    } else {
-        Line::from(status)
-    };
+    let mut spans = vec![Span::raw(status)];
+    if let Some(u) = &app.usage {
+        let (badge, alert) = srx_kit::format_ambient_usage_badge(
+            u.prompt_tokens,
+            u.completion_tokens,
+            u.total_usd_micros,
+            u.task_usd_cap_micros,
+            &u.circuit_breaker_state,
+        );
+        let spec = app.theme.spec;
+        let style = if alert {
+            safety_badge_style(spec, false, app.output_cap)
+        } else {
+            let role = spec.ansi().role_muted;
+            fg_style(
+                role,
+                spec.chrome().fg_muted,
+                idx256_for_role(spec, role),
+                app.output_cap,
+            )
+        };
+        spans.push(Span::raw(" | "));
+        spans.push(Span::styled(badge, style));
+    }
+    if app.has_pending_approval() {
+        spans.push(Span::raw(" | "));
+        spans.push(Span::styled(
+            "[APPROVAL PENDING (Alt+A)]",
+            safety_badge_style(app.theme.spec, true, app.output_cap),
+        ));
+    }
+    let header_line = Line::from(spans);
     let bar = Paragraph::new(header_line).block(Block::default().borders(Borders::ALL));
     frame.render_widget(bar, cols[0]);
 

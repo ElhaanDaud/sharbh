@@ -442,3 +442,31 @@ fn handle_key_event_routes_modals_chat_steer_diff_and_standalone() {
         TuiLoopAction::Quit
     );
 }
+
+#[test]
+fn header_renders_ambient_usage_and_breaker_badge() {
+    let mut app = TuiApp::new();
+    app.usage = Some(srx_proto::UsageSummaryResp {
+        active_model: "local".to_owned(),
+        prompt_tokens: 10_000,
+        completion_tokens: 2_500,
+        total_usd_micros: 450_000,
+        task_usd_cap_micros: 500_000,
+        campaign_usd_cap_micros: 2_000_000,
+        active_sessions: 1,
+        active_schedules: 0,
+        circuit_breaker_state: "open".to_owned(),
+    });
+    let mut term = ratatui::Terminal::new(ratatui::backend::TestBackend::new(140, 40))
+        .unwrap_or_else(|e| panic!("init usage terminal: {e}"));
+    term.draw(|f| srx_tui::render_app(f, &app))
+        .unwrap_or_else(|e| panic!("render usage header: {e}"));
+    let screen: String = term
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect();
+    assert!(screen.contains("12.5k tok · $0.45/$0.50 [OPEN]"));
+}

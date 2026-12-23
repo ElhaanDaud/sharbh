@@ -732,15 +732,19 @@ pub fn dispatch_submitted_line(
                 #[cfg(unix)]
                 if let Some(b) = bridge {
                     match b.usage_summary() {
-                        Ok(u) => app.push_chat_line(&format!(
-                            "[usage] model={} tokens={}/{} sessions={} schedules={} breaker={}",
-                            u.active_model,
-                            u.prompt_tokens,
-                            u.completion_tokens,
-                            u.active_sessions,
-                            u.active_schedules,
-                            u.circuit_breaker_state
-                        )),
+                        Ok(u) => {
+                            let line = format!(
+                                "[usage] model={} tokens={}/{} sessions={} schedules={} breaker={}",
+                                u.active_model,
+                                u.prompt_tokens,
+                                u.completion_tokens,
+                                u.active_sessions,
+                                u.active_schedules,
+                                u.circuit_breaker_state
+                            );
+                            app.usage = Some(u);
+                            app.push_chat_line(&line);
+                        }
                         Err(e) => app.push_chat_line(&format!("[usage] {e}")),
                     }
                 } else {

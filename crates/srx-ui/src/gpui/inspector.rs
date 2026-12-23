@@ -9,6 +9,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
 use srx_icons::IconStyle;
+use srx_kit::DiffHunkRisk;
 use srx_proto::GateStatus;
 
 /// Renders the collapsible 328 px right contextual inspector panel.
@@ -280,12 +281,16 @@ fn render_diff_body(
     let diff = spec.diff();
     let border = chrome_border(theme_id, chrome);
     let hunks = &view.shell.diff_review.hunks;
+    let ordered = view.shell.diff_review.prioritized_hunk_indices();
+    let high_cnt = view.shell.diff_review.high_risk_count();
+    let boil_cnt = view.shell.diff_review.boilerplate_count();
     let mut col = div().flex().flex_col().gap_2();
     col = col.child(
         div()
             .flex()
             .flex_row()
             .items_center()
+            .flex_wrap()
             .gap_2()
             .child(
                 div()
@@ -307,6 +312,42 @@ fn render_diff_body(
                     }))
                     .child("Refresh Diff"),
             )
+            .when(high_cnt > 0, |el| {
+                el.child(
+                    div()
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8(chrome.bg_elevated))
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgba8(chrome.status_warn))
+                        .child(format!("{high_cnt} high-risk")),
+                )
+            })
+            .when(boil_cnt > 0, |el| {
+                el.child(
+                    div()
+                        .id("insp-diff-toggle-fold")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8(chrome.bg_elevated))
+                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                        .text_xs()
+                        .text_color(rgba8(chrome.fg_secondary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.toggle_boilerplate_hunks();
+                            cx.notify();
+                        }))
+                        .child(if view.show_boilerplate_hunks {
+                            format!("Fold {boil_cnt} auto")
+                        } else {
+                            format!("Show {boil_cnt} folded")
+                        }),
+                )
+            })
             .when(!view.shell.is_kiosk_tv() && !hunks.is_empty(), |el| {
                 el.child(
                     div()
@@ -337,7 +378,11 @@ fn render_diff_body(
         );
     }
 
-    for hunk in hunks.iter().take(12) {
+    for (idx, risk) in ordered.into_iter().take(12) {
+        let Some(hunk) = hunks.get(idx) else {
+            continue;
+        };
+        let collapsed = risk == DiffHunkRisk::Boilerplate && !view.show_boilerplate_hunks;
         let change_id = hunk.change_id;
         let short_id = format_short_change_id(&change_id);
         let prov_label = match view.ag.provenance_for(&change_id) {
@@ -399,7 +444,23 @@ fn render_diff_body(
                                         .text_xs()
                                         .text_color(rgba8(chrome.fg_primary))
                                         .child(hunk.path.clone()),
-                                ),
+                                )
+                                .when(risk != DiffHunkRisk::Normal, |el| {
+                                    el.child(
+                                        div()
+                                            .px_1()
+                                            .rounded_sm()
+                                            .bg(rgba8(chrome.bg_recessed))
+                                            .text_xs()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(rgba8(if risk == DiffHunkRisk::High {
+                                                chrome.status_warn
+                                            } else {
+                                                chrome.fg_muted
+                                            }))
+                                            .child(format!("[{}]", risk.label())),
+                                    )
+                                }),
                         )
                         .child(
                             div()
@@ -423,7 +484,7 @@ fn render_diff_body(
                                 .child(prov_label),
                         ),
                 )
-                .child(lines),
+                .when(!collapsed, |el| el.child(lines)),
         );
     }
     col

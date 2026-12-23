@@ -351,6 +351,7 @@ pub struct SharbhDesktopView {
     center_stage_size_px: (f32, f32),
     pub inspector_open: bool,
     pub inspector_tab: InspectorTab,
+    pub show_boilerplate_hunks: bool,
     pub palette_open: bool,
     pub palette_query: String,
     pub palette_selected: usize,
@@ -526,6 +527,7 @@ impl SharbhDesktopView {
             center_stage_size_px: (900.0, 600.0),
             inspector_open: layout.inspector_open,
             inspector_tab,
+            show_boilerplate_hunks: false,
             palette_open: false,
             palette_query: String::new(),
             palette_selected: 0,
@@ -1400,6 +1402,12 @@ impl SharbhDesktopView {
         self.split_ratio = DEFAULT_SPLIT_RATIO;
         self.active_resize = None;
         self.persist_workbench_layout();
+    }
+
+    /// Toggles visibility of auto-folded boilerplate diff hunks (`Track B P1`).
+    pub fn toggle_boilerplate_hunks(&mut self) -> bool {
+        self.show_boilerplate_hunks = !self.show_boilerplate_hunks;
+        self.show_boilerplate_hunks
     }
 
     /// Cycles the center stage split mode (`SideBySide -> Stacked -> TerminalOnly -> CodeOnly`).
@@ -10745,5 +10753,43 @@ diff --git a/src/net.rs b/src/net.rs
         assert_eq!(view.rail_width_px, DEFAULT_RAIL_WIDTH_PX);
         assert_eq!(view.inspector_width_px, DEFAULT_INSPECTOR_WIDTH_PX);
         assert_eq!(view.split_ratio, DEFAULT_SPLIT_RATIO);
+    }
+
+    #[test]
+    fn diff_risk_ordering_and_boilerplate_fold_toggle() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        assert!(!view.show_boilerplate_hunks);
+        assert!(view.toggle_boilerplate_hunks());
+        assert!(!view.toggle_boilerplate_hunks());
+
+        view.shell.diff_review.hunks = vec![
+            srx_kit::ReviewHunkEntry {
+                path: "Cargo.lock".to_owned(),
+                text: "+1".to_owned(),
+                is_human_edit: false,
+                change_id: srx_proto::ChangeId([1u8; 16]),
+            },
+            srx_kit::ReviewHunkEntry {
+                path: "src/main.rs".to_owned(),
+                text: "+2".to_owned(),
+                is_human_edit: false,
+                change_id: srx_proto::ChangeId([2u8; 16]),
+            },
+            srx_kit::ReviewHunkEntry {
+                path: "policies/auth.cedar".to_owned(),
+                text: "+permit(principal);".to_owned(),
+                is_human_edit: false,
+                change_id: srx_proto::ChangeId([3u8; 16]),
+            },
+        ];
+        let ordered = view.shell.diff_review.prioritized_hunk_indices();
+        assert_eq!(
+            ordered,
+            vec![
+                (2, srx_kit::DiffHunkRisk::High),
+                (1, srx_kit::DiffHunkRisk::Normal),
+                (0, srx_kit::DiffHunkRisk::Boilerplate),
+            ]
+        );
     }
 }

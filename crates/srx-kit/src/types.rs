@@ -336,6 +336,119 @@ pub struct ReviewHunkEntry {
     pub change_id: ChangeId,
 }
 
+/// Semantic review priority tier for one diff hunk (`Track B P1`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DiffHunkRisk {
+    High,
+    Normal,
+    Boilerplate,
+}
+
+impl DiffHunkRisk {
+    /// Short uppercase display label for review headers.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::High => "HIGH",
+            Self::Normal => "STD",
+            Self::Boilerplate => "AUTO-FOLD",
+        }
+    }
+}
+
+/// Classifies a diff hunk into `High`, `Normal`, or `Boilerplate` for risk-first review.
+#[must_use]
+pub fn classify_hunk_risk(path: &str, text: &str) -> DiffHunkRisk {
+    let lower = path.to_ascii_lowercase();
+    let is_boilerplate = lower.ends_with("cargo.lock")
+        || lower.ends_with("package-lock.json")
+        || lower.ends_with("pnpm-lock.yaml")
+        || lower.ends_with("yarn.lock")
+        || lower.ends_with(".min.js")
+        || lower.ends_with(".min.css")
+        || lower.ends_with(".snap")
+        || lower.contains("/generated/")
+        || lower.starts_with("generated/")
+        || lower.contains("/dist/")
+        || lower.starts_with("dist/");
+    if is_boilerplate {
+        return DiffHunkRisk::Boilerplate;
+    }
+    let high_path = lower.ends_with(".cedar")
+        || lower.contains("security")
+        || lower.contains("policy")
+        || lower.contains("auth")
+        || lower.contains("crypto")
+        || lower.contains("sandbox")
+        || lower.contains(".github/workflows/")
+        || lower.ends_with("cargo.toml")
+        || lower.ends_with("deny.toml")
+        || lower.ends_with("containerfile")
+        || lower.ends_with("dockerfile");
+    let high_text = text.contains("unsafe ")
+        || text.contains("unsafe{")
+        || text.contains("BypassSandbox")
+        || text.contains("0.0.0.0")
+        || text.contains("permit(")
+        || text.contains("forbid(");
+    if high_path || high_text {
+        DiffHunkRisk::High
+    } else {
+        DiffHunkRisk::Normal
+    }
+}
+
+/// Formats a compact ambient token, USD spend, and circuit-breaker status badge.
+///
+/// Returns `(label, alert)` where `alert` is `true` when spend reaches `>= 80%`
+/// of `task_usd_cap_micros` or `breaker_state` is not `"closed"` / `"ok"`.
+#[must_use]
+pub fn format_ambient_usage_badge(
+    prompt_tokens: u64,
+    completion_tokens: u64,
+    total_usd_micros: u64,
+    task_usd_cap_micros: u64,
+    breaker_state: &str,
+) -> (String, bool) {
+    let total_tok = prompt_tokens.saturating_add(completion_tokens);
+    let tok_str = if total_tok >= 1_000_000 {
+        format!(
+            "{}.{}M tok",
+            total_tok / 1_000_000,
+            (total_tok % 1_000_000) / 100_000
+        )
+    } else if total_tok >= 1_000 {
+        format!("{}.{}k tok", total_tok / 1_000, (total_tok % 1_000) / 100)
+    } else {
+        format!("{total_tok} tok")
+    };
+    let spend_cents = total_usd_micros / 10_000;
+    let spend_str = format!("${}.{:02}", spend_cents / 100, spend_cents % 100);
+    let budget_part = if task_usd_cap_micros > 0 {
+        let cap_cents = task_usd_cap_micros / 10_000;
+        format!("{spend_str}/${}.{:02}", cap_cents / 100, cap_cents % 100)
+    } else {
+        spend_str
+    };
+    let near_cap = task_usd_cap_micros > 0
+        && total_usd_micros.saturating_mul(100) >= task_usd_cap_micros.saturating_mul(80);
+    let breaker_trim = breaker_state.trim();
+    let breaker_ok = breaker_trim.is_empty()
+        || breaker_trim.eq_ignore_ascii_case("closed")
+        || breaker_trim.eq_ignore_ascii_case("ok")
+        || breaker_trim.eq_ignore_ascii_case("normal");
+    let alert = near_cap || !breaker_ok;
+    let label = if !breaker_ok {
+        format!(
+            "{tok_str} · {budget_part} [{}]",
+            breaker_trim.to_ascii_uppercase()
+        )
+    } else {
+        format!("{tok_str} · {budget_part}")
+    };
+    (label, alert)
+}
+
 /// Review pane controller managing turn scope and undo recovery (`U-01`).
 pub trait DiffReviewController: Send + Sync {
     fn set_scope(&mut self, mode: DiffScopeMode);
@@ -373,6 +486,37 @@ impl HeadlessDiffReview {
         if should_clear {
             self.active_toast = None;
         }
+    }
+
+    /// Returns `(hunk_index, risk)` pairs stably sorted `High` -> `Normal` -> `Boilerplate`.
+    #[must_use]
+    pub fn prioritized_hunk_indices(&self) -> Vec<(usize, DiffHunkRisk)> {
+        let mut out: Vec<(usize, DiffHunkRisk)> = self
+            .hunks
+            .iter()
+            .enumerate()
+            .map(|(idx, h)| (idx, classify_hunk_risk(&h.path, &h.text)))
+            .collect();
+        out.sort_by_key(|&(_, risk)| risk);
+        out
+    }
+
+    /// Counts hunks classified as [`DiffHunkRisk::High`].
+    #[must_use]
+    pub fn high_risk_count(&self) -> usize {
+        self.hunks
+            .iter()
+            .filter(|h| classify_hunk_risk(&h.path, &h.text) == DiffHunkRisk::High)
+            .count()
+    }
+
+    /// Counts hunks classified as [`DiffHunkRisk::Boilerplate`].
+    #[must_use]
+    pub fn boilerplate_count(&self) -> usize {
+        self.hunks
+            .iter()
+            .filter(|h| classify_hunk_risk(&h.path, &h.text) == DiffHunkRisk::Boilerplate)
+            .count()
     }
 }
 
@@ -1280,5 +1424,79 @@ mod antigravity_kit_tests {
         assert!(!eff2.search_settings("sandbox").is_empty());
         assert!(global.require_approval_for_new_devices);
         assert!(!eff2.search_settings("device").is_empty());
+    }
+
+    #[test]
+    fn classifies_diff_hunk_risk_and_formats_ambient_usage_badge() {
+        assert_eq!(
+            classify_hunk_risk("Cargo.lock", "+checksum = 1"),
+            DiffHunkRisk::Boilerplate
+        );
+        assert_eq!(
+            classify_hunk_risk("src/lib.rs", "+pub fn add() {}"),
+            DiffHunkRisk::Normal
+        );
+        assert_eq!(
+            classify_hunk_risk("policies/main.cedar", "+permit(principal);"),
+            DiffHunkRisk::High
+        );
+        assert_eq!(
+            classify_hunk_risk("src/net.rs", "+unsafe { ptr::read(p) }"),
+            DiffHunkRisk::High
+        );
+
+        let review = HeadlessDiffReview {
+            hunks: vec![
+                ReviewHunkEntry {
+                    path: "Cargo.lock".to_owned(),
+                    text: "+a".to_owned(),
+                    is_human_edit: false,
+                    change_id: ChangeId([1u8; 16]),
+                },
+                ReviewHunkEntry {
+                    path: "src/app.rs".to_owned(),
+                    text: "+b".to_owned(),
+                    is_human_edit: false,
+                    change_id: ChangeId([2u8; 16]),
+                },
+                ReviewHunkEntry {
+                    path: "crates/srx-policy/auth.rs".to_owned(),
+                    text: "+c".to_owned(),
+                    is_human_edit: false,
+                    change_id: ChangeId([3u8; 16]),
+                },
+            ],
+            ..HeadlessDiffReview::default()
+        };
+        let ordered = review.prioritized_hunk_indices();
+        assert_eq!(
+            ordered,
+            vec![
+                (2, DiffHunkRisk::High),
+                (1, DiffHunkRisk::Normal),
+                (0, DiffHunkRisk::Boilerplate),
+            ]
+        );
+        assert_eq!(review.high_risk_count(), 1);
+        assert_eq!(review.boilerplate_count(), 1);
+
+        let (ok_lbl, ok_alert) = format_ambient_usage_badge(800, 100, 100_000, 500_000, "closed");
+        assert_eq!(ok_lbl, "900 tok · $0.10/$0.50");
+        assert!(!ok_alert);
+
+        let (cap_lbl, cap_alert) =
+            format_ambient_usage_badge(10_000, 2_500, 420_000, 500_000, "ok");
+        assert_eq!(cap_lbl, "12.5k tok · $0.42/$0.50");
+        assert!(cap_alert);
+
+        let (open_lbl, open_alert) =
+            format_ambient_usage_badge(10_000, 2_500, 450_000, 500_000, "open");
+        assert_eq!(open_lbl, "12.5k tok · $0.45/$0.50 [OPEN]");
+        assert!(open_alert);
+
+        let (nocap_lbl, nocap_alert) =
+            format_ambient_usage_badge(1_500_000, 0, 1_230_000, 0, "closed");
+        assert_eq!(nocap_lbl, "1.5M tok · $1.23");
+        assert!(!nocap_alert);
     }
 }

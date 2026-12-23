@@ -5,7 +5,7 @@ use crate::gpui::tokens::{
     MACOS_TRAFFIC_LIGHT_INSET, STATUSBAR_H, TITLEBAR_H, cedar_capsule, chrome_border, rgba8,
     tv_capsule,
 };
-use crate::gpui_app::{CenterSplitMode, SharbhDesktopView, native_backend_label};
+use crate::gpui_app::{CenterSplitMode, SettingsSection, SharbhDesktopView, native_backend_label};
 use gpui::{
     Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, WindowControlArea, div, prelude::FluentBuilder, px,
@@ -425,6 +425,15 @@ pub fn render_status_bar(
     let pending = live
         .pending_approval_count
         .saturating_add(live.open_gate_count);
+    let usage_chip = view.ag.usage.as_ref().map(|u| {
+        srx_kit::format_ambient_usage_badge(
+            u.prompt_tokens,
+            u.completion_tokens,
+            u.total_usd_micros,
+            u.task_usd_cap_micros,
+            &u.circuit_breaker_state,
+        )
+    });
     let shell_meta = view
         .selected_session
         .as_deref()
@@ -498,6 +507,31 @@ pub fn render_status_bar(
                             }))
                             .child(icon("shield", 11.0, cap.fg()))
                             .child(format!("{pending} pending")),
+                    )
+                })
+                .when_some(usage_chip, |el, (label, alert)| {
+                    el.child(
+                        div()
+                            .id("status-usage-gauge")
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .px_2()
+                            .rounded_sm()
+                            .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                            .text_color(rgba8(if alert {
+                                chrome.status_warn
+                            } else {
+                                chrome.fg_muted
+                            }))
+                            .when(alert, |b| b.font_weight(FontWeight::SEMIBOLD))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.open_settings_section(SettingsSection::Diagnostics);
+                                cx.notify();
+                            }))
+                            .child(label),
                     )
                 })
                 .child(view.shell.theme_id().slug())

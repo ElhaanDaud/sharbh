@@ -83,7 +83,8 @@ pub use types::{
     SlashDispatchEnvelope, SparklineProvider, StreamLayoutBudget, SurfaceChoice, SurfaceError,
     SurfaceSelector, SwarmSlashCommand, ThreadCardKind, UiStateStore, UndoToast,
     WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState, WebGpuFallbackReason, WebRenderBackend,
-    WorkspaceMode, WorkspaceSettingsModel, parse_swarm_slash_command,
+    WorkspaceMode, WorkspaceSettingsModel, DiffHunkRisk, classify_hunk_risk,
+    format_ambient_usage_badge, parse_swarm_slash_command,
 };
 pub use vscode_import::{
     ChordCaptureState, ImportedVsCodeKeybinding, ImportedVsCodeSettings, ImportedVsCodeTheme,
