@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srx-ui`, `srx-kit`, `srx-tui`, `srx-editor`, `srx-icons`, `srx-index`
 * **ADRs:** [ADR-0001](../adr/0001-ui.md), [ADR-0004](../adr/0004-buffer.md)
-* **References:** [Feature Matrix](./matrix.md) | [Iconography](../brand/ICONOGRAPHY.md) | [RSCode](../dossiers/rscode/README.md) | [Rune](../dossiers/opencode-rune/README.md) | [Sublime Text](../dossiers/sublime-text/README.md) | [Neovim](../dossiers/neovim/README.md) | [LazyVim](../dossiers/lazyvim/README.md) | [Doom Emacs](../dossiers/doom-emacs/README.md)
+* **References:** [Feature Matrix](./matrix.md) | [Feature Freeze](./freeze.md) | [Iconography](../brand/ICONOGRAPHY.md) | [Zed](../dossiers/zed/README.md) | [RSCode](../dossiers/rscode/README.md) | [Rune](../dossiers/opencode-rune/README.md) | [Sublime Text](../dossiers/sublime-text/README.md) | [Neovim](../dossiers/neovim/README.md) | [LazyVim](../dossiers/lazyvim/README.md) | [Doom Emacs](../dossiers/doom-emacs/README.md)
 
 Sharbh pairs an Electron-free GPU desktop client with a first-class SSH/CLI terminal client over one framed Unix-socket RPC.
 
@@ -21,7 +21,8 @@ Sharbh pairs an Electron-free GPU desktop client with a first-class SSH/CLI term
 * **Typed rope editor core:** Wrap `ropey 1.6.x` (`MIT`) inside `srx-editor` behind `TextBuffer` (per [ADR-0004](../adr/0004-buffer.md)). Enforce newtypes for `ByteOffset`, `CharOffset`, and `Utf16UnitOffset`, UAX #29 grapheme stepping, and ephemeral IME pre-edit overlays. Port audited `Apache-2.0` RSCode `diff`, native `tree-sitter` `TokenStore` (zero `wasmtime`), `search` matchers, and `srx-kit` `PartView`/keybinding/contextkey patterns with `NOTICE` attribution. Ban `onig` and `OFL-1.1` fonts.
 * **Previews and diff review (`v0.1.0`):** Ship Markdown, Image, Code/Diff, and PDF metadata + system-viewer previews (visual PDF moves to `v0.2.0` `srx-webview`). Generalize `HashAnchoredAnnotation` across plans, Markdown specs, code diffs, and HTML previews.
 * **Arbor-minimal default shell:** Start `ThreadFirst` with only the Worktree Rail, Active Thread/Terminal, and collapsed Diff Drawer. Reveal secondary panes only on demand.
-* **Incremental language intelligence:** Maintain `Tree-sitter` ASTs, `SCIP` symbol indexes, and LRU-evicted `LSP` children (`400 MB–2 GB`) inside `srx-index`.
+* **Incremental language intelligence:** Maintain `Tree-sitter` ASTs, `SCIP` symbol indexes, a live JSON-RPC `2.0` LSP client (`FF-147`), a `16`-language registry (`FF-157`), and LRU-evicted `LSP` children (`400 MB–2 GB`) inside `srx-index`.
+* **Zed Editor parity (`v0.1.0` `0H`, `FF-155`–`FF-159`):** Ship editable multibuffers, branching `UndoTree`, passive modelines, interactive `gpui` split-pane tabs, MRU switcher, Command Palette, and project-wide multibuffer find and replace. Keep all implementations clean-room `MIT` Rust with zero `GPL-3.0`/`AGPL-3.0` crates.
 * **Standardized iconography:** Embed `Lucide` (`ISC`), first-party Sharbh SVGs, and monochrome tray marks via `srx-icons` per [ICONOGRAPHY.md](../brand/ICONOGRAPHY.md). Support BMP Unicode and strict ASCII fallbacks in `Ratatui`.
 * **Accessibility:** Use built-in `gpui` `AccessKit` (`macos`, `unix`, `windows` UIA) with `0 ms` flush for focus and typing, and `10–15 Hz` coalescing for streams. Never encode status by color alone.
 
@@ -29,7 +30,7 @@ Sharbh pairs an Electron-free GPU desktop client with a first-class SSH/CLI term
 
 ## 2. Keyboard-First and Modal Ergonomics
 
-* **Modal grammar presets:** Ship native Vim (operators, motions, marks, macros) and Helix presets in `srx-editor`. Omit legacy C and Elisp code.
+* **Modal grammar presets:** Ship native Vim (counts, registers, marks, macros, operators, motions, text objects, ex-commands) and Helix (selection-first) execution engines in `srx-editor` (`FF-156`). Omit legacy C and Elisp code.
 * **Multi-cursor and `Goto Anything`:** Support simultaneous column, regex, and incremental-match edits. Pair fuzzy file, symbol (`@`), line (`:`), and command overlays across surfaces.
 * **Leader HUD and screen jumps:** Keep `Ctrl+Space` for LSP completion. Use `Ctrl+K` / `Cmd+K` in `CUA` mode and `SPC` in `Vim`/`Helix` normal mode for the live `which-key` overlay.
 * **Magit-class Git UI:** Stage single hunks or lines, run interactive rebase, and undo via reflog in `srx-vcs`. Require zero companion Git apps.

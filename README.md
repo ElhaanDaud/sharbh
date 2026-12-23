@@ -45,7 +45,7 @@
 
 <!-- srx:sync:start:readme_status -->
 > [!NOTE]
-> **Release status (`VERSION 0.0.1`):** This repository holds architecture specs, 15 core principles, 14 accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [632-tool audit](./dossiers/README.md), [211 papers](./research/README.md), and [10 crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, Verify/Index, and full pure-Rust RSCode IDE ADE (`34` crates; `8` CLI binaries, `15` desktop binaries, `srx-mobile`, and `srx-relay`).
+> **Release status (`VERSION 0.0.1`):** This repository holds architecture specs, 15 core principles, 14 accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [632-tool audit](./dossiers/README.md), [211 papers](./research/README.md), and [10 crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, Verify/Index, and full pure-Rust RSCode IDE ADE (`36` crates; `8` CLI binaries, `15` desktop binaries, `srx-mobile`, and `srx-relay`).
 <!-- srx:sync:end:readme_status -->
 
 ---
@@ -297,7 +297,7 @@ cargo xtask package --target all --dry-run                 # Preview cross-platf
 ## Roadmap
 
 <!-- srx:sync:start:readme_roadmap_summary -->
-All `44` crates map across four releases (`34 + 3 + 2 + 5 = 44`). Sharbh self-hosts at Checkpoint `0C` (`19` crates).
+All `44` crates map across four releases (`36 + 3 + 1 + 4 = 44`). Sharbh self-hosts at Checkpoint `0C` (`19` crates).
 <!-- srx:sync:end:readme_roadmap_summary -->
 
 | Release | Crates | Scope | Platforms |

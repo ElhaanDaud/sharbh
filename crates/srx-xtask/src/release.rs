@@ -182,10 +182,22 @@ pub const USABLE_ADE_CORE_TASKS: &[&str] = &[
     "t-crate-srx-ui",
 ];
 
+pub const USABLE_ADE_GA_EXTRA_CRATES: &[&str] = &[
+    "crates/srx-debug",
+    "crates/srx-collab",
+    "crates/srx-remote",
+    "crates/srx-wasm",
+    "crates/srx-wit",
+];
+
 pub const USABLE_ADE_GA_EXTRA_TASKS: &[&str] = &[
     "t-crate-srx-lint",
     "t-crate-srx-mobile-relay",
     "t-crate-srx-verify-index",
+    "t-zed-wave1-editor-lsp",
+    "t-zed-wave2-tasks-git-ai",
+    "t-zed-wave3-dap-remote-wasm",
+    "t-zed-wave4-collab-polish",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -241,6 +253,19 @@ pub fn evaluate_usable_ade_gate(
 
     let mut required_tasks: Vec<&str> = USABLE_ADE_CORE_TASKS.to_vec();
     if requires_ga_extra_tasks(target) {
+        for rel in USABLE_ADE_GA_EXTRA_CRATES {
+            let manifest = repo_root.join(rel).join("Cargo.toml");
+            if !manifest.is_file() {
+                missing_crates.push((*rel).to_owned());
+                continue;
+            }
+            if let Some(members) = ws_members.as_ref()
+                && !members.is_empty()
+                && !members.iter().any(|m| m == rel)
+            {
+                missing_crates.push(format!("{rel} (not in workspace members)"));
+            }
+        }
         required_tasks.extend_from_slice(USABLE_ADE_GA_EXTRA_TASKS);
     }
 

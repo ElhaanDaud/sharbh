@@ -1,4 +1,4 @@
-# Sharbh Full Feature Freeze Ledger (ORCA + RSCode + OpenCode)
+# Sharbh Full Feature Freeze Ledger (ORCA + RSCode + OpenCode + Zed)
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Features Index](./README.md) | [Feature Matrix](./matrix.md) | [Plan Spec](./plan.md) | [Unified Tracker](./unified.md) | [Normative Specs](../specs/README.md) | [Release Roadmap](../design/roadmap.md)
 
-This ledger locks the Sharbh feature scope across `ORCA`, `RSCode`, and `OpenCode v2.6.4`.
+This ledger locks the Sharbh feature scope across `ORCA`, `RSCode`, `OpenCode v2.6.4`, and `Zed`.
 All items map onto the `44`-crate roadmap without a `45`th crate.
 Excluded Track B packages (`crates/srx-sn` and future `srx-sbc` or `srx-gui`, [ADR-0009](../adr/0009-shulini.md)) sit outside the `44`-crate Track A runtime freeze. Track A `srx-pqc-sys` stays an external pre-linked archive outside the `44`-crate freeze under [ADR-0010](../adr/0010-pqc.md).
 Each row lists source lineage, owner crates, milestone, reuse posture, and security rules.
@@ -14,13 +14,14 @@ The repository stays at the current `VERSION` until Checkpoint `0A` starts.
 
 ```mermaid
 flowchart LR
-    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-154)"]
+    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-166)"]
     R["RSCode (Apache-2.0, 1.151.0.4)"] --> F
     C["OpenCode v2.6.4 (MIT)"] --> F
-    F --> W1["v0.1.0: 34 crates (0A-0G)"]
+    Z["Zed (Clean-Room MIT Spec)"] --> F
+    F --> W1["v0.1.0: 36 crates (0A-0H)"]
     F --> W2["v0.2.0: 3 crates"]
-    F --> W3["v0.3.0: 2 crates"]
-    F --> W4["v0.4.0: 5 crates"]
+    F --> W3["v0.3.0: 1 crate"]
+    F --> W4["v0.4.0: 4 crates"]
     F --> X["Section 12: Cut Anti-Features"]
 ```
 
@@ -198,15 +199,15 @@ All HTTPS forge and tracker requests run strictly inside `srx-agent` through `sr
 | ID | Capability | Source Lineage (ORCA / RSCode / OpenCode) | Owner Crate(s) | Milestone | Reuse Posture & Security Rule |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `FF-080` | `TV` 10-foot directional focus profile (`srx-kit::tv`, `--kiosk-tv`) | Sharbh `specs/surfaces.md` | `srx-kit` | `v0.3.0` | Supersede. Reuse `srx-kit::tv` breakpoint module with no separate TV crate. Read-only kiosk role. |
-| `FF-105` | `loro` CRDT workspaces, `SSHSIG` COBs, `BEP 52/27` sync, WebRTC/P2P | Sharbh `specs/collab.md` | `srx-collab` | `v0.3.0` | Foundation (`loro`, `iroh`, `str0m`). Check Ed25519/SSHSIG on every peer delta before merge. |
+| `FF-105` | `loro` CRDT workspaces, `SSHSIG` COBs, `BEP 52/27` sync, WebRTC/P2P | Sharbh `specs/collab.md`; Zed Collab | `srx-collab` | `v0.1.0` | Foundation (`loro`, `iroh`, `str0m`). Check Ed25519/SSHSIG on every peer delta before merge. |
 | `FF-106` | Web/PWA `wasm32` client with DOM+Canvas2D PTY (`<8 MB` gzip) | OpenCode `packages/desktop/apps`; Sharbh `specs/surfaces.md` | `srx-web` | `v0.3.0` | Supersede. Enforce strict CSP and connect to authenticated `srxd`/`srx-relay` endpoints only. |
 | `FF-107` | Native local voice dictation and TTS | ORCA `src/main/speech`, `src/cli/speech`; Sharbh `features/voice.md` | `srx-voice`, `srx-onnx` | `v0.4.0` | Supersede. Allow only `MIT`, `Apache-2.0`, or `CC-BY-4.0` (attributed) weights via `srx-onnx`. |
 | `FF-108` | Three-OS Computer Use with window allowlist and chord guard | ORCA `src/main/computer`, `native/computer-use-*`, `src/cli/computer` | `srx-computer`, `srx-policy` | `v0.4.0` | Supersede. Default OFF. Block Sharbh windows/TCC dialogs, pause on `Cedar` modals, and reject destructive chords via `InputEvent`. |
 | `FF-109` | iOS Simulator (`simctl`) and Android emulator (`scrcpy`) control | ORCA `src/main/emulator`, `src/cli/emulator` | `srx-computer`, `srx-sys` | `v0.4.0` | Interop. Check `scrcpy` binaries against Ed25519-signed release manifests (`Sha256Digest` + allowlisted HTTPS origins). |
-| `FF-110` | WSL 2 hosts and guest relay integration | ORCA `src/main/wsl`, `src/cli/hosts` | `srx-remote`, `srx-sys` | `v0.4.0` | Supersede. Check guest relay SHA-256 and bind strictly over `vsock` with mutual Ed25519/HMAC challenge. |
-| `FF-111` | Managed remote `srxd` server (transactional SSH activation and rollback) | ORCA `src/main/orcad`, `managed-server`, `ssh`, `src/cli/server` | `srx-remote`, `srxd` | `v0.4.0` | Supersede. Check SHA-256, Ed25519 signature, `min_protocol_ver`, and `release_epoch_ns`. Roll back on health probe fault. |
+| `FF-110` | WSL 2 hosts and guest relay integration | ORCA `src/main/wsl`, `src/cli/hosts`; Zed Remote | `srx-remote`, `srx-sys` | `v0.1.0` | Supersede. Check guest relay SHA-256 and bind strictly over `vsock` with mutual Ed25519/HMAC challenge. |
+| `FF-111` | Managed remote `srxd` server (transactional SSH activation and rollback) | ORCA `src/main/orcad`, `managed-server`, `ssh`, `src/cli/server`; Zed Remote | `srx-remote`, `srxd` | `v0.1.0` | Supersede. Check SHA-256, Ed25519 signature, `min_protocol_ver`, and `release_epoch_ns`. Roll back on health probe fault. |
 | `FF-112` | Ephemeral cloud VMs (`.srx/config.toml` `environment_recipes`) | ORCA `src/main/ephemeral-vm`, `src/main/environment-providers` | `srx-remote`, `srx-kernel` | `v0.4.0` | Supersede + Interop. Require `UserGlobal` opt-in and cost/TTL approval. Track leases in `cloud_leases`. |
-| `FF-113` | Remote layout snapshot and cross-host session restore | ORCA `src/main/remote-layout-snapshot`, `host-repo-catalog-snapshot` | `srx-remote`, `srx-ui` | `v0.4.0` | Supersede. Restore declarative pane layouts only; strip commands and secrets. |
+| `FF-113` | Remote layout snapshot and cross-host session restore | ORCA `src/main/remote-layout-snapshot`, `host-repo-catalog-snapshot`; Zed Remote | `srx-remote`, `srx-ui` | `v0.1.0` | Supersede. Restore declarative pane layouts only; strip commands and secrets. |
 | `FF-114` | Multi-node cluster scheduler and worker pool (`K8sJobTarget`) | Sharbh `specs/compute.md` | `srx-cluster` | `v0.4.0` | Supersede + Interop (Kubernetes). Pin SPIFFE exact IDs and isolate tenant caches. |
 | `FF-115` | OTLP local telemetry and SARIF diagnostics | Sharbh `specs/compute.md` | `srx-telemetry` | `v0.4.0` | Foundation (OTLP, SARIF). Local-first pure-Rust rollups. Zero phone-home telemetry by default. |
 | `FF-116` | Sandboxed WASM plugin host and WIT contracts (`WASI 0.3`) | OpenCode `packages/plugin`, `packages/plugins`; ORCA `src/main/plugins` | `srx-wasm`, `srx-wit` | `v0.1.0` | Foundation (`wasmtime`) + Supersede. Enforce capability imports, fuel caps, and signed manifests. |
@@ -255,6 +256,25 @@ All HTTPS forge and tracker requests run strictly inside `srx-agent` through `sr
 | `FF-153` | Interactive `srx-ui` views for DAP Debug, Test Explorer, and Jupyter Notebooks | RSCode `docs/debug.md`, `docs/test-explorer.md`, `docs/notebooks.md` | `srx-debug`, `srx-editor`, `srx-ui` | `v0.1.0` | Supersede. Gate notebook kernels behind trust grants and sandbox debug adapters. |
 | `FF-154` | Interactive `srx-ui` Webview Panels/Views, Simple Browser, Markdown scroll sync, Media Carousel, and `WASI 0.3` Plugins view | RSCode `docs/webviews.md`, `docs/extensions.md` | `srx-webview`, `srx-wasm`, `srx-ui` | `v0.1.0` | Supersede. Keep WebViews out of process and verify signed plugin manifests before load. |
 
+### 10.2 Zed Editor Complete Parity (`v0.1.0` Checkpoint `0H`, `FF-155`–`FF-166`)
+
+All rows below use clean-room `MIT` pure Rust with zero `GPL-3.0`/`AGPL-3.0` code from `./zed`.
+
+| ID | Capability | Source Lineage | Owner Crate(s) | Milestone | Reuse Posture & Security Rule |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `FF-155` | Editable multibuffer with multi-file excerpts | Zed `multi_buffer` | `srx-editor`, `srx-ui` | `v0.1.0` | Supersede. Route excerpt edits back to `RopeBuffer` owners and keep offset maps consistent. |
+| `FF-156` | Full Vim and Helix modal execution engine, branching `UndoTree`, and passive modelines | Zed `vim`, `helix`, `modelines` | `srx-editor` | `v0.1.0` | Supersede. Bound undo history (`4_096` nodes). Parse modelines as passive display settings only. |
+| `FF-157` | `16`-language registry and passive toolchain selector | Zed `language`, `toolchain_selector` | `srx-index`, `srx-ui` | `v0.1.0` | Supersede. Detect toolchains passively from repo manifests with zero script exec. |
+| `FF-158` | Interactive `gpui` split-pane code editor canvas, tabs, MRU switcher, docks, and Command Palette | Zed `editor`, `workspace`, `command_palette` | `srx-kit`, `srx-ui` | `v0.1.0` | Supersede. Bound split depth (`<= 8`) and pane count (`<= 32`). Filter actions by `ContextKeyExpr`. |
+| `FF-159` | Project-wide multibuffer find and replace (preserve-case, whole-word) | Zed `search` | `srx-editor`, `srx-ui` | `v0.1.0` | Supersede. Enforce `.gitignore` and sensitive path exclusions across all replacements. |
+| `FF-160` | Zed-parity Agent Panel (`write`/`ask`/`minimal` profiles, `@`-mentions, ACP, edit prediction, inline assistant) | Zed `agent_ui`, `acp_thread`, `edit_prediction` | `srx-agent`, `srx-llm`, `srx-mcp`, `srx-ui` | `v0.1.0` | Supersede. Enforce `Cedar` policy gates and `BufferRev` checks instead of regex shell allowlists. |
+| `FF-161` | Git panel parity (inline gutter diff hunks, amend, stash, blame, hosting permalinks) | Zed `git_ui` | `srx-vcs`, `srx-ui` | `v0.1.0` | Supersede. Never run untrusted Git hooks or `core.fsmonitor`. |
+| `FF-162` | Interactive REPL and Dev Containers (`devcontainer.json`) | Zed `repl`, `dev_container` | `srx-editor`, `srx-remote`, `srx-sandbox`, `srx-ui` | `v0.1.0` | Supersede. Require trust grant before container or kernel spawn. |
+| `FF-163` | P2P collaborative editing, follow mode, channels, and calls (`loro` + `iroh`/`str0m`) | Zed `collab`, `channel`, `call` | `srx-collab`, `srx-ui` | `v0.1.0` | Supersede. Self-hosted P2P sync with zero Zed Cloud dependency. |
+| `FF-164` | Sandboxed WASM extension ecosystem with symlink-safe tar unpack | Zed `extension`, `extension_host` | `srx-wasm`, `srx-wit`, `srx-ui` | `v0.1.0` | Supersede. Block tar symlink escapes (`CVE-2026-27976`) and enforce fuel caps. |
+| `FF-165` | Zed CLI parity (`srx [path[:line[:col]]]`, `--wait`, `--diff`, `--add`, `--new`, `-`) | Zed `cli` | `srx` | `v0.1.0` | Supersede. Validate remote arguments with typed `argv`. |
+| `FF-166` | Managed remote SSH and WSL 2 projects | Zed `remote` | `srx-remote`, `srxd`, `srx-ui` | `v0.1.0` | Supersede. Validate remote SSH env keys (`CVE-2026-44461`) and enforce mutual auth. |
+
 ---
 
 ## 11. Canonical 44-Crate Multi-Binary Mapping
@@ -264,9 +284,9 @@ All HTTPS forge and tracker requests run strictly inside `srx-agent` through `sr
 | `srx-sandbox` | `srx-proxy` (`--features proxy`, holds OS-keyring broker + HTTPS egress), `srx-jail` (`--features jail`) | `v0.1.0` (`0B`) |
 | `srx-llm` | Default lean HTTP/UDS router (`<25 MiB` RSS); optional `srx-llm-local` `[[bin]]` behind `--features local-infer` (preserves 44-crate cap) | `v0.1.0` (`0C`) / `v0.2.0+` |
 | `srx-sys` | Core OS primitives (zero GUI/HTTP); optional `--features desktop` (`tray`, `notifications`, `power`, `clipboard`) | `v0.1.0` (`0A` / `0D`) |
-| `srx-collab` | Optional `--features collab-livekit` (isolated `livekit-webrtc`) | `v0.3.0` / `v0.4.0` |
+| `srx-collab` | Optional `--features collab-livekit` (isolated `livekit-webrtc`) | `v0.1.0` (`0H`) / `v0.4.0` |
 
-Full `44`-crate partition (`34 + 3 + 2 + 5 = 44`) lives in [design/roadmap.md](../design/roadmap.md).
+Full `44`-crate partition (`36 + 3 + 1 + 4 = 44`) lives in [design/roadmap.md](../design/roadmap.md).
 
 ---
 
@@ -307,3 +327,6 @@ Sharbh refuses every item below for security, license, reliability, or architect
 | Bidirectional Jira/Linear Markdown mirror sync (`v0.2.0`) | Brainstorm fork ([plan.md](./plan.md)) | Creates sync loops and excessive commits. Ship one-way import and `external_ref` links in `v0.2.0`. |
 | Out-of-process `srx-webview` Gantt chart (`v0.2.0`) | Brainstorm fork ([plan.md](./plan.md)) | Agent schedules follow dependency waves, not calendar dates. Use DAG waves and optional native `gpui` timeline. |
 | Dual-master `refs/sharbh/{issues,boards}/*` COBs + `plan/` | Brainstorm fork ([plan.md](./plan.md)) | Creates split-brain merge loops. Subsume those COBs into `plan/` sharded `loro` CRDT in `v0.3.0`. |
+| Copyleft Zed crates (`crates/rope`, `sum_tree`, `crates/editor`, `crates/collab`) | `zed-industries/zed` (`GPL-3.0`/`AGPL-3.0`) | Clean-room `MIT` boundary (`AGENTS.md` §1) forbids copyleft core code. |
+| Zed Cloud billing, telemetry, and hosted-only collab server | `zed-industries/zed` `crates/cloud_*`, `crates/telemetry` | Zero-telemetry, local-first, and self-hosted policy excludes SaaS lock-in. |
+| Regex shell-string tool allowlists and unguarded tar symlink unpack | `zed-industries/zed` (`CVE-2026-27976`, `CVE-2026-44465`, `CVE-2026-44461`) | Replaced by `srx-sandbox`, `Cedar`, typed `argv`, and symlink-safe extraction. |

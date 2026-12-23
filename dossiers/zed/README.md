@@ -207,7 +207,7 @@ flowchart LR
 ### How Sharbh Outperforms or Uses It
 
 * **`Foundation` UI framework (`srx-ui`):** Uses standalone `Apache-2.0` `gpui` behind Sharbh's `StranglerSeam` (`ADR-0001`, `ADR-0002`, `FF-014`), paired with `Ratatui` (`srx-tui`) for SSH/headless Parity.
-* **Clean-room `MIT` core (zero GPL/AGPL crates):** Builds `srx-editor` strictly on permissive `ropey` + `tree-sitter` with atomic in-process edits and `BufferRev` CAS, and builds `srx-collab` on `iroh` + MLS + `Loro` CRDTs. Core Sharbh code stays `MIT`.
+* **Clean-room `MIT` core and `v0.1.0` full parity (zero GPL/AGPL crates):** Sharbh `v0.1.0` (`36` crates, Checkpoint `0H`, `FF-155`–`FF-166`) targets complete clean-room `MIT` feature parity with Zed Editor, including `srx-debug`, `srx-collab`, `srx-remote`, `srx-wasm`, and `srx-wit`. It builds `srx-editor` on permissive `ropey` + `tree-sitter` with `BufferRev` CAS, and builds `srx-collab` on `iroh` + MLS + `Loro` CRDTs with zero Zed Cloud lock-in.
 * **Eliminates shell-allowlist & tar-symlink CVEs:** Replaces shell allowlists with OS `srx-sandbox` confinement, typed `argv` execution, symlink-safe extraction, and fail-closed repo `.git/config` trust gates (blocking `CVE-2026-27976`, `CVE-2026-44465`, and `CVE-2026-44461`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

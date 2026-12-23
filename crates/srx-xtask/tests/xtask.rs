@@ -7,7 +7,7 @@ use srx_xtask::package::web::has_forbidden_web_deps;
 use srx_xtask::package::{self, parse_opts};
 use srx_xtask::release::{
     BumpKind, ReleasePhase, USABLE_ADE_CORE_CRATES, USABLE_ADE_CORE_TASKS,
-    USABLE_ADE_GA_EXTRA_TASKS, bump_semver, check_usable_ade_gate, check_version_consistency,
+    USABLE_ADE_GA_EXTRA_CRATES, USABLE_ADE_GA_EXTRA_TASKS, bump_semver, check_usable_ade_gate, check_version_consistency,
     cut_changelog_release, parse_semver, release_phase, update_c_version_macro,
     update_gradle_version_name, update_plist_short_version, update_root_cargo_toml,
     update_standalone_cargo_toml,
@@ -520,6 +520,7 @@ fn pre_ade_001_semver_bumps_and_usable_ade_gate() {
     let _ = fs::write(dir.join("VERSION"), "0.0.1\n");
     let members_list: Vec<String> = USABLE_ADE_CORE_CRATES
         .iter()
+        .chain(USABLE_ADE_GA_EXTRA_CRATES.iter())
         .map(|c| format!("    \"{c}\","))
         .collect();
     let root_toml = format!(
@@ -527,7 +528,10 @@ fn pre_ade_001_semver_bumps_and_usable_ade_gate() {
         members_list.join("\n")
     );
     let _ = fs::write(dir.join("Cargo.toml"), root_toml);
-    for c in USABLE_ADE_CORE_CRATES {
+    for c in USABLE_ADE_CORE_CRATES
+        .iter()
+        .chain(USABLE_ADE_GA_EXTRA_CRATES.iter())
+    {
         let name = c.trim_start_matches("crates/");
         let _ = fs::create_dir_all(dir.join(c));
         let _ = fs::write(
@@ -1226,6 +1230,7 @@ fn working_code_gate_blocks_minor_major_and_allows_prerelease() {
     // Seed usable-ADE core crates and completed required tasks.
     let members_list: Vec<String> = USABLE_ADE_CORE_CRATES
         .iter()
+        .chain(USABLE_ADE_GA_EXTRA_CRATES.iter())
         .map(|c| format!("    \"{c}\","))
         .collect();
     let root_toml = format!(
@@ -1233,7 +1238,10 @@ fn working_code_gate_blocks_minor_major_and_allows_prerelease() {
         members_list.join("\n")
     );
     let _ = fs::write(dir.join("Cargo.toml"), root_toml);
-    for c in USABLE_ADE_CORE_CRATES {
+    for c in USABLE_ADE_CORE_CRATES
+        .iter()
+        .chain(USABLE_ADE_GA_EXTRA_CRATES.iter())
+    {
         let name = c.trim_start_matches("crates/");
         let _ = fs::create_dir_all(dir.join(c));
         let _ = fs::write(
