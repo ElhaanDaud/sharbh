@@ -1758,6 +1758,18 @@ impl SharbhDesktopView {
             ("Extensions: Manage WASI Plugins", "WASI", "layers"),
             ("Collab: Follow / Unfollow Peer", "P2P", "users"),
             ("Collab: Toggle Call Mute", "Audio", "mic"),
+            ("OpenCode: Toggle Steer / Queue", "Inbox", "chat"),
+            ("OpenCode: Toggle Diff Unified / Split", "Diff", "diff"),
+            ("OpenCode: Toggle Thinking Blocks", "Timeline", "eye"),
+            ("OpenCode: Cycle Reasoning Effort", "Model", "cpu"),
+            ("OpenCode: Stage / Clear Revert", "Revert", "undo"),
+            ("OpenCode: Next DX Tip", "DX", "alert"),
+            ("OpenCode Settings: Providers", "42 Providers", "settings"),
+            ("OpenCode Settings: Models", "Models", "settings"),
+            ("OpenCode Settings: Permissions", "Cedar", "shield"),
+            ("OpenCode Settings: Servers", "Machines", "globe"),
+            ("OpenCode Settings: Secrets", "Keyring", "shield"),
+            ("OpenCode Settings: About", "Diagnostics", "alert"),
         ];
         let mut out = Vec::new();
         for &(label, hint, glyph) in commands {
@@ -2027,6 +2039,65 @@ impl SharbhDesktopView {
             "Collab: Toggle Call Mute" => {
                 let res = self.execute_palette_action("collab: toggle mute");
                 self.apply_action_status(res);
+            }
+            "OpenCode: Toggle Steer / Queue" => {
+                self.oc.delivery_mode = match self.oc.delivery_mode {
+                    srx_proto::InboxDeliveryMode::Steer => srx_proto::InboxDeliveryMode::Queue,
+                    srx_proto::InboxDeliveryMode::Queue => srx_proto::InboxDeliveryMode::Steer,
+                };
+                self.status_message = format!("Delivery mode: {:?}.", self.oc.delivery_mode);
+            }
+            "OpenCode: Toggle Diff Unified / Split" => {
+                self.oc.settings.diff_mode = self.oc.settings.diff_mode.toggle();
+                self.status_message = format!("Diff mode: {}.", self.oc.settings.diff_mode.label());
+            }
+            "OpenCode: Toggle Thinking Blocks" => {
+                self.oc.show_thinking = !self.oc.show_thinking;
+                self.status_message = format!("Thinking blocks: {}.", self.oc.show_thinking);
+            }
+            "OpenCode: Cycle Reasoning Effort" => {
+                self.oc.settings.reasoning_effort = self.oc.settings.reasoning_effort.cycle();
+                self.status_message = format!(
+                    "Reasoning effort: {}.",
+                    self.oc.settings.reasoning_effort.label()
+                );
+            }
+            "OpenCode: Stage / Clear Revert" => {
+                self.oc.revert_staged = !self.oc.revert_staged;
+                self.status_message = if self.oc.revert_staged {
+                    "Shadow-Git revert staged.".to_owned()
+                } else {
+                    "Staged revert cleared.".to_owned()
+                };
+            }
+            "OpenCode: Next DX Tip" => {
+                self.status_message = self.oc.next_dx_tip().to_owned();
+            }
+            "OpenCode Settings: Providers" => {
+                self.oc.settings.active_page =
+                    crate::opencode_desk::OpenCodeSettingsPage::Providers;
+                self.select_tab(DesktopTab::Settings);
+            }
+            "OpenCode Settings: Models" => {
+                self.oc.settings.active_page = crate::opencode_desk::OpenCodeSettingsPage::Models;
+                self.select_tab(DesktopTab::Settings);
+            }
+            "OpenCode Settings: Permissions" => {
+                self.oc.settings.active_page =
+                    crate::opencode_desk::OpenCodeSettingsPage::Permissions;
+                self.select_tab(DesktopTab::Settings);
+            }
+            "OpenCode Settings: Servers" => {
+                self.oc.settings.active_page = crate::opencode_desk::OpenCodeSettingsPage::Servers;
+                self.select_tab(DesktopTab::Settings);
+            }
+            "OpenCode Settings: Secrets" => {
+                self.oc.settings.active_page = crate::opencode_desk::OpenCodeSettingsPage::Secrets;
+                self.select_tab(DesktopTab::Settings);
+            }
+            "OpenCode Settings: About" => {
+                self.oc.settings.active_page = crate::opencode_desk::OpenCodeSettingsPage::About;
+                self.select_tab(DesktopTab::Settings);
             }
             _ => {}
         }
@@ -8095,6 +8166,24 @@ impl SharbhDesktopView {
                     })
                     .child(
                         div()
+                            .id("btn-oc-diff-mode")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.oc.settings.diff_mode = this.oc.settings.diff_mode.toggle();
+                                cx.notify();
+                            }))
+                            .child(format!("View: {}", self.oc.settings.diff_mode.label())),
+                    )
+                    .child(
+                        div()
                             .id("btn-prev-hunk")
                             .px_2()
                             .py_1()
@@ -8231,14 +8320,51 @@ impl SharbhDesktopView {
                             )),
                     );
                 for c in self.oc.diff_comments.iter().take(12) {
+                    let resolved = self.oc.resolved_comment_ids.contains(&c.annotation_id);
+                    let cid = c.annotation_id.clone();
                     panel = panel.child(
                         div()
-                            .text_xs()
-                            .text_color(rgba8_to_gpui(chrome.fg_muted))
-                            .child(format!(
-                                "{}:{}-{} [{}]: {}",
-                                c.file_path, c.line_start, c.line_end, c.author, c.body
-                            )),
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(if resolved {
+                                        chrome.status_pass
+                                    } else {
+                                        chrome.fg_muted
+                                    }))
+                                    .child(format!(
+                                        "{}:{}-{} [{}]: {}{}",
+                                        c.file_path,
+                                        c.line_start,
+                                        c.line_end,
+                                        c.author,
+                                        c.body,
+                                        if resolved { " [resolved]" } else { "" }
+                                    )),
+                            )
+                            .when(!kiosk, |el| {
+                                el.child(
+                                    div()
+                                        .id(SharedString::from(format!("dc-res-{}", cid)))
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .bg(rgba8_to_gpui(chrome.bg_recessed))
+                                        .text_xs()
+                                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.oc.toggle_resolve_comment(&cid);
+                                            cx.notify();
+                                        }))
+                                        .child(if resolved { "Reopen" } else { "Resolve" }),
+                                )
+                            }),
                     );
                 }
                 el.child(panel)
@@ -8567,6 +8693,46 @@ impl SharbhDesktopView {
                 }
                 el.child(qr_box)
             })
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .p_2()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_recessed))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.accent_primary))
+                            .child(format!(
+                                "Remote Machines ({}) · OS Keyring · Zero CT-Log Leaks",
+                                self.oc.machines.len()
+                            )),
+                    )
+                    .when(self.oc.machines.is_empty(), |el| {
+                        el.child(
+                            div()
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_muted))
+                                .child("Local srxd active. Add SSH, WSL, or Iroh machines via CLI or Settings -> Servers."),
+                        )
+                    })
+                    .when(!self.oc.machines.is_empty(), |el| {
+                        let mut mlist = div().flex().flex_col().gap_1();
+                        for m in self.oc.machines.iter().take(8) {
+                            mlist = mlist.child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .child(format!("{} [{}] {}", m.label, m.transport, m.host)),
+                            );
+                        }
+                        el.child(mlist)
+                    }),
+            )
             .child(list)
     }
 

@@ -204,7 +204,7 @@ mod unix_ui_opencode_tests {
             .unwrap_or_else(|e| panic!("auth_provider keychain ref: {e}"));
         assert_eq!(stored.accounts.len(), 1);
 
-        // Project into OpenCodeDeskState.
+        // Project into OpenCodeDeskState and verify full UX/settings parity helpers.
         let mut desk = OpenCodeDeskState {
             sessions: client.list_chat_sessions().unwrap_or_default(),
             pinned_ids: pins.pinned_ids,
@@ -217,6 +217,19 @@ mod unix_ui_opencode_tests {
         assert_eq!(desk.pinned_ids.len(), 1);
         assert_eq!(desk.diff_comments.len(), 1);
         assert_eq!(desk.machines.len(), 1);
+        assert_eq!(srx_ui::CANONICAL_PROVIDERS.len(), 42);
+        assert_eq!(srx_ui::OPEN_CODE_SLASH_COMMANDS.len(), 16);
+        assert_eq!(srx_ui::OpenCodeSettingsPage::ALL.len(), 14);
+        for page in srx_ui::OpenCodeSettingsPage::ALL {
+            assert!(!desk.settings_detail_rows(page).is_empty());
+        }
+        assert!(desk.toggle_resolve_comment(&comment.annotation_id));
+        assert!(!desk.toggle_resolve_comment(&comment.annotation_id));
+        assert_eq!(desk.filtered_sessions().len(), 1);
+        assert!(desk.toggle_archive_session(&sid));
+        assert!(desk.filtered_sessions().is_empty());
+        assert!(!desk.toggle_archive_session(&sid));
+        assert_eq!(desk.filtered_sessions().len(), 1);
 
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);

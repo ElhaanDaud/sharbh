@@ -1015,7 +1015,209 @@ mod gpui_views {
                         .child("Send"),
                 );
 
-            col.child(chip_row).child(composer_row)
+            col.child(chip_row).child(composer_row).child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .p_2()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_recessed))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .id("btn-oc-delivery")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_selection))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.oc.delivery_mode = match this.oc.delivery_mode {
+                                            srx_proto::InboxDeliveryMode::Steer => {
+                                                srx_proto::InboxDeliveryMode::Queue
+                                            }
+                                            srx_proto::InboxDeliveryMode::Queue => {
+                                                srx_proto::InboxDeliveryMode::Steer
+                                            }
+                                        };
+                                        this.status_message =
+                                            format!("Delivery mode: {:?}.", this.oc.delivery_mode);
+                                        cx.notify();
+                                    }))
+                                    .child(format!("Delivery: {:?}", self.oc.delivery_mode)),
+                            )
+                            .child(
+                                div()
+                                    .id("btn-oc-effort")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.oc.settings.reasoning_effort =
+                                            this.oc.settings.reasoning_effort.cycle();
+                                        cx.notify();
+                                    }))
+                                    .child(format!(
+                                        "Effort: {}",
+                                        self.oc.settings.reasoning_effort.label()
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .id("btn-oc-thinking")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.oc.show_thinking = !this.oc.show_thinking;
+                                        cx.notify();
+                                    }))
+                                    .child(format!("Thinking: {}", self.oc.show_thinking)),
+                            )
+                            .child(
+                                div()
+                                    .id("btn-oc-revert-stage")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.oc.revert_staged = !this.oc.revert_staged;
+                                        this.status_message = if this.oc.revert_staged {
+                                            "Shadow-Git revert staged.".to_owned()
+                                        } else {
+                                            "Staged revert cleared.".to_owned()
+                                        };
+                                        cx.notify();
+                                    }))
+                                    .child(if self.oc.revert_staged {
+                                        "Clear Revert"
+                                    } else {
+                                        "Stage Revert"
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .id("btn-oc-next-tip")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.oc.next_dx_tip();
+                                        cx.notify();
+                                    }))
+                                    .child("Next Tip"),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                                    .child(format!(
+                                        "Pins: {} | Queued: {} | Sessions: {}",
+                                        self.oc.pinned_ids.len(),
+                                        self.oc.inbox.len(),
+                                        self.oc.filtered_sessions().len()
+                                    )),
+                            ),
+                    )
+                    .when(!self.oc.pinned_ids.is_empty(), |el| {
+                        let mut pin_row =
+                            div().flex().flex_row().flex_wrap().items_center().gap_1();
+                        for pin_id in self.oc.pinned_ids.iter().take(6) {
+                            let up_id = pin_id.clone();
+                            let down_id = pin_id.clone();
+                            let unpin_id = pin_id.clone();
+                            pin_row = pin_row.child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_1()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .child(pin_id.clone())
+                                    .child(
+                                        div()
+                                            .id(SharedString::from(format!("pin-up-{pin_id}")))
+                                            .cursor_pointer()
+                                            .text_color(rgba8_to_gpui(chrome.fg_muted))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.oc.move_pin_up(&up_id);
+                                                cx.notify();
+                                            }))
+                                            .child("^"),
+                                    )
+                                    .child(
+                                        div()
+                                            .id(SharedString::from(format!("pin-dn-{pin_id}")))
+                                            .cursor_pointer()
+                                            .text_color(rgba8_to_gpui(chrome.fg_muted))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.oc.move_pin_down(&down_id);
+                                                cx.notify();
+                                            }))
+                                            .child("v"),
+                                    )
+                                    .child(
+                                        div()
+                                            .id(SharedString::from(format!("pin-rm-{pin_id}")))
+                                            .cursor_pointer()
+                                            .text_color(rgba8_to_gpui(chrome.status_warn))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.oc.toggle_pin_local(&unpin_id);
+                                                cx.notify();
+                                            }))
+                                            .child("x"),
+                                    ),
+                            );
+                        }
+                        el.child(pin_row)
+                    })
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_muted))
+                            .child(self.oc.current_dx_tip()),
+                    ),
+            )
         }
 
         pub(crate) fn render_schedules_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
@@ -1871,6 +2073,76 @@ mod gpui_views {
                     );
                 }
             }
+            let mut oc_sidebar = div().flex().flex_col().gap_1().w(px(164.0));
+            for page in crate::opencode_desk::OpenCodeSettingsPage::ALL {
+                let active = self.oc.settings.active_page == page;
+                oc_sidebar = oc_sidebar.child(
+                    div()
+                        .id(SharedString::from(format!("oc-set-{}", page.label())))
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(if active {
+                            chrome.bg_selection
+                        } else {
+                            chrome.bg_elevated
+                        }))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(if active {
+                            chrome.accent_primary
+                        } else {
+                            chrome.border_subtle
+                        }))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(if active {
+                            chrome.accent_primary
+                        } else {
+                            chrome.fg_primary
+                        }))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.oc.settings.active_page = page;
+                            cx.notify();
+                        }))
+                        .child(page.label()),
+                );
+            }
+            let active_page = self.oc.settings.active_page;
+            let mut oc_detail = div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .gap_1()
+                .p_2()
+                .rounded_sm()
+                .bg(rgba8_to_gpui(chrome.bg_recessed))
+                .border_1()
+                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.accent_primary))
+                        .child(format!(
+                            "OpenCode Settings · {} — {}",
+                            active_page.label(),
+                            active_page.description()
+                        )),
+                );
+            for line in self.oc.settings_detail_rows(active_page) {
+                oc_detail = oc_detail.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .child(line),
+                );
+            }
+            let oc_settings_panel = div()
+                .flex()
+                .flex_row()
+                .gap_2()
+                .child(oc_sidebar)
+                .child(oc_detail);
+
             div()
                 .flex()
                 .flex_col()
@@ -1880,7 +2152,7 @@ mod gpui_views {
                     div()
                         .text_xs()
                         .text_color(rgba8_to_gpui(chrome.accent_primary))
-                        .child("Settings (Preferences / Agent / System + Tighten-Only Project Overrides)"),
+                        .child("Settings (14 OpenCode Categories + Preferences / Agent / System)"),
                 )
                 .child(
                     div()
@@ -1921,6 +2193,7 @@ mod gpui_views {
                         .text_color(rgba8_to_gpui(chrome.fg_secondary))
                         .child(usage_line),
                 )
+                .child(oc_settings_panel)
                 .child(rows)
         }
 
