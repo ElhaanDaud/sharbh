@@ -52,12 +52,20 @@ fn main() -> ExitCode {
     let rest = &args[1..];
     let result = match cmd.as_str() {
         "-h" | "--help" | "help" => {
-            print_help();
-            Ok(())
+            if !rest.is_empty() {
+                Err(format!("unexpected argument: {}", rest[0]))
+            } else {
+                print_help();
+                Ok(())
+            }
         }
         "-V" | "--version" => {
-            println!("srx-track {}", env!("CARGO_PKG_VERSION"));
-            Ok(())
+            if !rest.is_empty() {
+                Err(format!("unexpected argument: {}", rest[0]))
+            } else {
+                println!("srx-track {}", env!("CARGO_PKG_VERSION"));
+                Ok(())
+            }
         }
         "scan" => cmd_scan(rest),
         "poll" => cmd_poll(rest),
@@ -76,7 +84,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(msg) => {
-            eprintln!("ERROR: {msg}");
+            eprintln!("ERROR: {}", srx_track::sanitize_terminal_text(&msg));
             ExitCode::FAILURE
         }
     }
@@ -90,19 +98,7 @@ fn next_val<'a>(args: &'a [String], i: &mut usize, flag: &str) -> Result<&'a str
 }
 
 fn validate_cli_val<'a>(val: &'a str, flag: &str) -> Result<&'a str, String> {
-    if val.chars().any(|ch| {
-        matches!(
-            ch,
-            '\u{0000}'..='\u{001F}'
-                | '\u{007F}'
-                | '\u{0080}'..='\u{009F}'
-                | '\u{061C}'
-                | '\u{200B}'..='\u{200F}'
-                | '\u{2028}'..='\u{202E}'
-                | '\u{2060}'..='\u{2069}'
-                | '\u{FEFF}'
-        )
-    }) {
+    if srx_track::has_unsafe_control(val) {
         return Err(format!("invalid control characters in {flag}"));
     }
     Ok(val)
@@ -181,7 +177,7 @@ fn cmd_poll(args: &[String]) -> Result<(), String> {
         report.warnings.len()
     );
     for w in &report.warnings {
-        eprintln!("WARN: {w}");
+        eprintln!("WARN: {}", srx_track::sanitize_terminal_text(w));
     }
     Ok(())
 }
@@ -275,10 +271,10 @@ fn cmd_pending(args: &[String]) -> Result<(), String> {
         if shown < limit {
             println!(
                 "{} | {} | {} | {} ({})",
-                it.id,
+                srx_track::sanitize_terminal_text(&it.id),
                 it.kind.as_str(),
-                it.source_slug,
-                it.title,
+                srx_track::sanitize_terminal_text(&it.source_slug),
+                srx_track::sanitize_terminal_text(&it.title),
                 it.origin.as_str()
             );
             shown += 1;
@@ -305,12 +301,24 @@ fn cmd_status_change(
         match args[i].as_str() {
             "--repo" => repo = next_repo(args, &mut i)?,
             "--status" => status = Some(ItemStatus::parse(next_val(args, &mut i, "--status")?)?),
-            "--owner" => owner = Some(next_val(args, &mut i, "--owner")?.to_owned()),
-            "--spec" => spec = Some(next_val(args, &mut i, "--spec")?.to_owned()),
-            "--note" => note = Some(next_val(args, &mut i, "--note")?.to_owned()),
-            "--by" => by = Some(next_val(args, &mut i, "--by")?.to_owned()),
+            "--owner" => {
+                owner = Some(
+                    validate_cli_val(next_val(args, &mut i, "--owner")?, "--owner")?.to_owned(),
+                )
+            }
+            "--spec" => {
+                spec =
+                    Some(validate_cli_val(next_val(args, &mut i, "--spec")?, "--spec")?.to_owned())
+            }
+            "--note" => {
+                note =
+                    Some(validate_cli_val(next_val(args, &mut i, "--note")?, "--note")?.to_owned())
+            }
+            "--by" => {
+                by = Some(validate_cli_val(next_val(args, &mut i, "--by")?, "--by")?.to_owned())
+            }
             other if other.starts_with('-') => return Err(format!("unknown argument: {other}")),
-            id => ids.push(id.to_owned()),
+            id => ids.push(validate_cli_val(id, "<id>")?.to_owned()),
         }
         i += 1;
     }
@@ -353,11 +361,30 @@ fn cmd_add(args: &[String]) -> Result<(), String> {
                     validate_cli_val(next_val(args, &mut i, "--source")?, "--source")?.to_owned(),
                 );
             }
-            "--title" => title = Some(next_val(args, &mut i, "--title")?.to_owned()),
-            "--summary" => summary = Some(next_val(args, &mut i, "--summary")?.to_owned()),
-            "--domain" => domain = Some(next_val(args, &mut i, "--domain")?.to_owned()),
-            "--owner" => owner = Some(next_val(args, &mut i, "--owner")?.to_owned()),
-            "--ref" => origin_ref = Some(next_val(args, &mut i, "--ref")?.to_owned()),
+            "--title" => {
+                title = Some(
+                    validate_cli_val(next_val(args, &mut i, "--title")?, "--title")?.to_owned(),
+                )
+            }
+            "--summary" => {
+                summary = Some(
+                    validate_cli_val(next_val(args, &mut i, "--summary")?, "--summary")?.to_owned(),
+                )
+            }
+            "--domain" => {
+                domain = Some(
+                    validate_cli_val(next_val(args, &mut i, "--domain")?, "--domain")?.to_owned(),
+                )
+            }
+            "--owner" => {
+                owner = Some(
+                    validate_cli_val(next_val(args, &mut i, "--owner")?, "--owner")?.to_owned(),
+                )
+            }
+            "--ref" => {
+                origin_ref =
+                    Some(validate_cli_val(next_val(args, &mut i, "--ref")?, "--ref")?.to_owned())
+            }
             other => return Err(format!("unknown argument: {other}")),
         }
         i += 1;
@@ -467,7 +494,11 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
     for v in &violations {
-        eprintln!("FAIL [{}]: {}", v.code, v.message);
+        eprintln!(
+            "FAIL [{}]: {}",
+            v.code,
+            srx_track::sanitize_terminal_text(&v.message)
+        );
     }
     Err(format!("{} validation error(s) found", violations.len()))
 }

@@ -1,17 +1,113 @@
 //! Hierarchical `.agents/` customization discovery, plugin marketplace registry,
 //! fail-closed lifecycle hooks, and sidecar manifest validation.
 
-use crate::policy::{McpError, is_blocked_mcp_env_key};
+use crate::policy::{McpError, is_bidi_or_invisible_control, is_blocked_mcp_env_key};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::fs::{self, OpenOptions};
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
 
 /// Maximum manifest size accepted for `plugin.json` or sidecar manifests (`256 KiB`).
 pub const MAX_CUSTOMIZATION_MANIFEST_BYTES: u64 = 256 * 1024;
 /// Maximum directory depth walked during customization discovery.
 pub const MAX_DISCOVERY_ANCESTORS: usize = 32;
+/// Maximum plugins held in [`PluginRegistry`].
+pub const MAX_REGISTERED_PLUGINS: usize = 1_024;
+/// Maximum entries in `skills`, `rules`, or `mcp_servers` on a plugin manifest.
+pub const MAX_PLUGIN_ITEMS_PER_FIELD: usize = 128;
+/// Maximum sidecar manifests bundled inside one plugin.
+pub const MAX_PLUGIN_SIDECARS: usize = 16;
+/// Maximum CLI arguments permitted on one sidecar manifest.
+pub const MAX_SIDECAR_ARGS: usize = 64;
+/// Maximum byte length of a single sidecar argument.
+pub const MAX_SIDECAR_ARG_BYTES: usize = 1_024;
+/// Maximum env key entries permitted on one sidecar manifest.
+pub const MAX_SIDECAR_ENV_KEYS: usize = 64;
+/// Maximum permission entries permitted on one sidecar manifest.
+pub const MAX_SIDECAR_PERMISSIONS: usize = 64;
+/// Maximum hook commands emitted for one lifecycle event.
+pub const MAX_HOOK_COMMANDS: usize = 64;
+/// Maximum byte length of one lifecycle hook command.
+pub const MAX_HOOK_COMMAND_BYTES: usize = 4_096;
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const fn unix_o_nofollow() -> i32 {
+    0x0100
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )),
+    any(target_arch = "aarch64", target_arch = "arm")
+))]
+const fn unix_o_nofollow() -> i32 {
+    0o100000
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )),
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const fn unix_o_nofollow() -> i32 {
+    0o400000
+}
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const fn unix_o_nonblock() -> i32 {
+    0x0004
+}
+
+#[cfg(target_os = "linux")]
+const fn unix_o_nonblock() -> i32 {
+    0o4000
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const fn unix_o_nonblock() -> i32 {
+    0
+}
 
 /// Trigger mode controlling progressive disclosure for rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,6 +172,53 @@ fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
+fn has_unsafe_char(s: &str) -> bool {
+    s.chars()
+        .any(|c| c.is_control() || is_bidi_or_invisible_control(c))
+}
+
+fn sanitize_discovered_text(raw: &str, max_bytes: usize) -> String {
+    let mut out = String::new();
+    for c in raw.chars() {
+        if c.is_control() || is_bidi_or_invisible_control(c) {
+            continue;
+        }
+        if out.len() + c.len_utf8() > max_bytes {
+            break;
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn is_non_symlink_dir(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_dir())
+}
+
+fn sorted_child_paths(dir: &Path, limit: usize) -> Vec<PathBuf> {
+    if !is_non_symlink_dir(dir) {
+        return Vec::new();
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut paths: Vec<PathBuf> = entries
+        .flatten()
+        .filter_map(|e| {
+            let p = e.path();
+            let meta = fs::symlink_metadata(&p).ok()?;
+            if meta.file_type().is_symlink() {
+                None
+            } else {
+                Some(p)
+            }
+        })
+        .collect();
+    paths.sort();
+    paths.truncate(limit);
+    paths
+}
+
 fn read_bounded_utf8(path: &Path) -> Option<(String, String)> {
     let meta = fs::symlink_metadata(path).ok()?;
     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
@@ -84,7 +227,32 @@ fn read_bounded_utf8(path: &Path) -> Option<(String, String)> {
     if meta.len() > MAX_CUSTOMIZATION_MANIFEST_BYTES {
         return None;
     }
-    let bytes = fs::read(path).ok()?;
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+    }
+    let file = opts.open(path).ok()?;
+    let fmeta = file.metadata().ok()?;
+    if !fmeta.file_type().is_file() || fmeta.len() > MAX_CUSTOMIZATION_MANIFEST_BYTES {
+        return None;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        if (fmeta.dev(), fmeta.ino()) != (meta.dev(), meta.ino()) {
+            return None;
+        }
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_CUSTOMIZATION_MANIFEST_BYTES.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() as u64 > MAX_CUSTOMIZATION_MANIFEST_BYTES {
+        return None;
+    }
     let digest = sha256_hex(&bytes);
     let text = String::from_utf8(bytes).ok()?;
     Some((text, digest))
@@ -125,7 +293,7 @@ fn collect_root(
     seen_paths: &mut BTreeSet<PathBuf>,
     out: &mut CustomizationSnapshot,
 ) {
-    if !root.is_dir() {
+    if !is_non_symlink_dir(root) {
         return;
     }
     let mut push_unique = |target: &mut Vec<DiscoveredCustomization>,
@@ -140,13 +308,14 @@ fn collect_root(
         let p = root.join(rule_file);
         if let Some((text, digest)) = read_bounded_utf8(&p) {
             let trigger = parse_rule_trigger(&text, RuleTrigger::AlwaysOn);
+            let raw_desc = parse_frontmatter_field(&text, "description")
+                .unwrap_or_else(|| format!("Workspace rule {rule_file}"));
             push_unique(
                 &mut out.rules,
                 DiscoveredCustomization {
                     kind: CustomizationKind::Rule,
                     name: rule_file.to_owned(),
-                    description: parse_frontmatter_field(&text, "description")
-                        .unwrap_or_else(|| format!("Workspace rule {rule_file}")),
+                    description: sanitize_discovered_text(&raw_desc, 1_024),
                     path: p,
                     layer,
                     trigger: Some(trigger),
@@ -156,83 +325,86 @@ fn collect_root(
         }
     }
 
-    let agents_dir = if root.join("rules").is_dir() || root.join("skills").is_dir() {
-        root.to_path_buf()
-    } else {
-        root.join(".agents")
-    };
+    let agents_dir =
+        if is_non_symlink_dir(&root.join("rules")) || is_non_symlink_dir(&root.join("skills")) {
+            root.to_path_buf()
+        } else {
+            root.join(".agents")
+        };
+    if !is_non_symlink_dir(&agents_dir) {
+        return;
+    }
 
-    if let Ok(entries) = fs::read_dir(agents_dir.join("rules")) {
-        for entry in entries.flatten().take(128) {
-            let p = entry.path();
-            if p.extension().and_then(|s| s.to_str()) != Some("md") {
-                continue;
-            }
-            if let Some((text, digest)) = read_bounded_utf8(&p) {
-                let name = p
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("rule")
-                    .to_owned();
-                push_unique(
-                    &mut out.rules,
-                    DiscoveredCustomization {
-                        kind: CustomizationKind::Rule,
-                        name,
-                        description: parse_frontmatter_field(&text, "description")
-                            .unwrap_or_default(),
-                        path: p,
-                        layer,
-                        trigger: Some(parse_rule_trigger(&text, RuleTrigger::ModelDecision)),
-                        sha256_hex: digest,
-                    },
-                );
-            }
+    for p in sorted_child_paths(&agents_dir.join("rules"), 128) {
+        if p.extension().and_then(|s| s.to_str()) != Some("md") {
+            continue;
+        }
+        if let Some((text, digest)) = read_bounded_utf8(&p) {
+            let raw_name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("rule");
+            let raw_desc = parse_frontmatter_field(&text, "description").unwrap_or_default();
+            push_unique(
+                &mut out.rules,
+                DiscoveredCustomization {
+                    kind: CustomizationKind::Rule,
+                    name: sanitize_discovered_text(raw_name, 128),
+                    description: sanitize_discovered_text(&raw_desc, 1_024),
+                    path: p,
+                    layer,
+                    trigger: Some(parse_rule_trigger(&text, RuleTrigger::ModelDecision)),
+                    sha256_hex: digest,
+                },
+            );
         }
     }
 
-    if let Ok(entries) = fs::read_dir(agents_dir.join("skills")) {
-        for entry in entries.flatten().take(128) {
-            let p = entry.path().join("SKILL.md");
-            if let Some((text, digest)) = read_bounded_utf8(&p) {
-                let fallback_name = entry.file_name().to_string_lossy().into_owned();
-                let name = parse_frontmatter_field(&text, "name").unwrap_or(fallback_name);
-                let description = parse_frontmatter_field(&text, "description").unwrap_or_default();
-                push_unique(
-                    &mut out.skills,
-                    DiscoveredCustomization {
-                        kind: CustomizationKind::Skill,
-                        name,
-                        description,
-                        path: p,
-                        layer,
-                        trigger: Some(RuleTrigger::ModelDecision),
-                        sha256_hex: digest,
-                    },
-                );
-            }
+    for dir_path in sorted_child_paths(&agents_dir.join("skills"), 128) {
+        if !is_non_symlink_dir(&dir_path) {
+            continue;
+        }
+        let p = dir_path.join("SKILL.md");
+        if let Some((text, digest)) = read_bounded_utf8(&p) {
+            let fallback_name = dir_path
+                .file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let raw_name = parse_frontmatter_field(&text, "name").unwrap_or(fallback_name);
+            let raw_desc = parse_frontmatter_field(&text, "description").unwrap_or_default();
+            push_unique(
+                &mut out.skills,
+                DiscoveredCustomization {
+                    kind: CustomizationKind::Skill,
+                    name: sanitize_discovered_text(&raw_name, 128),
+                    description: sanitize_discovered_text(&raw_desc, 1_024),
+                    path: p,
+                    layer,
+                    trigger: Some(RuleTrigger::ModelDecision),
+                    sha256_hex: digest,
+                },
+            );
         }
     }
 
-    if let Ok(entries) = fs::read_dir(agents_dir.join("plugins")) {
-        for entry in entries.flatten().take(128) {
-            let p = entry.path().join("plugin.json");
-            if let Some((text, digest)) = read_bounded_utf8(&p)
-                && let Ok(manifest) = serde_json::from_str::<PluginBundleManifest>(&text)
-            {
-                push_unique(
-                    &mut out.plugins,
-                    DiscoveredCustomization {
-                        kind: CustomizationKind::Plugin,
-                        name: manifest.name,
-                        description: manifest.description,
-                        path: p,
-                        layer,
-                        trigger: None,
-                        sha256_hex: digest,
-                    },
-                );
-            }
+    for dir_path in sorted_child_paths(&agents_dir.join("plugins"), 128) {
+        if !is_non_symlink_dir(&dir_path) {
+            continue;
+        }
+        let p = dir_path.join("plugin.json");
+        if let Some((text, digest)) = read_bounded_utf8(&p)
+            && let Ok(manifest) = serde_json::from_str::<PluginBundleManifest>(&text)
+            && manifest.validate().is_ok()
+        {
+            push_unique(
+                &mut out.plugins,
+                DiscoveredCustomization {
+                    kind: CustomizationKind::Plugin,
+                    name: manifest.name,
+                    description: manifest.description,
+                    path: p,
+                    layer,
+                    trigger: None,
+                    sha256_hex: digest,
+                },
+            );
         }
     }
 
@@ -281,29 +453,44 @@ pub fn discover_customizations(
     let mut snapshot = CustomizationSnapshot::default();
     let mut seen = BTreeSet::new();
 
-    let mut cur = Some(cwd);
-    let mut steps = 0usize;
     let canon_root = fs::canonicalize(repo_root).ok();
-    while let Some(dir) = cur {
-        if steps >= MAX_DISCOVERY_ANCESTORS {
-            break;
-        }
+    let canon_cwd = fs::canonicalize(cwd).ok();
+    let inside_root = match (&canon_cwd, &canon_root) {
+        (Some(cc), Some(cr)) => cc.starts_with(cr),
+        _ => cwd.starts_with(repo_root),
+    };
+
+    if !inside_root {
         collect_root(
-            dir,
+            cwd,
             CustomizationLayer::WorkspaceProject,
             &mut seen,
             &mut snapshot,
         );
-        if let Some(ref cr) = canon_root
-            && fs::canonicalize(dir).ok().as_ref() == Some(cr)
-        {
-            break;
+    } else {
+        let mut cur = Some(cwd);
+        let mut steps = 0usize;
+        while let Some(dir) = cur {
+            if steps >= MAX_DISCOVERY_ANCESTORS {
+                break;
+            }
+            collect_root(
+                dir,
+                CustomizationLayer::WorkspaceProject,
+                &mut seen,
+                &mut snapshot,
+            );
+            if let Some(ref cr) = canon_root
+                && fs::canonicalize(dir).ok().as_ref() == Some(cr)
+            {
+                break;
+            }
+            if dir == repo_root {
+                break;
+            }
+            cur = dir.parent();
+            steps += 1;
         }
-        if dir == repo_root {
-            break;
-        }
-        cur = dir.parent();
-        steps += 1;
     }
 
     for g in global_roots {
@@ -354,6 +541,71 @@ impl PluginBundleManifest {
                 reason: "plugin manifest requires non-empty id, name, and version".to_owned(),
             });
         }
+        if self.id.len() > 128
+            || self.id.contains('/')
+            || self.id.contains('\\')
+            || self.id.contains("..")
+            || self.id.chars().any(char::is_whitespace)
+            || has_unsafe_char(&self.id)
+        {
+            return Err(McpError::PolicyDenied {
+                reason: "plugin manifest id is invalid or exceeds 128 bytes".to_owned(),
+            });
+        }
+        if self.name.len() > 128 || has_unsafe_char(&self.name) {
+            return Err(McpError::PolicyDenied {
+                reason: "plugin manifest name exceeds 128 bytes or contains unsafe chars"
+                    .to_owned(),
+            });
+        }
+        if self.version.len() > 64 || has_unsafe_char(&self.version) {
+            return Err(McpError::PolicyDenied {
+                reason: "plugin manifest version exceeds 64 bytes or contains unsafe chars"
+                    .to_owned(),
+            });
+        }
+        if self.description.len() > 1_024 || has_unsafe_char(&self.description) {
+            return Err(McpError::PolicyDenied {
+                reason: "plugin manifest description exceeds 1024 bytes or contains unsafe chars"
+                    .to_owned(),
+            });
+        }
+        if self.kind.len() > 64 || has_unsafe_char(&self.kind) {
+            return Err(McpError::PolicyDenied {
+                reason: "plugin manifest kind exceeds 64 bytes or contains unsafe chars".to_owned(),
+            });
+        }
+        for (field, items) in [
+            ("skills", &self.skills),
+            ("rules", &self.rules),
+            ("mcp_servers", &self.mcp_servers),
+        ] {
+            if items.len() > MAX_PLUGIN_ITEMS_PER_FIELD {
+                return Err(McpError::PolicyDenied {
+                    reason: format!(
+                        "plugin manifest {field} exceeds {MAX_PLUGIN_ITEMS_PER_FIELD} entries"
+                    ),
+                });
+            }
+            for item in items {
+                if item.trim().is_empty()
+                    || item.len() > 256
+                    || item.contains("..")
+                    || item.starts_with('/')
+                    || item.starts_with('\\')
+                    || has_unsafe_char(item)
+                {
+                    return Err(McpError::PolicyDenied {
+                        reason: format!("plugin manifest {field} contains invalid entry"),
+                    });
+                }
+            }
+        }
+        if self.sidecars.len() > MAX_PLUGIN_SIDECARS {
+            return Err(McpError::PolicyDenied {
+                reason: format!("plugin manifest sidecars exceeds {MAX_PLUGIN_SIDECARS} entries"),
+            });
+        }
         for s in &self.sidecars {
             validate_sidecar_manifest(s)?;
         }
@@ -370,17 +622,22 @@ pub struct PluginRegistry {
 impl PluginRegistry {
     /// Creates a registry seeded with validated plugin manifests.
     pub fn new(items: Vec<PluginBundleManifest>) -> Result<Self, McpError> {
-        let mut plugins = BTreeMap::new();
+        let mut reg = Self::default();
         for item in items {
-            item.validate()?;
-            plugins.insert(item.id.clone(), item);
+            reg.register(item)?;
         }
-        Ok(Self { plugins })
+        Ok(reg)
     }
 
     /// Registers one validated plugin bundle.
     pub fn register(&mut self, manifest: PluginBundleManifest) -> Result<(), McpError> {
         manifest.validate()?;
+        if !self.plugins.contains_key(&manifest.id) && self.plugins.len() >= MAX_REGISTERED_PLUGINS
+        {
+            return Err(McpError::PolicyDenied {
+                reason: format!("plugin registry reached limit of {MAX_REGISTERED_PLUGINS}"),
+            });
+        }
         self.plugins.insert(manifest.id.clone(), manifest);
         Ok(())
     }
@@ -478,6 +735,26 @@ pub enum HookDecision {
     DeniedUntrustedRepo { event: LifecycleHookEvent },
 }
 
+/// Validates a [`LifecycleHookRule`]'s command and optional tool matcher.
+pub fn validate_lifecycle_hook_rule(rule: &LifecycleHookRule) -> Result<(), McpError> {
+    if rule.command.trim().is_empty()
+        || rule.command.len() > MAX_HOOK_COMMAND_BYTES
+        || has_unsafe_char(&rule.command)
+    {
+        return Err(McpError::PolicyDenied {
+            reason: "hook command is empty, oversized, or contains unsafe chars".to_owned(),
+        });
+    }
+    if let Some(ref matcher) = rule.tool_matcher
+        && (matcher.trim().is_empty() || matcher.len() > 128 || has_unsafe_char(matcher))
+    {
+        return Err(McpError::PolicyDenied {
+            reason: "hook tool_matcher is empty, oversized, or contains unsafe chars".to_owned(),
+        });
+    }
+    Ok(())
+}
+
 /// Evaluates lifecycle hooks fail-closed: untrusted repo hooks are always denied.
 pub fn evaluate_hooks_for_event(
     rules: &[LifecycleHookRule],
@@ -500,7 +777,7 @@ pub fn evaluate_hooks_for_event(
         if !trusted {
             return HookDecision::DeniedUntrustedRepo { event };
         }
-        if !rule.command.trim().is_empty() {
+        if commands.len() < MAX_HOOK_COMMANDS && validate_lifecycle_hook_rule(rule).is_ok() {
             commands.push(rule.command.clone());
         }
     }
@@ -528,11 +805,52 @@ const BLOCKED_SHELL_WRAPPERS: &[&str] = &[
     "bash",
     "zsh",
     "dash",
+    "ash",
+    "csh",
+    "tcsh",
+    "ksh",
+    "fish",
     "cmd",
-    "cmd.exe",
     "powershell",
     "pwsh",
+    "env",
+    "sudo",
+    "su",
+    "doas",
+    "xargs",
+    "osascript",
+    "wscript",
+    "cscript",
+    "mshta",
+    "rundll32",
+    "regsvr32",
+    "wsl",
 ];
+
+fn is_valid_cron_expr(cron: &str) -> bool {
+    let trimmed = cron.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 128
+        || !trimmed.bytes().all(|b| (0x20..=0x7E).contains(&b))
+    {
+        return false;
+    }
+    if matches!(
+        trimmed,
+        "@hourly" | "@daily" | "@weekly" | "@monthly" | "@yearly" | "@annually"
+    ) {
+        return true;
+    }
+    let fields: Vec<&str> = trimmed.split_whitespace().collect();
+    if fields.len() != 5 {
+        return false;
+    }
+    fields.iter().all(|f| {
+        !f.is_empty()
+            && f.bytes()
+                .all(|b| b.is_ascii_digit() || matches!(b, b'*' | b'/' | b',' | b'-'))
+    })
+}
 
 /// Validates a [`SidecarManifest`], blocking shell wrappers, traversal paths, and forbidden env vars.
 pub fn validate_sidecar_manifest(manifest: &SidecarManifest) -> Result<(), McpError> {
@@ -541,31 +859,100 @@ pub fn validate_sidecar_manifest(manifest: &SidecarManifest) -> Result<(), McpEr
             reason: "sidecar manifest requires non-empty name and command".to_owned(),
         });
     }
-    let cmd_path = Path::new(&manifest.command);
-    if cmd_path
-        .components()
-        .any(|c| matches!(c, Component::ParentDir))
+    if manifest.name.len() > 128 || has_unsafe_char(&manifest.name) {
+        return Err(McpError::PolicyDenied {
+            reason: "sidecar name exceeds 128 bytes or contains unsafe chars".to_owned(),
+        });
+    }
+    if manifest.command.len() > 512
+        || has_unsafe_char(&manifest.command)
+        || manifest.command.chars().any(char::is_whitespace)
+        || manifest
+            .command
+            .chars()
+            .any(|c| matches!(c, ';' | '|' | '&' | '`' | '$' | '<' | '>'))
     {
+        return Err(McpError::PolicyDenied {
+            reason: "sidecar command contains disallowed characters or exceeds 512 bytes"
+                .to_owned(),
+        });
+    }
+    if manifest.command.split(['/', '\\']).any(|seg| seg == "..") {
         return Err(McpError::PolicyDenied {
             reason: "sidecar command must not contain '..' traversal".to_owned(),
         });
     }
-    let base = cmd_path
-        .file_name()
-        .and_then(|s| s.to_str())
+    let base_raw = manifest
+        .command
+        .rsplit(['/', '\\'])
+        .next()
         .unwrap_or(&manifest.command)
         .to_ascii_lowercase();
-    if BLOCKED_SHELL_WRAPPERS.contains(&base.as_str()) {
+    let base_stripped = base_raw
+        .strip_suffix(".exe")
+        .or_else(|| base_raw.strip_suffix(".bat"))
+        .or_else(|| base_raw.strip_suffix(".cmd"))
+        .unwrap_or(&base_raw);
+    if BLOCKED_SHELL_WRAPPERS.contains(&base_raw.as_str())
+        || BLOCKED_SHELL_WRAPPERS.contains(&base_stripped)
+    {
         return Err(McpError::PolicyDenied {
-            reason: format!("sidecar command shell wrapper '{base}' is blocked"),
+            reason: format!("sidecar command shell wrapper '{base_stripped}' is blocked"),
+        });
+    }
+    if manifest.args.len() > MAX_SIDECAR_ARGS {
+        return Err(McpError::PolicyDenied {
+            reason: format!("sidecar args exceed {MAX_SIDECAR_ARGS} entries"),
+        });
+    }
+    for arg in &manifest.args {
+        if arg.len() > MAX_SIDECAR_ARG_BYTES || has_unsafe_char(arg) {
+            return Err(McpError::PolicyDenied {
+                reason: "sidecar arg exceeds size limit or contains unsafe chars".to_owned(),
+            });
+        }
+    }
+    if manifest.env_keys.len() > MAX_SIDECAR_ENV_KEYS {
+        return Err(McpError::PolicyDenied {
+            reason: format!("sidecar env_keys exceed {MAX_SIDECAR_ENV_KEYS} entries"),
         });
     }
     for key in &manifest.env_keys {
+        if key.trim().is_empty()
+            || key.len() > 128
+            || key.contains('=')
+            || key.chars().any(char::is_whitespace)
+            || has_unsafe_char(key)
+        {
+            return Err(McpError::PolicyDenied {
+                reason: "sidecar env key is empty, oversized, or contains unsafe chars".to_owned(),
+            });
+        }
         if is_blocked_mcp_env_key(key) {
             return Err(McpError::PolicyDenied {
                 reason: format!("sidecar env key '{key}' is blocked"),
             });
         }
+    }
+    if manifest.permissions.len() > MAX_SIDECAR_PERMISSIONS {
+        return Err(McpError::PolicyDenied {
+            reason: format!("sidecar permissions exceed {MAX_SIDECAR_PERMISSIONS} entries"),
+        });
+    }
+    for perm in &manifest.permissions {
+        if perm.trim().is_empty() || perm.len() > 128 || has_unsafe_char(perm) {
+            return Err(McpError::PolicyDenied {
+                reason: "sidecar permission is empty, oversized, or contains unsafe chars"
+                    .to_owned(),
+            });
+        }
+    }
+    if let Some(ref cron) = manifest.trigger_schedule_cron
+        && !is_valid_cron_expr(cron)
+    {
+        return Err(McpError::PolicyDenied {
+            reason: "sidecar trigger_schedule_cron is invalid".to_owned(),
+        });
     }
     Ok(())
 }

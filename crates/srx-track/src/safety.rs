@@ -55,6 +55,39 @@ pub(crate) const fn unix_o_nofollow() -> i32 {
     0o400000
 }
 
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+pub(crate) const fn unix_o_nonblock() -> i32 {
+    0x0004
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) const fn unix_o_nonblock() -> i32 {
+    0o4000
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+pub(crate) const fn unix_o_nonblock() -> i32 {
+    0
+}
+
 pub(crate) fn read_file_bounded_nofollow(path: &Path, max_bytes: u64) -> Result<String, String> {
     let meta = fs::symlink_metadata(path)
         .map_err(|e| format!("failed to inspect {}: {e}", path.display()))?;
@@ -70,7 +103,7 @@ pub(crate) fn read_file_bounded_nofollow(path: &Path, max_bytes: u64) -> Result<
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt as _;
-        opts.custom_flags(unix_o_nofollow());
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
     }
     let file = opts
         .open(path)
@@ -80,6 +113,16 @@ pub(crate) fn read_file_bounded_nofollow(path: &Path, max_bytes: u64) -> Result<
         .map_err(|e| format!("failed to stat {}: {e}", path.display()))?;
     if !fmeta.is_file() {
         return Err(format!("refusing to read non-file: {}", path.display()));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        if (fmeta.dev(), fmeta.ino()) != (meta.dev(), meta.ino()) {
+            return Err(format!(
+                "file changed between stat and open: {}",
+                path.display()
+            ));
+        }
     }
     if fmeta.len() > max_bytes {
         return Err(format!(
@@ -108,9 +151,12 @@ pub(crate) fn atomic_write_nofollow(
     restrictive_mode: bool,
 ) -> Result<(), String> {
     if let Ok(meta) = fs::symlink_metadata(path)
-        && meta.file_type().is_symlink()
+        && (meta.file_type().is_symlink() || meta.file_type().is_dir())
     {
-        return Err(format!("refusing to overwrite symlink: {}", path.display()));
+        return Err(format!(
+            "refusing to overwrite symlink or directory: {}",
+            path.display()
+        ));
     }
     let parent = match path.parent() {
         Some(p) if !p.as_os_str().is_empty() => p,
@@ -154,10 +200,13 @@ pub(crate) fn atomic_write_nofollow(
     }
 
     if let Ok(meta) = fs::symlink_metadata(path)
-        && meta.file_type().is_symlink()
+        && (meta.file_type().is_symlink() || meta.file_type().is_dir())
     {
         let _ = fs::remove_file(&tmp);
-        return Err(format!("refusing to overwrite symlink: {}", path.display()));
+        return Err(format!(
+            "refusing to overwrite symlink or directory: {}",
+            path.display()
+        ));
     }
 
     if let Err(e) = fs::rename(&tmp, path) {
@@ -177,28 +226,108 @@ pub(crate) fn is_bidi_or_invisible_control(ch: char) -> bool {
         '\u{0000}'..='\u{001F}'
             | '\u{007F}'
             | '\u{0080}'..='\u{009F}'
+            | '\u{00AD}'
+            | '\u{034F}'
             | '\u{061C}'
+            | '\u{115F}'
+            | '\u{1160}'
+            | '\u{17B4}'
+            | '\u{17B5}'
+            | '\u{180E}'
             | '\u{200B}'..='\u{200F}'
             | '\u{2028}'..='\u{202E}'
             | '\u{2060}'..='\u{2069}'
+            | '\u{3164}'
             | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{E0000}'..='\u{E007F}'
     )
 }
 
-pub(crate) fn contains_unsafe_control(s: &str) -> bool {
+pub fn has_unsafe_control(s: &str) -> bool {
     s.chars().any(is_bidi_or_invisible_control)
+}
+
+pub(crate) fn contains_unsafe_control(s: &str) -> bool {
+    has_unsafe_control(s)
 }
 
 pub(crate) fn strip_unsafe_controls(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
-    for ch in s.chars() {
-        if matches!(ch, '\n' | '\r' | '\t') {
-            out.push(' ');
-        } else if !is_bidi_or_invisible_control(ch) {
-            out.push(ch);
+    let mut chars = s.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\x1b' => match chars.peek().copied() {
+                Some('[') => {
+                    let _ = chars.next();
+                    for next in chars.by_ref() {
+                        if ('@'..='~').contains(&next) {
+                            break;
+                        }
+                    }
+                }
+                Some(']' | 'P' | 'X' | '^' | '_') => {
+                    let _ = chars.next();
+                    while let Some(next) = chars.next() {
+                        if next == '\x07' || next == '\u{009C}' {
+                            break;
+                        }
+                        if next == '\x1b' && chars.peek() == Some(&'\\') {
+                            let _ = chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some(_) => {
+                    for next in chars.by_ref() {
+                        if !('\x20'..='\x2F').contains(&next) {
+                            break;
+                        }
+                    }
+                }
+                None => {}
+            },
+            '\u{009B}' => {
+                for next in chars.by_ref() {
+                    if ('@'..='~').contains(&next) {
+                        break;
+                    }
+                }
+            }
+            '\u{0090}' | '\u{0098}' | '\u{009D}' | '\u{009E}' | '\u{009F}' => {
+                while let Some(next) = chars.next() {
+                    if next == '\x07' || next == '\u{009C}' {
+                        break;
+                    }
+                    if next == '\x1b' && chars.peek() == Some(&'\\') {
+                        let _ = chars.next();
+                        break;
+                    }
+                }
+            }
+            '\n' | '\r' | '\t' => out.push(' '),
+            _ => {
+                if !is_bidi_or_invisible_control(ch) {
+                    out.push(ch);
+                }
+            }
         }
     }
     out
+}
+
+pub fn sanitize_terminal_text(raw: &str) -> String {
+    strip_unsafe_controls(raw)
+}
+
+const WINDOWS_RESERVED_NAMES: &[&str] = &[
+    "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
+    "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+];
+
+fn is_windows_reserved_name(segment: &str) -> bool {
+    let base = segment.split('.').next().unwrap_or(segment).trim();
+    WINDOWS_RESERVED_NAMES.contains(&base.to_ascii_lowercase().as_str())
 }
 
 pub(crate) fn is_valid_slug(slug: &str) -> bool {
@@ -206,7 +335,9 @@ pub(crate) fn is_valid_slug(slug: &str) -> bool {
         && slug.len() <= 128
         && !slug.starts_with('-')
         && !slug.starts_with('.')
+        && !slug.ends_with('.')
         && !slug.contains("..")
+        && !is_windows_reserved_name(slug)
         && slug
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
@@ -248,9 +379,24 @@ pub(crate) fn is_safe_http_header_value(val: &str, max_len: usize) -> bool {
 }
 
 pub(crate) fn is_safe_github_https_url(url: &str) -> bool {
-    url.starts_with("https://github.com/")
-        && url.len() <= 512
-        && url.bytes().all(|b| (0x21..=0x7E).contains(&b))
+    let Some(rest) = url.strip_prefix("https://github.com/") else {
+        return false;
+    };
+    if url.len() > 512
+        || url.contains("..")
+        || url.contains('\\')
+        || !url.bytes().all(|b| (0x21..=0x7E).contains(&b))
+    {
+        return false;
+    }
+    let mut parts = rest.split('/');
+    let (Some(owner), Some(repo)) = (parts.next(), parts.next()) else {
+        return false;
+    };
+    if owner.is_empty() || repo.is_empty() {
+        return false;
+    }
+    is_valid_owner_repo(&format!("{owner}/{repo}"))
 }
 
 pub(crate) fn is_safe_rel_subpath(rel: &str) -> bool {
@@ -258,6 +404,7 @@ pub(crate) fn is_safe_rel_subpath(rel: &str) -> bool {
         || rel.len() > 256
         || contains_unsafe_control(rel)
         || rel.contains('\\')
+        || rel.contains(':')
         || rel.starts_with('-')
     {
         return false;
@@ -269,7 +416,13 @@ pub(crate) fn is_safe_rel_subpath(rel: &str) -> bool {
                 let Some(s) = seg.to_str() else {
                     return false;
                 };
-                if s.is_empty() || s.starts_with('-') {
+                if s.is_empty()
+                    || s.starts_with('-')
+                    || s.starts_with(' ')
+                    || s.ends_with(' ')
+                    || s.ends_with('.')
+                    || is_windows_reserved_name(s)
+                {
                     return false;
                 }
                 count += 1;

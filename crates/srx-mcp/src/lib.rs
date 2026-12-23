@@ -17,8 +17,11 @@ pub mod wire;
 pub use customizations::{
     CustomizationKind, CustomizationLayer, CustomizationSnapshot, DiscoveredCustomization,
     HookDecision, LifecycleHookEvent, LifecycleHookRule, MAX_CUSTOMIZATION_MANIFEST_BYTES,
-    MAX_DISCOVERY_ANCESTORS, PluginBundleManifest, PluginRegistry, RuleTrigger, SidecarManifest,
-    discover_customizations, evaluate_hooks_for_event, validate_sidecar_manifest,
+    MAX_DISCOVERY_ANCESTORS, MAX_HOOK_COMMAND_BYTES, MAX_HOOK_COMMANDS, MAX_PLUGIN_ITEMS_PER_FIELD,
+    MAX_PLUGIN_SIDECARS, MAX_REGISTERED_PLUGINS, MAX_SIDECAR_ARG_BYTES, MAX_SIDECAR_ARGS,
+    MAX_SIDECAR_ENV_KEYS, MAX_SIDECAR_PERMISSIONS, PluginBundleManifest, PluginRegistry,
+    RuleTrigger, SidecarManifest, discover_customizations, evaluate_hooks_for_event,
+    validate_lifecycle_hook_rule, validate_sidecar_manifest,
 };
 pub use db::{
     DbIntrospect, DbIntrospectError, DbObjectKind, DbObjectSummary, DbSchemaSnapshot,

@@ -7,12 +7,14 @@ use crate::model::{
 use crate::safety::{
     MAX_HTTP_RESPONSE_BYTES, contains_unsafe_control, escape_curl_config_value,
     is_safe_github_https_url, is_safe_http_header_value, is_valid_git_sha, is_valid_owner_repo,
-    validate_local_checkout,
+    strip_unsafe_controls, validate_local_checkout,
 };
 use std::env;
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::path::Path;
 use std::process::{Command, Stdio};
+
+const MAX_STDERR_BYTES: u64 = 64 * 1024;
 
 #[derive(Debug, Clone)]
 pub struct PollOptions {
@@ -106,6 +108,11 @@ pub fn poll_into_ledger(
     today: &str,
 ) -> Result<PollReport, String> {
     let mut report = PollReport::default();
+    if let Some(ref slug_filter) = opts.slug
+        && contains_unsafe_control(slug_filter)
+    {
+        return Err("invalid control characters in slug filter".to_owned());
+    }
     let cache_path = root.join(CACHE_REL_PATH);
     let mut cache = PollCache::load_from_path(&cache_path);
     let now_epoch = current_epoch_secs();
@@ -142,6 +149,16 @@ pub fn poll_into_ledger(
         let target_ref = if opts.fetch_submodules && !opts.offline {
             match Command::new("git")
                 .env("GIT_TERMINAL_PROMPT", "0")
+                .args([
+                    "-c",
+                    "core.fsmonitor=false",
+                    "-c",
+                    "core.hooksPath=/dev/null",
+                    "-c",
+                    "protocol.ext.allow=never",
+                    "-c",
+                    "protocol.file.allow=never",
+                ])
                 .arg("-C")
                 .arg(&sub_dir)
                 .args(["fetch", "--tags", "--quiet"])
@@ -149,7 +166,9 @@ pub fn poll_into_ledger(
             {
                 Ok(out) if out.status.success() => "FETCH_HEAD",
                 Ok(out) => {
-                    let msg = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+                    let msg = strip_unsafe_controls(&String::from_utf8_lossy(&out.stderr))
+                        .trim()
+                        .to_owned();
                     report
                         .warnings
                         .push(format!("git fetch failed for {local_rel}: {msg}"));
@@ -604,6 +623,7 @@ fn curl_get(url: &str, token: Option<&str>, etag: Option<&str>) -> HttpResponse 
 
     let mut cmd = Command::new("curl");
     cmd.args([
+        "-q",
         "-sS",
         "-i",
         "--proto",
@@ -642,19 +662,59 @@ fn curl_get(url: &str, token: Option<&str>, etag: Option<&str>) -> HttpResponse 
         let _ = child.wait();
         return HttpResponse::Error(format!("failed to pass curl config on stdin: {e}"));
     }
-    let output = match child.wait_with_output() {
-        Ok(o) => o,
+    let Some(stdout_pipe) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return HttpResponse::Error("curl stdout pipe unavailable".to_owned());
+    };
+    let Some(stderr_pipe) = child.stderr.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return HttpResponse::Error("curl stderr pipe unavailable".to_owned());
+    };
+    let max_out = MAX_HTTP_RESPONSE_BYTES as u64;
+    let stdout_handle = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let res = stdout_pipe
+            .take(max_out.saturating_add(1))
+            .read_to_end(&mut buf);
+        res.map(|_| buf)
+    });
+    let mut stderr_buf = Vec::new();
+    let _ = stderr_pipe
+        .take(MAX_STDERR_BYTES)
+        .read_to_end(&mut stderr_buf);
+    let stdout_res = stdout_handle
+        .join()
+        .unwrap_or_else(|_| Err(std::io::Error::other("curl stdout reader panicked")));
+    let stdout_buf = match stdout_res {
+        Ok(b) => b,
+        Err(e) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            return HttpResponse::Error(format!("failed reading curl stdout: {e}"));
+        }
+    };
+    if stdout_buf.len() > MAX_HTTP_RESPONSE_BYTES {
+        let _ = child.kill();
+        let _ = child.wait();
+        return HttpResponse::Error("HTTP response exceeded maximum size".to_owned());
+    }
+    let status = match child.wait() {
+        Ok(s) => s,
         Err(e) => return HttpResponse::Error(format!("curl failed: {e}")),
     };
-    if !output.status.success() {
-        let err = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+    if !status.success() {
+        let err = strip_unsafe_controls(&String::from_utf8_lossy(&stderr_buf))
+            .trim()
+            .to_owned();
         let safe_err = match token {
             Some(tok) if !tok.is_empty() => err.replace(tok, "[REDACTED]"),
             _ => err,
         };
         return HttpResponse::Error(safe_err);
     }
-    parse_raw_http_response(&String::from_utf8_lossy(&output.stdout))
+    parse_raw_http_response(&String::from_utf8_lossy(&stdout_buf))
 }
 
 fn gh_get(url: &str, etag: Option<&str>) -> HttpResponse {
@@ -681,7 +741,9 @@ fn gh_get(url: &str, etag: Option<&str>) -> HttpResponse {
     if !output.status.success()
         && !matches!(resp, HttpResponse::NotModified | HttpResponse::NotFound)
     {
-        let err = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        let err = strip_unsafe_controls(&String::from_utf8_lossy(&output.stderr))
+            .trim()
+            .to_owned();
         return HttpResponse::Error(err);
     }
     resp
@@ -762,6 +824,17 @@ fn git_rev_parse(dir: &Path, rev: &str) -> Option<String> {
         return None;
     }
     let out = Command::new("git")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .args([
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "protocol.ext.allow=never",
+            "-c",
+            "protocol.file.allow=never",
+        ])
         .arg("-C")
         .arg(dir)
         .args(["rev-parse", "--verify", rev])
@@ -784,6 +857,17 @@ fn git_log_range(dir: &Path, old_sha: &str, new_sha: &str) -> Vec<(String, Strin
     }
     let range = format!("{old_sha}..{new_sha}");
     let Ok(out) = Command::new("git")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .args([
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "protocol.ext.allow=never",
+            "-c",
+            "protocol.file.allow=never",
+        ])
         .arg("-C")
         .arg(dir)
         .args([

@@ -705,3 +705,194 @@ fn skill_installer_blocks_disk_amplification_bare_cr_tampered_cas_companion_and_
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn deep_mcp_customizations_plugins_sidecars_hooks_and_sql_invisible_hardening() {
+    use srx_mcp::{
+        HookDecision, LifecycleHookEvent, LifecycleHookRule, MAX_PLUGIN_SIDECARS,
+        MAX_REGISTERED_PLUGINS, PluginBundleManifest, PluginRegistry, SidecarManifest,
+        discover_customizations, evaluate_hooks_for_event, validate_lifecycle_hook_rule,
+        validate_sidecar_manifest,
+    };
+    use std::fs;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    // 1. Newly added invisible chars rejected by ReadOnlyDbGuard.
+    for sql in [
+        "SELECT '\u{3164}' FROM information_schema.tables",
+        "SELECT '\u{180E}' FROM information_schema.tables",
+    ] {
+        assert!(
+            ReadOnlyDbGuard::validate_read_only_sql(sql).is_err(),
+            "expected SQL guard rejection for {sql:?}"
+        );
+    }
+
+    // 2. Sidecar manifest validation blocks backslash traversal, wrapper variants, metacharacters, bad env/cron/args.
+    let base_sidecar = SidecarManifest {
+        name: "indexer".to_owned(),
+        command: "/opt/srx/bin/indexer".to_owned(),
+        args: vec!["--quiet".to_owned()],
+        env_keys: vec!["SRX_MODE".to_owned()],
+        permissions: vec!["fs:read".to_owned()],
+        trigger_schedule_cron: Some("*/5 * * * *".to_owned()),
+    };
+    assert!(validate_sidecar_manifest(&base_sidecar).is_ok());
+
+    for bad_cmd in [
+        r"..\bash",
+        "/usr/local/bin/pwsh.exe",
+        "env",
+        "osascript",
+        "/opt/srx/bin/a;id",
+        "/opt/srx/bin/a b",
+    ] {
+        let mut s = base_sidecar.clone();
+        s.command = bad_cmd.to_owned();
+        assert!(
+            validate_sidecar_manifest(&s).is_err(),
+            "expected sidecar command rejection for {bad_cmd:?}"
+        );
+    }
+    let mut bad_env = base_sidecar.clone();
+    bad_env.env_keys = vec!["FOO=bar".to_owned()];
+    assert!(validate_sidecar_manifest(&bad_env).is_err());
+
+    let mut bad_cron = base_sidecar.clone();
+    bad_cron.trigger_schedule_cron = Some("* * * * *\nrm -rf /".to_owned());
+    assert!(validate_sidecar_manifest(&bad_cron).is_err());
+
+    let mut bad_arg = base_sidecar.clone();
+    bad_arg.args = vec!["ok\u{200B}bad".to_owned()];
+    assert!(validate_sidecar_manifest(&bad_arg).is_err());
+
+    // 3. PluginBundleManifest validation & MAX_REGISTERED_PLUGINS cap.
+    let base_plugin = PluginBundleManifest {
+        id: "demo-plugin".to_owned(),
+        name: "Demo".to_owned(),
+        version: "1.0.0".to_owned(),
+        description: "Safe plugin".to_owned(),
+        kind: "plugin".to_owned(),
+        skills: vec!["lint".to_owned()],
+        rules: vec!["style.md".to_owned()],
+        mcp_servers: Vec::new(),
+        sidecars: Vec::new(),
+        enabled: true,
+    };
+    assert!(base_plugin.validate().is_ok());
+
+    let mut bad_id = base_plugin.clone();
+    bad_id.id = "../evil".to_owned();
+    assert!(bad_id.validate().is_err());
+
+    let mut bad_name = base_plugin.clone();
+    bad_name.name = "Demo\u{202E}".to_owned();
+    assert!(bad_name.validate().is_err());
+
+    let mut bad_skill = base_plugin.clone();
+    bad_skill.skills = vec!["../escape".to_owned()];
+    assert!(bad_skill.validate().is_err());
+
+    let mut too_many_sidecars = base_plugin.clone();
+    too_many_sidecars.sidecars = vec![base_sidecar; MAX_PLUGIN_SIDECARS + 1];
+    assert!(too_many_sidecars.validate().is_err());
+
+    let mut reg = PluginRegistry::default();
+    for i in 0..MAX_REGISTERED_PLUGINS {
+        let mut p = base_plugin.clone();
+        p.id = format!("p-{i}");
+        reg.register(p)
+            .unwrap_or_else(|e| panic!("register p-{i}: {e}"));
+    }
+    let mut overflow = base_plugin;
+    overflow.id = "p-overflow".to_owned();
+    assert!(reg.register(overflow).is_err());
+
+    // 4. Hook rule validation rejects newline/NUL/BiDi; evaluate_hooks_for_event skips invalid trusted rules.
+    let dirty_hook = LifecycleHookRule {
+        event: LifecycleHookEvent::PreToolUse,
+        tool_matcher: Some("run_command".to_owned()),
+        command: "echo ok\nrm -rf /".to_owned(),
+        from_user_global: true,
+        from_trusted_repo_head: false,
+    };
+    assert!(validate_lifecycle_hook_rule(&dirty_hook).is_err());
+    let mut bad_matcher = dirty_hook.clone();
+    bad_matcher.command = "echo ok".to_owned();
+    bad_matcher.tool_matcher = Some("run\u{200B}cmd".to_owned());
+    assert!(validate_lifecycle_hook_rule(&bad_matcher).is_err());
+    assert_eq!(
+        evaluate_hooks_for_event(
+            &[dirty_hook],
+            LifecycleHookEvent::PreToolUse,
+            Some("run_command"),
+            true
+        ),
+        HookDecision::Execute(Vec::new())
+    );
+
+    // 5. discover_customizations skips invalid plugin.json, stops when cwd is outside repo_root, and (Unix) skips symlinks/FIFOs.
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    let base = std::env::temp_dir().join(format!(
+        "srx-mcp-cust-h-{}-{nanos}-{seq}",
+        std::process::id()
+    ));
+    let repo = base.join("repo");
+    let parent_agents = base.join(".agents/rules");
+    let outside_cwd = base.join("outside/child");
+    fs::create_dir_all(repo.join(".agents/plugins/evil")).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    fs::create_dir_all(&parent_agents).unwrap_or_else(|e| panic!("mkdir parent: {e}"));
+    fs::create_dir_all(&outside_cwd).unwrap_or_else(|e| panic!("mkdir outside: {e}"));
+    fs::write(parent_agents.join("leak.md"), "# Leak\n")
+        .unwrap_or_else(|e| panic!("write leak: {e}"));
+    fs::write(
+        repo.join(".agents/plugins/evil/plugin.json"),
+        r#"{"id":"evil","name":"Evil","version":"0.1.0","description":"bad","sidecars":[{"name":"s","command":"/bin/bash"}]}"#,
+    )
+    .unwrap_or_else(|e| panic!("write evil plugin: {e}"));
+
+    let snap_repo = discover_customizations(&repo, &repo, &[]);
+    assert!(snap_repo.plugins.is_empty());
+
+    let snap_outside = discover_customizations(&outside_cwd, &repo, &[]);
+    assert!(
+        snap_outside.rules.iter().all(|r| r.name != "leak"),
+        "outside cwd must not walk upward into unrelated parent directories"
+    );
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        use std::process::Command;
+
+        let real_plugin = base.join("real-plugin");
+        fs::create_dir_all(&real_plugin).unwrap_or_else(|e| panic!("mkdir real_plugin: {e}"));
+        fs::write(
+            real_plugin.join("plugin.json"),
+            r#"{"id":"sym","name":"Sym","version":"0.1.0","description":"symlinked"}"#,
+        )
+        .unwrap_or_else(|e| panic!("write sym plugin: {e}"));
+        symlink(&real_plugin, repo.join(".agents/plugins/sym"))
+            .unwrap_or_else(|e| panic!("symlink plugin: {e}"));
+
+        let fifo_skill_dir = repo.join(".agents/skills/fifo-skill");
+        fs::create_dir_all(&fifo_skill_dir).unwrap_or_else(|e| panic!("mkdir fifo skill: {e}"));
+        let status = Command::new("mkfifo")
+            .arg(fifo_skill_dir.join("SKILL.md"))
+            .status()
+            .unwrap_or_else(|e| panic!("mkfifo: {e}"));
+        assert!(status.success());
+
+        let snap_unix = discover_customizations(&repo, &repo, &[]);
+        assert!(snap_unix.plugins.is_empty());
+        assert!(snap_unix.skills.is_empty());
+    }
+
+    let _ = fs::remove_dir_all(&base);
+}

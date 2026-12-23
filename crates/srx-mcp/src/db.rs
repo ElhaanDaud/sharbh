@@ -1,5 +1,6 @@
 //! Read-only MCP contract for database introspection (`W-09`, `specs/compute.md` Section 2.6).
 
+use crate::policy::is_bidi_or_invisible_control;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use srx_proto::{ContentDigest, SessionId, TrustRank};
@@ -66,20 +67,6 @@ pub struct ReadOnlyDbGuard;
 
 /// Maximum SQL statement length accepted by [`ReadOnlyDbGuard::validate_read_only_sql`].
 pub const MAX_SQL_BYTES: usize = 16 * 1024;
-
-const fn is_bidi_or_invisible_control(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{00AD}'
-            | '\u{061C}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'
-            | '\u{2066}'..='\u{2069}'
-            | '\u{FEFF}'
-            | '\u{E0000}'..='\u{E007F}'
-    )
-}
 
 fn contains_dollar_quote(s: &str) -> bool {
     let bytes = s.as_bytes();

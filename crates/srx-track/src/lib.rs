@@ -17,7 +17,10 @@ use safety::{
     MAX_LEDGER_BYTES, MAX_VERSION_BYTES, atomic_write_nofollow, contains_unsafe_control,
     is_valid_slug, read_file_bounded_nofollow,
 };
+pub use safety::{has_unsafe_control, sanitize_terminal_text};
 use std::collections::{BTreeMap, HashSet};
+use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 
 pub fn read_version(root: &Path) -> Result<String, String> {
@@ -34,10 +37,10 @@ pub fn read_version(root: &Path) -> Result<String, String> {
 
 pub fn load_or_new_ledger(root: &Path) -> Result<(Ledger, bool), String> {
     let path = root.join(LEDGER_REL_PATH);
-    if path.is_file() {
-        Ok((Ledger::load_from_path(&path)?, false))
-    } else {
-        Ok((Ledger::new(), true))
+    match fs::symlink_metadata(&path) {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok((Ledger::new(), true)),
+        Ok(_) => Ok((Ledger::load_from_path(&path)?, false)),
+        Err(e) => Err(format!("failed to inspect {}: {e}", path.display())),
     }
 }
 
@@ -205,10 +208,14 @@ pub struct CheckViolation {
 pub fn check_repo(root: &Path) -> Result<(Ledger, Vec<CheckViolation>), String> {
     let mut violations = Vec::new();
     let ledger_path = root.join(LEDGER_REL_PATH);
-    if !ledger_path.is_file() {
-        return Err(format!(
-            "missing {LEDGER_REL_PATH}; run srx-track sync first"
-        ));
+    match fs::symlink_metadata(&ledger_path) {
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            return Err(format!(
+                "missing {LEDGER_REL_PATH}; run srx-track sync first"
+            ));
+        }
+        Err(e) => return Err(format!("failed to inspect {LEDGER_REL_PATH}: {e}")),
+        Ok(_) => {}
     }
     let ledger = Ledger::load_from_path(&ledger_path)?;
     let version = read_version(root)?;
