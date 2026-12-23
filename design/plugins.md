@@ -395,6 +395,14 @@ flowchart LR
 * **Storage, FSM, and security tests (`v0.1.0`/`v0.2.0`):** `HolisticCheckpoint` rollback preservation, fuzz/negative tests on symlinks/LFS/case-collisions/YAML, `<= 1 s` CRL kill test, per-`(plugin_id, digest)` quarantine, and `cargo deny check`.
 * **Six-surface and `v0.4.0` WASI tests:** Non-TTY `CLI`, `80x24`/`NO_COLOR` `TUI`, `GUI` `Alt+A`, `Mobile` biometric card, `TV` chip + QR, `Voice` Invariant 4, `WASM-01` adversarial suite, and `srx --safe-mode` smoke test.
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Design |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | Cedar policy evaluation enforces `Srx::Plugin` capability grants and `cvc5` `Lane1` proofs. |
+| [`2609.08371v1`](https://arxiv.org/abs/2609.08371v1) | `adopt` | [security](../research/security.md) | Capability-scoped authority bounds plugin permissions, digest quarantine, and revocation behavior. |
+| [`2603.02277v3`](https://arxiv.org/abs/2603.02277v3) | `threat` | [security](../research/security.md) | Sandbox escape benchmarks motivate strict WASI 0.3 isolation and adversarial `WASM-01` plugin gates. |
+
 ## Cross-References
 
 * [ADR-0015: Unified Plugin Ecosystem](../adr/0015-plugin.md)

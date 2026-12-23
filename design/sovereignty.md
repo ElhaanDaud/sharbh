@@ -502,6 +502,16 @@ Execute this single unified plan in strict Phase 0 to Phase 4 order so no gate b
 
 ---
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Design |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | Cedar supplies verifiable authorization boundaries for repository provenance and maintainer release gates. |
+| [`10.1109/proc.1975.9939`](https://doi.org/10.1109/proc.1975.9939) | `baseline` | [security](../research/security.md) | Saltzer and Schroeder fail-safe defaults anchor clean-room separation and signed commit enforcement. |
+| [`2503.18813v2`](https://arxiv.org/abs/2503.18813v2) | `adopt` | [security](../research/security.md) | CaMeL capability isolation reinforces sovereignty boundaries against untrusted upstream inputs. |
+
+---
+
 *Drafted with EGM*
 
 
