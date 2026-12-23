@@ -1018,8 +1018,18 @@ fn trinity_vectors_compile_and_render_offline_contact_sheet() {
         todo_outline.contours.len()
     );
 
-    // Offline HTML contact sheet contains all 55 Trinity + 158 UI IDs and zero external URLs.
+    // Offline HTML contact sheet contains all 55 Trinity + 158 UI + 100 File IDs,
+    // Apache-2.0 metadata, interactive controls, and zero external URLs.
     let html = render_icon_preview_html();
+    assert!(html.contains("Apache-2.0"), "missing Apache-2.0 license text");
+    assert!(!html.contains("Phase 3"), "stale Phase 3 title remains");
+    assert!(!html.contains("MIT"), "stale MIT text remains");
+    assert!(html.contains("id=\"q\""), "missing search input");
+    assert!(html.contains("id=\"sz\""), "missing optical size selector");
+    assert!(html.contains("id=\"th\""), "missing theme toggle button");
+    assert!(html.contains("data-set=\"trinity\""));
+    assert!(html.contains("data-set=\"ui\""));
+    assert!(html.contains("data-set=\"file\""));
     for &(_, name, _) in TRINITY_VECTORS {
         assert!(html.contains(name), "contact sheet missing Trinity {name}");
     }
