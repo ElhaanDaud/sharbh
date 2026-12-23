@@ -584,6 +584,95 @@ class GatewayClient(
         return (0 until arr.length()).mapNotNull { idx -> arr.optJSONObject(idx)?.let(mapper) }
     }
 
+    fun listChatSessions(): List<ChatSessionRecord> =
+        parseArray(getRaw("/api/v1/chat/sessions"), ChatSessionRecord::fromJson)
+
+    fun createChatSession(agentMode: String = "Build"): ChatSessionRecord =
+        ChatSessionRecord.fromJson(
+            JSONObject(postRaw("/api/v1/chat/sessions", JSONObject().put("agent_mode", agentMode))),
+        )
+
+    fun sendChatPrompt(
+        sessionId: String,
+        prompt: String,
+        delivery: Int = 0,
+        agentMode: String = "Build",
+        btw: Boolean = false,
+    ): ChatPromptResp = ChatPromptResp.fromJson(
+        JSONObject(
+            postRaw(
+                "/api/v1/chat/prompt",
+                JSONObject()
+                    .put("session_id", sessionId)
+                    .put("prompt", prompt)
+                    .put("delivery", delivery)
+                    .put("agent_mode", agentMode)
+                    .put("btw", btw),
+            ),
+        ),
+    )
+
+    fun revertChat(sessionId: String, phase: Int): JSONObject =
+        JSONObject(postRaw("/api/v1/chat/revert", JSONObject().put("session_id", sessionId).put("phase", phase)))
+
+    fun compactChat(sessionId: String): JSONObject =
+        JSONObject(postRaw("/api/v1/chat/compact", JSONObject().put("session_id", sessionId)))
+
+    fun getPins(): PinSyncResp = PinSyncResp.fromJson(JSONObject(getRaw("/api/v1/pins")))
+
+    fun syncPins(action: Int, sessionIds: List<String>): PinSyncResp {
+        val arr = JSONArray()
+        sessionIds.forEach(arr::put)
+        return PinSyncResp.fromJson(
+            JSONObject(postRaw("/api/v1/pins", JSONObject().put("action", action).put("session_ids", arr))),
+        )
+    }
+
+    fun listDiffComments(): List<DiffCommentRecord> =
+        parseArray(getRaw("/api/v1/diffs/comments"), DiffCommentRecord::fromJson)
+
+    fun addDiffComment(
+        filePath: String,
+        contentHash: String,
+        lineStart: Int,
+        lineEnd: Int,
+        body: String,
+    ): DiffCommentRecord = DiffCommentRecord.fromJson(
+        JSONObject(
+            postRaw(
+                "/api/v1/diffs/comments",
+                JSONObject()
+                    .put("file_path", filePath)
+                    .put("content_hash", contentHash)
+                    .put("line_start", lineStart)
+                    .put("line_end", lineEnd)
+                    .put("author", "android-reviewer")
+                    .put("body", body),
+            ),
+        ),
+    )
+
+    fun listMachines(): List<MachineRecord> =
+        parseArray(getRaw("/api/v1/machines"), MachineRecord::fromJson)
+
+    fun manageMachine(action: String, label: String, transport: String, host: String): List<MachineRecord> =
+        parseArray(
+            postRaw(
+                "/api/v1/machines",
+                JSONObject()
+                    .put("action", action)
+                    .put("label", label)
+                    .put("transport", transport)
+                    .put("host", host),
+            ),
+            MachineRecord::fromJson,
+        )
+
+    fun fetchModelsCatalog(): List<ProviderCatalogItem> {
+        val arr = JSONObject(getRaw("/api/v1/models")).optJSONArray("providers") ?: JSONArray()
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(ProviderCatalogItem::fromJson) }
+    }
+
     companion object {
         fun parseSseSnapshotBlock(block: String): GatewaySnapshot? {
             var eventName: String? = null

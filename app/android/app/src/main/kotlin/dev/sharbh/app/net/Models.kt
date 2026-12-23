@@ -666,3 +666,158 @@ data class McpCallResp(
         )
     }
 }
+
+data class ChatSessionRecord(
+    val sessionId: String,
+    val agentMode: String,
+    val egressTier: String,
+    val archived: Boolean = false,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): ChatSessionRecord = ChatSessionRecord(
+            sessionId = json.optString("session_id"),
+            agentMode = json.optString("agent_mode", "Build"),
+            egressTier = json.optString("egress_tier", "AirgapLocal"),
+            archived = json.optBoolean("archived", false),
+        )
+    }
+}
+
+data class ChatNodeRecord(
+    val nodeId: String,
+    val role: String,
+    val content: String,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): ChatNodeRecord = ChatNodeRecord(
+            nodeId = json.optString("node_id"),
+            role = json.optString("role", "assistant"),
+            content = json.optString("content", ""),
+        )
+    }
+}
+
+data class ChatSessionDetailResp(
+    val session: ChatSessionRecord,
+    val nodes: List<ChatNodeRecord> = emptyList(),
+) {
+    companion object {
+        fun fromJson(json: JSONObject): ChatSessionDetailResp {
+            val arr = json.optJSONArray("nodes") ?: JSONArray()
+            return ChatSessionDetailResp(
+                session = ChatSessionRecord.fromJson(json.getJSONObject("session")),
+                nodes = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(ChatNodeRecord::fromJson) },
+            )
+        }
+    }
+}
+
+data class ChatPromptResp(
+    val sessionId: String,
+    val assistantText: String,
+    val btw: Boolean = false,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): ChatPromptResp = ChatPromptResp(
+            sessionId = json.optString("session_id"),
+            assistantText = json.optString("assistant_text", ""),
+            btw = json.optBoolean("btw", false),
+        )
+    }
+}
+
+data class PinSyncResp(
+    val revision: Long = 0,
+    val pinnedIds: List<String> = emptyList(),
+) {
+    companion object {
+        fun fromJson(json: JSONObject): PinSyncResp {
+            val arr = json.optJSONArray("pinned_ids") ?: JSONArray()
+            return PinSyncResp(
+                revision = json.optLong("revision", 0),
+                pinnedIds = (0 until arr.length()).map { arr.optString(it) },
+            )
+        }
+    }
+}
+
+data class DiffCommentRecord(
+    val annotationId: String,
+    val filePath: String,
+    val lineStart: Int,
+    val lineEnd: Int,
+    val author: String,
+    val body: String,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): DiffCommentRecord = DiffCommentRecord(
+            annotationId = json.optString("annotation_id"),
+            filePath = json.optString("file_path"),
+            lineStart = json.optInt("line_start", 1),
+            lineEnd = json.optInt("line_end", 1),
+            author = json.optString("author", "reviewer"),
+            body = json.optString("body", ""),
+        )
+    }
+}
+
+data class MachineRecord(
+    val machineId: String,
+    val label: String,
+    val transport: String,
+    val host: String,
+    val verified: Boolean = false,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): MachineRecord = MachineRecord(
+            machineId = json.optString("machine_id"),
+            label = json.optString("label"),
+            transport = json.optString("transport", "ssh"),
+            host = json.optString("host"),
+            verified = json.optBoolean("verified", false),
+        )
+    }
+}
+
+data class ProviderCatalogItem(
+    val id: String,
+    val category: String,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): ProviderCatalogItem = ProviderCatalogItem(
+            id = json.optString("id"),
+            category = json.optString("category"),
+        )
+    }
+}
+
+data class MobileSettingsState(
+    val defaultModel: String = "claude-sonnet-4",
+    val defaultAgentMode: String = "Build",
+    val reasoningEffort: String = "medium",
+    val compactionBufferPct: Int = 20,
+    val requireBiometricTier3: Boolean = true,
+    val pushAlertsEnabled: Boolean = true,
+    val voiceSafetyGate: Boolean = true,
+    val diffStyle: String = "unified",
+)
+
+fun movePinUp(pins: List<String>, id: String): List<String> {
+    val idx = pins.indexOf(id)
+    if (idx <= 0) return pins
+    val next = pins.toMutableList()
+    val tmp = next[idx - 1]
+    next[idx - 1] = next[idx]
+    next[idx] = tmp
+    return next
+}
+
+fun movePinDown(pins: List<String>, id: String): List<String> {
+    val idx = pins.indexOf(id)
+    if (idx < 0 || idx + 1 >= pins.size) return pins
+    val next = pins.toMutableList()
+    val tmp = next[idx + 1]
+    next[idx + 1] = next[idx]
+    next[idx] = tmp
+    return next
+}

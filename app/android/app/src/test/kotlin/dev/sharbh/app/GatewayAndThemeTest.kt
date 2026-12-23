@@ -99,6 +99,22 @@ class GatewayAndThemeTest {
     }
 
     @Test
+    fun opencodePinReorderAndModelsDecoding() {
+        val pins = listOf("s1", "s2", "s3")
+        assertEquals(listOf("s1", "s3", "s2"), dev.sharbh.app.net.movePinUp(pins, "s3"))
+        assertEquals(listOf("s2", "s1", "s3"), dev.sharbh.app.net.movePinDown(pins, "s1"))
+        val session = dev.sharbh.app.net.ChatSessionRecord.fromJson(
+            JSONObject("""{"session_id":"c1","agent_mode":"Plan","egress_tier":"AirgapLocal","archived":false}"""),
+        )
+        assertEquals("c1", session.sessionId)
+        assertEquals("Plan", session.agentMode)
+        val settings = dev.sharbh.app.net.MobileSettingsState()
+        assertEquals(20, settings.compactionBufferPct)
+        assertTrue(settings.requireBiometricTier3)
+        assertTrue(settings.voiceSafetyGate)
+    }
+
+    @Test
     fun mcpStatusAndProbeDecoding() {
         val status = McpStatusResp.fromJson(
             JSONObject(

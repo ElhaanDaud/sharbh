@@ -1188,3 +1188,151 @@ impl MobileMarketplaceCatalog {
         })
     }
 }
+
+/// Hard upper bound for cross-surface pinned sessions stored on mobile.
+pub const MAX_PINNED_SESSIONS: usize = 64;
+
+/// Cross-surface pinned session order matching Desktop `OpenCodeDeskState` and `DrawerPinDrag`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PinOrderState {
+    pub pinned_ids: Vec<String>,
+}
+
+impl PinOrderState {
+    /// Replaces pinned IDs while preserving first-seen order and enforcing bounds.
+    pub fn replace_dedup(&mut self, ids: Vec<String>) -> Vec<String> {
+        let mut seen = BTreeSet::new();
+        let mut out = Vec::new();
+        for id in ids {
+            let trimmed = id.trim();
+            if trimmed.is_empty() || out.len() >= MAX_PINNED_SESSIONS {
+                continue;
+            }
+            if seen.insert(trimmed.to_owned()) {
+                out.push(trimmed.to_owned());
+            }
+        }
+        self.pinned_ids = out;
+        self.pinned_ids.clone()
+    }
+
+    /// Toggles `session_id` in the pinned list.
+    pub fn toggle(&mut self, session_id: &str) -> Vec<String> {
+        let trimmed = session_id.trim();
+        if trimmed.is_empty() {
+            return self.pinned_ids.clone();
+        }
+        if let Some(pos) = self.pinned_ids.iter().position(|id| id == trimmed) {
+            self.pinned_ids.remove(pos);
+        } else if self.pinned_ids.len() < MAX_PINNED_SESSIONS {
+            self.pinned_ids.push(trimmed.to_owned());
+        }
+        self.pinned_ids.clone()
+    }
+
+    /// Moves a pinned session one position earlier.
+    pub fn move_up(&mut self, session_id: &str) -> Vec<String> {
+        if let Some(pos) = self.pinned_ids.iter().position(|id| id == session_id)
+            && pos > 0
+        {
+            self.pinned_ids.swap(pos - 1, pos);
+        }
+        self.pinned_ids.clone()
+    }
+
+    /// Moves a pinned session one position later.
+    pub fn move_down(&mut self, session_id: &str) -> Vec<String> {
+        if let Some(pos) = self.pinned_ids.iter().position(|id| id == session_id)
+            && pos + 1 < self.pinned_ids.len()
+        {
+            self.pinned_ids.swap(pos, pos + 1);
+        }
+        self.pinned_ids.clone()
+    }
+
+    /// Moves an item from `from_idx` to `to_idx` (safe bounds check).
+    pub fn reorder(&mut self, from_idx: usize, to_idx: usize) -> Vec<String> {
+        if from_idx < self.pinned_ids.len() && to_idx < self.pinned_ids.len() {
+            let item = self.pinned_ids.remove(from_idx);
+            self.pinned_ids.insert(to_idx, item);
+        }
+        self.pinned_ids.clone()
+    }
+}
+
+/// Mobile client preferences synchronized in parity with Desktop, Web, and TUI.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MobileSettingsProfile {
+    pub theme_slug: String,
+    pub cvd_safe: bool,
+    pub default_provider: String,
+    pub default_model: String,
+    pub default_agent_mode: String,
+    pub reasoning_effort: String,
+    pub compaction_buffer_pct: u8,
+    pub require_biometric_tier3: bool,
+    pub push_alerts_enabled: bool,
+    pub voice_safety_gate: bool,
+    pub diff_style: String,
+}
+
+impl Default for MobileSettingsProfile {
+    fn default() -> Self {
+        Self {
+            theme_slug: "sharbh-dark".to_owned(),
+            cvd_safe: false,
+            default_provider: "anthropic".to_owned(),
+            default_model: "claude-sonnet-4".to_owned(),
+            default_agent_mode: "Build".to_owned(),
+            reasoning_effort: "medium".to_owned(),
+            compaction_buffer_pct: 20,
+            require_biometric_tier3: true,
+            push_alerts_enabled: true,
+            voice_safety_gate: true,
+            diff_style: "unified".to_owned(),
+        }
+    }
+}
+
+impl MobileSettingsProfile {
+    /// Clamps configurable compaction buffer to a safe `5..=50%` range.
+    pub fn set_compaction_buffer_pct(&mut self, pct: u8) {
+        self.compaction_buffer_pct = pct.clamp(5, 50);
+    }
+}
+
+#[cfg(test)]
+mod opencode_companion_tests {
+    use super::*;
+
+    #[test]
+    fn pin_order_dedup_toggle_and_reorder() {
+        let mut pins = PinOrderState::default();
+        assert_eq!(
+            pins.replace_dedup(vec![
+                "s1".to_owned(),
+                "s2".to_owned(),
+                "s1".to_owned(),
+                "  ".to_owned(),
+            ]),
+            vec!["s1", "s2"]
+        );
+        assert_eq!(pins.toggle("s3"), vec!["s1", "s2", "s3"]);
+        assert_eq!(pins.move_up("s3"), vec!["s1", "s3", "s2"]);
+        assert_eq!(pins.move_down("s1"), vec!["s3", "s1", "s2"]);
+        assert_eq!(pins.reorder(2, 0), vec!["s2", "s3", "s1"]);
+        assert_eq!(pins.toggle("s3"), vec!["s2", "s1"]);
+    }
+
+    #[test]
+    fn mobile_settings_profile_defaults_and_clamps() {
+        let mut profile = MobileSettingsProfile::default();
+        assert!(profile.require_biometric_tier3);
+        assert!(profile.voice_safety_gate);
+        assert_eq!(profile.compaction_buffer_pct, 20);
+        profile.set_compaction_buffer_pct(0);
+        assert_eq!(profile.compaction_buffer_pct, 5);
+        profile.set_compaction_buffer_pct(90);
+        assert_eq!(profile.compaction_buffer_pct, 50);
+    }
+}

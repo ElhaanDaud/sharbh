@@ -448,6 +448,58 @@ async fn handle_client(
         return write_json(&mut stream, 401, "Unauthorized", &err, origin.as_deref()).await;
     };
 
+    if req.method == "GET" && req.path == "/api/v1/models" {
+        let providers: Vec<serde_json::Value> = [
+            ("anthropic", "Cloud Frontier"),
+            ("openai", "Cloud Frontier"),
+            ("google", "Cloud Frontier"),
+            ("google-vertex", "Enterprise Cloud"),
+            ("xai", "Cloud Frontier"),
+            ("deepseek", "Cloud Frontier"),
+            ("mistral", "Cloud Frontier"),
+            ("qwen", "Cloud Frontier"),
+            ("meta-llama", "Cloud Frontier"),
+            ("amazon-bedrock", "Enterprise Cloud"),
+            ("azure-openai", "Enterprise Cloud"),
+            ("azure-ai-foundry", "Enterprise Cloud"),
+            ("cohere", "Cloud Frontier"),
+            ("groq", "Fast Inference"),
+            ("cerebras", "Fast Inference"),
+            ("verda", "Fast Inference"),
+            ("fireworks", "Fast Inference"),
+            ("together", "Fast Inference"),
+            ("openrouter", "Router"),
+            ("perplexity", "Search"),
+            ("nvidia-nim", "Enterprise Cloud"),
+            ("huggingface", "Router"),
+            ("replicate", "Fast Inference"),
+            ("deepinfra", "Fast Inference"),
+            ("sambanova", "Fast Inference"),
+            ("hyperbolic", "Fast Inference"),
+            ("nebius", "Fast Inference"),
+            ("chutes", "Fast Inference"),
+            ("baseten", "Enterprise Cloud"),
+            ("novita", "Fast Inference"),
+            ("moonshot", "Cloud Frontier"),
+            ("zhipu", "Cloud Frontier"),
+            ("minimax", "Cloud Frontier"),
+            ("yi", "Cloud Frontier"),
+            ("ollama", "Local Airgap"),
+            ("llama-cpp", "Local Airgap"),
+            ("mlx-lm", "Local Airgap"),
+            ("lm-studio", "Local Airgap"),
+            ("vllm", "Local Airgap"),
+            ("opencode-zen", "Router"),
+            ("opencode-go", "Router"),
+            ("gateway", "Router"),
+        ]
+        .into_iter()
+        .map(|(id, category)| serde_json::json!({ "id": id, "category": category }))
+        .collect();
+        let body = serde_json::json!({ "count": providers.len(), "providers": providers });
+        return write_json(&mut stream, 200, "OK", &body, origin.as_deref()).await;
+    }
+
     if req.method == "GET" && req.path == "/api/v1/events/sse" {
         let last_event_id = req
             .headers

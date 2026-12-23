@@ -3,33 +3,39 @@ import SwiftUI
 
 public enum SharbhTab: Int, CaseIterable, Identifiable {
     case board = 0
-    case terminal = 1
-    case diff = 2
-    case roadmap = 3
-    case approvals = 4
-    case pair = 5
+    case chat = 1
+    case terminal = 2
+    case diff = 3
+    case roadmap = 4
+    case approvals = 5
+    case pair = 6
+    case settings = 7
 
     public var id: Int { rawValue }
 
     public var title: String {
         switch self {
         case .board: return "Board"
+        case .chat: return "Chat"
         case .terminal: return "Terminal"
         case .diff: return "Diff"
         case .roadmap: return "Roadmap"
         case .approvals: return "Approvals"
         case .pair: return "Pair"
+        case .settings: return "Settings"
         }
     }
 
     public var systemImage: String {
         switch self {
         case .board: return "square.grid.2x2"
+        case .chat: return "bubble.left.and.text.bubble.right"
         case .terminal: return "terminal"
         case .diff: return "doc.text.magnifyingglass"
         case .roadmap: return "point.3.connected.trianglepath.dotted"
         case .approvals: return "checkmark.shield"
         case .pair: return "qrcode"
+        case .settings: return "gearshape"
         }
     }
 }
@@ -118,6 +124,8 @@ public struct SharbhRootView: View {
                 store.selectedDiffWorktreeId = id
                 selectedTab = .diff
             }
+        case .chat:
+            ChatScreen(store: store, palette: palette)
         case .terminal:
             TerminalScreen(store: store, palette: palette)
         case .diff:
@@ -128,6 +136,8 @@ public struct SharbhRootView: View {
             ApprovalsScreen(store: store, palette: palette)
         case .pair:
             PairScreen(store: store, palette: palette)
+        case .settings:
+            SettingsScreen(store: store, palette: palette)
         }
     }
 }

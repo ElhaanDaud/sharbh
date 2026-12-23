@@ -24,10 +24,16 @@ public final class SharbhStore: ObservableObject {
     @Published public var planMermaid: String = ""
     @Published public var swarmEvents: [SwarmEventRecord] = []
     @Published public var chatSessions: [ChatSessionRecord] = []
+    @Published public var activeChatDetail: ChatSessionDetailResp?
+    @Published public var selectedChatSessionId: String?
+    @Published public var btwAnswer: String?
+    @Published public var timelineQuery: String = ""
     @Published public var pinnedIds: [String] = []
     @Published public var diffComments: [DiffCommentRecord] = []
     @Published public var machines: [MachineRecord] = []
     @Published public var hostProfiles: [HostProfile] = []
+    @Published public var settings: MobileSettingsState = MobileSettingsState()
+    @Published public var providerCatalog: [ProviderCatalogItem] = []
     @Published public var lastSseEventId: String?
     @Published public var lastVoiceStatus: String?
     @Published public var pairedDeviceId: String?
@@ -187,6 +193,69 @@ public final class SharbhStore: ObservableObject {
             pinnedIds = resp.pinnedIds
         } catch {
             lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func reorderPins(fromOffsets: IndexSet, toOffset: Int) async {
+        var next = pinnedIds
+        let moving = fromOffsets.sorted().map { next[$0] }
+        for idx in fromOffsets.sorted(by: >) {
+            next.remove(at: idx)
+        }
+        let adjusted = min(max(0, toOffset - fromOffsets.filter { $0 < toOffset }.count), next.count)
+        next.insert(contentsOf: moving, at: adjusted)
+        pinnedIds = next
+        if let resp = try? await client.syncPins(action: 1, sessionIds: next) {
+            pinnedIds = resp.pinnedIds
+        }
+    }
+
+    public func createChatSession(agentMode: String = "Build") async {
+        do {
+            let created = try await client.createChatSession(agentMode: agentMode)
+            selectedChatSessionId = created.sessionId
+            await refresh()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func openChatSession(sessionId: String) async {
+        selectedChatSessionId = sessionId
+        if let detail = try? await client.getChatSession(sessionId: sessionId) {
+            activeChatDetail = detail
+        }
+    }
+
+    public func revertChat(sessionId: String, phase: Int) async {
+        do {
+            _ = try await client.revertChat(sessionId: sessionId, phase: phase)
+            await openChatSession(sessionId: sessionId)
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func compactChat(sessionId: String) async {
+        do {
+            _ = try await client.compactChat(sessionId: sessionId)
+            await openChatSession(sessionId: sessionId)
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func manageMachine(action: String, label: String, transport: String, host: String) async {
+        do {
+            machines = try await client.manageMachine(action: action, label: label, transport: transport, host: host)
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func refreshModelsCatalog() async {
+        if let catalog = try? await client.fetchModelsCatalog() {
+            providerCatalog = catalog.providers
         }
     }
 

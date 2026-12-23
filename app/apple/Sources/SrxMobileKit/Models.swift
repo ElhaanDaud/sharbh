@@ -857,3 +857,77 @@ public struct HostProfile: Codable, Identifiable, Equatable, Sendable {
         self.deviceId = deviceId
     }
 }
+
+/// Inbox delivery mode matching `srx-proto::InboxDeliveryMode`.
+public enum InboxDeliveryMode: Int, Codable, CaseIterable, Identifiable, Sendable {
+    case steer = 0
+    case queue = 1
+
+    public var id: Int { rawValue }
+    public var label: String {
+        switch self {
+        case .steer: return "Steer"
+        case .queue: return "Queue"
+        }
+    }
+}
+
+/// Detailed session snapshot returned by `POST /api/v1/chat/sessions/get`.
+public struct ChatSessionDetailResp: Codable, Equatable, Sendable {
+    public let session: ChatSessionRecord
+    public let nodes: [ChatNodeRecord]
+}
+
+/// Response from `POST /api/v1/daemon/chat/revert`.
+public struct ChatRevertResp: Codable, Equatable, Sendable {
+    public let sessionId: String
+    public let phase: String
+    public let status: String
+    public let affectedTurns: Int
+
+    enum CodingKeys: String, CodingKey {
+        case phase, status
+        case sessionId = "session_id"
+        case affectedTurns = "affected_turns"
+    }
+}
+
+/// Response from `POST /api/v1/daemon/chat/compact`.
+public struct ChatCompactResp: Codable, Equatable, Sendable {
+    public let sessionId: String
+    public let compactedNodes: Int
+    public let savedTokens: Int
+
+    enum CodingKeys: String, CodingKey {
+        case sessionId = "session_id"
+        case compactedNodes = "compacted_nodes"
+        case savedTokens = "saved_tokens"
+    }
+}
+
+/// Offline curated provider catalog entry returned by `GET /api/v1/daemon/models`.
+public struct ProviderCatalogItem: Codable, Identifiable, Equatable, Sendable {
+    public let id: String
+    public let category: String
+    public let capabilities: [String]
+}
+
+/// Response from `GET /api/v1/daemon/models`.
+public struct ModelsCatalogResp: Codable, Equatable, Sendable {
+    public let count: Int
+    public let providers: [ProviderCatalogItem]
+}
+
+/// Mobile settings profile synced in parity with Desktop, Web, and TUI.
+public struct MobileSettingsState: Equatable, Sendable {
+    public var defaultModel: String = "claude-sonnet-4"
+    public var defaultAgentMode: String = "Build"
+    public var reasoningEffort: String = "medium"
+    public var compactionBufferPct: Int = 20
+    public var requireBiometricTier3: Bool = true
+    public var pushAlertsEnabled: Bool = true
+    public var voiceSafetyGate: Bool = true
+    public var diffStyle: String = "unified"
+
+    public init() {}
+}

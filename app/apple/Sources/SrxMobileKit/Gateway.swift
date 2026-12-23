@@ -742,4 +742,28 @@ public final class GatewayClient: @unchecked Sendable {
         }
         return TerminalSocket(task: session.webSocketTask(with: url))
     }
+
+    /// Fetches one chat session with transcript nodes.
+    public func getChatSession(sessionId: String) async throws -> ChatSessionDetailResp {
+        let data = try await postData("/api/v1/chat/sessions/get", body: ["session_id": sessionId])
+        return try decoder.decode(ChatSessionDetailResp.self, from: data)
+    }
+
+    /// Manages remote machines (`add` or `remove`).
+    public func manageMachine(action: String, label: String, transport: String, host: String) async throws -> [MachineRecord] {
+        let body: [String: Any] = [
+            "action": action,
+            "label": label,
+            "transport": transport,
+            "host": host,
+        ]
+        let data = try await postData("/api/v1/machines", body: body)
+        return try decoder.decode([MachineRecord].self, from: data)
+    }
+
+    /// Fetches the 42-provider offline catalog from the gateway.
+    public func fetchModelsCatalog() async throws -> ModelsCatalogResp {
+        let data = try await getData("/api/v1/models")
+        return try decoder.decode(ModelsCatalogResp.self, from: data)
+    }
 }

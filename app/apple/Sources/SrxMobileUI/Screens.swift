@@ -447,6 +447,8 @@ struct DiffScreen: View {
 
     @State private var diffText = ""
     @State private var truncated = false
+    @State private var newCommentPath = "src/lib.rs"
+    @State private var newCommentBody = ""
 
     var body: some View {
         NavigationStack {
@@ -473,6 +475,43 @@ struct DiffScreen: View {
                     Text("Diff truncated to bounded ceiling.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+
+                if !store.diffComments.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Inline Comments (\(store.diffComments.count))")
+                            .font(.caption.bold())
+                        ForEach(store.diffComments.prefix(8)) { comment in
+                            Text("\(comment.filePath):\(comment.lineStart)-\(comment.lineEnd) — \(comment.body)")
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+
+                if !store.client.tvKiosk {
+                    HStack {
+                        TextField("File path", text: $newCommentPath)
+                        TextField("Add diff comment", text: $newCommentBody)
+                        Button("Post") {
+                            let body = newCommentBody.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !body.isEmpty else { return }
+                            let path = newCommentPath
+                            newCommentBody = ""
+                            Task {
+                                await store.addDiffComment(
+                                    filePath: path,
+                                    contentHash: String(repeating: "0", count: 64),
+                                    lineStart: 1,
+                                    lineEnd: 1,
+                                    body: body
+                                )
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .padding(.horizontal)
                 }
             }
             .padding(.bottom)
@@ -887,6 +926,230 @@ struct PairScreen: View {
                 gatewayUrl = store.client.baseUrl
                 token = store.client.token
             }
+        }
+    }
+}
+
+struct ChatScreen: View {
+    @ObservedObject var store: SharbhStore
+    let palette: SrxThemeColors
+
+    @State private var promptText = ""
+    @State private var delivery: InboxDeliveryMode = .steer
+    @State private var btwMode = false
+    @State private var timelineSearch = ""
+    @State private var newAgentMode = "Build"
+
+    private let agentModes = ["Build", "Plan", "General", "Explore"]
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !store.pinnedIds.isEmpty {
+                    Section("Pinned Sessions (Drag to Reorder)") {
+                        ForEach(store.pinnedIds, id: \.self) { pinId in
+                            HStack {
+                                Text(pinId).font(.caption.monospaced()).lineLimit(1)
+                                Spacer()
+                                Button("Open") {
+                                    Task { await store.openChatSession(sessionId: pinId) }
+                                }
+                            }
+                        }
+                        .onMove { from, to in
+                            Task { await store.reorderPins(fromOffsets: from, toOffset: to) }
+                        }
+                    }
+                }
+
+                Section("Sessions (\(store.chatSessions.count))") {
+                    if !store.client.tvKiosk {
+                        HStack {
+                            Picker("Mode", selection: $newAgentMode) {
+                                ForEach(agentModes, id: \.self) { Text($0).tag($0) }
+                            }
+                            Button("New") {
+                                Task { await store.createChatSession(agentMode: newAgentMode) }
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                    }
+                    ForEach(store.chatSessions) { chat in
+                        HStack {
+                            Button {
+                                Task { await store.openChatSession(sessionId: chat.sessionId) }
+                            } label: {
+                                VStack(alignment: .leading) {
+                                    Text(chat.sessionId).font(.caption.monospaced()).lineLimit(1)
+                                    Text("\(chat.agentMode) · \(chat.egressTier)").font(.caption2).foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            Button(store.pinnedIds.contains(chat.sessionId) ? "Unpin" : "Pin") {
+                                Task { await store.togglePin(sessionId: chat.sessionId) }
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                }
+
+                if let activeId = store.selectedChatSessionId ?? store.chatSessions.first?.sessionId {
+                    Section("Timeline & Controls") {
+                        TextField("Find in timeline...", text: $timelineSearch)
+                        if let detail = store.activeChatDetail {
+                            let nodes = detail.nodes.filter {
+                                timelineSearch.trimmingCharacters(in: .whitespaces).isEmpty
+                                    || $0.content.localizedCaseInsensitiveContains(timelineSearch)
+                            }
+                            ForEach(nodes) { node in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(node.role.uppercased()).font(.caption2.bold()).foregroundStyle(.secondary)
+                                    Text(node.content).font(.caption)
+                                }
+                            }
+                        }
+                        if !store.client.tvKiosk {
+                            Picker("Delivery", selection: $delivery) {
+                                ForEach(InboxDeliveryMode.allCases) { mode in
+                                    Text(mode.label).tag(mode)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            Toggle("Read-Only /btw Sidecar", isOn: $btwMode)
+                            TextField("Prompt, /slash, or @mention...", text: $promptText)
+                            HStack {
+                                Button("Send") {
+                                    let text = promptText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    guard !text.isEmpty else { return }
+                                    promptText = ""
+                                    Task { await store.sendChatPrompt(sessionId: activeId, prompt: text, btw: btwMode) }
+                                }
+                                .buttonStyle(.borderedProminent)
+                                Button("Stage") { Task { await store.revertChat(sessionId: activeId, phase: 0) } }
+                                Button("Undo") { Task { await store.revertChat(sessionId: activeId, phase: 3) } }
+                                Button("Redo") { Task { await store.revertChat(sessionId: activeId, phase: 4) } }
+                                Button("Compact") { Task { await store.compactChat(sessionId: activeId) } }
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Chat")
+        }
+    }
+}
+
+struct SettingsScreen: View {
+    @ObservedObject var store: SharbhStore
+    let palette: SrxThemeColors
+
+    @State private var newMachineLabel = ""
+    @State private var newMachineHost = ""
+    @State private var newMachineTransport = "ssh"
+
+    private let efforts = ["low", "medium", "high", "max"]
+    private let modes = ["Build", "Plan", "General", "Explore"]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Appearance (22 Schema v2 Themes)") {
+                    Picker("Theme", selection: $store.themeId) {
+                        ForEach(SrxThemeId.allCases) { Text($0.slug).tag($0) }
+                    }
+                    Toggle("CVD-Safe Signal Colors", isOn: $store.cvdSafe)
+                    Picker("Diff Style", selection: $store.settings.diffStyle) {
+                        Text("Unified").tag("unified")
+                        Text("Split").tag("split")
+                    }
+                }
+
+                Section("Models & Compaction (\(store.providerCatalog.count) Providers)") {
+                    TextField("Default Model", text: $store.settings.defaultModel)
+                    Picker("Default Agent Mode", selection: $store.settings.defaultAgentMode) {
+                        ForEach(modes, id: \.self) { Text($0).tag($0) }
+                    }
+                    Picker("Reasoning Effort", selection: $store.settings.reasoningEffort) {
+                        ForEach(efforts, id: \.self) { Text($0).tag($0) }
+                    }
+                    Stepper(
+                        "Compaction Buffer: \(store.settings.compactionBufferPct)%",
+                        value: $store.settings.compactionBufferPct,
+                        in: 5...50,
+                        step: 5
+                    )
+                    Button("Refresh 42-Provider Catalog") {
+                        Task { await store.refreshModelsCatalog() }
+                    }
+                }
+
+                Section("Remote Machines (\(store.machines.count))") {
+                    ForEach(store.machines) { machine in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text("\(machine.label) (\(machine.transport))").font(.headline)
+                                Text(machine.host).font(.caption.monospaced()).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if !store.client.tvKiosk {
+                                Button("Remove", role: .destructive) {
+                                    Task {
+                                        await store.manageMachine(
+                                            action: "remove",
+                                            label: machine.label,
+                                            transport: machine.transport,
+                                            host: machine.host
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if !store.client.tvKiosk {
+                        TextField("Machine label", text: $newMachineLabel)
+                        TextField("Host", text: $newMachineHost)
+                        Picker("Transport", selection: $newMachineTransport) {
+                            Text("ssh").tag("ssh")
+                            Text("wsl").tag("wsl")
+                            Text("iroh").tag("iroh")
+                        }
+                        Button("Add Machine") {
+                            let lbl = newMachineLabel.trimmingCharacters(in: .whitespaces)
+                            let hst = newMachineHost.trimmingCharacters(in: .whitespaces)
+                            guard !lbl.isEmpty, !hst.isEmpty else { return }
+                            newMachineLabel = ""
+                            newMachineHost = ""
+                            Task {
+                                await store.manageMachine(
+                                    action: "add",
+                                    label: lbl,
+                                    transport: newMachineTransport,
+                                    host: hst
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Section("Security, Push & Voice") {
+                    Toggle("Tier-3 Biometric P-256 Step-Up", isOn: $store.settings.requireBiometricTier3)
+                    Toggle("E2EE Push Notifications", isOn: $store.settings.pushAlertsEnabled)
+                    Toggle("Voice Safety Gate", isOn: $store.settings.voiceSafetyGate)
+                    Text("Secrets: OS Keychain only · Zero CT-log leaks · Frozen 8-symbol C-ABI")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Section("Shortcuts & Diagnostics") {
+                    Text("16 Slash Commands: /new /compact /undo /redo /btw /models /agent /themes /sessions /pins /review /machines /pair /voice /settings /export")
+                        .font(.caption2.monospaced())
+                    Text("Diagnostics: privacy-safe local replay · automated tests enabled")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Settings")
         }
     }
 }
