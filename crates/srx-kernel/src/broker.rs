@@ -91,6 +91,57 @@ pub trait ResourceLeaseBroker: Send + Sync {
     fn list_active_grants(&self, now_ns: i64) -> Result<Vec<ResourceGrant>, KernelError>;
 }
 
+/// Deterministic lease holder ID for preemptible `UiEffects` (`Batch = 1`, `design/morph.md`).
+pub const WORKER_ID_UI_EFFECTS: WorkerId =
+    WorkerId(Uuid::from_bytes(srx_proto::WORKER_ID_UI_EFFECTS_BYTES));
+
+/// Split UI lease class keeping core UX non-preemptible and effects strictly below `P-13` LLMs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum UiLeaseClass {
+    UiCore,
+    UiEffects,
+}
+
+impl UiLeaseClass {
+    /// Returns the broker priority for this UI lease class.
+    pub const fn priority(self) -> ResourcePriority {
+        match self {
+            Self::UiCore => ResourcePriority::Interactive,
+            Self::UiEffects => ResourcePriority::Batch,
+        }
+    }
+
+    /// Returns whether this UI lease class permits `30 s` aging promotion.
+    pub const fn allow_age_promotion(self) -> bool {
+        match self {
+            Self::UiCore | Self::UiEffects => false,
+        }
+    }
+}
+
+/// Constructs a preemptible `UiEffects` lease request (`Batch = 1`, `single_gpu_cap = false`).
+pub fn ui_effects_request(
+    cpu_rss_bytes: u64,
+    gpu_vram_bytes: u64,
+    ttl_ns: i64,
+    now_ns: i64,
+    pid: Option<u32>,
+) -> ResourceRequest {
+    ResourceRequest {
+        holder_id: WORKER_ID_UI_EFFECTS,
+        task_id: None,
+        priority: UiLeaseClass::UiEffects.priority(),
+        cpu_rss_bytes,
+        gpu_vram_bytes,
+        codec_slots: 0,
+        ttl_ns,
+        parent_grant_id: None,
+        enqueued_ns: now_ns,
+        pid,
+        single_gpu_cap: false,
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InboxSource {
     ScheduledBrief,

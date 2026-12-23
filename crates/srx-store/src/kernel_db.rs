@@ -17,9 +17,9 @@ use srx_kernel::{
     NodeState, Oid, OutboxSeq, PluginFaultRecord, PortLease, PortLeaseRegistry, PressureLevel,
     RepoHashAlgo, ResourceGrant, ResourceLeaseBroker, ResourcePriority, ResourceRequest,
     ReworkPolicy, Sha256Digest, SyncQueueEnqueueOutcome, SyncQueueEntry, SyncQueueState,
-    SyncQueueStore, TaskId, TaskLeaseStore, TaskSubmission, WorkerHealth, WorkerId, WorkerState,
-    advance_loop_generation, apply_plugin_fault, apply_worker_crash, conflict_policy_as_str,
-    has_cycle, parse_conflict_policy, to_jcs, validate_plugin_transition,
+    SyncQueueStore, TaskId, TaskLeaseStore, TaskSubmission, WORKER_ID_UI_EFFECTS, WorkerHealth,
+    WorkerId, WorkerState, advance_loop_generation, apply_plugin_fault, apply_worker_crash,
+    conflict_policy_as_str, has_cycle, parse_conflict_policy, to_jcs, validate_plugin_transition,
     validate_sync_queue_entry, validate_workspace_env_ref,
 };
 use srx_kernel::{LinearSecretMatcher, SecretMatcher};
@@ -2888,6 +2888,12 @@ impl ResourceLeaseBroker for KernelStore {
 
         let grant_id = Uuid::now_v7();
         let expires_ns = now_ns.saturating_add(req.ttl_ns.max(0));
+        // `UiEffects` must never trigger `idx_resource_grants_single_heavy_gpu` against `P-13` LLMs.
+        let single_gpu_cap = if req.holder_id == WORKER_ID_UI_EFFECTS {
+            0i64
+        } else {
+            i64::from(req.single_gpu_cap)
+        };
         let insert_res = tx.execute(
             "INSERT INTO resource_grants (
                 grant_id, holder_id, effective_priority, cpu_rss_bytes, gpu_vram_bytes,
@@ -2905,7 +2911,7 @@ impl ResourceLeaseBroker for KernelStore {
                 expires_ns,
                 now_ns,
                 pid_i64,
-                i64::from(req.single_gpu_cap),
+                single_gpu_cap,
             ],
         );
         match insert_res {
@@ -3028,12 +3034,14 @@ impl ResourceLeaseBroker for KernelStore {
                 "UPDATE resource_grants
                  SET effective_priority = ?1
                  WHERE state = 'Active' AND effective_priority = ?2
-                   AND expires_ns > ?3 AND granted_ns <= ?4",
+                   AND expires_ns > ?3 AND granted_ns <= ?4
+                   AND holder_id != ?5",
                 params![
                     i64::from(ResourcePriority::Foreground as u8),
                     i64::from(ResourcePriority::Batch as u8),
                     now_ns,
-                    cutoff
+                    cutoff,
+                    WORKER_ID_UI_EFFECTS.0.as_bytes().as_slice()
                 ],
             )
             .map_err(|e| KernelError::Storage(format!("promote_aged_batch: {e}")))?;
