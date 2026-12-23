@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Proposed (Post-Stage 9 Revision)
+* **Status:** Proposed (Final Re-Audit Revision)
 * **Date:** `2026-12-23`
 * **Standard:** ASD-STE100 Issue 9
 * **Target Release:** `v0.4.0+` (proposed `adr/0022-mesh.md`; amends [ADR-0011](../adr/0011-inference.md) and extends [ADR-0016](../adr/0016-blobs.md); follows `v0.4.0` `srx-remote`)
@@ -166,7 +166,7 @@ Two empirical checks remain open before implementation:
 
 Sharbh extends [crates/srx-collab/src/iroh.rs](../crates/srx-collab/src/iroh.rs) ([ADR-0016](../adr/0016-blobs.md)) with a dedicated persistent binary `srx-mesh` rather than a second `iroh::Endpoint` inside `srx-relay`. Live [crates/srx-relay/src/bridge.rs](../crates/srx-relay/src/bridge.rs) remains a `16 KiB` JSON TCP listener (`127.0.0.1:7841`) for pair setup and webhooks.
 
-One-shot `srx-blob` (`crates/srx-collab/src/bin/blob.rs`) stays untouched so `ADR-0016` exit-before-verify holds unchanged when mesh is disabled. When mesh is enabled, `srxd` spawns persistent `srx-mesh`. `srx-mesh` writes each staged blob, closes and flushes the staging file descriptor, and sends `CMD_MESH_VERIFY_STAGED_BLOB` over UDS to `srxd` for `BLAKE3` verification and atomic move into CAS. This amends `ADR-0016` Decision #6 for persistent mesh mode only.
+One-shot `srx-blob` (`crates/srx-collab/src/bin/blob.rs`) stays untouched so `ADR-0016` exit-before-verify holds unchanged when mesh is disabled. When mesh is enabled, `srxd` spawns persistent `srx-mesh`. `srx-mesh` writes each staged blob, flushes and closes the file descriptor, and sends `CMD_MESH_VERIFY_STAGED_BLOB` over UDS to `srxd`. `srxd` atomically renames the staged file out of the writable directory of `srx-mesh` before `BLAKE3` verification and CAS move. This amends `ADR-0016` Decision #6 for persistent mesh mode only.
 
 ```mermaid
 flowchart LR
@@ -218,6 +218,7 @@ Live `srx-kernel.db` uses `KERNEL_V6_USER_VERSION = 6` (`64` tables, [ADR-0017](
 | Post-eviction `60 s` cooldown | `srxd` RAM | Volatile; reset on daemon restart |
 | Redacted mesh audit receipts | `srx-audit.db` (`AuditCategory::MeshEvent`) | Append-only (`user_version = 1` unchanged) |
 | Hop telemetry trailers | Requester `compute_receipts.ext_jcs` | Per completed job or LLM call (`<= 256 B/hop`) |
+| UTC-day relay byte counter | `<data_dir>/mesh-relay-usage.json` | Resets at UTC `00:00` (`{ utc_day, bytes }`) |
 
 `KernelStore::init` rejects online downgrade; rollback restores the pre-migration `.pre-v7.bak` snapshot. Direct `v5 -> v7` migration chains `v5 -> v6 -> v7`.
 
@@ -239,7 +240,7 @@ Preemption stays cleanly split between `srx-store` and `srxd`:
 ### 5. Whole-Job Compute Offload and Confinement
 
 * **Donor sandbox:** `srxd` executes `PersonalFleet` builds, tests, and evals inside `SandboxTier::Tier2OsSandbox` with zero ambient secrets (`P-02`). It checks `TrustRank::RepoUnverified` before `build.rs` or proc-macros run. It runs Cargo dependency prefetch (`cargo fetch --locked`) before the offline build sandbox starts.
-* **Toolchain and cache isolation:** Peers exchange `ToolchainCapabilityManifest` (`target_triple`, `os`, `arch`, `rustc_semver`, `installed_targets`, `xcode_sdk`, `sandbox_tier`) over QUIC. Cross-OS or cross-arch runs fail closed (`CMP-02`, `HoldReason::PlatformUnavailable`). Remote caches live in `cache_ledger` ([ddl.rs](../crates/srx-store/src/ddl.rs)) keyed by `blake3(peer_pubkey || repo_id || toolchain_hash)` with a `16 GiB` default quota, LRU eviction at `90%`, and `TransferCaps` limits.
+* **Toolchain and cache isolation:** Peers exchange `ToolchainCapabilityManifest` (`target_triple`, `os`, `arch`, `rustc_semver`, `installed_targets`, `xcode_sdk`, `sandbox_tier`) over QUIC. Cross-OS or cross-arch runs fail closed (`CMP-02`, `HoldReason::PlatformUnavailable`). Remote caches live in `cache_ledger` ([ddl.rs](../crates/srx-store/src/ddl.rs)) keyed by `sha256(peer_pubkey || repo_id || toolchain_hash)` (`owner_marker = 'srx-compute-v1'`) with a `16 GiB` default quota, LRU eviction at `90%`, and `TransferCaps` limits.
 * **Two-layer sync vs. clean `HEAD`:** `PersonalFleet` jobs pack a Git base OID plus a `DeterministicTarArchive` (created in `crates/srx-remote/src/archive.rs`) for `srxd` to extract onto an ephemeral `NativeCowStrategyBackend` / `clone_worktree_cow` worktree. Phase 1 `TeamPeer` `ModelIntent::Verify` sends only a bounded prompt and diff scrubbed by `LinearSecretMatcher` (block on match, checked against `inv-3` and `DeclassificationReceipt`). Full `gix` ODB archive export waits for Phase 2+ `Tier1MicroVm` compute.
 
 ### 6. Namespaces, Policy Invariants, and Transport Guards
@@ -248,7 +249,7 @@ Namespace allocations verified against [version.rs](../crates/srx-proto/src/vers
 
 | Namespace | Phase 1 Allocation | Notes |
 | :--- | :--- | :--- |
-| `CapFlags` | `COMPUTE_MESH_V1 = 1 << 23` | `21` live (`AIRGAP_BUNDLE_V1`); `22` reserved in `ADR-0018` |
+| `CapFlags` | `COMPUTE_MESH_V1 = 1 << 23` | `21` live (`AIRGAP_BUNDLE_V1`); `22` live (`PROXIMITY_V1`, `ADR-0018`) |
 | `EXT_TAG_*` | `EXT_TAG_MESH_JOB_CTX = 0x0005` | `0x0003` live; `0x0004` reserved in `ADR-0018` |
 | `rpc_kind` | `0x0B00..=0x0B0F` (`16` opcodes) | Between `VOICE_START` (`0x0A20`) and `DREAM_START` (`0x0BE0`) |
 | `WORKER_ID_MESH_NET_BYTES` | `..._0006` | Continues `0001..=0005` in `llm.rs` and `blob.rs` |
@@ -258,8 +259,8 @@ Namespace allocations verified against [version.rs](../crates/srx-proto/src/vers
 
 * **DTO reuse and handshake fix:** Add versioned `#[serde(deny_unknown_fields)]` DTOs in `crates/srx-proto/src/mesh.rs`. Define canonical `HoldReason` in `crates/srx-proto/src/surfaces.rs` from [specs/compute.md](../specs/compute.md) plus four mesh variants. Update `DaemonRuntime::handshake` ([crates/srxd/src/lib.rs](../crates/srxd/src/lib.rs)) to intersect `hello.client_caps & DAEMON_SUPPORTED_CAPS.bits()`. (`decode_ext_tlv` already rejects unknown `EXT_TLV_MUST_UNDERSTAND` tags on `RpcEnvelope::ext_bytes`.)
 * **Policy invariants (fail-closed over `base-permit-safe-defaults`):** Exact `srx.cedarschema` and `baseline.cedar` definitions live in `Detailed Implementation Plan §4`. High-level invariants:
-  * **Additive evaluation:** Add `evaluate_with_mesh` on `CedarPolicyEngine` so all `31` existing `PolicyContext` callers stay intact.
-  * **Existing invariant reuse:** Wire the four mesh actions (`DispatchMeshJob`, `AcceptMeshJob`, `OffloadInference`, `PairMeshPeer`) into taint/declassification (`inv-3`), untrusted read isolation (`inv-4`), air-gap egress wall (`inv-5a-airgap-forbid-egress`), and risk gates (`inv-9`). Leave `inv-5` (`@advice("require_approval")`) and `inv-11d` (`Srx::Plugin`-only) intact.
+  * **Additive evaluation:** Add `evaluate_with_mesh` on `PolicyEngine` (matching `evaluate_with_plugin_attrs`) so all existing `PolicyEngine::evaluate` callers stay intact.
+  * **Existing invariant reuse:** Add the mesh actions to taint/declassification (`inv-3`), untrusted read isolation (`inv-4`), air-gap egress wall (`inv-5a-airgap-forbid-egress`), and read-only `Plan`/`Explore` agent mode (`inv-9-plan-explore-readonly`). Omit `PairMeshPeer` (`User`-only) from `inv-5a` and `inv-9`. Leave `inv-5` (`@advice("require_approval")`) and `inv-11d` (`Srx::Plugin`-only) intact.
   * **`inv-15a` (Air-gap wall):** Block all four mesh actions under `AirgapLocal` for every principal.
   * **`inv-15b` (MicroVM gate):** Block `TeamPeer` compute dispatch until donor confinement reaches `Tier1MicroVm`.
   * **`inv-15c` (Private scope gate):** Block `LocalPrivate` offload unless target is `PersonalFleet`, `private_scope` is `"personal-fleet"`, and runtime class is `PersonalMeshSupervised`.
@@ -269,7 +270,7 @@ Namespace allocations verified against [version.rs](../crates/srx-proto/src/vers
 
 ### 7. Trace Propagation, Telemetry Trailers, and Typed Holds
 
-* **Trace propagation:** Add `trace_ctx: Option<[u8; 24]>` on `LlmRequest` and `WorkerRequest`. Forward `EXT_TAG_TRACE_CTX` through [ipc.rs](../crates/srx-llm/src/ipc.rs), `sharbh/mesh/1`, and W3C `traceparent` headers (`01` flags, preserved `TraceId`, fresh child `SpanId` per hop) inside [http.rs](../crates/srx-llm/src/http.rs). Strip untrusted `srx.policy_applied` headers or attributes at ingress per `CMP-18` ([specs/compute.md](../specs/compute.md)).
+* **Trace propagation:** Add `trace_ctx: Option<[u8; 24]>` on `LlmRequest` and `WorkerInferReq`. Forward `EXT_TAG_TRACE_CTX` in `RpcEnvelope::ext_bytes` through [ipc.rs](../crates/srx-llm/src/ipc.rs), `sharbh/mesh/1`, and W3C `traceparent` headers (`01` flags, preserved `TraceId`, fresh child `SpanId` per hop) inside [http.rs](../crates/srx-llm/src/http.rs). Strip untrusted `srx.policy_applied` headers or attributes at ingress per `CMP-18` ([specs/compute.md](../specs/compute.md)).
 * **Monotonic trailers:** Attach `<= 256 B/hop` trailers (monotonic durations immune to clock skew) with `peer_short_id`, `transport_path`, `active_device`, `grammar_mode`, `cas_sync_ms`, `queue_ms`, `net_rtt_us`, `compute_ms`, `pressure_level`, and `abort_reason`. Persist them in requester `compute_receipts.ext_jcs` and redacted donor records in `srx-audit.db` (`AuditCategory::MeshEvent`).
 * **Typed holds:** Map donor preemption holds to `ExitDisposition::AvailabilityHold` (`HoldReason::DonorPreempted`, CLI exit status `75`, receipt `exit_code = NULL`) so `Refinery` and `LoopThrashGuard` do not treat preemption as code failure.
 
@@ -475,13 +476,14 @@ Build Phase 1 whole-job and whole-request offload solely on `ssh` and direct TLS
 #### 1. `Cargo.toml` (`Modify`), `crates/srx-xtask/src/main.rs` (`Modify`), `.github/workflows/ci.yml` (`Modify`), and `crates/srx-collab/tests/mesh_bench.rs` (`Create`)
 
 * **What:**
-  * Add `srx-remote = { path = "crates/srx-remote" }` to `[workspace.dependencies]` in `Cargo.toml`.
+  * Add `srx-remote = { path = "crates/srx-remote", version = "0.0.1" }` to `[workspace.dependencies]` in `Cargo.toml`.
   * Add explicit `cargo deny` feature checks for `srx-collab` (`compute-mesh`) in `crates/srx-xtask/src/main.rs` and `.github/workflows/ci.yml`. (Root `deny.toml` sets `all-features = true` and lacks per-feature syntax.)
+  * Update the `K-INV-15` check in `.github/workflows/ci.yml` to run `srx-collab` with `--no-default-features` separately from `--features compute-mesh`. Confirm `srx-collab --features compute-mesh` excludes `srxd` and `candle`.
   * Create `crates/srx-collab/tests/mesh_bench.rs` as an `#[ignore]` harness. Run it with `cargo test -p srx-collab --features compute-mesh --test mesh_bench -- --ignored --nocapture`.
   * Measure idle RSS of `srx-mesh` with `VmRSS` on Linux or `ps -o rss=` on macOS. Fail the gate at `40 MiB` or above.
-  * Stream `100 MiB` `BLAKE3` loopback transfers for `10 s` at `1` and `4` concurrent streams. Measure CPU as a share of total logical CPU cores. Fail the gate at `5%` or above.
+  * Stream `100 MiB` `BLAKE3` loopback transfers for `10 s` at `1` and `4` concurrent streams. Measure CPU as a share of all logical CPU cores. Fail the gate at `5%` or above.
   * Send concurrent `< 100 B` `CapacityProbe` frames during the stream test. Fail the gate if p99 RTT reaches `20 ms`.
-* **Why:** This gate confirms active transfer headroom and license compliance before runtime code starts.
+* **Why:** This gate measures active transfer headroom and checks license compliance before runtime code starts.
 * **Checkpoint:** `cargo check --workspace` and `cargo deny check` pass.
 
 ### Workstream 1: Protocol, Handshake Fix, `Cedar` Policy, and Minimal `v7` Schema
@@ -489,29 +491,41 @@ Build Phase 1 whole-job and whole-request offload solely on `ssh` and direct TLS
 #### 2. `crates/srx-proto/src/version.rs` (`Modify`), `crates/srx-proto/src/surfaces.rs` (`Modify`), `crates/srx-proto/src/daemon_rpc.rs` (`Modify`), `crates/srx-proto/src/mesh.rs` (`Create`), and `crates/srx-proto/src/lib.rs` (`Modify`)
 
 * **What:**
-  * Add `CapFlags::COMPUTE_MESH_V1 = 1 << 23`, `EXT_TAG_MESH_JOB_CTX = 0x0005`, `SpanBucket::MeshOffload = 8`, and `HOLD_EXIT_CODE: u8 = 75` to `version.rs`. Skip `1 << 22`, `0x0004`, and `7` (held for `ADR-0018`).
-  * Add `TargetKind::MeshPeer = 6` to `surfaces.rs`.
-  * Create `HoldReason` in `surfaces.rs` and re-export it from `lib.rs`. Include the `10` variants from `specs/compute.md` (`TransportLost`, `FetchExpired`, `PoolSaturated`, `PlatformUnavailable`, `HostKeyMismatch`, `SpendCapHeld`, `QuotaExhausted`, `CloudProvisionTimeout`, `TransferCapExceeded`, `PolicyDenied`). Append four mesh variants: `DonorPreempted`, `DonorCooldown`, `RelayCapExceeded`, `DirtyWorktree`.
+  * Add `CapFlags::COMPUTE_MESH_V1 = 1 << 23`, `EXT_TAG_MESH_JOB_CTX = 0x0005`, and `HOLD_EXIT_CODE: i32 = 75` to `version.rs`. Note `1 << 22` (`PROXIMITY_V1`), `0x0004`, and `SpanBucket` `7` belong to `ADR-0018`.
+  * Add `TargetKind::MeshPeer = 6` and `SpanBucket::MeshOffload = 8` to `surfaces.rs`.
+  * Create `HoldReason` in `surfaces.rs` and re-export it from `lib.rs`. Define the `10` variants from `specs/compute.md` (`TransportLost`, `FetchExpired`, `PoolSaturated`, `PlatformUnavailable`, `HostKeyMismatch`, `SpendCapHeld`, `QuotaExhausted`, `CloudProvisionTimeout`, `TransferCapExceeded`, `PolicyDenied`). Append four mesh variants: `DonorPreempted`, `DonorCooldown`, `RelayCapExceeded`, `DirtyWorktree`.
   * Add `WORKER_ID_MESH_NET_BYTES: [u8; 16] = 0x0194_0000_0000_7000_8000_0000_0000_0006u128.to_be_bytes()` to `mesh.rs` (after `0001..=0005` in `llm.rs` and `blob.rs`).
-  * Define `16` opcodes (`0x0B00..=0x0B0F`) in `daemon_rpc.rs`: `CMD_MESH_ENABLE` (`0x0B00`), `CMD_MESH_DISABLE` (`0x0B01`), `CMD_MESH_STATUS` (`0x0B02`), `CMD_MESH_PAUSE` (`0x0B03`), `CMD_MESH_EVICT` (`0x0B04`), `CMD_MESH_EXPLAIN` (`0x0B05`), `CMD_MESH_DIAG` (`0x0B06`), `CMD_MESH_PROBE_PEERS` (`0x0B07`), `CMD_MESH_TRY_RESERVE` (`0x0B08`), `CMD_MESH_CANCEL_LEASE` (`0x0B09`), `CMD_MESH_SUBMIT_JOB` (`0x0B0A`), `CMD_MESH_STREAM_INFER` (`0x0B0B`), `CMD_MESH_VERIFY_STAGED_BLOB` (`0x0B0C`), `CMD_MESH_LIST_PEERS` (`0x0B0D`), `CMD_MESH_UPDATE_PEER_TRUST` (`0x0B0E`), and `CMD_MESH_HEARTBEAT` (`0x0B0F`).
-  * Extend `PairCreateReq` in `daemon_rpc.rs` with `#[serde(default)] trust_tier: Option<MeshTrustTier>`, `#[serde(default)] allow_compute: bool`, and `#[serde(default)] allow_infer: bool`.
-  * Create `#[serde(deny_unknown_fields)]` DTOs in `mesh.rs` and re-export `mesh` from `lib.rs`:
+  * Define `16` opcodes (`0x0B00..=0x0B0F`) in `daemon_rpc.rs`:
+
+    | Opcode | Constant | Opcode | Constant |
+    | :--- | :--- | :--- | :--- |
+    | `0x0B00` | `CMD_MESH_ENABLE` | `0x0B08` | `CMD_MESH_TRY_RESERVE` |
+    | `0x0B01` | `CMD_MESH_DISABLE` | `0x0B09` | `CMD_MESH_CANCEL_LEASE` |
+    | `0x0B02` | `CMD_MESH_STATUS` | `0x0B0A` | `CMD_MESH_SUBMIT_JOB` |
+    | `0x0B03` | `CMD_MESH_PAUSE` | `0x0B0B` | `CMD_MESH_STREAM_INFER` |
+    | `0x0B04` | `CMD_MESH_EVICT` | `0x0B0C` | `CMD_MESH_VERIFY_STAGED_BLOB` |
+    | `0x0B05` | `CMD_MESH_EXPLAIN` | `0x0B0D` | `CMD_MESH_LIST_PEERS` |
+    | `0x0B06` | `CMD_MESH_DIAG` | `0x0B0E` | `CMD_MESH_UPDATE_PEER_TRUST` |
+    | `0x0B07` | `CMD_MESH_PROBE_PEERS` | `0x0B0F` | `CMD_MESH_HEARTBEAT` |
+
+  * Extend `PairCreateReq` in `daemon_rpc.rs` with `#[serde(default)] trust_tier: Option<MeshTrustTier>`, `#[serde(default)] allow_compute: bool`, and `#[serde(default)] allow_infer: bool`. Keep Rust struct-literal callers updated in Workstream 3 (for example `crates/srx/src/client.rs`).
+  * Create `#[serde(deny_unknown_fields)]` DTOs in `#![no_std]` `mesh.rs` with `[u8; 16]` wire IDs (zero `uuid` dependency) and re-export `mesh` from `lib.rs`:
     * `MeshTrustTier` (`PersonalFleet = 1`, `TeamPeer = 2`), `LeaseOrigin` (`Local = 0`, `PersonalMesh = 1`, `TeamMesh = 2`), `DonorProfile` (`Off`, `Opportunistic`, `Dedicated`), and `MeshPrivateScope` (`LocalOnly` = `"local-only"`, `PersonalFleet` = `"personal-fleet"`).
-    * `CapacityProbeReq { probe_id: Uuid, want_compute: bool, want_infer: bool, model_id: Option<String>, prefix_hash: Option<[u8; 32]> }` (`< 100 B`).
-    * `CapacityProbeResp { probe_id: Uuid, free_ram_mib: u32, free_vram_mib: u32, gpu_backend: String, donor_profile: DonorProfile, pressure_level: PressureLevel, cooldown_remaining_ms: u32, prefix_warm: bool }`.
-    * `TryReserveReq { lease_id: Uuid, peer_device_id: [u8; 16], origin: LeaseOrigin, cpu_rss_bytes: u64, gpu_vram_bytes: u64, ttl_ms: u32, model_id: Option<String> }`.
-    * `TryReserveResp { lease_id: Uuid, granted: bool, hold_reason: Option<HoldReason>, cooldown_remaining_ms: u32 }`.
+    * `CapacityProbeReq { probe_id: [u8; 16], want_compute: bool, want_infer: bool, model_id: Option<String>, prefix_hash: Option<[u8; 32]> }` (`< 100 B`).
+    * `CapacityProbeResp { probe_id: [u8; 16], free_ram_mib: u32, free_vram_mib: u32, gpu_backend: String, donor_profile: DonorProfile, pressure_level: PressureLevel, cooldown_remaining_ms: u32, prefix_warm: bool }`.
+    * `TryReserveReq { lease_id: [u8; 16], peer_device_id: [u8; 16], origin: LeaseOrigin, cpu_rss_bytes: u64, gpu_vram_bytes: u64, ttl_ms: u32, model_id: Option<String> }`.
+    * `TryReserveResp { lease_id: [u8; 16], granted: bool, hold_reason: Option<HoldReason>, cooldown_remaining_ms: u32 }`.
     * `ToolchainCapabilityManifest { target_triple: String, os: String, arch: String, rustc_semver: String, installed_targets: Vec<String>, xcode_sdk: Option<String>, sandbox_tier: SandboxTier }`.
     * `TransferCaps { max_archive_bytes: u64, max_file_count: u32, max_single_file_bytes: u64, max_artifact_bytes: u64 }` (defaults: `64 MiB`, `10_000`, `16 MiB`, `128 MiB`).
     * `MeshHopTrailer { peer_short_id: String, transport_path: String, active_device: String, grammar_mode: String, cas_sync_ms: u32, queue_ms: u32, net_rtt_us: u32, compute_ms: u32, pressure_level: PressureLevel, abort_reason: Option<HoldReason> }` (`<= 256 B`).
-* **Why:** Typed DTOs reject unknown fields, materialize canonical `HoldReason`, and reserve only Phase 1 constants.
+* **Why:** Typed DTOs reject unknown fields, define canonical `HoldReason`, preserve `#![no_std]`, and reserve only Phase 1 constants.
 
 #### 3. `crates/srxd/src/lib.rs` (`Modify`)
 
-* **What:** Define `pub const DAEMON_SUPPORTED_CAPS: CapFlags`. Update `DaemonRuntime::handshake` to return `hello.client_caps & DAEMON_SUPPORTED_CAPS.bits()`. Leave `ClientHello` unchanged because `crates/srx-proto/src/codec.rs::decode_ext_tlv` already rejects unknown `EXT_TLV_MUST_UNDERSTAND` tags on `RpcEnvelope::ext_bytes`.
-* **Why:** This intersection prevents older daemons from claims of unsupported mesh capabilities.
+* **What:** Define `pub const DAEMON_SUPPORTED_CAPS: CapFlags` with compiled daemon flags (`COMPUTE_MESH_V1` set only when `srx-mesh` is installed and enabled). Update `DaemonRuntime::handshake` to return `hello.client_caps & DAEMON_SUPPORTED_CAPS.bits()`. Leave `ClientHello` unchanged because `crates/srx-proto/src/codec.rs::decode_ext_tlv` already rejects unknown `EXT_TLV_MUST_UNDERSTAND` tags on `RpcEnvelope::ext_bytes`.
+* **Why:** This intersection makes sure older daemons report only supported capabilities.
 
-#### 4. `crates/srx-policy/schema/srx.cedarschema` (`Modify`), `crates/srx-policy/policies/baseline.cedar` (`Modify`), and `crates/srx-policy/src/engine.rs` (`Modify`)
+#### 4. `crates/srx-policy/schema/srx.cedarschema` (`Modify`), `crates/srx-policy/policies/baseline.cedar` (`Modify`), `crates/srx-policy/src/engine.rs` (`Modify`), and `crates/srx-policy/src/lib.rs` (`Modify`)
 
 * **What:**
   * Add `trustTier: String` to `entity Peer` and add `entity MeshJob = { jobId: String, trustTier: String, donorSandboxTier: String, cleanHead: Bool };` in `srx.cedarschema`.
@@ -521,27 +535,48 @@ Build Phase 1 whole-job and whole-request offload solely on `ssh` and direct TLS
     * `AcceptMeshJob`: `principal: [Peer]`, `resource: [MeshJob, Repo]`.
     * `OffloadInference`: `principal: [User, Agent, Worker, Plugin, Peer]`, `resource: [Peer, Endpoint]`.
     * `PairMeshPeer`: `principal: [User]`, `resource: [Peer]`.
-  * Add `MeshPolicyContext` and `CedarPolicyEngine::evaluate_with_mesh(&self, ctx: &PolicyContext, mesh: &MeshPolicyContext)` in `engine.rs`. Delegate `evaluate(&self, ctx)` with `&MeshPolicyContext::default()` so all `31` prior `PolicyContext` callers compile unchanged. Populate target `Srx::Peer` attributes (`target_peer_id`, `target_peer_surface_kind`, `target_peer_role`, `target_peer_trust_tier`, `target_peer_verified`, `target_peer_revoked`) inside `build_entities`.
-  * Wire the four mesh actions into `inv-3`, `inv-4`, `inv-5a-airgap-forbid-egress`, and `inv-9` in `baseline.cedar`. Keep `inv-5` (`@advice("require_approval")`) and `inv-11d-plugin-stale-crl-privileged-forbid` (`Srx::Plugin`-only) separate and intact.
+  * Define `MeshPolicyContext` (`Default`: `target_peer_id: Option<String>`, `target_peer_surface_kind: Option<String>`, `target_peer_role: Option<String>`, `target_peer_trust_tier: Option<String>`, `target_peer_verified: bool`, `target_peer_revoked: bool`, `job_id: Option<String>`, `job_clean_head: bool`, `mesh_is_local_private: bool`, `mesh_private_scope: String`, `mesh_runtime_class: String`, `mesh_allow_compute: bool`, `mesh_allow_infer: bool`, `donor_sandbox_tier: String`) in `engine.rs` and re-export it from `crates/srx-policy/src/lib.rs`.
+  * Add `pub fn evaluate_with_mesh(&self, request: &PolicyRequest, mesh: &MeshPolicyContext, now_ns: i64) -> Result<PolicyDecision, PolicyError>` matching `evaluate_with_plugin_attrs`. Keep `PolicyEngine::evaluate(&self, request: &PolicyRequest, now_ns: i64)` unchanged (delegates with `&MeshPolicyContext::default()`).
+  * Update `build_entities` in `engine.rs` to emit `trustTier` on principal `Srx::Peer` (default `"PersonalFleet"` or mapped from `mesh.target_peer_trust_tier`), target `Srx::Peer` attributes, and all four `Srx::MeshJob` attributes (`jobId`, `trustTier`, `donorSandboxTier`, `cleanHead`).
+  * Add the mesh actions to `inv-3`, `inv-4`, `inv-5a-airgap-forbid-egress`, and `inv-9-plan-explore-readonly` in `baseline.cedar`. Omit `PairMeshPeer` (`User`-only) from `inv-5a` and `inv-9` so `ValidationMode::Strict` has zero unreachable branches. Keep `inv-5` (`@advice("require_approval")`) and `inv-11d-plugin-stale-crl-privileged-forbid` (`Srx::Plugin`-only) separate and intact.
   * Add five `forbid` rules:
     * `inv-15a`: Forbid all four mesh actions when `context.axes.egressTier == "AirgapLocal"`.
     * `inv-15b`: Forbid `DispatchMeshJob` when `resource` is `Srx::Peer` or `Srx::MeshJob`, `resource.trustTier == "TeamPeer"`, and `context.donorSandboxTier != "Tier1MicroVm"`.
     * `inv-15c`: Forbid `OffloadInference` when `context.meshIsLocalPrivate` unless `resource is Srx::Peer`, `resource.trustTier == "PersonalFleet"`, `context.meshPrivateScope == "personal-fleet"`, and `context.meshRuntimeClass == "PersonalMeshSupervised"`.
-    * `inv-15d`: Forbid `AcceptMeshJob` or `OffloadInference` when principal or resource `Srx::Peer` holds `role == "Observer"` or `role == "KioskViewer"`. Also forbid `AcceptMeshJob` when `!context.meshAllowCompute` and `OffloadInference` when `!context.meshAllowInfer`.
+    * `inv-15d`: Forbid `AcceptMeshJob` or `OffloadInference` when principal or resource `Srx::Peer` has `role == "Observer"` or `role == "KioskViewer"`. Also forbid `AcceptMeshJob` when `!context.meshAllowCompute` and `OffloadInference` when `!context.meshAllowInfer`.
     * `inv-15e`: Forbid all four mesh actions when `resource is Srx::Peer && (resource.revoked || !resource.verified)`.
-* **Why:** These rules override `base-permit-safe-defaults`, satisfy `ValidationMode::Strict`, and avoid breakage across `31` prior callers.
+* **Why:** These rules override `base-permit-safe-defaults`, satisfy `ValidationMode::Strict`, match `PolicyEngine::evaluate`, and avoid breakage across prior callers.
 
 #### 5. `crates/srx-store/src/ddl.rs` (`Modify`), `crates/srx-store/src/kernel_db.rs` (`Modify`), `crates/srx-store/src/audit_db.rs` (`Modify`), `crates/srx-store/src/lib.rs` (`Modify`), `crates/srx-kernel/src/broker.rs` (`Modify`), `crates/srx-kernel/src/audit.rs` (`Modify`), and `crates/srx-kernel/src/config.rs` (`Modify`)
 
 * **What:**
   * Set `KERNEL_V7_USER_VERSION = 7` and `KERNEL_V7_TABLE_COUNT = 65` in `ddl.rs` and re-export from `srx-store/src/lib.rs`.
-  * Define `KERNEL_V7_DDL` with `ALTER TABLE resource_grants ADD COLUMN lease_origin INTEGER NOT NULL DEFAULT 0 CHECK (lease_origin IN (0, 1, 2));` (`0 = Local`, `1 = PersonalMesh`, `2 = TeamMesh`) and `CREATE TABLE mesh_peer_trust (device_id BLOB PRIMARY KEY CHECK (length(device_id) = 16) REFERENCES paired_devices(device_id) ON DELETE RESTRICT, trust_tier INTEGER NOT NULL CHECK (trust_tier IN (1, 2)), allow_compute INTEGER NOT NULL DEFAULT 0 CHECK (allow_compute IN (0, 1)), allow_infer INTEGER NOT NULL DEFAULT 0 CHECK (allow_infer IN (0, 1)), max_cache_mib INTEGER NOT NULL DEFAULT 16384 CHECK (max_cache_mib >= 0), updated_ns INTEGER NOT NULL) STRICT;`.
-  * Concatenate `KERNEL_V7_DDL` into fresh-init DDL in `kernel_db.rs`. Execute `VACUUM INTO .pre-v7.bak` before `v6 -> v7` migration. Chain `v5 -> v6 -> v7`. Reject online downgrade. Fix stale `"kernel v5 init failed: {e}"` in `kernel_db.rs`.
-  * Leave `ResourceLeaseBroker::request_slot` unchanged for `LeaseOrigin::Local`. Add `SlotDecision { Granted(ResourceGrant), Denied, PreemptRequired { victims: Vec<ResourceGrant> } }` and `ResourceLeaseBroker::request_slot_or_preempt(&self, req: &ResourceRequest, origin: LeaseOrigin, now_ns: i64) -> Result<SlotDecision, KernelError>` with a default impl that delegates to `request_slot`. Leave `promote_aged_batch` unchanged (it already filters `effective_priority = 1`).
+  * Define `KERNEL_V7_DDL`:
+
+    ```sql
+    ALTER TABLE resource_grants
+        ADD COLUMN lease_origin INTEGER NOT NULL DEFAULT 0 CHECK (lease_origin IN (0, 1, 2));
+    -- 0 = Local, 1 = PersonalMesh, 2 = TeamMesh
+
+    CREATE TABLE mesh_peer_trust (
+        device_id BLOB PRIMARY KEY
+            CHECK (length(device_id) = 16)
+            REFERENCES paired_devices(device_id) ON DELETE RESTRICT,
+        trust_tier INTEGER NOT NULL CHECK (trust_tier IN (1, 2)),
+        allow_compute INTEGER NOT NULL DEFAULT 0 CHECK (allow_compute IN (0, 1)),
+        allow_infer INTEGER NOT NULL DEFAULT 0 CHECK (allow_infer IN (0, 1)),
+        max_cache_mib INTEGER NOT NULL DEFAULT 16384 CHECK (max_cache_mib >= 0),
+        updated_ns INTEGER NOT NULL
+    ) STRICT;
+    ```
+
+  * Concatenate `KERNEL_V7_DDL` into fresh-init DDL in `kernel_db.rs`. Execute `VACUUM INTO .pre-v7.bak` before `v6 -> v7` migration. Chain `v5 -> v6 -> v7`. Reject online downgrade. Update stale `"kernel v5 init failed: {e}"` in `kernel_db.rs`.
+  * Leave `ResourceLeaseBroker::request_slot` unchanged for `LeaseOrigin::Local`. Add `SlotDecision { Granted(ResourceGrant), Denied, PreemptRequired { victims: Vec<ResourceGrant> } }` and `ResourceLeaseBroker::request_slot_or_preempt(&self, req: &ResourceRequest, origin: LeaseOrigin, now_ns: i64) -> Result<SlotDecision, KernelError>` with a default implementation that delegates to `request_slot`.
+  * Override `request_slot_or_preempt` in `KernelStore` (`kernel_db.rs`). Write `origin` into `resource_grants.lease_origin`. Reject guest GPU leases on `<= 16 GiB` laptops when any local grant is `Active`. On GPU or budget collision, query victims with `WHERE lease_origin != 0 AND effective_priority = 0 AND state IN ('Active', 'Revoking')` and return `SlotDecision::PreemptRequired { victims }`. Leave `promote_aged_batch` unchanged (it already filters `effective_priority = 1`).
   * Add `AuditCategory::MeshEvent` in `srx-kernel/src/audit.rs`. Update `audit_category_name` and `parse_audit_category` in both `kernel_db.rs` and `audit_db.rs`. Keep `srx-audit.db` at `user_version = 1`. Record redacted JSON `{ event_kind, peer_short_id, lease_origin, transport_path, hold_reason, bytes_transferred, duration_ms }`.
-  * Add `MeshConfig` in `srx-kernel/src/config.rs` with defaults: `enabled = false`, `donor_profile = DonorProfile::Off`, `private_scope = MeshPrivateScope::LocalOnly`, `relay_transfer_cap_mib = 16`, `relay_daily_cap_mib = 256`, `probe_timeout_ms = 250`, `max_mesh_retries = 2`, `cooldown_secs = 60`. Enforce tighten-only merge rules so repo config cannot enable mesh, widen `private_scope`, or raise caps.
+  * Add top-level `[mesh]` `MeshConfig` in `srx-kernel/src/config.rs` alongside `BlobConfig` and `ProximityConfig`. Set defaults: `enabled = false`, `donor_profile = DonorProfile::Off`, `private_scope = MeshPrivateScope::LocalOnly`, `relay_transfer_cap_mib = 16`, `relay_daily_cap_mib = 256`, `probe_timeout_ms = 250`, `max_mesh_retries = 2`, `cooldown_secs = 60`. Enforce tighten-only merge rules so repo config cannot enable mesh, widen `private_scope`, or raise caps.
 * **Why:** This schema fixes the `idx_resource_grants_single_heavy_gpu` deadlock, keeps `SIGKILL` out of `srx-store`, and avoids duplicate state or receipt tables.
-* **Checkpoint:** `cargo test -p srx-proto -p srx-policy -p srx-kernel -p srx-store && cargo check -p srxd` passes with zero broken callers.
+* **Checkpoint:** `cargo test -p srx-proto -p srx-policy -p srx-kernel -p srx-store && cargo check -p srxd` passes (`PairCreateReq` callers in `srx` update in Workstream 3).
 
 ### Workstream 2: `srx-mesh` Network Worker and Pure `FederatedDispatchRouter` Logic
 
@@ -550,25 +585,26 @@ Build Phase 1 whole-job and whole-request offload solely on `ssh` and direct TLS
 * **What:**
   * Add `compute-mesh = ["blob-iroh"]` and `[[bin]] name = "srx-mesh" path = "src/bin/mesh.rs" required-features = ["compute-mesh"]` in `crates/srx-collab/Cargo.toml`. Leave `crates/srx-collab/src/bin/blob.rs` untouched.
   * Add `IrohBlobNode::start_with_mesh(store_dir, mesh_handler, relay_mode)` in `iroh.rs`. Leave `IrohBlobNode::start(store_dir)` on `presets::Minimal`. Select `RelayMode::Disabled` under `LanVpnMesh` and `RelayMode::Custom(relay_map)` under `InternetRelay`.
-  * Register `sharbh/mesh/1` alongside in-process `iroh_blobs::ALPN` inside `src/bin/mesh.rs`. Define `sharbh/mesh/1` frame header (distinct from `WanFrame` `512 KiB` limit): `[magic: 4B "SRXM"][ver: u8 = 1][kind: u8][flags: u16][len: u32 BE][payload: len B]`. Cap prompt payloads at `4 MiB` (`MAX_WORKER_PROMPT_BYTES`) and control or archive chunks at `16 MiB`. Add `Cancel` (`kind = 0x05`) and `Heartbeat` (`kind = 0x06`, `5_000 ms` interval, `15_000 ms` TTL).
-  * Enforce `16 MiB` per-transfer and `256 MiB/day` UTC-day `SelfHostedIrohRelay` caps in `srx-mesh`. Persist the UTC-day byte counter and reset it at UTC `00:00`. Support `--allow-relay-bulk` for a single transfer override.
-  * Bridge `sharbh/mesh/1` frames over UDS RPC (`0x0B00..=0x0B0F`) to `srxd`. Close and flush each staged blob file descriptor before `srx-mesh` sends `CMD_MESH_VERIFY_STAGED_BLOB`.
+  * Register `sharbh/mesh/1` alongside in-process `iroh_blobs::ALPN` inside `src/bin/mesh.rs`. Define the binary header (distinct from `WanFrame` `512 KiB` limit): `[magic: 4B "SRXM"][ver: u8 = 1][kind: u8][flags: u16][len: u32 BE][payload: len B]`.
+  * Assign frame `kind` bytes: `0x00` `CapacityProbe`, `0x01` `TryReserve`, `0x02` `JobSubmit`, `0x03` `InferStream`, `0x04` `TrailerOrAbort`, `0x05` `Cancel`, and `0x06` `Heartbeat` (`5_000 ms` interval, `15_000 ms` TTL). Cap prompt payloads at `4 MiB` (`MAX_WORKER_PROMPT_BYTES`) and control or archive chunks at `16 MiB`.
+  * Enforce caps on `SelfHostedIrohRelay` (`16 MiB` per transfer, `256 MiB` per UTC day) in `srx-mesh`. Persist `{ "utc_day": "YYYY-MM-DD", "bytes": u64 }` at `<data_dir>/mesh-relay-usage.json` and reset when `utc_day` changes. Support `--allow-relay-bulk` for a single transfer override.
+  * Bridge `sharbh/mesh/1` frames over UDS RPC (`0x0B00..=0x0B0F`) to `srxd`. Flush and close each file descriptor for a staged blob before `srx-mesh` sends `CMD_MESH_VERIFY_STAGED_BLOB`.
   * Keep `srx-mesh` stopped under `AirgapLocal` or disabled config (`0 MiB additional RSS`).
 * **Why:** This worker reuses the single host `iroh::Endpoint`, preserves `srx-blob` exit-before-verify, and isolates QUIC network code from `srxd` and `srx-remote`.
 
 #### 7. `crates/srx-remote/src/dispatch.rs` (`Modify`), `crates/srx-remote/src/archive.rs` (`Create`), and `crates/srx-remote/src/lib.rs` (`Modify`)
 
 * **What:**
-  * Keep `crates/srx-remote/Cargo.toml` unchanged with zero `[features]` and zero `iroh` or `srx-collab` dependencies.
+  * Keep `crates/srx-remote/Cargo.toml` unchanged with zero `[features]` and zero `iroh`, `blake3`, or `srx-collab` dependencies.
   * Add `CapacityProbe` selection (`<= 16` peers, `250 ms` timeout) and `req.prefix_hash` tie-break to `FederatedDispatchRouter` in `dispatch.rs`.
-  * Add per-peer token-bucket rate limits (`10 probes/s`, `4 reserves/s`) and a RAM pre-filter (`>= 1024 MiB` free headroom after allocation).
+  * Add rate limits per peer with a token bucket (`10 probes/s`, `4 reserves/s`) and a RAM pre-filter (`>= 1024 MiB` free headroom after allocation).
   * Verify `ToolchainCapabilityManifest` OS and arch parity before dispatch. Return `HoldReason::PlatformUnavailable` on mismatch.
-  * Create `DeterministicTarArchive` in `archive.rs` with sorted PAX/ustar entries, `mtime = 0`, `uid/gid = 0`, and `TransferCaps` enforcement.
-  * Compute `cache_ledger` keys as `blake3(peer_pubkey || repo_id || toolchain_hash)`. Apply a `16 GiB` quota and LRU eviction at `90%`.
+  * Create `DeterministicTarArchive` in `archive.rs` with sorted PAX/ustar entries, `mtime = 0`, `uid/gid = 0`, and `TransferCaps` enforcement. Reject `..` traversal, absolute paths, symlinks, hardlinks, FIFOs, and device nodes.
+  * Compute `cache_ledger` keys as `sha256(peer_pubkey || repo_id || toolchain_hash)` with `owner_marker = 'srx-compute-v1'`. Apply a `16 GiB` quota and LRU eviction at `90%`.
   * Specify two-phase Cargo setup for `srxd`: run `cargo fetch --locked` first, then run offline builds inside `Tier2OsSandbox`.
-  * Reuse `LinearSecretMatcher` (`crates/srx-policy/src/secrets.rs`) to scrub clean-`HEAD` `TeamPeer` `Verify` prompts and diffs. Block on secret match. Return `HoldReason::DirtyWorktree` on uncommitted edits or dirty submodules.
+  * Reuse `LinearSecretMatcher` (`crates/srx-policy/src/secrets.rs`) to scrub `TeamPeer` `Verify` prompts and diffs from a clean `HEAD`. Block on secret match. Return `HoldReason::DirtyWorktree` on uncommitted edits or dirty submodules.
   * Enforce `max_mesh_retries = 2` and assemble `<= 256 B/hop` `MeshHopTrailer` payloads.
-* **Why:** `srx-remote` stays a pure dispatch library, reuses `FederatedDispatchRouter` and `cache_ledger`, and avoids cyclic dependencies.
+* **Why:** `srx-remote` stays a pure dispatch library, reuses `sha2`, `FederatedDispatchRouter`, and `cache_ledger`, and avoids cyclic dependencies.
 * **Checkpoint:** `cargo test -p srx-collab --features compute-mesh && cargo test -p srx-remote && cargo tree -p srx-collab --no-default-features` passes (zero `iroh` in default tree).
 
 ### Workstream 3: `srx-llm` Offload, `srxd` Supervision, CLI, and `srx-kit` UI
@@ -576,26 +612,31 @@ Build Phase 1 whole-job and whole-request offload solely on `ssh` and direct TLS
 #### 8. `crates/srx-llm/src/lib.rs` (`Modify`), `crates/srx-llm/src/guard.rs` (`Modify`), `crates/srx-llm/src/types.rs` (`Modify`), `crates/srx-llm/src/router.rs` (`Modify`), `crates/srx-llm/src/http.rs` (`Modify`), `crates/srx-llm/src/probe.rs` (`Modify`), and `crates/srx-llm/src/ipc.rs` (`Modify`)
 
 * **What:**
-  * Add `RuntimeClass::PersonalMeshSupervised` in `types.rs` and re-export it from `lib.rs`.
-  * Update `AirgapLlmGate::check_remote_allowed` (`guard.rs`) and `select_route` (`router.rs`) to permit `LocalPrivate` offload only when `private_scope == PersonalFleet` and `runtime_class == PersonalMeshSupervised`.
-  * Emit `AvailabilityHold` (`HoldReason::DonorPreempted`, exit `75`, `exit_code = NULL`) on mid-stream preemption in `router.rs`. Prompt `[Retry on mesh] [Run on local <model>] [Cancel]`. Leave `LlmError::GrammarRejected` single-shot fail-closed unchanged.
+  * Add `RuntimeClass::PersonalMeshSupervised` and `pub enum GrammarTier { JsonSchemaConstrained, JsonSchemaPostValidated }` in `types.rs`. Re-export both from `crates/srx-llm/src/lib.rs`.
+  * Add `LlmError::AvailabilityHold { reason: HoldReason }` and `RouteDecision::AvailabilityHold { reason: HoldReason }`.
+  * Update `AirgapLlmGate::check_remote_allowed(&self, intent: ModelIntent, class: Option<RuntimeClass>, scope: MeshPrivateScope) -> Result<(), LlmError>` (`guard.rs`) and `select_route(..., scope: MeshPrivateScope)` (`router.rs`). Permit `LocalPrivate` offload only when `scope == MeshPrivateScope::PersonalFleet` and `class == Some(RuntimeClass::PersonalMeshSupervised)`. Update all in-crate callers and unit tests.
+  * Emit `RouteDecision::AvailabilityHold { reason: HoldReason::DonorPreempted }` (exit `75`, `exit_code = NULL`) on mid-stream preemption in `router.rs`. Prompt `[Retry on mesh] [Run on local <model>] [Cancel]`. Leave `LlmError::GrammarRejected` single-shot fail-closed unchanged.
   * Add `"name": "srx_structured_output"` and `"strict": true` inside `response_format.json_schema` in both match arms of `http.rs` (`LlamaServer` and OpenAI-compatible/`Proxy`).
   * Add static `engine_grammar_capability(EngineKind) -> GrammarTier` in `probe.rs` (no cold-load probes; keep `MAX_PROBE_BUDGET_MS = 150` HTTP GET only). Map `LlamaServer`, `Vllm`, `Sglang`, `MistralRs`, `LmStudio`, `DockerModelRunner`, and `Ktransformers` to `JsonSchemaConstrained`. Map `Ollama`, `MlxLm`, `Omlx`, `VllmMlx`, and `Proxy` to `JsonSchemaPostValidated` (single-shot `GrammarValidator::validate`).
-  * Add `#[serde(default)] pub trace_ctx: Option<[u8; 24]>` to `LlmRequest` (`types.rs`) and `WorkerRequest` (`ipc.rs`). Forward `EXT_TAG_TRACE_CTX`, keep `TraceId`, assign a new child `SpanId` per hop, and emit W3C `traceparent` (`00-<trace_id>-<span_id>-01`) in `http.rs`. Strip untrusted `srx.policy_applied` headers and attributes at ingress (`CMP-18`).
+  * Add `#[serde(default)] pub trace_ctx: Option<[u8; 24]>` to `LlmRequest` and `WorkerInferReq` (`types.rs`). Leave `WorkerRequest` enum shape unchanged and carry `EXT_TAG_TRACE_CTX` in `RpcEnvelope::ext_bytes` (`ipc.rs`).
+  * Keep `TraceId` and assign a new child `SpanId` per hop. Emit W3C `traceparent` (`00-<trace_id>-<span_id>-01`) in `http.rs`. Strip untrusted `srx.policy_applied` headers and attributes at ingress (`CMP-18`).
   * Leave `local.rs` and `gguf_engine.rs` untouched (`gguf_engine.rs` already checks `cancel.is_cancelled()` per prefill chunk and decode step).
 * **Why:** These edits enable donor `srx-llm` offload, prevent HTTP `400` errors and cold model loads, and preserve end-to-end trace context.
 
-#### 9. `crates/srxd/Cargo.toml` (`Modify`), `crates/srxd/src/sup.rs` (`Modify`), `crates/srxd/src/lib.rs` (`Modify`), `crates/srxd/src/mesh.rs` (`Create`), `crates/srx/src/main.rs` (`Modify`), `crates/srx/src/orca_cli.rs` (`Modify`), `crates/srx/src/client.rs` (`Modify`), `crates/srx/src/mesh.rs` (`Create`), `crates/srx/src/diag.rs` (`Modify`), `crates/srx-kit/src/lib.rs` (`Modify`), `crates/srx-kit/src/types.rs` (`Modify`), and `crates/srx-kit/src/mesh.rs` (`Create`)
+#### 9. `crates/srxd/Cargo.toml` (`Modify`), `crates/srxd/src/sup.rs` (`Modify`), `crates/srxd/src/lib.rs` (`Modify`), `crates/srxd/src/mesh.rs` (`Create`), `crates/srx/src/main.rs` (`Modify`), `crates/srx/src/orca_cli.rs` (`Modify`), `crates/srx/src/client.rs` (`Modify`), `crates/srx/src/mesh.rs` (`Create`), `crates/srx/src/diag.rs` (`Modify`), `crates/srx-kit/src/lib.rs` (`Modify`), and `crates/srx-kit/src/mesh.rs` (`Create`)
 
 * **What:**
   * Add `srx-remote.workspace = true` to `crates/srxd/Cargo.toml` (`srx-collab` remains `default-features = false`).
   * Implement `srx-mesh` supervision in `crates/srxd/src/sup.rs` and `crates/srxd/src/mesh.rs`. Stop `srx-mesh` under `AirgapLocal`.
   * Call `srx-remote::FederatedDispatchRouter` from `srxd/src/mesh.rs`. Run donor builds inside `Tier2OsSandbox` on `NativeCowStrategyBackend` / `clone_worktree_cow` worktrees. Spawn a standard `srx-llm-local` process per guest lease and record its OS `pid` in `resource_grants.pid`.
-  * Handle `SlotDecision::PreemptRequired { victims }` in `srxd/src/sup.rs` and `lib.rs`. Send `SIGKILL` to each victim `pid`, wait up to `500 ms` (`waitpid`/`kqueue`/`pidfd`), transition the row to `'Released'`, and retry local admission. Keep the `60 s` monotonic plus wall-clock cooldown in `srxd` RAM.
-  * Check donor battery, thermal, and memory pressure with safe Rust under `#![forbid(unsafe_code)]`. Read `/proc/pressure/memory` and `/sys/class/power_supply` on Linux; use `pmset -g batt` and `srx-sys` hooks on macOS.
-  * Extend `PairAction` in `crates/srx/src/orca_cli.rs` with `--trust personal|team` and `--capabilities compute,infer`. Forward `PairCreateReq` via `crates/srx/src/client.rs`.
-  * Add `srx mesh` subcommands in `crates/srx/src/mesh.rs` and wire them in `crates/srx/src/main.rs`: `setup`, `enable`, `disable`, `status [--json]`, `pause --for <duration>` (for example `2h`), `evict [--peer <id>]`, `explain <job_id>`, and `diag <trace_id> [--allow-relay-bulk]`. Define JSON schemas `MeshStatusView` and `MeshExplainView`. Reuse redaction helpers in `crates/srx/src/diag.rs` without format edits to `DiagBundleV1`.
-  * Define `MeshBannerState`, `MeshPeerBadge`, and `MeshUiIntent` (`EnableMesh`, `PauseDonor { duration_secs }`, `RetryOnMesh`, `RunLocalFallback`, `CancelHold`) in `crates/srx-kit/src/mesh.rs`. Re-export them from `crates/srx-kit/src/lib.rs`.
+  * Handle `SlotDecision::PreemptRequired { victims }` in `srxd/src/sup.rs` and `lib.rs`. Send `SIGKILL` to each victim `pid`. Wait up to `500 ms` with `waitpid`, `kqueue`, or `pidfd`. Mark the row `'Released'`. Retry local admission. Keep the `60 s` monotonic plus wall-clock cooldown in `srxd` RAM.
+  * Atomically rename each staged blob out of the writable directory of `srx-mesh` before `BLAKE3` verification inside `srxd`.
+  * Check donor battery, thermal, and memory pressure with safe Rust under `#![forbid(unsafe_code)]`. Read `/proc/pressure/memory` and `/sys/class/power_supply` on Linux. On macOS, reuse `srx-sys::{SystemMemoryProbe, MemoryPressureProbe, total_memory_bytes}` and out-of-process `pmset -g batt`.
+  * Extend `PairAction` in `crates/srx/src/orca_cli.rs` with `--trust personal|team` and `--capabilities compute,infer`. Update `PairCreateReq` callers in `crates/srx/src/client.rs`.
+  * Add `srx mesh` subcommands in `crates/srx/src/mesh.rs` and register them in `crates/srx/src/main.rs`:
+    * `setup`, `enable`, `disable`, `status [--json]`, `pause --for <duration>` (for example `2h`), `evict [--peer <id>]`, `explain <job_id>`, and `diag <trace_id> [--allow-relay-bulk]`.
+  * Define JSON views in `crates/srx/src/mesh.rs`: `MeshStatusView { enabled: bool, donor_profile: DonorProfile, paused_until_ns: Option<i64>, relay_utc_day: String, relay_bytes_today: u64, active_leases: usize, paired_peers: usize }` and `MeshExplainView { job_id: String, trace_id: String, hops: Vec<MeshHopTrailer>, hold_reason: Option<HoldReason> }`. Reuse redaction helpers in `crates/srx/src/diag.rs` without format edits to `DiagBundleV1`.
+  * Define `MeshPeerBadge { peer_short_id: String, trust_tier: MeshTrustTier, online: bool, active_device: Option<String> }`, `MeshBannerState { enabled: bool, paused_until_ns: Option<i64>, hold_reason: Option<HoldReason>, peers: Vec<MeshPeerBadge> }`, and `MeshUiIntent` (`EnableMesh`, `PauseDonor { duration_secs }`, `RetryOnMesh`, `RunLocalFallback`, `CancelHold`) in `crates/srx-kit/src/mesh.rs`. Re-export them from `crates/srx-kit/src/lib.rs`.
 * **Why:** Process supervision stays in `srxd`, `srx-kit` stays free of `iroh`, and `Prangri` and `srx-ui` receive typed UI payloads.
 * **Checkpoint:** `cargo check -p srxd -p srx -p srx-llm -p srx-kit -p srx-ui && cargo tree -p srxd && cargo tree -p srx-ui` passes (zero `iroh`, `iroh-blobs`, `rustls`).
 
@@ -603,19 +644,58 @@ Build Phase 1 whole-job and whole-request offload solely on `ssh` and direct TLS
 
 #### 10. Named Integration Test Suites (`Create`)
 
-* `crates/srx-policy/tests/mesh_cedar.rs`: Assert `inv-3` (taint without `DeclassificationReceipt` denied), `inv-4` (untrusted read denied), `inv-5a`/`inv-15a` (`AirgapLocal` denies all four actions), `inv-9` (high risk denied), `inv-15b` (`TeamPeer` denied for `Tier2OsSandbox` and permitted for `Tier1MicroVm`), `inv-15c` (`LocalPrivate` opt-in gate), `inv-15d` (`Observer`/`KioskViewer` and false capability flags denied), `inv-15e` (revoked or unverified peer denied), and `inv-11d` (`Srx::Plugin` stale CRL denied).
-* `crates/srx-store/tests/mesh_broker_v7.rs`: Assert `v5 -> v6 -> v7` and `v6 -> v7` migrations create `.pre-v7.bak`, fresh init reaches `user_version = 7` with `65` tables, online downgrade fails, `mesh_peer_trust` rejects `15`-byte `device_id` and enforces `ON DELETE RESTRICT`, `request_slot_or_preempt` returns `PreemptRequired { victims }` on GPU collision without `SIGKILL`, and `promote_aged_batch` leaves `BackgroundIo (0)` unpromoted.
-* `crates/srx-collab/tests/mesh_iroh_mux.rs`: Assert `srx-mesh` serves `iroh_blobs::ALPN` and `sharbh/mesh/1` on one `iroh::Endpoint` while `srx-blob` stays unchanged. Reject `4 MiB + 1 B` prompt frames and `16 MiB + 1 B` control frames. Release donor leases on `Cancel` or `15 s` missed heartbeat. Enforce `RelayMode::Disabled` under `LanVpnMesh`. Block `16 MiB + 1 B` and `256 MiB + 1 B` UTC-day relay transfers; allow UTC rollover and `--allow-relay-bulk`. Confirm `0 MiB additional RSS` under `AirgapLocal`.
-* `crates/srx-remote/tests/mesh_dispatch.rs`: Assert `250 ms` `CapacityProbe` fanout (`<= 16` peers) and `req.prefix_hash` tie-break, per-peer rate-limit rejection, `PlatformUnavailable` on OS/arch mismatch, deterministic `DeterministicTarArchive` hash, `TransferCaps` overflow denial, `cache_ledger` LRU eviction above `90%` of `16 GiB`, `LinearSecretMatcher` block on match, `HoldReason::DirtyWorktree` refusal, `max_mesh_retries = 2`, and `<= 256 B/hop` `MeshHopTrailer` size.
-* `crates/srx-llm/tests/mesh_infer.rs`: Assert `LocalPrivate` denial under `local-only` and allow under `PersonalMeshSupervised` + `personal-fleet`, `AvailabilityHold` (`HoldReason::DonorPreempted`, exit `75`), `"name": "srx_structured_output"` and `"strict": true` in both `http.rs` arms, static lookup table for all `12` `EngineKind` variants plus single-shot `GrammarValidator::validate`, `EXT_TAG_TRACE_CTX` to `traceparent` (`01` flags, fresh `SpanId`), and `CMP-18` `srx.policy_applied` removal.
-* `crates/srxd/tests/handshake_caps.rs`: Assert `DaemonRuntime::handshake` returns `hello.client_caps & DAEMON_SUPPORTED_CAPS.bits()`, `decode_ext_tlv` rejects unknown `EXT_TLV_MUST_UNDERSTAND` tags, and `srxd` runs `SIGKILL`, `<= 500 ms` reap, `'Released'` update, retry, and `60 s` cooldown.
-* `crates/srx/tests/mesh_cli.rs`: Assert `CUJ 1`–`CUJ 4`, `srx pair --trust personal|team --capabilities compute,infer`, and `srx mesh setup|enable|disable|status|pause --for 2h|evict|explain|diag`.
+* `crates/srx-policy/tests/mesh_cedar.rs`:
+  * Assert `inv-3` denies taint without `DeclassificationReceipt`.
+  * Assert `inv-4` denies untrusted read consumption.
+  * Assert `inv-5a` and `inv-15a` deny mesh actions under `AirgapLocal`.
+  * Assert `inv-9-plan-explore-readonly` denies `Agent` actions in `Plan` and `Explore` modes.
+  * Assert `inv-15b` denies `TeamPeer` for `Tier2OsSandbox` and permits `Tier1MicroVm`.
+  * Assert `inv-15c` enforces the `LocalPrivate` opt-in gate.
+  * Assert `inv-15d` denies `Observer`, `KioskViewer`, and false capability flags.
+  * Assert `inv-15e` denies revoked or unverified peer resources.
+  * Assert `inv-11d` denies `Srx::Plugin` actions on stale CRL state.
+* `crates/srx-store/tests/mesh_broker_v7.rs`:
+  * Assert `v5 -> v6 -> v7` and `v6 -> v7` migrations create `.pre-v7.bak`.
+  * Assert fresh init reaches `user_version = 7` with `65` tables.
+  * Assert online downgrade fails.
+  * Assert `mesh_peer_trust` rejects `15`-byte `device_id` and enforces `ON DELETE RESTRICT`.
+  * Assert `request_slot_or_preempt` returns `PreemptRequired { victims }` on GPU collision without `SIGKILL`.
+  * Assert `promote_aged_batch` leaves `BackgroundIo (0)` unpromoted.
+* `crates/srx-collab/tests/mesh_iroh_mux.rs`:
+  * Assert `srx-mesh` serves `iroh_blobs::ALPN` and `sharbh/mesh/1` on one `iroh::Endpoint` while `srx-blob` stays unchanged.
+  * Reject `4 MiB + 1 B` prompt frames and `16 MiB + 1 B` control frames.
+  * Release donor leases on `Cancel` or `15 s` missed heartbeat.
+  * Enforce `RelayMode::Disabled` under `LanVpnMesh`.
+  * Block `16 MiB + 1 B` and `256 MiB + 1 B` UTC-day relay transfers; allow UTC rollover and `--allow-relay-bulk`.
+  * Confirm `0 MiB additional RSS` under `AirgapLocal`.
+* `crates/srx-remote/tests/mesh_dispatch.rs`:
+  * Assert `250 ms` `CapacityProbe` probes reach up to `16` peers with `req.prefix_hash` tie-break.
+  * Assert token-bucket rate limits reject floods.
+  * Assert `PlatformUnavailable` on OS or arch mismatch.
+  * Assert reproducible `DeterministicTarArchive` hash and traversal/symlink rejection.
+  * Assert `TransferCaps` overflow denial.
+  * Assert `cache_ledger` uses `owner_marker = 'srx-compute-v1'` and evicts LRU above `90%` of `16 GiB`.
+  * Assert `LinearSecretMatcher` blocks on match and dirty roots return `HoldReason::DirtyWorktree`.
+  * Assert `max_mesh_retries = 2` and `<= 256 B/hop` `MeshHopTrailer` size.
+* `crates/srx-llm/tests/mesh_infer.rs`:
+  * Deny `LocalPrivate` under `local-only`. Permit `LocalPrivate` under `PersonalMeshSupervised` and `personal-fleet`.
+  * Assert `AvailabilityHold` (`HoldReason::DonorPreempted`, exit `75`).
+  * Assert `"name": "srx_structured_output"` and `"strict": true` in both `http.rs` arms.
+  * Assert static lookup table for all `12` `EngineKind` variants plus single-shot `GrammarValidator::validate`.
+  * Assert `EXT_TAG_TRACE_CTX` converts to `traceparent` (`01` flags, fresh `SpanId`).
+  * Assert `CMP-18` removes `srx.policy_applied`.
+* `crates/srxd/tests/handshake_caps.rs`:
+  * Assert `DaemonRuntime::handshake` returns `hello.client_caps & DAEMON_SUPPORTED_CAPS.bits()`.
+  * Assert `decode_ext_tlv` rejects unknown `EXT_TLV_MUST_UNDERSTAND` tags.
+  * Assert `srxd` sends `SIGKILL`, waits `<= 500 ms`, sets `'Released'`, retries, and starts a `60 s` cooldown.
+* `crates/srx/tests/mesh_cli.rs`:
+  * Assert `CUJ 1`–`CUJ 4`, `srx pair --trust personal|team --capabilities compute,infer`, and all `srx mesh` subcommands.
 
 #### 11. Docs, ADR, Specs, and Freeze Ledger (`Create` / `Modify`)
 
 * `design/mesh.md` and `design/README.md` (`Modify`): Keep the proposed design and index entry aligned.
-* `adr/0022-mesh.md` (`Create`) and `adr/README.md` (`Modify`): Record `ADR-0011` and `ADR-0016` amendments, `srx-mesh` worker, zero-cycle crate graph, minimal `v7` schema, preemption outside `srx-store`, and `handshake` fix.
-* `specs/compute.md` (`Modify`): Update `HoldReason`, `TransferCaps`, and `MeshPeer` contracts.
+* `adr/0022-mesh.md` (`Create`) and `adr/README.md` (`Modify`): Record `ADR-0011` and `ADR-0016` amendments, `srx-mesh`, and the zero-cycle crate graph. Also record the `v7` schema, preemption outside `srx-store`, and `handshake` fix.
+* `specs/compute.md` (`Modify`): Update `HoldReason` (`HOLD_EXIT_CODE: i32 = 75`), `TransferCaps`, and `MeshPeer` contracts.
 * `specs/collab.md` (`Modify`): Update `sharbh/mesh/1` frame format and persistent `srx-mesh` lifecycle.
 * `specs/proto.md` (`Modify`): Update `CapFlags`, `EXT_TAG_MESH_JOB_CTX`, `0x0B00..=0x0B0F`, and `WORKER_ID_MESH_NET_BYTES`.
 * `specs/kernel.md` (`Modify`): Update `v7` schema, `request_slot_or_preempt`, and `AuditCategory::MeshEvent`.
@@ -625,11 +705,11 @@ Build Phase 1 whole-job and whole-request offload solely on `ssh` and direct TLS
 
 Do not modify these items during Phase 1:
 
-* Phase 1.5 speculative decoding and Phase 1.5/2 token-frontier failover or `HeadroomHint` cache: Deferred until telemetry confirms multi-donor fleets or probe RTT bottlenecks.
-* `crates/srx-llm/src/gqa.rs`, `crates/srx-llm/src/kv.rs`, `crates/srx-llm/src/cas.rs`: Deferred to Phase 2 `GqaStage`, group-wise 3D activation quantizer, and MoE support.
-* `crates/srx-collab/src/swarm.rs`: Deferred to Phase 2 `HashSeq` virtual layer sharding.
-* `crates/srx-sandbox/src/ssrf.rs`: Deferred to Phase 2 cross-OS Thunderbolt link-local verification.
-* `CapFlags::PIPELINE_INFER_V1`, `sharbh/tensor/1`, `Srx::InferenceShard`, `ServeInferenceShard`: Reserved only when Phase 2 starts.
+* Phase 1.5 defers `speculative decoding`. Phase 2 defers token-frontier failover and `HeadroomHint` until telemetry shows multi-donor fleets or probe bottlenecks.
+* Phase 2 owns `crates/srx-llm/src/gqa.rs`, `kv.rs`, and `cas.rs` for `GqaStage`, 3D activation quantization, and MoE.
+* Phase 2 owns `crates/srx-collab/src/swarm.rs` to shard virtual layers with `HashSeq`.
+* Phase 2 owns `crates/srx-sandbox/src/ssrf.rs` to verify Thunderbolt link-local rules across operating systems.
+* Sharbh reserves `CapFlags::PIPELINE_INFER_V1`, `sharbh/tensor/1`, `Srx::InferenceShard`, and `ServeInferenceShard` until Phase 2 starts.
 
 ---
 
@@ -637,7 +717,7 @@ Do not modify these items during Phase 1:
 
 * **Crate dependency boundaries and license checks:**
   * `cargo tree -p srxd` (confirm zero `iroh`, `iroh-blobs`, `rustls`, `candle`)
-  * `cargo tree -p srx-ui` (confirm zero `iroh`, `srx-collab` mesh, `rustls`)
+  * `cargo tree -p srx-ui` (confirm zero `iroh`, `srx-collab` (`compute-mesh` feature), `rustls`)
   * `cargo tree -p srx-llm --no-default-features`
   * `cargo tree -p srx-collab --no-default-features` (confirm zero `iroh`)
   * `cargo deny check`
