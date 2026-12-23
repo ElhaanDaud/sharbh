@@ -49,15 +49,29 @@ pub fn validate_revision_monotonic(
     Ok(())
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct PackageReleaseOpts<'a> {
+    pub version: &'a str,
+    pub revision: u32,
+    pub audio_dir: Option<&'a Path>,
+    pub narration_source: Option<&'a str>,
+    pub out_dir: &'a Path,
+    pub write_manifest: Option<&'a Path>,
+}
+
 pub fn package_release(
     repo_root: &Path,
     loaded: &LoadedPitch,
-    version: &str,
-    revision: u32,
-    audio_dir: Option<&Path>,
-    out_dir: &Path,
-    write_manifest: Option<&Path>,
+    opts: PackageReleaseOpts<'_>,
 ) -> Result<PackageReport, PitchError> {
+    let PackageReleaseOpts {
+        version,
+        revision,
+        audio_dir,
+        narration_source,
+        out_dir,
+        write_manifest,
+    } = opts;
     validate_revision_monotonic(repo_root, version, revision)?;
     fs::create_dir_all(out_dir)?;
 
@@ -127,6 +141,10 @@ pub fn package_release(
         let _ = writeln!(yaml, "sha256sums_digest: \"{sha256sums_digest}\"");
         let _ = writeln!(yaml, "pptx_file: \"{pptx_file}\"");
         let _ = writeln!(yaml, "pdf_file: \"{pdf_file}\"");
+        if let Some(src) = narration_source.filter(|s| !s.trim().is_empty()) {
+            let escaped = src.trim().replace('\\', "\\\\").replace('"', "\\\"");
+            let _ = writeln!(yaml, "narration_source: \"{escaped}\"");
+        }
         if let Some(ref v) = video_mp4 {
             let _ = writeln!(yaml, "video_mp4: \"{v}\"");
         }

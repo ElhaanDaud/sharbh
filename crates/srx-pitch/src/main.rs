@@ -1,10 +1,10 @@
 use srx_pitch::deck::load_pitch;
 use srx_pitch::error::PitchError;
 use srx_pitch::fonts::stage_fonts;
-use srx_pitch::media::{render_media, write_recording_guide};
+use srx_pitch::media::{KokoroSynthOpts, render_media, synth_audio_kokoro, write_recording_guide};
 use srx_pitch::pdf::build_pdf;
 use srx_pitch::pptx::build_pptx;
-use srx_pitch::release::{package_release, verify_release};
+use srx_pitch::release::{PackageReleaseOpts, package_release, verify_release};
 use srx_research::sha256::sha256_hex;
 use std::env;
 use std::fs;
@@ -18,8 +18,9 @@ fn print_usage() {
   srx-pitch build [--repo <dir>] [--out-dir <dir>]
   srx-pitch stage-fonts [--repo <dir>] [--cache-dir <dir>]
   srx-pitch script-sheet [--repo <dir>] [--out <path>]
+  srx-pitch synth-audio --model <onnx> --voices <bin> [--repo <dir>] [--out-dir <dir>] [--voice <name>] [--speed <f>] [--lang <code>]
   srx-pitch render-media [--repo <dir>] [--audio-dir <dir>] [--out-dir <dir>] [--silent-visual-only]
-  srx-pitch package-release --version <semver> --revision <n> [--repo <dir>] [--audio-dir <dir>] [--out-dir <dir>] [--write-manifest <path>]
+  srx-pitch package-release --version <semver> --revision <n> [--repo <dir>] [--audio-dir <dir>] [--narration-source <text>] [--out-dir <dir>] [--write-manifest <path>]
   srx-pitch verify-release --dir <dir> [--repo <dir>]
   srx-pitch --help | --version"
     );
@@ -157,6 +158,62 @@ fn run() -> Result<(), PitchError> {
             println!("OK: wrote recording guide to {}", out.display());
             Ok(())
         }
+        "synth-audio" => {
+            let mut repo = PathBuf::from(".");
+            let mut out_dir = PathBuf::from(".srx/pitch-cache/audio");
+            let mut model: Option<PathBuf> = None;
+            let mut voices: Option<PathBuf> = None;
+            let mut voice = "am_michael".to_owned();
+            let mut speed = 1.0f32;
+            let mut lang = "en-us".to_owned();
+            let mut i = 0;
+            while i < tail.len() {
+                match tail[i].as_str() {
+                    "--repo" => repo = PathBuf::from(next_val(tail, &mut i, "--repo")?),
+                    "--out-dir" => out_dir = PathBuf::from(next_val(tail, &mut i, "--out-dir")?),
+                    "--model" => model = Some(PathBuf::from(next_val(tail, &mut i, "--model")?)),
+                    "--voices" => voices = Some(PathBuf::from(next_val(tail, &mut i, "--voices")?)),
+                    "--voice" => voice = next_val(tail, &mut i, "--voice")?,
+                    "--speed" => {
+                        let raw = next_val(tail, &mut i, "--speed")?;
+                        speed = raw.parse::<f32>().map_err(|_| {
+                            PitchError::CliUsage(format!("Invalid --speed '{raw}'."))
+                        })?;
+                    }
+                    "--lang" => lang = next_val(tail, &mut i, "--lang")?,
+                    other => {
+                        return Err(PitchError::CliUsage(format!(
+                            "Unknown flag '{other}' for synth-audio."
+                        )));
+                    }
+                }
+                i += 1;
+            }
+            let model = model.ok_or_else(|| {
+                PitchError::CliUsage("Missing required --model <kokoro-v1.0.int8.onnx>.".to_owned())
+            })?;
+            let voices = voices.ok_or_else(|| {
+                PitchError::CliUsage("Missing required --voices <voices-v1.0.bin>.".to_owned())
+            })?;
+            let loaded = load_pitch(&repo)?;
+            let clips = synth_audio_kokoro(
+                &loaded,
+                KokoroSynthOpts {
+                    out_dir: &out_dir,
+                    model: &model,
+                    voices: &voices,
+                    voice: &voice,
+                    speed,
+                    lang: &lang,
+                },
+            )?;
+            println!(
+                "OK: synthesized {} clips (voice={voice} speed={speed:.2} lang={lang}) into {}",
+                clips.len(),
+                out_dir.display()
+            );
+            Ok(())
+        }
         "render-media" => {
             let mut repo = PathBuf::from(".");
             let mut audio_dir: Option<PathBuf> = None;
@@ -196,6 +253,7 @@ fn run() -> Result<(), PitchError> {
             let mut version: Option<String> = None;
             let mut revision: Option<u32> = None;
             let mut audio_dir: Option<PathBuf> = None;
+            let mut narration_source: Option<String> = None;
             let mut out_dir = PathBuf::from("dist/pitch/release");
             let mut write_manifest: Option<PathBuf> = None;
             let mut i = 0;
@@ -211,6 +269,9 @@ fn run() -> Result<(), PitchError> {
                     }
                     "--audio-dir" => {
                         audio_dir = Some(PathBuf::from(next_val(tail, &mut i, "--audio-dir")?))
+                    }
+                    "--narration-source" => {
+                        narration_source = Some(next_val(tail, &mut i, "--narration-source")?)
                     }
                     "--out-dir" => out_dir = PathBuf::from(next_val(tail, &mut i, "--out-dir")?),
                     "--write-manifest" => {
@@ -235,11 +296,14 @@ fn run() -> Result<(), PitchError> {
             let rep = package_release(
                 &repo,
                 &loaded,
-                &version,
-                revision,
-                audio_dir.as_deref(),
-                &out_dir,
-                write_manifest.as_deref(),
+                PackageReleaseOpts {
+                    version: &version,
+                    revision,
+                    audio_dir: audio_dir.as_deref(),
+                    narration_source: narration_source.as_deref(),
+                    out_dir: &out_dir,
+                    write_manifest: write_manifest.as_deref(),
+                },
             )?;
             println!(
                 "OK: packaged {} pptx={} pdf={} media={} sha256sums_digest={}",

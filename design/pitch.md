@@ -73,7 +73,7 @@ Five gaps block a clear, accurate investor entry point today:
 ### Wave 2 Goals (Active — Maintainer Override of `Checkpoint 0C` Trigger)
 
 * Build standalone pure-Rust `crates/srx-pitch` (`Apache-2.0`, `unsafe_code = "forbid"`, zero copyleft crates) for deterministic `16:9` `.pptx` and tagged `.pdf` output.
-* Maintain canonical `pitch/script.yaml` narration and WebVTT captions with Reg D linting and founder-recorded audio only (zero synthetic TTS).
+* Maintain canonical `pitch/script.yaml` narration and WebVTT captions with Reg D linting, supporting founder voice recordings and open-weight `Kokoro-82M` INT8 (`Apache-2.0`) neural TTS with explicit `narration_source` disclosure.
 * Integrate optional signed `pitch-v<VERSION>-r<N>` GitHub Release media into `sharbh.dev/investors/` with an `8 MiB` fail-closed Pages ceiling and `git revert` rollback via `pitch/release.yaml`.
 
 ---
@@ -86,7 +86,7 @@ Five gaps block a clear, accurate investor entry point today:
 * Do not build separate pitch decks, `pitch/` directories, or `/investors/` routes inside `shulni` or `prangri`.
 * Do not build `crates/srx-pitch`, a custom Scene IR, OpenType shaping, or Cloudflare Pages media hosting during Wave 1.
 * Do not link `MPL-2.0` (`resvg`, `usvg`, `svg2pdf`) or `GPL`/`LGPL` (`ffmpeg`, `espeak-ng`) libraries into any Rust crate.
-* Do not use synthetic TTS (such as `Kokoro-82M`). Wave 2 accepts founder-recorded audio only.
+* Do not use undisclosed or proprietary-license synthetic TTS. Local open-weight `Kokoro-82M` INT8 (`Apache-2.0`) narration is permitted with explicit `narration_source` disclosure.
 * Do not use `Register B` mythic or AI-generated raster art on investor slides (non-copyrightable per [Sovereignty Defense](./sovereignty.md)).
 
 ---
@@ -362,7 +362,7 @@ Only **Wave 1** is active below (`0` new crates, `0` Pages media, `0` new submod
 Wave 2 is active by explicit maintainer override of the `Checkpoint 0C` gate. Every locked technical guardrail remains enforced:
 
 * **License wall:** Zero `MPL-2.0` (`resvg`, `usvg`, `svg2pdf`), `GPL`, or `LGPL` (`ffmpeg`, `espeak-ng`) crates. Standalone `crates/srx-pitch` uses `[workspace]`, `version = "0.0.1"`, `edition = "2024"`, `rust-version = "1.92.0"`, `license = "Apache-2.0"`, `unsafe_code = "forbid"`, `srx_research::sha256::sha256_hex`, and `flate2` (`default-features = false, features = ["rust_backend"]` + `flate2::Crc`). `TOOL_CRATES` counts `9` tools, wired in `crates/srx-xtask/src/main.rs`, `dispatch.rs` `shared_files`, and `docs.yml` (`docgen-and-scripts` and `supply-chain`).
-* **Fonts, script, and audio:** `pitch/script.yaml` holds canonical narration and WebVTT cue timings matched 1:1 with `pitch/deck.yaml`. Stage `srx-font` TTFs at build time into `.srx/pitch-cache/fonts/` (pinned by SHA-256) with glyph-coverage checks (zero `.ttf` in Git). Accept founder-recorded audio only (zero synthetic TTS / `Kokoro-82M`). Key clips by `slide_id + script_sha256`; render `.mp4` from timeless hero frames (no baked `{{facts.*}}`).
+* **Fonts, script, and audio:** `pitch/script.yaml` holds canonical narration and WebVTT cue timings matched 1:1 with `pitch/deck.yaml`. Stage `srx-font` TTFs at build time into `.srx/pitch-cache/fonts/` (pinned by SHA-256) with glyph-coverage checks (zero `.ttf` in Git). Accept founder-recorded audio or local open-weight `Kokoro-82M` INT8 (`Apache-2.0`) synthesis via external `Interop` `kokoro-tts` with explicit `narration_source` disclosure. Key clips by `slide_id + script_sha256`; normalize clips to `48 kHz` mono PCM WAV and sync slide durations and WebVTT cues via `ffprobe`; render `.mp4` from timeless hero frames (no baked `{{facts.*}}`).
 * **Media delivery and limits:** Keep `.pptx` and standalone `.pdf` on GitHub Releases only (serve only `.mp4`, `.m4a`, `.opus`, `.vtt`, and `.png` posters from Cloudflare Pages). Enforce **one** hard ceiling: `<= 8 MiB` raw per Pages media file (fail closed in `collect_deploy_bundle()` / `plan_upload_batches()` via `read_regular_bytes_capped` under `MAX_BATCH_BYTES = 12 MiB`). Encode CFR H.264 (`-r 2 -fps_mode cfr -g 4 -profile:v main -level 4.0 -pix_fmt yuv420p -movflags +faststart`), list `.m4a` before `.opus`, set `<track kind="captions" srclang="en" label="English" default>`, set `preload="none"` + `poster`, and check `poster=` in `verify.rs`. Include `.pptx` `<p:cNvPr descr="...">` and PDF `/Alt` tags.
 * **Headers, release lane, and rollback:** Update both `WEBSITE_HEADERS_BASE` and `WEBSITE_HEADERS_ARCADE` with `! Content-Security-Policy` (`media-src 'self'`) on `/investors/*` and `! Cache-Control` (`immutable`) strictly on `<sha256>-*` files under `/assets/pitch/media/*`. In `website.yml`, replace `gh release view` with filtered `gh release list`, ignore `pitch-*` during `EVENT_NAME=release`, no-op when `pitch/release.yaml` is absent, verify `ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file` + `sha256sums_digest` + `sha256sum -c` + monotonic `r<N>`, wire `--pitch-media-dir` in `theme.rs::write_theme_and_assets()`, and verify HTTP `206` via `GET -H "Range: bytes=0-1"`. Roll back a published deck release by reverting `pitch/release.yaml` (`git revert <commit>`) and pushing to `main`; `website.yml` then redeploys the previous release or clean Wave 1 view.
 

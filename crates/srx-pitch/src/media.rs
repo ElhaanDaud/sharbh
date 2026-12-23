@@ -1,4 +1,4 @@
-//! Founder-recorded audio/video pipeline (`Interop` `ffmpeg`), WebVTT captions, and `8 MiB` cap.
+//! Audio/video pipeline (`Interop` `ffmpeg`/`ffprobe` + optional local `Kokoro-82M` TTS), WebVTT sync, and `8 MiB` cap.
 
 use crate::deck::LoadedPitch;
 use crate::error::PitchError;
@@ -22,32 +22,67 @@ pub struct RenderedMediaManifest {
     pub silent_visual_only: bool,
 }
 
-/// Renders deterministic WebVTT captions from `pitch/script.yaml`.
+/// Applies phonetic substitutions strictly for spoken TTS input without mutating canonical script/captions.
+#[must_use]
+pub fn prepare_tts_text(raw: &str) -> String {
+    raw.replace("Sharbh", "Sharb")
+        .replace("Shulni", "Shool-nee")
+        .replace("Prangri", "Prahn-gree")
+        .replace("Apache-2.0", "Apache 2 point 0")
+        .replace("0.0.1", "0 point 0 point 1")
+        .replace("512 MiB", "512 megabytes")
+}
+
+/// Renders deterministic WebVTT captions from `pitch/script.yaml` using scripted target durations.
 #[must_use]
 pub fn generate_webvtt(loaded: &LoadedPitch) -> String {
+    let durations: Vec<f64> = loaded
+        .script
+        .slides
+        .iter()
+        .map(|s| s.duration_sec as f64)
+        .collect();
+    generate_webvtt_scaled(loaded, &durations)
+}
+
+/// Renders millisecond-accurate WebVTT captions scaled proportionally to actual per-slide audio durations.
+#[must_use]
+pub fn generate_webvtt_scaled(loaded: &LoadedPitch, actual_durations: &[f64]) -> String {
     let mut out = String::from("WEBVTT\n\n");
-    let mut offset_sec = 0u32;
+    let mut offset_ms: u64 = 0;
     let mut cue_num = 1usize;
-    for sc in &loaded.script.slides {
+    for (idx, sc) in loaded.script.slides.iter().enumerate() {
+        let target_sec = (sc.duration_sec as f64).max(0.001);
+        let actual_sec = actual_durations
+            .get(idx)
+            .copied()
+            .filter(|d| d.is_finite() && *d > 0.0)
+            .unwrap_or(target_sec);
+        let actual_ms = (actual_sec * 1000.0).round() as u64;
+        let scale = actual_sec / target_sec;
         for cue in &sc.captions {
-            let start = fmt_vtt_ts(offset_sec + cue.start_sec);
-            let end = fmt_vtt_ts(offset_sec + cue.end_sec);
+            let start_ms = offset_ms + ((cue.start_sec as f64 * scale) * 1000.0).round() as u64;
+            let raw_end_ms = offset_ms + ((cue.end_sec as f64 * scale) * 1000.0).round() as u64;
+            let end_ms = raw_end_ms.min(offset_ms + actual_ms).max(start_ms + 1);
+            let start = fmt_vtt_ts_ms(start_ms);
+            let end = fmt_vtt_ts_ms(end_ms);
             let _ = writeln!(out, "{cue_num}\n{start} --> {end}\n{}\n", cue.text);
             cue_num += 1;
         }
-        offset_sec = offset_sec.saturating_add(sc.duration_sec);
+        offset_ms = offset_ms.saturating_add(actual_ms);
     }
     out
 }
 
-fn fmt_vtt_ts(total_sec: u32) -> String {
-    let h = total_sec / 3600;
-    let m = (total_sec % 3600) / 60;
-    let s = total_sec % 60;
-    format!("{h:02}:{m:02}:{s:02}.000")
+fn fmt_vtt_ts_ms(total_ms: u64) -> String {
+    let h = total_ms / 3_600_000;
+    let m = (total_ms % 3_600_000) / 60_000;
+    let s = (total_ms % 60_000) / 1000;
+    let ms = total_ms % 1000;
+    format!("{h:02}:{m:02}:{s:02}.{ms:03}")
 }
 
-/// Writes a founder recording guide mapping each slide to exact filenames and `script_sha256` keys.
+/// Writes a recording guide mapping each slide to exact filenames and `script_sha256` keys.
 pub fn write_recording_guide(loaded: &LoadedPitch, out_path: &Path) -> Result<(), PitchError> {
     if let Some(parent) = out_path.parent()
         && !parent.as_os_str().is_empty()
@@ -55,10 +90,10 @@ pub fn write_recording_guide(loaded: &LoadedPitch, out_path: &Path) -> Result<()
         fs::create_dir_all(parent)?;
     }
     let mut md = String::from(
-        "# Sharbh Trinity Pitch — Founder Recording Guide\n\n\
-Founder voice only. Synthetic TTS (such as Kokoro-82M) is disallowed.\n\
-Record mono 48 kHz `.wav`, `.m4a`, or `.flac` clips named `<slide_id>-<sha12>.wav` (or `<slide_id>.wav`).\n\n\
-| # | Slide ID | Duration (s) | Key (`sha12`) | Narration Script |\n\
+        "# Sharbh Trinity Pitch — Narration Recording Guide\n\n\
+Record founder voice clips or synthesize locally via `cargo xtask pitch synth-audio` (Kokoro-82M INT8, Apache-2.0).\n\
+Use mono 48 kHz `.wav`, `.m4a`, or `.flac` clips named `<slide_id>-<sha12>.wav` (or `<slide_id>.wav`).\n\n\
+| # | Slide ID | Target (s) | Key (`sha12`) | Narration Script |\n\
 | :--- | :--- | ---: | :--- | :--- |\n",
     );
     for (idx, sc) in loaded.script.slides.iter().enumerate() {
@@ -76,7 +111,7 @@ Record mono 48 kHz `.wav`, `.m4a`, or `.flac` clips named `<slide_id>-<sha12>.wa
     Ok(())
 }
 
-/// Finds a founder-recorded audio clip for `slide_id` (preferring `<slide_id>-<sha12>.<ext>`).
+/// Finds an audio clip for `slide_id` (preferring `<slide_id>-<sha12>.<ext>`).
 pub fn find_slide_audio(audio_dir: &Path, slide_id: &str, script_sha256: &str) -> Option<PathBuf> {
     let sha12 = &script_sha256[..12];
     for ext in ["wav", "m4a", "flac", "opus", "mp3"] {
@@ -94,8 +129,146 @@ pub fn find_slide_audio(audio_dir: &Path, slide_id: &str, script_sha256: &str) -
     None
 }
 
+/// Probes exact media duration in seconds via external `Interop` `ffprobe`.
+pub fn probe_duration_sec(path: &Path) -> Result<f64, PitchError> {
+    let output = Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
+            &path.to_string_lossy(),
+        ])
+        .output()
+        .map_err(|e| PitchError::MediaTool(format!("Failed to spawn ffprobe: {e}")))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(PitchError::MediaTool(format!(
+            "ffprobe failed on {}: {}",
+            path.display(),
+            stderr.trim()
+        )));
+    }
+    let raw = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    let dur = raw.parse::<f64>().map_err(|_| {
+        PitchError::MediaTool(format!(
+            "ffprobe returned invalid duration '{raw}' for {}.",
+            path.display()
+        ))
+    })?;
+    if !dur.is_finite() || dur <= 0.0 {
+        return Err(PitchError::MediaTool(format!(
+            "ffprobe returned non-positive duration {dur} for {}.",
+            path.display()
+        )));
+    }
+    Ok(dur)
+}
+
+/// Synthesizes per-slide `.wav` narration using local open-weight `Kokoro-82M` INT8 (`Apache-2.0`)
+/// via external `Interop` CLI `kokoro-tts` (or `uvx --python 3.12 kokoro-tts`).
+#[derive(Debug, Clone, Copy)]
+pub struct KokoroSynthOpts<'a> {
+    pub out_dir: &'a Path,
+    pub model: &'a Path,
+    pub voices: &'a Path,
+    pub voice: &'a str,
+    pub speed: f32,
+    pub lang: &'a str,
+}
+
+pub fn synth_audio_kokoro(
+    loaded: &LoadedPitch,
+    opts: KokoroSynthOpts<'_>,
+) -> Result<Vec<PathBuf>, PitchError> {
+    if !opts.model.is_file() {
+        return Err(PitchError::MediaTool(format!(
+            "Kokoro model file not found: {}",
+            opts.model.display()
+        )));
+    }
+    if !opts.voices.is_file() {
+        return Err(PitchError::MediaTool(format!(
+            "Kokoro voices file not found: {}",
+            opts.voices.display()
+        )));
+    }
+    fs::create_dir_all(opts.out_dir)?;
+    let use_direct = Command::new("kokoro-tts")
+        .arg("--version")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    let speed_str = format!("{:.2}", opts.speed);
+    let mut outputs = Vec::with_capacity(loaded.script.slides.len());
+
+    for sc in &loaded.script.slides {
+        let sha12 = &sc.script_sha256[..12];
+        let wav_path = opts.out_dir.join(format!("{}-{sha12}.wav", sc.slide_id));
+        if wav_path.is_file() && fs::metadata(&wav_path).is_ok_and(|m| m.len() > 1024) {
+            outputs.push(wav_path);
+            continue;
+        }
+        let tmp_txt = opts.out_dir.join(format!(".{}-{sha12}.txt", sc.slide_id));
+        let spoken = prepare_tts_text(&sc.narration);
+        fs::write(&tmp_txt, spoken.as_bytes())?;
+
+        let mut cmd = if use_direct {
+            Command::new("kokoro-tts")
+        } else {
+            let mut c = Command::new("uvx");
+            c.args(["--python", "3.12", "kokoro-tts"]);
+            c
+        };
+        cmd.args([
+            tmp_txt.to_string_lossy().as_ref(),
+            wav_path.to_string_lossy().as_ref(),
+            "--voice",
+            opts.voice,
+            "--speed",
+            &speed_str,
+            "--lang",
+            opts.lang,
+            "--format",
+            "wav",
+            "--model",
+            opts.model.to_string_lossy().as_ref(),
+            "--voices",
+            opts.voices.to_string_lossy().as_ref(),
+        ]);
+        let res = cmd.output();
+        let _ = fs::remove_file(&tmp_txt);
+        let output = res.map_err(|e| {
+            PitchError::MediaTool(format!("Failed to launch kokoro-tts (via PATH/uvx): {e}"))
+        })?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            return Err(PitchError::MediaTool(format!(
+                "kokoro-tts failed for slide '{}': {} {}",
+                sc.slide_id,
+                stdout.trim(),
+                stderr.trim()
+            )));
+        }
+        if !wav_path.is_file() || fs::metadata(&wav_path)?.len() <= 1024 {
+            return Err(PitchError::MediaTool(format!(
+                "kokoro-tts emitted empty audio for slide '{}'.",
+                sc.slide_id
+            )));
+        }
+        let _dur = probe_duration_sec(&wav_path)?;
+        outputs.push(wav_path);
+    }
+
+    Ok(outputs)
+}
+
 /// Renders CFR H.264 `.mp4`, optional `.m4a` + `.opus` audio, `.vtt` captions, and `.png` poster
-/// using external `Interop` `ffmpeg`. Fails closed when founder audio is missing unless
+/// using external `Interop` `ffmpeg` and `ffprobe`. Fails closed when audio clips are missing unless
 /// `silent_visual_only` is explicitly requested.
 pub fn render_media(
     loaded: &LoadedPitch,
@@ -107,8 +280,9 @@ pub fn render_media(
     if !silent_visual_only {
         let dir = audio_dir.ok_or_else(|| {
             PitchError::MediaTool(
-                "Founder-recorded audio required (--audio-dir <dir>). Synthetic TTS is disallowed. \
-                 Run `cargo xtask pitch script-sheet` for clip names, or pass --silent-visual-only for a visual-only smoke render."
+                "Audio directory required (--audio-dir <dir>). \
+                 Run `cargo xtask pitch synth-audio` for local Kokoro-82M narration or record clips per `script-sheet`, \
+                 or pass --silent-visual-only for a visual-only smoke render."
                     .to_owned(),
             )
         })?;
@@ -121,7 +295,7 @@ pub fn render_media(
         }
         if !missing.is_empty() {
             return Err(PitchError::MediaTool(format!(
-                "Missing founder audio clip(s) in {}: {}. Synthetic TTS fallback is disallowed.",
+                "Missing audio clip(s) in {}: {}.",
                 dir.display(),
                 missing.join(", ")
             )));
@@ -148,76 +322,49 @@ fn render_media_inner(
     out_dir: &Path,
     silent_visual_only: bool,
 ) -> Result<RenderedMediaManifest, PitchError> {
-    // 1. Render timeless hero PNG frames (zero baked RepoFacts).
-    let mut concat_txt = String::new();
-    let mut poster_bytes = Vec::new();
-    for (idx, slide) in loaded.deck.slides.iter().enumerate() {
-        let png = render_svg_to_png(&slide.svg_content)?;
-        if idx == 0 {
-            poster_bytes = png.clone();
-        }
-        let frame_name = format!("frame-{:02}.png", idx + 1);
-        let frame_path = work_dir.join(&frame_name);
-        fs::write(&frame_path, &png)?;
-        let dur = loaded
-            .script_for(&slide.id)
-            .map(|s| s.duration_sec)
-            .unwrap_or(20);
-        let _ = writeln!(concat_txt, "file '{frame_name}'\nduration {dur}");
-    }
-    // Repeat final frame per ffmpeg concat demuxer contract.
-    if let Some(last_idx) = loaded.deck.slides.len().checked_sub(1) {
-        let last_name = format!("frame-{:02}.png", last_idx + 1);
-        let _ = writeln!(concat_txt, "file '{last_name}'");
-    }
-    let frames_list = work_dir.join("frames.txt");
-    fs::write(&frames_list, concat_txt.as_bytes())?;
-
     let tmp_mp4 = work_dir.join("sharbh-pitch.mp4");
     let mut audio_m4a_name = None;
     let mut audio_opus_name = None;
+    let mut actual_durations: Vec<f64> = Vec::with_capacity(loaded.deck.slides.len());
 
     if silent_visual_only {
-        run_ffmpeg(&[
-            "-y",
-            "-v",
-            "error",
-            "-f",
-            "concat",
-            "-safe",
-            "0",
-            "-i",
-            &frames_list.to_string_lossy(),
-            "-c:v",
-            "libx264",
-            "-r",
-            "2",
-            "-fps_mode",
-            "cfr",
-            "-g",
-            "4",
-            "-profile:v",
-            "main",
-            "-level",
-            "4.0",
-            "-pix_fmt",
-            "yuv420p",
-            "-crf",
-            "28",
-            "-movflags",
-            "+faststart",
-            "-an",
-            &tmp_mp4.to_string_lossy(),
-        ])?;
+        for sc in &loaded.script.slides {
+            actual_durations.push(sc.duration_sec as f64);
+        }
     } else {
+        // Normalize every clip to 48 kHz mono PCM WAV with 0.45 s tail pause and probe exact duration.
         let mut audio_concat = String::new();
-        for clip in clips {
+        for (idx, clip) in clips.iter().enumerate() {
+            let norm_name = format!("norm-{:02}.wav", idx + 1);
+            let norm_path = work_dir.join(&norm_name);
             let abs_clip = fs::canonicalize(clip)?;
-            let escaped = abs_clip.display().to_string().replace('\'', "'\\''");
-            let _ = writeln!(audio_concat, "file '{escaped}'");
+            run_ffmpeg(&[
+                "-y",
+                "-v",
+                "error",
+                "-i",
+                &abs_clip.to_string_lossy(),
+                "-ac",
+                "1",
+                "-ar",
+                "48000",
+                "-af",
+                "apad=pad_dur=0.45",
+                "-c:a",
+                "pcm_s16le",
+                &norm_path.to_string_lossy(),
+            ])?;
+            let dur = probe_duration_sec(&norm_path)?;
+            actual_durations.push(dur);
+            let _ = writeln!(audio_concat, "file '{norm_name}'");
         }
         let audio_list = work_dir.join("audio.txt");
         fs::write(&audio_list, audio_concat.as_bytes())?;
+
+        // Render timeless hero PNG frames matched to probed audio durations.
+        let mut poster_bytes = Vec::new();
+        let frames_list =
+            write_frames_list(loaded, work_dir, &actual_durations, &mut poster_bytes)?;
 
         let tmp_m4a = work_dir.join("sharbh-pitch.m4a");
         let tmp_opus = work_dir.join("sharbh-pitch.opus");
@@ -231,10 +378,6 @@ fn render_media_inner(
             "0",
             "-i",
             &audio_list.to_string_lossy(),
-            "-ac",
-            "1",
-            "-ar",
-            "48000",
             "-c:a",
             "aac",
             "-b:a",
@@ -253,10 +396,6 @@ fn render_media_inner(
             "0",
             "-i",
             &audio_list.to_string_lossy(),
-            "-ac",
-            "1",
-            "-ar",
-            "48000",
             "-c:a",
             "libopus",
             "-b:a",
@@ -309,10 +448,56 @@ fn render_media_inner(
             "sharbh-pitch.opus",
             &fs::read(&tmp_opus)?,
         )?);
+        let video_mp4 = write_content_addressed(out_dir, "sharbh-pitch.mp4", &fs::read(&tmp_mp4)?)?;
+        let vtt = generate_webvtt_scaled(loaded, &actual_durations);
+        let captions_vtt = write_content_addressed(out_dir, "captions.vtt", vtt.as_bytes())?;
+        let poster_png = write_content_addressed(out_dir, "poster.png", &poster_bytes)?;
+        return Ok(RenderedMediaManifest {
+            video_mp4,
+            audio_m4a: audio_m4a_name,
+            audio_opus: audio_opus_name,
+            captions_vtt,
+            poster_png,
+            silent_visual_only,
+        });
     }
 
+    let mut poster_bytes = Vec::new();
+    let frames_list = write_frames_list(loaded, work_dir, &actual_durations, &mut poster_bytes)?;
+    run_ffmpeg(&[
+        "-y",
+        "-v",
+        "error",
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        &frames_list.to_string_lossy(),
+        "-c:v",
+        "libx264",
+        "-r",
+        "2",
+        "-fps_mode",
+        "cfr",
+        "-g",
+        "4",
+        "-profile:v",
+        "main",
+        "-level",
+        "4.0",
+        "-pix_fmt",
+        "yuv420p",
+        "-crf",
+        "28",
+        "-movflags",
+        "+faststart",
+        "-an",
+        &tmp_mp4.to_string_lossy(),
+    ])?;
+
     let video_mp4 = write_content_addressed(out_dir, "sharbh-pitch.mp4", &fs::read(&tmp_mp4)?)?;
-    let vtt = generate_webvtt(loaded);
+    let vtt = generate_webvtt_scaled(loaded, &actual_durations);
     let captions_vtt = write_content_addressed(out_dir, "captions.vtt", vtt.as_bytes())?;
     let poster_png = write_content_addressed(out_dir, "poster.png", &poster_bytes)?;
 
@@ -324,6 +509,32 @@ fn render_media_inner(
         poster_png,
         silent_visual_only,
     })
+}
+
+fn write_frames_list(
+    loaded: &LoadedPitch,
+    work_dir: &Path,
+    durations: &[f64],
+    poster_bytes: &mut Vec<u8>,
+) -> Result<PathBuf, PitchError> {
+    let mut concat_txt = String::new();
+    for (idx, slide) in loaded.deck.slides.iter().enumerate() {
+        let png = render_svg_to_png(&slide.svg_content)?;
+        if idx == 0 {
+            *poster_bytes = png.clone();
+        }
+        let frame_name = format!("frame-{:02}.png", idx + 1);
+        fs::write(work_dir.join(&frame_name), &png)?;
+        let dur = durations.get(idx).copied().unwrap_or(20.0);
+        let _ = writeln!(concat_txt, "file '{frame_name}'\nduration {dur:.3}");
+    }
+    if let Some(last_idx) = loaded.deck.slides.len().checked_sub(1) {
+        let last_name = format!("frame-{:02}.png", last_idx + 1);
+        let _ = writeln!(concat_txt, "file '{last_name}'");
+    }
+    let frames_list = work_dir.join("frames.txt");
+    fs::write(&frames_list, concat_txt.as_bytes())?;
+    Ok(frames_list)
 }
 
 pub fn write_content_addressed(
@@ -344,17 +555,19 @@ pub fn write_content_addressed(
 }
 
 fn ensure_ffmpeg() -> Result<(), PitchError> {
-    let status = Command::new("ffmpeg")
-        .arg("-version")
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
-    match status {
-        Ok(s) if s.success() => Ok(()),
-        _ => Err(PitchError::MediaTool(
-            "External Interop binary 'ffmpeg' was not found on PATH.".to_owned(),
-        )),
+    for bin in ["ffmpeg", "ffprobe"] {
+        let status = Command::new(bin)
+            .arg("-version")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+        if !status.is_ok_and(|s| s.success()) {
+            return Err(PitchError::MediaTool(format!(
+                "External Interop binary '{bin}' was not found on PATH."
+            )));
+        }
     }
+    Ok(())
 }
 
 fn run_ffmpeg(args: &[&str]) -> Result<(), PitchError> {

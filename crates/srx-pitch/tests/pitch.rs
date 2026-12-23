@@ -3,7 +3,7 @@ use srx_pitch::fonts::stage_fonts;
 use srx_pitch::media::{MAX_PAGES_MEDIA_BYTES, render_media, write_content_addressed};
 use srx_pitch::pdf::build_pdf;
 use srx_pitch::pptx::build_pptx;
-use srx_pitch::release::{package_release, verify_release};
+use srx_pitch::release::{PackageReleaseOpts, package_release, verify_release};
 use srx_pitch::zip::list_zip_entries;
 use srx_research::sha256::sha256_hex;
 use std::fs;
@@ -143,7 +143,18 @@ fn package_and_verify_release_round_trip() {
     };
     let dir = temp_dir("release");
     let manifest = dir.join("release.yaml");
-    let rep = package_release(&root, &loaded, "0.0.1", 1, None, &dir, Some(&manifest));
+    let rep = package_release(
+        &root,
+        &loaded,
+        PackageReleaseOpts {
+            version: "0.0.1",
+            revision: 1,
+            audio_dir: None,
+            narration_source: None,
+            out_dir: &dir,
+            write_manifest: Some(&manifest),
+        },
+    );
     assert!(rep.is_ok(), "package_release failed: {:?}", rep.err());
     let rep = match rep {
         Ok(r) => r,
@@ -180,4 +191,27 @@ fn svg_ops_parse_all_slides_and_glyphs_cover_dollar_sign() {
     }
     assert!(glyph_5x7('$').iter().any(|&row| row != 0));
     assert!(loaded.deck.slides[6].svg_content.contains("$0"));
+}
+
+#[test]
+fn prepare_tts_text_and_scaled_webvtt_match_expected_output() {
+    use srx_pitch::media::{generate_webvtt_scaled, prepare_tts_text};
+    let spoken =
+        prepare_tts_text("Sharbh, Shulni, and Prangri run Apache-2.0 at 0.0.1 on 512 MiB.");
+    assert!(spoken.contains("Sharb"));
+    assert!(spoken.contains("Shool-nee"));
+    assert!(spoken.contains("Prahn-gree"));
+    assert!(spoken.contains("Apache 2 point 0"));
+    assert!(spoken.contains("0 point 0 point 1"));
+    assert!(spoken.contains("512 megabytes"));
+
+    let loaded = match load_pitch(&repo_root()) {
+        Ok(l) => l,
+        Err(e) => panic!("load_pitch failed: {e}"),
+    };
+    let durations = vec![11.0; loaded.script.slides.len()];
+    let vtt = generate_webvtt_scaled(&loaded, &durations);
+    assert!(vtt.starts_with("WEBVTT\n\n"));
+    assert!(vtt.contains("00:00:00.000 --> "));
+    assert!(vtt.contains("00:00:11.000 --> "));
 }

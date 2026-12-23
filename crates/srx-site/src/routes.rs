@@ -3180,6 +3180,12 @@ fn render_investors_page(
             html_escape(&rel.pptx_file),
             html_escape(&rel.pdf_file),
         ));
+        if let Some(src) = rel.narration_source.as_deref() {
+            out.push_str(&format!(
+                "<p class=\"pitch-legal\"><strong>Audio provenance:</strong> {}.</p>\n",
+                html_escape(src),
+            ));
+        }
         let staged_path = |name: &str| -> Option<String> {
             let key = format!("pitch/media/{name}");
             if resolver.asset_versions.contains_key(&key) {

@@ -34,15 +34,17 @@ cargo xtask pitch check
 cargo xtask pitch stage-fonts --cache-dir .srx/pitch-cache/fonts
 cargo xtask pitch build --out-dir dist/pitch
 cargo xtask pitch script-sheet --out dist/pitch/recording-guide.md
-cargo xtask pitch render-media --audio-dir <dir> --out-dir dist/pitch/media
-cargo xtask pitch package-release --version 0.0.1 --revision 1 --out-dir dist/pitch/release
+cargo xtask pitch synth-audio --out-dir .srx/pitch-cache/audio --model .srx/pitch-cache/kokoro/kokoro-v1.0.int8.onnx --voices .srx/pitch-cache/kokoro/voices-v1.0.bin --voice am_michael
+cargo xtask pitch render-media --audio-dir .srx/pitch-cache/audio --out-dir dist/pitch/media
+cargo xtask pitch package-release --version 0.0.1 --revision 1 --audio-dir .srx/pitch-cache/audio --narration-source "Kokoro-82M INT8 (Apache-2.0) local neural narration" --out-dir dist/pitch/release --write-manifest dist/pitch/release/release.yaml
 cargo xtask pitch verify-release --dir dist/pitch/release
 ```
 
-## Founder Audio and Rollback
+## Narration Audio and Rollback
 
-* Record one audio clip per slide using founder voice only. Synthetic TTS is disallowed.
-* Name clips `<slide_id>.wav`, `<slide_id>.m4a`, `<slide_id>.flac`, or `<slide_id>-<sha12>.*`.
+* Provide founder voice clips or synthesize locally with open-weight `Kokoro-82M` INT8 (`Apache-2.0`) via `cargo xtask pitch synth-audio`.
+* Disclose the active audio provenance using `--narration-source` when packaging a release.
+* Name clips `<slide_id>-<sha12>.wav` (or `<slide_id>.wav`, `.m4a`, `.flac`).
 * Run `cargo xtask pitch script-sheet` to print exact `script_sha256` digests and target durations.
 * Keep `.pptx` and `.pdf` on signed GitHub Releases (`pitch-v<VERSION>-r<N>`).
 * Serve only `.mp4`, `.m4a`, `.opus`, `.vtt`, and `.png` posters (`<= 8 MiB` each) from Cloudflare Pages.

@@ -156,6 +156,7 @@ pub struct PitchReleaseManifest {
     pub audio_opus: Option<String>,
     pub captions_vtt: Option<String>,
     pub poster_png: Option<String>,
+    pub narration_source: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -636,6 +637,11 @@ fn load_pitch_release(root: &Path) -> Result<Option<PitchReleaseManifest>, SiteE
         audio_opus: opt_file("audio_opus")?,
         captions_vtt: opt_file("captions_vtt")?,
         poster_png: opt_file("poster_png")?,
+        narration_source: val
+            .get_str("narration_source")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned),
     }))
 }
 
