@@ -34,7 +34,7 @@ This directory contains Sharbh architecture and technical design documents. Exte
 | [swarm.md](./swarm.md) | Multi-agent swarm execution and coordination design. |
 | [blobs.md](./blobs.md) | Content-verified blob and BitTorrent distribution design (`srx-blob`, `BlobSwarm`). |
 | [plugins.md](./plugins.md) | Unified plugin ecosystem design (`v0.1.0`–`v0.4.0`), five strategic frameworks, and `WASI 0.3` staging. |
-| [marketplace.md](./marketplace.md) | Federated signed pack marketplace over Sharbh Hub (`hub.sharbh.dev`) and `ADR-0015` plugins, trust tiers, licensing, airgap mirrors, and `0 B JS` catalog design. |
+| [marketplace.md](./marketplace.md) | Layer 3 federated catalog and `0 B JS` static discovery (`hub.sharbh.dev/marketplace/`) over `Sharbh Hub` (`ADR-0014`) and `ADR-0015` plugins. |
 | [arcade.md](./arcade.md) | Procedural 3D WebGPU/WebGL2 developer arcade (`srx-arcade`) and Trinity game-ownership architecture. |
 | [workbench.md](./workbench.md) | Native GPUI desktop workbench redesign RFC (ORCA + Zed + Zed Delta + Antigravity 2.0 hybrid, `alacritty_terminal`, `ThreadFirst` / `IdeFull` morph, Wave 2 polish). |
 | [platforms.md](./platforms.md) | Opt-in sibling-repo `Sharbh Hub`, `Sharbh Gateway` (`metered`/`pack`), and Hugging Face / OpenCode Zen & Go `Interop`. |
