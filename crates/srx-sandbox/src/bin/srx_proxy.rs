@@ -89,6 +89,8 @@ fn print_help() {
         "  srx-proxy --receipt-pubkey-hex <64-hex> --config-json <path> [--broker-stdin-json]"
     );
     println!("  srx-proxy --hub-fetch-json <path>");
+    #[cfg(feature = "oci-fetch")]
+    println!("  srx-proxy --oci-pull-json <path>");
     println!("  srx-proxy --kdf-helper");
     println!("  srx-proxy --version");
     println!("  srx-proxy --help");
@@ -99,6 +101,10 @@ enum ProxyMode {
     Version,
     KdfHelper,
     HubFetch {
+        spec_path: String,
+    },
+    #[cfg(feature = "oci-fetch")]
+    OciPull {
         spec_path: String,
     },
     Serve {
@@ -113,6 +119,8 @@ fn parse_proxy_args(args: &[String]) -> Result<ProxyMode, String> {
     let mut version = false;
     let mut kdf_helper = false;
     let mut hub_fetch_path: Option<String> = None;
+    #[cfg(feature = "oci-fetch")]
+    let mut oci_pull_path: Option<String> = None;
     let mut pubkey_hex: Option<String> = None;
     let mut config_path: Option<String> = None;
     let mut broker_stdin_json = false;
@@ -140,6 +148,17 @@ fn parse_proxy_args(args: &[String]) -> Result<ProxyMode, String> {
                     return Err("missing value for --hub-fetch-json".to_owned());
                 };
                 hub_fetch_path = Some(val.clone());
+                i += 2;
+            }
+            #[cfg(feature = "oci-fetch")]
+            "--oci-pull-json" => {
+                if oci_pull_path.is_some() {
+                    return Err("duplicate flag: --oci-pull-json".to_owned());
+                }
+                let Some(val) = args.get(i + 1) else {
+                    return Err("missing value for --oci-pull-json".to_owned());
+                };
+                oci_pull_path = Some(val.clone());
                 i += 2;
             }
             "--receipt-pubkey-hex" => {
@@ -181,6 +200,10 @@ fn parse_proxy_args(args: &[String]) -> Result<ProxyMode, String> {
     if version {
         return Ok(ProxyMode::Version);
     }
+    #[cfg(feature = "oci-fetch")]
+    if kdf_helper && oci_pull_path.is_some() {
+        return Err("--kdf-helper cannot be combined with --oci-pull-json".to_owned());
+    }
     if kdf_helper {
         if pubkey_hex.is_some()
             || config_path.is_some()
@@ -194,6 +217,10 @@ fn parse_proxy_args(args: &[String]) -> Result<ProxyMode, String> {
         }
         return Ok(ProxyMode::KdfHelper);
     }
+    #[cfg(feature = "oci-fetch")]
+    if hub_fetch_path.is_some() && oci_pull_path.is_some() {
+        return Err("--hub-fetch-json cannot be combined with --oci-pull-json".to_owned());
+    }
     if let Some(spec_path) = hub_fetch_path {
         if pubkey_hex.is_some() || config_path.is_some() || broker_stdin_json {
             return Err(
@@ -202,6 +229,16 @@ fn parse_proxy_args(args: &[String]) -> Result<ProxyMode, String> {
             );
         }
         return Ok(ProxyMode::HubFetch { spec_path });
+    }
+    #[cfg(feature = "oci-fetch")]
+    if let Some(spec_path) = oci_pull_path {
+        if pubkey_hex.is_some() || config_path.is_some() || broker_stdin_json {
+            return Err(
+                "--oci-pull-json cannot be combined with --receipt-pubkey-hex, --config-json, or --broker-stdin-json"
+                    .to_owned(),
+            );
+        }
+        return Ok(ProxyMode::OciPull { spec_path });
     }
     let Some(pubkey_hex) = pubkey_hex else {
         return Err("missing required --receipt-pubkey-hex <64-hex>".to_owned());
@@ -621,6 +658,8 @@ fn main() -> ExitCode {
         }
         ProxyMode::KdfHelper => return run_kdf_helper(),
         ProxyMode::HubFetch { spec_path } => return run_hub_fetch(&spec_path),
+        #[cfg(feature = "oci-fetch")]
+        ProxyMode::OciPull { spec_path } => return run_oci_pull(&spec_path),
         ProxyMode::Serve {
             pubkey_hex,
             config_path,
@@ -694,6 +733,164 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(feature = "oci-fetch")]
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OciPullSpecFile {
+    oci_ref: String,
+    dest_path: String,
+    egress_tier: EgressTier,
+    #[serde(default)]
+    allow_lan_rfc1918: bool,
+    max_artifact_bytes: u64,
+    allowed_registries: Vec<String>,
+    #[serde(default)]
+    allowed_redirect_hosts: Vec<String>,
+    #[serde(default)]
+    max_redirects: Option<u8>,
+    #[serde(default)]
+    timeout_secs: Option<u64>,
+}
+
+#[cfg(feature = "oci-fetch")]
+fn run_oci_pull(spec_path: &str) -> ExitCode {
+    let raw = match read_bounded_regular_config(spec_path, "--oci-pull-json") {
+        Ok(s) => s,
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let spec: OciPullSpecFile = match serde_json::from_str(&raw) {
+        Ok(s) => s,
+        Err(err) => {
+            eprintln!("ERROR: invalid --oci-pull-json payload: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if spec.dest_path.is_empty() || spec.dest_path.chars().any(is_bidi_or_invisible_control) {
+        eprintln!("ERROR: invalid dest_path");
+        return ExitCode::FAILURE;
+    }
+    let dest_path = Path::new(&spec.dest_path);
+    let Some(parent) = dest_path.parent().filter(|p| !p.as_os_str().is_empty()) else {
+        eprintln!("ERROR: dest_path must have a non-empty parent directory");
+        return ExitCode::FAILURE;
+    };
+    match fs::symlink_metadata(parent) {
+        Ok(meta) if !meta.file_type().is_symlink() && meta.file_type().is_dir() => {}
+        Ok(_) => {
+            eprintln!("ERROR: dest_path parent must be a real non-symlink directory");
+            return ExitCode::FAILURE;
+        }
+        Err(err) => {
+            eprintln!("ERROR: failed to stat dest_path parent: {err}");
+            return ExitCode::FAILURE;
+        }
+    }
+    if let Ok(meta) = fs::symlink_metadata(dest_path)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+    {
+        eprintln!("ERROR: dest_path must not be a symlink or special file");
+        return ExitCode::FAILURE;
+    }
+    let Some(filename) = dest_path.file_name().and_then(|n| n.to_str()) else {
+        eprintln!("ERROR: dest_path must have a valid UTF-8 filename");
+        return ExitCode::FAILURE;
+    };
+    let policy = srx_sandbox::OciFetchPolicy {
+        egress_tier: spec.egress_tier,
+        allow_lan_rfc1918: spec.allow_lan_rfc1918,
+        max_artifact_bytes: spec.max_artifact_bytes,
+        allowed_registries: spec.allowed_registries,
+        allowed_redirect_hosts: spec.allowed_redirect_hosts,
+        max_redirects: spec.max_redirects.unwrap_or(srx_sandbox::MAX_OCI_REDIRECTS),
+        timeout_secs: spec.timeout_secs.unwrap_or(30),
+        tls_config: None,
+        tls_addr_override: None,
+    };
+    let rt = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(r) => r,
+        Err(err) => {
+            eprintln!("ERROR: runtime init failed: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let pulled = match rt.block_on(srx_sandbox::pull_verified_oci_blob(&spec.oci_ref, &policy)) {
+        Ok(p) => p,
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let tmp_path = dest_path.with_file_name(format!(".{filename}.{}.tmp", std::process::id()));
+    if let Ok(tmp_meta) = fs::symlink_metadata(&tmp_path)
+        && tmp_meta.file_type().is_symlink()
+    {
+        eprintln!("ERROR: temporary output path must not be a symlink");
+        return ExitCode::FAILURE;
+    }
+    let mut opts = OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(unix_o_nofollow()).mode(0o600);
+    }
+    let mut file = match opts.open(&tmp_path) {
+        Ok(f) => f,
+        Err(err) => {
+            eprintln!("ERROR: failed to open temp output: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if let Err(err) = file.write_all(&pulled.bytes).and_then(|()| file.sync_all()) {
+        let _ = fs::remove_file(&tmp_path);
+        eprintln!("ERROR: failed to write verified OCI blob: {err}");
+        return ExitCode::FAILURE;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Err(err) = file.set_permissions(fs::Permissions::from_mode(0o400)) {
+            let _ = fs::remove_file(&tmp_path);
+            eprintln!("ERROR: failed to set 0400 mode on OCI blob: {err}");
+            return ExitCode::FAILURE;
+        }
+    }
+    drop(file);
+    if let Err(err) = fs::rename(&tmp_path, dest_path) {
+        let _ = fs::remove_file(&tmp_path);
+        eprintln!("ERROR: failed to finalize OCI blob: {err}");
+        return ExitCode::FAILURE;
+    }
+
+    let summary = serde_json::json!({
+        "mode": "oci_pull",
+        "reference": pulled.reference,
+        "manifest_digest_sha256": pulled.manifest_digest_sha256,
+        "digest_sha256": pulled.digest_sha256,
+        "media_type": pulled.media_type,
+        "bytes_written": pulled.bytes.len(),
+        "dest_path": spec.dest_path,
+    });
+    match serde_json::to_string(&summary) {
+        Ok(line) => {
+            println!("{line}");
+            let _ = std::io::stdout().flush();
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: failed to encode summary JSON: {err}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn run_kdf_helper() -> ExitCode {
@@ -781,5 +978,35 @@ mod tests {
         );
         assert!(parse_broker_map_json(&huge).is_err());
         Ok(())
+    }
+
+    #[cfg(feature = "oci-fetch")]
+    #[test]
+    fn parses_oci_pull_json_flag_and_rejects_conflicts() {
+        let args = vec!["--oci-pull-json".to_owned(), "/tmp/oci.json".to_owned()];
+        match parse_proxy_args(&args) {
+            Ok(ProxyMode::OciPull { spec_path }) => assert_eq!(spec_path, "/tmp/oci.json"),
+            _ => panic!("expected OciPull mode"),
+        }
+
+        let dup = vec![
+            "--oci-pull-json".to_owned(),
+            "/tmp/a.json".to_owned(),
+            "--oci-pull-json".to_owned(),
+            "/tmp/b.json".to_owned(),
+        ];
+        assert!(parse_proxy_args(&dup).is_err());
+
+        for conflict in ["--kdf-helper", "--hub-fetch-json", "--broker-stdin-json"] {
+            let mut mixed = args.clone();
+            mixed.push(conflict.to_owned());
+            if conflict == "--hub-fetch-json" {
+                mixed.push("/tmp/hub.json".to_owned());
+            }
+            assert!(
+                parse_proxy_args(&mixed).is_err(),
+                "expected conflict for {conflict}"
+            );
+        }
     }
 }

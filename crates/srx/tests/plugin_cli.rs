@@ -1674,3 +1674,101 @@ fn plugin_cli_ff172_offline_sigstore_verify_and_rekor_witness_precedence()
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn plugin_cli_doctor_reports_cuj6_cas_zone0_and_cedar_ids() -> Result<(), Box<dyn std::error::Error>>
+{
+    let base = temp_dir("doctor-cuj6");
+    let bundle_dir = base.join("doc-demo");
+    let state_dir = base.join("state");
+    std::fs::create_dir_all(&state_dir)?;
+
+    let init = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "init",
+            "acme/doc-demo",
+            "--dir",
+            bundle_dir.to_str().unwrap_or(""),
+        ])
+        .output()?;
+    assert!(init.status.success());
+
+    let install = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "install",
+            bundle_dir.to_str().unwrap_or(""),
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--activate",
+        ])
+        .output()?;
+    assert!(
+        install.status.success(),
+        "install failed: {}",
+        String::from_utf8_lossy(&install.stderr)
+    );
+
+    let doctor = Command::new(srx_bin())
+        .args([
+            "doctor",
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        doctor.status.success(),
+        "doctor failed: {}",
+        String::from_utf8_lossy(&doctor.stderr)
+    );
+    let doc: serde_json::Value = serde_json::from_slice(&doctor.stdout)?;
+    let plugins = &doc["plugins"];
+    assert_eq!(plugins["installed"], 1);
+    assert_eq!(plugins["active"], 1);
+    assert_eq!(plugins["cas_digests_valid"], 1);
+    assert_eq!(plugins["cas_digests_invalid"], 0);
+    assert_eq!(plugins["zone0_max_stubs"], 8);
+    assert_eq!(plugins["zone0_max_tokens"], 600);
+    assert!(plugins["cedar_plugin_policy_ids"].is_array());
+
+    // Revoking adds inv-11a determining Cedar policy ID.
+    let revoke = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "revoke",
+            "--kind",
+            "plugin-id",
+            "--value",
+            "acme/doc-demo",
+            "--reason",
+            "cuj6 test",
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+        ])
+        .output()?;
+    assert!(revoke.status.success());
+
+    let doctor_revoked = Command::new(srx_bin())
+        .args([
+            "doctor",
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(doctor_revoked.status.success());
+    let doc_rev: serde_json::Value = serde_json::from_slice(&doctor_revoked.stdout)?;
+    let ids = doc_rev["plugins"]["cedar_plugin_policy_ids"]
+        .as_array()
+        .ok_or("missing cedar_plugin_policy_ids")?;
+    assert!(
+        ids.iter()
+            .any(|v| v.as_str() == Some("inv-11a-plugin-revoked-or-quarantined-forbid")),
+        "expected inv-11a in {ids:?}"
+    );
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}

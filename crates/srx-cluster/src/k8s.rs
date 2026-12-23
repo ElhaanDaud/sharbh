@@ -10,6 +10,23 @@ use srx_proto::{PlatformTag, TrustRank};
 
 /// Hard maximum `activeDeadlineSeconds` allowed on any cluster job (`1 h`).
 pub const MAX_JOB_DEADLINE_SECONDS: u32 = 3_600;
+/// Allowed Kubernetes `runtimeClassName` values for WASI plugin burst execution (`FF-172`).
+pub const ALLOWED_WASI_RUNTIME_CLASSES: &[&str] = &["wasmtime", "wasmcloud", "spin"];
+/// Hard maximum fuel budget permitted for one remote WASI plugin burst job.
+pub const MAX_WASI_BURST_FUEL_BUDGET: u64 = 100_000_000;
+/// Hard maximum linear memory permitted for one remote WASI plugin burst job (`128 MiB`).
+pub const MAX_WASI_BURST_MEMORY_BYTES: u64 = 128 * 1024 * 1024;
+
+/// Input specification validated by [`K8sJobTarget::prepare_wasi_plugin_burst`] (`FF-172`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WasiPluginBurstSpec {
+    pub job: K8sJobSpec,
+    pub plugin_id: String,
+    pub wit_world: String,
+    pub max_fuel_budget: u64,
+    pub max_linear_memory_bytes: u64,
+}
 
 /// Input specification validated by [`K8sJobTarget::prepare_dispatch`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -387,5 +404,215 @@ impl K8sJobTarget {
             resource_quota_json,
             cache_namespace,
         })
+    }
+
+    /// Validates and renders a hardened `wasmtime`/`wasmcloud`/`spin` WASI plugin burst job (`FF-172`).
+    pub fn prepare_wasi_plugin_burst(
+        &self,
+        fsm: &mut ClusterOfflineFsm,
+        network_up: bool,
+        user_opt_in: bool,
+        spec: &WasiPluginBurstSpec,
+    ) -> Result<HardenedK8sManifest, (i32, HoldReason)> {
+        if !ALLOWED_WASI_RUNTIME_CLASSES.contains(&spec.job.runtime_class.as_str()) {
+            return Err((
+                75,
+                HoldReason::InvalidJobSpec(format!(
+                    "unsupported WASI runtime_class '{}' (expected one of {:?})",
+                    spec.job.runtime_class, ALLOWED_WASI_RUNTIME_CLASSES
+                )),
+            ));
+        }
+        if spec.job.image.to_ascii_lowercase().contains(".cwasm") {
+            return Err((
+                75,
+                HoldReason::InvalidJobSpec(
+                    "WASI burst jobs must reference portable artifacts, never .cwasm".to_owned(),
+                ),
+            ));
+        }
+        let pid = spec.plugin_id.as_str();
+        let pid_valid = pid.len() <= 128
+            && !pid.to_ascii_lowercase().contains(".cwasm")
+            && pid.split_once('/').is_some_and(|(ns, name)| {
+                !ns.is_empty()
+                    && !name.is_empty()
+                    && !name.contains('/')
+                    && [ns, name].into_iter().all(|seg| {
+                        seg != "."
+                            && seg != ".."
+                            && seg.bytes().all(|b| {
+                                b.is_ascii_lowercase()
+                                    || b.is_ascii_digit()
+                                    || matches!(b, b'-' | b'_')
+                            })
+                    })
+            });
+        if !pid_valid {
+            return Err((
+                75,
+                HoldReason::InvalidJobSpec(format!("invalid plugin_id '{pid}'")),
+            ));
+        }
+        let world = spec.wit_world.as_str();
+        let world_valid = world.len() <= 128
+            && world.starts_with("sharbh:core/")
+            && (world.ends_with("@1.0.0") || world.ends_with("@2.0.0"))
+            && world.bytes().all(|b| {
+                b.is_ascii_alphanumeric() || matches!(b, b':' | b'/' | b'-' | b'@' | b'.')
+            });
+        if !world_valid {
+            return Err((
+                75,
+                HoldReason::InvalidJobSpec(format!("invalid sharbh:core wit_world '{world}'")),
+            ));
+        }
+        if spec.max_fuel_budget == 0 || spec.max_fuel_budget > MAX_WASI_BURST_FUEL_BUDGET {
+            return Err((
+                75,
+                HoldReason::InvalidJobSpec(format!(
+                    "max_fuel_budget must be within 1..={MAX_WASI_BURST_FUEL_BUDGET}"
+                )),
+            ));
+        }
+        if !(65_536..=MAX_WASI_BURST_MEMORY_BYTES).contains(&spec.max_linear_memory_bytes) {
+            return Err((
+                75,
+                HoldReason::InvalidJobSpec(format!(
+                    "max_linear_memory_bytes must be within 65536..={MAX_WASI_BURST_MEMORY_BYTES}"
+                )),
+            ));
+        }
+
+        let mut manifest = self.prepare_dispatch(fsm, network_up, user_opt_in, &spec.job)?;
+        if let Some(annotations) = manifest.job_json["metadata"]["annotations"].as_object_mut() {
+            annotations.insert("sharbh.dev/plugin-id".to_owned(), json!(spec.plugin_id));
+            annotations.insert("sharbh.dev/wit-world".to_owned(), json!(spec.wit_world));
+            annotations.insert(
+                "sharbh.dev/wasi-fuel-budget".to_owned(),
+                json!(spec.max_fuel_budget.to_string()),
+            );
+            annotations.insert(
+                "sharbh.dev/wasi-max-memory-bytes".to_owned(),
+                json!(spec.max_linear_memory_bytes.to_string()),
+            );
+        }
+        Ok(manifest)
+    }
+}
+
+#[cfg(test)]
+mod wasi_burst_tests {
+    use super::*;
+    use crate::spiffe::SpiffeId;
+
+    fn sample_target() -> (K8sJobTarget, ClusterOfflineFsm, String, [u8; 32]) {
+        let mut pins = SpiffePinRegistry::new();
+        let svid = [0x55u8; 32];
+        let id = "spiffe://sharbh.dev/ns/plugins/sa/wasi-worker".to_owned();
+        let parsed = SpiffeId::parse(&id).unwrap_or_else(|e| panic!("spiffe parse: {e}"));
+        pins.pin(parsed, svid)
+            .unwrap_or_else(|e| panic!("spiffe pin: {e}"));
+        let fsm = ClusterOfflineFsm::new();
+        (K8sJobTarget::new(pins), fsm, id, svid)
+    }
+
+    fn sample_burst(runtime_class: &str, spiffe_id: String, svid: [u8; 32]) -> WasiPluginBurstSpec {
+        let digest = "ab".repeat(32);
+        WasiPluginBurstSpec {
+            job: K8sJobSpec {
+                job_name: "wasi-lint-job".to_owned(),
+                namespace: "sharbh-plugins".to_owned(),
+                image: format!("ghcr.io/sharbhdev/plugins/lint@sha256:{digest}"),
+                runtime_class: runtime_class.to_owned(),
+                active_deadline_seconds: 120,
+                tenant: TenantId::parse("tenant-a").unwrap_or_else(|e| panic!("tenant: {e}")),
+                trust_rank: TrustRank::VerifiedArtifact,
+                cache_key: "lint-v1".to_owned(),
+                platform: PlatformTag {
+                    os: "linux".to_owned(),
+                    arch: "amd64".to_owned(),
+                },
+                requires_macos_xcode: false,
+                peer_spiffe_id: spiffe_id,
+                peer_svid_digest: svid,
+                cpu_limit: "500m".to_owned(),
+                memory_limit: "128Mi".to_owned(),
+            },
+            plugin_id: "acme/lint".to_owned(),
+            wit_world: "sharbh:core/tool-provider@2.0.0".to_owned(),
+            max_fuel_budget: 1_000_000,
+            max_linear_memory_bytes: 16 * 1024 * 1024,
+        }
+    }
+
+    #[test]
+    fn wasi_plugin_burst_emits_hardened_manifest_for_allowed_runtimes() {
+        let (target, mut fsm, spiffe_id, svid) = sample_target();
+        for rt in ["wasmtime", "wasmcloud", "spin"] {
+            let spec = sample_burst(rt, spiffe_id.clone(), svid);
+            let manifest = target
+                .prepare_wasi_plugin_burst(&mut fsm, true, true, &spec)
+                .unwrap_or_else(|e| panic!("burst failed for {rt}: {e:?}"));
+            let ann = &manifest.job_json["metadata"]["annotations"];
+            assert_eq!(ann["sharbh.dev/plugin-id"], "acme/lint");
+            assert_eq!(
+                ann["sharbh.dev/wit-world"],
+                "sharbh:core/tool-provider@2.0.0"
+            );
+            assert_eq!(ann["sharbh.dev/wasi-fuel-budget"], "1000000");
+            assert_eq!(ann["sharbh.dev/wasi-max-memory-bytes"], "16777216");
+        }
+    }
+
+    #[test]
+    fn wasi_plugin_burst_rejects_bad_runtime_world_cwasm_budgets_and_offline_fsm() {
+        let (target, mut fsm, spiffe_id, svid) = sample_target();
+
+        let bad_rt = sample_burst("runc", spiffe_id.clone(), svid);
+        assert!(
+            target
+                .prepare_wasi_plugin_burst(&mut fsm, true, true, &bad_rt)
+                .is_err()
+        );
+
+        let mut bad_world = sample_burst("wasmtime", spiffe_id.clone(), svid);
+        bad_world.wit_world = "evil:host/shell@9.0.0".to_owned();
+        assert!(
+            target
+                .prepare_wasi_plugin_burst(&mut fsm, true, true, &bad_world)
+                .is_err()
+        );
+
+        let mut bad_cwasm = sample_burst("wasmtime", spiffe_id.clone(), svid);
+        bad_cwasm.job.image = format!("ghcr.io/sharbhdev/lint.cwasm@sha256:{}", "ab".repeat(32));
+        assert!(
+            target
+                .prepare_wasi_plugin_burst(&mut fsm, true, true, &bad_cwasm)
+                .is_err()
+        );
+
+        let mut bad_fuel = sample_burst("wasmtime", spiffe_id.clone(), svid);
+        bad_fuel.max_fuel_budget = MAX_WASI_BURST_FUEL_BUDGET + 1;
+        assert!(
+            target
+                .prepare_wasi_plugin_burst(&mut fsm, true, true, &bad_fuel)
+                .is_err()
+        );
+
+        let mut bad_mem = sample_burst("wasmtime", spiffe_id.clone(), svid);
+        bad_mem.max_linear_memory_bytes = MAX_WASI_BURST_MEMORY_BYTES + 1;
+        assert!(
+            target
+                .prepare_wasi_plugin_burst(&mut fsm, true, true, &bad_mem)
+                .is_err()
+        );
+
+        let valid = sample_burst("wasmcloud", spiffe_id, svid);
+        assert!(
+            target
+                .prepare_wasi_plugin_burst(&mut fsm, false, true, &valid)
+                .is_err()
+        );
     }
 }

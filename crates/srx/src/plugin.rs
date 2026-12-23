@@ -478,37 +478,56 @@ pub struct DoctorPluginSummary {
     pub quarantined: usize,
     pub revoked: usize,
     pub stale_crl: usize,
+    pub cas_digests_valid: usize,
+    pub cas_digests_invalid: usize,
+    pub zone0_max_stubs: usize,
+    pub zone0_max_tokens: usize,
+    pub cedar_plugin_policy_ids: Vec<String>,
+}
+
+fn is_valid_blake3_prefixed_digest(digest: &str) -> bool {
+    let Some(hex) = digest.strip_prefix("blake3:") else {
+        return false;
+    };
+    hex.len() == 64 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// Reads non-destructive plugin health counts from `srx-kernel.db` if present.
 pub fn doctor_plugin_summary(state_dir: &Path, safe_mode: bool) -> DoctorPluginSummary {
+    let empty = || DoctorPluginSummary {
+        safe_mode,
+        installed: 0,
+        active: 0,
+        quarantined: 0,
+        revoked: 0,
+        stale_crl: 0,
+        cas_digests_valid: 0,
+        cas_digests_invalid: 0,
+        zone0_max_stubs: srx_mcp::MAX_ZONE0_SKILL_STUBS,
+        zone0_max_tokens: srx_mcp::MAX_ZONE0_SKILL_TOKENS,
+        cedar_plugin_policy_ids: Vec::new(),
+    };
     let db_path = state_dir.join("srx-kernel.db");
     if !db_path.is_file() {
-        return DoctorPluginSummary {
-            safe_mode,
-            installed: 0,
-            active: 0,
-            quarantined: 0,
-            revoked: 0,
-            stale_crl: 0,
-        };
+        return empty();
     }
     let Ok(store) = KernelStore::open(&db_path) else {
-        return DoctorPluginSummary {
-            safe_mode,
-            installed: 0,
-            active: 0,
-            quarantined: 0,
-            revoked: 0,
-            stale_crl: 0,
-        };
+        return empty();
     };
     let now_ns = now_unix_ns();
     let records = store.list_plugins_installed().unwrap_or_default();
+    let engine = if records.is_empty() {
+        None
+    } else {
+        CedarPolicyEngine::new([0u8; 32]).ok()
+    };
     let mut active = 0usize;
     let mut quarantined = 0usize;
     let mut revoked = 0usize;
     let mut stale_crl = 0usize;
+    let mut cas_digests_valid = 0usize;
+    let mut cas_digests_invalid = 0usize;
+    let mut policy_ids = BTreeSet::new();
     for rec in &records {
         match rec.state {
             PluginLifecycleState::Active => active += 1,
@@ -516,12 +535,70 @@ pub fn doctor_plugin_summary(state_dir: &Path, safe_mode: bool) -> DoctorPluginS
             PluginLifecycleState::Revoked => revoked += 1,
             _ => {}
         }
-        if store
+        if is_valid_blake3_prefixed_digest(&rec.bundle_cas_digest) {
+            cas_digests_valid += 1;
+        } else {
+            cas_digests_invalid += 1;
+        }
+        let crl_state = store
             .evaluate_plugin_crl_state(rec.tap_id.as_deref(), now_ns)
-            .ok()
-            == Some(PluginCrlState::Stale)
-        {
+            .unwrap_or(PluginCrlState::UnboundLocal);
+        if crl_state == PluginCrlState::Stale {
             stale_crl += 1;
+        }
+        if let Some(ref eng) = engine {
+            let attrs = PluginEntityAttrs {
+                plugin_id: rec.plugin_id.clone(),
+                cas_digest: rec.bundle_cas_digest.clone(),
+                signed: rec.tap_id.is_some(),
+                revoked: rec.state == PluginLifecycleState::Revoked,
+                quarantined: rec.state == PluginLifecycleState::Quarantined,
+                trust_origin: rec.scope.clone(),
+                repo_id: String::new(),
+                granted_caps: BTreeSet::new(),
+            };
+            let req = PolicyRequest {
+                principal_type: "Plugin".to_owned(),
+                principal_id: rec.plugin_id.clone(),
+                action: "MountPluginSlot".to_owned(),
+                resource_type: "Plugin".to_owned(),
+                resource_id: rec.plugin_id.clone(),
+                context: PolicyContext {
+                    session_id: SessionId([0u8; 16]),
+                    autonomy_mode: AutonomyMode::PairXp,
+                    sandbox_tier: SandboxTier::Tier2OsSandbox,
+                    egress_tier: EgressTier::AirgapLocal,
+                    agent_mode: AgentMode::Build,
+                    tainted_by_untrusted_read: false,
+                    action_consumes_tainted_input: false,
+                    target_is_pinned_llm_provider: false,
+                    source_trust_rank: rec.trust_rank,
+                    action_risk: ActionRisk::ReadOnly,
+                    human_approved: false,
+                    hardware_biometric_verified: false,
+                    voice_confirmed: false,
+                    has_verified_tier3_override: false,
+                    pinned_allowlist_match: false,
+                    room_shared: false,
+                    scrubbed_clean: true,
+                    surface_kind: SurfaceKind::Cli,
+                    peer_role: String::new(),
+                    peer_verified: rec.tap_id.is_some(),
+                    peer_revoked: false,
+                    target_url_scheme: None,
+                    target_url_host: None,
+                    target_url_path: None,
+                    expected_source_digest: None,
+                    declassification: None,
+                },
+            };
+            if let Ok(decision) =
+                eng.evaluate_with_plugin_attrs(&req, Some(&attrs), crl_state, now_ns)
+            {
+                for id in decision.determining_policy_ids {
+                    policy_ids.insert(id);
+                }
+            }
         }
     }
     DoctorPluginSummary {
@@ -531,6 +608,11 @@ pub fn doctor_plugin_summary(state_dir: &Path, safe_mode: bool) -> DoctorPluginS
         quarantined,
         revoked,
         stale_crl,
+        cas_digests_valid,
+        cas_digests_invalid,
+        zone0_max_stubs: srx_mcp::MAX_ZONE0_SKILL_STUBS,
+        zone0_max_tokens: srx_mcp::MAX_ZONE0_SKILL_TOKENS,
+        cedar_plugin_policy_ids: policy_ids.into_iter().collect(),
     }
 }
 
