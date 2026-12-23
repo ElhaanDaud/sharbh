@@ -1,13 +1,13 @@
 schema_version: 1
-tag: "pitch-v0.0.1-r1"
+tag: "pitch-v0.0.1-r2"
 version: "0.0.1"
-revision: 1
-sha256sums_digest: "df194596fbdc2cf23cd526a781a91d4ab37e82b1076f3b6bcea2f88935111502"
+revision: 2
+sha256sums_digest: "a294d326aa69d149b10edaabab71ccf78637c1243760c230d3276c706451c3ff"
 pptx_file: "sharbh-pitch-0.0.1.pptx"
 pdf_file: "sharbh-pitch-0.0.1.pdf"
 narration_source: "Kokoro-82M INT8 (Apache-2.0) local neural narration"
-video_mp4: "a17bae610047153ae4bb8acc0793662104ae8916d5131e784988aa19e51dfc78-sharbh-pitch.mp4"
-audio_m4a: "153284bc4d2c1aa90a51af49688daf636ceff1bfb452937568c17ca83c0a1f6b-sharbh-pitch.m4a"
-audio_opus: "99251e309e03d24e13b59f3f5c3eefe6031c32732a3b331559acc7b44cfb195b-sharbh-pitch.opus"
-captions_vtt: "3534084e53544d48d5c1044e7dff56d68e6a82b83b3cb06ce9282c9178d233b5-captions.vtt"
-poster_png: "870e416d4b4c43ae5bb2bb163629adf2f32d56ac29a7f36f3ae4dead338cea50-poster.png"
+video_mp4: "6af5d54feb661224115c5083249d1eca23d318736369aa69021b42b6fc0eea05-sharbh-pitch.mp4"
+audio_m4a: "a99713adf463fcf1f144b6e6d61953cc2f0b44ddea22a9ba09101af28a3b8896-sharbh-pitch.m4a"
+audio_opus: "0f53128e73837a1c1770dcb0cb11ae91db315aa484345476e46a9c9a5489e243-sharbh-pitch.opus"
+captions_vtt: "14cfa280f164cdef16f067077a51ccfcdba7910a39f2dcb7705c64d4730454ba-captions.vtt"
+poster_png: "d79b44cdc45b067bcbb041675e8c168f7ff74dd0d103891dc81b1c66d6fa755b-poster.png"
