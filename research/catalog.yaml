@@ -2133,6 +2133,7 @@ papers:
       - Miri
     target_artifacts:
       - specs/verify.md
+      - adr/0009-shulini.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -2147,6 +2148,11 @@ papers:
         evidence: Formal specification and Miri test-suite evaluation published in PACMPL (PLDI 2025).
         sharbh_implication: "Evaluate `srx-proto-sys`, `srx-sandbox-sys`, and `srx-sys` under both Stacked and Tree Borrows."
         target_artifact: specs/verify.md
+      - id: C2
+        claim: Tree-structured borrow semantics check unsafe FFI and leaf crates under Miri with fewer false positives.
+        evidence: PLDI 2025 specification models raw-pointer aliasing across Rust and C boundaries cleanly.
+        sharbh_implication: Check Track A unsafe leaf crates and Track B FFI boundaries against Tree Borrows rules.
+        target_artifact: adr/0009-shulini.md
     limitations: Still evolving toward final Rust language-reference stabilization.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -2236,6 +2242,7 @@ papers:
       - Verus
     target_artifacts:
       - specs/verify.md
+      - principles/determinism.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -2250,6 +2257,11 @@ papers:
         evidence: Extended paper backing Verus systems-verification case studies (OOPSLA 2023).
         sharbh_implication: Target `Verus` in `VerifyLane 2` for critical `srx-kernel` lease and invariant modules.
         target_artifact: specs/verify.md
+      - id: C2
+        claim: Linear ghost types erase at compile time so formal Rust proofs add zero runtime overhead.
+        evidence: OOPSLA 2023 Verus case studies prove concurrent systems invariants statically before execution.
+        sharbh_implication: Keep deterministic lease invariants inside safe Rust modules ready for static verification.
+        target_artifact: principles/determinism.md
     limitations: Proof engineering still demands manual ghost annotations and solver tuning.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -2491,6 +2503,7 @@ papers:
     target_artifacts:
       - specs/agent.md
       - adr/0003-search.md
+      - features/tokens.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -2506,6 +2519,11 @@ papers:
         evidence: Empirical SIGIR 2009 evaluation combining multiple retrieval rankings with a single constant `k`.
         sharbh_implication: "Fuse FTS5 lexical hits, `SCIP` symbol rank, and `sqlite-vec` vectors with RRF inside `srx-index`."
         target_artifact: adr/0003-search.md
+      - id: C2
+        claim: Parameter-free rank fusion avoids score-scale drift when Sharbh mixes lexical and vector retrievers.
+        evidence: SIGIR 2009 study shows fixed constant `k` merges heterogeneous ranked lists reliably without tuning.
+        sharbh_implication: Merge `FTS5` and vector results with fixed `k=60` to keep retrieval budgets stable.
+        target_artifact: features/tokens.md
     limitations: Uniform weighting can under-rank an exact identifier hit unless boosted explicitly.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -3574,6 +3592,7 @@ papers:
     target_artifacts:
       - specs/collab.md
       - adr/0002-crdt.md
+      - features/collaboration.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -3589,6 +3608,11 @@ papers:
         evidence: "Benchmark evaluation comparing load time, merge speed, and RAM against state-of-the-art CRDTs and OT."
         sharbh_implication: "Adopt `loro` (`MIT`, Eg-walker engine) behind a Sharbh trait per `ADR-0002`."
         target_artifact: adr/0002-crdt.md
+      - id: C2
+        claim: Transient replay state keeps collaborative edit history compact across long multi-user sessions.
+        evidence: Eg-walker benchmarks separate compact event-graph storage from temporary merge state in memory.
+        sharbh_implication: Bound hot collaborative document caches inside `srx-collab` with lazy replay on demand.
+        target_artifact: features/collaboration.md
     limitations: Wire format differs from Yjs and requires an edge bridge for external interop.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -3695,6 +3719,7 @@ papers:
       - proptest
     target_artifacts:
       - specs/verify.md
+      - principles/determinism.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -3710,6 +3735,11 @@ papers:
         evidence: Foundational ICFP 2000 paper defining combinator-based random property specification.
         sharbh_implication: Persist minimized `proptest` and `bolero` counterexample seeds permanently in `srx-verify`.
         target_artifact: specs/verify.md
+      - id: C2
+        claim: Deterministic seed replay converts random property failures into repeatable CI regression tests.
+        evidence: ICFP 2000 QuickCheck combinators shrink failing inputs systematically to minimal witness cases.
+        sharbh_implication: Require committed seed files for every property-test failure across `srx-verify` lanes.
+        target_artifact: principles/determinism.md
     limitations: Purely random generators struggle to hit deep magic-value branches without coverage guidance.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -4031,6 +4061,11 @@ papers:
         evidence: "Algorithmic analysis and benchmark comparisons in Software: Practice and Experience (1995)."
         sharbh_implication: Back `srx-editor` with `ropey` (`MIT`) B-tree ropes behind typed offset newtypes per `ADR-0004`.
         target_artifact: adr/0004-buffer.md
+      - id: C2
+        claim: Immutable tree nodes allow cheap undo snapshots and concurrent background syntax parsing.
+        evidence: Software Practice and Experience 1995 analysis confirms structural sharing avoids full buffer copies.
+        sharbh_implication: Share immutable rope snapshots across `srx-editor` panes and background `tree-sitter` workers.
+        target_artifact: specs/surfaces.md
     limitations: Ropes add tree traversal overhead relative to flat slices for small single-line edits.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -4622,6 +4657,7 @@ papers:
       - srx-speech
     target_artifacts:
       - specs/collab.md
+      - principles/offline.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -4636,6 +4672,11 @@ papers:
         evidence: Presented at IEEE ASRU 2023 demonstrating substantial speedup on speech benchmarks.
         sharbh_implication: Support FastConformer-based local `Parakeet` ONNX encoders inside disposable `srx-speech` workers.
         target_artifact: specs/collab.md
+      - id: C2
+        claim: Depthwise `8x` subsampling lowers encoder cost so offline speech recognition runs smoothly on laptops.
+        evidence: IEEE ASRU 2023 results show linear attention scaling reduces memory and compute at inference time.
+        sharbh_implication: Keep voice transcription fully local in `AirgapLocal` mode with FastConformer ONNX models.
+        target_artifact: principles/offline.md
     limitations: Higher subsampling requires careful handling for ultra-short command utterances.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -4666,6 +4707,7 @@ papers:
       - srx-speech
     target_artifacts:
       - specs/collab.md
+      - features/voice.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -4680,6 +4722,11 @@ papers:
         evidence: ICML 2023 evaluation across speech recognition and translation tasks.
         sharbh_implication: Use TDT decoding (`Parakeet TDT 0.6B ONNX`) for responsive local dictation in `srx-voice`.
         target_artifact: specs/collab.md
+      - id: C2
+        claim: Joint token and duration prediction skips redundant audio frames to lower CPU decode latency.
+        evidence: ICML 2023 evaluation demonstrates accelerated transducer decoding without accuracy loss.
+        sharbh_implication: Prefer TDT decoders inside `srx-voice` to meet interactive push-to-talk latency goals.
+        target_artifact: features/voice.md
     limitations: Streaming chunk sizing trades partial-transcript latency against final WER.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -6303,6 +6350,7 @@ papers:
       - srx-pty
     target_artifacts:
       - principles/frugality.md
+      - specs/kernel.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -6317,6 +6365,11 @@ papers:
         evidence: L4 design analysis and IPC measurements presented at SOSP 1995.
         sharbh_implication: Justifies keeping srxd under 50 MB idle with lazy disposable workers for heavy runtimes.
         target_artifact: principles/frugality.md
+      - id: C2
+        claim: Strict IPC boundaries isolate optional services outside the resident kernel trusted computing base.
+        evidence: SOSP 1995 L4 analysis shows minimal kernel scope improves fault containment and IPC speed.
+        sharbh_implication: Run index, voice, and verification engines as separate worker processes outside `srxd`.
+        target_artifact: specs/kernel.md
     limitations: Operating-system kernel measurements do not translate linearly to userspace daemon IPC.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -6722,6 +6775,7 @@ papers:
       - srx-llm
     target_artifacts:
       - principles/tokens.md
+      - specs/agent.md
     relation: threat
     trust_tier: T1
     adjudication: peer-reviewed
@@ -6736,6 +6790,11 @@ papers:
         evidence: Multi-document QA and key-value retrieval evaluations across open and closed models in TACL 2024.
         sharbh_implication: "Backs pinning static rules first, active task tails last, and virtualizing large outputs into FTS5 and CAS."
         target_artifact: principles/tokens.md
+      - id: C2
+        claim: Position-sensitive context layout places critical instructions at prompt edges where models recall them best.
+        evidence: TACL 2024 retrieval tests record accuracy drops when target facts sit inside long mid-prompts.
+        sharbh_implication: Keep `srx-agent` rule prefixes fixed and place active task files at the prompt tail.
+        target_artifact: specs/agent.md
     limitations: Evaluated QA and key-value retrieval rather than multi-file code editing directly.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -7575,6 +7634,7 @@ papers:
       - cargo-fuzz
     target_artifacts:
       - specs/verify.md
+      - features/verification.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -7590,6 +7650,11 @@ papers:
         evidence: "ACM CCS 2022 evaluation introducing modular feedback, observer, scheduler, and mutator traits."
         sharbh_implication: Align `srx-verify` custom protocol and IPC fuzz harnesses with `LibAFL` Rust traits.
         target_artifact: specs/verify.md
+      - id: C2
+        claim: Pure-Rust fuzz stages separate corpus, feedback, and mutator logic without C++ runtime links.
+        evidence: ACM CCS 2022 design defines portable Rust trait modules across Unix and embedded targets.
+        sharbh_implication: Ship modular pure-Rust fuzz lanes inside `srx-verify` with zero C++ toolchain linkage.
+        target_artifact: features/verification.md
     limitations: Custom harness composition demands more initial setup than turnkey `cargo-fuzz` targets.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -9293,6 +9358,11 @@ papers:
         evidence: Peer-reviewed POPL 2020 paper tests Smoosh against the POSIX specification and production shell implementations.
         sharbh_implication: Avoid ad-hoc regex checks on shell strings in `srx-pty`; validate typed execution plans and enforce OS sandboxes.
         target_artifact: specs/pty.md
+      - id: C2
+        claim: Formal POSIX shell divergences prove regex filters fail to block all command-expansion bypasses.
+        evidence: POPL 2020 Smoosh tests document subtle quoting and expansion gaps across real shell binaries.
+        sharbh_implication: Enforce OS confinement around every shell command inside `srx-sandbox` regardless of text checks.
+        target_artifact: specs/sandbox.md
     limitations: "Targets POSIX shell semantics rather than vendor-specific Bash, Zsh, or PowerShell extensions."
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -9466,6 +9536,11 @@ papers:
         evidence: Peer-reviewed JPDC 2018 formalization of delta-mutators and anti-entropy synchronization protocols.
         sharbh_implication: Ship compact incremental delta updates across `DeltaDB` and `srx-collab` links instead of full replica snapshots.
         target_artifact: adr/0002-crdt.md
+      - id: C2
+        claim: Join-semilattice delta composition preserves convergence when peer links reorder or drop packets.
+        evidence: JPDC 2018 formal proofs show anti-entropy delta propagation satisfies idempotent merge laws.
+        sharbh_implication: Allow retry and out-of-order delivery for `srx-collab` delta streams over unreliable networks.
+        target_artifact: specs/collab.md
     limitations: Delta-interval anti-entropy requires careful causal-context tracking to handle dropped or reordered peer messages.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -9510,6 +9585,11 @@ papers:
         evidence: Peer-reviewed ACM GetMobile 2025 publication documents on-device LLM compression and acceleration with AWQ.
         sharbh_implication: Prefer activation-aware 4-bit quantized weights inside local `srx-llm` profiles to meet strict RAM budgets.
         target_artifact: adr/0011-inference.md
+      - id: C2
+        claim: Hardware-friendly 4-bit weight quantization avoids per-task fine-tuning overhead on local developer machines.
+        evidence: ACM GetMobile 2025 AWQ evaluation retains model quality with uniform low-bit weight storage.
+        sharbh_implication: Use general AWQ-style 4-bit profiles across `srx-agent` local sessions without task retraining.
+        target_artifact: specs/agent.md
     limitations: Quantization calibration still requires representative prompts for code and tool-call accuracy checks.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -9636,6 +9716,7 @@ papers:
     target_artifacts:
       - specs/agent.md
       - specs/pty.md
+      - features/editor.md
     relation: adopt
     trust_tier: T1
     adjudication: peer-reviewed
@@ -9651,6 +9732,11 @@ papers:
         evidence: SWE-agent reaches 12.5 percent pass@1 on SWE-bench and 87.7 percent on HumanEvalFix with custom editor and search views.
         sharbh_implication: "Ship compact, structured file-view, AST-skeleton, and edit-feedback tools inside `srx-agent` and `srx-pty`."
         target_artifact: specs/agent.md
+      - id: C2
+        claim: Bounded file-view windows and syntax checks reduce malformed patches during multi-turn code edits.
+        evidence: SWE-agent ablations show syntax-gated editors outperform raw unrestricted shell write loops.
+        sharbh_implication: Validate syntax and line bounds on every agent file edit inside `srx-editor`.
+        target_artifact: features/editor.md
     limitations: Evaluates Python-heavy SWE-bench tasks without measuring multi-worktree parallel merge contention.
     cache_pdf_sha256: null
     cache_text_sha256: null
@@ -9697,6 +9783,11 @@ papers:
         evidence: ICML 2024 analysis across 17 LLMs reports up to 20 percent higher task success rates than text or JSON baselines.
         sharbh_implication: Run programmatic tool calling inside capability-gated `srx-wasm` sandboxes instead of host Python interpreters.
         target_artifact: specs/sandbox.md
+      - id: C2
+        claim: Unified executable code actions compose multiple tool calls and cut schema-bloat across agent turns.
+        evidence: ICML 2024 CodeAct analysis reports fewer turns when agents express plans as executable code.
+        sharbh_implication: Expose compact typed code-action helpers inside `srx-agent` to lower prompt overhead.
+        target_artifact: specs/agent.md
     limitations: Unsandboxed Python execution widens attack surface without strict OS or WASI capability attenuation.
     cache_pdf_sha256: null
     cache_text_sha256: null

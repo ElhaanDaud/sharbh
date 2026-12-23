@@ -90,6 +90,7 @@ This domain covers grammar-constrained decoding speed, parser bias correction, d
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** This ACM GetMobile 2025 article presents activation-aware weight quantization to protect salient weights during on-device 4-bit LLM compression.
 * **Claim C1:** Activation-aware scaling preserves salient LLM weights without mixed-precision hardware complexity during 4-bit local quantization. **Evidence:** Peer-reviewed ACM GetMobile 2025 publication documents on-device LLM compression and acceleration with AWQ. **Sharbh Implication:** Prefer activation-aware 4-bit quantized weights inside local `srx-llm` profiles to meet strict RAM budgets. ([`adr/0011-inference.md`](../adr/0011-inference.md))
+* **Claim C2:** Hardware-friendly 4-bit weight quantization avoids per-task fine-tuning overhead on local developer machines. **Evidence:** ACM GetMobile 2025 AWQ evaluation retains model quality with uniform low-bit weight storage. **Sharbh Implication:** Use general AWQ-style 4-bit profiles across `srx-agent` local sessions without task retraining. ([`specs/agent.md`](../specs/agent.md))
 * **Limitations:** Quantization calibration still requires representative prompts for code and tool-call accuracy checks.
 
 ### [`2410.13344v1`](https://arxiv.org/abs/2410.13344v1) — Cerberus: Efficient Inference with Adaptive Parallel Decoding and Sequential Knowledge Enhancement

@@ -98,6 +98,7 @@ This domain covers Rust verification harnesses, aliasing semantics, SMT solvers,
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** Tree Borrows refines Rust aliasing semantics as a tree model reducing false alarms while preserving compiler optimizations.
 * **Claim C1:** A tree-based borrow state machine accepts valid two-phase and raw-pointer patterns rejected by Stacked Borrows. **Evidence:** Formal specification and Miri test-suite evaluation published in PACMPL (PLDI 2025). **Sharbh Implication:** Evaluate `srx-proto-sys`, `srx-sandbox-sys`, and `srx-sys` under both Stacked and Tree Borrows. ([`specs/verify.md`](../specs/verify.md))
+* **Claim C2:** Tree-structured borrow semantics check unsafe FFI and leaf crates under Miri with fewer false positives. **Evidence:** PLDI 2025 specification models raw-pointer aliasing across Rust and C boundaries cleanly. **Sharbh Implication:** Check Track A unsafe leaf crates and Track B FFI boundaries against Tree Borrows rules. ([`adr/0009-shulini.md`](../adr/0009-shulini.md))
 * **Limitations:** Still evolving toward final Rust language-reference stabilization.
 
 ### [`2303.05491v2`](https://arxiv.org/abs/2303.05491v2) — Verus: Verifying Rust Programs using Linear Ghost Types (extended version)
@@ -105,6 +106,7 @@ This domain covers Rust verification harnesses, aliasing semantics, SMT solvers,
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** Verus verifies functional correctness of Rust programs with linear ghost types and SMT automation.
 * **Claim C1:** Encoding ownership and ghost state inside Rust types yields low-overhead automated SMT proofs. **Evidence:** Extended paper backing Verus systems-verification case studies (OOPSLA 2023). **Sharbh Implication:** Target `Verus` in `VerifyLane 2` for critical `srx-kernel` lease and invariant modules. ([`specs/verify.md`](../specs/verify.md))
+* **Claim C2:** Linear ghost types erase at compile time so formal Rust proofs add zero runtime overhead. **Evidence:** OOPSLA 2023 Verus case studies prove concurrent systems invariants statically before execution. **Sharbh Implication:** Keep deterministic lease invariants inside safe Rust modules ready for static verification. ([`principles/determinism.md`](../principles/determinism.md))
 * **Limitations:** Proof engineering still demands manual ghost annotations and solver tuning.
 
 ### [`10.1007/978-3-030-99524-9_24`](https://doi.org/10.1007/978-3-030-99524-9_24) — cvc5: A Versatile and Industrial-Strength SMT Solver

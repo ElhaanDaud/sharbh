@@ -135,6 +135,7 @@ This domain covers rope buffers, versioned text structures, incremental GLR pars
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `adopt`
 * **Summary:** Boehm et al. introduce ropes as immutable balanced binary trees enabling logarithmic concatenation and slicing.
 * **Claim C1:** Balanced tree strings avoid linear copying costs of contiguous arrays on large text buffers. **Evidence:** Algorithmic analysis and benchmark comparisons in Software: Practice and Experience (1995). **Sharbh Implication:** Back `srx-editor` with `ropey` (`MIT`) B-tree ropes behind typed offset newtypes per `ADR-0004`. ([`adr/0004-buffer.md`](../adr/0004-buffer.md))
+* **Claim C2:** Immutable tree nodes allow cheap undo snapshots and concurrent background syntax parsing. **Evidence:** Software Practice and Experience 1995 analysis confirms structural sharing avoids full buffer copies. **Sharbh Implication:** Share immutable rope snapshots across `srx-editor` panes and background `tree-sitter` workers. ([`specs/surfaces.md`](../specs/surfaces.md))
 * **Limitations:** Ropes add tree traversal overhead relative to flat slices for small single-line edits.
 
 ### [`10.1145/1476589.1476628`](https://doi.org/10.1145/1476589.1476628) — Response time in man-computer conversational transactions

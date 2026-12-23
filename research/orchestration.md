@@ -137,6 +137,7 @@ This domain covers specification-driven agent workflows, structured multi-agent 
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** States the minimality principle for microkernels: include a concept inside the kernel only when moving it outside prevents required functionality.
 * **Claim C1:** Minimizing resident kernel concepts lowers fault surface and preserves predictable IPC performance. **Evidence:** L4 design analysis and IPC measurements presented at SOSP 1995. **Sharbh Implication:** Justifies keeping srxd under 50 MB idle with lazy disposable workers for heavy runtimes. ([`principles/frugality.md`](../principles/frugality.md))
+* **Claim C2:** Strict IPC boundaries isolate optional services outside the resident kernel trusted computing base. **Evidence:** SOSP 1995 L4 analysis shows minimal kernel scope improves fault containment and IPC speed. **Sharbh Implication:** Run index, voice, and verification engines as separate worker processes outside `srxd`. ([`specs/kernel.md`](../specs/kernel.md))
 * **Limitations:** Operating-system kernel measurements do not translate linearly to userspace daemon IPC.
 
 ### [`10.1145/168619.168629`](https://doi.org/10.1145/168619.168629) — The impact of operating system structure on memory system performance

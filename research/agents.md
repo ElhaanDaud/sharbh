@@ -163,6 +163,7 @@ This domain covers repository-level coding agents, benchmark reliability, test o
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** CodeAct consolidates LLM tool invocations into executable code actions that compose multi-step operations and recover from errors.
 * **Claim C1:** Executable code actions outperform rigid JSON tool calls by composing tools and revising actions on feedback. **Evidence:** ICML 2024 analysis across 17 LLMs reports up to 20 percent higher task success rates than text or JSON baselines. **Sharbh Implication:** Run programmatic tool calling inside capability-gated `srx-wasm` sandboxes instead of host Python interpreters. ([`specs/sandbox.md`](../specs/sandbox.md))
+* **Claim C2:** Unified executable code actions compose multiple tool calls and cut schema-bloat across agent turns. **Evidence:** ICML 2024 CodeAct analysis reports fewer turns when agents express plans as executable code. **Sharbh Implication:** Expose compact typed code-action helpers inside `srx-agent` to lower prompt overhead. ([`specs/agent.md`](../specs/agent.md))
 * **Limitations:** Unsandboxed Python execution widens attack surface without strict OS or WASI capability attenuation.
 
 ### [`2407.01489v2`](https://arxiv.org/abs/2407.01489v2) — Agentless: Demystifying LLM-based Software Engineering Agents
@@ -191,6 +192,7 @@ This domain covers repository-level coding agents, benchmark reliability, test o
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `adopt`
 * **Summary:** SWE-agent introduces custom agent-computer interfaces tailored to repository navigation, code editing, and test execution for coding agents.
 * **Claim C1:** Purpose-built agent-computer interfaces raise real-world issue repair rates far above raw shell prompts. **Evidence:** SWE-agent reaches 12.5 percent pass@1 on SWE-bench and 87.7 percent on HumanEvalFix with custom editor and search views. **Sharbh Implication:** Ship compact, structured file-view, AST-skeleton, and edit-feedback tools inside `srx-agent` and `srx-pty`. ([`specs/agent.md`](../specs/agent.md))
+* **Claim C2:** Bounded file-view windows and syntax checks reduce malformed patches during multi-turn code edits. **Evidence:** SWE-agent ablations show syntax-gated editors outperform raw unrestricted shell write loops. **Sharbh Implication:** Validate syntax and line bounds on every agent file edit inside `srx-editor`. ([`features/editor.md`](../features/editor.md))
 * **Limitations:** Evaluates Python-heavy SWE-bench tasks without measuring multi-worktree parallel merge contention.
 
 ### [`2404.05427v3`](https://arxiv.org/abs/2404.05427v3) — AutoCodeRover: Autonomous Program Improvement

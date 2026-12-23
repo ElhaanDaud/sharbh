@@ -99,6 +99,7 @@ This domain covers linear-complexity conformer encoders, token-and-duration tran
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** Fast Conformer uses aggressive depthwise subsampling to cut Conformer ASR latency and memory linearly.
 * **Claim C1:** 8x subsampling lowers encoder sequence length while preserving transcription accuracy. **Evidence:** Presented at IEEE ASRU 2023 demonstrating substantial speedup on speech benchmarks. **Sharbh Implication:** Support FastConformer-based local `Parakeet` ONNX encoders inside disposable `srx-speech` workers. ([`specs/collab.md`](../specs/collab.md))
+* **Claim C2:** Depthwise `8x` subsampling lowers encoder cost so offline speech recognition runs smoothly on laptops. **Evidence:** IEEE ASRU 2023 results show linear attention scaling reduces memory and compute at inference time. **Sharbh Implication:** Keep voice transcription fully local in `AirgapLocal` mode with FastConformer ONNX models. ([`principles/offline.md`](../principles/offline.md))
 * **Limitations:** Higher subsampling requires careful handling for ultra-short command utterances.
 
 ### [`2210.13438`](https://arxiv.org/abs/2210.13438) — High Fidelity Neural Audio Compression
@@ -113,6 +114,7 @@ This domain covers linear-complexity conformer encoders, token-and-duration tran
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** Token-and-Duration Transducer (TDT) jointly predicts output tokens and frame durations to skip redundant frames.
 * **Claim C1:** Frame skipping accelerates streaming transducer decoding markedly without losing word accuracy. **Evidence:** ICML 2023 evaluation across speech recognition and translation tasks. **Sharbh Implication:** Use TDT decoding (`Parakeet TDT 0.6B ONNX`) for responsive local dictation in `srx-voice`. ([`specs/collab.md`](../specs/collab.md))
+* **Claim C2:** Joint token and duration prediction skips redundant audio frames to lower CPU decode latency. **Evidence:** ICML 2023 evaluation demonstrates accelerated transducer decoding without accuracy loss. **Sharbh Implication:** Prefer TDT decoders inside `srx-voice` to meet interactive push-to-talk latency goals. ([`features/voice.md`](../features/voice.md))
 * **Limitations:** Streaming chunk sizing trades partial-transcript latency against final WER.
 
 ### [`2306.07691`](https://arxiv.org/abs/2306.07691) — StyleTTS 2: Towards Human-Level Text-to-Speech through Style Diffusion and Adversarial Training with Large Speech Language Models

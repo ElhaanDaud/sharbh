@@ -127,6 +127,7 @@ This domain covers command-line agent benchmarks, general terminal computer use,
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** This POPL 2020 paper defines Smoosh, an executable small-step formal semantics for the POSIX shell specification.
 * **Claim C1:** Real POSIX shells diverge subtly across expansion, quoting, and word-splitting edge cases. **Evidence:** Peer-reviewed POPL 2020 paper tests Smoosh against the POSIX specification and production shell implementations. **Sharbh Implication:** Avoid ad-hoc regex checks on shell strings in `srx-pty`; validate typed execution plans and enforce OS sandboxes. ([`specs/pty.md`](../specs/pty.md))
+* **Claim C2:** Formal POSIX shell divergences prove regex filters fail to block all command-expansion bypasses. **Evidence:** POPL 2020 Smoosh tests document subtle quoting and expansion gaps across real shell binaries. **Sharbh Implication:** Enforce OS confinement around every shell command inside `srx-sandbox` regardless of text checks. ([`specs/sandbox.md`](../specs/sandbox.md))
 * **Limitations:** Targets POSIX shell semantics rather than vendor-specific Bash, Zsh, or PowerShell extensions.
 
 ### [`10.63317/42er6x4bacdf`](https://doi.org/10.63317/42er6x4bacdf) — NL2Bash: A Corpus and Semantic Parser for Natural Language Interface to the Linux Operating System

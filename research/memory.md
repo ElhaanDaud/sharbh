@@ -99,6 +99,7 @@ This domain covers hierarchical agent memory, temporal knowledge graphs, hybrid 
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `threat`
 * **Summary:** Finds large language model accuracy drops sharply when relevant information sits in the middle of long input contexts.
 * **Claim C1:** Long uncompacted prompts degrade retrieval accuracy compared to concise positioned evidence. **Evidence:** Multi-document QA and key-value retrieval evaluations across open and closed models in TACL 2024. **Sharbh Implication:** Backs pinning static rules first, active task tails last, and virtualizing large outputs into FTS5 and CAS. ([`principles/tokens.md`](../principles/tokens.md))
+* **Claim C2:** Position-sensitive context layout places critical instructions at prompt edges where models recall them best. **Evidence:** TACL 2024 retrieval tests record accuracy drops when target facts sit inside long mid-prompts. **Sharbh Implication:** Keep `srx-agent` rule prefixes fixed and place active task files at the prompt tail. ([`specs/agent.md`](../specs/agent.md))
 * **Limitations:** Evaluated QA and key-value retrieval rather than multi-file code editing directly.
 
 ### [`2310.08560v2`](https://arxiv.org/abs/2310.08560v2) — MemGPT: Towards LLMs as Operating Systems
@@ -134,6 +135,7 @@ This domain covers hierarchical agent memory, temporal knowledge graphs, hybrid 
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `adopt`
 * **Summary:** Reciprocal Rank Fusion (RRF) merges ranked lists from heterogeneous retrievers without fragile score calibration.
 * **Claim C1:** RRF consistently outperforms individual rankers and Condorcet fusion across diverse retrieval corpora. **Evidence:** Empirical SIGIR 2009 evaluation combining multiple retrieval rankings with a single constant `k`. **Sharbh Implication:** Fuse FTS5 lexical hits, `SCIP` symbol rank, and `sqlite-vec` vectors with RRF inside `srx-index`. ([`adr/0003-search.md`](../adr/0003-search.md))
+* **Claim C2:** Parameter-free rank fusion avoids score-scale drift when Sharbh mixes lexical and vector retrievers. **Evidence:** SIGIR 2009 study shows fixed constant `k` merges heterogeneous ranked lists reliably without tuning. **Sharbh Implication:** Merge `FTS5` and vector results with fixed `k=60` to keep retrieval budgets stable. ([`features/tokens.md`](../features/tokens.md))
 * **Limitations:** Uniform weighting can under-rank an exact identifier hit unless boosted explicitly.
 
 ### [`10.1109/TSE.2005.72`](https://doi.org/10.1109/tse.2005.72) — Mining version histories to guide software changes

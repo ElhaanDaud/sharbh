@@ -68,6 +68,7 @@ This domain covers sequence CRDTs, Eg-walker, undo semantics, OT-vs-CRDT trade-o
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `adopt`
 * **Summary:** Eg-walker combines CRDT event graphs with lightweight transient state to cut load time and memory usage.
 * **Claim C1:** Replaying a compact causal event graph achieves CRDT decentralization without permanent tombstone RAM bloat. **Evidence:** Benchmark evaluation comparing load time, merge speed, and RAM against state-of-the-art CRDTs and OT. **Sharbh Implication:** Adopt `loro` (`MIT`, Eg-walker engine) behind a Sharbh trait per `ADR-0002`. ([`adr/0002-crdt.md`](../adr/0002-crdt.md))
+* **Claim C2:** Transient replay state keeps collaborative edit history compact across long multi-user sessions. **Evidence:** Eg-walker benchmarks separate compact event-graph storage from temporary merge state in memory. **Sharbh Implication:** Bound hot collaborative document caches inside `srx-collab` with lazy replay on demand. ([`features/collaboration.md`](../features/collaboration.md))
 * **Limitations:** Wire format differs from Yjs and requires an edge bridge for external interop.
 
 ### [`2305.00583v3`](https://arxiv.org/abs/2305.00583v3) — The Art of the Fugue: Minimizing Interleaving in Collaborative Text Editing
@@ -118,6 +119,7 @@ This domain covers sequence CRDTs, Eg-walker, undo semantics, OT-vs-CRDT trade-o
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** This JPDC 2018 article introduces delta-state CRDTs that ship compact incremental mutations while keeping state-based convergence guarantees.
 * **Claim C1:** Delta-state mutators cut synchronization bandwidth while preserving idempotent, commutative, and associative merge properties. **Evidence:** Peer-reviewed JPDC 2018 formalization of delta-mutators and anti-entropy synchronization protocols. **Sharbh Implication:** Ship compact incremental delta updates across `DeltaDB` and `srx-collab` links instead of full replica snapshots. ([`adr/0002-crdt.md`](../adr/0002-crdt.md))
+* **Claim C2:** Join-semilattice delta composition preserves convergence when peer links reorder or drop packets. **Evidence:** JPDC 2018 formal proofs show anti-entropy delta propagation satisfies idempotent merge laws. **Sharbh Implication:** Allow retry and out-of-order delivery for `srx-collab` delta streams over unreliable networks. ([`specs/collab.md`](../specs/collab.md))
 * **Limitations:** Delta-interval anti-entropy requires careful causal-context tracking to handle dropped or reordered peer messages.
 
 ### [`1708.04754v4`](https://arxiv.org/abs/1708.04754v4) — Specification and Implementation of Replicated List: The Jupiter Protocol Revisited

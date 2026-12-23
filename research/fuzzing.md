@@ -112,6 +112,7 @@ This domain covers automated penetration testing, coverage-guided property-based
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `adopt`
 * **Summary:** Introduces LibAFL, a modular pure-Rust framework for composing portable, extensible, and fast coverage-guided fuzzers.
 * **Claim C1:** Composable Rust building blocks match or exceed monolithic C fuzzers without sacrificing portability. **Evidence:** ACM CCS 2022 evaluation introducing modular feedback, observer, scheduler, and mutator traits. **Sharbh Implication:** Align `srx-verify` custom protocol and IPC fuzz harnesses with `LibAFL` Rust traits. ([`specs/verify.md`](../specs/verify.md))
+* **Claim C2:** Pure-Rust fuzz stages separate corpus, feedback, and mutator logic without C++ runtime links. **Evidence:** ACM CCS 2022 design defines portable Rust trait modules across Unix and embedded targets. **Sharbh Implication:** Ship modular pure-Rust fuzz lanes inside `srx-verify` with zero C++ toolchain linkage. ([`features/verification.md`](../features/verification.md))
 * **Limitations:** Custom harness composition demands more initial setup than turnkey `cargo-fuzz` targets.
 
 ### [`10.1145/3360607`](https://doi.org/10.1145/3360607) — Coverage guided, property based testing
@@ -140,6 +141,7 @@ This domain covers automated penetration testing, coverage-guided property-based
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `adopt`
 * **Summary:** QuickCheck introduced executable property-based testing with randomized input generation and automatic shrinking.
 * **Claim C1:** Minimal shrinking counterexamples turn random property failures into reproducible unit regressions. **Evidence:** Foundational ICFP 2000 paper defining combinator-based random property specification. **Sharbh Implication:** Persist minimized `proptest` and `bolero` counterexample seeds permanently in `srx-verify`. ([`specs/verify.md`](../specs/verify.md))
+* **Claim C2:** Deterministic seed replay converts random property failures into repeatable CI regression tests. **Evidence:** ICFP 2000 QuickCheck combinators shrink failing inputs systematically to minimal witness cases. **Sharbh Implication:** Require committed seed files for every property-test failure across `srx-verify` lanes. ([`principles/determinism.md`](../principles/determinism.md))
 * **Limitations:** Purely random generators struggle to hit deep magic-value branches without coverage guidance.
 
 ## Cross-References
