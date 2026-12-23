@@ -385,3 +385,105 @@ fn srx_gateway_cli_verifies_attestations_parses_headers_and_enforces_pack_admiss
     let _ = std::fs::remove_dir_all(&dir);
     Ok(())
 }
+
+#[test]
+fn srx_hub_sync_and_pull_cli_enforce_airgap_and_input_guards() -> TestResult {
+    for sub in ["sync", "pull"] {
+        let help = srx_bin().args(["hub", sub, "--help"]).output()?;
+        assert!(
+            help.status.success(),
+            "srx hub {sub} --help failed: {}",
+            String::from_utf8_lossy(&help.stderr)
+        );
+    }
+
+    let dir = std::env::temp_dir().join(format!("srx-platforms-hub-sync-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&dir)?;
+    let root_path = dir.join("root.json");
+    let snap_path = dir.join("snapshot.json");
+    let dest_path = dir.join("synced.json");
+    let pull_dest = dir.join("pulled.wasm");
+    std::fs::write(&root_path, HUB_DEMO_ROOT_JSON)?;
+    std::fs::write(&snap_path, HUB_DEMO_SNAPSHOT_JSON)?;
+
+    // 1. srx hub sync defaults to airgap_local and leaves dest absent.
+    let sync_airgap = srx_bin()
+        .args([
+            "hub",
+            "sync",
+            "--url",
+            "https://hub.sharbh.dev/snapshots/latest.json",
+            "--root",
+        ])
+        .arg(&root_path)
+        .arg("--dest")
+        .arg(&dest_path)
+        .output()?;
+    assert!(!sync_airgap.status.success());
+    let sync_stderr = String::from_utf8_lossy(&sync_airgap.stderr);
+    assert!(
+        sync_stderr.contains("airgap_local_denied"),
+        "expected airgap_local_denied in sync stderr: {sync_stderr}"
+    );
+    assert!(!dest_path.exists());
+
+    // 2. srx hub sync rejects insecure http:// URLs even with internet_relay.
+    let sync_http = srx_bin()
+        .args([
+            "hub",
+            "sync",
+            "--egress-tier",
+            "internet_relay",
+            "--url",
+            "http://insecure.example/snap.json",
+            "--root",
+        ])
+        .arg(&root_path)
+        .arg("--dest")
+        .arg(&dest_path)
+        .output()?;
+    assert!(!sync_http.status.success());
+    let http_stderr = String::from_utf8_lossy(&sync_http.stderr);
+    assert!(
+        http_stderr.contains("https://"),
+        "expected https:// error in stderr: {http_stderr}"
+    );
+
+    // 3. srx hub pull rejects WASI snapshot without --allow-wasi-plugins before fetch.
+    let pull_no_wasi = srx_bin()
+        .args(["hub", "pull", "--snapshot"])
+        .arg(&snap_path)
+        .arg("--root")
+        .arg(&root_path)
+        .args(["--id", "plugins-wasi/echo", "--dest"])
+        .arg(&pull_dest)
+        .args(["--now-utc", "1800000001", "--egress-tier", "internet_relay"])
+        .output()?;
+    assert!(!pull_no_wasi.status.success());
+    let no_wasi_stderr = String::from_utf8_lossy(&pull_no_wasi.stderr);
+    assert!(
+        !no_wasi_stderr.contains("airgap_local_denied") && !no_wasi_stderr.contains("srx-proxy"),
+        "expected snapshot verification failure before fetch: {no_wasi_stderr}"
+    );
+
+    // 4. srx hub pull with --allow-wasi-plugins still fails closed under default airgap_local.
+    let pull_airgap = srx_bin()
+        .args(["hub", "pull", "--snapshot"])
+        .arg(&snap_path)
+        .arg("--root")
+        .arg(&root_path)
+        .args(["--id", "plugins-wasi/echo", "--dest"])
+        .arg(&pull_dest)
+        .args(["--now-utc", "1800000001", "--allow-wasi-plugins"])
+        .output()?;
+    assert!(!pull_airgap.status.success());
+    let pull_stderr = String::from_utf8_lossy(&pull_airgap.stderr);
+    assert!(
+        pull_stderr.contains("airgap_local_denied"),
+        "expected airgap_local_denied in pull stderr: {pull_stderr}"
+    );
+    assert!(!pull_dest.exists());
+
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}

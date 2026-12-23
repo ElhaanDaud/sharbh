@@ -1,23 +1,30 @@
-//! Offline `srx hub` subcommands for static signed snapshot verification and `UserPinned` checks.
+//! `srx hub` subcommands for signed snapshot verification, isolated sync/pull, and `UserPinned` checks.
 
 use clap::Subcommand;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use srx_policy::hub::{HubVerifyOptions, authorize_user_pinned_weight, verify_static_hub_snapshot};
 use srx_proto::{
-    HUB_DEFAULT_TAP_ID, HUB_MAX_DISPLAY_SHARD_ROWS, HUB_MAX_SNAPSHOT_BYTES, HubArtifactClass,
-    TufClientState, TufRootMetadata, UserPinnedWeightRequest,
+    HUB_DEFAULT_TAP_ID, HUB_MAX_DISPLAY_SHARD_ROWS, HUB_MAX_SNAPSHOT_BYTES,
+    HUB_PROVENANCE_SCHEMA_VERSION, HubArtifactClass, HubTrustTier, TufClientState, TufRootMetadata,
+    UserPinnedWeightRequest, WeightProvenance,
 };
+use srx_sandbox::{DEFAULT_MAX_REDIRECTS, PinnedAllowRule};
 use std::collections::BTreeSet;
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_ROOT_BYTES: usize = 256 * 1024;
 const MAX_STATE_BYTES: usize = 64 * 1024;
+const MAX_PROVENANCE_BYTES: usize = 64 * 1024;
+const MAX_HUB_URL_BYTES: usize = 2048;
+const MAX_REDIRECT_HOST_BYTES: usize = 253;
+const MAX_PROXY_ERROR_CHARS: usize = 512;
 static STATE_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+static STAGE_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Subcommand)]
 pub enum HubAction {
@@ -117,6 +124,90 @@ pub enum HubAction {
         #[arg(long)]
         json: bool,
     },
+    /// Fetch a remote StaticHubSnapshot via isolated srx-proxy and verify it before installing.
+    Sync {
+        /// Remote HTTPS URL of the signed StaticHubSnapshot JSON.
+        #[arg(long)]
+        url: String,
+        /// Path to the pinned TufRootMetadata JSON file.
+        #[arg(long)]
+        root: PathBuf,
+        /// Destination path for the verified snapshot (0400).
+        #[arg(long)]
+        dest: PathBuf,
+        /// Optional path to persist monotonic TufClientState for rollback defense.
+        #[arg(long)]
+        state: Option<PathBuf>,
+        /// Outbound egress tier (airgap_local, lan_vpn_mesh, internet_relay).
+        #[arg(long, default_value = "airgap_local")]
+        egress_tier: String,
+        /// Allow RFC 1918 LAN IPs (valid only with --egress-tier lan_vpn_mesh).
+        #[arg(long)]
+        allow_lan_rfc1918: bool,
+        /// Repeatable allowlisted HTTPS CDN redirect hostname (unauthenticated).
+        #[arg(long = "redirect-host")]
+        redirect_hosts: Vec<String>,
+        /// Optional environment variable name holding a Bearer token.
+        #[arg(long)]
+        auth_bearer_env: Option<String>,
+        /// Optional explicit path to the isolated srx-proxy binary.
+        #[arg(long)]
+        proxy_bin: Option<PathBuf>,
+        /// Optional Unix epoch seconds override for deterministic verification.
+        #[arg(long)]
+        now_utc: Option<i64>,
+        /// Enable Phase 4 WASI 0.3 plugin manifests (enforces WasiCapabilityProof).
+        #[arg(long)]
+        allow_wasi_plugins: bool,
+        /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Verify a local snapshot and download a signed artifact via isolated srx-proxy.
+    Pull {
+        /// Path to the verified local StaticHubSnapshot JSON file (<= 2 MiB).
+        #[arg(long)]
+        snapshot: PathBuf,
+        /// Path to the pinned TufRootMetadata JSON file.
+        #[arg(long)]
+        root: PathBuf,
+        /// Manifest identifier inside the verified snapshot.
+        #[arg(long)]
+        id: String,
+        /// Destination file path for the verified artifact (0400).
+        #[arg(long)]
+        dest: PathBuf,
+        /// Optional destination path for sibling WeightProvenance JSON (model_weight only, 0400).
+        #[arg(long)]
+        provenance_out: Option<PathBuf>,
+        /// Mirror entry index inside manifest.mirrors.
+        #[arg(long, default_value_t = 0)]
+        mirror_index: usize,
+        /// Outbound egress tier (airgap_local, lan_vpn_mesh, internet_relay).
+        #[arg(long, default_value = "airgap_local")]
+        egress_tier: String,
+        /// Allow RFC 1918 LAN IPs (valid only with --egress-tier lan_vpn_mesh).
+        #[arg(long)]
+        allow_lan_rfc1918: bool,
+        /// Repeatable allowlisted HTTPS CDN redirect hostname (unauthenticated).
+        #[arg(long = "redirect-host")]
+        redirect_hosts: Vec<String>,
+        /// Optional environment variable name holding a Bearer token.
+        #[arg(long)]
+        auth_bearer_env: Option<String>,
+        /// Optional explicit path to the isolated srx-proxy binary.
+        #[arg(long)]
+        proxy_bin: Option<PathBuf>,
+        /// Optional Unix epoch seconds override for deterministic verification.
+        #[arg(long)]
+        now_utc: Option<i64>,
+        /// Enable Phase 4 WASI 0.3 plugin manifests (enforces WasiCapabilityProof).
+        #[arg(long)]
+        allow_wasi_plugins: bool,
+        /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Serialize)]
@@ -162,6 +253,102 @@ struct PinCheckSummary {
     mirror_url: String,
     commit_oid: String,
     sha256: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct ProxyHubFetchSpec {
+    mode: &'static str,
+    egress_tier: &'static str,
+    allow_lan_rfc1918: bool,
+    allowlist: Vec<PinnedAllowRule>,
+    redirect_host_allowlist: Vec<PinnedAllowRule>,
+    max_redirects: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    auth_bearer_env: Option<String>,
+    url: String,
+    dest_path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    expected_sha256: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    expected_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chunk_size: Option<u32>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    chunk_sha256s: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+struct ProxyFetchSummary {
+    mode: String,
+    dest_path: String,
+    sha256: String,
+    bytes_written: u64,
+    #[serde(default)]
+    chunks_verified: usize,
+    #[serde(default)]
+    chunks_resumed: usize,
+    redirects_followed: u8,
+    final_origin: String,
+}
+
+#[derive(Debug, Serialize)]
+struct SyncSummary {
+    status: &'static str,
+    dest_path: String,
+    root_version: u64,
+    timestamp_version: u64,
+    snapshot_version: u64,
+    revocation_epoch: u64,
+    manifest_count: usize,
+    bytes_written: u64,
+    sha256: String,
+    redirects_followed: u8,
+    final_origin: String,
+}
+
+#[derive(Debug, Serialize)]
+struct PullSummary {
+    status: &'static str,
+    id: String,
+    class: String,
+    dest_path: String,
+    provenance_path: Option<String>,
+    sha256: String,
+    bytes_written: u64,
+    chunks_verified: usize,
+    chunks_resumed: usize,
+    redirects_followed: u8,
+    final_origin: String,
+}
+
+struct SyncParams<'a> {
+    url: &'a str,
+    root: &'a Path,
+    dest: &'a Path,
+    state: Option<&'a Path>,
+    egress_tier: &'a str,
+    allow_lan_rfc1918: bool,
+    redirect_hosts: &'a [String],
+    auth_bearer_env: Option<&'a str>,
+    now_utc: Option<i64>,
+    allow_wasi_plugins: bool,
+}
+
+struct PullParams<'a> {
+    snapshot: &'a Path,
+    root: &'a Path,
+    id: &'a str,
+    dest: &'a Path,
+    provenance_out: Option<&'a Path>,
+    mirror_index: usize,
+    egress_tier: &'a str,
+    allow_lan_rfc1918: bool,
+    redirect_hosts: &'a [String],
+    auth_bearer_env: Option<&'a str>,
+    now_utc: Option<i64>,
+    allow_wasi_plugins: bool,
 }
 
 fn current_utc_secs() -> i64 {
@@ -347,26 +534,45 @@ fn load_client_state(path: Option<&Path>) -> Result<TufClientState, String> {
     }
 }
 
-fn write_client_state_atomic(path: &Path, state: &TufClientState) -> Result<(), String> {
-    validate_hub_path(path, "client state")?;
+fn validate_output_target(path: &Path, label: &str) -> Result<PathBuf, String> {
+    validate_hub_path(path, label)?;
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let pmeta = std::fs::symlink_metadata(parent)
-        .map_err(|e| format!("cannot stat state parent directory: {e}"))?;
+        .map_err(|e| format!("cannot stat {label} parent directory: {e}"))?;
     if pmeta.file_type().is_symlink() || !pmeta.file_type().is_dir() {
-        return Err("client state parent must be a regular non-symlink directory".to_owned());
+        return Err(format!(
+            "{label} parent must be a regular non-symlink directory"
+        ));
     }
     if let Ok(meta) = std::fs::symlink_metadata(path)
         && (meta.file_type().is_symlink() || !meta.file_type().is_file())
     {
-        return Err("client state target must not be a symlink or non-regular file".to_owned());
+        return Err(format!(
+            "{label} target must not be a symlink or non-regular file"
+        ));
     }
+    Ok(parent.to_path_buf())
+}
+
+fn write_bytes_atomic_mode(
+    path: &Path,
+    bytes: &[u8],
+    mode_unix: u32,
+    max_bytes: usize,
+    label: &str,
+) -> Result<(), String> {
+    if bytes.len() > max_bytes {
+        return Err(format!(
+            "{label} size {} exceeds limit {max_bytes}",
+            bytes.len()
+        ));
+    }
+    let parent = validate_output_target(path, label)?;
     let seq = STATE_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let tmp = parent.join(format!(".srx-hub-state.tmp.{}.{seq}", std::process::id()));
-    let bytes =
-        serde_json::to_vec_pretty(state).map_err(|e| format!("serialize client state: {e}"))?;
+    let tmp = parent.join(format!(".srx-hub.tmp.{}.{seq}", std::process::id()));
     let mut opts = OpenOptions::new();
     opts.write(true).create_new(true);
     #[cfg(unix)]
@@ -378,11 +584,19 @@ fn write_client_state_atomic(path: &Path, state: &TufClientState) -> Result<(), 
     let write_res: Result<(), String> = (|| {
         let mut f = opts
             .open(&tmp)
-            .map_err(|e| format!("create temp state file: {e}"))?;
-        f.write_all(&bytes)
-            .map_err(|e| format!("write temp state file: {e}"))?;
+            .map_err(|e| format!("create temp {label} file: {e}"))?;
+        f.write_all(bytes)
+            .map_err(|e| format!("write temp {label} file: {e}"))?;
         f.sync_all()
-            .map_err(|e| format!("fsync temp state file: {e}"))?;
+            .map_err(|e| format!("fsync temp {label} file: {e}"))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            f.set_permissions(std::fs::Permissions::from_mode(mode_unix))
+                .map_err(|e| format!("chmod temp {label} file: {e}"))?;
+        }
+        #[cfg(not(unix))]
+        let _ = mode_unix;
         Ok(())
     })();
     if let Err(err) = write_res {
@@ -391,9 +605,426 @@ fn write_client_state_atomic(path: &Path, state: &TufClientState) -> Result<(), 
     }
     if let Err(e) = std::fs::rename(&tmp, path) {
         let _ = std::fs::remove_file(&tmp);
-        return Err(format!("rename client state: {e}"));
+        return Err(format!("rename {label}: {e}"));
     }
     Ok(())
+}
+
+fn write_client_state_atomic(path: &Path, state: &TufClientState) -> Result<(), String> {
+    let bytes =
+        serde_json::to_vec_pretty(state).map_err(|e| format!("serialize client state: {e}"))?;
+    write_bytes_atomic_mode(path, &bytes, 0o600, MAX_STATE_BYTES, "client state")
+}
+
+fn parse_hub_egress_tier(raw: &str, allow_lan_rfc1918: bool) -> Result<&'static str, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "airgap_local" => Err(
+            "airgap_local_denied: outbound Hub fetch blocked under AirgapLocal; pass --egress-tier internet_relay or lan_vpn_mesh"
+                .to_owned(),
+        ),
+        "lan_vpn_mesh" => Ok("lan_vpn_mesh"),
+        "internet_relay" => {
+            if allow_lan_rfc1918 {
+                return Err(
+                    "--allow-lan-rfc1918 is permitted only with --egress-tier lan_vpn_mesh"
+                        .to_owned(),
+                );
+            }
+            Ok("internet_relay")
+        }
+        other => Err(format!(
+            "unknown --egress-tier '{other}' (expected airgap_local, lan_vpn_mesh, or internet_relay)"
+        )),
+    }
+}
+
+fn parse_https_allow_rule(raw_url: &str) -> Result<PinnedAllowRule, String> {
+    if raw_url.is_empty()
+        || raw_url.len() > MAX_HUB_URL_BYTES
+        || raw_url
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || crate::audit::is_unsafe_path_char(c))
+    {
+        return Err("Hub URL is empty, too long, or contains invalid characters".to_owned());
+    }
+    let Some(rest) = raw_url.strip_prefix("https://") else {
+        return Err("Hub URL must use https:// scheme".to_owned());
+    };
+    let (authority, path_part) = match rest.find(['/', '?', '#']) {
+        Some(idx) => rest.split_at(idx),
+        None => (rest, "/"),
+    };
+    if authority.contains('@')
+        || authority.contains('\\')
+        || path_part.contains('#')
+        || path_part.contains('\\')
+    {
+        return Err("Hub URL must not contain credentials, backslash, or fragment".to_owned());
+    }
+    let host = if let Some(after_open) = authority.strip_prefix('[') {
+        let Some((ip_lit, tail)) = after_open.split_once(']') else {
+            return Err("Hub URL IPv6 host is missing closing ']'".to_owned());
+        };
+        if ip_lit.is_empty() || (!tail.is_empty() && !tail.starts_with(':')) {
+            return Err("Hub URL IPv6 authority is invalid".to_owned());
+        }
+        ip_lit
+    } else {
+        match authority.split_once(':') {
+            Some((h, port)) => {
+                if port.is_empty() || !port.bytes().all(|b| b.is_ascii_digit()) {
+                    return Err("Hub URL port is invalid".to_owned());
+                }
+                h
+            }
+            None => authority,
+        }
+    };
+    if host.is_empty() || host.contains('/') || !host.is_ascii() {
+        return Err("Hub URL host is invalid".to_owned());
+    }
+    let clean_path = path_part.split(['?', '#']).next().unwrap_or("/");
+    let path_prefix = if clean_path.is_empty() {
+        "/".to_owned()
+    } else if clean_path.starts_with('/') {
+        clean_path.to_owned()
+    } else {
+        format!("/{clean_path}")
+    };
+    Ok(PinnedAllowRule {
+        scheme: "https".to_owned(),
+        host: host.to_ascii_lowercase(),
+        path_prefix,
+        credential_slot: String::new(),
+        account_handle_header: None,
+        require_cedar_permit: false,
+        max_redirects: DEFAULT_MAX_REDIRECTS,
+    })
+}
+
+fn parse_redirect_host_rule(host: &str) -> Result<PinnedAllowRule, String> {
+    if host.is_empty()
+        || host.len() > MAX_REDIRECT_HOST_BYTES
+        || !host.is_ascii()
+        || host.chars().any(|c| {
+            c.is_whitespace()
+                || c.is_control()
+                || crate::audit::is_unsafe_path_char(c)
+                || matches!(c, '/' | ':' | '@' | '\\' | '?' | '#')
+        })
+    {
+        return Err(format!("invalid --redirect-host '{host}'"));
+    }
+    Ok(PinnedAllowRule {
+        scheme: "https".to_owned(),
+        host: host.to_ascii_lowercase(),
+        path_prefix: "/".to_owned(),
+        credential_slot: String::new(),
+        account_handle_header: None,
+        require_cedar_permit: false,
+        max_redirects: DEFAULT_MAX_REDIRECTS,
+    })
+}
+
+fn validate_env_var_name(name: &str) -> Result<(), String> {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return Err("auth_bearer_env must not be empty".to_owned());
+    };
+    if !(first.is_ascii_alphabetic() || first == '_')
+        || !chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+    {
+        return Err(format!("invalid --auth-bearer-env name '{name}'"));
+    }
+    Ok(())
+}
+
+fn resolve_proxy_bin(explicit: Option<&Path>) -> Result<PathBuf, String> {
+    if let Some(path) = explicit {
+        validate_hub_path(path, "proxy-bin")?;
+        let meta = std::fs::symlink_metadata(path)
+            .map_err(|e| format!("cannot stat proxy-bin {}: {e}", path.display()))?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err("proxy-bin must be a regular non-symlink file".to_owned());
+        }
+        return Ok(path.to_path_buf());
+    }
+    let bin_name = if cfg!(windows) {
+        "srx-proxy.exe"
+    } else {
+        "srx-proxy"
+    };
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let sibling = dir.join(bin_name);
+        if sibling.is_file() {
+            return Ok(sibling);
+        }
+    }
+    Ok(PathBuf::from(bin_name))
+}
+
+fn invoke_srx_proxy_hub_fetch(
+    proxy_bin: Option<&Path>,
+    spec_dir: &Path,
+    spec: &ProxyHubFetchSpec,
+) -> Result<ProxyFetchSummary, String> {
+    let bin = resolve_proxy_bin(proxy_bin)?;
+    let seq = STAGE_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let spec_path = spec_dir.join(format!(
+        ".srx-hub-fetch.spec.{}.{seq}.json",
+        std::process::id()
+    ));
+    let spec_bytes =
+        serde_json::to_vec(spec).map_err(|e| format!("serialize srx-proxy fetch spec: {e}"))?;
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600)
+            .custom_flags(crate::audit::unix_o_nofollow() | crate::audit::unix_o_nonblock());
+    }
+    let write_res: Result<(), String> = (|| {
+        let mut f = opts
+            .open(&spec_path)
+            .map_err(|e| format!("create temp fetch spec: {e}"))?;
+        f.write_all(&spec_bytes)
+            .map_err(|e| format!("write temp fetch spec: {e}"))?;
+        f.sync_all()
+            .map_err(|e| format!("fsync temp fetch spec: {e}"))?;
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = std::fs::remove_file(&spec_path);
+        return Err(err);
+    }
+    let output_res = Command::new(&bin)
+        .arg("--hub-fetch-json")
+        .arg(&spec_path)
+        .stdin(Stdio::null())
+        .output();
+    let _ = std::fs::remove_file(&spec_path);
+    let output = output_res.map_err(|e| format!("failed to spawn {}: {e}", bin.display()))?;
+    if !output.status.success() {
+        let raw_err = String::from_utf8_lossy(&output.stderr);
+        let sanitized = crate::audit::sanitize_terminal_text(raw_err.trim());
+        let clipped: String = sanitized.chars().take(MAX_PROXY_ERROR_CHARS).collect();
+        return Err(if clipped.is_empty() {
+            format!("srx-proxy exited with status {}", output.status)
+        } else {
+            clipped
+        });
+    }
+    serde_json::from_slice::<ProxyFetchSummary>(&output.stdout)
+        .map_err(|e| format!("invalid srx-proxy summary JSON: {e}"))
+}
+
+fn run_hub_sync_with<F>(params: &SyncParams<'_>, fetcher: F) -> Result<SyncSummary, String>
+where
+    F: FnOnce(&ProxyHubFetchSpec) -> Result<ProxyFetchSummary, String>,
+{
+    let tier = parse_hub_egress_tier(params.egress_tier, params.allow_lan_rfc1918)?;
+    let allow_rule = parse_https_allow_rule(params.url)?;
+    let mut redirect_host_allowlist = Vec::with_capacity(params.redirect_hosts.len());
+    for host in params.redirect_hosts {
+        redirect_host_allowlist.push(parse_redirect_host_rule(host)?);
+    }
+    if let Some(env_name) = params.auth_bearer_env {
+        validate_env_var_name(env_name)?;
+    }
+    let parent = validate_output_target(params.dest, "destination")?;
+    validate_hub_path(params.root, "root")?;
+    if let Some(state_path) = params.state {
+        validate_hub_path(state_path, "client state")?;
+    }
+    let seq = STAGE_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let staged_path = parent.join(format!(
+        ".srx-hub-snapshot.stage.{}.{seq}.json",
+        std::process::id()
+    ));
+    let spec = ProxyHubFetchSpec {
+        mode: "artifact",
+        egress_tier: tier,
+        allow_lan_rfc1918: params.allow_lan_rfc1918,
+        allowlist: vec![allow_rule],
+        redirect_host_allowlist,
+        max_redirects: DEFAULT_MAX_REDIRECTS,
+        auth_bearer_env: params.auth_bearer_env.map(str::to_owned),
+        url: params.url.to_owned(),
+        dest_path: staged_path.to_string_lossy().into_owned(),
+        max_bytes: Some(HUB_MAX_SNAPSHOT_BYTES as u64),
+        expected_sha256: None,
+        expected_bytes: None,
+        chunk_size: None,
+        chunk_sha256s: Vec::new(),
+    };
+    let fetched = match fetcher(&spec) {
+        Ok(res) => res,
+        Err(err) => {
+            let _ = std::fs::remove_file(&staged_path);
+            return Err(err);
+        }
+    };
+    let verified = match verify_from_files(
+        &staged_path,
+        params.root,
+        params.state,
+        params.now_utc,
+        params.allow_wasi_plugins,
+    ) {
+        Ok(v) => v,
+        Err(err) => {
+            let _ = std::fs::remove_file(&staged_path);
+            return Err(format!("hub snapshot rejected: {err}"));
+        }
+    };
+    if let Err(err) = std::fs::rename(&staged_path, params.dest) {
+        let _ = std::fs::remove_file(&staged_path);
+        return Err(format!("rename verified snapshot: {err}"));
+    }
+    if let Some(state_path) = params.state {
+        write_client_state_atomic(state_path, &verified.next_client_state)?;
+    }
+    Ok(SyncSummary {
+        status: "synced",
+        dest_path: params.dest.to_string_lossy().into_owned(),
+        root_version: verified.root.version,
+        timestamp_version: verified.timestamp.version,
+        snapshot_version: verified.snapshot.version,
+        revocation_epoch: verified.revocation.epoch,
+        manifest_count: verified.manifests.len(),
+        bytes_written: fetched.bytes_written,
+        sha256: fetched.sha256,
+        redirects_followed: fetched.redirects_followed,
+        final_origin: fetched.final_origin,
+    })
+}
+
+fn run_hub_pull_with<F>(params: &PullParams<'_>, fetcher: F) -> Result<PullSummary, String>
+where
+    F: FnOnce(&ProxyHubFetchSpec) -> Result<ProxyFetchSummary, String>,
+{
+    let verified = verify_from_files(
+        params.snapshot,
+        params.root,
+        None,
+        params.now_utc,
+        params.allow_wasi_plugins,
+    )
+    .map_err(|err| format!("hub snapshot rejected: {err}"))?;
+    let Some(entry) = verified.manifests.get(params.id) else {
+        return Err(format!("manifest '{}' not found in snapshot", params.id));
+    };
+    let manifest = &entry.manifest;
+    let Some(mirror) = manifest.mirrors.get(params.mirror_index) else {
+        return Err(format!(
+            "mirror index {} out of range ({} mirrors)",
+            params.mirror_index,
+            manifest.mirrors.len()
+        ));
+    };
+    if params.provenance_out.is_some() && manifest.class != HubArtifactClass::ModelWeight {
+        return Err("--provenance-out is permitted only for model_weight manifests".to_owned());
+    }
+    let _ = validate_output_target(params.dest, "destination")?;
+    if let Some(prov_path) = params.provenance_out {
+        let _ = validate_output_target(prov_path, "provenance-out")?;
+    }
+    let tier = parse_hub_egress_tier(params.egress_tier, params.allow_lan_rfc1918)?;
+    let allow_rule = parse_https_allow_rule(&mirror.url)?;
+    let mut redirect_host_allowlist = Vec::with_capacity(params.redirect_hosts.len());
+    for host in params.redirect_hosts {
+        redirect_host_allowlist.push(parse_redirect_host_rule(host)?);
+    }
+    if let Some(env_name) = params.auth_bearer_env {
+        validate_env_var_name(env_name)?;
+    }
+    let spec = if manifest.chunk_size > 0 {
+        ProxyHubFetchSpec {
+            mode: "weight",
+            egress_tier: tier,
+            allow_lan_rfc1918: params.allow_lan_rfc1918,
+            allowlist: vec![allow_rule],
+            redirect_host_allowlist,
+            max_redirects: DEFAULT_MAX_REDIRECTS,
+            auth_bearer_env: params.auth_bearer_env.map(str::to_owned),
+            url: mirror.url.clone(),
+            dest_path: params.dest.to_string_lossy().into_owned(),
+            max_bytes: None,
+            expected_sha256: Some(manifest.sha256.clone()),
+            expected_bytes: Some(manifest.byte_size),
+            chunk_size: Some(manifest.chunk_size),
+            chunk_sha256s: manifest.chunk_sha256s.clone(),
+        }
+    } else {
+        ProxyHubFetchSpec {
+            mode: "artifact",
+            egress_tier: tier,
+            allow_lan_rfc1918: params.allow_lan_rfc1918,
+            allowlist: vec![allow_rule],
+            redirect_host_allowlist,
+            max_redirects: DEFAULT_MAX_REDIRECTS,
+            auth_bearer_env: params.auth_bearer_env.map(str::to_owned),
+            url: mirror.url.clone(),
+            dest_path: params.dest.to_string_lossy().into_owned(),
+            max_bytes: Some(manifest.byte_size),
+            expected_sha256: Some(manifest.sha256.clone()),
+            expected_bytes: None,
+            chunk_size: None,
+            chunk_sha256s: Vec::new(),
+        }
+    };
+    let fetched = fetcher(&spec)?;
+    if fetched.sha256 != manifest.sha256 {
+        return Err(format!(
+            "downloaded digest mismatch: expected {}, got {}",
+            manifest.sha256, fetched.sha256
+        ));
+    }
+    if fetched.bytes_written != manifest.byte_size {
+        return Err(format!(
+            "downloaded size mismatch: expected {}, got {}",
+            manifest.byte_size, fetched.bytes_written
+        ));
+    }
+    let provenance_path = if let Some(prov_path) = params.provenance_out {
+        let prov = WeightProvenance {
+            schema_version: HUB_PROVENANCE_SCHEMA_VERSION,
+            weight_sha256: manifest.sha256.clone(),
+            manifest_sha256: Some(entry.manifest_sha256.clone()),
+            dsse_key_id: entry.verified_key_ids.first().cloned(),
+            mirror_origin: fetched.final_origin.clone(),
+            commit_oid: mirror.commit_oid.clone(),
+            license_spdx: manifest.license_spdx.clone(),
+            trust_rank: HubTrustTier::SignedManifest,
+            ingested_utc_secs: params.now_utc.unwrap_or_else(current_utc_secs),
+            chat_template_override: manifest
+                .canonical_chat_template
+                .clone()
+                .unwrap_or_else(|| "sharbh-canonical-v1".to_owned()),
+        };
+        let bytes =
+            serde_json::to_vec_pretty(&prov).map_err(|e| format!("serialize provenance: {e}"))?;
+        write_bytes_atomic_mode(prov_path, &bytes, 0o400, MAX_PROVENANCE_BYTES, "provenance")?;
+        Some(prov_path.to_string_lossy().into_owned())
+    } else {
+        None
+    };
+    Ok(PullSummary {
+        status: "pulled",
+        id: manifest.id.clone(),
+        class: class_label(&manifest.class).to_owned(),
+        dest_path: params.dest.to_string_lossy().into_owned(),
+        provenance_path,
+        sha256: fetched.sha256,
+        bytes_written: fetched.bytes_written,
+        chunks_verified: fetched.chunks_verified,
+        chunks_resumed: fetched.chunks_resumed,
+        redirects_followed: fetched.redirects_followed,
+        final_origin: fetched.final_origin,
+    })
 }
 
 pub(crate) fn verify_from_files(
@@ -639,6 +1270,118 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
                 }
                 Err(err) => {
                     eprintln!("error: user_pinned rejected: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        HubAction::Sync {
+            url,
+            root,
+            dest,
+            state,
+            egress_tier,
+            allow_lan_rfc1918,
+            redirect_hosts,
+            auth_bearer_env,
+            proxy_bin,
+            now_utc,
+            allow_wasi_plugins,
+            json,
+        } => {
+            let params = SyncParams {
+                url: &url,
+                root: &root,
+                dest: &dest,
+                state: state.as_deref(),
+                egress_tier: &egress_tier,
+                allow_lan_rfc1918,
+                redirect_hosts: &redirect_hosts,
+                auth_bearer_env: auth_bearer_env.as_deref(),
+                now_utc,
+                allow_wasi_plugins,
+            };
+            let spec_dir = dest
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."));
+            match run_hub_sync_with(&params, |spec| {
+                invoke_srx_proxy_hub_fetch(proxy_bin.as_deref(), spec_dir, spec)
+            }) {
+                Ok(summary) => {
+                    if json {
+                        return print_json(&summary);
+                    }
+                    println!(
+                        "hub snapshot synced: dest={} root=v{} timestamp=v{} snapshot=v{} revocation=e{} manifests={} bytes={}",
+                        crate::audit::sanitize_terminal_text(&summary.dest_path),
+                        summary.root_version,
+                        summary.timestamp_version,
+                        summary.snapshot_version,
+                        summary.revocation_epoch,
+                        summary.manifest_count,
+                        summary.bytes_written
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        HubAction::Pull {
+            snapshot,
+            root,
+            id,
+            dest,
+            provenance_out,
+            mirror_index,
+            egress_tier,
+            allow_lan_rfc1918,
+            redirect_hosts,
+            auth_bearer_env,
+            proxy_bin,
+            now_utc,
+            allow_wasi_plugins,
+            json,
+        } => {
+            let params = PullParams {
+                snapshot: &snapshot,
+                root: &root,
+                id: &id,
+                dest: &dest,
+                provenance_out: provenance_out.as_deref(),
+                mirror_index,
+                egress_tier: &egress_tier,
+                allow_lan_rfc1918,
+                redirect_hosts: &redirect_hosts,
+                auth_bearer_env: auth_bearer_env.as_deref(),
+                now_utc,
+                allow_wasi_plugins,
+            };
+            let spec_dir = dest
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."));
+            match run_hub_pull_with(&params, |spec| {
+                invoke_srx_proxy_hub_fetch(proxy_bin.as_deref(), spec_dir, spec)
+            }) {
+                Ok(summary) => {
+                    if json {
+                        return print_json(&summary);
+                    }
+                    println!(
+                        "hub artifact pulled: id={} class={} dest={} bytes={} sha256={}",
+                        crate::audit::sanitize_terminal_text(&summary.id),
+                        summary.class,
+                        crate::audit::sanitize_terminal_text(&summary.dest_path),
+                        summary.bytes_written,
+                        summary.sha256
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("error: {err}");
                     ExitCode::FAILURE
                 }
             }
@@ -963,6 +1706,407 @@ mod tests {
             }),
             ExitCode::FAILURE
         );
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn hub_sync_stages_verifies_persists_state_and_rejects_tamper_without_clobbering_dest() {
+        use ed25519_dalek::SigningKey;
+        use srx_policy::hub::{
+            HubSnapshotSigningKeys, HubSnapshotVersions, build_signed_hub_snapshot, mirror_locator,
+            sha256_hex_lower,
+        };
+        use srx_proto::{
+            HUB_SNAPSHOT_SCHEMA_VERSION, HubManifest, TufRevocationMetadata, TufRoleDelegation,
+        };
+        use std::collections::BTreeMap;
+
+        let key_hex = |sk: &SigningKey| -> String {
+            sk.verifying_key()
+                .to_bytes()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect()
+        };
+        let sk = SigningKey::from_bytes(&[7u8; 32]);
+        let mut keys = BTreeMap::new();
+        keys.insert("k".to_owned(), key_hex(&sk));
+        let deleg = TufRoleDelegation {
+            threshold: 1,
+            key_ids: vec!["k".to_owned()],
+        };
+        let mut targets = BTreeMap::new();
+        targets.insert(HubArtifactClass::Skill, deleg.clone());
+        let root = TufRootMetadata {
+            schema_version: HUB_SNAPSHOT_SCHEMA_VERSION,
+            version: 1,
+            expires_utc_secs: 2_000_000_000,
+            keys,
+            root: deleg.clone(),
+            timestamp: deleg.clone(),
+            snapshot: deleg.clone(),
+            revocation: deleg,
+            targets,
+        };
+        let rev = TufRevocationMetadata {
+            epoch: 1,
+            expires_utc_secs: 2_000_000_000,
+            revoked_key_ids: vec![],
+            revoked_manifest_sha256s: vec![],
+        };
+        let manifest = HubManifest {
+            schema_version: HUB_SNAPSHOT_SCHEMA_VERSION,
+            id: "skills/sync-demo".to_owned(),
+            class: HubArtifactClass::Skill,
+            version: "1.0.0".to_owned(),
+            license_spdx: "Apache-2.0".to_owned(),
+            sha256: sha256_hex_lower(b"sync-demo"),
+            byte_size: 9,
+            chunk_size: 0,
+            chunk_sha256s: vec![],
+            mirrors: vec![mirror_locator(
+                "https://hub.sharbh.dev/skills/sync-demo.tar",
+                None,
+                "r2",
+            )],
+            canonical_chat_template: None,
+            is_blind_holdout: false,
+            wasi_capability_proof: None,
+        };
+        let mut target_keys = BTreeMap::new();
+        target_keys.insert(HubArtifactClass::Skill, vec![("k", &sk)]);
+        let mut tvers = BTreeMap::new();
+        tvers.insert(HubArtifactClass::Skill, 1);
+        let snap = build_signed_hub_snapshot(
+            &root,
+            &rev,
+            &[manifest],
+            &HubSnapshotVersions {
+                generated_utc_secs: 1_800_000_000,
+                expires_utc_secs: 2_000_000_000,
+                timestamp_version: 2,
+                snapshot_version: 3,
+                targets_versions: tvers,
+            },
+            &HubSnapshotSigningKeys {
+                root: vec![("k", &sk)],
+                timestamp: vec![("k", &sk)],
+                snapshot: vec![("k", &sk)],
+                revocation: vec![("k", &sk)],
+                targets: target_keys,
+            },
+        )
+        .unwrap_or_else(|e| panic!("build snap: {e}"));
+        let snap_bytes = serde_json::to_vec(&snap).unwrap_or_else(|e| panic!("snap json: {e}"));
+        let snap_sha = sha256_hex_lower(&snap_bytes);
+
+        let tmp = std::env::temp_dir().join(format!("srx-hub-sync-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap_or_else(|e| panic!("mkdir: {e}"));
+        let root_path = tmp.join("root.json");
+        let dest_path = tmp.join("snapshot.json");
+        let state_path = tmp.join("state.json");
+        std::fs::write(
+            &root_path,
+            serde_json::to_vec(&root).unwrap_or_else(|e| panic!("root json: {e}")),
+        )
+        .unwrap_or_else(|e| panic!("write root: {e}"));
+
+        let redirect_hosts = vec!["cdn.sharbh.dev".to_owned()];
+        let params = SyncParams {
+            url: "https://hub.sharbh.dev/snapshots/latest.json",
+            root: &root_path,
+            dest: &dest_path,
+            state: Some(&state_path),
+            egress_tier: "internet_relay",
+            allow_lan_rfc1918: false,
+            redirect_hosts: &redirect_hosts,
+            auth_bearer_env: None,
+            now_utc: Some(1_900_000_000),
+            allow_wasi_plugins: false,
+        };
+        let summary = run_hub_sync_with(&params, |spec| {
+            assert_eq!(spec.mode, "artifact");
+            assert_eq!(spec.egress_tier, "internet_relay");
+            assert_eq!(spec.max_bytes, Some(HUB_MAX_SNAPSHOT_BYTES as u64));
+            assert_eq!(spec.allowlist[0].host, "hub.sharbh.dev");
+            assert_eq!(spec.allowlist[0].path_prefix, "/snapshots/latest.json");
+            assert_eq!(spec.redirect_host_allowlist[0].host, "cdn.sharbh.dev");
+            std::fs::write(&spec.dest_path, &snap_bytes)
+                .map_err(|e| format!("fake write staged: {e}"))?;
+            Ok(ProxyFetchSummary {
+                mode: "artifact".to_owned(),
+                dest_path: spec.dest_path.clone(),
+                sha256: snap_sha.clone(),
+                bytes_written: snap_bytes.len() as u64,
+                chunks_verified: 0,
+                chunks_resumed: 0,
+                redirects_followed: 1,
+                final_origin: "https://cdn.sharbh.dev".to_owned(),
+            })
+        })
+        .unwrap_or_else(|e| panic!("sync failed: {e}"));
+        assert_eq!(summary.snapshot_version, 3);
+        assert_eq!(summary.manifest_count, 1);
+        assert_eq!(std::fs::read(&dest_path).unwrap_or_default(), snap_bytes);
+        let state_before = std::fs::read(&state_path).unwrap_or_default();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::symlink_metadata(&state_path)
+                .unwrap_or_else(|e| panic!("stat state: {e}"))
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+
+        // Tampered snapshot must fail without clobbering dest/state or leaving stage files.
+        let err = run_hub_sync_with(&params, |spec| {
+            std::fs::write(&spec.dest_path, b"{\"tampered\":true}")
+                .map_err(|e| format!("fake write tamper: {e}"))?;
+            Ok(ProxyFetchSummary {
+                mode: "artifact".to_owned(),
+                dest_path: spec.dest_path.clone(),
+                sha256: sha256_hex_lower(b"{\"tampered\":true}"),
+                bytes_written: 17,
+                chunks_verified: 0,
+                chunks_resumed: 0,
+                redirects_followed: 0,
+                final_origin: "https://hub.sharbh.dev".to_owned(),
+            })
+        });
+        assert!(err.is_err());
+        assert_eq!(std::fs::read(&dest_path).unwrap_or_default(), snap_bytes);
+        assert_eq!(std::fs::read(&state_path).unwrap_or_default(), state_before);
+        let leftovers: Vec<_> = std::fs::read_dir(&tmp)
+            .unwrap_or_else(|e| panic!("read_dir: {e}"))
+            .filter_map(Result::ok)
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with(".srx-hub-snapshot.stage.")
+            })
+            .collect();
+        assert!(leftovers.is_empty(), "expected no leftover stage files");
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn hub_pull_verifies_snapshot_builds_weight_spec_and_writes_0400_provenance() {
+        use ed25519_dalek::SigningKey;
+        use srx_policy::hub::{
+            HubSnapshotSigningKeys, HubSnapshotVersions, build_signed_hub_snapshot, mirror_locator,
+            sha256_hex_lower,
+        };
+        use srx_proto::{
+            HUB_SNAPSHOT_SCHEMA_VERSION, HubManifest, TufRevocationMetadata, TufRoleDelegation,
+        };
+        use std::collections::BTreeMap;
+
+        let key_hex = |sk: &SigningKey| -> String {
+            sk.verifying_key()
+                .to_bytes()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect()
+        };
+        let sk = SigningKey::from_bytes(&[9u8; 32]);
+        let mut keys = BTreeMap::new();
+        keys.insert("wk".to_owned(), key_hex(&sk));
+        let deleg = TufRoleDelegation {
+            threshold: 1,
+            key_ids: vec!["wk".to_owned()],
+        };
+        let mut targets = BTreeMap::new();
+        targets.insert(HubArtifactClass::ModelWeight, deleg.clone());
+        targets.insert(HubArtifactClass::Skill, deleg.clone());
+        let root = TufRootMetadata {
+            schema_version: HUB_SNAPSHOT_SCHEMA_VERSION,
+            version: 1,
+            expires_utc_secs: 2_000_000_000,
+            keys,
+            root: deleg.clone(),
+            timestamp: deleg.clone(),
+            snapshot: deleg.clone(),
+            revocation: deleg,
+            targets,
+        };
+        let rev = TufRevocationMetadata {
+            epoch: 1,
+            expires_utc_secs: 2_000_000_000,
+            revoked_key_ids: vec![],
+            revoked_manifest_sha256s: vec![],
+        };
+        let chunk0 = b"GGUF000011112222";
+        let chunk1 = b"tail99";
+        let mut full = Vec::new();
+        full.extend_from_slice(chunk0);
+        full.extend_from_slice(chunk1);
+        let full_sha = sha256_hex_lower(&full);
+        let commit_oid = "a".repeat(40);
+        let weight_manifest = HubManifest {
+            schema_version: HUB_SNAPSHOT_SCHEMA_VERSION,
+            id: "weights/demo-q4".to_owned(),
+            class: HubArtifactClass::ModelWeight,
+            version: "1.0.0".to_owned(),
+            license_spdx: "Apache-2.0".to_owned(),
+            sha256: full_sha.clone(),
+            byte_size: full.len() as u64,
+            chunk_size: 16,
+            chunk_sha256s: vec![sha256_hex_lower(chunk0), sha256_hex_lower(chunk1)],
+            mirrors: vec![mirror_locator(
+                "https://huggingface.co/org/demo/resolve/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/demo.gguf",
+                Some(&commit_oid),
+                "hf",
+            )],
+            canonical_chat_template: Some("sharbh-chat-v2".to_owned()),
+            is_blind_holdout: false,
+            wasi_capability_proof: None,
+        };
+        let skill_manifest = HubManifest {
+            schema_version: HUB_SNAPSHOT_SCHEMA_VERSION,
+            id: "skills/lint".to_owned(),
+            class: HubArtifactClass::Skill,
+            version: "0.1.0".to_owned(),
+            license_spdx: "MIT".to_owned(),
+            sha256: sha256_hex_lower(b"skill"),
+            byte_size: 5,
+            chunk_size: 0,
+            chunk_sha256s: vec![],
+            mirrors: vec![mirror_locator(
+                "https://hub.sharbh.dev/skills/lint.tar",
+                None,
+                "r2",
+            )],
+            canonical_chat_template: None,
+            is_blind_holdout: false,
+            wasi_capability_proof: None,
+        };
+        let mut target_keys = BTreeMap::new();
+        target_keys.insert(HubArtifactClass::ModelWeight, vec![("wk", &sk)]);
+        target_keys.insert(HubArtifactClass::Skill, vec![("wk", &sk)]);
+        let mut tvers = BTreeMap::new();
+        tvers.insert(HubArtifactClass::ModelWeight, 1);
+        tvers.insert(HubArtifactClass::Skill, 1);
+        let snap = build_signed_hub_snapshot(
+            &root,
+            &rev,
+            &[weight_manifest, skill_manifest],
+            &HubSnapshotVersions {
+                generated_utc_secs: 1_800_000_000,
+                expires_utc_secs: 2_000_000_000,
+                timestamp_version: 1,
+                snapshot_version: 1,
+                targets_versions: tvers,
+            },
+            &HubSnapshotSigningKeys {
+                root: vec![("wk", &sk)],
+                timestamp: vec![("wk", &sk)],
+                snapshot: vec![("wk", &sk)],
+                revocation: vec![("wk", &sk)],
+                targets: target_keys,
+            },
+        )
+        .unwrap_or_else(|e| panic!("build snap: {e}"));
+
+        let tmp = std::env::temp_dir().join(format!("srx-hub-pull-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap_or_else(|e| panic!("mkdir: {e}"));
+        let root_path = tmp.join("root.json");
+        let snap_path = tmp.join("snap.json");
+        let dest_path = tmp.join("demo.gguf");
+        let prov_path = tmp.join("provenance.json");
+        std::fs::write(
+            &root_path,
+            serde_json::to_vec(&root).unwrap_or_else(|e| panic!("root json: {e}")),
+        )
+        .unwrap_or_else(|e| panic!("write root: {e}"));
+        std::fs::write(
+            &snap_path,
+            serde_json::to_vec(&snap).unwrap_or_else(|e| panic!("snap json: {e}")),
+        )
+        .unwrap_or_else(|e| panic!("write snap: {e}"));
+
+        let params = PullParams {
+            snapshot: &snap_path,
+            root: &root_path,
+            id: "weights/demo-q4",
+            dest: &dest_path,
+            provenance_out: Some(&prov_path),
+            mirror_index: 0,
+            egress_tier: "internet_relay",
+            allow_lan_rfc1918: false,
+            redirect_hosts: &[],
+            auth_bearer_env: None,
+            now_utc: Some(1_900_000_000),
+            allow_wasi_plugins: false,
+        };
+        let pulled = run_hub_pull_with(&params, |spec| {
+            assert_eq!(spec.mode, "weight");
+            assert_eq!(spec.chunk_size, Some(16));
+            assert_eq!(spec.chunk_sha256s.len(), 2);
+            assert_eq!(spec.expected_bytes, Some(full.len() as u64));
+            assert_eq!(spec.expected_sha256.as_deref(), Some(full_sha.as_str()));
+            assert_eq!(spec.allowlist[0].host, "huggingface.co");
+            Ok(ProxyFetchSummary {
+                mode: "weight".to_owned(),
+                dest_path: spec.dest_path.clone(),
+                sha256: full_sha.clone(),
+                bytes_written: full.len() as u64,
+                chunks_verified: 2,
+                chunks_resumed: 0,
+                redirects_followed: 1,
+                final_origin: "https://cas.huggingface.co".to_owned(),
+            })
+        })
+        .unwrap_or_else(|e| panic!("pull failed: {e}"));
+        assert_eq!(pulled.chunks_verified, 2);
+        assert!(pulled.provenance_path.is_some());
+        let prov: WeightProvenance = serde_json::from_slice(
+            &std::fs::read(&prov_path).unwrap_or_else(|e| panic!("read prov: {e}")),
+        )
+        .unwrap_or_else(|e| panic!("parse prov: {e}"));
+        assert_eq!(prov.weight_sha256, full_sha);
+        assert_eq!(prov.trust_rank, HubTrustTier::SignedManifest);
+        assert_eq!(prov.dsse_key_id.as_deref(), Some("wk"));
+        assert!(prov.manifest_sha256.is_some());
+        assert_eq!(prov.commit_oid.as_deref(), Some(commit_oid.as_str()));
+        assert_eq!(prov.chat_template_override, "sharbh-chat-v2");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::symlink_metadata(&prov_path)
+                .unwrap_or_else(|e| panic!("stat prov: {e}"))
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o400);
+        }
+
+        // --provenance-out rejected on non-weight class (skill).
+        let skill_params = PullParams {
+            id: "skills/lint",
+            ..params
+        };
+        assert!(run_hub_pull_with(&skill_params, |_| Err("must not fetch".to_owned())).is_err());
+
+        // Digest mismatch from fetcher rejected fail-closed.
+        let bad_digest = run_hub_pull_with(&params, |spec| {
+            Ok(ProxyFetchSummary {
+                mode: "weight".to_owned(),
+                dest_path: spec.dest_path.clone(),
+                sha256: "0".repeat(64),
+                bytes_written: full.len() as u64,
+                chunks_verified: 2,
+                chunks_resumed: 0,
+                redirects_followed: 0,
+                final_origin: "https://huggingface.co".to_owned(),
+            })
+        });
+        assert!(bad_digest.is_err());
+
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
