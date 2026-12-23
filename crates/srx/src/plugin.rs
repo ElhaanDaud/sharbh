@@ -24,7 +24,7 @@ use srx_store::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, OpenOptions};
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -249,6 +249,9 @@ pub enum PluginAction {
     VerifyRepo {
         /// Path to the repository root containing .srx/plugins.toml.
         repo: PathBuf,
+        /// Require a Git repository and read strictly from committed HEAD:.srx/plugins.toml.
+        #[arg(long)]
+        require_committed_head: bool,
         /// Demote mismatched or unapproved TrustedRepoHead plugins to Dormant.
         #[arg(long)]
         reconcile: bool,
@@ -519,6 +522,22 @@ pub struct DoctorPluginSummary {
     pub zone0_max_stubs: usize,
     pub zone0_max_tokens: usize,
     pub cedar_plugin_policy_ids: Vec<String>,
+    pub legacy_plugin_json_warnings: Vec<String>,
+}
+
+fn ensure_sha256_prefixed(digest: &str) -> String {
+    if digest.starts_with("sha256:") {
+        digest.to_owned()
+    } else {
+        format!("sha256:{digest}")
+    }
+}
+
+fn has_legacy_plugin_json_only(dir: &Path) -> bool {
+    let has_toml = fs::symlink_metadata(dir.join("plugin.toml")).is_ok();
+    let has_json = fs::symlink_metadata(dir.join("plugin.json"))
+        .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file());
+    !has_toml && has_json
 }
 
 fn is_valid_blake3_prefixed_digest(digest: &str) -> bool {
@@ -542,6 +561,7 @@ pub fn doctor_plugin_summary(state_dir: &Path, safe_mode: bool) -> DoctorPluginS
         zone0_max_stubs: srx_mcp::MAX_ZONE0_SKILL_STUBS,
         zone0_max_tokens: srx_mcp::MAX_ZONE0_SKILL_TOKENS,
         cedar_plugin_policy_ids: Vec::new(),
+        legacy_plugin_json_warnings: Vec::new(),
     };
     let db_path = state_dir.join("srx-kernel.db");
     if !db_path.is_file() {
@@ -564,6 +584,8 @@ pub fn doctor_plugin_summary(state_dir: &Path, safe_mode: bool) -> DoctorPluginS
     let mut cas_digests_valid = 0usize;
     let mut cas_digests_invalid = 0usize;
     let mut policy_ids = BTreeSet::new();
+    let mut legacy_plugin_json_warnings = Vec::new();
+    let cas_root = state_dir.join("plugins").join("cas");
     for rec in &records {
         match rec.state {
             PluginLifecycleState::Active => active += 1,
@@ -571,10 +593,42 @@ pub fn doctor_plugin_summary(state_dir: &Path, safe_mode: bool) -> DoctorPluginS
             PluginLifecycleState::Revoked => revoked += 1,
             _ => {}
         }
-        if is_valid_blake3_prefixed_digest(&rec.bundle_cas_digest) {
-            cas_digests_valid += 1;
+        let mut cas_dir_opt = None;
+        if let Some(hex) = rec
+            .bundle_cas_digest
+            .strip_prefix("blake3:")
+            .filter(|_| is_valid_blake3_prefixed_digest(&rec.bundle_cas_digest))
+        {
+            let cas_dir = cas_root.join(hex);
+            if fs::symlink_metadata(&cas_dir).is_ok() {
+                let intact = fs::symlink_metadata(&cas_dir)
+                    .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_dir())
+                    && compute_bundle_merkle_blake3(&cas_dir).ok().as_deref()
+                        == Some(rec.bundle_cas_digest.as_str());
+                if intact {
+                    cas_digests_valid += 1;
+                } else {
+                    cas_digests_invalid += 1;
+                }
+                cas_dir_opt = Some(cas_dir);
+            } else {
+                cas_digests_valid += 1;
+            }
         } else {
             cas_digests_invalid += 1;
+        }
+        let legacy_in_cas = cas_dir_opt
+            .as_deref()
+            .is_some_and(has_legacy_plugin_json_only);
+        let legacy_in_src = rec
+            .source_uri
+            .strip_prefix("file://")
+            .is_some_and(|p| has_legacy_plugin_json_only(Path::new(p)));
+        if legacy_in_cas || legacy_in_src {
+            legacy_plugin_json_warnings.push(format!(
+                "{}: legacy plugin.json is deprecated; migrate to plugin.toml (schema_version = 1)",
+                rec.plugin_id
+            ));
         }
         let crl_state = store
             .evaluate_plugin_crl_state(rec.tap_id.as_deref(), now_ns)
@@ -649,6 +703,7 @@ pub fn doctor_plugin_summary(state_dir: &Path, safe_mode: bool) -> DoctorPluginS
         zone0_max_stubs: srx_mcp::MAX_ZONE0_SKILL_STUBS,
         zone0_max_tokens: srx_mcp::MAX_ZONE0_SKILL_TOKENS,
         cedar_plugin_policy_ids: policy_ids.into_iter().collect(),
+        legacy_plugin_json_warnings,
     }
 }
 
@@ -683,17 +738,38 @@ fn open_kernel_store(state_dir: Option<PathBuf>) -> Result<KernelStore, String> 
 }
 
 fn load_and_verify_bundle(path: &Path) -> Result<(srx_mcp::ParsedPluginManifest, String), String> {
-    let manifest_path = path.join("plugin.toml");
-    let raw_bytes = crate::hub::read_regular_bounded(
-        &manifest_path,
-        srx_mcp::MAX_PLUGIN_MANIFEST_BYTES,
-        "plugin.toml",
-    )?;
-    let raw =
-        String::from_utf8(raw_bytes).map_err(|e| format!("plugin.toml is not valid UTF-8: {e}"))?;
+    let toml_path = path.join("plugin.toml");
+    let json_path = path.join("plugin.json");
     let known = BTreeSet::new();
-    let parsed =
-        parse_plugin_toml(&raw, &known, false).map_err(|e| format!("invalid plugin.toml: {e}"))?;
+    let parsed = if fs::symlink_metadata(&toml_path).is_ok() {
+        let raw_bytes = crate::hub::read_regular_bounded(
+            &toml_path,
+            srx_mcp::MAX_PLUGIN_MANIFEST_BYTES,
+            "plugin.toml",
+        )?;
+        let raw = String::from_utf8(raw_bytes)
+            .map_err(|e| format!("plugin.toml is not valid UTF-8: {e}"))?;
+        parse_plugin_toml(&raw, &known, false).map_err(|e| format!("invalid plugin.toml: {e}"))?
+    } else if fs::symlink_metadata(&json_path).is_ok() {
+        let raw_bytes = crate::hub::read_regular_bounded(
+            &json_path,
+            srx_mcp::MAX_PLUGIN_MANIFEST_BYTES,
+            "plugin.json",
+        )?;
+        let legacy: srx_mcp::PluginBundleManifest = serde_json::from_slice(&raw_bytes)
+            .map_err(|e| format!("invalid legacy plugin.json: {e}"))?;
+        srx_mcp::from_legacy_plugin_json(&legacy, "legacy", "Apache-2.0", &known)
+            .map_err(|e| format!("invalid legacy plugin.json: {e}"))?
+    } else {
+        let raw_bytes = crate::hub::read_regular_bounded(
+            &toml_path,
+            srx_mcp::MAX_PLUGIN_MANIFEST_BYTES,
+            "plugin.toml",
+        )?;
+        let raw = String::from_utf8(raw_bytes)
+            .map_err(|e| format!("plugin.toml is not valid UTF-8: {e}"))?;
+        parse_plugin_toml(&raw, &known, false).map_err(|e| format!("invalid plugin.toml: {e}"))?
+    };
     if !parsed.manifest.languages.is_empty() {
         srx_mcp::validate_language_plugin_manifest(&parsed).map_err(|e| format!("{e}"))?;
     }
@@ -703,6 +779,280 @@ fn load_and_verify_bundle(path: &Path) -> Result<(srx_mcp::ParsedPluginManifest,
     let merkle =
         compute_bundle_merkle_blake3(path).map_err(|e| format!("merkle check failed: {e}"))?;
     Ok((parsed, merkle))
+}
+
+fn set_dir_mode_0700(path: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))
+            .map_err(|e| format!("chmod 0700 {} failed: {e}", path.display()))?;
+    }
+    let _ = path;
+    Ok(())
+}
+
+fn set_file_mode_0400(path: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o400))
+            .map_err(|e| format!("chmod 0400 {} failed: {e}", path.display()))?;
+    }
+    let _ = path;
+    Ok(())
+}
+
+fn copy_bundle_dir_safe(
+    src_dir: &Path,
+    dst_dir: &Path,
+    depth: usize,
+    file_count: &mut usize,
+    total_bytes: &mut u64,
+) -> Result<(), String> {
+    if depth > srx_mcp::MAX_BUNDLE_DEPTH {
+        return Err(format!(
+            "plugin bundle nesting exceeds max depth ({})",
+            srx_mcp::MAX_BUNDLE_DEPTH
+        ));
+    }
+    let entries = fs::read_dir(src_dir).map_err(|e| format!("read bundle dir failed: {e}"))?;
+    for entry_res in entries {
+        let entry = entry_res.map_err(|e| format!("read bundle entry failed: {e}"))?;
+        let name = entry.file_name();
+        let src_path = entry.path();
+        let dst_path = dst_dir.join(&name);
+        let meta = fs::symlink_metadata(&src_path)
+            .map_err(|e| format!("stat bundle entry {} failed: {e}", src_path.display()))?;
+        let ft = meta.file_type();
+        if ft.is_symlink() {
+            return Err(format!(
+                "plugin bundle contains forbidden symlink: {}",
+                src_path.display()
+            ));
+        }
+        if ft.is_dir() {
+            fs::create_dir(&dst_path)
+                .map_err(|e| format!("create CAS subdir {} failed: {e}", dst_path.display()))?;
+            set_dir_mode_0700(&dst_path)?;
+            copy_bundle_dir_safe(&src_path, &dst_path, depth + 1, file_count, total_bytes)?;
+            continue;
+        }
+        if !ft.is_file() {
+            return Err(format!(
+                "plugin bundle contains non-regular file: {}",
+                src_path.display()
+            ));
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt as _;
+            if meta.nlink() > 1 {
+                return Err(format!(
+                    "plugin bundle contains forbidden hardlink: {}",
+                    src_path.display()
+                ));
+            }
+        }
+        *file_count += 1;
+        if *file_count > srx_mcp::MAX_BUNDLE_FILES {
+            return Err(format!(
+                "plugin bundle exceeds max file count ({})",
+                srx_mcp::MAX_BUNDLE_FILES
+            ));
+        }
+        *total_bytes = total_bytes.saturating_add(meta.len());
+        if *total_bytes > srx_mcp::MAX_BUNDLE_TOTAL_BYTES {
+            return Err(format!(
+                "plugin bundle exceeds max total size ({} bytes)",
+                srx_mcp::MAX_BUNDLE_TOTAL_BYTES
+            ));
+        }
+        let mut src_opts = OpenOptions::new();
+        src_opts.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            src_opts
+                .custom_flags(crate::audit::unix_o_nofollow() | crate::audit::unix_o_nonblock());
+        }
+        let src_file = src_opts
+            .open(&src_path)
+            .map_err(|e| format!("open bundle file {} failed: {e}", src_path.display()))?;
+        let mut bytes = Vec::with_capacity(usize::try_from(meta.len()).unwrap_or(0));
+        src_file
+            .take(srx_mcp::MAX_BUNDLE_TOTAL_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("read bundle file {} failed: {e}", src_path.display()))?;
+        let mut dst_opts = OpenOptions::new();
+        dst_opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            dst_opts.mode(0o600);
+        }
+        let mut dst_file = dst_opts
+            .open(&dst_path)
+            .map_err(|e| format!("create CAS file {} failed: {e}", dst_path.display()))?;
+        dst_file
+            .write_all(&bytes)
+            .map_err(|e| format!("write CAS file {} failed: {e}", dst_path.display()))?;
+        drop(dst_file);
+        set_file_mode_0400(&dst_path)?;
+    }
+    Ok(())
+}
+
+fn stage_and_commit_plugin_cas(
+    state_dir: &Path,
+    source_dir: &Path,
+    expected_merkle: &str,
+) -> Result<PathBuf, String> {
+    let hex = expected_merkle
+        .strip_prefix("blake3:")
+        .filter(|_| is_valid_blake3_prefixed_digest(expected_merkle))
+        .ok_or_else(|| format!("invalid bundle_cas_digest: {expected_merkle}"))?;
+    let plugins_root = state_dir.join("plugins");
+    let cas_root = plugins_root.join("cas");
+    let staging_root = plugins_root.join("staging");
+    let target_cas = cas_root.join(hex);
+
+    fs::create_dir_all(&cas_root).map_err(|e| format!("create CAS dir failed: {e}"))?;
+    fs::create_dir_all(&staging_root).map_err(|e| format!("create staging dir failed: {e}"))?;
+    set_dir_mode_0700(&plugins_root)?;
+    set_dir_mode_0700(&cas_root)?;
+    set_dir_mode_0700(&staging_root)?;
+
+    if fs::symlink_metadata(&target_cas).is_ok() {
+        let meta = fs::symlink_metadata(&target_cas)
+            .map_err(|e| format!("stat existing CAS dir failed: {e}"))?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+            return Err(format!(
+                "existing CAS entry {} is not a regular directory",
+                target_cas.display()
+            ));
+        }
+        let actual = compute_bundle_merkle_blake3(&target_cas)
+            .map_err(|e| format!("CAS integrity verification failed: {e}"))?;
+        if actual != expected_merkle {
+            return Err(format!(
+                "CAS tamper detected at {}: expected {expected_merkle}, got {actual}",
+                target_cas.display()
+            ));
+        }
+        return Ok(target_cas);
+    }
+
+    let pid = std::process::id();
+    let nanos = now_unix_ns();
+    let mut stage_dir = None;
+    for attempt in 0u32..16 {
+        let candidate = staging_root.join(format!("tmp-{pid}-{nanos}-{attempt}"));
+        match fs::create_dir(&candidate) {
+            Ok(()) => {
+                stage_dir = Some(candidate);
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("create staging subdir failed: {e}")),
+        }
+    }
+    let stage_dir = stage_dir.ok_or_else(|| "could not allocate unique staging dir".to_owned())?;
+    set_dir_mode_0700(&stage_dir)?;
+
+    let mut file_count = 0usize;
+    let mut total_bytes = 0u64;
+    if let Err(err) =
+        copy_bundle_dir_safe(source_dir, &stage_dir, 0, &mut file_count, &mut total_bytes)
+    {
+        let _ = fs::remove_dir_all(&stage_dir);
+        return Err(err);
+    }
+
+    let staged_merkle = match compute_bundle_merkle_blake3(&stage_dir) {
+        Ok(m) => m,
+        Err(e) => {
+            let _ = fs::remove_dir_all(&stage_dir);
+            return Err(format!("staged CAS merkle verification failed: {e}"));
+        }
+    };
+    if staged_merkle != expected_merkle {
+        let _ = fs::remove_dir_all(&stage_dir);
+        return Err(format!(
+            "source bundle changed during staging (expected {expected_merkle}, got {staged_merkle})"
+        ));
+    }
+
+    match fs::rename(&stage_dir, &target_cas) {
+        Ok(()) => Ok(target_cas),
+        Err(rename_err) => {
+            let _ = fs::remove_dir_all(&stage_dir);
+            if fs::symlink_metadata(&target_cas).is_ok() {
+                let actual = compute_bundle_merkle_blake3(&target_cas)
+                    .map_err(|e| format!("concurrent CAS verification failed: {e}"))?;
+                if actual == expected_merkle {
+                    return Ok(target_cas);
+                }
+            }
+            Err(format!("atomic CAS commit failed: {rename_err}"))
+        }
+    }
+}
+
+fn load_repo_plugins_toml_trusted(
+    repo: &Path,
+    require_committed_head: bool,
+) -> Result<(String, &'static str), String> {
+    let has_git = fs::symlink_metadata(repo.join(".git")).is_ok();
+    if has_git {
+        let repo_str = repo
+            .to_str()
+            .ok_or_else(|| "repo path must be valid UTF-8".to_owned())?;
+        let output = Command::new("git")
+            .args([
+                "-C",
+                repo_str,
+                "-c",
+                "core.fsmonitor=false",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "show",
+                "HEAD:.srx/plugins.toml",
+            ])
+            .output()
+            .map_err(|e| format!("failed to run git show HEAD:.srx/plugins.toml: {e}"))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(format!(
+                "failed to read committed HEAD:.srx/plugins.toml: {}",
+                stderr.trim()
+            ));
+        }
+        if output.stdout.len() > srx_mcp::MAX_PLUGIN_MANIFEST_BYTES {
+            return Err(format!(
+                "HEAD:.srx/plugins.toml exceeds {} bytes",
+                srx_mcp::MAX_PLUGIN_MANIFEST_BYTES
+            ));
+        }
+        let raw = String::from_utf8(output.stdout)
+            .map_err(|e| format!("HEAD:.srx/plugins.toml is not valid UTF-8: {e}"))?;
+        return Ok((raw, "committed_head"));
+    }
+    if require_committed_head {
+        return Err(
+            "PlainFolder repository rejected: --require-committed-head requires a Git repository with committed HEAD:.srx/plugins.toml"
+                .to_owned(),
+        );
+    }
+    let cfg_path = repo.join(".srx").join("plugins.toml");
+    let raw_bytes = crate::hub::read_regular_bounded(
+        &cfg_path,
+        srx_mcp::MAX_PLUGIN_MANIFEST_BYTES,
+        "plugins.toml",
+    )?;
+    let raw = String::from_utf8(raw_bytes)
+        .map_err(|e| format!("plugins.toml is not valid UTF-8: {e}"))?;
+    Ok((raw, "working_tree"))
 }
 
 fn emit_json<T: Serialize>(value: &T) -> Result<(), String> {
@@ -762,9 +1112,14 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                     "license_spdx": parsed.manifest.spdx_license,
                     "bundle_cas_digest": merkle,
                     "manifest_jcs_sha256": parsed.manifest_jcs_sha256,
+                    "deprecated_plugin_json": parsed.deprecated_plugin_json,
+                    "warnings": parsed.upgrade_warnings,
                 }))?;
             } else {
                 println!("OK: {} ({merkle})", parsed.manifest.id);
+                for w in &parsed.upgrade_warnings {
+                    println!("WARN: {w}");
+                }
             }
             Ok(())
         }
@@ -969,12 +1324,14 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                     ));
                 }
             }
+            let manifest_jcs_sha256 = ensure_sha256_prefixed(&parsed.manifest_jcs_sha256);
+            let target_state_dir = state_dir.unwrap_or_else(crate::default_state_dir);
             if via_daemon {
-                let dir = state_dir.unwrap_or_else(crate::default_state_dir);
+                let _cas_dir = stage_and_commit_plugin_cas(&target_state_dir, &path, &merkle)?;
                 let req = PluginInstallReq {
                     plugin_id: parsed.manifest.id.clone(),
                     bundle_cas_digest: merkle.clone(),
-                    manifest_jcs_sha256: format!("sha256:{}", parsed.manifest_jcs_sha256),
+                    manifest_jcs_sha256,
                     scope: "UserGlobal".to_owned(),
                     trust_rank: TrustRank::VerifiedArtifact,
                     license_spdx: parsed.manifest.spdx_license.clone(),
@@ -983,7 +1340,7 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                     activate,
                 };
                 let resp: PluginActionResp = crate::client::rpc_call(
-                    &dir,
+                    &target_state_dir,
                     SocketPlane::Client,
                     rpc_kind::PLUGIN_INSTALL,
                     &req,
@@ -996,10 +1353,15 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                         resp.plugin_id,
                         resp.state.as_str()
                     );
+                    if parsed.deprecated_plugin_json {
+                        for w in &parsed.upgrade_warnings {
+                            println!("WARN: {w}");
+                        }
+                    }
                 }
                 return Ok(());
             }
-            let store = open_kernel_store(state_dir)?;
+            let store = open_kernel_store(Some(target_state_dir.clone()))?;
             if store
                 .is_plugin_revoked(&parsed.manifest.id, &merkle, None, now_ns)
                 .map_err(|e| e.to_string())?
@@ -1009,6 +1371,7 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                     parsed.manifest.id
                 ));
             }
+            let cas_dir = stage_and_commit_plugin_cas(&target_state_dir, &path, &merkle)?;
             let state = if activate {
                 PluginLifecycleState::Active
             } else {
@@ -1019,7 +1382,7 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                     &PluginInstalledRecord {
                         plugin_id: parsed.manifest.id.clone(),
                         bundle_cas_digest: merkle.clone(),
-                        manifest_jcs_sha256: format!("sha256:{}", parsed.manifest_jcs_sha256),
+                        manifest_jcs_sha256,
                         scope: "UserGlobal".to_owned(),
                         state,
                         trust_rank: TrustRank::VerifiedArtifact,
@@ -1040,6 +1403,9 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                     "plugin_id": parsed.manifest.id,
                     "bundle_cas_digest": merkle,
                     "state": state.as_str(),
+                    "cas_dir": cas_dir.display().to_string(),
+                    "deprecated_plugin_json": parsed.deprecated_plugin_json,
+                    "warnings": parsed.upgrade_warnings,
                 }))?;
             } else {
                 println!(
@@ -1047,6 +1413,11 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                     parsed.manifest.id,
                     state.as_str()
                 );
+                if parsed.deprecated_plugin_json {
+                    for w in &parsed.upgrade_warnings {
+                        println!("WARN: {w}");
+                    }
+                }
             }
             Ok(())
         }
@@ -1146,18 +1517,12 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
         },
         PluginAction::VerifyRepo {
             repo,
+            require_committed_head,
             reconcile,
             state_dir,
             json,
         } => {
-            let cfg_path = repo.join(".srx").join("plugins.toml");
-            let raw_bytes = crate::hub::read_regular_bounded(
-                &cfg_path,
-                srx_mcp::MAX_PLUGIN_MANIFEST_BYTES,
-                "plugins.toml",
-            )?;
-            let raw = String::from_utf8(raw_bytes)
-                .map_err(|e| format!("plugins.toml is not valid UTF-8: {e}"))?;
+            let (raw, source_kind) = load_repo_plugins_toml_trusted(&repo, require_committed_head)?;
             let cfg =
                 parse_repo_plugins_toml(&raw).map_err(|e| format!("invalid plugins.toml: {e}"))?;
             let store = open_kernel_store(state_dir)?;
@@ -1200,6 +1565,7 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
             if json {
                 emit_json(&serde_json::json!({
                     "ok": ok,
+                    "source": source_kind,
                     "plugin_count": cfg.plugins.len(),
                     "unapproved": unapproved,
                     "revoked": revoked,
@@ -1210,7 +1576,7 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                 }))?;
             } else {
                 println!(
-                    "Repo plugins check: ok={ok} count={} unapproved={} revoked={}",
+                    "Repo plugins check: ok={ok} source={source_kind} count={} unapproved={} revoked={}",
                     cfg.plugins.len(),
                     unapproved.len(),
                     revoked.len()

@@ -1947,3 +1947,261 @@ fn plugin_cli_theme_wcag_safety_capsule_and_pull_oci_guards()
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn plugin_cli_cuj1_cas_stage_legacy_json_doctor_and_committed_head_verify_repo()
+-> Result<(), Box<dyn std::error::Error>> {
+    let base = temp_dir("cuj1-legacy-cas-head");
+    let legacy_dir = base.join("legacy-bundle");
+    let state_dir = base.join("state");
+    let plain_repo = base.join("plain-repo");
+    let git_repo = base.join("git-repo");
+    std::fs::create_dir_all(&legacy_dir)?;
+    std::fs::create_dir_all(&state_dir)?;
+    std::fs::create_dir_all(plain_repo.join(".srx"))?;
+    std::fs::create_dir_all(git_repo.join(".srx"))?;
+
+    // 1. Legacy plugin.json bridge (no plugin.toml).
+    let legacy_json = serde_json::json!({
+        "id": "old-demo",
+        "name": "Old Demo",
+        "version": "0.1.0",
+        "description": "Legacy JSON bundle",
+        "skills": [],
+        "rules": [],
+        "mcp_servers": [],
+        "sidecars": [],
+        "enabled": true
+    });
+    std::fs::write(
+        legacy_dir.join("plugin.json"),
+        serde_json::to_vec_pretty(&legacy_json)?,
+    )?;
+
+    let val_out = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "validate",
+            legacy_dir.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        val_out.status.success(),
+        "legacy validate failed: {}",
+        String::from_utf8_lossy(&val_out.stderr)
+    );
+    let val_json: serde_json::Value = serde_json::from_slice(&val_out.stdout)?;
+    assert_eq!(val_json["valid"], true);
+    assert_eq!(val_json["plugin_id"], "legacy/old-demo");
+    assert_eq!(val_json["deprecated_plugin_json"], true);
+    let val_warnings = val_json["warnings"]
+        .as_array()
+        .ok_or("missing warnings array")?;
+    assert!(
+        val_warnings
+            .iter()
+            .any(|w| w.as_str().is_some_and(|s| s.contains("plugin.json"))),
+        "expected plugin.json warning, got {val_warnings:?}"
+    );
+
+    // 2. Install stages 0700 CAS copy on disk and surfaces legacy warning.
+    let inst_out = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "install",
+            legacy_dir.to_str().unwrap_or(""),
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--activate",
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        inst_out.status.success(),
+        "legacy install failed: {}",
+        String::from_utf8_lossy(&inst_out.stderr)
+    );
+    let inst_json: serde_json::Value = serde_json::from_slice(&inst_out.stdout)?;
+    assert_eq!(inst_json["deprecated_plugin_json"], true);
+    let digest = inst_json["bundle_cas_digest"]
+        .as_str()
+        .ok_or("missing bundle_cas_digest")?
+        .to_owned();
+    let hex = digest
+        .strip_prefix("blake3:")
+        .ok_or("expected blake3: prefix")?;
+    let cas_dir = state_dir.join("plugins").join("cas").join(hex);
+    assert!(
+        cas_dir.is_dir(),
+        "expected CAS dir at {}",
+        cas_dir.display()
+    );
+    assert_eq!(
+        inst_json["cas_dir"].as_str(),
+        Some(cas_dir.to_str().unwrap_or(""))
+    );
+
+    // 3. srx doctor reports valid CAS digest and legacy plugin.json warning.
+    let doc_out = Command::new(srx_bin())
+        .args([
+            "doctor",
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        doc_out.status.success(),
+        "doctor failed: {}",
+        String::from_utf8_lossy(&doc_out.stderr)
+    );
+    let doc_json: serde_json::Value = serde_json::from_slice(&doc_out.stdout)?;
+    assert_eq!(doc_json["plugins"]["cas_digests_valid"], 1);
+    assert_eq!(doc_json["plugins"]["cas_digests_invalid"], 0);
+    let legacy_warns = doc_json["plugins"]["legacy_plugin_json_warnings"]
+        .as_array()
+        .ok_or("missing legacy_plugin_json_warnings")?;
+    assert!(
+        legacy_warns.iter().any(|w| {
+            w.as_str()
+                .is_some_and(|s| s.contains("legacy/old-demo") && s.contains("deprecated"))
+        }),
+        "expected legacy warning for legacy/old-demo, got {legacy_warns:?}"
+    );
+
+    // 4. PlainFolder verify-repo --require-committed-head fails closed.
+    let repo_toml_d1 = format!(
+        "schema_version = 1\n\n[[plugins]]\nid = \"legacy/old-demo\"\ndigest = \"{digest}\"\nsource = \"https://github.com/acme/old-demo.git\"\n"
+    );
+    std::fs::write(plain_repo.join(".srx").join("plugins.toml"), &repo_toml_d1)?;
+    let plain_out = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "verify-repo",
+            plain_repo.to_str().unwrap_or(""),
+            "--require-committed-head",
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+        ])
+        .output()?;
+    assert!(!plain_out.status.success());
+    let plain_err = String::from_utf8_lossy(&plain_out.stderr);
+    assert!(
+        plain_err.contains("PlainFolder"),
+        "expected PlainFolder rejection, got {plain_err}"
+    );
+
+    // 5. Committed HEAD verify-repo ignores uncommitted working-tree tampering.
+    let git_init = Command::new("git")
+        .args(["-C", git_repo.to_str().unwrap_or(""), "init", "-q"])
+        .output()?;
+    assert!(git_init.status.success());
+    std::fs::write(git_repo.join(".srx").join("plugins.toml"), &repo_toml_d1)?;
+    let git_add = Command::new("git")
+        .args([
+            "-C",
+            git_repo.to_str().unwrap_or(""),
+            "add",
+            ".srx/plugins.toml",
+        ])
+        .output()?;
+    assert!(git_add.status.success());
+    let git_commit = Command::new("git")
+        .args([
+            "-C",
+            git_repo.to_str().unwrap_or(""),
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "-q",
+            "-m",
+            "pin legacy plugin",
+        ])
+        .output()?;
+    assert!(
+        git_commit.status.success(),
+        "test git commit failed: {}",
+        String::from_utf8_lossy(&git_commit.stderr)
+    );
+    let approve = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "approve",
+            "legacy/old-demo",
+            "--digest",
+            &digest,
+            "--repo",
+            git_repo.to_str().unwrap_or(""),
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+        ])
+        .output()?;
+    assert!(
+        approve.status.success(),
+        "approve failed: {}",
+        String::from_utf8_lossy(&approve.stderr)
+    );
+
+    // Overwrite working tree without committing.
+    let tampered_toml = format!(
+        "schema_version = 1\n\n[[plugins]]\nid = \"legacy/old-demo\"\ndigest = \"blake3:{}\"\nsource = \"https://github.com/acme/old-demo.git\"\n",
+        "0".repeat(64)
+    );
+    std::fs::write(git_repo.join(".srx").join("plugins.toml"), tampered_toml)?;
+    let verify_head = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "verify-repo",
+            git_repo.to_str().unwrap_or(""),
+            "--require-committed-head",
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        verify_head.status.success(),
+        "verify-repo HEAD failed: {}",
+        String::from_utf8_lossy(&verify_head.stderr)
+    );
+    let vh_json: serde_json::Value = serde_json::from_slice(&verify_head.stdout)?;
+    assert_eq!(vh_json["ok"], true);
+    assert_eq!(vh_json["source"], "committed_head");
+    assert_eq!(vh_json["unapproved"], serde_json::json!([]));
+
+    // 6. On-disk CAS tamper is detected by srx doctor.
+    let cas_manifest = cas_dir.join("plugin.json");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&cas_manifest, std::fs::Permissions::from_mode(0o600))?;
+    }
+    std::fs::write(&cas_manifest, b"{\"tampered\":true}")?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&cas_manifest, std::fs::Permissions::from_mode(0o400))?;
+    }
+    let doc_tampered = Command::new(srx_bin())
+        .args([
+            "doctor",
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(doc_tampered.status.success());
+    let dt_json: serde_json::Value = serde_json::from_slice(&doc_tampered.stdout)?;
+    assert_eq!(dt_json["plugins"]["cas_digests_valid"], 0);
+    assert_eq!(dt_json["plugins"]["cas_digests_invalid"], 1);
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}
