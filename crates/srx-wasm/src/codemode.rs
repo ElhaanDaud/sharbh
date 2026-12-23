@@ -43,6 +43,8 @@ pub const MAX_CODEMODE_SCRIPT_BYTES: usize = 1024 * 1024;
 pub const MAX_CODEMODE_CHECKPOINT_BYTES: usize = 2 * 1024 * 1024;
 const MAX_SUBSTITUTION_DEPTH: usize = 32;
 const MAX_SUBSTITUTION_NODES: usize = 4_096;
+const MAX_CODEMODE_BINDINGS: usize = 512;
+const MAX_CODEMODE_TOOL_NAME_BYTES: usize = 128;
 const HARD_MAX_PTC_STEPS: u64 = 1_000_000;
 const HARD_MAX_PTC_HEAP_BYTES: u64 = 64 * 1024 * 1024;
 const HARD_MAX_PTC_WALL_TIMEOUT_MS: u64 = 60_000;
@@ -85,7 +87,21 @@ pub struct DefaultCodemodePolicyGate;
 
 impl CodemodePolicyChecker for DefaultCodemodePolicyGate {
     fn check_step(&self, _session_id: SessionId, call: &CodemodeToolCall) -> PolicyVerdict {
-        if call.tool_name.chars().any(char::is_control) {
+        if call.tool_name.trim().is_empty()
+            || call.tool_name.len() > MAX_CODEMODE_TOOL_NAME_BYTES
+            || call
+                .tool_name
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
+            || call
+                .step_id
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
+            || call
+                .call_id
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
+        {
             return PolicyVerdict::Forbid {
                 rule_id: "codemode-invalid-tool-name".to_owned(),
             };
@@ -147,12 +163,57 @@ impl CodemodeRunner {
         }
     }
 
+    fn charge_bytes(budget: &mut usize, amount: usize) -> bool {
+        if amount > *budget {
+            return false;
+        }
+        *budget -= amount;
+        true
+    }
+
+    fn estimate_value_bytes(val: &Value, depth: usize, budget: &mut usize) -> bool {
+        if depth > MAX_SUBSTITUTION_DEPTH {
+            return false;
+        }
+        match val {
+            Value::Null => Self::charge_bytes(budget, 4),
+            Value::Bool(b) => Self::charge_bytes(budget, if *b { 4 } else { 5 }),
+            Value::Number(n) => Self::charge_bytes(budget, n.to_string().len().max(1)),
+            Value::String(s) => Self::charge_bytes(budget, s.len().saturating_add(2)),
+            Value::Array(items) => {
+                if !Self::charge_bytes(budget, 2) {
+                    return false;
+                }
+                for item in items {
+                    if !Self::estimate_value_bytes(item, depth + 1, budget) {
+                        return false;
+                    }
+                }
+                true
+            }
+            Value::Object(map) => {
+                if !Self::charge_bytes(budget, 2) {
+                    return false;
+                }
+                for (k, v) in map {
+                    if !Self::charge_bytes(budget, k.len().saturating_add(3))
+                        || !Self::estimate_value_bytes(v, depth + 1, budget)
+                    {
+                        return false;
+                    }
+                }
+                true
+            }
+        }
+    }
+
     fn substitute_value(
         val: &Value,
         bindings: &BTreeMap<String, Value>,
         prev: Option<&Value>,
         depth: usize,
         remaining_nodes: &mut usize,
+        remaining_bytes: &mut usize,
     ) -> Result<Value, WasmError> {
         if depth > MAX_SUBSTITUTION_DEPTH || *remaining_nodes == 0 {
             return Err(WasmError::GuestTrap(
@@ -163,14 +224,28 @@ impl CodemodeRunner {
         match val {
             Value::String(s) => {
                 if s == "$prev" {
-                    return Ok(prev.cloned().unwrap_or(Value::Null));
+                    let bound = prev.unwrap_or(&Value::Null);
+                    if !Self::estimate_value_bytes(bound, depth, remaining_bytes) {
+                        return Err(WasmError::MemoryLimitExceeded);
+                    }
+                    return Ok(bound.clone());
                 }
                 if let Some(key) = s.strip_prefix("$steps.") {
-                    return Ok(bindings.get(key).cloned().unwrap_or(Value::Null));
+                    let bound = bindings.get(key).unwrap_or(&Value::Null);
+                    if !Self::estimate_value_bytes(bound, depth, remaining_bytes) {
+                        return Err(WasmError::MemoryLimitExceeded);
+                    }
+                    return Ok(bound.clone());
+                }
+                if !Self::charge_bytes(remaining_bytes, s.len().saturating_add(2)) {
+                    return Err(WasmError::MemoryLimitExceeded);
                 }
                 Ok(val.clone())
             }
             Value::Array(items) => {
+                if !Self::charge_bytes(remaining_bytes, 2) {
+                    return Err(WasmError::MemoryLimitExceeded);
+                }
                 let mut out = Vec::with_capacity(items.len());
                 for item in items {
                     out.push(Self::substitute_value(
@@ -179,21 +254,40 @@ impl CodemodeRunner {
                         prev,
                         depth + 1,
                         remaining_nodes,
+                        remaining_bytes,
                     )?);
                 }
                 Ok(Value::Array(out))
             }
             Value::Object(map) => {
+                if !Self::charge_bytes(remaining_bytes, 2) {
+                    return Err(WasmError::MemoryLimitExceeded);
+                }
                 let mut out = serde_json::Map::with_capacity(map.len());
                 for (k, v) in map {
+                    if !Self::charge_bytes(remaining_bytes, k.len().saturating_add(3)) {
+                        return Err(WasmError::MemoryLimitExceeded);
+                    }
                     out.insert(
                         k.clone(),
-                        Self::substitute_value(v, bindings, prev, depth + 1, remaining_nodes)?,
+                        Self::substitute_value(
+                            v,
+                            bindings,
+                            prev,
+                            depth + 1,
+                            remaining_nodes,
+                            remaining_bytes,
+                        )?,
                     );
                 }
                 Ok(Value::Object(out))
             }
-            other => Ok(other.clone()),
+            other => {
+                if !Self::estimate_value_bytes(other, depth, remaining_bytes) {
+                    return Err(WasmError::MemoryLimitExceeded);
+                }
+                Ok(other.clone())
+            }
         }
     }
 
@@ -230,12 +324,17 @@ impl CodemodeRunner {
 
             let step: &CodemodeStep = &ckpt.plan.steps[ckpt.next_step_index];
             let mut remaining_nodes = MAX_SUBSTITUTION_NODES;
+            let mut remaining_bytes = limits
+                .max_heap_bytes
+                .min(MAX_CODEMODE_CHECKPOINT_BYTES as u64)
+                as usize;
             let resolved_args = Self::substitute_value(
                 &step.args_json,
                 &ckpt.bindings,
                 ckpt.last_output.as_ref(),
                 0,
                 &mut remaining_nodes,
+                &mut remaining_bytes,
             )?;
             let args_bytes = serde_json::to_vec(&resolved_args)
                 .map_err(|e| WasmError::GuestTrap(format!("serialize args failed: {e}")))?;
@@ -303,9 +402,23 @@ impl CodemodeRunner {
                 out_val
             };
 
+            if !ckpt.bindings.contains_key(&step.step_id)
+                && ckpt.bindings.len() >= MAX_CODEMODE_BINDINGS
+            {
+                return Ok(PtcOutcome::BudgetExceeded {
+                    kind: "heap_bytes".to_owned(),
+                });
+            }
             ckpt.bindings
                 .insert(step.step_id.clone(), final_val.clone());
             if let Some(ref alias) = step.bind_output_as {
+                if !ckpt.bindings.contains_key(alias)
+                    && ckpt.bindings.len() >= MAX_CODEMODE_BINDINGS
+                {
+                    return Ok(PtcOutcome::BudgetExceeded {
+                        kind: "heap_bytes".to_owned(),
+                    });
+                }
                 ckpt.bindings.insert(alias.clone(), final_val.clone());
             }
             ckpt.last_output = Some(final_val);
@@ -314,6 +427,11 @@ impl CodemodeRunner {
 
         let output_json = serde_json::to_vec(&ckpt.last_output.unwrap_or(Value::Null))
             .map_err(|e| WasmError::GuestTrap(format!("serialize final output failed: {e}")))?;
+        if (output_json.len() as u64) > limits.max_heap_bytes {
+            return Ok(PtcOutcome::BudgetExceeded {
+                kind: "heap_bytes".to_owned(),
+            });
+        }
         Ok(PtcOutcome::Completed {
             output_json,
             steps_used: ckpt.steps_used,
@@ -413,10 +531,28 @@ impl PtcRuntime for CodemodeRunner {
             raw_reply
         };
 
+        let est_bindings = serde_json::to_vec(&ckpt.bindings)
+            .map(|b| b.len() as u64)
+            .unwrap_or(u64::MAX);
+        if est_bindings.saturating_add(reply_str.len() as u64) > limits.max_heap_bytes {
+            return Ok(PtcOutcome::BudgetExceeded {
+                kind: "heap_bytes".to_owned(),
+            });
+        }
         let step_id = step.step_id.clone();
         let alias = step.bind_output_as.clone();
+        if !ckpt.bindings.contains_key(&step_id) && ckpt.bindings.len() >= MAX_CODEMODE_BINDINGS {
+            return Ok(PtcOutcome::BudgetExceeded {
+                kind: "heap_bytes".to_owned(),
+            });
+        }
         ckpt.bindings.insert(step_id, reply_val.clone());
         if let Some(a) = alias {
+            if !ckpt.bindings.contains_key(&a) && ckpt.bindings.len() >= MAX_CODEMODE_BINDINGS {
+                return Ok(PtcOutcome::BudgetExceeded {
+                    kind: "heap_bytes".to_owned(),
+                });
+            }
             ckpt.bindings.insert(a, reply_val.clone());
         }
         ckpt.last_output = Some(reply_val);

@@ -206,9 +206,16 @@ impl<'a> Reader<'a> {
             )));
         }
         let bytes = self.read_bytes(len)?;
-        std::str::from_utf8(bytes)
-            .map(str::to_owned)
-            .map_err(|_| WasmError::InvalidModule("non-UTF-8 name in wasm module".to_owned()))
+        let s = std::str::from_utf8(bytes)
+            .map_err(|_| WasmError::InvalidModule("non-UTF-8 name in wasm module".to_owned()))?;
+        if s.chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+        {
+            return Err(WasmError::InvalidModule(
+                "wasm name contains control or invisible format character".to_owned(),
+            ));
+        }
+        Ok(s.to_owned())
     }
 
     fn read_limits(&mut self) -> Result<(u32, Option<u32>), WasmError> {
@@ -344,14 +351,24 @@ impl ParsedWasmModule {
                                 "param count {param_count} exceeds {MAX_WASM_PARAMS}"
                             )));
                         }
-                        let _ = sr.read_bytes(param_count)?;
+                        let param_bytes = sr.read_bytes(param_count)?;
+                        if param_bytes.iter().any(|&b| !matches!(b, 0x7c..=0x7f)) {
+                            return Err(WasmError::InvalidModule(
+                                "invalid wasm param value type".to_owned(),
+                            ));
+                        }
                         let result_count = sr.read_leb_u32()? as usize;
                         if result_count > MAX_WASM_RESULTS {
                             return Err(WasmError::InvalidModule(format!(
                                 "result count {result_count} exceeds {MAX_WASM_RESULTS}"
                             )));
                         }
-                        let _ = sr.read_bytes(result_count)?;
+                        let result_bytes = sr.read_bytes(result_count)?;
+                        if result_bytes.iter().any(|&b| !matches!(b, 0x7c..=0x7f)) {
+                            return Err(WasmError::InvalidModule(
+                                "invalid wasm result value type".to_owned(),
+                            ));
+                        }
                         types.push(FuncType {
                             param_count,
                             result_count,
@@ -406,7 +423,12 @@ impl ParsedWasmModule {
                         )));
                     }
                     for _ in 0..count {
-                        let _elem_type = sr.read_u8()?;
+                        let elem_type = sr.read_u8()?;
+                        if !matches!(elem_type, 0x70 | 0x6f) {
+                            return Err(WasmError::InvalidModule(format!(
+                                "unsupported table elem_type 0x{elem_type:02x}"
+                            )));
+                        }
                         let (min, _max) = sr.read_limits()?;
                         table_elements = table_elements.saturating_add(min);
                     }
@@ -470,7 +492,12 @@ impl ParsedWasmModule {
                         let mut local_count = 0usize;
                         for _ in 0..local_groups {
                             let n = br.read_leb_u32()? as usize;
-                            let _valtype = br.read_u8()?;
+                            let valtype = br.read_u8()?;
+                            if !matches!(valtype, 0x7c..=0x7f) {
+                                return Err(WasmError::InvalidModule(format!(
+                                    "invalid wasm local value type 0x{valtype:02x}"
+                                )));
+                            }
                             local_count = local_count.checked_add(n).ok_or_else(|| {
                                 WasmError::InvalidModule("local count overflow".to_owned())
                             })?;
@@ -487,6 +514,11 @@ impl ParsedWasmModule {
                 _ => {
                     // Skip unsupported non-essential sections cleanly (data/global/start etc.).
                 }
+            }
+            if matches!(section_id, 1 | 2 | 3 | 4 | 5 | 7 | 10) && sr.remaining() != 0 {
+                return Err(WasmError::InvalidModule(format!(
+                    "trailing bytes in wasm section id {section_id}"
+                )));
             }
         }
 
@@ -579,6 +611,14 @@ impl ParsedWasmModule {
             .exports
             .get(export_name)
             .ok_or_else(|| WasmError::GuestTrap(format!("export '{export_name}' not found")))?;
+        let ftype = self.func_type(func_idx)?;
+        if args.len() != ftype.param_count {
+            return Err(WasmError::GuestTrap(format!(
+                "argument count mismatch for export '{export_name}': expected {}, got {}",
+                ftype.param_count,
+                args.len()
+            )));
+        }
 
         let initial_bytes = u64::from(self.initial_memory_pages).saturating_mul(WASM_PAGE_BYTES);
         if initial_bytes > limits.max_linear_memory_bytes {
@@ -888,19 +928,29 @@ impl ParsedWasmModule {
                 }
                 0x3f => {
                     // memory.size
-                    let _mem_idx = *code.get(pc).ok_or_else(|| {
+                    let mem_idx = *code.get(pc).ok_or_else(|| {
                         WasmError::InvalidModule("truncated memory.size".to_owned())
                     })?;
                     pc += 1;
+                    if mem_idx != 0x00 {
+                        return Err(WasmError::InvalidModule(
+                            "invalid non-zero memory index".to_owned(),
+                        ));
+                    }
                     let pages = i32::try_from(memory.len() as u64 / WASM_PAGE_BYTES).unwrap_or(0);
                     stack.push(pages);
                 }
                 0x40 => {
                     // memory.grow
-                    let _mem_idx = *code.get(pc).ok_or_else(|| {
+                    let mem_idx = *code.get(pc).ok_or_else(|| {
                         WasmError::InvalidModule("truncated memory.grow".to_owned())
                     })?;
                     pc += 1;
+                    if mem_idx != 0x00 {
+                        return Err(WasmError::InvalidModule(
+                            "invalid non-zero memory index".to_owned(),
+                        ));
+                    }
                     let delta = pop_i32(stack)?;
                     if delta < 0 {
                         return Err(WasmError::MemoryLimitExceeded);

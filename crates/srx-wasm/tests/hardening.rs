@@ -491,3 +491,167 @@ fn runtime_host_rejects_bad_signatures_ids_exports_and_payloads()
 
     Ok(())
 }
+
+#[test]
+fn deep_wasm_section_smuggling_billion_laughs_and_cli_hardening()
+-> Result<(), Box<dyn std::error::Error>> {
+    use std::process::Command;
+
+    // 1. Trailing bytes inside Type section rejected.
+    let mut trailing_sec = WASM_MAGIC.to_vec();
+    push_section(&mut trailing_sec, 1, &[1, 0x60, 0, 0, 0x00]);
+    assert!(matches!(
+        ParsedWasmModule::parse(&trailing_sec),
+        Err(WasmError::InvalidModule(_))
+    ));
+
+    // 2. BiDi/ZWSP character in export name rejected.
+    let mut bidi_exp = WASM_MAGIC.to_vec();
+    push_section(&mut bidi_exp, 1, &[1, 0x60, 0, 0]);
+    push_section(&mut bidi_exp, 3, &[1, 0]);
+    let bad_name = "f\u{200B}n";
+    let mut exp = vec![1, bad_name.len() as u8];
+    exp.extend_from_slice(bad_name.as_bytes());
+    exp.extend_from_slice(&[0x00, 0]);
+    push_section(&mut bidi_exp, 7, &exp);
+    push_section(&mut bidi_exp, 10, &[1, 2, 0, 0x0b]);
+    assert!(matches!(
+        ParsedWasmModule::parse(&bidi_exp),
+        Err(WasmError::InvalidModule(_))
+    ));
+
+    // 3. Invalid param valtype byte rejected.
+    let mut bad_valtype = WASM_MAGIC.to_vec();
+    push_section(&mut bad_valtype, 1, &[1, 0x60, 1, 0x00, 0]);
+    assert!(matches!(
+        ParsedWasmModule::parse(&bad_valtype),
+        Err(WasmError::InvalidModule(_))
+    ));
+
+    // 4. Invalid table elem_type rejected.
+    let mut bad_tbl = WASM_MAGIC.to_vec();
+    push_section(&mut bad_tbl, 4, &[1, 0x01, 0x00, 1]);
+    assert!(matches!(
+        ParsedWasmModule::parse(&bad_tbl),
+        Err(WasmError::InvalidModule(_))
+    ));
+
+    // 5. Non-zero memory index in memory.size rejected at execution time.
+    let mut bad_mem_idx = WASM_MAGIC.to_vec();
+    push_section(&mut bad_mem_idx, 1, &[1, 0x60, 0, 1, 0x7f]);
+    push_section(&mut bad_mem_idx, 3, &[1, 0]);
+    push_section(&mut bad_mem_idx, 5, &[1, 0x00, 1]);
+    push_section(&mut bad_mem_idx, 7, &[1, 1, b'm', 0x00, 0]);
+    push_section(&mut bad_mem_idx, 10, &[1, 4, 0, 0x3f, 0x01, 0x0b]);
+    let parsed_bad_mem = ParsedWasmModule::parse(&bad_mem_idx)?;
+    let mut null = NullHostDispatcher;
+    assert!(matches!(
+        parsed_bad_mem.execute_export("m", &[], &ExtensionLimits::default(), &mut null),
+        Err(WasmError::InvalidModule(_))
+    ));
+
+    // 6. Extra arguments rejected by execute_export.
+    let add = ParsedWasmModule::parse(&asm_fixture::add_module())?;
+    assert!(matches!(
+        add.execute_export("add", &[1, 2, 3], &ExtensionLimits::default(), &mut null),
+        Err(WasmError::GuestTrap(_))
+    ));
+
+    // 7. Direct verify_and_load_manifest_and_wasm rejects traversal/ZWSP plugin_id, invoke rejects ZWSP export.
+    let sk = SigningKey::from_bytes(&[0x31u8; 32]);
+    let pk = sk.verifying_key().to_bytes();
+    let wasm = asm_fixture::add_module();
+    let host = SandboxedWasmHost::new(vec![pk]);
+    for bad_id in ["../evil", "plug\u{200B}in", " padded "] {
+        let mut m = build_manifest(bad_id, &wasm);
+        sign_plugin_manifest(&mut m, &sk)?;
+        assert!(matches!(
+            host.verify_and_load_manifest_and_wasm(&m, &wasm),
+            Err(WasmError::InvalidModule(_))
+        ));
+    }
+    let mut ok = build_manifest("clean-plugin", &wasm);
+    sign_plugin_manifest(&mut ok, &sk)?;
+    host.verify_and_load_manifest_and_wasm(&ok, &wasm)?;
+    assert!(matches!(
+        host.invoke(&ExtensionCall {
+            extension_id: "clean-plugin".to_owned(),
+            cas_digest: ok.wasm_sha256,
+            export_name: "a\u{200B}dd".to_owned(),
+            payload: Vec::new(),
+            limits: ExtensionLimits::default(),
+            pin: ok.sigstore_pin,
+        }),
+        Err(WasmError::InvalidModule(_))
+    ));
+
+    // 8. Codemode blocks billion-laughs $prev fan-out and ZWSP/BiDi tool_name/step_id.
+    let runner = CodemodeRunner::new(
+        Arc::new(EchoToolHandler),
+        Arc::new(DefaultCodemodePolicyGate),
+    );
+    let sid = SessionId([0x99u8; 16]);
+    let cap_big = WitCapability::ToolInvoke {
+        tool_name: "big".to_owned(),
+    };
+    let fanout_plan = CodemodePlan {
+        plan_id: "boom".to_owned(),
+        declared_capabilities: vec![cap_big.clone()],
+        steps: vec![
+            CodemodeStep {
+                step_id: "s1".to_owned(),
+                capability: cap_big.clone(),
+                tool_name: "big".to_owned(),
+                args_json: json!({}),
+                bind_output_as: None,
+                requires_approval: false,
+            },
+            CodemodeStep {
+                step_id: "s2".to_owned(),
+                capability: cap_big,
+                tool_name: "big".to_owned(),
+                args_json: json!(vec!["$prev"; 16]),
+                bind_output_as: None,
+                requires_approval: false,
+            },
+        ],
+    };
+    let tight = PtcLimits {
+        max_heap_bytes: 2_048,
+        ..PtcLimits::default()
+    };
+    assert!(matches!(
+        runner.run_script(sid, &serde_json::to_string(&fanout_plan)?, &tight),
+        Err(WasmError::MemoryLimitExceeded)
+    ));
+
+    let zwsp_call = CodemodeToolCall {
+        call_id: "c1".to_owned(),
+        step_id: "s\u{200B}1".to_owned(),
+        capability: WitCapability::ToolInvoke {
+            tool_name: "echo".to_owned(),
+        },
+        tool_name: "echo".to_owned(),
+        args_json: json!({}),
+    };
+    assert!(matches!(
+        DefaultCodemodePolicyGate.check_step(sid, &zwsp_call),
+        PolicyVerdict::Forbid { .. }
+    ));
+    let zwsp_tool = CodemodeToolCall {
+        step_id: "s1".to_owned(),
+        tool_name: "ec\u{202E}ho".to_owned(),
+        ..zwsp_call
+    };
+    assert!(matches!(
+        DefaultCodemodePolicyGate.check_step(sid, &zwsp_tool),
+        PolicyVerdict::Forbid { .. }
+    ));
+
+    // 9. srx-wasm CLI rejects trailing extra arguments.
+    let out = Command::new(env!("CARGO_BIN_EXE_srx-wasm"))
+        .args(["--self-test", "--extra"])
+        .output()?;
+    assert!(!out.status.success());
+    Ok(())
+}

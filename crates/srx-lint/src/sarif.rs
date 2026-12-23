@@ -14,18 +14,55 @@ pub fn to_sarif_json(diagnostics: &[SteDiagnostic]) -> Result<String, LintError>
 /// Maximum number of diagnostics serialized into one SARIF document.
 const MAX_SARIF_RESULTS: usize = 100_000;
 
-fn is_bidi_control(c: char) -> bool {
-    matches!(
-        c,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-    )
+fn strip_ansi_and_invisible(raw: &str, keep_ws_controls: bool, map_backslash: bool) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            match chars.peek().copied() {
+                Some('[') => {
+                    let _ = chars.next();
+                    for next in chars.by_ref() {
+                        if ('\x40'..='\x7E').contains(&next) {
+                            break;
+                        }
+                    }
+                }
+                Some(']' | 'P' | 'X' | '^' | '_') => {
+                    let _ = chars.next();
+                    let mut prev_esc = false;
+                    for next in chars.by_ref() {
+                        if next == '\x07' || (prev_esc && next == '\\') {
+                            break;
+                        }
+                        prev_esc = next == '\x1b';
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+        if crate::is_invisible_format(c) || ('\u{0080}'..='\u{009F}').contains(&c) {
+            continue;
+        }
+        if c.is_control() && !(keep_ws_controls && matches!(c, '\n' | '\r' | '\t')) {
+            continue;
+        }
+        if map_backslash && c == '\\' {
+            out.push('/');
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 fn sanitize_sarif_uri(raw: &str) -> String {
-    raw.chars()
-        .filter(|c| !c.is_control() && !is_bidi_control(*c))
-        .map(|c| if c == '\\' { '/' } else { c })
-        .collect()
+    strip_ansi_and_invisible(raw, false, true)
+}
+
+fn sanitize_sarif_text(raw: &str) -> String {
+    strip_ansi_and_invisible(raw, true, false)
 }
 
 /// Serializes diagnostics to `SARIF 2.1.0` JSON with optional 1-based line and column fields.
@@ -65,7 +102,7 @@ pub fn to_sarif_json_with_sources(
             let mut region = json!({
                 "byteOffset": byte_offset,
                 "byteLength": byte_length,
-                "snippet": { "text": d.excerpt },
+                "snippet": { "text": sanitize_sarif_text(&d.excerpt) },
             });
             if let Some((sl, sc, el, ec)) = resolved_coords[idx]
                 && let Some(obj) = region.as_object_mut()
@@ -76,13 +113,13 @@ pub fn to_sarif_json_with_sources(
                 obj.insert("endColumn".to_owned(), json!(ec));
             }
             let fp = compute_fingerprint(d);
-            let mut message_text = d.message.clone();
+            let mut message_text = sanitize_sarif_text(&d.message);
             if let Some(sug) = &d.suggestion {
                 message_text.push(' ');
-                message_text.push_str(sug);
+                message_text.push_str(&sanitize_sarif_text(sug));
             }
             json!({
-                "ruleId": d.rule_id,
+                "ruleId": sanitize_sarif_text(&d.rule_id),
                 "level": sarif_level(d.severity),
                 "message": { "text": message_text },
                 "locations": [{

@@ -93,7 +93,26 @@ pub struct DictPolicyResolution {
 
 fn has_forbidden_path_chars(path: &Path) -> bool {
     let raw = path.to_string_lossy();
-    raw.contains('\0') || raw.chars().any(|c| c.is_control() || is_bidi_control(c))
+    raw.contains('\0')
+        || raw
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+}
+
+fn sanitize_audit_path(path: &Path) -> String {
+    const MAX_AUDIT_PATH_BYTES: usize = 256;
+    let raw = path.to_string_lossy();
+    let mut out = String::with_capacity(raw.len().min(MAX_AUDIT_PATH_BYTES));
+    for ch in raw.chars() {
+        if ch.is_control() || crate::is_invisible_format(ch) {
+            continue;
+        }
+        if out.len().saturating_add(ch.len_utf8()) > MAX_AUDIT_PATH_BYTES {
+            break;
+        }
+        out.push(ch);
+    }
+    out
 }
 
 /// Reads a non-symlink regular file up to `max_bytes` through `srx-sys`.
@@ -203,16 +222,38 @@ fn walk_markdown_dir(
             continue;
         }
         if meta.file_type().is_dir() {
-            if let Some(name) = path.file_name().and_then(|n| n.to_str())
-                && matches!(
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if name
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
+                || matches!(
                     name,
-                    ".git" | "target" | "node_modules" | ".srx" | ".ssh" | ".aws" | ".gnupg"
+                    ".git"
+                        | "target"
+                        | "node_modules"
+                        | ".srx"
+                        | ".ssh"
+                        | ".aws"
+                        | ".gnupg"
+                        | ".kube"
+                        | ".docker"
                 )
             {
                 continue;
             }
             walk_markdown_dir(display_root, canon_root, &path, depth + 1, visited, out)?;
         } else if meta.file_type().is_file() {
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if name
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
+            {
+                continue;
+            }
             let is_md = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
                 e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown")
             });
@@ -276,22 +317,18 @@ pub fn parse_glossary_toml(raw: &str) -> Result<SteGlossary, LintError> {
     Ok(glossary)
 }
 
-fn is_bidi_control(c: char) -> bool {
-    matches!(
-        c,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-    )
-}
-
 fn validate_term_text(term: &str, label: &str) -> Result<(), LintError> {
     if term.trim().is_empty() || term.len() > MAX_TERM_BYTES {
         return Err(LintError::GlossaryParseError(format!(
             "{label} must be non-empty and within byte limit"
         )));
     }
-    if term.chars().any(|c| c.is_control() || is_bidi_control(c)) {
+    if term
+        .chars()
+        .any(|c| c.is_control() || crate::is_invisible_format(c))
+    {
         return Err(LintError::GlossaryParseError(format!(
-            "{label} must not contain control or BiDi override characters"
+            "{label} must not contain control or invisible format characters"
         )));
     }
     if term.split_whitespace().count() > MAX_PHRASE_TOKENS {
@@ -487,8 +524,8 @@ pub fn resolve_external_dict_policy(candidates: &ExternalDictCandidates) -> Dict
             source: "repo_config".to_owned(),
             rejected_path: candidates
                 .repo_config_path
-                .as_ref()
-                .map(|p| p.display().to_string()),
+                .as_deref()
+                .map(sanitize_audit_path),
             reason: "repository config cannot set lint.asd_dict_path or lint.asd_dict_sha256"
                 .to_owned(),
         });
@@ -590,6 +627,24 @@ pub fn resolve_policy_with_repo_toml(
     user_global_sha256: Option<[u8; 32]>,
     repo_config_toml: &str,
 ) -> DictPolicyResolution {
+    if repo_config_toml.len() as u64 > MAX_GLOSSARY_BYTES {
+        let mut res = resolve_external_dict_policy(&ExternalDictCandidates {
+            cli_path,
+            cli_sha256,
+            user_global_path,
+            user_global_sha256,
+            repo_config_path: None,
+            repo_config_sha256: None,
+        });
+        res.audit_events.push(DictAuditEvent {
+            code: DictAuditCode::UntrustedDictPath,
+            source: "repo_config".to_owned(),
+            rejected_path: None,
+            reason: "repository configuration TOML exceeds size limit; ignored fail-closed"
+                .to_owned(),
+        });
+        return res;
+    }
     let (repo_path, repo_sha, extra_audit) = match toml::from_str::<toml::Value>(repo_config_toml) {
         Ok(val) => match val.get("lint") {
             None => (None, None, None),

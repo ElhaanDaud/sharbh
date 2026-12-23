@@ -132,3 +132,116 @@ fn cli_rejects_bad_stdin_name_zero_digest_and_sanitizes_plain_output()
     let _ = fs::remove_dir_all(&dir);
     Ok(())
 }
+
+#[test]
+fn deep_lint_invisible_chars_sarif_ansi_repo_cap_and_stderr_hardening()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_lint::{DictAuditCode, resolve_policy_with_repo_toml};
+
+    // ZWSP and BOM rejected in paths and glossary terms.
+    assert!(matches!(
+        read_bounded_regular_file(Path::new("doc\u{200B}.md"), MAX_DOCUMENT_BYTES),
+        Err(LintError::UntrustedDictPath(_))
+    ));
+    assert!(matches!(
+        read_bounded_regular_file(Path::new("doc\u{FEFF}.md"), MAX_DOCUMENT_BYTES),
+        Err(LintError::UntrustedDictPath(_))
+    ));
+    for bad_toml in [
+        "schema_version = 1\ntechnical_names = [\"bad\\u200bterm\"]\n",
+        "schema_version = 1\ntechnical_names = [\"bad\\ufeffterm\"]\n",
+    ] {
+        assert!(matches!(
+            parse_glossary_toml(bad_toml),
+            Err(LintError::GlossaryParseError(_))
+        ));
+    }
+
+    // discover_markdown_files skips .kube, .docker, and BiDi-named files without failing.
+    let dir = unique_dir("deep-discover");
+    for sub in [".kube", ".docker", "docs"] {
+        fs::create_dir_all(dir.join(sub))?;
+    }
+    fs::write(dir.join(".kube/note.md"), "Run tests.\n")?;
+    fs::write(dir.join(".docker/note.md"), "Run tests.\n")?;
+    fs::write(dir.join("docs/ok.md"), "Run tests.\n")?;
+    fs::write(dir.join("docs/ev\u{202E}il.md"), "Run tests.\n")?;
+    let found = discover_markdown_files(&dir)?;
+    assert_eq!(found, vec![dir.join("docs/ok.md")]);
+    let _ = fs::remove_dir_all(&dir);
+
+    // Oversized repo TOML fails closed with UntrustedDictPath audit event.
+    let huge_repo = "a".repeat((MAX_GLOSSARY_BYTES as usize) + 1);
+    let res_huge = resolve_policy_with_repo_toml(None, None, None, None, &huge_repo);
+    assert!(res_huge.policy.dict_path.is_none());
+    assert!(
+        res_huge
+            .audit_events
+            .iter()
+            .any(|e| e.code == DictAuditCode::UntrustedDictPath)
+    );
+
+    // BiDi/control chars sanitized in DictAuditEvent.rejected_path.
+    let res_bidi = resolve_policy_with_repo_toml(
+        None,
+        None,
+        None,
+        None,
+        "[lint]\nasd_dict_path = \"bad\\u202e\\u0007.toml\"\n",
+    );
+    let rej = res_bidi
+        .audit_events
+        .first()
+        .and_then(|e| e.rejected_path.as_deref())
+        .unwrap_or("");
+    assert!(!rej.contains('\u{202E}'));
+    assert!(!rej.contains('\x07'));
+
+    // to_sarif_json strips ANSI CSI and ZWSP from uri, ruleId, snippet, and message.
+    let diag = SteDiagnostic {
+        rule_id: "STE\x1b[31m\u{200B}-01".to_owned(),
+        severity: LintSeverity::Error,
+        rel_path: "docs/\x1b[31mguide\u{200B}.md".to_owned(),
+        start: ByteOffset(0),
+        end: ByteOffset(3),
+        excerpt: "b\x1b[31m\u{200B}ad".to_owned(),
+        message: "Use\x1b[32m short\u{200B} words.".to_owned(),
+        suggestion: None,
+    };
+    let val: serde_json::Value = serde_json::from_str(&to_sarif_json(&[diag])?)?;
+    let res = &val["runs"][0]["results"][0];
+    assert_eq!(res["ruleId"].as_str(), Some("STE-01"));
+    assert_eq!(
+        res["locations"][0]["physicalLocation"]["artifactLocation"]["uri"].as_str(),
+        Some("docs/guide.md")
+    );
+    assert_eq!(
+        res["locations"][0]["physicalLocation"]["region"]["snippet"]["text"].as_str(),
+        Some("bad")
+    );
+    assert_eq!(res["message"]["text"].as_str(), Some("Use short words."));
+
+    // CLI rejects traversal and ZWSP --stdin-name and sanitizes both stdout and stderr.
+    let bin = env!("CARGO_BIN_EXE_srx-lint");
+    for bad in [
+        vec!["--stdin", "--stdin-name", "../evil.md"],
+        vec!["--stdin", "--stdin-name", "bad\u{200B}.md"],
+    ] {
+        let out = Command::new(bin).args(&bad).output()?;
+        assert_eq!(out.status.code(), Some(2), "expected exit 2 for {bad:?}");
+        assert!(!String::from_utf8_lossy(&out.stderr).contains('\u{200B}'));
+    }
+
+    let err_dir = unique_dir("deep-stderr");
+    let tricky = err_dir.join("doc\x1b[31m\u{202E}.md");
+    #[cfg(unix)]
+    fs::write(&tricky, "We utilize it.\n")?;
+    let out = Command::new(bin).arg(&tricky).output()?;
+    assert_eq!(out.status.code(), Some(2));
+    assert!(!String::from_utf8_lossy(&out.stdout).contains('\x1b'));
+    assert!(!String::from_utf8_lossy(&out.stdout).contains('\u{202E}'));
+    assert!(!String::from_utf8_lossy(&out.stderr).contains('\x1b'));
+    assert!(!String::from_utf8_lossy(&out.stderr).contains('\u{202E}'));
+    let _ = fs::remove_dir_all(&err_dir);
+    Ok(())
+}

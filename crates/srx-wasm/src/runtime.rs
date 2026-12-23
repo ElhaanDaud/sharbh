@@ -29,20 +29,16 @@ fn ct_eq_32(a: &[u8; 32], b: &[u8; 32]) -> bool {
     core::hint::black_box(diff) == 0
 }
 
-fn is_bidi_control(c: char) -> bool {
-    matches!(
-        c,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-    )
-}
-
 fn validate_plugin_id(id: &str) -> Result<(), WasmError> {
     if id.is_empty()
         || id.len() > 128
+        || id.trim() != id
         || id.contains('/')
         || id.contains('\\')
         || id.contains("..")
-        || id.chars().any(|c| c.is_control() || is_bidi_control(c))
+        || id
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || crate::is_invisible_format(c))
     {
         return Err(WasmError::InvalidModule(format!(
             "invalid plugin id '{id}'"
@@ -147,6 +143,7 @@ impl SandboxedWasmHost {
         manifest: &PluginManifest,
         wasm_bytes: &[u8],
     ) -> Result<String, WasmError> {
+        validate_plugin_id(&manifest.plugin_id)?;
         let caps = verify_plugin_manifest(manifest, wasm_bytes, &self.trusted_signers)
             .map_err(|e| WasmError::SignatureVerificationFailed(e.to_string()))?;
         let module = ParsedWasmModule::parse(wasm_bytes)?;
@@ -229,6 +226,9 @@ impl ExtensionRuntime for SandboxedWasmHost {
                 "CAS handle must refer to a regular file".to_owned(),
             ));
         }
+        if meta.len() > MAX_PUT_BLOB_BYTES as u64 {
+            return Err(WasmError::MemoryLimitExceeded);
+        }
         let mut limited = file.take((MAX_PUT_BLOB_BYTES as u64) + 1);
         let mut bytes = Vec::new();
         limited
@@ -272,13 +272,14 @@ impl ExtensionRuntime for SandboxedWasmHost {
             .map_err(|e| WasmError::SignatureVerificationFailed(e.to_string()))?;
         if call.export_name.is_empty()
             || call.export_name.len() > 128
+            || call.export_name.trim() != call.export_name
             || call
                 .export_name
                 .chars()
-                .any(|c| c.is_control() || is_bidi_control(c))
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
         {
             return Err(WasmError::InvalidModule(
-                "export_name must be 1..=128 non-control bytes".to_owned(),
+                "export_name must be 1..=128 non-control, non-invisible bytes".to_owned(),
             ));
         }
         if call.payload.len() > MAX_PUT_BLOB_BYTES {

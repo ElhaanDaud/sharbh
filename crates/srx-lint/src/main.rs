@@ -31,11 +31,23 @@ struct ParsedArgs {
 }
 
 const MAX_STDIN_NAME_BYTES: usize = 256;
+const MAX_CLI_DIRS: usize = 64;
 
-fn is_bidi_control(c: char) -> bool {
+fn is_invisible_format(c: char) -> bool {
     matches!(
         c,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{E0000}'..='\u{E007F}'
     )
 }
 
@@ -47,9 +59,12 @@ fn validate_stdin_name(val: &str) -> Result<(), String> {
     }
     if val
         .chars()
-        .any(|c| c == '\0' || c.is_control() || is_bidi_control(c))
+        .any(|c| c == '\0' || c.is_control() || is_invisible_format(c))
     {
-        return Err("--stdin-name must not contain control or bidi characters".to_owned());
+        return Err("--stdin-name must not contain control or invisible characters".to_owned());
+    }
+    if val.split(['/', '\\']).any(|seg| seg == "..") {
+        return Err("--stdin-name must not contain parent traversal segments".to_owned());
     }
     Ok(())
 }
@@ -96,7 +111,7 @@ fn sanitize_terminal_text(input: &str) -> String {
             }
             continue;
         }
-        if c.is_control() || is_bidi_control(c) {
+        if c.is_control() || is_invisible_format(c) || ('\u{0080}'..='\u{009F}').contains(&c) {
             continue;
         }
         out.push(c);
@@ -270,6 +285,12 @@ fn parse_args(raw: &[String]) -> Result<ParsedArgs, String> {
         if parsed.dict_sha256.is_some() && parsed.dict_path.is_none() {
             return Err("--asd-dict-sha256 requires --asd-dict-path".to_owned());
         }
+        if parsed.dirs.len() > MAX_CLI_DIRS {
+            return Err(format!("--dir count exceeds {MAX_CLI_DIRS}"));
+        }
+        if parsed.files.len() > MAX_LINT_DIR_FILES {
+            return Err(format!("input file count exceeds {MAX_LINT_DIR_FILES}"));
+        }
         if !parsed.self_test && !parsed.stdin && parsed.dirs.is_empty() && parsed.files.is_empty() {
             return Err(
                 "provide at least one input file, --dir, --stdin, or --self-test".to_owned(),
@@ -317,7 +338,7 @@ fn main() -> ExitCode {
     let args = match parse_args(&raw) {
         Ok(a) => a,
         Err(msg) => {
-            eprintln!("ERROR: {msg}");
+            eprintln!("ERROR: {}", sanitize_terminal_text(&msg));
             return ExitCode::from(2);
         }
     };
@@ -337,7 +358,7 @@ fn main() -> ExitCode {
         let report = match run_two_halves_self_test(&linter) {
             Ok(r) => r,
             Err(e) => {
-                eprintln!("ERROR: {e}");
+                eprintln!("ERROR: {}", sanitize_terminal_text(&e.to_string()));
                 return ExitCode::from(2);
             }
         };
@@ -345,7 +366,7 @@ fn main() -> ExitCode {
             match serde_json::to_string_pretty(&report) {
                 Ok(s) => println!("{s}"),
                 Err(e) => {
-                    eprintln!("ERROR: {e}");
+                    eprintln!("ERROR: {}", sanitize_terminal_text(&e.to_string()));
                     return ExitCode::from(2);
                 }
             }
@@ -377,7 +398,7 @@ fn main() -> ExitCode {
         Some(path) => match load_glossary_file(&path) {
             Ok(g) => g,
             Err(e) => {
-                eprintln!("ERROR: {e}");
+                eprintln!("ERROR: {}", sanitize_terminal_text(&e.to_string()));
                 return ExitCode::from(2);
             }
         },
@@ -398,7 +419,7 @@ fn main() -> ExitCode {
     let loaded_dict = match load_external_dict(&ext_dict) {
         Ok(d) => d,
         Err(e) => {
-            eprintln!("ERROR: {e}");
+            eprintln!("ERROR: {}", sanitize_terminal_text(&e.to_string()));
             return ExitCode::from(2);
         }
     };
@@ -409,7 +430,7 @@ fn main() -> ExitCode {
         let content = match read_bounded_stdin(MAX_DOCUMENT_BYTES) {
             Ok(s) => s,
             Err(e) => {
-                eprintln!("ERROR: {e}");
+                eprintln!("ERROR: {}", sanitize_terminal_text(&e));
                 return ExitCode::from(2);
             }
         };
@@ -422,7 +443,7 @@ fn main() -> ExitCode {
         ) {
             Ok(mut diags) => all_diags.append(&mut diags),
             Err(e) => {
-                eprintln!("ERROR: {e}");
+                eprintln!("ERROR: {}", sanitize_terminal_text(&e.to_string()));
                 return ExitCode::from(2);
             }
         }
@@ -435,7 +456,11 @@ fn main() -> ExitCode {
             let found = match discover_markdown_files(dir) {
                 Ok(list) => list,
                 Err(e) => {
-                    eprintln!("ERROR: failed to scan {}: {e}", dir.display());
+                    eprintln!(
+                        "ERROR: failed to scan {}: {}",
+                        sanitize_terminal_text(&dir.display().to_string()),
+                        sanitize_terminal_text(&e.to_string())
+                    );
                     return ExitCode::from(2);
                 }
             };
@@ -459,14 +484,21 @@ fn main() -> ExitCode {
             let bytes = match read_bounded_regular_file(Path::new(file), MAX_DOCUMENT_BYTES) {
                 Ok(b) => b,
                 Err(e) => {
-                    eprintln!("ERROR: failed to read {file}: {e}");
+                    eprintln!(
+                        "ERROR: failed to read {}: {}",
+                        sanitize_terminal_text(file),
+                        sanitize_terminal_text(&e.to_string())
+                    );
                     return ExitCode::from(2);
                 }
             };
             let content = match String::from_utf8(bytes) {
                 Ok(s) => s,
                 Err(_) => {
-                    eprintln!("ERROR: failed to read {file}: file is not valid UTF-8");
+                    eprintln!(
+                        "ERROR: failed to read {}: file is not valid UTF-8",
+                        sanitize_terminal_text(file)
+                    );
                     return ExitCode::from(2);
                 }
             };
@@ -478,7 +510,7 @@ fn main() -> ExitCode {
             ) {
                 Ok(mut diags) => all_diags.append(&mut diags),
                 Err(e) => {
-                    eprintln!("ERROR: {e}");
+                    eprintln!("ERROR: {}", sanitize_terminal_text(&e.to_string()));
                     return ExitCode::from(2);
                 }
             }
@@ -508,7 +540,7 @@ fn main() -> ExitCode {
         match to_sarif_json_with_sources(&all_diags, &sources) {
             Ok(s) => println!("{s}"),
             Err(e) => {
-                eprintln!("ERROR: {e}");
+                eprintln!("ERROR: {}", sanitize_terminal_text(&e.to_string()));
                 return ExitCode::from(2);
             }
         }
@@ -516,7 +548,7 @@ fn main() -> ExitCode {
         match serde_json::to_string_pretty(&all_diags) {
             Ok(s) => println!("{s}"),
             Err(e) => {
-                eprintln!("ERROR: {e}");
+                eprintln!("ERROR: {}", sanitize_terminal_text(&e.to_string()));
                 return ExitCode::from(2);
             }
         }

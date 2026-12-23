@@ -127,14 +127,15 @@ fn run_self_test() -> Result<(), String> {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.first().map(String::as_str) {
-        Some("--self-test") => {
+    let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    match arg_refs.as_slice() {
+        ["--self-test"] => {
             if let Err(err) = run_self_test() {
                 eprintln!("ERROR: {err}");
                 std::process::exit(1);
             }
         }
-        Some("--wit") => {
+        ["--wit"] => {
             print!("{SHARBH_CORE_WIT}");
         }
         _ => {
