@@ -27,6 +27,7 @@ use srx_sandbox::MappedWeightFile;
 use std::collections::HashMap;
 use std::fs;
 use std::io::ErrorKind;
+use std::panic::AssertUnwindSafe;
 use std::path::{Component, Path};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -100,6 +101,13 @@ impl LocalInferEngine for LocalStubEngine {
     }
 }
 
+/// Model slot shared by async request tasks and the blocking generator.
+///
+/// Async tasks wait with `lock().await`, so a wait never occupies a runtime worker while the
+/// generator holds the slot and waits on chunk channel capacity. The generator uses
+/// `blocking_lock` inside `spawn_blocking`.
+type ModelSlot = Arc<tokio::sync::Mutex<Option<LoadedGgufModel>>>;
+
 struct OutMsg {
     kind: u16,
     req_id: Option<u64>,
@@ -110,7 +118,7 @@ struct WorkerState {
     engine: Arc<dyn LocalInferEngine>,
     out_tx: mpsc::Sender<OutMsg>,
     mapped: Mutex<Option<MappedWeightFile>>,
-    loaded_model: Arc<Mutex<Option<LoadedGgufModel>>>,
+    loaded_model: ModelSlot,
     load_epoch: AtomicU64,
     active_streams: Mutex<HashMap<u64, CancelToken>>,
     slot1_fg: Mutex<Option<(u64, CancelToken)>>,
@@ -168,6 +176,18 @@ impl WorkerState {
                 event,
             })
             .await;
+    }
+
+    async fn send_load_superseded(&self, req_id: u64) {
+        self.send(
+            CMD_WORKER_LOAD,
+            Some(req_id),
+            WorkerEvent::Error {
+                code: "load_superseded".to_owned(),
+                message: "load superseded by newer load or lease revoke".to_owned(),
+            },
+        )
+        .await;
     }
 
     async fn emit_headroom(&self, used_mib: u32, active_device: Option<String>, kv: KvTelemetry) {
@@ -233,7 +253,7 @@ async fn main() -> ExitCode {
         engine: Arc::new(LocalStubEngine),
         out_tx,
         mapped: Mutex::new(None),
-        loaded_model: Arc::new(Mutex::new(None)),
+        loaded_model: Arc::new(tokio::sync::Mutex::new(None)),
         load_epoch: AtomicU64::new(0),
         active_streams: Mutex::new(HashMap::new()),
         slot1_fg: Mutex::new(None),
@@ -287,7 +307,7 @@ async fn main() -> ExitCode {
                             return;
                         }
                     };
-                    let (used_mib, active_device, kv_telemetry) = if !is_stub_gguf_path(p) {
+                    let (slot, used_mib, active_device, kv_telemetry) = if !is_stub_gguf_path(p) {
                         match fs::symlink_metadata(p) {
                             Ok(meta)
                                 if meta.file_type().is_symlink() || !meta.file_type().is_file() =>
@@ -349,17 +369,7 @@ async fn main() -> ExitCode {
                                 if st.load_epoch.load(Ordering::Acquire) != my_epoch {
                                     drop(model);
                                     drop(mapped_opt);
-                                    st.send(
-                                        CMD_WORKER_LOAD,
-                                        Some(req_id),
-                                        WorkerEvent::Error {
-                                            code: "load_superseded".to_owned(),
-                                            message:
-                                                "load superseded by newer load or lease revoke"
-                                                    .to_owned(),
-                                        },
-                                    )
-                                    .await;
+                                    st.send_load_superseded(req_id).await;
                                     return;
                                 }
                                 let mib = (model.weight_bytes / (1024 * 1024)).max(1) as u32;
@@ -373,27 +383,33 @@ async fn main() -> ExitCode {
                                     model.vocab_size,
                                     model.weight_bytes
                                 );
+                                let mut slot = st.loaded_model.lock().await;
+                                if st.load_epoch.load(Ordering::Acquire) != my_epoch {
+                                    drop(slot);
+                                    drop(model);
+                                    drop(mapped_opt);
+                                    st.send_load_superseded(req_id).await;
+                                    return;
+                                }
                                 if let Ok(mut g) = st.mapped.lock() {
                                     *g = mapped_opt;
                                 }
-                                if let Ok(mut g) = st.loaded_model.lock() {
-                                    *g = Some(model);
-                                }
-                                (mib, Some(dev_label), kv_tel)
+                                *slot = Some(model);
+                                (slot, mib, Some(dev_label), kv_tel)
                             }
                             Ok(Err(err)) => {
                                 eprintln!(
                                     "srx-llm-local: gguf load failed for {}: {err}",
                                     p.display()
                                 );
+                                let mut slot = st.loaded_model.lock().await;
                                 if st.load_epoch.load(Ordering::Acquire) == my_epoch {
-                                    if let Ok(mut g) = st.loaded_model.lock() {
-                                        *g = None;
-                                    }
+                                    *slot = None;
                                     if let Ok(mut g) = st.mapped.lock() {
                                         *g = None;
                                     }
                                 }
+                                drop(slot);
                                 let code = match &err {
                                     LlmError::UnsupportedModelArch { .. } => {
                                         "unsupported_model_arch"
@@ -477,21 +493,17 @@ async fn main() -> ExitCode {
                         };
                         if st.load_epoch.load(Ordering::Acquire) != my_epoch {
                             drop(mapped_opt);
-                            st.send(
-                                CMD_WORKER_LOAD,
-                                Some(req_id),
-                                WorkerEvent::Error {
-                                    code: "load_superseded".to_owned(),
-                                    message: "load superseded by newer load or lease revoke"
-                                        .to_owned(),
-                                },
-                            )
-                            .await;
+                            st.send_load_superseded(req_id).await;
                             return;
                         }
-                        if let Ok(mut g) = st.loaded_model.lock() {
-                            *g = None;
+                        let mut slot = st.loaded_model.lock().await;
+                        if st.load_epoch.load(Ordering::Acquire) != my_epoch {
+                            drop(slot);
+                            drop(mapped_opt);
+                            st.send_load_superseded(req_id).await;
+                            return;
                         }
+                        *slot = None;
                         let mib = mapped_opt
                             .as_ref()
                             .map(|m| (m.len() / (1024 * 1024)) as u32)
@@ -499,8 +511,10 @@ async fn main() -> ExitCode {
                         if let Ok(mut g) = st.mapped.lock() {
                             *g = mapped_opt;
                         }
-                        (mib, Some("stub".to_owned()), (None, None, None))
+                        (slot, mib, Some("stub".to_owned()), (None, None, None))
                     };
+                    // Report while still holding the slot. A hard revoke takes the slot after
+                    // it bumps the epoch, so its zero headroom report follows this one.
                     st.emit_headroom(used_mib, active_device, kv_telemetry)
                         .await;
                     st.send(
@@ -509,6 +523,7 @@ async fn main() -> ExitCode {
                         WorkerEvent::LoadAck { ok: true },
                     )
                     .await;
+                    drop(slot);
                 });
             }
             WorkerRequest::Cancel { req_id: target_id } => {
@@ -547,22 +562,25 @@ async fn main() -> ExitCode {
                 }
             }
             WorkerRequest::LeaseRevoke { revoke } => {
-                let reclaimed = if let Ok(mut g) = state.mapped.lock() {
+                let reclaim_mapped = |unmap: bool| {
+                    let Ok(mut g) = state.mapped.lock() else {
+                        return false;
+                    };
                     if let Some(ref mapped) = *g {
                         let _ = mapped.reclaim_clean_pages();
                     }
-                    if revoke.grace_ms > 0 {
+                    if unmap {
                         *g = None;
                     }
                     true
-                } else {
-                    false
                 };
-                if revoke.grace_ms > 0 {
+                let (reclaimed, headroom_after_revoke) = if revoke.grace_ms > 0 {
+                    // Bump the epoch before taking the slot: a Load that takes the slot
+                    // later sees the new epoch and bails out without committing.
                     state.load_epoch.fetch_add(1, Ordering::AcqRel);
-                    if let Ok(mut g) = state.loaded_model.lock() {
-                        *g = None;
-                    }
+                    // Cancel streams so that a generator holding the slot exits. This stdin
+                    // loop then waits for the slot; the generator's cancel checks bound the
+                    // wait, and the FIFO lock also waits behind tasks queued earlier.
                     if let Ok(mut fg) = state.slot1_fg.lock() {
                         *fg = None;
                     }
@@ -571,38 +589,44 @@ async fn main() -> ExitCode {
                             tok.cancel();
                         }
                     }
+                    // Clear the mapping and the model under one slot guard, as Load commits
+                    // them, so no Load can leave a mapping without a model.
+                    let mut slot = state.loaded_model.lock().await;
+                    let reclaimed = reclaim_mapped(true);
+                    *slot = None;
+                    drop(slot);
+                    (reclaimed, Some((None, (None, None, None))))
                 } else {
-                    // Advisory reclaim under Elevated pressure: erase idle KV cache without
-                    // interrupting active streams or unloading weights.
+                    // Advisory reclaim under Elevated pressure: drop clean pages and erase idle
+                    // KV cache without interrupting streams or unloading weights. It never
+                    // unmaps, so it does not need the slot guard to stay consistent with Load.
+                    let reclaimed = reclaim_mapped(false);
                     let is_idle = state
                         .active_streams
                         .lock()
                         .map(|g| g.is_empty())
                         .unwrap_or(false);
-                    if is_idle
-                        && let Ok(mut guard) = state.loaded_model.try_lock()
-                        && let Some(model) = guard.as_mut()
-                    {
-                        model.clear_kv_cache();
-                    }
-                }
-                let (dev_after_revoke, kv_after_revoke) = if revoke.grace_ms > 0 {
-                    (None, (None, None, None))
-                } else {
-                    state
-                        .loaded_model
-                        .lock()
-                        .ok()
-                        .map(|g| {
-                            let dev = g.as_ref().map(|m| m.device_label().to_owned());
-                            let kv = collect_kv_telemetry(g.as_ref());
-                            (dev, kv)
-                        })
-                        .unwrap_or((None, (None, None, None)))
+                    // Never wait here: this stdin loop must stay free to read Cancel and hard
+                    // revoke while a generator holds the slot for a whole generation.
+                    let headroom = match state.loaded_model.try_lock() {
+                        Ok(mut guard) => {
+                            if is_idle && let Some(model) = guard.as_mut() {
+                                model.clear_kv_cache();
+                            }
+                            let dev = guard.as_ref().map(|m| m.device_label().to_owned());
+                            Some((dev, collect_kv_telemetry(guard.as_ref())))
+                        }
+                        // The slot is busy (generator, Load, or Infer probe), so this advisory
+                        // reclaim skips the KV clear and keeps the last headroom report.
+                        Err(_) => None,
+                    };
+                    (reclaimed, headroom)
                 };
-                state
-                    .emit_headroom(0, dev_after_revoke, kv_after_revoke)
-                    .await;
+                if let Some((dev_after_revoke, kv_after_revoke)) = headroom_after_revoke {
+                    state
+                        .emit_headroom(0, dev_after_revoke, kv_after_revoke)
+                        .await;
+                }
                 state
                     .send(
                         CMD_WORKER_LEASE_REVOKE,
@@ -683,30 +707,33 @@ async fn main() -> ExitCode {
                         stream_id,
                         cancel: cancel.clone(),
                     };
-                    let has_real_model =
-                        st.loaded_model.lock().map(|g| g.is_some()).unwrap_or(false);
+                    let has_real_model = st.loaded_model.lock().await.is_some();
                     if has_real_model {
                         let (chunk_tx, mut chunk_rx) = mpsc::channel::<StreamChunk>(32);
                         let model_arc = Arc::clone(&st.loaded_model);
                         let infer_cloned = infer.clone();
                         let cancel_cloned = cancel.clone();
                         let gen_task = tokio::task::spawn_blocking(move || {
-                            let mut guard = match model_arc.lock() {
-                                Ok(g) => g,
-                                Err(_) => {
-                                    return Err(LlmError::TransportFailed {
-                                        detail: "loaded model lock poisoned".to_owned(),
-                                    });
-                                }
-                            };
+                            let mut guard = model_arc.blocking_lock();
                             let Some(model) = guard.as_mut() else {
                                 return Err(LlmError::TransportFailed {
                                     detail: "model unloaded before inference".to_owned(),
                                 });
                             };
-                            model.generate_stream(&infer_cloned, &cancel_cloned, |chunk| {
-                                let _ = chunk_tx.blocking_send(chunk);
-                            })?;
+                            let res = std::panic::catch_unwind(AssertUnwindSafe(|| {
+                                model.generate_stream(&infer_cloned, &cancel_cloned, |chunk| {
+                                    let _ = chunk_tx.blocking_send(chunk);
+                                })
+                            }));
+                            match res {
+                                Ok(gen_res) => gen_res?,
+                                Err(payload) => {
+                                    // tokio Mutex has no poisoning: unload a model that the panic
+                                    // may have left half-updated, under the same guard.
+                                    *guard = None;
+                                    std::panic::resume_unwind(payload)
+                                }
+                            }
                             let kv_tel = collect_kv_telemetry(Some(model));
                             let total_bytes =
                                 model.weight_bytes.saturating_add(kv_tel.2.unwrap_or(0));
@@ -733,7 +760,6 @@ async fn main() -> ExitCode {
                             .await;
                         }
                         drop(chunk_rx);
-
                         let gen_res = gen_task.await;
                         if let Some(done_chunk) = pending_done
                             && !cancel.is_cancelled()
@@ -888,6 +914,7 @@ async fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::error::Error;
 
     #[test]
     fn parse_cli_kv_quant_handles_flags_and_absence() {
@@ -910,5 +937,59 @@ mod tests {
             Some(KvQuant::Q8_0)
         );
         assert_eq!(parse_cli_kv_quant(["--model", "foo.gguf"]), None);
+    }
+
+    /// Models the Infer lock pattern on a one-worker runtime. It does not run the real GGUF
+    /// path: a synthetic blocking generator holds the `ModelSlot` and waits on a bounded chunk
+    /// channel, and another async task waits for the same slot. The drain task must still get
+    /// the worker, or the generator never releases. A variant of this test with a
+    /// `std::sync::Mutex` slot times out (checked by hand).
+    /// The bin target needs `--features local-infer`.
+    #[test]
+    fn model_slot_waiter_leaves_worker_free_for_chunk_drain() -> Result<(), Box<dyn Error>> {
+        const CHUNKS: u32 = 8;
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .build()?;
+        let slot: ModelSlot = Arc::new(tokio::sync::Mutex::new(None));
+        let (done_tx, done_rx) = std::sync::mpsc::channel::<(u32, bool)>();
+        rt.spawn(async move {
+            let (chunk_tx, mut chunk_rx) = mpsc::channel::<u32>(1);
+            let (held_tx, held_rx) = tokio::sync::oneshot::channel::<()>();
+            let gen_slot = Arc::clone(&slot);
+            let generator = tokio::task::spawn_blocking(move || {
+                let _guard = gen_slot.blocking_lock();
+                let _ = held_tx.send(());
+                for i in 0..CHUNKS {
+                    if chunk_tx.blocking_send(i).is_err() {
+                        break;
+                    }
+                }
+            });
+            let _ = held_rx.await;
+            let waiter_slot = Arc::clone(&slot);
+            let (parking_tx, parking_rx) = tokio::sync::oneshot::channel::<()>();
+            let waiter = tokio::spawn(async move {
+                let _ = parking_tx.send(());
+                waiter_slot.lock().await.is_some()
+            });
+            // The only worker runs the waiter from this send to its first `Pending`, so this
+            // task resumes only after the waiter parks on the slot (or blocks the worker).
+            let _ = parking_rx.await;
+            let mut received = 0u32;
+            while chunk_rx.recv().await.is_some() {
+                received += 1;
+            }
+            let _ = generator.await;
+            let loaded = waiter.await.unwrap_or(true);
+            let _ = done_tx.send((received, loaded));
+        });
+        let outcome = done_rx.recv_timeout(Duration::from_secs(5));
+        rt.shutdown_background();
+        let (received, loaded) =
+            outcome.map_err(|_| "worker starved: chunk drain never ran while slot was held")?;
+        assert_eq!(received, CHUNKS);
+        assert!(!loaded);
+        Ok(())
     }
 }
