@@ -119,6 +119,40 @@ fn validate_origin_authority_cli_path_and_git_sha_checks() {
 }
 
 #[test]
+fn all_site_icons_render_from_shared_ir() {
+    use srx_site::theme::{ICON_NAMES, icon};
+
+    let fallback = icon("__unknown_icon_name__");
+    assert!(fallback.contains(r#"<circle cx="12" cy="12" r="9"/>"#));
+
+    for &name in ICON_NAMES {
+        let svg = icon(name);
+        assert!(
+            svg.starts_with(r#"<svg class="icon"#),
+            "icon {name} missing icon class: {svg}"
+        );
+        assert!(
+            svg.contains(r#"aria-hidden="true""#),
+            "icon {name} missing aria-hidden: {svg}"
+        );
+        assert!(
+            svg.ends_with("</svg>"),
+            "icon {name} missing closing svg: {svg}"
+        );
+        assert_ne!(
+            svg, fallback,
+            "icon {name} fell back instead of resolving from srx-icons IR"
+        );
+        if name == "arrow-right" {
+            assert!(
+                svg.starts_with(r#"<svg class="icon arrow-glide""#),
+                "arrow-right missing arrow-glide class: {svg}"
+            );
+        }
+    }
+}
+
+#[test]
 fn markdown_and_mermaid_sanitizers_block_unknown_schemes_query_media_c1_and_bidi() {
     use srx_site::diagrams::sanitize_mermaid_block;
     use srx_site::markdown::{render_markdown, sanitize_href};

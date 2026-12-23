@@ -497,13 +497,6 @@ fn sanitize_loop_start_resp(resp: &mut LoopStartResponse) {
 
 /// Strips ANSI CSI/OSC/DCS/SOS/PM/APC escape sequences, C1 controls, BiDi overrides, and unsafe controls, then redacts secrets.
 pub fn sanitize_terminal_output(raw: &str) -> String {
-    fn is_bidi_control(ch: char) -> bool {
-        matches!(
-            ch,
-            '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-        )
-    }
-
     fn skip_string_seq(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
         while let Some(next) = chars.next() {
             if next == '\x07' || next == '\u{009C}' {
@@ -553,7 +546,7 @@ pub fn sanitize_terminal_output(raw: &str) -> String {
                 skip_string_seq(&mut chars);
                 continue;
             }
-            c if is_bidi_control(c) => continue,
+            c if srx_icons::is_bidi_control(c) => continue,
             '\n' | '\t' => cleaned.push(ch),
             c if !c.is_control() => cleaned.push(c),
             _ => {}

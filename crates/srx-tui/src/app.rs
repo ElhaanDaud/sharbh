@@ -91,12 +91,7 @@ pub fn verify_nerd_font_glyph_palette() -> NerdFontGlyphAudit {
 pub const DEFAULT_UNDO_TOAST_TTL_MS: u64 = 10_000;
 
 /// Returns `true` for Unicode Bidirectional isolate/override control characters.
-pub fn is_bidi_control(c: char) -> bool {
-    matches!(
-        c,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-    )
-}
+pub use srx_icons::is_bidi_control;
 
 /// Strips ANSI escape sequences (CSI/OSC/DCS/SOS/PM/APC/2-byte ESC), unsafe C0/C1/DEL
 /// controls, and Unicode Bidi controls while preserving `\n` and `\t`.

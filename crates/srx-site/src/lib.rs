@@ -3,12 +3,18 @@ pub mod diagrams;
 pub mod error;
 pub mod highlight;
 pub mod ingest;
+#[allow(dead_code)]
+#[path = "../../srx-icons/src/ir.rs"]
+pub(crate) mod ir;
 pub mod learn;
 pub mod manifest;
 pub mod markdown;
 pub mod pages_deploy;
 pub mod routes;
 pub mod theme;
+#[allow(dead_code)]
+#[path = "../../srx-icons/src/ui_icons.rs"]
+pub(crate) mod ui_icons;
 pub mod verify;
 
 use crate::cli::{BuildOptions, CheckOptions};

@@ -192,6 +192,60 @@ fn prebuilt_freshness_watches_shared_icon_ir_for_srx_font() {
 }
 
 #[test]
+fn prebuilt_freshness_watches_shared_icon_ir_for_srx_site() {
+    let dir = temp_dir("fresh-site-ir");
+    let site_dir = dir.join("crates/srx-site");
+    let icons_src = dir.join("crates/srx-icons/src");
+    if let Err(e) = fs::create_dir_all(site_dir.join("src")) {
+        panic!("mkdir site: {e}");
+    }
+    if let Err(e) = fs::create_dir_all(&icons_src) {
+        panic!("mkdir icons: {e}");
+    }
+    let manifest = site_dir.join("Cargo.toml");
+    let main_rs = site_dir.join("src/main.rs");
+    let ir_rs = icons_src.join("ir.rs");
+    let ui_rs = icons_src.join("ui_icons.rs");
+    let file_rs = icons_src.join("file_icons.rs");
+    let bin = dir.join("srx-site-bin");
+
+    let _ = fs::write(&manifest, "[package]\nname = \"srx-site\"\n");
+    let _ = fs::write(&main_rs, "fn main() {}\n");
+    let _ = fs::write(&ir_rs, "pub const X: u8 = 1;\n");
+    let _ = fs::write(&ui_rs, "pub const W: u8 = 4;\n");
+    let _ = fs::write(&file_rs, "pub const F: u8 = 5;\n");
+    thread::sleep(Duration::from_millis(20));
+    let _ = fs::write(&bin, "#!/bin/sh\nexit 0\n");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&bin, fs::Permissions::from_mode(0o755));
+    }
+    assert!(prebuilt_is_fresh(&bin, &site_dir));
+
+    // Unwatched file_icons.rs does not invalidate srx-site.
+    thread::sleep(Duration::from_millis(20));
+    let _ = fs::write(&file_rs, "pub const F: u8 = 9;\n");
+    assert!(prebuilt_is_fresh(&bin, &site_dir));
+
+    for shared in [&ir_rs, &ui_rs] {
+        thread::sleep(Duration::from_millis(20));
+        let _ = fs::write(shared, "pub const UPDATED: u8 = 9;\n");
+        assert!(!prebuilt_is_fresh(&bin, &site_dir));
+        thread::sleep(Duration::from_millis(20));
+        let _ = fs::write(&bin, "#!/bin/sh\nexit 0\n");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&bin, fs::Permissions::from_mode(0o755));
+        }
+        assert!(prebuilt_is_fresh(&bin, &site_dir));
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn validate_accepts_pure_rust_and_rejects_shell_scripts() {
     let dir = temp_dir("validate");
     seed_valid_repo(&dir);
