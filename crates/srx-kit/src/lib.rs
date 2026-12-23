@@ -34,6 +34,7 @@ pub use mcp_host::{
     DefaultMcpAppHost, MAX_ACTIVE_WIDGET_MOUNTS, MAX_SRXCAP_DIR_BYTES, MAX_SRXCAP_RING_BYTES,
     MAX_WIDGET_FRAME_BYTES, MAX_WIDGET_MSGS_PER_SEC, McpAppCapability, McpAppHost, McpAppManifest,
     McpAppUri, SrxCapRing, TuiFallbackNode, UiTelemetryEvent, UiTelemetrySink,
+    tui_fallback_to_ui_slot_tree, validate_ui_slot_tree,
 };
 pub use overlay::{
     A11Y_MAX_INTERACTIVE_FLUSH_US, A11Y_MAX_INTERVAL_MS, A11Y_MAX_STREAM_HZ, A11Y_MIN_INTERVAL_MS,
@@ -54,6 +55,9 @@ pub use plan::{
     MAX_PLAN_DAG_NODES, ManhattanPoint, PlanBoardModel, PlanDagLayout, PlanEdge, PlanNode,
     PlanNodeRect, PlanProposalReviewModel, PlanViewport, ProposalReviewAction, RoutedPlanEdge,
     VisiblePlanFrame, parse_mermaid_flowchart_to_board, sanitize_mermaid_block,
+};
+pub use srx_proto::{
+    MAX_UI_SLOT_NODES, MAX_UI_SLOT_PAYLOAD_BYTES, MAX_UI_SLOT_TEXT_BYTES, UiSlotNode, UiSlotTree,
 };
 pub use term_import::{
     ImportedTerminalConfig, MAX_TERMINAL_CONFIG_BYTES, TerminalImportError, TerminalImportFormat,

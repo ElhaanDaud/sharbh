@@ -300,6 +300,52 @@ forbid (
     context.voiceConfirmed && !context.humanApproved
 };
 
+// Invariant 11a (`ADR-0015`): Hard-deny revoked or quarantined plugins as principal or resource.
+@id("inv-11a-plugin-revoked-or-quarantined-forbid")
+forbid (
+    principal,
+    action,
+    resource
+) when {
+    (principal is Srx::Plugin && (principal.revoked || principal.quarantined)) ||
+    (resource is Srx::Plugin && (resource.revoked || resource.quarantined))
+};
+
+// Invariant 11b (`ADR-0015`): Only human User or non-TvKiosk Peer may approve repo plugins.
+@id("inv-11b-plugin-approve-human-only")
+forbid (
+    principal,
+    action == Srx::Action::"ApproveRepoPlugin",
+    resource
+) when {
+    principal is Srx::Agent ||
+    principal is Srx::Worker ||
+    principal is Srx::Plugin ||
+    (principal is Srx::Peer && principal.surfaceKind == "TvKiosk")
+};
+
+// Invariant 11c (`ADR-0015`): Forbid voice-only confirmation for ApproveRepoPlugin.
+@id("inv-11c-plugin-voice-approve-forbid")
+forbid (
+    principal,
+    action == Srx::Action::"ApproveRepoPlugin",
+    resource
+) when {
+    context.voiceConfirmed && !context.humanApproved
+};
+
+// Invariant 11d (`ADR-0015`): Tighten privileged plugin calls when bound Tap CRL is Stale.
+@id("inv-11d-plugin-stale-crl-privileged-forbid")
+forbid (
+    principal is Srx::Plugin,
+    action,
+    resource
+) when {
+    context.crlState == "Stale" &&
+    context.actionRisk >= 2 &&
+    !context.humanApproved
+};
+
 // Baseline permit allowing safe operations unless a forbid invariant fires.
 @id("base-permit-safe-defaults")
 permit (

@@ -109,6 +109,11 @@ const fn unix_o_nonblock() -> i32 {
     0
 }
 
+#[cfg(unix)]
+pub(crate) const fn customizations_o_nofollow_flag() -> i32 {
+    unix_o_nofollow()
+}
+
 /// Trigger mode controlling progressive disclosure for rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

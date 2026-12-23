@@ -612,3 +612,160 @@ pub trait TelemetrySink: Send + Sync {
 pub trait ArtifactSigner: Send + Sync {
     fn sign_digest(&self, namespace: &str, digest: &[u8]) -> Result<Vec<u8>, ProtoError>;
 }
+
+/// Maximum nodes permitted inside one [`UiSlotTree`] (`ADR-0015`, `FF-169`).
+pub const MAX_UI_SLOT_NODES: usize = 256;
+/// Maximum byte length of one text field inside a [`UiSlotNode`].
+pub const MAX_UI_SLOT_TEXT_BYTES: usize = 1_024;
+/// Maximum serialized byte size of one [`UiSlotTree`] payload (`64 KiB`).
+pub const MAX_UI_SLOT_PAYLOAD_BYTES: usize = 64 * 1024;
+
+/// Unified surface-agnostic declarative UI slot node (`ADR-0015`, `FF-169`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum UiSlotNode {
+    Heading(String),
+    Text(String),
+    StatusRow {
+        icon_id: String,
+        label: String,
+        value: String,
+    },
+    KeyValue {
+        key: String,
+        value: String,
+    },
+    Table {
+        headers: Vec<String>,
+        rows: Vec<Vec<String>>,
+    },
+    Diagnostic {
+        severity: String,
+        code: String,
+        message: String,
+    },
+    ActionButton {
+        action_id: String,
+        label: String,
+        destructive: bool,
+    },
+}
+
+/// Unified declarative UI slot tree rendered natively across all six surfaces.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UiSlotTree {
+    pub schema_version: u16,
+    pub plugin_id: String,
+    pub slot_id: String,
+    pub title: String,
+    pub nodes: Vec<UiSlotNode>,
+}
+
+/// Three-state CRL freshness passed into `Cedar` `SecurityContext` (`ADR-0015`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PluginCrlState {
+    Fresh,
+    Stale,
+    UnboundLocal,
+}
+
+impl PluginCrlState {
+    /// Returns the canonical `Cedar` string literal for this CRL state.
+    pub const fn as_cedar_str(self) -> &'static str {
+        match self {
+            Self::Fresh => "Fresh",
+            Self::Stale => "Stale",
+            Self::UnboundLocal => "UnboundLocal",
+        }
+    }
+}
+
+/// Canonical 11-state plugin lifecycle FSM (`ADR-0015`, `FF-168`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PluginLifecycleState {
+    Staged,
+    Verified,
+    Dormant,
+    PendingApproval,
+    Active,
+    Draining,
+    Disabled,
+    Quarantined,
+    Revoked,
+    Uninstalling,
+    Purged,
+}
+
+/// Discriminator for rows inside `plugin_revocations` (`KERNEL_SCHEMA_VERSION = 5`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PluginRevocationTargetKind {
+    PluginId,
+    BundleDigest,
+    SignerKeyPin,
+}
+
+#[cfg(test)]
+mod plugin_tests {
+    use super::*;
+    use alloc::{string::ToString, vec};
+
+    #[test]
+    fn plugin_cap_and_rpc_constants_match_adr0015() {
+        assert_eq!(crate::version::CapFlags::PLUGIN_V1.bits(), 1u64 << 18);
+        assert_eq!(crate::version::rpc_kind::PLUGIN_RANGE_START, 0x0F00);
+        assert_eq!(crate::version::rpc_kind::PLUGIN_RANGE_END, 0x0FFF);
+        assert_eq!(crate::version::rpc_kind::PLUGIN_LIST, 0x0F01);
+        assert_eq!(crate::version::rpc_kind::PLUGIN_UI_SLOT_PATCH, 0x0F0A);
+    }
+
+    #[test]
+    fn ui_slot_tree_and_plugin_enums_roundtrip() {
+        let tree = UiSlotTree {
+            schema_version: 1,
+            plugin_id: "acme/lint".to_string(),
+            slot_id: "status".to_string(),
+            title: "Lint Summary".to_string(),
+            nodes: vec![
+                UiSlotNode::Heading("Checks".to_string()),
+                UiSlotNode::StatusRow {
+                    icon_id: "check".to_string(),
+                    label: "STE-100".to_string(),
+                    value: "Pass".to_string(),
+                },
+                UiSlotNode::KeyValue {
+                    key: "Rules".to_string(),
+                    value: "12".to_string(),
+                },
+                UiSlotNode::Diagnostic {
+                    severity: "warn".to_string(),
+                    code: "W01".to_string(),
+                    message: "Shorten sentence".to_string(),
+                },
+                UiSlotNode::ActionButton {
+                    action_id: "refresh".to_string(),
+                    label: "Refresh".to_string(),
+                    destructive: false,
+                },
+            ],
+        };
+        let raw = serde_json::to_string(&tree);
+        assert!(raw.is_ok());
+        if let Ok(json) = raw {
+            let decoded: Result<UiSlotTree, _> = serde_json::from_str(&json);
+            assert_eq!(decoded.ok().as_ref(), Some(&tree));
+        }
+
+        assert_eq!(PluginCrlState::Fresh.as_cedar_str(), "Fresh");
+        assert_eq!(PluginCrlState::Stale.as_cedar_str(), "Stale");
+        assert_eq!(PluginCrlState::UnboundLocal.as_cedar_str(), "UnboundLocal");
+        assert_ne!(
+            PluginLifecycleState::Dormant,
+            PluginLifecycleState::PendingApproval
+        );
+        assert_ne!(
+            PluginRevocationTargetKind::BundleDigest,
+            PluginRevocationTargetKind::SignerKeyPin
+        );
+    }
+}

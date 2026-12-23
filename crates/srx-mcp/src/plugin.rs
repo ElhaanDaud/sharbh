@@ -1,0 +1,822 @@
+//! Unified `plugin.toml` manifest parser, RFC 8785 `JCS` serializer, regular-file `BLAKE3` Merkle
+//! verifier, legacy `plugin.json` bridge, and highest-assurance witness age-gate (`ADR-0015`).
+
+use crate::customizations::PluginBundleManifest;
+use crate::policy::{McpError, is_bidi_or_invisible_control};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, OpenOptions};
+use std::io::Read as _;
+use std::path::Path;
+
+/// Active `plugin.toml` schema version (`ADR-0015`, `FF-167`).
+pub const PLUGIN_MANIFEST_SCHEMA_VERSION: u32 = 1;
+/// Maximum raw `plugin.toml` byte length (`256 KiB`).
+pub const MAX_PLUGIN_MANIFEST_BYTES: usize = 256 * 1024;
+/// Maximum regular files permitted inside one plugin bundle.
+pub const MAX_BUNDLE_FILES: usize = 1_024;
+/// Maximum total uncompressed bytes permitted inside one plugin bundle (`100 MiB`).
+pub const MAX_BUNDLE_TOTAL_BYTES: u64 = 100 * 1024 * 1024;
+/// Maximum relative directory nesting depth inside one plugin bundle.
+pub const MAX_BUNDLE_DEPTH: usize = 16;
+/// Default minimum age period for remote updates (`72 h`).
+pub const DEFAULT_AGE_GATE_SECS: i64 = 72 * 3600;
+/// Maximum RFC 8785 `JCS` nesting depth.
+pub const MAX_PLUGIN_JCS_DEPTH: usize = 64;
+
+const LFS_POINTER_PREFIX: &str = "version https://git-lfs.github.com/spec/v1";
+const MERKLE_FILE_DOMAIN: &[u8] = b"srx.plugin.merkle.file.v1\0";
+const MERKLE_ROOT_DOMAIN: &[u8] = b"srx.plugin.merkle.root.v1\0";
+
+/// Authoritative `plugin.toml` manifest (`schema_version = 1`, zero YAML dependencies).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginManifestToml {
+    pub schema_version: u32,
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    #[serde(default)]
+    pub description: String,
+    pub spdx_license: String,
+    #[serde(default)]
+    pub required_features: Vec<String>,
+    #[serde(default)]
+    pub optional_features: Vec<String>,
+    #[serde(default)]
+    pub skills: Vec<String>,
+    #[serde(default)]
+    pub rules: Vec<String>,
+    #[serde(default)]
+    pub subagents: Vec<String>,
+    #[serde(default)]
+    pub hooks: Vec<String>,
+    #[serde(default)]
+    pub mcp_servers: Vec<String>,
+    #[serde(default)]
+    pub themes: Vec<String>,
+    #[serde(default)]
+    pub languages: Vec<String>,
+    #[serde(default)]
+    pub ui_slots: Vec<String>,
+    #[serde(default)]
+    pub wasm_components: Vec<String>,
+    #[serde(default)]
+    pub ext: BTreeMap<String, Value>,
+}
+
+/// Normalized manifest output with canonical `JCS` JSON and compatibility flags.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParsedPluginManifest {
+    pub manifest: PluginManifestToml,
+    pub canonical_jcs_json: String,
+    pub manifest_jcs_sha256: String,
+    pub spdx_allowlisted: bool,
+    pub deprecated_plugin_json: bool,
+    pub upgrade_warnings: Vec<String>,
+}
+
+/// Transpiler provenance tuple pinned for foreign bundle imports (`v0.2.0`, `FF-171`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TranspilerLockTuple {
+    pub upstream_source_digest: String,
+    pub transpiler_rule_version: String,
+    pub resolved_capabilities_jcs_sha256: String,
+}
+
+/// Single resolved entry in `plugins.lock`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginLockEntry {
+    pub id: String,
+    pub version: String,
+    pub manifest_jcs_sha256: String,
+    pub bundle_merkle_blake3: String,
+    pub spdx_license: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin_ecosystem: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wasm_portable_blake3: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transpiler_tuple: Option<TranspilerLockTuple>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub witness_first_seen_ns: Option<i64>,
+}
+
+/// Canonical `plugins.lock` file structure (`ADR-0015`, `FF-167`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginLockfile {
+    pub schema_version: u32,
+    pub plugins: BTreeMap<String, PluginLockEntry>,
+}
+
+/// Witness sources for age-gate evaluation (never forgeable Git commit dates).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WitnessAgeGateInput {
+    pub now_ns: i64,
+    pub min_age_secs: i64,
+    pub is_direct_user_local: bool,
+    pub rekor_integrated_ns: Option<i64>,
+    pub official_tap_first_seen_ns: Option<i64>,
+    pub local_first_seen_ns: Option<i64>,
+    pub bypass_reason: Option<String>,
+}
+
+/// Assurance rank selected by [`evaluate_witness_age_gate`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WitnessSource {
+    ExemptLocal,
+    Rekor,
+    OfficialTap,
+    LocalFirstSeen,
+    Missing,
+}
+
+/// Decision returned by [`evaluate_witness_age_gate`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WitnessAgeGateOutcome {
+    pub allowed: bool,
+    pub bypassed: bool,
+    pub source: WitnessSource,
+    pub selected_witness_ns: Option<i64>,
+    pub age_secs: Option<i64>,
+    pub reason: String,
+}
+
+fn has_unsafe_str(s: &str) -> bool {
+    s.chars()
+        .any(|c| c.is_control() || is_bidi_or_invisible_control(c))
+}
+
+fn has_unsafe_str_multiline(s: &str) -> bool {
+    s.chars().any(|c| {
+        (c.is_control() && !matches!(c, '\n' | '\r' | '\t')) || is_bidi_or_invisible_control(c)
+    })
+}
+
+fn deny(reason: impl Into<String>) -> McpError {
+    McpError::PolicyDenied {
+        reason: reason.into(),
+    }
+}
+
+fn sha256_prefixed(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let digest = Sha256::digest(bytes);
+    let mut out = String::with_capacity(7 + 64);
+    out.push_str("sha256:");
+    for b in digest {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+/// Validates a namespaced `<ns>/<name>` plugin ID (`srx/*` reserved unless `allow_builtin`).
+pub fn validate_plugin_id(id: &str, allow_builtin: bool) -> Result<(), McpError> {
+    if id.is_empty() || id.len() > 128 || has_unsafe_str(id) {
+        return Err(deny(
+            "plugin id is empty, oversized, or contains unsafe characters",
+        ));
+    }
+    let Some((ns, name)) = id.split_once('/') else {
+        return Err(deny("plugin id must use <namespace>/<name> format"));
+    };
+    if ns.is_empty() || name.is_empty() || name.contains('/') {
+        return Err(deny("plugin id must contain exactly one '/' separator"));
+    }
+    let valid_part = |part: &str| {
+        part.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+    };
+    if !valid_part(ns) || !valid_part(name) {
+        return Err(deny(
+            "plugin id segments must use lowercase ASCII [a-z0-9_-]",
+        ));
+    }
+    if ns == "srx" && !allow_builtin {
+        return Err(deny("namespace 'srx/*' is reserved for built-in plugins"));
+    }
+    Ok(())
+}
+
+fn toml_to_json_no_floats_or_dates(val: &toml::Value) -> Result<Value, McpError> {
+    match val {
+        toml::Value::String(s) => Ok(Value::String(s.clone())),
+        toml::Value::Integer(i) => Ok(Value::Number((*i).into())),
+        toml::Value::Boolean(b) => Ok(Value::Bool(*b)),
+        toml::Value::Float(_) => Err(deny("TOML floats are forbidden in plugin.toml")),
+        toml::Value::Datetime(_) => Err(deny("TOML datetimes are forbidden in plugin.toml")),
+        toml::Value::Array(items) => {
+            let mut out = Vec::with_capacity(items.len());
+            for item in items {
+                out.push(toml_to_json_no_floats_or_dates(item)?);
+            }
+            Ok(Value::Array(out))
+        }
+        toml::Value::Table(map) => {
+            let mut out = serde_json::Map::with_capacity(map.len());
+            for (k, v) in map {
+                out.insert(k.clone(), toml_to_json_no_floats_or_dates(v)?);
+            }
+            Ok(Value::Object(out))
+        }
+    }
+}
+
+/// Pure-Rust RFC 8785 JCS canonical serializer for plugin manifests (rejects floats and deep nesting).
+pub fn canonical_jcs_json(value: &Value) -> Result<String, McpError> {
+    let mut out = String::new();
+    write_jcs_value(value, &mut out, 0)?;
+    Ok(out)
+}
+
+fn write_jcs_value(value: &Value, out: &mut String, depth: usize) -> Result<(), McpError> {
+    if depth > MAX_PLUGIN_JCS_DEPTH {
+        return Err(deny("plugin manifest JCS nesting depth exceeded"));
+    }
+    match value {
+        Value::Null => out.push_str("null"),
+        Value::Bool(true) => out.push_str("true"),
+        Value::Bool(false) => out.push_str("false"),
+        Value::Number(num) => {
+            if let Some(i) = num.as_i64() {
+                out.push_str(&i.to_string());
+            } else if let Some(u) = num.as_u64() {
+                out.push_str(&u.to_string());
+            } else {
+                return Err(deny(
+                    "floating-point JSON numbers are forbidden in plugin JCS",
+                ));
+            }
+        }
+        Value::String(s) => write_jcs_string(s, out),
+        Value::Array(items) => {
+            out.push('[');
+            for (idx, item) in items.iter().enumerate() {
+                if idx > 0 {
+                    out.push(',');
+                }
+                write_jcs_value(item, out, depth + 1)?;
+            }
+            out.push(']');
+        }
+        Value::Object(map) => {
+            let mut entries: Vec<(&String, &Value)> = map.iter().collect();
+            // RFC 8785 Section 3.2.3: sort property names by UTF-16 code units.
+            entries.sort_by(|(a, _), (b, _)| a.encode_utf16().cmp(b.encode_utf16()));
+            out.push('{');
+            for (idx, (k, v)) in entries.into_iter().enumerate() {
+                if idx > 0 {
+                    out.push(',');
+                }
+                write_jcs_string(k, out);
+                out.push(':');
+                write_jcs_value(v, out, depth + 1)?;
+            }
+            out.push('}');
+        }
+    }
+    Ok(())
+}
+
+fn write_jcs_string(input: &str, out: &mut String) {
+    out.push('"');
+    for ch in input.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\u{08}' => out.push_str("\\b"),
+            '\u{0C}' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                use std::fmt::Write as _;
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+fn finalize_manifest(
+    manifest: PluginManifestToml,
+    known_features: &BTreeSet<&str>,
+    allow_builtin: bool,
+    deprecated_plugin_json: bool,
+) -> Result<ParsedPluginManifest, McpError> {
+    if manifest.schema_version != PLUGIN_MANIFEST_SCHEMA_VERSION {
+        return Err(deny(format!(
+            "unsupported plugin.toml schema_version {}",
+            manifest.schema_version
+        )));
+    }
+    validate_plugin_id(&manifest.id, allow_builtin)?;
+    if manifest.name.trim().is_empty()
+        || manifest.version.trim().is_empty()
+        || manifest.spdx_license.trim().is_empty()
+        || has_unsafe_str(&manifest.name)
+        || has_unsafe_str(&manifest.version)
+        || has_unsafe_str(&manifest.description)
+        || has_unsafe_str(&manifest.spdx_license)
+    {
+        return Err(deny(
+            "plugin metadata fields must be non-empty and Bidi-clean",
+        ));
+    }
+
+    for feat in &manifest.required_features {
+        if has_unsafe_str(feat) || !known_features.contains(feat.as_str()) {
+            return Err(deny(format!("unsupported required plugin feature: {feat}")));
+        }
+    }
+
+    let mut upgrade_warnings = Vec::new();
+    for feat in &manifest.optional_features {
+        if has_unsafe_str(feat) {
+            return Err(deny("optional_features contains unsafe characters"));
+        }
+        if !known_features.contains(feat.as_str()) {
+            upgrade_warnings.push(format!(
+                "optional feature '{feat}' requires a newer Sharbh version"
+            ));
+        }
+    }
+
+    let hub_class = if !manifest.wasm_components.is_empty() {
+        srx_proto::HubArtifactClass::WasiPlugin
+    } else if !manifest.themes.is_empty()
+        && manifest.skills.is_empty()
+        && manifest.rules.is_empty()
+        && manifest.mcp_servers.is_empty()
+    {
+        srx_proto::HubArtifactClass::Theme
+    } else {
+        srx_proto::HubArtifactClass::Skill
+    };
+    let spdx_allowlisted = srx_policy::is_allowed_hub_spdx(&manifest.spdx_license, hub_class);
+    let value = serde_json::to_value(&manifest)
+        .map_err(|e| deny(format!("failed to normalize plugin manifest: {e}")))?;
+    let canonical_jcs_json = canonical_jcs_json(&value)?;
+    let manifest_jcs_sha256 = sha256_prefixed(canonical_jcs_json.as_bytes());
+
+    Ok(ParsedPluginManifest {
+        manifest,
+        canonical_jcs_json,
+        manifest_jcs_sha256,
+        spdx_allowlisted,
+        deprecated_plugin_json,
+        upgrade_warnings,
+    })
+}
+
+/// Parses and canonicalizes a `plugin.toml` document with zero YAML dependencies.
+pub fn parse_plugin_toml(
+    raw: &str,
+    known_features: &BTreeSet<&str>,
+    allow_builtin: bool,
+) -> Result<ParsedPluginManifest, McpError> {
+    if raw.len() > MAX_PLUGIN_MANIFEST_BYTES {
+        return Err(deny("plugin.toml exceeds 256 KiB cap"));
+    }
+    if has_unsafe_str_multiline(raw) {
+        return Err(deny("plugin.toml contains control or Bidi characters"));
+    }
+    let toml_value: toml::Value =
+        toml::from_str(raw).map_err(|e| deny(format!("invalid plugin.toml: {e}")))?;
+    let json_value = toml_to_json_no_floats_or_dates(&toml_value)?;
+    let manifest: PluginManifestToml = serde_json::from_value(json_value)
+        .map_err(|e| deny(format!("plugin.toml schema error: {e}")))?;
+    finalize_manifest(manifest, known_features, allow_builtin, false)
+}
+
+/// Bridges a legacy `customizations.rs` `plugin.json` manifest into canonical `plugin.toml` form.
+pub fn from_legacy_plugin_json(
+    legacy: &PluginBundleManifest,
+    default_namespace: &str,
+    default_spdx_license: &str,
+    known_features: &BTreeSet<&str>,
+) -> Result<ParsedPluginManifest, McpError> {
+    legacy.validate()?;
+    let id = if legacy.id.contains('/') {
+        legacy.id.clone()
+    } else {
+        format!("{default_namespace}/{}", legacy.id.to_ascii_lowercase())
+    };
+    let manifest = PluginManifestToml {
+        schema_version: PLUGIN_MANIFEST_SCHEMA_VERSION,
+        id,
+        name: legacy.name.clone(),
+        version: legacy.version.clone(),
+        description: legacy.description.clone(),
+        spdx_license: default_spdx_license.to_owned(),
+        required_features: Vec::new(),
+        optional_features: Vec::new(),
+        skills: legacy.skills.clone(),
+        rules: legacy.rules.clone(),
+        subagents: Vec::new(),
+        hooks: Vec::new(),
+        mcp_servers: legacy.mcp_servers.clone(),
+        themes: Vec::new(),
+        languages: Vec::new(),
+        ui_slots: Vec::new(),
+        wasm_components: Vec::new(),
+        ext: BTreeMap::new(),
+    };
+    let mut parsed = finalize_manifest(manifest, known_features, false, true)?;
+    parsed.upgrade_warnings.push(
+        "legacy plugin.json is deprecated; migrate to plugin.toml (schema_version = 1)".to_owned(),
+    );
+    Ok(parsed)
+}
+
+fn collect_bundle_files(
+    root: &Path,
+    rel: &str,
+    depth: usize,
+    total_bytes: &mut u64,
+    seen_lower: &mut BTreeSet<String>,
+    out: &mut Vec<(String, [u8; 32])>,
+) -> Result<(), McpError> {
+    if depth > MAX_BUNDLE_DEPTH {
+        return Err(deny("plugin bundle exceeds maximum directory depth"));
+    }
+    let dir = if rel.is_empty() {
+        root.to_path_buf()
+    } else {
+        root.join(rel)
+    };
+    let entries = fs::read_dir(&dir)
+        .map_err(|e| deny(format!("failed to read plugin bundle directory: {e}")))?;
+
+    for entry in entries {
+        let entry = entry.map_err(|e| deny(format!("failed to read bundle entry: {e}")))?;
+        let file_name = entry.file_name();
+        let Some(name_str) = file_name.to_str() else {
+            return Err(deny("plugin bundle contains non-UTF-8 filename"));
+        };
+        if has_unsafe_str(name_str) || name_str.is_empty() || name_str == "." || name_str == ".." {
+            return Err(deny("plugin bundle contains unsafe filename"));
+        }
+        let lower_name = name_str.to_ascii_lowercase();
+        if matches!(
+            lower_name.as_str(),
+            ".git" | ".gitmodules" | ".gitattributes"
+        ) {
+            return Err(deny(format!(
+                "plugin bundle forbids metadata entry '{name_str}'"
+            )));
+        }
+        let child_rel = if rel.is_empty() {
+            name_str.to_owned()
+        } else {
+            format!("{rel}/{name_str}")
+        };
+        if !seen_lower.insert(child_rel.to_ascii_lowercase()) {
+            return Err(deny(format!(
+                "plugin bundle contains case-colliding path '{child_rel}'"
+            )));
+        }
+
+        let child_path = entry.path();
+        let meta = fs::symlink_metadata(&child_path)
+            .map_err(|e| deny(format!("stat failed for '{child_rel}': {e}")))?;
+        if meta.file_type().is_symlink() {
+            return Err(deny(format!("plugin bundle forbids symlink '{child_rel}'")));
+        }
+        if meta.file_type().is_dir() {
+            collect_bundle_files(root, &child_rel, depth + 1, total_bytes, seen_lower, out)?;
+            continue;
+        }
+        if !meta.file_type().is_file() {
+            return Err(deny(format!(
+                "plugin bundle forbids non-regular file '{child_rel}'"
+            )));
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt as _;
+            if meta.nlink() > 1 {
+                return Err(deny(format!(
+                    "plugin bundle forbids hardlink '{child_rel}'"
+                )));
+            }
+        }
+        if out.len() >= MAX_BUNDLE_FILES {
+            return Err(deny("plugin bundle exceeds file count cap"));
+        }
+        *total_bytes = total_bytes
+            .checked_add(meta.len())
+            .ok_or_else(|| deny("plugin bundle byte size overflow"))?;
+        if *total_bytes > MAX_BUNDLE_TOTAL_BYTES {
+            return Err(deny("plugin bundle exceeds 100 MiB cap"));
+        }
+
+        let mut opts = OpenOptions::new();
+        opts.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            opts.custom_flags(crate::customizations::customizations_o_nofollow_flag());
+        }
+        let file = opts
+            .open(&child_path)
+            .map_err(|e| deny(format!("open failed for '{child_rel}': {e}")))?;
+        let mut bytes = Vec::with_capacity(usize::try_from(meta.len()).unwrap_or(0));
+        file.take(MAX_BUNDLE_TOTAL_BYTES.saturating_add(1))
+            .read_to_end(&mut bytes)
+            .map_err(|e| deny(format!("read failed for '{child_rel}': {e}")))?;
+
+        if bytes.starts_with(LFS_POINTER_PREFIX.as_bytes()) {
+            return Err(deny(format!(
+                "plugin bundle forbids Git LFS pointer '{child_rel}'"
+            )));
+        }
+
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(MERKLE_FILE_DOMAIN);
+        let rel_len = u64::try_from(child_rel.len()).unwrap_or(u64::MAX);
+        hasher.update(&rel_len.to_le_bytes());
+        hasher.update(child_rel.as_bytes());
+        let data_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        hasher.update(&data_len.to_le_bytes());
+        hasher.update(&bytes);
+        out.push((child_rel, *hasher.finalize().as_bytes()));
+    }
+    Ok(())
+}
+
+/// Computes a canonical regular-file-only `BLAKE3` Merkle root (`blake3:<hex>`) inside `srx-mcp`.
+pub fn compute_bundle_merkle_blake3(root: &Path) -> Result<String, McpError> {
+    let root_meta = fs::symlink_metadata(root)
+        .map_err(|e| deny(format!("plugin bundle root stat failed: {e}")))?;
+    if root_meta.file_type().is_symlink() || !root_meta.file_type().is_dir() {
+        return Err(deny("plugin bundle root must be a regular directory"));
+    }
+    let mut leaves = Vec::new();
+    let mut seen_lower = BTreeSet::new();
+    let mut total_bytes = 0u64;
+    collect_bundle_files(root, "", 0, &mut total_bytes, &mut seen_lower, &mut leaves)?;
+    leaves.sort_by(|(a, _), (b, _)| a.as_bytes().cmp(b.as_bytes()));
+
+    let mut root_hasher = blake3::Hasher::new();
+    root_hasher.update(MERKLE_ROOT_DOMAIN);
+    let count = u64::try_from(leaves.len()).unwrap_or(u64::MAX);
+    root_hasher.update(&count.to_le_bytes());
+    for (rel, digest) in leaves {
+        let len = u64::try_from(rel.len()).unwrap_or(u64::MAX);
+        root_hasher.update(&len.to_le_bytes());
+        root_hasher.update(rel.as_bytes());
+        root_hasher.update(&digest);
+    }
+    Ok(format!("blake3:{}", root_hasher.finalize().to_hex()))
+}
+
+/// Evaluates package age using highest-assurance witness precedence (never `min()`).
+///
+/// Order: `rekor_integrated_ns` > `official_tap_first_seen_ns` > `local_first_seen_ns`.
+pub fn evaluate_witness_age_gate(input: &WitnessAgeGateInput) -> WitnessAgeGateOutcome {
+    if input.is_direct_user_local {
+        return WitnessAgeGateOutcome {
+            allowed: true,
+            bypassed: false,
+            source: WitnessSource::ExemptLocal,
+            selected_witness_ns: None,
+            age_secs: None,
+            reason: "direct UserGlobal local install is exempt from age-gate".to_owned(),
+        };
+    }
+
+    let (source, ts_opt) = if let Some(ts) = input.rekor_integrated_ns {
+        (WitnessSource::Rekor, Some(ts))
+    } else if let Some(ts) = input.official_tap_first_seen_ns {
+        (WitnessSource::OfficialTap, Some(ts))
+    } else if let Some(ts) = input.local_first_seen_ns {
+        (WitnessSource::LocalFirstSeen, Some(ts))
+    } else {
+        (WitnessSource::Missing, None)
+    };
+
+    let age_secs = ts_opt.map(|ts| input.now_ns.saturating_sub(ts) / 1_000_000_000);
+    let required = input.min_age_secs.max(0);
+    let passes = age_secs.is_some_and(|age| age >= required);
+    if passes {
+        return WitnessAgeGateOutcome {
+            allowed: true,
+            bypassed: false,
+            source,
+            selected_witness_ns: ts_opt,
+            age_secs,
+            reason: format!("witness age satisfies {required}s minimum"),
+        };
+    }
+
+    if let Some(reason) = input.bypass_reason.as_deref()
+        && !reason.trim().is_empty()
+        && !has_unsafe_str(reason)
+    {
+        return WitnessAgeGateOutcome {
+            allowed: true,
+            bypassed: true,
+            source,
+            selected_witness_ns: ts_opt,
+            age_secs,
+            reason: format!("audited age-gate bypass: {}", reason.trim()),
+        };
+    }
+
+    WitnessAgeGateOutcome {
+        allowed: false,
+        bypassed: false,
+        source,
+        selected_witness_ns: ts_opt,
+        age_secs,
+        reason: match age_secs {
+            Some(age) => format!("package age {age}s is below required {required}s minimum"),
+            None => "no cryptographic witness timestamp available".to_owned(),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn known() -> BTreeSet<&'static str> {
+        BTreeSet::from(["skills", "mcp", "ui_slots"])
+    }
+
+    fn temp_dir(label: &str) -> std::path::PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("srx-plugin-test-{label}-{nanos}"));
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::create_dir_all(&dir);
+        dir
+    }
+
+    #[test]
+    fn parses_plugin_toml_and_canonicalizes_jcs() {
+        let raw = r#"
+schema_version = 1
+id = "acme/lint"
+name = "Acme Lint"
+version = "0.1.0"
+spdx_license = "MIT"
+required_features = ["skills"]
+optional_features = ["wasm_v2"]
+skills = ["SKILL.md"]
+"#;
+        let parsed = parse_plugin_toml(raw, &known(), false);
+        assert!(parsed.is_ok());
+        if let Ok(p) = parsed {
+            assert!(p.spdx_allowlisted);
+            assert!(p.manifest_jcs_sha256.starts_with("sha256:"));
+            assert_eq!(p.manifest_jcs_sha256.len(), 71);
+            assert_eq!(p.upgrade_warnings.len(), 1);
+            assert!(p.canonical_jcs_json.starts_with('{'));
+        }
+    }
+
+    #[test]
+    fn rejects_reserved_namespace_floats_datetimes_and_unknown_required() {
+        let reserved = r#"
+schema_version = 1
+id = "srx/core"
+name = "Core"
+version = "0.1.0"
+spdx_license = "MIT"
+"#;
+        assert!(parse_plugin_toml(reserved, &known(), false).is_err());
+        assert!(parse_plugin_toml(reserved, &known(), true).is_ok());
+
+        let with_float = r#"
+schema_version = 1
+id = "acme/f"
+name = "F"
+version = "0.1.0"
+spdx_license = "MIT"
+[ext]
+ratio = 1.5
+"#;
+        assert!(parse_plugin_toml(with_float, &known(), false).is_err());
+
+        let with_dt = r#"
+schema_version = 1
+id = "acme/d"
+name = "D"
+version = "0.1.0"
+spdx_license = "MIT"
+[ext]
+at = 2026-12-23T00:00:00Z
+"#;
+        assert!(parse_plugin_toml(with_dt, &known(), false).is_err());
+
+        let unknown_req = r#"
+schema_version = 1
+id = "acme/u"
+name = "U"
+version = "0.1.0"
+spdx_license = "MIT"
+required_features = ["future_feature"]
+"#;
+        assert!(parse_plugin_toml(unknown_req, &known(), false).is_err());
+    }
+
+    #[test]
+    fn bridges_legacy_plugin_json_with_deprecation_warning() {
+        let legacy = PluginBundleManifest {
+            id: "demo-pack".to_owned(),
+            name: "Demo".to_owned(),
+            version: "0.1.0".to_owned(),
+            description: "Legacy bundle".to_owned(),
+            kind: "bundle".to_owned(),
+            skills: vec!["SKILL.md".to_owned()],
+            rules: Vec::new(),
+            mcp_servers: Vec::new(),
+            sidecars: Vec::new(),
+            enabled: true,
+        };
+        let bridged = from_legacy_plugin_json(&legacy, "legacy", "MIT", &known());
+        assert!(bridged.is_ok());
+        if let Ok(p) = bridged {
+            assert_eq!(p.manifest.id, "legacy/demo-pack");
+            assert!(p.deprecated_plugin_json);
+            assert!(p.upgrade_warnings.iter().any(|w| w.contains("deprecated")));
+        }
+    }
+
+    #[test]
+    fn merkle_blake3_hashes_regular_files_and_rejects_lfs_and_git() {
+        let dir = temp_dir("merkle");
+        let _ = fs::write(dir.join("plugin.toml"), b"schema_version = 1\n");
+        let _ = fs::write(dir.join("SKILL.md"), b"# Skill\n");
+        let h1 = compute_bundle_merkle_blake3(&dir);
+        assert!(
+            h1.as_ref()
+                .is_ok_and(|s| s.starts_with("blake3:") && s.len() == 71)
+        );
+        let h2 = compute_bundle_merkle_blake3(&dir);
+        assert_eq!(h1.ok(), h2.ok());
+
+        let _ = fs::write(dir.join("big.bin"), LFS_POINTER_PREFIX.as_bytes());
+        assert!(compute_bundle_merkle_blake3(&dir).is_err());
+        let _ = fs::remove_file(dir.join("big.bin"));
+
+        let _ = fs::write(dir.join(".gitmodules"), b"[submodule]\n");
+        assert!(compute_bundle_merkle_blake3(&dir).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn witness_age_gate_prefers_highest_assurance_never_min() {
+        let now = 1_000_000i64 * 1_000_000_000;
+        let fresh_rekor = now - (3600 * 1_000_000_000); // 1 h old
+        let backdated_tap = now - (100 * 3600 * 1_000_000_000); // 100 h old
+
+        let blocked = evaluate_witness_age_gate(&WitnessAgeGateInput {
+            now_ns: now,
+            min_age_secs: DEFAULT_AGE_GATE_SECS,
+            is_direct_user_local: false,
+            rekor_integrated_ns: Some(fresh_rekor),
+            official_tap_first_seen_ns: Some(backdated_tap),
+            local_first_seen_ns: Some(backdated_tap),
+            bypass_reason: None,
+        });
+        assert!(!blocked.allowed);
+        assert_eq!(blocked.source, WitnessSource::Rekor);
+
+        let local_exempt = evaluate_witness_age_gate(&WitnessAgeGateInput {
+            now_ns: now,
+            min_age_secs: DEFAULT_AGE_GATE_SECS,
+            is_direct_user_local: true,
+            rekor_integrated_ns: None,
+            official_tap_first_seen_ns: None,
+            local_first_seen_ns: Some(now),
+            bypass_reason: None,
+        });
+        assert!(local_exempt.allowed);
+        assert_eq!(local_exempt.source, WitnessSource::ExemptLocal);
+
+        let bypassed = evaluate_witness_age_gate(&WitnessAgeGateInput {
+            now_ns: now,
+            min_age_secs: DEFAULT_AGE_GATE_SECS,
+            is_direct_user_local: false,
+            rekor_integrated_ns: Some(fresh_rekor),
+            official_tap_first_seen_ns: None,
+            local_first_seen_ns: None,
+            bypass_reason: Some("urgent CVE fix verified".to_owned()),
+        });
+        assert!(bypassed.allowed);
+        assert!(bypassed.bypassed);
+    }
+}

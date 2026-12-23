@@ -2,6 +2,9 @@
 
 use crate::SurfaceError;
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
+use srx_proto::{
+    MAX_UI_SLOT_NODES, MAX_UI_SLOT_PAYLOAD_BYTES, MAX_UI_SLOT_TEXT_BYTES, UiSlotNode, UiSlotTree,
+};
 use std::collections::{BTreeMap, VecDeque};
 
 /// Maximum single `MCP Apps` message payload (`64 KiB`, `INV-SURF-04`).
@@ -493,5 +496,185 @@ impl UiTelemetrySink for SrxCapRing {
         }
         self.ring_bytes = self.ring_bytes.saturating_add(cost);
         self.ring.push_back(event);
+    }
+}
+
+/// Validates a canonical [`UiSlotTree`] against node, table, text, Bidi, and `64 KiB` payload caps (`ADR-0015`, `FF-169`).
+pub fn validate_ui_slot_tree(tree: &UiSlotTree) -> Result<(), SurfaceError> {
+    if tree.schema_version != 1 {
+        return Err(SurfaceError::Platform(format!(
+            "unsupported UiSlotTree schema_version {}",
+            tree.schema_version
+        )));
+    }
+    if tree.plugin_id.trim().is_empty()
+        || tree.slot_id.trim().is_empty()
+        || tree.title.trim().is_empty()
+    {
+        return Err(SurfaceError::Platform(
+            "UiSlotTree plugin_id, slot_id, and title must be non-empty".to_owned(),
+        ));
+    }
+    validate_fallback_text(&tree.plugin_id, 128)?;
+    validate_fallback_text(&tree.slot_id, 128)?;
+    validate_fallback_text(&tree.title, MAX_WIDGET_TITLE_BYTES)?;
+    if tree.nodes.len() > MAX_UI_SLOT_NODES {
+        return Err(SurfaceError::Platform(format!(
+            "UiSlotTree exceeds {MAX_UI_SLOT_NODES} node cap"
+        )));
+    }
+    for node in &tree.nodes {
+        match node {
+            UiSlotNode::Heading(s) | UiSlotNode::Text(s) => {
+                validate_fallback_text(s, MAX_UI_SLOT_TEXT_BYTES)?;
+            }
+            UiSlotNode::StatusRow {
+                icon_id,
+                label,
+                value,
+            } => {
+                validate_fallback_text(icon_id, 256)?;
+                validate_fallback_text(label, 256)?;
+                validate_fallback_text(value, 256)?;
+            }
+            UiSlotNode::KeyValue { key, value } => {
+                validate_fallback_text(key, 256)?;
+                validate_fallback_text(value, MAX_UI_SLOT_TEXT_BYTES)?;
+            }
+            UiSlotNode::Table { headers, rows } => {
+                if headers.len() > 32 || rows.len() > 256 {
+                    return Err(SurfaceError::Platform(
+                        "UiSlotTree table exceeds dimension cap".to_owned(),
+                    ));
+                }
+                for h in headers {
+                    validate_fallback_text(h, 256)?;
+                }
+                for row in rows {
+                    if row.len() > 32 {
+                        return Err(SurfaceError::Platform(
+                            "UiSlotTree table row exceeds column cap".to_owned(),
+                        ));
+                    }
+                    for cell in row {
+                        validate_fallback_text(cell, 512)?;
+                    }
+                }
+            }
+            UiSlotNode::Diagnostic {
+                severity,
+                code,
+                message,
+            } => {
+                validate_fallback_text(severity, 32)?;
+                validate_fallback_text(code, 64)?;
+                validate_fallback_text(message, MAX_UI_SLOT_TEXT_BYTES)?;
+            }
+            UiSlotNode::ActionButton {
+                action_id, label, ..
+            } => {
+                validate_fallback_text(action_id, 128)?;
+                validate_fallback_text(label, 128)?;
+            }
+        }
+    }
+    let encoded = serde_json::to_vec(tree)
+        .map_err(|e| SurfaceError::Platform(format!("UiSlotTree serialization failed: {e}")))?;
+    if encoded.len() > MAX_UI_SLOT_PAYLOAD_BYTES {
+        return Err(SurfaceError::WidgetFrameTooLarge {
+            bytes: encoded.len(),
+            cap: MAX_UI_SLOT_PAYLOAD_BYTES,
+        });
+    }
+    Ok(())
+}
+
+/// Converts a [`McpAppManifest`]'s [`TuiFallbackNode`] list into a validated [`UiSlotTree`].
+pub fn tui_fallback_to_ui_slot_tree(
+    plugin_id: &str,
+    slot_id: &str,
+    manifest: &McpAppManifest,
+) -> Result<UiSlotTree, SurfaceError> {
+    let nodes = manifest
+        .tui_fallback
+        .iter()
+        .map(|node| match node {
+            TuiFallbackNode::Heading(s) => UiSlotNode::Heading(s.clone()),
+            TuiFallbackNode::Text(s) => UiSlotNode::Text(s.clone()),
+            TuiFallbackNode::StatusRow {
+                icon_id,
+                label,
+                value,
+            } => UiSlotNode::StatusRow {
+                icon_id: icon_id.clone(),
+                label: label.clone(),
+                value: value.clone(),
+            },
+            TuiFallbackNode::Table { headers, rows } => UiSlotNode::Table {
+                headers: headers.clone(),
+                rows: rows.clone(),
+            },
+            TuiFallbackNode::ActionButton {
+                action_id,
+                label,
+                destructive,
+            } => UiSlotNode::ActionButton {
+                action_id: action_id.clone(),
+                label: label.clone(),
+                destructive: *destructive,
+            },
+        })
+        .collect();
+    let tree = UiSlotTree {
+        schema_version: 1,
+        plugin_id: plugin_id.to_owned(),
+        slot_id: slot_id.to_owned(),
+        title: manifest.title.clone(),
+        nodes,
+    };
+    validate_ui_slot_tree(&tree)?;
+    Ok(tree)
+}
+
+#[cfg(test)]
+mod ui_slot_tests {
+    use super::*;
+
+    #[test]
+    fn converts_and_validates_tui_fallback_into_ui_slot_tree() {
+        let manifest = McpAppManifest {
+            uri: McpAppUri("ui://acme/status".to_owned()),
+            title: "Acme Status".to_owned(),
+            mime_type: "text/html".to_owned(),
+            max_payload_bytes: 16 * 1024,
+            requested_caps: vec![McpAppCapability::ReadScopedResource],
+            tui_fallback: vec![
+                TuiFallbackNode::Heading("Summary".to_owned()),
+                TuiFallbackNode::StatusRow {
+                    icon_id: "check".to_owned(),
+                    label: "Health".to_owned(),
+                    value: "OK".to_owned(),
+                },
+                TuiFallbackNode::ActionButton {
+                    action_id: "reload".to_owned(),
+                    label: "Reload".to_owned(),
+                    destructive: false,
+                },
+            ],
+        };
+        let tree = match tui_fallback_to_ui_slot_tree("acme/status", "main", &manifest) {
+            Ok(t) => t,
+            Err(e) => panic!("expected valid slot tree: {e}"),
+        };
+        assert_eq!(tree.nodes.len(), 3);
+        assert!(validate_ui_slot_tree(&tree).is_ok());
+
+        let mut bad = tree.clone();
+        bad.title = "bad\u{202E}title".to_owned();
+        assert!(validate_ui_slot_tree(&bad).is_err());
+
+        let mut bad_ver = tree;
+        bad_ver.schema_version = 2;
+        assert!(validate_ui_slot_tree(&bad_ver).is_err());
     }
 }

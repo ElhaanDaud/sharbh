@@ -36,6 +36,7 @@ pub(crate) const fn is_invisible_format(ch: char) -> bool {
 }
 
 // Canonical shared contracts re-exported from srx-proto (see specs/proto.md).
+pub use srx_proto::PluginCrlState;
 pub use srx_proto::{
     ActionRisk, AgentMode, AutonomyMode, ChangeId, ConfigLayer, ContentDigest,
     DeclassificationReceipt, EgressTier, IdempotencyKey, ReportBoundsError, ReportDraft,
@@ -45,9 +46,9 @@ pub use srx_proto::{
 
 pub use engine::{
     CEDAR_BASELINE_POLICIES_SRC, CEDAR_SCHEMA_SRC, CedarPolicyEngine,
-    MAX_CEDAR_POLICY_SOURCE_BYTES, ParsedCedarPolicyMeta, PolicyContext, PolicyDecision,
-    PolicyEngine, PolicyError, PolicyRequest, PolicyVerdict, inspect_cedar_policies,
-    verify_declassification_receipt, verify_session_tier_override,
+    MAX_CEDAR_POLICY_SOURCE_BYTES, ParsedCedarPolicyMeta, PluginEntityAttrs, PolicyContext,
+    PolicyDecision, PolicyEngine, PolicyError, PolicyRequest, PolicyVerdict,
+    inspect_cedar_policies, verify_declassification_receipt, verify_session_tier_override,
 };
 pub use gateway::{
     GatewayAttestationError, MAX_ROUTE_ATTESTATION_HEADER_BYTES, encode_route_attestation_header,

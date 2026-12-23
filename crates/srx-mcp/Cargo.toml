@@ -17,10 +17,12 @@ srx-policy.workspace = true
 srx-sys.workspace = true
 srx-sandbox = { workspace = true, default-features = false }
 async-trait.workspace = true
+blake3.workspace = true
 serde = { workspace = true, features = ["std"] }
 serde_json.workspace = true
 sha2 = { workspace = true, features = ["std"] }
 thiserror = { workspace = true, features = ["std"] }
+toml.workspace = true
 
 [dev-dependencies]
 tokio = { version = "1", default-features = false, features = ["rt", "macros"] }

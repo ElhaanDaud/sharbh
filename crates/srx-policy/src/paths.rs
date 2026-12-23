@@ -82,6 +82,10 @@ pub fn is_protected_path(rel_path: &str) -> bool {
         return true;
     }
 
+    if segments.len() == 1 && last == "plugin.toml" {
+        return true;
+    }
+
     matches!(
         last,
         "cargo.toml"

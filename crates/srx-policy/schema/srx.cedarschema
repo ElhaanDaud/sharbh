@@ -24,6 +24,7 @@ namespace Srx {
         pinnedAllowlistMatch: Bool,
         roomShared: Bool,
         scrubbedClean: Bool,
+        crlState: String,
     };
 
     entity User;
@@ -36,8 +37,14 @@ namespace Srx {
         sandboxTier: String,
     };
     entity Plugin = {
+        pluginId: String,
         casDigest: String,
         signed: Bool,
+        revoked: Bool,
+        quarantined: Bool,
+        trustOrigin: String,
+        repoId: String,
+        grantedCaps: Set<String>,
     };
     entity Peer = {
         peerId: String,
@@ -57,7 +64,8 @@ namespace Srx {
            EgressHttp, InjectSecret, PromoteTier, ConfirmDestructive,
            InvokeTool, CallMcp, CallA2a, ReadProvenance,
            SuppressFinding, IngestInbox, MountWidget, ReadWallboard,
-           MutatePlan, DispatchPlanTask, PqcKem, PqcSign, Entropy appliesTo {
+           MutatePlan, DispatchPlanTask, PqcKem, PqcSign, Entropy,
+           ApproveRepoPlugin, RunPluginHook, MountPluginSlot appliesTo {
         principal: [User, Agent, Worker, Plugin, Peer],
         resource: [File, Repo, Tool, Endpoint, SecretSlot, Plugin],
         context: SecurityContext

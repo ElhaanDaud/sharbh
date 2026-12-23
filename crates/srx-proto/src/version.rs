@@ -196,6 +196,7 @@ bitflags! {
         const PLAN_V1               = 1 << 15;
         const SWARM_V1              = 1 << 16;
         const PQC_ENVELOPE_V2       = 1 << 17;
+        const PLUGIN_V1             = 1 << 18;
     }
 }
 
@@ -211,7 +212,7 @@ pub const MAX_GRAMMAR_BYTES: usize = 4096;
 /// Maximum raw UTF-8 prompt payload size accepted on local worker IPC (`4 MiB`).
 pub const MAX_WORKER_PROMPT_BYTES: usize = 4 * 1024 * 1024;
 
-/// Partitioned `RpcEnvelope::kind` constants (`0x0000..=0x0EFF`).
+/// Partitioned `RpcEnvelope::kind` constants (`0x0000..=0x0FFF`).
 pub mod rpc_kind {
     pub const CMD_OPEN_VIEWPORT_SHM: u16 = 0x000A;
     pub const CMD_REBIND_VIEWPORT_SHM: u16 = 0x000B;
@@ -301,4 +302,17 @@ pub mod rpc_kind {
     pub const CMD_RELAY_PROBE: u16 = crate::daemon_rpc::CMD_RELAY_PROBE;
     pub const DRIVE_RANGE_START: u16 = 0x0E00;
     pub const DRIVE_RANGE_END: u16 = 0x0EFF;
+    // Unified plugin ecosystem (`ADR-0015`, `FF-169`, `0x0F00..=0x0FFF`).
+    pub const PLUGIN_RANGE_START: u16 = 0x0F00;
+    pub const PLUGIN_LIST: u16 = 0x0F01;
+    pub const PLUGIN_INSTALL: u16 = 0x0F02;
+    pub const PLUGIN_ENABLE: u16 = 0x0F03;
+    pub const PLUGIN_DISABLE: u16 = 0x0F04;
+    pub const PLUGIN_REMOVE: u16 = 0x0F05;
+    pub const PLUGIN_APPROVE: u16 = 0x0F06;
+    pub const PLUGIN_REVOKE: u16 = 0x0F07;
+    pub const PLUGIN_EXPLAIN: u16 = 0x0F08;
+    pub const PLUGIN_STATE_PUSH: u16 = 0x0F09;
+    pub const PLUGIN_UI_SLOT_PATCH: u16 = 0x0F0A;
+    pub const PLUGIN_RANGE_END: u16 = 0x0FFF;
 }

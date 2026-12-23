@@ -8,6 +8,7 @@ use cedar_policy::{
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use srx_proto::PluginCrlState;
 use srx_proto::{
     ActionRisk, AgentMode, AutonomyMode, ContentDigest, DeclassificationReceipt, EgressTier,
     SandboxTier, SessionId, SessionTierOverride, SurfaceKind, TrustRank,
@@ -71,6 +72,20 @@ pub fn inspect_cedar_policies(policy_src: &str) -> Result<Vec<ParsedCedarPolicyM
     }
     metas.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(metas)
+}
+
+/// Typed policy attributes populated for `Srx::Plugin` principals and resources (`ADR-0015`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginEntityAttrs {
+    pub plugin_id: String,
+    pub cas_digest: String,
+    pub signed: bool,
+    pub revoked: bool,
+    pub quarantined: bool,
+    pub trust_origin: String,
+    pub repo_id: String,
+    pub granted_caps: BTreeSet<String>,
 }
 
 /// Complete security evaluation context passed to `Cedar`.
@@ -297,7 +312,11 @@ impl CedarPolicyEngine {
         })
     }
 
-    fn build_entities(&self, req: &PolicyRequest) -> Result<Entities, PolicyError> {
+    fn build_entities(
+        &self,
+        req: &PolicyRequest,
+        plugin_attrs: Option<&PluginEntityAttrs>,
+    ) -> Result<Entities, PolicyError> {
         let mut list = Vec::with_capacity(2);
         let p_uid = make_uid(&req.principal_type, &req.principal_id)?;
         let p_attrs = match req.principal_type.as_str() {
@@ -325,18 +344,7 @@ impl CedarPolicyEngine {
                 );
                 m
             }
-            "Plugin" => {
-                let mut m = HashMap::new();
-                m.insert(
-                    "casDigest".to_owned(),
-                    RestrictedExpression::new_string(req.principal_id.clone()),
-                );
-                m.insert(
-                    "signed".to_owned(),
-                    RestrictedExpression::new_bool(req.context.peer_verified),
-                );
-                m
-            }
+            "Plugin" => plugin_entity_attrs(&req.principal_id, plugin_attrs)?,
             "Peer" => {
                 if req.context.peer_role.trim().is_empty()
                     || req.context.peer_role.len() > MAX_PEER_ROLE_BYTES
@@ -383,12 +391,7 @@ impl CedarPolicyEngine {
 
         let r_uid = make_uid(&req.resource_type, &req.resource_id)?;
         if r_uid.type_name().to_string() == "Srx::Plugin" {
-            let mut m = HashMap::new();
-            m.insert(
-                "casDigest".to_owned(),
-                RestrictedExpression::new_string(req.resource_id.clone()),
-            );
-            m.insert("signed".to_owned(), RestrictedExpression::new_bool(false));
+            let m = plugin_entity_attrs(&req.resource_id, plugin_attrs)?;
             list.push(
                 Entity::new(r_uid, m, HashSet::new())
                     .map_err(|e| PolicyError::EntityParse(e.to_string()))?,
@@ -405,6 +408,7 @@ impl CedarPolicyEngine {
         &self,
         req: &PolicyRequest,
         declassified: bool,
+        crl_state: PluginCrlState,
     ) -> Result<Context, PolicyError> {
         let protected_path = if matches!(req.resource_type.as_str(), "File" | "Repo")
             && matches!(req.action.as_str(), "WriteFile" | "MutatePlan")
@@ -492,16 +496,23 @@ impl CedarPolicyEngine {
                 "scrubbedClean".to_owned(),
                 RestrictedExpression::new_bool(req.context.scrubbed_clean),
             ),
+            (
+                "crlState".to_owned(),
+                RestrictedExpression::new_string(crl_state.as_cedar_str().into()),
+            ),
         ]);
 
         Context::from_pairs(ctx_map).map_err(|e| PolicyError::EntityParse(e.to_string()))
     }
 }
 
-impl PolicyEngine for CedarPolicyEngine {
-    fn evaluate(
+impl CedarPolicyEngine {
+    /// Evaluates a policy request with verified `Srx::Plugin` attributes and 3-state CRL freshness (`ADR-0015`).
+    pub fn evaluate_with_plugin_attrs(
         &self,
         request: &PolicyRequest,
+        plugin_attrs: Option<&PluginEntityAttrs>,
+        crl_state: PluginCrlState,
         now_ns: i64,
     ) -> Result<PolicyDecision, PolicyError> {
         let mut declassified = false;
@@ -527,8 +538,8 @@ impl PolicyEngine for CedarPolicyEngine {
         let p_uid = make_uid(&request.principal_type, &request.principal_id)?;
         let a_uid = make_uid("Action", &request.action)?;
         let r_uid = make_uid(&request.resource_type, &request.resource_id)?;
-        let entities = self.build_entities(request)?;
-        let context = self.build_context(request, declassified)?;
+        let entities = self.build_entities(request, plugin_attrs)?;
+        let context = self.build_context(request, declassified, crl_state)?;
 
         let cedar_req = Request::new(p_uid, a_uid, r_uid, context, Some(&self.schema))
             .map_err(|e| PolicyError::EntityParse(e.to_string()))?;
@@ -650,6 +661,16 @@ impl PolicyEngine for CedarPolicyEngine {
             deny_reason: None,
         })
     }
+}
+
+impl PolicyEngine for CedarPolicyEngine {
+    fn evaluate(
+        &self,
+        request: &PolicyRequest,
+        now_ns: i64,
+    ) -> Result<PolicyDecision, PolicyError> {
+        self.evaluate_with_plugin_attrs(request, None, PluginCrlState::UnboundLocal, now_ns)
+    }
 
     fn reload_bundle(&self, _bundle_digest: [u8; 32]) -> Result<(), PolicyError> {
         // Baseline invariants remain immutable; tightening bundles land with refinery policy packs.
@@ -726,6 +747,83 @@ fn surface_name(v: SurfaceKind) -> &'static str {
         SurfaceKind::Tablet => "Tablet",
         SurfaceKind::TvKiosk => "TvKiosk",
     }
+}
+
+fn plugin_entity_attrs(
+    fallback_id: &str,
+    attrs: Option<&PluginEntityAttrs>,
+) -> Result<HashMap<String, RestrictedExpression>, PolicyError> {
+    let mut m = HashMap::new();
+    match attrs {
+        Some(a) => {
+            m.insert(
+                "pluginId".to_owned(),
+                RestrictedExpression::new_string(a.plugin_id.clone()),
+            );
+            m.insert(
+                "casDigest".to_owned(),
+                RestrictedExpression::new_string(a.cas_digest.clone()),
+            );
+            m.insert(
+                "signed".to_owned(),
+                RestrictedExpression::new_bool(a.signed),
+            );
+            m.insert(
+                "revoked".to_owned(),
+                RestrictedExpression::new_bool(a.revoked),
+            );
+            m.insert(
+                "quarantined".to_owned(),
+                RestrictedExpression::new_bool(a.quarantined),
+            );
+            m.insert(
+                "trustOrigin".to_owned(),
+                RestrictedExpression::new_string(a.trust_origin.clone()),
+            );
+            m.insert(
+                "repoId".to_owned(),
+                RestrictedExpression::new_string(a.repo_id.clone()),
+            );
+            let caps: Vec<RestrictedExpression> = a
+                .granted_caps
+                .iter()
+                .map(|c| RestrictedExpression::new_string(c.clone()))
+                .collect();
+            m.insert(
+                "grantedCaps".to_owned(),
+                RestrictedExpression::new_set(caps),
+            );
+        }
+        None => {
+            m.insert(
+                "pluginId".to_owned(),
+                RestrictedExpression::new_string(fallback_id.to_owned()),
+            );
+            m.insert(
+                "casDigest".to_owned(),
+                RestrictedExpression::new_string(fallback_id.to_owned()),
+            );
+            m.insert("signed".to_owned(), RestrictedExpression::new_bool(false));
+            m.insert("revoked".to_owned(), RestrictedExpression::new_bool(false));
+            m.insert(
+                "quarantined".to_owned(),
+                RestrictedExpression::new_bool(false),
+            );
+            m.insert(
+                "trustOrigin".to_owned(),
+                RestrictedExpression::new_string("UntrustedExternal".to_owned()),
+            );
+            m.insert(
+                "repoId".to_owned(),
+                RestrictedExpression::new_string(String::new()),
+            );
+            m.insert(
+                "grantedCaps".to_owned(),
+                RestrictedExpression::new_set(Vec::new()),
+            );
+        }
+    }
+    Ok(m)
 }
 
 fn hex_16(bytes: &[u8; 16]) -> String {
