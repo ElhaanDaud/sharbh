@@ -887,9 +887,42 @@ flowchart LR
     let _ = fs::remove_dir_all(&weak_dir);
     fs::write(full_dir.join("README.md"), full).ok();
 
+    assert_eq!(CheckOptions::strict().min_all_score, Some(95));
     let strict_ok = check_dossiers_with_check_options(&dir, CheckOptions::strict())
         .unwrap_or_else(|e| panic!("{e}"));
     assert!(strict_ok.is_empty(), "unexpected strict: {strict_ok:?}");
+
+    // Confirm a build-grade, 6-framework dossier scoring 90-94 fails the 95 floor.
+    let thin_core = full_dir.join("README.md");
+    let full_text = fs::read_to_string(&thin_core).unwrap_or_default();
+    let thinned = full_text.replace(
+        "## Core Concepts and Technical Mechanisms\n\
+* Runs `runner`, `planner`, `verifier`, `store`, `cache`, `broker`, `router`, `logger`, `watcher`, and `cli`.\n\
+* Reads `fulltool.toml` with `mode = \"strict\"`, `timeout = 30`, `cache = true`, `sandbox = \"ro\"`, `threads = 4`, `json = true`, `offline = true`, `sig = \"ed25519\"`.\n\
+* Emits `json`, `sarif`, and `otlp` artifacts.\n\
+* Supports `run`, `check`, `verify`, `plan`, `status`, and `doctor` subcommands.\n\
+* Isolates external workers behind `Cedar` rules.\n\
+* Verifies SHA-256 digests before caching results.\n\
+* Tracks exit codes and stderr tails per step.\n\
+* Uses deterministic seeds for repeated runs.\n\
+* Keeps zero secrets inside child worker env vars.\n\
+* Writes structured audit receipts to disk.",
+        "## Core Concepts and Technical Mechanisms\n\
+* Runs `runner` and `cli`.\n\
+* Reads `fulltool.toml`.\n\
+* Emits `json` output.\n\
+* Isolates workers.",
+    );
+    fs::write(&thin_core, &thinned).ok();
+    let thin_v = check_dossiers_with_check_options(&dir, CheckOptions::strict())
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        thin_v
+            .iter()
+            .any(|v| v.code == "DOSSIER_DEPTH" && v.message.contains("minimum 95")),
+        "expected DOSSIER_DEPTH reporting minimum 95, got {thin_v:?}"
+    );
+    fs::write(&thin_core, &full_text).ok();
 
     // Confirm omitting GTM alone triggers DOSSIER_STRATEGIC_GRADE naming GTM.
     let no_gtm = full_dir.join("README.md");

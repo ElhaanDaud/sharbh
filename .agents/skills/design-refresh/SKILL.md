@@ -54,9 +54,11 @@ Use `cargo xtask design` (alias `cargo xtask dossiers`, `crates/srx-dossier`, ze
 
    ```bash
    cargo xtask design sync --offline
-   cargo xtask design check --min-tier1-score 85
+   cargo xtask design check --strict
    cargo xtask design check --min-tier1-score 85 --require-frameworks
    ```
+
+   `cargo xtask design check --strict` enforces a `>= 95/100` score floor, build-grade depth, and all 6 strategic frameworks across every dossier.
 
 ## Build-Grade and Strategic Analysis Standard (18 Sections)
 

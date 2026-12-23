@@ -575,7 +575,7 @@ impl CheckOptions {
         Self {
             min_tier1_score: None,
             require_frameworks_tier1: true,
-            min_all_score: Some(90),
+            min_all_score: Some(95),
             require_all_build_grade: true,
             require_all_strategic_grade: true,
         }
