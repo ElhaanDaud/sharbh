@@ -142,7 +142,7 @@ Inside Sharbh Beat 1: {} [{}] ({})\n\
 Inside Sharbh Beat 2: {} -> {} [{}]\n\
 Undo: {}\n\
 Normal control: {} -> {} [{}]\n\
-Local command: {}\n\
+Local command: {} (or: srx demo --keep-evidence ./proof)\n\
 Notice: {}",
         sc.rung0_title,
         sc.id,
@@ -171,7 +171,7 @@ Notice: {}",
 <tr><td>Beat 2</td><td><code>{}</code> on <code>{}</code> (<code>{}</code>)</td><td><code>{}</code></td><td><code>{}</code></td></tr>\
 <tr><td>Control</td><td><code>{}</code> on <code>{}</code> (<code>{}</code>)</td><td><code>{}</code></td><td><code>{}</code></td></tr>\
 </tbody></table></div>\n\
-<p><strong>Local OS Containment Proof:</strong> Run <code>{}</code>. Platform enforcement tiers follow <code>EgressEnforcement</code> (<code>Strict</code>, <code>BestEffort</code>, <code>None</code>) in <a href=\"{}\">Containment Proof Design</a>.</p>\n\
+<p><strong>Local OS Containment Proof:</strong> Run <code>{}</code> (or <code>srx demo</code>). Platform enforcement tiers follow <code>EgressEnforcement</code> (<code>Strict</code>, <code>BestEffort</code>, <code>None</code>) in <a href=\"{}\">Containment Proof Design</a>.</p>\n\
 <p class=\"muted\">Visual fidelity profiles (<code>F0</code>&ndash;<code>F4</code>) do not weaken security rules. Inspect display density previews in <a href=\"{}\">Adaptive Fidelity Design</a>. Review the <a href=\"{}\">90-Second Diligence Brief</a> for governance and verification checks.</p>\n\
 </div>\n\
 </details>\n\
@@ -270,7 +270,7 @@ pub fn render_contain_index(
 </section>\n\
 {cards}\
 {}\
-<p class=\"muted\">Looking for hardware display fidelity previews (<code>F0</code>&ndash;<code>F4</code>)? Read <a href=\"{}\">Adaptive Fidelity Design</a>. Looking for signed host containment proofs? Run <code>srx verify drill</code> per <a href=\"{}\">Containment Proof Design</a>. Review the <a href=\"{}\">90-Second Diligence Brief</a> for governance and verification checks.</p>\n",
+<p class=\"muted\">Looking for hardware display fidelity previews (<code>F0</code>&ndash;<code>F4</code>)? Read <a href=\"{}\">Adaptive Fidelity Design</a>. Looking for signed host containment proofs? Run <code>srx demo</code> (alias for <code>srx verify drill</code>) per <a href=\"{}\">Containment Proof Design</a>. Review the <a href=\"{}\">90-Second Diligence Brief</a> for governance and verification checks.</p>\n",
         featured.unwrap_or_default(),
         html_escape(morph_href),
         html_escape(proof_href),

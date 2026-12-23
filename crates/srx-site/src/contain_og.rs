@@ -556,7 +556,7 @@ pub fn render_contain_og_png(
     c.draw_text(
         48,
         591,
-        "SIMULATED BUILD-TIME CEDAR POLICY TRACE | RUN 'srx verify drill' FOR OS PROOF",
+        "SIMULATED CEDAR POLICY TRACE | RUN 'srx demo' OR 'srx verify drill' FOR OS PROOF",
         2,
         MUTED,
     );

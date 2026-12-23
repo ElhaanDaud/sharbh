@@ -2735,6 +2735,14 @@ fn contain_routes_and_yaml_json_parity() {
             "{label}: contain index missing P-06 disclaimer"
         );
         assert!(
+            idx_html.contains("srx demo"),
+            "{label}: contain index missing srx demo alias"
+        );
+        assert!(
+            idx_html.contains("srx verify drill"),
+            "{label}: contain index missing srx verify drill"
+        );
+        assert!(
             !idx_html.contains("style=\""),
             "{label}: inline style found on /contain/"
         );
@@ -2771,6 +2779,14 @@ fn contain_routes_and_yaml_json_parity() {
             assert!(
                 html.contains(&format!("download=\"sharbh-contain-{}.png\"", sc.slug)),
                 "{label}: {rel} missing PNG download link"
+            );
+            assert!(
+                html.contains("srx demo --keep-evidence ./proof"),
+                "{label}: {rel} missing srx demo command"
+            );
+            assert!(
+                html.contains(&sc.replay_cmd),
+                "{label}: {rel} missing canonical replay command"
             );
             assert!(
                 html.contains(&sc.og_title),
