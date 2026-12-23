@@ -9,6 +9,8 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
 use srx_icons::theme::ThemeId;
+use srx_kit::BackdropMode;
+use srx_proto::FidelityProfile;
 
 /// Renders the centered `Cmd+K` Command Palette overlay.
 pub fn render_palette(
@@ -485,323 +487,329 @@ pub fn render_settings(
             SettingsSection::Agent => {
                 let kiosk = view.shell.is_kiosk_tv();
                 div()
-                .flex()
-                .flex_col()
-                .gap_3()
-                .child(
-                    div()
-                        .text_xs()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgba8(chrome.fg_muted))
-                        .child("AGENT & PERMISSIONS"),
-                )
-                .child(
-                    div()
-                        .id("set-cycle-preset")
-                        .px_3()
-                        .py_2()
-                        .rounded_md()
-                        .bg(rgba8(chrome.bg_elevated))
-                        .border_1()
-                        .border_color(rgba8(border))
-                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
-                        .text_xs()
-                        .text_color(rgba8(chrome.fg_primary))
-                        .cursor_pointer()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            if !this.shell.is_kiosk_tv() {
-                                let next = this.ag.cycle_permission_preset();
-                                this.status_message = format!("Permission preset: {next:?}");
-                                cx.notify();
-                            }
-                        }))
-                        .child(format!(
-                            "Permission Preset: {:?}",
-                            view.ag.settings_model.preset
-                        )),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(rgba8(chrome.fg_secondary))
-                        .child(format!(
-                            "Sandbox: {}  ·  Internet: {:?}  ·  PR Base: {}",
-                            if view.ag.settings_model.sandbox_enabled {
-                                "On"
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgba8(chrome.fg_muted))
+                            .child("AGENT & PERMISSIONS"),
+                    )
+                    .child(
+                        div()
+                            .id("set-cycle-preset")
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8(border))
+                            .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if !this.shell.is_kiosk_tv() {
+                                    let next = this.ag.cycle_permission_preset();
+                                    this.status_message = format!("Permission preset: {next:?}");
+                                    cx.notify();
+                                }
+                            }))
+                            .child(format!(
+                                "Permission Preset: {:?}",
+                                view.ag.settings_model.preset
+                            )),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_secondary))
+                            .child(format!(
+                                "Sandbox: {}  ·  Internet: {:?}  ·  PR Base: {}",
+                                if view.ag.settings_model.sandbox_enabled {
+                                    "On"
+                                } else {
+                                    "Off"
+                                },
+                                view.ag.settings_model.internet_access,
+                                view.ag.settings_model.default_pr_base_branch
+                            )),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgba8(chrome.fg_muted))
+                            .child("T3 CODE THREAD HUB DEFAULTS"),
+                    )
+                    .child(
+                        div()
+                            .id("set-t3-provider")
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8(border))
+                            .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if !this.shell.is_kiosk_tv() {
+                                    const PROVIDERS: [&str; 7] = [
+                                        "claude",
+                                        "codex",
+                                        "opencode",
+                                        "cursor",
+                                        "grok",
+                                        "antigravity",
+                                        "local",
+                                    ];
+                                    let idx = PROVIDERS
+                                        .iter()
+                                        .position(|&p| {
+                                            p == this.ag.settings_model.default_thread_provider
+                                        })
+                                        .unwrap_or(0);
+                                    let next = PROVIDERS[(idx + 1) % PROVIDERS.len()];
+                                    this.ag.settings_model.default_thread_provider =
+                                        next.to_owned();
+                                    this.status_message =
+                                        format!("Default thread provider: {next}");
+                                    cx.notify();
+                                }
+                            }))
+                            .child(format!(
+                                "Default Thread Provider: {}",
+                                view.ag.settings_model.default_thread_provider
+                            )),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .id("set-t3-env")
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgba8(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8(border))
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        if !this.shell.is_kiosk_tv() {
+                                            let next =
+                                                if this.ag.settings_model.default_thread_env_mode
+                                                    == "worktree"
+                                                {
+                                                    "local"
+                                                } else {
+                                                    "worktree"
+                                                };
+                                            this.ag.settings_model.default_thread_env_mode =
+                                                next.to_owned();
+                                            this.status_message =
+                                                format!("Default thread env: {next}");
+                                            cx.notify();
+                                        }
+                                    }))
+                                    .child(format!(
+                                        "Env: {}",
+                                        view.ag.settings_model.default_thread_env_mode
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .id("set-t3-delivery")
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgba8(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8(border))
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        if !this.shell.is_kiosk_tv() {
+                                            let next =
+                                                if this.ag.settings_model.default_prompt_delivery
+                                                    == "steer"
+                                                {
+                                                    "queue"
+                                                } else {
+                                                    "steer"
+                                                };
+                                            this.ag.settings_model.default_prompt_delivery =
+                                                next.to_owned();
+                                            this.status_message =
+                                                format!("Prompt delivery: {next}");
+                                            cx.notify();
+                                        }
+                                    }))
+                                    .child(format!(
+                                        "Prompt Delivery: {}",
+                                        view.ag.settings_model.default_prompt_delivery
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .id("set-t3-autockpt")
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgba8(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8(border))
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        if !this.shell.is_kiosk_tv() {
+                                            this.ag.settings_model.auto_checkpoint_per_turn =
+                                                !this.ag.settings_model.auto_checkpoint_per_turn;
+                                            cx.notify();
+                                        }
+                                    }))
+                                    .child(format!(
+                                        "Auto Checkpoint: {}",
+                                        if view.ag.settings_model.auto_checkpoint_per_turn {
+                                            "On"
+                                        } else {
+                                            "Off"
+                                        }
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .id("set-t3-hooks")
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgba8(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8(border))
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        if !this.shell.is_kiosk_tv() {
+                                            this.ag.settings_model.t3_untrusted_hooks_blocked =
+                                                !this.ag.settings_model.t3_untrusted_hooks_blocked;
+                                            cx.notify();
+                                        }
+                                    }))
+                                    .child(format!(
+                                        "Untrusted t3.json Hooks: {}",
+                                        if view.ag.settings_model.t3_untrusted_hooks_blocked {
+                                            "Blocked (Fail-Closed)"
+                                        } else {
+                                            "Warn Only"
+                                        }
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .id("set-t3-quota")
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgba8(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8(border))
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        if !this.shell.is_kiosk_tv() {
+                                            this.ag.settings_model.show_byo_quota_telemetry =
+                                                !this.ag.settings_model.show_byo_quota_telemetry;
+                                            cx.notify();
+                                        }
+                                    }))
+                                    .child(format!(
+                                        "BYO Quota Telemetry: {}",
+                                        if view.ag.settings_model.show_byo_quota_telemetry {
+                                            "On"
+                                        } else {
+                                            "Off"
+                                        }
+                                    )),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id("set-zed-agent-profile")
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8(border))
+                            .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_primary))
+                            .when(!kiosk, |el| {
+                                el.cursor_pointer().on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.execute_palette_action("agent: cycle profile");
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                            })
+                            .child(format!(
+                                "Zed Agent Profile: {}",
+                                view.zed_agent.profile.label()
+                            )),
+                    )
+                    .child(
+                        div()
+                            .id("set-zed-trust")
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8(border))
+                            .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                            .text_xs()
+                            .text_color(rgba8(if view.zed_delta.workspace_trusted {
+                                chrome.status_pass
                             } else {
-                                "Off"
-                            },
-                            view.ag.settings_model.internet_access,
-                            view.ag.settings_model.default_pr_base_branch
-                        )),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgba8(chrome.fg_muted))
-                        .child("T3 CODE THREAD HUB DEFAULTS"),
-                )
-                .child(
-                    div()
-                        .id("set-t3-provider")
-                        .px_3()
-                        .py_2()
-                        .rounded_md()
-                        .bg(rgba8(chrome.bg_elevated))
-                        .border_1()
-                        .border_color(rgba8(border))
-                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
-                        .text_xs()
-                        .text_color(rgba8(chrome.fg_primary))
-                        .cursor_pointer()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            if !this.shell.is_kiosk_tv() {
-                                const PROVIDERS: [&str; 7] = [
-                                    "claude",
-                                    "codex",
-                                    "opencode",
-                                    "cursor",
-                                    "grok",
-                                    "antigravity",
-                                    "local",
-                                ];
-                                let idx = PROVIDERS
-                                    .iter()
-                                    .position(|&p| {
-                                        p == this.ag.settings_model.default_thread_provider
-                                    })
-                                    .unwrap_or(0);
-                                let next = PROVIDERS[(idx + 1) % PROVIDERS.len()];
-                                this.ag.settings_model.default_thread_provider = next.to_owned();
-                                this.status_message = format!("Default thread provider: {next}");
-                                cx.notify();
-                            }
-                        }))
-                        .child(format!(
-                            "Default Thread Provider: {}",
-                            view.ag.settings_model.default_thread_provider
-                        )),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap_2()
-                        .child(
-                            div()
-                                .id("set-t3-env")
-                                .px_3()
-                                .py_1()
-                                .rounded_md()
-                                .bg(rgba8(chrome.bg_elevated))
-                                .border_1()
-                                .border_color(rgba8(border))
-                                .text_xs()
-                                .text_color(rgba8(chrome.fg_primary))
-                                .cursor_pointer()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    if !this.shell.is_kiosk_tv() {
-                                        let next = if this.ag.settings_model.default_thread_env_mode
-                                            == "worktree"
-                                        {
-                                            "local"
-                                        } else {
-                                            "worktree"
-                                        };
-                                        this.ag.settings_model.default_thread_env_mode =
-                                            next.to_owned();
-                                        this.status_message = format!("Default thread env: {next}");
-                                        cx.notify();
-                                    }
-                                }))
-                                .child(format!(
-                                    "Env: {}",
-                                    view.ag.settings_model.default_thread_env_mode
-                                )),
-                        )
-                        .child(
-                            div()
-                                .id("set-t3-delivery")
-                                .px_3()
-                                .py_1()
-                                .rounded_md()
-                                .bg(rgba8(chrome.bg_elevated))
-                                .border_1()
-                                .border_color(rgba8(border))
-                                .text_xs()
-                                .text_color(rgba8(chrome.fg_primary))
-                                .cursor_pointer()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    if !this.shell.is_kiosk_tv() {
-                                        let next = if this.ag.settings_model.default_prompt_delivery
-                                            == "steer"
-                                        {
-                                            "queue"
-                                        } else {
-                                            "steer"
-                                        };
-                                        this.ag.settings_model.default_prompt_delivery =
-                                            next.to_owned();
-                                        this.status_message = format!("Prompt delivery: {next}");
-                                        cx.notify();
-                                    }
-                                }))
-                                .child(format!(
-                                    "Prompt Delivery: {}",
-                                    view.ag.settings_model.default_prompt_delivery
-                                )),
-                        )
-                        .child(
-                            div()
-                                .id("set-t3-autockpt")
-                                .px_3()
-                                .py_1()
-                                .rounded_md()
-                                .bg(rgba8(chrome.bg_elevated))
-                                .border_1()
-                                .border_color(rgba8(border))
-                                .text_xs()
-                                .text_color(rgba8(chrome.fg_primary))
-                                .cursor_pointer()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    if !this.shell.is_kiosk_tv() {
-                                        this.ag.settings_model.auto_checkpoint_per_turn =
-                                            !this.ag.settings_model.auto_checkpoint_per_turn;
-                                        cx.notify();
-                                    }
-                                }))
-                                .child(format!(
-                                    "Auto Checkpoint: {}",
-                                    if view.ag.settings_model.auto_checkpoint_per_turn {
-                                        "On"
-                                    } else {
-                                        "Off"
-                                    }
-                                )),
-                        )
-                        .child(
-                            div()
-                                .id("set-t3-hooks")
-                                .px_3()
-                                .py_1()
-                                .rounded_md()
-                                .bg(rgba8(chrome.bg_elevated))
-                                .border_1()
-                                .border_color(rgba8(border))
-                                .text_xs()
-                                .text_color(rgba8(chrome.fg_primary))
-                                .cursor_pointer()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    if !this.shell.is_kiosk_tv() {
-                                        this.ag.settings_model.t3_untrusted_hooks_blocked =
-                                            !this.ag.settings_model.t3_untrusted_hooks_blocked;
-                                        cx.notify();
-                                    }
-                                }))
-                                .child(format!(
-                                    "Untrusted t3.json Hooks: {}",
-                                    if view.ag.settings_model.t3_untrusted_hooks_blocked {
-                                        "Blocked (Fail-Closed)"
-                                    } else {
-                                        "Warn Only"
-                                    }
-                                )),
-                        )
-                        .child(
-                            div()
-                                .id("set-t3-quota")
-                                .px_3()
-                                .py_1()
-                                .rounded_md()
-                                .bg(rgba8(chrome.bg_elevated))
-                                .border_1()
-                                .border_color(rgba8(border))
-                                .text_xs()
-                                .text_color(rgba8(chrome.fg_primary))
-                                .cursor_pointer()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    if !this.shell.is_kiosk_tv() {
-                                        this.ag.settings_model.show_byo_quota_telemetry =
-                                            !this.ag.settings_model.show_byo_quota_telemetry;
-                                        cx.notify();
-                                    }
-                                }))
-                                .child(format!(
-                                    "BYO Quota Telemetry: {}",
-                                    if view.ag.settings_model.show_byo_quota_telemetry {
-                                        "On"
-                                    } else {
-                                        "Off"
-                                    }
-                                )),
-                        ),
-                )
-                .child(
-                    div()
-                        .id("set-zed-agent-profile")
-                        .px_3()
-                        .py_2()
-                        .rounded_md()
-                        .bg(rgba8(chrome.bg_elevated))
-                        .border_1()
-                        .border_color(rgba8(border))
-                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
-                        .text_xs()
-                        .text_color(rgba8(chrome.fg_primary))
-                        .when(!kiosk, |el| {
-                            el.cursor_pointer().on_click(cx.listener(|this, _, _, cx| {
-                                let res = this.execute_palette_action("agent: cycle profile");
-                                this.apply_action_status(res);
-                                cx.notify();
+                                chrome.status_warn
                             }))
-                        })
-                        .child(format!(
-                            "Zed Agent Profile: {}",
-                            view.zed_agent.profile.label()
-                        )),
-                )
-                .child(
-                    div()
-                        .id("set-zed-trust")
-                        .px_3()
-                        .py_2()
-                        .rounded_md()
-                        .bg(rgba8(chrome.bg_elevated))
-                        .border_1()
-                        .border_color(rgba8(border))
-                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
-                        .text_xs()
-                        .text_color(rgba8(if view.zed_delta.workspace_trusted {
-                            chrome.status_pass
-                        } else {
-                            chrome.status_warn
-                        }))
-                        .when(!kiosk, |el| {
-                            el.cursor_pointer().on_click(cx.listener(|this, _, _, cx| {
-                                let r1 = this.zed_delta.grant_workspace_trust(false);
-                                let r2 = this.zed_repl.grant_trust("settings", false);
-                                this.apply_action_status(r1.and(r2));
-                                cx.notify();
-                            }))
-                        })
-                        .child(if view.zed_delta.workspace_trusted {
-                            "Workspace Trust: Trusted"
-                        } else {
-                            "Workspace Trust: Untrusted (Fail-Closed)"
-                        }),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(rgba8(chrome.fg_muted))
-                        .child(format!(
-                            "Delta: {} · {} ops · Zero Zed/Delta Cloud",
-                            view.zed_delta.active_worktree_id,
-                            view.zed_delta.ops().len()
-                        )),
-                )
-                .into_any_element()
+                            .when(!kiosk, |el| {
+                                el.cursor_pointer().on_click(cx.listener(|this, _, _, cx| {
+                                    let r1 = this.zed_delta.grant_workspace_trust(false);
+                                    let r2 = this.zed_repl.grant_trust("settings", false);
+                                    this.apply_action_status(r1.and(r2));
+                                    cx.notify();
+                                }))
+                            })
+                            .child(if view.zed_delta.workspace_trusted {
+                                "Workspace Trust: Trusted"
+                            } else {
+                                "Workspace Trust: Untrusted (Fail-Closed)"
+                            }),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_muted))
+                            .child(format!(
+                                "Delta: {} · {} ops · Zero Zed/Delta Cloud",
+                                view.zed_delta.active_worktree_id,
+                                view.zed_delta.ops().len()
+                            )),
+                    )
+                    .into_any_element()
             }
             SettingsSection::Appearance => {
                 let mut themes_grid = div().flex().flex_wrap().gap_1();
@@ -926,6 +934,137 @@ pub fn render_settings(
                                         view.shell.font_profile().effective.as_str()
                                     )),
                             ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_muted))
+                                    .child("ADAPTIVE FIDELITY & BACKDROP"),
+                            )
+                            .child({
+                                let mut row = div().flex().flex_wrap().gap_1();
+                                let levels: [(&str, &str, bool, u8, Option<FidelityProfile>); 6] = [
+                                    ("set-morph-auto", "Auto", true, 100, None),
+                                    (
+                                        "set-morph-f0",
+                                        "F0",
+                                        false,
+                                        0,
+                                        Some(FidelityProfile::Terminal),
+                                    ),
+                                    (
+                                        "set-morph-f1",
+                                        "F1",
+                                        false,
+                                        20,
+                                        Some(FidelityProfile::Embedded),
+                                    ),
+                                    ("set-morph-f2", "F2", false, 40, Some(FidelityProfile::Flat)),
+                                    (
+                                        "set-morph-f3",
+                                        "F3",
+                                        false,
+                                        60,
+                                        Some(FidelityProfile::Balanced),
+                                    ),
+                                    (
+                                        "set-morph-f4",
+                                        "F4",
+                                        false,
+                                        100,
+                                        Some(FidelityProfile::Full),
+                                    ),
+                                ];
+                                for (id, label, auto, pct, pref) in levels {
+                                    let active = if auto {
+                                        view.shell.morph_slider.auto
+                                    } else {
+                                        !view.shell.morph_slider.auto
+                                            && view.shell.morph_slider.preferred_profile == pref
+                                    };
+                                    row = row.child(
+                                        div()
+                                            .id(id)
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_sm()
+                                            .bg(rgba8(if active {
+                                                chrome.accent_primary
+                                            } else {
+                                                chrome.bg_elevated
+                                            }))
+                                            .border_1()
+                                            .border_color(rgba8(border))
+                                            .text_xs()
+                                            .text_color(rgba8(if active {
+                                                chrome.accent_on_primary
+                                            } else {
+                                                chrome.fg_primary
+                                            }))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                let res = this
+                                                    .shell
+                                                    .set_morph_slider(auto, pct, pref, 0)
+                                                    .map(|_| ());
+                                                this.apply_action_status(res);
+                                                this.status_message =
+                                                    this.shell.morph_status_chip(false);
+                                                cx.notify();
+                                            }))
+                                            .child(label),
+                                    );
+                                }
+                                row
+                            })
+                            .child({
+                                let mut row = div().flex().flex_wrap().gap_1();
+                                for (id, label, mode) in [
+                                    ("set-backdrop-auto", "Auto", BackdropMode::Auto),
+                                    ("set-backdrop-vibrancy", "Vibrancy", BackdropMode::Vibrancy),
+                                    ("set-backdrop-opaque", "Opaque", BackdropMode::Opaque),
+                                ] {
+                                    let active = view.shell.host_snapshot.backdrop_mode == mode;
+                                    row = row.child(
+                                        div()
+                                            .id(id)
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_sm()
+                                            .bg(rgba8(if active {
+                                                chrome.accent_primary
+                                            } else {
+                                                chrome.bg_elevated
+                                            }))
+                                            .border_1()
+                                            .border_color(rgba8(border))
+                                            .text_xs()
+                                            .text_color(rgba8(if active {
+                                                chrome.accent_on_primary
+                                            } else {
+                                                chrome.fg_primary
+                                            }))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                let res = this
+                                                    .shell
+                                                    .set_backdrop_mode(mode, 0)
+                                                    .map(|_| ());
+                                                this.apply_action_status(res);
+                                                this.status_message =
+                                                    this.shell.morph_status_chip(false);
+                                                cx.notify();
+                                            }))
+                                            .child(label),
+                                    );
+                                }
+                                row
+                            }),
                     )
                     .into_any_element()
             }
@@ -1386,5 +1525,183 @@ pub fn render_settings(
                         .child(nav)
                         .child(div().flex().flex_col().flex_1().p_4().child(body)),
                 ),
+        )
+}
+
+/// Renders the anchored bottom-right adaptive fidelity popover (`OverlayKind::MorphPopover`).
+pub fn render_morph_popover(
+    view: &SharbhDesktopView,
+    cx: &mut Context<'_, SharbhDesktopView>,
+) -> impl IntoElement {
+    let chrome = view.shell.active_theme().chrome();
+    let theme_id = view.shell.theme_id();
+    let border = chrome_border(theme_id, chrome);
+    let levels: [(&str, &str, bool, u8, Option<FidelityProfile>); 6] = [
+        ("morph-pop-auto", "Auto", true, 100, None),
+        (
+            "morph-pop-f0",
+            "F0",
+            false,
+            0,
+            Some(FidelityProfile::Terminal),
+        ),
+        (
+            "morph-pop-f1",
+            "F1",
+            false,
+            20,
+            Some(FidelityProfile::Embedded),
+        ),
+        ("morph-pop-f2", "F2", false, 40, Some(FidelityProfile::Flat)),
+        (
+            "morph-pop-f3",
+            "F3",
+            false,
+            60,
+            Some(FidelityProfile::Balanced),
+        ),
+        (
+            "morph-pop-f4",
+            "F4",
+            false,
+            100,
+            Some(FidelityProfile::Full),
+        ),
+    ];
+    let mut level_row = div().flex().flex_row().gap_1();
+    for (id, label, auto, pct, pref) in levels {
+        let active = if auto {
+            view.shell.morph_slider.auto
+        } else {
+            !view.shell.morph_slider.auto && view.shell.morph_slider.preferred_profile == pref
+        };
+        level_row = level_row.child(
+            div()
+                .id(id)
+                .flex_1()
+                .py_1()
+                .rounded_sm()
+                .bg(rgba8(if active {
+                    chrome.accent_primary
+                } else {
+                    chrome.bg_elevated
+                }))
+                .border_1()
+                .border_color(rgba8(border))
+                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                .text_xs()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(rgba8(if active {
+                    chrome.accent_on_primary
+                } else {
+                    chrome.fg_primary
+                }))
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let res = this.shell.set_morph_slider(auto, pct, pref, 0).map(|_| ());
+                    this.apply_action_status(res);
+                    this.status_message = this.shell.morph_status_chip(false);
+                    cx.notify();
+                }))
+                .child(label),
+        );
+    }
+
+    let mut backdrop_row = div().flex().flex_row().gap_1();
+    for (id, label, mode) in [
+        ("morph-backdrop-auto", "Auto", BackdropMode::Auto),
+        (
+            "morph-backdrop-vibrancy",
+            "Vibrancy",
+            BackdropMode::Vibrancy,
+        ),
+        ("morph-backdrop-opaque", "Opaque", BackdropMode::Opaque),
+    ] {
+        let active = view.shell.host_snapshot.backdrop_mode == mode;
+        backdrop_row = backdrop_row.child(
+            div()
+                .id(id)
+                .flex_1()
+                .py_1()
+                .rounded_sm()
+                .bg(rgba8(if active {
+                    chrome.accent_primary
+                } else {
+                    chrome.bg_elevated
+                }))
+                .border_1()
+                .border_color(rgba8(border))
+                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                .text_xs()
+                .text_color(rgba8(if active {
+                    chrome.accent_on_primary
+                } else {
+                    chrome.fg_primary
+                }))
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let res = this.shell.set_backdrop_mode(mode, 0).map(|_| ());
+                    this.apply_action_status(res);
+                    this.status_message = this.shell.morph_status_chip(false);
+                    cx.notify();
+                }))
+                .child(label),
+        );
+    }
+
+    div()
+        .id("morph-popover-overlay")
+        .absolute()
+        .bottom(px(34.0))
+        .right(px(12.0))
+        .w(px(340.0))
+        .flex()
+        .flex_col()
+        .gap_2()
+        .p_3()
+        .rounded_lg()
+        .bg(rgba8(chrome.bg_overlay))
+        .border_1()
+        .border_color(rgba8(border))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgba8(chrome.fg_primary))
+                        .child("Adaptive Fidelity (Morph)"),
+                )
+                .child(
+                    div()
+                        .id("morph-pop-close")
+                        .px_1()
+                        .rounded_sm()
+                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.close_overlays();
+                            cx.notify();
+                        }))
+                        .child(icon("x", 13.0, chrome.fg_muted)),
+                ),
+        )
+        .child(
+            div()
+                .text_xs()
+                .text_color(rgba8(chrome.fg_secondary))
+                .child(view.shell.morph_summary_line()),
+        )
+        .child(level_row)
+        .child(backdrop_row)
+        .child(
+            div()
+                .text_xs()
+                .text_color(rgba8(chrome.fg_muted))
+                .child("Backdrop applies on next window open."),
         )
 }

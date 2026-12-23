@@ -389,6 +389,7 @@ pub struct SharbhDesktopView {
     pub palette_selected: usize,
     pub settings_open: bool,
     pub settings_section: SettingsSection,
+    pub morph_popover_open: bool,
     pub approval_capsule_open: bool,
     pub approval_esc_hint_visible: bool,
     pub ime_state: crate::gpui::input::TextInputImeState,
@@ -588,6 +589,7 @@ impl SharbhDesktopView {
             palette_selected: 0,
             settings_open: false,
             settings_section: SettingsSection::Appearance,
+            morph_popover_open: false,
             approval_capsule_open: false,
             approval_esc_hint_visible: false,
             ime_state: crate::gpui::input::TextInputImeState::default(),
@@ -1769,14 +1771,16 @@ impl SharbhDesktopView {
         if self.approval_capsule_open {
             return;
         }
-        if !self.palette_open && !self.settings_open {
+        if !self.palette_open && !self.settings_open && !self.morph_popover_open {
             self.prior_input = self.active_input;
         }
         self.shell.overlays.dismiss(OverlayKind::Modal);
+        self.shell.overlays.dismiss(OverlayKind::MorphPopover);
         if !self.shell.overlays.contains(OverlayKind::Palette) {
             self.shell.overlays.push(OverlayKind::Palette);
         }
         self.settings_open = false;
+        self.morph_popover_open = false;
         self.palette_open = true;
         self.palette_query.clear();
         self.palette_selected = 0;
@@ -1789,17 +1793,52 @@ impl SharbhDesktopView {
         if self.approval_capsule_open {
             return;
         }
-        if !self.palette_open && !self.settings_open {
+        if !self.palette_open && !self.settings_open && !self.morph_popover_open {
             self.prior_input = self.active_input;
         }
         self.shell.overlays.dismiss(OverlayKind::Palette);
+        self.shell.overlays.dismiss(OverlayKind::MorphPopover);
         if !self.shell.overlays.contains(OverlayKind::Modal) {
             self.shell.overlays.push(OverlayKind::Modal);
         }
         self.palette_open = false;
+        self.morph_popover_open = false;
         self.settings_open = true;
         self.ime_state.clear();
         self.active_input = InputTarget::SettingsSearch;
+    }
+
+    /// Opens the adaptive fidelity popover overlay while remembering prior focus.
+    pub fn open_morph_popover(&mut self) {
+        if self.approval_capsule_open {
+            return;
+        }
+        if self.shell.is_kiosk_tv() {
+            self.status_message = "Read-only TV kiosk blocks morph changes.".to_owned();
+            return;
+        }
+        if !self.palette_open && !self.settings_open && !self.morph_popover_open {
+            self.prior_input = self.active_input;
+        }
+        self.shell.overlays.dismiss(OverlayKind::Palette);
+        self.shell.overlays.dismiss(OverlayKind::Modal);
+        if !self.shell.overlays.contains(OverlayKind::MorphPopover) {
+            self.shell.overlays.push(OverlayKind::MorphPopover);
+        }
+        self.palette_open = false;
+        self.settings_open = false;
+        self.morph_popover_open = true;
+        self.ime_state.clear();
+        self.active_input = InputTarget::None;
+    }
+
+    /// Toggles the adaptive fidelity popover overlay.
+    pub fn toggle_morph_popover(&mut self) {
+        if self.morph_popover_open {
+            self.close_overlays();
+        } else {
+            self.open_morph_popover();
+        }
     }
 
     /// Opens the `Settings` modal overlay focused on a specific section.
@@ -1811,15 +1850,17 @@ impl SharbhDesktopView {
         self.open_settings();
     }
 
-    /// Closes palette and settings overlays and restores prior keyboard focus.
+    /// Closes palette, settings, and morph popover overlays and restores prior keyboard focus.
     ///
     /// Never dismisses a sealed `OverlayKind::ApprovalCard` (`VER-SURF-27`).
     pub fn close_overlays(&mut self) {
-        if self.palette_open || self.settings_open {
+        if self.palette_open || self.settings_open || self.morph_popover_open {
             self.shell.overlays.dismiss(OverlayKind::Palette);
             self.shell.overlays.dismiss(OverlayKind::Modal);
+            self.shell.overlays.dismiss(OverlayKind::MorphPopover);
             self.palette_open = false;
             self.settings_open = false;
+            self.morph_popover_open = false;
             self.ime_state.clear();
             self.active_input = self.prior_input;
         }
@@ -1827,13 +1868,19 @@ impl SharbhDesktopView {
 
     /// Opens the sealed `Cedar` approval overlay (`SafetyCapsule`) without stealing prior focus.
     pub fn open_approval_capsule(&mut self) {
-        if !self.palette_open && !self.settings_open && !self.approval_capsule_open {
+        if !self.palette_open
+            && !self.settings_open
+            && !self.morph_popover_open
+            && !self.approval_capsule_open
+        {
             self.prior_input = self.active_input;
         }
         self.shell.overlays.dismiss(OverlayKind::Palette);
         self.shell.overlays.dismiss(OverlayKind::Modal);
+        self.shell.overlays.dismiss(OverlayKind::MorphPopover);
         self.palette_open = false;
         self.settings_open = false;
+        self.morph_popover_open = false;
         if !self.shell.overlays.contains(OverlayKind::ApprovalCard) {
             self.shell.overlays.push(OverlayKind::ApprovalCard);
         }
@@ -1985,6 +2032,7 @@ impl SharbhDesktopView {
             ("Editor: Split Group Vertical", "Split", "split-v"),
             ("Cycle Color Theme", "Appearance", "refresh"),
             ("Toggle CVD-Safe Palette", "Accessibility", "shield"),
+            ("Set Morph Level", "Fidelity", "layers"),
             ("Morph Level: Auto", "Fidelity", "layers"),
             ("Morph Level: Flat (F2)", "Fidelity", "layers"),
             ("Morph Level: Balanced (F3)", "Fidelity", "layers"),
@@ -2297,6 +2345,9 @@ impl SharbhDesktopView {
             }
             "Toggle CVD-Safe Palette" => {
                 self.toggle_cvd_safe();
+            }
+            "Set Morph Level" => {
+                self.open_morph_popover();
             }
             "Morph Level: Auto" => {
                 let res = self.shell.set_morph_slider(true, 100, None, 0).map(|_| ());
@@ -5619,6 +5670,57 @@ impl SharbhDesktopView {
                         self.palette_query.push_str(chunk);
                         self.palette_selected = 0;
                     }
+                }
+                _ => return false,
+            }
+            return true;
+        }
+        if self.morph_popover_open {
+            let steps: [(bool, u8, Option<srx_proto::FidelityProfile>); 6] = [
+                (true, 100, None),
+                (false, 0, Some(srx_proto::FidelityProfile::Terminal)),
+                (false, 20, Some(srx_proto::FidelityProfile::Embedded)),
+                (false, 40, Some(srx_proto::FidelityProfile::Flat)),
+                (false, 60, Some(srx_proto::FidelityProfile::Balanced)),
+                (false, 100, Some(srx_proto::FidelityProfile::Full)),
+            ];
+            let current_idx: usize = if self.shell.morph_slider.auto {
+                0
+            } else {
+                match self.shell.morph_slider.preferred_profile {
+                    Some(srx_proto::FidelityProfile::Terminal) => 1,
+                    Some(srx_proto::FidelityProfile::Embedded) => 2,
+                    Some(srx_proto::FidelityProfile::Flat) => 3,
+                    Some(srx_proto::FidelityProfile::Balanced) => 4,
+                    Some(srx_proto::FidelityProfile::Full) => 5,
+                    None => 0,
+                }
+            };
+            let apply_step = |this: &mut Self, idx: usize| {
+                let (auto, pct, pref) = steps[idx];
+                let res = this.shell.set_morph_slider(auto, pct, pref, 0).map(|_| ());
+                this.apply_action_status(res);
+                this.status_message = this.shell.morph_status_chip(false);
+            };
+            match lower_key.as_str() {
+                "escape" => self.close_overlays(),
+                "a" => apply_step(self, 0),
+                "0" => apply_step(self, 1),
+                "1" => apply_step(self, 2),
+                "2" => apply_step(self, 3),
+                "3" => apply_step(self, 4),
+                "4" => apply_step(self, 5),
+                "left" => apply_step(self, current_idx.saturating_sub(1)),
+                "right" => apply_step(self, (current_idx + 1).min(steps.len() - 1)),
+                "b" => {
+                    let next = match self.shell.host_snapshot.backdrop_mode {
+                        srx_kit::BackdropMode::Auto => srx_kit::BackdropMode::Vibrancy,
+                        srx_kit::BackdropMode::Vibrancy => srx_kit::BackdropMode::Opaque,
+                        srx_kit::BackdropMode::Opaque => srx_kit::BackdropMode::Auto,
+                    };
+                    let res = self.shell.set_backdrop_mode(next, 0).map(|_| ());
+                    self.apply_action_status(res);
+                    self.status_message = self.shell.morph_status_chip(false);
                 }
                 _ => return false,
             }
@@ -12025,6 +12127,8 @@ impl Render for SharbhDesktopView {
             root = root.child(crate::gpui::palette::render_palette(self, cx));
         } else if self.settings_open {
             root = root.child(crate::gpui::palette::render_settings(self, cx));
+        } else if self.morph_popover_open {
+            root = root.child(crate::gpui::palette::render_morph_popover(self, cx));
         }
         root.into_any_element()
     }
@@ -14130,5 +14234,79 @@ diff --git a/src/net.rs b/src/net.rs
         }
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn morph_popover_steps_levels_cycles_backdrop_and_restores_focus() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        view.active_input = InputTarget::ChatComposer;
+
+        view.open_morph_popover();
+        assert!(view.morph_popover_open);
+        assert!(view.shell.overlays.contains(OverlayKind::MorphPopover));
+        assert_eq!(view.active_input, InputTarget::None);
+
+        // Step right: Auto -> F0, left: F0 -> Auto, direct key "2" -> F2, "a" -> Auto, "b" -> Vibrancy.
+        assert!(view.handle_key_input_full("right", None, false, false, false, false));
+        assert!(!view.shell.morph_slider.auto);
+        assert_eq!(
+            view.shell.morph_slider.preferred_profile,
+            Some(srx_proto::FidelityProfile::Terminal)
+        );
+        assert!(view.handle_key_input_full("left", None, false, false, false, false));
+        assert!(view.shell.morph_slider.auto);
+        assert!(view.handle_key_input_full("2", Some("2"), false, false, false, false));
+        assert_eq!(
+            view.shell.morph_slider.preferred_profile,
+            Some(srx_proto::FidelityProfile::Flat)
+        );
+        assert!(view.handle_key_input_full("a", Some("a"), false, false, false, false));
+        assert!(view.shell.morph_slider.auto);
+        assert!(view.handle_key_input_full("b", Some("b"), false, false, false, false));
+        assert_eq!(
+            view.shell.host_snapshot.backdrop_mode,
+            srx_kit::BackdropMode::Vibrancy
+        );
+
+        // Escape closes popover and restores prior focus.
+        assert!(view.handle_key_input_full("escape", None, false, false, false, false));
+        assert!(!view.morph_popover_open);
+        assert!(!view.shell.overlays.contains(OverlayKind::MorphPopover));
+        assert_eq!(view.active_input, InputTarget::ChatComposer);
+
+        // TV kiosk blocks opening MorphPopover and backdrop mutation.
+        let mut kiosk = SharbhDesktopView::new(None, true, ThemeId::SharbhDark, false);
+        kiosk.open_morph_popover();
+        assert!(!kiosk.morph_popover_open);
+        assert!(!kiosk.shell.overlays.contains(OverlayKind::MorphPopover));
+        assert_eq!(
+            kiosk
+                .shell
+                .set_backdrop_mode(srx_kit::BackdropMode::Opaque, 0),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+    }
+
+    #[test]
+    fn approval_capsule_preempts_morph_popover_and_palette_opens_it() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        view.open_palette();
+        let idx = view
+            .filtered_palette_entries()
+            .iter()
+            .position(|(label, _, _)| *label == "Set Morph Level")
+            .expect("Set Morph Level palette entry");
+        view.execute_palette_index(idx);
+        assert!(view.morph_popover_open);
+        assert!(view.shell.overlays.contains(OverlayKind::MorphPopover));
+
+        view.open_approval_capsule();
+        assert!(view.approval_capsule_open);
+        assert!(!view.morph_popover_open);
+        assert!(!view.shell.overlays.contains(OverlayKind::MorphPopover));
+        assert!(view.shell.overlays.contains(OverlayKind::ApprovalCard));
+
+        assert!(view.handle_key_input_full("escape", None, false, false, false, false));
+        assert!(view.approval_capsule_open);
     }
 }

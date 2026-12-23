@@ -367,6 +367,41 @@ impl DesktopShell {
         Ok(applied)
     }
 
+    /// Updates the creation-latched `BackdropMode` preference and re-evaluates policy.
+    ///
+    /// Returns `Err(SurfaceError::TvKioskReadOnly)` on read-only TV kiosks.
+    pub fn set_backdrop_mode(
+        &mut self,
+        mode: BackdropMode,
+        now_ms: u64,
+    ) -> Result<EffectIntent, SurfaceError> {
+        if self.kiosk_tv {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        self.host_snapshot.backdrop_mode = mode;
+        self.morph_engine.reset_backoff();
+        Ok(self.evaluate_morph(now_ms))
+    }
+
+    /// Formats the active fidelity profile, mode, display refresh rate, and backdrop setting.
+    pub fn morph_summary_line(&self) -> String {
+        let profile = match self.morph_engine.active_profile() {
+            FidelityProfile::Terminal => "F0 Terminal",
+            FidelityProfile::Embedded => "F1 Embedded",
+            FidelityProfile::Flat => "F2 Flat",
+            FidelityProfile::Balanced => "F3 Balanced",
+            FidelityProfile::Full => "F4 Full",
+        };
+        let mode = if self.morph_slider.auto {
+            "Auto"
+        } else {
+            "Manual"
+        };
+        let refresh_hz = self.host_snapshot.display_refresh_mhz / 1_000;
+        let backdrop = self.host_snapshot.backdrop_mode.as_str();
+        format!("{profile} · {mode} · {refresh_hz} Hz · {backdrop}")
+    }
+
     /// Formats the compact status-bar fidelity chip for wide or narrow desktop viewports.
     pub fn morph_status_chip(&self, narrow_desktop: bool) -> String {
         let profile = self.morph_engine.active_profile();
