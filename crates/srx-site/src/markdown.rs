@@ -531,6 +531,10 @@ pub fn sanitize_href(
     if lower.starts_with("mailto:") || stripped.starts_with('#') {
         return stripped;
     }
+    let before_delim = stripped.split(['/', '?', '#']).next().unwrap_or("");
+    if before_delim.contains(':') {
+        return "#".to_owned();
+    }
     if let Some(dir) = source_dir {
         let (path_part, frag) = match stripped.split_once('#') {
             Some((p, f)) => (p, Some(f)),
@@ -616,8 +620,10 @@ fn rewrite_brand_asset(
     if file.is_empty()
         || file.starts_with('/')
         || file.contains("..")
-        || file.contains('\\')
-        || file.chars().any(|c| c.is_control() || is_bidi_override(c))
+        || file.contains(['/', '\\', '?', '#'])
+        || file
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || is_bidi_override(c))
     {
         return None;
     }
@@ -688,9 +694,18 @@ fn sanitize_raw_html(
         if let Some(srcset) = extract_attr(trimmed, "srcset")
             && let Some((_, local)) = rewrite_brand_asset(&srcset, base_path, asset_versions)
         {
-            let media = extract_attr(trimmed, "media")
-                .map(|m| format!(" media=\"{}\"", html_escape(&m)))
-                .unwrap_or_default();
+            let media = match extract_attr(trimmed, "media") {
+                Some(m) => {
+                    if m.len() > 128
+                        || m.chars().any(|c| c.is_control() || is_bidi_override(c))
+                        || m.to_ascii_lowercase().contains("url(")
+                    {
+                        return String::new();
+                    }
+                    format!(" media=\"{}\"", html_escape(&m))
+                }
+                None => String::new(),
+            };
             return format!("<source{media} srcset=\"{}\">", html_escape(&local));
         }
         return String::new();

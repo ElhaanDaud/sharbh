@@ -1,5 +1,6 @@
 use crate::cli::SiteTarget;
 use crate::error::SiteError;
+use crate::{MAX_SITE_BINARY_FILE_BYTES, read_regular_bytes_capped};
 use srx_docgen::tokens::{BrandTokens, Rgb8, ThemeResolved};
 use srx_research::sha256::sha256_bytes;
 use std::collections::HashSet;
@@ -171,8 +172,8 @@ pub fn write_theme_and_assets(
                 src_dir.display()
             )));
         }
-        let wasm_bytes = fs::read(&wasm_src)?;
-        let boot_bytes = fs::read(&boot_src)?;
+        let wasm_bytes = read_regular_bytes_capped(&wasm_src, MAX_SITE_BINARY_FILE_BYTES)?;
+        let boot_bytes = read_regular_bytes_capped(&boot_src, MAX_SITE_BINARY_FILE_BYTES)?;
         let arcade_dst = assets_dir.join("arcade");
         fs::create_dir_all(&arcade_dst)?;
         fs::write(arcade_dst.join("srx_arcade.wasm"), &wasm_bytes)?;
@@ -191,18 +192,23 @@ pub fn write_theme_and_assets(
         let mut entries: Vec<_> = fs::read_dir(&brand_src)?.filter_map(Result::ok).collect();
         entries.sort_by_key(|e| e.file_name());
         for entry in entries {
+            let Ok(ft) = entry.file_type() else {
+                continue;
+            };
+            if ft.is_symlink() || !ft.is_file() {
+                continue;
+            }
             let path = entry.path();
-            if path.is_file() {
-                let name = entry.file_name();
-                let ext_ok = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
-                    matches!(
-                        e.to_ascii_lowercase().as_str(),
-                        "svg" | "png" | "jpg" | "jpeg" | "webp" | "gif"
-                    )
-                });
-                if ext_ok {
-                    fs::copy(&path, brand_dst.join(name))?;
-                }
+            let name = entry.file_name();
+            let ext_ok = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                matches!(
+                    e.to_ascii_lowercase().as_str(),
+                    "svg" | "png" | "jpg" | "jpeg" | "webp" | "gif"
+                )
+            });
+            if ext_ok {
+                let bytes = read_regular_bytes_capped(&path, MAX_SITE_BINARY_FILE_BYTES)?;
+                fs::write(brand_dst.join(name), bytes)?;
             }
         }
     }
@@ -218,10 +224,12 @@ pub fn prune_unreferenced_brand_assets(out_dir: &Path) -> Result<(), SiteError> 
     let mut candidates = Vec::new();
     for entry in fs::read_dir(&brand_dir)? {
         let entry = entry?;
+        let ft = entry.file_type()?;
+        if ft.is_symlink() || !ft.is_file() {
+            continue;
+        }
         let path = entry.path();
-        if path.is_file()
-            && let Some(name) = entry.file_name().to_str()
-        {
+        if let Some(name) = entry.file_name().to_str() {
             candidates.push((name.to_owned(), path));
         }
     }
@@ -272,10 +280,14 @@ pub fn prune_unreferenced_brand_assets(out_dir: &Path) -> Result<(), SiteError> 
 fn collect_html_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> Result<(), SiteError> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
+        let ft = entry.file_type()?;
+        if ft.is_symlink() {
+            continue;
+        }
         let path = entry.path();
-        if path.is_dir() {
+        if ft.is_dir() {
             collect_html_files(&path, out)?;
-        } else if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("html") {
+        } else if ft.is_file() && path.extension().and_then(|e| e.to_str()) == Some("html") {
             out.push(path);
         }
     }

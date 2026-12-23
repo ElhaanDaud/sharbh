@@ -179,7 +179,18 @@ pub fn sanitize_mermaid_block(raw: &str) -> Option<String> {
     }
     let mut kept = Vec::new();
     for line in raw.lines() {
-        if line.bytes().any(|b| (b < 0x20 && b != b'\t') || b == 0x7f) {
+        if line.chars().any(|c| {
+            (c.is_control() && c != '\t')
+                || matches!(
+                    c,
+                    '\u{202A}'..='\u{202E}'
+                        | '\u{2066}'..='\u{2069}'
+                        | '\u{200E}'
+                        | '\u{200F}'
+                        | '\u{061C}'
+                        | '\u{FEFF}'
+                )
+        }) {
             continue;
         }
         let trimmed = line.trim();

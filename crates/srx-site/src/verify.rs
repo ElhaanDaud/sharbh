@@ -8,7 +8,6 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
-use std::process::Command;
 
 pub const TOOLS_GZIP_HARD_CAP: usize = 153_600;
 pub const PAGE_GZIP_HARD_CAP: usize = 153_600;
@@ -157,14 +156,24 @@ pub fn verify_site(
         let lower = html.to_ascii_lowercase();
         for banned in [
             "href=\"javascript:",
+            "href='javascript:",
             "src=\"javascript:",
+            "src='javascript:",
             "action=\"javascript:",
             "formaction=\"javascript:",
+            "vbscript:",
+            "data:text/html",
             "<iframe",
             "<object",
+            "<embed",
+            "<base",
+            "srcdoc=",
             "onerror=",
             "onload=",
             "onclick=",
+            "onmouseover=",
+            "onfocus=",
+            "onanimationstart=",
             "style=\"",
         ] {
             if lower.contains(banned) {
@@ -425,9 +434,8 @@ fn verify_arcade_script_tag(
 
 fn count_repo_js_files(repo_root: &Path) -> Result<usize, SiteError> {
     if repo_root.join(".git").exists()
-        && let Ok(out) = Command::new("git")
+        && let Ok(out) = crate::hardened_git_cmd(repo_root)
             .args(["ls-files", "*.js"])
-            .current_dir(repo_root)
             .output()
         && out.status.success()
     {
@@ -452,10 +460,17 @@ fn walk_out(root: &Path, dir: &Path, acc: &mut WalkAcc) -> Result<(), SiteError>
     entries.sort_by_key(|e| e.file_name());
     for entry in entries {
         let path = entry.path();
-        let meta = entry.metadata()?;
-        if meta.is_dir() {
+        let ft = entry.file_type()?;
+        if ft.is_symlink() {
+            return Err(SiteError::SecurityViolation(format!(
+                "{}: symlink detected in generated site output.",
+                path.display()
+            )));
+        }
+        if ft.is_dir() {
             walk_out(root, &path, acc)?;
-        } else if meta.is_file() {
+        } else if ft.is_file() {
+            let meta = entry.metadata()?;
             acc.total_bytes += meta.len();
             let rel = path
                 .strip_prefix(root)
@@ -494,7 +509,11 @@ fn check_external_assets(path: &Path, html: &str) -> Result<(), SiteError> {
             if let Some(end) = after.find('"') {
                 let val = &after[..end];
                 let lower = val.to_ascii_lowercase();
-                if lower.starts_with("http://") || lower.starts_with("https://") {
+                if lower.starts_with("http://")
+                    || lower.starts_with("https://")
+                    || lower.starts_with("//")
+                    || lower.starts_with("data:")
+                {
                     return Err(SiteError::SecurityViolation(format!(
                         "{}: external asset reference '{val}'.",
                         path.display()
@@ -543,7 +562,10 @@ fn check_internal_links(
                 path_part
             };
             let rel = stripped.trim_start_matches('/');
-            let exists = if rel.is_empty() {
+            let escapes = rel.split('/').any(|seg| seg == "..") || rel.contains('\\');
+            let exists = if escapes {
+                false
+            } else if rel.is_empty() {
                 out_dir.join("index.html").is_file()
             } else if rel.ends_with('/') {
                 out_dir.join(rel).join("index.html").is_file()

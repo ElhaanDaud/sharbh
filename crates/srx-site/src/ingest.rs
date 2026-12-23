@@ -1,4 +1,5 @@
 use crate::error::SiteError;
+use crate::{MAX_SITE_TEXT_FILE_BYTES, read_regular_bytes_capped, read_regular_utf8_capped};
 use srx_docgen::scan::{RepoFacts, scan_repo};
 use srx_research::model::Catalog;
 use srx_research::sha256::sha256_hex;
@@ -125,7 +126,8 @@ fn is_safe_slug(slug: &str) -> bool {
 }
 
 fn count_workspace_members(root: &Path) -> usize {
-    let Ok(toml) = fs::read_to_string(root.join("Cargo.toml")) else {
+    let Ok(toml) = read_regular_utf8_capped(&root.join("Cargo.toml"), MAX_SITE_TEXT_FILE_BYTES)
+    else {
         return 0;
     };
     let mut in_members = false;
@@ -309,13 +311,15 @@ pub fn ingest_repo(
 
     let changelog_path = root.join("CHANGELOG.md");
     let changelog_md = if changelog_path.is_file() {
-        fs::read_to_string(&changelog_path)?
+        read_regular_utf8_capped(&changelog_path, MAX_SITE_TEXT_FILE_BYTES)?
     } else {
         String::new()
     };
-    let matrix_md = fs::read_to_string(root.join("features/matrix.md"))?;
-    let roadmap_md = fs::read_to_string(root.join("design/roadmap.md"))?;
-    let readme_md = fs::read_to_string(root.join("README.md"))?;
+    let matrix_md =
+        read_regular_utf8_capped(&root.join("features/matrix.md"), MAX_SITE_TEXT_FILE_BYTES)?;
+    let roadmap_md =
+        read_regular_utf8_capped(&root.join("design/roadmap.md"), MAX_SITE_TEXT_FILE_BYTES)?;
+    let readme_md = read_regular_utf8_capped(&root.join("README.md"), MAX_SITE_TEXT_FILE_BYTES)?;
     let workspace_crate_count = count_workspace_members(root);
 
     let release_manifest = match release_manifest_path {
@@ -353,7 +357,7 @@ fn load_scenarios(root: &Path) -> Result<Vec<GameScenario>, SiteError> {
         if !path.is_file() {
             continue;
         }
-        let text = fs::read_to_string(&path)?;
+        let text = read_regular_utf8_capped(&path, MAX_SITE_TEXT_FILE_BYTES)?;
         out.push(parse_scenario(&rel, &text)?);
     }
     Ok(out)
@@ -419,7 +423,7 @@ pub fn parse_scenario(rel: &str, text: &str) -> Result<GameScenario, SiteError> 
 }
 
 pub fn load_release_manifest(path: &Path) -> Result<ReleaseManifest, SiteError> {
-    let bytes = fs::read(path)?;
+    let bytes = read_regular_bytes_capped(path, MAX_SITE_TEXT_FILE_BYTES)?;
     let manifest_sha256 = sha256_hex(&bytes);
     let text = String::from_utf8(bytes).map_err(|e| {
         SiteError::InvalidManifest(format!(
@@ -449,7 +453,14 @@ pub fn load_release_manifest(path: &Path) -> Result<ReleaseManifest, SiteError> 
     const ALLOWED_DL_PREFIX: &str = "https://github.com/SharbhDev/sharbh/releases/download/";
     for entry in val.get_array("artifacts").unwrap_or(&[]) {
         let filename = req_string(entry, "filename", &label)?;
-        if filename.contains('/') || filename.contains('\\') || filename.contains("..") {
+        if filename.starts_with('.')
+            || filename.contains('/')
+            || filename.contains('\\')
+            || filename.contains("..")
+            || filename
+                .chars()
+                .any(|c| c.is_control() || c.is_whitespace() || crate::is_bidi_override(c))
+        {
             return Err(SiteError::InvalidManifest(format!(
                 "Unsafe release artifact filename '{filename}'."
             )));
@@ -461,7 +472,14 @@ pub fn load_release_manifest(path: &Path) -> Result<ReleaseManifest, SiteError> 
             )));
         }
         let url = req_string(entry, "url", &label)?;
-        if !url.starts_with(ALLOWED_DL_PREFIX) {
+        if !url.starts_with(ALLOWED_DL_PREFIX)
+            || url.contains("..")
+            || url.contains('\\')
+            || url.contains('@')
+            || url
+                .chars()
+                .any(|c| c.is_control() || c.is_whitespace() || crate::is_bidi_override(c))
+        {
             return Err(SiteError::InvalidManifest(format!(
                 "Release artifact '{filename}' URL '{url}' must start with '{ALLOWED_DL_PREFIX}'."
             )));
@@ -604,7 +622,7 @@ fn load_learn_handbooks(root: &Path) -> Result<BTreeMap<String, DocPage>, SiteEr
         if !path.is_file() {
             continue;
         }
-        let text = fs::read_to_string(&path)?;
+        let text = read_regular_utf8_capped(&path, MAX_SITE_TEXT_FILE_BYTES)?;
         out.insert(
             slug.to_owned(),
             build_doc_page(slug.to_owned(), rel, "learn".to_owned(), text),
@@ -633,7 +651,7 @@ fn load_guide_docs(root: &Path) -> Result<Vec<DocPage>, SiteError> {
         if !path.is_file() {
             continue;
         }
-        let text = fs::read_to_string(&path)?;
+        let text = read_regular_utf8_capped(&path, MAX_SITE_TEXT_FILE_BYTES)?;
         let source_dir = match rel.rsplit_once('/') {
             Some((dir, _)) => dir.to_owned(),
             None => String::new(),
@@ -661,10 +679,11 @@ fn scan_dir_md_docs(
     }
     for entry in fs::read_dir(&dir)? {
         let entry = entry?;
-        let path = entry.path();
-        if !path.is_file() {
+        let ft = entry.file_type()?;
+        if ft.is_symlink() || !ft.is_file() {
             continue;
         }
+        let path = entry.path();
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
             continue;
         };
@@ -681,7 +700,7 @@ fn scan_dir_md_docs(
             continue;
         }
         let slug = name.trim_end_matches(".md").to_owned();
-        let text = fs::read_to_string(&path)?;
+        let text = read_regular_utf8_capped(&path, MAX_SITE_TEXT_FILE_BYTES)?;
         rows.push(build_doc_page(
             slug,
             format!("{subdir}/{name}"),

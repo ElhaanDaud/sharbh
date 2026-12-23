@@ -3,7 +3,6 @@ use srx_track::json::JsonValue;
 use std::env;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 #[derive(Debug, Clone)]
 pub struct BuildManifest {
@@ -108,26 +107,31 @@ impl BuildManifest {
     }
 }
 
+pub fn is_valid_git_sha(s: &str) -> bool {
+    (7..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 pub fn resolve_git_sha(repo_root: &Path) -> String {
-    if let Ok(sha) = env::var("SRX_GIT_SHA")
-        && !sha.trim().is_empty()
-    {
-        return sha.trim().to_owned();
+    if let Ok(sha) = env::var("SRX_GIT_SHA") {
+        let trimmed = sha.trim();
+        if is_valid_git_sha(trimmed) {
+            return trimmed.to_owned();
+        }
     }
-    if let Ok(sha) = env::var("GITHUB_SHA")
-        && !sha.trim().is_empty()
-    {
-        return sha.trim().to_owned();
+    if let Ok(sha) = env::var("GITHUB_SHA") {
+        let trimmed = sha.trim();
+        if is_valid_git_sha(trimmed) {
+            return trimmed.to_owned();
+        }
     }
-    if let Ok(output) = Command::new("git")
+    if let Ok(output) = crate::hardened_git_cmd(repo_root)
         .args(["rev-parse", "HEAD"])
-        .current_dir(repo_root)
         .output()
         && output.status.success()
         && let Ok(text) = String::from_utf8(output.stdout)
     {
         let trimmed = text.trim();
-        if !trimmed.is_empty() {
+        if is_valid_git_sha(trimmed) {
             return trimmed.to_owned();
         }
     }

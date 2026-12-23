@@ -1,5 +1,5 @@
 use crate::error::SiteError;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SiteTarget {
@@ -109,6 +109,20 @@ fn is_bidi_override(c: char) -> bool {
     )
 }
 
+pub fn validate_cli_path(label: &str, path: &Path) -> Result<(), SiteError> {
+    if path.as_os_str().is_empty()
+        || path
+            .to_string_lossy()
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || is_bidi_override(c))
+    {
+        return Err(SiteError::CliUsage(format!(
+            "Invalid path for '{label}': must be non-empty without control or BiDi chars."
+        )));
+    }
+    Ok(())
+}
+
 pub fn validate_origin(origin: &str) -> Result<(), SiteError> {
     if origin.is_empty()
         || origin.len() > 256
@@ -131,6 +145,59 @@ pub fn validate_origin(origin: &str) -> Result<(), SiteError> {
         return Err(SiteError::CliUsage(format!(
             "Origin must contain only scheme and host authority: '{origin}'."
         )));
+    }
+    let (host, port_opt) = if let Some(after_open) = rest.strip_prefix('[') {
+        let Some((ipv6, tail)) = after_open.split_once(']') else {
+            return Err(SiteError::CliUsage(format!(
+                "Origin has unclosed IPv6 literal: '{origin}'."
+            )));
+        };
+        if ipv6.is_empty() || !ipv6.bytes().all(|b| b.is_ascii_hexdigit() || b == b':') {
+            return Err(SiteError::CliUsage(format!(
+                "Origin has invalid IPv6 host: '{origin}'."
+            )));
+        }
+        let port = if tail.is_empty() {
+            None
+        } else if let Some(p) = tail.strip_prefix(':') {
+            Some(p)
+        } else {
+            return Err(SiteError::CliUsage(format!(
+                "Origin has invalid authority suffix: '{origin}'."
+            )));
+        };
+        (ipv6, port)
+    } else if let Some((h, p)) = rest.split_once(':') {
+        (h, Some(p))
+    } else {
+        (rest, None)
+    };
+    if !rest.starts_with('[')
+        && (host.is_empty()
+            || host.starts_with('-')
+            || host.starts_with('.')
+            || host.ends_with('.')
+            || host.ends_with('-')
+            || host.contains("..")
+            || !host
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-'))
+    {
+        return Err(SiteError::CliUsage(format!(
+            "Origin has invalid hostname: '{origin}'."
+        )));
+    }
+    if let Some(port_str) = port_opt {
+        let Ok(port) = port_str.parse::<u16>() else {
+            return Err(SiteError::CliUsage(format!(
+                "Origin has invalid port '{port_str}': '{origin}'."
+            )));
+        };
+        if port == 0 {
+            return Err(SiteError::CliUsage(format!(
+                "Origin port must be 1..=65535: '{origin}'."
+            )));
+        }
     }
     Ok(())
 }
@@ -225,6 +292,13 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
         base_path.unwrap_or_else(|| resolved_target.default_base_path().to_owned());
     validate_origin(&resolved_origin)?;
     validate_base_path(&resolved_base_path)?;
+    validate_cli_path("--repo", &repo)?;
+    if let Some(ref p) = release_manifest {
+        validate_cli_path("--release-manifest", p)?;
+    }
+    if let Some(ref p) = arcade_dir {
+        validate_cli_path("--arcade-dir", p)?;
+    }
 
     Ok(Command::Build(BuildOptions {
         target: resolved_target,
@@ -274,6 +348,16 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
 
     if verify_targets.is_empty() {
         verify_targets = vec![SiteTarget::GhPages, SiteTarget::Website];
+    }
+    validate_cli_path("--repo", &repo)?;
+    if let Some(ref p) = out {
+        validate_cli_path("--out", p)?;
+    }
+    if let Some(ref p) = release_manifest {
+        validate_cli_path("--release-manifest", p)?;
+    }
+    if let Some(ref p) = arcade_dir {
+        validate_cli_path("--arcade-dir", p)?;
     }
 
     Ok(Command::Check(CheckOptions {
