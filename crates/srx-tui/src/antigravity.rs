@@ -1,0 +1,150 @@
+//! Antigravity CLI/TUI slash commands, `/` typeahead completions, and `@` mention picker.
+
+use srx_kit::MentionKind;
+
+/// Metadata entry displayed inside the `/` slash typeahead completion menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SlashCommandSpec {
+    pub command: &'static str,
+    pub summary: &'static str,
+}
+
+/// Complete Antigravity-parity slash commands available in `srx-tui`.
+pub const SLASH_COMMAND_CATALOG: &[SlashCommandSpec] = &[
+    SlashCommandSpec { command: "/plan", summary: "Enter two-model plan mode" },
+    SlashCommandSpec { command: "/fast", summary: "Execute simple tasks directly" },
+    SlashCommandSpec { command: "/goal", summary: "Run autonomous goal loop" },
+    SlashCommandSpec { command: "/compact", summary: "Compact conversation context" },
+    SlashCommandSpec { command: "/btw", summary: "Ask read-only side question" },
+    SlashCommandSpec { command: "/diff", summary: "Open diff review pane" },
+    SlashCommandSpec { command: "/agents", summary: "Open subagents and swarm monitor" },
+    SlashCommandSpec { command: "/swarm", summary: "Dispatch parallel swarm agents" },
+    SlashCommandSpec { command: "/schedule", summary: "Create or list scheduled tasks" },
+    SlashCommandSpec { command: "/fork", summary: "Fork session into folder or worktree" },
+    SlashCommandSpec { command: "/learn", summary: "Draft rule or skill from session" },
+    SlashCommandSpec { command: "/grill-me", summary: "Start interactive requirements interview" },
+    SlashCommandSpec { command: "/add-dir", summary: "Attach workspace context directory" },
+    SlashCommandSpec { command: "/usage", summary: "Show quota, spend, and breaker state" },
+    SlashCommandSpec { command: "/config", summary: "Open settings overlay" },
+    SlashCommandSpec { command: "/settings", summary: "Open settings overlay" },
+    SlashCommandSpec { command: "/plugin", summary: "List or search plugins and skills" },
+    SlashCommandSpec { command: "/browser", summary: "Control isolated browser worker" },
+    SlashCommandSpec { command: "/context", summary: "Toggle context window breakdown" },
+    SlashCommandSpec { command: "/mini", summary: "Toggle compact 80x24 mode" },
+    SlashCommandSpec { command: "/theme", summary: "Switch active theme slug" },
+    SlashCommandSpec { command: "/report", summary: "Open bug report composer" },
+    SlashCommandSpec { command: "/feature", summary: "Open feature request composer" },
+    SlashCommandSpec { command: "/clear", summary: "Clear transcript and start fresh" },
+    SlashCommandSpec { command: "/new", summary: "Start new conversation" },
+    SlashCommandSpec { command: "/help", summary: "Show slash command reference" },
+    SlashCommandSpec { command: "/exit", summary: "Exit interactive TUI" },
+    SlashCommandSpec { command: "/quit", summary: "Exit interactive TUI" },
+];
+
+/// Returns slash command completions matching `prefix` (case-insensitive).
+pub fn slash_completions(prefix: &str) -> Vec<&'static SlashCommandSpec> {
+    let trimmed = prefix.trim().to_ascii_lowercase();
+    let needle = if trimmed.starts_with('/') {
+        trimmed
+    } else {
+        format!("/{trimmed}")
+    };
+    SLASH_COMMAND_CATALOG
+        .iter()
+        .filter(|spec| spec.command.starts_with(&needle))
+        .collect()
+}
+
+/// One candidate entry rendered inside the `@` mention picker menu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MentionCandidate {
+    pub kind: MentionKind,
+    pub label: String,
+    pub insert_text: String,
+}
+
+/// Builds bounded `@` mention candidates across files, terminals, rules, and MCP servers.
+pub fn mention_completions(
+    query: &str,
+    workspace_files: &[String],
+    terminals: &[String],
+    rules: &[String],
+    mcp_servers: &[String],
+) -> Vec<MentionCandidate> {
+    let q = query.trim().trim_start_matches('@').to_ascii_lowercase();
+    let mut out = Vec::new();
+    let mut push_group = |kind: MentionKind, prefix: &str, items: &[String]| {
+        for item in items {
+            if out.len() >= 32 {
+                return;
+            }
+            if q.is_empty() || item.to_ascii_lowercase().contains(&q) {
+                out.push(MentionCandidate {
+                    kind,
+                    label: format!("{prefix}{item}"),
+                    insert_text: format!("@{prefix}{item}"),
+                });
+            }
+        }
+    };
+    push_group(MentionKind::File, "", workspace_files);
+    push_group(MentionKind::Terminal, "term:", terminals);
+    push_group(MentionKind::Rule, "rule:", rules);
+    push_group(MentionKind::McpServer, "mcp:", mcp_servers);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slash_and_mention_completions_filter_cleanly() {
+        let hits = slash_completions("/sc");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].command, "/schedule");
+
+        let mentions = mention_completions(
+            "api",
+            &["src/api.rs".to_owned(), "src/main.rs".to_owned()],
+            &["build-term".to_owned()],
+            &["api-rules".to_owned()],
+            &["github-api".to_owned()],
+        );
+        assert_eq!(mentions.len(), 3);
+        assert_eq!(mentions[0].kind, MentionKind::File);
+        assert_eq!(mentions[1].kind, MentionKind::Rule);
+        assert_eq!(mentions[2].kind, MentionKind::McpServer);
+    }
+
+    #[test]
+    fn tui_handles_antigravity_slash_commands() {
+        use crate::app::{SlashCommandResult, TuiApp};
+        use srx_kernel::PathRedactionContext;
+
+        let mut app = TuiApp::new();
+        let ctx = PathRedactionContext::default();
+        assert_eq!(app.handle_slash_command("/plan", ctx.clone()), SlashCommandResult::EnteredPlanMode);
+        assert_eq!(app.handle_slash_command("/fast", ctx.clone()), SlashCommandResult::EnteredFastMode);
+        assert_eq!(app.handle_slash_command("/compact", ctx.clone()), SlashCommandResult::TriggeredCompaction);
+        assert_eq!(
+            app.handle_slash_command("/btw why?", ctx.clone()),
+            SlashCommandResult::SideQuestion("why?".to_owned())
+        );
+        assert_eq!(app.handle_slash_command("/diff", ctx.clone()), SlashCommandResult::OpenedDiff);
+        assert_eq!(app.handle_slash_command("/agents", ctx.clone()), SlashCommandResult::OpenedAgents);
+        assert_eq!(app.handle_slash_command("/settings", ctx.clone()), SlashCommandResult::OpenedSettings);
+        assert_eq!(
+            app.handle_slash_command("/plugin cf", ctx.clone()),
+            SlashCommandResult::OpenedPlugins(Some("cf".to_owned()))
+        );
+        assert_eq!(
+            app.handle_slash_command("/add-dir libs", ctx.clone()),
+            SlashCommandResult::AddedDir("libs".to_owned())
+        );
+        assert_eq!(app.handle_slash_command("/usage", ctx.clone()), SlashCommandResult::UsageCmd);
+        assert_eq!(app.handle_slash_command("/help", ctx.clone()), SlashCommandResult::ShowHelp);
+        assert_eq!(app.handle_slash_command("/clear", ctx.clone()), SlashCommandResult::ClearedTranscript);
+        assert_eq!(app.handle_slash_command("/exit", ctx), SlashCommandResult::RequestedExit);
+    }
+}

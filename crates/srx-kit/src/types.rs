@@ -175,6 +175,9 @@ pub enum MentionKind {
     Worktree,
     Rule,
     UrlUntrusted,
+    Terminal,
+    McpServer,
+    Conversation,
 }
 
 /// Composer autonomy cycle modes (`Shift+Tab` never enters `DarkFactory`, `VER-SURF-37`).
@@ -962,4 +965,275 @@ pub fn parse_swarm_slash_command(
         args,
         expanded_from_alias,
     }))
+}
+
+/// Tab shown inside the collapsible right-hand Antigravity Auxiliary Pane.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum AuxPaneTab {
+    #[default]
+    Subagents,
+    BackgroundTasks,
+    Artifacts,
+    FilesChanged,
+    Terminals,
+    McpApps,
+    Browser,
+}
+
+impl AuxPaneTab {
+    /// Returns all auxiliary pane tabs in display order.
+    pub const ALL: [Self; 7] = [
+        Self::Subagents,
+        Self::BackgroundTasks,
+        Self::Artifacts,
+        Self::FilesChanged,
+        Self::Terminals,
+        Self::McpApps,
+        Self::Browser,
+    ];
+
+    /// Short UI tab label.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Subagents => "Subagents",
+            Self::BackgroundTasks => "Tasks",
+            Self::Artifacts => "Artifacts",
+            Self::FilesChanged => "Changes",
+            Self::Terminals => "Terminals",
+            Self::McpApps => "MCP Apps",
+            Self::Browser => "Browser",
+        }
+    }
+}
+
+/// Top-level Settings pane section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum SettingsSection {
+    #[default]
+    Preferences,
+    Agent,
+    System,
+}
+
+/// High-level permission preset mapped fail-closed onto `Cedar` policy tiers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum PermissionPreset {
+    Strict,
+    #[default]
+    RequestReview,
+    ProceedInSandbox,
+    Auto,
+}
+
+/// Access policy tri-state for non-workspace files and network access.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
+pub enum AccessPolicyMode {
+    #[default]
+    Deny,
+    Ask,
+    Allow,
+}
+
+/// Project-scoped override subset; untrusted repo overrides can only tighten global rules.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectSettingsOverride {
+    pub file_access: Option<AccessPolicyMode>,
+    pub internet_access: Option<AccessPolicyMode>,
+    pub sandbox_enabled: Option<bool>,
+    pub preset: Option<PermissionPreset>,
+    pub browser_allowlist: Vec<String>,
+}
+
+/// Shared headless settings model across Desktop, TUI, Web, and Mobile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkspaceSettingsModel {
+    pub active_model: String,
+    pub thinking_level: String,
+    pub preset: PermissionPreset,
+    pub sandbox_enabled: bool,
+    pub non_workspace_file_access: AccessPolicyMode,
+    pub internet_access: AccessPolicyMode,
+    pub command_allowlist: Vec<String>,
+    pub command_denylist: Vec<String>,
+    pub browser_allowlist: Vec<String>,
+    pub notifications_enabled: bool,
+    pub keep_awake: bool,
+    pub appearance_theme: String,
+}
+
+impl Default for WorkspaceSettingsModel {
+    fn default() -> Self {
+        Self {
+            active_model: "local-default".to_owned(),
+            thinking_level: "high".to_owned(),
+            preset: PermissionPreset::RequestReview,
+            sandbox_enabled: true,
+            non_workspace_file_access: AccessPolicyMode::Ask,
+            internet_access: AccessPolicyMode::Ask,
+            command_allowlist: Vec::new(),
+            command_denylist: Vec::new(),
+            browser_allowlist: Vec::new(),
+            notifications_enabled: true,
+            keep_awake: false,
+            appearance_theme: "sharbh-dark".to_owned(),
+        }
+    }
+}
+
+fn preset_rank(p: PermissionPreset) -> u8 {
+    match p {
+        PermissionPreset::Strict => 0,
+        PermissionPreset::RequestReview => 1,
+        PermissionPreset::ProceedInSandbox => 2,
+        PermissionPreset::Auto => 3,
+    }
+}
+
+impl WorkspaceSettingsModel {
+    /// Resolves effective settings for a project, enforcing tighten-only precedence for untrusted repos.
+    pub fn effective_for_project(
+        &self,
+        ov: &ProjectSettingsOverride,
+        trusted_repo_head: bool,
+    ) -> Self {
+        let mut eff = self.clone();
+        if let Some(fa) = ov.file_access {
+            eff.non_workspace_file_access = if trusted_repo_head {
+                fa
+            } else {
+                eff.non_workspace_file_access.min(fa)
+            };
+        }
+        if let Some(ia) = ov.internet_access {
+            eff.internet_access = if trusted_repo_head {
+                ia
+            } else {
+                eff.internet_access.min(ia)
+            };
+        }
+        if let Some(sb) = ov.sandbox_enabled {
+            eff.sandbox_enabled = if trusted_repo_head {
+                sb
+            } else {
+                eff.sandbox_enabled || sb
+            };
+        }
+        if let Some(p) = ov.preset {
+            eff.preset = if trusted_repo_head || preset_rank(p) <= preset_rank(eff.preset) {
+                p
+            } else {
+                eff.preset
+            };
+        }
+        if !ov.browser_allowlist.is_empty() {
+            eff.browser_allowlist = ov.browser_allowlist.clone();
+        }
+        eff
+    }
+
+    /// Returns searchable setting keys matching `query` (case-insensitive).
+    pub fn search_settings(&self, query: &str) -> Vec<(SettingsSection, &'static str, String)> {
+        let q = query.trim().to_ascii_lowercase();
+        let all = [
+            (SettingsSection::Preferences, "Theme", self.appearance_theme.clone()),
+            (SettingsSection::Preferences, "Notifications", self.notifications_enabled.to_string()),
+            (SettingsSection::Agent, "Model", self.active_model.clone()),
+            (SettingsSection::Agent, "Thinking Level", self.thinking_level.clone()),
+            (SettingsSection::Agent, "Permission Preset", format!("{:?}", self.preset)),
+            (SettingsSection::Agent, "Terminal Sandbox", self.sandbox_enabled.to_string()),
+            (SettingsSection::Agent, "Non-Workspace File Access", format!("{:?}", self.non_workspace_file_access)),
+            (SettingsSection::Agent, "Internet Access Policy", format!("{:?}", self.internet_access)),
+            (SettingsSection::Agent, "Browser Allowlist", format!("{} domains", self.browser_allowlist.len())),
+            (SettingsSection::System, "Keep Computer Awake", self.keep_awake.to_string()),
+        ];
+        all.into_iter()
+            .filter(|(_, label, val)| {
+                q.is_empty()
+                    || label.to_ascii_lowercase().contains(&q)
+                    || val.to_ascii_lowercase().contains(&q)
+            })
+            .collect()
+    }
+}
+
+/// Attached file or image digest displayed inside the ADE chat composer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MediaAttachment {
+    pub file_name: String,
+    pub mime_type: String,
+    pub byte_len: u64,
+    pub blake3_hex: String,
+}
+
+/// Composer interaction mode (`Plan`, `Fast`, or `Agent`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ChatMode {
+    #[default]
+    Agent,
+    Plan,
+    Fast,
+}
+
+/// Unified ADE chat composer view-model shared across Desktop, TUI, and Web.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatComposerState {
+    pub input: String,
+    pub slash_menu_open: bool,
+    pub mention_menu_open: bool,
+    pub attachments: Vec<MediaAttachment>,
+    pub active_mode: ChatMode,
+    pub selected_model: String,
+    pub thinking_level: String,
+}
+
+impl Default for ChatComposerState {
+    fn default() -> Self {
+        Self {
+            input: String::new(),
+            slash_menu_open: false,
+            mention_menu_open: false,
+            attachments: Vec::new(),
+            active_mode: ChatMode::Agent,
+            selected_model: "local-default".to_owned(),
+            thinking_level: "high".to_owned(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod antigravity_kit_tests {
+    use super::*;
+
+    #[test]
+    fn untrusted_project_override_only_tightens() {
+        let global = WorkspaceSettingsModel {
+            sandbox_enabled: true,
+            non_workspace_file_access: AccessPolicyMode::Ask,
+            preset: PermissionPreset::RequestReview,
+            ..WorkspaceSettingsModel::default()
+        };
+        let loosen = ProjectSettingsOverride {
+            file_access: Some(AccessPolicyMode::Allow),
+            internet_access: None,
+            sandbox_enabled: Some(false),
+            preset: Some(PermissionPreset::Auto),
+            browser_allowlist: Vec::new(),
+        };
+        let eff = global.effective_for_project(&loosen, false);
+        assert!(eff.sandbox_enabled);
+        assert_eq!(eff.non_workspace_file_access, AccessPolicyMode::Ask);
+        assert_eq!(eff.preset, PermissionPreset::RequestReview);
+
+        let tighten = ProjectSettingsOverride {
+            file_access: Some(AccessPolicyMode::Deny),
+            internet_access: Some(AccessPolicyMode::Deny),
+            sandbox_enabled: Some(true),
+            preset: Some(PermissionPreset::Strict),
+            browser_allowlist: vec!["localhost".to_owned()],
+        };
+        let eff2 = global.effective_for_project(&tighten, false);
+        assert_eq!(eff2.non_workspace_file_access, AccessPolicyMode::Deny);
+        assert_eq!(eff2.preset, PermissionPreset::Strict);
+        assert!(!eff2.search_settings("sandbox").is_empty());
+    }
 }

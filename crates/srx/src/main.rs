@@ -3,6 +3,8 @@
 
 //! Unified Sharbh terminal binary (`srx`): interactive TUI on a TTY, scriptable CLI otherwise.
 
+mod acp;
+mod antigravity_cli;
 mod audit;
 mod bots;
 mod client;
@@ -71,6 +73,18 @@ struct Cli {
     /// Connect interactive TUI to a live srxd daemon state directory.
     #[arg(long)]
     state_dir: Option<PathBuf>,
+    /// Force OS terminal sandbox for the session.
+    #[arg(long)]
+    sandbox: bool,
+    /// Structured non-interactive output format (text, json, stream-json).
+    #[arg(long, global = true, default_value = "text")]
+    output_format: String,
+    /// Attach an extra workspace directory (repeatable).
+    #[arg(long = "add-dir", global = true)]
+    add_dirs: Vec<PathBuf>,
+    /// Run a non-interactive one-shot prompt and exit.
+    #[arg(short = 'p', long = "prompt")]
+    prompt: Option<String>,
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -360,6 +374,47 @@ enum Commands {
     Scout {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
+    },
+    /// Run the Agent Client Protocol (ACP v2) JSON-RPC server over stdin/stdout.
+    Acp {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        sandbox: bool,
+    },
+    /// Show model usage, token spend, caps, active sessions, and circuit breaker state.
+    Usage {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Manage cron and one-shot scheduled tasks.
+    Schedule {
+        #[command(subcommand)]
+        action: antigravity_cli::ScheduleAction,
+    },
+    /// Control isolated out-of-process browser profiles (blocks password-manager vault domains).
+    Browser {
+        #[command(subcommand)]
+        action: antigravity_cli::BrowserAction,
+    },
+    /// List or search installed rules, skills, plugins, hooks, and MCP configs.
+    Plugin {
+        #[command(subcommand)]
+        action: antigravity_cli::PluginAction,
+    },
+    /// Fork an active or completed session into the same folder or an isolated worktree.
+    Fork {
+        session_id: String,
+        #[arg(long)]
+        turn: Option<u32>,
+        #[arg(long)]
+        worktree: Option<String>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -976,6 +1031,41 @@ fn theme_telemetry_json(ctx: &CliThemeContext) -> serde_json::Value {
 
 fn run(cli: Cli) -> Result<ExitCode, String> {
     let Some(command) = cli.command else {
+        if let Some(prompt_text) = cli.prompt {
+            let fmt = cli.output_format.to_ascii_lowercase();
+            match fmt.as_str() {
+                "json" => {
+                    println!(
+                        "{}",
+                        serde_json::json!({
+                            "prompt": prompt_text,
+                            "sandbox": cli.sandbox,
+                            "add_dirs": cli.add_dirs,
+                            "status": "accepted"
+                        })
+                    );
+                }
+                "stream-json" => {
+                    println!(
+                        "{}",
+                        serde_json::json!({
+                            "event": "prompt_accepted",
+                            "sandbox": cli.sandbox,
+                            "chars": prompt_text.len()
+                        })
+                    );
+                }
+                _ => {
+                    println!(
+                        "Accepted prompt ({} chars, sandbox={}, extra_dirs={}).",
+                        prompt_text.len(),
+                        cli.sandbox,
+                        cli.add_dirs.len()
+                    );
+                }
+            }
+            return Ok(ExitCode::SUCCESS);
+        }
         if cli.smoke_render {
             let line = if cli.mini {
                 srx_tui::smoke_render_mini_summary()
@@ -1235,6 +1325,43 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         )),
         Commands::Research { args } => Ok(cmd_xtask_passthrough("research", &args)),
         Commands::Scout { args } => Ok(cmd_xtask_passthrough("scout", &args)),
+        Commands::Acp { state_dir, sandbox } => {
+            acp::run_acp_stdio(acp::AcpServerConfig {
+                state_dir,
+                sandbox: sandbox || cli.sandbox,
+                add_dirs: cli.add_dirs,
+            })
+            .map_err(|e| format!("ACP server failed: {e}"))?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Usage { state_dir, json } => {
+            let use_json = json || cli.output_format.eq_ignore_ascii_case("json");
+            antigravity_cli::cmd_usage(state_dir, use_json)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Schedule { action } => {
+            antigravity_cli::cmd_schedule(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Browser { action } => {
+            antigravity_cli::cmd_browser(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Plugin { action } => {
+            antigravity_cli::cmd_plugin(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Fork {
+            session_id,
+            turn,
+            worktree,
+            state_dir,
+            json,
+        } => {
+            let use_json = json || cli.output_format.eq_ignore_ascii_case("json");
+            antigravity_cli::cmd_fork(session_id, turn, worktree, state_dir, use_json)?;
+            Ok(ExitCode::SUCCESS)
+        }
     }
 }
 

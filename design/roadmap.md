@@ -12,11 +12,11 @@
 ## 1. Release Principles
 
 * **Version-tier rule:** Keep `VERSION` at `0.0.1` (optional `0.0.x`) for pre-ADE foundation and core runtime work (`0A`–`0C`). Start `0.1.0-alpha.1` only at Checkpoint `0D` (first usable Desktop + TUI ADE). Ship `0.1.0-rc.1` at `0E` and `0.1.0` GA at Checkpoint `0F`.
-* **ORCA-core + Mobile + Verify/Index first release:** `v0.1.0` ships a 3-OS (`macOS`, `Linux`, `Windows`) Desktop + TUI + Mobile/Relay ADE with verification and indexing (`30` crates).
+* **ORCA-core + Antigravity parity + Mobile + Verify/Index first release:** `v0.1.0` ships a 3-OS (`macOS`, `Linux`, `Windows`) Desktop + TUI + Mobile/Relay ADE with out-of-process browser, schedules, IDE modalities, and verification (`31` crates).
 * **Self-hosting gate:** Checkpoint `0C` (`19` crates) ships a complete 3-OS TUI + `srx-agent` + `srx-vcs` loop. Sharbh builds `0D` and `0E` inside Sharbh.
 * **All eight ADRs frozen:** Keep `srxd`/`srx-pty` split, `gpui`, `loro`, SQLite FTS5, `ropey`, `alacritty_terminal`, `opencode-ai`, `WASI 0.3` AOT, and optional `nvx` microVM `Interop` (`ADR-0008`).
 * **No premature runtime scaffolding:** `crates/srx-xtask`, `crates/srx-docgen`, `crates/srx-track`, `crates/srx-flow`, `crates/srx-research`, `crates/srx-dossier`, and `crates/srx-site` run as standalone repository-tooling packages (`--manifest-path crates/<name>/Cargo.toml`) excluded from the runtime Cargo workspace. Runtime `v0.1.0` crates (`srx-proto`..`srx-mobile`) start at Checkpoint `0A`.
-* **Exact crate conservation:** All `44` crates and binaries from [architecture.md](./architecture.md) map across four minor releases (`30 + 4 + 2 + 8 = 44`).
+* **Exact crate conservation:** All `44` crates and binaries from [architecture.md](./architecture.md) map across four minor releases (`31 + 3 + 2 + 8 = 44`).
 * **Fail-closed safety floor:** `v0.1.0` ships zero silent downgrades, zero default Full Access, zero plaintext secrets, and zero auto-trusted repository configs.
 
 ---
@@ -30,8 +30,8 @@ flowchart LR
     C0B --> C0C["0.0.x (0C: Pre-ADE Self-Host TUI/VCS/Agent, +6 = 19)"]
     C0C --> C0D["v0.1.0-alpha.1 (0D: First Usable Desktop + TUI ADE, +4 = 23)"]
     C0D --> C0E["v0.1.0-rc.1 (0E: Mobile + Relay, +2 = 25)"]
-    C0E --> V01["v0.1.0 (0F: Usable ADE GA, +5 = 30)"]
-    V01 --> V02["v0.2.0 (WebView, Design, Bots, Dream, +4 = 34)"]
+    C0E --> V01["v0.1.0 (0F: Usable ADE GA, +6 = 31)"]
+    V01 --> V02["v0.2.0 (Design, Bots, Dream, +3 = 34)"]
     V02 --> V03["v0.3.0 (Team Collab, Web, +2 = 36)"]
     V03 --> V04["v0.4.0 (Voice, Computer, Remote, Cluster, WASM, +8 = 44)"]
     V04 --> V10["v1.0.0 (GA Soak, Fuzz, Full ORCA Parity Freeze)"]
@@ -39,7 +39,7 @@ flowchart LR
 
 ---
 
-## 3. Exact 44-Crate Partition (`30 + 4 + 2 + 8 = 44`)
+## 3. Exact 44-Crate Partition (`31 + 3 + 2 + 8 = 44`)
 
 | Release | Checkpoint | Count | Crates / Binaries | Platform Scope |
 | :--- | :--- | ---: | :--- | :--- |
@@ -48,8 +48,8 @@ flowchart LR
 | **`v0.1.0`** | `0C` (`0.0.x` Pre-ADE Self-Host) | 6 | `srx-tui`, `srx-llm`, `srx-agent`, `srx-vcs`, `srx-mcp`, `srx-lint` | macOS + Linux + Windows |
 | **`v0.1.0`** | `0D` (`0.1.0-alpha.1` Desktop ADE) | 4 | `srx-editor`, `srx-kit`, `srx-ui`, `srx-drive` (dev/CI only) | macOS + Linux + Windows (`WARP` CI) |
 | **`v0.1.0`** | `0E` (`0.1.0-rc.1` Mobile + Relay) | 2 | `srx-relay`, `srx-mobile` (Universal Phone/Tablet/TV) | iOS/iPadOS + Android + `iroh` relay |
-| **`v0.1.0`** | `0F` (`v0.1.0` Verify + Index GA) | 5 | `srx-index`, `srx-index-sys`, `srx-onnx`, `srx-verify`, `srx-oracle` | macOS + Linux + Windows |
-| **`v0.2.0`** | Browser, Design, Bots and Dream | 4 | `srx-webview`, `srx-design`, `srx-bots`, `srx-dream` | macOS + Linux + Windows |
+| **`v0.1.0`** | `0F` (`v0.1.0` Verify, Index, Browser GA) | 6 | `srx-index`, `srx-index-sys`, `srx-onnx`, `srx-verify`, `srx-oracle`, `srx-webview` | macOS + Linux + Windows |
+| **`v0.2.0`** | Design, Bots and Dream | 3 | `srx-design`, `srx-bots`, `srx-dream` | macOS + Linux + Windows |
 | **`v0.3.0`** | Team Collab and Web | 2 | `srx-collab`, `srx-web` | P2P CRDT/COBs/A-V + Web DOM/Canvas2D |
 | **`v0.4.0`** | Voice, Computer, Remote and WASM | 8 | `srx-voice`, `srx-computer`, `srx-remote`, `srx-cluster`, `srx-telemetry`, `srx-debug`, `srx-wasm`, `srx-wit` | Voice + 3-OS AX + SSH/VMs + K8s + AOT WASM |
 | **`v1.0.0`** | GA Graduation | 0 | All `44` crates frozen under `1.0` wire and DDL compatibility | All supported targets |
@@ -143,19 +143,20 @@ flowchart LR
 * `libsrx_mobile.{a,so}` passes the 8-symbol `srx_mobile.h` C-ABI golden test (`Q6`), Android `16 KB` ELF check, `VER-SURF-13`, and `VER-SURF-24` (`MobileApprovalCard` `U-11` biometric `ApprovalReceipt`).
 * `scripts/mobile.sh` and `scripts/relay.sh` pass build verification.
 
-### `v0.1.0` Verify + Index GA (Checkpoint `0F` — +5 = 30 Crates)
+### `v0.1.0` Verify + Index + Antigravity GA (Checkpoint `0F` — +6 = 31 Crates)
 
-* Ships `srx-index`, `srx-index-sys`, `srx-onnx` (`ort = "=2.0.0-rc.15"`), `srx-verify` (`cedar-policy-symcc` + `cvc5`), and `srx-oracle`.
+* Ships `srx-index`, `srx-index-sys`, `srx-onnx` (`ort = "=2.0.0-rc.15"`), `srx-verify` (`cedar-policy-symcc` + `cvc5`), `srx-oracle`, and out-of-process `srx-webview` (vault domain auto-block + Add-to-Chat).
 * `srx-verify` runs warm `VerifyLane::Lane0` in `<200 ms` (`<40 MB` idle RSS). `srx-index` scores `55/55` target on `adebench`.
-* Desktop packagers (`cargo xtask package`) bundle all `13` `v0.1.0` runtime binaries across `3` Cargo builds (`15` in `v0.2.0`; `srx` unifies CLI and TUI while `srx-tui` stays a library crate). This adds `srx-ui`, `srx-relay`, `srx-index`, `srx-verify`, and `srx-oracle` while excluding `srx-drive`.
+* Desktop packagers (`cargo xtask package`) bundle all `14` `v0.1.0` runtime binaries across `3` Cargo builds (`srx` unifies CLI and TUI while `srx-tui` stays a library crate). This adds `srx-ui`, `srx-relay`, `srx-index`, `srx-verify`, `srx-oracle`, and `srx-webview` while excluding `srx-drive`.
+* Ships full Antigravity ADE, IDE, and CLI parity (`FF-034`, `FF-095`–`FF-097`, `FF-137`–`FF-144`): `srx acp`, Tab Supercomplete/Jump/Import, `Cmd+I` inline command, code lenses, visual diff overlays, diagnostic auto-fix, ADE Chat Canvas, Aux Pane, searchable Settings, `/schedule`, plugins/hooks/sidecars, `/learn`, and plan-execute orchestrator with dynamic subagents.
 * `cargo llvm-cov --branch` reaches `>= 75%` on `srx-proto`, `srx-policy`, `srx-kernel`, and `srx-store`. `cargo deny check licenses bans sources` passes.
 * Verified `FF-132` to `FF-134` swarm work (`PlanProposalBatch` `0x0133`/`0x0137`, `inv-9b`, blind `/hyperplan`, offline `/map` `0x0800`, and live `srxd`/`srx`/`srx-tui`/`srx-ui` UDS IPC).
 * Verified `FF-135` and `FF-136` pure-Rust guards and live UDS IPC (`SWARM_V1`, `0x0138`/`0x0139`, `--council` firewall, `Observer`, presets); `user_version = 2` stays staged for `v0.2.0`.
 * Verified live `srx-agent` `work-wave` and `loop-tick` subprocess execution, `Bucket D` audit receipts, and `0x013A`/`0x013B` push streaming across `srxd`, `srx`, `srx-tui`, and `srx-ui`.
 
-### `v0.2.0` Browser, Design, Bots and Dream (+4 = 34 Crates)
+### `v0.2.0` Design, Bots and Dream (+3 = 34 Crates)
 
-* Ships `srx-webview`, `srx-design`, `srx-bots`, and `srx-dream`.
+* Ships `srx-design`, `srx-bots`, and `srx-dream` (`srx-webview` ships in `v0.1.0` `0F`).
 * `srx-kernel.db` migrates forward from `user_version = 1` to `2` (`VACUUM INTO` backup kept through `10 s` boot gate).
 * `srx-webview` isolates embedded browser, visual PDF rendering, and `srx-design` Design Mode out of process (`srx-ui` retains zero `libwebkit*`/`libgtk*`/`WebView2`).
 * `srx-bots` ships pure-Rust self-hosted webhooks, `SOUL.md`/`MEMORY.md` with trust ranking (`UserGlobal`/`RepoUnverified`/`ToolOutput`), and Slack/Linear/GitHub bridges.

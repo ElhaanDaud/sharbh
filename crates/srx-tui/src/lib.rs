@@ -3,6 +3,7 @@
 
 //! Pure-Rust Ratatui terminal surface for Sharbh (`srx-tui`).
 
+pub mod antigravity;
 pub mod app;
 pub mod daemon;
 pub mod render;
@@ -11,6 +12,10 @@ pub mod runtime;
 pub mod theme;
 pub mod workspace;
 
+pub use antigravity::{
+    MentionCandidate, SLASH_COMMAND_CATALOG, SlashCommandSpec, mention_completions,
+    slash_completions,
+};
 pub use app::{
     ApprovalDecisionOption, ApprovalModal, ComposerCycleMode, ComposerState, ContextAuditOverlay,
     ContextSegment, ContextSegmentKind, DEFAULT_UNDO_TOAST_TTL_MS, DiffReviewController,

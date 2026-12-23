@@ -483,7 +483,91 @@ pub fn dispatch_submitted_line(
             SlashCommandResult::OpenedReport(_)
             | SlashCommandResult::ToggledContext
             | SlashCommandResult::ToggledMini(_)
-            | SlashCommandResult::ThemeChanged(_) => {}
+            | SlashCommandResult::ThemeChanged(_)
+            | SlashCommandResult::EnteredPlanMode
+            | SlashCommandResult::EnteredFastMode
+            | SlashCommandResult::TriggeredCompaction
+            | SlashCommandResult::SideQuestion(_)
+            | SlashCommandResult::OpenedDiff
+            | SlashCommandResult::OpenedAgents
+            | SlashCommandResult::OpenedSettings
+            | SlashCommandResult::OpenedPlugins(_)
+            | SlashCommandResult::AddedDir(_)
+            | SlashCommandResult::ClearedTranscript
+            | SlashCommandResult::RequestedExit
+            | SlashCommandResult::ShowHelp => {}
+            SlashCommandResult::UsageCmd => {
+                #[cfg(unix)]
+                if let Some(b) = bridge {
+                    match b.usage_summary() {
+                        Ok(u) => app.push_chat_line(&format!(
+                            "[usage] model={} tokens={}/{} sessions={} schedules={} breaker={}",
+                            u.active_model,
+                            u.prompt_tokens,
+                            u.completion_tokens,
+                            u.active_sessions,
+                            u.active_schedules,
+                            u.circuit_breaker_state
+                        )),
+                        Err(e) => app.push_chat_line(&format!("[usage] {e}")),
+                    }
+                } else {
+                    app.push_chat_line("[usage] Standalone mode (no --state-dir configured).");
+                }
+            }
+            SlashCommandResult::ScheduleCmd(arg) => {
+                app.push_chat_line(&format!("[schedule] {arg}"));
+                #[cfg(unix)]
+                if let Some(b) = bridge {
+                    match b.schedule_list() {
+                        Ok(rows) => {
+                            app.push_chat_line(&format!("[schedule] {} task(s) registered.", rows.len()))
+                        }
+                        Err(e) => app.push_chat_line(&format!("[schedule] {e}")),
+                    }
+                }
+            }
+            SlashCommandResult::ForkCmd(arg) => {
+                app.push_chat_line(&format!("[fork] requested ({arg})"));
+                #[cfg(unix)]
+                if let Some(b) = bridge {
+                    let isolated = arg.contains("--worktree");
+                    match b.session_fork(&srx_proto::SessionForkReq {
+                        session_id: "active".to_owned(),
+                        turn_index: None,
+                        isolated_worktree: isolated,
+                        worktree_slug: None,
+                    }) {
+                        Ok(r) => app.push_chat_line(&format!(
+                            "[fork] {} -> {} ({})",
+                            r.parent_session_id, r.new_session_id, r.workspace_path
+                        )),
+                        Err(e) => app.push_chat_line(&format!("[fork] {e}")),
+                    }
+                }
+            }
+            SlashCommandResult::LearnCmd(arg) => {
+                app.push_chat_line(&format!("[learn] draft ready for review: {arg}"));
+            }
+            SlashCommandResult::GrillMeCmd(arg) => {
+                app.push_chat_line(&format!("[grill-me] interview topic: {arg}"));
+            }
+            SlashCommandResult::BrowserCmd(arg) => {
+                app.push_chat_line(&format!("[browser] {arg}"));
+                #[cfg(unix)]
+                if let Some(b) = bridge
+                    && let Some(url) = arg.strip_prefix("open ").or_else(|| arg.strip_prefix("nav "))
+                {
+                    match b.browser_navigate(&srx_proto::BrowserNavigateReq {
+                        profile: "default".to_owned(),
+                        url: url.trim().to_owned(),
+                        elements: Vec::new(),
+                    }) {
+                        Ok(v) => app.push_chat_line(&format!("[browser] {v}")),
+                        Err(e) => app.push_chat_line(&format!("[browser] {e}")),
+                    }
+                }
+            }
         },
     }
 }

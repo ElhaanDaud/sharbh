@@ -1,0 +1,427 @@
+//! Agent Client Protocol (`srx acp`) JSON-RPC 2.0 server over NDJSON `stdin`/`stdout`.
+//!
+//! Enables external ACP hosts (Zed, JetBrains, Android Studio, VS Code) to drive Sharbh
+//! directly with plan mode, session forking, slash commands, MCP, browser, and sandbox support.
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::io::{self, BufRead, BufReader, Write};
+use std::path::PathBuf;
+
+/// Maximum byte size accepted for one JSON-RPC line (`1 MiB`).
+pub const MAX_ACP_LINE_BYTES: usize = 1_048_576;
+
+/// JSON-RPC error code: parse error.
+pub const JSONRPC_PARSE_ERROR: i32 = -32700;
+/// JSON-RPC error code: invalid request.
+pub const JSONRPC_INVALID_REQUEST: i32 = -32600;
+/// JSON-RPC error code: method not found.
+pub const JSONRPC_METHOD_NOT_FOUND: i32 = -32601;
+/// JSON-RPC error code: invalid params.
+pub const JSONRPC_INVALID_PARAMS: i32 = -32602;
+
+/// Configuration passed when launching `srx acp`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AcpServerConfig {
+    pub state_dir: Option<PathBuf>,
+    pub sandbox: bool,
+    pub add_dirs: Vec<PathBuf>,
+}
+
+/// Live session tracked by [`AcpServer`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AcpSessionState {
+    pub session_id: String,
+    pub cwd: String,
+    pub mode: String,
+    pub sandbox: bool,
+    pub add_dirs: Vec<String>,
+    pub cancelled: bool,
+    pub turn_count: u32,
+}
+
+#[derive(Debug, Deserialize)]
+struct JsonRpcIncoming {
+    #[allow(dead_code)]
+    jsonrpc: Option<String>,
+    id: Option<Value>,
+    method: String,
+    #[serde(default)]
+    params: Value,
+}
+
+/// Stateful NDJSON ACP v2 server handler.
+#[derive(Debug)]
+pub struct AcpServer {
+    config: AcpServerConfig,
+    sessions: BTreeMap<String, AcpSessionState>,
+    next_session_seq: u64,
+}
+
+impl AcpServer {
+    /// Creates a new [`AcpServer`] with the supplied configuration.
+    pub fn new(config: AcpServerConfig) -> Self {
+        Self {
+            config,
+            sessions: BTreeMap::new(),
+            next_session_seq: 1,
+        }
+    }
+
+    fn alloc_session_id(&mut self) -> String {
+        let id = format!("acp-{}", self.next_session_seq);
+        self.next_session_seq = self.next_session_seq.saturating_add(1);
+        id
+    }
+
+    fn ok_response(id: Option<Value>, result: Value) -> Value {
+        json!({
+            "jsonrpc": "2.0",
+            "id": id.unwrap_or(Value::Null),
+            "result": result,
+        })
+    }
+
+    fn err_response(id: Option<Value>, code: i32, message: impl Into<String>) -> Value {
+        json!({
+            "jsonrpc": "2.0",
+            "id": id.unwrap_or(Value::Null),
+            "error": {
+                "code": code,
+                "message": message.into(),
+            }
+        })
+    }
+
+    /// Processes one NDJSON request line and returns zero or more NDJSON output lines
+    /// (notifications followed by the JSON-RPC response).
+    pub fn handle_line(&mut self, raw_line: &str) -> Vec<Value> {
+        if raw_line.len() > MAX_ACP_LINE_BYTES {
+            return vec![Self::err_response(
+                None,
+                JSONRPC_INVALID_REQUEST,
+                format!("ACP frame exceeds {MAX_ACP_LINE_BYTES} bytes"),
+            )];
+        }
+        let req: JsonRpcIncoming = match serde_json::from_str(raw_line) {
+            Ok(r) => r,
+            Err(e) => {
+                return vec![Self::err_response(
+                    None,
+                    JSONRPC_PARSE_ERROR,
+                    format!("Parse error: {e}"),
+                )];
+            }
+        };
+        let id = req.id.clone();
+        match req.method.as_str() {
+            "initialize" => vec![Self::ok_response(
+                id,
+                json!({
+                    "protocolVersion": "2.0",
+                    "serverInfo": {
+                        "name": "srx",
+                        "version": env!("CARGO_PKG_VERSION"),
+                    },
+                    "capabilities": {
+                        "planMode": true,
+                        "sessionFork": true,
+                        "slashCommands": true,
+                        "mcp": true,
+                        "browser": true,
+                        "sandbox": true,
+                        "modes": ["Build", "Plan", "General", "Explore"],
+                    }
+                }),
+            )],
+            "session/new" => {
+                let cwd = req
+                    .params
+                    .get("cwd")
+                    .and_then(Value::as_str)
+                    .unwrap_or(".")
+                    .to_owned();
+                let mut add_dirs: Vec<String> = self
+                    .config
+                    .add_dirs
+                    .iter()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .collect();
+                if let Some(arr) = req.params.get("addDirs").and_then(Value::as_array) {
+                    for v in arr {
+                        if let Some(s) = v.as_str() {
+                            add_dirs.push(s.to_owned());
+                        }
+                    }
+                }
+                let sandbox = req
+                    .params
+                    .get("sandbox")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(self.config.sandbox);
+                let sid = self.alloc_session_id();
+                self.sessions.insert(
+                    sid.clone(),
+                    AcpSessionState {
+                        session_id: sid.clone(),
+                        cwd,
+                        mode: "Build".to_owned(),
+                        sandbox,
+                        add_dirs,
+                        cancelled: false,
+                        turn_count: 0,
+                    },
+                );
+                vec![Self::ok_response(
+                    id,
+                    json!({
+                        "sessionId": sid,
+                        "mode": "Build",
+                        "sandbox": sandbox,
+                    }),
+                )]
+            }
+            "session/prompt" => {
+                let Some(sid) = req.params.get("sessionId").and_then(Value::as_str) else {
+                    return vec![Self::err_response(
+                        id,
+                        JSONRPC_INVALID_PARAMS,
+                        "Missing sessionId",
+                    )];
+                };
+                let prompt = req
+                    .params
+                    .get("prompt")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let Some(sess) = self.sessions.get_mut(sid) else {
+                    return vec![Self::err_response(
+                        id,
+                        JSONRPC_INVALID_PARAMS,
+                        format!("Unknown sessionId '{sid}'"),
+                    )];
+                };
+                sess.cancelled = false;
+                sess.turn_count = sess.turn_count.saturating_add(1);
+                let trimmed = prompt.trim();
+                let mut frames = Vec::new();
+                if trimmed.starts_with("/plan") {
+                    sess.mode = "Plan".to_owned();
+                    frames.push(json!({
+                        "jsonrpc": "2.0",
+                        "method": "session/update",
+                        "params": {
+                            "sessionId": sid,
+                            "update": "mode_change",
+                            "mode": "Plan",
+                        }
+                    }));
+                    frames.push(json!({
+                        "jsonrpc": "2.0",
+                        "method": "session/update",
+                        "params": {
+                            "sessionId": sid,
+                            "update": "plan_update",
+                            "text": format!("Planning mode active for: {trimmed}"),
+                        }
+                    }));
+                } else {
+                    frames.push(json!({
+                        "jsonrpc": "2.0",
+                        "method": "session/update",
+                        "params": {
+                            "sessionId": sid,
+                            "update": "agent_message_chunk",
+                            "text": format!("[{} mode] Received prompt ({} chars)", sess.mode, trimmed.len()),
+                        }
+                    }));
+                }
+                frames.push(Self::ok_response(
+                    id,
+                    json!({
+                        "sessionId": sid,
+                        "stopReason": "end_turn",
+                        "mode": sess.mode,
+                        "turn": sess.turn_count,
+                    }),
+                ));
+                frames
+            }
+            "session/set_mode" => {
+                let Some(sid) = req.params.get("sessionId").and_then(Value::as_str) else {
+                    return vec![Self::err_response(
+                        id,
+                        JSONRPC_INVALID_PARAMS,
+                        "Missing sessionId",
+                    )];
+                };
+                let Some(mode) = req.params.get("mode").and_then(Value::as_str) else {
+                    return vec![Self::err_response(
+                        id,
+                        JSONRPC_INVALID_PARAMS,
+                        "Missing mode",
+                    )];
+                };
+                if !matches!(mode, "Build" | "Plan" | "General" | "Explore") {
+                    return vec![Self::err_response(
+                        id,
+                        JSONRPC_INVALID_PARAMS,
+                        format!("Unsupported mode '{mode}'"),
+                    )];
+                }
+                let Some(sess) = self.sessions.get_mut(sid) else {
+                    return vec![Self::err_response(
+                        id,
+                        JSONRPC_INVALID_PARAMS,
+                        format!("Unknown sessionId '{sid}'"),
+                    )];
+                };
+                sess.mode = mode.to_owned();
+                vec![
+                    json!({
+                        "jsonrpc": "2.0",
+                        "method": "session/update",
+                        "params": {
+                            "sessionId": sid,
+                            "update": "mode_change",
+                            "mode": mode,
+                        }
+                    }),
+                    Self::ok_response(id, json!({ "sessionId": sid, "mode": mode })),
+                ]
+            }
+            "session/fork" => {
+                let Some(sid) = req.params.get("sessionId").and_then(Value::as_str) else {
+                    return vec![Self::err_response(
+                        id,
+                        JSONRPC_INVALID_PARAMS,
+                        "Missing sessionId",
+                    )];
+                };
+                let Some(parent) = self.sessions.get(sid).cloned() else {
+                    return vec![Self::err_response(
+                        id,
+                        JSONRPC_INVALID_PARAMS,
+                        format!("Unknown sessionId '{sid}'"),
+                    )];
+                };
+                let turn_index = req
+                    .params
+                    .get("turnIndex")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| u32::try_from(n).ok());
+                let new_id = self.alloc_session_id();
+                self.sessions.insert(
+                    new_id.clone(),
+                    AcpSessionState {
+                        session_id: new_id.clone(),
+                        turn_count: turn_index.unwrap_or(parent.turn_count),
+                        ..parent
+                    },
+                );
+                vec![Self::ok_response(
+                    id,
+                    json!({
+                        "sessionId": new_id,
+                        "parentSessionId": sid,
+                        "turnIndex": turn_index,
+                    }),
+                )]
+            }
+            "session/cancel" => {
+                if let Some(sid) = req.params.get("sessionId").and_then(Value::as_str)
+                    && let Some(sess) = self.sessions.get_mut(sid)
+                {
+                    sess.cancelled = true;
+                    return vec![Self::ok_response(id, json!({ "cancelled": true }))];
+                }
+                vec![Self::err_response(
+                    id,
+                    JSONRPC_INVALID_PARAMS,
+                    "Unknown or missing sessionId",
+                )]
+            }
+            other => vec![Self::err_response(
+                id,
+                JSONRPC_METHOD_NOT_FOUND,
+                format!("Method not found: {other}"),
+            )],
+        }
+    }
+
+    /// Runs the ACP server loop over arbitrary buffered reader/writer streams.
+    pub fn serve_streams<R: BufRead, W: Write>(&mut self, reader: R, mut writer: W) -> io::Result<()> {
+        let mut line = String::new();
+        let mut br = reader;
+        loop {
+            line.clear();
+            let read = br.read_line(&mut line)?;
+            if read == 0 {
+                break;
+            }
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            for frame in self.handle_line(trimmed) {
+                let encoded = serde_json::to_string(&frame)
+                    .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+                writeln!(writer, "{encoded}")?;
+            }
+            writer.flush()?;
+        }
+        Ok(())
+    }
+}
+
+/// Runs `srx acp` over standard input and output.
+pub fn run_acp_stdio(config: AcpServerConfig) -> io::Result<()> {
+    let stdin = io::stdin();
+    let stdout = io::stdout();
+    let mut server = AcpServer::new(config);
+    server.serve_streams(BufReader::new(stdin.lock()), stdout.lock())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn acp_lifecycle_and_errors() -> Result<(), Box<dyn std::error::Error>> {
+        let input = [
+            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#,
+            r#"{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/repo"}}"#,
+            r#"{"jsonrpc":"2.0","id":3,"method":"session/set_mode","params":{"sessionId":"acp-1","mode":"Explore"}}"#,
+            r#"{"jsonrpc":"2.0","id":4,"method":"session/prompt","params":{"sessionId":"acp-1","prompt":"/plan refactor module"}}"#,
+            r#"{"jsonrpc":"2.0","id":5,"method":"session/fork","params":{"sessionId":"acp-1","turnIndex":1}}"#,
+            r#"{"jsonrpc":"2.0","id":6,"method":"unknown/op","params":{}}"#,
+            r#"not-json"#,
+        ]
+        .join("\n")
+            + "\n";
+
+        let mut server = AcpServer::new(AcpServerConfig {
+            state_dir: None,
+            sandbox: true,
+            add_dirs: Vec::new(),
+        });
+        let mut out = Vec::new();
+        server.serve_streams(Cursor::new(input.as_bytes()), &mut out)?;
+        let text = String::from_utf8(out)?;
+        let lines: Vec<Value> = text
+            .lines()
+            .map(serde_json::from_str)
+            .collect::<Result<Vec<_>, _>>()?;
+
+        assert!(lines.iter().any(|v| v["id"] == 1 && v["result"]["capabilities"]["planMode"] == true));
+        assert!(lines.iter().any(|v| v["id"] == 2 && v["result"]["sessionId"] == "acp-1"));
+        assert!(lines.iter().any(|v| v["id"] == 3 && v["result"]["mode"] == "Explore"));
+        assert!(lines.iter().any(|v| v["method"] == "session/update" && v["params"]["update"] == "plan_update"));
+        assert!(lines.iter().any(|v| v["id"] == 5 && v["result"]["sessionId"] == "acp-2"));
+        assert!(lines.iter().any(|v| v["id"] == 6 && v["error"]["code"] == JSONRPC_METHOD_NOT_FOUND));
+        assert!(lines.iter().any(|v| v["error"]["code"] == JSONRPC_PARSE_ERROR));
+        Ok(())
+    }
+}

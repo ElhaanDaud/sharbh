@@ -70,7 +70,7 @@ flowchart LR
 | `FF-031` | Quota tracker (standard headers `v0.1.0`; `13`-provider exotic credits `v0.2.0`) | ORCA `src/main/rate-limits`, `src/cli/accounts` | `srx-llm`, `srx-agent`, `srx-ui` | `v0.1.0` | Supersede. Track `Retry-After` and `x-ratelimit-*` locally. Pause or prompt fallback before quota runs dry. |
 | `FF-032` | Local usage log parsers (`claude`, `codex`, `opencode`, `muse`) | ORCA `src/main/*-usage`, `usage`, `stats` | `srx-store`, `srx-agent`, `srx-ui` | `v0.2.0` | Supersede. Read local logs with bounded memory and redact via `SecretMatcher`. Keep metrics local unless user exports them. |
 | `FF-033` | Unified Run, Task, Dispatch, Mailbox, and DecisionGate orchestration | ORCA `src/cli/orchestration`, `src/cli/dispatch`; OpenCode `packages/core` | `srx-kernel`, `srx-store`, `srx-agent` | `v0.1.0` | Supersede. Use `orchestration_runs`, `task_leases`, `run_mailbox`, and `decision_gates`. Enforce lease epochs and single-writer ownership. |
-| `FF-034` | Local cron and event automations (`local_automations`) | ORCA `src/main/automations`, `src/cli/automations` | `srx-kernel`, `srx-store`, `srx-bots` | `v0.2.0` | Supersede. Run inside workspace sandbox tier. Apply rate limits and audit every trigger fire. |
+| `FF-034` | Local cron and event automations (`local_automations`) | ORCA `src/main/automations`, `src/cli/automations` | `srx-kernel`, `srx-store`, `srxd`, `srx-ui` | `v0.1.0` | Supersede. Run inside workspace sandbox tier. Apply rate limits and audit every trigger fire. |
 | `FF-035` | Centralized shared-process MCP manager (`rmcp 3.15.x`) | ORCA `src/main/mcp-servers`, `src/cli/mcp` | `srx-mcp`, `srx-sandbox` | `v0.1.0` | Foundation (MCP spec) + Supersede host. Isolate stdio servers in `srx-sandbox` and grant each tool explicitly. |
 | `FF-036` | Transactional `SKILL.md` installer and verifier | ORCA `src/main/skills`, `src/cli/skills` | `srx-mcp`, `srx-policy` | `v0.1.0` | Supersede. Stage in temp dirs, check schema and SHA-256, and swap atomically. Run zero scripts during install. |
 | `FF-037` | Managed CLI registry and age-gated updater | ORCA `src/main/managed-agent-cli`, `src/main/agent-cli-update` | `srx-agent`, `srx-sys` | `v0.2.0` | Supersede. Enforce release-age delay, `--ignore-scripts`, Sigstore/provenance check, `AirgapLocal` block, and user opt-in. |
@@ -179,9 +179,9 @@ All HTTPS forge and tracker requests run strictly inside `srx-agent` through `sr
 
 | ID | Capability | Source Lineage (ORCA / RSCode / OpenCode) | Owner Crate(s) | Milestone | Reuse Posture & Security Rule |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `FF-095` | Out-of-process browser engine with isolated profiles and UA switch | ORCA `src/main/browser`, `src/cli/browser`; RSCode `docs/webviews.md` | `srx-webview` | `v0.2.0` | Supersede. Partition cookies, cache, and storage per profile. Route loopback through `PreviewProxy` (`INV-GUI-07`). |
-| `FF-096` | Fail-closed browser password vault (trusted UI chrome only) | ORCA `src/main/browser-passwords` | `srx-webview`, `srx-ui` | `v0.2.0` | Supersede. Autofill only on verified top-frame origin + human gesture + `Zeroizing<String>`. Zero agent-reachable vault API. |
-| `FF-097` | `agent-browser` `@eN` accessibility-ref CLI protocol | ORCA `src/cli/browser`, `src/main/browser` | `srx-webview`, `srx` | `v0.2.0` | Supersede. Bind `@eN` handles to `frame_epoch`. Require user approval for cross-origin submit or file upload. |
+| `FF-095` | Out-of-process browser engine with isolated profiles and UA switch | ORCA `src/main/browser`, `src/cli/browser`; RSCode `docs/webviews.md` | `srx-webview` | `v0.1.0` | Supersede. Partition cookies, cache, and storage per profile. Route loopback through `PreviewProxy` (`INV-GUI-07`). |
+| `FF-096` | Fail-closed browser password vault (trusted UI chrome only) | ORCA `src/main/browser-passwords` | `srx-webview`, `srx-ui` | `v0.1.0` | Supersede. Autofill only on verified top-frame origin + human gesture + `Zeroizing<String>`. Zero agent-reachable vault API. |
+| `FF-097` | `agent-browser` `@eN` accessibility-ref CLI protocol | ORCA `src/cli/browser`, `src/main/browser` | `srx-webview`, `srx` | `v0.1.0` | Supersede. Bind `@eN` handles to `frame_epoch`. Require user approval for cross-origin submit or file upload. |
 | `FF-098` | Design Mode overlays (`A`/`G`/`D`) and source-map inspect | ORCA `src/main/browser` | `srx-design`, `srx-webview`, `srx-editor` | `v0.2.0` | Supersede. Check source-map paths inside workspace root. Strip raw DOM secrets before prompt return. |
 | `FF-099` | `srx-bots` runtime (`24` templates, signed `@mention` group rooms) | ORCA `src/main/bots`, `src/cli/bots` | `srx-bots`, `srx-relay` | `v0.2.0` | Supersede. Assign explicit taint ranks to bot inputs. Verify sender IDs across hosts. |
 | `FF-100` | `SOUL.md` and `MEMORY.md` (`Look Around` RO, zero-tool `Memory Upkeep`) | ORCA `src/main/bots`, `src/main/memory` | `srx-bots`, `srx-store` | `v0.2.0` | Supersede. Run `Look Around` read-only and nightly `Memory Upkeep` with zero tools and strict token caps. |
@@ -231,6 +231,14 @@ All HTTPS forge and tracker requests run strictly inside `srx-agent` through `sr
 | `FF-134` | `6+2` functional role profiles and `SkillStub.manual_only` `Zone 0` cap | Sharbh [design/swarm.md](../design/swarm.md); `oh-my-opencode-slim` | `srx-agent`, `srx-proto`, `srx-kit` | `v0.1.0` | Supersede. Implemented (`V-SWM-02`, `V-SWM-04`; offline `/map` `0x0800`). Six built-in roles plus disabled `Observer` and `Council` (`0` `Zone 0` tokens when off); `!manual_only` filter keeps `<= 8` inline stubs. |
 | `FF-135` | Multi-task `/work` DAG fan-out and unified persistent `/loop` (`FF-023` merge) | Sharbh [design/swarm.md](../design/swarm.md) | `srx-agent`, `srx-kernel`, `srx-store` | `v0.2.0` | Supersede. Core runtime, live `srx-agent` `work-wave`/`loop-tick` execution, `Bucket D` receipts, and `0x0138`/`0x0139`/`0x013A`/`0x013B` push relay implemented; `file_edit_intents` (`user_version = 2`) stays staged for `v0.2.0`. |
 | `FF-136` | Opt-in `--council` firewall, `Observer`, and `UserGlobal` `[presets]` and `[aliases]` | Sharbh [design/swarm.md](../design/swarm.md) | `srx-agent`, `srx-kernel`, `srx-kit`, `srx-ui` | `v0.2.0` | Supersede. Implemented (`CapFlags::SWARM_V1` bit `16`, deterministic zero-LLM Debate-to-Artifact Firewall, `30%` Cold Audit reserve, `ObserverInspectionGuard`, `UserGlobal` presets/aliases, live `--council` UDS IPC, `ConfigWeakenDenied` on repo overrides). |
+| `FF-137` | `srx acp` JSON-RPC 2.0 ACP v2 server (`initialize`, `session/*`) | Google Antigravity `agy acp` | `srx` | `v0.1.0` | Supersede. NDJSON `stdin`/`stdout` server with `1 MiB` frame cap, plan mode, fork, and sandbox flags. |
+| `FF-138` | Sharbh Tab (inline insert, Supercomplete diff, Tab-to-Jump, idempotent Tab-to-Import) | Google Antigravity IDE Tab | `srx-editor`, `srx-ui` | `v0.1.0` | Supersede. Wraps `GhostPredictionState` and `arbitrate_tab`; checks `BufferRev` before every apply. |
+| `FF-139` | `Cmd+I` / `Ctrl+I` inline command with diff preview and undo checkpoint | Google Antigravity IDE Inline Command | `srx-editor`, `srx-ui` | `v0.1.0` | Supersede. Fails closed on stale `BufferRev`; records `FileTurnCheckpoint` pre-image on accept. |
+| `FF-140` | Inline code lenses, per-hunk visual diff overlays, and diagnostic auto-fix | Google Antigravity IDE Integrations | `srx-editor`, `srx-ui` | `v0.1.0` | Supersede. Caps code lenses at `256`; bounds diagnostic context to `24` lines. |
+| `FF-141` | ADE Chat Canvas, collapsible Aux Pane, and searchable Settings | Google Antigravity App (`2.0`) | `srx-kit`, `srx-ui`, `srx-tui` | `v0.1.0` | Supersede. Enforces tighten-only project overrides for untrusted repositories. |
+| `FF-142` | Hierarchical `.agents/` plugins, marketplace search, hooks, sidecars, and `/learn` | Google Antigravity Customizations | `srx-mcp`, `srx-agent`, `srxd` | `v0.1.0` | Supersede. Denies untrusted repo hooks; blocks shell wrappers and forbidden sidecar env keys. |
+| `FF-143` | Two-model plan-execute orchestrator, dynamic subagents, and session fork | Google Antigravity App & CLI | `srx-agent`, `srxd`, `srx` | `v0.1.0` | Supersede. Enforces read-only tools in `Planning`, caps active subagents at `16`, and scrubs secrets on fork. |
+| `FF-144` | Browser Add-to-Chat selection, console/network rings, and vault domain auto-block | Google Antigravity Browser | `srx-webview`, `srxd`, `srx-ui` | `v0.1.0` | Supersede. Blocks default vault domains on navigate; scrubs Add-to-Chat snippets and keeps zero `libwebkit` in `srx-ui`. |
 
 ---
 
@@ -243,7 +251,7 @@ All HTTPS forge and tracker requests run strictly inside `srx-agent` through `sr
 | `srx-sys` | Core OS primitives (zero GUI/HTTP); optional `--features desktop` (`tray`, `notifications`, `power`, `clipboard`) | `v0.1.0` (`0A` / `0D`) |
 | `srx-collab` | Optional `--features collab-livekit` (isolated `livekit-webrtc`) | `v0.3.0` / `v0.4.0` |
 
-Full `44`-crate partition (`30 + 4 + 2 + 8 = 44`) lives in [design/roadmap.md](../design/roadmap.md).
+Full `44`-crate partition (`31 + 3 + 2 + 8 = 44`) lives in [design/roadmap.md](../design/roadmap.md).
 
 ---
 

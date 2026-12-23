@@ -1,0 +1,457 @@
+//! Antigravity-parity CLI subcommands: `usage`, `schedule`, `browser`, `plugin`, and `fork`.
+
+use crate::client;
+use clap::Subcommand;
+use srx_proto::{
+    BrowserActReq, BrowserAddToChatReq, BrowserElementRefDto, BrowserNavigateReq, BrowserOpenReq,
+    BrowserSelectionPayload, BrowserSnapshotPayload, BrowserSnapshotReq, CMD_BROWSER_ACT,
+    CMD_BROWSER_ADD_TO_CHAT, CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN, CMD_BROWSER_SNAPSHOT,
+    CMD_CUSTOMIZATION_LIST, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST,
+    CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_USAGE_SUMMARY,
+    CustomizationListResp, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq,
+    SessionForkReq, SessionForkResp, SocketPlane, UsageSummaryResp,
+};
+use std::path::PathBuf;
+
+/// Subcommands for `srx schedule`.
+#[derive(Debug, Subcommand)]
+pub enum ScheduleAction {
+    /// Create a cron or one-shot scheduled task.
+    Create {
+        /// Standard 5-field cron expression (e.g. "*/15 * * * *").
+        #[arg(long)]
+        cron: Option<String>,
+        /// One-shot delay in seconds.
+        #[arg(long)]
+        delay_secs: Option<u64>,
+        /// Prompt text executed on trigger.
+        #[arg(long)]
+        prompt: String,
+        #[arg(long)]
+        repo_root: Option<PathBuf>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// List scheduled tasks.
+    List {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Delete a scheduled task by UUID.
+    Delete {
+        id: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+    },
+    /// Enable or disable a scheduled task.
+    Toggle {
+        id: String,
+        #[arg(long)]
+        enabled: bool,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+    },
+    /// Trigger a scheduled task immediately.
+    RunNow {
+        id: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+/// Subcommands for `srx browser`.
+#[derive(Debug, Subcommand)]
+pub enum BrowserAction {
+    /// Open or update an isolated browser profile.
+    Open {
+        #[arg(long, default_value = "default")]
+        profile: String,
+        #[arg(long)]
+        preview_proxy_only: bool,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+    },
+    /// Navigate an isolated browser profile (blocks vault domains).
+    Navigate {
+        url: String,
+        #[arg(long, default_value = "default")]
+        profile: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+    },
+    /// Snapshot `@eN` accessibility refs for the current frame.
+    Snapshot {
+        #[arg(long, default_value = "default")]
+        profile: String,
+        #[arg(long, default_value_t = 1500)]
+        max_tokens: u32,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+    },
+    /// Invoke an action against a validated `@eN` element handle.
+    Act {
+        handle: String,
+        #[arg(long)]
+        frame_epoch: u64,
+        #[arg(long)]
+        action_json: String,
+        #[arg(long, default_value = "default")]
+        profile: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+    },
+    /// Select a secret-scrubbed `@eN` element for chat context.
+    AddToChat {
+        handle: String,
+        #[arg(long)]
+        frame_epoch: u64,
+        #[arg(long, default_value = "default")]
+        profile: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+    },
+}
+
+/// Subcommands for `srx plugin`.
+#[derive(Debug, Subcommand)]
+pub enum PluginAction {
+    /// List installed rules, skills, plugins, hooks, and MCP configs.
+    List {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Search installed customizations and catalog entries by keyword.
+    Search {
+        query: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+fn resolve_state_dir(explicit: Option<PathBuf>) -> PathBuf {
+    explicit.unwrap_or_else(crate::default_state_dir)
+}
+
+/// Handles `srx usage [--json]`.
+pub fn cmd_usage(state_dir: Option<PathBuf>, json: bool) -> Result<(), String> {
+    let dir = resolve_state_dir(state_dir);
+    let resp: UsageSummaryResp =
+        match client::rpc_call_empty(&dir, SocketPlane::Client, CMD_USAGE_SUMMARY) {
+            Ok(r) => r,
+            Err(_) => UsageSummaryResp {
+                active_model: "offline".to_owned(),
+                prompt_tokens: 0,
+                completion_tokens: 0,
+                total_usd_micros: 0,
+                task_usd_cap_micros: 5_000_000,
+                campaign_usd_cap_micros: 25_000_000,
+                active_sessions: 0,
+                active_schedules: 0,
+                circuit_breaker_state: "offline".to_owned(),
+            },
+        };
+    if json {
+        let txt = serde_json::to_string_pretty(&resp).map_err(|e| e.to_string())?;
+        println!("{txt}");
+    } else {
+        println!(
+            "model={} tokens={}/{} cost=${:.4} cap=${:.2} sessions={} schedules={} breaker={}",
+            resp.active_model,
+            resp.prompt_tokens,
+            resp.completion_tokens,
+            resp.total_usd_micros as f64 / 1_000_000.0,
+            resp.task_usd_cap_micros as f64 / 1_000_000.0,
+            resp.active_sessions,
+            resp.active_schedules,
+            resp.circuit_breaker_state
+        );
+    }
+    Ok(())
+}
+
+/// Handles `srx schedule <action>`.
+pub fn cmd_schedule(action: ScheduleAction) -> Result<(), String> {
+    match action {
+        ScheduleAction::Create {
+            cron,
+            delay_secs,
+            prompt,
+            repo_root,
+            state_dir,
+            json,
+        } => {
+            let dir = resolve_state_dir(state_dir);
+            let req = ScheduleCreateReq {
+                repo_root: repo_root
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                cron_expr: cron,
+                one_shot_delay_secs: delay_secs,
+                prompt_text: prompt,
+                autonomy_mode: Some(0),
+                egress_tier: Some(0),
+                enabled: true,
+            };
+            let rec: ScheduleRecord =
+                client::rpc_call(&dir, SocketPlane::Client, CMD_SCHEDULE_CREATE, &req)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&rec).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!("Created schedule {} ({})", rec.automation_id, rec.cron_expr);
+            }
+            Ok(())
+        }
+        ScheduleAction::List { state_dir, json } => {
+            let dir = resolve_state_dir(state_dir);
+            let rows: Vec<ScheduleRecord> =
+                client::rpc_call_empty(&dir, SocketPlane::Client, CMD_SCHEDULE_LIST)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&rows).map_err(|e| e.to_string())?
+                );
+            } else if rows.is_empty() {
+                println!("No scheduled tasks.");
+            } else {
+                for r in rows {
+                    println!(
+                        "{}  enabled={}  expr={}  prompt={}",
+                        r.automation_id, r.enabled, r.cron_expr, r.prompt_text
+                    );
+                }
+            }
+            Ok(())
+        }
+        ScheduleAction::Delete { id, state_dir } => {
+            let dir = resolve_state_dir(state_dir);
+            let req = ScheduleIdReq { automation_id: id };
+            let val: serde_json::Value =
+                client::rpc_call(&dir, SocketPlane::Client, CMD_SCHEDULE_DELETE, &req)?;
+            println!("{val}");
+            Ok(())
+        }
+        ScheduleAction::Toggle {
+            id,
+            enabled,
+            state_dir,
+        } => {
+            let dir = resolve_state_dir(state_dir);
+            let req = ScheduleToggleReq {
+                automation_id: id,
+                enabled,
+            };
+            let rec: ScheduleRecord =
+                client::rpc_call(&dir, SocketPlane::Client, CMD_SCHEDULE_TOGGLE, &req)?;
+            println!("Schedule {} enabled={}", rec.automation_id, rec.enabled);
+            Ok(())
+        }
+        ScheduleAction::RunNow {
+            id,
+            state_dir,
+            json,
+        } => {
+            let dir = resolve_state_dir(state_dir);
+            let req = ScheduleIdReq { automation_id: id };
+            let rec: ScheduleRecord =
+                client::rpc_call(&dir, SocketPlane::Client, CMD_SCHEDULE_RUN_NOW, &req)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&rec).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!("Triggered schedule {}", rec.automation_id);
+            }
+            Ok(())
+        }
+    }
+}
+
+/// Handles `srx browser <action>`.
+pub fn cmd_browser(action: BrowserAction) -> Result<(), String> {
+    match action {
+        BrowserAction::Open {
+            profile,
+            preview_proxy_only,
+            state_dir,
+        } => {
+            let dir = resolve_state_dir(state_dir);
+            let req = BrowserOpenReq {
+                profile,
+                user_agent_override: None,
+                preview_proxy_only,
+                allow_downloads: false,
+            };
+            let val: serde_json::Value =
+                client::rpc_call(&dir, SocketPlane::Client, CMD_BROWSER_OPEN, &req)?;
+            println!("{val}");
+            Ok(())
+        }
+        BrowserAction::Navigate {
+            url,
+            profile,
+            state_dir,
+        } => {
+            let dir = resolve_state_dir(state_dir);
+            let req = BrowserNavigateReq {
+                profile,
+                url,
+                elements: Vec::new(),
+            };
+            let val: serde_json::Value =
+                client::rpc_call(&dir, SocketPlane::Client, CMD_BROWSER_NAVIGATE, &req)?;
+            println!("{val}");
+            Ok(())
+        }
+        BrowserAction::Snapshot {
+            profile,
+            max_tokens,
+            state_dir,
+        } => {
+            let dir = resolve_state_dir(state_dir);
+            let req = BrowserSnapshotReq {
+                profile,
+                max_tokens,
+            };
+            let snap: BrowserSnapshotPayload =
+                client::rpc_call(&dir, SocketPlane::Client, CMD_BROWSER_SNAPSHOT, &req)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&snap).map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }
+        BrowserAction::Act {
+            handle,
+            frame_epoch,
+            action_json,
+            profile,
+            state_dir,
+        } => {
+            let dir = resolve_state_dir(state_dir);
+            let req = BrowserActReq {
+                profile,
+                target: BrowserElementRefDto {
+                    handle,
+                    frame_epoch,
+                    role: String::new(),
+                    accessible_name: String::new(),
+                },
+                action_json,
+            };
+            let val: serde_json::Value =
+                client::rpc_call(&dir, SocketPlane::Client, CMD_BROWSER_ACT, &req)?;
+            println!("{val}");
+            Ok(())
+        }
+        BrowserAction::AddToChat {
+            handle,
+            frame_epoch,
+            profile,
+            state_dir,
+        } => {
+            let dir = resolve_state_dir(state_dir);
+            let req = BrowserAddToChatReq {
+                profile,
+                handle,
+                frame_epoch,
+            };
+            let sel: BrowserSelectionPayload =
+                client::rpc_call(&dir, SocketPlane::Client, CMD_BROWSER_ADD_TO_CHAT, &req)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&sel).map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }
+    }
+}
+
+/// Handles `srx plugin <action>`.
+pub fn cmd_plugin(action: PluginAction) -> Result<(), String> {
+    let (state_dir, json, query) = match action {
+        PluginAction::List { state_dir, json } => (state_dir, json, None),
+        PluginAction::Search {
+            query,
+            state_dir,
+            json,
+        } => (state_dir, json, Some(query.to_ascii_lowercase())),
+    };
+    let dir = resolve_state_dir(state_dir);
+    let resp: CustomizationListResp =
+        client::rpc_call_empty(&dir, SocketPlane::Client, CMD_CUSTOMIZATION_LIST)
+            .unwrap_or_default();
+    let matches_q = |name: &str, path: &str| -> bool {
+        match &query {
+            None => true,
+            Some(q) => {
+                name.to_ascii_lowercase().contains(q) || path.to_ascii_lowercase().contains(q)
+            }
+        }
+    };
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&resp).map_err(|e| e.to_string())?
+        );
+    } else {
+        for (label, list) in [
+            ("rules", &resp.rules),
+            ("skills", &resp.skills),
+            ("plugins", &resp.plugins),
+            ("hooks", &resp.hooks),
+            ("mcp", &resp.mcp_servers),
+        ] {
+            for item in list {
+                if matches_q(&item.name, &item.path) {
+                    println!("[{label}] {} ({}) — {}", item.name, item.scope, item.path);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Handles `srx fork`.
+pub fn cmd_fork(
+    session_id: String,
+    turn: Option<u32>,
+    worktree: Option<String>,
+    state_dir: Option<PathBuf>,
+    json: bool,
+) -> Result<(), String> {
+    let dir = resolve_state_dir(state_dir);
+    let req = SessionForkReq {
+        session_id,
+        turn_index: turn,
+        isolated_worktree: worktree.is_some(),
+        worktree_slug: worktree,
+    };
+    let resp: SessionForkResp =
+        client::rpc_call(&dir, SocketPlane::Client, CMD_SESSION_FORK, &req)?;
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&resp).map_err(|e| e.to_string())?
+        );
+    } else {
+        println!(
+            "Forked {} -> {} ({})",
+            resp.parent_session_id, resp.new_session_id, resp.workspace_path
+        );
+    }
+    Ok(())
+}

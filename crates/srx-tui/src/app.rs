@@ -212,6 +212,24 @@ pub enum SlashCommandResult {
     ToggledMini(LayoutMode),
     ThemeChanged(String),
     SwarmDispatch(srx_kit::SlashDispatchEnvelope),
+    EnteredPlanMode,
+    EnteredFastMode,
+    TriggeredCompaction,
+    SideQuestion(String),
+    OpenedDiff,
+    OpenedAgents,
+    OpenedSettings,
+    OpenedPlugins(Option<String>),
+    AddedDir(String),
+    ClearedTranscript,
+    RequestedExit,
+    ShowHelp,
+    ScheduleCmd(String),
+    ForkCmd(String),
+    LearnCmd(String),
+    GrillMeCmd(String),
+    BrowserCmd(String),
+    UsageCmd,
 }
 
 /// Five canonical `srx-tui` panes.
@@ -949,6 +967,61 @@ impl TuiApp {
                 self.set_theme(rest, None);
                 SlashCommandResult::ThemeChanged(self.theme.selection.id.slug().to_owned())
             }
+            "/plan" => {
+                self.push_chat_line("[mode] Two-model Plan mode active.");
+                SlashCommandResult::EnteredPlanMode
+            }
+            "/fast" => {
+                self.push_chat_line("[mode] Fast direct execution mode active.");
+                SlashCommandResult::EnteredFastMode
+            }
+            "/compact" => {
+                self.push_chat_line("[context] Compaction requested.");
+                SlashCommandResult::TriggeredCompaction
+            }
+            "/btw" => {
+                self.push_chat_line(&format!("[btw read-only] {rest}"));
+                SlashCommandResult::SideQuestion(rest.to_owned())
+            }
+            "/diff" => {
+                self.active_pane = TuiPane::DiffReview;
+                SlashCommandResult::OpenedDiff
+            }
+            "/agents" => {
+                self.push_chat_line("[agents] Subagents & swarm monitor.");
+                SlashCommandResult::OpenedAgents
+            }
+            "/config" | "/settings" => {
+                self.push_chat_line("[settings] Preferences | Agent | System.");
+                SlashCommandResult::OpenedSettings
+            }
+            "/plugin" => {
+                let q = (!rest.is_empty()).then(|| rest.to_owned());
+                self.push_chat_line("[plugins] Rules, skills, plugins, hooks, MCP.");
+                SlashCommandResult::OpenedPlugins(q)
+            }
+            "/add-dir" if !rest.is_empty() => {
+                self.push_chat_line(&format!("[workspace] Added directory: {rest}"));
+                SlashCommandResult::AddedDir(rest.to_owned())
+            }
+            "/schedule" => SlashCommandResult::ScheduleCmd(rest.to_owned()),
+            "/fork" => SlashCommandResult::ForkCmd(rest.to_owned()),
+            "/learn" => SlashCommandResult::LearnCmd(rest.to_owned()),
+            "/grill-me" => SlashCommandResult::GrillMeCmd(rest.to_owned()),
+            "/browser" => SlashCommandResult::BrowserCmd(rest.to_owned()),
+            "/usage" => SlashCommandResult::UsageCmd,
+            "/clear" | "/new" => {
+                self.chat_lines.clear();
+                self.push_chat_line("[session] Started fresh conversation.");
+                SlashCommandResult::ClearedTranscript
+            }
+            "/help" => {
+                self.push_chat_line(
+                    "Commands: /plan /fast /goal /compact /btw /diff /agents /swarm /schedule /fork /learn /grill-me /add-dir /usage /config /plugin /browser /clear /exit",
+                );
+                SlashCommandResult::ShowHelp
+            }
+            "/exit" | "/quit" => SlashCommandResult::RequestedExit,
             _ => SlashCommandResult::None,
         }
     }

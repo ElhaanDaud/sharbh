@@ -420,6 +420,70 @@ impl DaemonBridge {
         String::from_utf8(raw).map_err(|e| format!("invalid plan graph UTF-8: {e}"))
     }
 
+    #[cfg(unix)]
+    fn call_json_empty<Resp: serde::de::DeserializeOwned>(&self, kind: u16) -> Result<Resp, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| format!("cannot connect to srxd at {}: {e}", sock.display()))?;
+        let raw = client.call_raw(kind, Vec::new()).map_err(|e| e.to_string())?;
+        serde_json::from_slice(&raw).map_err(|e| format!("invalid srxd response JSON: {e}"))
+    }
+
+    #[cfg(unix)]
+    pub fn usage_summary(&self) -> Result<srx_proto::UsageSummaryResp, String> {
+        self.call_json_empty(srx_proto::CMD_USAGE_SUMMARY)
+    }
+
+    #[cfg(unix)]
+    pub fn schedule_list(&self) -> Result<Vec<srx_proto::ScheduleRecord>, String> {
+        self.call_json_empty(srx_proto::CMD_SCHEDULE_LIST)
+    }
+
+    #[cfg(unix)]
+    pub fn schedule_create(
+        &self,
+        req: &srx_proto::ScheduleCreateReq,
+    ) -> Result<srx_proto::ScheduleRecord, String> {
+        self.call_json(srx_proto::CMD_SCHEDULE_CREATE, req)
+    }
+
+    #[cfg(unix)]
+    pub fn customization_list(&self) -> Result<srx_proto::CustomizationListResp, String> {
+        self.call_json_empty(srx_proto::CMD_CUSTOMIZATION_LIST)
+    }
+
+    #[cfg(unix)]
+    pub fn session_fork(
+        &self,
+        req: &srx_proto::SessionForkReq,
+    ) -> Result<srx_proto::SessionForkResp, String> {
+        self.call_json(srx_proto::CMD_SESSION_FORK, req)
+    }
+
+    #[cfg(unix)]
+    pub fn browser_navigate(
+        &self,
+        req: &srx_proto::BrowserNavigateReq,
+    ) -> Result<serde_json::Value, String> {
+        self.call_json(srx_proto::CMD_BROWSER_NAVIGATE, req)
+    }
+
+    #[cfg(unix)]
+    pub fn browser_snapshot(
+        &self,
+        req: &srx_proto::BrowserSnapshotReq,
+    ) -> Result<srx_proto::BrowserSnapshotPayload, String> {
+        self.call_json(srx_proto::CMD_BROWSER_SNAPSHOT, req)
+    }
+
+    #[cfg(unix)]
+    pub fn browser_add_to_chat(
+        &self,
+        req: &srx_proto::BrowserAddToChatReq,
+    ) -> Result<srx_proto::BrowserSelectionPayload, String> {
+        self.call_json(srx_proto::CMD_BROWSER_ADD_TO_CHAT, req)
+    }
+
     #[cfg(not(unix))]
     pub fn plan_graph(&self) -> Result<String, String> {
         Err("live UDS TUI client requires Unix".to_owned())
