@@ -303,7 +303,7 @@ fn v_test_06_external_dict_rules_and_rejections() -> Result<(), Box<dyn std::err
     assert_eq!(diags_toml[0].rule_id, "STE-002");
 
     // NUL byte rejected.
-    let nul_path = dir.join("nul.dict");
+    let nul_path = dir.join("nul-byte.dict");
     std::fs::write(&nul_path, b"good\0bad\n")?;
     let nul_res = srx_lint::load_external_dict(&ExternalDictPolicy {
         dict_path: Some(nul_path),
