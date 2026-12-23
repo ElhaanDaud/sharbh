@@ -1743,6 +1743,146 @@ pub const DEVA_BELOW_MARKS: &[(u32, i16, i16)] = &[
     (0x094D, -520, 80),
 ];
 
+/// Anchor coordinate for the Devanagari Repha combining mark (`GPOS` class `0`, above Shirorekha).
+pub const DEVA_REPHA_ANCHOR: (i16, i16) = (-460, 1220);
+
+/// Anchor coordinate for the Devanagari subjoined Rakar combining mark (`GPOS` class `1`, below baseline).
+pub const DEVA_RAKAR_ANCHOR: (i16, i16) = (-520, 80);
+
+/// Builds the zero-advance Devanagari Repha (`rphf`) combining mark glyph (`र + ्`)
+/// positioned above the Shirorekha headline bar at `y = 1220`.
+#[must_use]
+pub fn build_devanagari_repha_mark(weight: FontWeight, style: FontStyle) -> GeneratedGlyph {
+    let s = weight.stroke();
+    let pivot_y = f64::from(X_HEIGHT) * 0.35;
+    let mut o = GlyphOutline::empty();
+    o.add_stroke_segment(-460.0, SHIRO_Y - 10.0, -460.0, SHIRO_Y + 210.0, s * 0.72);
+    o.add_stroke_arc(
+        -350.0,
+        SHIRO_Y + 220.0,
+        110.0,
+        110.0,
+        PI * 0.15,
+        PI * 1.05,
+        s * 0.72,
+        12,
+    );
+    if style.is_italic() {
+        o.shear_italic(ITALIC_SLANT_TAN * 0.65, pivot_y);
+    }
+    GeneratedGlyph {
+        name: "deva_repha".to_owned(),
+        codepoints: Vec::new(),
+        advance: 0,
+        outline: o,
+    }
+}
+
+/// Builds the zero-advance Devanagari subjoined Rakar (`blwf`) combining mark glyph (`् + र`)
+/// for consonants that do not carry a dedicated `vatu` conjunct ligature.
+#[must_use]
+pub fn build_devanagari_rakar_mark(weight: FontWeight, style: FontStyle) -> GeneratedGlyph {
+    let s = weight.stroke();
+    let pivot_y = f64::from(X_HEIGHT) * 0.35;
+    let mut o = GlyphOutline::empty();
+    o.add_stroke_segment(-360.0, BASE_Y + 300.0, -680.0, BASE_Y - 30.0, s * 0.76);
+    if style.is_italic() {
+        o.shear_italic(ITALIC_SLANT_TAN * 0.65, pivot_y);
+    }
+    GeneratedGlyph {
+        name: "deva_rakar".to_owned(),
+        codepoints: Vec::new(),
+        advance: 0,
+        outline: o,
+    }
+}
+
+/// Builds 3 additional sculpted Devanagari Rakar conjuncts (`ग्र ब्र भ्र`) for `vatu` shaping.
+/// Combined with `त्र श्र प्र क्र द्र` from [`build_devanagari_conjuncts`], Sharbh ships 8 dedicated Rakar forms.
+#[must_use]
+pub fn build_devanagari_rakar_forms(
+    weight: FontWeight,
+    style: FontStyle,
+    metric_mode: GlyphMetricMode,
+) -> Vec<DevanagariLigature> {
+    let s = weight.stroke();
+    let w = f64::from(MONO_ADVANCE);
+    let mid = (SHIRO_Y + BASE_Y) * 0.5;
+    let stem_x = 890.0;
+    let pivot_y = f64::from(X_HEIGHT) * 0.35;
+
+    let mut out = Vec::with_capacity(3);
+    let mut push = |seq: &'static [u32], name: &str, prop_adv: u16, mut o: GlyphOutline| {
+        if style.is_italic() {
+            o.shear_italic(ITALIC_SLANT_TAN * 0.65, pivot_y);
+        }
+        let advance = match metric_mode {
+            GlyphMetricMode::Mono => MONO_ADVANCE,
+            GlyphMetricMode::Proportional => prop_adv,
+        };
+        out.push(DevanagariLigature {
+            sequence: seq,
+            glyph: GeneratedGlyph {
+                name: name.to_owned(),
+                codepoints: Vec::new(),
+                advance,
+                outline: o,
+            },
+        });
+    };
+
+    // 1. ग्र (gra): ग + ् + र
+    {
+        let mut o = GlyphOutline::empty();
+        add_shirorekha(&mut o, 0.0, w, s);
+        add_stem(&mut o, stem_x, BASE_Y, SHIRO_Y, s);
+        add_stem(&mut o, 460.0, mid - 180.0, SHIRO_Y, s);
+        o.add_stroke_arc(
+            340.0,
+            mid - 180.0,
+            140.0,
+            140.0,
+            PI * 0.2,
+            PI * 1.9,
+            s * 0.84,
+            12,
+        );
+        o.add_stroke_segment(stem_x, mid - 100.0, 440.0, BASE_Y - 40.0, s * 0.80);
+        push(&[0x0917, 0x094D, 0x0930], "deva_gra", 1160, o);
+    }
+    // 2. ब्र (bra): ब + ् + र
+    {
+        let mut o = GlyphOutline::empty();
+        add_shirorekha(&mut o, 0.0, w, s);
+        add_stem(&mut o, stem_x, BASE_Y, SHIRO_Y, s);
+        add_loop(&mut o, 510.0, mid, 320.0, s * 0.90);
+        o.add_stroke_segment(280.0, mid + 180.0, 740.0, mid - 180.0, s * 0.80);
+        o.add_stroke_segment(stem_x, mid - 100.0, 420.0, BASE_Y - 40.0, s * 0.80);
+        push(&[0x092C, 0x094D, 0x0930], "deva_bra", 1180, o);
+    }
+    // 3. भ्र (bhra): भ + ् + र
+    {
+        let mut o = GlyphOutline::empty();
+        add_shirorekha(&mut o, 520.0, w, s);
+        add_stem(&mut o, stem_x, BASE_Y, SHIRO_Y, s);
+        add_loop(&mut o, 330.0, mid + 280.0, 165.0, s * 0.82);
+        o.add_stroke_polyline(
+            &[
+                (480.0, mid + 260.0),
+                (480.0, BASE_Y + 120.0),
+                (240.0, mid - 120.0),
+                (stem_x, mid - 120.0),
+            ],
+            s * 0.86,
+            false,
+        );
+        o.add_stroke_segment(stem_x, mid - 120.0, 420.0, BASE_Y - 40.0, s * 0.80);
+        push(&[0x092D, 0x094D, 0x0930], "deva_bhra", 1180, o);
+    }
+
+    out
+}
+
 /// Builds 16 canonical Devanagari half-forms (`GSUB` `half` feature, `C + Virama`)
 /// with unified Shirorekha headline bar at `y = 1220` and right vertical stem omitted.
 #[must_use]

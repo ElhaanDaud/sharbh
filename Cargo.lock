@@ -7745,6 +7745,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "srx-font"
+version = "0.0.1"
+
+[[package]]
 name = "srx-icons"
 version = "0.0.1"
 dependencies = [
@@ -8123,11 +8127,14 @@ version = "0.0.1"
 dependencies = [
  "gpui",
  "gpui_platform",
+ "harfrust 0.12.0",
  "postcard",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "skrifa 0.44.0",
  "srx-editor",
+ "srx-font",
  "srx-icons",
  "srx-kit",
  "srx-policy",

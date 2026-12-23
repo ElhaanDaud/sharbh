@@ -58,12 +58,16 @@ pub struct BaseAnchorSpec {
     pub anchors: [Option<(i16, i16)>; 2],
 }
 
-/// Grouped `GSUB` Lookup Type 4 inputs across Latin coding ligatures and Devanagari shaping.
+/// Grouped `GSUB` Lookup Type 4 inputs across Latin coding ligatures and Devanagari `dev2` shaping.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GsubTables<'a> {
     pub coding: &'a [GsubLigatureRule],
-    pub deva_conjuncts: &'a [GsubLigatureRule],
+    pub deva_akhn: &'a [GsubLigatureRule],
+    pub deva_rphf: &'a [GsubLigatureRule],
+    pub deva_blwf: &'a [GsubLigatureRule],
     pub deva_half: &'a [GsubLigatureRule],
+    pub deva_vatu: &'a [GsubLigatureRule],
+    pub deva_cjct: &'a [GsubLigatureRule],
 }
 
 /// Audit report emitted by the independent SFNT parser/verifier.
@@ -79,9 +83,14 @@ pub struct FontAuditReport {
     pub weight_class: u16,
     pub min_advance: u16,
     pub max_advance: u16,
+    pub has_gdef: bool,
+    pub gdef_base_count: usize,
+    pub gdef_ligature_count: usize,
+    pub gdef_mark_count: usize,
     pub has_gsub: bool,
     pub gsub_lookup_count: u16,
     pub gsub_scripts: Vec<String>,
+    pub gsub_features: Vec<String>,
     pub has_gpos: bool,
     pub gpos_lookup_count: u16,
     pub gpos_features: Vec<String>,
@@ -230,18 +239,19 @@ pub fn build_ttf_with_gsub(
         glyphs,
         GsubTables {
             coding: coding_rules,
-            deva_conjuncts: devanagari_rules,
-            deva_half: &[],
+            deva_cjct: devanagari_rules,
+            ..GsubTables::default()
         },
         kern_pairs,
+        &[],
         &[],
         &[],
     )
 }
 
-/// Assembles a deterministic TrueType `.ttf` binary with optional multi-script `GSUB`
-/// (coding, Devanagari conjuncts, Devanagari half-forms), OpenType `GPOS` (`kern` + `mark`),
-/// legacy `kern` Format 0, and per-glyph Y-axis bytecode hinting.
+/// Assembles a deterministic TrueType `.ttf` binary with optional OpenType `GDEF` v1.0,
+/// multi-script `GSUB` (coding plus Devanagari `akhn`, `rphf`, `blwf`, `half`, `vatu`, `cjct`),
+/// OpenType `GPOS` (`kern` + `mark`), legacy `kern` Format 0, and per-glyph Y-axis bytecode hinting.
 ///
 /// # Errors
 /// Returns an error if glyph counts exceed TrueType limits or OpenType tables overflow `u16`.
@@ -252,6 +262,7 @@ pub fn build_ttf_full(
     kern_pairs: &[KernPair],
     marks: &[MarkAnchorSpec],
     bases: &[BaseAnchorSpec],
+    gdef_classes: &[(u16, u16)],
 ) -> Result<Vec<u8>, String> {
     if glyphs.is_empty() {
         return Err("Font must contain at least .notdef glyph.".to_owned());
@@ -400,9 +411,17 @@ pub fn build_ttf_full(
         (*b"post", post),
         (*b"prep", prep),
     ];
+    if !gdef_classes.is_empty() {
+        let gdef = encode_gdef(gdef_classes)?;
+        tables.push((*b"GDEF", gdef));
+    }
     if !gsub_inputs.coding.is_empty()
-        || !gsub_inputs.deva_conjuncts.is_empty()
+        || !gsub_inputs.deva_akhn.is_empty()
+        || !gsub_inputs.deva_rphf.is_empty()
+        || !gsub_inputs.deva_blwf.is_empty()
         || !gsub_inputs.deva_half.is_empty()
+        || !gsub_inputs.deva_vatu.is_empty()
+        || !gsub_inputs.deva_cjct.is_empty()
     {
         let gsub = encode_gsub_tables(gsub_inputs)?;
         tables.push((*b"GSUB", gsub));
@@ -1332,55 +1351,96 @@ fn encode_otl_layout_table(
     Ok(buf)
 }
 
-/// Encodes a spec-compliant OpenType `GSUB` v1.0 table with multi-script Lookup Type 4 tables:
-/// `latn` (`calt`, `liga`) for coding ligatures, `dev2`/`deva` (`akhn`, `cjct`, `half`, `liga`)
-/// for Devanagari conjuncts and half-forms, and `DFLT` exposing all active features.
-fn encode_gsub_tables(inputs: GsubTables<'_>) -> Result<Vec<u8>, String> {
-    let mut lookups: Vec<Vec<u8>> = Vec::with_capacity(3);
-    let coding_idx = if !inputs.coding.is_empty() {
-        let idx = lookups.len() as u16;
-        lookups.push(encode_ligature_lookup(inputs.coding)?);
-        Some(idx)
-    } else {
-        None
-    };
-    let conj_idx = if !inputs.deva_conjuncts.is_empty() {
-        let idx = lookups.len() as u16;
-        lookups.push(encode_ligature_lookup(inputs.deva_conjuncts)?);
-        Some(idx)
-    } else {
-        None
-    };
-    let half_idx = if !inputs.deva_half.is_empty() {
-        let idx = lookups.len() as u16;
-        lookups.push(encode_ligature_lookup(inputs.deva_half)?);
-        Some(idx)
-    } else {
-        None
-    };
+/// Encodes an OpenType `GDEF` v1.0 table containing a compact `ClassDefFormat2` glyph class map
+/// (`1` = Base, `2` = Ligature, `3` = Mark, `4` = Component).
+fn encode_gdef(glyph_classes: &[(u16, u16)]) -> Result<Vec<u8>, String> {
+    let mut map: BTreeMap<u16, u16> = BTreeMap::new();
+    for &(gid, class) in glyph_classes {
+        if !(1..=4).contains(&class) {
+            return Err(format!(
+                "Invalid GDEF glyph class {class} for glyph {gid} (expected 1..=4)."
+            ));
+        }
+        map.insert(gid, class);
+    }
+    let mut ranges: Vec<(u16, u16, u16)> = Vec::new();
+    for (gid, class) in map {
+        if let Some(last) = ranges.last_mut()
+            && last.2 == class
+            && gid == last.1.saturating_add(1)
+        {
+            last.1 = gid;
+        } else {
+            ranges.push((gid, gid, class));
+        }
+    }
+    let range_count = u16::try_from(ranges.len())
+        .map_err(|_| "GDEF ClassRangeRecord count overflow.".to_owned())?;
+    let mut buf = Vec::with_capacity(12 + 4 + ranges.len() * 6);
+    // GDEF Header v1.0 (12 bytes)
+    buf.extend_from_slice(&1u16.to_be_bytes()); // majorVersion = 1
+    buf.extend_from_slice(&0u16.to_be_bytes()); // minorVersion = 0
+    buf.extend_from_slice(&12u16.to_be_bytes()); // glyphClassDefOffset = 12
+    buf.extend_from_slice(&0u16.to_be_bytes()); // attachListOffset = 0
+    buf.extend_from_slice(&0u16.to_be_bytes()); // ligCaretListOffset = 0
+    buf.extend_from_slice(&0u16.to_be_bytes()); // markAttachClassDefOffset = 0
+    // ClassDefFormat2
+    buf.extend_from_slice(&2u16.to_be_bytes()); // classFormat = 2
+    buf.extend_from_slice(&range_count.to_be_bytes());
+    for (start, end, class) in ranges {
+        buf.extend_from_slice(&start.to_be_bytes());
+        buf.extend_from_slice(&end.to_be_bytes());
+        buf.extend_from_slice(&class.to_be_bytes());
+    }
+    Ok(buf)
+}
 
-    let mut features: Vec<([u8; 4], Vec<u16>)> = Vec::with_capacity(5);
-    if let Some(di) = conj_idx {
-        features.push((*b"akhn", vec![di]));
+/// Encodes a spec-compliant OpenType `GSUB` v1.0 table with multi-script Lookup Type 4 tables:
+/// `latn` (`calt`, `liga`) for coding ligatures, `dev2`/`deva` (`akhn`, `blwf`, `cjct`, `half`,
+/// `rphf`, `vatu`) for Devanagari shaping, and `DFLT` exposing all active features.
+fn encode_gsub_tables(inputs: GsubTables<'_>) -> Result<Vec<u8>, String> {
+    let mut lookups: Vec<Vec<u8>> = Vec::with_capacity(7);
+    let mut push_opt = |rules: &[GsubLigatureRule]| -> Result<Option<u16>, String> {
+        if rules.is_empty() {
+            Ok(None)
+        } else {
+            let idx = lookups.len() as u16;
+            lookups.push(encode_ligature_lookup(rules)?);
+            Ok(Some(idx))
+        }
+    };
+    let coding_idx = push_opt(inputs.coding)?;
+    let akhn_idx = push_opt(inputs.deva_akhn)?;
+    let rphf_idx = push_opt(inputs.deva_rphf)?;
+    let blwf_idx = push_opt(inputs.deva_blwf)?;
+    let half_idx = push_opt(inputs.deva_half)?;
+    let vatu_idx = push_opt(inputs.deva_vatu)?;
+    let cjct_idx = push_opt(inputs.deva_cjct)?;
+
+    let mut features: Vec<([u8; 4], Vec<u16>)> = Vec::with_capacity(8);
+    if let Some(i) = akhn_idx {
+        features.push((*b"akhn", vec![i]));
     }
-    if let Some(ci) = coding_idx {
-        features.push((*b"calt", vec![ci]));
+    if let Some(i) = blwf_idx {
+        features.push((*b"blwf", vec![i]));
     }
-    if let Some(di) = conj_idx {
-        features.push((*b"cjct", vec![di]));
+    if let Some(i) = coding_idx {
+        features.push((*b"calt", vec![i]));
     }
-    if let Some(hi) = half_idx {
-        features.push((*b"half", vec![hi]));
+    if let Some(i) = cjct_idx {
+        features.push((*b"cjct", vec![i]));
     }
-    let mut liga_lookups = Vec::with_capacity(2);
-    if let Some(ci) = coding_idx {
-        liga_lookups.push(ci);
+    if let Some(i) = half_idx {
+        features.push((*b"half", vec![i]));
     }
-    if let Some(di) = conj_idx {
-        liga_lookups.push(di);
+    if let Some(i) = coding_idx {
+        features.push((*b"liga", vec![i]));
     }
-    if !liga_lookups.is_empty() {
-        features.push((*b"liga", liga_lookups));
+    if let Some(i) = rphf_idx {
+        features.push((*b"rphf", vec![i]));
+    }
+    if let Some(i) = vatu_idx {
+        features.push((*b"vatu", vec![i]));
     }
     features.sort_by_key(|(tag, _)| *tag);
 
@@ -1391,12 +1451,19 @@ fn encode_gsub_tables(inputs: GsubTables<'_>) -> Result<Vec<u8>, String> {
             .map(|i| i as u16)
     };
 
+    let has_deva = akhn_idx.is_some()
+        || rphf_idx.is_some()
+        || blwf_idx.is_some()
+        || half_idx.is_some()
+        || vatu_idx.is_some()
+        || cjct_idx.is_some();
+
     let mut scripts: Vec<([u8; 4], Vec<u16>)> = Vec::with_capacity(4);
     let all_feat_idxs: Vec<u16> = (0..features.len() as u16).collect();
     scripts.push((*b"DFLT", all_feat_idxs));
-    if conj_idx.is_some() || half_idx.is_some() {
-        let mut deva_feats = Vec::with_capacity(4);
-        for tag in [b"akhn", b"cjct", b"half", b"liga"] {
+    if has_deva {
+        let mut deva_feats = Vec::with_capacity(6);
+        for tag in [b"akhn", b"blwf", b"cjct", b"half", b"rphf", b"vatu"] {
             if let Some(fi) = find_feat(tag) {
                 deva_feats.push(fi);
             }
@@ -2030,85 +2097,157 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
         }
     }
 
-    let (has_gsub, gsub_lookup_count, gsub_scripts) = match table_slice(data, &tables, b"GSUB") {
-        Ok(gsub) => {
-            if gsub.len() < 10 {
-                return Err("SFNT GSUB table truncated (< 10 bytes).".to_owned());
+    let (has_gdef, gdef_base_count, gdef_ligature_count, gdef_mark_count) =
+        match table_slice(data, &tables, b"GDEF") {
+            Ok(gdef) => {
+                if gdef.len() < 12 {
+                    return Err("SFNT GDEF table truncated (< 12 bytes).".to_owned());
+                }
+                let major = read_u16(gdef, 0)?;
+                let minor = read_u16(gdef, 2)?;
+                if major != 1 || minor != 0 {
+                    return Err(format!("Unsupported GDEF version {major}.{minor}."));
+                }
+                let class_off = read_u16(gdef, 4)? as usize;
+                let mut bases = 0usize;
+                let mut ligs = 0usize;
+                let mut marks = 0usize;
+                if class_off != 0 {
+                    if class_off.checked_add(4).is_none_or(|e| e > gdef.len()) {
+                        return Err("SFNT GDEF glyphClassDefOffset out of bounds.".to_owned());
+                    }
+                    let fmt = read_u16(gdef, class_off)?;
+                    if fmt != 2 {
+                        return Err(format!("Unsupported GDEF ClassDef format {fmt}."));
+                    }
+                    let range_count = usize::from(read_u16(gdef, class_off + 2)?);
+                    let ranges_end = class_off
+                        .checked_add(4)
+                        .and_then(|o| o.checked_add(range_count.checked_mul(6)?))
+                        .ok_or_else(|| "SFNT GDEF ClassRangeRecord overflow.".to_owned())?;
+                    if ranges_end > gdef.len() {
+                        return Err("SFNT GDEF ClassRangeRecord array out of bounds.".to_owned());
+                    }
+                    let mut prev_end: Option<u16> = None;
+                    for i in 0..range_count {
+                        let rec = class_off + 4 + i * 6;
+                        let start = read_u16(gdef, rec)?;
+                        let end = read_u16(gdef, rec + 2)?;
+                        let cls = read_u16(gdef, rec + 4)?;
+                        if start > end || end >= glyph_count {
+                            return Err(format!(
+                                "Invalid GDEF range {start}..={end} (glyph_count={glyph_count})."
+                            ));
+                        }
+                        if let Some(pe) = prev_end
+                            && start <= pe
+                        {
+                            return Err(format!(
+                                "Unsorted or overlapping GDEF range starting at {start} after {pe}."
+                            ));
+                        }
+                        if !(1..=4).contains(&cls) {
+                            return Err(format!("Invalid GDEF glyph class {cls}."));
+                        }
+                        let span = usize::from(end - start) + 1;
+                        match cls {
+                            1 => bases += span,
+                            2 => ligs += span,
+                            3 => marks += span,
+                            _ => {}
+                        }
+                        prev_end = Some(end);
+                    }
+                }
+                (true, bases, ligs, marks)
             }
-            let major = read_u16(gsub, 0)?;
-            let minor = read_u16(gsub, 2)?;
-            if major != 1 || (minor != 0 && minor != 1) {
-                return Err(format!("Unsupported GSUB version {major}.{minor}."));
-            }
-            let script_list_off = read_u16(gsub, 4)? as usize;
-            let feat_list_off = read_u16(gsub, 6)? as usize;
-            let lookup_list_off = read_u16(gsub, 8)? as usize;
-            if script_list_off
-                .checked_add(2)
-                .is_none_or(|e| e > gsub.len())
-                || feat_list_off.checked_add(2).is_none_or(|e| e > gsub.len())
-                || lookup_list_off
+            Err(_) => (false, 0, 0, 0),
+        };
+    let (has_gsub, gsub_lookup_count, gsub_scripts, gsub_features) =
+        match table_slice(data, &tables, b"GSUB") {
+            Ok(gsub) => {
+                if gsub.len() < 10 {
+                    return Err("SFNT GSUB table truncated (< 10 bytes).".to_owned());
+                }
+                let major = read_u16(gsub, 0)?;
+                let minor = read_u16(gsub, 2)?;
+                if major != 1 || (minor != 0 && minor != 1) {
+                    return Err(format!("Unsupported GSUB version {major}.{minor}."));
+                }
+                let script_list_off = read_u16(gsub, 4)? as usize;
+                let feat_list_off = read_u16(gsub, 6)? as usize;
+                let lookup_list_off = read_u16(gsub, 8)? as usize;
+                if script_list_off
                     .checked_add(2)
                     .is_none_or(|e| e > gsub.len())
-            {
-                return Err("SFNT GSUB header offset out of bounds.".to_owned());
-            }
-            let script_count = usize::from(read_u16(gsub, script_list_off)?);
-            if script_count > MAX_OTL_RECORDS {
-                return Err(format!("SFNT GSUB scriptCount {script_count} exceeds cap."));
-            }
-            let scripts_end = script_list_off
-                .checked_add(2)
-                .and_then(|o| o.checked_add(script_count.checked_mul(6)?))
-                .ok_or_else(|| "SFNT GSUB ScriptList overflow.".to_owned())?;
-            if scripts_end > gsub.len() {
-                return Err("SFNT GSUB ScriptRecord out of bounds.".to_owned());
-            }
-            let mut scripts = Vec::with_capacity(script_count);
-            for i in 0..script_count {
-                let rec = script_list_off + 2 + i * 6;
-                scripts.push(String::from_utf8_lossy(&gsub[rec..rec + 4]).into_owned());
-            }
-            let feat_count = usize::from(read_u16(gsub, feat_list_off)?);
-            if feat_count > MAX_OTL_RECORDS {
-                return Err(format!("SFNT GSUB featureCount {feat_count} exceeds cap."));
-            }
-            let feats_end = feat_list_off
-                .checked_add(2)
-                .and_then(|o| o.checked_add(feat_count.checked_mul(6)?))
-                .ok_or_else(|| "SFNT GSUB FeatureList overflow.".to_owned())?;
-            if feats_end > gsub.len() {
-                return Err("SFNT GSUB FeatureRecord out of bounds.".to_owned());
-            }
-            let lookup_count = read_u16(gsub, lookup_list_off)?;
-            let lc = usize::from(lookup_count);
-            if lc > MAX_OTL_LOOKUPS {
-                return Err(format!("SFNT GSUB lookupCount {lc} exceeds cap."));
-            }
-            let lookups_end = lookup_list_off
-                .checked_add(2)
-                .and_then(|o| o.checked_add(lc.checked_mul(2)?))
-                .ok_or_else(|| "SFNT GSUB LookupList overflow.".to_owned())?;
-            if lookups_end > gsub.len() {
-                return Err("SFNT GSUB LookupList offset out of bounds.".to_owned());
-            }
-            for i in 0..lc {
-                let rel = usize::from(read_u16(gsub, lookup_list_off + 2 + i * 2)?);
-                let lk_off = lookup_list_off
-                    .checked_add(rel)
-                    .ok_or_else(|| "SFNT GSUB lookup offset overflow.".to_owned())?;
-                if lk_off.checked_add(6).is_none_or(|e| e > gsub.len()) {
-                    return Err("SFNT GSUB Lookup table truncated (< 6 bytes).".to_owned());
+                    || feat_list_off.checked_add(2).is_none_or(|e| e > gsub.len())
+                    || lookup_list_off
+                        .checked_add(2)
+                        .is_none_or(|e| e > gsub.len())
+                {
+                    return Err("SFNT GSUB header offset out of bounds.".to_owned());
                 }
-                let lk_type = read_u16(gsub, lk_off)?;
-                if !(1..=8).contains(&lk_type) {
-                    return Err(format!("Invalid GSUB LookupType {lk_type}."));
+                let script_count = usize::from(read_u16(gsub, script_list_off)?);
+                if script_count > MAX_OTL_RECORDS {
+                    return Err(format!("SFNT GSUB scriptCount {script_count} exceeds cap."));
                 }
+                let scripts_end = script_list_off
+                    .checked_add(2)
+                    .and_then(|o| o.checked_add(script_count.checked_mul(6)?))
+                    .ok_or_else(|| "SFNT GSUB ScriptList overflow.".to_owned())?;
+                if scripts_end > gsub.len() {
+                    return Err("SFNT GSUB ScriptRecord out of bounds.".to_owned());
+                }
+                let mut scripts = Vec::with_capacity(script_count);
+                for i in 0..script_count {
+                    let rec = script_list_off + 2 + i * 6;
+                    scripts.push(String::from_utf8_lossy(&gsub[rec..rec + 4]).into_owned());
+                }
+                let feat_count = usize::from(read_u16(gsub, feat_list_off)?);
+                if feat_count > MAX_OTL_RECORDS {
+                    return Err(format!("SFNT GSUB featureCount {feat_count} exceeds cap."));
+                }
+                let feats_end = feat_list_off
+                    .checked_add(2)
+                    .and_then(|o| o.checked_add(feat_count.checked_mul(6)?))
+                    .ok_or_else(|| "SFNT GSUB FeatureList overflow.".to_owned())?;
+                if feats_end > gsub.len() {
+                    return Err("SFNT GSUB FeatureRecord out of bounds.".to_owned());
+                }
+                let mut feats = Vec::with_capacity(feat_count);
+                for i in 0..feat_count {
+                    let rec = feat_list_off + 2 + i * 6;
+                    feats.push(String::from_utf8_lossy(&gsub[rec..rec + 4]).into_owned());
+                }
+                let lookup_count = read_u16(gsub, lookup_list_off)?;
+                let lc = usize::from(lookup_count);
+                if lc > MAX_OTL_LOOKUPS {
+                    return Err(format!("SFNT GSUB lookupCount {lc} exceeds cap."));
+                }
+                let lookups_end = lookup_list_off
+                    .checked_add(2)
+                    .and_then(|o| o.checked_add(lc.checked_mul(2)?))
+                    .ok_or_else(|| "SFNT GSUB LookupList overflow.".to_owned())?;
+                if lookups_end > gsub.len() {
+                    return Err("SFNT GSUB LookupList offset out of bounds.".to_owned());
+                }
+                for i in 0..lc {
+                    let rel = usize::from(read_u16(gsub, lookup_list_off + 2 + i * 2)?);
+                    let lk_off = lookup_list_off
+                        .checked_add(rel)
+                        .ok_or_else(|| "SFNT GSUB lookup offset overflow.".to_owned())?;
+                    if lk_off.checked_add(6).is_none_or(|e| e > gsub.len()) {
+                        return Err("SFNT GSUB Lookup table truncated (< 6 bytes).".to_owned());
+                    }
+                    let lk_type = read_u16(gsub, lk_off)?;
+                    if !(1..=8).contains(&lk_type) {
+                        return Err(format!("Invalid GSUB LookupType {lk_type}."));
+                    }
+                }
+                (true, lookup_count, scripts, feats)
             }
-            (true, lookup_count, scripts)
-        }
-        Err(_) => (false, 0, Vec::new()),
-    };
+            Err(_) => (false, 0, Vec::new(), Vec::new()),
+        };
     let (has_gpos, gpos_lookup_count, gpos_features) = match table_slice(data, &tables, b"GPOS") {
         Ok(gpos) => {
             if gpos.len() < 10 {
@@ -2210,9 +2349,14 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
         weight_class,
         min_advance: min_adv,
         max_advance: max_adv,
+        has_gdef,
+        gdef_base_count,
+        gdef_ligature_count,
+        gdef_mark_count,
         has_gsub,
         gsub_lookup_count,
         gsub_scripts,
+        gsub_features,
         has_gpos,
         gpos_lookup_count,
         gpos_features,

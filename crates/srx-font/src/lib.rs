@@ -17,8 +17,9 @@ pub mod svg;
 pub mod variants;
 
 pub use devanagari::{
-    DEVA_ABOVE_MARKS, DEVA_BELOW_MARKS, DevanagariLigature, build_devanagari,
-    build_devanagari_conjuncts, build_devanagari_half_forms,
+    DEVA_ABOVE_MARKS, DEVA_BELOW_MARKS, DEVA_RAKAR_ANCHOR, DEVA_REPHA_ANCHOR, DevanagariLigature,
+    build_devanagari, build_devanagari_conjuncts, build_devanagari_half_forms,
+    build_devanagari_rakar_forms, build_devanagari_rakar_mark, build_devanagari_repha_mark,
 };
 pub use latin::{FontStyle, FontWeight, GeneratedGlyph, GlyphMetricMode};
 pub use nerd::{NERD_V3_COMPAT_SPECS, SHARBH_PUA_END, SHARBH_PUA_SPECS, SHARBH_PUA_START};

@@ -81,12 +81,23 @@ fn builds_all_14_variants_deterministically_with_mit_metadata() {
                 a.audit.gsub_scripts
             );
             if a.spec.include_ligatures {
-                assert_eq!(a.audit.gsub_lookup_count, 3);
+                assert_eq!(a.audit.gsub_lookup_count, 7);
                 assert!(a.audit.gsub_scripts.iter().any(|s| s == "latn"));
             } else {
-                assert_eq!(a.audit.gsub_lookup_count, 2);
+                assert_eq!(a.audit.gsub_lookup_count, 6);
                 assert!(!a.audit.gsub_scripts.iter().any(|s| s == "latn"));
             }
+            for req in ["akhn", "blwf", "cjct", "half", "rphf", "vatu"] {
+                assert!(
+                    a.audit.gsub_features.iter().any(|f| f == req),
+                    "{}: missing GSUB feature {req} in {:?}",
+                    a.spec.filename,
+                    a.audit.gsub_features
+                );
+            }
+            assert!(a.audit.has_gdef, "{}: missing GDEF", a.spec.filename);
+            assert!(a.audit.gdef_ligature_count >= 31);
+            assert!(a.audit.gdef_mark_count >= 13);
             assert!(a.audit.has_gpos, "{}: missing GPOS", a.spec.filename);
             assert!(a.audit.gpos_features.iter().any(|f| f == "mark"));
             if a.spec.include_kern {
@@ -234,7 +245,7 @@ fn normal_proportional_and_mono_metrics_are_distinct_and_accurate() {
         .unwrap_or_else(|| panic!("missing SharbhNerdFont-Regular.ttf"));
     assert!(!normal.audit.is_fixed_pitch);
     assert!(normal.audit.has_gsub);
-    assert_eq!(normal.audit.gsub_lookup_count, 2);
+    assert_eq!(normal.audit.gsub_lookup_count, 6);
     assert!(!normal.audit.gsub_scripts.iter().any(|s| s == "latn"));
     assert!(normal.audit.has_gpos && normal.audit.gpos_lookup_count == 2);
     assert!(normal.audit.has_kern && normal.audit.kern_pair_count >= 40);
@@ -755,8 +766,8 @@ fn stage4_per_glyph_bytecode_hinting_and_devanagari_conjuncts_verify_cleanly() {
         assert_eq!(c.glyph.advance, MONO_ADVANCE);
         assert!(!c.glyph.outline.contours.is_empty());
     }
-    assert_eq!(normal.audit.glyph_count, 1204);
-    assert_eq!(strict.audit.glyph_count, 1223);
+    assert_eq!(normal.audit.glyph_count, 1209);
+    assert_eq!(strict.audit.glyph_count, 1228);
     assert_eq!(normal.audit.pua_total_present, 516);
 }
 
@@ -815,4 +826,69 @@ fn stage5_gpos_kern_mark_and_devanagari_half_forms_verify_cleanly() {
         assert_eq!(h.glyph.advance, MONO_ADVANCE);
         assert!(!h.glyph.outline.contours.is_empty());
     }
+}
+
+#[test]
+fn stage6_gdef_and_devanagari_repha_rakar_tables_verify_cleanly() {
+    use srx_font::{
+        build_devanagari_rakar_forms, build_devanagari_rakar_mark, build_devanagari_repha_mark,
+    };
+
+    let variants = build_all_variants().unwrap_or_else(|e| panic!("build failed: {e}"));
+    let normal = variants
+        .iter()
+        .find(|v| v.spec.filename == "SharbhNerdFont-Regular.ttf")
+        .unwrap_or_else(|| panic!("missing SharbhNerdFont-Regular.ttf"));
+    let mono = variants
+        .iter()
+        .find(|v| v.spec.filename == "SharbhMonoNerdFont-Regular.ttf")
+        .unwrap_or_else(|| panic!("missing SharbhMonoNerdFont-Regular.ttf"));
+    let symbols = variants
+        .iter()
+        .find(|v| v.spec.filename == "SharbhSymbolsNerdFont-Regular.ttf")
+        .unwrap_or_else(|| panic!("missing SharbhSymbolsNerdFont-Regular.ttf"));
+
+    // All 14 variants carry a valid GDEF v1.0 ClassDefFormat2 table.
+    assert!(normal.audit.has_gdef);
+    assert_eq!(normal.audit.gdef_ligature_count, 31); // 12 conjuncts + 3 rakar + 16 half
+    assert_eq!(normal.audit.gdef_mark_count, 13); // 11 combining marks + repha + rakar
+    assert!(mono.audit.has_gdef);
+    assert!(mono.audit.gdef_ligature_count > normal.audit.gdef_ligature_count);
+    assert!(symbols.audit.has_gdef);
+    assert_eq!(symbols.audit.gdef_ligature_count, 0);
+    assert_eq!(symbols.audit.gdef_mark_count, 0);
+
+    // Repha & Rakar combining marks are zero-advance with valid contours.
+    let repha = build_devanagari_repha_mark(FontWeight::Regular, FontStyle::Upright);
+    let rakar = build_devanagari_rakar_mark(FontWeight::Regular, FontStyle::Upright);
+    assert_eq!(repha.advance, 0);
+    assert_eq!(rakar.advance, 0);
+    assert!(!repha.outline.contours.is_empty());
+    assert!(!rakar.outline.contours.is_empty());
+
+    // Extra 3 Rakar forms (ग्र, ब्र, भ्र) keep MONO_ADVANCE in Mono mode.
+    let rakar_forms = build_devanagari_rakar_forms(
+        FontWeight::Regular,
+        FontStyle::Upright,
+        GlyphMetricMode::Mono,
+    );
+    assert_eq!(rakar_forms.len(), 3);
+    for rf in &rakar_forms {
+        assert_eq!(rf.glyph.advance, MONO_ADVANCE);
+        assert!(!rf.glyph.outline.contours.is_empty());
+    }
+
+    // Normal carries 6 Devanagari GSUB lookups; Mono adds coding ligatures (7 total).
+    assert_eq!(normal.audit.gsub_lookup_count, 6);
+    assert_eq!(mono.audit.gsub_lookup_count, 7);
+    assert_eq!(
+        normal.audit.gsub_features,
+        vec!["akhn", "blwf", "cjct", "half", "rphf", "vatu"]
+    );
+    assert_eq!(
+        mono.audit.gsub_features,
+        vec![
+            "akhn", "blwf", "calt", "cjct", "half", "liga", "rphf", "vatu"
+        ]
+    );
 }

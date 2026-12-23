@@ -1,0 +1,362 @@
+//! Independent OpenType verification using real `skrifa` and `harfrust` (HarfBuzz).
+//!
+//! Verifies all 14 canonical Sharbh clean-room MIT Nerd Font binaries emitted by `srx-font`:
+//! - `GDEF` v1.0 `ClassDefFormat2`, `GSUB`, `GPOS`, vertical metrics, and glyph outlines via `skrifa`
+//! - Latin kerning (`GPOS` `kern`), coding ligatures (`calt`/`liga`), and PUA/astral icon advances via `harfrust`
+//! - Devanagari Indic `dev2` shaping (`rphf` Repha reordering, `blwf`/`vatu` Rakar, `akhn`, `half`, `cjct`, `GPOS` `mark`) via `harfrust`
+
+use harfrust::{GlyphBuffer, ShapeOptions, ShaperData, UnicodeBuffer};
+use skrifa::raw::TableProvider;
+use skrifa::{FontRef as SkrifaFont, GlyphId, GlyphNames, MetadataProvider};
+use srx_font::{MONO_ADVANCE, NORMAL_ICON_ADVANCE, build_all_variants};
+use std::collections::HashMap;
+
+fn shape(bytes: &[u8], text: &str) -> GlyphBuffer {
+    let font = harfrust::FontRef::new(bytes).unwrap_or_else(|e| panic!("harfrust FontRef: {e}"));
+    let data = ShaperData::new(&font);
+    let shaper = data.shaper(&font).build();
+    let mut buf = UnicodeBuffer::new();
+    buf.push_str(text);
+    buf.guess_segment_properties();
+    shaper.shape(buf, ShapeOptions::default())
+}
+
+fn glyph_name_map(bytes: &[u8]) -> HashMap<String, u32> {
+    let font = SkrifaFont::new(bytes).unwrap_or_else(|e| panic!("skrifa FontRef: {e}"));
+    let names = GlyphNames::new(&font);
+    let num_glyphs = font
+        .maxp()
+        .map(|m| m.num_glyphs())
+        .unwrap_or_else(|e| panic!("maxp: {e}"));
+    let mut out = HashMap::with_capacity(usize::from(num_glyphs));
+    for gid in 0..num_glyphs {
+        let g = GlyphId::new(u32::from(gid));
+        if let Some(name) = names.get(g) {
+            out.insert(name.as_str().to_owned(), u32::from(gid));
+        }
+    }
+    out
+}
+
+fn shaped_names(bytes: &[u8], buf: &GlyphBuffer) -> Vec<String> {
+    let font = SkrifaFont::new(bytes).unwrap_or_else(|e| panic!("skrifa FontRef: {e}"));
+    let names = GlyphNames::new(&font);
+    buf.glyph_infos()
+        .iter()
+        .map(|info| {
+            names.get(GlyphId::new(info.glyph_id)).map_or_else(
+                || format!("gid{}", info.glyph_id),
+                |n| n.as_str().to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn skrifa_parses_all_14_variants_gdef_gsub_gpos_and_outlines() {
+    let variants = build_all_variants().unwrap_or_else(|e| panic!("build_all_variants: {e}"));
+    assert_eq!(variants.len(), 14);
+
+    for v in &variants {
+        let font = SkrifaFont::new(&v.bytes)
+            .unwrap_or_else(|e| panic!("{}: skrifa FontRef failed: {e}", v.spec.filename));
+        let head = font
+            .head()
+            .unwrap_or_else(|e| panic!("{}: head: {e}", v.spec.filename));
+        let _hhea = font
+            .hhea()
+            .unwrap_or_else(|e| panic!("{}: hhea: {e}", v.spec.filename));
+        let maxp = font
+            .maxp()
+            .unwrap_or_else(|e| panic!("{}: maxp: {e}", v.spec.filename));
+        let _os2 = font
+            .os2()
+            .unwrap_or_else(|e| panic!("{}: OS/2: {e}", v.spec.filename));
+        let _post = font
+            .post()
+            .unwrap_or_else(|e| panic!("{}: post: {e}", v.spec.filename));
+        let _cmap = font
+            .cmap()
+            .unwrap_or_else(|e| panic!("{}: cmap: {e}", v.spec.filename));
+        let gdef = font
+            .gdef()
+            .unwrap_or_else(|e| panic!("{}: GDEF: {e}", v.spec.filename));
+        let class_def = gdef
+            .glyph_class_def()
+            .unwrap_or_else(|| panic!("{}: missing GDEF glyph_class_def", v.spec.filename))
+            .unwrap_or_else(|e| panic!("{}: invalid GDEF glyph_class_def: {e}", v.spec.filename));
+
+        assert_eq!(head.units_per_em(), 2048, "{}", v.spec.filename);
+        assert_eq!(
+            maxp.num_glyphs(),
+            v.audit.glyph_count,
+            "{}",
+            v.spec.filename
+        );
+
+        let charmap = font.charmap();
+        let outlines = font.outline_glyphs();
+        for cp in [0xE900u32, 0xF1617u32] {
+            let gid = charmap
+                .map(cp)
+                .unwrap_or_else(|| panic!("{}: missing U+{cp:04X}", v.spec.filename));
+            assert_eq!(
+                class_def.get(skrifa::GlyphId16::new(gid.to_u32() as u16)),
+                1,
+                "{}",
+                v.spec.filename
+            );
+            assert!(
+                outlines.get(gid).is_some(),
+                "{}: missing outline for U+{cp:04X}",
+                v.spec.filename
+            );
+        }
+
+        if v.spec.include_latin {
+            let _gsub = font
+                .gsub()
+                .unwrap_or_else(|e| panic!("{}: GSUB: {e}", v.spec.filename));
+            let _gpos = font
+                .gpos()
+                .unwrap_or_else(|e| panic!("{}: GPOS: {e}", v.spec.filename));
+            let names = glyph_name_map(&v.bytes);
+
+            for ch in ['A', 'श'] {
+                let gid = charmap
+                    .map(ch)
+                    .unwrap_or_else(|| panic!("{}: missing `{ch}`", v.spec.filename));
+                assert_eq!(
+                    class_def.get(skrifa::GlyphId16::new(gid.to_u32() as u16)),
+                    1,
+                    "{}",
+                    v.spec.filename
+                );
+                assert!(
+                    outlines.get(gid).is_some(),
+                    "{}: missing outline for `{ch}`",
+                    v.spec.filename
+                );
+            }
+            for cp in [0x0902u32, 0x094Du32] {
+                let gid = charmap
+                    .map(cp)
+                    .unwrap_or_else(|| panic!("{}: missing mark U+{cp:04X}", v.spec.filename));
+                assert_eq!(
+                    class_def.get(skrifa::GlyphId16::new(gid.to_u32() as u16)),
+                    3,
+                    "{}: expected Mark class for U+{cp:04X}",
+                    v.spec.filename
+                );
+            }
+            for mark_name in ["deva_repha", "deva_rakar"] {
+                let gid = *names
+                    .get(mark_name)
+                    .unwrap_or_else(|| panic!("{}: missing glyph {mark_name}", v.spec.filename));
+                assert_eq!(
+                    class_def.get(skrifa::GlyphId16::new(gid as u16)),
+                    3,
+                    "{}: expected Mark class for {mark_name}",
+                    v.spec.filename
+                );
+            }
+            for lig_name in ["deva_kssa", "deva_tra", "deva_gra", "deva_ta_half"] {
+                let gid = *names
+                    .get(lig_name)
+                    .unwrap_or_else(|| panic!("{}: missing glyph {lig_name}", v.spec.filename));
+                assert_eq!(
+                    class_def.get(skrifa::GlyphId16::new(gid as u16)),
+                    2,
+                    "{}: expected Ligature class for {lig_name}",
+                    v.spec.filename
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn harfrust_verifies_latin_kerning_and_coding_ligatures() {
+    let variants = build_all_variants().unwrap_or_else(|e| panic!("build_all_variants: {e}"));
+    let normal = variants
+        .iter()
+        .find(|v| v.spec.filename == "SharbhNerdFont-Regular.ttf")
+        .unwrap_or_else(|| panic!("missing SharbhNerdFont-Regular.ttf"));
+    let mono = variants
+        .iter()
+        .find(|v| v.spec.filename == "SharbhMonoNerdFont-Regular.ttf")
+        .unwrap_or_else(|| panic!("missing SharbhMonoNerdFont-Regular.ttf"));
+    let strict = variants
+        .iter()
+        .find(|v| v.spec.filename == "SharbhMonoNerdFontMono-Regular.ttf")
+        .unwrap_or_else(|| panic!("missing SharbhMonoNerdFontMono-Regular.ttf"));
+
+    // Proportional Latin kerning via GPOS PairPosFormat1 (`kern`).
+    for (pair, expected_delta) in [("AV", -110i32), ("To", -75i32), ("Yo", -80i32)] {
+        let mut chars = pair.chars();
+        let c0 = chars.next().unwrap_or('A').to_string();
+        let c1 = chars.next().unwrap_or('V').to_string();
+        let sep_adv = shape(&normal.bytes, &c0)
+            .glyph_positions()
+            .iter()
+            .map(|p| p.x_advance)
+            .sum::<i32>()
+            + shape(&normal.bytes, &c1)
+                .glyph_positions()
+                .iter()
+                .map(|p| p.x_advance)
+                .sum::<i32>();
+        let pair_adv = shape(&normal.bytes, pair)
+            .glyph_positions()
+            .iter()
+            .map(|p| p.x_advance)
+            .sum::<i32>();
+        assert_eq!(
+            pair_adv - sep_adv,
+            expected_delta,
+            "unexpected GPOS kern delta for `{pair}`"
+        );
+    }
+
+    // Rust & Shulni coding ligatures collapse to 1 non-.notdef glyph in both Mono variants.
+    for v in [mono, strict] {
+        for seq in ["===", "->", "|>", "<->", "..=", "::", "!="] {
+            let shaped = shape(&v.bytes, seq);
+            assert_eq!(
+                shaped.glyph_infos().len(),
+                1,
+                "{}: expected `{seq}` to shape to 1 ligature glyph, got {:?}",
+                v.spec.filename,
+                shaped_names(&v.bytes, &shaped)
+            );
+            assert_ne!(
+                shaped.glyph_infos()[0].glyph_id,
+                0,
+                "{}: `{seq}` shaped to .notdef",
+                v.spec.filename
+            );
+        }
+    }
+
+    // PUA + Plane-15 astral icons shape to non-.notdef glyphs with exact advances.
+    let pua = "\u{E900}\u{E936}\u{F1617}";
+    for (v, expected_adv) in [
+        (normal, i32::from(NORMAL_ICON_ADVANCE)),
+        (strict, i32::from(MONO_ADVANCE)),
+    ] {
+        let shaped = shape(&v.bytes, pua);
+        assert_eq!(shaped.glyph_infos().len(), 3, "{}", v.spec.filename);
+        for (info, pos) in shaped
+            .glyph_infos()
+            .iter()
+            .zip(shaped.glyph_positions().iter())
+        {
+            assert_ne!(info.glyph_id, 0, "{}", v.spec.filename);
+            assert_eq!(pos.x_advance, expected_adv, "{}", v.spec.filename);
+        }
+    }
+}
+
+#[test]
+fn harfrust_shapes_devanagari_repha_rakar_conjuncts_half_and_marks() {
+    let variants = build_all_variants().unwrap_or_else(|e| panic!("build_all_variants: {e}"));
+    let normal = variants
+        .iter()
+        .find(|v| v.spec.filename == "SharbhNerdFont-Regular.ttf")
+        .unwrap_or_else(|| panic!("missing SharbhNerdFont-Regular.ttf"));
+    let mono = variants
+        .iter()
+        .find(|v| v.spec.filename == "SharbhMonoNerdFont-Regular.ttf")
+        .unwrap_or_else(|| panic!("missing SharbhMonoNerdFont-Regular.ttf"));
+
+    for v in [normal, mono] {
+        let label = v.spec.filename;
+
+        // 1. Repha (`rphf`) + Indic reordering + GPOS `mark` positioning.
+        for (word, expected) in [
+            ("शर्भ", vec!["deva_sha", "deva_bha", "deva_repha"]),
+            ("धर्म", vec!["deva_dha", "deva_ma", "deva_repha"]),
+            ("कर्म", vec!["deva_ka", "deva_ma", "deva_repha"]),
+        ] {
+            let shaped = shape(&v.bytes, word);
+            let names = shaped_names(&v.bytes, &shaped);
+            assert_eq!(names, expected, "{label}: `{word}`");
+            let repha_pos = &shaped.glyph_positions()[2];
+            assert_eq!(repha_pos.x_advance, 0, "{label}: `{word}` repha advance");
+            assert_ne!(
+                repha_pos.x_offset, 0,
+                "{label}: `{word}` expected GPOS mark x_offset on deva_repha"
+            );
+        }
+
+        // 2. Sculpted Rakar conjuncts (`blwf` -> `vatu`).
+        for (cluster, expected_name) in [
+            ("त्र", "deva_tra"),
+            ("प्र", "deva_pra"),
+            ("क्र", "deva_kra"),
+            ("श्र", "deva_shra"),
+            ("द्र", "deva_dra"),
+            ("ग्र", "deva_gra"),
+            ("ब्र", "deva_bra"),
+            ("भ्र", "deva_bhra"),
+        ] {
+            let shaped = shape(&v.bytes, cluster);
+            let names = shaped_names(&v.bytes, &shaped);
+            assert_eq!(names, vec![expected_name], "{label}: `{cluster}`");
+        }
+
+        // 3. Universal `blwf` subjoined `deva_rakar` + GPOS `mark` positioning on `म्र`.
+        let mra = shape(&v.bytes, "म्र");
+        let mra_names = shaped_names(&v.bytes, &mra);
+        assert_eq!(mra_names, vec!["deva_ma", "deva_rakar"], "{label}: `म्र`");
+        assert_eq!(mra.glyph_positions()[1].x_advance, 0, "{label}: `म्र`");
+        assert_ne!(mra.glyph_positions()[1].x_offset, 0, "{label}: `म्र`");
+
+        // 4. Akhand (`akhn`) and non-rakar conjuncts (`cjct`).
+        for (cluster, expected_name) in [
+            ("क्ष", "deva_kssa"),
+            ("ज्ञ", "deva_jna"),
+            ("स्त", "deva_sta"),
+            ("द्व", "deva_dva"),
+        ] {
+            let shaped = shape(&v.bytes, cluster);
+            let names = shaped_names(&v.bytes, &shaped);
+            assert_eq!(names, vec![expected_name], "{label}: `{cluster}`");
+        }
+
+        // 5. Half-forms (`half`).
+        let satya = shape(&v.bytes, "सत्य");
+        let satya_names = shaped_names(&v.bytes, &satya);
+        assert!(
+            satya_names.iter().any(|n| n == "deva_ta_half"),
+            "{label}: `सत्य` expected deva_ta_half, got {satya_names:?}"
+        );
+        let svagata = shape(&v.bytes, "स्वागत");
+        let svagata_names = shaped_names(&v.bytes, &svagata);
+        assert!(
+            svagata_names.iter().any(|n| n == "deva_sa_half"),
+            "{label}: `स्वागत` expected deva_sa_half, got {svagata_names:?}"
+        );
+
+        // 6. Complex cluster `प्रत्यङ्गिरा` starts with `deva_pra`, `deva_ta_half`, `deva_ya` and zero `.notdef`.
+        let pratyangira = shape(&v.bytes, "प्रत्यङ्गिरा");
+        let pn = shaped_names(&v.bytes, &pratyangira);
+        assert!(
+            pn.len() >= 3 && pn[0] == "deva_pra" && pn[1] == "deva_ta_half" && pn[2] == "deva_ya",
+            "{label}: unexpected `प्रत्यङ्गिरा` shaping: {pn:?}"
+        );
+        for info in pratyangira.glyph_infos() {
+            assert_ne!(info.glyph_id, 0, "{label}: `.notdef` in `प्रत्यङ्गिरा`");
+        }
+
+        // 7. Combining vowel mark `ू` (U+0942) attaches to `श` with GPOS offset.
+        let shulini = shape(&v.bytes, "शूलिनी");
+        let sn = shaped_names(&v.bytes, &shulini);
+        let uu_idx = sn
+            .iter()
+            .position(|n| n == "deva_matra_uu")
+            .unwrap_or_else(|| panic!("{label}: missing deva_matra_uu in `शूलिनी`: {sn:?}"));
+        assert_eq!(shulini.glyph_positions()[uu_idx].x_advance, 0);
+        assert_ne!(shulini.glyph_positions()[uu_idx].x_offset, 0);
+    }
+}

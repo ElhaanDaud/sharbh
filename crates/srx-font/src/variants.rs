@@ -1,8 +1,9 @@
 //! Canonical 14-variant Sharbh MIT Nerd Font suite builder and manifest verifier.
 
 use crate::devanagari::{
-    DEVA_ABOVE_MARKS, DEVA_BELOW_MARKS, build_devanagari, build_devanagari_conjuncts,
-    build_devanagari_half_forms,
+    DEVA_ABOVE_MARKS, DEVA_BELOW_MARKS, DEVA_RAKAR_ANCHOR, DEVA_REPHA_ANCHOR, build_devanagari,
+    build_devanagari_conjuncts, build_devanagari_half_forms, build_devanagari_rakar_forms,
+    build_devanagari_rakar_mark, build_devanagari_repha_mark,
 };
 use crate::latin::{
     FontStyle, FontWeight, GeneratedGlyph, GlyphMetricMode, build_latin_and_symbols, build_notdef,
@@ -292,38 +293,40 @@ pub struct BuiltVariant {
 pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
     let mut glyphs: Vec<GeneratedGlyph> = vec![build_notdef(spec.weight)];
     let mut cp_to_gid: BTreeMap<u32, u16> = BTreeMap::new();
+    let mut gdef_classes: Vec<(u16, u16)> = vec![(0, 1)];
+
+    let push_base_or_mark = |g: GeneratedGlyph,
+                             glyphs: &mut Vec<GeneratedGlyph>,
+                             cp_to_gid: &mut BTreeMap<u32, u16>,
+                             gdef_classes: &mut Vec<(u16, u16)>| {
+        let gid = glyphs.len() as u16;
+        let cls = if g.advance == 0 && !g.outline.contours.is_empty() {
+            3u16 // Mark
+        } else {
+            1u16 // Base
+        };
+        for &cp in &g.codepoints {
+            cp_to_gid.entry(cp).or_insert(gid);
+        }
+        gdef_classes.push((gid, cls));
+        glyphs.push(g);
+    };
 
     if spec.include_latin {
         for g in build_latin_and_symbols(spec.weight, spec.style, spec.metric_mode) {
-            let gid = glyphs.len() as u16;
-            for &cp in &g.codepoints {
-                cp_to_gid.entry(cp).or_insert(gid);
-            }
-            glyphs.push(g);
+            push_base_or_mark(g, &mut glyphs, &mut cp_to_gid, &mut gdef_classes);
         }
         for g in build_extended_scripts(spec.weight, spec.style, spec.metric_mode) {
-            let gid = glyphs.len() as u16;
-            for &cp in &g.codepoints {
-                cp_to_gid.entry(cp).or_insert(gid);
-            }
-            glyphs.push(g);
+            push_base_or_mark(g, &mut glyphs, &mut cp_to_gid, &mut gdef_classes);
         }
         for g in build_devanagari(spec.weight, spec.style, spec.metric_mode) {
-            let gid = glyphs.len() as u16;
-            for &cp in &g.codepoints {
-                cp_to_gid.entry(cp).or_insert(gid);
-            }
-            glyphs.push(g);
+            push_base_or_mark(g, &mut glyphs, &mut cp_to_gid, &mut gdef_classes);
         }
     }
 
     // Keep PUA icons upright even in italic fonts so terminal columns/separators align.
     for g in build_nerd_font_glyphs(spec.weight, spec.icon_mode) {
-        let gid = glyphs.len() as u16;
-        for &cp in &g.codepoints {
-            cp_to_gid.entry(cp).or_insert(gid);
-        }
-        glyphs.push(g);
+        push_base_or_mark(g, &mut glyphs, &mut cp_to_gid, &mut gdef_classes);
     }
 
     let mut lig_rules = Vec::new();
@@ -341,6 +344,7 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
             }
             if ok && inputs.len() >= 2 {
                 let out_gid = glyphs.len() as u16;
+                gdef_classes.push((out_gid, 2)); // Ligature
                 glyphs.push(lig.glyph);
                 lig_rules.push(GsubLigatureRule {
                     inputs,
@@ -350,34 +354,48 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
         }
     }
 
-    let mut deva_rules = Vec::new();
+    let mut deva_akhn_rules = Vec::new();
+    let mut deva_rphf_rules = Vec::new();
+    let mut deva_blwf_rules = Vec::new();
     let mut deva_half_rules = Vec::new();
+    let mut deva_vatu_rules = Vec::new();
+    let mut deva_cjct_rules = Vec::new();
     let mut mark_anchors: Vec<MarkAnchorSpec> = Vec::new();
     let mut base_anchors: Vec<BaseAnchorSpec> = Vec::new();
     if spec.include_latin {
-        let mut conj_gids: Vec<(u16, u16)> = Vec::new();
-        for conj in build_devanagari_conjuncts(spec.weight, spec.style, spec.metric_mode) {
-            let mut inputs = Vec::with_capacity(conj.sequence.len());
-            let mut ok = true;
-            for &cp in conj.sequence {
-                if let Some(&gid) = cp_to_gid.get(&cp) {
-                    inputs.push(gid);
-                } else {
-                    ok = false;
-                    break;
-                }
-            }
-            if ok && inputs.len() >= 2 {
-                let out_gid = glyphs.len() as u16;
-                let adv = conj.glyph.advance;
-                glyphs.push(conj.glyph);
-                conj_gids.push((out_gid, adv));
-                deva_rules.push(GsubLigatureRule {
-                    inputs,
-                    output: out_gid,
-                });
-            }
+        let repha_gid = glyphs.len() as u16;
+        gdef_classes.push((repha_gid, 3)); // Mark
+        glyphs.push(build_devanagari_repha_mark(spec.weight, spec.style));
+        mark_anchors.push(MarkAnchorSpec {
+            gid: repha_gid,
+            class: 0,
+            x: DEVA_REPHA_ANCHOR.0,
+            y: DEVA_REPHA_ANCHOR.1,
+        });
+
+        let rakar_gid = glyphs.len() as u16;
+        gdef_classes.push((rakar_gid, 3)); // Mark
+        glyphs.push(build_devanagari_rakar_mark(spec.weight, spec.style));
+        mark_anchors.push(MarkAnchorSpec {
+            gid: rakar_gid,
+            class: 1,
+            x: DEVA_RAKAR_ANCHOR.0,
+            y: DEVA_RAKAR_ANCHOR.1,
+        });
+
+        if let (Some(&ra_gid), Some(&virama_gid)) = (cp_to_gid.get(&0x0930), cp_to_gid.get(&0x094D))
+        {
+            deva_rphf_rules.push(GsubLigatureRule {
+                inputs: vec![ra_gid, virama_gid],
+                output: repha_gid,
+            });
+            deva_blwf_rules.push(GsubLigatureRule {
+                inputs: vec![virama_gid, ra_gid],
+                output: rakar_gid,
+            });
         }
+
+        let mut half_by_cp: BTreeMap<u32, u16> = BTreeMap::new();
         for half in build_devanagari_half_forms(spec.weight, spec.style, spec.metric_mode) {
             let mut inputs = Vec::with_capacity(half.sequence.len());
             let mut ok = true;
@@ -391,11 +409,76 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
             }
             if ok && inputs.len() >= 2 {
                 let out_gid = glyphs.len() as u16;
+                gdef_classes.push((out_gid, 2)); // Ligature
                 glyphs.push(half.glyph);
+                if let Some(&c_cp) = half.sequence.first() {
+                    half_by_cp.insert(c_cp, out_gid);
+                }
                 deva_half_rules.push(GsubLigatureRule {
                     inputs,
                     output: out_gid,
                 });
+            }
+        }
+
+        let mut conj_gids: Vec<(u16, u16)> = Vec::new();
+        let all_conjuncts = build_devanagari_conjuncts(spec.weight, spec.style, spec.metric_mode)
+            .into_iter()
+            .chain(build_devanagari_rakar_forms(
+                spec.weight,
+                spec.style,
+                spec.metric_mode,
+            ));
+        for conj in all_conjuncts {
+            let mut inputs = Vec::with_capacity(conj.sequence.len());
+            let mut ok = true;
+            for &cp in conj.sequence {
+                if let Some(&gid) = cp_to_gid.get(&cp) {
+                    inputs.push(gid);
+                } else {
+                    ok = false;
+                    break;
+                }
+            }
+            if ok && inputs.len() == 3 {
+                let out_gid = glyphs.len() as u16;
+                let adv = conj.glyph.advance;
+                gdef_classes.push((out_gid, 2)); // Ligature
+                glyphs.push(conj.glyph);
+                conj_gids.push((out_gid, adv));
+                let c1_cp = conj.sequence[0];
+                let c2_cp = conj.sequence[2];
+                if matches!(
+                    conj.sequence,
+                    [0x0915, 0x094D, 0x0937] | [0x091C, 0x094D, 0x091E]
+                ) {
+                    deva_akhn_rules.push(GsubLigatureRule {
+                        inputs: inputs.clone(),
+                        output: out_gid,
+                    });
+                }
+                if c2_cp == 0x0930 {
+                    // dev2 Indic shaper converts [virama, ra] -> deva_rakar in blwf before vatu.
+                    deva_vatu_rules.push(GsubLigatureRule {
+                        inputs: vec![inputs[0], rakar_gid],
+                        output: out_gid,
+                    });
+                    deva_vatu_rules.push(GsubLigatureRule {
+                        inputs,
+                        output: out_gid,
+                    });
+                } else {
+                    deva_cjct_rules.push(GsubLigatureRule {
+                        inputs: inputs.clone(),
+                        output: out_gid,
+                    });
+                    if let Some(&half_gid) = half_by_cp.get(&c1_cp) {
+                        deva_cjct_rules.push(GsubLigatureRule {
+                            inputs: vec![half_gid, inputs[2]],
+                            output: out_gid,
+                        });
+                    }
+                }
             }
         }
         for &(cp, x, y) in DEVA_ABOVE_MARKS {
@@ -486,12 +569,17 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
         &glyphs,
         GsubTables {
             coding: &lig_rules,
-            deva_conjuncts: &deva_rules,
+            deva_akhn: &deva_akhn_rules,
+            deva_rphf: &deva_rphf_rules,
+            deva_blwf: &deva_blwf_rules,
             deva_half: &deva_half_rules,
+            deva_vatu: &deva_vatu_rules,
+            deva_cjct: &deva_cjct_rules,
         },
         &kern_pairs,
         &mark_anchors,
         &base_anchors,
+        &gdef_classes,
     )?;
     let audit = verify_ttf(&bytes, true)?;
 
@@ -521,7 +609,19 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
             spec.style.is_italic()
         ));
     }
+    if !audit.has_gdef || audit.gdef_base_count == 0 {
+        return Err(format!(
+            "{}: expected GDEF table with base glyphs",
+            spec.filename
+        ));
+    }
     if spec.include_latin {
+        if audit.gdef_ligature_count < 31 || audit.gdef_mark_count < 13 {
+            return Err(format!(
+                "{}: unexpected GDEF counts (ligatures={}, marks={})",
+                spec.filename, audit.gdef_ligature_count, audit.gdef_mark_count
+            ));
+        }
         if audit.hinted_glyph_count < 250 {
             return Err(format!(
                 "{}: expected >= 250 per-glyph hinted glyphs, found {}",
@@ -537,7 +637,15 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
                 spec.filename, audit.gsub_scripts
             ));
         }
-        let expected_min_gsub = if spec.include_ligatures { 3 } else { 2 };
+        for req_feat in ["akhn", "blwf", "cjct", "half", "rphf", "vatu"] {
+            if !audit.gsub_features.iter().any(|f| f == req_feat) {
+                return Err(format!(
+                    "{}: missing Devanagari GSUB feature `{req_feat}` in {:?}",
+                    spec.filename, audit.gsub_features
+                ));
+            }
+        }
+        let expected_min_gsub = if spec.include_ligatures { 7 } else { 6 };
         if audit.gsub_lookup_count < expected_min_gsub {
             return Err(format!(
                 "{}: expected >= {expected_min_gsub} GSUB lookups, found {}",
@@ -552,10 +660,10 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
         }
     }
     if spec.include_ligatures
-        && (audit.gsub_lookup_count < 3 || !audit.gsub_scripts.iter().any(|s| s == "latn"))
+        && (audit.gsub_lookup_count < 7 || !audit.gsub_scripts.iter().any(|s| s == "latn"))
     {
         return Err(format!(
-            "{}: expected coding + Devanagari GSUB lookups (>= 3, latn), found {} ({:?})",
+            "{}: expected coding + Devanagari GSUB lookups (>= 7, latn), found {} ({:?})",
             spec.filename, audit.gsub_lookup_count, audit.gsub_scripts
         ));
     }
@@ -647,6 +755,8 @@ pub fn render_manifest_toml(variants: &[BuiltVariant]) -> String {
         );
         let _ = writeln!(out, "fixed_pitch = {}", v.audit.is_fixed_pitch);
         let _ = writeln!(out, "hinted_glyphs = {}", v.audit.hinted_glyph_count);
+        let _ = writeln!(out, "has_gdef = {}", v.audit.has_gdef);
+        let _ = writeln!(out, "gdef_marks = {}", v.audit.gdef_mark_count);
         let _ = writeln!(out, "has_gsub = {}", v.audit.has_gsub);
         let _ = writeln!(out, "gsub_lookups = {}", v.audit.gsub_lookup_count);
         let _ = writeln!(out, "has_gpos = {}", v.audit.has_gpos);

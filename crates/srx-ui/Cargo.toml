@@ -34,5 +34,10 @@ thiserror = { workspace = true, features = ["std"] }
 gpui = { version = "=0.3.0", default-features = false, optional = true }
 gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "runtime_shaders", "wayland", "x11"], optional = true }
 
+[dev-dependencies]
+srx-font = { path = "../srx-font" }
+harfrust = "0.12"
+skrifa = "0.44"
+
 [lints]
 workspace = true
