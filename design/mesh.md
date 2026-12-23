@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Accepted (Phase 1 Implemented; ADR-0022)
+* **Status:** Accepted (Phase 1, Phase 1.5, and Phase 2 Core Implemented; ADR-0022)
 * **Date:** `2026-12-23`
 * **Standard:** ASD-STE100 Issue 9
 * **Target Release:** `v0.4.0+` ([ADR-0022](../adr/0022-mesh.md); amends [ADR-0011](../adr/0011-inference.md) and extends [ADR-0016](../adr/0016-blobs.md); follows `v0.4.0` `srx-remote`)
@@ -701,15 +701,11 @@ Build Phase 1 whole-job and whole-request offload solely on `ssh` and direct TLS
 * `specs/kernel.md` (`Modify`): Update `v7` schema, `request_slot_or_preempt`, and `AuditCategory::MeshEvent`.
 * `features/freeze.md` (`Modify`): Append `FF-208..=FF-212`. `features/ledger.yaml` tracks dossier and wishlist items via `srx-track` only. [ADR-0022](../adr/0022-mesh.md) is accepted in `adr/0022-mesh.md`.
 
-### Deferred Roadmap Targets (Phase 1.5 and Phase 2)
+### Phase 1.5 and Phase 2 Status (Implemented Core vs. Gated Runtime)
 
-Do not modify these items during Phase 1:
-
-* Phase 1.5 defers `speculative decoding`. Phase 2 defers token-frontier failover and `HeadroomHint` until telemetry shows multi-donor fleets or probe bottlenecks.
-* Phase 2 owns `crates/srx-llm/src/gqa.rs`, `kv.rs`, and `cas.rs` for `GqaStage`, 3D activation quantization, and MoE.
-* Phase 2 owns `crates/srx-collab/src/swarm.rs` to shard virtual layers with `HashSeq`.
-* Phase 2 owns `crates/srx-sandbox/src/ssrf.rs` to verify Thunderbolt link-local rules across operating systems.
-* Sharbh reserves `CapFlags::PIPELINE_INFER_V1`, `sharbh/tensor/1`, `Srx::InferenceShard`, and `ServeInferenceShard` until Phase 2 starts.
+* **Phase 1.5 implemented:** `SpecDraftVerify = 0x07` (`64 KiB` cap), tokenizer-digest admission, RTT break-even checks, integer-bps rejection sampling, and stateless token-frontier failover replay live in `srx-proto`, `srx-collab`, and `srx-llm`.
+* **Phase 2 core implemented:** `CapFlags::PIPELINE_INFER_V1` (`1 << 25`), `Cedar` `inv-15f` (`Srx::InferenceShard`, `ServeInferenceShard`), Thunderbolt link-local SSRF gate (`srx-sandbox`), `HashSeq` layer shard maps (`srx-collab::swarm`), `SRXT` `32 MiB` 3-ALPN mux (`sharbh/tensor/1`), `GqaStage` layer-sliced forward (`srx-llm/src/gqa.rs`), wired PP planner, and group-wise `i8` 3D activation quantization.
+* **Still gated:** `HeadroomHint` probe compression, `gqa.rs` MoE routing, live multi-host PP daemon runner across wired `--dedicated` `PersonalFleet` hardware, and `TeamPeer` compute behind `SandboxTier::Tier1MicroVm`.
 
 ---
 

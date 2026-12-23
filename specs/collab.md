@@ -967,15 +967,17 @@ Desktop v1 hosts the lazy `srx-proximity` worker binary inside `crates/srx-colla
 
 Desktop v1 hosts the persistent `srx-mesh` worker binary inside `crates/srx-collab` behind non-default `--features compute-mesh` (`WORKER_ID_MESH_NET_BYTES = ..._0006`). Disabled systems run zero `srx-mesh` processes (`0 MiB` idle RSS).
 
-* **Single-endpoint ALPN mux ([ADR-0016](../adr/0016-blobs.md) extension):** `IrohBlobNode::start_with_mesh` binds the single host Ed25519 `NodeID` endpoint. It multiplexes `iroh_blobs::ALPN` and `sharbh/mesh/1` (`MESH_ALPN`) via `iroh::protocol::ProtocolHandler`.
-* **Binary framing (`srx_collab::compute`):** Uses a `12`-byte header (`[magic: "SRXM"][ver: u8 = 1][kind: u8][flags: u16 BE][len: u32 BE]`). `MeshFrameKind` covers `0x00..=0x06` (`CapacityProbe`, `TryReserve`, `JobSubmit`, `InferStream`, `TrailerOrAbort`, `Cancel`, `Heartbeat`). Payload caps limit `InferStream` to `4 MiB` and all other control frames to `16 MiB`.
+* **Single-endpoint ALPN mux ([ADR-0016](../adr/0016-blobs.md) extension):** `IrohBlobNode::start_with_mesh_and_tensor` binds one host Ed25519 `NodeID` endpoint. It multiplexes `iroh_blobs::ALPN`, `sharbh/mesh/1` (`MESH_ALPN`), and `sharbh/tensor/1` (`TENSOR_ALPN`) via `iroh::protocol::ProtocolHandler`. `IrohBlobNode::start_with_mesh` stays active for Phase 1 callers.
+* **Binary framing (`srx_collab::compute`):** `sharbh/mesh/1` uses a `12`-byte `SRXM` header (`ver = 1`). `MeshFrameKind` covers `0x00..=0x07` (`CapacityProbe`, `TryReserve`, `JobSubmit`, `InferStream`, `TrailerOrAbort`, `Cancel`, `Heartbeat`, `SpecDraftVerify`). Payload caps limit `InferStream` to `4 MiB`, `SpecDraftVerify` to `64 KiB`, and control frames to `16 MiB`.
+* **Tensor framing (`sharbh/tensor/1`):** Uses a `12`-byte `SRXT` header (`ver = 1`, `TensorFrameKind` `0x00..=0x03`, `32 MiB` cap). `TensorProtocolHandler` enforces an explicit paired-peer allowlist with fail-closed rejection and zero `TOFU`.
+* **Layer shard verification (`srx_collab::swarm`):** `build_layer_shard_map` and `verify_layer_shard` commit contiguous pipeline stage layers with SHA-256 `HashSeq` digests and constant-time equality.
 * **Liveness and zero-TOFU auth:** Enforces a `5 s` heartbeat interval and a `15 s` lease TTL. Accepts connections from pre-paired `NodeID` entries only, with Trust On First Use disabled.
 * **Relay caps:** Limits `SelfHostedIrohRelay` traffic to `16 MiB` per transfer and `256 MiB` per UTC day cumulative. Excess relay traffic fails closed with `HoldReason::RelayCapExceeded` (`exit 75`).
 * **Atomic staged blob check:** `srxd` handles `CMD_MESH_VERIFY_STAGED_BLOB` (`0x0B0C`). It renames each staged blob out of the writable `srx-mesh` directory (`0700`) before `BLAKE3` verification.
 
 | ID | Component | Test / Fault Case | Pass Criterion |
 | :--- | :--- | :--- | :--- |
-| `CLB-12` | `srx-collab` (`compute-mesh`) | Run `mesh_iroh_mux` (`SRXM` frame caps, heartbeat TTL, relay UTC-day cap, `ALPN` mux) and `--release` `mesh_bench` | Oversized frames and relay floods fail closed; `mesh_bench` holds idle RSS `< 40 MiB`, CPU `< 5%`, and probe `p99 < 20 ms`. |
+| `CLB-12` | `srx-collab` (`compute-mesh`) | Run `mesh_iroh_mux` (`SRXM`/`SRXT` frame caps, `SpecDraftVerify` `64 KiB`, 3-ALPN mux, heartbeat TTL, relay UTC-day cap) and `--release` `mesh_bench` | Oversized frames, unpaired tensor peers, and relay floods fail closed; `mesh_bench` holds idle RSS `< 40 MiB`, CPU `< 5%`, and probe `p99 < 20 ms`. |
 
 ---
 
