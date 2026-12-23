@@ -58,6 +58,58 @@ fn tui_header_shows_airgap_and_ble_badges_with_airgap_override()
     Ok(())
 }
 
+#[test]
+fn tui_header_keeps_airgap_and_approval_beacons_visible_at_80_cols()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_proto::{ApprovalCard, ContentDigest, SessionId, Sha256Digest};
+    use srx_tui::ApprovalModal;
+
+    let mut app = TuiApp::new();
+    let mut modal = ApprovalModal::new(ApprovalCard {
+        request_id: [1u8; 16],
+        session_id: SessionId([2u8; 16]),
+        worktree_label: "wt-main".to_owned(),
+        agent_label: "agent-1".to_owned(),
+        action_digest: ContentDigest([3u8; 32]),
+        challenge_nonce: [4u8; 32],
+        card_display_digest: Sha256Digest([5u8; 32]),
+        determining_policy_ids: vec!["inv-5-egress-require-approval".to_owned()],
+        scope_summary: "egress call".to_owned(),
+        command_preview: "curl https://example.com".to_owned(),
+        diff_hunks: Vec::new(),
+        impacted_file_count: 1,
+        impacted_symbol_count: 1,
+        top_impacted_paths: vec!["src/lib.rs".to_owned()],
+        action_risk: 2,
+        reversible: true,
+        tainted: false,
+        session_scope_eligible: true,
+        prompt_options: vec!["Allow once".to_owned(), "Deny".to_owned()],
+        arming_deadzone_ms: 400,
+        expires_ns: 9_999_999_999,
+    });
+    modal.minimized = true;
+    app.approval_modal = Some(modal);
+
+    let backend = TestBackend::new(80, 24);
+    let mut terminal = Terminal::new(backend)?;
+    terminal.draw(|frame| render_app(frame, &app))?;
+    let buf = terminal.backend().buffer();
+    let mut header = String::new();
+    for y in 0..3u16 {
+        for x in 0..80u16 {
+            header.push_str(buf[(x, y)].symbol());
+        }
+        header.push('\n');
+    }
+    assert!(header.contains("[AIRGAP:LOCAL]"), "header was:\n{header}");
+    assert!(
+        header.contains("[APPROVAL PENDING (Alt+A)]"),
+        "header was:\n{header}"
+    );
+    Ok(())
+}
+
 #[cfg(unix)]
 #[test]
 fn tui_daemon_bridge_syncs_egress_and_proximity_badges_live()

@@ -71,6 +71,96 @@ pub fn render_app(frame: &mut Frame<'_>, app: &TuiApp) {
     render_typeahead_popup(frame, area, app);
 }
 
+fn build_header_line<'a>(
+    app: &'a TuiApp,
+    inner_width: usize,
+    allow_full: bool,
+    prefix_candidates: Vec<String>,
+    include_usage: bool,
+) -> Line<'a> {
+    let mut badge_spans: Vec<Span<'a>> = Vec::new();
+    if include_usage && let Some(u) = &app.usage {
+        let (badge, alert) = srx_kit::format_ambient_usage_badge(
+            u.prompt_tokens,
+            u.completion_tokens,
+            u.total_usd_micros,
+            u.task_usd_cap_micros,
+            &u.circuit_breaker_state,
+        );
+        let spec = app.theme.spec;
+        let style = if alert {
+            safety_badge_style(spec, false, app.output_cap)
+        } else {
+            let role = spec.ansi().role_muted;
+            fg_style(
+                role,
+                spec.chrome().fg_muted,
+                idx256_for_role(spec, role),
+                app.output_cap,
+            )
+        };
+        badge_spans.push(Span::styled(badge, style));
+    }
+    if app.airgap_view.egress_tier == srx_proto::EgressTier::AirgapLocal {
+        badge_spans.push(Span::styled(
+            "[AIRGAP:LOCAL]",
+            safety_badge_style(app.theme.spec, false, app.output_cap),
+        ));
+    }
+    if app.proximity_view.radio_active && !app.proximity_view.badge_label.is_empty() {
+        badge_spans.push(Span::styled(
+            format!("[{}]", app.proximity_view.badge_label),
+            safety_badge_style(app.theme.spec, true, app.output_cap),
+        ));
+    }
+    if app.pending_device_approvals > 0 {
+        badge_spans.push(Span::styled(
+            format!("[Pending Devices: {}]", app.pending_device_approvals),
+            safety_badge_style(app.theme.spec, false, app.output_cap),
+        ));
+    }
+    if include_usage && !app.threads.is_empty() {
+        badge_spans.push(Span::raw(format!("Threads: {}", app.threads.len())));
+    }
+    if app.has_pending_approval() {
+        badge_spans.push(Span::styled(
+            "[APPROVAL PENDING (Alt+A)]",
+            safety_badge_style(app.theme.spec, true, app.output_cap),
+        ));
+    }
+
+    let badges_only_width: usize = badge_spans
+        .iter()
+        .map(|s| s.content.chars().count())
+        .sum::<usize>()
+        + badge_spans.len().saturating_sub(1) * 3;
+    let trailing_with_prefix_sep: usize = if badge_spans.is_empty() {
+        0
+    } else {
+        badges_only_width + 3
+    };
+    let budget = inner_width.saturating_sub(trailing_with_prefix_sep);
+
+    let start_idx = usize::from(!allow_full);
+    let status = prefix_candidates
+        .into_iter()
+        .skip(start_idx)
+        .find(|cand| cand.chars().count() <= budget)
+        .unwrap_or_default();
+
+    let mut spans = Vec::with_capacity(1 + badge_spans.len() * 2);
+    if !status.is_empty() {
+        spans.push(Span::raw(status));
+    }
+    for badge in badge_spans {
+        if !spans.is_empty() {
+            spans.push(Span::raw(" | "));
+        }
+        spans.push(badge);
+    }
+    Line::from(spans)
+}
+
 fn render_mini_layout(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     let vertical = Layout::default()
         .direction(Direction::Vertical)
@@ -81,23 +171,24 @@ fn render_mini_layout(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         ])
         .split(area);
 
-    let header_text = format!(
+    let full = format!(
         "Sharbh Mini | Mode: {} | Pane: {} | Theme: {}",
         app.composer.mode.label(),
         app.active_pane.title(),
         theme_header_label(app),
     );
-    let header_line = if app.has_pending_approval() {
-        Line::from(vec![
-            Span::raw(header_text),
-            Span::styled(
-                " | [APPROVAL (Alt+A)]",
-                safety_badge_style(app.theme.spec, true, app.output_cap),
-            ),
-        ])
-    } else {
-        Line::from(header_text)
-    };
+    let compact = format!(
+        "Sharbh Mini | {} | {}",
+        app.active_pane.title(),
+        theme_header_label(app),
+    );
+    let header_line = build_header_line(
+        app,
+        usize::from(vertical[0].width),
+        true,
+        vec![full, compact, "Sharbh Mini".to_owned()],
+        false,
+    );
     frame.render_widget(Paragraph::new(header_line), vertical[0]);
 
     match app.active_pane {
@@ -156,80 +247,35 @@ fn render_header(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         .constraints([Constraint::Min(20), Constraint::Length(24)])
         .split(area);
 
-    let status = if cols[0].width < 68 || app.has_pending_approval() {
-        format!(
-            "Sharbh | {} | {}",
-            app.active_pane.title(),
-            theme_header_label(app),
-        )
+    let diag = app.worker_diag.summary_badge().map(|b| app.scrub_text(&b));
+    let base = format!(
+        "Sharbh TUI | Mode: {} | Active: {} | Theme: {}",
+        app.composer.mode.label(),
+        app.active_pane.title(),
+        theme_header_label(app),
+    );
+    let compact = format!(
+        "Sharbh | {} | {}",
+        app.active_pane.title(),
+        theme_header_label(app),
+    );
+    let mut candidates = Vec::with_capacity(5);
+    if let Some(ref d) = diag {
+        candidates.push(format!("{base} | {d}"));
+        candidates.push(format!("{compact} | {d}"));
+        candidates.push(format!("Sharbh | {d}"));
     } else {
-        let base = format!(
-            "Sharbh TUI | Mode: {} | Active: {} | Theme: {}",
-            app.composer.mode.label(),
-            app.active_pane.title(),
-            theme_header_label(app),
-        );
-        match app.worker_diag.summary_badge() {
-            Some(badge) => format!("{base} | {}", app.scrub_text(&badge)),
-            None => base,
-        }
-    };
-    let mut spans = vec![Span::raw(status)];
-    if let Some(u) = &app.usage {
-        let (badge, alert) = srx_kit::format_ambient_usage_badge(
-            u.prompt_tokens,
-            u.completion_tokens,
-            u.total_usd_micros,
-            u.task_usd_cap_micros,
-            &u.circuit_breaker_state,
-        );
-        let spec = app.theme.spec;
-        let style = if alert {
-            safety_badge_style(spec, false, app.output_cap)
-        } else {
-            let role = spec.ansi().role_muted;
-            fg_style(
-                role,
-                spec.chrome().fg_muted,
-                idx256_for_role(spec, role),
-                app.output_cap,
-            )
-        };
-        spans.push(Span::raw(" | "));
-        spans.push(Span::styled(badge, style));
+        candidates.push(base);
     }
-    if app.airgap_view.egress_tier == srx_proto::EgressTier::AirgapLocal {
-        spans.push(Span::raw(" | "));
-        spans.push(Span::styled(
-            "[AIRGAP:LOCAL]",
-            safety_badge_style(app.theme.spec, false, app.output_cap),
-        ));
-    }
-    if app.proximity_view.radio_active && !app.proximity_view.badge_label.is_empty() {
-        spans.push(Span::raw(" | "));
-        spans.push(Span::styled(
-            format!("[{}]", app.proximity_view.badge_label),
-            safety_badge_style(app.theme.spec, true, app.output_cap),
-        ));
-    }
-    if app.pending_device_approvals > 0 {
-        spans.push(Span::raw(" | "));
-        spans.push(Span::styled(
-            format!("[Pending Devices: {}]", app.pending_device_approvals),
-            safety_badge_style(app.theme.spec, false, app.output_cap),
-        ));
-    }
-    if !app.threads.is_empty() {
-        spans.push(Span::raw(format!(" | Threads: {}", app.threads.len())));
-    }
-    if app.has_pending_approval() {
-        spans.push(Span::raw(" | "));
-        spans.push(Span::styled(
-            "[APPROVAL PENDING (Alt+A)]",
-            safety_badge_style(app.theme.spec, true, app.output_cap),
-        ));
-    }
-    let header_line = Line::from(spans);
+    candidates.push(compact);
+    candidates.push("Sharbh".to_owned());
+    let header_line = build_header_line(
+        app,
+        usize::from(cols[0].width.saturating_sub(2)),
+        cols[0].width >= 68,
+        candidates,
+        true,
+    );
     let bar = Paragraph::new(header_line).block(Block::default().borders(Borders::ALL));
     frame.render_widget(bar, cols[0]);
 
