@@ -10,12 +10,15 @@ pub mod x25519;
 
 pub use companion::{
     MAX_DRAFT_BODY_BYTES, MAX_DRAFT_KEYS, MAX_ENCRYPTED_DRAFT_STORE_BYTES,
-    MAX_MOBILE_MARKET_QUERY_BYTES, MAX_MOBILE_MARKET_ROWS, MAX_MOBILE_THREADS, MAX_PINNED_SESSIONS,
+    MAX_MOBILE_DIFF_LINES_PER_SECTION, MAX_MOBILE_DIFF_SECTIONS, MAX_MOBILE_MARKET_QUERY_BYTES,
+    MAX_MOBILE_MARKET_ROWS, MAX_MOBILE_PLAN_STEPS, MAX_MOBILE_THREADS, MAX_PINNED_SESSIONS,
     MAX_PREDICTIVE_CONFIRMED_BYTES, MAX_PREDICTIVE_SPECULATIVE_BYTES, MAX_SEEN_PUSH_BOXES,
     MAX_STYLUS_DOC_REF_BYTES, MAX_STYLUS_POINTS_PER_STROKE, MAX_STYLUS_STROKES,
-    MAX_TOTAL_DRAFT_BYTES, MobileMarketplaceCatalog, MobilePostureState, MobileSettingsProfile,
-    MobileThreadHubState, MobileThreadSummary, OfflineDraft, OfflineDraftQueue, PinOrderState,
-    PredictiveTerminalState, PushBoxDecryptor, StylusQueue, TvFocusController,
+    MAX_TOTAL_DRAFT_BYTES, MobileAmbientUsageState, MobileDiffSection, MobileDiffTriageState,
+    MobileMarketplaceCatalog, MobilePlanChecklistState, MobilePlanStep, MobilePostureState,
+    MobileSettingsProfile, MobileThreadHubState, MobileThreadSummary, OfflineDraft,
+    OfflineDraftQueue, PinOrderState, PredictiveTerminalState, PushBoxDecryptor, StylusQueue,
+    TvFocusController,
 };
 pub use ffi::{
     MAX_MOBILE_SESSIONS, SRX_MOBILE_ERR_DECODE, SRX_MOBILE_ERR_INTERNAL,

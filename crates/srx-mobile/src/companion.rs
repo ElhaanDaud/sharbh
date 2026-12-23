@@ -882,6 +882,7 @@ pub struct TvFocusController {
     pub rows: u8,
     pub focus_col: u8,
     pub focus_row: u8,
+    row_memory: BTreeMap<u8, u8>,
 }
 
 impl TvFocusController {
@@ -894,7 +895,60 @@ impl TvFocusController {
             rows: rows.max(1),
             focus_col: 0,
             focus_row: 0,
+            row_memory: BTreeMap::new(),
         }
+    }
+
+    /// Returns the last focused column remembered for `row`, if any.
+    #[must_use]
+    pub fn last_col_for_row(&self, row: u8) -> Option<u8> {
+        self.row_memory.get(&row).copied()
+    }
+
+    /// Clears all remembered per-row column positions.
+    pub fn clear_row_memory(&mut self) {
+        self.row_memory.clear();
+    }
+
+    /// Moves focus along rail rows while remembering and restoring each row's last column.
+    pub fn step_rail(&mut self, dir: DpadDirection) -> Result<u64, MobileError> {
+        let max_col = self.cols.saturating_sub(1);
+        let max_row = self.rows.saturating_sub(1);
+        match dir {
+            DpadDirection::Left => {
+                self.focus_col = self.focus_col.saturating_sub(1);
+                self.row_memory.insert(self.focus_row, self.focus_col);
+            }
+            DpadDirection::Right => {
+                self.focus_col = self.focus_col.saturating_add(1).min(max_col);
+                self.row_memory.insert(self.focus_row, self.focus_col);
+            }
+            DpadDirection::Up => {
+                self.row_memory.insert(self.focus_row, self.focus_col);
+                self.focus_row = self.focus_row.saturating_sub(1);
+                self.focus_col = self
+                    .row_memory
+                    .get(&self.focus_row)
+                    .copied()
+                    .unwrap_or(self.focus_col)
+                    .min(max_col);
+            }
+            DpadDirection::Down => {
+                self.row_memory.insert(self.focus_row, self.focus_col);
+                self.focus_row = self.focus_row.saturating_add(1).min(max_row);
+                self.focus_col = self
+                    .row_memory
+                    .get(&self.focus_row)
+                    .copied()
+                    .unwrap_or(self.focus_col)
+                    .min(max_col);
+            }
+            DpadDirection::Select | DpadDirection::Back => {
+                self.row_memory.insert(self.focus_row, self.focus_col);
+            }
+        }
+        let _ = max_row;
+        Ok(u64::from(self.focus_row) * u64::from(self.cols) + u64::from(self.focus_col))
     }
 
     /// Moves focus from a D-pad input and clamps it inside the grid bounds.
@@ -1610,6 +1664,576 @@ mod posture_tests {
             MobilePostureState::sanitize_lane_b_preview("\x1b[31m+ok\x1b[0m\u{202E}txt\x00"),
             "+oktxt"
         );
+        Ok(())
+    }
+}
+
+/// Maximum file sections stored inside [`MobileDiffTriageState`].
+pub const MAX_MOBILE_DIFF_SECTIONS: usize = 128;
+/// Maximum lines stored inside one [`MobileDiffSection`].
+pub const MAX_MOBILE_DIFF_LINES_PER_SECTION: usize = 400;
+/// Maximum steps stored inside [`MobilePlanChecklistState`].
+pub const MAX_MOBILE_PLAN_STEPS: usize = 128;
+
+/// One risk-classified unified diff section for mobile and tablet review.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct MobileDiffSection {
+    pub path: String,
+    pub risk_label: String,
+    pub folded: bool,
+    pub lines: Vec<String>,
+}
+
+impl Default for MobileDiffSection {
+    fn default() -> Self {
+        Self {
+            path: String::new(),
+            risk_label: srx_kit::DiffHunkRisk::Normal.label().to_owned(),
+            folded: false,
+            lines: Vec::new(),
+        }
+    }
+}
+
+impl MobileDiffSection {
+    /// Recomputes the canonical [`srx_kit::DiffHunkRisk`] for this section.
+    #[must_use]
+    pub fn risk(&self) -> srx_kit::DiffHunkRisk {
+        let joined = self.lines.join("\n");
+        srx_kit::classify_hunk_risk(&self.path, &joined)
+    }
+}
+
+/// Risk-sorted diff triage state with automatic boilerplate folding.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct MobileDiffTriageState {
+    pub sections: Vec<MobileDiffSection>,
+    pub truncated: bool,
+}
+
+impl MobileDiffTriageState {
+    /// Parses a unified diff, scrubs Lane B text, classifies risk, and auto-folds boilerplate.
+    #[must_use]
+    pub fn from_unified_diff(diff_utf8: &str) -> Self {
+        let mut raw_sections: Vec<(String, Vec<String>)> = Vec::new();
+        let mut cur_path = "diff".to_owned();
+        let mut cur_lines: Vec<String> = Vec::new();
+        let mut truncated = false;
+
+        for line in diff_utf8.lines() {
+            if let Some(rest) = line.strip_prefix("diff --git ") {
+                if !cur_lines.is_empty() {
+                    if raw_sections.len() < MAX_MOBILE_DIFF_SECTIONS {
+                        raw_sections.push((
+                            std::mem::take(&mut cur_path),
+                            std::mem::take(&mut cur_lines),
+                        ));
+                    } else {
+                        truncated = true;
+                        cur_lines.clear();
+                    }
+                }
+                let next_path = rest
+                    .split_once(" b/")
+                    .map(|(_, b)| b.trim())
+                    .unwrap_or_else(|| rest.trim());
+                cur_path = MobilePostureState::sanitize_lane_b_preview(next_path);
+                if cur_lines.len() < MAX_MOBILE_DIFF_LINES_PER_SECTION {
+                    cur_lines.push(MobilePostureState::sanitize_lane_b_preview(line));
+                } else {
+                    truncated = true;
+                }
+            } else {
+                if cur_path == "diff"
+                    && let Some(path) = line.strip_prefix("+++ b/")
+                {
+                    let clean = MobilePostureState::sanitize_lane_b_preview(path.trim());
+                    if !clean.is_empty() {
+                        cur_path = clean;
+                    }
+                }
+                if cur_lines.len() < MAX_MOBILE_DIFF_LINES_PER_SECTION {
+                    cur_lines.push(MobilePostureState::sanitize_lane_b_preview(line));
+                } else {
+                    truncated = true;
+                }
+            }
+        }
+        if !cur_lines.is_empty() {
+            if raw_sections.len() < MAX_MOBILE_DIFF_SECTIONS {
+                raw_sections.push((cur_path, cur_lines));
+            } else {
+                truncated = true;
+            }
+        }
+
+        let mut sections: Vec<MobileDiffSection> = raw_sections
+            .into_iter()
+            .map(|(path, lines)| {
+                let joined = lines.join("\n");
+                let risk = srx_kit::classify_hunk_risk(&path, &joined);
+                MobileDiffSection {
+                    path,
+                    risk_label: risk.label().to_owned(),
+                    folded: risk == srx_kit::DiffHunkRisk::Boilerplate,
+                    lines,
+                }
+            })
+            .collect();
+        sections.sort_by_key(MobileDiffSection::risk);
+        Self {
+            sections,
+            truncated,
+        }
+    }
+
+    /// Returns `(high, normal, boilerplate)` section counts.
+    #[must_use]
+    pub fn risk_counts(&self) -> (usize, usize, usize) {
+        let mut high = 0usize;
+        let mut normal = 0usize;
+        let mut boilerplate = 0usize;
+        for section in &self.sections {
+            match section.risk() {
+                srx_kit::DiffHunkRisk::High => high += 1,
+                srx_kit::DiffHunkRisk::Normal => normal += 1,
+                srx_kit::DiffHunkRisk::Boilerplate => boilerplate += 1,
+            }
+        }
+        (high, normal, boilerplate)
+    }
+
+    /// Toggles the folded state for `index` and returns the new state.
+    pub fn toggle_fold(&mut self, index: usize) -> bool {
+        let Some(section) = self.sections.get_mut(index) else {
+            return false;
+        };
+        section.folded = !section.folded;
+        section.folded
+    }
+
+    /// Expands all diff sections.
+    pub fn expand_all(&mut self) {
+        for section in &mut self.sections {
+            section.folded = false;
+        }
+    }
+
+    /// Folds all boilerplate diff sections.
+    pub fn fold_boilerplate(&mut self) {
+        for section in &mut self.sections {
+            if section.risk() == srx_kit::DiffHunkRisk::Boilerplate {
+                section.folded = true;
+            }
+        }
+    }
+
+    /// Encodes diff triage state as UTF-8 JSON bytes.
+    pub fn to_json_bytes(&self) -> Result<Vec<u8>, MobileError> {
+        serde_json::to_vec(self).map_err(|e| MobileError::Codec(format!("encode diff triage: {e}")))
+    }
+
+    /// Decodes diff triage state from JSON, sanitizes strings, and recomputes risk labels.
+    pub fn from_json_bytes(bytes: &[u8]) -> Result<Self, MobileError> {
+        let mut decoded: Self = serde_json::from_slice(bytes)
+            .map_err(|e| MobileError::Codec(format!("decode diff triage: {e}")))?;
+        if decoded.sections.len() > MAX_MOBILE_DIFF_SECTIONS {
+            decoded.sections.truncate(MAX_MOBILE_DIFF_SECTIONS);
+            decoded.truncated = true;
+        }
+        for section in &mut decoded.sections {
+            section.path = MobilePostureState::sanitize_lane_b_preview(&section.path);
+            if section.lines.len() > MAX_MOBILE_DIFF_LINES_PER_SECTION {
+                section.lines.truncate(MAX_MOBILE_DIFF_LINES_PER_SECTION);
+                decoded.truncated = true;
+            }
+            for line in &mut section.lines {
+                *line = MobilePostureState::sanitize_lane_b_preview(line);
+            }
+            let risk = section.risk();
+            section.risk_label = risk.label().to_owned();
+        }
+        decoded.sections.sort_by_key(MobileDiffSection::risk);
+        Ok(decoded)
+    }
+}
+
+/// Ambient token, USD spend, and circuit-breaker status mirrored to companion surfaces.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct MobileAmbientUsageState {
+    pub prompt_tokens: u64,
+    pub completion_tokens: u64,
+    pub total_usd_micros: u64,
+    pub task_usd_cap_micros: u64,
+    pub breaker_state: String,
+    pub badge_label: String,
+    pub alert: bool,
+}
+
+impl MobileAmbientUsageState {
+    /// Formats a sanitized ambient usage state from raw telemetry values.
+    #[must_use]
+    pub fn from_usage(
+        prompt_tokens: u64,
+        completion_tokens: u64,
+        total_usd_micros: u64,
+        task_usd_cap_micros: u64,
+        breaker_state: &str,
+    ) -> Self {
+        let clean_breaker = MobilePostureState::sanitize_lane_b_preview(breaker_state);
+        let (badge_label, alert) = srx_kit::format_ambient_usage_badge(
+            prompt_tokens,
+            completion_tokens,
+            total_usd_micros,
+            task_usd_cap_micros,
+            &clean_breaker,
+        );
+        Self {
+            prompt_tokens,
+            completion_tokens,
+            total_usd_micros,
+            task_usd_cap_micros,
+            breaker_state: clean_breaker,
+            badge_label,
+            alert,
+        }
+    }
+
+    /// Builds ambient usage state directly from a daemon [`srx_proto::UsageSummaryResp`].
+    #[must_use]
+    pub fn from_usage_resp(resp: &srx_proto::UsageSummaryResp) -> Self {
+        Self::from_usage(
+            resp.prompt_tokens,
+            resp.completion_tokens,
+            resp.total_usd_micros,
+            resp.task_usd_cap_micros,
+            &resp.circuit_breaker_state,
+        )
+    }
+
+    /// Encodes ambient usage state as UTF-8 JSON bytes.
+    pub fn to_json_bytes(&self) -> Result<Vec<u8>, MobileError> {
+        serde_json::to_vec(self)
+            .map_err(|e| MobileError::Codec(format!("encode ambient usage: {e}")))
+    }
+
+    /// Decodes ambient usage state from JSON and recomputes `badge_label` and `alert`.
+    pub fn from_json_bytes(bytes: &[u8]) -> Result<Self, MobileError> {
+        let decoded: Self = serde_json::from_slice(bytes)
+            .map_err(|e| MobileError::Codec(format!("decode ambient usage: {e}")))?;
+        Ok(Self::from_usage(
+            decoded.prompt_tokens,
+            decoded.completion_tokens,
+            decoded.total_usd_micros,
+            decoded.task_usd_cap_micros,
+            &decoded.breaker_state,
+        ))
+    }
+}
+
+/// One selectable proposal step inside [`MobilePlanChecklistState`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct MobilePlanStep {
+    pub id: String,
+    pub op_tag: String,
+    pub summary: String,
+    pub selected: bool,
+}
+
+/// Editable Plan Preview checklist with fail-closed taint and declassification gating.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct MobilePlanChecklistState {
+    pub steps: Vec<MobilePlanStep>,
+    pub cursor: usize,
+    pub has_tainted_sources: bool,
+    pub declassification_confirmed: bool,
+}
+
+impl MobilePlanChecklistState {
+    /// Creates a bounded, sanitized checklist with declassification unconfirmed by default.
+    #[must_use]
+    pub fn new(steps: Vec<MobilePlanStep>, has_tainted_sources: bool) -> Self {
+        let clean_steps: Vec<MobilePlanStep> = steps
+            .into_iter()
+            .take(MAX_MOBILE_PLAN_STEPS)
+            .map(|step| MobilePlanStep {
+                id: MobilePostureState::sanitize_lane_b_preview(&step.id),
+                op_tag: MobilePostureState::sanitize_lane_b_preview(&step.op_tag),
+                summary: MobilePostureState::sanitize_lane_b_preview(&step.summary),
+                selected: step.selected,
+            })
+            .collect();
+        Self {
+            steps: clean_steps,
+            cursor: 0,
+            has_tainted_sources,
+            declassification_confirmed: false,
+        }
+    }
+
+    /// Moves the selection cursor with modular wrap-around.
+    pub fn move_cursor(&mut self, delta: isize) {
+        let len = self.steps.len();
+        if len == 0 {
+            self.cursor = 0;
+            return;
+        }
+        let len_i = isize::try_from(len).unwrap_or(isize::MAX);
+        let cur_i = isize::try_from(self.cursor.min(len - 1)).unwrap_or(0);
+        let next = (cur_i.saturating_add(delta % len_i) + len_i) % len_i;
+        self.cursor = usize::try_from(next).unwrap_or(0);
+    }
+
+    /// Toggles selection for `index` and returns the new selection state.
+    pub fn toggle_index(&mut self, index: usize) -> Option<bool> {
+        let step = self.steps.get_mut(index)?;
+        step.selected = !step.selected;
+        Some(step.selected)
+    }
+
+    /// Toggles selection for the step under the current cursor.
+    pub fn toggle_cursor(&mut self) -> Option<bool> {
+        self.toggle_index(self.cursor)
+    }
+
+    /// Selects every plan step.
+    pub fn select_all(&mut self) {
+        for step in &mut self.steps {
+            step.selected = true;
+        }
+    }
+
+    /// Clears selection on every plan step.
+    pub fn clear_all(&mut self) {
+        for step in &mut self.steps {
+            step.selected = false;
+        }
+    }
+
+    /// Counts currently selected plan steps.
+    #[must_use]
+    pub fn selected_count(&self) -> usize {
+        self.steps.iter().filter(|s| s.selected).count()
+    }
+
+    /// Returns total step count in the checklist.
+    #[must_use]
+    pub fn total_count(&self) -> usize {
+        self.steps.len()
+    }
+
+    /// Returns IDs of all selected steps in display order.
+    #[must_use]
+    pub fn selected_ids(&self) -> Vec<String> {
+        self.steps
+            .iter()
+            .filter(|s| s.selected)
+            .map(|s| s.id.clone())
+            .collect()
+    }
+
+    /// Records explicit operator confirmation for tainted external sources.
+    pub fn confirm_declassification(&mut self) {
+        self.declassification_confirmed = true;
+    }
+
+    /// Returns `true` when at least one step is selected and taint gating is satisfied.
+    #[must_use]
+    pub fn can_apply(&self) -> bool {
+        self.selected_count() > 0 && (!self.has_tainted_sources || self.declassification_confirmed)
+    }
+
+    /// Encodes plan checklist state as UTF-8 JSON bytes.
+    pub fn to_json_bytes(&self) -> Result<Vec<u8>, MobileError> {
+        serde_json::to_vec(self)
+            .map_err(|e| MobileError::Codec(format!("encode plan checklist: {e}")))
+    }
+
+    /// Decodes plan checklist state from JSON, bounds lengths, scrubs text, and clamps cursor.
+    pub fn from_json_bytes(bytes: &[u8]) -> Result<Self, MobileError> {
+        let mut decoded: Self = serde_json::from_slice(bytes)
+            .map_err(|e| MobileError::Codec(format!("decode plan checklist: {e}")))?;
+        decoded.steps.truncate(MAX_MOBILE_PLAN_STEPS);
+        for step in &mut decoded.steps {
+            step.id = MobilePostureState::sanitize_lane_b_preview(&step.id);
+            step.op_tag = MobilePostureState::sanitize_lane_b_preview(&step.op_tag);
+            step.summary = MobilePostureState::sanitize_lane_b_preview(&step.summary);
+        }
+        decoded.cursor = if decoded.steps.is_empty() {
+            0
+        } else {
+            decoded.cursor.min(decoded.steps.len() - 1)
+        };
+        Ok(decoded)
+    }
+}
+
+#[cfg(test)]
+mod ux_parity_tests {
+    use super::*;
+    use crate::TvResolution;
+
+    #[test]
+    fn tv_focus_controller_rail_memory_restores_per_row_column_and_clamps()
+    -> Result<(), MobileError> {
+        let mut tv = TvFocusController::new(
+            TvSafeArea {
+                resolution: TvResolution::Uhd4k,
+                overscan_margin_pct: 5,
+            },
+            4,
+            3,
+        );
+        // Move to (row 0, col 3) via rail stepping.
+        let _ = tv.step_rail(DpadDirection::Right)?;
+        let _ = tv.step_rail(DpadDirection::Right)?;
+        let idx = tv.step_rail(DpadDirection::Right)?;
+        assert_eq!((tv.focus_row, tv.focus_col, idx), (0, 3, 3));
+        assert_eq!(tv.last_col_for_row(0), Some(3));
+
+        // Step down to row 1 (inherits col 3), then move left to col 1.
+        let _ = tv.step_rail(DpadDirection::Down)?;
+        assert_eq!((tv.focus_row, tv.focus_col), (1, 3));
+        let _ = tv.step_rail(DpadDirection::Left)?;
+        let _ = tv.step_rail(DpadDirection::Left)?;
+        assert_eq!((tv.focus_row, tv.focus_col), (1, 1));
+        assert_eq!(tv.last_col_for_row(1), Some(1));
+
+        // Step back up to row 0: restores remembered col 3.
+        let _ = tv.step_rail(DpadDirection::Up)?;
+        assert_eq!((tv.focus_row, tv.focus_col), (0, 3));
+
+        // Original spatial `step` moves vertically without restoring row memory.
+        let _ = tv.step(DpadDirection::Down)?;
+        assert_eq!((tv.focus_row, tv.focus_col), (1, 3));
+
+        tv.clear_row_memory();
+        assert_eq!(tv.last_col_for_row(0), None);
+        assert_eq!(tv.last_col_for_row(1), None);
+        Ok(())
+    }
+
+    #[test]
+    fn mobile_diff_triage_sorts_by_risk_autofolds_boilerplate_and_resists_json_downgrade()
+    -> Result<(), MobileError> {
+        let diff = "\
+diff --git a/Cargo.lock b/Cargo.lock
+@@ -1 +1 @@
++checksum = \"abc\"
+diff --git a/src/lib.rs b/src/lib.rs
+@@ -1 +1 @@
++pub fn \x1b[32mok\x1b[0m\u{202E}() {}
+diff --git a/policies/main.cedar b/policies/main.cedar
+@@ -1 +1 @@
++permit(principal);
+";
+        let mut triage = MobileDiffTriageState::from_unified_diff(diff);
+        assert_eq!(triage.risk_counts(), (1, 1, 1));
+        assert_eq!(triage.sections[0].path, "policies/main.cedar");
+        assert_eq!(triage.sections[0].risk_label, "HIGH");
+        assert!(!triage.sections[0].folded);
+        assert_eq!(triage.sections[1].path, "src/lib.rs");
+        assert!(!triage.sections[1].folded);
+        assert!(triage.sections[1].lines[2].contains("ok()"));
+        assert!(!triage.sections[1].lines[2].contains('\u{202E}'));
+        assert_eq!(triage.sections[2].path, "Cargo.lock");
+        assert_eq!(triage.sections[2].risk_label, "AUTO-FOLD");
+        assert!(triage.sections[2].folded);
+
+        assert!(!triage.toggle_fold(2));
+        triage.fold_boilerplate();
+        assert!(triage.sections[2].folded);
+        triage.expand_all();
+        assert!(!triage.sections[2].folded);
+
+        // Forged JSON downgrading cedar risk label to "STD" must be recomputed back to "HIGH".
+        let mut forged = triage.clone();
+        forged.sections[0].risk_label = "STD".to_owned();
+        let rt = MobileDiffTriageState::from_json_bytes(&forged.to_json_bytes()?)?;
+        assert_eq!(rt.sections[0].risk_label, "HIGH");
+        Ok(())
+    }
+
+    #[test]
+    fn mobile_ambient_usage_formats_alerts_and_resists_json_alert_spoof() -> Result<(), MobileError>
+    {
+        let ok = MobileAmbientUsageState::from_usage(800, 100, 100_000, 500_000, "closed");
+        assert_eq!(ok.badge_label, "900 tok · $0.10/$0.50");
+        assert!(!ok.alert);
+
+        let near_cap = MobileAmbientUsageState::from_usage(10_000, 2_500, 420_000, 500_000, "ok");
+        assert_eq!(near_cap.badge_label, "12.5k tok · $0.42/$0.50");
+        assert!(near_cap.alert);
+
+        let resp = srx_proto::UsageSummaryResp {
+            active_model: "local".to_owned(),
+            prompt_tokens: 1_500_000,
+            completion_tokens: 0,
+            total_usd_micros: 1_230_000,
+            task_usd_cap_micros: 0,
+            campaign_usd_cap_micros: 0,
+            active_sessions: 1,
+            active_schedules: 0,
+            circuit_breaker_state: "open".to_owned(),
+        };
+        let mut open = MobileAmbientUsageState::from_usage_resp(&resp);
+        assert_eq!(open.badge_label, "1.5M tok · $1.23 [OPEN]");
+        assert!(open.alert);
+
+        // Forged JSON setting alert = false must fail closed on decode.
+        open.alert = false;
+        open.badge_label = "spoofed".to_owned();
+        let rt = MobileAmbientUsageState::from_json_bytes(&open.to_json_bytes()?)?;
+        assert!(rt.alert);
+        assert_eq!(rt.badge_label, "1.5M tok · $1.23 [OPEN]");
+        Ok(())
+    }
+
+    #[test]
+    fn mobile_plan_checklist_sanitizes_navigates_and_enforces_taint_gate() -> Result<(), MobileError>
+    {
+        let mut checklist = MobilePlanChecklistState::new(
+            vec![
+                MobilePlanStep {
+                    id: "s1\x00".to_owned(),
+                    op_tag: "[CREATE]".to_owned(),
+                    summary: "\x1b[31mAdd policy\x1b[0m\u{202E}".to_owned(),
+                    selected: true,
+                },
+                MobilePlanStep {
+                    id: "s2".to_owned(),
+                    op_tag: "[PATCH]".to_owned(),
+                    summary: "Update docs".to_owned(),
+                    selected: false,
+                },
+            ],
+            true,
+        );
+        assert_eq!(checklist.steps[0].id, "s1");
+        assert_eq!(checklist.steps[0].summary, "Add policy");
+        assert_eq!(checklist.selected_count(), 1);
+        assert!(!checklist.can_apply());
+
+        checklist.move_cursor(-1);
+        assert_eq!(checklist.cursor, 1);
+        assert_eq!(checklist.toggle_cursor(), Some(true));
+        assert_eq!(checklist.selected_ids(), vec!["s1", "s2"]);
+
+        checklist.confirm_declassification();
+        assert!(checklist.can_apply());
+
+        checklist.clear_all();
+        assert!(!checklist.can_apply());
+        checklist.select_all();
+        assert!(checklist.can_apply());
+
+        let rt = MobilePlanChecklistState::from_json_bytes(&checklist.to_json_bytes()?)?;
+        assert_eq!(rt, checklist);
         Ok(())
     }
 }
