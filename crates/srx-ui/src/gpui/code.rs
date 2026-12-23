@@ -292,6 +292,11 @@ pub fn render_code_pane(
                 );
 
             let find_bar = if find_focused || !view.editor_find_buf.is_empty() {
+                let find_display = if find_focused {
+                    view.ime_state.display_with_preedit(&view.editor_find_buf)
+                } else {
+                    view.editor_find_buf.clone()
+                };
                 div()
                     .flex()
                     .flex_row()
@@ -308,8 +313,7 @@ pub fn render_code_pane(
                             .text_xs()
                             .text_color(rgba8(chrome.fg_primary))
                             .child(format!(
-                                "Find: {}{}",
-                                view.editor_find_buf,
+                                "Find: {find_display}{}",
                                 if find_focused { "|" } else { "" }
                             )),
                     )
@@ -325,6 +329,7 @@ pub fn render_code_pane(
             };
 
             let edit_bar = if !kiosk && line_edit_focused {
+                let line_display = view.ime_state.display_with_preedit(&view.editor_line_buf);
                 div()
                     .flex()
                     .flex_row()
@@ -341,7 +346,7 @@ pub fn render_code_pane(
                             .font_family(mono.clone())
                             .text_xs()
                             .text_color(rgba8(chrome.fg_primary))
-                            .child(format!("L{}: {}|", cursor_line + 1, view.editor_line_buf)),
+                            .child(format!("L{}: {line_display}|", cursor_line + 1)),
                     )
                     .child(
                         div()

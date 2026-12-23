@@ -950,12 +950,13 @@ mode = \"nerd-font\"
     #[cfg(unix)]
     #[test]
     fn default_sidecar_font_dirs_canonicalizes_symlinked_exe() {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let seq = SEQ.fetch_add(1, Ordering::Relaxed);
         let root =
-            std::env::temp_dir().join(format!("srx-kit-font-link-{}-{nanos}", std::process::id()));
+            std::env::temp_dir().join(format!("srx-kit-font-link-{}-{seq}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
         let real_bin_dir = root.join("Cellar/sharbh/bin");
         let link_bin_dir = root.join("bin");
         fs::create_dir_all(&real_bin_dir).unwrap_or_else(|e| panic!("mkdir real: {e}"));

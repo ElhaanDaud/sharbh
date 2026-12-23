@@ -332,8 +332,10 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(ime.display_with_preedit("hi "), "hi にほん");
+        assert_eq!(ime.display_with_preedit(""), "にほん");
         ime.clear();
         assert_eq!(ime.display_with_preedit("hi "), "hi ");
+        assert_eq!(ime.display_with_preedit(""), "");
 
         let tmp = std::env::temp_dir().join(format!("srx-ui-ime-vim-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);

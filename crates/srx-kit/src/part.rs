@@ -165,11 +165,16 @@ impl PartViewHost {
             ]
         };
 
-        for idx in 0..PART_REGION_COUNT {
-            if !self.visible[idx] && next[idx] {
-                self.dirty[idx] = true;
+        for ((vis, dirty), next_vis) in self
+            .visible
+            .iter_mut()
+            .zip(self.dirty.iter_mut())
+            .zip(next)
+        {
+            if !*vis && next_vis {
+                *dirty = true;
             }
-            self.visible[idx] = next[idx];
+            *vis = next_vis;
         }
     }
 

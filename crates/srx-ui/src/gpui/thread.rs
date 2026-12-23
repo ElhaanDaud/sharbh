@@ -307,12 +307,18 @@ pub fn render_thread_stage(
         ChatMode::Fast => "Fast",
     };
     let composer_focused = view.active_input == InputTarget::ChatComposer;
-    let composer_text = if view.ag.chat_composer.input.is_empty() {
-        "Write a prompt, /plan, /fast, or /btw ...".to_owned()
-    } else if composer_focused {
-        format!("{}|", view.ag.chat_composer.input)
+    let composer_display = if composer_focused {
+        view.ime_state
+            .display_with_preedit(&view.ag.chat_composer.input)
     } else {
         view.ag.chat_composer.input.clone()
+    };
+    let composer_text = if composer_display.is_empty() {
+        "Write a prompt, /plan, /fast, or /btw ...".to_owned()
+    } else if composer_focused {
+        format!("{composer_display}|")
+    } else {
+        composer_display
     };
 
     div()
