@@ -383,6 +383,7 @@ pub struct DaemonSnapshot {
     pub swarm_events: Vec<SwarmPushEvent>,
     pub usage_model: String,
     pub circuit_breaker_state: String,
+    pub usage_summary: Option<UsageSummaryResp>,
     pub schedule_count: usize,
     pub subagent_count: usize,
     pub customization_count: usize,
@@ -1149,10 +1150,12 @@ mod unix {
         .unwrap_or_default();
         let mut usage_model = String::new();
         let mut circuit_breaker_state = String::new();
+        let mut usage_summary = None;
         if let Ok(mut usage) = call_json::<UsageSummaryResp>(&mut client, CMD_USAGE_SUMMARY, &[]) {
             sanitize_usage_summary(&mut usage);
-            usage_model = usage.active_model;
-            circuit_breaker_state = usage.circuit_breaker_state;
+            usage_model = usage.active_model.clone();
+            circuit_breaker_state = usage.circuit_breaker_state.clone();
+            usage_summary = Some(usage);
         }
         let schedule_count = call_json::<Vec<ScheduleRecord>>(&mut client, CMD_SCHEDULE_LIST, &[])
             .map(|v| v.len())
@@ -1220,6 +1223,7 @@ mod unix {
             swarm_events,
             usage_model,
             circuit_breaker_state,
+            usage_summary,
             schedule_count,
             subagent_count,
             customization_count,

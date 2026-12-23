@@ -14,6 +14,7 @@ use crate::workspace::{
 use srx_icons::theme::{Rgba8, ThemeId, ThemePolarity, spec_for};
 use srx_icons::{FileTint, OpticalSize, resolve_file_icon};
 use srx_kit::tv::{TV_OVERSCAN_PERCENT, TvFocusProfile, TvSanitizedView, canonical_wallboard_grid};
+use srx_kit::{DiffHunkRisk, classify_hunk_risk, format_ambient_usage_badge};
 use srx_policy::PolicyDecision;
 use srx_proto::{EgressTier, GateStatus, SessionReadResp, WorktreeCardState, WorktreeDiffResp};
 
@@ -469,6 +470,12 @@ textarea { min-height: 112px; resize: vertical; }
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
   .btn:hover { transform: none; }
 }
+.diff-section { margin-top: 0.65rem; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--panel); }
+.diff-section--high { border-color: var(--bad); }
+.diff-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.45rem 0.75rem; background: var(--elev); border-bottom: 1px solid var(--border); font-size: 0.82rem; }
+.diff-fold { margin-top: 0.65rem; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); overflow: hidden; }
+.diff-fold > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.45rem 0.75rem; background: var(--elev); font-size: 0.82rem; color: var(--muted); list-style: none; }
+.diff-fold > summary::-webkit-details-marker { display: none; }
 .tv-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; min-width: 0; }
 .tv-title { font-size: clamp(2rem, 4.4vw, 3.4rem); letter-spacing: -0.03em; margin: 0; line-height: 1.08; }
 .tv-kpis { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
@@ -1063,6 +1070,183 @@ pub fn render_slug_page(egress: EgressTier, slug: &str) -> String {
 fn select_opt(val: &str, current: &str) -> String {
     let sel = if val == current { " selected" } else { "" };
     format!("<option value=\"{val}\"{sel}>{val}</option>")
+}
+
+fn render_diff_table_rows(
+    lines: &[&str],
+    start_ln: usize,
+    remaining: usize,
+) -> (String, usize, bool) {
+    let mut rows = String::new();
+    let mut count = 0usize;
+    let mut truncated = false;
+    for line in lines {
+        if count >= remaining {
+            truncated = true;
+            break;
+        }
+        let (cls, sig) = if line.starts_with("@@") {
+            ("code-line--hit", "@")
+        } else if line.starts_with('+') && !line.starts_with("+++") {
+            ("diff-add", "+")
+        } else if line.starts_with('-') && !line.starts_with("---") {
+            ("diff-del", "-")
+        } else {
+            ("diff-ctx", " ")
+        };
+        rows.push_str(&format!(
+            "<tr class=\"{cls}\"><td class=\"code-ln\">{}</td><td class=\"diff-sig\">{sig}</td><td class=\"code-src\">{}</td></tr>",
+            start_ln + count + 1,
+            html_escape(line),
+        ));
+        count += 1;
+    }
+    (rows, count, truncated)
+}
+
+fn render_worktree_diff_html(wd: &WorktreeDiffResp) -> String {
+    const MAX_WORKTREE_DIFF_LINES: usize = 2_000;
+
+    struct DiffSection<'a> {
+        path: String,
+        lines: Vec<&'a str>,
+        risk: DiffHunkRisk,
+        order: usize,
+    }
+
+    let mut sections: Vec<DiffSection<'_>> = Vec::new();
+    let mut cur_path: Option<String> = None;
+    let mut cur_lines: Vec<&str> = Vec::new();
+    for line in wd.diff_utf8.lines() {
+        if let Some(rest) = line.strip_prefix("diff --git ") {
+            if let Some(prev_path) = cur_path.take() {
+                let body = cur_lines.join("\n");
+                let risk = classify_hunk_risk(&prev_path, &body);
+                let order = sections.len();
+                sections.push(DiffSection {
+                    path: prev_path,
+                    lines: cur_lines,
+                    risk,
+                    order,
+                });
+                cur_lines = Vec::new();
+            }
+            let target = rest
+                .split_whitespace()
+                .nth(1)
+                .map(|p| p.strip_prefix("b/").unwrap_or(p))
+                .unwrap_or("patch");
+            cur_path = Some(target.to_owned());
+            cur_lines.push(line);
+        } else if cur_path.is_some() {
+            if let Some(next_path) = line.strip_prefix("+++ b/")
+                && !next_path.is_empty()
+            {
+                cur_path = Some(next_path.to_owned());
+            }
+            cur_lines.push(line);
+        }
+    }
+    if let Some(last_path) = cur_path.take() {
+        let body = cur_lines.join("\n");
+        let risk = classify_hunk_risk(&last_path, &body);
+        let order = sections.len();
+        sections.push(DiffSection {
+            path: last_path,
+            lines: cur_lines,
+            risk,
+            order,
+        });
+    }
+
+    if sections.is_empty() {
+        let all_lines: Vec<&str> = wd.diff_utf8.lines().collect();
+        let (mut rows, _, lines_truncated) =
+            render_diff_table_rows(&all_lines, 0, MAX_WORKTREE_DIFF_LINES);
+        if rows.is_empty() {
+            rows.push_str("<tr class=\"diff-ctx\"><td class=\"code-ln\">0</td><td class=\"diff-sig\"> </td><td class=\"code-src\">Clean worktree (no diff).</td></tr>");
+        }
+        let trunc_badge = if wd.truncated || lines_truncated {
+            " <span class=\"badge badge-warn\">Truncated</span>"
+        } else {
+            ""
+        };
+        return format!(
+            "<div class=\"card-spacer\"><h4>Worktree Diff: <code>{}</code>{trunc_badge}</h4>\
+<div class=\"code-view\"><table>{rows}</table></div></div>",
+            html_escape(&wd.worktree_id),
+        );
+    }
+
+    sections.sort_by_key(|s| {
+        let rank = match s.risk {
+            DiffHunkRisk::High => 0u8,
+            DiffHunkRisk::Normal => 1u8,
+            DiffHunkRisk::Boilerplate => 2u8,
+        };
+        (rank, s.order)
+    });
+
+    let mut high_cnt = 0usize;
+    let mut norm_cnt = 0usize;
+    let mut bp_cnt = 0usize;
+    for s in &sections {
+        match s.risk {
+            DiffHunkRisk::High => high_cnt += 1,
+            DiffHunkRisk::Normal => norm_cnt += 1,
+            DiffHunkRisk::Boilerplate => bp_cnt += 1,
+        }
+    }
+    let mut summary = String::from("<div class=\"pills\">");
+    if high_cnt > 0 {
+        summary.push_str(&format!(
+            "<span class=\"badge badge-bad\">{high_cnt} high-risk</span>"
+        ));
+    }
+    summary.push_str(&format!("<span class=\"badge\">{norm_cnt} normal</span>"));
+    if bp_cnt > 0 {
+        summary.push_str(&format!(
+            "<span class=\"badge\">{bp_cnt} auto-folded</span>"
+        ));
+    }
+    summary.push_str("</div>");
+
+    let mut rendered_lines = 0usize;
+    let mut lines_truncated = false;
+    let mut body_html = String::new();
+    for s in &sections {
+        let remaining = MAX_WORKTREE_DIFF_LINES.saturating_sub(rendered_lines);
+        if remaining == 0 {
+            lines_truncated = true;
+            break;
+        }
+        let (rows, used, hit_cap) = render_diff_table_rows(&s.lines, 0, remaining);
+        rendered_lines += used;
+        lines_truncated |= hit_cap;
+        let path_esc = html_escape(&s.path);
+        let line_count = s.lines.len();
+        match s.risk {
+            DiffHunkRisk::High => body_html.push_str(&format!(
+                "<div class=\"diff-section diff-section--high\"><div class=\"diff-section-head\"><span><span class=\"badge badge-bad\">[HIGH]</span> <code>{path_esc}</code></span><span class=\"badge\">{line_count} lines</span></div><div class=\"code-view\"><table>{rows}</table></div></div>"
+            )),
+            DiffHunkRisk::Normal => body_html.push_str(&format!(
+                "<div class=\"diff-section\"><div class=\"diff-section-head\"><code>{path_esc}</code><span class=\"badge\">{line_count} lines</span></div><div class=\"code-view\"><table>{rows}</table></div></div>"
+            )),
+            DiffHunkRisk::Boilerplate => body_html.push_str(&format!(
+                "<details class=\"diff-fold\"><summary><span><span class=\"badge\">[AUTO-FOLD]</span> <code>{path_esc}</code></span><span class=\"badge\">{line_count} lines</span></summary><div class=\"code-view\"><table>{rows}</table></div></details>"
+            )),
+        }
+    }
+
+    let trunc_badge = if wd.truncated || lines_truncated {
+        " <span class=\"badge badge-warn\">Truncated</span>"
+    } else {
+        ""
+    };
+    format!(
+        "<div class=\"card-spacer\"><h4>Worktree Diff: <code>{}</code>{trunc_badge}</h4>{summary}{body_html}</div>",
+        html_escape(&wd.worktree_id),
+    )
 }
 
 /// Renders the authenticated interactive workspace (`explorer`, `code viewer`, sticky `Cedar`, `/r/<slug>` invites).
@@ -1704,44 +1888,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         wt_rows.push_str("<p class=\"badge\">No worktrees registered.</p>");
     }
     let worktree_diff_html = match view.worktree_diff {
-        Some(wd) => {
-            const MAX_WORKTREE_DIFF_LINES: usize = 2_000;
-            let mut rows = String::new();
-            let mut lines_truncated = false;
-            for (idx, line) in wd.diff_utf8.lines().enumerate() {
-                if idx >= MAX_WORKTREE_DIFF_LINES {
-                    lines_truncated = true;
-                    break;
-                }
-                let (cls, sig) = if line.starts_with("@@") {
-                    ("code-line--hit", "@")
-                } else if line.starts_with('+') && !line.starts_with("+++") {
-                    ("diff-add", "+")
-                } else if line.starts_with('-') && !line.starts_with("---") {
-                    ("diff-del", "-")
-                } else {
-                    ("diff-ctx", " ")
-                };
-                rows.push_str(&format!(
-                    "<tr class=\"{cls}\"><td class=\"code-ln\">{}</td><td class=\"diff-sig\">{sig}</td><td class=\"code-src\">{}</td></tr>",
-                    idx + 1,
-                    html_escape(line),
-                ));
-            }
-            if rows.is_empty() {
-                rows.push_str("<tr class=\"diff-ctx\"><td class=\"code-ln\">0</td><td class=\"diff-sig\"> </td><td class=\"code-src\">Clean worktree (no diff).</td></tr>");
-            }
-            let trunc_badge = if wd.truncated || lines_truncated {
-                " <span class=\"badge badge-warn\">Truncated</span>"
-            } else {
-                ""
-            };
-            format!(
-                "<div class=\"card-spacer\"><h4>Worktree Diff: <code>{}</code>{trunc_badge}</h4>\
-<div class=\"code-view\"><table>{rows}</table></div></div>",
-                html_escape(&wd.worktree_id),
-            )
-        }
+        Some(wd) => render_worktree_diff_html(wd),
         None => String::new(),
     };
     let mut pty_rows = String::new();
@@ -2194,6 +2341,21 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         html_escape(&view.daemon.status_message),
     );
 
+    let usage_badge_html = match &view.daemon.usage_summary {
+        Some(u) => {
+            let (label, alert) = format_ambient_usage_badge(
+                u.prompt_tokens,
+                u.completion_tokens,
+                u.total_usd_micros,
+                u.task_usd_cap_micros,
+                &u.circuit_breaker_state,
+            );
+            let cls = if alert { "badge badge-warn" } else { "badge" };
+            format!("<span class=\"{cls}\">{}</span>", html_escape(&label))
+        }
+        None => String::new(),
+    };
+
     let body = format!(
         "<section class=\"ws-topbar\">\
 <div class=\"ws-topbar-left\">\
@@ -2204,6 +2366,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <span class=\"badge\">Role: {}</span>\
 <span class=\"badge\">GPU: {}</span>\
 <span class=\"badge\">Workspace: {}</span>\
+{usage_badge_html}\
 {approval_beacon_html}\
 </div>\
 </div>\
@@ -3481,5 +3644,90 @@ mod wave2_ui_tests {
         assert!(pending_html.contains("approval-capsule-active"));
         assert!(!pending_html.contains("<script"));
         assert!(!pending_html.contains("style=\""));
+    }
+
+    #[test]
+    fn workspace_renders_ambient_usage_gauge_and_risk_sorted_autofold_diffs() {
+        let sess = sample_session();
+        let board = WorkspacePlanBoard::default();
+        let probe = PolicyProbeInput::default();
+        let daemon = DaemonSnapshot {
+            connected: true,
+            usage_summary: Some(srx_proto::UsageSummaryResp {
+                active_model: "local".to_owned(),
+                prompt_tokens: 10_000,
+                completion_tokens: 2_500,
+                total_usd_micros: 450_000,
+                task_usd_cap_micros: 500_000,
+                campaign_usd_cap_micros: 2_000_000,
+                active_sessions: 1,
+                active_schedules: 0,
+                circuit_breaker_state: "open".to_owned(),
+            }),
+            ..DaemonSnapshot::default()
+        };
+        let wd = WorktreeDiffResp {
+            worktree_id: "wt-1".to_owned(),
+            diff_utf8: "\
+diff --git a/Cargo.lock b/Cargo.lock
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1 +1 @@
++version = \"1\"
+diff --git a/src/main.rs b/src/main.rs
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1 +1 @@
++fn main() {}
+diff --git a/policies/auth.cedar b/policies/auth.cedar
+--- a/policies/auth.cedar
++++ b/policies/auth.cedar
+@@ -1 +1 @@
++permit(principal, action, resource);
+"
+            .to_owned(),
+            truncated: false,
+        };
+        let html = render_workspace_page(&WorkspaceView {
+            egress: EgressTier::AirgapLocal,
+            session: &sess,
+            active_sessions: 1,
+            workspace_label: "sharbh",
+            current_dir: "",
+            entries: &[],
+            open_file: None,
+            highlight_line: None,
+            diff_view: None,
+            search_query: "",
+            search_scope_dir: false,
+            search_hits: &[],
+            plan_board: &board,
+            daemon: &daemon,
+            active_session_output: None,
+            worktree_diff: Some(&wd),
+            audit_events: &[],
+            probe_form: &probe,
+            decision: None,
+            minted_invite: None,
+            notice: None,
+        });
+
+        assert!(html.contains("badge badge-warn"));
+        assert!(html.contains("12.5k tok · $0.45/$0.50 [OPEN]"));
+        let Some(pos_cedar) = html.find("policies/auth.cedar") else {
+            panic!("missing high-risk cedar section");
+        };
+        let Some(pos_main) = html.find("src/main.rs") else {
+            panic!("missing normal src/main.rs section");
+        };
+        let Some(pos_lock) = html.find("Cargo.lock") else {
+            panic!("missing boilerplate Cargo.lock fold");
+        };
+        assert!(pos_cedar < pos_main && pos_main < pos_lock);
+        assert!(html.contains("[HIGH]"));
+        assert!(html.contains("<details class=\"diff-fold\">"));
+        assert!(html.contains("[AUTO-FOLD]"));
+        assert!(!html.contains("<script"));
+        assert!(!html.contains("style=\""));
     }
 }
