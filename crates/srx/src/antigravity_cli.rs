@@ -16,7 +16,7 @@ use srx_proto::{
     SessionForkReq, SessionForkResp, SocketPlane, SubagentDto, SubagentKillReq, SubagentKillResp,
     SubagentMessageReq, SubagentMessageResp, SubagentSpawnReq, UsageSummaryResp,
 };
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Subcommands for `srx schedule`.
 #[derive(Debug, Subcommand)]
@@ -825,5 +825,430 @@ pub fn cmd_settings(action: SettingsAction) -> Result<(), String> {
             Ok(())
         }
         SettingsAction::Catalog { json } => crate::opencode_cli::run_settings_catalog(json),
+    }
+}
+
+/// Built-in Antigravity workflow descriptor exposed by `srx workflows list`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorkflowSpec {
+    pub slug: &'static str,
+    pub mode: &'static str,
+    pub summary: &'static str,
+}
+
+/// Complete catalog of 12 built-in Antigravity workflows across CLI, TUI, Desktop, Web, and Mobile.
+pub const BUILTIN_WORKFLOWS: &[WorkflowSpec] = &[
+    WorkflowSpec {
+        slug: "plan",
+        mode: "Plan",
+        summary: "Draft a step-by-step plan before execution.",
+    },
+    WorkflowSpec {
+        slug: "fast",
+        mode: "Fast",
+        summary: "Execute simple tasks directly with low overhead.",
+    },
+    WorkflowSpec {
+        slug: "btw",
+        mode: "BtwReadOnly",
+        summary: "Ask a read-only side question without mutating context.",
+    },
+    WorkflowSpec {
+        slug: "goal",
+        mode: "Goal",
+        summary: "Run a verified autonomous goal loop until complete.",
+    },
+    WorkflowSpec {
+        slug: "compact",
+        mode: "Compact",
+        summary: "Compact conversation history to free context window.",
+    },
+    WorkflowSpec {
+        slug: "schedule",
+        mode: "Schedule",
+        summary: "Create or manage cron and one-shot background tasks.",
+    },
+    WorkflowSpec {
+        slug: "browser",
+        mode: "Browser",
+        summary: "Automate an isolated browser worker with @eN refs.",
+    },
+    WorkflowSpec {
+        slug: "grill-me",
+        mode: "GrillMe",
+        summary: "Resolve design decisions through an interactive interview.",
+    },
+    WorkflowSpec {
+        slug: "teamwork",
+        mode: "Teamwork",
+        summary: "Coordinate parallel subagents across isolated worktrees.",
+    },
+    WorkflowSpec {
+        slug: "learn",
+        mode: "Learn",
+        summary: "Draft digest-confirmed rules and skills under .agents/.",
+    },
+    WorkflowSpec {
+        slug: "boost",
+        mode: "Boost",
+        summary: "Run deep reasoning with multi-angle verification.",
+    },
+    WorkflowSpec {
+        slug: "ask",
+        mode: "Ask",
+        summary: "Answer questions in read-only advisory mode.",
+    },
+];
+
+/// Maximum bytes read from imported Antigravity config files (`1 MiB`).
+const MAX_IMPORT_CONFIG_BYTES: u64 = 1024 * 1024;
+
+/// Arguments for `srx import-antigravity` (fail-closed, dry-run by default).
+#[derive(Debug, clap::Args)]
+pub struct ImportAntigravityArgs {
+    /// Workspace root containing optional `.agents/`, `GEMINI.md`, and `mcp_config.json`.
+    #[arg(long, default_value = ".")]
+    pub workspace: PathBuf,
+    /// Explicit path to Antigravity CLI `settings.json` (defaults to `~/.gemini/antigravity-cli/settings.json`).
+    #[arg(long)]
+    pub settings: Option<PathBuf>,
+    /// Treat workspace as trusted (when false, untrusted tighten-only clamping applies).
+    #[arg(long)]
+    pub trust: bool,
+    /// Apply mapped settings to `srxd` via `CMD_SETTINGS_UPDATE` (default is dry-run preview).
+    #[arg(long)]
+    pub apply: bool,
+    #[arg(long)]
+    pub state_dir: Option<PathBuf>,
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Summary produced by importing an Antigravity workspace and CLI settings file.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct ImportAntigravitySummary {
+    pub workspace: String,
+    pub settings_source: Option<String>,
+    pub discovered_roots: Vec<String>,
+    pub has_gemini_md: bool,
+    pub has_mcp_config: bool,
+    pub trusted_workspace: bool,
+    pub applied: bool,
+    pub mapped_request: AntigravitySettingsUpdateReq,
+}
+
+fn read_regular_bounded(path: &Path) -> Result<Option<String>, String> {
+    let meta = match std::fs::symlink_metadata(path) {
+        Ok(m) => m,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("Cannot inspect {}: {e}", path.display())),
+    };
+    if meta.file_type().is_symlink() {
+        return Err(format!("Refusing symlink: {}", path.display()));
+    }
+    if !meta.is_file() {
+        return Ok(None);
+    }
+    if meta.len() > MAX_IMPORT_CONFIG_BYTES {
+        return Err(format!(
+            "File {} exceeds {MAX_IMPORT_CONFIG_BYTES} bytes limit",
+            path.display()
+        ));
+    }
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+    Ok(Some(text))
+}
+
+fn map_antigravity_settings_json(
+    raw: &str,
+    trusted: bool,
+) -> Result<AntigravitySettingsUpdateReq, String> {
+    let val: serde_json::Value =
+        serde_json::from_str(raw).map_err(|e| format!("Invalid Antigravity settings JSON: {e}"))?;
+    let mut req = AntigravitySettingsUpdateReq {
+        project_scoped: !trusted,
+        trusted_workspace: trusted,
+        ..AntigravitySettingsUpdateReq::default()
+    };
+    if let Some(m) = val
+        .get("model")
+        .or_else(|| val.get("activeModel"))
+        .or_else(|| val.get("active_model"))
+        .and_then(serde_json::Value::as_str)
+    {
+        req.active_model = Some(m.trim().to_owned());
+    }
+    if let Some(t) = val
+        .get("thinkingLevel")
+        .or_else(|| val.get("thinking_level"))
+        .and_then(serde_json::Value::as_str)
+    {
+        req.thinking_level = Some(t.trim().to_ascii_lowercase());
+    }
+    if let Some(p) = val
+        .get("toolExecutionPolicy")
+        .or_else(|| val.get("executionPolicy"))
+        .or_else(|| val.get("preset"))
+        .and_then(serde_json::Value::as_str)
+    {
+        let norm = match p.trim().to_ascii_lowercase().as_str() {
+            "always-proceed" | "always_proceed" | "auto" => "auto",
+            "strict" => "strict",
+            "proceed-in-sandbox" | "proceed_in_sandbox" => "sandbox",
+            _ => "request_review",
+        };
+        req.preset = Some(norm.to_owned());
+    }
+    if let Some(sb) = val
+        .get("terminalSandbox")
+        .or_else(|| val.get("sandbox"))
+        .or_else(|| val.get("sandboxEnabled"))
+        .and_then(serde_json::Value::as_bool)
+    {
+        req.sandbox_enabled = Some(sb);
+    }
+    if let Some(fa) = val
+        .get("nonWorkspaceFileAccess")
+        .or_else(|| val.get("fileAccessPolicy"))
+        .and_then(serde_json::Value::as_str)
+    {
+        let norm = fa.trim().to_ascii_lowercase();
+        if matches!(norm.as_str(), "allow" | "ask" | "deny") {
+            req.non_workspace_file_access = Some(norm);
+        }
+    }
+    if let Some(ia) = val
+        .get("internetAccessPolicy")
+        .or_else(|| val.get("internetAccess"))
+        .and_then(serde_json::Value::as_str)
+    {
+        let norm = ia.trim().to_ascii_lowercase();
+        if matches!(norm.as_str(), "allow" | "ask" | "deny") {
+            req.internet_access = Some(norm);
+        }
+    }
+    if let Some(arr) = val
+        .get("browserAllowlist")
+        .or_else(|| val.get("browser_allowlist"))
+        .and_then(serde_json::Value::as_array)
+    {
+        let domains: Vec<String> = arr
+            .iter()
+            .take(64)
+            .filter_map(serde_json::Value::as_str)
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty())
+            .collect();
+        if !domains.is_empty() {
+            req.browser_allowlist = Some(domains);
+        }
+    }
+    Ok(req)
+}
+
+/// Inspects an Antigravity CLI settings file and workspace customizations (dry-run by default).
+pub fn cmd_import_antigravity(args: ImportAntigravityArgs) -> Result<(), String> {
+    let settings_path = args.settings.or_else(|| {
+        std::env::var_os("HOME")
+            .map(|h| PathBuf::from(h).join(".gemini/antigravity-cli/settings.json"))
+    });
+    let mut settings_source = None;
+    let mapped_request = if let Some(ref sp) = settings_path {
+        if let Some(raw) = read_regular_bounded(sp)? {
+            settings_source = Some(sp.to_string_lossy().into_owned());
+            map_antigravity_settings_json(&raw, args.trust)?
+        } else {
+            AntigravitySettingsUpdateReq {
+                project_scoped: !args.trust,
+                trusted_workspace: args.trust,
+                ..AntigravitySettingsUpdateReq::default()
+            }
+        }
+    } else {
+        AntigravitySettingsUpdateReq {
+            project_scoped: !args.trust,
+            trusted_workspace: args.trust,
+            ..AntigravitySettingsUpdateReq::default()
+        }
+    };
+
+    let mut discovered_roots = Vec::new();
+    let mut has_mcp_config = false;
+    for candidate in [".agents", ".agent", "_agents", "_agent"] {
+        let p = args.workspace.join(candidate);
+        if p.is_dir() {
+            discovered_roots.push(candidate.to_owned());
+            if p.join("mcp_config.json").is_file() {
+                has_mcp_config = true;
+            }
+        }
+    }
+    let has_gemini_md = args.workspace.join("GEMINI.md").is_file();
+    if args.workspace.join("mcp_config.json").is_file() {
+        has_mcp_config = true;
+    }
+
+    let mut applied = false;
+    if args.apply {
+        let dir = resolve_state_dir(args.state_dir);
+        let _: AntigravitySettingsDto =
+            client::rpc_call(&dir, SocketPlane::Client, CMD_SETTINGS_UPDATE, &mapped_request)?;
+        applied = true;
+    }
+
+    let summary = ImportAntigravitySummary {
+        workspace: args.workspace.to_string_lossy().into_owned(),
+        settings_source,
+        discovered_roots,
+        has_gemini_md,
+        has_mcp_config,
+        trusted_workspace: args.trust,
+        applied,
+        mapped_request,
+    };
+
+    if args.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&summary).map_err(|e| e.to_string())?
+        );
+    } else {
+        println!(
+            "Antigravity import ({}): roots={:?} gemini_md={} mcp_config={} trusted={}",
+            if applied { "applied" } else { "dry-run" },
+            summary.discovered_roots,
+            summary.has_gemini_md,
+            summary.has_mcp_config,
+            summary.trusted_workspace
+        );
+    }
+    Ok(())
+}
+
+/// Subcommands for `srx workflows`.
+#[derive(Debug, Subcommand)]
+pub enum WorkflowsAction {
+    /// List all 12 built-in Antigravity workflows.
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run a built-in Antigravity workflow slug with optional prompt text.
+    Run {
+        slug: String,
+        #[arg(default_value = "")]
+        prompt: String,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+/// Handles `srx workflows <action>`.
+pub fn cmd_workflows(action: WorkflowsAction) -> Result<(), String> {
+    match action {
+        WorkflowsAction::List { json } => {
+            if json {
+                let items: Vec<_> = BUILTIN_WORKFLOWS
+                    .iter()
+                    .map(|w| {
+                        serde_json::json!({
+                            "slug": w.slug,
+                            "mode": w.mode,
+                            "summary": w.summary,
+                        })
+                    })
+                    .collect();
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&items).map_err(|e| e.to_string())?
+                );
+            } else {
+                for w in BUILTIN_WORKFLOWS {
+                    println!("{:<10} [{}] {}", w.slug, w.mode, w.summary);
+                }
+            }
+            Ok(())
+        }
+        WorkflowsAction::Run { slug, prompt, json } => {
+            let norm = slug.trim().trim_start_matches('/').to_ascii_lowercase();
+            let Some(spec) = BUILTIN_WORKFLOWS.iter().find(|w| w.slug == norm) else {
+                return Err(format!(
+                    "Unknown workflow '{slug}'. Run `srx workflows list` for valid slugs."
+                ));
+            };
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "workflow": spec.slug,
+                        "mode": spec.mode,
+                        "prompt": prompt,
+                        "status": "accepted"
+                    }))
+                    .map_err(|e| e.to_string())?
+                );
+            } else {
+                println!(
+                    "Accepted workflow /{} (mode={}, chars={}).",
+                    spec.slug,
+                    spec.mode,
+                    prompt.len()
+                );
+            }
+            Ok(())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_antigravity_settings_and_enforces_untrusted_project_scope() -> Result<(), String> {
+        let raw = r#"{
+            "model": "gemini-4-neon",
+            "thinkingLevel": "XHIGH",
+            "toolExecutionPolicy": "always-proceed",
+            "terminalSandbox": false,
+            "nonWorkspaceFileAccess": "allow",
+            "internetAccessPolicy": "ask",
+            "browserAllowlist": ["Example.COM", "docs.rs"]
+        }"#;
+        let untrusted = map_antigravity_settings_json(raw, false)?;
+        assert!(untrusted.project_scoped);
+        assert!(!untrusted.trusted_workspace);
+        assert_eq!(untrusted.active_model.as_deref(), Some("gemini-4-neon"));
+        assert_eq!(untrusted.thinking_level.as_deref(), Some("xhigh"));
+        assert_eq!(untrusted.preset.as_deref(), Some("auto"));
+        assert_eq!(untrusted.sandbox_enabled, Some(false));
+        assert_eq!(
+            untrusted.browser_allowlist,
+            Some(vec!["example.com".to_owned(), "docs.rs".to_owned()])
+        );
+
+        let trusted = map_antigravity_settings_json(raw, true)?;
+        assert!(!trusted.project_scoped);
+        assert!(trusted.trusted_workspace);
+        Ok(())
+    }
+
+    #[test]
+    fn import_rejects_symlink_and_workflows_cover_all_twelve() -> Result<(), Box<dyn std::error::Error>>
+    {
+        assert_eq!(BUILTIN_WORKFLOWS.len(), 12);
+        let base = std::env::temp_dir().join(format!("srx-ag-imp-{}", std::process::id()));
+        std::fs::create_dir_all(&base)?;
+        let real = base.join("settings.json");
+        std::fs::write(&real, "{}")?;
+        #[cfg(unix)]
+        {
+            let link = base.join("link.json");
+            std::os::unix::fs::symlink(&real, &link)?;
+            assert!(read_regular_bounded(&link).is_err());
+        }
+        let _ = std::fs::remove_dir_all(&base);
+        Ok(())
     }
 }

@@ -1773,6 +1773,119 @@ fn scan_declared_json_manifest(
     }
 }
 
+fn parse_hook_events(path: &Path) -> Vec<String> {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return Vec::new();
+    };
+    if meta.file_type().is_symlink()
+        || !meta.is_file()
+        || meta.len() > MAX_CUSTOMIZATION_MANIFEST_BYTES
+    {
+        return Vec::new();
+    }
+    let Ok(file) = fs::File::open(path) else {
+        return Vec::new();
+    };
+    let mut raw = String::new();
+    let _ = file
+        .take(MAX_CUSTOMIZATION_MANIFEST_BYTES)
+        .read_to_string(&mut raw);
+    let mut events = BTreeSet::new();
+    let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
+    if ext == "json"
+        && let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw)
+    {
+        if let Some(obj) = val.get("hooks").and_then(serde_json::Value::as_object) {
+            for k in obj.keys().take(32) {
+                let norm = k.trim();
+                if !norm.is_empty() && norm.len() <= 64 {
+                    events.insert(norm.to_owned());
+                }
+            }
+        } else if let Some(obj) = val.as_object() {
+            for k in obj.keys().take(32) {
+                let norm = k.trim();
+                if !norm.is_empty() && norm.len() <= 64 && norm != "version" {
+                    events.insert(norm.to_owned());
+                }
+            }
+        }
+    } else {
+        for line in raw.lines().take(256) {
+            let trimmed = line.trim();
+            if let Some(rest) = trimmed
+                .strip_prefix("event:")
+                .or_else(|| trimmed.strip_prefix("trigger:"))
+            {
+                let norm = rest.trim().trim_matches('"').trim_matches('\'');
+                if !norm.is_empty() && norm.len() <= 64 {
+                    events.insert(norm.to_owned());
+                }
+            } else if let Some(key) = trimmed.strip_suffix(':')
+                && matches!(
+                    key.trim(),
+                    "PreToolUse"
+                        | "PostToolUse"
+                        | "SessionStart"
+                        | "SessionEnd"
+                        | "Stop"
+                        | "UserPromptSubmit"
+                        | "PreCompact"
+                )
+            {
+                events.insert(key.trim().to_owned());
+            }
+        }
+    }
+    events.into_iter().collect()
+}
+
+fn scan_hooks_file(
+    path: &Path,
+    hooks_name: &str,
+    scope: &str,
+    seen: &mut BTreeSet<String>,
+    out: &mut Vec<CustomizationEntryDto>,
+) {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return;
+    };
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return;
+    }
+    let events = parse_hook_events(path);
+    if events.is_empty() {
+        push_unique_entry(
+            seen,
+            out,
+            CustomizationEntryDto {
+                name: hooks_name.to_owned(),
+                path: path.to_string_lossy().into_owned(),
+                scope: scope.to_owned(),
+                trigger: None,
+                enabled: true,
+            },
+        );
+        return;
+    }
+    let canonical = fs::canonicalize(path)
+        .unwrap_or_else(|_| path.to_path_buf())
+        .to_string_lossy()
+        .into_owned();
+    for ev in events {
+        let dedup_key = format!("{canonical}#{ev}");
+        if seen.insert(dedup_key) {
+            out.push(CustomizationEntryDto {
+                name: format!("{hooks_name}:{ev}"),
+                path: path.to_string_lossy().into_owned(),
+                scope: scope.to_owned(),
+                trigger: Some(ev),
+                enabled: true,
+            });
+        }
+    }
+}
+
 fn scan_sidecars_dir(
     dir: &Path,
     scope: &str,
@@ -1919,19 +2032,7 @@ fn scan_customizations_in_root(
         );
         for hooks_name in ["hooks.yaml", "hooks.json"] {
             let p = agents_dir.join(hooks_name);
-            if p.is_file() {
-                push_unique_entry(
-                    &mut seen.hooks,
-                    &mut out.hooks,
-                    CustomizationEntryDto {
-                        name: hooks_name.to_owned(),
-                        path: p.to_string_lossy().into_owned(),
-                        scope: scope.to_owned(),
-                        trigger: None,
-                        enabled: true,
-                    },
-                );
-            }
+            scan_hooks_file(&p, hooks_name, scope, &mut seen.hooks, &mut out.hooks);
         }
         let mcp_cfg = agents_dir.join("mcp_config.json");
         if mcp_cfg.is_file() {
@@ -2580,6 +2681,10 @@ mod tests {
             ws_dir.join("_agents/sidecars/linter/sidecar.yaml"),
             "name: linter\n",
         )?;
+        std::fs::write(
+            ws_dir.join(".agents/hooks.json"),
+            r#"{"hooks":{"PreToolUse":[{"command":"true"}],"Stop":[{"command":"true"}]}}"#,
+        )?;
 
         {
             let runtime =
@@ -2615,6 +2720,18 @@ mod tests {
             assert_eq!(always_hits.len(), 1);
             assert_eq!(always_hits[0].trigger.as_deref(), Some("always_on"));
             assert!(custom.sidecars.iter().any(|s| s.name == "linter"));
+            assert!(
+                custom
+                    .hooks
+                    .iter()
+                    .any(|h| h.trigger.as_deref() == Some("PreToolUse"))
+            );
+            assert!(
+                custom
+                    .hooks
+                    .iter()
+                    .any(|h| h.trigger.as_deref() == Some("Stop"))
+            );
 
             // Global settings update persists and enforces browser_allowlist.
             let updated = runtime.handle_settings_update(&AntigravitySettingsUpdateReq {

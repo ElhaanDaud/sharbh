@@ -1576,6 +1576,11 @@ pub fn dispatch_submitted_line(
             SlashCommandResult::GrillMeCmd(arg) => {
                 app.push_chat_line(&format!("[grill-me] interview topic: {arg}"));
             }
+            SlashCommandResult::TeamworkCmd(_)
+            | SlashCommandResult::BoostCmd(_)
+            | SlashCommandResult::AskCmd(_)
+            | SlashCommandResult::ThinkingCycled(_)
+            | SlashCommandResult::AuxTabCycled(_) => {}
             SlashCommandResult::BrowserCmd(arg) => {
                 app.push_chat_line(&format!("[browser] {arg}"));
                 #[cfg(unix)]

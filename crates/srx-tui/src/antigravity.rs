@@ -96,6 +96,26 @@ pub const SLASH_COMMAND_CATALOG: &[SlashCommandSpec] = &[
         summary: "Create or list Multi-Agent Thread Hub threads",
     },
     SlashCommandSpec {
+        command: "/teamwork",
+        summary: "Coordinate parallel subagents in worktrees",
+    },
+    SlashCommandSpec {
+        command: "/boost",
+        summary: "Run deep reasoning with multi-angle checks",
+    },
+    SlashCommandSpec {
+        command: "/ask",
+        summary: "Answer question in advisory mode",
+    },
+    SlashCommandSpec {
+        command: "/thinking",
+        summary: "Cycle thinking level (low/medium/high/xhigh)",
+    },
+    SlashCommandSpec {
+        command: "/aux",
+        summary: "Cycle Auxiliary Pane tab",
+    },
+    SlashCommandSpec {
         command: "/model",
         summary: "Switch provider and model mid-thread",
     },
@@ -217,6 +237,32 @@ pub fn mention_completions(
     push_group(MentionKind::McpServer, "mcp:", mcp_servers);
     out
 }
+
+/// Pending interactive question state rendered inside the TUI AskQuestion overlay.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PendingQuestionState {
+    pub question: String,
+    pub options: Vec<String>,
+    pub selected: usize,
+}
+
+/// Ordered thinking levels cycled by `/thinking`.
+pub const TUI_THINKING_LEVELS: &[&str] = &["low", "medium", "high", "xhigh"];
+/// Ordered model identifiers cycled by `/model` when invoked with no argument.
+pub const TUI_MODEL_CYCLE: &[&str] = &[
+    "local-default",
+    "gemini-4-neon",
+    "gemini-4-carbon",
+    "gemini-4-hydrogen",
+];
+/// Ordered Auxiliary Pane tabs cycled by `/aux`.
+pub const TUI_AUX_TABS: &[&str] = &[
+    "Subagents",
+    "BackgroundTasks",
+    "Artifacts",
+    "FilesChanged",
+    "Terminals",
+];
 
 /// Maximum attachment byte size accepted by `/attach` (`10 MiB`).
 pub const MAX_TUI_ATTACHMENT_BYTES: u64 = 10 * 1024 * 1024;
@@ -496,5 +542,47 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(&base);
         Ok(())
+    }
+
+    #[test]
+    fn phase6_workflows_thinking_aux_and_question_state() {
+        use crate::app::{SlashCommandResult, TuiApp, TuiOverlay};
+        use srx_kernel::PathRedactionContext;
+
+        for cmd in ["/teamwork", "/boost", "/ask", "/thinking", "/aux"] {
+            assert!(
+                slash_completions(cmd).iter().any(|s| s.command == cmd),
+                "missing slash command {cmd}"
+            );
+        }
+        let mut app = TuiApp::new();
+        let ctx = PathRedactionContext::default();
+        assert_eq!(
+            app.handle_slash_command("/teamwork ship parity", ctx.clone()),
+            SlashCommandResult::TeamworkCmd("ship parity".to_owned())
+        );
+        assert_eq!(
+            app.handle_slash_command("/boost audit security", ctx.clone()),
+            SlashCommandResult::BoostCmd("audit security".to_owned())
+        );
+        assert_eq!(
+            app.handle_slash_command("/ask how does auth work?", ctx.clone()),
+            SlashCommandResult::AskCmd("how does auth work?".to_owned())
+        );
+        assert_eq!(
+            app.handle_slash_command("/thinking", ctx.clone()),
+            SlashCommandResult::ThinkingCycled("xhigh".to_owned())
+        );
+        assert_eq!(
+            app.handle_slash_command("/aux", ctx),
+            SlashCommandResult::AuxTabCycled("BackgroundTasks".to_owned())
+        );
+        assert_eq!(app.overlay, TuiOverlay::AuxPane);
+
+        app.open_question("Choose preset", vec!["strict".to_owned(), "auto".to_owned()]);
+        assert_eq!(app.overlay, TuiOverlay::AskQuestion);
+        assert_eq!(app.answer_question(1).as_deref(), Some("auto"));
+        assert!(app.pending_question.is_none());
+        assert_eq!(app.overlay, TuiOverlay::None);
     }
 }

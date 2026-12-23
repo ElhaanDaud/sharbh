@@ -227,6 +227,11 @@ pub enum SlashCommandResult {
     ForkCmd(String),
     LearnCmd(String),
     GrillMeCmd(String),
+    TeamworkCmd(String),
+    BoostCmd(String),
+    AskCmd(String),
+    ThinkingCycled(String),
+    AuxTabCycled(String),
     BrowserCmd(String),
     UsageCmd,
     ThreadCmd(String),
@@ -686,6 +691,8 @@ pub enum TuiOverlay {
     Settings,
     Plugins,
     BtwDrawer,
+    AuxPane,
+    AskQuestion,
 }
 
 /// Complete state container for the `srx-tui` application.
@@ -701,6 +708,10 @@ pub struct TuiApp {
     pub btw_lines: Vec<String>,
     pub subagents: Vec<srx_proto::SubagentDto>,
     pub attachments: Vec<String>,
+    pub active_model: String,
+    pub thinking_level: String,
+    pub aux_tab_index: usize,
+    pub pending_question: Option<crate::antigravity::PendingQuestionState>,
     pub sessions: Vec<String>,
     pub chat_lines: Vec<String>,
     pub dag_lines: Vec<String>,
@@ -759,6 +770,10 @@ impl TuiApp {
             btw_lines: Vec::new(),
             subagents: Vec::new(),
             attachments: Vec::new(),
+            active_model: "local-default".to_owned(),
+            thinking_level: "high".to_owned(),
+            aux_tab_index: 0,
+            pending_question: None,
             sessions: vec!["session-main (PairXp)".to_owned()],
             chat_lines: vec!["Sharbh ready. Press Tab to switch panes.".to_owned()],
             dag_lines: vec!["[done] 0A  [done] 0B  [active] 0C".to_owned()],
@@ -1258,6 +1273,38 @@ impl TuiApp {
             "/fork" => SlashCommandResult::ForkCmd(rest.to_owned()),
             "/learn" => SlashCommandResult::LearnCmd(rest.to_owned()),
             "/grill-me" => SlashCommandResult::GrillMeCmd(rest.to_owned()),
+            "/teamwork" => {
+                self.active_mode = "Teamwork".to_owned();
+                self.push_chat_line(&format!("[teamwork] {rest}"));
+                SlashCommandResult::TeamworkCmd(rest.to_owned())
+            }
+            "/boost" => {
+                self.active_mode = "Boost".to_owned();
+                self.push_chat_line(&format!("[boost] {rest}"));
+                SlashCommandResult::BoostCmd(rest.to_owned())
+            }
+            "/ask" => {
+                self.push_chat_line(&format!("[ask] {rest}"));
+                SlashCommandResult::AskCmd(rest.to_owned())
+            }
+            "/thinking" => {
+                let idx = crate::antigravity::TUI_THINKING_LEVELS
+                    .iter()
+                    .position(|t| *t == self.thinking_level)
+                    .unwrap_or(0);
+                let next = crate::antigravity::TUI_THINKING_LEVELS
+                    [(idx + 1) % crate::antigravity::TUI_THINKING_LEVELS.len()];
+                self.thinking_level = next.to_owned();
+                self.push_chat_line(&format!("[thinking] level={next}"));
+                SlashCommandResult::ThinkingCycled(next.to_owned())
+            }
+            "/aux" => {
+                self.aux_tab_index =
+                    (self.aux_tab_index + 1) % crate::antigravity::TUI_AUX_TABS.len();
+                let label = crate::antigravity::TUI_AUX_TABS[self.aux_tab_index];
+                self.overlay = TuiOverlay::AuxPane;
+                SlashCommandResult::AuxTabCycled(label.to_owned())
+            }
             "/browser" => SlashCommandResult::BrowserCmd(rest.to_owned()),
             "/usage" => SlashCommandResult::UsageCmd,
             "/thread" => SlashCommandResult::ThreadCmd(rest.to_owned()),
@@ -1289,6 +1336,41 @@ impl TuiApp {
         let sanitized = sanitize_terminal_text(input);
         let (clean, _) = self.secrets.redact(&sanitized);
         clean
+    }
+
+    /// Opens an interactive single-select AskQuestion overlay.
+    pub fn open_question(&mut self, question: impl Into<String>, options: Vec<String>) {
+        self.pending_question = Some(crate::antigravity::PendingQuestionState {
+            question: self.scrub_single_line(&question.into()),
+            options: options
+                .into_iter()
+                .take(8)
+                .map(|o| self.scrub_single_line(&o))
+                .collect(),
+            selected: 0,
+        });
+        self.overlay = TuiOverlay::AskQuestion;
+    }
+
+    /// Selects an option on the open AskQuestion overlay and closes it.
+    pub fn answer_question(&mut self, index: usize) -> Option<String> {
+        let q = self.pending_question.take()?;
+        let choice = q.options.get(index).cloned();
+        if let Some(ref c) = choice {
+            self.push_chat_line(&format!("[question] Selected: {c}"));
+        }
+        if self.overlay == TuiOverlay::AskQuestion {
+            self.overlay = TuiOverlay::None;
+        }
+        choice
+    }
+
+    /// Dismisses any pending AskQuestion overlay.
+    pub fn dismiss_question(&mut self) {
+        self.pending_question = None;
+        if self.overlay == TuiOverlay::AskQuestion {
+            self.overlay = TuiOverlay::None;
+        }
     }
 
     fn scrub_single_line(&self, input: &str) -> String {

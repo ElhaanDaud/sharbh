@@ -650,6 +650,34 @@ fn render_antigravity_overlay(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
             }
             ("Side Questions (/btw read-only, Esc to close)", lines)
         }
+        crate::app::TuiOverlay::AuxPane => {
+            let tab = crate::antigravity::TUI_AUX_TABS[app.aux_tab_index];
+            let lines = vec![
+                Line::from(format!("Active Tab: {tab} (/aux to cycle)")),
+                Line::from(format!(
+                    "Subagents: {}/16 | Attachments: {} | Model: {} ({})",
+                    app.subagents.len(),
+                    app.attachments.len(),
+                    app.active_model,
+                    app.thinking_level
+                )),
+                Line::from("Tabs: Subagents | BackgroundTasks | Artifacts | FilesChanged | Terminals"),
+            ];
+            ("Auxiliary Pane (Esc to close)", lines)
+        }
+        crate::app::TuiOverlay::AskQuestion => {
+            let mut lines = Vec::new();
+            if let Some(ref q) = app.pending_question {
+                lines.push(Line::from(app.scrub_text(&q.question)));
+                for (i, opt) in q.options.iter().enumerate() {
+                    let marker = if i == q.selected { ">" } else { " " };
+                    lines.push(Line::from(format!("{marker} [{}] {}", i + 1, opt)));
+                }
+            } else {
+                lines.push(Line::from("No pending question."));
+            }
+            ("Question (Esc to dismiss)", lines)
+        }
         crate::app::TuiOverlay::None => return,
     };
     let widget = Paragraph::new(body)

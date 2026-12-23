@@ -576,6 +576,13 @@ enum AgentCommands {
         #[command(subcommand)]
         action: Box<antigravity_cli::SettingsAction>,
     },
+    /// Import Antigravity CLI settings and inspect workspace customizations (dry-run by default).
+    ImportAntigravity(Box<antigravity_cli::ImportAntigravityArgs>),
+    /// List or invoke built-in Antigravity workflows.
+    Workflows {
+        #[command(subcommand)]
+        action: Box<antigravity_cli::WorkflowsAction>,
+    },
     /// Check for or apply SSHSIG-verified Sharbh updates (origin-aware, explicit-only).
     Update(update::UpdateArgs),
     /// Send a prompt to a durable OpenCode-compatible chat session (`srx chat` / `ask`).
@@ -1458,8 +1465,24 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 }
             } else if trimmed.starts_with("/plan") {
                 "Plan"
+            } else if trimmed.starts_with("/fast") {
+                "Fast"
             } else if trimmed.starts_with("/btw") {
                 "BtwReadOnly"
+            } else if trimmed.starts_with("/goal") {
+                "Goal"
+            } else if trimmed.starts_with("/compact") {
+                "Compact"
+            } else if trimmed.starts_with("/grill-me") {
+                "GrillMe"
+            } else if trimmed.starts_with("/teamwork") {
+                "Teamwork"
+            } else if trimmed.starts_with("/boost") {
+                "Boost"
+            } else if trimmed.starts_with("/schedule") {
+                "Schedule"
+            } else if trimmed.starts_with("/browser") {
+                "Browser"
             } else {
                 "Build"
             };
@@ -1857,6 +1880,14 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             }
             AgentCommands::Settings { action } => {
                 antigravity_cli::cmd_settings(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            AgentCommands::ImportAntigravity(args) => {
+                antigravity_cli::cmd_import_antigravity(*args)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            AgentCommands::Workflows { action } => {
+                antigravity_cli::cmd_workflows(*action)?;
                 Ok(ExitCode::SUCCESS)
             }
             AgentCommands::Update(args) => update::cmd_update(args),
