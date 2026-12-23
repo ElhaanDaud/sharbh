@@ -4,7 +4,7 @@
 * **Version:** `0.0.1`
 * **Status:** Active Strategic Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Concept Brief](./sharbh.md) | [ADE Landscape Matrix](./landscape.md) | [Release Roadmap](./roadmap.md) | [Web Portal Design](./portal.md) | [Font Specification](./font.md) | [Brand Specification](./brand.md) | [Dossier Catalog](../dossiers/README.md) | [Design Index](./README.md)
+* **References:** [Concept Brief](./sharbh.md) | [Business Model](./business.md) | [ADE Landscape Matrix](./landscape.md) | [Release Roadmap](./roadmap.md) | [Web Portal Design](./portal.md) | [Font Specification](./font.md) | [Brand Specification](./brand.md) | [Dossier Catalog](../dossiers/README.md) | [Design Index](./README.md)
 
 <!-- srx:sync:start:design_index_stats -->
 * **Total Tool Dossiers:** 624 (7 manual source-level audits + 617 track dossiers)
@@ -75,7 +75,7 @@ Sharbh delivers provably confined, zero-telemetry, multi-surface agentic develop
 * **Core License Guarantee:** Sharbh core ships unconditionally under `MIT` (`LICENSE`). Sharbh never uses `BSL-1.1`, `AGPL-3.0`, `ELv2`, `SUL-1.0`, or delayed license-conversion clauses.
 * **No Feature Walls:** Security isolation (`srx-sandbox`), Z3-checked `Cedar` policies, blind `srx-oracle` verification, `Refinery` merge queues, and `AirgapLocal` offline mode stay open inside the `MIT` core.
 * **Inference and Compute Economics:** Developers bring their own API keys (`BYOK`) via `ByoProxyInjected` keyring custody or run local open-weight models via `mistral.rs`, `Candle`, and `llguidance` at zero token markup.
-* **Optional Commercial Offerings:** Future managed `iroh` relay hosting, signed enterprise support SLAs, compliance attestation packs, and dedicated cluster burst services are `Undisclosed` during pre-ADE `0.0.1`. No pricing, ARR, or customer count is claimed before launch.
+* **Optional Commercial Offerings:** Future managed `iroh` relay hosting, signed enterprise support SLAs, compliance attestation packs, and dedicated cluster burst services are `Undisclosed` during pre-ADE `0.0.1`. No pricing, ARR, or customer count is claimed before launch. See [design/business.md](./business.md) for the two-pillar commercial boundary (`Sharbh Enterprise` and optional `Sharbh Gateway`), pricing bands, and permanent `MIT` core pledge.
 * **Standalone Sidecar Fonts:** `sharbh-fonts` distributes dual `Normal` and `Mono` `MIT` Nerd Fonts outside core crate binaries (`0 B` added to `srxd` and `srx-web`).
 
 ---
@@ -185,6 +185,7 @@ All runtime and adoption metrics remain `Unmeasured` during pre-ADE `0.0.1` unti
 ### Cross-References
 
 * [Sharbh Concept Brief](./sharbh.md)
+* [Business Model and Commercial Boundary](./business.md)
 * [ADE Landscape Matrix](./landscape.md)
 * [Release Roadmap](./roadmap.md)
 * [Three-Surface Web Platform Design](./portal.md)

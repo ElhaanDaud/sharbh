@@ -355,6 +355,7 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 * [research/README.md](./research/README.md) — 211 verified academic papers (`catalog.yaml`, `papers.yaml`, `references.bib`, and 12 domain briefs).
 * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.
 * [design/gtm.md](./design/gtm.md) — Master Go-to-Market (GTM) strategy, ICPs, PLG flywheel, and 16-track displacement playbook.
+* [design/business.md](./design/business.md) — Business model, two-pillar commercial boundary, unit economics, and permanent MIT pledge.
 * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.
 * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, `Lucide` UI icons, and TUI glyph fallbacks.
 * [brand/fonts/README.md](./brand/fonts/README.md) — Clean-room `MIT` Sharbh Nerd Font suite (14 Normal, Mono, and Symbols variants).

@@ -654,6 +654,7 @@ fn load_guide_docs(root: &Path) -> Result<Vec<DocPage>, SiteError> {
     let curated = [
         ("sharbh", "design/sharbh.md"),
         ("gtm", "design/gtm.md"),
+        ("business", "design/business.md"),
         ("architecture", "design/architecture.md"),
         ("renderer", "design/renderer.md"),
         ("workflows", "design/workflows.md"),

@@ -936,10 +936,10 @@ fn render_docs_hub(
     ];
     for (badge, base, roles, docs) in sections {
         for d in *docs {
-            let eyebrow = if *badge == "Guide" && d.slug == "gtm" {
-                "Guide &middot; GTM Strategy"
-            } else {
-                badge
+            let eyebrow = match (*badge, d.slug.as_str()) {
+                ("Guide", "gtm") => "Guide &middot; GTM Strategy",
+                ("Guide", "business") => "Guide &middot; Business Model",
+                _ => badge,
             };
             s.push_str(&format!(
                 "<a class=\"card-link\" data-roles=\"{roles}\" href=\"{}\"><div><div class=\"eyebrow\">{eyebrow}</div><h3>{}</h3><p class=\"muted\">{}</p></div><span class=\"card-foot\">Read Doc {}</span></a>\n",

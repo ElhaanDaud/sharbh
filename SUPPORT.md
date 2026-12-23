@@ -13,6 +13,7 @@ Sharbh holds pre-code architecture specifications at version `0.0.1`. Read the d
 * **Architecture decisions (14 ADRs):** [adr/README.md](./adr/README.md)
 * **Landscape matrix and glossary:** [design/landscape.md](./design/landscape.md)
 * **Go-to-Market (GTM) strategy:** [design/gtm.md](./design/gtm.md)
+* **Business model and commercial boundary:** [design/business.md](./design/business.md)
 * **Visual design system:** [brand/DESIGN.md](./brand/DESIGN.md)
 * **Brand and UI iconography:** [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md)
 * **Dossier catalog (624 tools):** [dossiers/README.md](./dossiers/README.md)

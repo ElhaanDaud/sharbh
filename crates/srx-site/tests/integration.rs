@@ -1399,3 +1399,52 @@ fn tool_pages_and_explorer_surface_six_framework_badges_and_gtm_callout() {
     assert!(gh_docs.contains("Guide &middot; GTM Strategy"));
     let _ = fs::remove_dir_all(&gh_out);
 }
+
+#[test]
+fn dual_targets_emit_business_guide_page() {
+    let root = repo_root();
+
+    let gh_out = temp_dir("business-gh-pages");
+    build_site(&BuildOptions {
+        target: SiteTarget::GhPages,
+        repo: root.clone(),
+        out: gh_out.clone(),
+        origin: "https://sharbhdev.github.io".to_owned(),
+        base_path: "/sharbh/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        arcade_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
+    let gh_html = fs::read_to_string(gh_out.join("guides/business/index.html"))
+        .unwrap_or_else(|e| panic!("read guides/business/index.html failed: {e}"));
+    assert!(gh_html.contains("Sharbh Business Model and Commercial Boundary"));
+    assert!(gh_html.contains("Enterprise Control Plane"));
+    let gh_docs = fs::read_to_string(gh_out.join("docs/index.html"))
+        .unwrap_or_else(|e| panic!("read gh-pages docs/index.html failed: {e}"));
+    assert!(gh_docs.contains("Guide &middot; Business Model"));
+    assert!(gh_docs.contains("/sharbh/guides/business/"));
+    let _ = fs::remove_dir_all(&gh_out);
+
+    let web_out = temp_dir("business-website");
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root,
+        out: web_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        arcade_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
+    let web_html = fs::read_to_string(web_out.join("docs/guides/business/index.html"))
+        .unwrap_or_else(|e| panic!("read docs/guides/business/index.html failed: {e}"));
+    assert!(web_html.contains("Sharbh Business Model and Commercial Boundary"));
+    assert!(web_html.contains("Enterprise Control Plane"));
+    let web_docs = fs::read_to_string(web_out.join("docs/index.html"))
+        .unwrap_or_else(|e| panic!("read website docs/index.html failed: {e}"));
+    assert!(web_docs.contains("Guide &middot; Business Model"));
+    assert!(web_docs.contains("/docs/guides/business/"));
+    let _ = fs::remove_dir_all(&web_out);
+}
