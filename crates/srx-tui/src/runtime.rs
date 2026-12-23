@@ -716,6 +716,107 @@ pub fn dispatch_submitted_line(
                     }
                 }
             }
+            SlashCommandResult::MarketplaceCmd(arg) => {
+                #[cfg(unix)]
+                {
+                    if let Some(b) = bridge {
+                        let trimmed = arg.trim();
+                        if trimmed == "shards" {
+                            match b.list_marketplace_shards() {
+                                Ok(resp) => {
+                                    app.push_chat_line(&format!(
+                                        "[marketplace] snapshot=v{} rev_epoch={} shards={}",
+                                        resp.snapshot_version,
+                                        resp.revocation_epoch,
+                                        resp.shards.len()
+                                    ));
+                                    for shard in resp.shards.iter().take(16) {
+                                        let sid = app.scrub_text(&shard.shard_id);
+                                        let facet = app.scrub_text(&shard.facet);
+                                        app.push_chat_line(&format!(
+                                            "[shard] {sid} facet={facet} page={} rows={}",
+                                            shard.page, shard.row_count
+                                        ));
+                                    }
+                                }
+                                Err(e) => app.push_chat_line(&format!(
+                                    "[marketplace] {}",
+                                    app.scrub_text(&e)
+                                )),
+                            }
+                        } else {
+                            let mut req = srx_proto::MarketSearchReq {
+                                limit: Some(16),
+                                ..srx_proto::MarketSearchReq::default()
+                            };
+                            let mut query_parts = Vec::new();
+                            for tok in trimmed.split_whitespace() {
+                                if let Some(v) = tok.strip_prefix("shard:") {
+                                    if !v.is_empty() {
+                                        req.shard_id = Some(v.to_owned());
+                                    }
+                                } else if let Some(v) = tok.strip_prefix("class:") {
+                                    if !v.is_empty() {
+                                        req.class = Some(v.to_owned());
+                                    }
+                                } else if let Some(v) = tok.strip_prefix("facet:") {
+                                    if !v.is_empty() {
+                                        req.facet = Some(v.to_owned());
+                                    }
+                                } else if let Some(v) = tok.strip_prefix("tap:") {
+                                    if !v.is_empty() {
+                                        req.tap = Some(v.to_owned());
+                                    }
+                                } else if tok == "all" || tok == "--include-tombstone" {
+                                    req.include_tombstone = true;
+                                } else {
+                                    query_parts.push(tok);
+                                }
+                            }
+                            req.query = query_parts.join(" ");
+                            match b.search_marketplace(&req) {
+                                Ok(resp) => {
+                                    let source = app.scrub_text(&resp.source);
+                                    app.push_chat_line(&format!(
+                                        "[marketplace] source={source} snapshot=v{} rev_epoch={} matched={}",
+                                        resp.snapshot_version,
+                                        resp.revocation_epoch,
+                                        resp.total_matched
+                                    ));
+                                    for row in resp.rows.iter().take(16) {
+                                        let coord = app.scrub_text(&row.coordinate);
+                                        let tier = app.scrub_text(&row.trust_tier);
+                                        let status = app.scrub_text(&row.status);
+                                        let summary = app.scrub_text(&row.summary);
+                                        let tail = match row.install_command.as_deref() {
+                                            Some(cmd) => app.scrub_text(cmd),
+                                            None => "[install blocked]".to_owned(),
+                                        };
+                                        app.push_chat_line(&format!(
+                                            "[market] {coord} [{tier}|{status}] {summary} — {tail}"
+                                        ));
+                                    }
+                                }
+                                Err(e) => app.push_chat_line(&format!(
+                                    "[marketplace] {}",
+                                    app.scrub_text(&e)
+                                )),
+                            }
+                        }
+                    } else {
+                        app.push_chat_line(
+                            "[marketplace] daemon bridge disconnected (run srxd or use srx hub search)",
+                        );
+                    }
+                }
+                #[cfg(not(unix))]
+                {
+                    let _ = arg;
+                    app.push_chat_line(
+                        "[marketplace] daemon bridge disconnected (run srxd or use srx hub search)",
+                    );
+                }
+            }
             SlashCommandResult::SideQuestion(q) => {
                 if let Some(b) = bridge {
                     match b.send_chat_prompt(&q, srx_proto::InboxDeliveryMode::Steer, true) {

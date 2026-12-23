@@ -226,7 +226,7 @@ The items below are prerequisites outside Layer 3. None are claimed as finished 
 | Dimension | Assessment |
 | :--- | :--- |
 | **Strengths** | Thin Layer 3 delta over `ADR-0014` and `ADR-0015`; zero new runtime crates (`44`); six origins intact; `0 B JS` static shards; `AirgapLocal` compatible. |
-| **Weaknesses** | No browser-side fuzzy search on `0 B JS` pages; relies on four pending Layer 1 and Layer 2 prerequisites; commercial billing deferred. |
+| **Weaknesses** | No browser-side fuzzy search on `0 B JS` pages; shard rebuilds lag live mirror updates; commercial billing remains deferred. |
 | **Opportunities** | Unified discovery across nine `ADR-0015` plugin contribution types; low-cost static hosting on `SharbhDev/hub`; clear enterprise mirror path. |
 | **Threats** | `HubArtifactClass` version skew breaks older clients if unfixed; SPDX algebra bug admits copyleft expressions; `Pages` file cap grows past `5,000` listings. |
 
@@ -346,11 +346,11 @@ Master positioning, pricing boundaries, and launch gates live in [gtm.md](./gtm.
 
 5. `SharbhDev/hub` (submodule `hub`, `Modify — Done`) — Added decoupled `shards/*.json` digest commits, `<= 100`-row and `<= 120 KiB` `0 B JS` `marketplace/` HTML pages with inline `<details id="<slug>">` and CSS `:target`, `Yanked`/`Tombstone` visibility rules, and `pages.yml` CI verification.
 6. [hub.rs](../crates/srx-proto/src/hub.rs) and [version.rs](../crates/srx-proto/src/version.rs) (`Modify — Done`) — Reserved RPC `0x0F80..=0x0F9F`, added `CapFlags::MARKET_V1 = 1 << 20`, and added `#![no_std]` display-shard wire types.
-7. [hub.rs](../crates/srx/src/hub.rs) (`Modify — Done`) — Implemented offline `srx hub search`, `srx hub search --via-daemon`, `srx hub shards`, and `srx-tui`/`srx-ui` `DaemonBridge` IPC wrappers over `MARKET_SEARCH` (`0x0F81`) and `MARKET_SHARD_LIST` (`0x0F82`) with copyable `srx plugin add` commands.
+7. [hub.rs](../crates/srx/src/hub.rs) (`Modify — Done`) — Implemented offline `srx hub search`, `srx hub search --via-daemon`, `srx hub shards`, `srx-tui` `/marketplace`, `srx-ui` `MarketplacePanelState`, and `DaemonBridge` IPC wrappers over `MARKET_SEARCH` (`0x0F81`) and `MARKET_SHARD_LIST` (`0x0F82`) with copyable `srx plugin add` commands.
 
 #### Wave 3 (`v0.3.0` — `FF-174`)
 
-8. `crates/srx-web/` and `crates/srxd/` (`Modify — Done`) — Added `srxd` `MARKET_SEARCH` (`0x0F81`) and `MARKET_SHARD_LIST` (`0x0F82`) RPC handlers plus `srx-web` live Unix IPC bridging and standalone read-only catalog browse (`market.rs`, `GET /marketplace`, `GET /api/v1/marketplace/search`, `GET /api/v1/marketplace/shards`) with verified snapshot and display-shard checks, XSS and BiDi sanitization, and `POST` rejection while `ADR-0015` retains `FF-106`.
+8. `crates/srx-web/` and `crates/srxd/` (`Modify — Done`) — Added `srxd` `MARKET_SEARCH` (`0x0F81`) and `MARKET_SHARD_LIST` (`0x0F82`) RPC handlers plus `srx-web` live Unix IPC bridging, header navigation link, and standalone read-only catalog browse (`market.rs`, `GET /marketplace`, `GET /api/v1/marketplace/search`, `GET /api/v1/marketplace/shards`) with verified snapshot and display-shard checks, XSS and BiDi sanitization, and `POST` rejection while `ADR-0015` retains `FF-106`.
 
 ### Verification Plan
 

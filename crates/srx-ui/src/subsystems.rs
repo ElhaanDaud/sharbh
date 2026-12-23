@@ -29,6 +29,163 @@ pub const MAX_BREAKPOINTS: usize = 512;
 pub const MAX_WATCH_EXPRESSIONS: usize = 128;
 /// Maximum plugins displayed in [`PluginsPanelState`].
 pub const MAX_PLUGINS_LISTED: usize = 256;
+/// Maximum marketplace rows or shards retained in [`MarketplacePanelState`].
+pub const MAX_MARKETPLACE_ROWS: usize = srx_proto::HUB_MAX_DISPLAY_SHARD_ROWS;
+const MAX_MARKETPLACE_QUERY_BYTES: usize = 256;
+const MAX_MARKETPLACE_ID_BYTES: usize = 128;
+const MAX_MARKETPLACE_SUMMARY_BYTES: usize = 512;
+
+fn sanitize_market_text(raw: &str, max_bytes: usize) -> String {
+    let stripped: String = raw
+        .chars()
+        .filter(|&c| !c.is_control() && !srx_icons::is_bidi_control(c))
+        .collect();
+    let (redacted, _) = LinearSecretMatcher::new().redact(&stripped);
+    if redacted.len() <= max_bytes {
+        return redacted;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !redacted.is_char_boundary(end) {
+        end -= 1;
+    }
+    redacted[..end].to_owned()
+}
+
+/// Sanitized read-only catalog entry rendered by [`MarketplacePanelState`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MarketplaceCatalogEntry {
+    pub coordinate: String,
+    pub id: String,
+    pub class: String,
+    pub version: String,
+    pub summary: String,
+    pub license_spdx: String,
+    pub trust_tier: String,
+    pub status: String,
+    pub byte_size: u64,
+    pub sha256: String,
+    pub install_command: Option<String>,
+}
+
+/// Read-only federated Hub marketplace catalog panel state (`FF-173`, `FF-174`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MarketplacePanelState {
+    pub query: String,
+    pub selected_shard: Option<String>,
+    pub include_tombstone: bool,
+    pub snapshot_version: u64,
+    pub revocation_epoch: u64,
+    pub source: String,
+    pub total_matched: u32,
+    pub shards: Vec<srx_proto::MarketShardInfoDto>,
+    rows: Vec<MarketplaceCatalogEntry>,
+}
+
+impl MarketplacePanelState {
+    /// Applies a verified `MARKET_SEARCH` (`0x0F81`) response with fail-closed sanitization.
+    pub fn apply_search_response(&mut self, resp: &srx_proto::MarketSearchResp) {
+        self.snapshot_version = resp.snapshot_version;
+        self.revocation_epoch = resp.revocation_epoch;
+        self.source = sanitize_market_text(&resp.source, 64);
+        self.total_matched = resp.total_matched;
+        self.shards = resp
+            .shards
+            .iter()
+            .take(MAX_MARKETPLACE_ROWS)
+            .map(|s| srx_proto::MarketShardInfoDto {
+                shard_id: sanitize_market_text(&s.shard_id, MAX_MARKETPLACE_ID_BYTES),
+                facet: sanitize_market_text(&s.facet, 64),
+                page: s.page,
+                row_count: s.row_count,
+                gzip_bytes: s.gzip_bytes,
+                sha256: sanitize_market_text(&s.sha256, 64),
+            })
+            .collect();
+        self.rows = resp
+            .rows
+            .iter()
+            .take(MAX_MARKETPLACE_ROWS)
+            .map(|r| {
+                let trust_tier = sanitize_market_text(&r.trust_tier, 32);
+                let status = sanitize_market_text(&r.status, 32);
+                let blocked_or_tombstone = trust_tier == "blocked" || status == "tombstone";
+                let install_command = if blocked_or_tombstone {
+                    None
+                } else {
+                    r.install_command
+                        .as_deref()
+                        .map(|cmd| sanitize_market_text(cmd, MAX_MARKETPLACE_QUERY_BYTES))
+                };
+                MarketplaceCatalogEntry {
+                    coordinate: sanitize_market_text(&r.coordinate, MAX_MARKETPLACE_QUERY_BYTES),
+                    id: sanitize_market_text(&r.id, MAX_MARKETPLACE_ID_BYTES),
+                    class: sanitize_market_text(&r.class, 64),
+                    version: sanitize_market_text(&r.version, 64),
+                    summary: sanitize_market_text(&r.summary, MAX_MARKETPLACE_SUMMARY_BYTES),
+                    license_spdx: sanitize_market_text(&r.license_spdx, MAX_MARKETPLACE_ID_BYTES),
+                    trust_tier,
+                    status,
+                    byte_size: r.byte_size,
+                    sha256: sanitize_market_text(&r.sha256, 64),
+                    install_command,
+                }
+            })
+            .collect();
+    }
+
+    /// Applies a verified `MARKET_SHARD_LIST` (`0x0F82`) response.
+    pub fn apply_shard_list(&mut self, resp: &srx_proto::MarketShardListResp) {
+        self.snapshot_version = resp.snapshot_version;
+        self.revocation_epoch = resp.revocation_epoch;
+        self.shards = resp
+            .shards
+            .iter()
+            .take(MAX_MARKETPLACE_ROWS)
+            .map(|s| srx_proto::MarketShardInfoDto {
+                shard_id: sanitize_market_text(&s.shard_id, MAX_MARKETPLACE_ID_BYTES),
+                facet: sanitize_market_text(&s.facet, 64),
+                page: s.page,
+                row_count: s.row_count,
+                gzip_bytes: s.gzip_bytes,
+                sha256: sanitize_market_text(&s.sha256, 64),
+            })
+            .collect();
+    }
+
+    /// Returns all stored catalog entries.
+    pub fn rows(&self) -> &[MarketplaceCatalogEntry] {
+        &self.rows
+    }
+
+    /// Lists rows matching `query`, suppressing `tombstone` unless `include_tombstone` is set.
+    pub fn visible_rows(&self) -> Vec<&MarketplaceCatalogEntry> {
+        let q = self.query.trim().to_ascii_lowercase();
+        self.rows
+            .iter()
+            .filter(|r| self.include_tombstone || r.status != "tombstone")
+            .filter(|r| {
+                q.is_empty()
+                    || r.id.to_ascii_lowercase().contains(&q)
+                    || r.coordinate.to_ascii_lowercase().contains(&q)
+                    || r.summary.to_ascii_lowercase().contains(&q)
+                    || r.class.to_ascii_lowercase().contains(&q)
+            })
+            .collect()
+    }
+
+    /// Builds a bounded `MarketSearchReq` from current browse controls.
+    pub fn build_search_request(&self) -> srx_proto::MarketSearchReq {
+        srx_proto::MarketSearchReq {
+            query: self.query.clone(),
+            tap: None,
+            class: None,
+            facet: None,
+            shard_id: self.selected_shard.clone(),
+            limit: Some(MAX_MARKETPLACE_ROWS as u16),
+            include_tombstone: self.include_tombstone,
+        }
+    }
+}
 /// Maximum PDF render zoom percentage (`400%`).
 pub const MAX_PDF_ZOOM_PCT: u16 = 400;
 /// Minimum PDF render zoom percentage (`25%`).
@@ -634,12 +791,23 @@ pub enum SubsystemAction {
         plugin_id: String,
         enabled: bool,
     },
+    MarketplaceSetQuery {
+        query: String,
+    },
+    MarketplaceSelectShard {
+        shard_id: Option<String>,
+    },
 }
 
 impl SubsystemAction {
     /// Returns `true` when this action mutates state (denied in TV kiosk mode).
     pub const fn is_mutating(&self) -> bool {
-        !matches!(self, Self::PdfGotoPage { .. })
+        !matches!(
+            self,
+            Self::PdfGotoPage { .. }
+                | Self::MarketplaceSetQuery { .. }
+                | Self::MarketplaceSelectShard { .. }
+        )
     }
 
     /// Returns the single [`PartRegion`] dirtied by this action (`0` uninvolved redraws).
@@ -651,7 +819,9 @@ impl SubsystemAction {
             Self::TestUpsertCase { .. }
             | Self::TestToggleWatch
             | Self::PluginInstall { .. }
-            | Self::PluginSetEnabled { .. } => PartRegion::WorkspaceRail,
+            | Self::PluginSetEnabled { .. }
+            | Self::MarketplaceSetQuery { .. }
+            | Self::MarketplaceSelectShard { .. } => PartRegion::WorkspaceRail,
             Self::NotebookOpenIpynb { .. }
             | Self::WebviewSendJson { .. }
             | Self::BrowserNavigate { .. }
@@ -672,6 +842,7 @@ pub struct IdeSubsystemsState {
     pub markdown_sync: MarkdownScrollSyncState,
     pub media_carousel: MediaCarouselState,
     pub plugins: PluginsPanelState,
+    pub marketplace: MarketplacePanelState,
 }
 
 impl IdeSubsystemsState {
@@ -719,7 +890,159 @@ impl IdeSubsystemsState {
             SubsystemAction::PluginSetEnabled { plugin_id, enabled } => {
                 self.plugins.set_enabled(&plugin_id, enabled)?;
             }
+            SubsystemAction::MarketplaceSetQuery { query } => {
+                self.marketplace.query = sanitize_market_text(&query, MAX_MARKETPLACE_QUERY_BYTES);
+            }
+            SubsystemAction::MarketplaceSelectShard { shard_id } => {
+                self.marketplace.selected_shard = shard_id.and_then(|raw| {
+                    let clean = sanitize_market_text(raw.trim(), MAX_MARKETPLACE_ID_BYTES);
+                    (!clean.is_empty()).then_some(clean)
+                });
+            }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod marketplace_tests {
+    use super::{MAX_MARKETPLACE_ROWS, MarketplacePanelState, SubsystemAction};
+    use crate::{DesktopShell, HeadlessDesktopBackend};
+    use srx_icons::theme::ThemeId;
+    use srx_kit::SurfaceError;
+    use srx_proto::{MarketCatalogRowDto, MarketSearchResp, MarketShardInfoDto};
+
+    #[test]
+    fn marketplace_panel_sanitizes_caps_and_allows_kiosk_browse() {
+        let mut rows = vec![
+            MarketCatalogRowDto {
+                coordinate: "hub/skills/active@1.0.0".to_owned(),
+                id: "skills/active".to_owned(),
+                class: "skill".to_owned(),
+                version: "1.0.0".to_owned(),
+                summary: "Clean\u{202E}\x07 summary".to_owned(),
+                license_spdx: "MIT".to_owned(),
+                trust_tier: "signed_manifest".to_owned(),
+                status: "active".to_owned(),
+                byte_size: 128,
+                sha256: "aa".repeat(32),
+                install_command: Some("srx plugin add hub/skills/active@1.0.0".to_owned()),
+            },
+            MarketCatalogRowDto {
+                coordinate: "hub/skills/yanked@0.9.0".to_owned(),
+                id: "skills/yanked".to_owned(),
+                class: "skill".to_owned(),
+                version: "0.9.0".to_owned(),
+                summary: "Older release".to_owned(),
+                license_spdx: "MIT".to_owned(),
+                trust_tier: "signed_manifest".to_owned(),
+                status: "yanked".to_owned(),
+                byte_size: 64,
+                sha256: "bb".repeat(32),
+                install_command: Some("srx plugin add hub/skills/yanked@0.9.0".to_owned()),
+            },
+            MarketCatalogRowDto {
+                coordinate: "hub/skills/blocked@0.1.0".to_owned(),
+                id: "skills/blocked".to_owned(),
+                class: "skill".to_owned(),
+                version: "0.1.0".to_owned(),
+                summary: "Blocked listing".to_owned(),
+                license_spdx: "MIT".to_owned(),
+                trust_tier: "blocked".to_owned(),
+                status: "active".to_owned(),
+                byte_size: 32,
+                sha256: "cc".repeat(32),
+                install_command: Some("srx plugin add hub/skills/blocked@0.1.0".to_owned()),
+            },
+            MarketCatalogRowDto {
+                coordinate: "hub/skills/tomb@0.1.0".to_owned(),
+                id: "skills/tomb".to_owned(),
+                class: "skill".to_owned(),
+                version: "0.1.0".to_owned(),
+                summary: "Removed listing".to_owned(),
+                license_spdx: "MIT".to_owned(),
+                trust_tier: "signed_manifest".to_owned(),
+                status: "tombstone".to_owned(),
+                byte_size: 16,
+                sha256: "dd".repeat(32),
+                install_command: Some("srx plugin add hub/skills/tomb@0.1.0".to_owned()),
+            },
+        ];
+        for i in 0..105 {
+            rows.push(MarketCatalogRowDto {
+                coordinate: format!("hub/skills/extra-{i}@1.0.0"),
+                id: format!("skills/extra-{i}"),
+                class: "skill".to_owned(),
+                version: "1.0.0".to_owned(),
+                summary: "Extra row".to_owned(),
+                license_spdx: "MIT".to_owned(),
+                trust_tier: "signed_manifest".to_owned(),
+                status: "active".to_owned(),
+                byte_size: 10,
+                sha256: "ee".repeat(32),
+                install_command: None,
+            });
+        }
+        let resp = MarketSearchResp {
+            tap: "hub".to_owned(),
+            snapshot_version: 4,
+            revocation_epoch: 2,
+            total_matched: rows.len() as u32,
+            rows,
+            shards: vec![MarketShardInfoDto {
+                shard_id: "skills-p0".to_owned(),
+                facet: "skill".to_owned(),
+                page: 0,
+                row_count: 100,
+                gzip_bytes: 512,
+                sha256: "ff".repeat(32),
+            }],
+            source: "verified_display_shard".to_owned(),
+        };
+
+        let mut panel = MarketplacePanelState::default();
+        panel.apply_search_response(&resp);
+        assert_eq!(panel.rows().len(), MAX_MARKETPLACE_ROWS);
+        assert_eq!(panel.rows()[0].summary, "Clean summary");
+        assert!(panel.rows()[1].install_command.is_some());
+        assert!(panel.rows()[2].install_command.is_none());
+        assert!(panel.rows()[3].install_command.is_none());
+        assert!(panel.visible_rows().iter().all(|r| r.status != "tombstone"));
+        assert_eq!(panel.visible_rows().len(), MAX_MARKETPLACE_ROWS - 1);
+        panel.include_tombstone = true;
+        assert_eq!(panel.visible_rows().len(), MAX_MARKETPLACE_ROWS);
+
+        let mut kiosk = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            true,
+            ThemeId::SharbhDark,
+        );
+        assert!(
+            kiosk
+                .dispatch_subsystem_action(SubsystemAction::MarketplaceSetQuery {
+                    query: "active\u{202E}".to_owned(),
+                })
+                .is_ok()
+        );
+        assert!(
+            kiosk
+                .dispatch_subsystem_action(SubsystemAction::MarketplaceSelectShard {
+                    shard_id: Some(" skills-p0 ".to_owned()),
+                })
+                .is_ok()
+        );
+        assert_eq!(kiosk.subsystems().marketplace.query, "active");
+        assert_eq!(
+            kiosk.subsystems().marketplace.selected_shard.as_deref(),
+            Some("skills-p0")
+        );
+        let req = kiosk.subsystems().marketplace.build_search_request();
+        assert_eq!(req.query, "active");
+        assert_eq!(req.shard_id.as_deref(), Some("skills-p0"));
+        assert_eq!(req.limit, Some(MAX_MARKETPLACE_ROWS as u16));
+        assert!(matches!(
+            kiosk.dispatch_subsystem_action(SubsystemAction::TestToggleWatch),
+            Err(SurfaceError::TvKioskReadOnly)
+        ));
     }
 }

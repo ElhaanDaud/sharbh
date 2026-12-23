@@ -215,6 +215,7 @@ pub enum SlashCommandResult {
     OpenedAgents,
     OpenedSettings,
     OpenedPlugins(Option<String>),
+    MarketplaceCmd(String),
     AddedDir(String),
     ClearedTranscript,
     RequestedExit,
@@ -1064,6 +1065,7 @@ impl TuiApp {
                 self.overlay = TuiOverlay::Plugins;
                 SlashCommandResult::OpenedPlugins(q)
             }
+            "/marketplace" => SlashCommandResult::MarketplaceCmd(rest.to_owned()),
             "/add-dir" if !rest.is_empty() => {
                 if !self.extra_dirs.iter().any(|d| d == rest) {
                     self.extra_dirs.push(rest.to_owned());
@@ -1084,7 +1086,7 @@ impl TuiApp {
             }
             "/help" => {
                 self.push_chat_line(
-                    "Commands: /plan /fast /goal /compact /btw /diff /agents /swarm /schedule /fork /learn /grill-me /add-dir /usage /config /plugin /browser /clear /exit",
+                    "Commands: /plan /fast /goal /compact /btw /diff /agents /swarm /schedule /fork /learn /grill-me /add-dir /usage /config /plugin /marketplace /browser /clear /exit",
                 );
                 SlashCommandResult::ShowHelp
             }

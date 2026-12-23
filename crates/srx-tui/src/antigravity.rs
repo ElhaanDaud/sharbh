@@ -80,6 +80,10 @@ pub const SLASH_COMMAND_CATALOG: &[SlashCommandSpec] = &[
         summary: "List or search plugins and skills",
     },
     SlashCommandSpec {
+        command: "/marketplace",
+        summary: "Browse verified Hub marketplace catalog and shards",
+    },
+    SlashCommandSpec {
         command: "/browser",
         summary: "Control isolated browser worker",
     },
@@ -273,6 +277,17 @@ mod tests {
             SlashCommandResult::OpenedPlugins(Some("cf".to_owned()))
         );
         assert_eq!(
+            app.handle_slash_command("/marketplace lint", ctx.clone()),
+            SlashCommandResult::MarketplaceCmd("lint".to_owned())
+        );
+        assert_eq!(
+            slash_completions("/ma")
+                .iter()
+                .map(|s| s.command)
+                .collect::<Vec<_>>(),
+            vec!["/marketplace"]
+        );
+        assert_eq!(
             app.handle_slash_command("/add-dir libs", ctx.clone()),
             SlashCommandResult::AddedDir("libs".to_owned())
         );
@@ -384,5 +399,17 @@ mod tests {
         let buf = terminal.backend().buffer();
         let text: String = buf.content().iter().map(|c| c.symbol()).collect();
         assert!(text.contains("sa-test01"));
+
+        let chat_before_mkt = app.chat_lines.len();
+        assert_eq!(
+            dispatch_submitted_line(&mut app, "/marketplace shards", &ctx, None, None),
+            TuiLoopAction::Continue
+        );
+        assert_eq!(app.chat_lines.len(), chat_before_mkt + 1);
+        assert!(
+            app.chat_lines
+                .last()
+                .is_some_and(|l| l.contains("[marketplace] daemon bridge disconnected"))
+        );
     }
 }

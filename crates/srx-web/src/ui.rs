@@ -916,6 +916,7 @@ fn page_shell(title: &str, egress: EgressTier, body: &str) -> String {
     let egress_label = format!("{egress:?}");
     let fams = family_radios();
     let brand_icon = render_icon_use("sharbh-mark", OpticalSize::Size16, "");
+    let market_icon = render_icon_use("layers", OpticalSize::Size16, "");
     let tv_icon = render_icon_use("tv", OpticalSize::Size16, "");
     format!(
         "<!doctype html>\n\
@@ -935,6 +936,7 @@ fn page_shell(title: &str, egress: EgressTier, body: &str) -> String {
 <header class=\"site-header\"><div class=\"header-inner\">\n\
 <a class=\"brand\" href=\"/\"><span class=\"brand-mark\">{brand_icon}</span>SHARBH WEB <span class=\"badge badge-ok\">COOP/COEP</span><span class=\"badge badge-info\">{}</span></a>\n\
 <div class=\"pills\">\
+<a class=\"badge\" href=\"/marketplace\">{market_icon}Marketplace</a>\
 <a class=\"badge\" href=\"/?mode=tv\">{tv_icon}TV Wallboard</a>\
 <div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\
 <label class=\"mode-opt\" for=\"mode-day\">Day</label>\
