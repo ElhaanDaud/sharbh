@@ -1772,3 +1772,178 @@ fn plugin_cli_doctor_reports_cuj6_cas_zone0_and_cedar_ids() -> Result<(), Box<dy
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn plugin_cli_theme_wcag_safety_capsule_and_pull_oci_guards()
+-> Result<(), Box<dyn std::error::Error>> {
+    let base = temp_dir("theme-and-pull-oci");
+
+    // 1. Valid passive theme bundle passes srx plugin validate.
+    let ok_dir = base.join("theme-ok");
+    std::fs::create_dir_all(&ok_dir)?;
+    std::fs::write(
+        ok_dir.join("plugin.toml"),
+        "schema_version = 1\nid = \"acme/theme-ok\"\nname = \"Theme OK\"\nversion = \"0.1.0\"\nspdx_license = \"MIT\"\nthemes = [\"colors.toml\"]\n",
+    )?;
+    std::fs::write(
+        ok_dir.join("colors.toml"),
+        "[colors]\nfg = \"#F5F5F5\"\nbg = \"#121212\"\n",
+    )?;
+    let ok_out = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "validate",
+            ok_dir.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        ok_out.status.success(),
+        "valid theme failed: {}",
+        String::from_utf8_lossy(&ok_out.stderr)
+    );
+    let ok_json: serde_json::Value = serde_json::from_slice(&ok_out.stdout)?;
+    assert_eq!(ok_json["valid"], true);
+
+    // 2. Low-contrast theme fails with WCAG error.
+    let low_dir = base.join("theme-low");
+    std::fs::create_dir_all(&low_dir)?;
+    std::fs::write(
+        low_dir.join("plugin.toml"),
+        "schema_version = 1\nid = \"acme/theme-low\"\nname = \"Theme Low\"\nversion = \"0.1.0\"\nspdx_license = \"MIT\"\nthemes = [\"colors.toml\"]\n",
+    )?;
+    std::fs::write(
+        low_dir.join("colors.toml"),
+        "[colors]\nfg = \"#777777\"\nbg = \"#888888\"\n",
+    )?;
+    let low_out = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "validate",
+            low_dir.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(!low_out.status.success());
+    let low_err = String::from_utf8_lossy(&low_out.stderr);
+    assert!(low_err.contains("WCAG"), "unexpected stderr: {low_err}");
+
+    // 3. SafetyCapsuleLock override fails closed.
+    let cap_dir = base.join("theme-capsule");
+    std::fs::create_dir_all(&cap_dir)?;
+    std::fs::write(
+        cap_dir.join("plugin.toml"),
+        "schema_version = 1\nid = \"acme/theme-cap\"\nname = \"Theme Cap\"\nversion = \"0.1.0\"\nspdx_license = \"MIT\"\nthemes = [\"colors.toml\"]\n",
+    )?;
+    std::fs::write(
+        cap_dir.join("colors.toml"),
+        "[colors]\nfg = \"#FFFFFF\"\nbg = \"#000000\"\ncedar_deny = \"#000000\"\n",
+    )?;
+    let cap_out = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "validate",
+            cap_dir.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(!cap_out.status.success());
+    let cap_err = String::from_utf8_lossy(&cap_out.stderr);
+    assert!(
+        cap_err.contains("SafetyCapsuleLock"),
+        "unexpected stderr: {cap_err}"
+    );
+
+    // 4. srx plugin pull-oci --dry-run --json emits matching OciPullSpecFile payload.
+    let digest = "a".repeat(64);
+    let pinned_uri = format!("oci://ghcr.io/sharbh/demo@sha256:{digest}");
+    let out_blob = base.join("demo.wasm");
+    let dry_out = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "pull-oci",
+            &pinned_uri,
+            "--out",
+            out_blob.to_str().unwrap_or(""),
+            "--egress",
+            "internet",
+            "--allow-registry",
+            "ghcr.io",
+            "--allow-redirect-host",
+            "objects.githubusercontent.com",
+            "--dry-run",
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        dry_out.status.success(),
+        "pull-oci --dry-run failed: {}",
+        String::from_utf8_lossy(&dry_out.stderr)
+    );
+    let dry_json: serde_json::Value = serde_json::from_slice(&dry_out.stdout)?;
+    assert_eq!(dry_json["dry_run"], true);
+    assert_eq!(dry_json["registry"], "ghcr.io");
+    assert_eq!(dry_json["digest_sha256"], digest);
+    assert_eq!(dry_json["spec"]["oci_ref"], pinned_uri);
+    assert_eq!(dry_json["spec"]["allowed_registries"][0], "ghcr.io");
+    assert_eq!(
+        dry_json["spec"]["allowed_redirect_hosts"][0],
+        "objects.githubusercontent.com"
+    );
+    assert_eq!(dry_json["spec"]["max_redirects"], 5);
+    assert_eq!(dry_json["spec"]["allow_lan_rfc1918"], false);
+
+    // 5. Missing --allow-registry fails closed.
+    let no_reg = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "pull-oci",
+            &pinned_uri,
+            "--out",
+            out_blob.to_str().unwrap_or(""),
+            "--egress",
+            "internet",
+            "--dry-run",
+        ])
+        .output()?;
+    assert!(!no_reg.status.success());
+
+    // 6. Unpinned tag fails closed.
+    let unpinned = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "pull-oci",
+            "oci://ghcr.io/sharbh/demo:latest",
+            "--out",
+            out_blob.to_str().unwrap_or(""),
+            "--egress",
+            "internet",
+            "--allow-registry",
+            "ghcr.io",
+            "--dry-run",
+        ])
+        .output()?;
+    assert!(!unpinned.status.success());
+
+    // 7. Non-dry-run default AirgapLocal fails closed.
+    let airgap = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "pull-oci",
+            &pinned_uri,
+            "--out",
+            out_blob.to_str().unwrap_or(""),
+            "--allow-registry",
+            "ghcr.io",
+        ])
+        .output()?;
+    assert!(!airgap.status.success());
+    let airgap_err = String::from_utf8_lossy(&airgap.stderr);
+    assert!(
+        airgap_err.contains("AirgapLocal"),
+        "unexpected stderr: {airgap_err}"
+    );
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}

@@ -1427,6 +1427,285 @@ pub fn serialize_plugins_lock(lock: &PluginLockfile) -> Result<String, McpError>
     toml::to_string_pretty(lock).map_err(|e| deny(format!("failed to serialize plugins.lock: {e}")))
 }
 
+/// Maximum raw theme token file size (`256 KiB`, `INV-SURF-02`).
+pub const MAX_THEME_FILE_BYTES: usize = 256 * 1024;
+/// Minimum WCAG 2.1 AA contrast ratio for normal text in plugin themes.
+pub const MIN_THEME_WCAG_CONTRAST_RATIO: f64 = 4.5;
+/// Maximum JSON/TOML nesting depth allowed inside a plugin theme file.
+const MAX_THEME_DOC_DEPTH: usize = 16;
+/// Immutable `SafetyCapsuleLock` token and table keys forbidden in third-party themes (`INV-SURF-02`).
+pub const SAFETY_CAPSULE_LOCKED_KEYS: &[&str] = &[
+    "safety_capsule",
+    "safety_capsules",
+    "safety_locked",
+    "modal_scrim_min_alpha",
+    "outer_halo_px",
+    "outer_halo",
+    "cedar_bg",
+    "cedar_fg",
+    "cedar_border",
+    "cedar_non_reversible",
+    "cedar_deny",
+    "cedar_allow",
+    "tainted_bg",
+    "tainted_fg",
+    "tainted_border",
+    "tier1_bg",
+    "tier1_fg",
+    "tier1_border",
+    "tier2_bg",
+    "tier2_fg",
+    "tier2_border",
+    "tier3_bg",
+    "tier3_fg",
+    "tier3_border",
+    "egress_bg",
+    "egress_fg",
+    "egress_border",
+    "breaker_bg",
+    "breaker_fg",
+    "breaker_border",
+];
+
+fn parse_hex_rgb(hex: &str) -> Result<(u8, u8, u8), McpError> {
+    let b = hex.as_bytes();
+    if b.len() != 7 || b[0] != b'#' || !b[1..].iter().all(u8::is_ascii_hexdigit) {
+        return Err(deny(format!(
+            "theme color '{hex}' must use strict #RRGGBB hex format"
+        )));
+    }
+    let parse_byte = |slice: &str| {
+        u8::from_str_radix(slice, 16)
+            .map_err(|_| deny(format!("theme color '{hex}' contains invalid hex digit")))
+    };
+    Ok((
+        parse_byte(&hex[1..3])?,
+        parse_byte(&hex[3..5])?,
+        parse_byte(&hex[5..7])?,
+    ))
+}
+
+fn srgb_channel_luminance(channel: u8) -> f64 {
+    let c = f64::from(channel) / 255.0;
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// Computes WCAG 2.1 relative contrast ratio between two `#RRGGBB` colors.
+pub fn wcag_contrast_ratio_hex(fg_hex: &str, bg_hex: &str) -> Result<f64, McpError> {
+    let (fr, fg, fb) = parse_hex_rgb(fg_hex)?;
+    let (br, bg, bb) = parse_hex_rgb(bg_hex)?;
+    let l1 = 0.2126 * srgb_channel_luminance(fr)
+        + 0.7152 * srgb_channel_luminance(fg)
+        + 0.0722 * srgb_channel_luminance(fb);
+    let l2 = 0.2126 * srgb_channel_luminance(br)
+        + 0.7152 * srgb_channel_luminance(bg)
+        + 0.0722 * srgb_channel_luminance(bb);
+    let (hi, lo) = if l1 >= l2 { (l1, l2) } else { (l2, l1) };
+    Ok((hi + 0.05) / (lo + 0.05))
+}
+
+fn toml_theme_value_to_json(val: toml::Value, depth: usize) -> Result<Value, McpError> {
+    if depth > MAX_THEME_DOC_DEPTH {
+        return Err(deny("theme file nesting exceeds maximum depth (16)"));
+    }
+    match val {
+        toml::Value::String(s) => Ok(Value::String(s)),
+        toml::Value::Integer(n) => Ok(Value::Number(serde_json::Number::from(n))),
+        toml::Value::Float(_) => Err(deny("theme TOML file must not contain float values")),
+        toml::Value::Boolean(b) => Ok(Value::Bool(b)),
+        toml::Value::Datetime(_) => Err(deny("theme TOML file must not contain datetime values")),
+        toml::Value::Array(items) => {
+            let mut out = Vec::with_capacity(items.len());
+            for item in items {
+                out.push(toml_theme_value_to_json(item, depth + 1)?);
+            }
+            Ok(Value::Array(out))
+        }
+        toml::Value::Table(map) => {
+            let mut out = serde_json::Map::with_capacity(map.len());
+            for (k, v) in map {
+                out.insert(k, toml_theme_value_to_json(v, depth + 1)?);
+            }
+            Ok(Value::Object(out))
+        }
+    }
+}
+
+fn walk_theme_value(
+    value: &Value,
+    depth: usize,
+    pair_count: &mut usize,
+    min_ratio: &mut f64,
+) -> Result<(), McpError> {
+    if depth > MAX_THEME_DOC_DEPTH {
+        return Err(deny("theme file nesting exceeds maximum depth (16)"));
+    }
+    const FG_KEYS: &[&str] = &["fg", "foreground", "text", "text_primary"];
+    const BG_KEYS: &[&str] = &["bg", "background", "canvas", "surface_bg"];
+    match value {
+        Value::String(s) => {
+            if has_unsafe_str(s) {
+                return Err(deny(
+                    "theme file contains unsafe BiDi or control characters",
+                ));
+            }
+            Ok(())
+        }
+        Value::Array(items) => {
+            for item in items {
+                walk_theme_value(item, depth + 1, pair_count, min_ratio)?;
+            }
+            Ok(())
+        }
+        Value::Object(map) => {
+            let mut fgs = Vec::new();
+            let mut bgs = Vec::new();
+            for (k, v) in map {
+                if has_unsafe_str(k) {
+                    return Err(deny("theme key contains unsafe BiDi or control characters"));
+                }
+                let lower = k.to_ascii_lowercase();
+                if lower.starts_with("safety_capsule")
+                    || SAFETY_CAPSULE_LOCKED_KEYS.contains(&lower.as_str())
+                {
+                    return Err(deny(format!(
+                        "theme key '{k}' violates INV-SURF-02: SafetyCapsuleLock tokens cannot be overridden"
+                    )));
+                }
+                if let Value::String(s) = v {
+                    if FG_KEYS.contains(&lower.as_str()) {
+                        fgs.push(s.as_str());
+                    }
+                    if BG_KEYS.contains(&lower.as_str()) {
+                        bgs.push(s.as_str());
+                    }
+                }
+                walk_theme_value(v, depth + 1, pair_count, min_ratio)?;
+            }
+            if !fgs.is_empty() && !bgs.is_empty() {
+                for fg in &fgs {
+                    for bg in &bgs {
+                        let ratio = wcag_contrast_ratio_hex(fg, bg)?;
+                        *pair_count += 1;
+                        if ratio < *min_ratio {
+                            *min_ratio = ratio;
+                        }
+                    }
+                }
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Validates a theme token document (`.toml`/`.json`) against `SafetyCapsuleLock` (`INV-SURF-02`)
+/// and WCAG 2.1 `>= 4.5:1` contrast, returning the lowest measured contrast ratio.
+pub fn validate_theme_token_document(file_name: &str, raw: &str) -> Result<f64, McpError> {
+    if raw.len() > MAX_THEME_FILE_BYTES {
+        return Err(deny(format!(
+            "theme file '{file_name}' exceeds {MAX_THEME_FILE_BYTES} bytes"
+        )));
+    }
+    let lower = file_name.to_ascii_lowercase();
+    let doc = if lower.ends_with(".toml") {
+        let parsed: toml::Value = toml::from_str(raw)
+            .map_err(|e| deny(format!("invalid TOML in theme file '{file_name}': {e}")))?;
+        toml_theme_value_to_json(parsed, 0)?
+    } else if lower.ends_with(".json") {
+        serde_json::from_str::<Value>(raw)
+            .map_err(|e| deny(format!("invalid JSON in theme file '{file_name}': {e}")))?
+    } else {
+        return Err(deny(format!(
+            "theme plugin file '{file_name}' must be .toml or .json"
+        )));
+    };
+    let mut pair_count = 0usize;
+    let mut min_ratio = f64::INFINITY;
+    walk_theme_value(&doc, 0, &mut pair_count, &mut min_ratio)?;
+    if pair_count == 0 {
+        return Err(deny(format!(
+            "theme file '{file_name}' must declare at least one foreground/background #RRGGBB pair"
+        )));
+    }
+    if min_ratio < MIN_THEME_WCAG_CONTRAST_RATIO {
+        return Err(deny(format!(
+            "theme contrast ratio {min_ratio:.2}:1 is below WCAG 4.5:1 minimum in '{file_name}'"
+        )));
+    }
+    Ok(min_ratio)
+}
+
+fn validate_safe_bundle_rel_path(rel: &str) -> Result<(), McpError> {
+    if rel.is_empty()
+        || rel.len() > MAX_MANIFEST_PATH_BYTES
+        || rel.starts_with('/')
+        || rel.contains('\\')
+        || has_unsafe_str(rel)
+    {
+        return Err(deny(format!("invalid theme relative path '{rel}'")));
+    }
+    for seg in rel.split('/') {
+        if seg.is_empty() || seg == "." || seg == ".." {
+            return Err(deny(format!("unsafe segment in theme path '{rel}'")));
+        }
+    }
+    Ok(())
+}
+
+/// Validates a theme plugin bundle's manifest and every declared on-disk token file (`INV-SURF-02`).
+pub fn validate_theme_plugin_bundle(
+    bundle_root: &Path,
+    parsed: &ParsedPluginManifest,
+) -> Result<(), McpError> {
+    validate_theme_plugin_manifest(parsed)?;
+    for rel in &parsed.manifest.themes {
+        validate_safe_bundle_rel_path(rel)?;
+        let full = bundle_root.join(rel);
+        let meta = fs::symlink_metadata(&full)
+            .map_err(|e| deny(format!("cannot stat theme file '{rel}': {e}")))?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err(deny(format!(
+                "theme file '{rel}' must be a regular non-symlink file"
+            )));
+        }
+        if meta.len() > MAX_THEME_FILE_BYTES as u64 {
+            return Err(deny(format!(
+                "theme file '{rel}' exceeds {MAX_THEME_FILE_BYTES} bytes"
+            )));
+        }
+        let mut opts = OpenOptions::new();
+        opts.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            opts.custom_flags(
+                crate::customizations::customizations_o_nofollow_flag() | plugin_o_nonblock_flag(),
+            );
+        }
+        let file = opts
+            .open(&full)
+            .map_err(|e| deny(format!("cannot open theme file '{rel}': {e}")))?;
+        let mut bytes = Vec::with_capacity(usize::try_from(meta.len()).unwrap_or(0));
+        file.take((MAX_THEME_FILE_BYTES as u64) + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| deny(format!("cannot read theme file '{rel}': {e}")))?;
+        if bytes.len() > MAX_THEME_FILE_BYTES {
+            return Err(deny(format!(
+                "theme file '{rel}' exceeds {MAX_THEME_FILE_BYTES} bytes"
+            )));
+        }
+        let raw = String::from_utf8(bytes)
+            .map_err(|e| deny(format!("theme file '{rel}' is not valid UTF-8: {e}")))?;
+        validate_theme_token_document(rel, &raw)?;
+    }
+    Ok(())
+}
+
 /// Enforces the `INV-SURF-02` passive theme-plugin data wall (`FF-169`).
 ///
 /// Theme plugins may ship passive `.toml`/`.json` token files only — zero code, hooks, MCP, or UI slots.
@@ -2485,5 +2764,76 @@ max_rss_bytes = 67108864
         );
         assert!(validate_archive_expansion_bounds(1024, 1024, MAX_BUNDLE_FILES + 1, 1).is_err());
         assert!(validate_archive_expansion_bounds(1024, 1024, 1, MAX_BUNDLE_DEPTH + 1).is_err());
+    }
+
+    #[test]
+    fn theme_token_validation_enforces_wcag_contrast_and_safety_capsule_lock() {
+        let ratio = match wcag_contrast_ratio_hex("#FFFFFF", "#000000") {
+            Ok(r) => r,
+            Err(e) => panic!("contrast calc failed: {e}"),
+        };
+        assert!((ratio - 21.0).abs() < 0.01, "expected ~21.0, got {ratio}");
+
+        let ok_toml = "[colors]\nfg = \"#F5F5F5\"\nbg = \"#121212\"\n";
+        assert!(validate_theme_token_document("colors.toml", ok_toml).is_ok());
+
+        let ok_json = r##"{"palette":{"text":"#111111","canvas":"#FFFFFF"}}"##;
+        assert!(validate_theme_token_document("palette.json", ok_json).is_ok());
+
+        let low_contrast = "[colors]\nfg = \"#777777\"\nbg = \"#888888\"\n";
+        let err = match validate_theme_token_document("low.toml", low_contrast) {
+            Ok(_) => panic!("expected low-contrast rejection"),
+            Err(e) => e.to_string(),
+        };
+        assert!(err.contains("WCAG"), "unexpected error: {err}");
+
+        let locked_section = "[safety_capsule]\nfg = \"#FFFFFF\"\nbg = \"#000000\"\n";
+        let err = match validate_theme_token_document("locked.toml", locked_section) {
+            Ok(_) => panic!("expected safety_capsule rejection"),
+            Err(e) => e.to_string(),
+        };
+        assert!(err.contains("SafetyCapsuleLock"), "unexpected error: {err}");
+
+        let locked_key = "[colors]\nfg = \"#FFFFFF\"\nbg = \"#000000\"\ncedar_deny = \"#000000\"\n";
+        let err = match validate_theme_token_document("cedar.toml", locked_key) {
+            Ok(_) => panic!("expected cedar_deny rejection"),
+            Err(e) => e.to_string(),
+        };
+        assert!(err.contains("SafetyCapsuleLock"), "unexpected error: {err}");
+
+        let no_pair = "[colors]\naccent = \"#FFFFFF\"\n";
+        assert!(validate_theme_token_document("nopair.toml", no_pair).is_err());
+
+        #[cfg(unix)]
+        {
+            let dir =
+                std::env::temp_dir().join(format!("srx-mcp-theme-symlink-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            if let Err(e) = fs::create_dir_all(&dir) {
+                panic!("create temp dir failed: {e}");
+            }
+            let target = dir.join("real.toml");
+            if let Err(e) = fs::write(&target, ok_toml) {
+                panic!("write target failed: {e}");
+            }
+            let link = dir.join("colors.toml");
+            if let Err(e) = std::os::unix::fs::symlink(&target, &link) {
+                panic!("symlink failed: {e}");
+            }
+            let manifest_toml = r#"
+schema_version = 1
+id = "acme/theme-link"
+name = "Theme Link"
+version = "0.1.0"
+spdx_license = "MIT"
+themes = ["colors.toml"]
+"#;
+            let parsed = match parse_plugin_toml(manifest_toml, &known(), false) {
+                Ok(p) => p,
+                Err(e) => panic!("parse theme-link failed: {e}"),
+            };
+            assert!(validate_theme_plugin_bundle(&dir, &parsed).is_err());
+            let _ = fs::remove_dir_all(&dir);
+        }
     }
 }

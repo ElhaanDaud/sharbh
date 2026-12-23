@@ -23,9 +23,10 @@ use srx_store::{
     KernelStore, PluginInstalledRecord, PluginRepoApprovalRecord, PluginRevocationRecord,
 };
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Foreign vendor selector for `srx plugin import --from <vendor>`.
@@ -467,6 +468,41 @@ pub enum PluginAction {
         #[arg(long)]
         json: bool,
     },
+    /// Pull a digest-pinned OCI plugin artifact via srx-proxy (`--oci-pull-json`, `FF-172`).
+    PullOci {
+        /// Digest-pinned `oci://<registry>/<repository>@sha256:<64hex>` URI.
+        uri: String,
+        /// Destination file path for the verified blob.
+        #[arg(long)]
+        out: PathBuf,
+        /// Egress tier (`airgap`, `lan`, or `internet`). Defaults to fail-closed `airgap`.
+        #[arg(long, default_value = "airgap")]
+        egress: String,
+        /// Explicitly allowlisted OCI registry host (repeatable; must include URI registry).
+        #[arg(long = "allow-registry")]
+        allow_registries: Vec<String>,
+        /// Explicitly allowlisted HTTPS CDN redirect host (repeatable).
+        #[arg(long = "allow-redirect-host")]
+        allow_redirect_hosts: Vec<String>,
+        /// Maximum artifact size in bytes (1..=104857600).
+        #[arg(long, default_value_t = srx_mcp::MAX_BUNDLE_TOTAL_BYTES)]
+        max_bytes: u64,
+        /// Maximum HTTPS CDN redirects (0..=5).
+        #[arg(long, default_value_t = 5)]
+        max_redirects: u8,
+        /// Optional request timeout in seconds.
+        #[arg(long)]
+        timeout_secs: Option<u64>,
+        /// Optional path to `srx-proxy` binary (defaults to sibling `srx-proxy` or PATH).
+        #[arg(long)]
+        proxy_bin: Option<PathBuf>,
+        /// Validate OCI ref, allowlist, and emit the srx-proxy spec JSON without spawning network I/O.
+        #[arg(long)]
+        dry_run: bool,
+        /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 /// Non-destructive plugin health summary attached to `srx doctor`.
@@ -660,6 +696,9 @@ fn load_and_verify_bundle(path: &Path) -> Result<(srx_mcp::ParsedPluginManifest,
         parse_plugin_toml(&raw, &known, false).map_err(|e| format!("invalid plugin.toml: {e}"))?;
     if !parsed.manifest.languages.is_empty() {
         srx_mcp::validate_language_plugin_manifest(&parsed).map_err(|e| format!("{e}"))?;
+    }
+    if !parsed.manifest.themes.is_empty() {
+        srx_mcp::validate_theme_plugin_bundle(path, &parsed).map_err(|e| format!("{e}"))?;
     }
     let merkle =
         compute_bundle_merkle_blake3(path).map_err(|e| format!("merkle check failed: {e}"))?;
@@ -1939,9 +1978,6 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
         }
         PluginAction::Dev { path, json } => {
             let (parsed, merkle) = load_and_verify_bundle(&path)?;
-            if !parsed.manifest.themes.is_empty() {
-                srx_mcp::validate_theme_plugin_manifest(&parsed).map_err(|e| format!("{e}"))?;
-            }
             let m = &parsed.manifest;
             if json {
                 emit_json(&serde_json::json!({
@@ -2291,7 +2327,233 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
             }
             Ok(())
         }
+        PluginAction::PullOci {
+            uri,
+            out,
+            egress,
+            allow_registries,
+            allow_redirect_hosts,
+            max_bytes,
+            max_redirects,
+            timeout_secs,
+            proxy_bin,
+            dry_run,
+            json,
+        } => {
+            let egress_tier = parse_oci_egress_tier(&egress)?;
+            let parsed_ref = srx_mcp::parse_oci_plugin_ref(&uri)
+                .map_err(|e| format!("invalid OCI plugin reference: {e}"))?;
+            if max_bytes == 0 || max_bytes > srx_mcp::MAX_BUNDLE_TOTAL_BYTES {
+                return Err(format!(
+                    "--max-bytes must be within 1..={}",
+                    srx_mcp::MAX_BUNDLE_TOTAL_BYTES
+                ));
+            }
+            if max_redirects > 5 {
+                return Err("--max-redirects must be within 0..=5".to_owned());
+            }
+            if timeout_secs.is_some_and(|t| t == 0 || t > 600) {
+                return Err("--timeout-secs must be within 1..=600".to_owned());
+            }
+            for host in &allow_registries {
+                validate_oci_host_entry(host, "--allow-registry")?;
+            }
+            for host in &allow_redirect_hosts {
+                validate_oci_host_entry(host, "--allow-redirect-host")?;
+            }
+            if !allow_registries
+                .iter()
+                .any(|h| h.eq_ignore_ascii_case(&parsed_ref.registry))
+            {
+                return Err(format!(
+                    "registry '{}' is not allowlisted; pass --allow-registry {}",
+                    parsed_ref.registry, parsed_ref.registry
+                ));
+            }
+            let out_str = out
+                .to_str()
+                .ok_or_else(|| "--out must be valid UTF-8".to_owned())?;
+            if out_str.is_empty() || has_bidi_or_control(out_str) {
+                return Err("--out contains empty or unsafe characters".to_owned());
+            }
+            let parent = out
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .ok_or_else(|| "--out must have a non-empty parent directory".to_owned())?;
+            let spec = OciPullSpecPayload {
+                oci_ref: uri,
+                dest_path: out_str.to_owned(),
+                egress_tier,
+                allow_lan_rfc1918: false,
+                max_artifact_bytes: max_bytes,
+                allowed_registries: allow_registries,
+                allowed_redirect_hosts: allow_redirect_hosts,
+                max_redirects: Some(max_redirects),
+                timeout_secs,
+            };
+            if dry_run {
+                if json {
+                    emit_json(&serde_json::json!({
+                        "dry_run": true,
+                        "registry": parsed_ref.registry,
+                        "repository": parsed_ref.repository,
+                        "digest_sha256": parsed_ref.digest_sha256,
+                        "spec": spec,
+                    }))?;
+                } else {
+                    println!(
+                        "DRY-RUN OCI pull registry={} repository={} digest=sha256:{} egress={:?}",
+                        parsed_ref.registry,
+                        parsed_ref.repository,
+                        parsed_ref.digest_sha256,
+                        egress_tier
+                    );
+                }
+                return Ok(());
+            }
+            if egress_tier == EgressTier::AirgapLocal {
+                return Err(
+                    "OCI pull denied in AirgapLocal mode; pass --egress internet with --allow-registry <host>"
+                        .to_owned(),
+                );
+            }
+            match fs::symlink_metadata(parent) {
+                Ok(meta) if !meta.file_type().is_symlink() && meta.file_type().is_dir() => {}
+                Ok(_) => {
+                    return Err("--out parent must be a real non-symlink directory".to_owned());
+                }
+                Err(e) => {
+                    return Err(format!("--out parent directory check failed: {e}"));
+                }
+            }
+            let spec_json =
+                serde_json::to_vec(&spec).map_err(|e| format!("encode OCI spec failed: {e}"))?;
+            let spec_path = write_temp_oci_spec_0600(&spec_json)?;
+            let proxy_path = resolve_proxy_bin(proxy_bin);
+            let output_res = Command::new(&proxy_path)
+                .arg("--oci-pull-json")
+                .arg(&spec_path)
+                .output();
+            let _ = fs::remove_file(&spec_path);
+            let output = output_res.map_err(|e| {
+                format!(
+                    "failed to spawn '{}' for --oci-pull-json: {e}",
+                    proxy_path.display()
+                )
+            })?;
+            if !output.status.success() {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                return Err(format!(
+                    "srx-proxy --oci-pull-json failed: {}",
+                    stderr.trim()
+                ));
+            }
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            if json {
+                print!("{stdout}");
+            } else {
+                println!("{}", stdout.trim());
+            }
+            Ok(())
+        }
     }
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct OciPullSpecPayload {
+    oci_ref: String,
+    dest_path: String,
+    egress_tier: EgressTier,
+    allow_lan_rfc1918: bool,
+    max_artifact_bytes: u64,
+    allowed_registries: Vec<String>,
+    allowed_redirect_hosts: Vec<String>,
+    max_redirects: Option<u8>,
+    timeout_secs: Option<u64>,
+}
+
+fn parse_oci_egress_tier(raw: &str) -> Result<EgressTier, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "airgap" | "airgap_local" | "airgap-local" => Ok(EgressTier::AirgapLocal),
+        "lan" | "lan_vpn_mesh" | "lan-vpn-mesh" => Ok(EgressTier::LanVpnMesh),
+        "internet" | "internet_relay" | "internet-relay" => Ok(EgressTier::InternetRelay),
+        other => Err(format!(
+            "invalid --egress '{other}'; expected airgap, lan, or internet"
+        )),
+    }
+}
+
+fn has_bidi_or_control(s: &str) -> bool {
+    s.chars().any(|c| {
+        c.is_control()
+            || matches!(
+                c,
+                '\u{200B}'..='\u{200F}'
+                    | '\u{202A}'..='\u{202E}'
+                    | '\u{2066}'..='\u{2069}'
+                    | '\u{FEFF}'
+            )
+    })
+}
+
+fn validate_oci_host_entry(host: &str, flag: &str) -> Result<(), String> {
+    if host.is_empty()
+        || !host.is_ascii()
+        || host.contains("://")
+        || host.contains('/')
+        || host.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(format!("{flag} value '{host}' must be a bare ASCII host"));
+    }
+    Ok(())
+}
+
+fn write_temp_oci_spec_0600(bytes: &[u8]) -> Result<PathBuf, String> {
+    let dir = std::env::temp_dir();
+    let pid = std::process::id();
+    let nanos = now_unix_ns();
+    for attempt in 0u32..16 {
+        let candidate = dir.join(format!("srx-oci-pull-{pid}-{nanos}-{attempt}.json"));
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            opts.mode(0o600);
+        }
+        match opts.open(&candidate) {
+            Ok(mut file) => {
+                if let Err(e) = file.write_all(bytes) {
+                    let _ = fs::remove_file(&candidate);
+                    return Err(format!("write temporary OCI spec failed: {e}"));
+                }
+                return Ok(candidate);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("create temporary OCI spec failed: {e}")),
+        }
+    }
+    Err("could not allocate unique temporary OCI spec path".to_owned())
+}
+
+fn resolve_proxy_bin(explicit: Option<PathBuf>) -> PathBuf {
+    if let Some(p) = explicit {
+        return p;
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(parent) = exe.parent()
+    {
+        let sibling_name = if cfg!(windows) {
+            "srx-proxy.exe"
+        } else {
+            "srx-proxy"
+        };
+        let sibling = parent.join(sibling_name);
+        if sibling.is_file() {
+            return sibling;
+        }
+    }
+    PathBuf::from("srx-proxy")
 }
 
 fn decode_hex_32(raw: &str) -> Result<[u8; 32], String> {
