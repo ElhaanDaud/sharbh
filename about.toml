@@ -63,9 +63,6 @@ accepted = ["Unicode-3.0"]
 [exceptions.icu_locale_fallback_data]
 accepted = ["Unicode-3.0"]
 
-[exceptions.icu_locid_transform_data]
-accepted = ["Unicode-3.0"]
-
 [exceptions.icu_normalizer]
 accepted = ["Unicode-3.0"]
 
