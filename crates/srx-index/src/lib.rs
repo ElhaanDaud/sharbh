@@ -3,6 +3,7 @@
 
 //! Hybrid SQLite FTS5 + vector RRF search index, `Codemap`, `CodeGraph`, and LRU LSP pool.
 
+pub mod language;
 pub mod lsp;
 pub mod lsp_client;
 pub mod overlay;
@@ -11,6 +12,10 @@ pub mod store;
 pub mod types;
 pub mod vault;
 
+pub use language::{
+    BUILTIN_LANGUAGES, LanguageConfig, MAX_TOOLCHAIN_MANIFEST_BYTES, ToolchainInfo,
+    ToolchainSelector, detect_language, language_by_id,
+};
 pub use lsp::DefaultLspPool;
 pub use lsp_client::{
     InMemoryLspTransport, LspClient, LspCodeAction, LspCodeLens, LspColorInfo, LspCompletionItem,
