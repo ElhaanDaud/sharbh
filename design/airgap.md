@@ -369,7 +369,7 @@ Per [ADR-0009](../adr/0009-shulini.md) and [ADR-0017](../adr/0017-airgap.md), Tr
 
 ### Go-to-Market (GTM) Strategy
 
-* Ship `srx doctor --airgap` and `.srx-depot/` as part of the `v0.2.0` MIT core release.
+* Ship `srx doctor --airgap` and `.srx-depot/` as part of the `v0.2.0` `Apache-2.0` core release.
 * Target regulated engineering teams migrating from manual tarball workflows.
 * Highlight verifiable `SARIF` zero-RF checks, `G17.5` PQC signatures, and zero telemetry defaults.
 
