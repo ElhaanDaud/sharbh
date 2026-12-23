@@ -224,9 +224,9 @@ impl MetalRenderer {
 
     #[cfg(target_os = "macos")]
     fn create_device() -> Result<Retained<ProtocolObject<dyn MTLDevice>>> {
-        // Prefer low‐power integrated GPUs on Intel Mac. On Apple
-        // Silicon, there is only ever one GPU, so this is equivalent to
-        // `metal::Device::system_default()`.
+        // Tuple ordering (`false < true`) prefers internal (`!isRemovable`) and
+        // low-power (`isLowPower`) GPUs on Intel Macs so startup does not wake a
+        // discrete GPU or eGPU unnecessarily. On Apple Silicon, one GPU exists.
         if let Some(device) = MTLCopyAllDevices()
             .iter()
             .min_by_key(|device| (device.isRemovable(), !device.isLowPower()))
@@ -240,6 +240,25 @@ impl MetalRenderer {
             );
             Self::system_default_device()
         }
+    }
+
+    /// Returns whether the active Metal device reports as low-power (always `true` on iOS).
+    pub fn is_low_power_device(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        {
+            self.device.isLowPower()
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            true
+        }
+    }
+
+    /// Returns whether the backing `CAMetalLayer` (or headless surface) is opaque.
+    pub fn is_opaque_surface(&self) -> bool {
+        self.layer
+            .as_ref()
+            .map_or(self.opaque, |layer| layer.isOpaque())
     }
 
     #[cfg(target_os = "ios")]

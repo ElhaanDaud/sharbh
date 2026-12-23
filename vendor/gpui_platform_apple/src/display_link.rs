@@ -5,7 +5,7 @@ use objc2::{
     sel,
 };
 use objc2_foundation::{NSObject, NSObjectProtocol, NSRunLoop, NSRunLoopCommonModes};
-pub use objc2_quartz_core::CADisplayLink;
+pub use objc2_quartz_core::{CADisplayLink, CAFrameRateRange};
 use std::cell::{Cell, RefCell};
 
 struct DisplayLinkTargetIvars {
@@ -135,6 +135,18 @@ impl DisplayLink {
 
     pub fn is_paused(&self) -> bool {
         self.link.isPaused()
+    }
+
+    /// Configures the preferred `CADisplayLink` refresh rate range in Hz (uncapped above `120 Hz`).
+    pub fn set_preferred_frame_rate_range(&self, min_hz: f32, max_hz: f32, preferred_hz: f32) {
+        let min = min_hz.max(1.0);
+        let max = max_hz.max(min);
+        let preferred = preferred_hz.clamp(min, max);
+        self.link.setPreferredFrameRateRange(CAFrameRateRange {
+            minimum: min,
+            maximum: max,
+            preferred,
+        });
     }
 
     pub fn invalidate(&self) {
@@ -286,6 +298,13 @@ impl DisplayLinkFrames {
             paused: self.link.borrow().is_paused(),
             woken: self.demand.woken.get(),
         }
+    }
+
+    /// Forwards an uncapped `CAFrameRateRange` update to the underlying `CADisplayLink`.
+    pub fn set_preferred_frame_rate_range(&self, min_hz: f32, max_hz: f32, preferred_hz: f32) {
+        self.link
+            .borrow()
+            .set_preferred_frame_rate_range(min_hz, max_hz, preferred_hz);
     }
 }
 
