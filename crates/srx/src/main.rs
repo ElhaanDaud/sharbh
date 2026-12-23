@@ -8,6 +8,7 @@ mod antigravity_cli;
 mod audit;
 mod bots;
 mod client;
+mod diag;
 mod hub;
 mod mcp;
 mod open_cli;
@@ -367,6 +368,11 @@ enum Commands {
     Audit {
         #[command(subcommand)]
         action: audit::AuditAction,
+    },
+    /// Emit strict-allowlist diagnostic bundles for air-gap inspection.
+    Diag {
+        #[command(subcommand)]
+        action: diag::DiagAction,
     },
     /// Run local 16 GiB inference verification benchmark inside the repository.
     Bench {
@@ -1311,6 +1317,10 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         Commands::Mcp { action } => mcp::cmd_mcp(action),
         Commands::Audit { action } => {
             audit::cmd_audit(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Diag { action } => {
+            diag::cmd_diag(action)?;
             Ok(ExitCode::SUCCESS)
         }
         Commands::Bots { action } => Ok(bots::handle_bots_command(action)),

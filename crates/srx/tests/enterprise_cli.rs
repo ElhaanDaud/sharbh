@@ -1,0 +1,198 @@
+//! CLI integration tests for `srx audit verify|export|report` and `srx diag bundle`.
+
+use serde_json::Value;
+use srx_kernel::{
+    AuditCategory, AuditLedger, AuditOutboxEntry, BreakerConfig, BreakerLedger, ChangeId,
+    Generation, IdempotencyKey, MicroUsd, OutboxSeq, Sha256Digest, Sha384Digest,
+    SwarmComputeReceiptInput, SwarmVerifyReceiptInput, TaskId,
+};
+use srx_store::AuditStore;
+use std::process::Command;
+use uuid::Uuid;
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+const CANARY_OPENAI: &str = "sk-live-canary-999999999999999999999999";
+const CANARY_GITHUB: &str = "ghp_CanarySecretToken12345678901234567890";
+const CANARY_PATH: &str = "/Users/alice/secret-repo/payroll.rs";
+const CANARY_PROMPT: &str = "CONFIDENTIAL_PROMPT_CANARY_42";
+
+fn hex_lower(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn srx_bin() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_srx"))
+}
+
+#[test]
+fn audit_export_report_and_diag_bundle_enforce_redaction_and_allowlist() -> TestResult {
+    let state_dir = std::env::temp_dir().join(format!("srx-enterprise-cli-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&state_dir)?;
+    let db_path = state_dir.join("srx-audit.db");
+    let change_a = ChangeId([0x42; 16]);
+    let change_b = ChangeId([0x43; 16]);
+
+    {
+        let store = AuditStore::open(&db_path, BreakerConfig::default())?;
+        let task = TaskId(Uuid::now_v7());
+        store.append_idempotent(&AuditOutboxEntry {
+            outbox_seq: OutboxSeq(1),
+            event_id: Uuid::now_v7(),
+            category: AuditCategory::PolicyDecision,
+            actor: "agent".to_owned(),
+            payload_jcs: format!(
+                r#"{{"change_id":"{}","note":"{CANARY_PROMPT}","path":"{CANARY_PATH}","token":"{CANARY_OPENAI}"}}"#,
+                hex_lower(&change_a.0)
+            ),
+            created_ns: 1_000,
+        })?;
+        store.record_attempt(task, Generation(1), 2_000)?;
+        store.record_compute_receipt(&SwarmComputeReceiptInput {
+            receipt_id: Uuid::now_v7(),
+            idempotency_key: IdempotencyKey([0x10; 16]),
+            leg_id: "primary".to_owned(),
+            request_digest: Sha256Digest([0x20; 32]),
+            change_id: change_a,
+            class: "llm".to_owned(),
+            target_id: "local-gguf".to_owned(),
+            target_kind: "engine".to_owned(),
+            platform_os: "macos".to_owned(),
+            platform_arch: "aarch64".to_owned(),
+            input_digest: Sha256Digest([0x30; 32]),
+            output_digest: Some(Sha256Digest([0x40; 32])),
+            exit_code: Some(0),
+            availability_hold: false,
+            duration_ms: 25,
+            llm_ms: 20,
+            remote_compute_ms: 0,
+            queue_ms: 2,
+            human_wait_ms: 0,
+            local_tool_ms: 3,
+            cost_micro_usd: MicroUsd(0),
+            ext_jcs: format!(r#"{{"gh":"{CANARY_GITHUB}"}}"#),
+            created_ns: 3_000,
+        })?;
+        store.record_verify_receipt(&SwarmVerifyReceiptInput {
+            envelope_id: Uuid::now_v7(),
+            change_id: change_b,
+            lane: "lane0".to_owned(),
+            bucket: "deterministic".to_owned(),
+            evidence_tier: 2,
+            assurance_rank: 3,
+            disposition: 0,
+            status_tag: "pass".to_owned(),
+            verdict: "ok".to_owned(),
+            attribution: "self".to_owned(),
+            read_only_ok: true,
+            pre_tree_sha384: Sha384Digest([0x55; 48]),
+            post_tree_sha384: Sha384Digest([0x66; 48]),
+            ext_jcs: "{}".to_owned(),
+            created_ns: 4_000,
+        })?;
+    }
+
+    // 1. srx audit verify --json
+    let verify_out = srx_bin()
+        .args(["audit", "verify", "--state-dir"])
+        .arg(&state_dir)
+        .arg("--json")
+        .output()?;
+    assert!(
+        verify_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&verify_out.stderr)
+    );
+    let verify_json: Value = serde_json::from_slice(&verify_out.stdout)?;
+    assert_eq!(verify_json["ok"], true);
+    assert_eq!(
+        verify_json["table_chains"].as_array().map(Vec::len),
+        Some(7)
+    );
+
+    // 2. srx audit export --format json (redacts secrets)
+    let export_out = srx_bin()
+        .args(["audit", "export", "--state-dir"])
+        .arg(&state_dir)
+        .args(["--format", "json"])
+        .output()?;
+    assert!(
+        export_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&export_out.stderr)
+    );
+    let export_str = String::from_utf8_lossy(&export_out.stdout);
+    assert!(!export_str.contains(CANARY_OPENAI), "OpenAI canary leaked");
+    assert!(!export_str.contains(CANARY_GITHUB), "GitHub canary leaked");
+    let export_json: Value = serde_json::from_str(&export_str)?;
+    assert_eq!(export_json["rows"].as_array().map(Vec::len), Some(4));
+
+    // 3. srx audit export --change-id <change_a> --format jsonl
+    let change_hex = hex_lower(&change_a.0);
+    let change_out = srx_bin()
+        .args(["audit", "export", "--state-dir"])
+        .arg(&state_dir)
+        .args(["--change-id", &change_hex, "--format", "jsonl"])
+        .output()?;
+    assert!(
+        change_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&change_out.stderr)
+    );
+    let change_text = String::from_utf8_lossy(&change_out.stdout);
+    let lines: Vec<&str> = change_text.lines().filter(|l| !l.is_empty()).collect();
+    assert_eq!(lines.len(), 2);
+
+    // 4. srx audit report --json (zero canary strings)
+    let report_out = srx_bin()
+        .args(["audit", "report", "--state-dir"])
+        .arg(&state_dir)
+        .arg("--json")
+        .output()?;
+    assert!(
+        report_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&report_out.stderr)
+    );
+    let report_str = String::from_utf8_lossy(&report_out.stdout);
+    for canary in [CANARY_OPENAI, CANARY_GITHUB, CANARY_PATH, CANARY_PROMPT] {
+        assert!(!report_str.contains(canary), "report leaked {canary}");
+    }
+    let report_json: Value = serde_json::from_str(&report_str)?;
+    assert_eq!(report_json["audit_chain_ok"], true);
+    assert_eq!(
+        report_json["policy_bundle_sha256"].as_str().map(str::len),
+        Some(64)
+    );
+
+    // 5. srx diag bundle --inspect (strict allowlist: zero canary strings)
+    let diag_out = srx_bin()
+        .args(["diag", "bundle", "--state-dir"])
+        .arg(&state_dir)
+        .arg("--inspect")
+        .output()?;
+    assert!(
+        diag_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&diag_out.stderr)
+    );
+    let diag_str = String::from_utf8_lossy(&diag_out.stdout);
+    for canary in [CANARY_OPENAI, CANARY_GITHUB, CANARY_PATH, CANARY_PROMPT] {
+        assert!(!diag_str.contains(canary), "diag bundle leaked {canary}");
+    }
+    let diag_json: Value = serde_json::from_str(&diag_str)?;
+    assert_eq!(diag_json["schema_version"], 1);
+    assert_eq!(diag_json["audit_chain_ok"], true);
+    assert_eq!(diag_json["audit_table_counts"]["audit_events"], 1);
+    assert_eq!(diag_json["audit_table_counts"]["compute_receipts"], 1);
+    assert_eq!(diag_json["audit_table_counts"]["verify_receipts"], 1);
+
+    let _ = std::fs::remove_dir_all(&state_dir);
+    Ok(())
+}

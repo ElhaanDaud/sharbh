@@ -1,21 +1,29 @@
-//! Read-only CLI subcommands for verifying and inspecting `srx-audit.db` (`DEF-002`).
+//! Read-only CLI subcommands for verifying, exporting, and reporting `srx-audit.db` (`DEF-002`).
 
 use crate::{default_state_dir, print_or_json};
 use clap::Subcommand;
-use serde_json::json;
-use srx_kernel::{AuditCategory, AuditLedger};
-use srx_policy::{LinearSecretMatcher, SecretMatcher};
-use srx_store::AuditStore;
+use serde_json::{Value, json};
+use srx_kernel::{
+    AuditCategory, AuditLedger, ConfigResolver, DefaultConfigResolver, FsMdmPolicyLoader,
+    MdmPolicyLoader,
+};
+use srx_policy::{
+    CEDAR_BASELINE_POLICIES_SRC, CEDAR_SCHEMA_SRC, LinearSecretMatcher, SecretMatcher,
+    sha256_hex_lower,
+};
+use srx_sandbox::run_doctor_probes;
+use srx_store::{AuditExportQuery, AuditStore, AuditTable};
 use std::fs;
-use std::path::{Component, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 const EXPECTED_AUDIT_TABLES: usize = 7;
 const EXPECTED_AUDIT_TRIGGERS: usize = 14;
+const MAX_ADVISORY_DB_BYTES: u64 = 16 * 1024 * 1024;
 
 /// Subcommands under `srx audit`.
 #[derive(Debug, Subcommand)]
 pub enum AuditAction {
-    /// Verify schema tables, abort triggers, and SHA-256 hash chain integrity.
+    /// Verify schema tables, abort triggers, and all seven hash chains.
     Verify {
         #[arg(long)]
         state_dir: Option<PathBuf>,
@@ -37,9 +45,42 @@ pub enum AuditAction {
         #[arg(long)]
         json: bool,
     },
+    /// Verify hash chains and export redacted rows as JSONL or JSON.
+    Export {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long = "table")]
+        tables: Vec<String>,
+        #[arg(long, default_value_t = 1)]
+        since_seq: u64,
+        #[arg(long)]
+        until_seq: Option<u64>,
+        #[arg(long)]
+        change_id: Option<String>,
+        #[arg(long, default_value_t = 1000)]
+        limit: usize,
+        #[arg(long, default_value = "jsonl")]
+        format: String,
+    },
+    /// Print a read-only confinement and audit integrity summary report.
+    Report {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
-fn resolve_audit_db(state_dir: Option<PathBuf>) -> Result<PathBuf, String> {
+pub(crate) fn baseline_policy_bundle_sha256() -> String {
+    let mut bytes =
+        Vec::with_capacity(CEDAR_SCHEMA_SRC.len() + 4 + CEDAR_BASELINE_POLICIES_SRC.len());
+    bytes.extend_from_slice(CEDAR_SCHEMA_SRC.as_bytes());
+    bytes.extend_from_slice(b"\n--\n");
+    bytes.extend_from_slice(CEDAR_BASELINE_POLICIES_SRC.as_bytes());
+    sha256_hex_lower(&bytes)
+}
+
+pub(crate) fn validate_state_dir(state_dir: Option<PathBuf>) -> Result<PathBuf, String> {
     let dir = state_dir.unwrap_or_else(default_state_dir);
     if dir.as_os_str().is_empty()
         || dir.to_string_lossy().chars().any(|c| {
@@ -60,6 +101,30 @@ fn resolve_audit_db(state_dir: Option<PathBuf>) -> Result<PathBuf, String> {
             dir.display()
         ));
     }
+    Ok(dir)
+}
+
+pub(crate) fn probe_advisory_db_sha256(state_dir: &Path) -> Result<Option<String>, String> {
+    let path = state_dir.join("srx-advisory.db");
+    let meta = match fs::symlink_metadata(&path) {
+        Ok(m) => m,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(format!("advisory database check failed: {err}")),
+    };
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err("srx-advisory.db must be a regular non-symlink file".to_owned());
+    }
+    if meta.len() > MAX_ADVISORY_DB_BYTES {
+        return Err(format!(
+            "srx-advisory.db exceeds {MAX_ADVISORY_DB_BYTES} byte limit"
+        ));
+    }
+    let bytes = fs::read(&path).map_err(|e| format!("read srx-advisory.db failed: {e}"))?;
+    Ok(Some(sha256_hex_lower(&bytes)))
+}
+
+fn resolve_audit_db(state_dir: Option<PathBuf>) -> Result<PathBuf, String> {
+    let dir = validate_state_dir(state_dir)?;
     let dir_meta = fs::symlink_metadata(&dir)
         .map_err(|e| format!("state directory unavailable ({}): {e}", dir.display()))?;
     if dir_meta.file_type().is_symlink() || !dir_meta.file_type().is_dir() {
@@ -100,6 +165,25 @@ fn parse_category_arg(raw: &str) -> Result<AuditCategory, String> {
     }
 }
 
+fn redact_json_value(value: &mut Value, matcher: &LinearSecretMatcher) {
+    match value {
+        Value::String(s) => {
+            *s = matcher.redact(s).0;
+        }
+        Value::Array(items) => {
+            for item in items {
+                redact_json_value(item, matcher);
+            }
+        }
+        Value::Object(map) => {
+            for val in map.values_mut() {
+                redact_json_value(val, matcher);
+            }
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
+    }
+}
+
 fn hex_lower(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
     for &b in bytes {
@@ -114,7 +198,6 @@ fn sanitize_terminal_text(raw: &str) -> String {
     while let Some(ch) = chars.next() {
         if ch == '\x1b' {
             match chars.peek().copied() {
-                // CSI: ESC [ ... final byte 0x40..=0x7E
                 Some('[') => {
                     let _ = chars.next();
                     for c in chars.by_ref() {
@@ -123,7 +206,6 @@ fn sanitize_terminal_text(raw: &str) -> String {
                         }
                     }
                 }
-                // OSC: ESC ] ... BEL or ST (ESC \)
                 Some(']') => {
                     let _ = chars.next();
                     let mut prev_esc = false;
@@ -159,7 +241,7 @@ fn sanitize_terminal_text(raw: &str) -> String {
     out
 }
 
-/// Executes `srx audit <verify|tail>` strictly read-only.
+/// Executes `srx audit <verify|tail|export|report>` strictly read-only.
 pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
     match action {
         AuditAction::Verify {
@@ -187,11 +269,22 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
                     "audit integrity check failed: tables={tables} (expected >= {EXPECTED_AUDIT_TABLES}), triggers={triggers} (expected >= {EXPECTED_AUDIT_TRIGGERS})"
                 ));
             }
-            let verified = store
-                .verify_chain(from_seq, to_seq)
+            let table_chains = store
+                .verify_all_chains()
                 .map_err(|e| format!("audit hash chain verification failed: {e}"))?;
+            let verified = if from_seq > 1 || to_seq.is_some() {
+                store
+                    .verify_chain(from_seq, to_seq)
+                    .map_err(|e| format!("audit hash chain verification failed: {e}"))?
+            } else {
+                table_chains
+                    .iter()
+                    .find(|s| s.table == AuditTable::AuditEvents)
+                    .map_or(0, |s| s.row_count)
+            };
             let (head_seq, head_digest) = store.head_hash().map_err(|e| e.to_string())?;
             let head_hex = hex_lower(&head_digest.0);
+            let total_rows: u64 = table_chains.iter().map(|s| s.row_count).sum();
             let payload = json!({
                 "ok": true,
                 "db_path": db_path.display().to_string(),
@@ -200,9 +293,10 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
                 "verified": verified,
                 "head_seq": head_seq,
                 "head_hash": head_hex,
+                "table_chains": table_chains,
             });
             let human = format!(
-                "OK: audit db verified (tables={tables} triggers={triggers} verified={verified} head_seq={head_seq} head_hash={head_hex})"
+                "OK: audit db verified (tables={tables} triggers={triggers} verified={verified} total_rows={total_rows} head_seq={head_seq} head_hash={head_hex})"
             );
             print_or_json(&payload, json, &human)
         }
@@ -252,6 +346,134 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
             } else {
                 lines.join("\n")
             };
+            print_or_json(&payload, json, &human)
+        }
+        AuditAction::Export {
+            state_dir,
+            tables,
+            since_seq,
+            until_seq,
+            change_id,
+            limit,
+            format,
+        } => {
+            let fmt = format.trim().to_ascii_lowercase();
+            if fmt != "jsonl" && fmt != "json" {
+                return Err(format!(
+                    "unsupported --format '{format}'; expected 'jsonl' or 'json'"
+                ));
+            }
+            let mut parsed_tables = Vec::with_capacity(tables.len());
+            for raw in &tables {
+                parsed_tables.push(AuditTable::parse(raw).map_err(|e| e.to_string())?);
+            }
+            let db_path = resolve_audit_db(state_dir)?;
+            let store = AuditStore::open_read_only(&db_path).map_err(|e| e.to_string())?;
+            let report = store
+                .export_verified(&AuditExportQuery {
+                    tables: parsed_tables,
+                    since_seq,
+                    until_seq,
+                    change_id_hex: change_id,
+                    max_rows: limit,
+                })
+                .map_err(|e| format!("audit export failed: {e}"))?;
+
+            let matcher = LinearSecretMatcher::new();
+            if fmt == "jsonl" {
+                for row in &report.rows {
+                    let mut val = serde_json::to_value(row).map_err(|e| e.to_string())?;
+                    redact_json_value(&mut val, &matcher);
+                    let line = serde_json::to_string(&val).map_err(|e| e.to_string())?;
+                    println!("{line}");
+                }
+                Ok(())
+            } else {
+                let mut val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+                redact_json_value(&mut val, &matcher);
+                let out = serde_json::to_string_pretty(&val).map_err(|e| e.to_string())?;
+                println!("{out}");
+                Ok(())
+            }
+        }
+        AuditAction::Report { state_dir, json } => {
+            let dir = validate_state_dir(state_dir)?;
+            let doctor = run_doctor_probes();
+            let mdm_jcs = FsMdmPolicyLoader::os_default()
+                .load_org_policy()
+                .map_err(|e| e.to_string())?;
+            let org_mdm_active = mdm_jcs.is_some();
+            let org_mdm_sha256 = mdm_jcs.as_deref().map(|s| sha256_hex_lower(s.as_bytes()));
+            let axes = DefaultConfigResolver
+                .resolve(mdm_jcs.as_deref(), None, None, None, false)
+                .map_err(|e| e.to_string())?;
+            let policy_bundle_sha256 = baseline_policy_bundle_sha256();
+            let advisory_db_sha256 = if dir.exists() {
+                probe_advisory_db_sha256(&dir)?
+            } else {
+                None
+            };
+
+            let audit_db_path = dir.join("srx-audit.db");
+            let (audit_db_present, audit_chain_ok, table_chains) =
+                match fs::symlink_metadata(&audit_db_path) {
+                    Ok(meta) if !meta.file_type().is_symlink() && meta.file_type().is_file() => {
+                        let store = AuditStore::open_read_only(&audit_db_path)
+                            .map_err(|e| e.to_string())?;
+                        let chains = store
+                            .verify_all_chains()
+                            .map_err(|e| format!("audit hash chain verification failed: {e}"))?;
+                        (true, true, chains)
+                    }
+                    Ok(_) => {
+                        return Err("srx-audit.db must be a regular non-symlink file".to_owned());
+                    }
+                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                        (false, false, Vec::new())
+                    }
+                    Err(err) => return Err(format!("audit database check failed: {err}")),
+                };
+
+            let payload = json!({
+                "srx_version": env!("CARGO_PKG_VERSION"),
+                "os": std::env::consts::OS,
+                "arch": std::env::consts::ARCH,
+                "autonomy_mode": axes.autonomy,
+                "sandbox_tier": axes.sandbox,
+                "egress_tier": axes.egress,
+                "org_mdm_active": org_mdm_active,
+                "org_mdm_sha256": org_mdm_sha256,
+                "policy_bundle_sha256": policy_bundle_sha256,
+                "advisory_db_sha256": advisory_db_sha256,
+                "sandbox_backend": doctor.backend_id,
+                "recommended_tier": doctor.recommended_tier,
+                "egress_enforcement": doctor.egress_enforcement,
+                "can_enforce_airgap_alone": doctor.can_enforce_airgap_alone,
+                "same_uid_ptrace_isolated": doctor.same_uid_ptrace_isolated,
+                "cedar_schema_valid": doctor.cedar_schema_valid,
+                "audit_db_present": audit_db_present,
+                "audit_chain_ok": audit_chain_ok,
+                "table_chains": table_chains,
+            });
+            let human = format!(
+                "Sharbh Confinement Report v{}\n  Platform: {} ({})\n  Axes: autonomy={:?} sandbox={:?} egress={:?}\n  OrgMdm active: {}\n  Policy bundle SHA-256: {}\n  Advisory DB SHA-256: {}\n  Sandbox backend: {} (egress_enforcement={:?}, airgap_alone={})\n  Cedar schema valid: {}\n  Audit DB present: {} (chain_ok={}, tables={})",
+                env!("CARGO_PKG_VERSION"),
+                std::env::consts::OS,
+                std::env::consts::ARCH,
+                axes.autonomy,
+                axes.sandbox,
+                axes.egress,
+                org_mdm_active,
+                policy_bundle_sha256,
+                advisory_db_sha256.as_deref().unwrap_or("none"),
+                doctor.backend_id,
+                doctor.egress_enforcement,
+                doctor.can_enforce_airgap_alone,
+                doctor.cedar_schema_valid,
+                audit_db_present,
+                audit_chain_ok,
+                table_chains.len(),
+            );
             print_or_json(&payload, json, &human)
         }
     }

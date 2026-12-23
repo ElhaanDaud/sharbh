@@ -15,20 +15,21 @@ use pty_mgr::LivePtyManager;
 use serde::{Deserialize, Serialize};
 use srx_kernel::{
     AuditCategory, AuditLedger, AuditOutboxEntry, BreakerConfig, ChangeId, ConfigResolver,
-    DEFAULT_LOOP_MAX_GENERATIONS, DefaultConfigResolver, DefaultPlanEngine, IdempotencyKey,
-    LlmConfig, MAX_LOOP_GENERATIONS, MAX_TITLE_BYTES, MemoryPressureSample, MicroUsd, OutboxRelay,
-    OutboxSeq, PlanEngine, PressureLevel, ResourceGrant, ResourceLeaseBroker, ResourcePriority,
-    ResourceRequest, SecurityAxes, Sha256Digest, Sha384Digest, SwarmComputeReceiptInput,
-    SwarmVerifyReceiptInput, TaskId, WORK_ATTEMPT_CAP, WorkDagPlanner, WorkerId,
-    apply_key_dep_edit, apply_task_edit, build_plan_edges, canonicalize_json_str,
-    classify_pressure, compute_work_concurrency_cap, extract_plan_body_markdown, is_valid_plan_key,
-    parse_plan_kind_str, parse_plan_priority_str, parse_plan_status_str, plan_kind_str,
-    plan_priority_str, plan_status_str, set_llm_engine_in_toml, sync_readme_guarded_blocks, to_jcs,
-    toml_to_jcs,
+    DEFAULT_LOOP_MAX_GENERATIONS, DefaultConfigResolver, DefaultPlanEngine, FsMdmPolicyLoader,
+    IdempotencyKey, LlmConfig, MAX_LOOP_GENERATIONS, MAX_TITLE_BYTES, MdmPolicyLoader,
+    MemoryPressureSample, MicroUsd, OutboxRelay, OutboxSeq, PlanEngine, PressureLevel,
+    ResourceGrant, ResourceLeaseBroker, ResourcePriority, ResourceRequest, SecurityAxes,
+    Sha256Digest, Sha384Digest, SwarmComputeReceiptInput, SwarmVerifyReceiptInput, TaskId,
+    WORK_ATTEMPT_CAP, WorkDagPlanner, WorkerId, apply_key_dep_edit, apply_task_edit,
+    build_plan_edges, canonicalize_json_str, classify_pressure, compute_work_concurrency_cap,
+    extract_plan_body_markdown, is_valid_plan_key, parse_plan_kind_str, parse_plan_priority_str,
+    parse_plan_status_str, plan_kind_str, plan_priority_str, plan_status_str,
+    set_llm_engine_in_toml, sync_readme_guarded_blocks, to_jcs, toml_to_jcs,
 };
 use srx_policy::{
-    CedarPolicyEngine, LinearSecretMatcher, PolicyDecision, PolicyEngine, PolicyRequest,
-    PolicyVerdict, ScrubStatus, SecretMatcher,
+    CEDAR_BASELINE_POLICIES_SRC, CEDAR_SCHEMA_SRC, CedarPolicyEngine, LinearSecretMatcher,
+    PolicyDecision, PolicyEngine, PolicyRequest, PolicyVerdict, ScrubStatus, SecretMatcher,
+    sha256_hex_lower,
 };
 use srx_proto::rpc_kind::{
     CMD_AUDIT_ENVELOPE, CMD_LEASE_RELEASE, CMD_LEASE_REQUEST, CMD_LEASE_STATUS, CMD_LLM_POOL_SYNC,
@@ -103,6 +104,40 @@ impl DaemonConfig {
     }
 }
 
+/// Maximum accepted byte size for `srx-advisory.db` digest probing (`16 MiB`).
+const MAX_ADVISORY_DB_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Returns the SHA-256 hex digest of the compiled baseline `Cedar` schema and policy bundle.
+pub fn baseline_policy_bundle_sha256() -> String {
+    let mut bytes =
+        Vec::with_capacity(CEDAR_SCHEMA_SRC.len() + 4 + CEDAR_BASELINE_POLICIES_SRC.len());
+    bytes.extend_from_slice(CEDAR_SCHEMA_SRC.as_bytes());
+    bytes.extend_from_slice(b"\n--\n");
+    bytes.extend_from_slice(CEDAR_BASELINE_POLICIES_SRC.as_bytes());
+    sha256_hex_lower(&bytes)
+}
+
+fn probe_advisory_db_sha256(state_dir: &Path) -> Result<Option<String>, DaemonError> {
+    let path = state_dir.join("srx-advisory.db");
+    let meta = match std::fs::symlink_metadata(&path) {
+        Ok(m) => m,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(DaemonError::Io(err.to_string())),
+    };
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(DaemonError::Io(
+            "srx-advisory.db must be a regular non-symlink file".to_owned(),
+        ));
+    }
+    if meta.len() > MAX_ADVISORY_DB_BYTES {
+        return Err(DaemonError::Io(format!(
+            "srx-advisory.db exceeds {MAX_ADVISORY_DB_BYTES} byte limit"
+        )));
+    }
+    let bytes = std::fs::read(&path).map_err(|e| DaemonError::Io(e.to_string()))?;
+    Ok(Some(sha256_hex_lower(&bytes)))
+}
+
 /// Status payload returned by `CMD_PING`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -116,6 +151,14 @@ pub struct DaemonStatus {
     pub egress_tier: EgressTier,
     pub audit_rows: u64,
     pub pending_outbox: u64,
+    #[serde(default)]
+    pub org_mdm_sha256: Option<String>,
+    #[serde(default)]
+    pub policy_bundle_version: String,
+    #[serde(default)]
+    pub policy_bundle_sha256: String,
+    #[serde(default)]
+    pub advisory_db_sha256: Option<String>,
 }
 
 /// Nonce-authenticated hook status report (`FF-123`).
@@ -172,6 +215,8 @@ pub struct DaemonRuntime {
     swarm_tx: tokio::sync::broadcast::Sender<SwarmPushEvent>,
     swarm_recent: Mutex<VecDeque<SwarmPushEvent>>,
     mcp_state: Mutex<mcp_diag::McpRuntimeState>,
+    org_mdm_sha256: Option<String>,
+    policy_bundle_sha256: String,
     pub(crate) subagents: Mutex<Vec<antigravity::SubagentEntry>>,
 }
 
@@ -184,6 +229,14 @@ impl Drop for DaemonRuntime {
 impl DaemonRuntime {
     /// Opens SQLite stores, acquires the daemon lock, and resolves fail-closed config.
     pub fn open(config: DaemonConfig) -> Result<Self, DaemonError> {
+        Self::open_with_mdm(config, &FsMdmPolicyLoader::os_default())
+    }
+
+    /// Opens the daemon runtime using an explicit `OrgMdm` policy loader (`ConfigLayer::OrgMdm = 4`).
+    pub fn open_with_mdm(
+        config: DaemonConfig,
+        mdm_loader: &dyn MdmPolicyLoader,
+    ) -> Result<Self, DaemonError> {
         if config
             .state_dir
             .to_string_lossy()
@@ -258,17 +311,30 @@ impl DaemonRuntime {
             kernel_db.set_host_budget_bytes(sup::compute_host_budget_bytes(total, false));
         }
 
-        // Phase 1 loads only user-global config; .srx/config.toml waits for repo-trust verification.
+        // Phase 1 loads OrgMdm and user-global config; .srx/config.toml waits for repo-trust verification.
+        let org_mdm_jcs = mdm_loader
+            .load_org_policy()
+            .map_err(|e| DaemonError::Config(e.to_string()))?;
+        let org_mdm_sha256 = org_mdm_jcs
+            .as_deref()
+            .map(|s| sha256_hex_lower(s.as_bytes()));
+        let policy_bundle_sha256 = baseline_policy_bundle_sha256();
         let user_global_jcs = load_user_global_llm_jcs()?;
         let (axis_cli_jcs, llm_cli_jcs) =
             split_cli_overrides_jcs(config.cli_overrides_jcs.as_deref());
         let resolver = DefaultConfigResolver;
         let axes = resolver
-            .resolve(None, axis_cli_jcs.as_deref(), None, None, false)
+            .resolve(
+                org_mdm_jcs.as_deref(),
+                axis_cli_jcs.as_deref(),
+                None,
+                None,
+                false,
+            )
             .map_err(|e| DaemonError::Config(e.to_string()))?;
         let llm_cfg = resolver
             .resolve_llm(
-                None,
+                org_mdm_jcs.as_deref(),
                 llm_cli_jcs.as_deref(),
                 None,
                 user_global_jcs.as_deref(),
@@ -333,6 +399,8 @@ impl DaemonRuntime {
             swarm_tx,
             swarm_recent: Mutex::new(VecDeque::new()),
             mcp_state: Mutex::new(mcp_diag::McpRuntimeState::default()),
+            org_mdm_sha256,
+            policy_bundle_sha256,
             subagents: Mutex::new(Vec::new()),
         })
     }
@@ -3071,6 +3139,7 @@ impl DaemonRuntime {
                 .pending_count()
                 .map_err(|e| DaemonError::Store(e.to_string()))?
         };
+        let advisory_db_sha256 = probe_advisory_db_sha256(&self.config.state_dir)?;
         let uptime_ms = u64::try_from(self.started_at.elapsed().as_millis()).unwrap_or(u64::MAX);
         Ok(DaemonStatus {
             version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -3082,6 +3151,10 @@ impl DaemonRuntime {
             egress_tier: self.axes.egress,
             audit_rows,
             pending_outbox,
+            org_mdm_sha256: self.org_mdm_sha256.clone(),
+            policy_bundle_version: env!("CARGO_PKG_VERSION").to_owned(),
+            policy_bundle_sha256: self.policy_bundle_sha256.clone(),
+            advisory_db_sha256,
         })
     }
 

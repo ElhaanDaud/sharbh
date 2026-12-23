@@ -1,0 +1,233 @@
+//! Strict-allowlist air-gap diagnostic bundle generator (`srx diag bundle`).
+
+use crate::audit::{baseline_policy_bundle_sha256, probe_advisory_db_sha256, validate_state_dir};
+use clap::Subcommand;
+use serde::{Deserialize, Serialize};
+use srx_kernel::{ConfigResolver, DefaultConfigResolver, FsMdmPolicyLoader, MdmPolicyLoader};
+use srx_policy::sha256_hex_lower;
+use srx_proto::{AutonomyMode, EgressTier, SandboxTier};
+use srx_sandbox::{EgressEnforcement, run_doctor_probes};
+use srx_store::{AuditStore, AuditTable};
+use std::collections::BTreeMap;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Component, Path, PathBuf};
+
+/// Current schema version for [`DiagBundleV1`].
+pub const DIAG_BUNDLE_SCHEMA_VERSION: u32 = 1;
+
+/// Subcommands under `srx diag`.
+#[derive(Debug, Subcommand)]
+pub enum DiagAction {
+    /// Emit a strict-allowlist diagnostic bundle without paths, prompts, or secrets.
+    Bundle {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        out: Option<PathBuf>,
+        #[arg(long)]
+        inspect: bool,
+    },
+}
+
+/// Strict-allowlist diagnostic payload safe for operator review before air-gap transfer.
+///
+/// Contains only version strings, fixed platform/backend identifiers, enum values, booleans,
+/// numeric counters, and SHA-256 hex digests.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiagBundleV1 {
+    pub schema_version: u32,
+    pub srx_version: String,
+    pub os: String,
+    pub arch: String,
+    pub autonomy_mode: AutonomyMode,
+    pub sandbox_tier: SandboxTier,
+    pub egress_tier: EgressTier,
+    pub org_mdm_active: bool,
+    pub org_mdm_sha256: Option<String>,
+    pub policy_bundle_sha256: String,
+    pub advisory_db_sha256: Option<String>,
+    pub audit_db_present: bool,
+    pub audit_chain_ok: bool,
+    pub audit_table_counts: BTreeMap<AuditTable, u64>,
+    pub audit_head_hashes: BTreeMap<AuditTable, String>,
+    pub sandbox_backend: String,
+    pub recommended_tier: SandboxTier,
+    pub egress_enforcement: EgressEnforcement,
+    pub can_enforce_airgap_alone: bool,
+    pub same_uid_ptrace_isolated: bool,
+    pub has_kvm: bool,
+    pub landlock_abi: Option<u32>,
+    pub has_bwrap: bool,
+    pub has_seatbelt: bool,
+    pub has_apple_container: bool,
+    pub windows_job_objects: bool,
+    pub cedar_schema_valid: bool,
+    pub kdf_min_memory_kib: u32,
+}
+
+fn validate_out_path(path: &Path) -> Result<(), String> {
+    if path.as_os_str().is_empty()
+        || path.to_string_lossy().chars().any(|c| {
+            c.is_control()
+                || matches!(
+                    c,
+                    '\u{202A}'..='\u{202E}'
+                        | '\u{2066}'..='\u{2069}'
+                        | '\u{200E}'
+                        | '\u{200F}'
+                        | '\u{061C}'
+                )
+        })
+        || path.components().any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err(
+            "output path is empty, contains control or BiDi characters, or traverses '..'"
+                .to_owned(),
+        );
+    }
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+    {
+        return Err("output path must not be a symlink or non-regular file".to_owned());
+    }
+    Ok(())
+}
+
+fn write_bundle_nofollow(path: &Path, content: &[u8]) -> Result<(), String> {
+    validate_out_path(path)?;
+    let mut opts = OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        #[cfg(any(
+            target_os = "macos",
+            target_os = "freebsd",
+            target_os = "openbsd",
+            target_os = "netbsd",
+            target_os = "dragonfly"
+        ))]
+        const O_NOFOLLOW: i32 = 0x0100;
+        #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+        const O_NOFOLLOW: i32 = 0o100000;
+        #[cfg(all(
+            target_os = "linux",
+            not(any(target_arch = "aarch64", target_arch = "arm"))
+        ))]
+        const O_NOFOLLOW: i32 = 0o400000;
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "freebsd",
+            target_os = "openbsd",
+            target_os = "netbsd",
+            target_os = "dragonfly",
+            target_os = "linux"
+        )))]
+        const O_NOFOLLOW: i32 = 0;
+
+        opts.mode(0o600).custom_flags(O_NOFOLLOW);
+    }
+    let mut file = opts
+        .open(path)
+        .map_err(|e| format!("failed to open output file: {e}"))?;
+    file.write_all(content)
+        .map_err(|e| format!("failed to write diagnostic bundle: {e}"))?;
+    file.flush()
+        .map_err(|e| format!("failed to flush diagnostic bundle: {e}"))?;
+    Ok(())
+}
+
+/// Executes `srx diag bundle`.
+pub fn cmd_diag(action: DiagAction) -> Result<(), String> {
+    match action {
+        DiagAction::Bundle {
+            state_dir,
+            out,
+            inspect,
+        } => {
+            let dir = validate_state_dir(state_dir)?;
+            let doctor = run_doctor_probes();
+            let mdm_jcs = FsMdmPolicyLoader::os_default()
+                .load_org_policy()
+                .map_err(|e| e.to_string())?;
+            let org_mdm_active = mdm_jcs.is_some();
+            let org_mdm_sha256 = mdm_jcs.as_deref().map(|s| sha256_hex_lower(s.as_bytes()));
+            let axes = DefaultConfigResolver
+                .resolve(mdm_jcs.as_deref(), None, None, None, false)
+                .map_err(|e| e.to_string())?;
+            let policy_bundle_sha256 = baseline_policy_bundle_sha256();
+            let advisory_db_sha256 = if dir.exists() {
+                probe_advisory_db_sha256(&dir)?
+            } else {
+                None
+            };
+
+            let mut audit_table_counts = BTreeMap::new();
+            let mut audit_head_hashes = BTreeMap::new();
+            let audit_db_path = dir.join("srx-audit.db");
+            let (audit_db_present, audit_chain_ok) = match fs::symlink_metadata(&audit_db_path) {
+                Ok(meta) if !meta.file_type().is_symlink() && meta.file_type().is_file() => {
+                    let store =
+                        AuditStore::open_read_only(&audit_db_path).map_err(|e| e.to_string())?;
+                    match store.verify_all_chains() {
+                        Ok(chains) => {
+                            for s in chains {
+                                audit_table_counts.insert(s.table, s.row_count);
+                                audit_head_hashes.insert(s.table, s.head_hash_hex);
+                            }
+                            (true, true)
+                        }
+                        Err(_) => (true, false),
+                    }
+                }
+                Ok(_) => return Err("srx-audit.db must be a regular non-symlink file".to_owned()),
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => (false, false),
+                Err(err) => return Err(format!("audit database check failed: {err}")),
+            };
+
+            let bundle = DiagBundleV1 {
+                schema_version: DIAG_BUNDLE_SCHEMA_VERSION,
+                srx_version: env!("CARGO_PKG_VERSION").to_owned(),
+                os: std::env::consts::OS.to_owned(),
+                arch: std::env::consts::ARCH.to_owned(),
+                autonomy_mode: axes.autonomy,
+                sandbox_tier: axes.sandbox,
+                egress_tier: axes.egress,
+                org_mdm_active,
+                org_mdm_sha256,
+                policy_bundle_sha256,
+                advisory_db_sha256,
+                audit_db_present,
+                audit_chain_ok,
+                audit_table_counts,
+                audit_head_hashes,
+                sandbox_backend: doctor.backend_id,
+                recommended_tier: doctor.recommended_tier,
+                egress_enforcement: doctor.egress_enforcement,
+                can_enforce_airgap_alone: doctor.can_enforce_airgap_alone,
+                same_uid_ptrace_isolated: doctor.same_uid_ptrace_isolated,
+                has_kvm: doctor.has_kvm,
+                landlock_abi: doctor.landlock_abi,
+                has_bwrap: doctor.has_bwrap,
+                has_seatbelt: doctor.has_seatbelt,
+                has_apple_container: doctor.has_apple_container,
+                windows_job_objects: doctor.windows_job_objects,
+                cedar_schema_valid: doctor.cedar_schema_valid,
+                kdf_min_memory_kib: doctor.kdf_min_memory_kib,
+            };
+
+            let serialized = serde_json::to_string_pretty(&bundle).map_err(|e| e.to_string())?;
+            if let Some(ref out_path) = out {
+                write_bundle_nofollow(out_path, serialized.as_bytes())?;
+                if inspect {
+                    println!("{serialized}");
+                }
+            } else {
+                println!("{serialized}");
+            }
+            Ok(())
+        }
+    }
+}

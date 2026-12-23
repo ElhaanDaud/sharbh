@@ -218,3 +218,73 @@ fn handshake_nonce_version_range_symlink_state_dir_and_hook_validation()
     let _ = std::fs::remove_dir_all(&workspace);
     Ok(())
 }
+
+struct StubMdmLoader(String);
+
+impl srx_kernel::MdmPolicyLoader for StubMdmLoader {
+    fn load_org_policy(&self) -> Result<Option<String>, srx_kernel::KernelError> {
+        Ok(Some(self.0.clone()))
+    }
+}
+
+#[test]
+fn daemon_status_surfaces_policy_mdm_and_advisory_digests() -> Result<(), Box<dyn std::error::Error>>
+{
+    let state_dir = temp_dir("digests-state");
+    let workspace = temp_dir("digests-ws");
+    std::fs::create_dir_all(&workspace)?;
+
+    let rt = DaemonRuntime::open(DaemonConfig::zero_config(
+        state_dir.clone(),
+        workspace.clone(),
+    ))?;
+    let initial = rt.status()?;
+    assert_eq!(initial.policy_bundle_version, env!("CARGO_PKG_VERSION"));
+    assert_eq!(initial.policy_bundle_sha256.len(), 64);
+    assert_eq!(initial.org_mdm_sha256, None);
+    assert_eq!(initial.advisory_db_sha256, None);
+
+    // Placing a regular srx-advisory.db updates DaemonStatus live without restart.
+    let adv_path = state_dir.join("srx-advisory.db");
+    let adv_bytes = b"srx-advisory-fixture-v1";
+    std::fs::write(&adv_path, adv_bytes)?;
+    let with_adv = rt.status()?;
+    assert_eq!(
+        with_adv.advisory_db_sha256,
+        Some(srx_policy::sha256_hex_lower(adv_bytes))
+    );
+
+    // Replacing srx-advisory.db with a symlink fails closed.
+    #[cfg(unix)]
+    {
+        let target = workspace.join("real-adv.db");
+        std::fs::write(&target, b"real")?;
+        std::fs::remove_file(&adv_path)?;
+        std::os::unix::fs::symlink(&target, &adv_path)?;
+        assert!(rt.status().is_err());
+        std::fs::remove_file(&adv_path)?;
+    }
+    drop(rt);
+
+    // Explicit OrgMdm tightens axes and reports exact org_mdm_sha256.
+    let mdm_json = r#"{"autonomy":"Manual","sandbox":"Tier1MicroVm","egress":"AirgapLocal"}"#;
+    let mdm_state = temp_dir("mdm-state");
+    let mdm_rt = DaemonRuntime::open_with_mdm(
+        DaemonConfig::zero_config(mdm_state.clone(), workspace.clone()),
+        &StubMdmLoader(mdm_json.to_owned()),
+    )?;
+    let mdm_status = mdm_rt.status()?;
+    assert_eq!(mdm_status.autonomy_mode, AutonomyMode::Manual);
+    assert_eq!(mdm_status.sandbox_tier, SandboxTier::Tier1MicroVm);
+    assert_eq!(mdm_status.egress_tier, EgressTier::AirgapLocal);
+    assert_eq!(
+        mdm_status.org_mdm_sha256,
+        Some(srx_policy::sha256_hex_lower(mdm_json.as_bytes()))
+    );
+    drop(mdm_rt);
+
+    let _ = std::fs::remove_dir_all(&state_dir);
+    let _ = std::fs::remove_dir_all(&mdm_state);
+    let _ = std::fs::remove_dir_all(&workspace);
+    Ok(())
+}
