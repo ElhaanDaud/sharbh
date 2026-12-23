@@ -31,9 +31,9 @@ At the same time, rival submodules (`zed` `GPL-3.0`, `rscode`, `opencode`, `orca
 
 | Group | Count | License | Notes |
 | :--- | :--- | :--- | :--- |
-| Runtime workspace crates (`36`) | `36` | `Apache-2.0` | Inherit `license.workspace = true` from root `Cargo.toml` |
-| Tooling and site workspace crates (`3`) | `3` | `Apache-2.0` | Inherit `license.workspace = true` |
-| Excluded/helper workspace groups (`1 + 4`) | `5` | `Apache-2.0` | Part of canonical `36 + 3 + 1 + 4 = 44` workspace count |
+| Runtime workspace crates (`38` in `v0.1.0`) | `38` | `Apache-2.0` | Inherit `license.workspace = true` from root `Cargo.toml` |
+| Tooling and site workspace crates (`3` in `v0.2.0`) | `3` | `Apache-2.0` | Inherit `license.workspace = true` |
+| Remaining workspace release groups (`0 + 3`) | `3` | `Apache-2.0` | Part of canonical `38 + 3 + 0 + 3 = 44` workspace count |
 | Excluded first-party crates (`srx-arcade-sys`, `srx-arcade`, `srx-docgen`, `srx-dossier`, `srx-flow`, `srx-font`, `srx-pqc-sys`, `srx-research`, `srx-site`, `srx-track`, `srx-xtask`) | `11` | `Apache-2.0` | Explicit `license = "Apache-2.0"` and standardized `authors` |
 | Sibling `SharbhDev/shulni` (`crates/sn-base`) | `1` | `Apache-2.0 WITH LLVM-exception` | Runtime library exception; rest of `shulni` is `Apache-2.0` |
 | Sibling `SharbhDev/prangri`, `gateway`, `hub` | `3` repos | `Apache-2.0` | Verified zero external human contributors (`OQ-S1`) |

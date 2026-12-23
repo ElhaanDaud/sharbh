@@ -23,7 +23,7 @@ Live checks on `origin/main` also confirm four gaps:
 
 ## Decision
 
-Sharbh adopts one staged, pure-Rust, decentralized plugin ecosystem across `v0.1.0` through `v0.4.0` inside the frozen `36 + 3 + 1 + 4 = 44`-crate Track A cap:
+Sharbh adopts one staged, pure-Rust, decentralized plugin ecosystem across `v0.1.0` through `v0.4.0` inside the frozen `38 + 3 + 0 + 3 = 44`-crate Track A cap:
 
 1. **Manifest convergence and canonical lockfile (`plugin.toml`, `plugins.lock`):** Use `plugin.toml` (`schema_version = 1`, `[ext.<feature>]` for future stanzas, zero YAML crates per `FF-002`/`FF-126`) parsed in `crates/srx-mcp/src/customizations.rs`, bridging legacy `plugin.json` during `v0.1.0`. Compile normalized manifests (banning TOML floats/datetimes) to RFC 8785 `JCS` JSON via Sharbh's existing pure-Rust serializer. Compute regular-file `BLAKE3` Merkle roots inside `srx-mcp` (zero `0C -> 0F` dependency on `srx-verify`), pinning algorithm-prefixed digests (`blake3:<hex>` / `sha256:<hex>`), rejecting symlinks/hardlinks/LFS/case/NFC-NFD collisions and tar escapes (`FF-164`), reusing `srx-policy::hub::ALLOWED_BASE_SPDX`, and pinning portable `.wasm` only (never `.cwasm`).
 2. **Canonical staging (zero 45th crate):**

@@ -22,7 +22,7 @@ This document defines **Sharbh Marketplace** as **Layer 3** catalog discovery ov
 
 Layer 3 adds static web discovery at `hub.sharbh.dev/marketplace/`, canonical browse coordinates, and in-memory catalog search over cached `Sharbh Hub` snapshots.
 
-This design keeps `v0.1.0` free of extra runtime work beyond [ADR-0015](../adr/0015-plugin.md). It preserves the frozen `44`-crate partition (`36 + 3 + 1 + 4 = 44`), the six-origin matrix in [platforms.md](./platforms.md), `AirgapLocal` defaults, and zero Sharbh billing or DRM custody.
+This design keeps `v0.1.0` free of extra runtime work beyond [ADR-0015](../adr/0015-plugin.md). It preserves the frozen `44`-crate partition (`38 + 3 + 0 + 3 = 44`), the six-origin matrix in [platforms.md](./platforms.md), `AirgapLocal` defaults, and zero Sharbh billing or DRM custody.
 
 ### Phased Rollout Summary
 
@@ -88,7 +88,7 @@ See [plugins.md](./plugins.md) and [platforms.md](./platforms.md) for all remain
 
 | Metric | Milestone | Target | Hard CI Gate |
 | :--- | :---: | :--- | :--- |
-| Runtime crate count | All | `44` (`36 + 3 + 1 + 4`) | Zero new runtime crates in workspace `Cargo.toml`. |
+| Runtime crate count | All | `44` (`38 + 3 + 0 + 3`) | Zero new runtime crates in workspace `Cargo.toml`. |
 | Web origin count | All | `6` ([platforms.md](./platforms.md)) | Static catalog stays at `hub.sharbh.dev/marketplace/`. |
 | Core crate isolation | All | `0` HTTP, TLS, or YAML edges | `cargo tree` forbids those edges in `srxd`, `srx-kernel`, `srx-store`, `srx-policy`, `srx-mcp`, and `srx-vcs`. |
 | `Zone 0` startup cost | All | `0` tokens on install | Operator-only `manual_only: true` default; `<= 8` inline stubs and `<= 600` tokens total. |
@@ -355,6 +355,6 @@ Master positioning, pricing boundaries, and launch gates live in [gtm.md](./gtm.
 ### Verification Plan
 
 * **Docs and workspace checks:** Run `cargo xtask docs sync`, `cargo xtask docs check`, `cargo xtask track check`, and `cargo xtask validate`.
-* **Crate walls:** Confirm runtime workspace crate count equals `44` (`36 + 3 + 1 + 4`) and zero HTTP, TLS, or YAML edges enter restricted crates.
+* **Crate walls:** Confirm runtime workspace crate count equals `44` (`38 + 3 + 0 + 3`) and zero HTTP, TLS, or YAML edges enter restricted crates.
 * **Static shards (`SharbhDev/hub`):** Verify zero `.js` and `.wasm` files, zero `<input type="search">` elements, `<= 100` rows per shard, `<= 120 KiB` gzip per page, and valid `<details id="<slug>">` targets.
 * **Prerequisites before `v0.2.0`:** Confirm unit and integration tests pass for `tar.rs`, `sbom.rs` / `is_allowed_hub_spdx` (`AND = max`, `OR = min`), `HubArtifactClass` skew, and `hub_download.rs` redirect allowlisting.

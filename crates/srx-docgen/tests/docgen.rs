@@ -924,3 +924,55 @@ fn check_catches_unindexed_design_doc() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn roadmap_partition_drift_catches_stale_and_accepts_canonical() {
+    let dir = temp_repo("partition-drift");
+    seed_minimal_repo(&dir);
+    let header = "* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Active\n* **Standard:** ASD-STE100 Issue 9\n";
+    fs::write(
+        dir.join("design/roadmap.md"),
+        format!(
+            "# Roadmap\n\n{header}\n## 3. Partition\n\n| Release | Checkpoint | Count | Crates | Scope |\n| :--- | :--- | ---: | :--- | :--- |\n| **`v0.1.0`** | `0C` | 38 | `a` | All |\n| **`v0.2.0`** | `D` | 3 | `b` | All |\n| **`v0.3.0`** | `E` | 0 | `c` | All |\n| **`v0.4.0`** | `F` | 3 | `d` | All |\n\n## 4. Next\n"
+        ),
+    )
+    .ok();
+    fs::write(
+        dir.join("design/README.md"),
+        format!(
+            "# Design Index\n\n{header}\n| [roadmap.md](./roadmap.md) | Roadmap |\n| [sample.md](./sample.md) | Sample |\n"
+        ),
+    )
+    .ok();
+    fs::write(
+        dir.join("design/sample.md"),
+        format!("# Sample\n\n{header}\nStale partition `36 + 3 + 1 + 4 = 44`.\n"),
+    )
+    .ok();
+    fs::write(
+        dir.join("CHANGELOG.md"),
+        "# Changelog\n\nHistorical note: `36 + 3 + 1 + 4 = 44`.\n",
+    )
+    .ok();
+
+    let (_facts, before) = check_all(&dir).unwrap_or_else(|e| panic!("check failed: {e}"));
+    let drifts: Vec<_> = before
+        .iter()
+        .filter(|v| v.code == "ROADMAP_PARTITION_DRIFT")
+        .collect();
+    assert_eq!(drifts.len(), 1, "expected 1 partition drift: {drifts:?}");
+    assert_eq!(drifts[0].file, "design/sample.md");
+
+    fs::write(
+        dir.join("design/sample.md"),
+        format!("# Sample\n\n{header}\nCurrent partition `38 + 3 + 0 + 3 = 44`.\n"),
+    )
+    .ok();
+    let (_facts, after) = check_all(&dir).unwrap_or_else(|e| panic!("check2 failed: {e}"));
+    assert!(
+        !after.iter().any(|v| v.code == "ROADMAP_PARTITION_DRIFT"),
+        "unexpected ROADMAP_PARTITION_DRIFT after fix: {after:?}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}

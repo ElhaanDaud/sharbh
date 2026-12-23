@@ -21,7 +21,7 @@ Four live workspace constraints bound this decision:
 
 ## Decision
 
-Sharbh adopts the downscoped v1 architecture in [design/proximity.md](../design/proximity.md) for `v0.3.0+` inside the frozen `36 + 3 + 1 + 4 = 44`-crate workspace cap:
+Sharbh adopts the downscoped v1 architecture in [design/proximity.md](../design/proximity.md) for `v0.3.0+` inside the frozen `38 + 3 + 0 + 3 = 44`-crate workspace cap:
 
 1. **Minimal v1 scope:** Ship desktop only (Linux, macOS, Windows), single-hop pre-paired `Srx::Peer` devices only, chunked GATT only (`<= 64 KiB` default, `<= 256 KiB` cap; `--confirm-large` for `64–256 KiB`; `srx bundle export --change <id>` above `256 KiB`), and `ForegroundManual` discovery only. Defer mobile BLE, `L2CAP CoC`, `CarrierPeer` multi-hop relay, `TeamBackgroundDtn`, rotating background UUIDs, and `DeliveryTombstone`.
 2. **Lazy worker inside existing `crates/srx-collab`:** Host `[[bin]] name = "srx-proximity"` behind `--features proximity-ble` inside existing `crates/srx-collab` (`v0.1.0` `0H`, seven modules). Disabled systems incur `0 MiB` idle RSS. Replace intra-binary `UDS / socketpair` with one in-process async `RadioAdapter` trait; the process isolation boundary is `srxd` <-> `srx-proximity`.

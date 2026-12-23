@@ -108,7 +108,7 @@ Sharbh gates public launch claims strictly to milestones verified in [roadmap.md
 | Release | Readiness Scope | Primary GTM Goal | Concrete Proof Artifact |
 | :--- | :--- | :--- | :--- |
 | **`v0.0.1` (Current)** | Specs, ADRs, principles, brand, fonts, arcade, and dossier catalog | Build architectural credibility and contributor alignment | Public `sharbhdev.github.io/sharbh`, `sharbh.dev`, and zero-violation CI gates |
-| **`v0.1.0`** | First usable multi-surface ADE (`36` crates: 3-OS Desktop, CLI/TUI, Mobile, Relay, Verify/Index, `srx-collab`, `srx-remote`, and pure-Rust RSCode and Zed Editor parity) | Win early solo staff engineers and parallel worktree operators | Reproducible `ADEMark` RSS/cold-start numbers (`Checkpoint 0B`) and signed installers |
+| **`v0.1.0`** | First usable multi-surface ADE (`38` crates: 3-OS Desktop, CLI/TUI, Mobile, Relay, Verify/Index, `srx-collab`, `srx-remote`, and pure-Rust RSCode and Zed Editor parity) | Win early solo staff engineers and parallel worktree operators | Reproducible `ADEMark` RSS/cold-start numbers (`Checkpoint 0B`) and signed installers |
 | **`v0.2.0`** | Extended Web, P2P Collab, and optional Cluster burst crates | Expand into small teams replacing SaaS collaboration and cloud PR bots | Zero-SaaS `iroh` CRDT collaboration demos and cluster burst receipts |
 | **`v0.3.0`** | Hosted `app.sharbh.dev` handoff surface and broader surface parity | Remove friction for browser, tablet, and remote reviewers | E2E-encrypted browser pairing paired to self-hosted `srxd` |
 | **`v0.4.0`** | Local voice UX and taint-filtered distillation workflows | Capture hands-free and custom-model power users | On-device `SileroVAD` + `Whisper`/`Parakeet` privacy benchmarks |

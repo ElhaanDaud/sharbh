@@ -22,7 +22,7 @@ Five live workspace gaps motivate this record:
 
 ## Decision
 
-Sharbh adopts the architecture in [design/airgap.md](../design/airgap.md) for `v0.2.0` inside the frozen `36 + 3 + 1 + 4 = 44`-crate workspace cap:
+Sharbh adopts the architecture in [design/airgap.md](../design/airgap.md) for `v0.2.0` inside the frozen `38 + 3 + 0 + 3 = 44`-crate workspace cap:
 
 1. **Decoupled `IpEgress` and `AirgapLocal` interlock:** Keep `EgressTier` discriminants (`0`, `1`, `2`) unchanged. Add `IpEgress::{None = 0, LanVpnMesh = 1, InternetRelay = 2}`. `AirgapLocal` forbids wireless proximity (`inv-13d-airgap-excludes-proximity`), while `IpEgress::None` alone permits `PairedTeamDtn` under [ADR-0018](./0018-proximity.md).
 2. **Single `.srx-depot/` format and feature-gated `depot`:** Ship `.srx-depot/` directories with `<= 3.5 GiB` immutable slices verified sequentially with `BLAKE3` and `SHA-256`. Cut `SRXB\x01` and defer `bao-tree` to [ADR-0018](./0018-proximity.md). Gate `crates/srx-sys/src/depot.rs` behind non-default `--features depot` so `srxd` links zero transfer code.

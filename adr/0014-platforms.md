@@ -33,7 +33,7 @@ Sharbh adopts a staged, sibling-repository platform architecture and strict clie
 
 ### Positive
 
-* Preserves the frozen `36 + 3 + 1 + 4 = 44` ADE runtime partition, `< 25 MiB` `srx-llm` idle RSS, and `AirgapLocal` default (`P-08`).
+* Preserves the frozen `38 + 3 + 0 + 3 = 44` ADE runtime partition, `< 25 MiB` `srx-llm` idle RSS, and `AirgapLocal` default (`P-08`).
 * Eliminates multi-petabyte blob egress risk and premature pre-`v0.1.0` SaaS operations.
 * Prevents silent paid overage, permanent quarantine on rolling-window `429` limits, and cross-class Hub key escalation.
 * Lets enterprises self-host wire-identical Hub mirrors and Gateways with `Apache-2.0` Rust binaries.

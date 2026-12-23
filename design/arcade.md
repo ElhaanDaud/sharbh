@@ -11,7 +11,7 @@
 
 ## Overview
 
-`srx-arcade` evolves the static quiz on `sharbh.dev/learn/play/` into six procedural 3D WebGL2 games (`cedar`, `undo`, `tokens`, `lattice`, `swarm`, `voice`). Each run lasts 2 to 4 minutes inside a standalone pure-Rust WebAssembly engine (`crates/srx-arcade` and `crates/srx-arcade-sys`). Both crates stay outside the frozen `31 + 3 + 2 + 8 = 44` core runtime crate partition.
+`srx-arcade` evolves the static quiz on `sharbh.dev/learn/play/` into six procedural 3D WebGL2 games (`cedar`, `undo`, `tokens`, `lattice`, `swarm`, `voice`). Each run lasts 2 to 4 minutes inside a standalone pure-Rust WebAssembly engine (`crates/srx-arcade` and `crates/srx-arcade-sys`). Both crates stay outside the frozen `38 + 3 + 0 + 3 = 44` core runtime crate partition.
 
 The arcade targets two outcomes:
 
@@ -31,7 +31,7 @@ M3 to M6 add these visual and gameplay upgrades:
 
 * **ADE:** Agentic Development Environment. One workspace that joins editor, terminal, sandbox, and policy-bound agents.
 * **Track A and Track B:** Track A is the pure-Rust Sharbh runtime. Track B covers `./shulni` and `./prangri` with zero Track A dependency.
-* **Crate Partition (`30 + 4 + 2 + 8 = 44`):** `30` crates for `v0.1.0`, `4` for `v0.2.0`, `2` for `v0.3.0`, and `8` for `v0.4.0`.
+* **Crate Partition (`38 + 3 + 0 + 3 = 44`):** `38` crates for `v0.1.0`, `3` for `v0.2.0`, `0` for `v0.3.0`, and `3` for `v0.4.0`.
 * **M0, M1, M2:** Implementation milestones. M0 sets governance, stub crates, site airlock, and CI. M1 builds the engine. M2 builds Title 1 (`CEDAR: BREACH`).
 * **Title 1 to Title 4:** Catalog release slots (`cedar`, `undo`, `tokens`, `lattice`). Distinct from in-game `Wave 1` to `Wave 4` attack phases and `Shulni Wave-0`.
 * **Shulni Wave-0:** Initial `.sn` language grammar and static check suite in `shulni/crates/srx-sn`.
@@ -75,7 +75,7 @@ This Minimum Viable Architecture (MVA) solves all four gaps with one pure-Rust W
 
 | Metric | Target | Hard CI Gate |
 | :--- | :--- | :--- |
-| Core runtime crate partition | `30 + 4 + 2 + 8 = 44` unchanged | `crates/srx-arcade` and `crates/srx-arcade-sys` sit in root `[workspace].exclude` |
+| Core runtime crate partition | `38 + 3 + 0 + 3 = 44` unchanged | `crates/srx-arcade` and `crates/srx-arcade-sys` sit in root `[workspace].exclude` |
 | Memory safety boundary | Safe engine (`0` `unsafe` blocks) | `srx-arcade` uses `unsafe_code = "forbid"`; `srx-arcade-sys` caps at `<= 200` SLOC under `unsafe_code = "deny"` |
 | External crate dependencies | `0` external crates | `cargo deny` passes root `deny.toml` with zero new exceptions |
 | Tracked JavaScript files in Git | `0` tracked `.js` files | `git ls-files '*.js'` stays empty in `docs.yml` and `verify.rs` |
@@ -432,7 +432,7 @@ Existing files use relative Markdown links. New files use repository-relative pa
    * **Proposed Changes:** Update manual `ADR-0013` tables in `adr/README.md` (`13` ADRs). Amend 9 `0 B JS` lines in `design/portal.md` (`L16, 19, 63, 83, 207, 238, 260, 285, 326`) to note the `/learn/play/cedar/*` airlock. Confirm `design/README.md:31` already lists `arcade.md`. Run `cargo xtask docs sync` to update synchronized counts in `README.md`, `CONTRIBUTING.md`, `SUPPORT.md`, and `dossiers/README.md`.
 3. **[Cargo.toml](../Cargo.toml) (Modify)**
    * **Type / Scope:** Root workspace manifest.
-   * **Proposed Changes:** Add `"crates/srx-arcade"` and `"crates/srx-arcade-sys"` to `[workspace].exclude`. Keep the `30 + 4 + 2 + 8 = 44` count frozen.
+   * **Proposed Changes:** Add `"crates/srx-arcade"` and `"crates/srx-arcade-sys"` to `[workspace].exclude`. Keep the `38 + 3 + 0 + 3 = 44` count frozen.
 4. **[crates/srx-xtask/src/validate.rs](../crates/srx-xtask/src/validate.rs) and [crates/srx-verify/src/bench.rs](../crates/srx-verify/src/bench.rs) (Modify)**
    * **Type / Scope:** Safety allowlists.
    * **Proposed Changes:** Add `"srx-arcade-sys"` to `UNSAFE_DENY_ALLOWLIST` (`validate.rs:89-95`) and `ALLOWED_UNSAFE_LEAF_CRATES` (`bench.rs:41-47`).

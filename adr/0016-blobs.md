@@ -27,7 +27,7 @@ At the same time, `origin/main` already provides `crates/srx-collab` (`swarm.rs`
 
 ## Decision
 
-Sharbh adopts the following architecture for `v0.3.0` blob and torrent distribution inside the frozen `36 + 3 + 1 + 4 = 44`-crate cap:
+Sharbh adopts the following architecture for `v0.3.0` blob and torrent distribution inside the frozen `38 + 3 + 0 + 3 = 44`-crate cap:
 
 1. **Default private swarm transport (`blob-iroh`):** Use authenticated `iroh 1.7.0` + `iroh-blobs 0.105.0` (`tls-ring-ml-kem`, `fs-store`, `rpc`) behind `BlobSwarm` inside `crates/srx-collab`. Reuse the active `srx-collab` `iroh::Endpoint` with direct `HaveBlob(root)` control messages (`4 req/min/peer`) instead of Bloom filters or a second endpoint. Spawn lazy `srx-blob --mode iroh-private` only when no room endpoint holds the NodeID.
 2. **HTTPS weights and allowlisted `BEP 19` WebSeeds:** Reuse `crates/srx-sandbox/src/hub_download.rs` and `srx-proxy` ([ADR-0014](./0014-platforms.md)). Extend that path with `BEP 52` `16 KiB` `SHA-256` Merkle range verification.
@@ -72,7 +72,7 @@ Sharbh adopts the following architecture for `v0.3.0` blob and torrent distribut
 * **Clean-room BitTorrent wire engine in `v0.3.0`:** Deferred to Phase 5 because hardening a full peer-wire, choking, and tracker stack would delay `v0.3.0` while `iroh-blobs` + `hub_download.rs` cover core workflows.
 * **External BitTorrent client as primary runtime:** Rejected because external binaries do not honor Sharbh's `Cedar`, `EgressTier`, SSRF, `F_NOCACHE`, or `ResourceLeaseBroker` contracts.
 * **`.srx/blobs/<name>.yaml` pointer files:** Rejected because Sharbh ships no YAML crate, `serde_yaml` is archived, and `FF-002`/`FF-126` forbid YAML parsers in `srx-kernel`.
-* **45th runtime crate (`srx-swarm`):** Rejected to preserve the frozen `36 + 3 + 1 + 4 = 44`-crate workspace cap.
+* **45th runtime crate (`srx-swarm`):** Rejected to preserve the frozen `38 + 3 + 0 + 3 = 44`-crate workspace cap.
 
 ## Exit Trigger
 

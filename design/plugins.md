@@ -30,7 +30,7 @@ Sharbh stages delivery without manifest rewrites:
 
 | Term | Definition |
 | :--- | :--- |
-| **`Track A`** | The frozen 44-crate pure-Rust Sharbh ADE workspace (`36 + 3 + 1 + 4 = 44` per [roadmap.md](./roadmap.md)). |
+| **`Track A`** | The frozen 44-crate pure-Rust Sharbh ADE workspace (`38 + 3 + 0 + 3 = 44` per [roadmap.md](./roadmap.md)). |
 | **`0A`–`0G`** | `v0.1.0` checkpoints: `0A` foundation, `0B` sandbox/PTY, `0C` TUI/agent/`srx-mcp`, `0D` desktop GUI, `0E` mobile/relay, `0F` verify/index/`srx-webview`, `0G` pure-Rust `srx-wasm`/`srx-wit`/debug. |
 | **`SafetyCapsuleLock`** | Immutable kernel chrome tokens in `srx-icons` that user themes cannot override. |
 | **`HolisticCheckpoint`** | Workspace rollback snapshot that combines Git state and SQLite state (`srx-kernel.db`). |

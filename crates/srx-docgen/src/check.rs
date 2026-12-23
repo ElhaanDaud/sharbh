@@ -143,6 +143,10 @@ pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> 
 
         check_sync_blocks(&rel, &text, facts, &mut violations);
 
+        if is_partition_checked_doc(&rel) {
+            check_roadmap_partition_drift(&rel, &text, facts, &mut violations);
+        }
+
         if is_header_required(&rel) {
             check_header(&rel, &text, &facts.version, &mut violations);
         }
@@ -1101,6 +1105,91 @@ fn is_core_doc(rel: &str) -> bool {
         return true;
     }
     is_header_required(rel)
+}
+
+fn is_partition_checked_doc(rel: &str) -> bool {
+    matches!(rel, "README.md" | "SUPPORT.md")
+        || rel.starts_with("design/")
+        || rel.starts_with("adr/")
+        || rel.starts_with("specs/")
+        || rel.starts_with("features/")
+        || rel.starts_with("principles/")
+}
+
+fn parse_leading_ascii_usize(s: &str) -> Option<(usize, &str)> {
+    let end = s.bytes().take_while(|b| b.is_ascii_digit()).count();
+    if end == 0 {
+        return None;
+    }
+    let val = s[..end].parse::<usize>().ok()?;
+    Some((val, &s[end..]))
+}
+
+fn check_roadmap_partition_drift(
+    rel: &str,
+    text: &str,
+    facts: &RepoFacts,
+    out: &mut Vec<Violation>,
+) {
+    let total = facts.roadmap.total;
+    if total == 0 {
+        return;
+    }
+    let expected = facts.roadmap.partition_label();
+    let (skipped, body_text) = strip_frontmatter(text);
+    let mut in_fence = false;
+    let mut fence_marker = String::new();
+    for (idx, line) in body_text.split('\n').enumerate() {
+        if update_fence(line, &mut in_fence, &mut fence_marker) || in_fence {
+            continue;
+        }
+        let line_no = skipped + idx + 1;
+        let bytes = line.as_bytes();
+        let mut pos = 0usize;
+        while pos < bytes.len() {
+            if !bytes[pos].is_ascii_digit() || (pos > 0 && bytes[pos - 1].is_ascii_digit()) {
+                pos += 1;
+                continue;
+            }
+            let Some((n1, rest1)) = parse_leading_ascii_usize(&line[pos..]) else {
+                pos += 1;
+                continue;
+            };
+            let matched = (|| -> Option<(usize, usize, usize, usize, usize, usize)> {
+                let r1 = rest1.strip_prefix(" + ")?;
+                let (n2, rest2) = parse_leading_ascii_usize(r1)?;
+                let r2 = rest2.strip_prefix(" + ")?;
+                let (n3, rest3) = parse_leading_ascii_usize(r2)?;
+                let r3 = rest3.strip_prefix(" + ")?;
+                let (n4, rest4) = parse_leading_ascii_usize(r3)?;
+                let r4 = rest4.strip_prefix(" = ")?;
+                let (rhs, tail) = parse_leading_ascii_usize(r4)?;
+                if tail.bytes().next().is_some_and(|b| b.is_ascii_digit()) {
+                    return None;
+                }
+                let consumed = line[pos..].len() - tail.len();
+                Some((n1, n2, n3, n4, rhs, consumed))
+            })();
+            if let Some((a, b, c, d, rhs, consumed)) = matched {
+                if rhs == total && a + b + c + d == total {
+                    let found = &line[pos..pos + consumed];
+                    if found != expected {
+                        out.push(Violation::error(
+                            rel.to_owned(),
+                            line_no,
+                            "ROADMAP_PARTITION_DRIFT",
+                            format!(
+                                "Stale crate partition '{found}' does not match canonical roadmap partition '{expected}' (design/roadmap.md)."
+                            ),
+                        ));
+                    }
+                }
+                pos += consumed;
+            } else {
+                pos += 1;
+            }
+        }
+    }
 }
 
 fn check_sync_blocks(rel: &str, text: &str, facts: &RepoFacts, out: &mut Vec<Violation>) {

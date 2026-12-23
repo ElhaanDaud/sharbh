@@ -408,7 +408,7 @@ All 7 gates are **Accepted** in [adr/README.md](../adr/README.md). Each ADR hide
    * `srx-pty` and `srx-oracle`: 1-per-workspace-group cardinality, `SessionManifest` vs `prepareHandover`, `CMD_FENCED_WRITE`, APFS `link()` probe, `AuthorView`/`AuditorView`, pre-execution probe-cap decrement, `read_only_verified` + RO mounts.
    * `srx-cluster`: 9 local-default traits, `--no-default-features` and `--all-features` `cargo tree` gate, `srx-wit`, one-way `kagent` export, `SPIFFE` delegation, offline contract.
    * `srx-lint` and supply chain: `harper-core` rules, `.srx/ste-glossary.toml`, runtime dictionary flag, `cargo-deny`, and non-Cargo SBOM. Also external binary manifest, `DEFERRED.md`, `two-halves` fixtures, and CI hooks for `ADEMark`, `ADE-bench`, and `adebench`.
-4. **Release slicing (Complete):** Published [roadmap.md](./roadmap.md) (`30 + 4 + 2 + 8 = 44` crates, `0A`/`0B`/`0C` self-hosting/`0D` Desktop/`0E` Mobile + Relay/`0F` Verify + Index + Oracle GA). Locked RSCode `Apache-2.0` reuse allowlist, 3-tier BYO CLI security, and `FencedSessionPivot`. `VERSION` remains `0.0.1` until development starts.
+4. **Release slicing (Complete):** Published [roadmap.md](./roadmap.md) (`38 + 3 + 0 + 3 = 44` crates, `0A`/`0B`/`0C` self-hosting/`0D` Desktop/`0E` Mobile + Relay/`0F` Verify + Index + Oracle GA). Locked RSCode `Apache-2.0` reuse allowlist, 3-tier BYO CLI security, and `FencedSessionPivot`. `VERSION` remains `0.0.1` until development starts.
 
 ---
 

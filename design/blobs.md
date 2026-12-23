@@ -21,7 +21,7 @@ Sharbh uses three default components behind one `BlobSwarm` trait:
 
 Phase 0 tested `librqbit 9.1.0` against [deny.toml](../deny.toml) and upstream source code. `librqbit 9.1.0` failed six license, crypto, and security gates. Sharbh excludes `librqbit 9.1.0` per [ADR-0016](../adr/0016-blobs.md). Future native BitTorrent peer-wire support stays behind default-off `--features blob-bt`.
 
-All peer network parsing and multi-GiB writes run inside a lazy binary `srx-blob` under `crates/srx-collab`. This preserves the frozen `36 + 3 + 1 + 4 = 44`-crate workspace cap. It also keeps `rustls`, `iroh`, and BitTorrent code out of `srxd`. Git stores only `<= 4 KiB` canonical TOML pointer manifests (`.srx/blobs/<name>.toml`).
+All peer network parsing and multi-GiB writes run inside a lazy binary `srx-blob` under `crates/srx-collab`. This preserves the frozen `38 + 3 + 0 + 3 = 44`-crate workspace cap. It also keeps `rustls`, `iroh`, and BitTorrent code out of `srxd`. Git stores only `<= 4 KiB` canonical TOML pointer manifests (`.srx/blobs/<name>.toml`).
 
 ---
 
@@ -132,7 +132,7 @@ Phase 0 executed in an isolated Cargo crate outside the workspace on `2026-12-23
 
 ### 1. Component Topology and Process Isolation
 
-Sharbh preserves the frozen `36 + 3 + 1 + 4 = 44`-crate workspace cap. It adds one feature-gated binary target `srx-blob` (`[[bin]] name = "srx-blob"`, `required-features = ["blob-iroh"]`) inside existing `crates/srx-collab` (`v0.3.0`). Feature flags split trust domains:
+Sharbh preserves the frozen `38 + 3 + 0 + 3 = 44`-crate workspace cap. It adds one feature-gated binary target `srx-blob` (`[[bin]] name = "srx-blob"`, `required-features = ["blob-iroh"]`) inside existing `crates/srx-collab` (`v0.3.0`). Feature flags split trust domains:
 
 * `blob-iroh` (default in `v0.3.0` `srx-collab`): `iroh 1.7.0`, `iroh-blobs 0.105.0`, `--mode iroh-private`, quarantine key `WORKER_ID_BLOB_IROH_BYTES`.
 * `blob-bt` (default-off, Phase 5): future compliant BitTorrent peer-wire engine, `--mode bt-public`, quarantine key `WORKER_ID_BLOB_BT_BYTES`.
@@ -391,7 +391,7 @@ Config follows the `LlmConfig` / `PartialLlmConfig` pattern with `BlobConfig`, `
 
 ### Alternative 8: Host `srx-blob` in `v0.1.0` `srx-relay` or Add a 45th Crate
 * **Pros:** Moves transfer logic into an earlier release (`srx-relay`) or separates dependency graphs cleanly (45th crate).
-* **Cons:** Inflates the `< 25 MiB` `v0.1.0` `srx-relay` binary or breaks the frozen `36 + 3 + 1 + 4 = 44`-crate workspace cap.
+* **Cons:** Inflates the `< 25 MiB` `v0.1.0` `srx-relay` binary or breaks the frozen `38 + 3 + 0 + 3 = 44`-crate workspace cap.
 * **Disposition:** Rejected. Feature-gated `[[bin]]` `srx-blob` inside `crates/srx-collab` keeps `srx-relay` lean and preserves `44` crates.
 
 ### Alternative 9: Default Public Seeding on Laptops or Autonomous Agent Magnet Fetches
