@@ -23,7 +23,7 @@ flowchart LR
     RepoShared --> Defaults["7. Built-In Fail-Closed Defaults"]
 ```
 
-Untrusted repository files never relax sandbox boundaries, never execute hooks, and never redirect provider base URLs before explicit cryptographic trust approval.
+Untrusted repository files never relax sandbox boundaries, never execute hooks, and never redirect provider base URLs before explicit cryptographic trust approval. User-global `[surface]` preferences resolve from `$XDG_CONFIG_HOME/srx/config.toml` (`~/.config/srx/config.toml`, with legacy `~/.srx/config.toml` fallback). Repository `.srx/config.toml` `[surface]` and `[ui]` keys fail closed with `ConfigWeakenDenied` per `INV-SURF-02` ([morph.md](./morph.md), [ADR-0021](../adr/0021-morph.md)).
 
 ### Precedence Comparison Across ADEs
 
