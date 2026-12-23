@@ -390,17 +390,177 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
             }
             Ok(())
         }
+        "proof" => {
+            let opts = parse_proof_args(&args[1..])?;
+            run_bench_proof(repo_root, &opts)
+        }
         "soak" => crate::soak::run(repo_root, &args[1..]),
         "-h" | "--help" | "help" => {
             println!(
-                "Usage:\n  cargo xtask bench local-16gb [--engine <llama-server|mlx-lm|srx-llm-local>] [--model <path>] [--worker-bin <path>] [--srx-llm-bin <path>] [--endpoint <url>] [--duration-secs <u64>] [--corpus <path>] [--calibration-file <path>] [--kv-quant <f16|q8_0|q4_0>] [--with-cargo-check|--no-cargo-check] [--erase-slots|--no-erase-slots] [--probe-cancel|--no-probe-cancel]\n  cargo xtask bench parity --candidate <report.json> --baseline <report.json>\n  cargo xtask bench hooks [--json] [--skip-build] [--bin-dir <dir>] [--out <path>]\n  cargo xtask bench soak [--mode <smoke|soak-72h>] [--cycles <u32>] [--duration-secs <u64>] [--ops-per-cycle <u32>] [--sample-interval-secs <u64>] [--skip-build] [--json] [--out <path>]"
+                "Usage:\n  cargo xtask bench local-16gb [--engine <llama-server|mlx-lm|srx-llm-local>] [--model <path>] [--worker-bin <path>] [--srx-llm-bin <path>] [--endpoint <url>] [--duration-secs <u64>] [--corpus <path>] [--calibration-file <path>] [--kv-quant <f16|q8_0|q4_0>] [--with-cargo-check|--no-cargo-check] [--erase-slots|--no-erase-slots] [--probe-cancel|--no-probe-cancel]\n  cargo xtask bench parity --candidate <report.json> --baseline <report.json>\n  cargo xtask bench hooks [--json] [--skip-build] [--bin-dir <dir>] [--out <path>]\n  cargo xtask bench proof [--json] [--skip-build] [--bin-dir <dir>] [--out <path>] [--keep-evidence <dir>]\n  cargo xtask bench soak [--mode <smoke|soak-72h>] [--cycles <u32>] [--duration-secs <u64>] [--ops-per-cycle <u32>] [--sample-interval-secs <u64>] [--skip-build] [--json] [--out <path>]"
             );
             Ok(())
         }
         other => Err(format!(
-            "Unknown bench subcommand '{other}'. Use local-16gb, parity, hooks, or soak."
+            "Unknown bench subcommand '{other}'. Use local-16gb, parity, hooks, proof, or soak."
         )),
     }
+}
+
+/// Parsed CLI flags for `cargo xtask bench proof`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BenchProofOpts {
+    pub as_json: bool,
+    pub skip_build: bool,
+    pub bin_dir: Option<PathBuf>,
+    pub out_path: Option<PathBuf>,
+    pub keep_evidence: Option<PathBuf>,
+}
+
+/// Parses CLI arguments for `cargo xtask bench proof`.
+pub fn parse_proof_args(args: &[String]) -> Result<BenchProofOpts, String> {
+    let mut as_json = false;
+    let mut skip_build = false;
+    let mut bin_dir = None;
+    let mut out_path = None;
+    let mut keep_evidence = None;
+    let mut i = 0usize;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if arg == "--json" {
+            as_json = true;
+        } else if arg == "--skip-build" {
+            skip_build = true;
+        } else if arg == "--bin-dir" {
+            let val = args
+                .get(i + 1)
+                .ok_or_else(|| "Missing path value for --bin-dir.".to_owned())?;
+            if val.is_empty() {
+                return Err("Empty path value for --bin-dir.".to_owned());
+            }
+            bin_dir = Some(PathBuf::from(val));
+            i += 1;
+        } else if let Some(val) = arg.strip_prefix("--bin-dir=") {
+            if val.is_empty() {
+                return Err("Empty path value for --bin-dir.".to_owned());
+            }
+            bin_dir = Some(PathBuf::from(val));
+        } else if arg == "--out" {
+            let val = args
+                .get(i + 1)
+                .ok_or_else(|| "Missing path value for --out.".to_owned())?;
+            if val.is_empty() {
+                return Err("Empty path value for --out.".to_owned());
+            }
+            out_path = Some(PathBuf::from(val));
+            i += 1;
+        } else if let Some(val) = arg.strip_prefix("--out=") {
+            if val.is_empty() {
+                return Err("Empty path value for --out.".to_owned());
+            }
+            out_path = Some(PathBuf::from(val));
+        } else if arg == "--keep-evidence" {
+            let val = args
+                .get(i + 1)
+                .ok_or_else(|| "Missing path value for --keep-evidence.".to_owned())?;
+            if val.is_empty() {
+                return Err("Empty path value for --keep-evidence.".to_owned());
+            }
+            keep_evidence = Some(PathBuf::from(val));
+            i += 1;
+        } else if let Some(val) = arg.strip_prefix("--keep-evidence=") {
+            if val.is_empty() {
+                return Err("Empty path value for --keep-evidence.".to_owned());
+            }
+            keep_evidence = Some(PathBuf::from(val));
+        } else {
+            return Err(format!(
+                "Unknown flag '{arg}' for bench proof. Use --json, --skip-build, --bin-dir <dir>, --out <path>, or --keep-evidence <dir>."
+            ));
+        }
+        i += 1;
+    }
+    Ok(BenchProofOpts {
+        as_json,
+        skip_build,
+        bin_dir,
+        out_path,
+        keep_evidence,
+    })
+}
+
+/// Thin wrapper that optionally builds required binaries and invokes `srx verify drill`.
+pub fn run_bench_proof(repo_root: &Path, opts: &BenchProofOpts) -> Result<(), String> {
+    if !opts.skip_build && opts.bin_dir.is_some() {
+        return Err(
+            "--bin-dir requires --skip-build so prebuilt release/dist binaries are verified directly."
+                .to_owned(),
+        );
+    }
+    if !opts.skip_build {
+        let cargo = crate::dispatch::resolved_cargo_program();
+        let status = Command::new(&cargo)
+            .current_dir(repo_root)
+            .args(["build", "-p", "srx", "-p", "srx-oracle"])
+            .status()
+            .map_err(|e| format!("Failed to invoke cargo build for srx/srx-oracle: {e}"))?;
+        if !status.success() {
+            return Err(format!(
+                "cargo build for srx/srx-oracle exited with {status}."
+            ));
+        }
+        let sandbox_status = Command::new(&cargo)
+            .current_dir(repo_root)
+            .args([
+                "build",
+                "-p",
+                "srx-sandbox",
+                "--bins",
+                "--features",
+                "proxy,jail",
+            ])
+            .status()
+            .map_err(|e| format!("Failed to invoke cargo build for srx-sandbox bins: {e}"))?;
+        if !sandbox_status.success() {
+            return Err(format!(
+                "cargo build for srx-sandbox bins exited with {sandbox_status}."
+            ));
+        }
+    }
+
+    let resolved_dir = match opts.bin_dir.as_deref() {
+        Some(dir) if dir.is_absolute() => dir.to_path_buf(),
+        Some(dir) => repo_root.join(dir),
+        None => repo_root.join("target/debug"),
+    };
+    let srx_bin = bin_in_dir(&resolved_dir, "srx");
+    if !srx_bin.is_file() {
+        return Err(format!(
+            "Missing runtime binary '{}'. Re-run without --skip-build.",
+            srx_bin.display()
+        ));
+    }
+
+    let mut cmd = Command::new(&srx_bin);
+    cmd.current_dir(repo_root)
+        .args(["verify", "drill", "--bin-dir"])
+        .arg(&resolved_dir);
+    if opts.as_json {
+        cmd.arg("--json");
+    }
+    if let Some(ref out_path) = opts.out_path {
+        cmd.arg("--out").arg(out_path);
+    }
+    if let Some(ref keep_dir) = opts.keep_evidence {
+        cmd.arg("--keep-evidence").arg(keep_dir);
+    }
+    let status = cmd
+        .status()
+        .map_err(|e| format!("Failed to execute '{}': {e}", srx_bin.display()))?;
+    if !status.success() {
+        return Err(format!("srx verify drill exited with {status}."));
+    }
+    Ok(())
 }
 
 /// Parsed CLI flags for `cargo xtask bench hooks`.
@@ -2780,5 +2940,42 @@ impl<'a> JsonParser<'a> {
                 _ => return Err("Expected ',' or '}' in JSON object.".to_owned()),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod proof_tests {
+    use super::*;
+
+    #[test]
+    fn parse_proof_args_accepts_all_forms_and_rejects_bad_inputs() {
+        let args = vec![
+            "--json".to_owned(),
+            "--skip-build".to_owned(),
+            "--bin-dir".to_owned(),
+            "dist/bin".to_owned(),
+            "--out=out/proof.json".to_owned(),
+            "--keep-evidence=out/ev".to_owned(),
+        ];
+        let parsed = parse_proof_args(&args).unwrap_or_else(|e| panic!("parse failed: {e}"));
+        assert!(parsed.as_json);
+        assert!(parsed.skip_build);
+        assert_eq!(parsed.bin_dir, Some(PathBuf::from("dist/bin")));
+        assert_eq!(parsed.out_path, Some(PathBuf::from("out/proof.json")));
+        assert_eq!(parsed.keep_evidence, Some(PathBuf::from("out/ev")));
+
+        assert!(parse_proof_args(&["--unknown".to_owned()]).is_err());
+        assert!(parse_proof_args(&["--bin-dir=".to_owned()]).is_err());
+        assert!(parse_proof_args(&["--out".to_owned()]).is_err());
+        assert!(parse_proof_args(&["--keep-evidence=".to_owned()]).is_err());
+
+        let bad = BenchProofOpts {
+            as_json: false,
+            skip_build: false,
+            bin_dir: Some(PathBuf::from("dist/bin")),
+            out_path: None,
+            keep_evidence: None,
+        };
+        assert!(run_bench_proof(Path::new("."), &bad).is_err());
     }
 }

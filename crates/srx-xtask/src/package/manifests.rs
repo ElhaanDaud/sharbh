@@ -312,6 +312,9 @@ pub fn scan_artifacts(out_dir: &Path) -> Result<BTreeMap<String, ArtifactEntry>,
 }
 
 fn classify_artifact(name: &str) -> (&'static str, &'static str) {
+    if name.starts_with("attack-proof-") && name.ends_with(".json") {
+        return ("attack-proof", "all");
+    }
     let target = if name.contains("universal-apple-darwin") || name.contains("macos-universal") {
         "universal-apple-darwin"
     } else if name.contains("aarch64-apple-darwin") {
@@ -971,4 +974,29 @@ pub fn render_release_manifest_json(
         json_escape(published_at),
         items.join(",\n")
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classify_artifact_keeps_attack_proof_off_downloads() {
+        assert_eq!(
+            classify_artifact("attack-proof-v0.0.1.json"),
+            ("attack-proof", "all")
+        );
+        assert_eq!(
+            classify_artifact("attack-proof-v0.0.1-x86_64-unknown-linux-gnu.json"),
+            ("attack-proof", "all")
+        );
+        assert_eq!(
+            classify_artifact("attack-proof-v0.0.1-aarch64-apple-darwin.json"),
+            ("attack-proof", "all")
+        );
+        assert_eq!(
+            classify_artifact("bench-hooks-v0.0.1.json"),
+            ("bench-receipt", "all")
+        );
+    }
 }

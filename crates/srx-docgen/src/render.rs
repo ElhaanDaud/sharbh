@@ -13,7 +13,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
     let out = match id {
         "readme_status" => format!(
             "> [!NOTE]\n\
-             > **Release status (`VERSION {v}`):** This repository holds architecture specs, {p_count} core principles, {adr_count} accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [{total_d}-tool audit](./dossiers/README.md), [{papers} papers](./research/README.md), and [{specs} crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, Verify/Index, and full pure-Rust RSCode IDE ADE (`{v010}` crates; `8` CLI binaries, `16` desktop binaries, `srx-mobile`, and `srx-relay`).",
+             > **Release status (`VERSION {v}`):** This repository holds architecture specs, {p_count} core principles, {adr_count} accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [{total_d}-tool audit](./dossiers/README.md), [{papers} papers](./research/README.md), and [{specs} crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, Verify/Index, and full pure-Rust RSCode IDE ADE (`{v010}` crates; `9` CLI binaries, `16` desktop binaries, `srx-mobile`, and `srx-relay`).",
             p_count = facts.principles.len(),
             total_d = d.total,
             papers = facts.paper_count,

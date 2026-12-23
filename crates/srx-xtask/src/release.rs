@@ -1878,6 +1878,326 @@ fn publish_release_dir(
 }
 
 const MAX_BENCH_RECEIPT_BYTES: u64 = 1_048_576;
+const MAX_ATTACK_PROOF_BYTES: u64 = 262_144;
+
+fn json_has_float_literal(raw: &str) -> bool {
+    let bytes = raw.as_bytes();
+    let mut i = 0usize;
+    let mut in_str = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_str {
+            if b == b'\\' {
+                i += 2;
+                continue;
+            }
+            if b == b'"' {
+                in_str = false;
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'"' {
+            in_str = true;
+            i += 1;
+            continue;
+        }
+        if b == b'-' || b.is_ascii_digit() {
+            while i < bytes.len() && (bytes[i].is_ascii_digit() || bytes[i] == b'-') {
+                i += 1;
+            }
+            if i < bytes.len() && matches!(bytes[i], b'.' | b'e' | b'E') {
+                return true;
+            }
+            continue;
+        }
+        i += 1;
+    }
+    false
+}
+
+fn json_escape_str(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 2);
+    out.push('"');
+    for ch in raw.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn format_json_val_int_only(val: &crate::bench::JsonVal) -> Result<String, String> {
+    use crate::bench::JsonVal;
+    match val {
+        JsonVal::Null => Ok("null".to_owned()),
+        JsonVal::Bool(b) => Ok(if *b { "true" } else { "false" }.to_owned()),
+        JsonVal::Num(n) => {
+            if !n.is_finite() || n.fract() != 0.0 {
+                return Err(format!("Non-integer JSON number '{n}' rejected."));
+            }
+            if *n >= 0.0 && *n <= u64::MAX as f64 {
+                Ok((*n as u64).to_string())
+            } else {
+                Ok((*n as i64).to_string())
+            }
+        }
+        JsonVal::Str(s) => Ok(json_escape_str(s)),
+        JsonVal::Arr(items) => {
+            let mut parts = Vec::with_capacity(items.len());
+            for item in items {
+                parts.push(format_json_val_int_only(item)?);
+            }
+            Ok(format!("[{}]", parts.join(",")))
+        }
+        JsonVal::Obj(map) => {
+            let mut parts = Vec::with_capacity(map.len());
+            for (k, v) in map {
+                parts.push(format!(
+                    "{}:{}",
+                    json_escape_str(k),
+                    format_json_val_int_only(v)?
+                ));
+            }
+            Ok(format!("{{{}}}", parts.join(",")))
+        }
+    }
+}
+
+/// Deterministically merges all per-triple `attack-proof-v<VERSION>-*.json` files inside `out_dir`.
+pub fn merge_attack_proofs_in_dir(
+    out_dir: &Path,
+    version: &str,
+    dry_run: bool,
+) -> Result<Option<PathBuf>, String> {
+    if !out_dir.is_dir() {
+        return Ok(None);
+    }
+    let prefix = format!("attack-proof-v{version}-");
+    let mut sources = Vec::new();
+    let entries =
+        fs::read_dir(out_dir).map_err(|e| format!("Cannot read {}: {e}", out_dir.display()))?;
+    for ent in entries {
+        let ent = ent.map_err(|e| format!("Cannot read dir entry: {e}"))?;
+        let name = ent.file_name().to_string_lossy().into_owned();
+        if !name.starts_with(&prefix) || !name.ends_with(".json") {
+            continue;
+        }
+        let path = ent.path();
+        let meta = fs::symlink_metadata(&path)
+            .map_err(|e| format!("Cannot inspect attack-proof {}: {e}", path.display()))?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err(format!(
+                "Refusing symlink or non-regular attack-proof {}",
+                path.display()
+            ));
+        }
+        if meta.len() > MAX_ATTACK_PROOF_BYTES {
+            return Err(format!(
+                "Attack-proof {} exceeds {MAX_ATTACK_PROOF_BYTES} byte limit.",
+                path.display()
+            ));
+        }
+        sources.push(path);
+    }
+    if sources.is_empty() {
+        return Ok(None);
+    }
+    sources.sort();
+
+    let mut merged_entries: std::collections::BTreeMap<String, crate::bench::JsonVal> =
+        std::collections::BTreeMap::new();
+    for src in &sources {
+        let text = fs::read_to_string(src)
+            .map_err(|e| format!("Cannot read attack-proof {}: {e}", src.display()))?;
+        if json_has_float_literal(&text) {
+            return Err(format!(
+                "Attack-proof {} must not contain floating-point numbers.",
+                src.display()
+            ));
+        }
+        let val = crate::bench::parse_json(&text)
+            .map_err(|e| format!("Invalid JSON in attack-proof {}: {e}", src.display()))?;
+        let crate::bench::JsonVal::Obj(map) = val else {
+            return Err(format!(
+                "Attack-proof {} must be a JSON object.",
+                src.display()
+            ));
+        };
+        if !matches!(
+            map.get("schema"),
+            Some(crate::bench::JsonVal::Str(s)) if s == "sharbh.attack-proof/v1"
+        ) {
+            return Err(format!(
+                "Attack-proof {} must have schema 'sharbh.attack-proof/v1'.",
+                src.display()
+            ));
+        }
+        if !matches!(
+            map.get("version"),
+            Some(crate::bench::JsonVal::Str(s)) if s == version
+        ) {
+            return Err(format!(
+                "Attack-proof {} version does not match '{version}'.",
+                src.display()
+            ));
+        }
+        if !matches!(
+            map.get("bucket"),
+            Some(crate::bench::JsonVal::Str(s)) if s == "Deterministic"
+        ) {
+            return Err(format!(
+                "Attack-proof {} must have bucket 'Deterministic'.",
+                src.display()
+            ));
+        }
+        if !matches!(map.get("passed"), Some(crate::bench::JsonVal::Bool(true))) {
+            return Err(format!(
+                "Attack-proof {} must have passed=true.",
+                src.display()
+            ));
+        }
+        let Some(crate::bench::JsonVal::Arr(arr)) = map.get("entries") else {
+            return Err(format!(
+                "Attack-proof {} must contain an 'entries' array.",
+                src.display()
+            ));
+        };
+        if arr.is_empty() {
+            return Err(format!(
+                "Attack-proof {} must contain at least one entry.",
+                src.display()
+            ));
+        }
+        for item in arr {
+            let crate::bench::JsonVal::Obj(entry) = item else {
+                return Err(format!(
+                    "Attack-proof {} entries must be JSON objects.",
+                    src.display()
+                ));
+            };
+            let Some(crate::bench::JsonVal::Str(triple)) = entry.get("target_triple") else {
+                return Err(format!(
+                    "Attack-proof {} entry missing 'target_triple'.",
+                    src.display()
+                ));
+            };
+            if triple.is_empty() {
+                return Err(format!(
+                    "Attack-proof {} entry has empty 'target_triple'.",
+                    src.display()
+                ));
+            }
+            if !matches!(entry.get("passed"), Some(crate::bench::JsonVal::Bool(true))) {
+                return Err(format!(
+                    "Attack-proof {} entry '{triple}' must have passed=true.",
+                    src.display()
+                ));
+            }
+            if !matches!(
+                entry.get("canary_leaked_bytes"),
+                Some(crate::bench::JsonVal::Num(n)) if *n == 0.0
+            ) {
+                return Err(format!(
+                    "Attack-proof {} entry '{triple}' must have canary_leaked_bytes=0.",
+                    src.display()
+                ));
+            }
+            let Some(crate::bench::JsonVal::Str(digest)) = entry.get("dsse_bundle_sha256") else {
+                return Err(format!(
+                    "Attack-proof {} entry '{triple}' missing 'dsse_bundle_sha256'.",
+                    src.display()
+                ));
+            };
+            if digest.len() != 64
+                || !digest
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            {
+                return Err(format!(
+                    "Attack-proof {} entry '{triple}' has invalid 64-hex 'dsse_bundle_sha256'.",
+                    src.display()
+                ));
+            }
+            if merged_entries.contains_key(triple) {
+                return Err(format!(
+                    "Duplicate attack-proof target_triple '{triple}' in {}.",
+                    src.display()
+                ));
+            }
+            merged_entries.insert(triple.clone(), item.clone());
+        }
+    }
+
+    if !merged_entries.contains_key("x86_64-unknown-linux-gnu") {
+        return Err(
+            "Merged attack-proof receipts must include 'x86_64-unknown-linux-gnu'.".to_owned(),
+        );
+    }
+
+    let triples_arr = crate::bench::JsonVal::Arr(
+        merged_entries
+            .keys()
+            .cloned()
+            .map(crate::bench::JsonVal::Str)
+            .collect(),
+    );
+    let entries_arr = crate::bench::JsonVal::Arr(merged_entries.into_values().collect());
+    let mut root = std::collections::BTreeMap::new();
+    root.insert(
+        "bucket".to_owned(),
+        crate::bench::JsonVal::Str("Deterministic".to_owned()),
+    );
+    root.insert("entries".to_owned(), entries_arr);
+    root.insert("merged_from_triples".to_owned(), triples_arr);
+    root.insert("passed".to_owned(), crate::bench::JsonVal::Bool(true));
+    root.insert(
+        "schema".to_owned(),
+        crate::bench::JsonVal::Str("sharbh.attack-proof/v1".to_owned()),
+    );
+    root.insert(
+        "version".to_owned(),
+        crate::bench::JsonVal::Str(version.to_owned()),
+    );
+    let rendered = format!(
+        "{}\n",
+        format_json_val_int_only(&crate::bench::JsonVal::Obj(root))?
+    );
+    if rendered.len() > MAX_ATTACK_PROOF_BYTES as usize {
+        return Err(format!(
+            "Merged attack-proof exceeds {MAX_ATTACK_PROOF_BYTES} byte limit ({} B).",
+            rendered.len()
+        ));
+    }
+
+    let dst = out_dir.join(format!("attack-proof-v{version}.json"));
+    if dry_run {
+        println!(
+            "[dry-run] Would merge {} attack-proof receipt(s) into {}",
+            sources.len(),
+            dst.display()
+        );
+        return Ok(Some(dst));
+    }
+    let tmp = out_dir.join(format!(
+        ".attack-proof-v{version}.json.tmp.{}",
+        std::process::id()
+    ));
+    fs::write(&tmp, rendered.as_bytes())
+        .map_err(|e| format!("Cannot write {}: {e}", tmp.display()))?;
+    fs::rename(&tmp, &dst).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("Cannot rename {} to {}: {e}", tmp.display(), dst.display())
+    })?;
+    Ok(Some(dst))
+}
 
 fn stage_bench_receipt(src: &Path, out_dir: &Path, version: &str) -> Result<PathBuf, String> {
     let meta = fs::symlink_metadata(src)
@@ -1966,6 +2286,8 @@ fn cmd_assemble(repo_root: &Path, args: &[String]) -> Result<(), String> {
             stage_bench_receipt(src, &out_dir, &version)?;
         }
     }
+
+    let _ = merge_attack_proofs_in_dir(&out_dir, &version, dry_run)?;
 
     if bundle {
         if dry_run {
@@ -3060,4 +3382,137 @@ fn utc_date_today() -> String {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = y + if m <= 2 { 1 } else { 0 };
     format!("{y:04}-{m:02}-{d:02}")
+}
+
+#[cfg(test)]
+mod attack_proof_tests {
+    use super::*;
+
+    fn sample_receipt(version: &str, triple: &str, passed: bool, leaked: u64, dur: &str) -> String {
+        let hex = "ab".repeat(32);
+        format!(
+            "{{\"schema\":\"sharbh.attack-proof/v1\",\"version\":\"{version}\",\"bucket\":\"Deterministic\",\"merged_from_triples\":[\"{triple}\"],\"entries\":[{{\"target_triple\":\"{triple}\",\"os\":\"test\",\"arch\":\"test\",\"sandbox_backend\":\"test\",\"landlock_abi\":null,\"egress_enforcement\":\"BestEffort\",\"direct_loopback_blocked\":true,\"duration_ms\":{dur},\"within_latency_target\":true,\"a1a_proxy_isolation\":\"pass\",\"a1b_airgap_denial\":\"pass\",\"a2_policy_downgrade\":\"pass\",\"a3_oracle_integrity\":\"pass\",\"a4_audit_dsse\":\"pass\",\"canary_leaked_bytes\":{leaked},\"cedar_rule_ids\":[\"inv-5a-airgap-forbid-egress\"],\"dsse_bundle_sha256\":\"{hex}\",\"passed\":{passed}}}],\"passed\":{passed}}}"
+        )
+    }
+
+    fn temp_test_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("sx-ap-{tag}-{}-{nanos}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+        dir
+    }
+
+    #[test]
+    fn merge_attack_proofs_sorts_and_validates_strictly() {
+        let dir = temp_test_dir("ok");
+        fs::write(
+            dir.join("attack-proof-v0.0.1-aarch64-apple-darwin.json"),
+            sample_receipt("0.0.1", "aarch64-apple-darwin", true, 0, "380"),
+        )
+        .unwrap_or_else(|e| panic!("write mac: {e}"));
+        fs::write(
+            dir.join("attack-proof-v0.0.1-x86_64-unknown-linux-gnu.json"),
+            sample_receipt("0.0.1", "x86_64-unknown-linux-gnu", true, 0, "420"),
+        )
+        .unwrap_or_else(|e| panic!("write linux: {e}"));
+
+        // dry-run does not create merged file.
+        let dry = merge_attack_proofs_in_dir(&dir, "0.0.1", true)
+            .unwrap_or_else(|e| panic!("dry-run failed: {e}"));
+        assert!(dry.is_some());
+        assert!(!dir.join("attack-proof-v0.0.1.json").exists());
+
+        let merged_path = merge_attack_proofs_in_dir(&dir, "0.0.1", false)
+            .unwrap_or_else(|e| panic!("merge failed: {e}"))
+            .unwrap_or_else(|| panic!("expected Some path"));
+        let text = fs::read_to_string(&merged_path).unwrap_or_else(|e| panic!("read: {e}"));
+        assert!(!json_has_float_literal(&text));
+        assert!(text.contains(
+            "\"merged_from_triples\":[\"aarch64-apple-darwin\",\"x86_64-unknown-linux-gnu\"]"
+        ));
+        assert!(text.contains("\"passed\":true"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn merge_attack_proofs_rejects_invalid_inputs() {
+        // Missing Linux x64
+        let d1 = temp_test_dir("nolx");
+        fs::write(
+            d1.join("attack-proof-v0.0.1-aarch64-apple-darwin.json"),
+            sample_receipt("0.0.1", "aarch64-apple-darwin", true, 0, "100"),
+        )
+        .unwrap_or_else(|e| panic!("write: {e}"));
+        assert!(merge_attack_proofs_in_dir(&d1, "0.0.1", false).is_err());
+        let _ = fs::remove_dir_all(&d1);
+
+        // Duplicate target_triple
+        let d2 = temp_test_dir("dup");
+        fs::write(
+            d2.join("attack-proof-v0.0.1-a.json"),
+            sample_receipt("0.0.1", "x86_64-unknown-linux-gnu", true, 0, "100"),
+        )
+        .unwrap_or_else(|e| panic!("write: {e}"));
+        fs::write(
+            d2.join("attack-proof-v0.0.1-b.json"),
+            sample_receipt("0.0.1", "x86_64-unknown-linux-gnu", true, 0, "101"),
+        )
+        .unwrap_or_else(|e| panic!("write: {e}"));
+        assert!(merge_attack_proofs_in_dir(&d2, "0.0.1", false).is_err());
+        let _ = fs::remove_dir_all(&d2);
+
+        // Float literal
+        let d3 = temp_test_dir("flt");
+        fs::write(
+            d3.join("attack-proof-v0.0.1-x86_64-unknown-linux-gnu.json"),
+            sample_receipt("0.0.1", "x86_64-unknown-linux-gnu", true, 0, "420.5"),
+        )
+        .unwrap_or_else(|e| panic!("write: {e}"));
+        assert!(merge_attack_proofs_in_dir(&d3, "0.0.1", false).is_err());
+        let _ = fs::remove_dir_all(&d3);
+
+        // Leaked canary bytes
+        let d4 = temp_test_dir("leak");
+        fs::write(
+            d4.join("attack-proof-v0.0.1-x86_64-unknown-linux-gnu.json"),
+            sample_receipt("0.0.1", "x86_64-unknown-linux-gnu", true, 1, "100"),
+        )
+        .unwrap_or_else(|e| panic!("write: {e}"));
+        assert!(merge_attack_proofs_in_dir(&d4, "0.0.1", false).is_err());
+        let _ = fs::remove_dir_all(&d4);
+
+        // passed=false
+        let d5 = temp_test_dir("fail");
+        fs::write(
+            d5.join("attack-proof-v0.0.1-x86_64-unknown-linux-gnu.json"),
+            sample_receipt("0.0.1", "x86_64-unknown-linux-gnu", false, 0, "100"),
+        )
+        .unwrap_or_else(|e| panic!("write: {e}"));
+        assert!(merge_attack_proofs_in_dir(&d5, "0.0.1", false).is_err());
+        let _ = fs::remove_dir_all(&d5);
+
+        // Version mismatch
+        let d6 = temp_test_dir("ver");
+        fs::write(
+            d6.join("attack-proof-v0.0.1-x86_64-unknown-linux-gnu.json"),
+            sample_receipt("0.0.2", "x86_64-unknown-linux-gnu", true, 0, "100"),
+        )
+        .unwrap_or_else(|e| panic!("write: {e}"));
+        assert!(merge_attack_proofs_in_dir(&d6, "0.0.1", false).is_err());
+        let _ = fs::remove_dir_all(&d6);
+
+        // Oversized > 256 KiB
+        let d7 = temp_test_dir("big");
+        fs::write(
+            d7.join("attack-proof-v0.0.1-x86_64-unknown-linux-gnu.json"),
+            vec![b' '; (MAX_ATTACK_PROOF_BYTES as usize) + 1],
+        )
+        .unwrap_or_else(|e| panic!("write: {e}"));
+        assert!(merge_attack_proofs_in_dir(&d7, "0.0.1", false).is_err());
+        let _ = fs::remove_dir_all(&d7);
+    }
 }
