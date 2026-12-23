@@ -358,9 +358,14 @@ impl HardenedGitRunner {
         }
 
         let hooks_override = format!("core.hooksPath={}", null_device());
+        let attrs_override = format!("core.attributesFile={}", null_device());
         cmd.args([
             "-c",
             &hooks_override,
+            "-c",
+            &attrs_override,
+            "-c",
+            "transfer.fsckObjects=true",
             "-c",
             "core.fsmonitor=false",
             "-c",

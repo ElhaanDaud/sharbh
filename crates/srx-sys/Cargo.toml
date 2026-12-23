@@ -11,12 +11,17 @@ description = "Root-confined OS filesystem, lock, CoW clone, port scan, tar, and
 [features]
 default = []
 desktop = []
+depot = ["dep:blake3", "dep:serde", "dep:sha2", "dep:toml"]
 
 [lints]
 workspace = true
 
 [dependencies]
 thiserror.workspace = true
+blake3 = { workspace = true, optional = true }
+serde = { workspace = true, optional = true, features = ["std"] }
+sha2 = { workspace = true, optional = true }
+toml = { workspace = true, optional = true }
 
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true

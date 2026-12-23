@@ -4,6 +4,8 @@
 //! Root-confined OS primitives for `srxd`, `srx-kernel`, and CLI offline operations.
 
 mod coalesce;
+#[cfg(feature = "depot")]
+pub mod depot;
 #[cfg(feature = "desktop")]
 pub mod desktop;
 mod fs;
@@ -45,6 +47,13 @@ pub(crate) fn is_windows_reserved_name(segment: &str) -> bool {
 }
 
 pub use coalesce::{DEFAULT_COALESCE_WINDOW_NS, DefaultEventCoalescer, MAX_COALESCE_PENDING_PATHS};
+#[cfg(feature = "depot")]
+pub use depot::{
+    DEPOT_COMPSIG_BYTES, DEPOT_MANIFEST_FILE, DEPOT_MAX_MANIFEST_BYTES, DEPOT_MAX_SLICE_BYTES,
+    DEPOT_SIG_FILE, DEPOT_STREAM_BUF_BYTES, DepotDigest, DepotEntry, DepotImportReport,
+    DepotManifest, DepotSigVerifier, DepotSlice, import_depot_manifest_first,
+    parse_manifest_capped, stream_digest_pair,
+};
 pub use fs::{ConfinedDir, NativeFs, write_atomic_batch_under};
 pub use libexec::{
     is_safe_helper_file, is_safe_path_executable, platform_bin_name, resolve_helper_bin,

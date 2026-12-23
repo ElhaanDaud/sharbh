@@ -155,11 +155,10 @@ mod imp {
         Ok((cloned, false))
     }
 
-    pub(super) fn read_capped_under(
+    pub(super) fn open_read_nofollow_under(
         root: &ConfinedDir,
         rel_path: &str,
-        max_bytes: u64,
-    ) -> Result<Vec<u8>, SysError> {
+    ) -> Result<File, SysError> {
         let parts = validate_rel_components(rel_path)?;
         let (leaf, parents) = match parts.split_last() {
             Some(pair) => pair,
@@ -181,7 +180,15 @@ mod imp {
             )));
         }
 
-        let file = File::from(file_fd);
+        Ok(File::from(file_fd))
+    }
+
+    pub(super) fn read_capped_under(
+        root: &ConfinedDir,
+        rel_path: &str,
+        max_bytes: u64,
+    ) -> Result<Vec<u8>, SysError> {
+        let file = open_read_nofollow_under(root, rel_path)?;
         let mut out = Vec::new();
         file.take(max_bytes)
             .read_to_end(&mut out)
@@ -295,11 +302,10 @@ mod imp {
         Ok(cur)
     }
 
-    pub(super) fn read_capped_under(
+    pub(super) fn open_read_nofollow_under(
         root: &ConfinedDir,
         rel_path: &str,
-        max_bytes: u64,
-    ) -> Result<Vec<u8>, SysError> {
+    ) -> Result<File, SysError> {
         let target = resolve_under(root, rel_path)?;
         let meta = fs::symlink_metadata(&target)
             .map_err(|e| SysError::Io(format!("stat {}: {e}", target.display())))?;
@@ -314,10 +320,19 @@ mod imp {
         if !fmeta.file_type().is_file() {
             return Err(SysError::PathTraversal(rel_path.to_owned()));
         }
+        Ok(file)
+    }
+
+    pub(super) fn read_capped_under(
+        root: &ConfinedDir,
+        rel_path: &str,
+        max_bytes: u64,
+    ) -> Result<Vec<u8>, SysError> {
+        let file = open_read_nofollow_under(root, rel_path)?;
         let mut out = Vec::new();
         file.take(max_bytes)
             .read_to_end(&mut out)
-            .map_err(|e| SysError::Io(format!("read {}: {e}", target.display())))?;
+            .map_err(|e| SysError::Io(format!("read `{rel_path}` failed: {e}")))?;
         Ok(out)
     }
 
@@ -359,6 +374,17 @@ mod imp {
             return Err(SysError::Io(format!("rename temp: {e}")));
         }
         Ok(())
+    }
+}
+
+impl NativeFs {
+    /// Opens a regular file strictly beneath `root` using `O_NOFOLLOW` for bounded streaming reads.
+    pub fn open_read_nofollow_under(
+        &self,
+        root: &ConfinedDir,
+        rel_path: &str,
+    ) -> Result<std::fs::File, SysError> {
+        imp::open_read_nofollow_under(root, rel_path)
     }
 }
 

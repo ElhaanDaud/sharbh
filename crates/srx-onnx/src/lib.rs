@@ -5,13 +5,23 @@
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use srx_sys::{ConfinedDir, NativeFs, OsFs};
+use srx_sys::{ConfinedDir, NativeFs};
 use std::ffi::OsStr;
+use std::io::Read;
 use std::path::Path;
 use thiserror::Error;
 
-/// Maximum offline artifact read cap for SHA-256 verification (`256 MiB`).
-pub const MAX_ONNX_ARTIFACT_BYTES: u64 = 256 * 1024 * 1024;
+/// Maximum offline artifact size for streaming SHA-256 verification (`2 GiB`).
+pub const MAX_ONNX_ARTIFACT_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+/// Bounded streaming read buffer used for artifact SHA-256 verification (`64 KiB`).
+pub const ONNX_STREAM_HASH_BUF_BYTES: usize = 64 * 1024;
+
+/// Rejects multi-file ONNX external-data sidecars (`*.onnx_data`, `*.onnx.data`, `*.data`)
+/// under `ADR-0017` single-file Lane A rules.
+pub fn is_disallowed_onnx_external_data(rel_path: &str) -> bool {
+    let lower = rel_path.to_ascii_lowercase();
+    lower.ends_with(".onnx_data") || lower.ends_with(".onnx.data") || lower.ends_with(".data")
+}
 /// Maximum byte length allowed for a workspace-relative ONNX artifact path.
 const MAX_ONNX_REL_PATH_BYTES: usize = 256;
 /// Required Unix mode for operator-owned offline model cache directories (`0o700`).
@@ -285,24 +295,46 @@ impl OnnxRuntimeGuard {
                 rel_path: rel_path.to_owned(),
             });
         }
+        if is_disallowed_onnx_external_data(rel_path) {
+            return Err(OnnxError::ConfinedIo(
+                "multi-file ONNX external-data sidecars are rejected in v0.2.0 Lane A".to_owned(),
+            ));
+        }
         let root =
             ConfinedDir::open(cache_root).map_err(|e| OnnxError::ConfinedIo(e.to_string()))?;
         let fs = NativeFs;
-        let bytes = fs
-            .read_capped_under(&root, rel_path, max_bytes.saturating_add(1))
+        let mut file = fs
+            .open_read_nofollow_under(&root, rel_path)
             .map_err(|e| OnnxError::ConfinedIo(e.to_string()))?;
-        if bytes.is_empty() {
+        let mut hasher = Sha256::new();
+        let mut buf = vec![0u8; ONNX_STREAM_HASH_BUF_BYTES];
+        let mut total = 0u64;
+        loop {
+            let n = file
+                .read(&mut buf)
+                .map_err(|e| OnnxError::ConfinedIo(e.to_string()))?;
+            if n == 0 {
+                break;
+            }
+            total = total
+                .checked_add(n as u64)
+                .ok_or_else(|| OnnxError::ConfinedIo("artifact size overflow".to_owned()))?;
+            if total > max_bytes {
+                return Err(OnnxError::ArtifactTooLarge {
+                    rel_path: rel_path.to_owned(),
+                    max_bytes,
+                });
+            }
+            hasher.update(&buf[..n]);
+        }
+        if total == 0 {
             return Err(OnnxError::ConfinedIo(
                 "artifact must not be empty".to_owned(),
             ));
         }
-        if bytes.len() as u64 > max_bytes {
-            return Err(OnnxError::ArtifactTooLarge {
-                rel_path: rel_path.to_owned(),
-                max_bytes,
-            });
-        }
-        let actual = compute_sha256(&bytes);
+        let digest = hasher.finalize();
+        let mut actual = [0u8; 32];
+        actual.copy_from_slice(&digest);
         let diff = actual
             .iter()
             .zip(expected_sha256.iter())

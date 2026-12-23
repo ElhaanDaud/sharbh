@@ -9793,8 +9793,12 @@ dependencies = [
 name = "srx-sys"
 version = "0.0.1"
 dependencies = [
+ "blake3",
  "rustix",
+ "serde",
+ "sha2 0.10.9",
  "thiserror 2.0.21",
+ "toml 0.8.23",
 ]
 
 [[package]]

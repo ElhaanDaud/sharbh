@@ -62,13 +62,90 @@ pub fn probe_host_sandbox() -> HostSandboxProbe {
 }
 
 #[cfg(unix)]
-fn command_exists_in_path(name: &str) -> bool {
-    let Some(path_os) = std::env::var_os("PATH") else {
+fn fixed_system_executable(candidates: &[&str]) -> bool {
+    candidates.iter().any(|path| {
+        let p = std::path::Path::new(path);
+        match std::fs::symlink_metadata(p) {
+            Ok(meta) => meta.file_type().is_file(),
+            Err(_) => false,
+        }
+    })
+}
+
+/// Host RF radio status reported for `srx doctor --airgap` (`ADR-0017`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HostRadioProbe {
+    Clear,
+    Active,
+    Partial,
+}
+
+/// Checks local RF radio state without linking `CoreBluetooth` or wireless SDKs.
+pub fn probe_host_radio_advisory() -> HostRadioProbe {
+    #[cfg(target_os = "linux")]
+    {
+        let Ok(entries) = std::fs::read_dir("/sys/class/rfkill") else {
+            return HostRadioProbe::Partial;
+        };
+        let mut saw_any = false;
+        for entry in entries.flatten() {
+            let state_path = entry.path().join("state");
+            if let Ok(raw) = std::fs::read_to_string(state_path) {
+                saw_any = true;
+                if raw.trim() == "1" {
+                    return HostRadioProbe::Active;
+                }
+            }
+        }
+        if saw_any {
+            HostRadioProbe::Clear
+        } else {
+            HostRadioProbe::Partial
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        HostRadioProbe::Partial
+    }
+}
+
+/// Checks Linux network interface operational states (treating `"up"` and `"unknown"` as active).
+#[cfg(target_os = "linux")]
+pub fn has_active_non_loopback_iface() -> bool {
+    let Ok(entries) = std::fs::read_dir("/sys/class/net") else {
         return false;
     };
-    std::env::split_paths(&path_os).any(|dir| {
-        let candidate = dir.join(name);
-        candidate.is_file()
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if name == "lo" {
+            continue;
+        }
+        if let Ok(state) = std::fs::read_to_string(entry.path().join("operstate")) {
+            let trimmed = state.trim();
+            if trimmed == "up" || trimmed == "unknown" {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Checks Linux IPv6 routing table for non-loopback default routes (`::/0`).
+#[cfg(target_os = "linux")]
+pub fn has_default_ipv6_route() -> bool {
+    let Ok(contents) = std::fs::read_to_string("/proc/net/ipv6_route") else {
+        return false;
+    };
+    contents.lines().any(|line| {
+        let mut cols = line.split_whitespace();
+        let Some(dst) = cols.next() else {
+            return false;
+        };
+        let Some(dst_prefix) = cols.next() else {
+            return false;
+        };
+        let iface = cols.nth(7).unwrap_or("");
+        dst == "00000000000000000000000000000000" && dst_prefix == "00" && iface != "lo"
     })
 }
 
@@ -84,12 +161,12 @@ fn probe_linux() -> HostSandboxProbe {
             .open("/dev/kvm")
             .is_ok();
     let landlock_abi = detect_landlock_abi();
-    let has_bwrap = command_exists_in_path("bwrap");
+    let has_bwrap = fixed_system_executable(&["/usr/bin/bwrap"]);
     let ptrace_scope = std::fs::read_to_string("/proc/sys/kernel/yama/ptrace_scope")
         .ok()
         .and_then(|s| s.trim().parse::<u32>().ok());
     let has_cgroup_v2 = std::path::Path::new("/sys/fs/cgroup/cgroup.controllers").exists();
-    let can_enforce_airgap_alone = has_kvm || landlock_abi.is_some_and(|v| v >= 4) || has_bwrap;
+    let can_enforce_airgap_alone = has_kvm || landlock_abi.is_some_and(|v| v >= 4);
     let same_uid_ptrace_isolated = ptrace_scope.is_some_and(|s| s >= 1);
 
     let mut notes = Vec::new();
@@ -176,7 +253,7 @@ fn probe_macos() -> HostSandboxProbe {
             .is_ok_and(|s| s.success());
     let has_apple_container = cfg!(target_arch = "aarch64")
         && macos_major.is_some_and(|v| v >= 26)
-        && command_exists_in_path("container");
+        && fixed_system_executable(&["/usr/local/bin/container", "/usr/bin/container"]);
 
     let mut notes = Vec::new();
     if has_seatbelt && !has_apple_container {
