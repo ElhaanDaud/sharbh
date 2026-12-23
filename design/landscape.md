@@ -1145,3 +1145,14 @@ flowchart TD
   * **Prangri (`pn`):** Left-wing (*Vamacara / Aghora*) pure-Rust GPU GUI toolkit (`git@github.com:SharbhDev/prangri.git`).
   * **Shulni (`sn` / `.sn`):** Right-wing (*Dakshinacara*) systems and AI-native programming language (`git@github.com:SharbhDev/shulni.git`).
   * **ThemeFamily / ThemePolarity / ThemeSource / SafetyCapsuleVariant:** Canonical `schema_version = 2` design-system enums (`10` families × `2` polarities + `2` HC baselines = `22` themes / `44` CVD states, `4` hoisted capsules).
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Document |
+| :--- | :--- | :--- | :--- |
+| [`2310.06770`](https://arxiv.org/abs/2310.06770) | `baseline` | [agents](../research/agents.md) | SWE-bench anchors end-to-end repository repair comparisons across ADEs. |
+| [`2405.15793v3`](https://arxiv.org/abs/2405.15793v3) | `adopt` | [agents](../research/agents.md) | SWE-agent shows compact agent-computer interfaces outperform raw shell prompts. |
+| [`2601.11868`](https://arxiv.org/abs/2601.11868) | `baseline` | [terminal](../research/terminal.md) | Terminal-Bench frames interactive CLI and shell agent capability evaluations. |
+| [`2503.18813v2`](https://arxiv.org/abs/2503.18813v2) | `adopt` | [security](../research/security.md) | `CaMeL` capability separation sets the security baseline for rival comparisons. |

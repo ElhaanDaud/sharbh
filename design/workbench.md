@@ -100,3 +100,14 @@ Seven parallel Goldfish reviews (`egm-design`, `egm-codebase-details`, `egm-zoom
 4. **Phase 3 — `alacritty_terminal` Adapter and Batched Terminal Element:** Wrap `alacritty_terminal` in `terminal.rs`, paint with one custom GPUI `Element` (`shape_line` + `paint_quad`), add selection, `DropPasteGuard`-sanitized copy/paste, wheel scrollback, and debounced `CMD_SESSION_RESIZE`.
 5. **Phase 4 — Code Pane, `Cmd+K` Palette, and Daemon Isolation:** Wire multi-tab syntax-highlighted `code.rs`, route `Cmd+K` and `Settings` through `OverlayDispatcher` (with `Cmd` vs `Ctrl` separation and `kiosk_tv` gating), and move direct `Command::new("git")` calls into `srxd` RPCs.
 6. **Phase 5 — Layout Persistence and Live Test Parity:** Persist layout in additive `workbench-layout.v1.json` and add `CMD_SESSION_RESIZE` handling and assertions to `crates/srx-ui/tests/live_desktop.rs`.
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Document |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/1073204.1073303`](https://doi.org/10.1145/1073204.1073303) | `baseline` | [editor](../research/editor.md) | Loop-Blinn curve rendering informs crisp GPU text and pane vector output. |
+| [`10.1145/344949.344959`](https://doi.org/10.1145/344949.344959) | `counterpoint` | [editor](../research/editor.md) | UI toolkit survey highlights maintenance risks in bespoke widget stacks. |
+| [`10.1145/1476589.1476628`](https://doi.org/10.1145/1476589.1476628) | `adopt` | [editor](../research/editor.md) | Response-time thresholds motivate moving daemon IPC off the UI render thread. |
+| [`2412.06090v1`](https://arxiv.org/abs/2412.06090v1) | `threat` | [terminal](../research/terminal.md) | Terminal CIA injection risks require `DropPasteGuard` and escape sanitization. |

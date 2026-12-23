@@ -224,3 +224,14 @@ Complete these items in the kickoff PR (`0.0.x` Pre-ADE Foundation):
 * **`Q4` (prebuilt C-ABI archives):** Unify optional `libghostty-vt`, `libonnxruntime`, and `cvc5` (`BSD-3-Clause`, external `Interop` binary for `cedar-policy-symcc`) under one SHA-256 and `sigstore` manifest.
 * **`Q6` (`srx-mobile` C ABI):** Limit `libsrx_mobile.{a,so}` to coarse `postcard` frames plus `srx_abi_version() -> u32` in `v0.1.0` (`0E`).
 * **`Q7` (`16 GB` local weights):** Enforce mutually exclusive `ResourceLeaseBroker` slots inside `srx-llm`.
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Document |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/224056.224075`](https://doi.org/10.1145/224056.224075) | `adopt` | [orchestration](../research/orchestration.md) | Microkernel minimality justifies keeping `srxd` small with disposable workers. |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | `Cedar` anchors staged policy enforcement across `v0.1.0` to `v1.0.0` milestones. |
+| [`10.1145/3381052.3381315`](https://doi.org/10.1145/3381052.3381315) | `adopt` | [security](../research/security.md) | Firecracker proves lightweight microVM isolation works for untrusted roadmap tiers. |
+| [`2409.14252v1`](https://arxiv.org/abs/2409.14252v1) | `adopt` | [crdt](../research/crdt.md) | Eg-walker underpins `loro` sync planning for collaborative roadmap phases. |

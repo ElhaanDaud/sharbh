@@ -195,3 +195,13 @@ All 14 binaries emit TrueType hinting tables (`gasp` v1, `cvt ` with 9 entries i
 | **Sales Motion & Adoption Loop** | Zero-friction opt-in alongside `system-native` defaults; one config key enables `sharbh-nf` or `sharbh-nf-mono` with `VER-SURF-64` checks. |
 | **Ecosystem, Partnerships & Moats** | Pure-Rust zero-dependency `.ttf` patcher (`srx-font`), exact `U+E900..=U+E936` `srx-icons` parity, and bit-for-bit reproducible builds. |
 | **Retention, Expansion & Risks** | Custom terminal cell clipping and diagonal hinting gaps create adoption friction; mitigate with exact `ASCENDER`/`DESCENDER` bounds and `Checkpoint 0D` audits. |
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Document |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/1073204.1073303`](https://doi.org/10.1145/1073204.1073303) | `baseline` | [editor](../research/editor.md) | Resolution-independent curve rendering guides clean glyph outline generation. |
+| [`2111.00169v2`](https://arxiv.org/abs/2111.00169v2) | `threat` | [editor](../research/editor.md) | Trojan Source invisible bidi controls require distinct visible fallback glyphs. |
+| [`10.1109/TVCG.2009.113`](https://doi.org/10.1109/TVCG.2009.113) | `adopt` | [editor](../research/editor.md) | CVD simulation models pair with readable monospace glyphs for accessible UIs. |

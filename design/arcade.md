@@ -486,4 +486,15 @@ Existing files use relative Markdown links. New files use repository-relative pa
 
 ---
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Document |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | `Cedar` policy semantics define the containment drills inside `CEDAR: BREACH`. |
+| [`2503.18813v2`](https://arxiv.org/abs/2503.18813v2) | `adopt` | [security](../research/security.md) | `CaMeL` capability separation models the route-scoped WebAssembly airlock. |
+| [`2406.13352v3`](https://arxiv.org/abs/2406.13352v3) | `baseline` | [security](../research/security.md) | AgentDojo supplies indirect-injection baselines for interactive game scenarios. |
+| [`2306.05499v3`](https://arxiv.org/abs/2306.05499v3) | `threat` | [security](../research/security.md) | Indirect prompt injection motivates strict `script-src 'none'` on docs pages. |
+
+---
+
 <!-- Provenance: Remediated from 5-stage architectural review to Stage 8 MVA. -->
