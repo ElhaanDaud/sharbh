@@ -377,13 +377,25 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
                     "<p align=\"center\"><img alt=\"Slide {i:02} of 10\" src=\"./pitch/assets/slide-{i:02}.svg\" width=\"720\" /></p>\n"
                 ));
             }
+            let media_block = match rel
+                .github_video_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|u| u.starts_with("https://github.com/user-attachments/assets/"))
+            {
+                Some(video_url) => video_url.to_owned(),
+                None => format!(
+                    "<p align=\"center\">\n\
+                     \x20 <a href=\"https://sharbh.dev/investors/#walkthrough\">\n\
+                     \x20   <img alt=\"Sharbh Trinity narrated 1080p presentation walkthrough cover — click to play video and audio at sharbh.dev/investors/#walkthrough\" src=\"{media_base}/{poster}\" width=\"720\" />\n\
+                     \x20 </a>\n\
+                     </p>",
+                    poster = rel.poster_png,
+                ),
+            };
             format!(
                 "* **Presentation video, audio, and thesis deck (informational only):** Pre-revenue and pre-incorporation at `{v}`. Signed release [`{tag}`](https://github.com/SharbhDev/sharbh/releases/tag/{tag}) · Audio provenance: {prov}.\n\n\
-                 <p align=\"center\">\n\
-                 \x20 <a href=\"https://sharbh.dev/investors/#walkthrough\">\n\
-                 \x20   <img alt=\"Sharbh Trinity narrated 1080p presentation walkthrough cover — click to play video and audio at sharbh.dev/investors/#walkthrough\" src=\"{media_base}/{poster}\" width=\"720\" />\n\
-                 \x20 </a>\n\
-                 </p>\n\n\
+                 {media_block}\n\n\
                  <p align=\"center\">\n\
                  \x20 <a href=\"{media_base}/{mp4}\"><strong>Watch 1080p Video (.mp4)</strong></a> &middot;\n\
                  \x20 <a href=\"{media_base}/{m4a}\">Listen Audio (.m4a)</a> &middot;\n\
@@ -399,7 +411,6 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
                  {gallery}\n\
                  </details>",
                 tag = rel.tag,
-                poster = rel.poster_png,
                 mp4 = rel.video_mp4,
                 m4a = rel.audio_m4a,
                 opus = rel.audio_opus,

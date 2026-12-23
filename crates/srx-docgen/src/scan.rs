@@ -68,6 +68,7 @@ pub struct PitchReleaseFacts {
     pub audio_opus: String,
     pub captions_vtt: String,
     pub poster_png: String,
+    pub github_video_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -236,6 +237,7 @@ fn scan_pitch_release(root: &Path) -> io::Result<Option<PitchReleaseFacts>> {
         audio_opus,
         captions_vtt,
         poster_png,
+        github_video_url: get("github_video_url"),
     }))
 }
 
