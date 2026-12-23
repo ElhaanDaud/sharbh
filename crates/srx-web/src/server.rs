@@ -37,10 +37,10 @@ use crate::security::{
     system_now_ns, validate_config, worker_headers,
 };
 use crate::ui::{
-    PolicyProbeInput, TvWallboardView, WorkspaceView, build_app_css, build_icons_sprite_svg,
-    render_error_page, render_marketplace_page, render_pairing_page, render_plugin_catalog_html,
-    render_sandboxed_plugin_iframe_html, render_slug_page, render_tv_wallboard,
-    render_workspace_page,
+    DeltaWebSummary, PolicyProbeInput, TvWallboardView, WorkspaceView, build_app_css,
+    build_icons_sprite_svg, render_delta_thread_page, render_error_page, render_marketplace_page,
+    render_pairing_page, render_plugin_catalog_html, render_sandboxed_plugin_iframe_html,
+    render_slug_page, render_tv_wallboard, render_workspace_page,
 };
 use crate::workspace::{
     WorkspaceDiffView, WorkspaceEntry, WorkspacePlanBoard, WorkspaceSearchHit,
@@ -1190,6 +1190,64 @@ fn dispatch(
                 cfg.egress,
                 &WebError::Forbidden("Marketplace surface is strictly read-only.".to_owned()),
             )
+        }
+        ("GET", "/delta") | ("GET", "/delta/thread") => {
+            let mut summary = DeltaWebSummary {
+                workspace_name: cfg
+                    .workspace_dir
+                    .as_ref()
+                    .and_then(|p| p.file_name())
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("sharbh")
+                    .to_owned(),
+                zed_settings_loaded: false,
+                base_keymap: "VSCode".to_owned(),
+                layout_style: "Classic".to_owned(),
+                theme_mode: "System".to_owned(),
+                tab_size: 4,
+                relative_line_numbers: false,
+                stripped_unsafe_keys: Vec::new(),
+                thread_id: "thread-main".to_owned(),
+                active_worktree: "vwt-main".to_owned(),
+            };
+            if let Some(root) = cfg.workspace_dir.as_deref() {
+                let settings_path = root.join(".zed").join("settings.json");
+                if let Ok(meta) = fs::symlink_metadata(&settings_path)
+                    && !meta.file_type().is_symlink()
+                    && meta.file_type().is_file()
+                    && meta.len() <= 256 * 1024
+                    && let Ok(raw) = fs::read_to_string(&settings_path)
+                    && let Ok(imported) =
+                        srx_kit::import_zed_settings_jsonc(&raw, srx_kit::SettingScope::Workspace)
+                {
+                    summary.zed_settings_loaded = true;
+                    summary.base_keymap = imported.settings.base_keymap.label().to_owned();
+                    summary.layout_style = imported.settings.layout_style.label().to_owned();
+                    summary.theme_mode = imported.settings.theme.mode.label().to_owned();
+                    summary.tab_size = imported.settings.tab_size;
+                    summary.relative_line_numbers = imported.settings.relative_line_numbers;
+                    summary.stripped_unsafe_keys = imported.ignored_unsafe_keys;
+                }
+            }
+            HttpResponse::html(200, render_delta_thread_page(cfg.egress, &summary))
+        }
+        ("POST", "/delta") | ("POST", "/delta/thread") => {
+            record_audit(auth, now_ns, "delta_mutation", "Client", "/delta", "DENY");
+            HttpResponse {
+                status: 405,
+                reason: "Method Not Allowed",
+                content_type: "text/html; charset=utf-8",
+                headers: vec![
+                    ("X-Content-Type-Options", "nosniff".to_owned()),
+                    ("Allow", "GET".to_owned()),
+                ],
+                body: render_error_page(
+                    cfg.egress,
+                    "405",
+                    "Delta thread view is strictly read-only.",
+                )
+                .into_bytes(),
+            }
         }
         ("GET", "/assets/app.css") => HttpResponse {
             status: 200,

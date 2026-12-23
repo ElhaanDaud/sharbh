@@ -3867,6 +3867,74 @@ pub fn render_sandboxed_plugin_iframe_html(
     ))
 }
 
+/// Pure-data summary rendered by [`render_delta_thread_page`] (`0 B JS`, strict CSP).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeltaWebSummary {
+    pub workspace_name: String,
+    pub zed_settings_loaded: bool,
+    pub base_keymap: String,
+    pub layout_style: String,
+    pub theme_mode: String,
+    pub tab_size: usize,
+    pub relative_line_numbers: bool,
+    pub stripped_unsafe_keys: Vec<String>,
+    pub thread_id: String,
+    pub active_worktree: String,
+}
+
+/// Renders the strictly read-only zero-JS `/delta` thread and Zed workspace view.
+pub fn render_delta_thread_page(egress: EgressTier, summary: &DeltaWebSummary) -> String {
+    let stripped_html = if summary.stripped_unsafe_keys.is_empty() {
+        "<span class=\"badge badge-ok\">0 unsafe keys stripped</span>".to_owned()
+    } else {
+        let items: Vec<String> = summary
+            .stripped_unsafe_keys
+            .iter()
+            .map(|k| format!("<li><code>{}</code></li>", html_escape(k)))
+            .collect();
+        format!(
+            "<p class=\"badge badge-warn\">Stripped unsafe keys ({}):</p><ul>{}</ul>",
+            items.len(),
+            items.join("")
+        )
+    };
+    let settings_badge = if summary.zed_settings_loaded {
+        "<span class=\"badge badge-ok\">.zed/settings.json loaded (passive)</span>"
+    } else {
+        "<span class=\"badge badge-info\">Default Zed settings active</span>"
+    };
+    let body = format!(
+        "<header class=\"topbar\"><strong>Sharbh Delta Thread</strong> \
+<span class=\"badge\">Read-Only</span> \
+<span class=\"badge badge-ok\">Zero delta.dev / zed.dev cloud</span> \
+<nav><a href=\"/\">Workspace</a> &middot; <a href=\"/marketplace\">Marketplace</a></nav></header>\n\
+<section class=\"card\">\n\
+<h1>{} — Delta Thread &amp; Zed Workspace View</h1>\n\
+<p>{settings_badge}</p>\n\
+<dl class=\"kv\">\
+<dt>thread_id</dt><dd><code>{}</code></dd>\
+<dt>active_worktree</dt><dd><code>{}</code></dd>\
+<dt>base_keymap</dt><dd>{}</dd>\
+<dt>layout_style</dt><dd>{}</dd>\
+<dt>theme_mode</dt><dd>{}</dd>\
+<dt>tab_size</dt><dd>{}</dd>\
+<dt>relative_line_numbers</dt><dd>{}</dd>\
+</dl>\n\
+{stripped_html}\n\
+<p>Read-only over paired <code>srxd</code>. Mutations are rejected on <code>/delta</code>.</p>\n\
+</section>\n",
+        html_escape(&summary.workspace_name),
+        html_escape(&summary.thread_id),
+        html_escape(&summary.active_worktree),
+        html_escape(&summary.base_keymap),
+        html_escape(&summary.layout_style),
+        html_escape(&summary.theme_mode),
+        summary.tab_size,
+        summary.relative_line_numbers,
+    );
+    page_shell("Delta Thread", egress, &body)
+}
+
 #[cfg(test)]
 mod plugin_ui_tests {
     use super::*;

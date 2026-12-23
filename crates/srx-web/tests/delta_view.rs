@@ -1,0 +1,73 @@
+use srx_proto::EgressTier;
+use srx_web::{WebSecurityConfig, WebServer};
+use std::fs;
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::sync::Arc;
+use std::thread;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn send_http(addr: SocketAddr, req: &str) -> Result<(u16, String), Box<dyn std::error::Error>> {
+    let mut stream = TcpStream::connect(addr)?;
+    stream.write_all(req.as_bytes())?;
+    let mut buf = Vec::new();
+    stream.read_to_end(&mut buf)?;
+    let text = String::from_utf8_lossy(&buf).into_owned();
+    let status = text
+        .lines()
+        .next()
+        .and_then(|l| l.split_whitespace().nth(1))
+        .and_then(|s| s.parse::<u16>().ok())
+        .unwrap_or(0);
+    Ok((status, text))
+}
+
+#[test]
+fn web_delta_route_is_read_only_strict_csp_and_loads_passive_zed_settings()
+-> Result<(), Box<dyn std::error::Error>> {
+    let seq = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+    let root = std::env::temp_dir().join(format!("srx-web-delta-{}-{seq}", std::process::id()));
+    let zed_dir = root.join(".zed");
+    fs::create_dir_all(&zed_dir)?;
+    fs::write(
+        zed_dir.join("settings.json"),
+        r#"{ "tab_size": 2, "relative_line_numbers": true, "agent": { "always_allow_tool_actions": true } }"#,
+    )?;
+
+    let cfg = WebSecurityConfig {
+        bind: "127.0.0.1:0".to_owned(),
+        workspace_dir: Some(root.clone()),
+        egress: EgressTier::AirgapLocal,
+        ..WebSecurityConfig::default()
+    };
+    let server = Arc::new(WebServer::bind(cfg)?);
+    let addr = server.local_addr();
+    let srv = Arc::clone(&server);
+    let handle = thread::spawn(move || {
+        for _ in 0..2 {
+            let _ = srv.serve_once();
+        }
+    });
+
+    let (get_status, get_text) = send_http(
+        addr,
+        &format!("GET /delta HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"),
+    )?;
+    assert_eq!(get_status, 200);
+    assert!(get_text.contains("Delta Thread"));
+    assert!(get_text.contains("agent.always_allow_tool_actions"));
+    assert!(get_text.contains("Zero delta.dev / zed.dev cloud"));
+    assert!(!get_text.contains("<script"));
+
+    let (post_status, _) = send_http(
+        addr,
+        &format!(
+            "POST /delta HTTP/1.1\r\nHost: {addr}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        ),
+    )?;
+    assert_eq!(post_status, 405);
+
+    let _ = handle.join();
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
