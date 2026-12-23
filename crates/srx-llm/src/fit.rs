@@ -890,7 +890,7 @@ impl CalibrationStore {
         Ok(())
     }
 
-    /// Inserts or replaces a record matching `(model_key, device, ctx_tokens, engine_profile)` and enforces LRU cap.
+    /// Inserts or replaces a record matching `(model_key, device, ctx_tokens, engine_profile, kv_quant)` and enforces LRU cap.
     pub fn upsert(&mut self, rec: CalibrationRecord) {
         self.schema_version = CALIBRATION_SCHEMA_VERSION;
         if let Some(existing) = self.records.iter_mut().find(|r| {
@@ -898,6 +898,7 @@ impl CalibrationStore {
                 && r.device == rec.device
                 && r.ctx_tokens == rec.ctx_tokens
                 && r.engine_profile == rec.engine_profile
+                && r.kv_quant == rec.kv_quant
         }) {
             *existing = rec;
         } else {
@@ -994,7 +995,8 @@ impl CalibrationStore {
 
     /// Finds the best matching record for `(model_key, device, ctx_tokens, kv_quant)`.
     ///
-    /// Only records explicitly tagged with matching `kv_quant` match non-default modes.
+    /// Uncompressed (`F16`) excludes records explicitly tagged `Q8_0` or `Q4_0`; compressed
+    /// modes require an exact case-insensitive `kv_quant` match.
     pub fn find_for_kv_quant(
         &self,
         model_key: &str,
@@ -1002,14 +1004,15 @@ impl CalibrationStore {
         ctx_tokens: u32,
         kv_quant: KvQuantMode,
     ) -> Option<&CalibrationRecord> {
-        if kv_quant == KvQuantMode::F16 {
-            return self.find(model_key, device, ctx_tokens);
-        }
         let want = kv_quant.as_str();
-        let quant_ok = |r: &&CalibrationRecord| {
-            r.kv_quant
+        let quant_ok = |r: &&CalibrationRecord| match kv_quant {
+            KvQuantMode::F16 => !r.kv_quant.as_deref().is_some_and(|got| {
+                got.eq_ignore_ascii_case("Q8_0") || got.eq_ignore_ascii_case("Q4_0")
+            }),
+            KvQuantMode::Q8_0 | KvQuantMode::Q4_0 => r
+                .kv_quant
                 .as_deref()
-                .is_some_and(|got| got.eq_ignore_ascii_case(want))
+                .is_some_and(|got| got.eq_ignore_ascii_case(want)),
         };
         if let Some(dev) = device {
             if let Some(exact) =
@@ -1736,6 +1739,30 @@ pub fn record_calibration(
     observed_decode_tok_per_s: Option<f64>,
     observed_ttft_ms: Option<f64>,
 ) -> Result<CalibrationRecord, LlmError> {
+    record_calibration_with_kv_quant(
+        cal_path,
+        model_path,
+        device,
+        ctx_tokens,
+        observed_peak_rss_mib,
+        observed_decode_tok_per_s,
+        observed_ttft_ms,
+        None,
+    )
+}
+
+/// Loads `cal_path`, upserts one observed measurement with an optional explicit `kv_quant` tag.
+#[allow(clippy::too_many_arguments)]
+pub fn record_calibration_with_kv_quant(
+    cal_path: &Path,
+    model_path: &Path,
+    device: &str,
+    ctx_tokens: u32,
+    observed_peak_rss_mib: u32,
+    observed_decode_tok_per_s: Option<f64>,
+    observed_ttft_ms: Option<f64>,
+    kv_quant_override: Option<&str>,
+) -> Result<CalibrationRecord, LlmError> {
     validate_calibration_path(model_path)?;
     if device.trim().is_empty() || device.len() > 64 || has_control_or_bidi(device) {
         return Err(LlmError::TransportFailed {
@@ -1764,10 +1791,25 @@ pub fn record_calibration(
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let kv_quant = if device.eq_ignore_ascii_case("metal") {
-        "F16"
+    let kv_quant: String = if let Some(raw) = kv_quant_override {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() || trimmed.len() > 32 || has_control_or_bidi(trimmed) {
+            return Err(LlmError::TransportFailed {
+                detail:
+                    "calibration kv_quant must be 1..=32 bytes without control or bidi characters"
+                        .to_owned(),
+            });
+        }
+        trimmed.to_ascii_uppercase()
+    } else if std::env::var("SRX_LLM_LOCAL_KV_QUANT")
+        .ok()
+        .is_some_and(|v| v.eq_ignore_ascii_case("q8_0") || v.eq_ignore_ascii_case("q8"))
+    {
+        "Q8_0".to_owned()
+    } else if device.eq_ignore_ascii_case("metal") {
+        "F16".to_owned()
     } else {
-        "F32"
+        "F32".to_owned()
     };
     let engine_profile = if std::env::var("SRX_LLM_LOCAL_KV_BACKEND")
         .ok()
@@ -1784,7 +1826,7 @@ pub fn record_calibration(
         observed_peak_rss_mib,
         observed_decode_tok_per_s: observed_decode_tok_per_s.filter(|v| v.is_finite() && *v > 0.0),
         observed_ttft_ms: observed_ttft_ms.filter(|v| v.is_finite() && *v >= 0.0),
-        kv_quant: Some(kv_quant.to_owned()),
+        kv_quant: Some(kv_quant),
         engine_profile: Some(engine_profile.to_owned()),
         updated_unix_s: now_s,
     };
@@ -2982,5 +3024,88 @@ mod tests {
             }
         }
         assert!(compared >= 1, "expected at least one comparable model");
+    }
+
+    #[test]
+    fn record_and_predict_calibration_isolates_f16_and_q8_0() {
+        let model_path = tmp_path("kv-quant-cal");
+        write_synthetic_gguf(
+            &model_path,
+            3,
+            100,
+            &[
+                ("general.architecture", KvVal::Str("llama")),
+                ("general.file_type", KvVal::U32(15)),
+                ("llama.block_count", KvVal::U32(8)),
+                ("llama.embedding_length", KvVal::U32(512)),
+                ("llama.attention.head_count", KvVal::U32(8)),
+                ("llama.attention.head_count_kv", KvVal::U32(8)),
+            ],
+        );
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let cal_path = std::env::temp_dir().join(format!(
+            "srx-fit-kv-cal-{}-{nanos}.json",
+            std::process::id()
+        ));
+
+        let r_f16 = super::record_calibration_with_kv_quant(
+            &cal_path,
+            &model_path,
+            "metal",
+            8_192,
+            3_200,
+            Some(40.0),
+            Some(120.0),
+            Some("F16"),
+        )
+        .unwrap_or_else(|e| panic!("record f16: {e}"));
+        let r_q8 = super::record_calibration_with_kv_quant(
+            &cal_path,
+            &model_path,
+            "metal",
+            8_192,
+            2_600,
+            Some(36.0),
+            Some(130.0),
+            Some("Q8_0"),
+        )
+        .unwrap_or_else(|e| panic!("record q8_0: {e}"));
+        assert_eq!(r_f16.kv_quant.as_deref(), Some("F16"));
+        assert_eq!(r_q8.kv_quant.as_deref(), Some("Q8_0"));
+
+        let store = CalibrationStore::load(&cal_path).unwrap_or_else(|e| panic!("load cal: {e}"));
+        assert_eq!(store.records.len(), 2);
+
+        let est_f16 = super::predict_fit_calibrated_with_kv_quant(
+            &model_path,
+            8_192,
+            4_500,
+            120.0,
+            Some("metal"),
+            KvQuantMode::F16,
+            Some(&store),
+        )
+        .unwrap_or_else(|e| panic!("predict f16: {e}"));
+        let est_q8 = super::predict_fit_calibrated_with_kv_quant(
+            &model_path,
+            8_192,
+            4_500,
+            120.0,
+            Some("metal"),
+            KvQuantMode::Q8_0,
+            Some(&store),
+        )
+        .unwrap_or_else(|e| panic!("predict q8_0: {e}"));
+
+        let _ = std::fs::remove_file(&model_path);
+        let _ = std::fs::remove_file(&cal_path);
+
+        assert_eq!(est_f16.calibrated_rss_mib, Some(3_200));
+        assert_eq!(est_f16.estimated_tok_per_s, Some(40.0));
+        assert_eq!(est_q8.calibrated_rss_mib, Some(2_600));
+        assert_eq!(est_q8.estimated_tok_per_s, Some(36.0));
     }
 }

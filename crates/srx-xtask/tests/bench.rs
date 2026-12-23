@@ -105,6 +105,62 @@ fn parses_bench_args_defaults_and_overrides() {
 }
 
 #[test]
+fn parse_args_accepts_and_normalizes_kv_quant() {
+    let root = Path::new("/tmp/repo");
+    let def = parse_args(root, &["--model".to_owned(), "m.gguf".to_owned()])
+        .unwrap_or_else(|e| panic!("default parse_args: {e}"));
+    assert_eq!(def.kv_quant, None);
+
+    let q8 = parse_args(
+        root,
+        &[
+            "--model".to_owned(),
+            "m.gguf".to_owned(),
+            "--kv-quant".to_owned(),
+            "Q8".to_owned(),
+        ],
+    )
+    .unwrap_or_else(|e| panic!("q8 parse_args: {e}"));
+    assert_eq!(q8.kv_quant.as_deref(), Some("q8_0"));
+
+    let q4 = parse_args(
+        root,
+        &[
+            "--model".to_owned(),
+            "m.gguf".to_owned(),
+            "--kv-quant=q4_0".to_owned(),
+        ],
+    )
+    .unwrap_or_else(|e| panic!("q4 parse_args: {e}"));
+    assert_eq!(q4.kv_quant.as_deref(), Some("q4_0"));
+
+    let f16 = parse_args(
+        root,
+        &[
+            "--model".to_owned(),
+            "m.gguf".to_owned(),
+            "--kv-quant".to_owned(),
+            "fp16".to_owned(),
+        ],
+    )
+    .unwrap_or_else(|e| panic!("f16 parse_args: {e}"));
+    assert_eq!(f16.kv_quant.as_deref(), Some("f16"));
+
+    assert!(
+        parse_args(
+            root,
+            &[
+                "--model".to_owned(),
+                "m.gguf".to_owned(),
+                "--kv-quant".to_owned(),
+                "bogus".to_owned(),
+            ],
+        )
+        .is_err()
+    );
+}
+
+#[test]
 fn parses_vm_stat_proc_vmstat_and_macos_time() {
     let vm_stat = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nSwapins: 100.\n";
     assert_eq!(parse_vm_stat_swap_in_bytes(vm_stat), Some(1_638_400));

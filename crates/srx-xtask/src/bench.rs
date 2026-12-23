@@ -276,6 +276,7 @@ pub struct BenchConfig {
     pub erase_slots: bool,
     pub probe_cancel: Option<bool>,
     pub calibration_file: Option<PathBuf>,
+    pub kv_quant: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -401,7 +402,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         "soak" => crate::soak::run(repo_root, &args[1..]),
         "-h" | "--help" | "help" => {
             println!(
-                "Usage:\n  cargo xtask bench local-16gb [--engine <llama-server|mlx-lm|srx-llm-local>] [--model <path>] [--worker-bin <path>] [--srx-llm-bin <path>] [--endpoint <url>] [--duration-secs <u64>] [--corpus <path>] [--calibration-file <path>] [--with-cargo-check|--no-cargo-check] [--erase-slots|--no-erase-slots] [--probe-cancel|--no-probe-cancel]\n  cargo xtask bench parity --candidate <report.json> --baseline <report.json>\n  cargo xtask bench hooks [--json] [--skip-build]\n  cargo xtask bench soak [--mode <smoke|soak-72h>] [--cycles <u32>] [--duration-secs <u64>] [--ops-per-cycle <u32>] [--sample-interval-secs <u64>] [--skip-build] [--json] [--out <path>]"
+                "Usage:\n  cargo xtask bench local-16gb [--engine <llama-server|mlx-lm|srx-llm-local>] [--model <path>] [--worker-bin <path>] [--srx-llm-bin <path>] [--endpoint <url>] [--duration-secs <u64>] [--corpus <path>] [--calibration-file <path>] [--kv-quant <f16|q8_0|q4_0>] [--with-cargo-check|--no-cargo-check] [--erase-slots|--no-erase-slots] [--probe-cancel|--no-probe-cancel]\n  cargo xtask bench parity --candidate <report.json> --baseline <report.json>\n  cargo xtask bench hooks [--json] [--skip-build]\n  cargo xtask bench soak [--mode <smoke|soak-72h>] [--cycles <u32>] [--duration-secs <u64>] [--ops-per-cycle <u32>] [--sample-interval-secs <u64>] [--skip-build] [--json] [--out <path>]"
             );
             Ok(())
         }
@@ -550,6 +551,17 @@ pub fn format_hooks_json(r: &BenchHooksReport) -> String {
     )
 }
 
+fn normalize_kv_quant(raw: &str) -> Result<String, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "f16" | "fp16" => Ok("f16".to_owned()),
+        "q8_0" | "q8" => Ok("q8_0".to_owned()),
+        "q4_0" | "q4" => Ok("q4_0".to_owned()),
+        _ => Err(format!(
+            "Invalid --kv-quant '{raw}'. Use f16, q8_0, or q4_0."
+        )),
+    }
+}
+
 pub fn parse_args(repo_root: &Path, args: &[String]) -> Result<BenchConfig, String> {
     let mut engine = BenchEngine::LlamaServer;
     let mut model = None;
@@ -562,6 +574,7 @@ pub fn parse_args(repo_root: &Path, args: &[String]) -> Result<BenchConfig, Stri
     let mut erase_slots = false;
     let mut probe_cancel: Option<bool> = None;
     let mut calibration_file = None;
+    let mut kv_quant = None;
     let mut explicit_with_cargo = false;
 
     let mut i = 0;
@@ -630,6 +643,10 @@ pub fn parse_args(repo_root: &Path, args: &[String]) -> Result<BenchConfig, Stri
                 calibration_file = Some(PathBuf::from(next_val(args, i, "--calibration-file")?));
                 i += 2;
             }
+            "--kv-quant" => {
+                kv_quant = Some(normalize_kv_quant(next_val(args, i, "--kv-quant")?)?);
+                i += 2;
+            }
             other => {
                 if let Some(v) = other.strip_prefix("--engine=") {
                     engine = BenchEngine::parse(v)?;
@@ -649,6 +666,8 @@ pub fn parse_args(repo_root: &Path, args: &[String]) -> Result<BenchConfig, Stri
                     corpus = Some(PathBuf::from(v));
                 } else if let Some(v) = other.strip_prefix("--calibration-file=") {
                     calibration_file = Some(PathBuf::from(v));
+                } else if let Some(v) = other.strip_prefix("--kv-quant=") {
+                    kv_quant = Some(normalize_kv_quant(v)?);
                 } else {
                     return Err(format!("Unknown flag '{other}'."));
                 }
@@ -673,6 +692,7 @@ pub fn parse_args(repo_root: &Path, args: &[String]) -> Result<BenchConfig, Stri
         erase_slots,
         probe_cancel,
         calibration_file,
+        kv_quant,
     })
 }
 
@@ -962,7 +982,8 @@ fn run_http_bench(cfg: &BenchConfig, items: &[CorpusItem]) -> Result<BenchReport
             .model
             .as_ref()
             .ok_or_else(|| "Missing --model for spawned worker.".to_owned())?;
-        let (child, time_file, url) = spawn_http_worker(cfg.engine, model)?;
+        let (child, time_file, url) =
+            spawn_http_worker(cfg.engine, model, cfg.kv_quant.as_deref())?;
         spawned = Some((child, time_file, url.clone()));
         url
     };
@@ -1104,6 +1125,9 @@ fn run_bench_pipe(
         .arg(&cfg.worker_bin);
     if let Some(ref cal) = cfg.calibration_file {
         cmd.arg("--calibration-file").arg(cal);
+    }
+    if let Some(ref kvq) = cfg.kv_quant {
+        cmd.env("SRX_LLM_LOCAL_KV_QUANT", kvq);
     }
     let mut child = cmd
         .stdin(Stdio::piped())
@@ -1314,6 +1338,7 @@ fn run_bench_pipe(
 fn spawn_http_worker(
     engine: BenchEngine,
     model: &Path,
+    kv_quant: Option<&str>,
 ) -> Result<(Child, Option<PathBuf>, String), String> {
     let time_file = if cfg!(target_os = "macos") {
         let dir = create_private_temp_dir("srx-bench-time")?;
@@ -1373,6 +1398,16 @@ fn spawn_http_worker(
             cmd.arg("--model")
                 .arg(model)
                 .args(["--host", "127.0.0.1", "--port", "0"]);
+            if let Some(ct) = kv_quant.filter(|v| *v == "q8_0" || *v == "q4_0") {
+                cmd.args([
+                    "--flash-attn",
+                    "on",
+                    "--cache-type-k",
+                    ct,
+                    "--cache-type-v",
+                    ct,
+                ]);
+            }
         }
     }
     cmd.stdout(Stdio::null()).stderr(Stdio::piped());

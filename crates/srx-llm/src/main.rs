@@ -288,6 +288,7 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
     let mut decode_tps: Option<f64> = None;
     let mut ttft_ms: Option<f64> = None;
     let mut kv_quant = srx_llm::fit::KvQuantMode::F16;
+    let mut kv_quant_explicit = false;
     let mut i = 0;
     while i < args.len() {
         let arg = args[i].as_str();
@@ -347,6 +348,7 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
                     .get(i + 1)
                     .ok_or_else(|| "missing value for --kv-quant".to_owned())?;
                 kv_quant = srx_llm::fit::KvQuantMode::parse(raw).map_err(|e| e.to_string())?;
+                kv_quant_explicit = true;
                 i += 2;
             }
             "--peak-rss-mib" => {
@@ -400,6 +402,7 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
                     calibration_file = Some(PathBuf::from(v));
                 } else if let Some(v) = other.strip_prefix("--kv-quant=") {
                     kv_quant = srx_llm::fit::KvQuantMode::parse(v).map_err(|e| e.to_string())?;
+                    kv_quant_explicit = true;
                 } else if let Some(v) = other.strip_prefix("--peak-rss-mib=") {
                     peak_rss_mib = Some(
                         v.parse::<u32>()
@@ -457,7 +460,7 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
                 "cannot resolve default calibration path; pass --calibration-file".to_owned()
             })?;
         let dev = device.as_deref().unwrap_or("cpu");
-        let rec = srx_llm::fit::record_calibration(
+        let rec = srx_llm::fit::record_calibration_with_kv_quant(
             &cal_path,
             &model_path,
             dev,
@@ -465,18 +468,24 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
             rss,
             decode_tps,
             ttft_ms,
+            kv_quant_explicit.then_some(kv_quant.as_str()),
         )
         .map_err(|e| e.to_string())?;
         if as_json {
             let s = serde_json::to_string_pretty(&rec).map_err(|e| e.to_string())?;
             println!("{s}");
         } else {
+            let kvq_suffix = rec
+                .kv_quant
+                .as_deref()
+                .map_or_else(String::new, |q| format!(" kv_quant={q}"));
             println!(
-                "recorded key={} device={} ctx={} peak_rss_mib={} path={}",
+                "recorded key={} device={} ctx={} peak_rss_mib={}{} path={}",
                 rec.model_key,
                 rec.device,
                 rec.ctx_tokens,
                 rec.observed_peak_rss_mib,
+                kvq_suffix,
                 cal_path.display()
             );
         }
@@ -1062,6 +1071,7 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
             if observed_device.is_none() {
                 observed_device = client.last_device();
             }
+            let (_, observed_kv_quant, _) = client.last_kv_telemetry();
             drop(client);
             let _ = stdin_pump.await;
             let _ = child.wait();
@@ -1091,7 +1101,7 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
                     let med_tps = median_f64(&mut tps_samples);
                     let med_ttft = median_f64(&mut ttft_samples);
                     let rss_mib = rss.ceil().clamp(1.0, u32::MAX as f64) as u32;
-                    if let Err(e) = srx_llm::fit::record_calibration(
+                    if let Err(e) = srx_llm::fit::record_calibration_with_kv_quant(
                         cal_path,
                         std::path::Path::new(&model_path),
                         dev,
@@ -1099,6 +1109,7 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
                         rss_mib,
                         med_tps,
                         med_ttft,
+                        observed_kv_quant.as_deref(),
                     ) {
                         eprintln!("WARN: failed to record calibration: {e}");
                     }
