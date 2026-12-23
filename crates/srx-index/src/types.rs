@@ -51,6 +51,7 @@ pub struct SkeletonReadResult {
 
 /// Ranked search result fused from SQLite FTS5 and vector similarity (`RRF k=60`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SearchHit {
     pub file_id: String,
     pub symbol_id: Option<String>,
@@ -63,6 +64,7 @@ pub struct SearchHit {
 
 /// Ranked symbol entry returned by `build_codemap`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CodemapNode {
     pub symbol_id: String,
     pub kind: String,
@@ -91,6 +93,7 @@ pub enum CodeGraphQueryKind {
 
 /// Request sent to [`SearchIndex::query_code_graph`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CodeGraphRequest {
     pub kind: CodeGraphQueryKind,
     pub symbol: Option<String>,
@@ -101,6 +104,7 @@ pub struct CodeGraphRequest {
 
 /// Read-only `CodeGraph` response stamped with tree OID, completeness, and overflow flag (`V-IDX-06`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CodeGraphResponse {
     pub indexed_tree_oid: Oid,
     pub completeness: GraphCompleteness,
@@ -116,6 +120,7 @@ pub struct CodeGraphResponse {
 
 /// Opt-in local transcript record stored with `TrustRank::UntrustedExternal` (`W-14`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct TranscriptImportRecord {
     pub source_tool: String,
     pub session_key: String,

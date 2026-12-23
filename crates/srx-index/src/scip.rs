@@ -1,6 +1,9 @@
 //! Pure-Rust bounded `SCIP` semantic symbol and cross-file call-graph extractor (`FF-017`).
 
 use crate::overlay::{GitignoreMatcher, is_excluded_index_path};
+use crate::store::is_bidi_override;
+#[cfg(unix)]
+use crate::store::{UNIX_O_NOFOLLOW, UNIX_O_NONBLOCK};
 use crate::types::{GraphCompleteness, IndexError, MAX_GRAPH_TRAVERSAL_NODES};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,34 +22,7 @@ pub const MAX_SCIP_EDGES_PER_FILE: usize = 2_048;
 
 const MAX_SCIP_SIGNATURE_BYTES: usize = 160;
 const MAX_SCIP_WALK_DEPTH: usize = 24;
-
-#[cfg(any(
-    target_os = "macos",
-    target_os = "freebsd",
-    target_os = "openbsd",
-    target_os = "netbsd",
-    target_os = "dragonfly"
-))]
-const UNIX_O_NOFOLLOW: i32 = 0x0100;
-#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-const UNIX_O_NOFOLLOW: i32 = 0o100000;
-#[cfg(all(
-    target_os = "linux",
-    not(any(target_arch = "aarch64", target_arch = "arm"))
-))]
-const UNIX_O_NOFOLLOW: i32 = 0o400000;
-#[cfg(all(
-    unix,
-    not(any(
-        target_os = "macos",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "dragonfly",
-        target_os = "linux"
-    ))
-))]
-const UNIX_O_NOFOLLOW: i32 = 0;
+const MAX_SCIP_WALK_DIRS: usize = 32_768;
 
 /// Canonical symbol category recorded inside `scip_symbols`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -90,6 +66,7 @@ impl ScipSymbolKind {
 
 /// Extracted `SCIP` symbol definition with 1-based line number.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ScipSymbolDef {
     pub symbol_id: String,
     pub kind: ScipSymbolKind,
@@ -100,6 +77,7 @@ pub struct ScipSymbolDef {
 
 /// Directed `SCIP` call or implementation edge.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ScipCallEdge {
     pub from_symbol: String,
     pub to_symbol: String,
@@ -109,6 +87,7 @@ pub struct ScipCallEdge {
 
 /// Extracted `SCIP` symbols and edges for one source file.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ScipDocument {
     pub file_id: String,
     pub language: String,
@@ -118,6 +97,7 @@ pub struct ScipDocument {
 
 /// Summary returned after ingesting `SCIP` documents into `srx-index.db`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ScipGraphSummary {
     pub files_indexed: usize,
     pub symbols_indexed: usize,
@@ -616,7 +596,7 @@ fn read_capped_source_file(path: &Path) -> Option<String> {
             use std::os::unix::fs::OpenOptionsExt;
             fs::OpenOptions::new()
                 .read(true)
-                .custom_flags(UNIX_O_NOFOLLOW)
+                .custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK)
                 .open(path)
                 .ok()?
         }
@@ -628,6 +608,13 @@ fn read_capped_source_file(path: &Path) -> Option<String> {
     let open_meta = file.metadata().ok()?;
     if !open_meta.file_type().is_file() || open_meta.len() > MAX_SCIP_FILE_BYTES {
         return None;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if open_meta.dev() != meta.dev() || open_meta.ino() != meta.ino() {
+            return None;
+        }
     }
     let mut bytes = Vec::new();
     file.take(MAX_SCIP_FILE_BYTES.saturating_add(1))
@@ -643,6 +630,16 @@ fn read_capped_source_file(path: &Path) -> Option<String> {
 ///
 /// Returns `(docs, truncated)`.
 pub fn scan_workspace_scip_documents(root: &Path) -> Result<(Vec<ScipDocument>, bool), IndexError> {
+    if root.as_os_str().is_empty()
+        || root
+            .to_string_lossy()
+            .chars()
+            .any(|c| c == '\0' || char::is_control(c) || is_bidi_override(c))
+    {
+        return Err(IndexError::InvalidInput(
+            "workspace root must be non-empty and free of control or BiDi characters".to_owned(),
+        ));
+    }
     let root_meta = fs::symlink_metadata(root)
         .map_err(|e| IndexError::InvalidInput(format!("cannot stat workspace root: {e}")))?;
     if root_meta.file_type().is_symlink() || !root_meta.file_type().is_dir() {
@@ -656,11 +653,17 @@ pub fn scan_workspace_scip_documents(root: &Path) -> Result<(Vec<ScipDocument>, 
 
     let mut stack: Vec<(std::path::PathBuf, usize)> = vec![(canon_root.clone(), 0)];
     let mut files: Vec<(String, std::path::PathBuf)> = Vec::new();
+    let mut dirs_visited = 0usize;
     let mut truncated = false;
 
     while let Some((dir, depth)) = stack.pop() {
         if depth > MAX_SCIP_WALK_DEPTH {
             continue;
+        }
+        dirs_visited = dirs_visited.saturating_add(1);
+        if dirs_visited > MAX_SCIP_WALK_DIRS {
+            truncated = true;
+            break;
         }
         let Ok(entries) = fs::read_dir(&dir) else {
             continue;

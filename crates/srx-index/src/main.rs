@@ -9,15 +9,177 @@ use srx_onnx::OfflineEmbedder;
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use srx_proto::{MapRpcNode, MapRpcResponse, Oid, RepoHashAlgo, TrustRank};
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::io::Read;
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_MAP_SCAN: u32 = 2_048;
+const MAX_MAP_DIRS: usize = 8_192;
 const MAX_INDEX_FILES: usize = 128;
 const MAX_INDEX_FILE_BYTES: u64 = 64 * 1024;
 const MAX_MAP_NODES: usize = 64;
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0o400000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NONBLOCK: i32 = 0x0004;
+#[cfg(target_os = "linux")]
+const UNIX_O_NONBLOCK: i32 = 0o4000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NONBLOCK: i32 = 0;
+
+fn is_bidi_or_invisible(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{2029}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
+fn validate_cli_arg(value: &str, label: &str) -> Result<(), String> {
+    if value
+        .chars()
+        .any(|c| c == '\0' || char::is_control(c) || is_bidi_or_invisible(c))
+    {
+        return Err(format!("{label} contains control or BiDi characters"));
+    }
+    Ok(())
+}
+
+fn validate_cli_db_path(raw: &str) -> Result<PathBuf, String> {
+    if raw.trim().is_empty() {
+        return Err("missing non-empty --db <path>".to_owned());
+    }
+    validate_cli_arg(raw, "--db")?;
+    let path = PathBuf::from(raw);
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err("--db path must not contain parent traversal".to_owned());
+    }
+    Ok(path)
+}
+
+fn validate_flag_list(
+    args: &[String],
+    value_flags: &[&str],
+    bool_flags: &[&str],
+) -> Result<(), String> {
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if bool_flags.contains(&arg) {
+            i += 1;
+            continue;
+        }
+        if value_flags.contains(&arg) {
+            if i + 1 >= args.len() {
+                return Err(format!("missing value for {arg}"));
+            }
+            i += 2;
+            continue;
+        }
+        if value_flags
+            .iter()
+            .any(|flag| arg.strip_prefix(flag).is_some_and(|r| r.starts_with('=')))
+        {
+            i += 1;
+            continue;
+        }
+        return Err(format!("unknown argument '{arg}'"));
+    }
+    Ok(())
+}
+
+fn read_bounded_index_file(path: &Path) -> Option<String> {
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    if meta.file_type().is_symlink()
+        || !meta.file_type().is_file()
+        || meta.len() > MAX_INDEX_FILE_BYTES
+    {
+        return None;
+    }
+    let file = {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK)
+                .open(path)
+                .ok()?
+        }
+        #[cfg(not(unix))]
+        {
+            std::fs::File::open(path).ok()?
+        }
+    };
+    let open_meta = file.metadata().ok()?;
+    if !open_meta.file_type().is_file() || open_meta.len() > MAX_INDEX_FILE_BYTES {
+        return None;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if open_meta.dev() != meta.dev() || open_meta.ino() != meta.ino() {
+            return None;
+        }
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_INDEX_FILE_BYTES.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if (bytes.len() as u64) > MAX_INDEX_FILE_BYTES || bytes.contains(&0) {
+        return None;
+    }
+    String::from_utf8(bytes).ok()
+}
 
 fn print_help() {
     println!("srx-index - Sharbh hybrid FTS5 and vector RRF search index");
@@ -129,9 +291,14 @@ fn walk_workspace(workspace: &Path, max_depth: u8) -> Result<WalkOutput, String>
     let mut files = Vec::new();
     let mut indexable = Vec::new();
     let mut total_scanned = 0u32;
+    let mut dirs_visited = 0usize;
 
     while let Some((dir, depth)) = stack.pop() {
         if total_scanned >= MAX_MAP_SCAN {
+            break;
+        }
+        dirs_visited = dirs_visited.saturating_add(1);
+        if dirs_visited > MAX_MAP_DIRS {
             break;
         }
         let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -186,41 +353,28 @@ fn walk_workspace(workspace: &Path, max_depth: u8) -> Result<WalkOutput, String>
 
 fn run_map(args: &[String]) -> Result<(), String> {
     let as_json = args.iter().any(|a| a == "--json");
-    let mut i = 0;
-    while i < args.len() {
-        let arg = args[i].as_str();
-        if arg == "--json" {
-            i += 1;
-            continue;
-        }
-        if matches!(arg, "--workspace" | "--db" | "--query" | "--max-depth") {
-            if i + 1 >= args.len() {
-                return Err(format!("missing value for {arg}"));
-            }
-            i += 2;
-            continue;
-        }
-        if arg.starts_with("--workspace=")
-            || arg.starts_with("--db=")
-            || arg.starts_with("--query=")
-            || arg.starts_with("--max-depth=")
-        {
-            i += 1;
-            continue;
-        }
-        return Err(format!("unknown argument '{arg}'"));
-    }
+    validate_flag_list(
+        args,
+        &["--workspace", "--db", "--query", "--max-depth"],
+        &["--json"],
+    )?;
 
     let workspace_raw = parse_flag(args, "--workspace")?
         .ok_or_else(|| "missing required --workspace <dir>".to_owned())?;
+    validate_cli_arg(workspace_raw, "--workspace")?;
     let workspace = PathBuf::from(workspace_raw);
     let meta = std::fs::symlink_metadata(&workspace)
         .map_err(|e| format!("stat workspace {}: {e}", workspace.display()))?;
     if meta.file_type().is_symlink() || !meta.is_dir() {
         return Err("workspace must be a real non-symlink directory".to_owned());
     }
-    let db_path = parse_flag(args, "--db")?.map(PathBuf::from);
-    let query = parse_flag(args, "--query")?.unwrap_or("").trim().to_owned();
+    let db_path = match parse_flag(args, "--db")? {
+        Some(raw) => Some(validate_cli_db_path(raw)?),
+        None => None,
+    };
+    let query_raw = parse_flag(args, "--query")?.unwrap_or("");
+    validate_cli_arg(query_raw, "--query")?;
+    let query = query_raw.trim().to_owned();
     let max_depth: u8 = match parse_flag(args, "--max-depth")? {
         Some(raw) => raw
             .parse::<u8>()
@@ -234,8 +388,14 @@ fn run_map(args: &[String]) -> Result<(), String> {
             if let Some(parent) = path.parent()
                 && !parent.as_os_str().is_empty()
             {
-                std::fs::create_dir_all(parent)
-                    .map_err(|e| format!("create db dir {}: {e}", parent.display()))?;
+                if let Ok(pmeta) = std::fs::symlink_metadata(parent) {
+                    if pmeta.file_type().is_symlink() || !pmeta.is_dir() {
+                        return Err("--db parent directory must not be a symlink".to_owned());
+                    }
+                } else {
+                    std::fs::create_dir_all(parent)
+                        .map_err(|e| format!("create db dir {}: {e}", parent.display()))?;
+                }
             }
             SqliteSearchIndex::open(&path, Arc::new(OfflineEmbedder::unavailable()))
                 .map_err(|e| e.to_string())?
@@ -268,7 +428,7 @@ fn run_map(args: &[String]) -> Result<(), String> {
     let (completeness, rrf_hits) = rt
         .block_on(async {
             for (rel_path, abs_path) in &indexable {
-                let Ok(content) = std::fs::read_to_string(abs_path) else {
+                let Some(content) = read_bounded_index_file(abs_path) else {
                     continue;
                 };
                 if content.trim().is_empty() {
@@ -424,14 +584,23 @@ fn run_smoke() -> Result<(), String> {
 }
 
 fn run_vault_import(args: &[String]) -> Result<(), String> {
+    validate_flag_list(
+        args,
+        &["--db", "--tool", "--session", "--file"],
+        &["--json"],
+    )?;
     let db = parse_flag(args, "--db")?.ok_or_else(|| "missing --db <path>".to_owned())?;
+    let db_path = validate_cli_db_path(db)?;
     let tool = parse_flag(args, "--tool")?.ok_or_else(|| "missing --tool <cli>".to_owned())?;
+    validate_cli_arg(tool, "--tool")?;
     let session =
         parse_flag(args, "--session")?.ok_or_else(|| "missing --session <key>".to_owned())?;
+    validate_cli_arg(session, "--session")?;
     let file = parse_flag(args, "--file")?.ok_or_else(|| "missing --file <path>".to_owned())?;
+    validate_cli_arg(file, "--file")?;
     let as_json = args.iter().any(|a| a == "--json");
 
-    let idx = SqliteSearchIndex::open(Path::new(db), Arc::new(OfflineEmbedder::unavailable()))
+    let idx = SqliteSearchIndex::open(&db_path, Arc::new(OfflineEmbedder::unavailable()))
         .map_err(|e| e.to_string())?;
     let result = idx
         .import_external_conversation_file(tool, session, Path::new(file), now_ns())
@@ -449,9 +618,15 @@ fn run_vault_import(args: &[String]) -> Result<(), String> {
 }
 
 fn run_vault_search(args: &[String]) -> Result<(), String> {
+    validate_flag_list(args, &["--db", "--query", "--tool", "--limit"], &["--json"])?;
     let db = parse_flag(args, "--db")?.ok_or_else(|| "missing --db <path>".to_owned())?;
+    let db_path = validate_cli_db_path(db)?;
     let query = parse_flag(args, "--query")?.ok_or_else(|| "missing --query <q>".to_owned())?;
+    validate_cli_arg(query, "--query")?;
     let tool = parse_flag(args, "--tool")?;
+    if let Some(t) = tool {
+        validate_cli_arg(t, "--tool")?;
+    }
     let limit = match parse_flag(args, "--limit")? {
         Some(raw) => raw
             .parse::<usize>()
@@ -460,7 +635,7 @@ fn run_vault_search(args: &[String]) -> Result<(), String> {
     };
     let as_json = args.iter().any(|a| a == "--json");
 
-    let idx = SqliteSearchIndex::open(Path::new(db), Arc::new(OfflineEmbedder::unavailable()))
+    let idx = SqliteSearchIndex::open(&db_path, Arc::new(OfflineEmbedder::unavailable()))
         .map_err(|e| e.to_string())?;
     let hits = idx
         .search_ai_vault(query, tool, limit)
@@ -500,14 +675,9 @@ fn run() -> Result<(), String> {
         ["vault-import", ..] => run_vault_import(&args[1..]),
         ["vault-search", ..] => run_vault_search(&args[1..]),
         ["status", "--db", db_path] => {
-            if db_path.trim().is_empty() {
-                return Err("missing non-empty --db <path>".to_owned());
-            }
-            let idx = SqliteSearchIndex::open(
-                Path::new(db_path),
-                Arc::new(OfflineEmbedder::unavailable()),
-            )
-            .map_err(|e| e.to_string())?;
+            let path = validate_cli_db_path(db_path)?;
+            let idx = SqliteSearchIndex::open(&path, Arc::new(OfflineEmbedder::unavailable()))
+                .map_err(|e| e.to_string())?;
             let (chunks, vecs) = idx.counts().map_err(|e| e.to_string())?;
             println!("srx-index status: db={db_path} chunks={chunks} vecs={vecs}");
             Ok(())

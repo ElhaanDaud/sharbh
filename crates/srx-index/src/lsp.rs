@@ -1,11 +1,14 @@
 //! Pure-Rust LRU memory-budget manager for per-worktree LSP servers (`specs/agent.md` §1.3).
 
+use crate::store::is_bidi_override;
 use crate::types::{
     DEFAULT_LSP_BUDGET_BYTES, IndexError, LspPool, MAX_LSP_BUDGET_BYTES, MAX_LSP_ENTRIES,
 };
 use async_trait::async_trait;
 use std::collections::VecDeque;
 use std::sync::Mutex;
+
+const MAX_LSP_ID_BYTES: usize = 256;
 
 #[derive(Debug, Clone)]
 struct LspEntry {
@@ -14,9 +17,14 @@ struct LspEntry {
 }
 
 fn validate_lsp_id(value: &str, field: &str) -> Result<(), IndexError> {
-    if value.trim().is_empty() || value.chars().any(char::is_control) {
+    if value.trim().is_empty()
+        || value.len() > MAX_LSP_ID_BYTES
+        || value
+            .chars()
+            .any(|c| char::is_control(c) || is_bidi_override(c))
+    {
         return Err(IndexError::InvalidInput(format!(
-            "{field} must be non-empty and free of control characters"
+            "{field} must be 1..={MAX_LSP_ID_BYTES} bytes and free of control or BiDi characters"
         )));
     }
     Ok(())

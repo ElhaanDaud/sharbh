@@ -29,6 +29,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+#[cfg(unix)]
 #[cfg(any(
     target_os = "macos",
     target_os = "freebsd",
@@ -36,14 +37,14 @@ use std::sync::{Arc, Mutex};
     target_os = "netbsd",
     target_os = "dragonfly"
 ))]
-const UNIX_O_NOFOLLOW: i32 = 0x0100;
+pub(crate) const UNIX_O_NOFOLLOW: i32 = 0x0100;
 #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-const UNIX_O_NOFOLLOW: i32 = 0o100000;
+pub(crate) const UNIX_O_NOFOLLOW: i32 = 0o100000;
 #[cfg(all(
     target_os = "linux",
     not(any(target_arch = "aarch64", target_arch = "arm"))
 ))]
-const UNIX_O_NOFOLLOW: i32 = 0o400000;
+pub(crate) const UNIX_O_NOFOLLOW: i32 = 0o400000;
 #[cfg(all(
     unix,
     not(any(
@@ -55,12 +56,43 @@ const UNIX_O_NOFOLLOW: i32 = 0o400000;
         target_os = "linux"
     ))
 ))]
-const UNIX_O_NOFOLLOW: i32 = 0;
+pub(crate) const UNIX_O_NOFOLLOW: i32 = 0;
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+pub(crate) const UNIX_O_NONBLOCK: i32 = 0x0004;
+#[cfg(target_os = "linux")]
+pub(crate) const UNIX_O_NONBLOCK: i32 = 0o4000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+pub(crate) const UNIX_O_NONBLOCK: i32 = 0;
+
+const MAX_FTS_QUERY_TOKENS: usize = 64;
+const MAX_FTS_TOKEN_CHARS: usize = 128;
 
 pub(crate) fn is_bidi_override(c: char) -> bool {
     matches!(
         c,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{2029}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{FEFF}'
     )
 }
 
@@ -73,6 +105,14 @@ fn validate_db_path(path: &Path) -> Result<(), IndexError> {
     {
         return Err(IndexError::InvalidInput(
             "database path must be non-empty and free of control or BiDi chars".to_owned(),
+        ));
+    }
+    if path
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(IndexError::InvalidInput(
+            "database path must not contain parent traversal".to_owned(),
         ));
     }
     Ok(())
@@ -129,13 +169,14 @@ fn open_sqlite_nofollow_0600(path: &Path) -> Result<(Connection, PathBuf), Index
 
     #[cfg(unix)]
     {
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+        let pre_meta = std::fs::symlink_metadata(&resolved).ok();
         let file = std::fs::OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
             .mode(0o600)
-            .custom_flags(UNIX_O_NOFOLLOW)
+            .custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK)
             .open(&resolved)
             .map_err(|e| {
                 IndexError::InvalidInput(format!(
@@ -149,6 +190,14 @@ fn open_sqlite_nofollow_0600(path: &Path) -> Result<(Connection, PathBuf), Index
         if !meta.file_type().is_file() {
             return Err(IndexError::InvalidInput(format!(
                 "refusing non-regular database file: {}",
+                resolved.display()
+            )));
+        }
+        if let Some(prev) = pre_meta
+            && (meta.dev() != prev.dev() || meta.ino() != prev.ino())
+        {
+            return Err(IndexError::InvalidInput(format!(
+                "database file changed during open (TOCTOU detected): {}",
                 resolved.display()
             )));
         }
@@ -946,6 +995,14 @@ impl SqliteSearchIndex {
         source_tool_filter: Option<&str>,
         limit: usize,
     ) -> Result<Vec<AiVaultSearchHit>, IndexError> {
+        if let Some(tool) = source_tool_filter
+            && (!is_valid_token(tool) || tool.len() > 64)
+        {
+            return Err(IndexError::InvalidInput(
+                "source_tool_filter must be 1..=64 bytes and free of control or BiDi characters"
+                    .to_owned(),
+            ));
+        }
         if limit == 0 {
             return Ok(Vec::new());
         }
@@ -1652,7 +1709,11 @@ fn bfs_path(all_edges: &[GraphEdge], src: &str, dst: &str, max_depth: u8) -> Vec
 fn sanitize_fts_query(raw: &str) -> String {
     raw.split(|c: char| !c.is_alphanumeric() && c != '_')
         .filter(|tok| !tok.is_empty())
-        .map(|tok| format!("\"{tok}\""))
+        .take(MAX_FTS_QUERY_TOKENS)
+        .map(|tok| {
+            let capped: String = tok.chars().take(MAX_FTS_TOKEN_CHARS).collect();
+            format!("\"{capped}\"")
+        })
         .collect::<Vec<_>>()
         .join(" OR ")
 }

@@ -1,6 +1,8 @@
 //! Secret-scrubbed multi-CLI `ai-vault` search and safe external conversation importer (`FF-005`, `FF-119`).
 
 use crate::store::is_bidi_override;
+#[cfg(unix)]
+use crate::store::{UNIX_O_NOFOLLOW, UNIX_O_NONBLOCK};
 use crate::types::{IndexError, MAX_INDEX_BLOB_BYTES, TranscriptImportRecord};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -57,36 +59,9 @@ pub const SUPPORTED_AI_VAULT_CLIS: &[&str] = &[
 
 const SQLITE_MAGIC_HEADER: &[u8] = b"SQLite format 3\0";
 
-#[cfg(any(
-    target_os = "macos",
-    target_os = "freebsd",
-    target_os = "openbsd",
-    target_os = "netbsd",
-    target_os = "dragonfly"
-))]
-const UNIX_O_NOFOLLOW: i32 = 0x0100;
-#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-const UNIX_O_NOFOLLOW: i32 = 0o100000;
-#[cfg(all(
-    target_os = "linux",
-    not(any(target_arch = "aarch64", target_arch = "arm"))
-))]
-const UNIX_O_NOFOLLOW: i32 = 0o400000;
-#[cfg(all(
-    unix,
-    not(any(
-        target_os = "macos",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "dragonfly",
-        target_os = "linux"
-    ))
-))]
-const UNIX_O_NOFOLLOW: i32 = 0;
-
 /// Single ranked `ai-vault` FTS5 hit stamped with `TrustRank::UntrustedExternal` (`0`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AiVaultSearchHit {
     pub source_tool: String,
     pub session_key: String,
@@ -98,6 +73,7 @@ pub struct AiVaultSearchHit {
 
 /// Receipt returned after importing a user-selected external conversation file (`FF-119`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct VaultImportResult {
     pub manifest_id: [u8; 16],
     pub source_tool: String,
@@ -236,6 +212,10 @@ pub fn validate_external_import_path(path: &Path) -> Result<(), IndexError> {
             || seg == ".ssh"
             || seg == ".aws"
             || seg == ".gnupg"
+            || seg == ".gemini"
+            || seg == ".kube"
+            || seg == ".docker"
+            || seg == ".azure"
             || seg == ".env"
             || seg.starts_with(".env.")
             || seg == "indexeddb"
@@ -278,7 +258,7 @@ pub fn read_safe_external_conversation_file(path: &Path) -> Result<Vec<u8>, Inde
             use std::os::unix::fs::OpenOptionsExt;
             fs::OpenOptions::new()
                 .read(true)
-                .custom_flags(UNIX_O_NOFOLLOW)
+                .custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK)
                 .open(path)
                 .map_err(|e| IndexError::InvalidInput(format!("cannot open import file: {e}")))?
         }
@@ -339,9 +319,8 @@ pub fn read_safe_external_conversation_file(path: &Path) -> Result<Vec<u8>, Inde
 fn strip_vault_controls(raw: &str) -> String {
     raw.chars()
         .filter(|&c| {
-            let is_bidi = matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
             let is_bad_ctrl = c != '\n' && c != '\t' && c.is_control();
-            !is_bidi && !is_bad_ctrl
+            !is_bidi_override(c) && !is_bad_ctrl
         })
         .collect()
 }
@@ -596,24 +575,30 @@ pub fn parse_external_conversation_bytes(
     }
     let text = std::str::from_utf8(bytes)
         .map_err(|_| IndexError::InvalidInput("conversation must be valid UTF-8".to_owned()))?;
-    let trimmed_tool = source_tool.trim();
-    let trimmed_session = session_key.trim();
-    if trimmed_tool.is_empty()
-        || trimmed_tool.len() > MAX_VAULT_SOURCE_TOOL_BYTES
-        || trimmed_tool
-            .chars()
-            .any(|c| char::is_control(c) || is_bidi_override(c))
+    if source_tool
+        .chars()
+        .any(|c| char::is_control(c) || is_bidi_override(c))
     {
         return Err(IndexError::InvalidInput(
             "source_tool must be 1..=64 bytes without control or BiDi chars".to_owned(),
         ));
     }
-    if trimmed_session.is_empty()
-        || trimmed_session.len() > MAX_VAULT_SESSION_KEY_BYTES
-        || trimmed_session
-            .chars()
-            .any(|c| char::is_control(c) || is_bidi_override(c))
+    if session_key
+        .chars()
+        .any(|c| char::is_control(c) || is_bidi_override(c))
     {
+        return Err(IndexError::InvalidInput(
+            "session_key must be 1..=128 bytes without control or BiDi chars".to_owned(),
+        ));
+    }
+    let trimmed_tool = source_tool.trim();
+    let trimmed_session = session_key.trim();
+    if trimmed_tool.is_empty() || trimmed_tool.len() > MAX_VAULT_SOURCE_TOOL_BYTES {
+        return Err(IndexError::InvalidInput(
+            "source_tool must be 1..=64 bytes without control or BiDi chars".to_owned(),
+        ));
+    }
+    if trimmed_session.is_empty() || trimmed_session.len() > MAX_VAULT_SESSION_KEY_BYTES {
         return Err(IndexError::InvalidInput(
             "session_key must be 1..=128 bytes without control or BiDi chars".to_owned(),
         ));

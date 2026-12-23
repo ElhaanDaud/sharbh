@@ -1,6 +1,8 @@
 //! Shared-base per-worktree delta overlays and skeleton-first reads (`V-IDX-11`).
 
 use crate::store::{SqliteSearchIndex, is_bidi_override};
+#[cfg(unix)]
+use crate::store::{UNIX_O_NOFOLLOW, UNIX_O_NONBLOCK};
 use crate::types::{
     IndexError, MAX_INDEX_BLOB_BYTES, MAX_SEARCH_LIMIT, RRF_K, SKELETON_LINE_THRESHOLD, SearchHit,
     SearchIndex, SkeletonReadResult,
@@ -20,34 +22,6 @@ pub const MAX_GITIGNORE_BYTES: u64 = 64 * 1024;
 /// Maximum rules parsed from a root `.gitignore` file.
 pub const MAX_GITIGNORE_RULES: usize = 512;
 const MAX_OVERLAY_ID_BYTES: usize = 256;
-
-#[cfg(any(
-    target_os = "macos",
-    target_os = "freebsd",
-    target_os = "openbsd",
-    target_os = "netbsd",
-    target_os = "dragonfly"
-))]
-const UNIX_O_NOFOLLOW: i32 = 0x0100;
-#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-const UNIX_O_NOFOLLOW: i32 = 0o100000;
-#[cfg(all(
-    target_os = "linux",
-    not(any(target_arch = "aarch64", target_arch = "arm"))
-))]
-const UNIX_O_NOFOLLOW: i32 = 0o400000;
-#[cfg(all(
-    unix,
-    not(any(
-        target_os = "macos",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "dragonfly",
-        target_os = "linux"
-    ))
-))]
-const UNIX_O_NOFOLLOW: i32 = 0;
 
 fn normalize_rel_path(rel_path: &str) -> String {
     let slash = rel_path.replace('\\', "/");
@@ -76,6 +50,10 @@ pub fn is_excluded_index_path(rel_path: &str) -> bool {
                 | ".ssh"
                 | ".aws"
                 | ".gnupg"
+                | ".gemini"
+                | ".kube"
+                | ".docker"
+                | ".azure"
                 | "target"
                 | "node_modules"
                 | ".env"
@@ -197,7 +175,7 @@ impl GitignoreMatcher {
                 use std::os::unix::fs::OpenOptionsExt;
                 let Ok(f) = std::fs::OpenOptions::new()
                     .read(true)
-                    .custom_flags(UNIX_O_NOFOLLOW)
+                    .custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK)
                     .open(&path)
                 else {
                     return Self::default();
@@ -217,6 +195,13 @@ impl GitignoreMatcher {
         };
         if !open_meta.file_type().is_file() || open_meta.len() > MAX_GITIGNORE_BYTES {
             return Self::default();
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if open_meta.dev() != meta.dev() || open_meta.ino() != meta.ino() {
+                return Self::default();
+            }
         }
         let mut buf = Vec::new();
         if file
@@ -373,6 +358,19 @@ fn validate_id(value: &str, field: &str) -> Result<(), IndexError> {
     Ok(())
 }
 
+fn validate_overlay_rel_path(rel_path: &str) -> Result<(), IndexError> {
+    validate_id(rel_path, "rel_path")?;
+    if rel_path.starts_with('/')
+        || rel_path.contains('\\')
+        || rel_path.split('/').any(|seg| seg == "..")
+    {
+        return Err(IndexError::InvalidInput(
+            "rel_path must be a relative path without backslashes or '..' traversal".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 fn lock_err() -> IndexError {
     IndexError::Storage {
         detail: "worktree overlay lock poisoned".to_owned(),
@@ -429,7 +427,7 @@ impl WorktreeOverlayManager {
         content: String,
     ) -> Result<(), IndexError> {
         validate_id(worktree_id, "worktree_id")?;
-        validate_id(rel_path, "rel_path")?;
+        validate_overlay_rel_path(rel_path)?;
         if is_excluded_index_path(rel_path) {
             return Err(IndexError::InvalidInput(
                 "path excluded from index".to_owned(),
@@ -463,7 +461,7 @@ impl WorktreeOverlayManager {
         rel_path: &str,
     ) -> Result<(), IndexError> {
         validate_id(worktree_id, "worktree_id")?;
-        validate_id(rel_path, "rel_path")?;
+        validate_overlay_rel_path(rel_path)?;
         let mut guard = self.overlays.lock().map_err(|_| lock_err())?;
         if !guard.contains_key(worktree_id) && guard.len() >= MAX_ACTIVE_WORKTREES {
             return Err(IndexError::InvalidInput(
