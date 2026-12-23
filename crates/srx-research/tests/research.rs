@@ -531,6 +531,7 @@ fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
             min_multi_claim_per_domain: None,
             min_cached_pdf_per_domain: None,
             min_threat_per_domain: None,
+            min_counterpoint_per_domain: None,
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         },
@@ -581,6 +582,7 @@ fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
             min_multi_claim_per_domain: None,
             min_cached_pdf_per_domain: None,
             min_threat_per_domain: None,
+            min_counterpoint_per_domain: None,
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         },
@@ -603,6 +605,7 @@ fn strict_options_enforce_15_paper_floor_threat_and_counterpoint() {
             min_multi_claim_per_domain: Some(3),
             min_cached_pdf_per_domain: Some(3),
             min_threat_per_domain: Some(2),
+            min_counterpoint_per_domain: Some(2),
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         }
@@ -634,6 +637,7 @@ fn strict_check_enforces_peer_reviewed_and_recent_floors() {
             min_multi_claim_per_domain: Some(1),
             min_cached_pdf_per_domain: Some(1),
             min_threat_per_domain: None,
+            min_counterpoint_per_domain: None,
             require_threat_per_domain: false,
             require_counterpoint_per_domain: false,
         },
@@ -704,6 +708,21 @@ fn strict_check_enforces_peer_reviewed_and_recent_floors() {
             .any(|v| v.code == "DOMAIN_BELOW_MIN_THREAT"),
         "threat_only={threat_only:?}"
     );
+    let (_, cp_only) = check_repo_with_options(
+        &dir,
+        true,
+        ResearchCheckOptions {
+            min_counterpoint_per_domain: Some(1),
+            ..ResearchCheckOptions::default()
+        },
+    )
+    .unwrap_or_else(|e| panic!("standalone counterpoint check failed: {e}"));
+    assert!(
+        cp_only
+            .iter()
+            .any(|v| v.code == "DOMAIN_BELOW_MIN_COUNTERPOINT"),
+        "cp_only={cp_only:?}"
+    );
 
     catalog.papers[0].peer_reviewed = true;
     catalog.papers[0].published = "2025-02-01".to_owned();
@@ -737,6 +756,7 @@ fn strict_check_enforces_peer_reviewed_and_recent_floors() {
             min_multi_claim_per_domain: Some(1),
             min_cached_pdf_per_domain: Some(1),
             min_threat_per_domain: None,
+            min_counterpoint_per_domain: None,
             require_threat_per_domain: false,
             require_counterpoint_per_domain: false,
         },

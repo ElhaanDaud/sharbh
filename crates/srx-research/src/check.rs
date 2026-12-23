@@ -54,6 +54,7 @@ pub struct ResearchCheckOptions {
     pub min_multi_claim_per_domain: Option<usize>,
     pub min_cached_pdf_per_domain: Option<usize>,
     pub min_threat_per_domain: Option<usize>,
+    pub min_counterpoint_per_domain: Option<usize>,
     pub require_threat_per_domain: bool,
     pub require_counterpoint_per_domain: bool,
 }
@@ -68,6 +69,7 @@ impl ResearchCheckOptions {
             min_multi_claim_per_domain: Some(3),
             min_cached_pdf_per_domain: Some(3),
             min_threat_per_domain: Some(2),
+            min_counterpoint_per_domain: Some(2),
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         }
@@ -356,6 +358,7 @@ pub fn check_repo_with_options(
         || opts.min_multi_claim_per_domain.is_some()
         || opts.min_cached_pdf_per_domain.is_some()
         || opts.min_threat_per_domain.is_some()
+        || opts.min_counterpoint_per_domain.is_some()
         || opts.require_threat_per_domain
         || opts.require_counterpoint_per_domain
     {
@@ -484,6 +487,22 @@ pub fn check_repo_with_options(
                         file: CATALOG_REL_PATH.to_owned(),
                         message: format!(
                             "Domain `{}` has {threats} threat paper(s), below required minimum {min_threat}.",
+                            d.slug
+                        ),
+                    });
+                }
+            }
+            if let Some(min_counterpoint) = opts.min_counterpoint_per_domain {
+                let counterpoints = counterpoint_counts
+                    .get(d.slug.as_str())
+                    .copied()
+                    .unwrap_or(0);
+                if counterpoints < min_counterpoint {
+                    violations.push(Violation {
+                        code: "DOMAIN_BELOW_MIN_COUNTERPOINT",
+                        file: CATALOG_REL_PATH.to_owned(),
+                        message: format!(
+                            "Domain `{}` has {counterpoints} counterpoint paper(s), below required minimum {min_counterpoint}.",
                             d.slug
                         ),
                     });
