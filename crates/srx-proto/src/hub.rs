@@ -1,0 +1,273 @@
+//! `#![no_std]` Sharbh Hub catalog, `TUF`, `DSSE`, and weight provenance wire contracts (`ADR-0014`).
+
+use alloc::collections::BTreeMap;
+use alloc::string::String;
+use alloc::vec::Vec;
+use serde::{Deserialize, Serialize};
+
+/// Current [`StaticHubSnapshot`] and [`HubManifest`] schema version.
+pub const HUB_SNAPSHOT_SCHEMA_VERSION: u32 = 1;
+/// Current [`WeightProvenance`] schema version.
+pub const HUB_PROVENANCE_SCHEMA_VERSION: u32 = 1;
+/// Maximum serialized [`StaticHubSnapshot`] byte size (`2 MiB`).
+pub const HUB_MAX_SNAPSHOT_BYTES: usize = 2 * 1024 * 1024;
+/// Default and maximum chunk size for mirror weight verification (`4 MiB`).
+pub const HUB_WEIGHT_CHUNK_BYTES: u32 = 4 * 1024 * 1024;
+/// Maximum chunk digest entries allowed inside one weight manifest (`64 GiB` at `4 MiB`/chunk).
+pub const HUB_MAX_WEIGHT_CHUNKS: usize = 16_384;
+/// Default canonical `chat_template` override applied to external GGUF mirrors.
+pub const CANONICAL_CHAT_TEMPLATE_OVERRIDE: &str = "canonical-sharbh";
+
+/// `DSSE` v1.0 `payloadType` for `TUF` root metadata.
+pub const HUB_DSSE_ROOT_PAYLOAD_TYPE: &str = "application/vnd.sharbh.hub.tuf.root.v1+json";
+/// `DSSE` v1.0 `payloadType` for `TUF` per-class targets metadata.
+pub const HUB_DSSE_TARGETS_PAYLOAD_TYPE: &str = "application/vnd.sharbh.hub.tuf.targets.v1+json";
+/// `DSSE` v1.0 `payloadType` for `TUF` snapshot metadata.
+pub const HUB_DSSE_SNAPSHOT_PAYLOAD_TYPE: &str = "application/vnd.sharbh.hub.tuf.snapshot.v1+json";
+/// `DSSE` v1.0 `payloadType` for `TUF` timestamp metadata.
+pub const HUB_DSSE_TIMESTAMP_PAYLOAD_TYPE: &str =
+    "application/vnd.sharbh.hub.tuf.timestamp.v1+json";
+/// `DSSE` v1.0 `payloadType` for `TUF` revocation epoch metadata.
+pub const HUB_DSSE_REVOCATION_PAYLOAD_TYPE: &str =
+    "application/vnd.sharbh.hub.tuf.revocation.v1+json";
+/// `DSSE` v1.0 `payloadType` for individual Hub artifact manifests.
+pub const HUB_DSSE_MANIFEST_PAYLOAD_TYPE: &str = "application/vnd.sharbh.hub.manifest.v1+json";
+
+/// Detached Ed25519 signature entry inside a [`HubDsseEnvelope`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HubDsseSignature {
+    pub keyid: String,
+    pub sig: String,
+}
+
+/// `DSSE` v1.0 envelope carrying an unparsed Base64 payload and detached Ed25519 signatures.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HubDsseEnvelope {
+    #[serde(rename = "payloadType")]
+    pub payload_type: String,
+    pub payload: String,
+    pub signatures: Vec<HubDsseSignature>,
+}
+
+/// Isolated artifact class delegated under its own `TUF` Targets role.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HubArtifactClass {
+    ModelWeight,
+    Skill,
+    CedarPolicyPack,
+    Theme,
+    EvalSmokeSuite,
+    WasiPlugin,
+}
+
+impl HubArtifactClass {
+    /// Returns the mandatory `TUF` delegation prefix for artifact IDs in this class.
+    pub const fn delegation_prefix(self) -> &'static str {
+        match self {
+            Self::ModelWeight => "weights/",
+            Self::Skill => "skills/",
+            Self::CedarPolicyPack => "policies-cedar/",
+            Self::Theme => "themes/",
+            Self::EvalSmokeSuite => "evals-smoke/",
+            Self::WasiPlugin => "plugins-wasi/",
+        }
+    }
+
+    /// Returns `true` when artifacts in this class carry executable code or policy logic.
+    pub const fn is_executable(self) -> bool {
+        matches!(
+            self,
+            Self::Skill | Self::CedarPolicyPack | Self::EvalSmokeSuite | Self::WasiPlugin
+        )
+    }
+
+    /// Returns `true` only for passive model weights eligible for per-invocation digest pinning.
+    pub const fn allows_user_pinned(self) -> bool {
+        matches!(self, Self::ModelWeight)
+    }
+}
+
+/// Three-tier Hub artifact trust lattice replacing persistent `--allow-unsigned-mirror`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HubTrustTier {
+    Blocked,
+    UserPinned,
+    SignedManifest,
+}
+
+impl HubTrustTier {
+    /// Maps this Hub trust tier onto the policy engine [`crate::TrustRank`] lattice.
+    pub const fn to_policy_trust_rank(self) -> crate::TrustRank {
+        match self {
+            Self::SignedManifest => crate::TrustRank::VerifiedArtifact,
+            Self::UserPinned => crate::TrustRank::RepoUnverified,
+            Self::Blocked => crate::TrustRank::UntrustedExternal,
+        }
+    }
+}
+
+/// Threshold signing delegation for one `TUF` role.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TufRoleDelegation {
+    pub threshold: u8,
+    pub key_ids: Vec<String>,
+}
+
+/// Offline M-of-N `TUF` root metadata delegating isolated keys per artifact class.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TufRootMetadata {
+    pub schema_version: u32,
+    pub version: u64,
+    pub expires_utc_secs: i64,
+    pub keys: BTreeMap<String, String>,
+    pub root: TufRoleDelegation,
+    pub timestamp: TufRoleDelegation,
+    pub snapshot: TufRoleDelegation,
+    pub revocation: TufRoleDelegation,
+    pub targets: BTreeMap<HubArtifactClass, TufRoleDelegation>,
+}
+
+/// Short-TTL `TUF` timestamp metadata preventing freeze and rollback attacks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TufTimestampMetadata {
+    pub version: u64,
+    pub expires_utc_secs: i64,
+    pub snapshot_version: u64,
+    pub snapshot_sha256: String,
+    pub revocation_epoch: u64,
+}
+
+/// Digest and byte ceiling recorded inside `TUF` snapshot metadata for one targets role.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TufTargetFileMeta {
+    pub version: u64,
+    pub sha256: String,
+    pub bytes: u64,
+}
+
+/// `TUF` snapshot metadata binding exact versions and digests of all delegated targets roles.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TufSnapshotMetadata {
+    pub version: u64,
+    pub expires_utc_secs: i64,
+    pub targets_versions: BTreeMap<HubArtifactClass, TufTargetFileMeta>,
+    pub revocation_epoch: u64,
+    pub revocation_sha256: String,
+}
+
+/// Monotonic revocation epoch propagating revoked key IDs and compromised manifest digests.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TufRevocationMetadata {
+    pub epoch: u64,
+    pub expires_utc_secs: i64,
+    pub revoked_key_ids: Vec<String>,
+    pub revoked_manifest_sha256s: Vec<String>,
+}
+
+/// Signed digest entry binding one manifest ID to its exact payload hash, size, and SPDX ID.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HubTargetDigest {
+    pub sha256: String,
+    pub byte_size: u64,
+    pub license_spdx: String,
+}
+
+/// Per-class `TUF` targets metadata indexing signed manifests inside one delegation prefix.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TufTargetsMetadata {
+    pub class: HubArtifactClass,
+    pub version: u64,
+    pub expires_utc_secs: i64,
+    pub manifests: BTreeMap<String, HubTargetDigest>,
+}
+
+/// Federated HTTPS mirror entry for an artifact blob.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MirrorLocator {
+    pub url: String,
+    pub commit_oid: Option<String>,
+    pub provider: String,
+}
+
+/// Signed Sharbh Hub artifact manifest carrying mirror URLs and chunk digests.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HubManifest {
+    pub schema_version: u32,
+    pub id: String,
+    pub class: HubArtifactClass,
+    pub version: String,
+    pub license_spdx: String,
+    pub sha256: String,
+    pub byte_size: u64,
+    pub chunk_size: u32,
+    pub chunk_sha256s: Vec<String>,
+    pub mirrors: Vec<MirrorLocator>,
+    pub canonical_chat_template: Option<String>,
+    pub is_blind_holdout: bool,
+}
+
+/// Static signed Sharbh Hub catalog snapshot (`< 2 MiB` serialized JSON).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StaticHubSnapshot {
+    pub schema_version: u32,
+    pub generated_utc_secs: i64,
+    pub root_envelope: HubDsseEnvelope,
+    pub timestamp_envelope: HubDsseEnvelope,
+    pub snapshot_envelope: HubDsseEnvelope,
+    pub revocation_envelope: HubDsseEnvelope,
+    pub targets_envelopes: BTreeMap<HubArtifactClass, HubDsseEnvelope>,
+    pub manifest_envelopes: BTreeMap<String, HubDsseEnvelope>,
+}
+
+/// Persisted monotonic `TUF` client state used to reject rollback and replay attempts.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TufClientState {
+    pub root_version: u64,
+    pub timestamp_version: u64,
+    pub snapshot_version: u64,
+    pub revocation_epoch: u64,
+    pub targets_versions: BTreeMap<HubArtifactClass, u64>,
+}
+
+/// Sibling `<sha256>/provenance.json` written beside unmodified `WeightSidecar` (`sidecar.json`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WeightProvenance {
+    pub schema_version: u32,
+    pub weight_sha256: String,
+    pub manifest_sha256: Option<String>,
+    pub dsse_key_id: Option<String>,
+    pub mirror_origin: String,
+    pub commit_oid: Option<String>,
+    pub license_spdx: String,
+    pub trust_rank: HubTrustTier,
+    pub ingested_utc_secs: i64,
+    pub chat_template_override: String,
+}
+
+/// Per-invocation request to pin an unsigned passive model weight by immutable commit and digest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UserPinnedWeightRequest {
+    pub mirror_url: String,
+    pub commit_oid: String,
+    pub expected_sha256: String,
+    pub expected_bytes: u64,
+    pub license_spdx: String,
+}

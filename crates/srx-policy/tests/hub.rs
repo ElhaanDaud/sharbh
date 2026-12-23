@@ -1,0 +1,549 @@
+use ed25519_dalek::SigningKey;
+use srx_policy::hub::{
+    HubSnapshotSigningKeys, HubSnapshotVersions, HubTrustError, HubVerifyOptions,
+    authorize_user_pinned_weight, build_signed_hub_snapshot, is_allowed_hub_spdx, mirror_locator,
+    sha256_hex_lower, sign_dsse_envelope, verify_static_hub_snapshot,
+};
+use srx_proto::{
+    HUB_DSSE_MANIFEST_PAYLOAD_TYPE, HUB_MAX_SNAPSHOT_BYTES, HUB_SNAPSHOT_SCHEMA_VERSION,
+    HUB_WEIGHT_CHUNK_BYTES, HubArtifactClass, HubManifest, HubTrustTier, TrustRank, TufClientState,
+    TufRevocationMetadata, TufRoleDelegation, TufRootMetadata, UserPinnedWeightRequest,
+};
+use std::collections::BTreeMap;
+
+fn key_hex(sk: &SigningKey) -> String {
+    let bytes = sk.verifying_key().to_bytes();
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+struct TestPki {
+    root_a: SigningKey,
+    root_b: SigningKey,
+    root_c: SigningKey,
+    ts: SigningKey,
+    snap: SigningKey,
+    rev: SigningKey,
+    weights: SigningKey,
+    cedar: SigningKey,
+    themes: SigningKey,
+    skills: SigningKey,
+    wasi: SigningKey,
+}
+
+impl TestPki {
+    fn new() -> Self {
+        Self {
+            root_a: SigningKey::from_bytes(&[1u8; 32]),
+            root_b: SigningKey::from_bytes(&[2u8; 32]),
+            root_c: SigningKey::from_bytes(&[3u8; 32]),
+            ts: SigningKey::from_bytes(&[4u8; 32]),
+            snap: SigningKey::from_bytes(&[5u8; 32]),
+            rev: SigningKey::from_bytes(&[6u8; 32]),
+            weights: SigningKey::from_bytes(&[7u8; 32]),
+            cedar: SigningKey::from_bytes(&[8u8; 32]),
+            themes: SigningKey::from_bytes(&[9u8; 32]),
+            skills: SigningKey::from_bytes(&[10u8; 32]),
+            wasi: SigningKey::from_bytes(&[11u8; 32]),
+        }
+    }
+
+    fn root(&self, version: u64, expires_utc_secs: i64) -> TufRootMetadata {
+        let mut keys = BTreeMap::new();
+        keys.insert("root-a".to_owned(), key_hex(&self.root_a));
+        keys.insert("root-b".to_owned(), key_hex(&self.root_b));
+        keys.insert("root-c".to_owned(), key_hex(&self.root_c));
+        keys.insert("ts-1".to_owned(), key_hex(&self.ts));
+        keys.insert("snap-1".to_owned(), key_hex(&self.snap));
+        keys.insert("rev-1".to_owned(), key_hex(&self.rev));
+        keys.insert("weights-1".to_owned(), key_hex(&self.weights));
+        keys.insert("cedar-1".to_owned(), key_hex(&self.cedar));
+        keys.insert("themes-1".to_owned(), key_hex(&self.themes));
+        keys.insert("skills-1".to_owned(), key_hex(&self.skills));
+        keys.insert("wasi-1".to_owned(), key_hex(&self.wasi));
+
+        let mut targets = BTreeMap::new();
+        targets.insert(
+            HubArtifactClass::ModelWeight,
+            TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["weights-1".to_owned()],
+            },
+        );
+        targets.insert(
+            HubArtifactClass::CedarPolicyPack,
+            TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["cedar-1".to_owned()],
+            },
+        );
+        targets.insert(
+            HubArtifactClass::Theme,
+            TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["themes-1".to_owned()],
+            },
+        );
+        targets.insert(
+            HubArtifactClass::Skill,
+            TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["skills-1".to_owned()],
+            },
+        );
+        targets.insert(
+            HubArtifactClass::WasiPlugin,
+            TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["wasi-1".to_owned()],
+            },
+        );
+
+        TufRootMetadata {
+            schema_version: HUB_SNAPSHOT_SCHEMA_VERSION,
+            version,
+            expires_utc_secs,
+            keys,
+            root: TufRoleDelegation {
+                threshold: 2,
+                key_ids: vec![
+                    "root-a".to_owned(),
+                    "root-b".to_owned(),
+                    "root-c".to_owned(),
+                ],
+            },
+            timestamp: TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["ts-1".to_owned()],
+            },
+            snapshot: TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["snap-1".to_owned()],
+            },
+            revocation: TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["rev-1".to_owned()],
+            },
+            targets,
+        }
+    }
+
+    fn signing_keys(&self) -> HubSnapshotSigningKeys<'_> {
+        let mut targets = BTreeMap::new();
+        targets.insert(
+            HubArtifactClass::ModelWeight,
+            vec![("weights-1", &self.weights)],
+        );
+        targets.insert(
+            HubArtifactClass::CedarPolicyPack,
+            vec![("cedar-1", &self.cedar)],
+        );
+        targets.insert(HubArtifactClass::Theme, vec![("themes-1", &self.themes)]);
+        targets.insert(HubArtifactClass::Skill, vec![("skills-1", &self.skills)]);
+        targets.insert(HubArtifactClass::WasiPlugin, vec![("wasi-1", &self.wasi)]);
+        HubSnapshotSigningKeys {
+            root: vec![("root-a", &self.root_a), ("root-b", &self.root_b)],
+            timestamp: vec![("ts-1", &self.ts)],
+            snapshot: vec![("snap-1", &self.snap)],
+            revocation: vec![("rev-1", &self.rev)],
+            targets,
+        }
+    }
+}
+
+fn sample_weight_manifest() -> HubManifest {
+    let chunk0 = sha256_hex_lower(b"chunk-zero");
+    let chunk1 = sha256_hex_lower(b"chunk-one");
+    let commit = "a".repeat(40);
+    HubManifest {
+        schema_version: HUB_SNAPSHOT_SCHEMA_VERSION,
+        id: "weights/qwen3-coder-q4".to_owned(),
+        class: HubArtifactClass::ModelWeight,
+        version: "1.0.0".to_owned(),
+        license_spdx: "CC-BY-4.0".to_owned(),
+        sha256: sha256_hex_lower(b"full-weight-bytes"),
+        byte_size: u64::from(HUB_WEIGHT_CHUNK_BYTES) + 128,
+        chunk_size: HUB_WEIGHT_CHUNK_BYTES,
+        chunk_sha256s: vec![chunk0, chunk1],
+        mirrors: vec![mirror_locator(
+            "https://huggingface.co/org/repo/resolve/aaaaaaaa/model.gguf",
+            Some(&commit),
+            "hf-weights",
+        )],
+        canonical_chat_template: Some("canonical-sharbh".to_owned()),
+        is_blind_holdout: false,
+    }
+}
+
+fn sample_cedar_manifest() -> HubManifest {
+    HubManifest {
+        schema_version: HUB_SNAPSHOT_SCHEMA_VERSION,
+        id: "policies-cedar/strict-airgap".to_owned(),
+        class: HubArtifactClass::CedarPolicyPack,
+        version: "1.0.0".to_owned(),
+        license_spdx: "MIT".to_owned(),
+        sha256: sha256_hex_lower(b"cedar-pack"),
+        byte_size: 2048,
+        chunk_size: 0,
+        chunk_sha256s: vec![],
+        mirrors: vec![mirror_locator(
+            "https://hub.sharbh.dev/policies-cedar/strict-airgap.tar",
+            None,
+            "r2",
+        )],
+        canonical_chat_template: None,
+        is_blind_holdout: false,
+    }
+}
+
+fn versions(ts: u64, snap: u64, expires: i64) -> HubSnapshotVersions {
+    let mut targets_versions = BTreeMap::new();
+    targets_versions.insert(HubArtifactClass::ModelWeight, 1);
+    targets_versions.insert(HubArtifactClass::CedarPolicyPack, 1);
+    targets_versions.insert(HubArtifactClass::Theme, 1);
+    targets_versions.insert(HubArtifactClass::Skill, 1);
+    targets_versions.insert(HubArtifactClass::WasiPlugin, 1);
+    HubSnapshotVersions {
+        generated_utc_secs: 1_700_000_000,
+        expires_utc_secs: expires,
+        timestamp_version: ts,
+        snapshot_version: snap,
+        targets_versions,
+    }
+}
+
+#[test]
+fn hub_snapshot_happy_path_rotation_and_rollback_guards() {
+    let pki = TestPki::new();
+    let root_v1 = pki.root(1, 2_000_000_000);
+    let rev = TufRevocationMetadata {
+        epoch: 1,
+        expires_utc_secs: 2_000_000_000,
+        revoked_key_ids: vec![],
+        revoked_manifest_sha256s: vec![],
+    };
+    let manifests = vec![sample_weight_manifest(), sample_cedar_manifest()];
+    let snap = build_signed_hub_snapshot(
+        &root_v1,
+        &rev,
+        &manifests,
+        &versions(2, 2, 2_000_000_000),
+        &pki.signing_keys(),
+    )
+    .unwrap_or_else(|e| panic!("build snapshot: {e}"));
+    let json = serde_json::to_vec(&snap).unwrap_or_else(|e| panic!("json: {e}"));
+    let verified = verify_static_hub_snapshot(
+        &json,
+        &root_v1,
+        &TufClientState::default(),
+        1_800_000_000,
+        HubVerifyOptions::default(),
+    )
+    .unwrap_or_else(|e| panic!("verify snapshot: {e}"));
+    assert_eq!(verified.manifests.len(), 2);
+    assert_eq!(verified.next_client_state.timestamp_version, 2);
+
+    // Rollback rejected when incoming timestamp version is lower than local state.
+    let older = build_signed_hub_snapshot(
+        &root_v1,
+        &rev,
+        &manifests,
+        &versions(1, 2, 2_000_000_000),
+        &pki.signing_keys(),
+    )
+    .unwrap_or_else(|e| panic!("build older: {e}"));
+    let older_json = serde_json::to_vec(&older).unwrap_or_else(|e| panic!("json: {e}"));
+    let err = verify_static_hub_snapshot(
+        &older_json,
+        &root_v1,
+        &verified.next_client_state,
+        1_800_000_000,
+        HubVerifyOptions::default(),
+    );
+    assert!(matches!(err, Err(HubTrustError::RollbackDetected { .. })));
+
+    // Expired metadata rejected (freeze attack).
+    let expired = verify_static_hub_snapshot(
+        &json,
+        &root_v1,
+        &TufClientState::default(),
+        2_000_000_001,
+        HubVerifyOptions::default(),
+    );
+    assert!(matches!(
+        expired,
+        Err(HubTrustError::MetadataExpired { .. })
+    ));
+
+    // Root rotation v1 -> v2 signed by threshold 2-of-3 succeeds.
+    let root_v2 = pki.root(2, 2_100_000_000);
+    let rotated = build_signed_hub_snapshot(
+        &root_v2,
+        &rev,
+        &manifests,
+        &versions(3, 3, 2_100_000_000),
+        &pki.signing_keys(),
+    )
+    .unwrap_or_else(|e| panic!("build rotated: {e}"));
+    let rotated_json = serde_json::to_vec(&rotated).unwrap_or_else(|e| panic!("json: {e}"));
+    let ok_rot = verify_static_hub_snapshot(
+        &rotated_json,
+        &root_v1,
+        &verified.next_client_state,
+        1_800_000_000,
+        HubVerifyOptions::default(),
+    )
+    .unwrap_or_else(|e| panic!("verify rotated: {e}"));
+    assert_eq!(ok_rot.root.version, 2);
+}
+
+#[test]
+fn hub_rejects_cross_class_revocation_spdx_holdout_wasi_and_size_violations() {
+    let pki = TestPki::new();
+    let root = pki.root(1, 2_000_000_000);
+    let rev = TufRevocationMetadata {
+        epoch: 1,
+        expires_utc_secs: 2_000_000_000,
+        revoked_key_ids: vec![],
+        revoked_manifest_sha256s: vec![],
+    };
+    let cedar = sample_cedar_manifest();
+    let mut snap = build_signed_hub_snapshot(
+        &root,
+        &rev,
+        std::slice::from_ref(&cedar),
+        &versions(1, 1, 2_000_000_000),
+        &pki.signing_keys(),
+    )
+    .unwrap_or_else(|e| panic!("build snap: {e}"));
+
+    // Cross-class escalation: sign Cedar policy pack with Theme key.
+    let cedar_bytes = serde_json::to_vec(&cedar).unwrap_or_else(|e| panic!("json: {e}"));
+    let evil_env = sign_dsse_envelope(
+        HUB_DSSE_MANIFEST_PAYLOAD_TYPE,
+        &cedar_bytes,
+        &[("themes-1", &pki.themes)],
+    )
+    .unwrap_or_else(|e| panic!("sign evil: {e}"));
+    snap.manifest_envelopes.insert(cedar.id.clone(), evil_env);
+    let evil_json = serde_json::to_vec(&snap).unwrap_or_else(|e| panic!("json: {e}"));
+    assert!(matches!(
+        verify_static_hub_snapshot(
+            &evil_json,
+            &root,
+            &TufClientState::default(),
+            1_800_000_000,
+            HubVerifyOptions::default(),
+        ),
+        Err(HubTrustError::CrossClassKeyViolation { .. })
+    ));
+
+    // Revoked target key rejected.
+    let rev_key = TufRevocationMetadata {
+        epoch: 2,
+        expires_utc_secs: 2_000_000_000,
+        revoked_key_ids: vec!["cedar-1".to_owned()],
+        revoked_manifest_sha256s: vec![],
+    };
+    let rev_key_snap = build_signed_hub_snapshot(
+        &root,
+        &rev_key,
+        std::slice::from_ref(&cedar),
+        &versions(2, 2, 2_000_000_000),
+        &pki.signing_keys(),
+    )
+    .unwrap_or_else(|e| panic!("build rev_key: {e}"));
+    let rev_key_json = serde_json::to_vec(&rev_key_snap).unwrap_or_else(|e| panic!("json: {e}"));
+    assert!(matches!(
+        verify_static_hub_snapshot(
+            &rev_key_json,
+            &root,
+            &TufClientState::default(),
+            1_800_000_000,
+            HubVerifyOptions::default(),
+        ),
+        Err(HubTrustError::KeyRevoked { .. })
+    ));
+
+    // Revoked manifest digest rejected.
+    let rev_man = TufRevocationMetadata {
+        epoch: 2,
+        expires_utc_secs: 2_000_000_000,
+        revoked_key_ids: vec![],
+        revoked_manifest_sha256s: vec![cedar.sha256.clone()],
+    };
+    let rev_man_snap = build_signed_hub_snapshot(
+        &root,
+        &rev_man,
+        std::slice::from_ref(&cedar),
+        &versions(2, 2, 2_000_000_000),
+        &pki.signing_keys(),
+    )
+    .unwrap_or_else(|e| panic!("build rev_man: {e}"));
+    let rev_man_json = serde_json::to_vec(&rev_man_snap).unwrap_or_else(|e| panic!("json: {e}"));
+    assert!(matches!(
+        verify_static_hub_snapshot(
+            &rev_man_json,
+            &root,
+            &TufClientState::default(),
+            1_800_000_000,
+            HubVerifyOptions::default(),
+        ),
+        Err(HubTrustError::ManifestRevoked { .. })
+    ));
+
+    // SPDX allowlist checks: CC-BY-4.0 only on ModelWeight; copyleft/source-available denied.
+    assert!(is_allowed_hub_spdx(
+        "CC-BY-4.0",
+        HubArtifactClass::ModelWeight
+    ));
+    assert!(!is_allowed_hub_spdx("CC-BY-4.0", HubArtifactClass::Skill));
+    assert!(!is_allowed_hub_spdx(
+        "GPL-3.0",
+        HubArtifactClass::ModelWeight
+    ));
+    assert!(!is_allowed_hub_spdx("BSL-1.1", HubArtifactClass::Skill));
+
+    // Blind holdout forbidden.
+    let mut holdout = cedar.clone();
+    holdout.is_blind_holdout = true;
+    let holdout_snap = build_signed_hub_snapshot(
+        &root,
+        &rev,
+        &[holdout],
+        &versions(1, 1, 2_000_000_000),
+        &pki.signing_keys(),
+    )
+    .unwrap_or_else(|e| panic!("build holdout: {e}"));
+    let holdout_json = serde_json::to_vec(&holdout_snap).unwrap_or_else(|e| panic!("json: {e}"));
+    assert!(matches!(
+        verify_static_hub_snapshot(
+            &holdout_json,
+            &root,
+            &TufClientState::default(),
+            1_800_000_000,
+            HubVerifyOptions::default(),
+        ),
+        Err(HubTrustError::BlindHoldoutForbidden { .. })
+    ));
+
+    // WASI 0.3 plugin rejected until v0.4.0 opt-in.
+    let wasi = HubManifest {
+        schema_version: HUB_SNAPSHOT_SCHEMA_VERSION,
+        id: "plugins-wasi/demo".to_owned(),
+        class: HubArtifactClass::WasiPlugin,
+        version: "0.1.0".to_owned(),
+        license_spdx: "MIT".to_owned(),
+        sha256: sha256_hex_lower(b"wasi"),
+        byte_size: 4096,
+        chunk_size: 0,
+        chunk_sha256s: vec![],
+        mirrors: vec![mirror_locator(
+            "https://hub.sharbh.dev/plugins-wasi/demo.wasm",
+            None,
+            "r2",
+        )],
+        canonical_chat_template: None,
+        is_blind_holdout: false,
+    };
+    let wasi_snap = build_signed_hub_snapshot(
+        &root,
+        &rev,
+        &[wasi],
+        &versions(1, 1, 2_000_000_000),
+        &pki.signing_keys(),
+    )
+    .unwrap_or_else(|e| panic!("build wasi: {e}"));
+    let wasi_json = serde_json::to_vec(&wasi_snap).unwrap_or_else(|e| panic!("json: {e}"));
+    assert!(matches!(
+        verify_static_hub_snapshot(
+            &wasi_json,
+            &root,
+            &TufClientState::default(),
+            1_800_000_000,
+            HubVerifyOptions::default(),
+        ),
+        Err(HubTrustError::WasiPluginNotYetEnabled { .. })
+    ));
+
+    // Prefix mismatch rejected.
+    let mut bad_prefix = cedar;
+    bad_prefix.id = "themes/sneaky".to_owned();
+    let bad_prefix_snap = build_signed_hub_snapshot(
+        &root,
+        &rev,
+        &[bad_prefix],
+        &versions(1, 1, 2_000_000_000),
+        &pki.signing_keys(),
+    )
+    .unwrap_or_else(|e| panic!("build bad_prefix: {e}"));
+    let bad_prefix_json =
+        serde_json::to_vec(&bad_prefix_snap).unwrap_or_else(|e| panic!("json: {e}"));
+    assert!(matches!(
+        verify_static_hub_snapshot(
+            &bad_prefix_json,
+            &root,
+            &TufClientState::default(),
+            1_800_000_000,
+            HubVerifyOptions::default(),
+        ),
+        Err(HubTrustError::DelegationPrefixViolation { .. })
+    ));
+
+    // Snapshot > 2 MiB rejected before parsing.
+    let oversized = vec![b' '; HUB_MAX_SNAPSHOT_BYTES + 1];
+    assert!(matches!(
+        verify_static_hub_snapshot(
+            &oversized,
+            &root,
+            &TufClientState::default(),
+            1_800_000_000,
+            HubVerifyOptions::default(),
+        ),
+        Err(HubTrustError::SnapshotTooLarge { .. })
+    ));
+}
+
+#[test]
+fn hub_user_pinned_weight_trust_lattice() {
+    let valid_req = UserPinnedWeightRequest {
+        mirror_url: "https://huggingface.co/org/repo/resolve/bbbbbbbb/model.gguf".to_owned(),
+        commit_oid: "b".repeat(40),
+        expected_sha256: "c".repeat(64),
+        expected_bytes: 1024,
+        license_spdx: "Apache-2.0".to_owned(),
+    };
+    let tier = authorize_user_pinned_weight(HubArtifactClass::ModelWeight, &valid_req, false)
+        .unwrap_or_else(|e| panic!("expected UserPinned: {e}"));
+    assert_eq!(tier, HubTrustTier::UserPinned);
+    assert_eq!(tier.to_policy_trust_rank(), TrustRank::RepoUnverified);
+
+    // Non-weight classes denied.
+    assert!(matches!(
+        authorize_user_pinned_weight(HubArtifactClass::Skill, &valid_req, false),
+        Err(HubTrustError::UserPinnedRequiresModelWeight)
+    ));
+    assert!(matches!(
+        authorize_user_pinned_weight(HubArtifactClass::CedarPolicyPack, &valid_req, false),
+        Err(HubTrustError::UserPinnedRequiresModelWeight)
+    ));
+    // OrgMdm denied.
+    assert!(matches!(
+        authorize_user_pinned_weight(HubArtifactClass::ModelWeight, &valid_req, true),
+        Err(HubTrustError::UserPinnedBlockedByOrgMdm)
+    ));
+    // Floating commit OID denied.
+    let mut floating = valid_req.clone();
+    floating.commit_oid = "main".to_owned();
+    assert!(matches!(
+        authorize_user_pinned_weight(HubArtifactClass::ModelWeight, &floating, false),
+        Err(HubTrustError::InvalidCommitOid { .. })
+    ));
+    // Pickle / .bin weight format denied.
+    let mut pickle = valid_req;
+    pickle.mirror_url =
+        "https://huggingface.co/org/repo/resolve/bbbbbbbb/pytorch_model.bin".to_owned();
+    assert!(matches!(
+        authorize_user_pinned_weight(HubArtifactClass::ModelWeight, &pickle, false),
+        Err(HubTrustError::UnsafeArtifactFormat { .. })
+    ));
+}

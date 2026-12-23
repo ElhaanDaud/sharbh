@@ -1,0 +1,1282 @@
+//! Shared `TUF` + `DSSE` v1.0 Ed25519 verifier and trust lattice for Sharbh Hub (`ADR-0014`).
+
+use crate::is_invisible_format;
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use sha2::{Digest, Sha256};
+use srx_proto::{
+    HUB_DSSE_MANIFEST_PAYLOAD_TYPE, HUB_DSSE_REVOCATION_PAYLOAD_TYPE, HUB_DSSE_ROOT_PAYLOAD_TYPE,
+    HUB_DSSE_SNAPSHOT_PAYLOAD_TYPE, HUB_DSSE_TARGETS_PAYLOAD_TYPE, HUB_DSSE_TIMESTAMP_PAYLOAD_TYPE,
+    HUB_MAX_SNAPSHOT_BYTES, HUB_MAX_WEIGHT_CHUNKS, HUB_SNAPSHOT_SCHEMA_VERSION,
+    HUB_WEIGHT_CHUNK_BYTES, HubArtifactClass, HubDsseEnvelope, HubDsseSignature, HubManifest,
+    HubTargetDigest, HubTrustTier, MirrorLocator, StaticHubSnapshot, TufClientState,
+    TufRevocationMetadata, TufRoleDelegation, TufRootMetadata, TufSnapshotMetadata,
+    TufTargetFileMeta, TufTargetsMetadata, TufTimestampMetadata, UserPinnedWeightRequest,
+};
+use std::collections::{BTreeMap, BTreeSet};
+use subtle::ConstantTimeEq;
+use thiserror::Error;
+
+const MAX_DSSE_SIGNATURES: usize = 32;
+const MAX_TUF_METADATA_BYTES: usize = 1024 * 1024;
+const ALLOWED_BASE_SPDX: &[&str] = &[
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unlicense",
+    "CC0-1.0",
+    "Apache-2.0 WITH LLVM-exception",
+];
+const FORBIDDEN_WEIGHT_EXTS: &[&str] = &[".pkl", ".pickle", ".bin", ".pt", ".pth", ".ckpt"];
+const ALLOWED_WEIGHT_EXTS: &[&str] = &[".gguf", ".safetensors"];
+const B64_ALPHA: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/// Errors emitted while verifying Sharbh Hub `TUF` snapshots, `DSSE` envelopes, or pinned weights.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[non_exhaustive]
+pub enum HubTrustError {
+    #[error("hub snapshot size {actual} exceeds limit {max}")]
+    SnapshotTooLarge { actual: usize, max: usize },
+    #[error("invalid hub encoding: {detail}")]
+    InvalidEncoding { detail: String },
+    #[error("unexpected DSSE payloadType '{actual}', expected '{expected}'")]
+    PayloadTypeMismatch { expected: String, actual: String },
+    #[error("DSSE signature verification failed: {detail}")]
+    SignatureInvalid { detail: String },
+    #[error("role '{role}' threshold not met: verified {verified} of {required}")]
+    ThresholdNotMet {
+        role: String,
+        verified: usize,
+        required: usize,
+    },
+    #[error("signing key '{key_id}' is revoked")]
+    KeyRevoked { key_id: String },
+    #[error("manifest digest '{sha256}' is revoked")]
+    ManifestRevoked { sha256: String },
+    #[error("rollback detected for '{role}': incoming {incoming} < pinned {pinned}")]
+    RollbackDetected {
+        role: String,
+        incoming: u64,
+        pinned: u64,
+    },
+    #[error("metadata '{role}' expired at {expires_utc_secs} (now {now_utc_secs})")]
+    MetadataExpired {
+        role: String,
+        expires_utc_secs: i64,
+        now_utc_secs: i64,
+    },
+    #[error("digest mismatch for '{context}'")]
+    DigestMismatch { context: String },
+    #[error("artifact id '{id}' violates delegation prefix '{prefix}'")]
+    DelegationPrefixViolation { id: String, prefix: String },
+    #[error("key '{key_id}' is not authorized for role '{role}'")]
+    CrossClassKeyViolation { key_id: String, role: String },
+    #[error("license '{spdx}' is not allowed for artifact class '{class}'")]
+    LicenseNotAllowed { spdx: String, class: String },
+    #[error("blind holdout artifact '{id}' is forbidden on public Sharbh Hub")]
+    BlindHoldoutForbidden { id: String },
+    #[error("WASI 0.3 plugin artifact '{id}' is not yet enabled before v0.4.0")]
+    WasiPluginNotYetEnabled { id: String },
+    #[error("unsafe weight artifact format in URL '{url}'")]
+    UnsafeArtifactFormat { url: String },
+    #[error("invalid mirror URL '{url}': {detail}")]
+    InvalidMirrorUrl { url: String, detail: String },
+    #[error("invalid chunk layout for '{id}': {detail}")]
+    InvalidChunkLayout { id: String, detail: String },
+    #[error("UserPinned digest bypass is restricted to passive ModelWeight artifacts")]
+    UserPinnedRequiresModelWeight,
+    #[error("UserPinned digest bypass is blocked under OrgMdm policy")]
+    UserPinnedBlockedByOrgMdm,
+    #[error("invalid immutable commit OID '{oid}' (expected 40 lowercase hex chars)")]
+    InvalidCommitOid { oid: String },
+    #[error("invalid SHA-256 digest '{digest}' (expected 64 lowercase hex chars)")]
+    InvalidSha256 { digest: String },
+}
+
+/// Feature gates applied during static Hub snapshot verification.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct HubVerifyOptions {
+    /// Disabled by default until `srx-wasm` and `srx-wit` ship in `v0.4.0`.
+    pub allow_wasi_plugins: bool,
+}
+
+/// Verified manifest entry emitted by [`verify_static_hub_snapshot`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifiedManifestEntry {
+    pub manifest: HubManifest,
+    pub manifest_sha256: String,
+    pub verified_key_ids: Vec<String>,
+}
+
+/// Verified static Sharbh Hub snapshot and updated monotonic client state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifiedHubSnapshot {
+    pub root: TufRootMetadata,
+    pub timestamp: TufTimestampMetadata,
+    pub snapshot: TufSnapshotMetadata,
+    pub revocation: TufRevocationMetadata,
+    pub manifests: BTreeMap<String, VerifiedManifestEntry>,
+    pub next_client_state: TufClientState,
+}
+
+/// Signing key bundles passed to [`build_signed_hub_snapshot`].
+#[derive(Debug)]
+pub struct HubSnapshotSigningKeys<'a> {
+    pub root: Vec<(&'a str, &'a SigningKey)>,
+    pub timestamp: Vec<(&'a str, &'a SigningKey)>,
+    pub snapshot: Vec<(&'a str, &'a SigningKey)>,
+    pub revocation: Vec<(&'a str, &'a SigningKey)>,
+    pub targets: BTreeMap<HubArtifactClass, Vec<(&'a str, &'a SigningKey)>>,
+}
+
+/// Version and expiry parameters passed to [`build_signed_hub_snapshot`].
+#[derive(Debug, Clone)]
+pub struct HubSnapshotVersions {
+    pub generated_utc_secs: i64,
+    pub expires_utc_secs: i64,
+    pub timestamp_version: u64,
+    pub snapshot_version: u64,
+    pub targets_versions: BTreeMap<HubArtifactClass, u64>,
+}
+
+/// Computes exact `DSSE` v1.0 Pre-Authentication Encoding (`PAE`).
+pub fn dsse_pae(payload_type: &str, payload_bytes: &[u8]) -> Vec<u8> {
+    let type_len = payload_type.len().to_string();
+    let body_len = payload_bytes.len().to_string();
+    let total =
+        7 + type_len.len() + 1 + payload_type.len() + 1 + body_len.len() + 1 + payload_bytes.len();
+    let mut out = Vec::with_capacity(total);
+    out.extend_from_slice(b"DSSEv1 ");
+    out.extend_from_slice(type_len.as_bytes());
+    out.push(b' ');
+    out.extend_from_slice(payload_type.as_bytes());
+    out.push(b' ');
+    out.extend_from_slice(body_len.as_bytes());
+    out.push(b' ');
+    out.extend_from_slice(payload_bytes);
+    out
+}
+
+/// Encodes raw bytes with standard RFC 4648 Base64.
+pub fn encode_base64(input: &[u8]) -> String {
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = u32::from(chunk[0]);
+        let b1 = chunk.get(1).copied().map(u32::from).unwrap_or(0);
+        let b2 = chunk.get(2).copied().map(u32::from).unwrap_or(0);
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(B64_ALPHA[((triple >> 18) & 0x3f) as usize] as char);
+        out.push(B64_ALPHA[((triple >> 12) & 0x3f) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(B64_ALPHA[((triple >> 6) & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(B64_ALPHA[(triple & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+fn b64_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'A'..=b'Z' => Some(byte - b'A'),
+        b'a'..=b'z' => Some(byte - b'a' + 26),
+        b'0'..=b'9' => Some(byte - b'0' + 52),
+        b'+' => Some(62),
+        b'/' => Some(63),
+        _ => None,
+    }
+}
+
+/// Strictly decodes standard RFC 4648 Base64 bounded to `max_bytes`.
+pub fn decode_base64_bounded(input: &str, max_bytes: usize) -> Result<Vec<u8>, HubTrustError> {
+    let raw = input.as_bytes();
+    if raw.is_empty() || !raw.len().is_multiple_of(4) {
+        return Err(HubTrustError::InvalidEncoding {
+            detail: "base64 length must be a positive multiple of 4".to_owned(),
+        });
+    }
+    let max_encoded = max_bytes.div_ceil(3).saturating_mul(4);
+    if raw.len() > max_encoded {
+        return Err(HubTrustError::InvalidEncoding {
+            detail: format!("base64 input exceeds {max_bytes}-byte limit"),
+        });
+    }
+    let mut out = Vec::with_capacity((raw.len() / 4) * 3);
+    let mut iter = raw.as_chunks::<4>().0.iter().peekable();
+    while let Some(q) = iter.next() {
+        let is_last = iter.peek().is_none();
+        let v0 = b64_value(q[0]).ok_or_else(|| HubTrustError::InvalidEncoding {
+            detail: "invalid base64 character".to_owned(),
+        })?;
+        let v1 = b64_value(q[1]).ok_or_else(|| HubTrustError::InvalidEncoding {
+            detail: "invalid base64 character".to_owned(),
+        })?;
+        if q[2] == b'=' {
+            if !is_last || q[3] != b'=' || (v1 & 0x0f) != 0 {
+                return Err(HubTrustError::InvalidEncoding {
+                    detail: "invalid or non-canonical base64 padding".to_owned(),
+                });
+            }
+            out.push((v0 << 2) | (v1 >> 4));
+        } else if q[3] == b'=' {
+            let v2 = b64_value(q[2]).ok_or_else(|| HubTrustError::InvalidEncoding {
+                detail: "invalid base64 character".to_owned(),
+            })?;
+            if !is_last || (v2 & 0x03) != 0 {
+                return Err(HubTrustError::InvalidEncoding {
+                    detail: "invalid or non-canonical base64 padding".to_owned(),
+                });
+            }
+            out.push((v0 << 2) | (v1 >> 4));
+            out.push((v1 << 4) | (v2 >> 2));
+        } else {
+            let v2 = b64_value(q[2]).ok_or_else(|| HubTrustError::InvalidEncoding {
+                detail: "invalid base64 character".to_owned(),
+            })?;
+            let v3 = b64_value(q[3]).ok_or_else(|| HubTrustError::InvalidEncoding {
+                detail: "invalid base64 character".to_owned(),
+            })?;
+            out.push((v0 << 2) | (v1 >> 4));
+            out.push((v1 << 4) | (v2 >> 2));
+            out.push((v2 << 6) | v3);
+        }
+    }
+    if out.len() > max_bytes {
+        return Err(HubTrustError::InvalidEncoding {
+            detail: format!("decoded payload exceeds {max_bytes}-byte limit"),
+        });
+    }
+    Ok(out)
+}
+
+/// Returns lowercase hex SHA-256 of `bytes`.
+pub fn sha256_hex_lower(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    encode_hex_lower(&digest)
+}
+
+fn encode_hex_lower(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn decode_hex_32(input: &str) -> Result<[u8; 32], HubTrustError> {
+    if !is_valid_sha256_lower(input) {
+        return Err(HubTrustError::InvalidSha256 {
+            digest: input.to_owned(),
+        });
+    }
+    let mut out = [0u8; 32];
+    let bytes = input.as_bytes();
+    for i in 0..32 {
+        let hi = hex_nibble_lower(bytes[i * 2])?;
+        let lo = hex_nibble_lower(bytes[i * 2 + 1])?;
+        out[i] = (hi << 4) | lo;
+    }
+    Ok(out)
+}
+
+fn hex_nibble_lower(b: u8) -> Result<u8, HubTrustError> {
+    match b {
+        b'0'..=b'9' => Ok(b - b'0'),
+        b'a'..=b'f' => Ok(b - b'a' + 10),
+        _ => Err(HubTrustError::InvalidEncoding {
+            detail: "expected lowercase hex digit".to_owned(),
+        }),
+    }
+}
+
+fn is_valid_sha256_lower(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn is_valid_commit_oid_lower(s: &str) -> bool {
+    s.len() == 40 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn ct_eq_hex_digest(
+    actual_bytes: &[u8],
+    expected_hex: &str,
+    context: &str,
+) -> Result<(), HubTrustError> {
+    let expected = decode_hex_32(expected_hex)?;
+    let actual: [u8; 32] = Sha256::digest(actual_bytes).into();
+    if actual.ct_eq(&expected).unwrap_u8() != 1 {
+        return Err(HubTrustError::DigestMismatch {
+            context: context.to_owned(),
+        });
+    }
+    Ok(())
+}
+
+fn has_unsafe_text(s: &str) -> bool {
+    s.is_empty()
+        || s.chars()
+            .any(|c| c == '\0' || c.is_control() || is_invisible_format(c))
+}
+
+/// Checks whether `spdx` is on the closed `P-13` allowlist for `class`.
+pub fn is_allowed_hub_spdx(spdx: &str, class: HubArtifactClass) -> bool {
+    if spdx.is_empty()
+        || spdx.trim() != spdx
+        || spdx
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || is_invisible_format(c))
+    {
+        return false;
+    }
+    if ALLOWED_BASE_SPDX.contains(&spdx) {
+        return true;
+    }
+    class == HubArtifactClass::ModelWeight && spdx == "CC-BY-4.0"
+}
+
+fn class_name(class: HubArtifactClass) -> &'static str {
+    match class {
+        HubArtifactClass::ModelWeight => "model_weight",
+        HubArtifactClass::Skill => "skill",
+        HubArtifactClass::CedarPolicyPack => "cedar_policy_pack",
+        HubArtifactClass::Theme => "theme",
+        HubArtifactClass::EvalSmokeSuite => "eval_smoke_suite",
+        HubArtifactClass::WasiPlugin => "wasi_plugin",
+    }
+}
+
+/// Signs `payload` under `DSSE` v1.0 PAE with one or more Ed25519 keys.
+pub fn sign_dsse_envelope(
+    payload_type: &str,
+    payload: &[u8],
+    signers: &[(&str, &SigningKey)],
+) -> Result<HubDsseEnvelope, HubTrustError> {
+    if signers.is_empty() || signers.len() > MAX_DSSE_SIGNATURES {
+        return Err(HubTrustError::SignatureInvalid {
+            detail: format!("signer count must be 1..={MAX_DSSE_SIGNATURES}"),
+        });
+    }
+    let pae = dsse_pae(payload_type, payload);
+    let mut seen = BTreeSet::new();
+    let mut signatures = Vec::with_capacity(signers.len());
+    for &(key_id, sk) in signers {
+        if has_unsafe_text(key_id) || !seen.insert(key_id) {
+            return Err(HubTrustError::SignatureInvalid {
+                detail: format!("invalid or duplicate signer keyid '{key_id}'"),
+            });
+        }
+        let sig = sk.sign(&pae);
+        signatures.push(HubDsseSignature {
+            keyid: key_id.to_owned(),
+            sig: encode_base64(&sig.to_bytes()),
+        });
+    }
+    Ok(HubDsseEnvelope {
+        payload_type: payload_type.to_owned(),
+        payload: encode_base64(payload),
+        signatures,
+    })
+}
+
+fn validate_delegation(
+    role: &str,
+    delegation: &TufRoleDelegation,
+    keys: &BTreeMap<String, String>,
+) -> Result<(), HubTrustError> {
+    if delegation.threshold == 0 || usize::from(delegation.threshold) > delegation.key_ids.len() {
+        return Err(HubTrustError::SignatureInvalid {
+            detail: format!("invalid threshold for role '{role}'"),
+        });
+    }
+    let mut seen = BTreeSet::new();
+    for key_id in &delegation.key_ids {
+        if has_unsafe_text(key_id) || !seen.insert(key_id.as_str()) {
+            return Err(HubTrustError::SignatureInvalid {
+                detail: format!("invalid or duplicate keyid '{key_id}' in role '{role}'"),
+            });
+        }
+        let Some(pk_hex) = keys.get(key_id) else {
+            return Err(HubTrustError::SignatureInvalid {
+                detail: format!("role '{role}' references unknown keyid '{key_id}'"),
+            });
+        };
+        let pk_bytes = decode_hex_32(pk_hex)?;
+        VerifyingKey::from_bytes(&pk_bytes).map_err(|e| HubTrustError::SignatureInvalid {
+            detail: format!("invalid Ed25519 public key for '{key_id}': {e}"),
+        })?;
+    }
+    Ok(())
+}
+
+fn validate_root_structure(root: &TufRootMetadata) -> Result<(), HubTrustError> {
+    if root.schema_version != HUB_SNAPSHOT_SCHEMA_VERSION {
+        return Err(HubTrustError::InvalidEncoding {
+            detail: format!(
+                "unsupported TUF root schema_version {}",
+                root.schema_version
+            ),
+        });
+    }
+    for (key_id, pk_hex) in &root.keys {
+        if has_unsafe_text(key_id) {
+            return Err(HubTrustError::InvalidEncoding {
+                detail: "invalid keyid in TUF root keys map".to_owned(),
+            });
+        }
+        let pk_bytes = decode_hex_32(pk_hex)?;
+        VerifyingKey::from_bytes(&pk_bytes).map_err(|e| HubTrustError::SignatureInvalid {
+            detail: format!("invalid Ed25519 public key for '{key_id}': {e}"),
+        })?;
+    }
+    validate_delegation("root", &root.root, &root.keys)?;
+    validate_delegation("timestamp", &root.timestamp, &root.keys)?;
+    validate_delegation("snapshot", &root.snapshot, &root.keys)?;
+    validate_delegation("revocation", &root.revocation, &root.keys)?;
+    for (class, delegation) in &root.targets {
+        validate_delegation(class_name(*class), delegation, &root.keys)?;
+    }
+    Ok(())
+}
+
+/// Verifies a `DSSE` v1.0 envelope against a single `TUF` role delegation and Ed25519 threshold.
+pub fn verify_dsse_threshold(
+    role: &str,
+    expected_payload_type: &str,
+    envelope: &HubDsseEnvelope,
+    keys: &BTreeMap<String, String>,
+    delegation: &TufRoleDelegation,
+    revoked_keys: &BTreeSet<String>,
+    max_payload_bytes: usize,
+) -> Result<(Vec<u8>, Vec<String>), HubTrustError> {
+    if envelope.payload_type != expected_payload_type {
+        return Err(HubTrustError::PayloadTypeMismatch {
+            expected: expected_payload_type.to_owned(),
+            actual: envelope.payload_type.clone(),
+        });
+    }
+    if envelope.signatures.is_empty() || envelope.signatures.len() > MAX_DSSE_SIGNATURES {
+        return Err(HubTrustError::SignatureInvalid {
+            detail: format!("signature count must be 1..={MAX_DSSE_SIGNATURES}"),
+        });
+    }
+    validate_delegation(role, delegation, keys)?;
+    let allowed: BTreeSet<&str> = delegation.key_ids.iter().map(String::as_str).collect();
+    let payload_bytes = decode_base64_bounded(&envelope.payload, max_payload_bytes)?;
+    let pae = dsse_pae(&envelope.payload_type, &payload_bytes);
+
+    let mut seen = BTreeSet::new();
+    let mut verified_key_ids = Vec::with_capacity(envelope.signatures.len());
+    for entry in &envelope.signatures {
+        if has_unsafe_text(&entry.keyid) || !seen.insert(entry.keyid.as_str()) {
+            return Err(HubTrustError::SignatureInvalid {
+                detail: format!("invalid or duplicate signature keyid '{}'", entry.keyid),
+            });
+        }
+        if revoked_keys.contains(&entry.keyid) {
+            return Err(HubTrustError::KeyRevoked {
+                key_id: entry.keyid.clone(),
+            });
+        }
+        if !allowed.contains(entry.keyid.as_str()) {
+            if keys.contains_key(&entry.keyid) {
+                return Err(HubTrustError::CrossClassKeyViolation {
+                    key_id: entry.keyid.clone(),
+                    role: role.to_owned(),
+                });
+            }
+            return Err(HubTrustError::SignatureInvalid {
+                detail: format!("unknown signer keyid '{}'", entry.keyid),
+            });
+        }
+        let Some(pk_hex) = keys.get(&entry.keyid) else {
+            return Err(HubTrustError::SignatureInvalid {
+                detail: format!("missing public key for '{}'", entry.keyid),
+            });
+        };
+        let pk_bytes = decode_hex_32(pk_hex)?;
+        let vk =
+            VerifyingKey::from_bytes(&pk_bytes).map_err(|e| HubTrustError::SignatureInvalid {
+                detail: format!("invalid Ed25519 key '{}': {e}", entry.keyid),
+            })?;
+        let sig_bytes = decode_base64_bounded(&entry.sig, 64)?;
+        let sig_arr: [u8; 64] =
+            sig_bytes
+                .try_into()
+                .map_err(|_| HubTrustError::SignatureInvalid {
+                    detail: "Ed25519 signature must be exactly 64 bytes".to_owned(),
+                })?;
+        let sig = Signature::from_bytes(&sig_arr);
+        vk.verify_strict(&pae, &sig)
+            .map_err(|e| HubTrustError::SignatureInvalid {
+                detail: format!("DSSE signature mismatch for '{}': {e}", entry.keyid),
+            })?;
+        verified_key_ids.push(entry.keyid.clone());
+    }
+
+    if verified_key_ids.len() < usize::from(delegation.threshold) {
+        return Err(HubTrustError::ThresholdNotMet {
+            role: role.to_owned(),
+            verified: verified_key_ids.len(),
+            required: usize::from(delegation.threshold),
+        });
+    }
+    Ok((payload_bytes, verified_key_ids))
+}
+
+fn check_not_expired(
+    role: &str,
+    expires_utc_secs: i64,
+    now_utc_secs: i64,
+) -> Result<(), HubTrustError> {
+    if expires_utc_secs <= now_utc_secs {
+        return Err(HubTrustError::MetadataExpired {
+            role: role.to_owned(),
+            expires_utc_secs,
+            now_utc_secs,
+        });
+    }
+    Ok(())
+}
+
+fn validate_https_mirror_url(url: &str) -> Result<String, HubTrustError> {
+    if url.is_empty()
+        || url
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || is_invisible_format(c))
+    {
+        return Err(HubTrustError::InvalidMirrorUrl {
+            url: url.to_owned(),
+            detail: "contains whitespace, control, or BiDi characters".to_owned(),
+        });
+    }
+    let Some(rest) = url.strip_prefix("https://") else {
+        return Err(HubTrustError::InvalidMirrorUrl {
+            url: url.to_owned(),
+            detail: "must use https:// scheme".to_owned(),
+        });
+    };
+    let (authority, path_part) = match rest.find(['/', '?', '#']) {
+        Some(idx) => rest.split_at(idx),
+        None => (rest, "/"),
+    };
+    if authority.is_empty() || authority.contains('@') || authority.contains('\\') {
+        return Err(HubTrustError::InvalidMirrorUrl {
+            url: url.to_owned(),
+            detail: "invalid authority or embedded credentials".to_owned(),
+        });
+    }
+    let host = if let Some(h) = authority.strip_prefix('[') {
+        let Some((inner, _)) = h.split_once(']') else {
+            return Err(HubTrustError::InvalidMirrorUrl {
+                url: url.to_owned(),
+                detail: "unclosed IPv6 bracket".to_owned(),
+            });
+        };
+        inner
+    } else {
+        authority.split(':').next().unwrap_or("")
+    };
+    if host.is_empty() {
+        return Err(HubTrustError::InvalidMirrorUrl {
+            url: url.to_owned(),
+            detail: "empty host".to_owned(),
+        });
+    }
+    if path_part.contains('\\')
+        || path_part
+            .split(['?', '#'])
+            .next()
+            .unwrap_or("")
+            .split('/')
+            .any(|s| s == "..")
+    {
+        return Err(HubTrustError::InvalidMirrorUrl {
+            url: url.to_owned(),
+            detail: "path traversal rejected".to_owned(),
+        });
+    }
+    Ok(host.to_ascii_lowercase())
+}
+
+fn validate_weight_url_format(url: &str) -> Result<String, HubTrustError> {
+    let host = validate_https_mirror_url(url)?;
+    let path_only = url
+        .strip_prefix("https://")
+        .and_then(|rest| rest.find('/').map(|idx| &rest[idx..]))
+        .unwrap_or("/")
+        .split(['?', '#'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if FORBIDDEN_WEIGHT_EXTS
+        .iter()
+        .any(|ext| path_only.ends_with(ext))
+    {
+        return Err(HubTrustError::UnsafeArtifactFormat {
+            url: url.to_owned(),
+        });
+    }
+    if !ALLOWED_WEIGHT_EXTS
+        .iter()
+        .any(|ext| path_only.ends_with(ext))
+    {
+        return Err(HubTrustError::UnsafeArtifactFormat {
+            url: url.to_owned(),
+        });
+    }
+    Ok(host)
+}
+
+fn validate_artifact_id(id: &str, class: HubArtifactClass) -> Result<(), HubTrustError> {
+    let prefix = class.delegation_prefix();
+    if has_unsafe_text(id) || id.contains('\\') || id.contains(' ') {
+        return Err(HubTrustError::DelegationPrefixViolation {
+            id: id.to_owned(),
+            prefix: prefix.to_owned(),
+        });
+    }
+    let Some(suffix) = id.strip_prefix(prefix) else {
+        return Err(HubTrustError::DelegationPrefixViolation {
+            id: id.to_owned(),
+            prefix: prefix.to_owned(),
+        });
+    };
+    if suffix.is_empty()
+        || suffix
+            .split('/')
+            .any(|seg| seg.is_empty() || seg == "." || seg == "..")
+    {
+        return Err(HubTrustError::DelegationPrefixViolation {
+            id: id.to_owned(),
+            prefix: prefix.to_owned(),
+        });
+    }
+    Ok(())
+}
+
+fn validate_manifest_contents(
+    id: &str,
+    class: HubArtifactClass,
+    target_digest: &HubTargetDigest,
+    manifest: &HubManifest,
+    opts: HubVerifyOptions,
+) -> Result<(), HubTrustError> {
+    if manifest.schema_version != HUB_SNAPSHOT_SCHEMA_VERSION {
+        return Err(HubTrustError::InvalidEncoding {
+            detail: format!(
+                "unsupported manifest schema_version {}",
+                manifest.schema_version
+            ),
+        });
+    }
+    if manifest.id != id || manifest.class != class {
+        return Err(HubTrustError::DelegationPrefixViolation {
+            id: manifest.id.clone(),
+            prefix: class.delegation_prefix().to_owned(),
+        });
+    }
+    if manifest.is_blind_holdout {
+        return Err(HubTrustError::BlindHoldoutForbidden {
+            id: manifest.id.clone(),
+        });
+    }
+    if manifest.class == HubArtifactClass::WasiPlugin && !opts.allow_wasi_plugins {
+        return Err(HubTrustError::WasiPluginNotYetEnabled {
+            id: manifest.id.clone(),
+        });
+    }
+    if has_unsafe_text(&manifest.version) {
+        return Err(HubTrustError::InvalidEncoding {
+            detail: "manifest version is empty or contains unsafe characters".to_owned(),
+        });
+    }
+    if !is_allowed_hub_spdx(&manifest.license_spdx, manifest.class)
+        || manifest.license_spdx != target_digest.license_spdx
+    {
+        return Err(HubTrustError::LicenseNotAllowed {
+            spdx: manifest.license_spdx.clone(),
+            class: class_name(manifest.class).to_owned(),
+        });
+    }
+    if !is_valid_sha256_lower(&manifest.sha256) {
+        return Err(HubTrustError::InvalidSha256 {
+            digest: manifest.sha256.clone(),
+        });
+    }
+    if manifest.byte_size == 0 || manifest.byte_size != target_digest.byte_size {
+        return Err(HubTrustError::DigestMismatch {
+            context: format!("manifest byte_size for '{id}'"),
+        });
+    }
+    if manifest.mirrors.is_empty() {
+        return Err(HubTrustError::InvalidMirrorUrl {
+            url: String::new(),
+            detail: "manifest must declare at least one mirror".to_owned(),
+        });
+    }
+    for mirror in &manifest.mirrors {
+        if has_unsafe_text(&mirror.provider) {
+            return Err(HubTrustError::InvalidMirrorUrl {
+                url: mirror.url.clone(),
+                detail: "mirror provider must not be empty".to_owned(),
+            });
+        }
+        if let Some(oid) = &mirror.commit_oid
+            && !is_valid_commit_oid_lower(oid)
+        {
+            return Err(HubTrustError::InvalidCommitOid { oid: oid.clone() });
+        }
+        if class == HubArtifactClass::ModelWeight {
+            let host = validate_weight_url_format(&mirror.url)?;
+            if (host == "huggingface.co" || host.ends_with(".huggingface.co"))
+                && !mirror
+                    .commit_oid
+                    .as_deref()
+                    .is_some_and(is_valid_commit_oid_lower)
+            {
+                return Err(HubTrustError::InvalidCommitOid {
+                    oid: mirror.commit_oid.clone().unwrap_or_default(),
+                });
+            }
+        } else {
+            let _ = validate_https_mirror_url(&mirror.url)?;
+        }
+    }
+    if class == HubArtifactClass::ModelWeight {
+        if manifest.chunk_size == 0 || manifest.chunk_size > HUB_WEIGHT_CHUNK_BYTES {
+            return Err(HubTrustError::InvalidChunkLayout {
+                id: manifest.id.clone(),
+                detail: format!("chunk_size must be 1..={HUB_WEIGHT_CHUNK_BYTES}"),
+            });
+        }
+        let expected_chunks = manifest.byte_size.div_ceil(u64::from(manifest.chunk_size));
+        if expected_chunks == 0
+            || expected_chunks > HUB_MAX_WEIGHT_CHUNKS as u64
+            || manifest.chunk_sha256s.len() as u64 != expected_chunks
+        {
+            return Err(HubTrustError::InvalidChunkLayout {
+                id: manifest.id.clone(),
+                detail: format!(
+                    "expected {expected_chunks} chunk hashes, got {}",
+                    manifest.chunk_sha256s.len()
+                ),
+            });
+        }
+        for digest in &manifest.chunk_sha256s {
+            if !is_valid_sha256_lower(digest) {
+                return Err(HubTrustError::InvalidSha256 {
+                    digest: digest.clone(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Verifies a static signed Sharbh Hub snapshot against a pinned `TUF` root and client state.
+pub fn verify_static_hub_snapshot(
+    snapshot_json: &[u8],
+    pinned_root: &TufRootMetadata,
+    local_state: &TufClientState,
+    now_utc_secs: i64,
+    opts: HubVerifyOptions,
+) -> Result<VerifiedHubSnapshot, HubTrustError> {
+    if snapshot_json.len() > HUB_MAX_SNAPSHOT_BYTES {
+        return Err(HubTrustError::SnapshotTooLarge {
+            actual: snapshot_json.len(),
+            max: HUB_MAX_SNAPSHOT_BYTES,
+        });
+    }
+    validate_root_structure(pinned_root)?;
+    let snap_pkg: StaticHubSnapshot =
+        serde_json::from_slice(snapshot_json).map_err(|e| HubTrustError::InvalidEncoding {
+            detail: format!("invalid StaticHubSnapshot JSON: {e}"),
+        })?;
+    if snap_pkg.schema_version != HUB_SNAPSHOT_SCHEMA_VERSION {
+        return Err(HubTrustError::InvalidEncoding {
+            detail: format!(
+                "unsupported snapshot schema_version {}",
+                snap_pkg.schema_version
+            ),
+        });
+    }
+
+    // 1. Verify root metadata against pinned root; if rotated, verify against new root too.
+    let empty_revoked = BTreeSet::new();
+    let (root_bytes, _) = verify_dsse_threshold(
+        "root",
+        HUB_DSSE_ROOT_PAYLOAD_TYPE,
+        &snap_pkg.root_envelope,
+        &pinned_root.keys,
+        &pinned_root.root,
+        &empty_revoked,
+        MAX_TUF_METADATA_BYTES,
+    )?;
+    let active_root: TufRootMetadata =
+        serde_json::from_slice(&root_bytes).map_err(|e| HubTrustError::InvalidEncoding {
+            detail: format!("invalid TufRootMetadata JSON: {e}"),
+        })?;
+    validate_root_structure(&active_root)?;
+    let min_root = pinned_root.version.max(local_state.root_version);
+    if active_root.version < min_root {
+        return Err(HubTrustError::RollbackDetected {
+            role: "root".to_owned(),
+            incoming: active_root.version,
+            pinned: min_root,
+        });
+    }
+    check_not_expired("root", active_root.expires_utc_secs, now_utc_secs)?;
+    if active_root.version > pinned_root.version {
+        let _ = verify_dsse_threshold(
+            "root",
+            HUB_DSSE_ROOT_PAYLOAD_TYPE,
+            &snap_pkg.root_envelope,
+            &active_root.keys,
+            &active_root.root,
+            &empty_revoked,
+            MAX_TUF_METADATA_BYTES,
+        )?;
+    }
+
+    // 2. Verify monotonic revocation epoch.
+    let (rev_bytes, _) = verify_dsse_threshold(
+        "revocation",
+        HUB_DSSE_REVOCATION_PAYLOAD_TYPE,
+        &snap_pkg.revocation_envelope,
+        &active_root.keys,
+        &active_root.revocation,
+        &empty_revoked,
+        MAX_TUF_METADATA_BYTES,
+    )?;
+    let revocation: TufRevocationMetadata =
+        serde_json::from_slice(&rev_bytes).map_err(|e| HubTrustError::InvalidEncoding {
+            detail: format!("invalid TufRevocationMetadata JSON: {e}"),
+        })?;
+    if revocation.epoch < local_state.revocation_epoch {
+        return Err(HubTrustError::RollbackDetected {
+            role: "revocation".to_owned(),
+            incoming: revocation.epoch,
+            pinned: local_state.revocation_epoch,
+        });
+    }
+    check_not_expired("revocation", revocation.expires_utc_secs, now_utc_secs)?;
+    let mut revoked_keys = BTreeSet::new();
+    for key_id in &revocation.revoked_key_ids {
+        if has_unsafe_text(key_id) {
+            return Err(HubTrustError::InvalidEncoding {
+                detail: "invalid revoked key id".to_owned(),
+            });
+        }
+        revoked_keys.insert(key_id.clone());
+    }
+    let mut revoked_manifests = BTreeSet::new();
+    for digest in &revocation.revoked_manifest_sha256s {
+        if !is_valid_sha256_lower(digest) {
+            return Err(HubTrustError::InvalidSha256 {
+                digest: digest.clone(),
+            });
+        }
+        revoked_manifests.insert(digest.clone());
+    }
+
+    // 3. Verify timestamp metadata.
+    let (ts_bytes, _) = verify_dsse_threshold(
+        "timestamp",
+        HUB_DSSE_TIMESTAMP_PAYLOAD_TYPE,
+        &snap_pkg.timestamp_envelope,
+        &active_root.keys,
+        &active_root.timestamp,
+        &revoked_keys,
+        MAX_TUF_METADATA_BYTES,
+    )?;
+    let timestamp: TufTimestampMetadata =
+        serde_json::from_slice(&ts_bytes).map_err(|e| HubTrustError::InvalidEncoding {
+            detail: format!("invalid TufTimestampMetadata JSON: {e}"),
+        })?;
+    if timestamp.version < local_state.timestamp_version {
+        return Err(HubTrustError::RollbackDetected {
+            role: "timestamp".to_owned(),
+            incoming: timestamp.version,
+            pinned: local_state.timestamp_version,
+        });
+    }
+    check_not_expired("timestamp", timestamp.expires_utc_secs, now_utc_secs)?;
+    if timestamp.revocation_epoch != revocation.epoch {
+        return Err(HubTrustError::DigestMismatch {
+            context: "timestamp revocation_epoch".to_owned(),
+        });
+    }
+
+    // 4. Verify snapshot metadata bound to timestamp and revocation hashes.
+    let (snapshot_bytes, _) = verify_dsse_threshold(
+        "snapshot",
+        HUB_DSSE_SNAPSHOT_PAYLOAD_TYPE,
+        &snap_pkg.snapshot_envelope,
+        &active_root.keys,
+        &active_root.snapshot,
+        &revoked_keys,
+        MAX_TUF_METADATA_BYTES,
+    )?;
+    ct_eq_hex_digest(&snapshot_bytes, &timestamp.snapshot_sha256, "snapshot")?;
+    let snapshot: TufSnapshotMetadata =
+        serde_json::from_slice(&snapshot_bytes).map_err(|e| HubTrustError::InvalidEncoding {
+            detail: format!("invalid TufSnapshotMetadata JSON: {e}"),
+        })?;
+    if snapshot.version != timestamp.snapshot_version {
+        return Err(HubTrustError::DigestMismatch {
+            context: "snapshot version vs timestamp".to_owned(),
+        });
+    }
+    if snapshot.version < local_state.snapshot_version {
+        return Err(HubTrustError::RollbackDetected {
+            role: "snapshot".to_owned(),
+            incoming: snapshot.version,
+            pinned: local_state.snapshot_version,
+        });
+    }
+    check_not_expired("snapshot", snapshot.expires_utc_secs, now_utc_secs)?;
+    if snapshot.revocation_epoch != revocation.epoch {
+        return Err(HubTrustError::DigestMismatch {
+            context: "snapshot revocation_epoch".to_owned(),
+        });
+    }
+    ct_eq_hex_digest(&rev_bytes, &snapshot.revocation_sha256, "revocation")?;
+
+    // 5. Verify exact per-class targets set with zero extra unindexed roles.
+    if snap_pkg.targets_envelopes.len() != snapshot.targets_versions.len()
+        || !snap_pkg
+            .targets_envelopes
+            .keys()
+            .all(|k| snapshot.targets_versions.contains_key(k))
+    {
+        return Err(HubTrustError::DigestMismatch {
+            context: "targets_envelopes keys mismatch snapshot".to_owned(),
+        });
+    }
+
+    let mut next_targets_versions = local_state.targets_versions.clone();
+    let mut expected_manifests: BTreeMap<String, (HubArtifactClass, HubTargetDigest)> =
+        BTreeMap::new();
+    for (&class, meta) in &snapshot.targets_versions {
+        let Some(delegation) = active_root.targets.get(&class) else {
+            return Err(HubTrustError::CrossClassKeyViolation {
+                key_id: String::new(),
+                role: class_name(class).to_owned(),
+            });
+        };
+        let Some(env) = snap_pkg.targets_envelopes.get(&class) else {
+            return Err(HubTrustError::DigestMismatch {
+                context: format!("missing targets envelope for {}", class_name(class)),
+            });
+        };
+        let (targets_bytes, _) = verify_dsse_threshold(
+            class_name(class),
+            HUB_DSSE_TARGETS_PAYLOAD_TYPE,
+            env,
+            &active_root.keys,
+            delegation,
+            &revoked_keys,
+            MAX_TUF_METADATA_BYTES,
+        )?;
+        if targets_bytes.len() as u64 != meta.bytes {
+            return Err(HubTrustError::DigestMismatch {
+                context: format!("targets byte size for {}", class_name(class)),
+            });
+        }
+        ct_eq_hex_digest(&targets_bytes, &meta.sha256, class_name(class))?;
+        let targets: TufTargetsMetadata =
+            serde_json::from_slice(&targets_bytes).map_err(|e| HubTrustError::InvalidEncoding {
+                detail: format!("invalid TufTargetsMetadata JSON: {e}"),
+            })?;
+        if targets.class != class || targets.version != meta.version {
+            return Err(HubTrustError::DigestMismatch {
+                context: format!("targets metadata mismatch for {}", class_name(class)),
+            });
+        }
+        if let Some(&prev) = local_state.targets_versions.get(&class)
+            && targets.version < prev
+        {
+            return Err(HubTrustError::RollbackDetected {
+                role: class_name(class).to_owned(),
+                incoming: targets.version,
+                pinned: prev,
+            });
+        }
+        check_not_expired(class_name(class), targets.expires_utc_secs, now_utc_secs)?;
+        next_targets_versions.insert(class, targets.version);
+
+        for (id, digest) in targets.manifests {
+            validate_artifact_id(&id, class)?;
+            if expected_manifests
+                .insert(id.clone(), (class, digest))
+                .is_some()
+            {
+                return Err(HubTrustError::InvalidEncoding {
+                    detail: format!("duplicate manifest id '{id}' across targets roles"),
+                });
+            }
+        }
+    }
+
+    // 6. Verify every indexed manifest strictly against its own class delegation.
+    if snap_pkg.manifest_envelopes.len() != expected_manifests.len()
+        || !snap_pkg
+            .manifest_envelopes
+            .keys()
+            .all(|k| expected_manifests.contains_key(k))
+    {
+        return Err(HubTrustError::DigestMismatch {
+            context: "manifest_envelopes keys mismatch targets".to_owned(),
+        });
+    }
+
+    let mut manifests = BTreeMap::new();
+    for (id, (class, target_digest)) in expected_manifests {
+        let Some(delegation) = active_root.targets.get(&class) else {
+            return Err(HubTrustError::CrossClassKeyViolation {
+                key_id: String::new(),
+                role: class_name(class).to_owned(),
+            });
+        };
+        let Some(env) = snap_pkg.manifest_envelopes.get(&id) else {
+            return Err(HubTrustError::DigestMismatch {
+                context: format!("missing manifest envelope for '{id}'"),
+            });
+        };
+        let (manifest_bytes, verified_key_ids) = verify_dsse_threshold(
+            class_name(class),
+            HUB_DSSE_MANIFEST_PAYLOAD_TYPE,
+            env,
+            &active_root.keys,
+            delegation,
+            &revoked_keys,
+            MAX_TUF_METADATA_BYTES,
+        )?;
+        ct_eq_hex_digest(&manifest_bytes, &target_digest.sha256, &id)?;
+        let manifest_sha256 = sha256_hex_lower(&manifest_bytes);
+        if revoked_manifests.contains(&manifest_sha256) {
+            return Err(HubTrustError::ManifestRevoked {
+                sha256: manifest_sha256,
+            });
+        }
+        let manifest: HubManifest = serde_json::from_slice(&manifest_bytes).map_err(|e| {
+            HubTrustError::InvalidEncoding {
+                detail: format!("invalid HubManifest JSON for '{id}': {e}"),
+            }
+        })?;
+        if revoked_manifests.contains(&manifest.sha256) {
+            return Err(HubTrustError::ManifestRevoked {
+                sha256: manifest.sha256.clone(),
+            });
+        }
+        validate_manifest_contents(&id, class, &target_digest, &manifest, opts)?;
+        manifests.insert(
+            id,
+            VerifiedManifestEntry {
+                manifest,
+                manifest_sha256,
+                verified_key_ids,
+            },
+        );
+    }
+
+    let next_client_state = TufClientState {
+        root_version: active_root.version,
+        timestamp_version: timestamp.version,
+        snapshot_version: snapshot.version,
+        revocation_epoch: revocation.epoch,
+        targets_versions: next_targets_versions,
+    };
+
+    Ok(VerifiedHubSnapshot {
+        root: active_root,
+        timestamp,
+        snapshot,
+        revocation,
+        manifests,
+        next_client_state,
+    })
+}
+
+/// Validates a per-invocation `UserPinned` unsigned model weight request (`ADR-0014`).
+pub fn authorize_user_pinned_weight(
+    class: HubArtifactClass,
+    req: &UserPinnedWeightRequest,
+    org_mdm_active: bool,
+) -> Result<HubTrustTier, HubTrustError> {
+    if !class.allows_user_pinned() {
+        return Err(HubTrustError::UserPinnedRequiresModelWeight);
+    }
+    if org_mdm_active {
+        return Err(HubTrustError::UserPinnedBlockedByOrgMdm);
+    }
+    if !is_valid_commit_oid_lower(&req.commit_oid) {
+        return Err(HubTrustError::InvalidCommitOid {
+            oid: req.commit_oid.clone(),
+        });
+    }
+    if !is_valid_sha256_lower(&req.expected_sha256) {
+        return Err(HubTrustError::InvalidSha256 {
+            digest: req.expected_sha256.clone(),
+        });
+    }
+    if req.expected_bytes == 0 {
+        return Err(HubTrustError::InvalidChunkLayout {
+            id: req.expected_sha256.clone(),
+            detail: "expected_bytes must be greater than zero".to_owned(),
+        });
+    }
+    if !is_allowed_hub_spdx(&req.license_spdx, HubArtifactClass::ModelWeight) {
+        return Err(HubTrustError::LicenseNotAllowed {
+            spdx: req.license_spdx.clone(),
+            class: class_name(HubArtifactClass::ModelWeight).to_owned(),
+        });
+    }
+    let _ = validate_weight_url_format(&req.mirror_url)?;
+    Ok(HubTrustTier::UserPinned)
+}
+
+/// Builds a deterministic, signed [`StaticHubSnapshot`] for static Hub publishing and tests.
+pub fn build_signed_hub_snapshot(
+    root: &TufRootMetadata,
+    revocation: &TufRevocationMetadata,
+    manifests: &[HubManifest],
+    versions: &HubSnapshotVersions,
+    signing_keys: &HubSnapshotSigningKeys<'_>,
+) -> Result<StaticHubSnapshot, HubTrustError> {
+    let root_bytes = serde_json::to_vec(root).map_err(|e| HubTrustError::InvalidEncoding {
+        detail: format!("serialize root: {e}"),
+    })?;
+    let root_envelope =
+        sign_dsse_envelope(HUB_DSSE_ROOT_PAYLOAD_TYPE, &root_bytes, &signing_keys.root)?;
+
+    let rev_bytes = serde_json::to_vec(revocation).map_err(|e| HubTrustError::InvalidEncoding {
+        detail: format!("serialize revocation: {e}"),
+    })?;
+    let revocation_envelope = sign_dsse_envelope(
+        HUB_DSSE_REVOCATION_PAYLOAD_TYPE,
+        &rev_bytes,
+        &signing_keys.revocation,
+    )?;
+    let rev_sha256 = sha256_hex_lower(&rev_bytes);
+
+    let mut grouped: BTreeMap<HubArtifactClass, BTreeMap<String, HubTargetDigest>> =
+        BTreeMap::new();
+    let mut manifest_envelopes = BTreeMap::new();
+    for manifest in manifests {
+        let Some(class_signers) = signing_keys.targets.get(&manifest.class) else {
+            return Err(HubTrustError::SignatureInvalid {
+                detail: format!(
+                    "missing signing keys for class {}",
+                    class_name(manifest.class)
+                ),
+            });
+        };
+        let m_bytes = serde_json::to_vec(manifest).map_err(|e| HubTrustError::InvalidEncoding {
+            detail: format!("serialize manifest '{}': {e}", manifest.id),
+        })?;
+        let m_sha = sha256_hex_lower(&m_bytes);
+        let env = sign_dsse_envelope(HUB_DSSE_MANIFEST_PAYLOAD_TYPE, &m_bytes, class_signers)?;
+        manifest_envelopes.insert(manifest.id.clone(), env);
+        grouped.entry(manifest.class).or_default().insert(
+            manifest.id.clone(),
+            HubTargetDigest {
+                sha256: m_sha,
+                byte_size: manifest.byte_size,
+                license_spdx: manifest.license_spdx.clone(),
+            },
+        );
+    }
+
+    let mut targets_envelopes = BTreeMap::new();
+    let mut targets_meta_map = BTreeMap::new();
+    for (class, map) in grouped {
+        let Some(class_signers) = signing_keys.targets.get(&class) else {
+            return Err(HubTrustError::SignatureInvalid {
+                detail: format!("missing signing keys for class {}", class_name(class)),
+            });
+        };
+        let version = versions.targets_versions.get(&class).copied().unwrap_or(1);
+        let targets = TufTargetsMetadata {
+            class,
+            version,
+            expires_utc_secs: versions.expires_utc_secs,
+            manifests: map,
+        };
+        let t_bytes = serde_json::to_vec(&targets).map_err(|e| HubTrustError::InvalidEncoding {
+            detail: format!("serialize targets {}: {e}", class_name(class)),
+        })?;
+        let t_sha = sha256_hex_lower(&t_bytes);
+        let env = sign_dsse_envelope(HUB_DSSE_TARGETS_PAYLOAD_TYPE, &t_bytes, class_signers)?;
+        targets_envelopes.insert(class, env);
+        targets_meta_map.insert(
+            class,
+            TufTargetFileMeta {
+                version,
+                sha256: t_sha,
+                bytes: t_bytes.len() as u64,
+            },
+        );
+    }
+
+    let snapshot = TufSnapshotMetadata {
+        version: versions.snapshot_version,
+        expires_utc_secs: versions.expires_utc_secs,
+        targets_versions: targets_meta_map,
+        revocation_epoch: revocation.epoch,
+        revocation_sha256: rev_sha256,
+    };
+    let snap_bytes = serde_json::to_vec(&snapshot).map_err(|e| HubTrustError::InvalidEncoding {
+        detail: format!("serialize snapshot: {e}"),
+    })?;
+    let snapshot_envelope = sign_dsse_envelope(
+        HUB_DSSE_SNAPSHOT_PAYLOAD_TYPE,
+        &snap_bytes,
+        &signing_keys.snapshot,
+    )?;
+    let snap_sha256 = sha256_hex_lower(&snap_bytes);
+
+    let timestamp = TufTimestampMetadata {
+        version: versions.timestamp_version,
+        expires_utc_secs: versions.expires_utc_secs,
+        snapshot_version: versions.snapshot_version,
+        snapshot_sha256: snap_sha256,
+        revocation_epoch: revocation.epoch,
+    };
+    let ts_bytes = serde_json::to_vec(&timestamp).map_err(|e| HubTrustError::InvalidEncoding {
+        detail: format!("serialize timestamp: {e}"),
+    })?;
+    let timestamp_envelope = sign_dsse_envelope(
+        HUB_DSSE_TIMESTAMP_PAYLOAD_TYPE,
+        &ts_bytes,
+        &signing_keys.timestamp,
+    )?;
+
+    Ok(StaticHubSnapshot {
+        schema_version: HUB_SNAPSHOT_SCHEMA_VERSION,
+        generated_utc_secs: versions.generated_utc_secs,
+        root_envelope,
+        timestamp_envelope,
+        snapshot_envelope,
+        revocation_envelope,
+        targets_envelopes,
+        manifest_envelopes,
+    })
+}
+
+/// Convenience helper for callers creating a [`MirrorLocator`] entry.
+pub fn mirror_locator(url: &str, commit_oid: Option<&str>, provider: &str) -> MirrorLocator {
+    MirrorLocator {
+        url: url.to_owned(),
+        commit_oid: commit_oid.map(str::to_owned),
+        provider: provider.to_owned(),
+    }
+}
