@@ -1008,3 +1008,42 @@ fn roadmap_partition_drift_catches_stale_and_accepts_canonical() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn pitch_solicitation_lint_allows_safe_compounds_and_blocks_offering_terms() {
+    let safe_copy = "A memory-safe, type-safe, fail-safe, CVD-safe, thread-safe runtime.";
+    let ok = srx_docgen::check::check_public_jargon_text("investors/index.html", safe_copy);
+    assert!(
+        ok.is_empty(),
+        "expected safe compounds to pass, got: {ok:?}"
+    );
+
+    let readme_ok = srx_docgen::check::check_public_jargon_text("pitch/README.md", safe_copy);
+    assert!(
+        readme_ok.is_empty(),
+        "expected safe compounds in pitch/README.md to pass, got: {readme_ok:?}"
+    );
+
+    for bad in [
+        "Signed a SAFE with angels.",
+        "Standard valuation cap applies.",
+        "Issued a convertible note yesterday.",
+        "Open seed round now.",
+        "Reg D notice pending.",
+    ] {
+        let hits = srx_docgen::check::check_public_jargon_text("investors/index.html", bad);
+        assert!(
+            hits.iter().any(|v| v.code == "PITCH_SOLICITATION_TERM"),
+            "expected PITCH_SOLICITATION_TERM for '{bad}', got: {hits:?}"
+        );
+    }
+
+    let non_investor = srx_docgen::check::check_public_jargon_text(
+        "design/business.md",
+        "Optional SAFE terms remain private.",
+    );
+    assert!(
+        non_investor.is_empty(),
+        "expected non-investor docs to skip pitch solicitation lint: {non_investor:?}"
+    );
+}

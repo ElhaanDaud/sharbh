@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="t2">
+  <title id="t2">Four failure modes in fragmented agent tools</title>
+  <rect width="1280" height="720" rx="20" fill="#0D1117"/>
+  <rect x="80" y="80" width="530" height="250" rx="14" fill="#161D29" stroke="#F87171" stroke-width="2"/>
+  <text x="120" y="145" fill="#F87171" font-family="ui-monospace, monospace" font-size="20" font-weight="700">01 · SECRET LEAKS</text>
+  <text x="120" y="200" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="28" font-weight="700">Ambient Keys in Env</text>
+  <text x="120" y="250" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="20">Raw API tokens enter every child process.</text>
+  <rect x="670" y="80" width="530" height="250" rx="14" fill="#161D29" stroke="#F59E0B" stroke-width="2"/>
+  <text x="710" y="145" fill="#F59E0B" font-family="ui-monospace, monospace" font-size="20" font-weight="700">02 · MEMORY BLOAT</text>
+  <text x="710" y="200" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="28" font-weight="700">Browser Stack Overhead</text>
+  <text x="710" y="250" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="20">Idle editors consume hundreds of MB.</text>
+  <rect x="80" y="390" width="530" height="250" rx="14" fill="#161D29" stroke="#38BDF8" stroke-width="2"/>
+  <text x="120" y="455" fill="#38BDF8" font-family="ui-monospace, monospace" font-size="20" font-weight="700">03 · WEAK POLICY</text>
+  <text x="120" y="510" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="28" font-weight="700">Prompt-Only Guardrails</text>
+  <text x="120" y="560" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="20">Untrusted repos bypass soft instructions.</text>
+  <rect x="670" y="390" width="530" height="250" rx="14" fill="#161D29" stroke="#EA580C" stroke-width="2"/>
+  <text x="710" y="455" fill="#EA580C" font-family="ui-monospace, monospace" font-size="20" font-weight="700">04 · AUDIT GAPS</text>
+  <text x="710" y="510" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="28" font-weight="700">No Verifiable Ledger</text>
+  <text x="710" y="560" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="20">Security teams lack tamper-evident proof.</text>
+</svg>

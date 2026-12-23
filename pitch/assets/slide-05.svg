@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="t5">
+  <title id="t5">Target idle memory budgets (unmeasured pre-code)</title>
+  <rect width="1280" height="720" rx="20" fill="#0D1117"/>
+  <text x="90" y="100" fill="#F59E0B" font-family="ui-monospace, monospace" font-size="20" font-weight="700">TARGET BUDGET — UNMEASURED AT VERSION 0.0.1</text>
+  <text x="90" y="190" fill="#F8FAFC" font-family="ui-monospace, monospace" font-size="22">Terminal Mux</text>
+  <rect x="340" y="160" width="90" height="44" rx="6" fill="#4ADE80"/>
+  <text x="450" y="190" fill="#CBD5E1" font-family="ui-monospace, monospace" font-size="22">&lt; 15 MB base</text>
+  <text x="90" y="290" fill="#F8FAFC" font-family="ui-monospace, monospace" font-size="22">Local Daemon</text>
+  <rect x="340" y="260" width="220" height="44" rx="6" fill="#38BDF8"/>
+  <text x="580" y="290" fill="#CBD5E1" font-family="ui-monospace, monospace" font-size="22">&lt; 50 MB idle</text>
+  <text x="90" y="390" fill="#F8FAFC" font-family="ui-monospace, monospace" font-size="22">TUI Client</text>
+  <rect x="340" y="360" width="145" height="44" rx="6" fill="#4ADE80"/>
+  <text x="505" y="390" fill="#CBD5E1" font-family="ui-monospace, monospace" font-size="22">&lt; 30 MB idle</text>
+  <text x="90" y="490" fill="#F8FAFC" font-family="ui-monospace, monospace" font-size="22">GPU Desktop</text>
+  <rect x="340" y="460" width="520" height="44" rx="6" fill="#EA580C"/>
+  <text x="880" y="490" fill="#CBD5E1" font-family="ui-monospace, monospace" font-size="22">&lt; 250 MB base</text>
+  <line x1="340" y1="560" x2="1140" y2="560" stroke="#64748B" stroke-width="2"/>
+  <text x="340" y="605" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="18">Budgets define exit gates for future measured release benchmarks.</text>
+</svg>

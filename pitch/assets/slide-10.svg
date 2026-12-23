@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="t10">
+  <title id="t10">Sharbh Trinity 90/10 isolation diagram</title>
+  <rect width="1280" height="720" rx="20" fill="#0D1117"/>
+  <rect x="80" y="180" width="270" height="340" rx="14" fill="#161D29" stroke="#64748B" stroke-width="2" stroke-dasharray="10 6"/>
+  <text x="215" y="260" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="18">LABS · 5%</text>
+  <text x="215" y="325" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="28" font-weight="700">Prangri</text>
+  <text x="215" y="375" text-anchor="middle" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="18">512 MiB edge UI</text>
+  <text x="215" y="445" text-anchor="middle" fill="#F59E0B" font-family="ui-monospace, monospace" font-size="16">Stop-loss gated</text>
+  <line x1="350" y1="350" x2="420" y2="350" stroke="#F87171" stroke-width="3" stroke-dasharray="6 6"/>
+  <text x="385" y="328" text-anchor="middle" fill="#F87171" font-family="ui-monospace, monospace" font-size="14">0 EDGES</text>
+  <rect x="425" y="110" width="430" height="480" rx="18" fill="#1E293B" stroke="#EA580C" stroke-width="4"/>
+  <text x="640" y="210" text-anchor="middle" fill="#EA580C" font-family="ui-monospace, monospace" font-size="22" font-weight="700">CORE PRODUCT · 90%</text>
+  <text x="640" y="310" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="42" font-weight="700">Sharbh</text>
+  <text x="640" y="375" text-anchor="middle" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="22">Pure stable Rust</text>
+  <text x="640" y="420" text-anchor="middle" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="22">Apache-2.0 workspace</text>
+  <text x="640" y="510" text-anchor="middle" fill="#4ADE80" font-family="ui-monospace, monospace" font-size="18">Permanent host line</text>
+  <line x1="855" y1="350" x2="925" y2="350" stroke="#F87171" stroke-width="3" stroke-dasharray="6 6"/>
+  <text x="890" y="328" text-anchor="middle" fill="#F87171" font-family="ui-monospace, monospace" font-size="14">0 EDGES</text>
+  <rect x="930" y="180" width="270" height="340" rx="14" fill="#161D29" stroke="#64748B" stroke-width="2" stroke-dasharray="10 6"/>
+  <text x="1065" y="260" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="18">LABS · 5%</text>
+  <text x="1065" y="325" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="28" font-weight="700">Shulni</text>
+  <text x="1065" y="375" text-anchor="middle" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="18">Systems language</text>
+  <text x="1065" y="445" text-anchor="middle" fill="#F59E0B" font-family="ui-monospace, monospace" font-size="16">Stop-loss gated</text>
+</svg>

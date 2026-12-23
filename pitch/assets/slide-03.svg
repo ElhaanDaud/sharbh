@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="t3">
+  <title id="t3">Single-hop policy gate and host credential proxy</title>
+  <rect width="1280" height="720" rx="20" fill="#0D1117"/>
+  <rect x="80" y="250" width="240" height="200" rx="14" fill="#161D29" stroke="#7E8C9E" stroke-width="2"/>
+  <text x="200" y="335" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="24" font-weight="700">Code Agent</text>
+  <text x="200" y="375" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="16">Zero raw keys</text>
+  <line x1="320" y1="350" x2="400" y2="350" stroke="#38BDF8" stroke-width="4"/>
+  <polygon points="400,340 422,350 400,360" fill="#38BDF8"/>
+  <rect x="425" y="210" width="260" height="280" rx="14" fill="#1E293B" stroke="#EA580C" stroke-width="3"/>
+  <text x="555" y="305" text-anchor="middle" fill="#EA580C" font-family="ui-monospace, monospace" font-size="18" font-weight="700">SINGLE HOP</text>
+  <text x="555" y="350" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="26" font-weight="700">Policy Gate</text>
+  <text x="555" y="395" text-anchor="middle" fill="#CBD5E1" font-family="ui-monospace, monospace" font-size="16">OS Sandbox +</text>
+  <text x="555" y="422" text-anchor="middle" fill="#CBD5E1" font-family="ui-monospace, monospace" font-size="16">Tighten-Only Rules</text>
+  <line x1="685" y1="350" x2="765" y2="350" stroke="#4ADE80" stroke-width="4"/>
+  <polygon points="765,340 787,350 765,360" fill="#4ADE80"/>
+  <rect x="790" y="250" width="240" height="200" rx="14" fill="#161D29" stroke="#4ADE80" stroke-width="2"/>
+  <text x="910" y="335" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="24" font-weight="700">Host Proxy</text>
+  <text x="910" y="375" text-anchor="middle" fill="#4ADE80" font-family="ui-monospace, monospace" font-size="16">Scoped auth only</text>
+  <line x1="1030" y1="350" x2="1095" y2="350" stroke="#64748B" stroke-width="3" stroke-dasharray="8 6"/>
+  <rect x="1100" y="280" width="120" height="140" rx="12" fill="#070A0F" stroke="#64748B" stroke-width="2"/>
+  <text x="1160" y="345" text-anchor="middle" fill="#CBD5E1" font-family="ui-monospace, monospace" font-size="16">Pinned</text>
+  <text x="1160" y="370" text-anchor="middle" fill="#CBD5E1" font-family="ui-monospace, monospace" font-size="16">API / Off</text>
+</svg>

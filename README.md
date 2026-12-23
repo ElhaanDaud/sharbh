@@ -139,6 +139,8 @@ Core `v0.1.0` scope and guardrails:
 
 </details>
 
+* **Investor thesis (informational only):** [pitch/README.md](./pitch/README.md) · [sharbh.dev/investors/](https://sharbh.dev/investors/) (zero-JS thesis deck, pre-revenue and pre-incorporation at `0.0.1`).
+
 ---
 
 ## Architecture
@@ -395,6 +397,8 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 <!-- srx:sync:end:readme_research_drawer -->
 
 </details>
+
+* **Investor thesis (informational only):** [pitch/README.md](./pitch/README.md) · [sharbh.dev/investors/](https://sharbh.dev/investors/) (zero-JS thesis deck, pre-revenue and pre-incorporation at `0.0.1`).
 
 ---
 

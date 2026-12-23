@@ -262,7 +262,9 @@ fn check_cleanroom_assets(repo_root: &Path, errors: &mut Vec<String>) {
         "hub",
         "node_modules",
     ];
-    const BANNED_EXTS: &[&str] = &["pdf", "ttf", "otf", "woff", "woff2"];
+    const BANNED_EXTS: &[&str] = &[
+        "pdf", "ttf", "otf", "woff", "woff2", "pptx", "mp4", "webm", "opus", "mp3", "wav",
+    ];
     let mut banned_files = Vec::new();
     walk_cleanroom_files(
         repo_root,
@@ -275,7 +277,7 @@ fn check_cleanroom_assets(repo_root: &Path, errors: &mut Vec<String>) {
     banned_files.sort();
     for rel in banned_files {
         errors.push(format!(
-            "Forbidden binary asset '{rel}' (PDF/font files are excluded from Git under P-01/P-06)."
+            "Forbidden binary asset '{rel}' (PDF, font, deck, audio, and video binaries are excluded from Git under P-01/P-06)."
         ));
     }
 

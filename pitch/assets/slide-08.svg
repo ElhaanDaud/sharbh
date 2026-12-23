@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="t8">
+  <title id="t8">CLI-first adoption into regulated enterprise pilots</title>
+  <rect width="1280" height="720" rx="20" fill="#0D1117"/>
+  <rect x="80" y="200" width="320" height="320" rx="14" fill="#161D29" stroke="#38BDF8" stroke-width="3"/>
+  <text x="240" y="275" text-anchor="middle" fill="#38BDF8" font-family="ui-monospace, monospace" font-size="20" font-weight="700">STEP 1</text>
+  <text x="240" y="340" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="26" font-weight="700">CLI Wrapper</text>
+  <text x="240" y="400" text-anchor="middle" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="19">Wrap existing tools</text>
+  <text x="240" y="435" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="18">Zero editor migration</text>
+  <line x1="400" y1="360" x2="465" y2="360" stroke="#38BDF8" stroke-width="4"/>
+  <polygon points="465,350 487,360 465,370" fill="#38BDF8"/>
+  <rect x="490" y="200" width="320" height="320" rx="14" fill="#161D29" stroke="#F59E0B" stroke-width="3"/>
+  <text x="650" y="275" text-anchor="middle" fill="#F59E0B" font-family="ui-monospace, monospace" font-size="20" font-weight="700">STEP 2</text>
+  <text x="650" y="340" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="26" font-weight="700">CI Policy Pilot</text>
+  <text x="650" y="400" text-anchor="middle" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="19">Offline rule checks</text>
+  <text x="650" y="435" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="18">Under 15 minutes</text>
+  <line x1="810" y1="360" x2="875" y2="360" stroke="#4ADE80" stroke-width="4"/>
+  <polygon points="875,350 897,360 875,370" fill="#4ADE80"/>
+  <rect x="900" y="200" width="300" height="320" rx="14" fill="#161D29" stroke="#4ADE80" stroke-width="3"/>
+  <text x="1050" y="275" text-anchor="middle" fill="#4ADE80" font-family="ui-monospace, monospace" font-size="20" font-weight="700">STEP 3</text>
+  <text x="1050" y="340" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="26" font-weight="700">Annual Bundle</text>
+  <text x="1050" y="400" text-anchor="middle" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="19">Platform + seat bands</text>
+  <text x="1050" y="435" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="18">Entity forms at LOI</text>
+</svg>

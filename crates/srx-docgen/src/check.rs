@@ -49,6 +49,7 @@ const PUBLIC_DOCS: &[&str] = &[
     "GOVERNANCE.md",
     "MAINTAINERS.md",
     "CONDUCT.md",
+    "pitch/README.md",
 ];
 
 const STYLE_STRICT_DOCS: &[&str] = &[
@@ -69,6 +70,7 @@ const STYLE_STRICT_DOCS: &[&str] = &[
     "scripts/README.md",
     "brand/DESIGN.md",
     "brand/ICONOGRAPHY.md",
+    "pitch/README.md",
 ];
 
 const HEADER_DIRS: &[&str] = &[
@@ -82,6 +84,7 @@ const HEADER_DIRS: &[&str] = &[
     "research",
     "principles",
     "learn",
+    "pitch",
 ];
 
 pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> {
@@ -1652,6 +1655,109 @@ pub fn check_public_jargon_text(rel: &str, text: &str) -> Vec<Violation> {
     out
 }
 
+fn is_investor_surface(rel: &str) -> bool {
+    rel.starts_with("pitch/") || rel.starts_with("investors/")
+}
+
+fn check_pitch_solicitation(rel: &str, text: &str, out: &mut Vec<Violation>) {
+    let (skipped, body_text) = strip_frontmatter(text);
+    let mut in_fence = false;
+    let mut fence_marker = String::new();
+    let lower_phrases = [
+        "valuation cap",
+        "pre-money",
+        "post-money",
+        "convertible note",
+        "equity round",
+        "seed round",
+        "pre-seed",
+        "raising",
+        "discount rate",
+        "pro rata",
+        "lead check",
+        "term sheet",
+        "506(b)",
+        "506(c)",
+        "reg d",
+        "invest now",
+        "accredited only",
+        "wire instructions",
+        "back us",
+    ];
+    for (idx, line) in body_text.lines().enumerate() {
+        if update_fence(line, &mut in_fence, &mut fence_marker) || in_fence {
+            continue;
+        }
+        if contains_word_strict_hyphen(line, "SAFE") {
+            out.push(Violation::error(
+                rel.to_owned(),
+                skipped + idx + 1,
+                "PITCH_SOLICITATION_TERM",
+                "Remove securities-offering term `SAFE` from public investor surface.".to_owned(),
+            ));
+        }
+        let lower = line.to_lowercase();
+        for phrase in lower_phrases {
+            if contains_phrase_strict(&lower, phrase) {
+                out.push(Violation::error(
+                    rel.to_owned(),
+                    skipped + idx + 1,
+                    "PITCH_SOLICITATION_TERM",
+                    format!(
+                        "Remove securities-offering phrase `{phrase}` from public investor surface."
+                    ),
+                ));
+            }
+        }
+    }
+}
+
+fn contains_word_strict_hyphen(haystack: &str, needle: &str) -> bool {
+    let mut start = 0;
+    while let Some(pos) = haystack[start..].find(needle) {
+        let abs = start + pos;
+        let end = abs + needle.len();
+        let prev_ok = abs == 0
+            || !haystack[..abs]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+        let next_ok = end == haystack.len()
+            || !haystack[end..]
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+        if prev_ok && next_ok {
+            return true;
+        }
+        start = abs + 1;
+    }
+    false
+}
+
+fn contains_phrase_strict(haystack: &str, needle: &str) -> bool {
+    let mut start = 0;
+    while let Some(pos) = haystack[start..].find(needle) {
+        let abs = start + pos;
+        let end = abs + needle.len();
+        let prev_ok = abs == 0
+            || !haystack[..abs]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+        let next_ok = end == haystack.len()
+            || !haystack[end..]
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+        if prev_ok && next_ok {
+            return true;
+        }
+        start = abs + 1;
+    }
+    false
+}
+
 fn check_public_jargon(rel: &str, text: &str, out: &mut Vec<Violation>) {
     let (skipped, body_text) = strip_frontmatter(text);
     let mut in_fence = false;
@@ -1679,6 +1785,9 @@ fn check_public_jargon(rel: &str, text: &str, out: &mut Vec<Violation>) {
                 ));
             }
         }
+    }
+    if is_investor_surface(rel) {
+        check_pitch_solicitation(rel, text, out);
     }
 }
 
