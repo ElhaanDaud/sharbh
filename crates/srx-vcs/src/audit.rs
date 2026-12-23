@@ -7,10 +7,14 @@ use std::path::{Path, PathBuf};
 const MAX_CONFIG_BYTES: usize = 256 * 1024;
 const MAX_VALUE_PREVIEW: usize = 80;
 
-const fn is_bidi_override(ch: char) -> bool {
+pub(crate) const fn is_bidi_override(ch: char) -> bool {
     matches!(
         ch,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{FEFF}'
     )
 }
 
@@ -180,6 +184,11 @@ impl ConfigAudit {
                 } else {
                     let raw = read_file_nofollow_capped(&commondir_file, 4096)?;
                     let rel = String::from_utf8_lossy(&raw).trim().to_owned();
+                    if rel.chars().any(|c| c.is_control() || is_bidi_override(c)) {
+                        return Err(VcsError::UnsafeConfigBlocked {
+                            key: "commondir.invalid".to_owned(),
+                        });
+                    }
                     if !rel.is_empty() {
                         let common = PathBuf::from(rel);
                         let common_abs = if common.is_absolute() {
@@ -270,7 +279,7 @@ pub(crate) fn is_blocked_config_entry(
 ) -> bool {
     let sec = section.to_ascii_lowercase();
     let k = key.to_ascii_lowercase();
-    let v = val.trim().trim_matches('"');
+    let v = val.trim().trim_matches('"').trim();
     let sec_main = sec.split('.').next().unwrap_or("");
 
     if matches!(
@@ -310,7 +319,7 @@ pub(crate) fn is_blocked_config_entry(
     if sec_main == "fsmonitor" {
         return !has_equals || !is_false_value(v);
     }
-    if sec_main == "gpg" && k == "program" {
+    if sec_main == "gpg" && matches!(k.as_str(), "program" | "defaultkeycommand") {
         return !has_equals || !v.is_empty();
     }
     if sec_main == "filter" && matches!(k.as_str(), "clean" | "smudge" | "process") {
@@ -341,7 +350,7 @@ pub(crate) fn is_blocked_config_entry(
     if (sec == "protocol.ext" || sec == "protocol.fd") && k == "allow" {
         return !v.eq_ignore_ascii_case("never");
     }
-    if sec_main == "protocol" && k == "allow" && v.eq_ignore_ascii_case("always") {
+    if sec_main == "protocol" && k == "allow" && (!has_equals || v.eq_ignore_ascii_case("always")) {
         return true;
     }
     if sec_main == "submodule" && k == "update" && v.starts_with('!') {
@@ -412,7 +421,13 @@ fn strip_inline_comment(val: &str) -> &str {
 
 fn truncate_preview(raw: &str) -> String {
     raw.chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
+        .map(|c| {
+            if c.is_control() || is_bidi_override(c) {
+                ' '
+            } else {
+                c
+            }
+        })
         .take(MAX_VALUE_PREVIEW)
         .collect()
 }

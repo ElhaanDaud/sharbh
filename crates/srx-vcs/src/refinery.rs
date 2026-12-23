@@ -1,5 +1,6 @@
 //! Idempotent `RefineryQueue`, bisection, crash recovery, and bounded `TasteDiffFeed` (`VCS-05, 06, 09`).
 
+use crate::audit::is_bidi_override;
 use crate::runner::validate_ref_name;
 use crate::schema::validate_canonical_oid;
 use crate::{
@@ -12,6 +13,12 @@ use srx_proto::{IdempotencyKey, Oid};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
+/// Maximum queued items permitted in [`LocalRefineryQueue`].
+pub const MAX_REFINERY_QUEUE_ITEMS: usize = 4_096;
+/// Maximum required verification lanes permitted per [`RefineryItem`].
+pub const MAX_REFINERY_REQUIRED_LANES: usize = 64;
+/// Maximum byte length permitted for one verification lane label.
+pub const MAX_REFINERY_LANE_BYTES: usize = 128;
 const MAX_TASTE_EVENTS: usize = 4_096;
 const MAX_TASTE_HUNK_BYTES: usize = 16 * 1024;
 const MAX_TASTE_META_BYTES: usize = 1024;
@@ -367,6 +374,21 @@ impl RefineryQueue for LocalRefineryQueue {
     fn enqueue(&self, mut item: RefineryItem) -> Result<u64, VcsError> {
         validate_canonical_oid(&item.head_oid)?;
         validate_ref_name(&item.target_branch, "target_branch")?;
+        if item.required_lanes.len() > MAX_REFINERY_REQUIRED_LANES {
+            return Err(VcsError::Io(
+                "refinery item exceeds required_lanes limit".to_owned(),
+            ));
+        }
+        for lane in &item.required_lanes {
+            if lane.is_empty()
+                || lane.len() > MAX_REFINERY_LANE_BYTES
+                || lane.chars().any(|c| c.is_control() || is_bidi_override(c))
+            {
+                return Err(VcsError::Io(
+                    "refinery item contains invalid verification lane".to_owned(),
+                ));
+            }
+        }
         let fingerprint = fingerprint_item(&item);
 
         let mut guard = self
@@ -380,6 +402,11 @@ impl RefineryQueue for LocalRefineryQueue {
             return Err(VcsError::RefCasConflict {
                 ref_name: format!("refinery:idempotency_mismatch:{}", item.target_branch),
             });
+        }
+        if guard.queued.len() >= MAX_REFINERY_QUEUE_ITEMS
+            || guard.all_items.len() >= MAX_REFINERY_QUEUE_ITEMS.saturating_mul(4)
+        {
+            return Err(VcsError::Io("refinery queue capacity exceeded".to_owned()));
         }
         let id = guard.next_queue_id;
         guard.next_queue_id = guard.next_queue_id.saturating_add(1);
@@ -564,6 +591,18 @@ impl TasteDiffFeed for InMemoryTasteDiffFeed {
                 "taste diff hunk exceeds {} bytes",
                 self.max_hunk_bytes
             )));
+        }
+        for meta in [
+            event.event_id.as_str(),
+            event.repo_id.as_str(),
+            event.file_path.as_str(),
+            event.reason_code.as_deref().unwrap_or(""),
+        ] {
+            if meta.chars().any(|c| c.is_control() || is_bidi_override(c)) {
+                return Err(VcsError::Io(
+                    "taste diff metadata contains control or bidi character".to_owned(),
+                ));
+            }
         }
         for field in [
             event.event_id.as_str(),

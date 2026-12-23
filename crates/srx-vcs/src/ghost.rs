@@ -1,5 +1,6 @@
 //! Isolated `0700` `ghost-odb` storage, rollback guard, and crash garbage collection (`FF-004`, `VCS-04, 11`).
 
+use crate::audit::is_bidi_override;
 use crate::gix_reader::{probe_ref_backend, probe_repo_algo};
 use crate::runner::{
     HardenedGitRunner, oid_to_hex, parse_oid_hex, validate_ref_name, validate_single_segment,
@@ -10,12 +11,28 @@ use serde::{Deserialize, Serialize};
 use srx_proto::{ChangeId, Oid, RepoHashAlgo};
 use srx_sys::{AdvisoryFileLock, ConfinedDir, FileLock, NativeFs, OsClock, OsFs, SystemClock};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const LEDGER_FILE: &str = "ledger.json";
 const MAX_LEDGER_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_LEDGER_ENTRIES: usize = 4_096;
 static TMP_INDEX_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn validate_odb_root_path(path: &Path) -> Result<(), VcsError> {
+    if path.as_os_str().is_empty()
+        || path.components().any(|c| matches!(c, Component::ParentDir))
+        || path
+            .to_string_lossy()
+            .chars()
+            .any(|c| c.is_control() || is_bidi_override(c))
+    {
+        return Err(VcsError::Io(
+            "ghost-odb path is empty or contains traversal, control, or bidi character".to_owned(),
+        ));
+    }
+    Ok(())
+}
 
 fn reject_if_symlink_or_nonfile(path: &Path, label: &str) -> Result<bool, VcsError> {
     match fs::symlink_metadata(path) {
@@ -508,6 +525,7 @@ impl GhostOdbManager {
 
     /// Deletes orphan `Preparing` and `RollingBack` entries, unused temporary indexes, and unreachable objects (`VCS-04`).
     pub fn recover_on_startup(&self) -> Result<GhostGcReport, VcsError> {
+        validate_odb_root_path(&self.config.odb_root)?;
         let mut report = GhostGcReport::default();
         if !reject_if_symlink_or_nondir(&self.config.odb_root, "ghost-odb root")? {
             return Ok(report);
@@ -567,6 +585,7 @@ impl GhostOdbManager {
     /// Removes unreferenced ghost refs and prunes unreachable objects inside `ghost-odb` (`VCS-11`).
     /// Accepts either full `refs/sharbh/ghost/<change>/<checkpoint>` refs or exact leaf `checkpoint_id` values.
     pub fn garbage_collect(&self, keep_ids: &[String]) -> Result<u64, VcsError> {
+        validate_odb_root_path(&self.config.odb_root)?;
         if !reject_if_symlink_or_nondir(&self.config.odb_root, "ghost-odb root")? {
             return Ok(0);
         }
@@ -656,8 +675,29 @@ impl GhostOdbManager {
         let bytes = NativeFs
             .read_capped_under(&confined, LEDGER_FILE, MAX_LEDGER_BYTES)
             .map_err(|e| VcsError::Io(format!("read ghost ledger failed: {e}")))?;
-        serde_json::from_slice(&bytes)
-            .map_err(|e| VcsError::Io(format!("parse ghost ledger failed: {e}")))
+        let entries: Vec<GhostLedgerEntry> = serde_json::from_slice(&bytes)
+            .map_err(|e| VcsError::Io(format!("parse ghost ledger failed: {e}")))?;
+        if entries.len() > MAX_LEDGER_ENTRIES {
+            return Err(VcsError::Io(
+                "ghost ledger exceeds maximum entry count".to_owned(),
+            ));
+        }
+        for entry in &entries {
+            validate_canonical_oid(&entry.base_oid)?;
+            validate_canonical_oid(&entry.tree_oid)?;
+            if let Some(ref c) = entry.commit_oid {
+                validate_canonical_oid(c)?;
+            }
+            validate_single_segment(&entry.checkpoint_id, "checkpoint_id")?;
+            let valid_prefix = entry.shadow_ref.starts_with("refs/sharbh/ghost/")
+                || entry.shadow_ref.starts_with("refs/sharbh/rollback/");
+            if !valid_prefix || validate_ref_name(&entry.shadow_ref, "shadow_ref").is_err() {
+                return Err(VcsError::Io(
+                    "ghost ledger contains invalid shadow_ref".to_owned(),
+                ));
+            }
+        }
+        Ok(entries)
     }
 
     fn write_ledger(&self, entries: &[GhostLedgerEntry]) -> Result<(), VcsError> {
@@ -691,6 +731,7 @@ impl GhostOdbManager {
 }
 
 fn ensure_private_dir(path: &Path) -> Result<(), VcsError> {
+    validate_odb_root_path(path)?;
     if let Ok(meta) = fs::symlink_metadata(path) {
         if meta.file_type().is_symlink() {
             return Err(VcsError::UnsafeConfigBlocked {

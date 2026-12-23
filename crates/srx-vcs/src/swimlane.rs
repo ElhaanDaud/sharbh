@@ -8,6 +8,7 @@ use thiserror::Error;
 
 /// One commit row supplied to [`SwimlaneGraph::build`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SwimlaneCommit {
     pub oid: String,
     pub parents: Vec<String>,
@@ -27,6 +28,7 @@ pub enum SwimlaneEdgeKind {
 
 /// One directed lane connector segment emitted on a [`SwimlaneRow`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SwimlaneEdge {
     pub from_lane: usize,
     pub to_lane: usize,
@@ -35,6 +37,7 @@ pub struct SwimlaneEdge {
 
 /// One laid-out row in a [`SwimlaneGraph`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SwimlaneRow {
     pub oid: String,
     pub lane: usize,
@@ -46,6 +49,7 @@ pub struct SwimlaneRow {
 
 /// Deterministic swimlane commit graph with hooks permanently disabled.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SwimlaneGraph {
     pub rows: Vec<SwimlaneRow>,
     pub max_lanes: usize,

@@ -1,5 +1,6 @@
 //! Rebase-stable AI blame helpers and bounded in-memory blame store (`VCS-05`).
 
+use crate::audit::is_bidi_override;
 use crate::schema::validate_canonical_oid;
 use crate::{AiBlameSpan, VcsError};
 use srx_proto::{ChangeId, Oid};
@@ -8,6 +9,8 @@ use std::sync::Mutex;
 
 const PROMPT_DIGEST_DOMAIN: &[u8] = b"srx:ai-blame:prompt-digest:v1\0";
 const MAX_BLAME_SPANS: usize = 16_384;
+const MAX_BLAME_PATH_BYTES: usize = 1_024;
+const MAX_BLAME_META_BYTES: usize = 256;
 
 /// Calculates a keyed BLAKE3 prompt digest so raw prompts never enter Git or blame logs.
 pub fn compute_prompt_digest(key: &[u8; 32], prompt_bytes: &[u8]) -> [u8; 32] {
@@ -120,8 +123,28 @@ impl AiBlameStore for InMemoryAiBlameIndex {
         if span.line_start == 0 || span.line_start > span.line_end {
             return Err(VcsError::Io("invalid blame line range".to_owned()));
         }
-        if span.file_path.is_empty() || span.file_path.contains('\0') {
+        if span.file_path.is_empty()
+            || span.file_path.len() > MAX_BLAME_PATH_BYTES
+            || span.file_path.starts_with('/')
+            || span.file_path.starts_with('\\')
+            || span.file_path.contains('\\')
+            || span.file_path.split('/').any(|s| s == "..")
+            || span
+                .file_path
+                .chars()
+                .any(|c| c.is_control() || is_bidi_override(c))
+        {
             return Err(VcsError::Io("invalid blame file path".to_owned()));
+        }
+        for meta in [span.model_id.as_deref(), span.verification_tier.as_deref()]
+            .into_iter()
+            .flatten()
+        {
+            if meta.len() > MAX_BLAME_META_BYTES
+                || meta.chars().any(|c| c.is_control() || is_bidi_override(c))
+            {
+                return Err(VcsError::Io("invalid blame metadata field".to_owned()));
+            }
         }
         let mut guard = self
             .spans

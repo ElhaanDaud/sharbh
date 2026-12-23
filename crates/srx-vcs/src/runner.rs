@@ -1,7 +1,7 @@
 //! Hardened out-of-process `git` runner, capability probe, and ref/OID validators (`VCS-01, 02, 10, 12`).
 
 use crate::VcsError;
-use crate::audit::is_blocked_config_entry;
+use crate::audit::{is_bidi_override, is_blocked_config_entry};
 use srx_proto::{Oid, RepoHashAlgo};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -14,6 +14,8 @@ pub const DEFAULT_MAX_STDOUT_BYTES: usize = 32 * 1024 * 1024;
 pub const DEFAULT_MAX_STDERR_BYTES: usize = 64 * 1024;
 /// Maximum UTF-8 bytes that Sharbh copies into [`VcsError::SubprocessFailed::stderr_tail`].
 pub const MAX_STDERR_TAIL_BYTES: usize = 4 * 1024;
+/// Maximum byte length accepted for a Git refname.
+pub const MAX_REF_NAME_BYTES: usize = 1_024;
 /// Default wall-clock timeout for one `git` subprocess in seconds.
 pub const DEFAULT_CMD_TIMEOUT_SECS: u64 = 60;
 
@@ -42,6 +44,12 @@ const FORBIDDEN_EXTRA_ENV: &[&str] = &[
     "GIT_EDITOR",
     "GIT_SEQUENCE_EDITOR",
     "GIT_PROXY_COMMAND",
+    "GIT_COMMON_DIR",
+    "GIT_ATTR_SOURCE",
+    "GIT_HOOKS_PATH",
+    "GIT_SSH_VARIANT",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_GRAFT_FILE",
     "PAGER",
     "EDITOR",
     "VISUAL",
@@ -52,20 +60,22 @@ const FORBIDDEN_EXTRA_ENV: &[&str] = &[
     "BASH_ENV",
     "ENV",
     "ZDOTDIR",
+    "IFS",
+    "PROMPT_COMMAND",
+    "CDPATH",
     "NODE_OPTIONS",
     "PYTHONSTARTUP",
+    "PYTHONPATH",
+    "PYTHONINSPECT",
     "PERL5OPT",
+    "PERL5LIB",
+    "PERL5DB",
     "RUBYOPT",
+    "RUBYLIB",
+    "RUSTC_WRAPPER",
 ];
 
 const MAX_REMOTE_URL_BYTES: usize = 4_096;
-
-const fn is_bidi_override(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-    )
-}
 
 /// Parsed host `git --version` version record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -466,9 +476,12 @@ pub fn zero_oid_hex(algo: RepoHashAlgo) -> &'static str {
     }
 }
 
-/// Rejects empty arguments, control characters, and arguments that start with `-`.
+/// Rejects empty arguments, control/BiDi characters, and arguments that start with `-`.
 pub fn validate_no_flag_prefix(val: &str, label: &str) -> Result<(), VcsError> {
-    if val.is_empty() || val.starts_with('-') || val.chars().any(char::is_control) {
+    if val.is_empty()
+        || val.starts_with('-')
+        || val.chars().any(|c| c.is_control() || is_bidi_override(c))
+    {
         return Err(VcsError::Io(format!("unsafe git argument for {label}")));
     }
     Ok(())
@@ -495,6 +508,7 @@ pub fn validate_single_segment(val: &str, label: &str) -> Result<(), VcsError> {
 /// Validates a full Git refname against `git-check-ref-format` rules.
 pub fn validate_ref_name(val: &str, label: &str) -> Result<(), VcsError> {
     if val.is_empty()
+        || val.len() > MAX_REF_NAME_BYTES
         || val == "@"
         || val.starts_with('-')
         || val.starts_with('/')
@@ -504,6 +518,7 @@ pub fn validate_ref_name(val: &str, label: &str) -> Result<(), VcsError> {
         || val.contains("..")
         || val.contains("@{")
         || val.bytes().any(|b| b <= 0x20 || b == 0x7f)
+        || val.chars().any(|c| c.is_control() || is_bidi_override(c))
         || val.contains(['~', '^', ':', '?', '*', '[', '\\'])
     {
         return Err(VcsError::Io(format!("invalid git ref for {label}")));
@@ -550,9 +565,22 @@ pub fn validate_remote_url(url: &str) -> Result<(), VcsError> {
     let has_allowed_scheme = has_network_scheme || lower.starts_with("file://");
     if has_network_scheme && let Some((_, rest)) = url.split_once("://") {
         let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-        let host_port = authority
-            .rsplit_once('@')
-            .map_or(authority, |(_, host)| host);
+        if authority.contains('\\') {
+            return Err(VcsError::Io(
+                "remote URL authority contains backslash".to_owned(),
+            ));
+        }
+        let host_port = match authority.rsplit_once('@') {
+            Some((user, host)) => {
+                if user.is_empty() || user.starts_with('-') {
+                    return Err(VcsError::Io(
+                        "remote URL userinfo is empty or starts with option prefix".to_owned(),
+                    ));
+                }
+                host
+            }
+            None => authority,
+        };
         if host_port.is_empty() || host_port.starts_with('-') || host_port.starts_with(':') {
             return Err(VcsError::Io(
                 "remote URL host is empty or starts with option prefix".to_owned(),
@@ -565,7 +593,17 @@ pub fn validate_remote_url(url: &str) -> Result<(), VcsError> {
         && is_scp
         && let Some((prefix, _)) = url.split_once(':')
     {
-        let host = prefix.rsplit_once('@').map_or(prefix, |(_, h)| h);
+        let host = match prefix.rsplit_once('@') {
+            Some((user, h)) => {
+                if user.is_empty() || user.starts_with('-') {
+                    return Err(VcsError::Io(
+                        "SCP remote user is empty or starts with option prefix".to_owned(),
+                    ));
+                }
+                h
+            }
+            None => prefix,
+        };
         if host.is_empty() || host.starts_with('-') {
             return Err(VcsError::Io(
                 "SCP remote host is empty or starts with option prefix".to_owned(),
@@ -607,6 +645,13 @@ pub fn to_windows_long_path(path: &Path) -> PathBuf {
 }
 
 fn validate_caller_args(args: &[&str]) -> Result<(), VcsError> {
+    for arg in args {
+        if arg.contains('\0') {
+            return Err(VcsError::UnsafeConfigBlocked {
+                key: "arg.nul".to_owned(),
+            });
+        }
+    }
     let mut i = 0;
     while i < args.len() {
         let arg = args[i];
@@ -637,7 +682,12 @@ fn validate_caller_args(args: &[&str]) -> Result<(), VcsError> {
         }
         let kv = if arg == "-c" {
             i += 1;
-            args.get(i).copied()
+            let Some(next) = args.get(i).copied() else {
+                return Err(VcsError::UnsafeConfigBlocked {
+                    key: "-c".to_owned(),
+                });
+            };
+            Some(next)
         } else {
             arg.strip_prefix("-c")
         };
@@ -665,7 +715,11 @@ fn validate_caller_args(args: &[&str]) -> Result<(), VcsError> {
 
 fn validate_extra_env(extra_env: &[(&str, &str)]) -> Result<(), VcsError> {
     for &(k, v) in extra_env {
-        if k.is_empty() || k.contains('=') || k.chars().any(char::is_control) || v.contains('\0') {
+        if k.is_empty()
+            || k.contains('=')
+            || k.chars().any(|c| c.is_control() || is_bidi_override(c))
+            || v.contains('\0')
+        {
             return Err(VcsError::UnsafeConfigBlocked {
                 key: format!("env.{k}"),
             });
@@ -674,6 +728,7 @@ fn validate_extra_env(extra_env: &[(&str, &str)]) -> Result<(), VcsError> {
         if FORBIDDEN_EXTRA_ENV.iter().any(|f| upper == *f)
             || upper.starts_with("GIT_CONFIG_KEY_")
             || upper.starts_with("GIT_CONFIG_VALUE_")
+            || upper.starts_with("BASH_FUNC_")
             || upper.starts_with("LD_")
             || upper.starts_with("DYLD_")
         {
@@ -746,7 +801,8 @@ fn resolve_git_binary() -> PathBuf {
                         let Ok(meta) = std::fs::metadata(&cand) else {
                             continue;
                         };
-                        if (meta.permissions().mode() & 0o002) != 0 {
+                        let mode = meta.permissions().mode();
+                        if (mode & 0o002) != 0 || (mode & 0o111) == 0 {
                             continue;
                         }
                     }

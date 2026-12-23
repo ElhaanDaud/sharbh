@@ -1,5 +1,6 @@
 //! `PlainFolder` trust guard and committed-`HEAD` `.worktreeinclude` bootstrap runner (`W-01`, `VCS-07`).
 
+use crate::audit::is_bidi_override;
 use crate::runner::{HardenedGitRunner, oid_to_hex, stderr_tail};
 use crate::schema::validate_canonical_oid;
 use crate::{
@@ -16,6 +17,7 @@ const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
 const DEFAULT_MAX_FILE_BYTES: usize = 16 * 1024 * 1024;
 const DEFAULT_MAX_TOTAL_BYTES: usize = 128 * 1024 * 1024;
 const MAX_BOOTSTRAP_ENTRIES: usize = 256;
+const MAX_BOOTSTRAP_PATH_BYTES: usize = 1_024;
 
 /// Detected workspace VCS classification.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -144,7 +146,7 @@ impl SafeWorktreeBootstrapRunner {
         let entries = if looks_like_toml(raw) {
             parse_toml_entries(raw)?
         } else {
-            parse_linelist_entries(raw)
+            parse_linelist_entries(raw)?
         };
         Ok(WorktreeBootstrapSpec {
             head_oid,
@@ -170,6 +172,9 @@ impl SafeWorktreeBootstrapRunner {
                         | ".claude"
                         | ".codex"
                         | ".cursor"
+                        | ".gemini"
+                        | ".kube"
+                        | ".docker"
                         | ".aws"
                         | ".ssh"
                         | ".gnupg"
@@ -235,12 +240,14 @@ impl SafeWorktreeBootstrapRunner {
 
     fn is_forbidden_structural_path(rel: &str) -> Result<(), String> {
         if rel.is_empty()
+            || rel.len() > MAX_BOOTSTRAP_PATH_BYTES
             || rel.starts_with('/')
             || rel.starts_with('\\')
             || rel.contains('\\')
             || rel.contains('\0')
             || rel.contains(':')
             || rel.bytes().any(|b| b < 0x20 || b == 0x7f)
+            || rel.chars().any(|c| c.is_control() || is_bidi_override(c))
         {
             return Err("absolute, control, drive, or backslash path rejected".to_owned());
         }
@@ -483,16 +490,26 @@ fn looks_like_toml(raw: &str) -> bool {
     })
 }
 
-fn parse_linelist_entries(raw: &str) -> Vec<BootstrapEntry> {
-    raw.lines()
+fn parse_linelist_entries(raw: &str) -> Result<Vec<BootstrapEntry>, VcsError> {
+    let mut entries = Vec::new();
+    for line in raw
+        .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .map(|l| BootstrapEntry {
-            relative_path: l.to_owned(),
+    {
+        if entries.len() >= MAX_BOOTSTRAP_ENTRIES {
+            return Err(VcsError::BootstrapPathRejected {
+                path: ".worktreeinclude".to_owned(),
+                reason: "manifest entry count exceeds limit".to_owned(),
+            });
+        }
+        entries.push(BootstrapEntry {
+            relative_path: line.to_owned(),
             link_kind: BootstrapLinkKind::Copy,
             sandbox_template: false,
-        })
-        .collect()
+        });
+    }
+    Ok(entries)
 }
 
 fn parse_toml_entries(raw: &str) -> Result<Vec<BootstrapEntry>, VcsError> {
@@ -512,6 +529,12 @@ fn parse_toml_entries(raw: &str) -> Result<Vec<BootstrapEntry>, VcsError> {
                         reason: "TOML [[entries]] block does not have path".to_owned(),
                     });
                 };
+                if entries.len() >= MAX_BOOTSTRAP_ENTRIES {
+                    return Err(VcsError::BootstrapPathRejected {
+                        path: ".worktreeinclude".to_owned(),
+                        reason: "manifest entry count exceeds limit".to_owned(),
+                    });
+                }
                 entries.push(BootstrapEntry {
                     relative_path,
                     link_kind,
@@ -538,6 +561,12 @@ fn parse_toml_entries(raw: &str) -> Result<Vec<BootstrapEntry>, VcsError> {
         if let Some((ref mut path_opt, ref mut link_kind, ref mut sandbox_template)) = current {
             match key {
                 "relative_path" | "path" => {
+                    if path_opt.is_some() {
+                        return Err(VcsError::BootstrapPathRejected {
+                            path: ".worktreeinclude".to_owned(),
+                            reason: "duplicate path key in TOML [[entries]] block".to_owned(),
+                        });
+                    }
                     *path_opt = Some(parse_toml_string(val)?);
                 }
                 "link_kind" => {
@@ -575,6 +604,12 @@ fn parse_toml_entries(raw: &str) -> Result<Vec<BootstrapEntry>, VcsError> {
         } else if key == "paths" || key == "include" {
             let list = parse_toml_string_array(val)?;
             for rel in list {
+                if entries.len() >= MAX_BOOTSTRAP_ENTRIES {
+                    return Err(VcsError::BootstrapPathRejected {
+                        path: ".worktreeinclude".to_owned(),
+                        reason: "manifest entry count exceeds limit".to_owned(),
+                    });
+                }
                 entries.push(BootstrapEntry {
                     relative_path: rel,
                     link_kind: BootstrapLinkKind::Copy,
@@ -596,6 +631,12 @@ fn parse_toml_entries(raw: &str) -> Result<Vec<BootstrapEntry>, VcsError> {
                 reason: "TOML [[entries]] block does not have path".to_owned(),
             });
         };
+        if entries.len() >= MAX_BOOTSTRAP_ENTRIES {
+            return Err(VcsError::BootstrapPathRejected {
+                path: ".worktreeinclude".to_owned(),
+                reason: "manifest entry count exceeds limit".to_owned(),
+            });
+        }
         entries.push(BootstrapEntry {
             relative_path,
             link_kind,
