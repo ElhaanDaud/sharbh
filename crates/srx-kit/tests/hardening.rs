@@ -4,10 +4,13 @@
 //! Hardening regression tests for `srx-kit` Mermaid/plan declassification, slash flags,
 //! strict serde, MCP Apps host, `.srxcap` ring, terminal config importer, and overlay bounds.
 
+#[cfg(unix)]
 use srx_kit::fonts::{
-    DesktopFontProfile, FontFallbackReason, MAX_SIDECAR_FONT_BYTES, SHARBH_GO_EXPECTED_FILES,
-    audit_ttf_cleanroom, load_verified_sidecar_font_bytes, read_user_global_font_profile_from_text,
-    resolve_desktop_font_profile, sha256_hex,
+    DesktopFontProfile, FontFallbackReason, SHARBH_GO_EXPECTED_FILES,
+    load_verified_sidecar_font_bytes, resolve_desktop_font_profile, sha256_hex,
+};
+use srx_kit::fonts::{
+    MAX_SIDECAR_FONT_BYTES, audit_ttf_cleanroom, read_user_global_font_profile_from_text,
 };
 use srx_kit::{
     A11yAdapter, A11ySemanticBlock, DefaultMcpAppHost, LiveRegionPoliteness,
