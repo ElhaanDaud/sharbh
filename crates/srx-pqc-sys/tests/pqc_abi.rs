@@ -694,3 +694,118 @@ fn g17_4_mcu_vault_c_abi_rejects_null_misaligned_and_corrupt_slot_len() {
         );
     }
 }
+
+#[path = "vectors/slhdsa_192s_vec.rs"]
+mod slhdsa_192s_vec;
+
+fn hex_decode_exact<const N: usize>(hex: &str) -> Result<[u8; N], String> {
+    let bytes = hex.as_bytes();
+    if bytes.len() != N * 2 {
+        return Err(format!("expected {} hex chars, got {}", N * 2, bytes.len()));
+    }
+    let nibble = |b: u8| -> Result<u8, String> {
+        match b {
+            b'0'..=b'9' => Ok(b - b'0'),
+            b'a'..=b'f' => Ok(b - b'a' + 10),
+            b'A'..=b'F' => Ok(b - b'A' + 10),
+            _ => Err(format!("invalid hex byte: {b:#x}")),
+        }
+    };
+    let mut out = [0u8; N];
+    for i in 0..N {
+        let hi = nibble(bytes[i * 2])?;
+        let lo = nibble(bytes[i * 2 + 1])?;
+        out[i] = (hi << 4) | lo;
+    }
+    Ok(out)
+}
+
+#[allow(unsafe_code)]
+#[test]
+fn g17_5_slhdsa_shake_192s_verify_only_openssl_oracle_and_c_abi() -> Result<(), String> {
+    use srx_pqc_sys::{
+        OID_SLHDSA_SHAKE_192S, SLHDSA_MAX_CTX_BYTES, SLHDSA_SHAKE_192S_PK_BYTES,
+        SLHDSA_SHAKE_192S_SIG_BYTES, slhdsa_shake_192s_verify, slhdsa_shake_192s_verify_internal,
+        slhdsa_shake_192s_verify_with_oid, srx_pqc_slhdsa_shake_192s_verify,
+    };
+
+    assert_eq!(OID_SLHDSA_SHAKE_192S, "2.16.840.1.101.3.4.3.28");
+    assert_eq!(SLHDSA_SHAKE_192S_PK_BYTES, 48);
+    assert_eq!(SLHDSA_SHAKE_192S_SIG_BYTES, 16_224);
+
+    let pk = hex_decode_exact::<SLHDSA_SHAKE_192S_PK_BYTES>(slhdsa_192s_vec::SLHDSA_PK_HEX)?;
+    let sig = hex_decode_exact::<SLHDSA_SHAKE_192S_SIG_BYTES>(slhdsa_192s_vec::SLHDSA_SIG_CTX_HEX)?;
+    let msg = b"shulni-fips205-release-manifest";
+    let ctx = b"srx.firmware";
+
+    // Pure verify, OID-pinned verify, and C-ABI verify succeed on the OpenSSL 4.1.1 oracle vector.
+    assert!(slhdsa_shake_192s_verify(&pk, msg, ctx, &sig));
+    assert!(slhdsa_shake_192s_verify_with_oid(
+        OID_SLHDSA_SHAKE_192S,
+        &pk,
+        msg,
+        ctx,
+        &sig
+    ));
+    // SAFETY: Fixed-size arrays and slices satisfy the C-ABI contract.
+    let abi_rc = unsafe {
+        srx_pqc_slhdsa_shake_192s_verify(
+            pk.as_ptr(),
+            msg.as_ptr(),
+            msg.len(),
+            ctx.as_ptr(),
+            ctx.len(),
+            sig.as_ptr(),
+        )
+    };
+    assert_eq!(abi_rc, 1);
+
+    // Internal verify accepts FIPS 205 pure M' = [0x00, ctx.len()] || ctx || msg.
+    let mut m_prime = Vec::with_capacity(2 + ctx.len() + msg.len());
+    m_prime.push(0x00);
+    m_prime.push(ctx.len() as u8);
+    m_prime.extend_from_slice(ctx);
+    m_prime.extend_from_slice(msg);
+    assert!(slhdsa_shake_192s_verify_internal(&pk, &m_prime, &sig));
+
+    // Reject tampered message, wrong context, empty context, oversized context, and downgraded OIDs.
+    assert!(!slhdsa_shake_192s_verify(&pk, b"tampered", ctx, &sig));
+    assert!(!slhdsa_shake_192s_verify(&pk, msg, b"wrong-ctx", &sig));
+    assert!(!slhdsa_shake_192s_verify(&pk, msg, &[], &sig));
+    let long_ctx = [0xAAu8; SLHDSA_MAX_CTX_BYTES + 1];
+    assert!(!slhdsa_shake_192s_verify(&pk, msg, &long_ctx, &sig));
+    for bad_oid in [
+        OID_MLDSA65_ED25519_SHA512,
+        "1.3.101.112",
+        "2.16.840.1.101.3.4.3.26",
+        "",
+    ] {
+        assert!(!slhdsa_shake_192s_verify_with_oid(
+            bad_oid, &pk, msg, ctx, &sig
+        ));
+    }
+
+    // Reject all-zero key/signature and bit flips across pk, R, FORS, and XMSS hypertree.
+    let zero_pk = [0u8; SLHDSA_SHAKE_192S_PK_BYTES];
+    let zero_sig = [0u8; SLHDSA_SHAKE_192S_SIG_BYTES];
+    assert!(!slhdsa_shake_192s_verify(&zero_pk, msg, ctx, &sig));
+    assert!(!slhdsa_shake_192s_verify(&pk, msg, ctx, &zero_sig));
+
+    let mut bad_pk = pk;
+    bad_pk[0] ^= 0x01;
+    assert!(!slhdsa_shake_192s_verify(&bad_pk, msg, ctx, &sig));
+
+    let mut bad_r = sig;
+    bad_r[0] ^= 0x01;
+    assert!(!slhdsa_shake_192s_verify(&pk, msg, ctx, &bad_r));
+
+    let mut bad_fors = sig;
+    bad_fors[24] ^= 0x01;
+    assert!(!slhdsa_shake_192s_verify(&pk, msg, ctx, &bad_fors));
+
+    let mut bad_ht = sig;
+    bad_ht[SLHDSA_SHAKE_192S_SIG_BYTES - 1] ^= 0x01;
+    assert!(!slhdsa_shake_192s_verify(&pk, msg, ctx, &bad_ht));
+
+    Ok(())
+}

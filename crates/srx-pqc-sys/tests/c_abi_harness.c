@@ -375,6 +375,29 @@ int main(void) {
         }
     }
 
+    {
+        static uint8_t slh_sig[SRX_SLHDSA_SHAKE_192S_SIG_BYTES];
+        uint8_t slh_vk[SRX_SLHDSA_SHAKE_192S_PK_BYTES];
+        const uint8_t slh_msg[] = "sharbh-c11-slhdsa-192s";
+        const uint8_t slh_ctx[] = "srx.firmware";
+
+        memset(slh_vk, 0, sizeof(slh_vk));
+        memset(slh_sig, 0, sizeof(slh_sig));
+        if (srx_pqc_slhdsa_shake_192s_verify(NULL, slh_msg, sizeof(slh_msg) - 1u, slh_ctx, sizeof(slh_ctx) - 1u, slh_sig) != 0u ||
+            srx_pqc_slhdsa_shake_192s_verify(slh_vk, slh_msg, sizeof(slh_msg) - 1u, slh_ctx, sizeof(slh_ctx) - 1u, NULL) != 0u ||
+            srx_pqc_slhdsa_shake_192s_verify(slh_vk, slh_msg, sizeof(slh_msg) - 1u, slh_ctx, SRX_SLHDSA_MAX_CTX_BYTES + 1u, slh_sig) != 0u ||
+            srx_pqc_slhdsa_shake_192s_verify(slh_vk, slh_msg, sizeof(slh_msg) - 1u, slh_ctx, sizeof(slh_ctx) - 1u, slh_sig) != 0u) {
+            fprintf(stderr, "slhdsa_shake_192s_verify accepted invalid/zero input\n");
+            return 1;
+        }
+        memset(slh_vk, 0xA5, sizeof(slh_vk));
+        memset(slh_sig, 0x5A, sizeof(slh_sig));
+        if (srx_pqc_slhdsa_shake_192s_verify(slh_vk, slh_msg, sizeof(slh_msg) - 1u, slh_ctx, sizeof(slh_ctx) - 1u, slh_sig) != 0u) {
+            fprintf(stderr, "slhdsa_shake_192s_verify accepted forged signature\n");
+            return 1;
+        }
+    }
+
     printf("srx_pqc_sys c_abi_harness ok\n");
     return 0;
 }

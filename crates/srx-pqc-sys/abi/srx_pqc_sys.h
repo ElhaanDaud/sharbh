@@ -36,6 +36,10 @@
 #define SRX_MCU_VAULT_SRAM_BUDGET_BYTES 24576u
 #define SRX_MCU_ARCH_CORTEX_M33_THUMB2 1u
 #define SRX_MCU_ARCH_HAZARD3_RV32IMAC 2u
+#define SRX_OID_SLHDSA_SHAKE_192S "2.16.840.1.101.3.4.3.28"
+#define SRX_SLHDSA_SHAKE_192S_PK_BYTES 48u
+#define SRX_SLHDSA_SHAKE_192S_SIG_BYTES 16224u
+#define SRX_SLHDSA_MAX_CTX_BYTES 255u
 
 typedef struct srx_pqc_slab srx_pqc_slab_t;
 
@@ -183,5 +187,13 @@ uint8_t srx_pqc_mcu_vault_ct_eq(
 uint8_t srx_pqc_mcu_vault_revoke_and_zeroize(srx_pqc_mcu_vault_t *vault, uint64_t handle);
 uint32_t srx_pqc_mcu_vault_reap_task(srx_pqc_mcu_vault_t *vault, uint32_t task_id);
 void srx_pqc_mcu_vault_zeroize_all(srx_pqc_mcu_vault_t *vault);
+uint8_t srx_pqc_slhdsa_shake_192s_verify(
+    const uint8_t vk[SRX_SLHDSA_SHAKE_192S_PK_BYTES],
+    const uint8_t *msg,
+    size_t msg_len,
+    const uint8_t *ctx,
+    size_t ctx_len,
+    const uint8_t sig[SRX_SLHDSA_SHAKE_192S_SIG_BYTES]
+);
 
 #endif /* SRX_PQC_SYS_H */

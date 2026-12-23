@@ -7,6 +7,7 @@ pub mod host_slab;
 pub mod mcu_vault;
 #[cfg(feature = "rustls-provider")]
 pub mod rustls_provider;
+pub mod slhdsa;
 
 pub use composite::{
     COMPSIG_KEYGEN_SEED_BYTES, COMPSIG_RAND_BYTES, COMPSIG_SIG_BYTES, COMPSIG_SIGN_RAND_BYTES,
@@ -20,6 +21,11 @@ pub use mcu_vault::{
     MCU_ARCH_CORTEX_M33_THUMB2, MCU_ARCH_HAZARD3_RV32IMAC, MCU_VAULT_MAGIC, MCU_VAULT_MAX_SLOTS,
     MCU_VAULT_SLOT_BYTES, MCU_VAULT_SRAM_BUDGET_BYTES, McuArch, McuSlotMeta, McuStaticVault,
     McuVaultError,
+};
+pub use slhdsa::{
+    OID_SLHDSA_SHAKE_192S, SLHDSA_MAX_CTX_BYTES, SLHDSA_SHAKE_192S_PK_BYTES,
+    SLHDSA_SHAKE_192S_SIG_BYTES, slhdsa_shake_192s_verify, slhdsa_shake_192s_verify_internal,
+    slhdsa_shake_192s_verify_with_oid,
 };
 
 use core::hint::black_box;
@@ -1048,6 +1054,60 @@ pub unsafe extern "C" fn srx_pqc_mcu_vault_zeroize_all(vault: *mut McuStaticVaul
     // SAFETY: Caller guarantees `vault` is aligned, writable, and uniquely borrowed.
     let vault_ref = unsafe { &mut *vault };
     vault_ref.zeroize_all();
+}
+
+/// Verifies a FIPS 205 `SLH-DSA-SHAKE-192s` signature over `msg` and context `ctx` (`<= 255 B`).
+///
+/// This primitive is strictly verify-only per `ADR-0010`.
+///
+/// # Safety
+/// Callers must pass non-null `vk` (48 B) and `sig` (16,224 B).
+/// `msg` and `ctx` may be null only when their lengths are zero.
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_slhdsa_shake_192s_verify(
+    vk: *const u8,
+    msg: *const u8,
+    msg_len: usize,
+    ctx: *const u8,
+    ctx_len: usize,
+    sig: *const u8,
+) -> u8 {
+    if vk.is_null()
+        || sig.is_null()
+        || (msg_len > 0 && msg.is_null())
+        || (ctx_len > 0 && ctx.is_null())
+        || msg_len > isize::MAX as usize
+        || ctx_len > SLHDSA_MAX_CTX_BYTES
+    {
+        return 0;
+    }
+    // SAFETY: Caller guarantees non-null `vk` is readable for `SLHDSA_SHAKE_192S_PK_BYTES`.
+    let vk_slice = unsafe { core::slice::from_raw_parts(vk, SLHDSA_SHAKE_192S_PK_BYTES) };
+    // SAFETY: Caller guarantees non-null `sig` is readable for `SLHDSA_SHAKE_192S_SIG_BYTES`.
+    let sig_slice = unsafe { core::slice::from_raw_parts(sig, SLHDSA_SHAKE_192S_SIG_BYTES) };
+    let Ok(vk_ref): Result<&[u8; SLHDSA_SHAKE_192S_PK_BYTES], _> = vk_slice.try_into() else {
+        return 0;
+    };
+    let Ok(sig_ref): Result<&[u8; SLHDSA_SHAKE_192S_SIG_BYTES], _> = sig_slice.try_into() else {
+        return 0;
+    };
+    let msg_slice = if msg_len == 0 {
+        &[]
+    } else {
+        // SAFETY: Caller guarantees `msg` is valid for `msg_len` readable bytes.
+        unsafe { core::slice::from_raw_parts(msg, msg_len) }
+    };
+    let ctx_slice = if ctx_len == 0 {
+        &[]
+    } else {
+        // SAFETY: Caller guarantees `ctx` is valid for `ctx_len` readable bytes.
+        unsafe { core::slice::from_raw_parts(ctx, ctx_len) }
+    };
+    u8::from(slhdsa_shake_192s_verify(
+        vk_ref, msg_slice, ctx_slice, sig_ref,
+    ))
 }
 
 /// Safe Rust wrapper for the `X-Wing` `SHA3-256` hybrid combiner (`ADR-0010`).

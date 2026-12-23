@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::Command;
 
 const PQC_MANIFEST: &str = "crates/srx-pqc-sys/Cargo.toml";
-const REQUIRED_SYMBOLS: [&str; 26] = [
+const REQUIRED_SYMBOLS: [&str; 27] = [
     "srx_pqc_abi_version",
     "srx_pqc_zeroize",
     "srx_pqc_ct_eq",
@@ -34,9 +34,10 @@ const REQUIRED_SYMBOLS: [&str; 26] = [
     "srx_pqc_mcu_vault_revoke_and_zeroize",
     "srx_pqc_mcu_vault_reap_task",
     "srx_pqc_mcu_vault_zeroize_all",
+    "srx_pqc_slhdsa_shake_192s_verify",
 ];
 #[cfg(any(unix, test))]
-const REQUIRED_MAIN_CALLS: [&str; 24] = [
+const REQUIRED_MAIN_CALLS: [&str; 25] = [
     "srx_pqc_zeroize",
     "srx_pqc_ct_eq",
     "srx_pqc_mlkem768_keypair",
@@ -61,6 +62,7 @@ const REQUIRED_MAIN_CALLS: [&str; 24] = [
     "srx_pqc_mcu_vault_revoke_and_zeroize",
     "srx_pqc_mcu_vault_reap_task",
     "srx_pqc_mcu_vault_zeroize_all",
+    "srx_pqc_slhdsa_shake_192s_verify",
 ];
 
 fn print_usage() {
@@ -642,6 +644,7 @@ mod tests {
 0000000000000170 T srx_pqc_mcu_vault_revoke_and_zeroize
 0000000000000180 T srx_pqc_mcu_vault_reap_task
 0000000000000190 T srx_pqc_mcu_vault_zeroize_all
+00000000000001a0 T srx_pqc_slhdsa_shake_192s_verify
 ";
         verify_required_symbols(elf)?;
 
@@ -672,6 +675,7 @@ mod tests {
 0000000000000170 T _srx_pqc_mcu_vault_revoke_and_zeroize
 0000000000000180 T _srx_pqc_mcu_vault_reap_task
 0000000000000190 T _srx_pqc_mcu_vault_zeroize_all
+00000000000001a0 T _srx_pqc_slhdsa_shake_192s_verify
 ";
         verify_required_symbols(macho)?;
 
@@ -712,7 +716,8 @@ Disassembly of section __TEXT,__text:
 100000454: 94000250\tbl\t0x100000d40 <_srx_pqc_mcu_vault_revoke_and_zeroize>
 100000458: 94000260\tbl\t0x100000d80 <_srx_pqc_mcu_vault_reap_task>
 10000045c: 94000270\tbl\t0x100000dc0 <_srx_pqc_mcu_vault_zeroize_all>
-100000460: d65f03c0\tret
+100000460: 94000280\tbl\t0x100000e00 <_srx_pqc_slhdsa_shake_192s_verify>
+100000464: d65f03c0\tret
 
 0000000100000800 <_srx_pqc_zeroize>:
 100000800: 3800141f\tstrb\twzr, [x0], #1
@@ -752,7 +757,8 @@ Disassembly of section .text:
     1069:\te8 00 00 00 00       \tcallq\t0x1250 <srx_pqc_mcu_vault_revoke_and_zeroize>
     106e:\te8 00 00 00 00       \tcallq\t0x1260 <srx_pqc_mcu_vault_reap_task>
     1073:\te8 00 00 00 00       \tcallq\t0x1270 <srx_pqc_mcu_vault_zeroize_all>
-    1078:\tc3                   \tretq
+    1078:\te8 00 00 00 00       \tcallq\t0x1280 <srx_pqc_slhdsa_shake_192s_verify>
+    107d:\tc3                   \tretq
 
 0000000000001100 <srx_pqc_zeroize>:
     1100:\tc6 00 00             \tmovb\t$0x0,(%rax)

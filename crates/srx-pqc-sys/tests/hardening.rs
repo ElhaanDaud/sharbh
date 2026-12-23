@@ -244,3 +244,90 @@ fn rustls_x25519mlkem768_rejects_malformed_shares_and_tls12() {
     };
     assert!(active2.complete(&[0u8; 1121]).is_err());
 }
+
+#[allow(unsafe_code)]
+#[test]
+fn c_abi_slhdsa_rejects_null_and_oversized_bounds() {
+    use srx_pqc_sys::{
+        SLHDSA_MAX_CTX_BYTES, SLHDSA_SHAKE_192S_PK_BYTES, SLHDSA_SHAKE_192S_SIG_BYTES,
+        srx_pqc_slhdsa_shake_192s_verify,
+    };
+
+    let vk = [0x11u8; SLHDSA_SHAKE_192S_PK_BYTES];
+    let sig = vec![0x22u8; SLHDSA_SHAKE_192S_SIG_BYTES];
+    let msg = b"srx-slhdsa-hardening";
+    let ctx = b"srx.firmware";
+    let long_ctx = [0xAAu8; SLHDSA_MAX_CTX_BYTES + 1];
+
+    // SAFETY: Null pointers and oversized lengths must return 0 before dereferencing or slicing.
+    unsafe {
+        assert_eq!(
+            srx_pqc_slhdsa_shake_192s_verify(
+                ptr::null(),
+                msg.as_ptr(),
+                msg.len(),
+                ctx.as_ptr(),
+                ctx.len(),
+                sig.as_ptr(),
+            ),
+            0
+        );
+        assert_eq!(
+            srx_pqc_slhdsa_shake_192s_verify(
+                vk.as_ptr(),
+                msg.as_ptr(),
+                msg.len(),
+                ctx.as_ptr(),
+                ctx.len(),
+                ptr::null(),
+            ),
+            0
+        );
+        assert_eq!(
+            srx_pqc_slhdsa_shake_192s_verify(
+                vk.as_ptr(),
+                ptr::null(),
+                msg.len(),
+                ctx.as_ptr(),
+                ctx.len(),
+                sig.as_ptr(),
+            ),
+            0
+        );
+        assert_eq!(
+            srx_pqc_slhdsa_shake_192s_verify(
+                vk.as_ptr(),
+                msg.as_ptr(),
+                msg.len(),
+                ptr::null(),
+                ctx.len(),
+                sig.as_ptr(),
+            ),
+            0
+        );
+        for bad_len in [usize::MAX, (isize::MAX as usize) + 1] {
+            assert_eq!(
+                srx_pqc_slhdsa_shake_192s_verify(
+                    vk.as_ptr(),
+                    msg.as_ptr(),
+                    bad_len,
+                    ctx.as_ptr(),
+                    ctx.len(),
+                    sig.as_ptr(),
+                ),
+                0
+            );
+        }
+        assert_eq!(
+            srx_pqc_slhdsa_shake_192s_verify(
+                vk.as_ptr(),
+                msg.as_ptr(),
+                msg.len(),
+                long_ctx.as_ptr(),
+                long_ctx.len(),
+                sig.as_ptr(),
+            ),
+            0
+        );
+    }
+}
