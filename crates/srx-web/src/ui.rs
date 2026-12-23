@@ -174,6 +174,8 @@ const BASE_APP_CSS: &str = r#"/* Sharbh Web Workspace (app.sharbh.dev) — 0 B J
   --shadow-card: 0 1px 0 rgba(255,255,255,0.9) inset, 0 8px 24px rgba(15,23,42,0.06);
 }
 *, *::before, *::after { box-sizing: border-box; }
+html { scroll-padding-top: 72px; }
+[id] { scroll-margin-top: 72px; }
 body {
   margin: 0; min-height: 100vh;
   background: radial-gradient(960px 420px at 50% -180px, rgba(212,173,132,0.10), transparent 70%), var(--bg);
@@ -254,6 +256,7 @@ p { margin: 0 0 0.65rem; color: var(--prose); font-size: 0.9rem; }
 @media (min-width: 960px) { .ws-grid { grid-template-columns: 280px minmax(0, 1fr); } }
 .ws-main-col { display: flex; flex-direction: column; gap: 0.9rem; min-width: 0; }
 .card {
+  container-type: inline-size;
   background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 1rem 1.15rem;
   box-shadow: var(--shadow-card);
 }
@@ -455,6 +458,17 @@ textarea { min-height: 112px; resize: vertical; }
   animation: tv-oled-drift 90s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) { .tv-shell { animation: none; } }
+.btn, .fam-pill, .plan-tab, .mode-opt, .cvd-pill, a.badge { min-height: 24px; min-width: 24px; }
+@media (pointer: coarse) {
+  .btn, .fam-pill, .plan-tab, .mode-opt, .cvd-pill, a.badge { min-height: 44px; min-width: 44px; }
+}
+@container (max-width: 520px) {
+  .audit-row { grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  .btn:hover { transform: none; }
+}
 .tv-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; min-width: 0; }
 .tv-title { font-size: clamp(2rem, 4.4vw, 3.4rem); letter-spacing: -0.03em; margin: 0; line-height: 1.08; }
 .tv-kpis { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
@@ -2921,6 +2935,12 @@ mod wave2_ui_tests {
             ".approval-capsule-active",
             ":root:has(#fam-shunya:checked):not(:has(#mode-day:checked)) body { background: var(--bg); }",
             "--shadow-card: none;",
+            "scroll-padding-top: 72px;",
+            "scroll-margin-top: 72px;",
+            "min-height: 24px; min-width: 24px;",
+            "@media (pointer: coarse)",
+            "container-type: inline-size;",
+            "@container (max-width: 520px)",
         ] {
             assert!(css.contains(needle), "missing CSS fragment: {needle}");
         }

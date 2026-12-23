@@ -1372,6 +1372,36 @@ impl SharbhDesktopView {
         self.persist_workbench_layout();
     }
 
+    /// Steps a pane split by `delta` (pixels for Rail/Inspector, ratio delta for CenterSplit)
+    /// to provide a WCAG 2.2 SC 2.5.7 drag-free resizing alternative.
+    pub fn step_resize(&mut self, handle: crate::gpui::splits::ResizeHandle, delta: f32) {
+        use crate::gpui::splits::ResizeHandle;
+        match handle {
+            ResizeHandle::Rail => {
+                self.rail_width_px =
+                    (self.rail_width_px + delta).clamp(MIN_RAIL_WIDTH_PX, MAX_RAIL_WIDTH_PX);
+            }
+            ResizeHandle::Inspector => {
+                self.inspector_width_px = (self.inspector_width_px + delta)
+                    .clamp(MIN_INSPECTOR_WIDTH_PX, MAX_INSPECTOR_WIDTH_PX);
+            }
+            ResizeHandle::CenterSplit => {
+                self.split_ratio =
+                    (self.split_ratio + delta).clamp(MIN_SPLIT_RATIO, MAX_SPLIT_RATIO);
+            }
+        }
+        self.persist_workbench_layout();
+    }
+
+    /// Resets all pane split sizes to defaults (`WCAG 2.2 SC 2.5.7`).
+    pub fn reset_all_splits(&mut self) {
+        self.rail_width_px = DEFAULT_RAIL_WIDTH_PX;
+        self.inspector_width_px = DEFAULT_INSPECTOR_WIDTH_PX;
+        self.split_ratio = DEFAULT_SPLIT_RATIO;
+        self.active_resize = None;
+        self.persist_workbench_layout();
+    }
+
     /// Cycles the center stage split mode (`SideBySide -> Stacked -> TerminalOnly -> CodeOnly`).
     pub fn cycle_center_split(&mut self) -> CenterSplitMode {
         self.center_split = match self.center_split {
@@ -1536,6 +1566,11 @@ impl SharbhDesktopView {
             ("Workspace: Split Pane Down", "Split", "split-v"),
             ("Workspace: Close Pane", "Split", "x"),
             ("Workspace: Toggle Zoom", "Split", "maximize"),
+            ("Workspace: Grow Left Rail", "Resize", "panel-left"),
+            ("Workspace: Shrink Left Rail", "Resize", "panel-left"),
+            ("Workspace: Grow Right Inspector", "Resize", "panel-right"),
+            ("Workspace: Shrink Right Inspector", "Resize", "panel-right"),
+            ("Workspace: Reset All Pane Splits", "Resize", "refresh"),
             ("Editor: Next Tab", "Tab", "chevron-right"),
             ("Editor: Previous Tab", "Tab", "chevron-left"),
             ("Workspace: Toggle Bottom Dock", "Dock", "terminal"),
@@ -1684,6 +1719,21 @@ impl SharbhDesktopView {
             "Workspace: Toggle Zoom" => {
                 let res = self.execute_palette_action("workspace: toggle zoom");
                 self.apply_action_status(res);
+            }
+            "Workspace: Grow Left Rail" => {
+                self.step_resize(crate::gpui::splits::ResizeHandle::Rail, 32.0);
+            }
+            "Workspace: Shrink Left Rail" => {
+                self.step_resize(crate::gpui::splits::ResizeHandle::Rail, -32.0);
+            }
+            "Workspace: Grow Right Inspector" => {
+                self.step_resize(crate::gpui::splits::ResizeHandle::Inspector, 32.0);
+            }
+            "Workspace: Shrink Right Inspector" => {
+                self.step_resize(crate::gpui::splits::ResizeHandle::Inspector, -32.0);
+            }
+            "Workspace: Reset All Pane Splits" => {
+                self.reset_all_splits();
             }
             "Editor: Next Tab" => {
                 let res = self.execute_palette_action("editor: next tab");
@@ -10656,5 +10706,44 @@ diff --git a/src/net.rs b/src/net.rs
                 "expected TvKioskReadOnly for {action}"
             );
         }
+    }
+
+    #[test]
+    fn palette_resize_commands_provide_drag_free_pane_sizing() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        let run_palette = |v: &mut SharbhDesktopView, query: &str| {
+            v.palette_query = query.to_owned();
+            let entries = v.filtered_palette_entries();
+            let Some(idx) = entries.iter().position(|(label, _, _)| label == query) else {
+                panic!("missing palette entry: {query}");
+            };
+            v.execute_palette_index(idx);
+        };
+
+        let init_rail = view.rail_width_px;
+        let init_insp = view.inspector_width_px;
+
+        run_palette(&mut view, "Workspace: Grow Left Rail");
+        assert_eq!(view.rail_width_px, (init_rail + 32.0).min(MAX_RAIL_WIDTH_PX));
+        run_palette(&mut view, "Workspace: Shrink Left Rail");
+        assert_eq!(view.rail_width_px, init_rail);
+
+        run_palette(&mut view, "Workspace: Grow Right Inspector");
+        assert_eq!(
+            view.inspector_width_px,
+            (init_insp + 32.0).min(MAX_INSPECTOR_WIDTH_PX)
+        );
+        run_palette(&mut view, "Workspace: Shrink Right Inspector");
+        assert_eq!(view.inspector_width_px, init_insp);
+
+        for _ in 0..20 {
+            run_palette(&mut view, "Workspace: Grow Left Rail");
+        }
+        assert_eq!(view.rail_width_px, MAX_RAIL_WIDTH_PX);
+
+        run_palette(&mut view, "Workspace: Reset All Pane Splits");
+        assert_eq!(view.rail_width_px, DEFAULT_RAIL_WIDTH_PX);
+        assert_eq!(view.inspector_width_px, DEFAULT_INSPECTOR_WIDTH_PX);
+        assert_eq!(view.split_ratio, DEFAULT_SPLIT_RATIO);
     }
 }
