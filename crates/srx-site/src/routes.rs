@@ -1176,7 +1176,7 @@ fn build_gh_pages(
 <div class=\"cinema-frame\"><img class=\"cinema-img\" src=\"{}\" alt=\"Sharbh Trinity banner showing Shulni, Sharbh, and Prangri\" width=\"1280\" height=\"720\" loading=\"lazy\"></div>\n\
 <div class=\"grid grid-3\">\
 <div class=\"gallery-card\"><img class=\"gallery-img--wide\" src=\"{}\" alt=\"Sharbh flagship hero artwork\" width=\"1344\" height=\"756\" loading=\"lazy\"><div class=\"gallery-label\"><span>Sharbh (sr / srx)</span><a href=\"{}\">hero.jpg</a></div></div>\
-<div class=\"gallery-card\"><img class=\"gallery-img--square\" src=\"{}\" alt=\"Sharbh dark-oil face card portrait\" width=\"864\" height=\"1152\" loading=\"lazy\"><div class=\"gallery-label\"><span>Face Card</span><a href=\"{}\">face.jpg</a></div></div>\
+<div class=\"gallery-card\"><img class=\"gallery-img--portrait\" src=\"{}\" alt=\"Sharbh dark-oil face card portrait\" width=\"864\" height=\"1152\" loading=\"lazy\"><div class=\"gallery-label\"><span>Face Card</span><a href=\"{}\">face.jpg</a></div></div>\
 <div class=\"gallery-card\"><img class=\"gallery-img--square\" src=\"{}\" alt=\"Sharbh emblem crest\" width=\"1024\" height=\"1024\" loading=\"lazy\"><div class=\"gallery-label\"><span>Crest Emblem</span><a href=\"{}\">emblem.jpg</a></div></div>\
 </div>\n",
         html_escape(&data.facts.version),
@@ -2665,7 +2665,7 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix) -> String {
     }
     s.push_str("</div>\n<h3>Emblems &amp; Marks</h3>\n<div class=\"grid-5\">\n");
     let marks_gallery: &[(&str, &str, &str)] = &[
-        ("face.jpg", "Sharbh Face Card", "gallery-img--square"),
+        ("face.jpg", "Sharbh Face Card", "gallery-img--portrait"),
         ("emblem.jpg", "Sharbh Emblem", "gallery-img--square"),
         ("icon.jpg", "Sharbh App Icon", "gallery-img--square"),
         ("mark.svg", "Sharbh Mark", "gallery-img--square"),
