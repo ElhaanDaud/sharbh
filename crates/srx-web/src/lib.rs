@@ -19,16 +19,17 @@ pub use daemon::{
     browser_daemon_snapshot, call_daemon_mcp_tool, create_daemon_pair, create_daemon_run,
     create_daemon_schedule, create_daemon_worktree, decide_daemon_approval, delete_daemon_schedule,
     dispatch_daemon_work, draft_daemon_learn, explain_daemon_plugin, fetch_daemon_usage,
-    fetch_daemon_worktree_diff, fork_daemon_session, get_daemon_plan_item, grant_daemon_mcp_tool,
-    kill_daemon_session, kill_daemon_subagent, list_daemon_customizations, list_daemon_gates,
-    list_daemon_marketplace_shards, list_daemon_pairs, list_daemon_plugin_slots,
+    fetch_daemon_worktree_diff, fork_daemon_session, get_daemon_plan_item, get_daemon_settings,
+    grant_daemon_mcp_tool, kill_daemon_session, kill_daemon_subagent, list_daemon_customizations,
+    list_daemon_gates, list_daemon_marketplace_shards, list_daemon_pairs, list_daemon_plugin_slots,
     list_daemon_plugins, list_daemon_schedules, list_daemon_subagents, message_daemon_subagent,
     query_daemon_mcp_grants, query_daemon_mcp_status, query_daemon_snapshot,
     query_daemon_swarm_events, read_daemon_session, remove_daemon_worktree, resolve_daemon_gate,
     revoke_daemon_mcp_tool, revoke_daemon_pair, run_daemon_mcp_probe, run_daemon_relay_probe,
     run_daemon_schedule_now, run_daemon_verify_self_test, sanitize_terminal_output,
     search_daemon_marketplace, spawn_daemon_session, spawn_daemon_subagent, start_daemon_loop,
-    toggle_daemon_schedule, update_daemon_run, update_daemon_worktree_card, write_daemon_session,
+    toggle_daemon_schedule, update_daemon_run, update_daemon_settings, update_daemon_worktree_card,
+    write_daemon_session,
 };
 
 pub use error::WebError;

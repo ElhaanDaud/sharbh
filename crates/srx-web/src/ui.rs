@@ -2209,17 +2209,26 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
     } else {
         view.daemon.circuit_breaker_state.as_str()
     };
+    let ade_preset = if view.daemon.settings_preset.is_empty() {
+        "request_review"
+    } else {
+        view.daemon.settings_preset.as_str()
+    };
     let ade_summary_html = format!(
         "<div class=\"card-spacer\"><h3>Antigravity ADE</h3>\
 <div class=\"audit-list\">\
 <div class=\"audit-row\"><span class=\"badge\">Model: {}</span>\
 <span class=\"badge\">Breaker: {}</span>\
+<span class=\"badge\">Preset: {}</span>\
+<span class=\"badge\">Sandbox: {}</span>\
 <span class=\"badge\">Schedules: {}</span>\
 <span class=\"badge\">Subagents: {}/16</span>\
 <span class=\"badge\">Customizations: {}</span></div>\
 </div></div>",
         html_escape(ade_model),
         html_escape(ade_breaker),
+        html_escape(ade_preset),
+        view.daemon.sandbox_enabled,
         view.daemon.schedule_count,
         view.daemon.subagent_count,
         view.daemon.customization_count

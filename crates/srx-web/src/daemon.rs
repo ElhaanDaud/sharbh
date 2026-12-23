@@ -6,22 +6,23 @@ use crate::error::WebError;
 use serde::Serialize;
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::{
-    ApprovalDecideReq, BrowserActReq, BrowserAddToChatReq, BrowserLogsPayload, BrowserLogsReq,
-    BrowserNavigateReq, BrowserOpenReq, BrowserSelectionPayload, BrowserSnapshotPayload,
-    BrowserSnapshotReq, ChatCompactReq, ChatCompactResp, ChatPromptReq, ChatPromptResp,
-    ChatRevertReq, ChatRevertResp, ChatSessionCreateReq, ChatSessionDetailResp, ChatSessionIdReq,
-    ChatSessionRecord, CustomizationEntryDto, CustomizationListResp, DiffCommentAddReq,
-    DiffCommentListReq, DiffCommentRecord, GateRecord, GateResolveReq, GateResolveResp,
-    IndexStatusResp, LearnApplyReq, LearnApplyResp, LearnDraftReq, LearnDraftResp, LiveSessionInfo,
-    LoopStartRequest, LoopStartResponse, MachineManageReq, MachineRecord, McpCallReq, McpCallResp,
-    McpGrantDto, McpGrantReq, McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp,
-    McpRevokeReq, McpRevokeResp, McpStatusResp, PairApproveReq, PairCreateReq, PairRevokeReq,
-    PairedDeviceRecord, PendingApprovalRecord, PinSyncReq, PinSyncResp, PlanGetResponse,
-    PlanListResponse, PlanMutationOp, PlanMutationResponse, RelayProbeResp, RelayStatusResp,
-    RunCreateReq, RunRecord, RunUpdateReq, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord,
-    ScheduleToggleReq, SessionForkReq, SessionForkResp, SessionKillReq, SessionReadReq,
-    SessionReadResp, SessionSpawnReq, SessionWriteReq, SubagentDto, SubagentKillReq,
-    SubagentKillResp, SubagentMessageReq, SubagentMessageResp, SubagentSpawnReq,
+    AntigravitySettingsDto, AntigravitySettingsUpdateReq, ApprovalDecideReq, BrowserActReq,
+    BrowserAddToChatReq, BrowserLogsPayload, BrowserLogsReq, BrowserNavigateReq, BrowserOpenReq,
+    BrowserSelectionPayload, BrowserSnapshotPayload, BrowserSnapshotReq, ChatCompactReq,
+    ChatCompactResp, ChatPromptReq, ChatPromptResp, ChatRevertReq, ChatRevertResp,
+    ChatSessionCreateReq, ChatSessionDetailResp, ChatSessionIdReq, ChatSessionRecord,
+    CustomizationEntryDto, CustomizationListResp, DiffCommentAddReq, DiffCommentListReq,
+    DiffCommentRecord, GateRecord, GateResolveReq, GateResolveResp, IndexStatusResp, LearnApplyReq,
+    LearnApplyResp, LearnDraftReq, LearnDraftResp, LiveSessionInfo, LoopStartRequest,
+    LoopStartResponse, MachineManageReq, MachineRecord, McpCallReq, McpCallResp, McpGrantDto,
+    McpGrantReq, McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq,
+    McpRevokeResp, McpStatusResp, PairApproveReq, PairCreateReq, PairRevokeReq, PairedDeviceRecord,
+    PendingApprovalRecord, PinSyncReq, PinSyncResp, PlanGetResponse, PlanListResponse,
+    PlanMutationOp, PlanMutationResponse, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord,
+    RunUpdateReq, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq,
+    SessionForkReq, SessionForkResp, SessionKillReq, SessionReadReq, SessionReadResp,
+    SessionSpawnReq, SessionWriteReq, SubagentDto, SubagentKillReq, SubagentKillResp,
+    SubagentMessageReq, SubagentMessageResp, SubagentSpawnReq,
     SwarmEventSubscribeRequest, SwarmPushEvent, ThreadArchiveReq, ThreadCheckpointCreateReq,
     ThreadCheckpointListReq, ThreadCheckpointRecord, ThreadCheckpointRevertReq,
     ThreadCheckpointRevertResp, ThreadCreateReq, ThreadHandoffReq, ThreadHandoffResp,
@@ -392,6 +393,8 @@ pub struct DaemonSnapshot {
     pub plugin_slots: Vec<srx_proto::UiSlotTree>,
     pub threads: Vec<ThreadRecord>,
     pub pending_device_approvals: usize,
+    pub settings_preset: String,
+    pub sandbox_enabled: bool,
 }
 
 fn is_forbidden_web_glob(glob: &str) -> bool {
@@ -915,6 +918,27 @@ fn sanitize_learn_apply(a: &mut LearnApplyResp) {
 }
 
 #[cfg(unix)]
+fn sanitize_antigravity_settings(s: &mut AntigravitySettingsDto) {
+    s.active_model = sanitize_inline_label(&s.active_model, 96);
+    s.thinking_level = sanitize_inline_label(&s.thinking_level, 16);
+    s.preset = sanitize_inline_label(&s.preset, 32);
+    s.non_workspace_file_access = sanitize_inline_label(&s.non_workspace_file_access, 16);
+    s.internet_access = sanitize_inline_label(&s.internet_access, 16);
+    s.command_allowlist.truncate(64);
+    for item in &mut s.command_allowlist {
+        *item = sanitize_inline_label(item, 128);
+    }
+    s.command_denylist.truncate(64);
+    for item in &mut s.command_denylist {
+        *item = sanitize_inline_label(item, 128);
+    }
+    s.browser_allowlist.truncate(64);
+    for item in &mut s.browser_allowlist {
+        *item = sanitize_inline_label(item, 128);
+    }
+}
+
+#[cfg(unix)]
 fn sanitize_session_fork(resp: &mut SessionForkResp) {
     resp.new_session_id = sanitize_inline_label(&resp.new_session_id, MAX_ID_BYTES);
     resp.parent_session_id = sanitize_inline_label(&resp.parent_session_id, MAX_ID_BYTES);
@@ -930,7 +954,7 @@ mod unix {
     use super::{
         DaemonSnapshot, MAX_DAEMON_ITEMS, MAX_ID_BYTES, MAX_PLAN_BODY_BYTES, MAX_PLAN_LABEL_BYTES,
         MAX_PLAN_LIST_ITEMS, MAX_PTY_READ_BYTES, MAX_PTY_WRITE_BYTES, MAX_WORKER_SUMMARY_BYTES,
-        MAX_WORKTREE_DIFF_BYTES, sanitize_browser_logs, sanitize_browser_selection,
+        MAX_WORKTREE_DIFF_BYTES, sanitize_antigravity_settings, sanitize_browser_logs, sanitize_browser_selection,
         sanitize_browser_snapshot, sanitize_customization_list, sanitize_gate_record,
         sanitize_inline_label, sanitize_learn_apply, sanitize_learn_draft, sanitize_mcp_call,
         sanitize_mcp_grant, sanitize_mcp_grants_list, sanitize_mcp_probe, sanitize_mcp_status,
@@ -953,13 +977,14 @@ mod unix {
         CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE,
         CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE,
         CMD_SESSION_FORK, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN,
-        CMD_SESSION_WRITE, CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE,
-        CMD_SUBAGENT_SPAWN, CMD_THREAD_ARCHIVE, CMD_THREAD_CHECKPOINT_CREATE,
-        CMD_THREAD_CHECKPOINT_LIST, CMD_THREAD_CHECKPOINT_REVERT, CMD_THREAD_CREATE,
-        CMD_THREAD_HANDOFF, CMD_THREAD_LIST, CMD_THREAD_QUEUE_LIST, CMD_THREAD_QUEUE_PUSH,
-        CMD_THREAD_SWITCH_MODEL, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS,
-        CMD_WORKTREE_COMMIT, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
-        CMD_WORKTREE_PR_DRAFT, CMD_WORKTREE_PUSH, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD,
+        CMD_SESSION_WRITE, CMD_SETTINGS_GET, CMD_SETTINGS_UPDATE, CMD_SUBAGENT_KILL,
+        CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN, CMD_THREAD_ARCHIVE,
+        CMD_THREAD_CHECKPOINT_CREATE, CMD_THREAD_CHECKPOINT_LIST, CMD_THREAD_CHECKPOINT_REVERT,
+        CMD_THREAD_CREATE, CMD_THREAD_HANDOFF, CMD_THREAD_LIST, CMD_THREAD_QUEUE_LIST,
+        CMD_THREAD_QUEUE_PUSH, CMD_THREAD_SWITCH_MODEL, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST,
+        CMD_VERIFY_STATUS, CMD_WORKTREE_COMMIT, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF,
+        CMD_WORKTREE_LIST, CMD_WORKTREE_PR_DRAFT, CMD_WORKTREE_PUSH, CMD_WORKTREE_REMOVE,
+        CMD_WORKTREE_UPDATE_CARD, AntigravitySettingsDto, AntigravitySettingsUpdateReq,
         ChatCompactReq, ChatCompactResp, ChatPromptReq, ChatPromptResp, ChatRevertReq,
         ChatRevertResp, ChatSessionCreateReq, ChatSessionDetailResp, ChatSessionIdReq,
         ChatSessionRecord, CustomizationListResp, DiffCommentAddReq, DiffCommentListReq,
@@ -1206,6 +1231,13 @@ mod unix {
             .iter()
             .filter(|p| !p.revoked && !p.approved)
             .count();
+        let mut settings_preset = String::new();
+        let mut sandbox_enabled = true;
+        if let Ok(mut s) = call_json::<AntigravitySettingsDto>(&mut client, CMD_SETTINGS_GET, &[]) {
+            sanitize_antigravity_settings(&mut s);
+            settings_preset = s.preset;
+            sandbox_enabled = s.sandbox_enabled;
+        }
         DaemonSnapshot {
             connected: true,
             status_message: "Connected to srxd (client.sock)".to_owned(),
@@ -1232,6 +1264,8 @@ mod unix {
             plugin_slots,
             threads,
             pending_device_approvals,
+            settings_preset,
+            sandbox_enabled,
         }
     }
 
@@ -2047,6 +2081,25 @@ mod unix {
             .map_err(|e| WebError::BadRequest(format!("Invalid learn apply payload: {e}")))?;
         let mut resp: LearnApplyResp = call_json(&mut client, CMD_LEARN_APPLY, &body)?;
         sanitize_learn_apply(&mut resp);
+        Ok(resp)
+    }
+
+    pub fn get_settings(state_dir: &Path) -> Result<AntigravitySettingsDto, WebError> {
+        let mut client = connect(state_dir)?;
+        let mut resp: AntigravitySettingsDto = call_json(&mut client, CMD_SETTINGS_GET, &[])?;
+        sanitize_antigravity_settings(&mut resp);
+        Ok(resp)
+    }
+
+    pub fn update_settings(
+        state_dir: &Path,
+        req: &AntigravitySettingsUpdateReq,
+    ) -> Result<AntigravitySettingsDto, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid settings payload: {e}")))?;
+        let mut resp: AntigravitySettingsDto = call_json(&mut client, CMD_SETTINGS_UPDATE, &body)?;
+        sanitize_antigravity_settings(&mut resp);
         Ok(resp)
     }
 
@@ -3602,6 +3655,21 @@ pub fn list_daemon_chat_sessions(state_dir: &Path) -> Result<Vec<ChatSessionReco
     }
 }
 
+/// Fetches persisted Antigravity ADE settings via `srxd` (`0x0078`).
+pub fn get_daemon_settings(state_dir: &Path) -> Result<AntigravitySettingsDto, WebError> {
+    #[cfg(unix)]
+    {
+        unix::get_settings(state_dir)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = state_dir;
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
 /// Creates a durable OpenCode chat session (`0x0080`).
 pub fn create_daemon_chat_session(
     state_dir: &Path,
@@ -3766,6 +3834,24 @@ pub fn manage_daemon_machine(
     #[cfg(unix)]
     {
         unix::manage_machine(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Updates persisted Antigravity ADE settings via `srxd` (`0x0079`).
+pub fn update_daemon_settings(
+    state_dir: &Path,
+    req: &AntigravitySettingsUpdateReq,
+) -> Result<AntigravitySettingsDto, WebError> {
+    #[cfg(unix)]
+    {
+        unix::update_settings(state_dir, req)
     }
     #[cfg(not(unix))]
     {

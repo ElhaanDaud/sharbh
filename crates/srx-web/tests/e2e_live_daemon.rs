@@ -1707,6 +1707,70 @@ done\n",
         assert_eq!(ok_apply.status, 200, "{}", ok_apply.body);
         assert!(work_dir.join(".agents/rules/web-note.md").is_file());
 
+        // 6. Persisted ADE settings: Viewer 403 on POST, Operator 200 GET/POST, untrusted tighten-only.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let set_deny = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/settings",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &obs_bearer),
+            ],
+            r#"{"preset":"strict"}"#,
+        );
+        let _ = h.join();
+        assert_eq!(set_deny.status, 403, "{}", set_deny.body);
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let set_get = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/settings",
+            &[("Authorization", &obs_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(set_get.status, 200, "{}", set_get.body);
+        assert!(set_get.body.contains("\"preset\""), "{}", set_get.body);
+        assert!(
+            set_get.body.contains("\"sandbox_enabled\""),
+            "{}",
+            set_get.body
+        );
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let set_op = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/settings",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"active_model":"gemini-4-neon","preset":"request_review","sandbox_enabled":true}"#,
+        );
+        let _ = h.join();
+        assert_eq!(set_op.status, 200, "{}", set_op.body);
+        assert!(set_op.body.contains("gemini-4-neon"));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let set_loosen = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/settings",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"preset":"auto","sandbox_enabled":false,"project_scoped":true,"trusted_workspace":false}"#,
+        );
+        let _ = h.join();
+        assert_eq!(set_loosen.status, 200, "{}", set_loosen.body);
+        let sj: Value = serde_json::from_str(&set_loosen.body).unwrap_or_default();
+        assert_eq!(sj["preset"], "request_review");
+        assert_eq!(sj["sandbox_enabled"], true);
+
         drop(_srxd);
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);

@@ -10,21 +10,22 @@ use crate::daemon::{
     decide_daemon_approval, delete_daemon_schedule, dispatch_daemon_work, draft_daemon_learn,
     draft_daemon_worktree_pr, explain_daemon_plugin, fetch_daemon_usage,
     fetch_daemon_worktree_diff, fork_daemon_session, get_daemon_chat_session, get_daemon_plan_item,
-    grant_daemon_mcp_tool, handoff_daemon_thread, kill_daemon_session, kill_daemon_subagent,
-    list_daemon_chat_sessions, list_daemon_customizations, list_daemon_diff_comments,
-    list_daemon_gates, list_daemon_machines, list_daemon_marketplace_shards, list_daemon_pairs,
-    list_daemon_plan_items, list_daemon_plugin_slots, list_daemon_plugins, list_daemon_schedules,
-    list_daemon_subagents, list_daemon_thread_checkpoints, list_daemon_thread_queue,
-    list_daemon_threads, manage_daemon_machine, message_daemon_subagent, mutate_daemon_plan,
-    push_daemon_thread_queue, push_daemon_worktree, query_daemon_mcp_grants,
-    query_daemon_mcp_status, query_daemon_snapshot, query_daemon_swarm_events, read_daemon_session,
-    remove_daemon_worktree, resolve_daemon_gate, revert_daemon_chat,
-    revert_daemon_thread_checkpoint, revoke_daemon_mcp_tool, revoke_daemon_pair,
-    run_daemon_mcp_probe, run_daemon_relay_probe, run_daemon_schedule_now,
+    get_daemon_settings, grant_daemon_mcp_tool, handoff_daemon_thread, kill_daemon_session,
+    kill_daemon_subagent, list_daemon_chat_sessions, list_daemon_customizations,
+    list_daemon_diff_comments, list_daemon_gates, list_daemon_machines,
+    list_daemon_marketplace_shards, list_daemon_pairs, list_daemon_plan_items,
+    list_daemon_plugin_slots, list_daemon_plugins, list_daemon_schedules, list_daemon_subagents,
+    list_daemon_thread_checkpoints, list_daemon_thread_queue, list_daemon_threads,
+    manage_daemon_machine, message_daemon_subagent, mutate_daemon_plan, push_daemon_thread_queue,
+    push_daemon_worktree, query_daemon_mcp_grants, query_daemon_mcp_status, query_daemon_snapshot,
+    query_daemon_swarm_events, read_daemon_session, remove_daemon_worktree, resolve_daemon_gate,
+    revert_daemon_chat, revert_daemon_thread_checkpoint, revoke_daemon_mcp_tool,
+    revoke_daemon_pair, run_daemon_mcp_probe, run_daemon_relay_probe, run_daemon_schedule_now,
     run_daemon_verify_self_test, sanitize_terminal_output, search_daemon_marketplace,
     send_daemon_chat_prompt, spawn_daemon_session, spawn_daemon_subagent, start_daemon_loop,
     stream_daemon_swarm_events, switch_daemon_thread_model, sync_daemon_pins,
-    toggle_daemon_schedule, update_daemon_run, update_daemon_worktree_card, write_daemon_session,
+    toggle_daemon_schedule, update_daemon_run, update_daemon_settings, update_daemon_worktree_card,
+    write_daemon_session,
 };
 use crate::error::WebError;
 use crate::market::{
@@ -54,22 +55,23 @@ use srx_policy::{
     PolicyRequest, SecretMatcher,
 };
 use srx_proto::{
-    ActionRisk, AgentMode, ApprovalDecideReq, AutonomyMode, BrowserActReq, BrowserAddToChatReq,
-    BrowserLogsReq, BrowserNavigateReq, BrowserOpenReq, BrowserSnapshotReq, ChatCompactReq,
-    ChatPromptReq, ChatRevertReq, ChatSessionCreateReq, ChatSessionIdReq, DiffCommentAddReq,
-    DiffCommentListReq, EgressTier, GateResolveReq, InboxDeliveryMode, LearnApplyReq,
-    LearnDraftReq, LoopConfigDto, LoopStartRequest, MachineManageReq, McpCallReq, McpGrantReq,
-    McpGrantsListReq, McpProbeReq, McpRevokeReq, PairApproveReq, PairCreateReq, PairRevokeReq,
-    PairingTicket, PeerRole, PinSyncAction, PinSyncReq, PlanMutationOp, RevertPhaseDto,
-    RunCreateReq, RunUpdateReq, SandboxTier, ScheduleCreateReq, ScheduleIdReq, ScheduleToggleReq,
-    SessionForkReq, SessionId, SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq,
-    SessionWriteReq, SubagentKillReq, SubagentMessageReq, SubagentSpawnReq, SurfaceKind,
-    SwarmEventSubscribeRequest, ThreadArchiveReq, ThreadCheckpointCreateReq,
-    ThreadCheckpointListReq, ThreadCheckpointRevertReq, ThreadCreateReq, ThreadEnvMode,
-    ThreadHandoffReq, ThreadQueueListReq, ThreadQueuePushReq, ThreadSwitchModelReq, TrustRank,
-    WorkDispatchManifest, WorkDispatchRequest, WorkTaskSpec, WorktreeCardState,
-    WorktreeCardUpdateReq, WorktreeCommitReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp,
-    WorktreePrDraftReq, WorktreePushReq, WorktreeRemoveReq,
+    ActionRisk, AgentMode, AntigravitySettingsUpdateReq, ApprovalDecideReq, AutonomyMode,
+    BrowserActReq, BrowserAddToChatReq, BrowserLogsReq, BrowserNavigateReq, BrowserOpenReq,
+    BrowserSnapshotReq, ChatCompactReq, ChatPromptReq, ChatRevertReq, ChatSessionCreateReq,
+    ChatSessionIdReq, DiffCommentAddReq, DiffCommentListReq, EgressTier, GateResolveReq,
+    InboxDeliveryMode, LearnApplyReq, LearnDraftReq, LoopConfigDto, LoopStartRequest,
+    MachineManageReq, McpCallReq, McpGrantReq, McpGrantsListReq, McpProbeReq, McpRevokeReq,
+    PairApproveReq, PairCreateReq, PairRevokeReq, PairingTicket, PeerRole, PinSyncAction,
+    PinSyncReq, PlanMutationOp, RevertPhaseDto, RunCreateReq, RunUpdateReq, SandboxTier,
+    ScheduleCreateReq, ScheduleIdReq, ScheduleToggleReq, SessionForkReq, SessionId,
+    SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq,
+    SubagentKillReq, SubagentMessageReq, SubagentSpawnReq, SurfaceKind, SwarmEventSubscribeRequest,
+    ThreadArchiveReq, ThreadCheckpointCreateReq, ThreadCheckpointListReq,
+    ThreadCheckpointRevertReq, ThreadCreateReq, ThreadEnvMode, ThreadHandoffReq,
+    ThreadQueueListReq, ThreadQueuePushReq, ThreadSwitchModelReq, TrustRank, WorkDispatchManifest,
+    WorkDispatchRequest, WorkTaskSpec, WorktreeCardState, WorktreeCardUpdateReq, WorktreeCommitReq,
+    WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreePrDraftReq, WorktreePushReq,
+    WorktreeRemoveReq,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -8247,17 +8249,22 @@ fn dispatch(
                     })
                 })
                 .collect();
-            HttpResponse::json(
-                200,
-                json!({
-                    "categories": categories,
-                    "slash_commands": slash_commands,
-                    "compaction_buffer_pct": 20,
-                    "browser_storage_enabled": false,
-                    "secret_storage": "os_keyring_only",
-                    "ct_log_leaks": false,
-                }),
-            )
+            let mut payload = json!({
+                "categories": categories,
+                "slash_commands": slash_commands,
+                "compaction_buffer_pct": 20,
+                "browser_storage_enabled": false,
+                "secret_storage": "os_keyring_only",
+                "ct_log_leaks": false,
+            });
+            if let Some(sd) = cfg.state_dir.as_deref()
+                && let Ok(settings) = get_daemon_settings(sd)
+                && let (Some(dst), Ok(serde_json::Value::Object(src))) =
+                    (payload.as_object_mut(), serde_json::to_value(&settings))
+            {
+                dst.extend(src);
+            }
+            HttpResponse::json(200, payload)
         }
         ("POST", "/workspace/daemon/chat/create")
         | ("POST", "/workspace/daemon/chat/prompt")
@@ -9302,6 +9309,54 @@ fn dispatch(
                 }
                 Err(err) => {
                     record_audit(auth, now_ns, "learn_apply", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/settings") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "settings_update", &session.role, "api", "DENY");
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can update ADE settings.".to_owned(),
+                ));
+            }
+            let parsed: Result<AntigravitySettingsUpdateReq, WebError> =
+                serde_json::from_slice(&req.body)
+                    .map_err(|e| WebError::BadRequest(format!("Invalid settings JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                update_daemon_settings(sd, &req_body)
+            }) {
+                Ok(settings) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "settings_update",
+                        &session.role,
+                        &settings.preset,
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(settings))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "settings_update", &session.role, "api", "DENY");
                     HttpResponse::err_json(&err)
                 }
             }
