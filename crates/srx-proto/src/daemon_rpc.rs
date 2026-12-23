@@ -68,6 +68,14 @@ pub const CMD_USAGE_SUMMARY: u16 = 0x006D;
 pub const CMD_CUSTOMIZATION_LIST: u16 = 0x006E;
 pub const CMD_SESSION_FORK: u16 = 0x006F;
 
+// Subagent and `/learn` distiller RPC opcodes (0x0070..=0x007F).
+pub const CMD_SUBAGENT_LIST: u16 = 0x0070;
+pub const CMD_SUBAGENT_SPAWN: u16 = 0x0071;
+pub const CMD_SUBAGENT_MESSAGE: u16 = 0x0072;
+pub const CMD_SUBAGENT_KILL: u16 = 0x0073;
+pub const CMD_LEARN_DRAFT: u16 = 0x0074;
+pub const CMD_LEARN_APPLY: u16 = 0x0075;
+
 // Out-of-process worker RPC opcodes (scoped in reserved `rpc_kind` ranges).
 pub const CMD_MCP_STATUS: u16 = 0x0340;
 pub const CMD_MCP_PROBE: u16 = 0x0341;
@@ -966,4 +974,102 @@ pub struct BrowserLogsPayload {
     pub trust_rank: TrustRank,
     pub console: Vec<BrowserConsoleLogDto>,
     pub network: Vec<BrowserNetworkEventDto>,
+}
+
+/// Active subagent descriptor returned by `CMD_SUBAGENT_LIST` / `CMD_SUBAGENT_SPAWN`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SubagentDto {
+    pub conversation_id: String,
+    pub type_name: String,
+    pub role: String,
+    pub state: String,
+    pub workspace_mode: String,
+    pub inbox_len: u32,
+    pub created_ns: i64,
+}
+
+/// Request payload for `CMD_SUBAGENT_SPAWN` (`0x0071`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SubagentSpawnReq {
+    pub type_name: String,
+    pub role: String,
+    pub prompt: String,
+    #[serde(default)]
+    pub workspace_mode: Option<String>,
+}
+
+/// Request payload for `CMD_SUBAGENT_MESSAGE` (`0x0072`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SubagentMessageReq {
+    pub conversation_id: String,
+    pub message: String,
+}
+
+/// Response returned by `CMD_SUBAGENT_MESSAGE` (`0x0072`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SubagentMessageResp {
+    pub conversation_id: String,
+    pub inbox_len: u32,
+}
+
+/// Request payload for `CMD_SUBAGENT_KILL` (`0x0073`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SubagentKillReq {
+    #[serde(default)]
+    pub conversation_id: Option<String>,
+    #[serde(default)]
+    pub kill_all: bool,
+}
+
+/// Response returned by `CMD_SUBAGENT_KILL` (`0x0073`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SubagentKillResp {
+    pub killed_count: u32,
+}
+
+/// Request payload for `CMD_LEARN_DRAFT` (`0x0074`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LearnDraftReq {
+    pub kind: String,
+    pub slug: String,
+    pub title: String,
+    pub body: String,
+}
+
+/// Draft proposal returned by `CMD_LEARN_DRAFT` (`0x0074`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LearnDraftResp {
+    pub kind: String,
+    pub slug: String,
+    pub target_rel_path: String,
+    pub markdown: String,
+    pub content_sha256_hex: String,
+    pub redaction_count: u32,
+}
+
+/// Request payload for `CMD_LEARN_APPLY` (`0x0075`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LearnApplyReq {
+    pub kind: String,
+    pub slug: String,
+    pub markdown: String,
+    pub confirmed_sha256_hex: String,
+}
+
+/// Response returned by `CMD_LEARN_APPLY` (`0x0075`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LearnApplyResp {
+    pub target_rel_path: String,
+    pub bytes_written: u64,
+    pub content_sha256_hex: String,
 }

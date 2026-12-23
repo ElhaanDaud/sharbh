@@ -58,18 +58,18 @@ pub use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_BROWSER_ACT, CMD_BROWSER_ADD_TO_CHAT,
     CMD_BROWSER_LOGS, CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN, CMD_BROWSER_SNAPSHOT,
     CMD_CONFIG_SHOW, CMD_CUSTOMIZATION_LIST, CMD_DOCTOR, CMD_GATE_CREATE, CMD_GATE_LIST,
-    CMD_GATE_RESOLVE, CMD_HOOK_STATUS, CMD_INDEX_STATUS, CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND,
-    CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE,
-    CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH,
-    CMD_POLICY_EVAL, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST,
-    CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST,
+    CMD_GATE_RESOLVE, CMD_HOOK_STATUS, CMD_INDEX_STATUS, CMD_LEARN_APPLY, CMD_LEARN_DRAFT,
+    CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST,
+    CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE,
+    CMD_PING, CMD_PLAN_GRAPH, CMD_POLICY_EVAL, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE,
+    CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST,
     CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_SESSION_KILL,
     CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
-    CMD_SHUTDOWN, CMD_TASK_CREATE, CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_USAGE_SUMMARY,
-    CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKER_DONE, CMD_WORKER_START,
-    CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
-    CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, IndexStatusResp, RelayProbeResp,
-    RelayStatusResp, VerifySelfTestResp, VerifyStatusResp,
+    CMD_SHUTDOWN, CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN,
+    CMD_TASK_CREATE, CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST,
+    CMD_VERIFY_STATUS, CMD_WORKER_DONE, CMD_WORKER_START, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF,
+    CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD,
+    IndexStatusResp, RelayProbeResp, RelayStatusResp, VerifySelfTestResp, VerifyStatusResp,
 };
 use srx_sandbox::{DoctorReport, LocalSandboxProvider, run_doctor_probes};
 use srx_store::{AuditStore, ComputeReceiptRow, KernelStore, SqliteOutboxRelay};
@@ -172,6 +172,7 @@ pub struct DaemonRuntime {
     swarm_tx: tokio::sync::broadcast::Sender<SwarmPushEvent>,
     swarm_recent: Mutex<VecDeque<SwarmPushEvent>>,
     mcp_state: Mutex<mcp_diag::McpRuntimeState>,
+    pub(crate) subagents: Mutex<Vec<antigravity::SubagentEntry>>,
 }
 
 impl Drop for DaemonRuntime {
@@ -332,6 +333,7 @@ impl DaemonRuntime {
             swarm_tx,
             swarm_recent: Mutex::new(VecDeque::new()),
             mcp_state: Mutex::new(mcp_diag::McpRuntimeState::default()),
+            subagents: Mutex::new(Vec::new()),
         })
     }
 
@@ -708,6 +710,36 @@ impl DaemonRuntime {
                 }
                 let req: srx_proto::SessionForkReq = decode_json(&env.body_bytes)?;
                 encode_json(&self.handle_session_fork(&req)?)
+            }
+            CMD_SUBAGENT_LIST => encode_json(&self.handle_subagent_list()?),
+            CMD_SUBAGENT_SPAWN => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_SUBAGENT_SPAWN));
+                }
+                let req: srx_proto::SubagentSpawnReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_subagent_spawn(&req)?)
+            }
+            CMD_SUBAGENT_MESSAGE => {
+                let req: srx_proto::SubagentMessageReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_subagent_message(&req)?)
+            }
+            CMD_SUBAGENT_KILL => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_SUBAGENT_KILL));
+                }
+                let req: srx_proto::SubagentKillReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_subagent_kill(&req)?)
+            }
+            CMD_LEARN_DRAFT => {
+                let req: srx_proto::LearnDraftReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_learn_draft(&req)?)
+            }
+            CMD_LEARN_APPLY => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_LEARN_APPLY));
+                }
+                let req: srx_proto::LearnApplyReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_learn_apply(&req)?)
             }
             rpc_kind::PLAN_LIST => encode_json(&self.handle_plan_list()?),
             rpc_kind::PLAN_GET => {

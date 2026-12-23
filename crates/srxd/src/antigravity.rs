@@ -4,12 +4,16 @@
 
 use crate::{DaemonError, DaemonRuntime};
 use srx_kernel::{AuditCategory, AuditOutboxEntry, OutboxSeq};
+use srx_policy::hub::sha256_hex_lower;
+use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::{
     BrowserActReq, BrowserAddToChatReq, BrowserConsoleLogDto, BrowserElementRefDto,
     BrowserLogsPayload, BrowserLogsReq, BrowserNavigateReq, BrowserNetworkEventDto, BrowserOpenReq,
     BrowserSelectionPayload, BrowserSnapshotPayload, BrowserSnapshotReq, CustomizationEntryDto,
-    CustomizationListResp, LlmEngineMode, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord,
-    ScheduleToggleReq, SessionForkReq, SessionForkResp, TrustRank, UsageSummaryResp,
+    CustomizationListResp, LearnApplyReq, LearnApplyResp, LearnDraftReq, LearnDraftResp,
+    LlmEngineMode, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq,
+    SessionForkReq, SessionForkResp, SubagentDto, SubagentKillReq, SubagentKillResp,
+    SubagentMessageReq, SubagentMessageResp, SubagentSpawnReq, TrustRank, UsageSummaryResp,
     WorktreeCreateReq,
 };
 use srx_store::LocalAutomationRecord;
@@ -17,6 +21,52 @@ use srx_sys::{OsClock, SystemClock};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::Ordering;
+
+/// Hard cap on active concurrent subagents per `DaemonRuntime`.
+const MAX_ACTIVE_SUBAGENTS: usize = 16;
+/// Hard cap on buffered inbox messages per subagent.
+const MAX_SUBAGENT_INBOX: usize = 64;
+/// Hard cap on `/learn` Markdown payload written to disk (`64 KiB`).
+const MAX_LEARN_MARKDOWN_BYTES: usize = 64 * 1024;
+
+/// In-memory subagent instance tracked by `DaemonRuntime`.
+#[derive(Debug, Clone)]
+pub(crate) struct SubagentEntry {
+    pub dto: SubagentDto,
+    pub inbox: Vec<String>,
+}
+
+fn validate_learn_target(kind: &str, slug: &str) -> Result<(&'static str, String), DaemonError> {
+    let norm_kind = match kind.trim().to_ascii_lowercase().as_str() {
+        "rule" => "rule",
+        "skill" => "skill",
+        other => {
+            return Err(DaemonError::BadRequest(format!(
+                "Invalid learn kind '{other}'; expected 'rule' or 'skill'."
+            )));
+        }
+    };
+    let clean_slug = slug.trim();
+    if clean_slug.is_empty()
+        || clean_slug.len() > 48
+        || clean_slug.starts_with('-')
+        || clean_slug.ends_with('-')
+        || clean_slug.contains("..")
+        || !clean_slug
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    {
+        return Err(DaemonError::BadRequest(
+            "Learn slug must be 1..=48 lowercase ASCII letters, digits, or hyphens.".to_owned(),
+        ));
+    }
+    let rel = if norm_kind == "rule" {
+        format!(".agents/rules/{clean_slug}.md")
+    } else {
+        format!(".agents/skills/{clean_slug}/SKILL.md")
+    };
+    Ok((norm_kind, rel))
+}
 
 /// Default password-manager vault domains blocked before forwarding to `srx-webview`.
 const VAULT_BLOCKED_DOMAINS: &[&str] = &[
@@ -821,6 +871,268 @@ impl DaemonRuntime {
         Ok(resp)
     }
 
+    /// Handles `CMD_SUBAGENT_LIST` (`0x0070`).
+    pub fn handle_subagent_list(&self) -> Result<Vec<SubagentDto>, DaemonError> {
+        let guard = self
+            .subagents
+            .lock()
+            .map_err(|_| DaemonError::Store("subagents lock poisoned".to_owned()))?;
+        Ok(guard.iter().map(|e| e.dto.clone()).collect())
+    }
+
+    /// Handles `CMD_SUBAGENT_SPAWN` (`0x0071`), enforcing cap 16 and secret redaction.
+    pub fn handle_subagent_spawn(
+        &self,
+        req: &SubagentSpawnReq,
+    ) -> Result<SubagentDto, DaemonError> {
+        let type_name = req.type_name.trim();
+        let role = req.role.trim();
+        let prompt = req.prompt.trim();
+        if type_name.is_empty()
+            || role.is_empty()
+            || prompt.is_empty()
+            || type_name.len() > 64
+            || role.len() > 96
+            || prompt.len() > 8192
+            || type_name.chars().any(char::is_control)
+            || role.chars().any(char::is_control)
+            || prompt.chars().any(|c| c.is_control() && c != '\n' && c != '\t')
+        {
+            return Err(DaemonError::BadRequest(
+                "Subagent type_name, role, and prompt must be non-empty and bounded.".to_owned(),
+            ));
+        }
+        let workspace_mode = match req.workspace_mode.as_deref() {
+            None | Some("inherit") => "inherit",
+            Some("share") => "share",
+            Some("branch") => "branch",
+            Some(other) => {
+                return Err(DaemonError::BadRequest(format!(
+                    "Invalid workspace_mode '{other}'; expected inherit, share, or branch."
+                )));
+            }
+        };
+        let (clean_prompt, _) = LinearSecretMatcher::new().redact(prompt);
+        let short = &uuid::Uuid::now_v7().simple().to_string()[..12];
+        let conversation_id = format!("sa-{short}");
+        let created_ns = SystemClock.now_ns();
+        let dto = SubagentDto {
+            conversation_id: conversation_id.clone(),
+            type_name: type_name.to_owned(),
+            role: role.to_owned(),
+            state: "running".to_owned(),
+            workspace_mode: workspace_mode.to_owned(),
+            inbox_len: 1,
+            created_ns,
+        };
+        {
+            let mut guard = self
+                .subagents
+                .lock()
+                .map_err(|_| DaemonError::Store("subagents lock poisoned".to_owned()))?;
+            if guard.len() >= MAX_ACTIVE_SUBAGENTS {
+                return Err(DaemonError::BadRequest(format!(
+                    "Active subagent cap reached ({MAX_ACTIVE_SUBAGENTS})."
+                )));
+            }
+            guard.push(SubagentEntry {
+                dto: dto.clone(),
+                inbox: vec![clean_prompt],
+            });
+        }
+        self.append_ag_audit(
+            "srxd:subagent",
+            "subagent_spawned",
+            &serde_json::json!({
+                "conversation_id": conversation_id,
+                "type_name": type_name,
+                "workspace_mode": workspace_mode,
+            })
+            .to_string(),
+        );
+        Ok(dto)
+    }
+
+    /// Handles `CMD_SUBAGENT_MESSAGE` (`0x0072`), enforcing cap 64 inbox and secret redaction.
+    pub fn handle_subagent_message(
+        &self,
+        req: &SubagentMessageReq,
+    ) -> Result<SubagentMessageResp, DaemonError> {
+        let msg = req.message.trim();
+        if msg.is_empty()
+            || msg.len() > 8192
+            || msg.chars().any(|c| c.is_control() && c != '\n' && c != '\t')
+        {
+            return Err(DaemonError::BadRequest(
+                "Subagent message must be 1..=8192 printable bytes.".to_owned(),
+            ));
+        }
+        let (clean_msg, _) = LinearSecretMatcher::new().redact(msg);
+        let inbox_len = {
+            let mut guard = self
+                .subagents
+                .lock()
+                .map_err(|_| DaemonError::Store("subagents lock poisoned".to_owned()))?;
+            let Some(entry) = guard
+                .iter_mut()
+                .find(|e| e.dto.conversation_id == req.conversation_id)
+            else {
+                return Err(DaemonError::BadRequest(format!(
+                    "Subagent '{}' not found.",
+                    req.conversation_id
+                )));
+            };
+            if entry.inbox.len() >= MAX_SUBAGENT_INBOX {
+                return Err(DaemonError::BadRequest(format!(
+                    "Subagent inbox cap reached ({MAX_SUBAGENT_INBOX})."
+                )));
+            }
+            entry.inbox.push(clean_msg);
+            let len = u32::try_from(entry.inbox.len()).unwrap_or(u32::MAX);
+            entry.dto.inbox_len = len;
+            len
+        };
+        self.append_ag_audit(
+            "srxd:subagent",
+            "subagent_messaged",
+            &serde_json::json!({
+                "conversation_id": req.conversation_id,
+                "inbox_len": inbox_len,
+            })
+            .to_string(),
+        );
+        Ok(SubagentMessageResp {
+            conversation_id: req.conversation_id.clone(),
+            inbox_len,
+        })
+    }
+
+    /// Handles `CMD_SUBAGENT_KILL` (`0x0073`).
+    pub fn handle_subagent_kill(
+        &self,
+        req: &SubagentKillReq,
+    ) -> Result<SubagentKillResp, DaemonError> {
+        let killed_count = {
+            let mut guard = self
+                .subagents
+                .lock()
+                .map_err(|_| DaemonError::Store("subagents lock poisoned".to_owned()))?;
+            if req.kill_all {
+                let n = guard.len();
+                guard.clear();
+                u32::try_from(n).unwrap_or(u32::MAX)
+            } else if let Some(cid) = req.conversation_id.as_deref() {
+                let before = guard.len();
+                guard.retain(|e| e.dto.conversation_id != cid);
+                u32::try_from(before.saturating_sub(guard.len())).unwrap_or(u32::MAX)
+            } else {
+                return Err(DaemonError::BadRequest(
+                    "Set conversation_id or kill_all=true.".to_owned(),
+                ));
+            }
+        };
+        self.append_ag_audit(
+            "srxd:subagent",
+            "subagent_killed",
+            &serde_json::json!({ "killed_count": killed_count }).to_string(),
+        );
+        Ok(SubagentKillResp { killed_count })
+    }
+
+    /// Handles `CMD_LEARN_DRAFT` (`0x0074`), scrubbing secrets and pinning SHA-256.
+    pub fn handle_learn_draft(&self, req: &LearnDraftReq) -> Result<LearnDraftResp, DaemonError> {
+        let (norm_kind, target_rel_path) = validate_learn_target(&req.kind, &req.slug)?;
+        let raw_title = req.title.trim();
+        let raw_body = req.body.trim();
+        if raw_title.is_empty()
+            || raw_body.is_empty()
+            || raw_title.len() > 160
+            || raw_title.chars().any(char::is_control)
+        {
+            return Err(DaemonError::BadRequest(
+                "Learn title and body must be non-empty and bounded.".to_owned(),
+            ));
+        }
+        let matcher = LinearSecretMatcher::new();
+        let (clean_title, t_hits) = matcher.redact(raw_title);
+        let (clean_body, b_hits) = matcher.redact(raw_body);
+        let markdown = format!("# {clean_title}\n\n{clean_body}\n");
+        if markdown.len() > MAX_LEARN_MARKDOWN_BYTES {
+            return Err(DaemonError::BadRequest(format!(
+                "Learn draft exceeds {MAX_LEARN_MARKDOWN_BYTES} bytes."
+            )));
+        }
+        let content_sha256_hex = sha256_hex_lower(markdown.as_bytes());
+        let redaction_count = t_hits.saturating_add(b_hits);
+        Ok(LearnDraftResp {
+            kind: norm_kind.to_owned(),
+            slug: req.slug.trim().to_owned(),
+            target_rel_path,
+            markdown,
+            content_sha256_hex,
+            redaction_count,
+        })
+    }
+
+    /// Handles `CMD_LEARN_APPLY` (`0x0075`), failing closed on digest mismatch, secrets, or symlinks.
+    pub fn handle_learn_apply(&self, req: &LearnApplyReq) -> Result<LearnApplyResp, DaemonError> {
+        let (norm_kind, target_rel_path) = validate_learn_target(&req.kind, &req.slug)?;
+        if req.markdown.is_empty() || req.markdown.len() > MAX_LEARN_MARKDOWN_BYTES {
+            return Err(DaemonError::BadRequest(format!(
+                "Learn markdown must be 1..={MAX_LEARN_MARKDOWN_BYTES} bytes."
+            )));
+        }
+        let (_, secret_hits) = LinearSecretMatcher::new().redact(&req.markdown);
+        if secret_hits > 0 {
+            return Err(DaemonError::Policy(
+                "Learn apply rejected: markdown contains unredacted secrets.".to_owned(),
+            ));
+        }
+        let actual_sha = sha256_hex_lower(req.markdown.as_bytes());
+        if actual_sha != req.confirmed_sha256_hex.trim().to_ascii_lowercase() {
+            return Err(DaemonError::Policy(
+                "Learn apply rejected: confirmed_sha256_hex does not match markdown digest."
+                    .to_owned(),
+            ));
+        }
+        let ws = &self.config.workspace_root;
+        let mut cursor = ws.clone();
+        for comp in Path::new(&target_rel_path).components() {
+            let Component::Normal(seg) = comp else {
+                return Err(DaemonError::Policy("Invalid learn target path.".to_owned()));
+            };
+            cursor.push(seg);
+            if let Ok(meta) = fs::symlink_metadata(&cursor)
+                && meta.file_type().is_symlink()
+            {
+                return Err(DaemonError::Policy(format!(
+                    "Learn apply refused symlink path: {}",
+                    cursor.display()
+                )));
+            }
+        }
+        if let Some(parent) = cursor.parent() {
+            fs::create_dir_all(parent).map_err(|e| DaemonError::Io(e.to_string()))?;
+        }
+        fs::write(&cursor, req.markdown.as_bytes()).map_err(|e| DaemonError::Io(e.to_string()))?;
+        let bytes_written = u64::try_from(req.markdown.len()).unwrap_or(u64::MAX);
+        self.append_ag_audit(
+            "srxd:learn",
+            "learn_applied",
+            &serde_json::json!({
+                "kind": norm_kind,
+                "target_rel_path": target_rel_path,
+                "sha256": actual_sha,
+            })
+            .to_string(),
+        );
+        Ok(LearnApplyResp {
+            target_rel_path,
+            bytes_written,
+            content_sha256_hex: actual_sha,
+        })
+    }
+
     /// Handles `CMD_SESSION_FORK` (`0x006F`) in the same folder or an isolated CoW worktree.
     pub fn handle_session_fork(
         &self,
@@ -1381,6 +1693,109 @@ mod tests {
             elements: Vec::new(),
         });
         assert!(matches!(vault_err, Err(DaemonError::Policy(_))));
+
+        let _ = std::fs::remove_dir_all(&base);
+        Ok(())
+    }
+
+    #[test]
+    fn subagent_lifecycle_cap_and_learn_draft_confirm_apply() -> Result<(), Box<dyn std::error::Error>> {
+        let base = std::env::temp_dir().join(format!("srxd-sa-learn-{}", uuid::Uuid::now_v7()));
+        let ws_dir = base.join("ws");
+        std::fs::create_dir_all(&ws_dir)?;
+        let runtime =
+            DaemonRuntime::open(DaemonConfig::zero_config(base.join("state"), ws_dir.clone()))?;
+
+        // Spawn, list, message, kill subagents and verify cap 16.
+        let mut first_id = String::new();
+        for idx in 0..MAX_ACTIVE_SUBAGENTS {
+            let sa = runtime.handle_subagent_spawn(&SubagentSpawnReq {
+                type_name: "research".to_owned(),
+                role: format!("Worker {idx}"),
+                prompt: format!("Investigate item {idx}"),
+                workspace_mode: Some("inherit".to_owned()),
+            })?;
+            if idx == 0 {
+                first_id = sa.conversation_id;
+            }
+        }
+        assert_eq!(runtime.handle_subagent_list()?.len(), MAX_ACTIVE_SUBAGENTS);
+        assert!(runtime
+            .handle_subagent_spawn(&SubagentSpawnReq {
+                type_name: "research".to_owned(),
+                role: "Overflow".to_owned(),
+                prompt: "Should fail".to_owned(),
+                workspace_mode: None,
+            })
+            .is_err());
+
+        let msg_resp = runtime.handle_subagent_message(&SubagentMessageReq {
+            conversation_id: first_id.clone(),
+            message: "token=sk-1234567890abcdefghijklmnop update".to_owned(),
+        })?;
+        assert_eq!(msg_resp.inbox_len, 2);
+
+        let killed_one = runtime.handle_subagent_kill(&SubagentKillReq {
+            conversation_id: Some(first_id),
+            kill_all: false,
+        })?;
+        assert_eq!(killed_one.killed_count, 1);
+
+        let killed_rest = runtime.handle_subagent_kill(&SubagentKillReq {
+            conversation_id: None,
+            kill_all: true,
+        })?;
+        assert_eq!(killed_rest.killed_count, (MAX_ACTIVE_SUBAGENTS - 1) as u32);
+        assert!(runtime.handle_subagent_list()?.is_empty());
+
+        // /learn draft redacts secrets; wrong digest fails closed; confirmed apply writes both.
+        let rule_draft = runtime.handle_learn_draft(&LearnDraftReq {
+            kind: "rule".to_owned(),
+            slug: "retry-policy".to_owned(),
+            title: "Retry Policy".to_owned(),
+            body: "Use bounded backoff. Never commit sk-1234567890abcdefghijklmnop.".to_owned(),
+        })?;
+        assert_eq!(rule_draft.target_rel_path, ".agents/rules/retry-policy.md");
+        assert!(rule_draft.redaction_count >= 1);
+        assert!(!rule_draft.markdown.contains("sk-1234567890abcdefghijklmnop"));
+
+        let bad_apply = runtime.handle_learn_apply(&LearnApplyReq {
+            kind: "rule".to_owned(),
+            slug: "retry-policy".to_owned(),
+            markdown: rule_draft.markdown.clone(),
+            confirmed_sha256_hex: "0".repeat(64),
+        });
+        assert!(matches!(bad_apply, Err(DaemonError::Policy(_))));
+
+        let applied_rule = runtime.handle_learn_apply(&LearnApplyReq {
+            kind: "rule".to_owned(),
+            slug: "retry-policy".to_owned(),
+            markdown: rule_draft.markdown.clone(),
+            confirmed_sha256_hex: rule_draft.content_sha256_hex,
+        })?;
+        assert_eq!(
+            applied_rule.target_rel_path,
+            ".agents/rules/retry-policy.md"
+        );
+        assert!(ws_dir.join(".agents/rules/retry-policy.md").is_file());
+
+        let skill_draft = runtime.handle_learn_draft(&LearnDraftReq {
+            kind: "skill".to_owned(),
+            slug: "audit-helper".to_owned(),
+            title: "Audit Helper".to_owned(),
+            body: "Run cargo xtask docs check before commits.".to_owned(),
+        })?;
+        let applied_skill = runtime.handle_learn_apply(&LearnApplyReq {
+            kind: "skill".to_owned(),
+            slug: "audit-helper".to_owned(),
+            markdown: skill_draft.markdown,
+            confirmed_sha256_hex: skill_draft.content_sha256_hex,
+        })?;
+        assert_eq!(
+            applied_skill.target_rel_path,
+            ".agents/skills/audit-helper/SKILL.md"
+        );
+        assert!(ws_dir.join(".agents/skills/audit-helper/SKILL.md").is_file());
 
         let _ = std::fs::remove_dir_all(&base);
         Ok(())
