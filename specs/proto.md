@@ -1696,6 +1696,8 @@ Capability bits in `client_caps` and `session_caps`:
 * Bit `16`: `SWARM_V1` (multi-agent swarm coordination and `--council` firewall, live in `version.rs`)
 * Bit `17`: `PQC_ENVELOPE_V2` (Track A hybrid PQC envelope, [ADR-0010](../adr/0010-pqc.md), live in `version.rs`)
 * Bit `18`: `PLUGIN_V1` (unified `plugin.toml` ecosystem, `UiSlotTree`, and `0x0F00..=0x0FFF` RPCs, [ADR-0015](../adr/0015-plugin.md))
+* Bit `19`: `BLOB_SWARM_V1` (content-verified blob and BitTorrent distribution, [ADR-0016](../adr/0016-blobs.md), live in `version.rs`)
+* Bit `20`: `MARKET_V1` (federated Hub catalog search and display-shard RPCs `0x0F80..=0x0F9F`, [marketplace.md](../design/marketplace.md), `FF-173`)
 
 `RpcEnvelope::ext_bytes` TLV layout:
 
@@ -1726,7 +1728,7 @@ Partitioned `RpcEnvelope::kind: u16` ranges:
 | `0x0C00..=0x0CFF` | `MCP Apps` and `srx-design` | `ui://` bridge and preview |
 | `0x0D00..=0x0DFF` | Multi-surface pair, approval, TV, share, push | `0x0D01..03` `PAIR_*`; `0x0D10..12` `APPROVAL_*`; `0x0D20..22` `HANDOFF_*`; `0x0D30..31` `STYLUS_*`; `0x0D40..43` `WEB_SHARE_*`; `0x0D50..53` `TV_*`; `0x0D60..63` `PUSH_*` |
 | `0x0E00..=0x0EFF` | `srx-drive` headless test control | `--drive-sock` only; `srxd` rejects this range |
-| `0x0F00..=0x0FFF` | Unified plugin ecosystem (`ADR-0015`) | Plugin lifecycle, approval, `UiSlotTree`, and local state push (separate from `PushEventKind::Plugin = 4`, which stays strictly `<= 2,600 B` E2E mobile push box) |
+| `0x0F00..=0x0FFF` | Unified plugin ecosystem (`ADR-0015`) | Plugin lifecycle, approval, `UiSlotTree`, and local state push (separate from `PushEventKind::Plugin = 4`, which stays strictly `<= 2,600 B` E2E mobile push box); subrange `0x0F80..=0x0F9F` reserved for `FF-173` marketplace catalog RPCs (`MARKET_SEARCH`, `MARKET_SHARD_LIST`) |
 
 Split version skew contract:
 

@@ -17,6 +17,14 @@ pub const HUB_WEIGHT_CHUNK_BYTES: u32 = 4 * 1024 * 1024;
 pub const HUB_MAX_WEIGHT_CHUNKS: usize = 16_384;
 /// Maximum capabilities permitted inside one `WASI 0.3` Hub plugin manifest.
 pub const HUB_WASI_MAX_CAPABILITIES: usize = 64;
+/// Current [`HubDisplayShard`] schema version (`FF-173`).
+pub const HUB_DISPLAY_SHARD_SCHEMA_VERSION: u32 = 1;
+/// Hard maximum listing rows permitted inside one [`HubDisplayShard`] (`FF-173`).
+pub const HUB_MAX_DISPLAY_SHARD_ROWS: usize = 100;
+/// Hard maximum compressed byte ceiling (`120 KiB`) for one [`HubDisplayShard`] (`FF-173`).
+pub const HUB_MAX_DISPLAY_SHARD_GZIP_BYTES: usize = 120 * 1024;
+/// Default `ADR-0015` tap identifier for official `Sharbh Hub` listings.
+pub const HUB_DEFAULT_TAP_ID: &str = "hub";
 /// Hard maximum fuel budget permitted for a `WASI 0.3` Hub plugin manifest.
 pub const HUB_WASI_HARD_MAX_FUEL_BUDGET: u64 = 100_000_000;
 /// Hard maximum linear memory ceiling (`256 MiB`) for a `WASI 0.3` Hub plugin manifest.
@@ -220,6 +228,65 @@ pub struct TufTargetFileMeta {
     pub bytes: u64,
 }
 
+/// Catalog listing visibility state inside a decoupled [`HubDisplayShard`] (`FF-173`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HubListingStatus {
+    Active,
+    Yanked,
+    Tombstone,
+}
+
+/// Signed digest pointer binding a static [`HubDisplayShard`] outside the `2 MiB` snapshot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HubDisplayShardDigest {
+    pub shard_id: String,
+    pub facet: String,
+    pub page: u32,
+    pub sha256: String,
+    pub gzip_bytes: u32,
+    pub row_count: u16,
+}
+
+/// Display-only catalog row inside a paginated [`HubDisplayShard`] (`FF-173`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HubDisplayRow {
+    pub coordinate: String,
+    pub id: String,
+    pub class: HubArtifactClass,
+    pub version: String,
+    pub summary: String,
+    pub license_spdx: String,
+    pub trust_tier: HubTrustTier,
+    pub status: HubListingStatus,
+    pub byte_size: u64,
+    pub sha256: String,
+}
+
+impl HubDisplayRow {
+    /// Returns a copyable `srx plugin add` command unless tombstoned or blocked.
+    pub fn install_command(&self) -> Option<String> {
+        if self.status == HubListingStatus::Tombstone || self.trust_tier == HubTrustTier::Blocked {
+            return None;
+        }
+        Some(alloc::format!("srx plugin add {}", self.coordinate))
+    }
+}
+
+/// Paginated static display shard (`<= 100` rows, `<= 120 KiB` gzip) decoupled from snapshots.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HubDisplayShard {
+    pub schema_version: u32,
+    pub shard_id: String,
+    pub facet: String,
+    pub page: u32,
+    pub total_pages: u32,
+    pub rows: Vec<HubDisplayRow>,
+}
+
 /// `TUF` snapshot metadata binding exact versions and digests of all delegated targets roles.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -229,6 +296,8 @@ pub struct TufSnapshotMetadata {
     pub targets_versions: BTreeMap<HubArtifactClass, TufTargetFileMeta>,
     pub revocation_epoch: u64,
     pub revocation_sha256: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub display_shards: Vec<HubDisplayShardDigest>,
 }
 
 /// Monotonic revocation epoch propagating revoked key IDs and compromised manifest digests.

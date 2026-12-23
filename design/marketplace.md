@@ -173,7 +173,7 @@ Layer 3 reuses existing workspace symbols and adds zero runtime crates.
 | Crate / Repo | Existing Anchor | Layer 3 Responsibility | Wall Preserved |
 | :--- | :--- | :--- | :--- |
 | `SharbhDev/hub` | Submodule `hub` ([ADR-0014](../adr/0014-platforms.md)) | Store catalog metadata; build `<= 100`-row, `<= 120 KiB` gzip `0 B JS` shards for `hub.sharbh.dev/marketplace/`. | Outside `44` runtime crates. |
-| `srx-proto` | `crates/srx-proto/src/hub.rs` | Reserve RPC `0x0F80..=0x0F9F` and defer `CapFlags::MARKET_V1` (`1 << 19`) until `v0.2.0` catalog RPCs ship. | `no_std + alloc`; zero HTTP, TLS, or YAML. |
+| `srx-proto` | `crates/srx-proto/src/hub.rs` | Reserve RPC `0x0F80..=0x0F9F` and `CapFlags::MARKET_V1` (`1 << 20`; bit `19` is `BLOB_SWARM_V1`). | `no_std + alloc`; zero HTTP, TLS, or YAML. |
 | `srx-sandbox` | `crates/srx-sandbox/src/hub_download.rs`, `types.rs::BlockExplainCard` | Sole HTTPS gateway for snapshot, shard, and blob fetches; emit `BlockExplainCard` on blocked actions. | Isolated `srx-proxy` binary. |
 | `srx-policy` | `crates/srx-policy/src/hub.rs` | Sole `DSSE`, `TUF`, `is_allowed_hub_spdx`, `HubTrustTier::to_policy_trust_rank`, witness age-gate, and `crlState` verifier. | Zero HTTP, TLS, or filesystem I/O. |
 | `srx-mcp` | `crates/srx-mcp/src/customizations.rs`, `skill.rs` | Reuse `plugin.toml`, `plugins.lock`, and `McpError::ToolRugPullDetected`; keep `manual_only` operator-only. | Zero direct HTTP or TLS. |
@@ -345,8 +345,8 @@ Master positioning, pricing boundaries, and launch gates live in [gtm.md](./gtm.
 #### Wave 2 (`v0.2.0` — `FF-173`, After Layer 1 and Layer 2 Prerequisites)
 
 5. `SharbhDev/hub` (submodule `hub`, `Modify`) — Generate `<= 100`-row, `<= 120 KiB` gzip, `0 B JS` HTML shards with inline `<details id="<slug>">` and CSS `:target`, separate display shard metadata from the `< 2 MiB` trust snapshot, and apply `Yanked`/`Tombstone` visibility rules.
-6. [hub.rs](../crates/srx-proto/src/hub.rs) and [version.rs](../crates/srx-proto/src/version.rs) (`Modify`) — Reserve RPC `0x0F80..=0x0F9F` and gate `CapFlags::MARKET_V1 = 1 << 19` when `v0.2.0` catalog RPCs ship.
-7. [hub.rs](../crates/srx/src/hub.rs) (`Modify`) — Implement `srx hub search` in memory over the verified `< 2 MiB` snapshot and print copyable `srx plugin add` commands.
+6. [hub.rs](../crates/srx-proto/src/hub.rs) and [version.rs](../crates/srx-proto/src/version.rs) (`Modify — Done`) — Reserved RPC `0x0F80..=0x0F9F`, added `CapFlags::MARKET_V1 = 1 << 20`, and added `#![no_std]` display-shard wire types.
+7. [hub.rs](../crates/srx/src/hub.rs) (`Modify — Done`) — Implemented offline in-memory `srx hub search` over verified `< 2 MiB` snapshots with copyable `srx plugin add` commands.
 
 #### Wave 3 (`v0.3.0` — `FF-174`)
 

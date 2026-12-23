@@ -4,14 +4,16 @@ use crate::is_invisible_format;
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
 use srx_proto::{
-    HUB_DSSE_MANIFEST_PAYLOAD_TYPE, HUB_DSSE_REVOCATION_PAYLOAD_TYPE, HUB_DSSE_ROOT_PAYLOAD_TYPE,
-    HUB_DSSE_SNAPSHOT_PAYLOAD_TYPE, HUB_DSSE_TARGETS_PAYLOAD_TYPE, HUB_DSSE_TIMESTAMP_PAYLOAD_TYPE,
-    HUB_MAX_SNAPSHOT_BYTES, HUB_MAX_WEIGHT_CHUNKS, HUB_SNAPSHOT_SCHEMA_VERSION,
-    HUB_WASI_HARD_MAX_FUEL_BUDGET, HUB_WASI_HARD_MAX_LINEAR_MEMORY_BYTES,
-    HUB_WASI_HARD_MAX_TABLE_ELEMENTS, HUB_WASI_HARD_MAX_WALL_TIMEOUT_MS, HUB_WASI_MAX_CAPABILITIES,
-    HUB_WEIGHT_CHUNK_BYTES, HubArtifactClass, HubDsseEnvelope, HubDsseSignature, HubManifest,
-    HubTargetDigest, HubTrustTier, MirrorLocator, StaticHubSnapshot, TufClientState,
-    TufRevocationMetadata, TufRoleDelegation, TufRootMetadata, TufSnapshotMetadata,
+    HUB_DISPLAY_SHARD_SCHEMA_VERSION, HUB_DSSE_MANIFEST_PAYLOAD_TYPE,
+    HUB_DSSE_REVOCATION_PAYLOAD_TYPE, HUB_DSSE_ROOT_PAYLOAD_TYPE, HUB_DSSE_SNAPSHOT_PAYLOAD_TYPE,
+    HUB_DSSE_TARGETS_PAYLOAD_TYPE, HUB_DSSE_TIMESTAMP_PAYLOAD_TYPE,
+    HUB_MAX_DISPLAY_SHARD_GZIP_BYTES, HUB_MAX_DISPLAY_SHARD_ROWS, HUB_MAX_SNAPSHOT_BYTES,
+    HUB_MAX_WEIGHT_CHUNKS, HUB_SNAPSHOT_SCHEMA_VERSION, HUB_WASI_HARD_MAX_FUEL_BUDGET,
+    HUB_WASI_HARD_MAX_LINEAR_MEMORY_BYTES, HUB_WASI_HARD_MAX_TABLE_ELEMENTS,
+    HUB_WASI_HARD_MAX_WALL_TIMEOUT_MS, HUB_WASI_MAX_CAPABILITIES, HUB_WEIGHT_CHUNK_BYTES,
+    HubArtifactClass, HubDisplayShard, HubDisplayShardDigest, HubDsseEnvelope, HubDsseSignature,
+    HubListingStatus, HubManifest, HubTargetDigest, HubTrustTier, MirrorLocator, StaticHubSnapshot,
+    TufClientState, TufRevocationMetadata, TufRoleDelegation, TufRootMetadata, TufSnapshotMetadata,
     TufTargetFileMeta, TufTargetsMetadata, TufTimestampMetadata, UserPinnedWeightRequest,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -1437,6 +1439,7 @@ pub fn verify_static_hub_snapshot(
         });
     }
     ct_eq_hex_digest(&rev_bytes, &snapshot.revocation_sha256, "revocation")?;
+    validate_display_shard_digests(&snapshot.display_shards)?;
 
     // 5. Verify exact per-class targets set with zero extra unindexed roles.
     if snap_pkg.targets_envelopes.len() != snapshot.targets_versions.len()
@@ -1726,6 +1729,7 @@ pub fn build_signed_hub_snapshot(
         targets_versions: targets_meta_map,
         revocation_epoch: revocation.epoch,
         revocation_sha256: rev_sha256,
+        display_shards: Vec::new(),
     };
     let snap_bytes = serde_json::to_vec(&snapshot).map_err(|e| HubTrustError::InvalidEncoding {
         detail: format!("serialize snapshot: {e}"),
@@ -1772,6 +1776,164 @@ pub fn mirror_locator(url: &str, commit_oid: Option<&str>, provider: &str) -> Mi
         commit_oid: commit_oid.map(str::to_owned),
         provider: provider.to_owned(),
     }
+}
+
+const MAX_DISPLAY_SUMMARY_BYTES: usize = 512;
+
+fn is_valid_display_tap_id(raw: &str) -> bool {
+    let bytes = raw.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 64
+        && (bytes[0].is_ascii_lowercase() || bytes[0].is_ascii_digit())
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(*b, b'-' | b'_'))
+}
+
+fn validate_display_shard_digests(digests: &[HubDisplayShardDigest]) -> Result<(), HubTrustError> {
+    let mut seen_ids = BTreeSet::new();
+    for shard in digests {
+        if has_unsafe_text(&shard.shard_id) || has_unsafe_text(&shard.facet) {
+            return Err(HubTrustError::InvalidEncoding {
+                detail: "display shard id or facet is empty or unsafe".to_owned(),
+            });
+        }
+        if !seen_ids.insert(shard.shard_id.as_str()) {
+            return Err(HubTrustError::InvalidEncoding {
+                detail: format!("duplicate display shard_id '{}'", shard.shard_id),
+            });
+        }
+        if usize::from(shard.row_count) > HUB_MAX_DISPLAY_SHARD_ROWS {
+            return Err(HubTrustError::InvalidEncoding {
+                detail: format!(
+                    "display shard '{}' row_count {} exceeds {}",
+                    shard.shard_id, shard.row_count, HUB_MAX_DISPLAY_SHARD_ROWS
+                ),
+            });
+        }
+        if shard.gzip_bytes as usize > HUB_MAX_DISPLAY_SHARD_GZIP_BYTES {
+            return Err(HubTrustError::InvalidEncoding {
+                detail: format!(
+                    "display shard '{}' gzip_bytes {} exceeds {}",
+                    shard.shard_id, shard.gzip_bytes, HUB_MAX_DISPLAY_SHARD_GZIP_BYTES
+                ),
+            });
+        }
+        if !is_valid_sha256_lower(&shard.sha256) {
+            return Err(HubTrustError::InvalidSha256 {
+                digest: shard.sha256.clone(),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Validates a decoupled paginated [`HubDisplayShard`] against `FF-173` bounds and optional digest.
+pub fn validate_display_shard(
+    shard: &HubDisplayShard,
+    expected_digest: Option<&HubDisplayShardDigest>,
+    shard_bytes: Option<&[u8]>,
+) -> Result<(), HubTrustError> {
+    if shard.schema_version != HUB_DISPLAY_SHARD_SCHEMA_VERSION {
+        return Err(HubTrustError::InvalidEncoding {
+            detail: format!(
+                "unsupported display shard schema_version {}",
+                shard.schema_version
+            ),
+        });
+    }
+    if has_unsafe_text(&shard.shard_id) || has_unsafe_text(&shard.facet) {
+        return Err(HubTrustError::InvalidEncoding {
+            detail: "display shard id or facet is empty or unsafe".to_owned(),
+        });
+    }
+    if shard.total_pages == 0 || shard.page >= shard.total_pages {
+        return Err(HubTrustError::InvalidEncoding {
+            detail: format!(
+                "invalid display shard pagination page={} total_pages={}",
+                shard.page, shard.total_pages
+            ),
+        });
+    }
+    if shard.rows.len() > HUB_MAX_DISPLAY_SHARD_ROWS {
+        return Err(HubTrustError::InvalidEncoding {
+            detail: format!(
+                "display shard '{}' rows {} exceeds {}",
+                shard.shard_id,
+                shard.rows.len(),
+                HUB_MAX_DISPLAY_SHARD_ROWS
+            ),
+        });
+    }
+    if let Some(digest) = expected_digest {
+        validate_display_shard_digests(std::slice::from_ref(digest))?;
+        if digest.shard_id != shard.shard_id
+            || digest.facet != shard.facet
+            || digest.page != shard.page
+            || usize::from(digest.row_count) != shard.rows.len()
+        {
+            return Err(HubTrustError::DigestMismatch {
+                context: format!("display shard metadata for '{}'", shard.shard_id),
+            });
+        }
+        if let Some(raw) = shard_bytes {
+            ct_eq_hex_digest(raw, &digest.sha256, &shard.shard_id)?;
+        }
+    }
+    for row in &shard.rows {
+        if has_unsafe_text(&row.coordinate)
+            || has_unsafe_text(&row.id)
+            || has_unsafe_text(&row.version)
+            || row.summary.len() > MAX_DISPLAY_SUMMARY_BYTES
+            || row
+                .summary
+                .chars()
+                .any(|c| c == '\0' || c.is_control() || is_invisible_format(c))
+        {
+            return Err(HubTrustError::InvalidEncoding {
+                detail: format!("invalid display row text for '{}'", row.id),
+            });
+        }
+        if !is_valid_sha256_lower(&row.sha256) {
+            return Err(HubTrustError::InvalidSha256 {
+                digest: row.sha256.clone(),
+            });
+        }
+        let Some((lhs, ver)) = row.coordinate.split_once('@') else {
+            return Err(HubTrustError::InvalidEncoding {
+                detail: format!("coordinate '{}' missing '@version'", row.coordinate),
+            });
+        };
+        if ver != row.version || lhs.contains("..") || lhs.contains('\\') || lhs.contains(' ') {
+            return Err(HubTrustError::InvalidEncoding {
+                detail: format!("invalid coordinate '{}'", row.coordinate),
+            });
+        }
+        let Some(tap_prefix) = lhs.strip_suffix(&format!("/{}", row.id)) else {
+            return Err(HubTrustError::InvalidEncoding {
+                detail: format!(
+                    "coordinate '{}' does not match id '{}'",
+                    row.coordinate, row.id
+                ),
+            });
+        };
+        if !is_valid_display_tap_id(tap_prefix) {
+            return Err(HubTrustError::InvalidEncoding {
+                detail: format!("invalid tap_id '{tap_prefix}' in coordinate"),
+            });
+        }
+        validate_artifact_id(&row.id, &row.class)?;
+        if row.status != HubListingStatus::Tombstone
+            && row.class.is_known()
+            && !is_allowed_hub_spdx(&row.license_spdx, row.class.clone())
+        {
+            return Err(HubTrustError::LicenseNotAllowed {
+                spdx: row.license_spdx.clone(),
+                class: class_name(&row.class).to_owned(),
+            });
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

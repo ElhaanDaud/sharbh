@@ -198,6 +198,7 @@ bitflags! {
         const PQC_ENVELOPE_V2       = 1 << 17;
         const PLUGIN_V1             = 1 << 18;
         const BLOB_SWARM_V1         = 1 << 19;
+        const MARKET_V1             = 1 << 20;
     }
 }
 
@@ -328,5 +329,10 @@ pub mod rpc_kind {
     pub const PLUGIN_EXPLAIN: u16 = 0x0F08;
     pub const PLUGIN_STATE_PUSH: u16 = 0x0F09;
     pub const PLUGIN_UI_SLOT_PATCH: u16 = 0x0F0A;
+    // Federated marketplace catalog RPCs (`FF-173`, subrange `0x0F80..=0x0F9F`).
+    pub const MARKET_RANGE_START: u16 = 0x0F80;
+    pub const MARKET_SEARCH: u16 = 0x0F81;
+    pub const MARKET_SHARD_LIST: u16 = 0x0F82;
+    pub const MARKET_RANGE_END: u16 = 0x0F9F;
     pub const PLUGIN_RANGE_END: u16 = 0x0FFF;
 }

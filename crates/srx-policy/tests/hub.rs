@@ -1071,3 +1071,181 @@ fn spdx_boolean_algebra_and_artifact_class_forward_compat() {
         Err(HubTrustError::ManifestRevoked { .. })
     ));
 }
+
+#[test]
+fn display_shard_validation_and_snapshot_digest_bounds() {
+    use srx_policy::hub::validate_display_shard;
+    use srx_proto::{
+        HUB_DISPLAY_SHARD_SCHEMA_VERSION, HUB_MAX_DISPLAY_SHARD_GZIP_BYTES,
+        HUB_MAX_DISPLAY_SHARD_ROWS, HubDisplayRow, HubDisplayShard, HubDisplayShardDigest,
+        HubListingStatus,
+    };
+
+    let active_row = HubDisplayRow {
+        coordinate: "hub/skills/lint@1.0.0".to_owned(),
+        id: "skills/lint".to_owned(),
+        class: HubArtifactClass::Skill,
+        version: "1.0.0".to_owned(),
+        summary: "Static lint helper".to_owned(),
+        license_spdx: "MIT".to_owned(),
+        trust_tier: HubTrustTier::SignedManifest,
+        status: HubListingStatus::Active,
+        byte_size: 1024,
+        sha256: sha256_hex_lower(b"lint"),
+    };
+    assert_eq!(
+        active_row.install_command().as_deref(),
+        Some("srx plugin add hub/skills/lint@1.0.0")
+    );
+    let yanked_row = HubDisplayRow {
+        status: HubListingStatus::Yanked,
+        ..active_row.clone()
+    };
+    assert!(yanked_row.install_command().is_some());
+    let tomb_row = HubDisplayRow {
+        status: HubListingStatus::Tombstone,
+        license_spdx: "GPL-3.0-only".to_owned(),
+        ..active_row.clone()
+    };
+    assert!(tomb_row.install_command().is_none());
+    let blocked_row = HubDisplayRow {
+        trust_tier: HubTrustTier::Blocked,
+        ..active_row.clone()
+    };
+    assert!(blocked_row.install_command().is_none());
+
+    let shard = HubDisplayShard {
+        schema_version: HUB_DISPLAY_SHARD_SCHEMA_VERSION,
+        shard_id: "skills-0".to_owned(),
+        facet: "skills".to_owned(),
+        page: 0,
+        total_pages: 1,
+        rows: vec![active_row.clone(), yanked_row, tomb_row],
+    };
+    let shard_bytes = serde_json::to_vec(&shard).unwrap_or_else(|e| panic!("shard json: {e}"));
+    let digest = HubDisplayShardDigest {
+        shard_id: "skills-0".to_owned(),
+        facet: "skills".to_owned(),
+        page: 0,
+        sha256: sha256_hex_lower(&shard_bytes),
+        gzip_bytes: 2048,
+        row_count: 3,
+    };
+    validate_display_shard(&shard, Some(&digest), Some(&shard_bytes))
+        .unwrap_or_else(|e| panic!("valid shard: {e}"));
+
+    // Reject SHA-256 mismatch, > 100 rows, oversized gzip_bytes, bad coordinate, BiDi, disallowed SPDX.
+    let mut bad_sha = digest.clone();
+    bad_sha.sha256 = "0".repeat(64);
+    assert!(matches!(
+        validate_display_shard(&shard, Some(&bad_sha), Some(&shard_bytes)),
+        Err(HubTrustError::DigestMismatch { .. })
+    ));
+
+    let too_many_rows = HubDisplayShard {
+        rows: vec![active_row.clone(); HUB_MAX_DISPLAY_SHARD_ROWS + 1],
+        ..shard.clone()
+    };
+    assert!(validate_display_shard(&too_many_rows, None, None).is_err());
+
+    let mut big_gzip = digest.clone();
+    big_gzip.gzip_bytes = (HUB_MAX_DISPLAY_SHARD_GZIP_BYTES + 1) as u32;
+    assert!(validate_display_shard(&shard, Some(&big_gzip), Some(&shard_bytes)).is_err());
+
+    let mut bad_coord = shard.clone();
+    bad_coord.rows[0].coordinate = "../evil/skills/lint@1.0.0".to_owned();
+    assert!(validate_display_shard(&bad_coord, None, None).is_err());
+
+    let mut bidi_row = shard.clone();
+    bidi_row.rows[0].summary = "safe\u{202e}evil".to_owned();
+    assert!(validate_display_shard(&bidi_row, None, None).is_err());
+
+    let mut copyleft_active = shard.clone();
+    copyleft_active.rows[0].license_spdx = "GPL-3.0-only".to_owned();
+    assert!(matches!(
+        validate_display_shard(&copyleft_active, None, None),
+        Err(HubTrustError::LicenseNotAllowed { .. })
+    ));
+
+    // Snapshot metadata validates display_shards digests and rejects duplicates.
+    let pki = TestPki::new();
+    let root = pki.root(1, 2_000_000_000);
+    let rev = TufRevocationMetadata {
+        epoch: 1,
+        expires_utc_secs: 2_000_000_000,
+        revoked_key_ids: vec![],
+        revoked_manifest_sha256s: vec![],
+    };
+    let mut snap = build_signed_hub_snapshot(
+        &root,
+        &rev,
+        &[sample_weight_manifest()],
+        &versions(1, 1, 2_000_000_000),
+        &pki.signing_keys(),
+    )
+    .unwrap_or_else(|e| panic!("build snap: {e}"));
+    let mut snap_meta: TufSnapshotMetadata = serde_json::from_slice(
+        &decode_base64_bounded(&snap.snapshot_envelope.payload, 1024 * 1024)
+            .unwrap_or_else(|e| panic!("b64 snap: {e}")),
+    )
+    .unwrap_or_else(|e| panic!("snap meta: {e}"));
+    snap_meta.display_shards = vec![digest.clone()];
+    let new_snap = serde_json::to_vec(&snap_meta).unwrap_or_else(|e| panic!("snap json: {e}"));
+    snap.snapshot_envelope = sign_dsse_envelope(
+        HUB_DSSE_SNAPSHOT_PAYLOAD_TYPE,
+        &new_snap,
+        &[("snap-1", &pki.snap)],
+    )
+    .unwrap_or_else(|e| panic!("sign snap: {e}"));
+    let mut ts_meta: TufTimestampMetadata = serde_json::from_slice(
+        &decode_base64_bounded(&snap.timestamp_envelope.payload, 1024 * 1024)
+            .unwrap_or_else(|e| panic!("b64 ts: {e}")),
+    )
+    .unwrap_or_else(|e| panic!("ts meta: {e}"));
+    ts_meta.snapshot_sha256 = sha256_hex_lower(&new_snap);
+    let new_ts = serde_json::to_vec(&ts_meta).unwrap_or_else(|e| panic!("ts json: {e}"));
+    snap.timestamp_envelope = sign_dsse_envelope(
+        HUB_DSSE_TIMESTAMP_PAYLOAD_TYPE,
+        &new_ts,
+        &[("ts-1", &pki.ts)],
+    )
+    .unwrap_or_else(|e| panic!("sign ts: {e}"));
+    let ok_json = serde_json::to_vec(&snap).unwrap_or_else(|e| panic!("ok json: {e}"));
+    let verified = verify_static_hub_snapshot(
+        &ok_json,
+        &root,
+        &TufClientState::default(),
+        1_900_000_000,
+        HubVerifyOptions::default(),
+    )
+    .unwrap_or_else(|e| panic!("verify shard snap: {e}"));
+    assert_eq!(verified.snapshot.display_shards, vec![digest.clone()]);
+
+    snap_meta.display_shards.push(digest);
+    let dup_snap = serde_json::to_vec(&snap_meta).unwrap_or_else(|e| panic!("dup snap: {e}"));
+    snap.snapshot_envelope = sign_dsse_envelope(
+        HUB_DSSE_SNAPSHOT_PAYLOAD_TYPE,
+        &dup_snap,
+        &[("snap-1", &pki.snap)],
+    )
+    .unwrap_or_else(|e| panic!("sign dup snap: {e}"));
+    ts_meta.snapshot_sha256 = sha256_hex_lower(&dup_snap);
+    let dup_ts = serde_json::to_vec(&ts_meta).unwrap_or_else(|e| panic!("dup ts: {e}"));
+    snap.timestamp_envelope = sign_dsse_envelope(
+        HUB_DSSE_TIMESTAMP_PAYLOAD_TYPE,
+        &dup_ts,
+        &[("ts-1", &pki.ts)],
+    )
+    .unwrap_or_else(|e| panic!("sign dup ts: {e}"));
+    let dup_json = serde_json::to_vec(&snap).unwrap_or_else(|e| panic!("dup json: {e}"));
+    assert!(
+        verify_static_hub_snapshot(
+            &dup_json,
+            &root,
+            &TufClientState::default(),
+            1_900_000_000,
+            HubVerifyOptions::default(),
+        )
+        .is_err()
+    );
+}
