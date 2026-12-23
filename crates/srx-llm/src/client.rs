@@ -84,6 +84,35 @@ impl SrxdWorkerClient {
     pub async fn connect(
         worker_sock: &Path,
     ) -> Result<(Self, mpsc::Receiver<WorkerFrame>), LlmError> {
+        use std::os::unix::fs::FileTypeExt;
+        use std::path::Component;
+        if worker_sock.as_os_str().is_empty()
+            || worker_sock
+                .components()
+                .any(|c| matches!(c, Component::ParentDir))
+            || worker_sock
+                .to_string_lossy()
+                .chars()
+                .any(|c| c.is_control() || crate::http::is_bidi_override(c))
+        {
+            return Err(LlmError::TransportFailed {
+                detail:
+                    "worker_sock path is empty or contains traversal, control, or bidi characters"
+                        .to_owned(),
+            });
+        }
+        let meta =
+            std::fs::symlink_metadata(worker_sock).map_err(|e| LlmError::TransportFailed {
+                detail: format!("stat worker socket {}: {e}", worker_sock.display()),
+            })?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
+            return Err(LlmError::TransportFailed {
+                detail: format!(
+                    "worker socket {} must be a non-symlink unix socket",
+                    worker_sock.display()
+                ),
+            });
+        }
         let (mut reader, mut writer) = tokio::time::timeout(HANDSHAKE_TIMEOUT, async {
             let stream =
                 UnixStream::connect(worker_sock)

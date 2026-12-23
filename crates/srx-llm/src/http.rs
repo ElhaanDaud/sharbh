@@ -13,11 +13,16 @@ use hyper_util::rt::TokioIo;
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use std::path::{Component, Path, PathBuf};
+use zeroize::Zeroizing;
 
-const fn is_bidi_override(ch: char) -> bool {
+pub(crate) const fn is_bidi_override(ch: char) -> bool {
     matches!(
         ch,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{FEFF}'
     )
 }
 
@@ -44,6 +49,8 @@ use tokio::sync::mpsc;
 
 /// Default HTTP request timeout in milliseconds.
 pub const DEFAULT_HTTP_TIMEOUT_MS: u64 = 30_000;
+/// Default per-frame idle timeout for streaming HTTP responses in milliseconds.
+pub const DEFAULT_STREAM_IDLE_TIMEOUT_MS: u64 = 60_000;
 /// Maximum `Retry-After` delay accepted from HTTP responses (`5 min`).
 pub const MAX_RETRY_AFTER_MS: u64 = 300_000;
 const MAX_STREAM_LINE_BYTES: usize = crate::MAX_SSE_EVENT_BYTES;
@@ -112,7 +119,7 @@ pub struct HyperLocalClient {
     uds_path: Option<PathBuf>,
     kind: EngineKind,
     active_model: Option<String>,
-    api_key: Option<String>,
+    api_key: Option<Zeroizing<String>>,
     slot_id: u8,
 }
 
@@ -201,7 +208,7 @@ impl HyperLocalClient {
             uds_path,
             kind,
             active_model,
-            api_key,
+            api_key: api_key.map(Zeroizing::new),
             slot_id,
         })
     }
@@ -220,11 +227,22 @@ impl HyperLocalClient {
     }
 
     fn is_anthropic_proxy(&self, req: &LlmRequest) -> bool {
-        self.kind == EngineKind::Proxy
-            && req
-                .upstream_host
-                .as_deref()
-                .is_some_and(|h| h.to_ascii_lowercase().contains("anthropic"))
+        if self.kind != EngineKind::Proxy {
+            return false;
+        }
+        let Some(raw) = req.upstream_host.as_deref() else {
+            return false;
+        };
+        let lower = raw.trim().to_ascii_lowercase();
+        let host_only = if lower.starts_with('[') {
+            lower.as_str()
+        } else {
+            lower.split_once(':').map_or(lower.as_str(), |(h, _)| h)
+        };
+        let normalized = host_only.strip_suffix('.').unwrap_or(host_only);
+        normalized == "api.anthropic.com"
+            || normalized == "anthropic.com"
+            || normalized.ends_with(".anthropic.com")
     }
 
     fn request_path_for(&self, req: &LlmRequest) -> &'static str {
@@ -253,7 +271,9 @@ impl HyperLocalClient {
             reject_control_chars(h, "upstream_host")?;
             if h.is_empty()
                 || h.chars().any(|c| {
-                    c.is_whitespace() || is_bidi_override(c) || matches!(c, '@' | '/' | '?' | '#')
+                    c.is_whitespace()
+                        || is_bidi_override(c)
+                        || matches!(c, '@' | '/' | '\\' | '?' | '#')
                 })
             {
                 return Err(LlmError::TransportFailed {
@@ -273,7 +293,7 @@ impl HyperLocalClient {
             .header(CONTENT_TYPE, "application/json")
             .header(CONTENT_LENGTH, body.len());
         if let Some(ref key) = self.api_key {
-            builder = builder.header(AUTHORIZATION, format!("Bearer {key}"));
+            builder = builder.header(AUTHORIZATION, format!("Bearer {}", key.as_str()));
         }
         if let Some(receipt) = receipt_hdr {
             builder = builder.header("x-srx-declassification-receipt", receipt);
@@ -371,6 +391,12 @@ impl HyperLocalClient {
                 detail: format!("invalid messages_json: {e}"),
             })?;
         let model = self.active_model.as_deref().unwrap_or(&req.model_id);
+        reject_control_chars(model, "model")?;
+        if model.trim().is_empty() {
+            return Err(LlmError::TransportFailed {
+                detail: "model must not be empty".to_owned(),
+            });
+        }
         let mut obj = serde_json::Map::new();
         obj.insert("model".to_owned(), serde_json::json!(model));
         obj.insert("messages".to_owned(), messages);
@@ -500,9 +526,12 @@ impl HyperLocalClient {
             });
         };
         if host.trim().is_empty()
-            || host
-                .chars()
-                .any(|c| c.is_whitespace() || matches!(c, '/' | '@' | '?' | '#'))
+            || host.chars().any(|c| {
+                c.is_whitespace()
+                    || c.is_control()
+                    || is_bidi_override(c)
+                    || matches!(c, '/' | '\\' | '@' | '?' | '#')
+            })
         {
             return Err(LlmError::TransportFailed {
                 detail: "invalid upstream_host for proxy".to_owned(),
@@ -511,7 +540,11 @@ impl HyperLocalClient {
         let Some(receipt) = req.declassification_receipt_b64.as_deref() else {
             return Err(LlmError::AirgapBlocked);
         };
-        if receipt.trim().is_empty() {
+        if receipt.trim().is_empty()
+            || receipt
+                .chars()
+                .any(|c| c.is_whitespace() || c.is_control() || is_bidi_override(c))
+        {
             return Err(LlmError::AirgapBlocked);
         }
         Ok((Some(host), Some(receipt)))
@@ -550,6 +583,17 @@ impl LlmTransport for HyperLocalClient {
         .map_err(|_| LlmError::TransportFailed {
             detail: "http response body timed out".to_owned(),
         })??;
+        if self.is_anthropic_proxy(&req) {
+            let raw_str =
+                std::str::from_utf8(&body_bytes).map_err(|e| LlmError::TransportFailed {
+                    detail: format!("invalid UTF-8 response: {e}"),
+                })?;
+            let (text, usage_opt) = crate::sse::parse_non_stream_response(
+                crate::sse::WireProtocol::AnthropicMessages,
+                raw_str,
+            )?;
+            return Ok((text, usage_opt.unwrap_or_else(zero_usage)));
+        }
         let val: serde_json::Value =
             serde_json::from_slice(&body_bytes).map_err(|e| LlmError::TransportFailed {
                 detail: format!("invalid JSON response: {e}"),
@@ -604,7 +648,13 @@ impl LlmTransport for HyperLocalClient {
         }
 
         let (tx, rx) = mpsc::channel::<Result<StreamChunk, LlmError>>(64);
-        let is_ollama = self.kind == EngineKind::Ollama;
+        let dialect = if self.kind == EngineKind::Ollama {
+            StreamDialect::Ollama
+        } else if self.is_anthropic_proxy(&req) {
+            StreamDialect::Anthropic
+        } else {
+            StreamDialect::OpenAi
+        };
         let mut body = resp.into_body();
         tokio::spawn(async move {
             let mut buf = Vec::new();
@@ -612,9 +662,10 @@ impl LlmTransport for HyperLocalClient {
             let mut last_usage: Option<LlmUsage> = None;
             let mut sent_done = false;
             let mut total_read = 0u64;
+            let mut pending_event: Option<String> = None;
 
             loop {
-                let frame_opt = {
+                let frame_res_opt = {
                     let notified = cancel.notify_handle().notified();
                     tokio::pin!(notified);
                     notified.as_mut().enable();
@@ -628,7 +679,22 @@ impl LlmTransport for HyperLocalClient {
                             let _ = tx.send(Err(LlmError::StreamCancelled)).await;
                             return;
                         }
-                        frame = body.frame() => frame,
+                        timed = tokio::time::timeout(
+                            Duration::from_millis(DEFAULT_STREAM_IDLE_TIMEOUT_MS),
+                            body.frame(),
+                        ) => timed,
+                    }
+                };
+
+                let frame_opt = match frame_res_opt {
+                    Ok(opt) => opt,
+                    Err(_) => {
+                        let _ = tx
+                            .send(Err(LlmError::TransportFailed {
+                                detail: "stream frame read timed out".to_owned(),
+                            }))
+                            .await;
+                        return;
                     }
                 };
 
@@ -673,11 +739,13 @@ impl LlmTransport for HyperLocalClient {
                     let line = String::from_utf8_lossy(&line_bytes);
                     let trimmed = line.trim();
                     if trimmed.is_empty() {
+                        pending_event = None;
                         continue;
                     }
                     if !process_stream_line(
                         trimmed,
-                        is_ollama,
+                        dialect,
+                        &mut pending_event,
                         &mut seq,
                         &mut last_usage,
                         &mut sent_done,
@@ -712,7 +780,8 @@ impl LlmTransport for HyperLocalClient {
                 if !trimmed.is_empty()
                     && !process_stream_line(
                         trimmed,
-                        is_ollama,
+                        dialect,
+                        &mut pending_event,
                         &mut seq,
                         &mut last_usage,
                         &mut sent_done,
@@ -790,15 +859,34 @@ impl LlmTransport for HyperLocalClient {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StreamDialect {
+    Ollama,
+    OpenAi,
+    Anthropic,
+}
+
+const fn zero_usage() -> LlmUsage {
+    LlmUsage {
+        input_tokens: 0,
+        cached_input_tokens: 0,
+        cache_creation_input_tokens: 0,
+        output_tokens: 0,
+        cache_miss_reason: None,
+        estimated_usd_micros: 0,
+    }
+}
+
 async fn process_stream_line(
     trimmed: &str,
-    is_ollama: bool,
+    dialect: StreamDialect,
+    pending_event: &mut Option<String>,
     seq: &mut u64,
     last_usage: &mut Option<LlmUsage>,
     sent_done: &mut bool,
     tx: &mpsc::Sender<Result<StreamChunk, LlmError>>,
 ) -> bool {
-    if is_ollama {
+    if dialect == StreamDialect::Ollama {
         let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) else {
             return true;
         };
@@ -826,6 +914,57 @@ async fn process_stream_line(
                 return false;
             }
             *seq = seq.saturating_add(1);
+        }
+        return true;
+    }
+
+    if dialect == StreamDialect::Anthropic {
+        if let Some(ev) = trimmed.strip_prefix("event:") {
+            *pending_event = Some(ev.trim().to_owned());
+            return true;
+        }
+        if let Some(payload_str) = trimmed.strip_prefix("data:") {
+            let ev_name = pending_event.take();
+            let Ok(delta) = crate::sse::parse_sse_event(
+                crate::sse::WireProtocol::AnthropicMessages,
+                ev_name.as_deref(),
+                payload_str.trim(),
+            ) else {
+                return true;
+            };
+            if let Some(u) = delta.usage {
+                let acc = last_usage.get_or_insert_with(zero_usage);
+                crate::sse::merge_stream_usage(acc, &u);
+            }
+            if delta.done {
+                if !*sent_done {
+                    let _ = tx
+                        .send(Ok(StreamChunk {
+                            seq: *seq,
+                            text_delta: delta.text_delta,
+                            done: true,
+                            usage: last_usage.take(),
+                        }))
+                        .await;
+                    *sent_done = true;
+                }
+                return false;
+            }
+            if !delta.text_delta.is_empty() {
+                if tx
+                    .send(Ok(StreamChunk {
+                        seq: *seq,
+                        text_delta: delta.text_delta,
+                        done: false,
+                        usage: None,
+                    }))
+                    .await
+                    .is_err()
+                {
+                    return false;
+                }
+                *seq = seq.saturating_add(1);
+            }
         }
         return true;
     }

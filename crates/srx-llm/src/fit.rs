@@ -18,15 +18,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 static CAL_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
-const fn is_bidi_override(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-    )
-}
-
 fn has_control_or_bidi(s: &str) -> bool {
-    s.chars().any(|c| c.is_control() || is_bidi_override(c))
+    s.chars()
+        .any(|c| c.is_control() || crate::http::is_bidi_override(c))
 }
 
 fn validate_calibration_record(rec: &CalibrationRecord) -> Result<(), LlmError> {
@@ -83,7 +77,7 @@ fn validate_calibration_path(path: &Path) -> Result<(), LlmError> {
         || path
             .to_string_lossy()
             .chars()
-            .any(|c| c.is_control() || is_bidi_override(c))
+            .any(|c| c.is_control() || crate::http::is_bidi_override(c))
         || path.components().any(|c| matches!(c, Component::ParentDir))
     {
         return Err(LlmError::TransportFailed {
@@ -784,18 +778,38 @@ impl CalibrationStore {
                 detail: format!("serialize calibration: {e}"),
             })?;
 
-        let mut opts = std::fs::OpenOptions::new();
-        opts.write(true).create_new(true);
         #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            opts.mode(0o600);
-        }
-        let mut tmp_file = opts
-            .open(&tmp_path)
+        let mut tmp_file = {
+            use rustix::fs::{Mode, OFlags, openat};
+            let dir_fd = openat(
+                rustix::fs::CWD,
+                parent,
+                OFlags::RDONLY | OFlags::DIRECTORY,
+                Mode::empty(),
+            )
+            .map_err(|e| LlmError::TransportFailed {
+                detail: format!("open calibration dir {}: {e}", parent.display()),
+            })?;
+            let fd = openat(
+                &dir_fd,
+                tmp_path.file_name().unwrap_or_default(),
+                OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW,
+                Mode::RUSR | Mode::WUSR,
+            )
             .map_err(|e| LlmError::TransportFailed {
                 detail: format!("create temp calibration {}: {e}", tmp_path.display()),
             })?;
+            File::from(fd)
+        };
+        #[cfg(not(unix))]
+        let mut tmp_file = {
+            let mut opts = std::fs::OpenOptions::new();
+            opts.write(true).create_new(true);
+            opts.open(&tmp_path)
+                .map_err(|e| LlmError::TransportFailed {
+                    detail: format!("create temp calibration {}: {e}", tmp_path.display()),
+                })?
+        };
         let write_res = tmp_file
             .write_all(&encoded)
             .and_then(|()| tmp_file.sync_all());
@@ -826,11 +840,14 @@ impl CalibrationStore {
         Ok(())
     }
 
-    /// Inserts or replaces a record matching `(model_key, device, ctx_tokens)` and enforces LRU cap.
+    /// Inserts or replaces a record matching `(model_key, device, ctx_tokens, engine_profile)` and enforces LRU cap.
     pub fn upsert(&mut self, rec: CalibrationRecord) {
         self.schema_version = CALIBRATION_SCHEMA_VERSION;
         if let Some(existing) = self.records.iter_mut().find(|r| {
-            r.model_key == rec.model_key && r.device == rec.device && r.ctx_tokens == rec.ctx_tokens
+            r.model_key == rec.model_key
+                && r.device == rec.device
+                && r.ctx_tokens == rec.ctx_tokens
+                && r.engine_profile == rec.engine_profile
         }) {
             *existing = rec;
         } else {
@@ -1599,6 +1616,18 @@ pub fn record_calibration(
     observed_decode_tok_per_s: Option<f64>,
     observed_ttft_ms: Option<f64>,
 ) -> Result<CalibrationRecord, LlmError> {
+    validate_calibration_path(model_path)?;
+    if device.trim().is_empty() || device.len() > 64 || has_control_or_bidi(device) {
+        return Err(LlmError::TransportFailed {
+            detail: "calibration device must be 1..=64 bytes without control or bidi characters"
+                .to_owned(),
+        });
+    }
+    if ctx_tokens == 0 {
+        return Err(LlmError::TransportFailed {
+            detail: "calibration ctx_tokens must be greater than zero".to_owned(),
+        });
+    }
     let meta = std::fs::symlink_metadata(model_path).map_err(|e| LlmError::TransportFailed {
         detail: format!("stat model {}: {e}", model_path.display()),
     })?;
@@ -1735,7 +1764,7 @@ pub fn parse_gguf_header(path: &Path) -> Result<GgufHeaderSummary, LlmError> {
     if path
         .to_string_lossy()
         .chars()
-        .any(|c| c.is_control() || is_bidi_override(c))
+        .any(|c| c.is_control() || crate::http::is_bidi_override(c))
     {
         return Err(LlmError::TransportFailed {
             detail: "gguf path contains control or BiDi override characters".to_owned(),

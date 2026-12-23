@@ -368,6 +368,7 @@ pub fn build_provider_request_body(
             })
         }
         WireProtocol::OpenAiChat => {
+            validate_provider_model_id(&req.model_id)?;
             let messages = parse_messages_value(&req.messages_json);
             let mut body = serde_json::json!({
                 "model": req.model_id,
@@ -394,6 +395,7 @@ pub fn build_provider_request_body(
             })
         }
         WireProtocol::AnthropicMessages => {
+            validate_provider_model_id(&req.model_id)?;
             let raw_messages = parse_messages_value(&req.messages_json);
             let mut system_blocks: Vec<serde_json::Value> = Vec::new();
             let mut messages: Vec<serde_json::Value> = Vec::new();
@@ -470,12 +472,32 @@ fn parse_messages_value(messages_json: &str) -> serde_json::Value {
     }
 }
 
+fn validate_provider_model_id(model_id: &str) -> Result<(), LlmError> {
+    if model_id.trim().is_empty()
+        || model_id.len() > 256
+        || model_id
+            .chars()
+            .any(|c| c.is_control() || crate::http::is_bidi_override(c))
+    {
+        return Err(LlmError::TransportFailed {
+            detail: "invalid provider model_id".to_owned(),
+        });
+    }
+    Ok(())
+}
+
 /// Parses one decoded SSE event into text delta, usage, and completion state.
 pub fn parse_sse_event(
     protocol: WireProtocol,
     event_name: Option<&str>,
     data: &str,
 ) -> Result<ParsedSseDelta, LlmError> {
+    if data.len() > MAX_SSE_EVENT_BYTES || event_name.is_some_and(|e| e.len() > MAX_SSE_EVENT_BYTES)
+    {
+        return Err(LlmError::TransportFailed {
+            detail: "SSE event exceeded maximum size".to_owned(),
+        });
+    }
     let trimmed = data.trim();
     if trimmed.is_empty() {
         return Ok(ParsedSseDelta::default());
@@ -607,6 +629,11 @@ pub fn parse_non_stream_response(
     protocol: WireProtocol,
     raw: &str,
 ) -> Result<(String, Option<LlmUsage>), LlmError> {
+    if (raw.len() as u64) > crate::MAX_HTTP_RESPONSE_BYTES {
+        return Err(LlmError::TransportFailed {
+            detail: "provider JSON response exceeded 16 MiB cap".to_owned(),
+        });
+    }
     if protocol == WireProtocol::SrxLoopback {
         return Ok((raw.to_owned(), None));
     }

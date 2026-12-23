@@ -30,6 +30,8 @@ pub const MAX_HTTP_RESPONSE_BYTES: u64 = 16 * 1024 * 1024;
 pub const MAX_HTTP_HEADER_BYTES: usize = 64 * 1024;
 /// Maximum number of HTTP response header lines.
 pub const MAX_HTTP_HEADER_COUNT: usize = 128;
+/// Maximum custom probe targets accepted by [`LocalEndpointProbe::with_targets`].
+pub const MAX_PROBE_TARGETS: usize = 64;
 
 const MAX_PROBE_BODY_BYTES: usize = 256 * 1024;
 
@@ -72,7 +74,11 @@ impl LocalEndpointProbe {
     pub fn with_targets(timeout_ms: u64, targets: Vec<(String, u16)>) -> Self {
         Self {
             timeout_ms: timeout_ms.min(MAX_PROBE_BUDGET_MS),
-            targets: targets.into_iter().filter(|(_, port)| *port > 0).collect(),
+            targets: targets
+                .into_iter()
+                .filter(|(_, port)| *port > 0)
+                .take(MAX_PROBE_TARGETS)
+                .collect(),
         }
     }
 
@@ -280,7 +286,13 @@ async fn http_get_bounded(ip: IpAddr, port: u16, path: &str) -> Option<(u16, Vec
     }
 
     let split = raw.windows(4).position(|w| w == b"\r\n\r\n")?;
+    if split > MAX_HTTP_HEADER_BYTES {
+        return None;
+    }
     let head = std::str::from_utf8(&raw[..split]).ok()?;
+    if head.lines().count() > MAX_HTTP_HEADER_COUNT {
+        return None;
+    }
     let status_line = head.lines().next()?;
     let status: u16 = status_line.split_whitespace().nth(1)?.parse().ok()?;
     let is_chunked = head.lines().any(|line| {
@@ -310,11 +322,12 @@ fn decode_simple_chunked(data: &[u8]) -> Option<Vec<u8>> {
         if len == 0 {
             return Some(out);
         }
-        if pos + len > data.len() || out.len().saturating_add(len) > MAX_PROBE_BODY_BYTES {
+        let end = pos.checked_add(len)?;
+        if end > data.len() || out.len().saturating_add(len) > MAX_PROBE_BODY_BYTES {
             return None;
         }
-        out.extend_from_slice(&data[pos..pos + len]);
-        pos += len;
+        out.extend_from_slice(&data[pos..end]);
+        pos = end;
         if data.get(pos..pos + 2) != Some(b"\r\n") {
             return None;
         }

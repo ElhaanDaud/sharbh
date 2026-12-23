@@ -43,7 +43,9 @@ pub use guard::{
     AirgapLlmGate, DEFAULT_SOFT_UNLOAD_MS, GrammarValidator, ModelResidencyRequest,
     SPIKE_RESERVE_MIB, TWO_TIER_HYSTERESIS_MS, UNIFIED_16GB_MB, VramLeaseGuard,
 };
-pub use http::{DEFAULT_HTTP_TIMEOUT_MS, EngineKind, HyperLocalClient};
+pub use http::{
+    DEFAULT_HTTP_TIMEOUT_MS, DEFAULT_STREAM_IDLE_TIMEOUT_MS, EngineKind, HyperLocalClient,
+};
 pub use ipc::{
     MAX_WORKER_MODEL_PATH_BYTES, WorkerEvent, WorkerPipeClient, WorkerRequest, decode_worker_event,
     decode_worker_request, encode_worker_event, encode_worker_request, validate_worker_infer_caps,
@@ -56,7 +58,7 @@ pub use pool::{
 };
 pub use probe::{
     DEFAULT_PROBE_PORTS, DiscoveredLocalEngine, LocalEndpointProbe, MAX_HTTP_HEADER_BYTES,
-    MAX_HTTP_HEADER_COUNT, MAX_HTTP_RESPONSE_BYTES, MAX_PROBE_BUDGET_MS,
+    MAX_HTTP_HEADER_COUNT, MAX_HTTP_RESPONSE_BYTES, MAX_PROBE_BUDGET_MS, MAX_PROBE_TARGETS,
 };
 pub use quota::{
     DEFAULT_FALLBACK_RESET_MS, DEFAULT_LOW_RATIO_BPS, DEFAULT_MAX_PAUSE_MS,

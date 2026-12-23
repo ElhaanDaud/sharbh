@@ -623,3 +623,380 @@ fn gqa_arch_spec_and_kv_slot_hardening() {
     slot.commit_tokens(&[1, 2, 3, 4, 5, 6], 0);
     assert_eq!(slot.valid_len(), 4);
 }
+
+#[tokio::test]
+async fn hyper_local_client_anthropic_proxy_complete_stream_and_host_spoof_guards() {
+    use srx_llm::{
+        AccountHandle, BlobDigest, CacheRetention, CancelToken, GrammarConstraint, LlmRequest,
+        LlmTransport, ModelIntent,
+    };
+    use srx_proto::{ContentDigest, IdempotencyKey, SessionId};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let make_req = |host: &str, receipt: &str| LlmRequest {
+        session: SessionId([1u8; 16]),
+        idempotency_key: IdempotencyKey([2u8; 16]),
+        prefix_hash: BlobDigest(ContentDigest([3u8; 32])),
+        model_id: "claude-sonnet-4".to_owned(),
+        intent: ModelIntent::Standard,
+        cache_retention: CacheRetention::Default,
+        grammar: GrammarConstraint::None,
+        max_output_tokens: 64,
+        messages_json: r#"[{"role":"user","content":"hi"}]"#.to_owned(),
+        declassification_receipt_b64: Some(receipt.to_owned()),
+        upstream_host: Some(host.to_owned()),
+        upstream_scheme: Some("https".to_owned()),
+    };
+
+    // 1. Complete() against Anthropic proxy parses content[].text + cache token counts.
+    let l1 = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind l1: {e}"));
+    let p1 = l1
+        .local_addr()
+        .unwrap_or_else(|e| panic!("addr l1: {e}"))
+        .port();
+    let s1 = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = l1.accept().await {
+            let mut buf = [0u8; 4096];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req_line = String::from_utf8_lossy(&buf[..n]);
+            assert!(
+                req_line.starts_with("POST /v1/messages "),
+                "expected /v1/messages, got: {req_line}"
+            );
+            let body = r#"{"content":[{"type":"text","text":"Hello Anthropic"}],"usage":{"input_tokens":10,"cache_read_input_tokens":8,"cache_creation_input_tokens":2,"output_tokens":4}}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+    let client1 = HyperLocalClient::new(
+        format!("http://127.0.0.1:{p1}"),
+        EngineKind::Proxy,
+        None,
+        None,
+        Some("sk-ant-test".to_owned()),
+        0,
+    )
+    .unwrap_or_else(|e| panic!("client1: {e}"));
+    let (text, usage) = client1
+        .complete(
+            &AccountHandle("acct".to_owned()),
+            make_req("api.anthropic.com", "dGVzdC1yZWNlaXB0"),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("anthropic complete: {e}"));
+    let _ = s1.await;
+    assert_eq!(text, "Hello Anthropic");
+    assert_eq!(usage.input_tokens, 10);
+    assert_eq!(usage.cached_input_tokens, 8);
+    assert_eq!(usage.cache_creation_input_tokens, 2);
+    assert_eq!(usage.output_tokens, 4);
+
+    // 2. Stream() against Anthropic proxy parses SSE events and merges usage.
+    let l2 = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind l2: {e}"));
+    let p2 = l2
+        .local_addr()
+        .unwrap_or_else(|e| panic!("addr l2: {e}"))
+        .port();
+    let s2 = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = l2.accept().await {
+            let mut buf = [0u8; 4096];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req_line = String::from_utf8_lossy(&buf[..n]);
+            assert!(
+                req_line.starts_with("POST /v1/messages "),
+                "expected /v1/messages, got: {req_line}"
+            );
+            let sse = concat!(
+                "event: message_start\n",
+                "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":12,\"cache_read_input_tokens\":6,\"cache_creation_input_tokens\":3,\"output_tokens\":0}}}\n\n",
+                "event: content_block_delta\n",
+                "data: {\"type\":\"content_block_delta\",\"delta\":{\"text\":\"Hi \"}}\n\n",
+                "event: content_block_delta\n",
+                "data: {\"type\":\"content_block_delta\",\"delta\":{\"text\":\"there\"}}\n\n",
+                "event: message_delta\n",
+                "data: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":5}}\n\n",
+                "event: message_stop\n",
+                "data: {\"type\":\"message_stop\"}\n\n",
+            );
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\n\r\n{sse}",
+                sse.len()
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+    let client2 = HyperLocalClient::new(
+        format!("http://127.0.0.1:{p2}"),
+        EngineKind::Proxy,
+        None,
+        None,
+        None,
+        0,
+    )
+    .unwrap_or_else(|e| panic!("client2: {e}"));
+    let mut rx = client2
+        .stream(
+            &AccountHandle("acct".to_owned()),
+            make_req("api.anthropic.com", "dGVzdC1yZWNlaXB0"),
+            CancelToken::new(),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("anthropic stream: {e}"));
+    let mut streamed = String::new();
+    let mut stream_usage = None;
+    while let Some(item) = rx.recv().await {
+        let ch = item.unwrap_or_else(|e| panic!("chunk: {e}"));
+        streamed.push_str(&ch.text_delta);
+        if ch.usage.is_some() {
+            stream_usage = ch.usage;
+        }
+    }
+    let _ = s2.await;
+    assert_eq!(streamed, "Hi there");
+    let su = stream_usage.unwrap_or_else(|| panic!("expected stream usage"));
+    assert_eq!(su.input_tokens, 12);
+    assert_eq!(su.cached_input_tokens, 6);
+    assert_eq!(su.cache_creation_input_tokens, 3);
+    assert_eq!(su.output_tokens, 5);
+
+    // 3. Spoofed host containing "anthropic" must NOT trigger /v1/messages.
+    let l3 = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind l3: {e}"));
+    let p3 = l3
+        .local_addr()
+        .unwrap_or_else(|e| panic!("addr l3: {e}"))
+        .port();
+    let s3 = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = l3.accept().await {
+            let mut buf = [0u8; 4096];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req_line = String::from_utf8_lossy(&buf[..n]);
+            assert!(
+                req_line.starts_with("POST /v1/chat/completions "),
+                "spoofed host must stay on /v1/chat/completions, got: {req_line}"
+            );
+            let body = r#"{"choices":[{"message":{"content":"oai"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+    let client3 = HyperLocalClient::new(
+        format!("http://127.0.0.1:{p3}"),
+        EngineKind::Proxy,
+        None,
+        None,
+        None,
+        0,
+    )
+    .unwrap_or_else(|e| panic!("client3: {e}"));
+    let (spoof_text, _) = client3
+        .complete(
+            &AccountHandle("acct".to_owned()),
+            make_req("evil-anthropic.attacker.com", "dGVzdC1yZWNlaXB0"),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("spoof complete: {e}"));
+    let _ = s3.await;
+    assert_eq!(spoof_text, "oai");
+
+    // 4. Reject backslash host, whitespace/BiDi receipt, and zero-width api_key/active_model.
+    assert!(
+        client3
+            .complete(
+                &AccountHandle("acct".to_owned()),
+                make_req("api.anthropic.com\\evil", "dGVzdA=="),
+            )
+            .await
+            .is_err()
+    );
+    assert!(
+        client3
+            .complete(
+                &AccountHandle("acct".to_owned()),
+                make_req("api.anthropic.com", "bad receipt"),
+            )
+            .await
+            .is_err()
+    );
+    assert!(
+        client3
+            .complete(
+                &AccountHandle("acct".to_owned()),
+                make_req("api.anthropic.com", "bad\u{202E}receipt"),
+            )
+            .await
+            .is_err()
+    );
+    assert!(
+        HyperLocalClient::new(
+            "http://127.0.0.1:8080".to_owned(),
+            EngineKind::LlamaServer,
+            None,
+            None,
+            Some("sk-\u{200B}key".to_owned()),
+            0,
+        )
+        .is_err()
+    );
+    assert!(
+        HyperLocalClient::new(
+            "http://127.0.0.1:8080".to_owned(),
+            EngineKind::LlamaServer,
+            None,
+            Some("model\u{200B}name".to_owned()),
+            None,
+            0,
+        )
+        .is_err()
+    );
+}
+
+#[tokio::test]
+async fn sse_and_calibration_profile_and_probe_hardening_guards() {
+    use srx_llm::fit::{CalibrationRecord, record_calibration};
+    use srx_llm::{
+        BlobDigest, CacheRetention, GrammarConstraint, LlmRequest, LocalEndpointProbe,
+        MAX_HTTP_HEADER_COUNT, MAX_HTTP_RESPONSE_BYTES, MAX_PROBE_TARGETS, MAX_SSE_EVENT_BYTES,
+        ModelIntent, WireProtocol, build_provider_request_body, parse_non_stream_response,
+        parse_sse_event,
+    };
+    use srx_proto::{ContentDigest, IdempotencyKey, SessionId};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let big_sse = "x".repeat(MAX_SSE_EVENT_BYTES + 1);
+    assert!(parse_sse_event(WireProtocol::OpenAiChat, None, &big_sse).is_err());
+    let big_json = " ".repeat(MAX_HTTP_RESPONSE_BYTES as usize + 1);
+    assert!(parse_non_stream_response(WireProtocol::OpenAiChat, &big_json).is_err());
+
+    for bad_model in ["", "bad\nmodel", "bad\u{200B}model"] {
+        let req = LlmRequest {
+            session: SessionId([0u8; 16]),
+            idempotency_key: IdempotencyKey([0u8; 16]),
+            prefix_hash: BlobDigest(ContentDigest([0u8; 32])),
+            model_id: bad_model.to_owned(),
+            intent: ModelIntent::Quick,
+            cache_retention: CacheRetention::None,
+            grammar: GrammarConstraint::None,
+            max_output_tokens: 16,
+            messages_json: "[]".to_owned(),
+            declassification_receipt_b64: None,
+            upstream_host: None,
+            upstream_scheme: None,
+        };
+        assert!(build_provider_request_body(WireProtocol::OpenAiChat, &req, false).is_err());
+        assert!(build_provider_request_body(WireProtocol::AnthropicMessages, &req, false).is_err());
+    }
+
+    // CalibrationStore::upsert keeps distinct engine_profile entries at same (model, device, ctx).
+    let mut store = CalibrationStore::empty();
+    let mk_rec = |profile: &str, rss: u32| CalibrationRecord {
+        model_key: "file:m.gguf:100".to_owned(),
+        device: "metal".to_owned(),
+        ctx_tokens: 8_192,
+        observed_peak_rss_mib: rss,
+        observed_decode_tok_per_s: Some(40.0),
+        observed_ttft_ms: Some(100.0),
+        kv_quant: Some("F16".to_owned()),
+        engine_profile: Some(profile.to_owned()),
+        updated_unix_s: 100,
+    };
+    store.upsert(mk_rec("native", 2_000));
+    store.upsert(mk_rec("legacy", 3_000));
+    assert_eq!(store.records.len(), 2);
+
+    assert!(
+        record_calibration(
+            Path::new("/tmp/srx-llm-unused-cal.json"),
+            Path::new("/tmp/srx-llm-unused.gguf"),
+            "cpu\u{200B}bad",
+            4_096,
+            1_000,
+            None,
+            None,
+        )
+        .is_err()
+    );
+    assert!(
+        record_calibration(
+            Path::new("/tmp/srx-llm-unused-cal.json"),
+            Path::new("/tmp/srx-llm-unused.gguf"),
+            "cpu",
+            0,
+            1_000,
+            None,
+            None,
+        )
+        .is_err()
+    );
+
+    // Probe rejects responses exceeding MAX_HTTP_HEADER_COUNT and caps target count.
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind probe: {e}"));
+    let port = listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("addr probe: {e}"))
+        .port();
+    let srv = tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let mut req_buf = [0u8; 1024];
+            let _ = sock.read(&mut req_buf).await;
+            let mut resp = String::from("HTTP/1.1 200 OK\r\n");
+            for i in 0..=MAX_HTTP_HEADER_COUNT {
+                resp.push_str(&format!("X-H-{i}: v\r\n"));
+            }
+            resp.push_str("Content-Length: 2\r\n\r\n{}");
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+    let mut targets = Vec::new();
+    for _ in 0..MAX_PROBE_TARGETS {
+        targets.push(("ollama".to_owned(), port));
+    }
+    targets.push(("vllm".to_owned(), port));
+    let probe = LocalEndpointProbe::with_targets(150, targets);
+    assert!(probe.probe_all().await.is_empty());
+    srv.abort();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn worker_client_connect_rejects_traversal_bidi_regular_and_symlink_paths() {
+    use srx_llm::SrxdWorkerClient;
+    use std::os::unix::fs::symlink;
+
+    let dir = temp_dir("worker-sock");
+    let reg = dir.join("not-a-sock");
+    std::fs::write(&reg, b"x").unwrap_or_else(|e| panic!("write reg: {e}"));
+    let link = dir.join("sym.sock");
+    symlink(&reg, &link).unwrap_or_else(|e| panic!("symlink: {e}"));
+
+    for bad in [
+        PathBuf::from(""),
+        PathBuf::from("/tmp/../bad.sock"),
+        PathBuf::from("/tmp/bad\u{202E}.sock"),
+        PathBuf::from("/tmp/bad\u{200B}.sock"),
+        reg,
+        link,
+    ] {
+        assert!(
+            SrxdWorkerClient::connect(&bad).await.is_err(),
+            "SrxdWorkerClient::connect must reject {bad:?}"
+        );
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

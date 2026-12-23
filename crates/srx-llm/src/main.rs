@@ -114,8 +114,27 @@ fn default_worker_sock() -> PathBuf {
     state_dir.join("worker.sock")
 }
 
+const fn is_unsafe_cli_char(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
+fn reject_cli_control(raw: &str, flag: &str) -> Result<(), String> {
+    if raw.chars().any(|c| c.is_control() || is_unsafe_cli_char(c)) {
+        return Err(format!("control or bidi character rejected in {flag}"));
+    }
+    Ok(())
+}
+
 async fn run_chat(args: &[String]) -> Result<(), String> {
     let host = parse_flag_val(args, "--host")?.unwrap_or("127.0.0.1");
+    reject_cli_control(host, "--host")?;
     let port_raw =
         parse_flag_val(args, "--port")?.ok_or_else(|| "missing required --port".to_owned())?;
     let port: u16 = port_raw
@@ -124,10 +143,12 @@ async fn run_chat(args: &[String]) -> Result<(), String> {
     let model = parse_flag_val(args, "--model")?
         .ok_or_else(|| "missing required --model".to_owned())?
         .to_owned();
+    reject_cli_control(&model, "--model")?;
     let prompt = parse_flag_val(args, "--prompt")?
         .ok_or_else(|| "missing required --prompt".to_owned())?
         .to_owned();
     let engine_raw = parse_flag_val(args, "--engine")?.unwrap_or("llama-server");
+    reject_cli_control(engine_raw, "--engine")?;
     let kind = EngineKind::parse_slug(engine_raw)
         .ok_or_else(|| format!("unknown --engine '{engine_raw}'"))?;
     let do_stream = args.iter().any(|a| a == "--stream");
@@ -173,6 +194,11 @@ async fn run_chat(args: &[String]) -> Result<(), String> {
             let chunk = item.map_err(|e| e.to_string())?;
             if !as_json && !chunk.text_delta.is_empty() {
                 print!("{}", chunk.text_delta);
+            }
+            if full.len().saturating_add(chunk.text_delta.len())
+                > srx_llm::MAX_HTTP_RESPONSE_BYTES as usize
+            {
+                return Err("stream output exceeded 16 MiB cap".to_owned());
             }
             full.push_str(&chunk.text_delta);
             if chunk.usage.is_some() {
@@ -386,6 +412,27 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
         }
     }
     let model_path = path.ok_or_else(|| "missing required GGUF <path>".to_owned())?;
+    if ctx_tokens == 0 {
+        return Err("--ctx must be greater than zero".to_owned());
+    }
+    if let Some(bw) = bandwidth_gbs_opt
+        && (!bw.is_finite() || bw <= 0.0)
+    {
+        return Err("--bandwidth-gbs must be finite and greater than zero".to_owned());
+    }
+    if let Some(tps) = decode_tps
+        && (!tps.is_finite() || tps <= 0.0)
+    {
+        return Err("--decode-tps must be finite and greater than zero".to_owned());
+    }
+    if let Some(ttft) = ttft_ms
+        && (!ttft.is_finite() || ttft < 0.0)
+    {
+        return Err("--ttft-ms must be finite and non-negative".to_owned());
+    }
+    if let Some(ref dev) = device {
+        reject_cli_control(dev, "--device")?;
+    }
     if record_mode {
         let rss = peak_rss_mib
             .ok_or_else(|| "missing required --peak-rss-mib for --record".to_owned())?;
@@ -574,6 +621,14 @@ fn run_recommend(args: &[String], as_json: bool) -> Result<(), String> {
         }
     }
 
+    if ctx_override == Some(0) {
+        return Err("--ctx must be greater than zero".to_owned());
+    }
+    if let Some(bw) = bandwidth_override
+        && (!bw.is_finite() || bw <= 0.0)
+    {
+        return Err("--bandwidth-gbs must be finite and greater than zero".to_owned());
+    }
     let mut hw = srx_llm::fit::detect_hardware();
     if let Some(bw) = bandwidth_override {
         hw.bandwidth_gb_s = bw;
