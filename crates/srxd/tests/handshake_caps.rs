@@ -1,8 +1,8 @@
 #![forbid(unsafe_code)]
 
 use srx_proto::{
-    CapFlags, ClientHello, EXT_TAG_MESH_JOB_CTX, EXT_TLV_MUST_UNDERSTAND, ExtTlvEntry,
-    HandshakeAuth, SocketPlane, decode_ext_tlv, encode_ext_tlv,
+    CapFlags, ClientHello, EXT_TAG_MESH_JOB_CTX, EXT_TLV_MUST_UNDERSTAND, EgressTier, ExtTlvEntry,
+    HandshakeAuth, RpcEnvelope, SocketPlane, decode_ext_tlv, encode_ext_tlv, rpc_kind,
 };
 use srxd::{DAEMON_PROTO_VERSION, DaemonRuntime};
 
@@ -282,5 +282,243 @@ fn cuj_1_to_4_supervisor_lifecycle_and_exit_75_contract() -> Result<(), String> 
     let off = msup.disable(400, None);
     assert_eq!(off.get("enabled").and_then(|v| v.as_bool()), Some(false));
     assert_eq!(off.get("iroh_rss_mib").and_then(|v| v.as_u64()), Some(0));
+    Ok(())
+}
+
+#[test]
+fn mesh_all_16_rpc_opcodes_end_to_end() -> Result<(), Box<dyn std::error::Error>> {
+    use srx_proto::{
+        CapacityProbeReq, LeaseOrigin, MeshPeerTrustUpdateReq, MeshTrustTier, TryReserveReq,
+    };
+
+    let state_dir = std::env::temp_dir().join(format!(
+        "srxd-mesh-16-{}-{}",
+        std::process::id(),
+        uuid::Uuid::now_v7()
+    ));
+    let ws = state_dir.join("ws");
+    std::fs::create_dir_all(&ws)?;
+
+    // Default DaemonRuntime uses AirgapLocal -> verify fail-closed enable rejection.
+    let cfg = srxd::DaemonConfig::zero_config(state_dir.clone(), ws.clone());
+    let mut airgap_rt = DaemonRuntime::open(cfg)?;
+    airgap_rt.axes.egress = EgressTier::AirgapLocal;
+    let enable_env = RpcEnvelope {
+        proto_version: DAEMON_PROTO_VERSION,
+        kind: rpc_kind::CMD_MESH_ENABLE,
+        body_bytes: Vec::new(),
+        ext_bytes: Vec::new(),
+    };
+    assert!(
+        airgap_rt
+            .handle_rpc(SocketPlane::Client, &enable_env)
+            .is_err()
+    );
+
+    // Open a LanVpnMesh runtime and exercise all 16 opcodes (0x0B00..=0x0B0F).
+    let state_dir2 = std::env::temp_dir().join(format!(
+        "srxd-mesh-16-lan-{}-{}",
+        std::process::id(),
+        uuid::Uuid::now_v7()
+    ));
+    let ws2 = state_dir2.join("ws");
+    std::fs::create_dir_all(&ws2)?;
+    let cfg2 = srxd::DaemonConfig::zero_config(state_dir2.clone(), ws2);
+    let mut rt = DaemonRuntime::open(cfg2)?;
+    rt.axes.egress = EgressTier::LanVpnMesh;
+
+    let call = |plane: SocketPlane, kind: u16, body: Vec<u8>| -> Result<serde_json::Value, _> {
+        let env = RpcEnvelope {
+            proto_version: DAEMON_PROTO_VERSION,
+            kind,
+            body_bytes: body,
+            ext_bytes: Vec::new(),
+        };
+        let (bytes, _) = rt.handle_rpc(plane, &env)?;
+        serde_json::from_slice::<serde_json::Value>(&bytes)
+            .map_err(|e| srxd::DaemonError::Io(e.to_string()))
+    };
+
+    // 0x0B00 ENABLE + 0x0B02 STATUS
+    assert_eq!(
+        call(SocketPlane::Client, rpc_kind::CMD_MESH_ENABLE, vec![])?["enabled"],
+        true
+    );
+    assert_eq!(
+        call(SocketPlane::Client, rpc_kind::CMD_MESH_STATUS, vec![])?["enabled"],
+        true
+    );
+
+    // 0x0B0E UPDATE_PEER_TRUST + 0x0B0D LIST_PEERS
+    let peer_id = [0xAAu8; 16];
+    let trust = MeshPeerTrustUpdateReq {
+        device_id: peer_id,
+        trust_tier: MeshTrustTier::PersonalFleet,
+        allow_compute: true,
+        allow_infer: true,
+        max_cache_mib: 8192,
+    };
+    assert_eq!(
+        call(
+            SocketPlane::Client,
+            rpc_kind::CMD_MESH_UPDATE_PEER_TRUST,
+            serde_json::to_vec(&trust)?
+        )?["updated"],
+        true
+    );
+    let peers = call(SocketPlane::Client, rpc_kind::CMD_MESH_LIST_PEERS, vec![])?;
+    assert_eq!(peers["peers"].as_array().map(Vec::len), Some(1));
+    assert_eq!(peers["peers"][0]["peer_short_id"], "aaaaaaaa");
+
+    // 0x0B07 PROBE_PEERS
+    let probe = CapacityProbeReq {
+        probe_id: [0x11u8; 16],
+        want_compute: true,
+        want_infer: true,
+        model_id: None,
+        prefix_hash: None,
+    };
+    let probe_resp = call(
+        SocketPlane::Client,
+        rpc_kind::CMD_MESH_PROBE_PEERS,
+        serde_json::to_vec(&probe)?,
+    )?;
+    assert_eq!(
+        probe_resp["selected_peers"].as_array().map(Vec::len),
+        Some(1)
+    );
+
+    // 0x0B08 TRY_RESERVE + 0x0B0F HEARTBEAT (Worker plane allowed)
+    let lease_id = [0x22u8; 16];
+    let res_req = TryReserveReq {
+        lease_id,
+        peer_device_id: peer_id,
+        origin: LeaseOrigin::PersonalMesh,
+        cpu_rss_bytes: 64 * 1024 * 1024,
+        gpu_vram_bytes: 0,
+        ttl_ms: 15_000,
+        model_id: None,
+    };
+    let res_resp = call(
+        SocketPlane::Worker,
+        rpc_kind::CMD_MESH_TRY_RESERVE,
+        serde_json::to_vec(&res_req)?,
+    )?;
+    assert_eq!(res_resp["granted"], true);
+    let hb_resp = call(
+        SocketPlane::Worker,
+        rpc_kind::CMD_MESH_HEARTBEAT,
+        serde_json::to_vec(&serde_json::json!({ "lease_id": lease_id }))?,
+    )?;
+    assert_eq!(hb_resp["acked"], true);
+
+    // 0x0B0A SUBMIT_JOB + 0x0B0B STREAM_INFER + 0x0B05 EXPLAIN + 0x0B06 DIAG
+    assert_eq!(
+        call(
+            SocketPlane::Client,
+            rpc_kind::CMD_MESH_SUBMIT_JOB,
+            serde_json::to_vec(&serde_json::json!({ "job_id": "j-1" }))?
+        )?["accepted"],
+        true
+    );
+    assert_eq!(
+        call(
+            SocketPlane::Client,
+            rpc_kind::CMD_MESH_STREAM_INFER,
+            serde_json::to_vec(&serde_json::json!({ "request_id": "r-1" }))?
+        )?["accepted"],
+        true
+    );
+    assert_eq!(
+        call(
+            SocketPlane::Client,
+            rpc_kind::CMD_MESH_EXPLAIN,
+            serde_json::to_vec(&serde_json::json!({ "job_id": "j-1" }))?
+        )?["hops"]
+            .as_array()
+            .map(Vec::len),
+        Some(1)
+    );
+    assert_eq!(
+        call(
+            SocketPlane::Client,
+            rpc_kind::CMD_MESH_DIAG,
+            serde_json::to_vec(&serde_json::json!({ "trace_id": "r-1" }))?
+        )?["hops"]
+            .as_array()
+            .map(Vec::len),
+        Some(1)
+    );
+
+    // 0x0B0C VERIFY_STAGED_BLOB (Worker plane only)
+    let staged = state_dir2.join("staged.bin");
+    let payload = b"mesh-verified-payload";
+    std::fs::write(&staged, payload)?;
+    let expected = blake3::hash(payload).to_hex().to_string();
+    let v_resp = call(
+        SocketPlane::Worker,
+        rpc_kind::CMD_MESH_VERIFY_STAGED_BLOB,
+        serde_json::to_vec(&serde_json::json!({
+            "staged_path": staged.to_string_lossy(),
+            "expected_blake3_hex": expected,
+        }))?,
+    )?;
+    assert!(v_resp["verified_path"].as_str().is_some());
+
+    // 0x0B03 PAUSE + 0x0B04 EVICT + 0x0B09 CANCEL_LEASE + 0x0B01 DISABLE
+    assert!(
+        call(
+            SocketPlane::Client,
+            rpc_kind::CMD_MESH_PAUSE,
+            serde_json::to_vec(&serde_json::json!({ "duration_secs": 30 }))?
+        )?["paused_until_ns"]
+            .as_i64()
+            .is_some()
+    );
+    let evict_resp = call(SocketPlane::Client, rpc_kind::CMD_MESH_EVICT, vec![])?;
+    assert_eq!(evict_resp["evicted"], true);
+    assert_eq!(evict_resp["released_leases"].as_u64(), Some(1));
+    assert_eq!(
+        call(
+            SocketPlane::Worker,
+            rpc_kind::CMD_MESH_CANCEL_LEASE,
+            serde_json::to_vec(&serde_json::json!({ "lease_id": lease_id }))?
+        )?["cancelled"],
+        true
+    );
+    assert_eq!(
+        call(SocketPlane::Client, rpc_kind::CMD_MESH_DISABLE, vec![])?["enabled"],
+        false
+    );
+
+    // Worker plane rejected on Client-only mesh opcodes.
+    assert!(call(SocketPlane::Worker, rpc_kind::CMD_MESH_LIST_PEERS, vec![]).is_err());
+    assert!(
+        call(
+            SocketPlane::Worker,
+            rpc_kind::CMD_MESH_PROBE_PEERS,
+            serde_json::to_vec(&probe)?
+        )
+        .is_err()
+    );
+    assert!(
+        call(
+            SocketPlane::Worker,
+            rpc_kind::CMD_MESH_SUBMIT_JOB,
+            serde_json::to_vec(&serde_json::json!({ "job_id": "j-2" }))?
+        )
+        .is_err()
+    );
+    assert!(
+        call(
+            SocketPlane::Worker,
+            rpc_kind::CMD_MESH_STREAM_INFER,
+            serde_json::to_vec(&serde_json::json!({ "request_id": "r-2" }))?
+        )
+        .is_err()
+    );
+
+    let _ = std::fs::remove_dir_all(&state_dir);
+    let _ = std::fs::remove_dir_all(&state_dir2);
     Ok(())
 }

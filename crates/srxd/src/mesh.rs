@@ -10,9 +10,13 @@
 use serde::{Deserialize, Serialize};
 use srx_kernel::{
     AuditCategory, AuditLedger, AuditOutboxEntry, KernelError, LeaseOrigin, OutboxSeq,
-    ResourceGrant, ResourceLeaseBroker, ResourceRequest, SlotDecision, to_jcs,
+    ResourceGrant, ResourceLeaseBroker, ResourcePriority, ResourceRequest, SlotDecision, WorkerId,
+    to_jcs,
 };
-use srx_proto::{DonorProfile, EgressTier, MeshHopTrailer, MeshPeerTrustUpdateReq};
+use srx_proto::{
+    CapacityProbeReq, DonorProfile, EgressTier, HoldReason, MeshHopTrailer, MeshPeerTrustUpdateReq,
+    PressureLevel, TryReserveReq, TryReserveResp,
+};
 use srx_remote::{FederatedDispatchRouter, MeshRetryTracker, PeerRateLimiter};
 use srx_store::{AuditStore, KernelStore};
 use std::collections::BTreeMap;
@@ -185,6 +189,7 @@ pub struct MeshSupervisor {
     active_worker: Option<Child>,
     peer_trust: BTreeMap<[u8; 16], MeshPeerTrustUpdateReq>,
     job_hops: BTreeMap<String, Vec<MeshHopTrailer>>,
+    heartbeats: BTreeMap<[u8; 16], i64>,
 }
 
 impl Default for MeshSupervisor {
@@ -211,6 +216,7 @@ impl MeshSupervisor {
             active_worker: None,
             peer_trust: BTreeMap::new(),
             job_hops: BTreeMap::new(),
+            heartbeats: BTreeMap::new(),
         }
     }
 
@@ -341,6 +347,300 @@ impl MeshSupervisor {
     /// Returns the number of configured mesh peer trust entries.
     pub fn paired_peer_count(&self) -> usize {
         self.peer_trust.len()
+    }
+
+    fn hex_16(bytes: &[u8; 16]) -> String {
+        let mut s = String::with_capacity(32);
+        for b in bytes {
+            s.push_str(&format!("{b:02x}"));
+        }
+        s
+    }
+
+    fn short_hex(bytes: &[u8; 16]) -> String {
+        format!(
+            "{:02x}{:02x}{:02x}{:02x}",
+            bytes[0], bytes[1], bytes[2], bytes[3]
+        )
+    }
+
+    fn cooldown_remaining_ms(&self, now_mono: Instant, now_ns: i64) -> u32 {
+        let mono_ms = self
+            .cooldown_until_mono
+            .and_then(|u| u.checked_duration_since(now_mono))
+            .map(|d| u32::try_from(d.as_millis()).unwrap_or(u32::MAX))
+            .unwrap_or(0);
+        let wall_ms = self
+            .cooldown_until_ns
+            .map(|u| u.saturating_sub(now_ns) / 1_000_000)
+            .filter(|ms| *ms > 0)
+            .map(|ms| u32::try_from(ms).unwrap_or(u32::MAX))
+            .unwrap_or(0);
+        mono_ms.max(wall_ms)
+    }
+
+    fn is_paused(&self, now_mono: Instant) -> bool {
+        self.paused_until_mono.is_some_and(|u| now_mono < u)
+    }
+
+    /// Returns JSON peer list for `CMD_MESH_LIST_PEERS` (`0x0B0D`).
+    pub fn list_peers_json(&self) -> serde_json::Value {
+        let peers: Vec<serde_json::Value> = self
+            .peer_trust
+            .values()
+            .map(|p| {
+                serde_json::json!({
+                    "peer_short_id": Self::short_hex(&p.device_id),
+                    "device_id": Self::hex_16(&p.device_id),
+                    "trust_tier": p.trust_tier,
+                    "allow_compute": p.allow_compute,
+                    "allow_infer": p.allow_infer,
+                    "max_cache_mib": p.max_cache_mib,
+                    "online": self.enabled,
+                    "active_device": if self.enabled { Some("mesh") } else { None },
+                })
+            })
+            .collect();
+        serde_json::json!({ "peers": peers })
+    }
+
+    /// Selects up to `16` peers for `CMD_MESH_PROBE_PEERS` (`0x0B07`).
+    pub fn probe_peers(
+        &mut self,
+        req: CapacityProbeReq,
+        now_ms: u64,
+    ) -> Result<serde_json::Value, String> {
+        if !self.enabled {
+            return Err("compute mesh is disabled".to_owned());
+        }
+        self.rate_limiter
+            .check_probe("local-probe", now_ms)
+            .map_err(|e| format!("probe rate limit exceeded: {e}"))?;
+        let peer_ids: Vec<String> = self.peer_trust.keys().map(Self::short_hex).collect();
+        let selected_peers = self.router.select_mesh_probe_peers(&peer_ids);
+        Ok(serde_json::json!({
+            "probe_id": Self::hex_16(&req.probe_id),
+            "selected_peers": selected_peers,
+            "donor_health": probe_donor_health(),
+        }))
+    }
+
+    /// Reserves a guest donor lease for `CMD_MESH_TRY_RESERVE` (`0x0B08`).
+    pub fn try_reserve(
+        &mut self,
+        store: &KernelStore,
+        req: TryReserveReq,
+        now_mono: Instant,
+        now_ns: i64,
+        audit: Option<&AuditStore>,
+    ) -> Result<TryReserveResp, String> {
+        let short_id = Self::short_hex(&req.peer_device_id);
+        if !self.enabled {
+            record_mesh_audit(
+                audit,
+                "reserve_denied_disabled",
+                Some(&short_id),
+                Some("PolicyDenied"),
+                now_ns,
+            );
+            return Ok(TryReserveResp {
+                lease_id: req.lease_id,
+                granted: false,
+                hold_reason: Some(HoldReason::PolicyDenied),
+                cooldown_remaining_ms: 0,
+            });
+        }
+        if self.is_paused(now_mono) || self.is_in_cooldown(now_mono, now_ns) {
+            let rem = self.cooldown_remaining_ms(now_mono, now_ns);
+            record_mesh_audit(
+                audit,
+                "reserve_denied_cooldown",
+                Some(&short_id),
+                Some("DonorCooldown"),
+                now_ns,
+            );
+            return Ok(TryReserveResp {
+                lease_id: req.lease_id,
+                granted: false,
+                hold_reason: Some(HoldReason::DonorCooldown),
+                cooldown_remaining_ms: rem,
+            });
+        }
+        let ttl_ns = i64::from(req.ttl_ms).saturating_mul(1_000_000);
+        let res_req = ResourceRequest {
+            holder_id: WorkerId(uuid::Uuid::from_bytes(req.lease_id)),
+            task_id: None,
+            priority: ResourcePriority::BackgroundIo,
+            cpu_rss_bytes: req.cpu_rss_bytes,
+            gpu_vram_bytes: req.gpu_vram_bytes,
+            codec_slots: 0,
+            ttl_ns,
+            parent_grant_id: None,
+            enqueued_ns: now_ns,
+            pid: None,
+            single_gpu_cap: req.gpu_vram_bytes > 0,
+        };
+        match store
+            .request_slot_or_preempt(&res_req, req.origin, now_ns)
+            .map_err(|e| format!("try_reserve broker error: {e}"))?
+        {
+            SlotDecision::Granted(_) => {
+                self.heartbeats.insert(req.lease_id, now_ns);
+                record_mesh_audit(audit, "lease_reserved", Some(&short_id), None, now_ns);
+                Ok(TryReserveResp {
+                    lease_id: req.lease_id,
+                    granted: true,
+                    hold_reason: None,
+                    cooldown_remaining_ms: 0,
+                })
+            }
+            SlotDecision::Denied | SlotDecision::PreemptRequired { .. } => {
+                record_mesh_audit(
+                    audit,
+                    "reserve_pool_saturated",
+                    Some(&short_id),
+                    Some("PoolSaturated"),
+                    now_ns,
+                );
+                Ok(TryReserveResp {
+                    lease_id: req.lease_id,
+                    granted: false,
+                    hold_reason: Some(HoldReason::PoolSaturated),
+                    cooldown_remaining_ms: 0,
+                })
+            }
+        }
+    }
+
+    /// Cancels an active guest lease for `CMD_MESH_CANCEL_LEASE` (`0x0B09`).
+    pub fn cancel_lease(
+        &mut self,
+        store: &KernelStore,
+        lease_id: [u8; 16],
+        now_ns: i64,
+        audit: Option<&AuditStore>,
+    ) -> Result<serde_json::Value, String> {
+        self.heartbeats.remove(&lease_id);
+        store
+            .release_slot(uuid::Uuid::from_bytes(lease_id), now_ns)
+            .map_err(|e| format!("cancel_lease failed: {e}"))?;
+        let short_id = Self::short_hex(&lease_id);
+        record_mesh_audit(audit, "lease_cancelled", Some(&short_id), None, now_ns);
+        Ok(serde_json::json!({ "cancelled": true }))
+    }
+
+    /// Records a liveness heartbeat for `CMD_MESH_HEARTBEAT` (`0x0B0F`).
+    pub fn record_heartbeat(&mut self, lease_id: [u8; 16], now_ns: i64) -> serde_json::Value {
+        self.heartbeats.insert(lease_id, now_ns);
+        serde_json::json!({ "acked": true, "ttl_ms": 15_000 })
+    }
+
+    /// Evicts all active guest leases, clears heartbeats, and starts the `60 s` cooldown.
+    pub fn evict_guest_leases(
+        &mut self,
+        store: &KernelStore,
+        now_mono: Instant,
+        now_ns: i64,
+        audit: Option<&AuditStore>,
+    ) -> Result<serde_json::Value, String> {
+        let released_leases = store
+            .release_active_guest_grants(now_ns)
+            .map_err(|e| format!("evict_guest_leases failed: {e}"))?;
+        self.heartbeats.clear();
+        self.start_cooldown(now_mono, now_ns);
+        record_mesh_audit(audit, "evicted", None, Some("DonorPreempted"), now_ns);
+        Ok(serde_json::json!({
+            "evicted": true,
+            "released_leases": released_leases,
+            "cooldown_secs": MESH_DONOR_COOLDOWN_SECS,
+        }))
+    }
+
+    fn gate_dispatch(
+        &mut self,
+        egress: EgressTier,
+        id: &str,
+        kind: (&str, &str),
+        now_mono: Instant,
+        now_ns: i64,
+        audit: Option<&AuditStore>,
+    ) -> Result<serde_json::Value, String> {
+        let (transport_path, event_kind) = kind;
+        if egress == EgressTier::AirgapLocal {
+            self.on_egress_change(egress, now_ns, audit);
+            return Err("compute mesh blocked under AirgapLocal (Cedar inv-15a)".to_owned());
+        }
+        if !self.enabled {
+            return Err("compute mesh is disabled".to_owned());
+        }
+        if self.is_paused(now_mono) || self.is_in_cooldown(now_mono, now_ns) {
+            return Err("donor is paused or in post-eviction cooldown".to_owned());
+        }
+        let peer_short_id = self
+            .peer_trust
+            .keys()
+            .next()
+            .map(Self::short_hex)
+            .unwrap_or_else(|| "local".to_owned());
+        self.record_job_hop(
+            id,
+            MeshHopTrailer {
+                peer_short_id: peer_short_id.clone(),
+                transport_path: transport_path.to_owned(),
+                active_device: "pending".to_owned(),
+                grammar_mode: "constrained".to_owned(),
+                cas_sync_ms: 0,
+                queue_ms: 0,
+                net_rtt_us: 0,
+                compute_ms: 0,
+                pressure_level: PressureLevel::Nominal,
+                abort_reason: None,
+            },
+        );
+        record_mesh_audit(audit, event_kind, Some(&peer_short_id), None, now_ns);
+        Ok(serde_json::json!({
+            "accepted": true,
+            "id": id,
+            "peer_short_id": peer_short_id,
+        }))
+    }
+
+    /// Gates compute job submission for `CMD_MESH_SUBMIT_JOB` (`0x0B0A`).
+    pub fn submit_job_gate(
+        &mut self,
+        egress: EgressTier,
+        job_id: &str,
+        now_mono: Instant,
+        now_ns: i64,
+        audit: Option<&AuditStore>,
+    ) -> Result<serde_json::Value, String> {
+        self.gate_dispatch(
+            egress,
+            job_id,
+            ("mesh_compute", "job_submitted"),
+            now_mono,
+            now_ns,
+            audit,
+        )
+    }
+
+    /// Gates inference streaming for `CMD_MESH_STREAM_INFER` (`0x0B0B`).
+    pub fn stream_infer_gate(
+        &mut self,
+        egress: EgressTier,
+        request_id: &str,
+        now_mono: Instant,
+        now_ns: i64,
+        audit: Option<&AuditStore>,
+    ) -> Result<serde_json::Value, String> {
+        self.gate_dispatch(
+            egress,
+            request_id,
+            ("mesh_infer", "infer_stream_accepted"),
+            now_mono,
+            now_ns,
+            audit,
+        )
     }
 
     /// Records one `MeshHopTrailer` for `srx mesh explain <job_id>`.

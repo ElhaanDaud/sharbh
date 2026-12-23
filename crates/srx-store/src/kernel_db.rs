@@ -3431,6 +3431,98 @@ impl ResourceLeaseBroker for KernelStore {
 }
 
 impl KernelStore {
+    /// Upserts one peer trust policy row in `mesh_peer_trust` (`KERNEL_V7_USER_VERSION = 7`).
+    pub fn upsert_mesh_peer_trust(
+        &self,
+        req: &srx_proto::MeshPeerTrustUpdateReq,
+        now_ns: i64,
+    ) -> Result<(), KernelError> {
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO mesh_peer_trust (
+                device_id, trust_tier, allow_compute, allow_infer, max_cache_mib, updated_ns
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(device_id) DO UPDATE SET
+                trust_tier = excluded.trust_tier,
+                allow_compute = excluded.allow_compute,
+                allow_infer = excluded.allow_infer,
+                max_cache_mib = excluded.max_cache_mib,
+                updated_ns = excluded.updated_ns",
+            params![
+                req.device_id.as_slice(),
+                i64::from(req.trust_tier as u8),
+                i64::from(u8::from(req.allow_compute)),
+                i64::from(u8::from(req.allow_infer)),
+                i64::from(req.max_cache_mib),
+                now_ns,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("upsert_mesh_peer_trust: {e}")))?;
+        Ok(())
+    }
+
+    /// Lists all rows in `mesh_peer_trust` ordered by `device_id`.
+    pub fn list_mesh_peer_trust(
+        &self,
+    ) -> Result<Vec<srx_proto::MeshPeerTrustUpdateReq>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT device_id, trust_tier, allow_compute, allow_infer, max_cache_mib
+                 FROM mesh_peer_trust
+                 ORDER BY device_id ASC",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare list_mesh_peer_trust: {e}")))?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, Vec<u8>>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i64>(4)?,
+                ))
+            })
+            .map_err(|e| KernelError::Storage(format!("query list_mesh_peer_trust: {e}")))?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id_bytes, tier_raw, allow_compute, allow_infer, max_cache_mib) =
+                row.map_err(|e| KernelError::Storage(format!("row list_mesh_peer_trust: {e}")))?;
+            let device_id: [u8; 16] = id_bytes.try_into().map_err(|_| {
+                KernelError::Storage("invalid mesh_peer_trust device_id length".into())
+            })?;
+            let trust_tier = match tier_raw {
+                1 => srx_proto::MeshTrustTier::PersonalFleet,
+                2 => srx_proto::MeshTrustTier::TeamPeer,
+                other => {
+                    return Err(KernelError::Storage(format!(
+                        "invalid mesh_peer_trust trust_tier {other}"
+                    )));
+                }
+            };
+            out.push(srx_proto::MeshPeerTrustUpdateReq {
+                device_id,
+                trust_tier,
+                allow_compute: allow_compute != 0,
+                allow_infer: allow_infer != 0,
+                max_cache_mib: u32::try_from(max_cache_mib).unwrap_or(0),
+            });
+        }
+        Ok(out)
+    }
+
+    /// Releases every active guest (`lease_origin != 0`) row in `resource_grants`.
+    pub fn release_active_guest_grants(&self, _now_ns: i64) -> Result<usize, KernelError> {
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "UPDATE resource_grants SET state = 'Released' WHERE lease_origin != 0 AND state != 'Released'",
+                [],
+            )
+            .map_err(|e| KernelError::Storage(format!("release_active_guest_grants: {e}")))?;
+        Ok(changed)
+    }
+
     /// Returns `(backup_path, completed_ns)` if a `VACUUM INTO` backup awaits the `10 s` boot gate.
     pub fn pending_migration_backup(&self) -> Result<Option<(String, i64)>, KernelError> {
         let conn = self.lock()?;

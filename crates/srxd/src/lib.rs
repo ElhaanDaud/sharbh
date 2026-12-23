@@ -1698,14 +1698,173 @@ impl DaemonRuntime {
                 }
                 let now_mono = Instant::now();
                 let now_ns = SystemClock.now_ns();
+                let kdb = self
+                    .kernel_db
+                    .lock()
+                    .map_err(|_| DaemonError::Io("kernel_db lock poisoned".to_owned()))?;
                 let mut msup = self
                     .mesh_sup
                     .lock()
                     .map_err(|_| DaemonError::Io("mesh_sup lock poisoned".to_owned()))?;
-                msup.start_cooldown(now_mono, now_ns);
-                encode_json(
-                    &serde_json::json!({ "evicted": true, "cooldown_secs": sup::MESH_DONOR_COOLDOWN_SECS }),
-                )
+                let audit = self
+                    .audit_db
+                    .lock()
+                    .map_err(|_| DaemonError::Io("audit_db lock poisoned".to_owned()))?;
+                let resp = msup
+                    .evict_guest_leases(&kdb, now_mono, now_ns, Some(&audit))
+                    .map_err(DaemonError::BadRequest)?;
+                encode_json(&resp)
+            }
+            rpc_kind::CMD_MESH_PROBE_PEERS => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(
+                        rpc_kind::CMD_MESH_PROBE_PEERS,
+                    ));
+                }
+                let req: srx_proto::CapacityProbeReq = decode_json(&env.body_bytes)?;
+                let now_ms = u64::try_from(SystemClock.now_ns().max(0) / 1_000_000).unwrap_or(0);
+                let mut msup = self
+                    .mesh_sup
+                    .lock()
+                    .map_err(|_| DaemonError::Io("mesh_sup lock poisoned".to_owned()))?;
+                let resp = msup
+                    .probe_peers(req, now_ms)
+                    .map_err(DaemonError::BadRequest)?;
+                encode_json(&resp)
+            }
+            rpc_kind::CMD_MESH_TRY_RESERVE => {
+                let req: srx_proto::TryReserveReq = decode_json(&env.body_bytes)?;
+                let now_mono = Instant::now();
+                let now_ns = SystemClock.now_ns();
+                let kdb = self
+                    .kernel_db
+                    .lock()
+                    .map_err(|_| DaemonError::Io("kernel_db lock poisoned".to_owned()))?;
+                let mut msup = self
+                    .mesh_sup
+                    .lock()
+                    .map_err(|_| DaemonError::Io("mesh_sup lock poisoned".to_owned()))?;
+                let audit = self
+                    .audit_db
+                    .lock()
+                    .map_err(|_| DaemonError::Io("audit_db lock poisoned".to_owned()))?;
+                let resp = msup
+                    .try_reserve(&kdb, req, now_mono, now_ns, Some(&audit))
+                    .map_err(DaemonError::BadRequest)?;
+                encode_json(&resp)
+            }
+            rpc_kind::CMD_MESH_CANCEL_LEASE => {
+                #[derive(Deserialize)]
+                struct CancelLeaseReq {
+                    lease_id: [u8; 16],
+                }
+                let req: CancelLeaseReq = decode_json(&env.body_bytes)?;
+                let now_ns = SystemClock.now_ns();
+                let kdb = self
+                    .kernel_db
+                    .lock()
+                    .map_err(|_| DaemonError::Io("kernel_db lock poisoned".to_owned()))?;
+                let mut msup = self
+                    .mesh_sup
+                    .lock()
+                    .map_err(|_| DaemonError::Io("mesh_sup lock poisoned".to_owned()))?;
+                let audit = self
+                    .audit_db
+                    .lock()
+                    .map_err(|_| DaemonError::Io("audit_db lock poisoned".to_owned()))?;
+                let resp = msup
+                    .cancel_lease(&kdb, req.lease_id, now_ns, Some(&audit))
+                    .map_err(DaemonError::BadRequest)?;
+                encode_json(&resp)
+            }
+            rpc_kind::CMD_MESH_SUBMIT_JOB => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(
+                        rpc_kind::CMD_MESH_SUBMIT_JOB,
+                    ));
+                }
+                #[derive(Deserialize)]
+                struct SubmitJobReq {
+                    job_id: String,
+                }
+                let req: SubmitJobReq = decode_json(&env.body_bytes)?;
+                let now_mono = Instant::now();
+                let now_ns = SystemClock.now_ns();
+                let mut msup = self
+                    .mesh_sup
+                    .lock()
+                    .map_err(|_| DaemonError::Io("mesh_sup lock poisoned".to_owned()))?;
+                let audit = self
+                    .audit_db
+                    .lock()
+                    .map_err(|_| DaemonError::Io("audit_db lock poisoned".to_owned()))?;
+                let resp = msup
+                    .submit_job_gate(
+                        self.axes.egress,
+                        &req.job_id,
+                        now_mono,
+                        now_ns,
+                        Some(&audit),
+                    )
+                    .map_err(DaemonError::BadRequest)?;
+                encode_json(&resp)
+            }
+            rpc_kind::CMD_MESH_STREAM_INFER => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(
+                        rpc_kind::CMD_MESH_STREAM_INFER,
+                    ));
+                }
+                #[derive(Deserialize)]
+                struct StreamInferReq {
+                    request_id: String,
+                }
+                let req: StreamInferReq = decode_json(&env.body_bytes)?;
+                let now_mono = Instant::now();
+                let now_ns = SystemClock.now_ns();
+                let mut msup = self
+                    .mesh_sup
+                    .lock()
+                    .map_err(|_| DaemonError::Io("mesh_sup lock poisoned".to_owned()))?;
+                let audit = self
+                    .audit_db
+                    .lock()
+                    .map_err(|_| DaemonError::Io("audit_db lock poisoned".to_owned()))?;
+                let resp = msup
+                    .stream_infer_gate(
+                        self.axes.egress,
+                        &req.request_id,
+                        now_mono,
+                        now_ns,
+                        Some(&audit),
+                    )
+                    .map_err(DaemonError::BadRequest)?;
+                encode_json(&resp)
+            }
+            rpc_kind::CMD_MESH_LIST_PEERS => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(
+                        rpc_kind::CMD_MESH_LIST_PEERS,
+                    ));
+                }
+                let msup = self
+                    .mesh_sup
+                    .lock()
+                    .map_err(|_| DaemonError::Io("mesh_sup lock poisoned".to_owned()))?;
+                encode_json(&msup.list_peers_json())
+            }
+            rpc_kind::CMD_MESH_HEARTBEAT => {
+                #[derive(Deserialize)]
+                struct HeartbeatReq {
+                    lease_id: [u8; 16],
+                }
+                let req: HeartbeatReq = decode_json(&env.body_bytes)?;
+                let now_ns = SystemClock.now_ns();
+                let mut msup = self
+                    .mesh_sup
+                    .lock()
+                    .map_err(|_| DaemonError::Io("mesh_sup lock poisoned".to_owned()))?;
+                encode_json(&msup.record_heartbeat(req.lease_id, now_ns))
             }
             rpc_kind::CMD_MESH_EXPLAIN => {
                 if plane == SocketPlane::Worker {
@@ -1745,6 +1904,10 @@ impl DaemonRuntime {
                 }
                 let req: srx_proto::MeshPeerTrustUpdateReq = decode_json(&env.body_bytes)?;
                 let now_ns = SystemClock.now_ns();
+                if let Ok(kdb) = self.kernel_db.lock() {
+                    // Best-effort DB write: succeeds whenever `paired_devices` already holds `device_id`.
+                    let _ = kdb.upsert_mesh_peer_trust(&req, now_ns);
+                }
                 let mut msup = self
                     .mesh_sup
                     .lock()
