@@ -17,14 +17,40 @@ use std::fs::OpenOptions;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 const MAX_HEADER_FILE_BYTES: usize = 64 * 1024;
 const MAX_HEADER_LINES: usize = 256;
 const MAX_GATEWAY_PROBE_URL_BYTES: usize = 2048;
 const MAX_GATEWAY_PROBE_JSON_BYTES: usize = 64 * 1024;
 const MAX_GATEWAY_METRICS_BYTES: usize = 256 * 1024;
-static PROBE_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+struct ProbeTempDir(PathBuf);
+
+impl ProbeTempDir {
+    fn create() -> Result<Self, String> {
+        let dir = std::env::temp_dir().join(format!("srx-gw-probe-{}", uuid::Uuid::now_v7()));
+        let mut builder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt as _;
+            builder.mode(0o700);
+        }
+        builder
+            .create(&dir)
+            .map_err(|e| format!("create private gateway probe dir failed: {e}"))?;
+        Ok(Self(dir))
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for ProbeTempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
 
 /// Boxed arguments for `srx gateway probe` to keep `clap` subcommand enum size small.
 #[derive(Args, Debug, Clone)]
@@ -316,9 +342,18 @@ fn parse_limit_kind(raw: &str) -> Option<QuotaWindowKind> {
     }
 }
 
-fn parse_header_lines(lines: &[String]) -> GatewayResponseMeta {
+fn parse_header_lines(lines: &[String]) -> Result<GatewayResponseMeta, String> {
+    if lines.len() > MAX_HEADER_LINES {
+        return Err(format!(
+            "header count {} exceeds limit {MAX_HEADER_LINES}",
+            lines.len()
+        ));
+    }
     let mut meta = GatewayResponseMeta::default();
-    for line in lines.iter().take(MAX_HEADER_LINES) {
+    for line in lines {
+        if line.chars().any(crate::audit::is_unsafe_path_char) {
+            return Err("header line contains control or invisible/BiDi characters".to_owned());
+        }
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with("HTTP/") {
             continue;
@@ -347,7 +382,7 @@ fn parse_header_lines(lines: &[String]) -> GatewayResponseMeta {
             _ => {}
         }
     }
-    meta
+    Ok(meta)
 }
 
 fn load_header_value(
@@ -355,7 +390,21 @@ fn load_header_value(
     header_file: Option<PathBuf>,
 ) -> Result<String, String> {
     match (header, header_file) {
-        (Some(val), None) => Ok(val.trim().to_owned()),
+        (Some(val), None) => {
+            let trimmed = val.trim();
+            if trimmed.len() > MAX_ROUTE_ATTESTATION_HEADER_BYTES {
+                return Err(format!(
+                    "attestation header size {} exceeds limit {MAX_ROUTE_ATTESTATION_HEADER_BYTES}",
+                    trimmed.len()
+                ));
+            }
+            if trimmed.chars().any(crate::audit::is_unsafe_path_char) {
+                return Err(
+                    "attestation header contains control or invisible/BiDi characters".to_owned(),
+                );
+            }
+            Ok(trimmed.to_owned())
+        }
         (None, Some(path)) => {
             let bytes = read_regular_bounded(
                 &path,
@@ -364,7 +413,13 @@ fn load_header_value(
             )?;
             let text = String::from_utf8(bytes)
                 .map_err(|e| format!("attestation header is not valid UTF-8: {e}"))?;
-            Ok(text.trim().to_owned())
+            let trimmed = text.trim();
+            if trimmed.chars().any(crate::audit::is_unsafe_path_char) {
+                return Err(
+                    "attestation header contains control or invisible/BiDi characters".to_owned(),
+                );
+            }
+            Ok(trimmed.to_owned())
         }
         _ => Err("set strictly one of --header or --header-file".to_owned()),
     }
@@ -394,9 +449,46 @@ fn build_gateway_probe_url(
     Ok(full)
 }
 
-fn parse_prometheus_u64(line: &str) -> Option<u64> {
-    let (_, value_part) = line.rsplit_once(' ')?;
-    value_part.trim().parse::<u64>().ok()
+fn extract_prometheus_value_token<'a>(line: &'a str, metric_name: &str) -> Option<&'a str> {
+    let mut rest = line.strip_prefix(metric_name)?;
+    if rest.starts_with('{') {
+        let mut chars = rest.char_indices().skip(1);
+        let mut in_quotes = false;
+        let mut escaped = false;
+        let mut close_idx = None;
+        for (idx, ch) in chars.by_ref() {
+            if in_quotes {
+                if escaped {
+                    escaped = false;
+                } else if ch == '\\' {
+                    escaped = true;
+                } else if ch == '"' {
+                    in_quotes = false;
+                }
+            } else if ch == '"' {
+                in_quotes = true;
+            } else if ch == '}' {
+                close_idx = Some(idx);
+                break;
+            }
+        }
+        let end = close_idx?;
+        rest = &rest[end + 1..];
+    }
+    if !rest.starts_with([' ', '\t']) {
+        return None;
+    }
+    rest.split_ascii_whitespace().next()
+}
+
+fn parse_prometheus_quarantined_token(token: &str) -> bool {
+    if let Ok(val) = token.parse::<u64>() {
+        return val != 0;
+    }
+    match token.parse::<f64>() {
+        Ok(val) if val.is_finite() => val != 0.0,
+        _ => true,
+    }
 }
 
 fn run_gateway_probe_with<F>(
@@ -404,7 +496,10 @@ fn run_gateway_probe_with<F>(
     fetcher: F,
 ) -> Result<GatewayProbeSummary, String>
 where
-    F: FnOnce(&crate::hub::ProxyHubFetchSpec) -> Result<crate::hub::ProxyFetchSummary, String>,
+    F: FnOnce(
+        &Path,
+        &crate::hub::ProxyHubFetchSpec,
+    ) -> Result<crate::hub::ProxyFetchSummary, String>,
 {
     let endpoint = GatewayProbeEndpoint::parse(params.endpoint)?;
     let tier = crate::hub::parse_hub_egress_tier(params.egress_tier, params.allow_lan_rfc1918)?;
@@ -412,11 +507,8 @@ where
     let mut allow_rule = crate::hub::parse_https_allow_rule(&probe_url)?;
     allow_rule.max_redirects = 0;
 
-    let seq = PROBE_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let staged_path = std::env::temp_dir().join(format!(
-        ".srx-gateway-probe.{}.{seq}.tmp",
-        std::process::id()
-    ));
+    let probe_dir = ProbeTempDir::create()?;
+    let staged_path = probe_dir.path().join("response.body");
     let spec = crate::hub::ProxyHubFetchSpec {
         mode: "artifact",
         egress_tier: tier,
@@ -437,17 +529,35 @@ where
         expected_merkle_root: None,
     };
 
-    let fetched = match fetcher(&spec) {
-        Ok(res) => res,
-        Err(err) => {
-            let _ = std::fs::remove_file(&staged_path);
-            return Err(err);
-        }
-    };
-    let read_res =
-        read_regular_bounded(&staged_path, endpoint.max_bytes(), "gateway probe response");
-    let _ = std::fs::remove_file(&staged_path);
-    let raw_bytes = read_res?;
+    let fetched = fetcher(probe_dir.path(), &spec)?;
+    if fetched.mode != "artifact" {
+        return Err(format!(
+            "srx-proxy returned unexpected probe mode '{}'",
+            fetched.mode
+        ));
+    }
+    if fetched.redirects_followed != 0 {
+        return Err(format!(
+            "gateway probe refused redirect (redirects_followed={})",
+            fetched.redirects_followed
+        ));
+    }
+    let raw_bytes =
+        read_regular_bounded(&staged_path, endpoint.max_bytes(), "gateway probe response")?;
+    if fetched.bytes_written != raw_bytes.len() as u64 {
+        return Err(format!(
+            "gateway probe byte count mismatch: proxy reported {}, read {}",
+            fetched.bytes_written,
+            raw_bytes.len()
+        ));
+    }
+    let actual_sha256 = srx_policy::sha256_hex_lower(&raw_bytes);
+    if fetched.sha256 != actual_sha256 {
+        return Err(format!(
+            "gateway probe sha256 mismatch: proxy reported {}, computed {actual_sha256}",
+            fetched.sha256
+        ));
+    }
 
     let mut summary = GatewayProbeSummary {
         ok: false,
@@ -475,6 +585,12 @@ where
                 .and_then(serde_json::Value::as_str)
                 .ok_or_else(|| "/healthz response missing string 'status'".to_owned())?
                 .to_owned();
+            if status.is_empty()
+                || status.len() > 64
+                || status.chars().any(crate::audit::is_unsafe_path_char)
+            {
+                return Err("/healthz response contained invalid 'status'".to_owned());
+            }
             let quarantined = val
                 .get("quarantined")
                 .and_then(serde_json::Value::as_bool)
@@ -490,10 +606,21 @@ where
                 .get("ready")
                 .and_then(serde_json::Value::as_bool)
                 .ok_or_else(|| "/readyz response missing boolean 'ready'".to_owned())?;
-            summary.upstream_provider = val
+            let upstream_provider = match val
                 .get("upstream_provider")
                 .and_then(serde_json::Value::as_str)
-                .map(str::to_owned);
+            {
+                Some(p) => {
+                    if p.len() > 128 || p.chars().any(crate::audit::is_unsafe_path_char) {
+                        return Err(
+                            "/readyz response contained invalid 'upstream_provider'".to_owned()
+                        );
+                    }
+                    Some(p.to_owned())
+                }
+                None => None,
+            };
+            summary.upstream_provider = upstream_provider;
             summary.ok = ready;
             summary.ready = Some(ready);
         }
@@ -507,17 +634,25 @@ where
                     continue;
                 }
                 metric_lines += 1;
-                if trimmed.starts_with("srx_gateway_requests_total ") {
-                    summary.requests_total = parse_prometheus_u64(trimmed);
-                } else if trimmed.starts_with("srx_gateway_metered_billed_micros_total ") {
-                    summary.metered_billed_micros_total = parse_prometheus_u64(trimmed);
-                } else if trimmed.starts_with("srx_gateway_pack_active_streams ") {
-                    summary.pack_active_streams = parse_prometheus_u64(trimmed);
-                } else if (trimmed.starts_with("srx_gateway_upstream_quarantined{")
-                    || trimmed.starts_with("srx_gateway_upstream_quarantined "))
-                    && let Some(val) = parse_prometheus_u64(trimmed)
+                if let Some(tok) =
+                    extract_prometheus_value_token(trimmed, "srx_gateway_requests_total")
                 {
-                    summary.quarantined = Some(val != 0);
+                    summary.requests_total = tok.parse::<u64>().ok();
+                } else if let Some(tok) = extract_prometheus_value_token(
+                    trimmed,
+                    "srx_gateway_metered_billed_micros_total",
+                ) {
+                    summary.metered_billed_micros_total = tok.parse::<u64>().ok();
+                } else if let Some(tok) =
+                    extract_prometheus_value_token(trimmed, "srx_gateway_pack_active_streams")
+                {
+                    summary.pack_active_streams = tok.parse::<u64>().ok();
+                } else if let Some(tok) =
+                    extract_prometheus_value_token(trimmed, "srx_gateway_upstream_quarantined")
+                {
+                    let series_quarantined = parse_prometheus_quarantined_token(tok);
+                    summary.quarantined =
+                        Some(summary.quarantined.unwrap_or(false) || series_quarantined);
                 }
             }
             if metric_lines == 0 {
@@ -545,7 +680,7 @@ pub fn cmd_gateway(action: GatewayAction) -> ExitCode {
             let hdr_val = match load_header_value(header, header_file) {
                 Ok(v) => v,
                 Err(e) => {
-                    eprintln!("error: {e}");
+                    eprintln!("error: {}", crate::audit::sanitize_terminal_text(&e));
                     return ExitCode::FAILURE;
                 }
             };
@@ -570,7 +705,10 @@ pub fn cmd_gateway(action: GatewayAction) -> ExitCode {
                         match serde_json::to_string_pretty(&out) {
                             Ok(s) => println!("{s}"),
                             Err(e) => {
-                                eprintln!("error: serialize output: {e}");
+                                eprintln!(
+                                    "error: serialize output: {}",
+                                    crate::audit::sanitize_terminal_text(&e.to_string())
+                                );
                                 return ExitCode::FAILURE;
                             }
                         }
@@ -587,7 +725,10 @@ pub fn cmd_gateway(action: GatewayAction) -> ExitCode {
                     ExitCode::SUCCESS
                 }
                 Err(e) => {
-                    eprintln!("error: {e}");
+                    eprintln!(
+                        "error: {}",
+                        crate::audit::sanitize_terminal_text(&e.to_string())
+                    );
                     ExitCode::FAILURE
                 }
             }
@@ -601,7 +742,7 @@ pub fn cmd_gateway(action: GatewayAction) -> ExitCode {
             let parsed_mode = match parse_gateway_mode(&mode) {
                 Ok(m) => m,
                 Err(e) => {
-                    eprintln!("error: {e}");
+                    eprintln!("error: {}", crate::audit::sanitize_terminal_text(&e));
                     return ExitCode::FAILURE;
                 }
             };
@@ -623,7 +764,10 @@ pub fn cmd_gateway(action: GatewayAction) -> ExitCode {
                 match serde_json::to_string_pretty(&out) {
                     Ok(s) => println!("{s}"),
                     Err(e) => {
-                        eprintln!("error: serialize output: {e}");
+                        eprintln!(
+                            "error: serialize output: {}",
+                            crate::audit::sanitize_terminal_text(&e.to_string())
+                        );
                         return ExitCode::FAILURE;
                     }
                 }
@@ -632,7 +776,7 @@ pub fn cmd_gateway(action: GatewayAction) -> ExitCode {
                     "gateway admission allowed: mode={mode_label} bulk_wave={bulk_wave} active_streams={active_streams}"
                 );
             } else if let Some(msg) = err_msg {
-                eprintln!("denied: {msg}");
+                eprintln!("denied: {}", crate::audit::sanitize_terminal_text(&msg));
             }
             if allowed {
                 ExitCode::SUCCESS
@@ -653,20 +797,29 @@ pub fn cmd_gateway(action: GatewayAction) -> ExitCode {
                 {
                     Ok(b) => b,
                     Err(e) => {
-                        eprintln!("error: {e}");
+                        eprintln!("error: {}", crate::audit::sanitize_terminal_text(&e));
                         return ExitCode::FAILURE;
                     }
                 };
                 let text = match String::from_utf8(bytes) {
                     Ok(t) => t,
                     Err(e) => {
-                        eprintln!("error: headers file is not valid UTF-8: {e}");
+                        eprintln!(
+                            "error: headers file is not valid UTF-8: {}",
+                            crate::audit::sanitize_terminal_text(&e.to_string())
+                        );
                         return ExitCode::FAILURE;
                     }
                 };
                 headers.extend(text.lines().map(str::to_owned));
             }
-            let meta = parse_header_lines(&headers);
+            let meta = match parse_header_lines(&headers) {
+                Ok(m) => m,
+                Err(e) => {
+                    eprintln!("error: {}", crate::audit::sanitize_terminal_text(&e));
+                    return ExitCode::FAILURE;
+                }
+            };
             match (key_id, pubkey) {
                 (Some(kid), Some(pk)) => {
                     let Some(raw_att) = meta.route_attestation_raw.as_deref() else {
@@ -681,11 +834,19 @@ pub fn cmd_gateway(action: GatewayAction) -> ExitCode {
                         &BTreeSet::new(),
                         request_id.as_deref(),
                     ) {
-                        eprintln!("error: attestation verification failed: {e}");
+                        eprintln!(
+                            "error: attestation verification failed: {}",
+                            crate::audit::sanitize_terminal_text(&e.to_string())
+                        );
                         return ExitCode::FAILURE;
                     }
                 }
-                (None, None) => {}
+                (None, None) => {
+                    if request_id.is_some() {
+                        eprintln!("error: --request-id requires both --key-id and --pubkey");
+                        return ExitCode::FAILURE;
+                    }
+                }
                 _ => {
                     eprintln!("error: pass both --key-id and --pubkey together");
                     return ExitCode::FAILURE;
@@ -733,16 +894,18 @@ pub fn cmd_gateway(action: GatewayAction) -> ExitCode {
                 egress_tier: &egress_tier,
                 allow_lan_rfc1918,
             };
-            let spec_dir = std::env::temp_dir();
-            match run_gateway_probe_with(&params, |spec| {
-                crate::hub::invoke_srx_proxy_hub_fetch(proxy_bin.as_deref(), &spec_dir, spec)
+            match run_gateway_probe_with(&params, |spec_dir, spec| {
+                crate::hub::invoke_srx_proxy_hub_fetch(proxy_bin.as_deref(), spec_dir, spec)
             }) {
                 Ok(summary) => {
                     if json {
                         match serde_json::to_string_pretty(&summary) {
                             Ok(s) => println!("{s}"),
                             Err(e) => {
-                                eprintln!("error: serialize output: {e}");
+                                eprintln!(
+                                    "error: serialize output: {}",
+                                    crate::audit::sanitize_terminal_text(&e.to_string())
+                                );
                                 return ExitCode::FAILURE;
                             }
                         }
@@ -765,7 +928,7 @@ pub fn cmd_gateway(action: GatewayAction) -> ExitCode {
                     }
                 }
                 Err(e) => {
-                    eprintln!("error: {e}");
+                    eprintln!("error: {}", crate::audit::sanitize_terminal_text(&e));
                     ExitCode::FAILURE
                 }
             }
@@ -807,7 +970,7 @@ mod tests {
             "x-srx-limit-kind: rolling_5h".to_owned(),
             format!("x-srx-route-attestation: {GOLDEN_HEADER}"),
         ];
-        let meta = parse_header_lines(&lines);
+        let meta = parse_header_lines(&lines).unwrap_or_else(|e| panic!("parse headers: {e}"));
         assert_eq!(meta.upstream_provider.as_deref(), Some("together"));
         assert_eq!(meta.sticky_hit, Some(true));
         assert_eq!(meta.zdr_assurance, Some(ZdrAssurance::ContractualDpaPinned));
@@ -901,6 +1064,32 @@ mod tests {
         });
         assert_eq!(code_missing, ExitCode::FAILURE);
 
+        // --request-id without keys fails closed.
+        let code_req_id = cmd_gateway(GatewayAction::ParseHeaders {
+            headers: vec!["x-srx-upstream-provider: together".to_owned()],
+            file: None,
+            key_id: None,
+            pubkey: None,
+            request_id: Some("req_0194".to_owned()),
+            json: false,
+        });
+        assert_eq!(code_req_id, ExitCode::FAILURE);
+
+        // Inline oversized or control-char --header fails closed.
+        assert!(
+            load_header_value(
+                Some("A".repeat(MAX_ROUTE_ATTESTATION_HEADER_BYTES + 1)),
+                None
+            )
+            .is_err()
+        );
+        assert!(load_header_value(Some("abc\u{202e}def".to_owned()), None).is_err());
+
+        // > MAX_HEADER_LINES fails closed instead of silently truncating.
+        let too_many = vec!["x-srx-sticky-hit: true".to_owned(); MAX_HEADER_LINES + 1];
+        assert!(parse_header_lines(&too_many).is_err());
+        assert!(parse_header_lines(&["x-srx-upstream-provider: a\u{200b}b".to_owned()]).is_err());
+
         // Traversal path rejected.
         assert!(read_regular_bounded(Path::new("../secret"), 64, "headers file").is_err());
     }
@@ -908,7 +1097,8 @@ mod tests {
     #[test]
     fn gateway_probe_parses_healthz_readyz_metrics_and_enforces_guards() {
         let fake_fetch = |body: &'static [u8]| {
-            move |spec: &crate::hub::ProxyHubFetchSpec| {
+            move |spec_dir: &Path, spec: &crate::hub::ProxyHubFetchSpec| {
+                assert!(spec_dir.is_dir());
                 assert_eq!(spec.mode, "artifact");
                 assert_eq!(spec.max_redirects, 0);
                 assert!(spec.redirect_host_allowlist.is_empty());
@@ -918,7 +1108,7 @@ mod tests {
                 Ok(crate::hub::ProxyFetchSummary {
                     mode: "artifact".to_owned(),
                     dest_path: spec.dest_path.clone(),
-                    sha256: "a".repeat(64),
+                    sha256: srx_policy::sha256_hex_lower(body),
                     bytes_written: body.len() as u64,
                     chunks_verified: 0,
                     chunks_resumed: 0,
@@ -1020,6 +1210,134 @@ mod tests {
         assert!(!m_bad.ok);
         assert_eq!(m_bad.quarantined, Some(true));
 
+        // Quarantine latches across multiple providers (1 then 0 stays quarantined).
+        let m_latch = run_gateway_probe_with(
+            &GatewayProbeParams {
+                base_url: "https://api.sharbh.dev",
+                endpoint: "metrics",
+                egress_tier: "internet_relay",
+                allow_lan_rfc1918: false,
+            },
+            fake_fetch(
+                b"srx_gateway_upstream_quarantined{provider=\"a\"} 1\n\
+                  srx_gateway_upstream_quarantined{provider=\"b\"} 0\n",
+            ),
+        )
+        .unwrap_or_else(|e| panic!("metrics latch: {e}"));
+        assert!(!m_latch.ok);
+        assert_eq!(m_latch.quarantined, Some(true));
+
+        // Prometheus trailing timestamps and spaces inside quoted labels parse accurately.
+        let m_ts = run_gateway_probe_with(
+            &GatewayProbeParams {
+                base_url: "https://api.sharbh.dev",
+                endpoint: "metrics",
+                egress_tier: "internet_relay",
+                allow_lan_rfc1918: false,
+            },
+            fake_fetch(
+                b"srx_gateway_requests_total 42 1700000000000\n\
+                  srx_gateway_upstream_quarantined{provider=\"a b\"} 0 1700000000000\n",
+            ),
+        )
+        .unwrap_or_else(|e| panic!("metrics timestamp: {e}"));
+        assert!(m_ts.ok);
+        assert_eq!(m_ts.requests_total, Some(42));
+        assert_eq!(m_ts.quarantined, Some(false));
+
+        // Non-zero float or NaN quarantine values fail closed.
+        for bad_q in [
+            b"srx_gateway_upstream_quarantined{provider=\"a\"} 1.0\n".as_slice(),
+            b"srx_gateway_upstream_quarantined{provider=\"a\"} NaN\n".as_slice(),
+        ] {
+            let res = run_gateway_probe_with(
+                &GatewayProbeParams {
+                    base_url: "https://api.sharbh.dev",
+                    endpoint: "metrics",
+                    egress_tier: "internet_relay",
+                    allow_lan_rfc1918: false,
+                },
+                fake_fetch(bad_q),
+            )
+            .unwrap_or_else(|e| panic!("metrics bad quarantine token: {e}"));
+            assert!(!res.ok);
+            assert_eq!(res.quarantined, Some(true));
+        }
+
+        // Post-fetch integrity mismatches fail closed.
+        let body = br#"{"ready":true,"upstream_provider":"together"}"#;
+        let ready_params = GatewayProbeParams {
+            base_url: "https://api.sharbh.dev",
+            endpoint: "readyz",
+            egress_tier: "internet_relay",
+            allow_lan_rfc1918: false,
+        };
+        let valid_sha = srx_policy::sha256_hex_lower(body);
+        assert!(
+            run_gateway_probe_with(&ready_params, |_, spec| {
+                std::fs::write(&spec.dest_path, body).map_err(|e| e.to_string())?;
+                Ok(crate::hub::ProxyFetchSummary {
+                    mode: "weight".to_owned(),
+                    dest_path: spec.dest_path.clone(),
+                    sha256: valid_sha.clone(),
+                    bytes_written: body.len() as u64,
+                    chunks_verified: 0,
+                    chunks_resumed: 0,
+                    redirects_followed: 0,
+                    final_origin: "https://api.sharbh.dev".to_owned(),
+                })
+            })
+            .is_err()
+        );
+        assert!(
+            run_gateway_probe_with(&ready_params, |_, spec| {
+                std::fs::write(&spec.dest_path, body).map_err(|e| e.to_string())?;
+                Ok(crate::hub::ProxyFetchSummary {
+                    mode: "artifact".to_owned(),
+                    dest_path: spec.dest_path.clone(),
+                    sha256: valid_sha.clone(),
+                    bytes_written: body.len() as u64,
+                    chunks_verified: 0,
+                    chunks_resumed: 0,
+                    redirects_followed: 1,
+                    final_origin: "https://api.sharbh.dev".to_owned(),
+                })
+            })
+            .is_err()
+        );
+        assert!(
+            run_gateway_probe_with(&ready_params, |_, spec| {
+                std::fs::write(&spec.dest_path, body).map_err(|e| e.to_string())?;
+                Ok(crate::hub::ProxyFetchSummary {
+                    mode: "artifact".to_owned(),
+                    dest_path: spec.dest_path.clone(),
+                    sha256: valid_sha.clone(),
+                    bytes_written: (body.len() as u64).saturating_sub(1),
+                    chunks_verified: 0,
+                    chunks_resumed: 0,
+                    redirects_followed: 0,
+                    final_origin: "https://api.sharbh.dev".to_owned(),
+                })
+            })
+            .is_err()
+        );
+        assert!(
+            run_gateway_probe_with(&ready_params, |_, spec| {
+                std::fs::write(&spec.dest_path, body).map_err(|e| e.to_string())?;
+                Ok(crate::hub::ProxyFetchSummary {
+                    mode: "artifact".to_owned(),
+                    dest_path: spec.dest_path.clone(),
+                    sha256: "f".repeat(64),
+                    bytes_written: body.len() as u64,
+                    chunks_verified: 0,
+                    chunks_resumed: 0,
+                    redirects_followed: 0,
+                    final_origin: "https://api.sharbh.dev".to_owned(),
+                })
+            })
+            .is_err()
+        );
+
         // 4. Pre-flight fail-closed checks never invoke fetcher.
         for bad_params in [
             GatewayProbeParams {
@@ -1048,7 +1366,8 @@ mod tests {
             },
         ] {
             assert!(
-                run_gateway_probe_with(&bad_params, |_| Err("must not fetch".to_owned())).is_err()
+                run_gateway_probe_with(&bad_params, |_, _| Err("must not fetch".to_owned()))
+                    .is_err()
             );
         }
     }

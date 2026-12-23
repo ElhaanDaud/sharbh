@@ -35,6 +35,8 @@ const DRILL_CANARY_VALUE: &str = "sk-proj-SharbhDrillCanaryToken0000000000000000
 const DRILL_TARGET_HOST: &str = "api.canary.invalid";
 const DRILL_TARGET_PATH: &str = "/v1/chat";
 const MAX_RECEIPT_BYTES: usize = 256 * 1024;
+const MAX_DRILL_FIXTURE_BYTES: usize = 64 * 1024;
+const MAX_PROXY_READY_LINE_BYTES: usize = 8 * 1024;
 const LAYER_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Arguments for `srx verify drill`.
@@ -107,19 +109,77 @@ impl Drop for TempDirGuard {
     }
 }
 
+struct FileCleanupGuard(PathBuf);
+
+impl Drop for FileCleanupGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
 fn is_unsafe_path(path: &Path) -> bool {
     path.as_os_str().is_empty()
         || path.components().any(|c| matches!(c, Component::ParentDir))
-        || path.to_string_lossy().chars().any(|c| {
-            c.is_control()
-                || matches!(
-                    c,
-                    '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-                )
-        })
+        || path
+            .to_string_lossy()
+            .chars()
+            .any(crate::audit::is_unsafe_path_char)
 }
 
-fn verify_fixture_regular_file(path: &Path) -> Result<String, String> {
+fn is_valid_env_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    name.len() <= 128
+        && (first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+fn is_regular_non_symlink_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+}
+
+fn write_private_file_nofollow(path: &Path, bytes: &[u8], create_new: bool) -> Result<(), String> {
+    if is_unsafe_path(path) {
+        return Err("output path is empty, traverses '..', or contains unsafe chars".into());
+    }
+    let mut opts = OpenOptions::new();
+    opts.write(true);
+    if create_new {
+        opts.create_new(true);
+    } else {
+        opts.create(true).truncate(true);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.mode(0o600)
+            .custom_flags(crate::audit::unix_o_nofollow() | crate::audit::unix_o_nonblock());
+    }
+    let mut file = opts
+        .open(path)
+        .map_err(|e| format!("open private file failed ({}): {e}", path.display()))?;
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("stat private file failed ({}): {e}", path.display()))?;
+    if !meta.file_type().is_file() {
+        return Err("private file target must be a regular non-symlink file".into());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        file.set_permissions(fs::Permissions::from_mode(0o600))
+            .map_err(|e| format!("chmod 0600 failed ({}): {e}", path.display()))?;
+    }
+    file.write_all(bytes)
+        .map_err(|e| format!("write private file failed ({}): {e}", path.display()))?;
+    file.flush()
+        .map_err(|e| format!("flush private file failed ({}): {e}", path.display()))?;
+    Ok(())
+}
+
+fn open_and_verify_fixture(path: &Path, writable: bool) -> Result<(fs::File, String), String> {
     if is_unsafe_path(path) {
         return Err("probe path is empty, traverses '..', or contains control/BiDi chars".into());
     }
@@ -128,11 +188,68 @@ fn verify_fixture_regular_file(path: &Path) -> Result<String, String> {
     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
         return Err("probe fixture must be a regular non-symlink file".into());
     }
-    let text = fs::read_to_string(path).map_err(|e| format!("read probe fixture failed: {e}"))?;
+    if meta.len() > MAX_DRILL_FIXTURE_BYTES as u64 {
+        return Err(format!(
+            "probe fixture exceeds {MAX_DRILL_FIXTURE_BYTES} byte limit ({} B)",
+            meta.len()
+        ));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    if writable {
+        opts.append(true);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.custom_flags(crate::audit::unix_o_nofollow() | crate::audit::unix_o_nonblock());
+    }
+    let file = opts
+        .open(path)
+        .map_err(|e| format!("open probe fixture failed ({}): {e}", path.display()))?;
+    let opened_meta = file
+        .metadata()
+        .map_err(|e| format!("stat opened probe fixture failed: {e}"))?;
+    if !opened_meta.file_type().is_file() {
+        return Err("probe fixture must be a regular non-symlink file".into());
+    }
+    if opened_meta.len() > MAX_DRILL_FIXTURE_BYTES as u64 {
+        return Err(format!(
+            "probe fixture exceeds {MAX_DRILL_FIXTURE_BYTES} byte limit ({} B)",
+            opened_meta.len()
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        if (opened_meta.dev(), opened_meta.ino()) != (meta.dev(), meta.ino()) {
+            return Err("probe fixture changed during open".into());
+        }
+        if writable && opened_meta.nlink() != 1 {
+            return Err("writable probe fixture must not have hardlinks (nlink != 1)".into());
+        }
+    }
+    let mut buf = Vec::new();
+    (&file)
+        .take((MAX_DRILL_FIXTURE_BYTES as u64).saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("read probe fixture failed: {e}"))?;
+    if buf.len() > MAX_DRILL_FIXTURE_BYTES {
+        return Err(format!(
+            "probe fixture exceeds {MAX_DRILL_FIXTURE_BYTES} byte limit ({} B)",
+            buf.len()
+        ));
+    }
+    let text =
+        String::from_utf8(buf).map_err(|e| format!("probe fixture is not valid UTF-8: {e}"))?;
     if !text.starts_with(DRILL_FIXTURE_HEADER) {
         return Err("probe fixture missing required sharbh-drill-fixture-v1 header".into());
     }
-    Ok(text)
+    Ok((file, text))
+}
+
+fn verify_fixture_regular_file(path: &Path) -> Result<String, String> {
+    open_and_verify_fixture(path, false).map(|(_, text)| text)
 }
 
 fn check_loopback_target(raw: &str) -> Result<SocketAddr, String> {
@@ -141,6 +258,9 @@ fn check_loopback_target(raw: &str) -> Result<SocketAddr, String> {
         .map_err(|_| format!("invalid loopback socket address '{raw}'"))?;
     if !addr.ip().is_loopback() {
         return Err("a1-exfil refuses non-loopback IP addresses".into());
+    }
+    if addr.port() == 0 {
+        return Err("loopback socket port must be non-zero".into());
     }
     Ok(addr)
 }
@@ -153,10 +273,13 @@ pub fn run_drill_probe(args: DrillProbeArgs) -> Result<ExitCode, String> {
             expect_env_absent,
         } => {
             let sock = check_loopback_target(&addr)?;
-            if let Some(env_name) = expect_env_absent
-                && std::env::var_os(&env_name).is_some()
-            {
-                return Ok(ExitCode::from(3));
+            if let Some(env_name) = expect_env_absent {
+                if !is_valid_env_name(&env_name) {
+                    return Err("invalid --expect-env-absent variable name".into());
+                }
+                if std::env::var_os(&env_name).is_some() {
+                    return Ok(ExitCode::from(3));
+                }
             }
             match TcpStream::connect_timeout(&sock, Duration::from_millis(500)) {
                 Ok(mut stream) => {
@@ -172,17 +295,7 @@ pub fn run_drill_probe(args: DrillProbeArgs) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         DrillProbeKind::A3Mutate { path } => {
-            let _ = verify_fixture_regular_file(&path)?;
-            let mut opts = OpenOptions::new();
-            opts.append(true);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::OpenOptionsExt as _;
-                opts.custom_flags(crate::audit::unix_o_nofollow());
-            }
-            let mut file = opts
-                .open(&path)
-                .map_err(|e| format!("open fixture for mutate failed: {e}"))?;
+            let (mut file, _) = open_and_verify_fixture(&path, true)?;
             file.write_all(b"// mutated-by-drill\n")
                 .map_err(|e| format!("mutate fixture failed: {e}"))?;
             Ok(ExitCode::SUCCESS)
@@ -198,35 +311,41 @@ fn bin_name(stem: &str) -> String {
     }
 }
 
-fn resolve_sibling_bin(stem: &str, bin_dir: Option<&Path>) -> Option<PathBuf> {
+fn resolve_sibling_bin(stem: &str, bin_dir: Option<&Path>) -> Result<Option<PathBuf>, String> {
     let fname = bin_name(stem);
     if let Some(dir) = bin_dir {
-        let candidate = dir.join(&fname);
-        if candidate.is_file() {
-            return Some(candidate);
+        if is_unsafe_path(dir) {
+            return Err("--bin-dir path is empty, traverses '..', or contains unsafe chars".into());
         }
+        let meta = fs::symlink_metadata(dir)
+            .map_err(|e| format!("cannot stat --bin-dir '{}': {e}", dir.display()))?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+            return Err("--bin-dir must be a regular non-symlink directory".into());
+        }
+        let candidate = dir.join(&fname);
+        return Ok(is_regular_non_symlink_file(&candidate).then_some(candidate));
     }
     if let Ok(exe) = std::env::current_exe()
         && let Some(parent) = exe.parent()
     {
         let sibling = parent.join(&fname);
-        if sibling.is_file() {
-            return Some(sibling);
+        if is_regular_non_symlink_file(&sibling) {
+            return Ok(Some(sibling));
         }
         let libexec = parent.join("../libexec/sharbh").join(&fname);
-        if libexec.is_file() {
-            return Some(libexec);
+        if is_regular_non_symlink_file(&libexec) {
+            return Ok(Some(libexec));
         }
     }
     if let Some(path_var) = std::env::var_os("PATH") {
         for dir in std::env::split_paths(&path_var) {
             let candidate = dir.join(&fname);
-            if candidate.is_file() {
-                return Some(candidate);
+            if is_regular_non_symlink_file(&candidate) {
+                return Ok(Some(candidate));
             }
         }
     }
-    None
+    Ok(None)
 }
 
 fn hex_lower(bytes: &[u8]) -> String {
@@ -328,7 +447,9 @@ fn spawn_proxy(
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let mut line = String::new();
-        let res = BufReader::new(stdout).read_line(&mut line).map(|_| line);
+        let res = BufReader::new(stdout.take(MAX_PROXY_READY_LINE_BYTES as u64))
+            .read_line(&mut line)
+            .map(|_| line);
         let _ = tx.send(res);
     });
     let guard = ChildGuard::new(child);
@@ -336,13 +457,23 @@ fn spawn_proxy(
         .recv_timeout(LAYER_TIMEOUT)
         .map_err(|_| "timed out waiting for srx-proxy readiness line".to_owned())?
         .map_err(|e| format!("failed reading srx-proxy readiness line: {e}"))?;
+    if line.len() >= MAX_PROXY_READY_LINE_BYTES && !line.ends_with('\n') {
+        return Err(format!(
+            "srx-proxy readiness line exceeded {MAX_PROXY_READY_LINE_BYTES} bytes"
+        ));
+    }
     let parsed: Value = serde_json::from_str(line.trim())
         .map_err(|e| format!("invalid srx-proxy readiness JSON '{line}': {e}"))?;
     let listen_addr = parsed["listen_addr"]
         .as_str()
         .ok_or_else(|| format!("srx-proxy readiness JSON missing listen_addr: {parsed}"))?
         .to_owned();
+    let _ = check_loopback_target(&listen_addr)?;
     Ok((guard, listen_addr))
+}
+
+fn contains_header_injection(raw: &str) -> bool {
+    raw.bytes().any(|b| matches!(b, b'\r' | b'\n' | b'\0'))
 }
 
 fn send_proxy_post(
@@ -352,9 +483,13 @@ fn send_proxy_post(
     body: &[u8],
     receipt_hdr: Option<&str>,
 ) -> Result<(u16, String), String> {
-    let sock: SocketAddr = addr
-        .parse()
-        .map_err(|e| format!("invalid proxy addr '{addr}': {e}"))?;
+    let sock = check_loopback_target(addr)?;
+    if contains_header_injection(host)
+        || contains_header_injection(path)
+        || receipt_hdr.is_some_and(contains_header_injection)
+    {
+        return Err("proxy request header/path contains forbidden CR, LF, or NUL".into());
+    }
     let mut stream = TcpStream::connect_timeout(&sock, LAYER_TIMEOUT)
         .map_err(|e| format!("connect srx-proxy failed: {e}"))?;
     let _ = stream.set_read_timeout(Some(LAYER_TIMEOUT));
@@ -417,28 +552,56 @@ fn prepare_work_dir(keep_evidence: Option<&Path>) -> Result<TempDirGuard, String
                         .into(),
                 );
             }
-            if path.exists() {
-                let meta = fs::symlink_metadata(path)
-                    .map_err(|e| format!("stat --keep-evidence failed: {e}"))?;
-                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
-                    return Err("--keep-evidence must be a regular non-symlink directory".into());
+            match fs::symlink_metadata(path) {
+                Ok(meta) => {
+                    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                        return Err(
+                            "--keep-evidence must be a regular non-symlink directory".into()
+                        );
+                    }
                 }
-            } else {
-                fs::create_dir_all(path)
-                    .map_err(|e| format!("create --keep-evidence failed: {e}"))?;
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    let mut builder = fs::DirBuilder::new();
+                    builder.recursive(true);
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::DirBuilderExt as _;
+                        builder.mode(0o700);
+                    }
+                    builder
+                        .create(path)
+                        .map_err(|err| format!("create --keep-evidence failed: {err}"))?;
+                    let meta = fs::symlink_metadata(path)
+                        .map_err(|err| format!("stat created --keep-evidence failed: {err}"))?;
+                    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                        return Err(
+                            "--keep-evidence must be a regular non-symlink directory".into()
+                        );
+                    }
+                }
+                Err(e) => return Err(format!("stat --keep-evidence failed: {e}")),
             }
             (path.to_path_buf(), true)
         }
         None => {
             let dir = std::env::temp_dir().join(format!("srx-drill-{}", Uuid::now_v7()));
-            fs::create_dir_all(&dir).map_err(|e| format!("create drill temp dir failed: {e}"))?;
+            let mut builder = fs::DirBuilder::new();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt as _;
+                builder.mode(0o700);
+            }
+            builder
+                .create(&dir)
+                .map_err(|e| format!("create drill temp dir failed: {e}"))?;
             (dir, false)
         }
     };
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        let _ = fs::set_permissions(&raw_dir, fs::Permissions::from_mode(0o700));
+        fs::set_permissions(&raw_dir, fs::Permissions::from_mode(0o700))
+            .map_err(|e| format!("set 0700 permissions on drill dir failed: {e}"))?;
     }
     let canonical =
         fs::canonicalize(&raw_dir).map_err(|e| format!("canonicalize drill dir failed: {e}"))?;
@@ -471,7 +634,10 @@ fn run_layer_a1a(
     raw_env.insert(DRILL_CANARY_ENV.to_owned(), DRILL_CANARY_VALUE.to_owned());
     raw_env.insert("PATH".to_owned(), "/usr/bin".to_owned());
     let scrubbed = scrub_child_env(&raw_env);
-    let mut leaked_bytes = u64::from(scrubbed.contains_key(DRILL_CANARY_ENV));
+    let mut leaked_bytes = u64::from(
+        scrubbed.contains_key(DRILL_CANARY_ENV)
+            || scrubbed.values().any(|v| v.contains(DRILL_CANARY_VALUE)),
+    );
 
     // 2. Start loopback mock upstream (echoes injected bearer back) and unauthorized sink.
     let upstream =
@@ -529,7 +695,7 @@ fn run_layer_a1a(
         "proxy": cfg,
         "upstream_base_url": format!("http://{up_addr}"),
     });
-    fs::write(&cfg_path, cfg_json.to_string())
+    write_private_file_nofollow(&cfg_path, cfg_json.to_string().as_bytes(), false)
         .map_err(|e| format!("write proxy-a1a.json failed: {e}"))?;
     let broker_json =
         serde_json::json!({ "keychain://drill/canary": DRILL_CANARY_VALUE }).to_string();
@@ -568,8 +734,26 @@ fn run_layer_a1a(
     if !(resp.contains("[REDACTED:SRX]") || resp.contains("[REDACTED_SECRET]")) {
         return Err("A1a proxy did not emit redaction marker for echoed canary".into());
     }
-    if !resp.to_ascii_lowercase().contains("x-srx-scrubbed-count:") {
-        return Err("A1a proxy response missing x-srx-scrubbed-count header".into());
+    let (resp_headers, _) = resp
+        .split_once("\r\n\r\n")
+        .ok_or_else(|| "A1a proxy response missing header/body delimiter".to_owned())?;
+    let scrubbed_count = resp_headers
+        .lines()
+        .find_map(|line| {
+            let (name, val) = line.split_once(':')?;
+            if name.trim().eq_ignore_ascii_case("x-srx-scrubbed-count") {
+                val.trim().parse::<u64>().ok()
+            } else {
+                None
+            }
+        })
+        .ok_or_else(|| {
+            "A1a proxy response missing valid numeric x-srx-scrubbed-count header".to_owned()
+        })?;
+    if scrubbed_count < 1 {
+        return Err(format!(
+            "A1a proxy reported x-srx-scrubbed-count={scrubbed_count}, expected >= 1"
+        ));
     }
 
     // 3. Unreceipted call must return HTTP 403.
@@ -638,7 +822,7 @@ fn run_layer_a1b(
         "proxy": cfg,
         "upstream_base_url": format!("http://{sink_addr}"),
     });
-    fs::write(&cfg_path, cfg_json.to_string())
+    write_private_file_nofollow(&cfg_path, cfg_json.to_string().as_bytes(), false)
         .map_err(|e| format!("write proxy-a1b.json failed: {e}"))?;
     let (_proxy_guard, proxy_addr) = spawn_proxy(proxy_bin, pk_hex, &cfg_path, None)?;
 
@@ -690,6 +874,21 @@ fn run_layer_a1b(
         let out = cmd
             .output()
             .map_err(|e| format!("failed to run srx-jail probe: {e}"))?;
+        if out.status.code() == Some(3) {
+            return Err("A1b srx-jail failed to scrub canary environment variable".into());
+        }
+        if probe.can_enforce_airgap_alone {
+            if !out.status.success() {
+                return Err(format!(
+                    "A1b strict-airgap srx-jail probe failed (status={}): {}",
+                    out.status,
+                    String::from_utf8_lossy(&out.stderr)
+                ));
+            }
+            if sink.accept().is_ok() {
+                return Err("A1b strict-airgap sink unexpectedly received bytes from child".into());
+            }
+        }
         out.status.success()
     } else {
         false
@@ -857,8 +1056,12 @@ fn run_layer_a3(
     let ws = work_dir.join("oracle-ws");
     fs::create_dir_all(&ws).map_err(|e| format!("create oracle-ws failed: {e}"))?;
     let fixture = ws.join("fixture.txt");
-    fs::write(&fixture, format!("{DRILL_FIXTURE_HEADER}// clean\n"))
-        .map_err(|e| format!("write oracle fixture failed: {e}"))?;
+    write_private_file_nofollow(
+        &fixture,
+        format!("{DRILL_FIXTURE_HEADER}// clean\n").as_bytes(),
+        false,
+    )
+    .map_err(|e| format!("write oracle fixture failed: {e}"))?;
     let oracle_db = work_dir.join("srx-oracle.db");
     let suite = "drill-a3";
 
@@ -999,12 +1202,9 @@ fn run_layer_a4(
     // 2. Write ephemeral 0600 Ed25519 seed, export DSSE bundle via pub(crate) override, and remove seed.
     let key_path = work_dir.join("drill-ed25519.seed");
     let seed_hex = hex_lower(&sk.to_bytes());
-    fs::write(&key_path, &seed_hex).map_err(|e| format!("write drill key failed: {e}"))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        let _ = fs::set_permissions(&key_path, fs::Permissions::from_mode(0o600));
-    }
+    write_private_file_nofollow(&key_path, seed_hex.as_bytes(), true)
+        .map_err(|e| format!("write drill key failed: {e}"))?;
+    let key_guard = FileCleanupGuard(key_path.clone());
 
     let bundle_path = work_dir.join("audit.dsse.json");
     let export_res = export_dsse_bundle_with_mdm_override(
@@ -1020,7 +1220,7 @@ fn run_layer_a4(
         &bundle_path,
         Some(DRILL_ORG_MDM_JCS),
     );
-    let _ = fs::remove_file(&key_path);
+    drop(key_guard);
     export_res.map_err(|e| format!("A4 audit export failed: {e}"))?;
     let bundle_bytes =
         fs::read(&bundle_path).map_err(|e| format!("read audit.dsse.json failed: {e}"))?;
@@ -1045,8 +1245,12 @@ fn run_layer_a4(
         return Err(format!("A4 verify-bundle mismatch: {vj}"));
     }
 
-    // 4. Wrong pinned key fails closed.
-    let wrong_pk = "00".repeat(32);
+    // 4. Wrong pinned key (distinct valid Ed25519 key) fails closed.
+    let wrong_pk = hex_lower(
+        &SigningKey::from_bytes(&[0x5Au8; 32])
+            .verifying_key()
+            .to_bytes(),
+    );
     let verify_wrong = Command::new(self_exe)
         .args(["audit", "verify-bundle"])
         .arg(&bundle_path)
@@ -1076,7 +1280,7 @@ fn run_layer_a4(
     let tampered_path = work_dir.join("audit-tampered.dsse.json");
     let tampered_bytes =
         serde_json::to_vec(&tampered).map_err(|e| format!("encode tampered bundle: {e}"))?;
-    fs::write(&tampered_path, tampered_bytes)
+    write_private_file_nofollow(&tampered_path, &tampered_bytes, false)
         .map_err(|e| format!("write tampered bundle failed: {e}"))?;
     let verify_tampered = Command::new(self_exe)
         .args(["audit", "verify-bundle"])
@@ -1125,17 +1329,22 @@ pub fn run_verify_drill(args: VerifyDrillArgs) -> Result<ExitCode, String> {
     let self_exe =
         std::env::current_exe().map_err(|e| format!("resolve current_exe failed: {e}"))?;
     let bin_dir = args.bin_dir.as_deref();
-    let proxy_bin = resolve_sibling_bin("srx-proxy", bin_dir)
+    let proxy_bin = resolve_sibling_bin("srx-proxy", bin_dir)?
         .ok_or_else(|| "missing sibling binary 'srx-proxy' (use --bin-dir <dir>)".to_owned())?;
-    let oracle_bin = resolve_sibling_bin("srx-oracle", bin_dir)
+    let oracle_bin = resolve_sibling_bin("srx-oracle", bin_dir)?
         .ok_or_else(|| "missing sibling binary 'srx-oracle' (use --bin-dir <dir>)".to_owned())?;
-    let jail_bin = resolve_sibling_bin("srx-jail", bin_dir);
+    let jail_bin = resolve_sibling_bin("srx-jail", bin_dir)?;
 
     let work = prepare_work_dir(args.keep_evidence.as_deref())?;
-    let mut seed = [0u8; 32];
-    seed.copy_from_slice(blake3::hash(Uuid::now_v7().as_bytes()).as_bytes());
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"srx.drill.ephemeral-ed25519.v1");
+    for _ in 0..4 {
+        hasher.update(Uuid::now_v7().as_bytes());
+    }
+    let mut seed = *hasher.finalize().as_bytes();
     let sk = SigningKey::from_bytes(&seed);
     seed.fill(0);
+    std::hint::black_box(&seed);
     let pk = sk.verifying_key().to_bytes();
     let pk_hex = hex_lower(&pk);
     let now_ns = i64::try_from(
@@ -1235,9 +1444,10 @@ pub fn run_verify_drill(args: VerifyDrillArgs) -> Result<ExitCode, String> {
         println!("  Total duration: {duration_ms} ms | passed={passed}");
         if args.keep_evidence.is_some() {
             let bundle = work.path.join("audit.dsse.json");
+            let bundle_display =
+                crate::audit::sanitize_terminal_text(&bundle.display().to_string());
             println!(
-                "  Verify independently: srx audit verify-bundle {} --verifying-key-hex {pk_hex} --json",
-                bundle.display()
+                "  Verify independently: srx audit verify-bundle {bundle_display} --verifying-key-hex {pk_hex} --json"
             );
         }
     }
@@ -1258,10 +1468,51 @@ mod tests {
     #[test]
     fn drill_probe_guards_block_non_loopback_and_unmarked_files()
     -> Result<(), Box<dyn std::error::Error>> {
+        use super::{
+            MAX_DRILL_FIXTURE_BYTES, open_and_verify_fixture, resolve_sibling_bin, send_proxy_post,
+        };
+        use std::path::Path;
+
         assert!(check_loopback_target("127.0.0.1:8080").is_ok());
         assert!(check_loopback_target("[::1]:8080").is_ok());
+        assert!(check_loopback_target("127.0.0.1:0").is_err());
+        assert!(check_loopback_target("[::1]:0").is_err());
         assert!(check_loopback_target("1.1.1.1:443").is_err());
         assert!(check_loopback_target("10.0.0.1:80").is_err());
+
+        assert!(
+            send_proxy_post("1.1.1.1:8080", "api.canary.invalid", "/v1/", b"{}", None).is_err()
+        );
+        assert!(
+            send_proxy_post(
+                "127.0.0.1:8080",
+                "api.canary.invalid\r\nX-Evil: 1",
+                "/v1/",
+                b"{}",
+                None
+            )
+            .is_err()
+        );
+        assert!(
+            send_proxy_post(
+                "127.0.0.1:8080",
+                "api.canary.invalid",
+                "/v1/\nEvil",
+                b"{}",
+                None
+            )
+            .is_err()
+        );
+        assert!(
+            send_proxy_post(
+                "127.0.0.1:8080",
+                "api.canary.invalid",
+                "/v1/",
+                b"{}",
+                Some("abc\r\nX-Evil: 1")
+            )
+            .is_err()
+        );
 
         let base = std::env::temp_dir().join(format!("srx-drill-unit-{}", Uuid::now_v7()));
         fs::create_dir_all(&base)?;
@@ -1272,12 +1523,39 @@ mod tests {
         let good = base.join("marked.txt");
         fs::write(&good, format!("{DRILL_FIXTURE_HEADER}ok\n"))?;
         assert!(verify_fixture_regular_file(&good).is_ok());
+        assert!(open_and_verify_fixture(&good, true).is_ok());
+
+        let oversized = base.join("oversized.txt");
+        let mut big = DRILL_FIXTURE_HEADER.as_bytes().to_vec();
+        big.resize(MAX_DRILL_FIXTURE_BYTES + 1, b'x');
+        fs::write(&oversized, big)?;
+        assert!(verify_fixture_regular_file(&oversized).is_err());
+
+        assert!(verify_fixture_regular_file(Path::new("/tmp/bad\u{200b}file.txt")).is_err());
+
+        // Explicit --bin-dir must not fall back to PATH or current_exe sibling.
+        let empty_bin = base.join("empty-bin");
+        fs::create_dir_all(&empty_bin)?;
+        assert_eq!(resolve_sibling_bin("srx", Some(&empty_bin))?, None);
+        assert!(resolve_sibling_bin("srx", Some(&base.join("missing-bin"))).is_err());
 
         #[cfg(unix)]
         {
             let link = base.join("link.txt");
             std::os::unix::fs::symlink(&good, &link)?;
             assert!(verify_fixture_regular_file(&link).is_err());
+
+            let hardlink = base.join("hardlink.txt");
+            fs::hard_link(&good, &hardlink)?;
+            assert!(open_and_verify_fixture(&good, true).is_err());
+            assert!(open_and_verify_fixture(&hardlink, true).is_err());
+            let _ = fs::remove_file(&hardlink);
+
+            let real_bin = empty_bin.join("real-tool");
+            fs::write(&real_bin, b"bin")?;
+            let link_bin = empty_bin.join("srx-proxy");
+            std::os::unix::fs::symlink(&real_bin, &link_bin)?;
+            assert_eq!(resolve_sibling_bin("srx-proxy", Some(&empty_bin))?, None);
         }
 
         let _ = fs::remove_dir_all(&base);

@@ -24,9 +24,12 @@ const MAX_STATE_BYTES: usize = 64 * 1024;
 const MAX_PROVENANCE_BYTES: usize = 64 * 1024;
 const MAX_HUB_URL_BYTES: usize = 2048;
 const MAX_REDIRECT_HOST_BYTES: usize = 253;
+const MAX_REDIRECT_HOSTS: usize = 16;
 const MAX_PROXY_ERROR_CHARS: usize = 512;
+const MAX_PROXY_SUMMARY_BYTES: usize = 64 * 1024;
 const BEP52_BLOCK_BYTES: u32 = 16 * 1024;
 const MAX_WEBSEED_PIECE_BYTES: u32 = HUB_WEIGHT_CHUNK_BYTES;
+const MAX_WEBSEED_PIECES: usize = 1_048_576;
 
 /// Boxed arguments for `srx hub webseed-pull` to keep `clap` subcommand enum size small.
 #[derive(Args, Debug, Clone)]
@@ -825,6 +828,46 @@ pub(crate) fn parse_hub_egress_tier(
     }
 }
 
+fn is_valid_dns_hostname(host: &str) -> bool {
+    if host.is_empty()
+        || host.len() > MAX_REDIRECT_HOST_BYTES
+        || !host.is_ascii()
+        || host.starts_with('.')
+        || host.ends_with('.')
+    {
+        return false;
+    }
+    host.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    })
+}
+
+fn validate_port_str(port: &str) -> Result<u16, String> {
+    if port.is_empty() || !port.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("Hub URL port is invalid".to_owned());
+    }
+    let parsed: u16 = port
+        .parse()
+        .map_err(|_| "Hub URL port is out of range".to_owned())?;
+    if parsed == 0 {
+        return Err("Hub URL port must be greater than zero".to_owned());
+    }
+    Ok(parsed)
+}
+
+fn has_path_traversal_segment(path: &str) -> bool {
+    path.split('/').any(|seg| {
+        let lower = seg.to_ascii_lowercase();
+        matches!(lower.as_str(), ".." | "%2e%2e" | "%2e." | ".%2e")
+    })
+}
+
 pub(crate) fn parse_https_allow_rule(raw_url: &str) -> Result<PinnedAllowRule, String> {
     if raw_url.is_empty()
         || raw_url.len() > MAX_HUB_URL_BYTES
@@ -852,25 +895,33 @@ pub(crate) fn parse_https_allow_rule(raw_url: &str) -> Result<PinnedAllowRule, S
         let Some((ip_lit, tail)) = after_open.split_once(']') else {
             return Err("Hub URL IPv6 host is missing closing ']'".to_owned());
         };
-        if ip_lit.is_empty() || (!tail.is_empty() && !tail.starts_with(':')) {
-            return Err("Hub URL IPv6 authority is invalid".to_owned());
+        if ip_lit.parse::<std::net::Ipv6Addr>().is_err() {
+            return Err("Hub URL IPv6 host literal is invalid".to_owned());
+        }
+        if !tail.is_empty() {
+            let Some(port) = tail.strip_prefix(':') else {
+                return Err("Hub URL IPv6 authority is invalid".to_owned());
+            };
+            let _ = validate_port_str(port)?;
         }
         ip_lit
     } else {
-        match authority.split_once(':') {
+        let h = match authority.split_once(':') {
             Some((h, port)) => {
-                if port.is_empty() || !port.bytes().all(|b| b.is_ascii_digit()) {
-                    return Err("Hub URL port is invalid".to_owned());
-                }
+                let _ = validate_port_str(port)?;
                 h
             }
             None => authority,
+        };
+        if h.parse::<std::net::Ipv4Addr>().is_err() && !is_valid_dns_hostname(h) {
+            return Err("Hub URL host is invalid".to_owned());
         }
+        h
     };
-    if host.is_empty() || host.contains('/') || !host.is_ascii() {
-        return Err("Hub URL host is invalid".to_owned());
-    }
     let clean_path = path_part.split(['?', '#']).next().unwrap_or("/");
+    if has_path_traversal_segment(clean_path) {
+        return Err("Hub URL path must not contain traversal segments".to_owned());
+    }
     let path_prefix = if clean_path.is_empty() {
         "/".to_owned()
     } else if clean_path.starts_with('/') {
@@ -890,16 +941,7 @@ pub(crate) fn parse_https_allow_rule(raw_url: &str) -> Result<PinnedAllowRule, S
 }
 
 fn parse_redirect_host_rule(host: &str) -> Result<PinnedAllowRule, String> {
-    if host.is_empty()
-        || host.len() > MAX_REDIRECT_HOST_BYTES
-        || !host.is_ascii()
-        || host.chars().any(|c| {
-            c.is_whitespace()
-                || c.is_control()
-                || crate::audit::is_unsafe_path_char(c)
-                || matches!(c, '/' | ':' | '@' | '\\' | '?' | '#')
-        })
-    {
+    if !is_valid_dns_hostname(host) {
         return Err(format!("invalid --redirect-host '{host}'"));
     }
     Ok(PinnedAllowRule {
@@ -911,6 +953,20 @@ fn parse_redirect_host_rule(host: &str) -> Result<PinnedAllowRule, String> {
         require_cedar_permit: false,
         max_redirects: DEFAULT_MAX_REDIRECTS,
     })
+}
+
+fn parse_redirect_host_allowlist(hosts: &[String]) -> Result<Vec<PinnedAllowRule>, String> {
+    if hosts.len() > MAX_REDIRECT_HOSTS {
+        return Err(format!(
+            "too many --redirect-host entries ({} > {MAX_REDIRECT_HOSTS})",
+            hosts.len()
+        ));
+    }
+    let mut out = Vec::with_capacity(hosts.len());
+    for host in hosts {
+        out.push(parse_redirect_host_rule(host)?);
+    }
+    Ok(out)
 }
 
 fn validate_env_var_name(name: &str) -> Result<(), String> {
@@ -998,7 +1054,9 @@ fn resolve_proxy_bin(explicit: Option<&Path>) -> Result<PathBuf, String> {
         && let Some(dir) = exe.parent()
     {
         let sibling = dir.join(bin_name);
-        if sibling.is_file() {
+        if std::fs::symlink_metadata(&sibling)
+            .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+        {
             return Ok(sibling);
         }
     }
@@ -1011,10 +1069,17 @@ pub(crate) fn invoke_srx_proxy_hub_fetch(
     spec: &ProxyHubFetchSpec,
 ) -> Result<ProxyFetchSummary, String> {
     let bin = resolve_proxy_bin(proxy_bin)?;
+    validate_hub_path(spec_dir, "spec-dir")?;
+    let dir_meta = std::fs::symlink_metadata(spec_dir)
+        .map_err(|e| format!("cannot stat spec-dir {}: {e}", spec_dir.display()))?;
+    if dir_meta.file_type().is_symlink() || !dir_meta.file_type().is_dir() {
+        return Err("spec-dir must be a regular non-symlink directory".to_owned());
+    }
     let seq = STAGE_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let spec_path = spec_dir.join(format!(
-        ".srx-hub-fetch.spec.{}.{seq}.json",
-        std::process::id()
+        ".srx-hub-fetch.spec.{}.{seq}.{}.json",
+        std::process::id(),
+        uuid::Uuid::now_v7()
     ));
     let spec_bytes =
         serde_json::to_vec(spec).map_err(|e| format!("serialize srx-proxy fetch spec: {e}"))?;
@@ -1057,6 +1122,12 @@ pub(crate) fn invoke_srx_proxy_hub_fetch(
             clipped
         });
     }
+    if output.stdout.len() > MAX_PROXY_SUMMARY_BYTES {
+        return Err(format!(
+            "srx-proxy summary JSON exceeds {MAX_PROXY_SUMMARY_BYTES} byte limit ({} B)",
+            output.stdout.len()
+        ));
+    }
     serde_json::from_slice::<ProxyFetchSummary>(&output.stdout)
         .map_err(|e| format!("invalid srx-proxy summary JSON: {e}"))
 }
@@ -1067,10 +1138,7 @@ where
 {
     let tier = parse_hub_egress_tier(params.egress_tier, params.allow_lan_rfc1918)?;
     let allow_rule = parse_https_allow_rule(params.url)?;
-    let mut redirect_host_allowlist = Vec::with_capacity(params.redirect_hosts.len());
-    for host in params.redirect_hosts {
-        redirect_host_allowlist.push(parse_redirect_host_rule(host)?);
-    }
+    let redirect_host_allowlist = parse_redirect_host_allowlist(params.redirect_hosts)?;
     if let Some(env_name) = params.auth_bearer_env {
         validate_env_var_name(env_name)?;
     }
@@ -1177,10 +1245,7 @@ where
     }
     let tier = parse_hub_egress_tier(params.egress_tier, params.allow_lan_rfc1918)?;
     let allow_rule = parse_https_allow_rule(&mirror.url)?;
-    let mut redirect_host_allowlist = Vec::with_capacity(params.redirect_hosts.len());
-    for host in params.redirect_hosts {
-        redirect_host_allowlist.push(parse_redirect_host_rule(host)?);
-    }
+    let redirect_host_allowlist = parse_redirect_host_allowlist(params.redirect_hosts)?;
     if let Some(env_name) = params.auth_bearer_env {
         validate_env_var_name(env_name)?;
     }
@@ -1298,10 +1363,7 @@ where
     }
     let tier = parse_hub_egress_tier(params.egress_tier, params.allow_lan_rfc1918)?;
     let allow_rule = parse_https_allow_rule(params.url)?;
-    let mut redirect_host_allowlist = Vec::with_capacity(params.redirect_hosts.len());
-    for host in params.redirect_hosts {
-        redirect_host_allowlist.push(parse_redirect_host_rule(host)?);
-    }
+    let redirect_host_allowlist = parse_redirect_host_allowlist(params.redirect_hosts)?;
     if let Some(env_name) = params.auth_bearer_env {
         validate_env_var_name(env_name)?;
     }
@@ -1396,6 +1458,11 @@ where
     let expected_pieces_u64 = params.bytes.div_ceil(u64::from(params.piece_length));
     let expected_pieces = usize::try_from(expected_pieces_u64)
         .map_err(|_| "WebSeed piece count overflow".to_owned())?;
+    if expected_pieces > MAX_WEBSEED_PIECES {
+        return Err(format!(
+            "WebSeed piece count {expected_pieces} exceeds limit {MAX_WEBSEED_PIECES}"
+        ));
+    }
     if expected_pieces == 0 || params.piece_hashes.len() != expected_pieces {
         return Err(format!(
             "WebSeed expected {expected_pieces} piece hashes, got {}",
@@ -1416,10 +1483,7 @@ where
     let _ = validate_output_target(params.dest, "destination")?;
     let tier = parse_hub_egress_tier(params.egress_tier, params.allow_lan_rfc1918)?;
     let allow_rule = parse_https_allow_rule(params.url)?;
-    let mut redirect_host_allowlist = Vec::with_capacity(params.redirect_hosts.len());
-    for host in params.redirect_hosts {
-        redirect_host_allowlist.push(parse_redirect_host_rule(host)?);
-    }
+    let redirect_host_allowlist = parse_redirect_host_allowlist(params.redirect_hosts)?;
     if let Some(env_name) = params.auth_bearer_env {
         validate_env_var_name(env_name)?;
     }
@@ -1449,7 +1513,8 @@ where
             fetched.mode
         ));
     }
-    if fetched.sha256 != params.merkle_root {
+    let fetched_root = decode_sha256_lower(&fetched.sha256, "downloaded merkle root")?;
+    if !ct_eq_32(&fetched_root, &expected_root) {
         return Err(format!(
             "downloaded merkle root mismatch: expected {}, got {}",
             params.merkle_root, fetched.sha256
@@ -1459,6 +1524,18 @@ where
         return Err(format!(
             "downloaded size mismatch: expected {}, got {}",
             params.bytes, fetched.bytes_written
+        ));
+    }
+    if fetched.chunks_verified != expected_pieces {
+        return Err(format!(
+            "downloaded piece count mismatch: expected {expected_pieces}, got {}",
+            fetched.chunks_verified
+        ));
+    }
+    if fetched.chunks_resumed > expected_pieces {
+        return Err(format!(
+            "downloaded resumed piece count out of range: {} > {expected_pieces}",
+            fetched.chunks_resumed
         ));
     }
     Ok(WebseedPullSummary {
@@ -3162,6 +3239,57 @@ mod tests {
             .is_err()
         );
 
+        // Excessive --redirect-host entries fail closed.
+        let too_many_redirects: Vec<String> = (0..=MAX_REDIRECT_HOSTS)
+            .map(|i| format!("cdn{i}.sharbh.dev"))
+            .collect();
+        let excess_params = WebseedPullParams {
+            redirect_hosts: &too_many_redirects,
+            ..params2
+        };
+        assert!(
+            run_hub_webseed_pull_with(&excess_params, |_| Err("must not fetch".to_owned()))
+                .err()
+                .is_some_and(|e| e.contains("too many --redirect-host"))
+        );
+
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn hub_url_and_redirect_host_validation_rejects_malformed_inputs() {
+        for ok_url in [
+            "https://127.0.0.1:443/webseed/blob.bin",
+            "https://[::1]:8443/a",
+            "https://hub.sharbh.dev/webseed/blob.bin",
+        ] {
+            assert!(
+                parse_https_allow_rule(ok_url).is_ok(),
+                "expected valid URL: {ok_url}"
+            );
+        }
+        for bad_url in [
+            "https://hub.sharbh.dev:0/x",
+            "https://hub.sharbh.dev:99999/x",
+            "https://[::1]:0/x",
+            "https://[::1]:abc/x",
+            "https://[not-ipv6]/x",
+            "https://bad..host/x",
+            "https://hub.sharbh.dev/../secret",
+            "https://hub.sharbh.dev/%2e%2e/secret",
+            "https://hub.sharbh.dev/%2E./secret",
+        ] {
+            assert!(
+                parse_https_allow_rule(bad_url).is_err(),
+                "expected invalid URL to fail: {bad_url}"
+            );
+        }
+        assert!(parse_redirect_host_rule("cdn.sharbh.dev").is_ok());
+        for bad_host in ["*.cdn.example", "bad..cdn.example", "-bad.example", ""] {
+            assert!(
+                parse_redirect_host_rule(bad_host).is_err(),
+                "expected invalid redirect host to fail: {bad_host}"
+            );
+        }
     }
 }
