@@ -1,7 +1,7 @@
 # End-to-End Developer Workflow and Journey Analysis
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
-* **Date:** 2026-12-22
+* **Date:** 2026-12-23
 * **Version:** `0.0.1`
 * **Status:** Active Synthesis Reference
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
@@ -30,7 +30,7 @@ flowchart LR
 
 ---
 
-## Twelve Canonical Developer Journeys
+## Fourteen Canonical Developer Journeys
 
 ### 1. Cold Start, Repo Onboarding, and Trust Gate
 * **Steps:** Open repository -> verify environment -> approve/deny repo hooks, MCP servers, and `.git/config` helpers -> build local symbol/file index.
@@ -63,14 +63,14 @@ flowchart LR
 ### 5. Diff Review, Line Comments, and Stacked PRs
 * **Steps:** Open `Updated Files` -> toggle `Side-by-Side` / `Unified` / `Compact` -> anchor comments to lines -> batch feedback back to owning agent -> push stacked PRs.
 * **Target:** Sub-`100 ms` diff switching; exact line attribution between human and agent edits.
-* **Rival Benchmark:** AiderDesk batch `Updated Files` comments; JetBrains Air line-anchored notes; Cursor Blame + Bugbot (`/review`, `~90 s`); Graphite `gt create`/`restack`/`submit` stacks; CodeRabbit `coderabbit review --agent` + `.coderabbit.yaml` `path_filters`; GitButler virtual lanes (`but oplog`/`undo`); Jujutsu `ChangeId` stacks + first-class conflicts.
+* **Rival Benchmark:** AiderDesk batch `Updated Files` comments; JetBrains Air line-anchored notes; Cursor Blame + Bugbot (`/review`, `~90 s`); Graphite `gt create`/`restack`/`submit` stacks; CodeRabbit `coderabbit review --agent` + `.coderabbit.yaml` `path_filters`; GitButler virtual lanes (`but oplog`/`undo`); Jujutsu `ChangeId` stacks + first-class conflicts; `lazygit v0.68.0` interactive line and hunk staging.
 * **Pain Points:** Plain single-PR loops bottleneck human review when 10 parallel agents ship diffs simultaneously.
 * **Sharbh Target & Gap:** `srx-ui` diff drawer + `jj` `ChangeId` stacks + `EGM` cold review + Cursor-Blame-style provenance tags (`srx-audit.db`). **Gap:** Add batch line-comment send-back queue in `srx-ui` and `srx-tui`.
 
 ### 6. Debugging and Failing-Test Self-Correction
 * **Steps:** Trigger test/build failure -> inspect structured trace or DAP breakpoint -> apply hypothesis instrumentation -> re-run targeted test -> strip instrumentation.
 * **Target:** Exact failing test reproduction without leaking holdout tests.
-* **Rival Benchmark:** Cursor Debug Mode runtime instrumentation; Zed native `DAP` debugger; JetBrains Air exposing debugger/DB tools over `MCP`; OMP DAP hooks (`dlv`, `debugpy`, `lldb-dap`); `LSP 3.18`/`DAP` sandboxed headless probes (`W-08`); `tear v0.4.0` Protocol `v4` (`tpbt1_`/`tpbt2_` replay, `tear view`); Playwright MCP `--isolated` `ref=e14` accessibility snapshots; Chrome DevTools MCP `v1.17.0` `--isolated`/`--headless` CWV/network/source-mapped traces (avoiding personal `--autoConnect`); Browser-Use `1.0.12` indexed DOM badges + `user_data_dir`/`--headless`; Promptfoo `0.128.0` `eval`/`redteam` + `ModelAudit` `SARIF`; Trivy `v0.77.0` `--offline-scan --format sarif`; Gitleaks `v8.30.1` `RE2` `--redact`; `OSV-Scanner v2.8.0` `OSV-Scalibr` + call-graph reachability + `purl`/CycloneDX; `RustSec` / `cargo-audit --no-fetch` + `cargo-deny` (`CVE-2026-5222` toolchain lesson); `proptest` + nightly `cargo-fuzz` (`ASan`/`TSan`); `Z3 z3-5.5.0` `-T`/`-memory` + `cedar-policy-symcc` + Lean/F\* proof export; Strix `v1.8.1` `--scan-mode quick -n` PoC-gated validation.
+* **Rival Benchmark:** Cursor Debug Mode runtime instrumentation; Zed native `DAP` debugger; JetBrains Air exposing debugger/DB tools over `MCP`; OMP DAP hooks (`dlv`, `debugpy`, `lldb-dap`); `LSP 3.18`/`DAP` sandboxed headless probes (`W-08`); `tear v0.4.0` Protocol `v4` (`tpbt1_`/`tpbt2_` replay, `tear view`); Playwright MCP `--isolated` `ref=e14` accessibility snapshots; Chrome DevTools MCP `v1.17.0` `--isolated`/`--headless` CWV/network/source-mapped traces (avoiding personal `--autoConnect`); Browser-Use `1.0.12` indexed DOM badges + `user_data_dir`/`--headless`; Promptfoo `0.128.0` `eval`/`redteam` + `ModelAudit` `SARIF`; Trivy `v0.77.0` `--offline-scan --format sarif`; Gitleaks `v8.30.1` `RE2` `--redact`; `OSV-Scanner v2.8.0` `OSV-Scalibr` + call-graph reachability + `purl`/CycloneDX; `RustSec` / `cargo-audit --no-fetch` + `cargo-deny` (`CVE-2026-5222` toolchain lesson); `proptest` + nightly `cargo-fuzz` (`ASan`/`TSan`); `Z3 z3-5.5.0` `-T`/`-memory` + `cedar-policy-symcc` + Lean/F\* proof export; Strix `v1.8.1` `--scan-mode quick -n` PoC-gated validation; `ripgrep 16.0.0`, `tantivy 0.26.1`, and `nushell 0.118.0` structured search and shell pipelines.
 * **Pain Points:** Agents delete failing assertions or overfit to visible tests when no blind oracle exists.
 * **Sharbh Target & Gap:** `srx-verify` + isolated `srx-oracle` blind holdouts + native `DAP` client (`specs/verify.md`). **Gap:** Add automated instrumentation-cleanup check before `Refinery` merge.
 
@@ -126,7 +126,7 @@ flowchart LR
 ### 14. Multi-Account Provider Failover, Rate-Limit Recovery, and Airgap Switchover
 * **Steps:** Detect quota or rate-limit fault -> rotate healthy account or provider profile -> keep credentials out of worker processes -> fall back to local weights when offline.
 * **Target:** Sub-second failover; zero raw API key leaks; zero silent remote egress in `AirgapLocal`.
-* **Rival Benchmark:** `llxprt-code` rotates OAuth accounts with load-balancer profiles and `--keyfile`; `aichat` routes multi-provider YAML in `models.yaml`; `simonw-llm` isolates keys via `llm keys set`; `helicone` centralizes gateway fallbacks behind a hosted ClickHouse stack.
+* **Rival Benchmark:** `llxprt-code` rotates OAuth accounts with load-balancer profiles and `--keyfile`; `aichat` routes multi-provider YAML in `models.yaml`; `simonw-llm` isolates keys via `llm keys set`; `helicone` centralizes gateway fallbacks behind a hosted ClickHouse stack. For local fallback, `llmfit v1.1.27` sizes host memory; `omlx v0.8.8` retains tiered RAM and SSD prefix KV caches; `vllm-mlx v0.7.0` runs paged KV caches; `ramalama v0.26.0` and `docker-model-runner v1.2.10` serve loopback OCI models; `ktransformers v0.7.3` and `ik-llama-cpp` (`t0002`) offload MoE layers; `mlxcel v0.9.0` profiles host kernels via `mlxcel tune`.
 * **Pain Points:** Raw API keys inside child processes risk secret exfiltration, and hosted gateways fail in air-gapped networks.
 * **Sharbh Target & Gap:** `srx-router` multi-account failover with `ByoProxyInjected` secret isolation and `AirgapLocal` local-model fallback (`srx-llm`). **Gap:** Expose per-profile failover health and cooldown counters inside `srx route`.
 
@@ -141,6 +141,7 @@ flowchart LR
 | [`2508.10074v2`](https://arxiv.org/abs/2508.10074v2) | `adopt` | [editor](../research/editor.md) | Next Edit Prediction informs the sub-`300 ms` inline editing micro-loop. |
 | [`2601.11868`](https://arxiv.org/abs/2601.11868) | `baseline` | [terminal](../research/terminal.md) | Terminal-Bench models interactive debugging and failing-test correction loops. |
 | [`2309.16395v1`](https://arxiv.org/abs/2309.16395v1) | `counterpoint` | [transport](../research/transport.md) | High-rate QUIC variance motivates TCP/TLS fallback for AFK remote steering. |
+| [`10.1145/3714983.3714987`](https://doi.org/10.1145/3714983.3714987) | `adopt` | [decoding](../research/decoding.md) | `AWQ` grounds activation-aware local quantized model fallback in Journey 14. |
 
 ## Cross-References
 
