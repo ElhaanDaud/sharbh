@@ -4,61 +4,30 @@
       <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#94A3B8" stroke-opacity="0.06" stroke-width="1"/>
     </pattern>
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0D1117"/>
-      <stop offset="60%" stop-color="#0B1018"/>
-      <stop offset="100%" stop-color="#070A0F"/>
+      <stop offset="0%" stop-color="#071613"/>
+      <stop offset="52%" stop-color="#0B1118"/>
+      <stop offset="100%" stop-color="#061424"/>
     </linearGradient>
-    <radialGradient id="glow-l" cx="22%" cy="18%" r="48%">
-      <stop offset="0%" stop-color="#EA580C" stop-opacity="0.14"/>
-      <stop offset="100%" stop-color="#0D1117" stop-opacity="0"/>
+    <radialGradient id="glow-l" cx="71%" cy="50%" r="34%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#0B1118" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="glow-r" cx="81%" cy="50%" r="34%">
-      <stop offset="0%" stop-color="#16A34A" stop-opacity="0.16"/>
-      <stop offset="55%" stop-color="#38BDF8" stop-opacity="0.12"/>
-      <stop offset="100%" stop-color="#0D1117" stop-opacity="0"/>
+    <radialGradient id="glow-r" cx="84%" cy="50%" r="34%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#0B1118" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-c" cx="77.3%" cy="28%" r="28%">
+      <stop offset="0%" stop-color="#EA580C" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#0B1118" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="triad-line" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#10B981"/>
       <stop offset="50%" stop-color="#EA580C"/>
       <stop offset="100%" stop-color="#38BDF8"/>
     </linearGradient>
-    <linearGradient id="srx-tile-bg" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#161D29"/>
-      <stop offset="100%" stop-color="#070A0F"/>
-    </linearGradient>
-    <linearGradient id="srx-tile-rim" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#64748B" stop-opacity="0.65"/>
-      <stop offset="35%" stop-color="#30363D" stop-opacity="0.7"/>
-      <stop offset="100%" stop-color="#1E293B" stop-opacity="0.5"/>
-    </linearGradient>
-    <radialGradient id="srx-core-glow" cx="35%" cy="46%" r="48%">
-      <stop offset="0%" stop-color="#16A34A" stop-opacity="0.22"/>
-      <stop offset="65%" stop-color="#14532D" stop-opacity="0.06"/>
-      <stop offset="100%" stop-color="#070A0F" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="srx-core-glow-r" cx="65%" cy="46%" r="48%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22"/>
-      <stop offset="65%" stop-color="#1E3A8A" stop-opacity="0.06"/>
-      <stop offset="100%" stop-color="#070A0F" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="srx-blade-l" x1="15%" y1="0%" x2="90%" y2="100%">
-      <stop offset="0%" stop-color="#86EFAC"/>
-      <stop offset="48%" stop-color="#16A34A"/>
-      <stop offset="100%" stop-color="#15803D"/>
-    </linearGradient>
-    <linearGradient id="srx-blade-r" x1="85%" y1="0%" x2="10%" y2="100%">
-      <stop offset="0%" stop-color="#7DD3FC"/>
-      <stop offset="48%" stop-color="#38BDF8"/>
-      <stop offset="100%" stop-color="#0369A1"/>
-    </linearGradient>
-    <linearGradient id="srx-steel" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="55%" stop-color="#E2E8F0"/>
-      <stop offset="100%" stop-color="#64748B"/>
-    </linearGradient>
-    <linearGradient id="srx-crescent" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="100%" stop-color="#CBD5E1"/>
+    <linearGradient id="med-shadow" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#000000" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.72"/>
     </linearGradient>
   </defs>
 
@@ -66,54 +35,43 @@
   <rect width="1280" height="640" fill="url(#grid)"/>
   <rect width="1280" height="640" fill="url(#glow-l)"/>
   <rect width="1280" height="640" fill="url(#glow-r)"/>
+  <rect width="1280" height="640" fill="url(#glow-c)"/>
   <rect x="0" y="0" width="1280" height="4" fill="url(#triad-line)"/>
-  <rect x="24" y="24" width="1232" height="592" rx="28" fill="none" stroke="#64748B" stroke-opacity="0.32" stroke-width="1.5"/>
+  <rect x="24" y="24" width="1232" height="592" rx="28" fill="none" stroke="#64748B" stroke-opacity="0.34" stroke-width="1.5"/>
 
-  <!-- Left copy column -->
-  <rect x="84" y="96" width="64" height="5" rx="2.5" fill="#EA580C"/>
-  <circle cx="91" cy="166" r="5" fill="#EA580C"/>
-  <text x="108" y="171" fill="#CBD5E1" font-family="-apple-system, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" letter-spacing="2.2">SHARBH TRINITY · LOCAL-FIRST RUNTIME</text>
+  <!-- Corner accent bars -->
+  <rect x="80" y="72" width="68" height="6" rx="3" fill="#10B981"/>
+  <rect x="1132" y="564" width="68" height="6" rx="3" fill="#38BDF8"/>
 
-  <text x="84" y="272" fill="#F8FAFC" font-family="-apple-system, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="92" font-weight="700" letter-spacing="-2">Sharbh</text>
-  <text x="86" y="318" fill="#94A3B8" font-family="SF Mono, Menlo, Monaco, monospace" font-size="19" font-weight="500">SHAHRB · /ʃɑːrb/</text>
+  <!-- Eyebrow -->
+  <polygon points="87,145 94,152 87,159 80,152" fill="#10B981"/>
+  <text x="108" y="158" fill="#CBD5E1" font-family="-apple-system, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" letter-spacing="2.4">SHARBH TRINITY · CORE ADE</text>
 
-  <text x="84" y="382" fill="#E2E8F0" font-family="-apple-system, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="28" font-weight="500">Run agents locally. Keep secrets contained.</text>
+  <!-- Title + prefix badge -->
+  <text x="80" y="256" fill="#F8FAFC" font-family="-apple-system, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="88" font-weight="700" letter-spacing="-2">Sharbh</text>
+  <rect x="408" y="198" width="92" height="56" rx="14" fill="#0B221D" stroke="#10B981" stroke-opacity="0.85" stroke-width="2"/>
+  <text x="454" y="236" text-anchor="middle" fill="#34D399" font-family="SF Mono, Menlo, Monaco, monospace" font-size="28" font-weight="700">srx</text>
+
+  <!-- Phonetics -->
+  <text x="82" y="302" fill="#94A3B8" font-family="SF Mono, Menlo, Monaco, monospace" font-size="18" font-weight="500">SHAHRB · /ʃɑːrb/</text>
+
+  <!-- Tagline -->
+  <text x="80" y="362" fill="#E2E8F0" font-family="-apple-system, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="26" font-weight="500">Run agents locally. Keep secrets contained.</text>
 
   <!-- Pills -->
   <g font-family="-apple-system, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="600">
-    <rect x="84" y="424" width="136" height="38" rx="19" fill="#161D29" stroke="#EA580C" stroke-opacity="0.7" stroke-width="1.25"/>
-    <text x="152" y="449" text-anchor="middle" fill="#F8FAFC">Apache-2.0</text>
-    <rect x="234" y="424" width="124" height="38" rx="19" fill="#161D29" stroke="#64748B" stroke-opacity="0.7" stroke-width="1.25"/>
-    <text x="296" y="449" text-anchor="middle" fill="#CBD5E1">Pure Rust</text>
-    <rect x="372" y="424" width="96" height="38" rx="19" fill="#161D29" stroke="#64748B" stroke-opacity="0.7" stroke-width="1.25"/>
-    <text x="420" y="449" text-anchor="middle" fill="#CBD5E1">v0.0.1</text>
+    <rect x="80" y="404" width="196" height="40" rx="20" fill="#0C1B1E" stroke="#10B981" stroke-opacity="0.72" stroke-width="1.25"/>
+    <text x="178" y="430" text-anchor="middle" fill="#F8FAFC">Pure Rust · Apache-2.0</text>
+    <rect x="290" y="404" width="166" height="40" rx="20" fill="#101A24" stroke="#64748B" stroke-opacity="0.72" stroke-width="1.25"/>
+    <text x="373" y="430" text-anchor="middle" fill="#E2E8F0">Cedar + Sandbox</text>
+    <rect x="470" y="404" width="136" height="40" rx="20" fill="#101A24" stroke="#38BDF8" stroke-opacity="0.65" stroke-width="1.25"/>
+    <text x="538" y="430" text-anchor="middle" fill="#E2E8F0">Six Surfaces</text>
   </g>
 
-  <line x1="84" y1="514" x2="770" y2="514" stroke="#64748B" stroke-opacity="0.35" stroke-width="1"/>
-  <text x="84" y="556" fill="#94A3B8" font-family="SF Mono, Menlo, Monaco, monospace" font-size="18">github.com/SharbhDev/sharbh · sharbh.dev</text>
+  <!-- Divider & footer -->
+  <line x1="80" y1="494" x2="736" y2="494" stroke="#64748B" stroke-opacity="0.42" stroke-width="1"/>
+  <text x="80" y="538" fill="#94A3B8" font-family="SF Mono, Menlo, Monaco, monospace" font-size="19">github.com/SharbhDev/sharbh · sharbh.dev</text>
 
-  <!-- Right geometric emblem frame -->
-  <circle cx="1030" cy="320" r="196" fill="none" stroke="url(#triad-line)" stroke-opacity="0.45" stroke-width="2"/>
-  <circle cx="1030" cy="320" r="176" fill="#161D29" fill-opacity="0.45" stroke="#64748B" stroke-opacity="0.28" stroke-width="1"/>
-  <g transform="translate(896, 186) scale(1.046875)">
-    <rect x="12" y="12" width="232" height="232" rx="54" fill="url(#srx-tile-bg)" stroke="url(#srx-tile-rim)" stroke-width="2"/>
-    <rect x="16" y="16" width="224" height="224" rx="50" fill="url(#srx-core-glow)"/>
-    <rect x="16" y="16" width="224" height="224" rx="50" fill="url(#srx-core-glow-r)"/>
-    <path d="M66 15 H190" stroke="#94A3B8" stroke-opacity="0.34" stroke-width="1.5" stroke-linecap="round"/>
-    <g>
-      <path d="M106 146 C82 126 60 104 42 78 C54 114 74 142 100 160 Z" fill="url(#srx-blade-l)"/>
-      <path d="M104 166 C80 154 62 138 50 120 C62 148 80 170 104 180 Z" fill="url(#srx-blade-l)" opacity="0.88"/>
-      <path d="M108 186 C92 180 78 171 68 159 C78 179 92 192 110 198 Z" fill="url(#srx-blade-l)" opacity="0.72"/>
-      <path d="M150 146 C174 126 196 104 214 78 C202 114 182 142 156 160 Z" fill="url(#srx-blade-r)"/>
-      <path d="M152 166 C176 154 194 138 206 120 C194 148 176 170 152 180 Z" fill="url(#srx-blade-r)" opacity="0.88"/>
-      <path d="M148 186 C164 180 178 171 188 159 C178 179 164 192 146 198 Z" fill="url(#srx-blade-r)" opacity="0.72"/>
-    </g>
-    <g fill="url(#srx-steel)">
-      <path d="M128 34 L137 68 L131.5 64 L131.5 198 L128 218 L124.5 198 L124.5 64 L119 68 Z"/>
-      <path d="M124 114 C106 114 96 104 94 86 L92 64 L103 82 C104 98 111 106 124 106 Z"/>
-      <path d="M132 114 C150 114 160 104 162 86 L164 64 L153 82 C152 98 145 106 132 106 Z"/>
-      <rect x="119" y="106" width="18" height="6" rx="3"/>
-    </g>
-    <path d="M100 134 C104 154 114 165 128 165 C142 165 152 154 156 134 C155 158 144 173 128 173 C112 173 101 158 100 134 Z" fill="url(#srx-crescent)"/>
-  </g>
+  <!-- Medallion backdrop -->
+  <circle cx="990" cy="322" r="206" fill="url(#med-shadow)"/>
 </svg>
