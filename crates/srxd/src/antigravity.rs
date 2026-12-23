@@ -136,6 +136,43 @@ fn serialize_settings_yaml(s: &AntigravitySettingsDto) -> String {
         s.notifications_enabled
     ));
     out.push_str(&format!("keep_awake: {}\n", s.keep_awake));
+    out.push_str(&format!(
+        "default_thread_provider: {}\n",
+        encode_yaml_scalar(&s.default_thread_provider)
+    ));
+    out.push_str(&format!(
+        "default_thread_env_mode: {}\n",
+        s.default_thread_env_mode
+    ));
+    out.push_str(&format!(
+        "default_prompt_delivery: {}\n",
+        s.default_prompt_delivery
+    ));
+    out.push_str(&format!(
+        "auto_checkpoint_per_turn: {}\n",
+        s.auto_checkpoint_per_turn
+    ));
+    out.push_str(&format!(
+        "default_pr_base_branch: {}\n",
+        encode_yaml_scalar(&s.default_pr_base_branch)
+    ));
+    out.push_str(&format!("control_plane_port: {}\n", s.control_plane_port));
+    out.push_str(&format!(
+        "control_plane_port_offset: {}\n",
+        s.control_plane_port_offset
+    ));
+    out.push_str(&format!(
+        "t3_untrusted_hooks_blocked: {}\n",
+        s.t3_untrusted_hooks_blocked
+    ));
+    out.push_str(&format!(
+        "require_approval_for_new_devices: {}\n",
+        s.require_approval_for_new_devices
+    ));
+    out.push_str(&format!(
+        "show_byo_quota_telemetry: {}\n",
+        s.show_byo_quota_telemetry
+    ));
     for (key, list) in [
         ("command_allowlist", &s.command_allowlist),
         ("command_denylist", &s.command_denylist),
@@ -219,6 +256,65 @@ fn parse_settings_yaml(raw: &str) -> AntigravitySettingsDto {
             "keep_awake" => {
                 if let Ok(b) = val.parse::<bool>() {
                     dto.keep_awake = b;
+                }
+            }
+            "default_thread_provider" => {
+                let decoded = decode_yaml_scalar(val);
+                if !decoded.is_empty()
+                    && decoded.len() <= 64
+                    && !decoded.chars().any(char::is_control)
+                {
+                    dto.default_thread_provider = decoded;
+                }
+            }
+            "default_thread_env_mode" if matches!(val, "worktree" | "local") => {
+                dto.default_thread_env_mode = val.to_owned();
+            }
+            "default_prompt_delivery" if matches!(val, "steer" | "queue") => {
+                dto.default_prompt_delivery = val.to_owned();
+            }
+            "auto_checkpoint_per_turn" => {
+                if let Ok(b) = val.parse::<bool>() {
+                    dto.auto_checkpoint_per_turn = b;
+                }
+            }
+            "default_pr_base_branch" => {
+                let decoded = decode_yaml_scalar(val);
+                if !decoded.is_empty()
+                    && decoded.len() <= 96
+                    && !decoded.chars().any(|c| c.is_control() || c.is_whitespace())
+                    && !decoded.contains("..")
+                {
+                    dto.default_pr_base_branch = decoded;
+                }
+            }
+            "control_plane_port" => {
+                if let Ok(port) = val.parse::<u16>()
+                    && port >= 1
+                {
+                    dto.control_plane_port = port;
+                }
+            }
+            "control_plane_port_offset" => {
+                if let Ok(offset) = val.parse::<u16>()
+                    && offset <= 1000
+                {
+                    dto.control_plane_port_offset = offset;
+                }
+            }
+            "t3_untrusted_hooks_blocked" => {
+                if let Ok(b) = val.parse::<bool>() {
+                    dto.t3_untrusted_hooks_blocked = b;
+                }
+            }
+            "require_approval_for_new_devices" => {
+                if let Ok(b) = val.parse::<bool>() {
+                    dto.require_approval_for_new_devices = b;
+                }
+            }
+            "show_byo_quota_telemetry" => {
+                if let Ok(b) = val.parse::<bool>() {
+                    dto.show_byo_quota_telemetry = b;
                 }
             }
             "command_allowlist" if val.is_empty() => active_list = Some("command_allowlist"),
@@ -1292,6 +1388,75 @@ impl DaemonRuntime {
         }
         if let Some(ref browser_allow) = req.browser_allowlist {
             next.browser_allowlist = validate_settings_list(browser_allow, "browser_allowlist")?;
+        }
+        if let Some(ref provider) = req.default_thread_provider {
+            next.default_thread_provider =
+                validate_printable_field(provider, 64, "default_thread_provider")?;
+        }
+        if let Some(ref env_mode) = req.default_thread_env_mode {
+            let norm = env_mode.trim().to_ascii_lowercase();
+            if !matches!(norm.as_str(), "worktree" | "local") {
+                return Err(DaemonError::BadRequest(format!(
+                    "Invalid default_thread_env_mode '{norm}'; expected worktree or local."
+                )));
+            }
+            next.default_thread_env_mode = norm;
+        }
+        if let Some(ref delivery) = req.default_prompt_delivery {
+            let norm = delivery.trim().to_ascii_lowercase();
+            if !matches!(norm.as_str(), "steer" | "queue") {
+                return Err(DaemonError::BadRequest(format!(
+                    "Invalid default_prompt_delivery '{norm}'; expected steer or queue."
+                )));
+            }
+            next.default_prompt_delivery = norm;
+        }
+        if let Some(auto_ckpt) = req.auto_checkpoint_per_turn {
+            next.auto_checkpoint_per_turn = auto_ckpt;
+        }
+        if let Some(ref base) = req.default_pr_base_branch {
+            let clean = validate_printable_field(base, 96, "default_pr_base_branch")?;
+            if clean.chars().any(char::is_whitespace) || clean.contains("..") {
+                return Err(DaemonError::BadRequest(format!(
+                    "Invalid default_pr_base_branch '{clean}'."
+                )));
+            }
+            next.default_pr_base_branch = clean;
+        }
+        if let Some(port) = req.control_plane_port {
+            if port == 0 {
+                return Err(DaemonError::BadRequest(
+                    "Invalid control_plane_port 0; expected 1..=65535.".to_owned(),
+                ));
+            }
+            if !tighten_only {
+                next.control_plane_port = port;
+            }
+        }
+        if let Some(offset) = req.control_plane_port_offset {
+            if offset > 1000 {
+                return Err(DaemonError::BadRequest(format!(
+                    "Invalid control_plane_port_offset {offset}; expected 0..=1000."
+                )));
+            }
+            if !tighten_only {
+                next.control_plane_port_offset = offset;
+            }
+        }
+        if let Some(blocked) = req.t3_untrusted_hooks_blocked
+            && (!tighten_only || blocked)
+        {
+            next.t3_untrusted_hooks_blocked = blocked;
+        }
+        if let Some(req_approval) = req.require_approval_for_new_devices
+            && (!tighten_only || req_approval)
+        {
+            next.require_approval_for_new_devices = req_approval;
+        }
+        if let Some(show_quota) = req.show_byo_quota_telemetry
+            && !tighten_only
+        {
+            next.show_byo_quota_telemetry = show_quota;
         }
 
         save_persisted_settings(&self.config.state_dir, &next)?;
@@ -2796,6 +2961,47 @@ mod tests {
             })?;
             assert_eq!(tightened.preset, "strict");
             assert_eq!(tightened.non_workspace_file_access, "deny");
+
+            // T3 Code settings validate, enforce tighten-only on untrusted projects, and persist.
+            let t3_global = runtime.handle_settings_update(&AntigravitySettingsUpdateReq {
+                default_thread_provider: Some("codex".to_owned()),
+                default_thread_env_mode: Some("local".to_owned()),
+                default_prompt_delivery: Some("queue".to_owned()),
+                auto_checkpoint_per_turn: Some(false),
+                default_pr_base_branch: Some("develop".to_owned()),
+                control_plane_port: Some(4773),
+                control_plane_port_offset: Some(12),
+                t3_untrusted_hooks_blocked: Some(true),
+                require_approval_for_new_devices: Some(true),
+                show_byo_quota_telemetry: Some(false),
+                ..AntigravitySettingsUpdateReq::default()
+            })?;
+            assert_eq!(t3_global.default_thread_provider, "codex");
+            assert_eq!(t3_global.default_thread_env_mode, "local");
+            assert_eq!(t3_global.default_prompt_delivery, "queue");
+            assert!(!t3_global.auto_checkpoint_per_turn);
+            assert_eq!(t3_global.default_pr_base_branch, "develop");
+            assert_eq!(t3_global.control_plane_port, 4773);
+            assert_eq!(t3_global.control_plane_port_offset, 12);
+            assert!(!t3_global.show_byo_quota_telemetry);
+
+            let t3_clamped = runtime.handle_settings_update(&AntigravitySettingsUpdateReq {
+                default_thread_provider: Some("opencode".to_owned()),
+                control_plane_port: Some(9999),
+                control_plane_port_offset: Some(50),
+                t3_untrusted_hooks_blocked: Some(false),
+                require_approval_for_new_devices: Some(false),
+                show_byo_quota_telemetry: Some(true),
+                project_scoped: true,
+                trusted_workspace: false,
+                ..AntigravitySettingsUpdateReq::default()
+            })?;
+            assert_eq!(t3_clamped.default_thread_provider, "opencode");
+            assert_eq!(t3_clamped.control_plane_port, 4773);
+            assert_eq!(t3_clamped.control_plane_port_offset, 12);
+            assert!(t3_clamped.t3_untrusted_hooks_blocked);
+            assert!(t3_clamped.require_approval_for_new_devices);
+            assert!(!t3_clamped.show_byo_quota_telemetry);
         }
 
         // Reload DaemonRuntime from disk and verify YAML persistence.
@@ -2805,6 +3011,16 @@ mod tests {
         assert_eq!(s.preset, "strict");
         assert_eq!(s.non_workspace_file_access, "deny");
         assert_eq!(s.browser_allowlist, vec!["example.com".to_owned()]);
+        assert_eq!(s.default_thread_provider, "opencode");
+        assert_eq!(s.default_thread_env_mode, "local");
+        assert_eq!(s.default_prompt_delivery, "queue");
+        assert!(!s.auto_checkpoint_per_turn);
+        assert_eq!(s.default_pr_base_branch, "develop");
+        assert_eq!(s.control_plane_port, 4773);
+        assert_eq!(s.control_plane_port_offset, 12);
+        assert!(s.t3_untrusted_hooks_blocked);
+        assert!(s.require_approval_for_new_devices);
+        assert!(!s.show_byo_quota_telemetry);
         assert_eq!(
             reloaded.handle_usage_summary()?.active_model,
             "gemini-4-neon"

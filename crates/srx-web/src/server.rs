@@ -9081,9 +9081,14 @@ fn dispatch(
                         let project_scoped = form
                             .get("project_scoped")
                             .is_some_and(|v| v == "1" || v == "true");
-                        let sandbox_enabled = form
-                            .get("sandbox_enabled")
-                            .is_some_and(|v| v == "1" || v == "true");
+                        let sandbox_enabled =
+                            form.get("sandbox_enabled").map(|v| v == "1" || v == "true");
+                        let parse_opt_bool = |key: &str| {
+                            form.get(key)
+                                .map(|v| v.trim())
+                                .filter(|v| !v.is_empty())
+                                .map(|v| v == "1" || v == "true")
+                        };
                         let req = AntigravitySettingsUpdateReq {
                             active_model: form
                                 .get("active_model")
@@ -9094,7 +9099,7 @@ fn dispatch(
                                 .filter(|s| !s.is_empty())
                                 .cloned(),
                             preset: form.get("preset").filter(|s| !s.is_empty()).cloned(),
-                            sandbox_enabled: Some(sandbox_enabled),
+                            sandbox_enabled,
                             non_workspace_file_access: form
                                 .get("non_workspace_file_access")
                                 .filter(|s| !s.is_empty())
@@ -9103,6 +9108,30 @@ fn dispatch(
                                 .get("internet_access")
                                 .filter(|s| !s.is_empty())
                                 .cloned(),
+                            default_thread_provider: form
+                                .get("default_thread_provider")
+                                .filter(|s| !s.is_empty())
+                                .cloned(),
+                            default_thread_env_mode: form
+                                .get("default_thread_env_mode")
+                                .filter(|s| !s.is_empty())
+                                .cloned(),
+                            default_prompt_delivery: form
+                                .get("default_prompt_delivery")
+                                .filter(|s| !s.is_empty())
+                                .cloned(),
+                            auto_checkpoint_per_turn: parse_opt_bool("auto_checkpoint_per_turn"),
+                            default_pr_base_branch: form
+                                .get("default_pr_base_branch")
+                                .filter(|s| !s.is_empty())
+                                .cloned(),
+                            t3_untrusted_hooks_blocked: parse_opt_bool(
+                                "t3_untrusted_hooks_blocked",
+                            ),
+                            require_approval_for_new_devices: parse_opt_bool(
+                                "require_approval_for_new_devices",
+                            ),
+                            show_byo_quota_telemetry: parse_opt_bool("show_byo_quota_telemetry"),
                             project_scoped,
                             trusted_workspace: !project_scoped,
                             ..AntigravitySettingsUpdateReq::default()
@@ -9111,8 +9140,12 @@ fn dispatch(
                             Ok(s) => (
                                 "alert-ok",
                                 format!(
-                                    "Saved ADE settings (preset={}, sandbox={}).",
-                                    s.preset, s.sandbox_enabled
+                                    "Saved ADE settings (preset={}, sandbox={}, provider={}, env={}, delivery={}).",
+                                    s.preset,
+                                    s.sandbox_enabled,
+                                    s.default_thread_provider,
+                                    s.default_thread_env_mode,
+                                    s.default_prompt_delivery
                                 ),
                             ),
                             Err(e) => ("alert-bad", e.to_string()),

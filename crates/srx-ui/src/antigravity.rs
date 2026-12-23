@@ -763,6 +763,16 @@ impl AntigravityDeskState {
         self.settings_model.command_allowlist = dto.command_allowlist.clone();
         self.settings_model.command_denylist = dto.command_denylist.clone();
         self.settings_model.browser_allowlist = dto.browser_allowlist.clone();
+        self.settings_model.default_thread_provider = dto.default_thread_provider.clone();
+        self.settings_model.default_thread_env_mode = dto.default_thread_env_mode.clone();
+        self.settings_model.default_prompt_delivery = dto.default_prompt_delivery.clone();
+        self.settings_model.auto_checkpoint_per_turn = dto.auto_checkpoint_per_turn;
+        self.settings_model.default_pr_base_branch = dto.default_pr_base_branch.clone();
+        self.settings_model.control_plane_port = dto.control_plane_port;
+        self.settings_model.control_plane_port_offset = dto.control_plane_port_offset;
+        self.settings_model.t3_untrusted_hooks_blocked = dto.t3_untrusted_hooks_blocked;
+        self.settings_model.require_approval_for_new_devices = dto.require_approval_for_new_devices;
+        self.settings_model.show_byo_quota_telemetry = dto.show_byo_quota_telemetry;
     }
 
     /// Serializes current UI settings into an [`AntigravitySettingsUpdateReq`] for `srxd`.
@@ -793,6 +803,18 @@ impl AntigravityDeskState {
             command_allowlist: Some(self.settings_model.command_allowlist.clone()),
             command_denylist: Some(self.settings_model.command_denylist.clone()),
             browser_allowlist: Some(self.settings_model.browser_allowlist.clone()),
+            default_thread_provider: Some(self.settings_model.default_thread_provider.clone()),
+            default_thread_env_mode: Some(self.settings_model.default_thread_env_mode.clone()),
+            default_prompt_delivery: Some(self.settings_model.default_prompt_delivery.clone()),
+            auto_checkpoint_per_turn: Some(self.settings_model.auto_checkpoint_per_turn),
+            default_pr_base_branch: Some(self.settings_model.default_pr_base_branch.clone()),
+            control_plane_port: Some(self.settings_model.control_plane_port),
+            control_plane_port_offset: Some(self.settings_model.control_plane_port_offset),
+            t3_untrusted_hooks_blocked: Some(self.settings_model.t3_untrusted_hooks_blocked),
+            require_approval_for_new_devices: Some(
+                self.settings_model.require_approval_for_new_devices,
+            ),
+            show_byo_quota_telemetry: Some(self.settings_model.show_byo_quota_telemetry),
             project_scoped: self.settings_project_scoped,
             trusted_workspace: self.settings_workspace_trusted,
         }
@@ -4350,6 +4372,7 @@ mod tests {
             command_allowlist: vec!["cargo".to_owned()],
             command_denylist: vec!["rm".to_owned()],
             browser_allowlist: vec!["example.com".to_owned()],
+            ..AntigravitySettingsDto::default()
         };
         state.apply_settings_dto(&dto);
         let req = state.to_settings_update_req();

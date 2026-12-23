@@ -62,9 +62,11 @@ flowchart LR
 
 * **Zero-JS Strict CSP:** Ships `0 B` JavaScript, zero inline `style` attributes, and zero browser storage tokens (`INV-SURF-06`).
 * **Pending Device Approvals Panel:** Renders unapproved devices with one-click `Approve` forms for Operator sessions and read-only badges for Observers.
-* **Thread Hub Forms:** Provides Operator POST routes for create, swap model, steer/queue, handoff, checkpoint, revert, and archive.
-* **Worktree Git Actions:** Provides Operator POST routes for worktree commit and offline PR draft generation.
-* **Control-Plane Settings Badges:** Displays loopback bind, egress tier, device approval policy, untrusted hook policy, environment mode, and prompt delivery mode.
+* **Thread Hub Forms:** Provides Operator POST routes for create, swap model, steer, queue, handoff, checkpoint, revert, and archive.
+* **Checkpoints and Queue Views:** Lists up to four checkpoints per thread with guarded `Revert` forms and queued prompt badges.
+* **Worktree Git Actions:** Provides Operator POST routes for commit, policy-gated push, and offline PR draft generation.
+* **BYO Quota Telemetry:** Shows model name, token counts, cost versus task cap, and breaker state when `show_byo_quota_telemetry` is true.
+* **Control-Plane Settings Form:** Displays live `CMD_SETTINGS_GET` values and exposes an Operator POST form to save T3 Code defaults.
 
 ## Workflows
 
@@ -87,6 +89,7 @@ flowchart LR
 * `Thread Hub: Revert Latest Checkpoint`
 * `Thread Hub: Handoff to Next Provider`
 * `Worktree: Commit Staged Changes`
+* `Worktree: Push Branch (Policy-Gated)`
 * `Worktree: Draft Pull Request`
 * `Pairing: Approve Pending Device`
 
@@ -96,8 +99,11 @@ flowchart LR
 * `/model <provider> [model]`
 * `/handoff <provider> [model]`
 * `/checkpoint [label]`
+* `/checkpoints`
+* `/queue`
 * `/revert <checkpoint_id> [tree_oid]`
 * `/commit <worktree_id> <message>`
+* `/push <worktree_id> [remote]`
 * `/pr <worktree_id> [base_branch]`
 * `/connect`
 
@@ -131,13 +137,15 @@ Sharbh mirrors T3 Code environment overrides with fail-closed validation:
 
 All keys are indexed in `search_settings()`. Users can search `3773`, `t3.json`, `steer`, `worktree`, or `device` from the Settings modal.
 
+Sharbh persists all ten keys inside `<state_dir>/antigravity_settings.yaml` through `CMD_SETTINGS_GET` and `CMD_SETTINGS_UPDATE`. Desktop, Web, and TUI synchronize these persisted defaults on each refresh. Untrusted projects cannot weaken hook checks or device approval, and cannot change global port or quota keys.
+
 ## Mobile, TV Wallboard, and Website Product Pages
 
 ### Mobile Surfaces (`srx-mobile`, `app/apple`, `app/android`)
 
 * **Pure-Rust Core (`srx-mobile`):** Tracks `MobileThreadHubState` (`MAX_MOBILE_THREADS = 64`), pending device counts, provider cycling, and fail-closed defaults inside the frozen 8-symbol C-ABI boundary.
-* **Apple SwiftUI (`app/apple`):** Provides `ThreadRecord`, `WorktreePrDraftResp`, `PairedDeviceRecord.approved`, 11 `GatewayClient` async methods, and native Thread Hub, pairing approval, and settings screens.
-* **Android Compose (`app/android`):** Mirrors Apple parity with Kotlin models, 11 `GatewayClient` methods, Compose screens, and unit tests for JSON decoding and TV kiosk guards.
+* **Apple SwiftUI (`app/apple`):** Provides `ThreadRecord`, `WorktreePushResp`, `WorktreePrDraftResp`, `PairedDeviceRecord.approved`, and 14 `GatewayClient` async methods.
+* **Android Compose (`app/android`):** Mirrors Apple parity with Kotlin models, 14 `GatewayClient` methods, Compose screens, and JSON/kiosk unit tests.
 
 ### 10-Foot TV Wallboard (`srx-web /tv`)
 
@@ -147,7 +155,7 @@ All keys are indexed in `search_settings()`. Users can search `3773`, `t3.json`,
 ### Website Product Pages (`srx-site`)
 
 * Publishes `/guides/t3code/` (`gh-pages`), `/docs/guides/t3code/` (`sharbh.dev`), `/migrate/t3code/`, and `/schema/t3code.json`.
-* Adds cross-links in `/workflows/`, `/config/`, and `llms.txt` with `0 B` JavaScript and `0` broken links.
+* Adds cross-links in `/`, `/docs/`, `/surfaces/`, `/workflows/`, `/config/`, and `llms.txt` with `0 B` JavaScript and `0` broken links.
 
 ## Security and Clean-Room Boundary
 

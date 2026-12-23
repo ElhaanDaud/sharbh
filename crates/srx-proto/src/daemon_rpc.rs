@@ -2163,6 +2163,30 @@ pub struct MarketShardListResp {
     pub shards: Vec<MarketShardInfoDto>,
 }
 
+fn default_true() -> bool {
+    true
+}
+
+fn default_thread_provider() -> String {
+    String::from("claude")
+}
+
+fn default_thread_env_mode() -> String {
+    String::from("worktree")
+}
+
+fn default_prompt_delivery() -> String {
+    String::from("steer")
+}
+
+fn default_pr_base_branch() -> String {
+    String::from("main")
+}
+
+fn default_control_plane_port() -> u16 {
+    3773
+}
+
 /// Persisted Antigravity ADE settings returned by `CMD_SETTINGS_GET` (`0x0078`) / `CMD_SETTINGS_UPDATE` (`0x0079`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -2178,6 +2202,26 @@ pub struct AntigravitySettingsDto {
     pub command_allowlist: Vec<String>,
     pub command_denylist: Vec<String>,
     pub browser_allowlist: Vec<String>,
+    #[serde(default = "default_thread_provider")]
+    pub default_thread_provider: String,
+    #[serde(default = "default_thread_env_mode")]
+    pub default_thread_env_mode: String,
+    #[serde(default = "default_prompt_delivery")]
+    pub default_prompt_delivery: String,
+    #[serde(default = "default_true")]
+    pub auto_checkpoint_per_turn: bool,
+    #[serde(default = "default_pr_base_branch")]
+    pub default_pr_base_branch: String,
+    #[serde(default = "default_control_plane_port")]
+    pub control_plane_port: u16,
+    #[serde(default)]
+    pub control_plane_port_offset: u16,
+    #[serde(default = "default_true")]
+    pub t3_untrusted_hooks_blocked: bool,
+    #[serde(default = "default_true")]
+    pub require_approval_for_new_devices: bool,
+    #[serde(default = "default_true")]
+    pub show_byo_quota_telemetry: bool,
 }
 
 impl Default for AntigravitySettingsDto {
@@ -2194,6 +2238,16 @@ impl Default for AntigravitySettingsDto {
             command_allowlist: Vec::new(),
             command_denylist: Vec::new(),
             browser_allowlist: Vec::new(),
+            default_thread_provider: default_thread_provider(),
+            default_thread_env_mode: default_thread_env_mode(),
+            default_prompt_delivery: default_prompt_delivery(),
+            auto_checkpoint_per_turn: true,
+            default_pr_base_branch: default_pr_base_branch(),
+            control_plane_port: default_control_plane_port(),
+            control_plane_port_offset: 0,
+            t3_untrusted_hooks_blocked: true,
+            require_approval_for_new_devices: true,
+            show_byo_quota_telemetry: true,
         }
     }
 }
@@ -2224,6 +2278,26 @@ pub struct AntigravitySettingsUpdateReq {
     pub command_denylist: Option<Vec<String>>,
     #[serde(default)]
     pub browser_allowlist: Option<Vec<String>>,
+    #[serde(default)]
+    pub default_thread_provider: Option<String>,
+    #[serde(default)]
+    pub default_thread_env_mode: Option<String>,
+    #[serde(default)]
+    pub default_prompt_delivery: Option<String>,
+    #[serde(default)]
+    pub auto_checkpoint_per_turn: Option<bool>,
+    #[serde(default)]
+    pub default_pr_base_branch: Option<String>,
+    #[serde(default)]
+    pub control_plane_port: Option<u16>,
+    #[serde(default)]
+    pub control_plane_port_offset: Option<u16>,
+    #[serde(default)]
+    pub t3_untrusted_hooks_blocked: Option<bool>,
+    #[serde(default)]
+    pub require_approval_for_new_devices: Option<bool>,
+    #[serde(default)]
+    pub show_byo_quota_telemetry: Option<bool>,
     #[serde(default)]
     pub project_scoped: bool,
     #[serde(default)]
@@ -2395,5 +2469,37 @@ mod editor_tests {
             };
             assert_eq!(ok_dec, open_resp);
         }
+    }
+
+    #[cfg(feature = "std")]
+    #[test]
+    fn legacy_settings_dto_defaults_t3code_fields_fail_closed() {
+        let legacy = r#"{
+            "active_model": "local-default",
+            "thinking_level": "high",
+            "preset": "request_review",
+            "sandbox_enabled": true,
+            "non_workspace_file_access": "ask",
+            "internet_access": "ask",
+            "notifications_enabled": true,
+            "keep_awake": false,
+            "command_allowlist": [],
+            "command_denylist": [],
+            "browser_allowlist": []
+        }"#;
+        let dto: AntigravitySettingsDto = match serde_json::from_str(legacy) {
+            Ok(v) => v,
+            Err(err) => panic!("decode legacy AntigravitySettingsDto: {err}"),
+        };
+        assert_eq!(dto.default_thread_provider, "claude");
+        assert_eq!(dto.default_thread_env_mode, "worktree");
+        assert_eq!(dto.default_prompt_delivery, "steer");
+        assert!(dto.auto_checkpoint_per_turn);
+        assert_eq!(dto.default_pr_base_branch, "main");
+        assert_eq!(dto.control_plane_port, 3773);
+        assert_eq!(dto.control_plane_port_offset, 0);
+        assert!(dto.t3_untrusted_hooks_blocked);
+        assert!(dto.require_approval_for_new_devices);
+        assert!(dto.show_byo_quota_telemetry);
     }
 }

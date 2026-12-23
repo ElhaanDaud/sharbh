@@ -4909,6 +4909,26 @@ impl SharbhDesktopView {
         Ok(self.status_message.clone())
     }
 
+    /// Persists the current desktop settings (including T3 Code controls) to `srxd`.
+    pub fn persist_settings_to_daemon(&mut self) {
+        if self.shell.is_kiosk_tv() || !self.shell.live_state().connected {
+            return;
+        }
+        let req = self.ag.to_settings_update_req();
+        match self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::SettingsUpdate(req))
+        {
+            Ok(DesktopLiveResult::Settings(dto)) => {
+                self.ag.apply_settings_dto(&dto);
+            }
+            Ok(_) => {}
+            Err(e) => {
+                self.status_message = format!("Settings save failed: {e}");
+            }
+        }
+    }
+
     /// Runs a dry-run `PLAN_PROPOSE` RPC and stages the returned proposal for review.
     pub fn propose_plan_dry_run(&mut self, topic: String) -> Result<(), SurfaceError> {
         let result = self

@@ -3174,38 +3174,122 @@ fn render_thread_hub_html(
         String::new()
     };
 
-    let telemetry_block = match daemon.usage_summary.as_ref() {
-        Some(u) => {
-            let spent = (u.total_usd_micros as f64) / 1_000_000.0;
-            let cap = (u.task_usd_cap_micros as f64) / 1_000_000.0;
-            format!(
-                "<div class=\"badge-row\">\
+    let default_settings = srx_proto::AntigravitySettingsDto::default();
+    let live_settings = daemon
+        .antigravity_settings
+        .as_ref()
+        .unwrap_or(&default_settings);
+    let telemetry_block = if live_settings.show_byo_quota_telemetry {
+        match daemon.usage_summary.as_ref() {
+            Some(u) => {
+                let spent = (u.total_usd_micros as f64) / 1_000_000.0;
+                let cap = (u.task_usd_cap_micros as f64) / 1_000_000.0;
+                format!(
+                    "<div class=\"badge-row\">\
 <span class=\"badge\">BYO Model: {}</span>\
 <span class=\"badge\">Tokens: {} in / {} out</span>\
 <span class=\"badge\">Cost: ${spent:.4} / ${cap:.2}</span>\
 <span class=\"badge\">Breaker: {}</span>\
 </div>",
-                html_escape(&u.active_model),
-                u.prompt_tokens,
-                u.completion_tokens,
-                html_escape(&u.circuit_breaker_state),
-            )
+                    html_escape(&u.active_model),
+                    u.prompt_tokens,
+                    u.completion_tokens,
+                    html_escape(&u.circuit_breaker_state),
+                )
+            }
+            None => String::new(),
         }
-        None => String::new(),
+    } else {
+        String::new()
     };
 
+    let eff_port = live_settings
+        .control_plane_port
+        .saturating_add(live_settings.control_plane_port_offset);
+    let approval_lbl = if live_settings.require_approval_for_new_devices {
+        "Required"
+    } else {
+        "Optional"
+    };
+    let hooks_lbl = if live_settings.t3_untrusted_hooks_blocked {
+        "Blocked"
+    } else {
+        "Warn"
+    };
+    let ckpt_lbl = if live_settings.auto_checkpoint_per_turn {
+        "On"
+    } else {
+        "Off"
+    };
     let settings_block = format!(
         "<div class=\"badge-row\">\
-<span class=\"badge\">Control-Plane: 127.0.0.1:3773</span>\
+<span class=\"badge\">Control-Plane: 127.0.0.1:{eff_port}</span>\
 <span class=\"badge\">Egress: {egress:?}</span>\
-<span class=\"badge\">Device Approval: Required</span>\
-<span class=\"badge\">Untrusted t3.json Hooks: Blocked</span>\
-<span class=\"badge\">Default Env: worktree</span>\
-<span class=\"badge\">Prompt Mode: steer</span>\
-</div>"
+<span class=\"badge\">Device Approval: {approval_lbl}</span>\
+<span class=\"badge\">Untrusted t3.json Hooks: {hooks_lbl}</span>\
+<span class=\"badge\">Default Provider: {}</span>\
+<span class=\"badge\">Default Env: {}</span>\
+<span class=\"badge\">Prompt Mode: {}</span>\
+<span class=\"badge\">Auto Checkpoint: {ckpt_lbl}</span>\
+<span class=\"badge\">PR Base: {}</span>\
+</div>",
+        html_escape(&live_settings.default_thread_provider),
+        html_escape(&live_settings.default_thread_env_mode),
+        html_escape(&live_settings.default_prompt_delivery),
+        html_escape(&live_settings.default_pr_base_branch),
     );
+    let settings_form = if is_operator {
+        let sel = |a: &str, b: &str| if a == b { " selected" } else { "" };
+        let sel_bool = |cur: bool, want: bool| if cur == want { " selected" } else { "" };
+        let mut prov_opts = String::new();
+        for p in [
+            "claude",
+            "codex",
+            "cursor",
+            "grok",
+            "opencode",
+            "antigravity",
+            "local",
+        ] {
+            prov_opts.push_str(&format!(
+                "<option value=\"{p}\"{}>{p}</option>",
+                sel(&live_settings.default_thread_provider, p)
+            ));
+        }
+        format!(
+            "<form class=\"btn-row\" method=\"post\" action=\"/workspace/daemon/settings\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<select name=\"default_thread_provider\">{prov_opts}</select>\
+<select name=\"default_thread_env_mode\"><option value=\"worktree\"{}>worktree</option><option value=\"local\"{}>local</option></select>\
+<select name=\"default_prompt_delivery\"><option value=\"steer\"{}>steer</option><option value=\"queue\"{}>queue</option></select>\
+<input type=\"text\" name=\"default_pr_base_branch\" value=\"{}\" placeholder=\"base branch\">\
+<select name=\"auto_checkpoint_per_turn\"><option value=\"true\"{}>auto-ckpt: on</option><option value=\"false\"{}>auto-ckpt: off</option></select>\
+<select name=\"t3_untrusted_hooks_blocked\"><option value=\"true\"{}>hooks: blocked</option><option value=\"false\"{}>hooks: warn</option></select>\
+<select name=\"require_approval_for_new_devices\"><option value=\"true\"{}>device approval: req</option><option value=\"false\"{}>device approval: opt</option></select>\
+<select name=\"show_byo_quota_telemetry\"><option value=\"true\"{}>quota: on</option><option value=\"false\"{}>quota: off</option></select>\
+<button class=\"btn\" type=\"submit\">Save T3 Settings</button></form>",
+            sel(&live_settings.default_thread_env_mode, "worktree"),
+            sel(&live_settings.default_thread_env_mode, "local"),
+            sel(&live_settings.default_prompt_delivery, "steer"),
+            sel(&live_settings.default_prompt_delivery, "queue"),
+            html_escape(&live_settings.default_pr_base_branch),
+            sel_bool(live_settings.auto_checkpoint_per_turn, true),
+            sel_bool(live_settings.auto_checkpoint_per_turn, false),
+            sel_bool(live_settings.t3_untrusted_hooks_blocked, true),
+            sel_bool(live_settings.t3_untrusted_hooks_blocked, false),
+            sel_bool(live_settings.require_approval_for_new_devices, true),
+            sel_bool(live_settings.require_approval_for_new_devices, false),
+            sel_bool(live_settings.show_byo_quota_telemetry, true),
+            sel_bool(live_settings.show_byo_quota_telemetry, false),
+        )
+    } else {
+        String::new()
+    };
 
-    format!("{approvals_block}{rows}{create_form}{wt_git_block}{telemetry_block}{settings_block}")
+    format!(
+        "{approvals_block}{rows}{create_form}{wt_git_block}{telemetry_block}{settings_block}{settings_form}"
+    )
 }
 
 /// Canonical 42-provider offline catalog exposed across `srx-web` SSR and JSON APIs.
@@ -4720,11 +4804,29 @@ diff --git a/policies/auth.cedar b/policies/auth.cedar
         assert!(html.contains("1200 in / 340 out"));
         assert!(html.contains("127.0.0.1:3773"));
         assert!(html.contains("Untrusted t3.json Hooks: Blocked"));
+        assert!(html.contains("Save T3 Settings"));
+        assert!(html.contains("/workspace/daemon/settings"));
         assert!(!html.contains("<script"));
         assert!(!html.contains("style=\""));
+        daemon.antigravity_settings = Some(srx_proto::AntigravitySettingsDto {
+            default_thread_provider: "codex".to_owned(),
+            default_thread_env_mode: "local".to_owned(),
+            default_prompt_delivery: "queue".to_owned(),
+            control_plane_port: 4773,
+            control_plane_port_offset: 5,
+            show_byo_quota_telemetry: false,
+            ..srx_proto::AntigravitySettingsDto::default()
+        });
+        let tuned_html = render_thread_hub_html(&daemon, EgressTier::LanVpnMesh, "tok-1", "", true);
+        assert!(tuned_html.contains("127.0.0.1:4778"));
+        assert!(tuned_html.contains("Default Provider: codex"));
+        assert!(tuned_html.contains("Default Env: local"));
+        assert!(tuned_html.contains("Prompt Mode: queue"));
+        assert!(!tuned_html.contains("BYO Model: claude-sonnet"));
         let lan_html = render_thread_hub_html(&daemon, EgressTier::LanVpnMesh, "tok-1", "", true);
         assert!(lan_html.contains("/workspace/daemon/worktree/push"));
         let obs_html = render_thread_hub_html(&daemon, EgressTier::LanVpnMesh, "tok-1", "", false);
+        assert!(!obs_html.contains("Save T3 Settings"));
         assert!(!obs_html.contains("/workspace/daemon/thread/queue"));
         assert!(!obs_html.contains("/workspace/daemon/worktree/commit"));
         assert!(!obs_html.contains("/workspace/daemon/worktree/push"));

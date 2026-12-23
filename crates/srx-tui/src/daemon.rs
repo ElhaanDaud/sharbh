@@ -636,6 +636,21 @@ impl DaemonBridge {
             app.pending_device_approvals =
                 devices.iter().filter(|d| !d.revoked && !d.approved).count();
         }
+        if let Ok(bytes) = client.call_raw(srx_proto::CMD_SETTINGS_GET, Vec::new())
+            && let Ok(s) = serde_json::from_slice::<srx_proto::AntigravitySettingsDto>(&bytes)
+        {
+            app.settings_model.default_thread_provider = s.default_thread_provider;
+            app.settings_model.default_thread_env_mode = s.default_thread_env_mode;
+            app.settings_model.default_prompt_delivery = s.default_prompt_delivery;
+            app.settings_model.auto_checkpoint_per_turn = s.auto_checkpoint_per_turn;
+            app.settings_model.default_pr_base_branch = s.default_pr_base_branch;
+            app.settings_model.control_plane_port = s.control_plane_port;
+            app.settings_model.control_plane_port_offset = s.control_plane_port_offset;
+            app.settings_model.t3_untrusted_hooks_blocked = s.t3_untrusted_hooks_blocked;
+            app.settings_model.require_approval_for_new_devices =
+                s.require_approval_for_new_devices;
+            app.settings_model.show_byo_quota_telemetry = s.show_byo_quota_telemetry;
+        }
         true
     }
 

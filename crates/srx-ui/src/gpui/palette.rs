@@ -730,6 +730,7 @@ pub fn render_settings(
                                         next.to_owned();
                                     this.status_message =
                                         format!("Default thread provider: {next}");
+                                    this.persist_settings_to_daemon();
                                     cx.notify();
                                 }
                             }))
@@ -769,6 +770,7 @@ pub fn render_settings(
                                                 next.to_owned();
                                             this.status_message =
                                                 format!("Default thread env: {next}");
+                                            this.persist_settings_to_daemon();
                                             cx.notify();
                                         }
                                     }))
@@ -803,6 +805,7 @@ pub fn render_settings(
                                                 next.to_owned();
                                             this.status_message =
                                                 format!("Prompt delivery: {next}");
+                                            this.persist_settings_to_daemon();
                                             cx.notify();
                                         }
                                     }))
@@ -827,6 +830,7 @@ pub fn render_settings(
                                         if !this.shell.is_kiosk_tv() {
                                             this.ag.settings_model.auto_checkpoint_per_turn =
                                                 !this.ag.settings_model.auto_checkpoint_per_turn;
+                                            this.persist_settings_to_daemon();
                                             cx.notify();
                                         }
                                     }))
@@ -855,6 +859,7 @@ pub fn render_settings(
                                         if !this.shell.is_kiosk_tv() {
                                             this.ag.settings_model.t3_untrusted_hooks_blocked =
                                                 !this.ag.settings_model.t3_untrusted_hooks_blocked;
+                                            this.persist_settings_to_daemon();
                                             cx.notify();
                                         }
                                     }))
@@ -883,6 +888,7 @@ pub fn render_settings(
                                         if !this.shell.is_kiosk_tv() {
                                             this.ag.settings_model.show_byo_quota_telemetry =
                                                 !this.ag.settings_model.show_byo_quota_telemetry;
+                                            this.persist_settings_to_daemon();
                                             cx.notify();
                                         }
                                     }))
@@ -1351,6 +1357,7 @@ pub fn render_settings(
                                 if !this.shell.is_kiosk_tv() {
                                     this.ag.settings_model.require_approval_for_new_devices =
                                         !this.ag.settings_model.require_approval_for_new_devices;
+                                    this.persist_settings_to_daemon();
                                     cx.notify();
                                 }
                             }))

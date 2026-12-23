@@ -335,7 +335,26 @@ fn t3code_web_operator_html_forms_round_trip_live_srxd() {
     assert_eq!(st, 200);
     assert!(body.contains("Handed off"));
 
-    // 6. Archive thread.
+    // 6. Persist T3 Code settings via HTML POST form against live srxd.
+    let h = spawn_one_shot(Arc::clone(&server));
+    let (st, body) = send_http(
+        addr,
+        "POST",
+        "/workspace/daemon/settings",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        &format!(
+            "session_token={tok_enc}&default_thread_provider=codex&default_thread_env_mode=local&default_prompt_delivery=queue&default_pr_base_branch=develop"
+        ),
+    );
+    let _ = h.join();
+    assert_eq!(st, 200);
+    assert!(body.contains("alert-ok"), "settings save failed: {body}");
+    assert!(body.contains("Default Provider: codex"));
+    assert!(body.contains("Default Env: local"));
+    assert!(body.contains("Prompt Mode: queue"));
+    assert!(body.contains("PR Base: develop"));
+
+    // 7. Archive thread.
     let h = spawn_one_shot(Arc::clone(&server));
     let (st, body) = send_http(
         addr,
