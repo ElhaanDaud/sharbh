@@ -886,3 +886,73 @@ fn call_ack<Req: Serialize>(
         .map_err(|e| SurfaceError::Platform(e.to_string()))?;
     Ok(())
 }
+
+impl DesktopDaemonClient {
+    /// Lists durable chat sessions (`CMD_CHAT_SESSION_LIST`).
+    #[cfg(unix)]
+    pub fn list_chat_sessions(&self) -> Result<Vec<srx_proto::ChatSessionRecord>, SurfaceError> {
+        let mut client = self.connect()?;
+        call_empty(&mut client, srx_proto::CMD_CHAT_SESSION_LIST)
+    }
+
+    /// Sends a live prompt (or read-only `/btw`) to `srxd` (`CMD_CHAT_PROMPT`).
+    #[cfg(unix)]
+    pub fn send_chat_prompt(
+        &self,
+        req: &srx_proto::ChatPromptReq,
+    ) -> Result<srx_proto::ChatPromptResp, SurfaceError> {
+        let mut client = self.connect()?;
+        call_json(&mut client, srx_proto::CMD_CHAT_PROMPT, req)
+    }
+
+    /// Syncs pinned session order across desktop and mobile (`CMD_PIN_SYNC`).
+    #[cfg(unix)]
+    pub fn sync_pins(
+        &self,
+        req: &srx_proto::PinSyncReq,
+    ) -> Result<srx_proto::PinSyncResp, SurfaceError> {
+        let mut client = self.connect()?;
+        call_json(&mut client, srx_proto::CMD_PIN_SYNC, req)
+    }
+
+    /// Adds a hash-anchored diff comment (`CMD_DIFF_COMMENT_ADD`).
+    #[cfg(unix)]
+    pub fn add_diff_comment(
+        &self,
+        req: &srx_proto::DiffCommentAddReq,
+    ) -> Result<srx_proto::DiffCommentRecord, SurfaceError> {
+        let mut client = self.connect()?;
+        call_json(&mut client, srx_proto::CMD_DIFF_COMMENT_ADD, req)
+    }
+
+    /// Lists hash-anchored diff comments (`CMD_DIFF_COMMENT_LIST`).
+    #[cfg(unix)]
+    pub fn list_diff_comments(
+        &self,
+        file_path: Option<String>,
+    ) -> Result<Vec<srx_proto::DiffCommentRecord>, SurfaceError> {
+        let mut client = self.connect()?;
+        call_json(
+            &mut client,
+            srx_proto::CMD_DIFF_COMMENT_LIST,
+            &srx_proto::DiffCommentListReq { file_path },
+        )
+    }
+
+    /// Evaluates a voice-log dictation request through `srxd`'s voice safety gate (`CMD_VOICE_SESSION`).
+    #[cfg(unix)]
+    pub fn voice_session(
+        &self,
+        req: &srx_proto::VoiceSessionReq,
+    ) -> Result<srx_proto::VoiceSessionResp, SurfaceError> {
+        let mut client = self.connect()?;
+        call_json(&mut client, srx_proto::CMD_VOICE_SESSION, req)
+    }
+
+    /// Lists configured remote SSH/WSL/relay machines (`CMD_MACHINE_LIST`).
+    #[cfg(unix)]
+    pub fn list_machines(&self) -> Result<Vec<srx_proto::MachineRecord>, SurfaceError> {
+        let mut client = self.connect()?;
+        call_empty(&mut client, srx_proto::CMD_MACHINE_LIST)
+    }
+}

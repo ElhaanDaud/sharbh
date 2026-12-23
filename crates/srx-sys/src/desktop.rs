@@ -1,0 +1,327 @@
+//! Zero-`unsafe` desktop OS shell adapters (`desktop` feature, `FF-071`, `FF-072`, `FF-075`, `FF-079`).
+//!
+//! Uses documented CLI/OS seams only; zero Objective-C/AppKit runtime swizzles.
+
+use crate::SysError;
+use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+/// Allowlisted external editor executables for `ExternalLauncher` (`FF-075`).
+pub const ALLOWED_EXTERNAL_EDITORS: &[&str] = &[
+    "code",
+    "cursor",
+    "zed",
+    "nvim",
+    "vim",
+    "helix",
+    "hx",
+    "emacs",
+    "subl",
+    "idea",
+];
+
+/// Notification payload scrubbed of control characters before OS dispatch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DesktopNotification {
+    pub title: String,
+    pub body: String,
+    pub silent: bool,
+}
+
+/// Sink trait for injectable DND-aware desktop notification tests.
+pub trait NotificationSink: Send + Sync {
+    fn is_dnd_active(&self) -> bool;
+    fn send(&self, notice: &DesktopNotification) -> Result<(), SysError>;
+}
+
+/// DND-aware desktop notifier (`FF-072`).
+pub struct DesktopNotifier {
+    sink: Arc<dyn NotificationSink>,
+}
+
+impl DesktopNotifier {
+    /// Creates a notifier wrapping `sink`.
+    pub fn new(sink: Arc<dyn NotificationSink>) -> Self {
+        Self { sink }
+    }
+
+    /// Dispatches a notification unless Do Not Disturb is active. Returns `true` if sent.
+    pub fn notify(&self, title: &str, body: &str, urgent: bool) -> Result<bool, SysError> {
+        if self.sink.is_dnd_active() && !urgent {
+            return Ok(false);
+        }
+        let clean_title = sanitize_notice_text(title, 128);
+        let clean_body = sanitize_notice_text(body, 512);
+        if clean_title.is_empty() {
+            return Err(SysError::Io("notification title must be non-empty".to_owned()));
+        }
+        self.sink.send(&DesktopNotification {
+            title: clean_title,
+            body: clean_body,
+            silent: !urgent,
+        })?;
+        Ok(true)
+    }
+}
+
+fn sanitize_notice_text(input: &str, max_bytes: usize) -> String {
+    let mut out = String::new();
+    for ch in input.chars() {
+        if ch.is_control() && ch != ' ' {
+            continue;
+        }
+        if out.len() + ch.len_utf8() > max_bytes {
+            break;
+        }
+        out.push(ch);
+    }
+    out.trim().to_owned()
+}
+
+/// Backend trait for keep-awake sleep-inhibition assertions (`FF-072`).
+pub trait PowerAssertionBackend: Send + Sync {
+    fn acquire(&self, reason: &str) -> Result<u64, SysError>;
+    fn release(&self, token: u64);
+}
+
+/// RAII keep-awake assertion that automatically releases on drop (`FF-072`).
+pub struct KeepAwakeGuard {
+    backend: Arc<dyn PowerAssertionBackend>,
+    token: Option<u64>,
+}
+
+impl KeepAwakeGuard {
+    /// Acquires a sleep-inhibition assertion tied to this guard's lifetime.
+    pub fn acquire(backend: Arc<dyn PowerAssertionBackend>, reason: &str) -> Result<Self, SysError> {
+        let clean = sanitize_notice_text(reason, 128);
+        if clean.is_empty() {
+            return Err(SysError::Io("keep-awake reason must be non-empty".to_owned()));
+        }
+        let token = backend.acquire(&clean)?;
+        Ok(Self {
+            backend,
+            token: Some(token),
+        })
+    }
+
+    /// Releases the assertion early if still held.
+    pub fn release(mut self) {
+        if let Some(tok) = self.token.take() {
+            self.backend.release(tok);
+        }
+    }
+}
+
+impl Drop for KeepAwakeGuard {
+    fn drop(&mut self) {
+        if let Some(tok) = self.token.take() {
+            self.backend.release(tok);
+        }
+    }
+}
+
+/// Window-focus-scoped clipboard trait (`FF-079`).
+pub trait ClipboardBackend: Send + Sync {
+    fn read_text(&self) -> Result<String, SysError>;
+    fn write_text(&self, text: &str) -> Result<(), SysError>;
+}
+
+/// In-memory clipboard fake for deterministic tests (`FF-069`).
+#[derive(Default)]
+pub struct MemoryClipboard {
+    buf: Mutex<String>,
+}
+
+impl ClipboardBackend for MemoryClipboard {
+    fn read_text(&self) -> Result<String, SysError> {
+        self.buf
+            .lock()
+            .map(|g| g.clone())
+            .map_err(|_| SysError::Io("clipboard lock poisoned".to_owned()))
+    }
+
+    fn write_text(&self, text: &str) -> Result<(), SysError> {
+        if text.len() > 256 * 1024 {
+            return Err(SysError::Io("clipboard payload exceeds 256 KiB cap".to_owned()));
+        }
+        let mut g = self
+            .buf
+            .lock()
+            .map_err(|_| SysError::Io("clipboard lock poisoned".to_owned()))?;
+        *g = text.to_owned();
+        Ok(())
+    }
+}
+
+/// Focus-gated clipboard wrapper (`FF-079`).
+pub struct OsClipboard {
+    backend: Arc<dyn ClipboardBackend>,
+}
+
+impl OsClipboard {
+    /// Creates a clipboard adapter wrapping `backend`.
+    pub fn new(backend: Arc<dyn ClipboardBackend>) -> Self {
+        Self { backend }
+    }
+
+    /// Reads clipboard text only when the window holds focus.
+    pub fn read_if_focused(&self, window_focused: bool) -> Result<String, SysError> {
+        if !window_focused {
+            return Err(SysError::Unsupported(
+                "clipboard read denied without window focus".to_owned(),
+            ));
+        }
+        self.backend.read_text()
+    }
+
+    /// Writes clipboard text only when the window holds focus.
+    pub fn write_if_focused(&self, window_focused: bool, text: &str) -> Result<(), SysError> {
+        if !window_focused {
+            return Err(SysError::Unsupported(
+                "clipboard write denied without window focus".to_owned(),
+            ));
+        }
+        self.backend.write_text(text)
+    }
+}
+
+/// Confined external editor and file-manager launch command builder (`FF-075`).
+pub struct ExternalLauncher;
+
+impl ExternalLauncher {
+    /// Builds a safe `(program, args)` launch vector for an allowlisted external editor.
+    pub fn editor_command(
+        editor_bin: &str,
+        workspace_root: &Path,
+        rel_path: &str,
+    ) -> Result<(String, Vec<String>), SysError> {
+        let bin = editor_bin.trim();
+        if !ALLOWED_EXTERNAL_EDITORS.contains(&bin) {
+            return Err(SysError::Unsupported(format!(
+                "external editor '{bin}' is not in allowlist"
+            )));
+        }
+        let target = confine_target(workspace_root, rel_path)?;
+        Ok((
+            bin.to_owned(),
+            vec![target.to_string_lossy().into_owned()],
+        ))
+    }
+
+    /// Builds a safe OS reveal command (`open -R`, `xdg-open`, or `explorer /select,`).
+    pub fn reveal_command(
+        workspace_root: &Path,
+        rel_path: &str,
+    ) -> Result<(String, Vec<String>), SysError> {
+        let target = confine_target(workspace_root, rel_path)?;
+        let target_str = target.to_string_lossy().into_owned();
+        #[cfg(target_os = "macos")]
+        {
+            Ok(("open".to_owned(), vec!["-R".to_owned(), target_str]))
+        }
+        #[cfg(target_os = "windows")]
+        {
+            Ok(("explorer".to_owned(), vec![format!("/select,{target_str}")]))
+        }
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            let dir = target
+                .parent()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or(target_str);
+            Ok(("xdg-open".to_owned(), vec![dir]))
+        }
+    }
+}
+
+fn confine_target(workspace_root: &Path, rel_path: &str) -> Result<PathBuf, SysError> {
+    if rel_path.trim().is_empty() || rel_path.contains('\0') {
+        return Err(SysError::PathTraversal("empty or NUL target path".to_owned()));
+    }
+    let rel = Path::new(rel_path);
+    if rel.is_absolute()
+        || rel
+            .components()
+            .any(|c| matches!(c, Component::ParentDir | Component::Prefix(_) | Component::RootDir))
+    {
+        return Err(SysError::PathTraversal(rel_path.to_owned()));
+    }
+    Ok(workspace_root.join(rel))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+    struct FakeSink {
+        dnd: AtomicBool,
+        sent: Mutex<Vec<DesktopNotification>>,
+    }
+
+    impl NotificationSink for FakeSink {
+        fn is_dnd_active(&self) -> bool {
+            self.dnd.load(Ordering::SeqCst)
+        }
+        fn send(&self, notice: &DesktopNotification) -> Result<(), SysError> {
+            self.sent
+                .lock()
+                .map_err(|_| SysError::Io("lock".to_owned()))?
+                .push(notice.clone());
+            Ok(())
+        }
+    }
+
+    struct FakePower {
+        active: AtomicU64,
+    }
+
+    impl PowerAssertionBackend for FakePower {
+        fn acquire(&self, _reason: &str) -> Result<u64, SysError> {
+            Ok(self.active.fetch_add(1, Ordering::SeqCst) + 1)
+        }
+        fn release(&self, _token: u64) {
+            self.active.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+
+    #[test]
+    fn desktop_notifier_respects_dnd_and_scrubs_controls() -> Result<(), SysError> {
+        let sink = Arc::new(FakeSink {
+            dnd: AtomicBool::new(true),
+            sent: Mutex::new(Vec::new()),
+        });
+        let notifier = DesktopNotifier::new(sink.clone());
+        assert!(!notifier.notify("Build\nDone", "ok", false)?);
+        assert!(notifier.notify("Alert\t!", "urgent", true)?);
+        let guard = sink.sent.lock().map_err(|_| SysError::Io("lock".to_owned()))?;
+        assert_eq!(guard.len(), 1);
+        assert_eq!(guard[0].title, "Alert!");
+        Ok(())
+    }
+
+    #[test]
+    fn keep_awake_releases_on_drop_and_clipboard_requires_focus() -> Result<(), SysError> {
+        let power = Arc::new(FakePower {
+            active: AtomicU64::new(0),
+        });
+        {
+            let _g = KeepAwakeGuard::acquire(power.clone(), "running tests")?;
+            assert_eq!(power.active.load(Ordering::SeqCst), 1);
+        }
+        assert_eq!(power.active.load(Ordering::SeqCst), 0);
+
+        let clip = OsClipboard::new(Arc::new(MemoryClipboard::default()));
+        assert!(clip.write_if_focused(false, "secret").is_err());
+        clip.write_if_focused(true, "hello")?;
+        assert_eq!(clip.read_if_focused(true)?, "hello");
+
+        let root = Path::new("/tmp/ws");
+        assert!(ExternalLauncher::editor_command("rm", root, "src/lib.rs").is_err());
+        assert!(ExternalLauncher::editor_command("code", root, "../etc/passwd").is_err());
+        let (prog, args) = ExternalLauncher::editor_command("zed", root, "src/lib.rs")?;
+        assert_eq!(prog, "zed");
+        assert_eq!(args, vec!["/tmp/ws/src/lib.rs"]);
+        Ok(())
+    }
+}

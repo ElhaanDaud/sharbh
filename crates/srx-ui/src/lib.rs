@@ -14,6 +14,7 @@ pub mod gpui_app;
 pub mod icons;
 pub mod ide;
 pub mod media;
+pub mod opencode_desk;
 pub mod security;
 pub mod shell;
 pub mod shm;
@@ -54,6 +55,7 @@ pub use media::{
     MAX_MEDIA_CHUNK_BYTES, MAX_MEDIA_FILE_BYTES, MediaByteRange, MediaCapabilityToken,
     MediaRangeResponse, MediaStreamError, MediaStreamRegistry, parse_range_header,
 };
+pub use opencode_desk::OpenCodeDeskState;
 pub use security::{
     DEEP_LINK_MIN_DWELL_MS, DeepLinkAction, DeepLinkGuard, DropPasteGuard, DropPastePayload,
     MAX_DEEP_LINK_BYTES, MAX_IMAGE_BYTES, MAX_IMAGE_DIM, MAX_MARKDOWN_PREVIEW_BYTES, Osc8LinkGuard,

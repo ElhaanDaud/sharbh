@@ -4,6 +4,8 @@
 //! Root-confined OS primitives for `srxd`, `srx-kernel`, and CLI offline operations.
 
 mod coalesce;
+#[cfg(feature = "desktop")]
+pub mod desktop;
 mod fs;
 mod libexec;
 mod lock;
