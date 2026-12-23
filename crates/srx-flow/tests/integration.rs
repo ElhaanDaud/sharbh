@@ -1137,3 +1137,57 @@ fn prebuilt_freshness_detects_stale_source_edits() -> TestResult {
     let _ = fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn canonical_doors_and_skills_enforce_apache2_core_license() -> TestResult {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let banned = [
+        "core sharbh license stays `mit`",
+        "core license stated as `mit`",
+        "`mit` core license",
+        "clean-room `mit` allowlist",
+    ];
+
+    let mut targets = Vec::new();
+    for entry in fs::read_dir(root.join(".agents/doors"))? {
+        let path = entry?.path();
+        if path.extension().and_then(|s| s.to_str()) == Some("md") {
+            targets.push(path);
+        }
+    }
+    for entry in fs::read_dir(root.join(".agents/skills"))? {
+        let skill = entry?.path().join("SKILL.md");
+        if skill.is_file() {
+            targets.push(skill);
+        }
+    }
+    let claude_design_refresh = root.join(".claude/skills/design-refresh/SKILL.md");
+    if claude_design_refresh.is_file() {
+        targets.push(claude_design_refresh);
+    }
+
+    for path in &targets {
+        let text = fs::read_to_string(path)?;
+        let lower = text.to_ascii_lowercase();
+        for needle in banned {
+            assert!(
+                !lower.contains(needle),
+                "stale MIT core-license rule '{needle}' in {}",
+                path.display()
+            );
+        }
+    }
+
+    for rel in [
+        ".agents/doors/brainstorm.md",
+        ".agents/doors/scout.md",
+        ".agents/skills/design-refresh/SKILL.md",
+    ] {
+        let text = fs::read_to_string(root.join(rel))?;
+        assert!(
+            text.contains("Apache-2.0"),
+            "expected Apache-2.0 core license in {rel}"
+        );
+    }
+    Ok(())
+}

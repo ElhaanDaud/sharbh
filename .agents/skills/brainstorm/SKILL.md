@@ -9,7 +9,7 @@ Arguments: `<argument>` (concept, problem statement, or target path).
 1. Do not edit tracked repository files or `plan/**` during `/brainstorm`.
    Write notes only under gitignored `.srx/runs/<run_id>/brainstorm.md` (`0700`) and redact secrets (`K-INV-12`).
 2. Inspect affected design documents, specifications, and crates read-only.
-   Ground every option in live code and frozen boundaries: `44`-crate workspace, `7`-table `srx-audit.db`, and clean-room `MIT` allowlist.
+   Ground every option in live code and frozen boundaries: `44`-crate workspace, `7`-table `srx-audit.db`, and clean-room `Apache-2.0` core and Cargo license allowlist.
 3. Ask concise alignment questions through native multiple-choice prompts.
    Prefix Option 0 with `(Recommended)`.
 4. Record confirmed decisions, non-goals, key risks, and rejected alternatives in `.srx/runs/<run_id>/brainstorm.md`.

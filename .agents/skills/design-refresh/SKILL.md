@@ -79,7 +79,7 @@ Every upgraded dossier in `dossiers/<slug>/README.md` includes:
 13. `## STRIDE Threat Model` covering Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service, and Elevation of Privilege with vectors, controls, and residual risk.
 14. `## Failure-Mode and Effects Analysis (FMEA)` listing concrete failure modes, severity, likelihood, blast radius, detection, and recovery.
 15. `## Go-to-Market (GTM) Strategy` with a 7-row strategy table (`Target ICP & Buyer`, `Positioning & Messaging`, `Distribution & Acquisition Channels`, `Pricing, Packaging & Monetization`, `Sales Motion & Adoption Loop`, `Ecosystem, Partnerships & Moats`, `Retention, Expansion & Risks`) plus a verdict-aware `### Sharbh Counter-GTM Playbook`.
-16. `## How Sharbh Surpasses or Uses This` with the three mandatory subsections mapped to Sharbh crates, ADRs, and `FF-*` IDs. Core Sharbh license stays `MIT`.
+16. `## How Sharbh Surpasses or Uses This` with the three mandatory subsections mapped to Sharbh crates, ADRs, and `FF-*` IDs. Core Sharbh license stays `Apache-2.0`.
 17. `## Primary Sources` with clickable Markdown links to primary docs, changelogs, advisories, and arXiv papers.
 18. `## Cross-References` linking peer dossiers, `../../design/landscape.md`, `../../design/sharbh.md`, and `../README.md`.
 
@@ -88,4 +88,4 @@ Every upgraded dossier in `dossiers/<slug>/README.md` includes:
 * Follow ASD-STE100 Issue 9 style in all prose.
 * Never use `<!-- srx:sync:start:* -->` inside `dossiers/*/README.md`.
 * Never invent commit SHAs, versions, CVEs, flags, or benchmarks. Mark `Unmeasured` or `Undisclosed` where data does not exist.
-* Keep Sharbh core license stated as `MIT`, never `MIT OR Apache-2.0`.
+* Keep Sharbh core license stated as `Apache-2.0`, never `MIT` or `MIT OR Apache-2.0`.

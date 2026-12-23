@@ -9,7 +9,7 @@ Arguments: `{{args}}` (optional `--discover`, `--slug <slug>`, `--tier <tier>`, 
    - `## Release Notes and Feature Evolution`
    - `## Application Settings, Keybindings, and Configuration Schema`
    - `## Developer Workflow Analysis`
-   - All existing required sections, Mermaid diagram, `MIT` core license, and clickable primary URLs.
+   - All existing required sections, Mermaid diagram, `Apache-2.0` core license, and clickable primary URLs.
 5. Update cross-ADE synthesis maps (`design/settings.md`, `design/journeys.md`) and ground novel mechanisms in `research/catalog.yaml` via `srx research` or `cargo xtask research`.
 6. Stop before file edits under `--plan-only`.
 7. Run a parallel cold EGM dossier audit (`egm-codebase-details`, `egm-structural`, `egm-comprehension`, `egm-style` compiled by `egm-synthesizer`) on each changed dossier to verify factual citations, schema accuracy, section symmetry, and ASD-STE100 clarity.
