@@ -278,6 +278,18 @@ fn game_meta(game: &str) -> (&'static str, &'static str, &'static str, &'static 
             "git-branch",
             "icon-chip icon-chip--danger",
         ),
+        "swarm" => (
+            "PARALLEL REFINERY",
+            "WAVE",
+            "git-branch",
+            "icon-chip icon-chip--warn",
+        ),
+        "voice" => (
+            "ACOUSTIC GATE",
+            "UTTERANCE",
+            "shield-alert",
+            "icon-chip icon-chip--info",
+        ),
         _ => ("INTERACTIVE DRILL", "ROUND", "gamepad-2", "icon-chip"),
     }
 }
@@ -391,9 +403,9 @@ pub fn render_games_arcade(
 <section class=\"trinity-arcades\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRINITY 3D WEBGL2 ARCADES</div><h2>Play Across All Three Repositories</h2></div></div>\n\
 <div class=\"grid grid-3\">\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">SHARBH ADE &middot; sr / srx</div><h3>4 Dedicated 3D Games</h3><p class=\"muted\">Play CEDAR: BREACH, UNDO: REWIND, TOKENS: CRUSH, and LATTICE: TRISHULA inside one scoped WebGL2 engine.</p></div><span class=\"card-foot\">Launch CEDAR: BREACH {}</span></a>\n\
-<a class=\"card-link\" href=\"https://shulni.sharbh.dev/learn/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHULNI COMPILER &middot; sn / .sn</div><h3>4 Shulni Compiler Games</h3><p class=\"muted\">Play EFFECT: BREAKER, ARENA: FLOOR, SECRET: OPAQUE, and CAS: LEASE across the Shulni arcade hub.</p></div><span class=\"card-foot\">shulni.sharbh.dev/learn/ {}</span></a>\n\
-<a class=\"card-link\" href=\"https://prangri.sharbh.dev/play/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">PRANGRI TOOLKIT &middot; pn</div><h3>4 Prangri Toolkit Games</h3><p class=\"muted\">Play CAPSULE: OCCLUDE, TILE: PACER, PALETTE: G13, and SEAM: FAILOVER across the Prangri arcade hub.</p></div><span class=\"card-foot\">prangri.sharbh.dev/play/ {}</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">SHARBH ADE &middot; sr / srx</div><h3>6 Dedicated 3D Games</h3><p class=\"muted\">Play CEDAR: BREACH, UNDO: REWIND, TOKENS: CRUSH, LATTICE: TRISHULA, SWARM: REFINERY, and VOICE: GUARD inside one scoped WebGL2 engine.</p></div><span class=\"card-foot\">Launch CEDAR: BREACH {}</span></a>\n\
+<a class=\"card-link\" href=\"https://shulni.sharbh.dev/learn/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHULNI COMPILER &middot; sn / .sn</div><h3>6 Shulni Compiler Games</h3><p class=\"muted\">Play EFFECT: BREAKER, ARENA: FLOOR, SECRET: OPAQUE, CAS: LEASE, C11: STRICT, and PQC: XWING across the Shulni arcade hub.</p></div><span class=\"card-foot\">shulni.sharbh.dev/learn/ {}</span></a>\n\
+<a class=\"card-link\" href=\"https://prangri.sharbh.dev/play/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">PRANGRI TOOLKIT &middot; pn</div><h3>6 Prangri Toolkit Games</h3><p class=\"muted\">Play CAPSULE: OCCLUDE, TILE: PACER, PALETTE: G13, SEAM: FAILOVER, GLYPH: ATLAS, and FOCUS: LOCK across the Prangri arcade hub.</p></div><span class=\"card-foot\">prangri.sharbh.dev/play/ {}</span></a>\n\
 </div>\n\
 </section>\n",
         icon("gamepad-2"),
@@ -679,7 +691,7 @@ fn render_console_stage(game: &str) -> String {
     }
 }
 
-pub const ARCADE_ENABLED_GAMES: &[&str] = &["cedar", "undo", "tokens", "lattice"];
+pub const ARCADE_ENABLED_GAMES: &[&str] = &["cedar", "undo", "tokens", "lattice", "swarm", "voice"];
 
 pub fn render_drill(
     scenario: &GameScenario,
@@ -756,6 +768,28 @@ pub fn render_drill(
                     "Preset: RequireSignedDiff",
                     "Trishula 3-Axis Posture Telemetry",
                     "Active gate enforces <code>AirgapLocal</code> egress and blocks unbound <code>DarkFactory x Tier3</code> runs (<code>specs/sandbox.md</code>). Press Esc to close or release focus.",
+                ),
+                "swarm" => (
+                    "SWARM REFINERY 3D Arcade",
+                    "Concurrent lock collision veil active. Press X or Dismiss Veil.",
+                    "Press Ignite Refinery to start WebGL2 simulation and synth cues.",
+                    "Ignite Refinery",
+                    "Preset: RequireWorktreeIso",
+                    "Preset: RequireSshSign",
+                    "Preset: DenyForcePushMain",
+                    "Refinery Worktree DAG Telemetry",
+                    "Active gate enforces dedicated worktrees, verified pre-commit hooks, and SSH-signed promotions (<code>design/workflows.md</code>). Press Esc to close or release focus.",
+                ),
+                "voice" => (
+                    "VOICE GUARD 3D Arcade",
+                    "Prompt-injection veil active. Press X or Dismiss Veil.",
+                    "Press Ignite Guard to start WebGL2 simulation and synth cues.",
+                    "Ignite Guard",
+                    "Preset: DenyVoiceOnlyExec",
+                    "Preset: RequirePushToTalk",
+                    "Preset: QuarantineTaintedMcp",
+                    "Voice Guard Telemetry (Inv 3 / Inv 4)",
+                    "Active gate blocks voice-only destructive commands and quarantines tainted MCP replies (<code>specs/sandbox.md</code>). Press Esc to close or release focus.",
                 ),
                 _ => (
                     "CEDAR BREACH 3D Arcade",

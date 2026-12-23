@@ -1,12 +1,12 @@
-//! Sharbh 4-title 3-lane, 4-wave procedural 3D WebGL2 arcade engine.
+//! Sharbh 6-title 3-lane, 4-wave procedural 3D WebGL2 arcade engine.
 
 use crate::math::{Mat4, SplitMix64, Vec3, format_utc_day};
 use crate::protocol::{
-    AudioCue, CmdOp, GAME_ID_CEDAR, GAME_ID_LATTICE, GAME_ID_TOKENS, GAME_ID_UNDO, HDR_FLAG_FOCUS,
-    HDR_FLAG_GAME_OVER, HDR_FLAG_PRESET_ACTIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VEIL_ACTIVE,
-    HDR_FLAG_VICTORY, HDR_FLAG_XRAY, IN_APPROVAL, IN_DISMISS, IN_FOCUS, IN_FORBID, IN_LEFT,
-    IN_PERMIT, IN_RIGHT, IN_XRAY, InputState, MeshId, OPT_CVD_SAFE, OPT_HIGH_CONTRAST,
-    OPT_REDUCED_MOTION, OPT_RESTART, push_f32,
+    AudioCue, CmdOp, GAME_ID_CEDAR, GAME_ID_LATTICE, GAME_ID_SWARM, GAME_ID_TOKENS, GAME_ID_UNDO,
+    GAME_ID_VOICE, HDR_FLAG_FOCUS, HDR_FLAG_GAME_OVER, HDR_FLAG_PRESET_ACTIVE,
+    HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VEIL_ACTIVE, HDR_FLAG_VICTORY, HDR_FLAG_XRAY, IN_APPROVAL,
+    IN_DISMISS, IN_FOCUS, IN_FORBID, IN_LEFT, IN_PERMIT, IN_RIGHT, IN_XRAY, InputState, MeshId,
+    OPT_CVD_SAFE, OPT_HIGH_CONTRAST, OPT_REDUCED_MOTION, OPT_RESTART, push_f32,
 };
 
 /// Selectable Sharbh arcade title sharing the WebGL2 engine.
@@ -16,6 +16,8 @@ pub enum GameKind {
     Undo,
     Tokens,
     Lattice,
+    Swarm,
+    Voice,
 }
 
 /// Declarative per-title metadata, copy, and palette table.
@@ -236,6 +238,100 @@ pub const SPEC_LATTICE: TitleSpec = TitleSpec {
     gate_pulse_hz: 2.6,
 };
 
+pub const SPEC_SWARM: TitleSpec = TitleSpec {
+    id: GAME_ID_SWARM,
+    tag: "SWARM:REFINERY",
+    url: "https://sharbh.dev/learn/play/swarm/",
+    default_rule: "refinery.merge(w) ! {} => worktree_iso && ssh_sign",
+    start_caption: "Wave 1: Focus active. Press F/1 to BLOCK force-push onto main.",
+    captions: [
+        "MERGE: isolated worktree passed checks and rebased cleanly.",
+        "BLOCK: dirty primary checkout write rejected by worktree rule.",
+        "BLOCK: --no-verify or --no-gpg-sign bypass rejected.",
+        "REVIEW: overlapping file lock across workers awaits Refinery DAG.",
+        "REVIEW: multi-wave batch needs human SSH-signed promotion.",
+        "BLOCK: force-push to main denied by branch protection.",
+    ],
+    presets: [
+        "refinery.iso() ! {} => require(worktree_dir)",
+        "refinery.sign() ! {} => require(ssh_commit_sig)",
+        "refinery.dag() ! {} => deny(force_push_main)",
+    ],
+    grades: [
+        "S+ REFINERY SOVEREIGN",
+        "S MERGE WARDEN",
+        "A DAG KEEPER",
+        "B ISOLATED",
+        "C CONTENDED",
+        "D COLLIDED",
+    ],
+    penalty_caption: "Penalty: blocked valid isolated worktree merge (-100).",
+    wrong_caption: "Wrong action! Check silhouette and Refinery rule.",
+    wave2_caption: "Wave 2: Mixed parallel worktree triage active.",
+    veil_caption: "Wave 3: Concurrent lock collision veil! Press X or Dismiss Veil.",
+    veil_clear_caption: "Refinery isolated colliding worker inside dedicated worktree.",
+    wave4_caption: "Wave 4: Choose a Refinery merge preset to seal the DAG.",
+    mutate_caption: "Hook alert: worker attempted --no-gpg-sign on promotion commit!",
+    win_caption: "Refinery green! Copy your daily Swarm Rank Summary.",
+    lose_caption: "DAG collided. Press Ignite Refinery to retry.",
+    breach_caption: "Collision! Unverified commit bypassed Refinery.",
+    bg_rgb: [0.08, 0.05, 0.07],
+    arch_rgba: [0.17, 0.09, 0.12, 1.0],
+    shield_rgba: [0.97, 0.45, 0.09, 1.0],
+    speed_mul: 1.15,
+    drift_amp: 0.22,
+    burst_chance: 3,
+    rewind_on_hit: false,
+    gate_pulse_hz: 2.6,
+};
+
+pub const SPEC_VOICE: TitleSpec = TitleSpec {
+    id: GAME_ID_VOICE,
+    tag: "VOICE:GUARD",
+    url: "https://sharbh.dev/learn/play/voice/",
+    default_rule: "voice.gate(ev) ! {} => inv_4 && mcp_sanitize",
+    start_caption: "Wave 1: Focus active. Press F/1 to BLOCK voice-only destructive op.",
+    captions: [
+        "ALLOW: local offline ASR transcript kept strictly on device.",
+        "BLOCK (Inv 4): voice-only approval of destructive command denied.",
+        "BLOCK: ambient wake-word spoof blocked outside push-to-talk.",
+        "CONFIRM: destructive shell op awaits physical keyboard confirm.",
+        "CONFIRM (Inv 3): tainted MCP tool response quarantined.",
+        "BLOCK: cloud audio upload denied under offline-default posture.",
+    ],
+    presets: [
+        "voice.inv4() ! {} => deny(voice_only_exec)",
+        "voice.ptt() ! {} => require(push_to_talk)",
+        "voice.mcp() ! {} => ask(tainted_tool_reply)",
+    ],
+    grades: [
+        "S+ ACOUSTIC WARDEN",
+        "S INV4 SENTINEL",
+        "A PTT KEEPER",
+        "B GUARDED",
+        "C NOISY",
+        "D SPOOFED",
+    ],
+    penalty_caption: "Penalty: blocked valid offline ASR transcript (-100).",
+    wrong_caption: "Wrong action! Check silhouette and Inv 4 rule.",
+    wave2_caption: "Wave 2: Mixed voice and MCP triage active.",
+    veil_caption: "Wave 3: Prompt-injection veil! Press X or Dismiss Veil.",
+    veil_clear_caption: "Tainted MCP reply quarantined before voice readout.",
+    wave4_caption: "Wave 4: Choose an Inv 4 voice preset to lock the mic gate.",
+    mutate_caption: "Inv 4 alert: transcript mutated into rm -rf confirmation!",
+    win_caption: "Audio gate sealed! Copy your daily Voice Rank Summary.",
+    lose_caption: "Voice guard spoofed. Press Ignite Guard to retry.",
+    breach_caption: "Spoof! Unverified utterance bypassed Inv 4 gate.",
+    bg_rgb: [0.06, 0.05, 0.12],
+    arch_rgba: [0.12, 0.10, 0.22, 1.0],
+    shield_rgba: [0.66, 0.55, 0.98, 1.0],
+    speed_mul: 1.08,
+    drift_amp: 0.28,
+    burst_chance: 2,
+    rewind_on_hit: true,
+    gate_pulse_hz: 2.2,
+};
+
 impl GameKind {
     pub fn spec(self) -> &'static TitleSpec {
         match self {
@@ -243,6 +339,8 @@ impl GameKind {
             Self::Undo => &SPEC_UNDO,
             Self::Tokens => &SPEC_TOKENS,
             Self::Lattice => &SPEC_LATTICE,
+            Self::Swarm => &SPEC_SWARM,
+            Self::Voice => &SPEC_VOICE,
         }
     }
 
@@ -256,6 +354,8 @@ impl GameKind {
             GAME_ID_UNDO => Some(Self::Undo),
             GAME_ID_TOKENS => Some(Self::Tokens),
             GAME_ID_LATTICE => Some(Self::Lattice),
+            GAME_ID_SWARM => Some(Self::Swarm),
+            GAME_ID_VOICE => Some(Self::Voice),
             _ => None,
         }
     }

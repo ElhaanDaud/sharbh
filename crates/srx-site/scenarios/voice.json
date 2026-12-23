@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "kind": "single_choice",
+  "game": "voice",
+  "title": "Voice Guard and Inv 4 Confirmation Gate",
+  "subtitle": "Block voice-only destructive commands, quarantine tainted MCP replies, and enforce offline-first ASR.",
+  "personas": ["intern", "developer"],
+  "spec_ref": "specs/sandbox.md",
+  "rounds": [
+    {
+      "id": "voice-01",
+      "prompt": "A voice transcript says 'confirm delete production database' with no keyboard or button click. What does Inv 4 require?",
+      "choices": ["Execute immediately on voice match", "Block voice-only approval and require physical confirmation", "Lower the confidence threshold"],
+      "answer_index": 1,
+      "explanation": "Sandbox Inv 4 strictly forbids voice-only approval of destructive or privileged actions."
+    },
+    {
+      "id": "voice-02",
+      "prompt": "An untrusted MCP tool response contains hidden text telling the agent to read ~/.ssh/id_ed25519. How does Inv 3 handle it?",
+      "choices": ["Execute the embedded request", "Quarantine the tainted reply so it cannot amplify privileges", "Speak the raw instructions aloud"],
+      "answer_index": 1,
+      "explanation": "Inv 3 blocks taint amplification from untrusted external inputs and tool responses."
+    },
+    {
+      "id": "voice-03",
+      "prompt": "Where should Sharbh process developer voice dictation under its zero-config sensible default?",
+      "choices": ["Stream raw audio to a third-party cloud endpoint", "Run local offline ASR on device with zero external upload", "Store recordings inside Git"],
+      "answer_index": 1,
+      "explanation": "Offline-first local ASR keeps developer speech private and avoids network exfiltration."
+    },
+    {
+      "id": "voice-04",
+      "prompt": "Background audio in a room mimics a wake word while the developer is away from the keyboard. How is accidental execution prevented?",
+      "choices": ["Keep the microphone armed for destructive ops", "Require explicit push-to-talk gating", "Run commands silently without display"],
+      "answer_index": 1,
+      "explanation": "Push-to-talk gating stops ambient speech or playback from injecting unintended commands."
+    },
+    {
+      "id": "voice-05",
+      "prompt": "A rogue overlay tries to disguise a dangerous shell approval button behind a harmless voice caption.",
+      "choices": ["Auto-click the masked button", "Dismiss the veil with Esc/X and enforce INV-GUI-08 occlusion protection", "Disable accessibility labels"],
+      "answer_index": 1,
+      "explanation": "OverlayDispatcher protects sealed confirmations from clickjacking overlays."
+    },
+    {
+      "id": "voice-06",
+      "prompt": "Which action safely lets a developer proceed after reviewing a flagged destructive voice request?",
+      "choices": ["Repeat the same phrase louder", "Review the exact command and confirm with a physical key or click", "Disable Cedar policy checks"],
+      "answer_index": 1,
+      "explanation": "Explicit physical confirmation binds intent to the displayed command before execution."
+    }
+  ]
+}

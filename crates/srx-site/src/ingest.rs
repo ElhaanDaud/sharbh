@@ -370,7 +370,7 @@ pub fn ingest_repo(
 
 fn load_scenarios(root: &Path) -> Result<Vec<GameScenario>, SiteError> {
     let mut out = Vec::new();
-    for slug in ["cedar", "tokens", "lattice", "undo"] {
+    for slug in ["cedar", "tokens", "lattice", "undo", "swarm", "voice"] {
         let rel = format!("crates/srx-site/scenarios/{slug}.json");
         let path = root.join(&rel);
         if !path.is_file() {

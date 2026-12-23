@@ -93,7 +93,8 @@ pub extern "C" fn arcade_input_ptr() -> *mut u8 {
 mod tests {
     use super::*;
     use srx_arcade::protocol::{
-        GAME_ID_CEDAR, GAME_ID_LATTICE, GAME_ID_TOKENS, GAME_ID_UNDO, RC_INVALID_GAME,
+        GAME_ID_CEDAR, GAME_ID_LATTICE, GAME_ID_SWARM, GAME_ID_TOKENS, GAME_ID_UNDO, GAME_ID_VOICE,
+        RC_INVALID_GAME,
     };
 
     static TEST_LOCK: Mutex<()> = Mutex::new(());
@@ -118,8 +119,17 @@ mod tests {
         assert!(arcade_cmd_ptr().is_null());
         assert!(arcade_input_ptr().is_null());
 
+        assert_eq!(arcade_init(0, 20_000, 640, 480, 0), RC_INVALID_GAME);
+        assert_eq!(arcade_init(7, 20_000, 640, 480, 0), RC_INVALID_GAME);
         assert_eq!(arcade_init(99, 20_000, 640, 480, 0), RC_INVALID_GAME);
-        for game_id in [GAME_ID_CEDAR, GAME_ID_UNDO, GAME_ID_TOKENS, GAME_ID_LATTICE] {
+        for game_id in [
+            GAME_ID_CEDAR,
+            GAME_ID_UNDO,
+            GAME_ID_TOKENS,
+            GAME_ID_LATTICE,
+            GAME_ID_SWARM,
+            GAME_ID_VOICE,
+        ] {
             reset_engine();
             assert_eq!(arcade_init(game_id, 20_000, 0, u32::MAX, 0), RC_OK);
             assert!(arcade_cmd_ptr().is_null());

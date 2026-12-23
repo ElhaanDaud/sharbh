@@ -292,6 +292,8 @@ fn is_arcade_route(rel_out: &str) -> bool {
             | "learn/play/undo/index.html"
             | "learn/play/tokens/index.html"
             | "learn/play/lattice/index.html"
+            | "learn/play/swarm/index.html"
+            | "learn/play/voice/index.html"
     )
 }
 
@@ -335,6 +337,8 @@ fn verify_website_headers(headers: &str, allow_arcade: bool) -> Result<(), SiteE
             "/learn/play/undo/*",
             "/learn/play/tokens/*",
             "/learn/play/lattice/*",
+            "/learn/play/swarm/*",
+            "/learn/play/voice/*",
         ] {
             let sec = sections.get(pat).ok_or_else(|| {
                 SiteError::SecurityViolation(format!("_headers missing '{pat}' arcade section."))
@@ -427,6 +431,8 @@ fn verify_arcade_script_tag(
         "learn/play/undo/index.html" => "data-game-id=\"2\"",
         "learn/play/tokens/index.html" => "data-game-id=\"3\"",
         "learn/play/lattice/index.html" => "data-game-id=\"4\"",
+        "learn/play/swarm/index.html" => "data-game-id=\"5\"",
+        "learn/play/voice/index.html" => "data-game-id=\"6\"",
         _ => "data-game-id=\"1\"",
     };
     if !tag.contains(expected_gid) {

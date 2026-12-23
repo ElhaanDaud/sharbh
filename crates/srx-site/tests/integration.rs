@@ -65,7 +65,7 @@ fn live_repo_dual_target_check_passes() {
         assert_eq!(m.wasm_file_count, 0);
         assert_eq!(m.broken_link_count, 0);
         assert_eq!(m.subtrack_count, 20);
-        assert_eq!(m.scenario_round_count, 26);
+        assert_eq!(m.scenario_round_count, 38);
         assert_eq!(m.dossier_count, m.ledger_source_count);
     }
 }
@@ -994,6 +994,20 @@ fn arcade_airlock_allows_only_cedar_and_rejects_tampering() {
     assert!(lattice_html.contains("data-game-id=\"4\""));
     assert!(lattice_html.contains("Ignite Lattice"));
     assert!(!lattice_html.contains("<noscript"));
+    let swarm_html = fs::read_to_string(out.join("learn/play/swarm/index.html"))
+        .unwrap_or_else(|e| panic!("read swarm: {e}"));
+    assert!(swarm_html.contains("integrity=\"sha256-"));
+    assert!(swarm_html.contains("data-wasm-integrity=\"sha256-"));
+    assert!(swarm_html.contains("data-game-id=\"5\""));
+    assert!(swarm_html.contains("Ignite Refinery"));
+    assert!(!swarm_html.contains("<noscript"));
+    let voice_html = fs::read_to_string(out.join("learn/play/voice/index.html"))
+        .unwrap_or_else(|e| panic!("read voice: {e}"));
+    assert!(voice_html.contains("integrity=\"sha256-"));
+    assert!(voice_html.contains("data-wasm-integrity=\"sha256-"));
+    assert!(voice_html.contains("data-game-id=\"6\""));
+    assert!(voice_html.contains("Ignite Guard"));
+    assert!(!voice_html.contains("<noscript"));
     let hub_html = fs::read_to_string(out.join("learn/play/index.html"))
         .unwrap_or_else(|e| panic!("read learn/play hub: {e}"));
     assert!(!hub_html.contains("<script"));

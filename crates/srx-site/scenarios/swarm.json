@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "kind": "single_choice",
+  "game": "swarm",
+  "title": "Refinery Worktree DAG and Signed Merge",
+  "subtitle": "Isolate parallel agent workers in dedicated worktrees and promote only verified SSH-signed commits.",
+  "personas": ["developer", "architect"],
+  "spec_ref": "design/workflows.md",
+  "rounds": [
+    {
+      "id": "swarm-01",
+      "prompt": "Two parallel agent sessions start work at the same time on separate features. Where should each session edit files?",
+      "choices": ["Share the dirty primary main checkout", "Create dedicated Git worktrees under ~/Knowledge/worktrees/", "Write directly into /tmp without Git"],
+      "answer_index": 1,
+      "explanation": "Dedicated worktrees under ~/Knowledge/worktrees/ prevent file collisions and survive restarts."
+    },
+    {
+      "id": "swarm-02",
+      "prompt": "An automated worker tries to run git commit --no-verify --no-gpg-sign to bypass a slow hook. What must happen?",
+      "choices": ["Allow the commit on main", "Reject the bypass and run pre-commit checks", "Disable SSH signing globally"],
+      "answer_index": 1,
+      "explanation": "Sharbh prohibits --no-verify and --no-gpg-sign so every promoted commit stays verified."
+    },
+    {
+      "id": "swarm-03",
+      "prompt": "Several Refinery workers complete unsigned local task commits in parallel. How do they land on origin/main?",
+      "choices": ["Force-push each worker branch to main", "Promote the verified batch through one human SSH-signed wave commit", "Delete the git history and copy files"],
+      "answer_index": 1,
+      "explanation": "Refinery runs unified sync checks once per batch and promotes via one SSH-signed commit."
+    },
+    {
+      "id": "swarm-04",
+      "prompt": "origin/main moved forward while your worktree tests ran. Which Git action integrates upstream changes?",
+      "choices": ["git push --force origin HEAD:main", "git pull --rebase origin main", "git reset --hard HEAD~5"],
+      "answer_index": 1,
+      "explanation": "Rebasing onto origin/main keeps history linear without overwriting upstream commits."
+    },
+    {
+      "id": "swarm-05",
+      "prompt": "Before committing inside a new Sharbh worktree, which identity must git config show?",
+      "choices": ["root@localhost", "Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>", "Any random placeholder email"],
+      "answer_index": 1,
+      "explanation": "Every Sharbh worktree commit verifies repo-local name and email before signing."
+    },
+    {
+      "id": "swarm-06",
+      "prompt": "A worker finishes and its commit is pushed cleanly to origin/main. What is the cleanup step?",
+      "choices": ["Leave orphaned worktrees forever", "Remove the dedicated worktree and delete the merged task branch", "Modify unrelated dirty files in main"],
+      "answer_index": 1,
+      "explanation": "Removing merged worktrees keeps repository metadata clean and avoids stale locks."
+    }
+  ]
+}

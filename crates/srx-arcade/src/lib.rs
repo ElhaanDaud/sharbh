@@ -207,8 +207,8 @@ mod tests {
     use crate::cedar::{Action, PayloadKind, SnPreset, score_grade, score_grade_for};
     use crate::math::{SplitMix64, delta_e_ok, format_utc_day, simulate_deutan};
     use crate::protocol::{
-        GAME_ID_CEDAR, GAME_ID_LATTICE, GAME_ID_TOKENS, GAME_ID_UNDO, IN_FORBID, IN_XRAY,
-        OPT_REDUCED_MOTION,
+        GAME_ID_CEDAR, GAME_ID_LATTICE, GAME_ID_SWARM, GAME_ID_TOKENS, GAME_ID_UNDO, GAME_ID_VOICE,
+        IN_FORBID, IN_XRAY, OPT_REDUCED_MOTION,
     };
     use crate::shaders::GLSL_MAX_BYTES;
 
@@ -364,6 +364,20 @@ mod tests {
                 "LATTICE:TRISHULA",
                 "https://sharbh.dev/learn/play/lattice/",
                 "S+ TRISHULA SOVEREIGN",
+            ),
+            (
+                GAME_ID_SWARM,
+                GameKind::Swarm,
+                "SWARM:REFINERY",
+                "https://sharbh.dev/learn/play/swarm/",
+                "S+ REFINERY SOVEREIGN",
+            ),
+            (
+                GAME_ID_VOICE,
+                GameKind::Voice,
+                "VOICE:GUARD",
+                "https://sharbh.dev/learn/play/voice/",
+                "S+ ACOUSTIC WARDEN",
             ),
         ];
         for (id, kind, tag, url, top_grade) in cases {

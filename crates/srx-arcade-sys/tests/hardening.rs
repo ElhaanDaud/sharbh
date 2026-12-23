@@ -82,7 +82,7 @@ fn invalid_game_ids_rejected_without_clobbering_live_engine() {
     assert!(baseline_len >= HEADER_SIZE as u32);
     assert_valid_frame(&read_cmd_buf(baseline_len));
 
-    for bad_id in [0u32, 5, 99, u32::MAX] {
+    for bad_id in [0u32, 7, 99, u32::MAX] {
         assert_eq!(
             arcade_init(bad_id, 20_809, 960, 540, 0),
             RC_INVALID_GAME,
