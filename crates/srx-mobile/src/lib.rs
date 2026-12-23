@@ -13,9 +13,9 @@ pub use companion::{
     MAX_MOBILE_MARKET_QUERY_BYTES, MAX_MOBILE_MARKET_ROWS, MAX_MOBILE_THREADS, MAX_PINNED_SESSIONS,
     MAX_PREDICTIVE_CONFIRMED_BYTES, MAX_PREDICTIVE_SPECULATIVE_BYTES, MAX_SEEN_PUSH_BOXES,
     MAX_STYLUS_DOC_REF_BYTES, MAX_STYLUS_POINTS_PER_STROKE, MAX_STYLUS_STROKES,
-    MAX_TOTAL_DRAFT_BYTES, MobileMarketplaceCatalog, MobileSettingsProfile, MobileThreadHubState,
-    MobileThreadSummary, OfflineDraft, OfflineDraftQueue, PinOrderState, PredictiveTerminalState,
-    PushBoxDecryptor, StylusQueue, TvFocusController,
+    MAX_TOTAL_DRAFT_BYTES, MobileMarketplaceCatalog, MobilePostureState, MobileSettingsProfile,
+    MobileThreadHubState, MobileThreadSummary, OfflineDraft, OfflineDraftQueue, PinOrderState,
+    PredictiveTerminalState, PushBoxDecryptor, StylusQueue, TvFocusController,
 };
 pub use ffi::{
     MAX_MOBILE_SESSIONS, SRX_MOBILE_ERR_DECODE, SRX_MOBILE_ERR_INTERNAL,
@@ -29,6 +29,7 @@ pub use security::{
     PairingGuard, approval_receipt_digest, biometric_assertion_digest, decode_ext_tlv,
     encode_ext_tlv, pairing_ticket_signing_bytes,
 };
+pub use srx_kit::{AirgapSurfaceView, ProximitySurfaceView};
 pub use srx_proto::{MAX_PUSH_BOX_TTL_NS, clear_event_signing_bytes_v2};
 pub use types::{
     ApprovalCard, ApprovalDecision, ApprovalReceipt, BiometricAssertion, DpadDirection,

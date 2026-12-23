@@ -14,9 +14,14 @@ use crate::workspace::{
 use srx_icons::theme::{Rgba8, ThemeId, ThemePolarity, spec_for};
 use srx_icons::{FileTint, OpticalSize, resolve_file_icon};
 use srx_kit::tv::{TV_OVERSCAN_PERCENT, TvFocusProfile, TvSanitizedView, canonical_wallboard_grid};
-use srx_kit::{DiffHunkRisk, classify_hunk_risk, format_ambient_usage_badge};
+use srx_kit::{
+    AirgapSurfaceView, DiffHunkRisk, ProximitySurfaceView, classify_hunk_risk,
+    format_ambient_usage_badge,
+};
 use srx_policy::PolicyDecision;
-use srx_proto::{EgressTier, GateStatus, SessionReadResp, WorktreeCardState, WorktreeDiffResp};
+use srx_proto::{
+    EgressTier, GateStatus, HostRadioAdvisory, SessionReadResp, WorktreeCardState, WorktreeDiffResp,
+};
 
 /// Canonical 11-family Trinity registry: `(slug, display_name, dark_id, light_id)`.
 pub const TRINITY_FAMILIES: &[(&str, &str, ThemeId, ThemeId)] = &[
@@ -952,8 +957,55 @@ fn family_bar() -> String {
     out
 }
 
+/// Renders fail-closed air-gap and proximity posture header badges (`ADR-0017`, `ADR-0018`).
+///
+/// Suppresses `BLE:ACTIVE` whenever effective egress posture is `AirgapLocal`.
+pub fn render_posture_badges_html(
+    egress: EgressTier,
+    airgap: &AirgapSurfaceView,
+    proximity: &ProximitySurfaceView,
+) -> String {
+    let airgap_local =
+        egress == EgressTier::AirgapLocal || airgap.egress_tier == EgressTier::AirgapLocal;
+    if airgap_local {
+        return format!(
+            "<span class=\"badge badge-warn\">{}</span>",
+            html_escape(srx_kit::AIRGAP_BADGE_LOCAL)
+        );
+    }
+    let primary_label = if airgap.badge_label.is_empty() {
+        format!("{egress:?}")
+    } else {
+        airgap.badge_label.clone()
+    };
+    let mut out = format!(
+        "<span class=\"badge badge-info\">{}</span>",
+        html_escape(&primary_label)
+    );
+    if proximity.radio_active && !proximity.badge_label.is_empty() {
+        out.push_str(&format!(
+            "<span class=\"badge badge-warn\" title=\"{}\">{}</span>",
+            html_escape(&proximity.hostname_exposure_warning),
+            html_escape(&proximity.badge_label),
+        ));
+    }
+    out
+}
+
 fn page_shell(title: &str, egress: EgressTier, body: &str) -> String {
-    let egress_label = format!("{egress:?}");
+    let airgap = AirgapSurfaceView::from_posture(egress, HostRadioAdvisory::Partial);
+    let proximity = ProximitySurfaceView::disabled();
+    page_shell_with_posture(title, egress, &airgap, &proximity, body)
+}
+
+fn page_shell_with_posture(
+    title: &str,
+    egress: EgressTier,
+    airgap: &AirgapSurfaceView,
+    proximity: &ProximitySurfaceView,
+    body: &str,
+) -> String {
+    let posture_badges = render_posture_badges_html(egress, airgap, proximity);
     let fams = family_radios();
     let brand_icon = render_icon_use("sharbh-mark", OpticalSize::Size16, "");
     let market_icon = render_icon_use("layers", OpticalSize::Size16, "");
@@ -977,7 +1029,7 @@ fn page_shell(title: &str, egress: EgressTier, body: &str) -> String {
 <input class=\"sr-only\" type=\"checkbox\" id=\"cvd-safe\">\n\
 {fams}\n\
 <header class=\"site-header\"><div class=\"header-inner\">\n\
-<a class=\"brand\" href=\"/\"><span class=\"brand-mark\">{brand_icon}</span>SHARBH WEB <span class=\"badge badge-ok\">COOP/COEP</span><span class=\"badge badge-info\">{}</span></a>\n\
+<a class=\"brand\" href=\"/\"><span class=\"brand-mark\">{brand_icon}</span>SHARBH WEB <span class=\"badge badge-ok\">COOP/COEP</span>{}</a>\n\
 <div class=\"pills\">\
 <a class=\"badge\" href=\"/marketplace\">{market_icon}Marketplace</a>\
 <a class=\"badge\" href=\"/?mode=tv\">{tv_icon}TV Wallboard</a>\
@@ -993,7 +1045,7 @@ fn page_shell(title: &str, egress: EgressTier, body: &str) -> String {
 </body>\n\
 </html>\n",
         html_escape(title),
-        html_escape(&egress_label),
+        posture_badges,
     )
 }
 
@@ -2611,7 +2663,13 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         t3_hub_html = render_thread_hub_html(view.daemon, &tok, &cur_dir_esc, is_operator),
         oc_hub_html = render_opencode_hub_live(view.daemon, None, "", &tok, &cur_dir_esc, is_operator),
     );
-    page_shell("Workspace", view.egress, &body)
+    page_shell_with_posture(
+        "Workspace",
+        view.egress,
+        &view.daemon.airgap_view,
+        &view.daemon.proximity_view,
+        &body,
+    )
 }
 
 /// Renders a strictly read-only 10-foot TV wallboard (`?mode=tv` / `GET /tv`, `VER-SURF-50`).
@@ -2784,7 +2842,11 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
 <div class=\"tv-card-row\"><span>Active Tile</span><span class=\"tv-key\">Tile {active_tile}</span></div>",
         safe_rect.width, safe_rect.height,
     );
-    let egress_label = format!("{:?}", view.egress);
+    let posture_badges = render_posture_badges_html(
+        view.egress,
+        &view.daemon.airgap_view,
+        &view.daemon.proximity_view,
+    );
     let fams = family_radios();
     format!(
         "<!doctype html>\n\
@@ -2807,7 +2869,7 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
 <main class=\"tv-shell\" data-tv-active-tile=\"{active_tile}\" data-tv-overscan-rect=\"{},{},{},{}\" data-tv-oled-shift=\"{oled_dx},{oled_dy}\">\n\
 <header class=\"tv-header\">\n\
 <div>\n\
-<div class=\"pills\"><span class=\"badge {badge_cls}\">{}</span>{daemon_tv_badge}<span class=\"badge\">Overscan: {}%</span><span class=\"badge badge-info\">{}</span></div>\n\
+<div class=\"pills\"><span class=\"badge {badge_cls}\">{}</span>{daemon_tv_badge}<span class=\"badge\">Overscan: {}%</span>{posture_badges}</div>\n\
 <h1 class=\"tv-title\">{}</h1>\n\
 </div>\n\
 <div class=\"pills\">{refresh_btn}<a class=\"btn\" href=\"/\">Standard Pairing</a></div>\n\
@@ -2839,7 +2901,6 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
         safe_rect.height,
         html_escape(&header_view.status_badge),
         header_view.overscan_margin_pct,
-        html_escape(&egress_label),
         html_escape(&header_view.title),
         view.plan_board.epics.len(),
         view.plan_board.tasks.len(),
@@ -4169,5 +4230,56 @@ diff --git a/policies/auth.cedar b/policies/auth.cedar
         assert!(!obs_html.contains("/workspace/daemon/thread/queue"));
         assert!(!obs_html.contains("/workspace/daemon/worktree/commit"));
         assert!(obs_html.contains("pending approval"));
+    }
+
+    #[test]
+    fn posture_badges_enforce_airgap_override_and_tv_wallboard_stays_read_only() {
+        let active_ble = ProximitySurfaceView::active(1_800, None);
+        let local_airgap =
+            AirgapSurfaceView::from_posture(EgressTier::AirgapLocal, HostRadioAdvisory::Clear);
+        let local_html =
+            render_posture_badges_html(EgressTier::AirgapLocal, &local_airgap, &active_ble);
+        assert!(local_html.contains("AIRGAP:LOCAL"));
+        assert!(!local_html.contains("BLE:ACTIVE"));
+
+        let lan_airgap =
+            AirgapSurfaceView::from_posture(EgressTier::LanVpnMesh, HostRadioAdvisory::Partial);
+        let mismatch_html =
+            render_posture_badges_html(EgressTier::AirgapLocal, &lan_airgap, &active_ble);
+        assert!(mismatch_html.contains("AIRGAP:LOCAL"));
+        assert!(!mismatch_html.contains("BLE:ACTIVE"));
+
+        let active_html =
+            render_posture_badges_html(EgressTier::LanVpnMesh, &lan_airgap, &active_ble);
+        assert!(active_html.contains("LAN:MESH"));
+        assert!(active_html.contains("BLE:ACTIVE"));
+        assert!(active_html.contains("0x2A00"));
+
+        let daemon = DaemonSnapshot {
+            connected: true,
+            status_message: "live".to_owned(),
+            airgap_view: lan_airgap,
+            proximity_view: active_ble,
+            ..DaemonSnapshot::default()
+        };
+        let board = WorkspacePlanBoard {
+            epics: Vec::new(),
+            tasks: Vec::new(),
+        };
+        let tv_html = render_tv_wallboard(&TvWallboardView {
+            egress: EgressTier::LanVpnMesh,
+            workspace_label: "sharbh",
+            active_sessions: 1,
+            plan_board: &board,
+            daemon: &daemon,
+            disconnected_secs: 0,
+            refresh_secs: None,
+            focus_tile: 1,
+            oled_minute_tick: 0,
+        });
+        assert!(tv_html.contains("LAN:MESH"));
+        assert!(tv_html.contains("BLE:ACTIVE"));
+        assert!(!tv_html.contains("<form"));
+        assert!(!tv_html.contains("<script"));
     }
 }

@@ -4,6 +4,7 @@
 
 use crate::error::WebError;
 use serde::Serialize;
+use srx_kit::{AirgapSurfaceView, ProximitySurfaceView};
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::{
     AntigravitySettingsDto, AntigravitySettingsUpdateReq, ApprovalDecideReq, BrowserActReq,
@@ -22,15 +23,14 @@ use srx_proto::{
     RunUpdateReq, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq,
     SessionForkReq, SessionForkResp, SessionKillReq, SessionReadReq, SessionReadResp,
     SessionSpawnReq, SessionWriteReq, SubagentDto, SubagentKillReq, SubagentKillResp,
-    SubagentMessageReq, SubagentMessageResp, SubagentSpawnReq,
-    SwarmEventSubscribeRequest, SwarmPushEvent, ThreadArchiveReq, ThreadCheckpointCreateReq,
-    ThreadCheckpointListReq, ThreadCheckpointRecord, ThreadCheckpointRevertReq,
-    ThreadCheckpointRevertResp, ThreadCreateReq, ThreadHandoffReq, ThreadHandoffResp,
-    ThreadQueueItem, ThreadQueueListReq, ThreadQueuePushReq, ThreadRecord, ThreadSwitchModelReq,
-    UsageSummaryResp, VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest,
-    WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeCommitReq, WorktreeCommitResp,
-    WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreePrDraftReq, WorktreePrDraftResp,
-    WorktreePushReq, WorktreePushResp, WorktreeRecord, WorktreeRemoveReq,
+    SubagentMessageReq, SubagentMessageResp, SubagentSpawnReq, SwarmEventSubscribeRequest,
+    SwarmPushEvent, ThreadArchiveReq, ThreadCheckpointCreateReq, ThreadCheckpointListReq,
+    ThreadCheckpointRecord, ThreadCheckpointRevertReq, ThreadCheckpointRevertResp, ThreadCreateReq,
+    ThreadHandoffReq, ThreadHandoffResp, ThreadQueueItem, ThreadQueueListReq, ThreadQueuePushReq,
+    ThreadRecord, ThreadSwitchModelReq, UsageSummaryResp, VerifySelfTestResp, VerifyStatusResp,
+    WorkDispatchRequest, WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeCommitReq,
+    WorktreeCommitResp, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreePrDraftReq,
+    WorktreePrDraftResp, WorktreePushReq, WorktreePushResp, WorktreeRecord, WorktreeRemoveReq,
 };
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -399,6 +399,8 @@ pub struct DaemonSnapshot {
     pub pinned_ids: Vec<String>,
     pub diff_comments: Vec<DiffCommentRecord>,
     pub machines: Vec<MachineRecord>,
+    pub airgap_view: AirgapSurfaceView,
+    pub proximity_view: ProximitySurfaceView,
 }
 
 fn is_forbidden_web_glob(glob: &str) -> bool {
@@ -958,11 +960,11 @@ mod unix {
     use super::{
         DaemonSnapshot, MAX_DAEMON_ITEMS, MAX_ID_BYTES, MAX_PLAN_BODY_BYTES, MAX_PLAN_LABEL_BYTES,
         MAX_PLAN_LIST_ITEMS, MAX_PTY_READ_BYTES, MAX_PTY_WRITE_BYTES, MAX_WORKER_SUMMARY_BYTES,
-        MAX_WORKTREE_DIFF_BYTES, sanitize_antigravity_settings, sanitize_browser_logs, sanitize_browser_selection,
-        sanitize_browser_snapshot, sanitize_customization_list, sanitize_gate_record,
-        sanitize_inline_label, sanitize_learn_apply, sanitize_learn_draft, sanitize_mcp_call,
-        sanitize_mcp_grant, sanitize_mcp_grants_list, sanitize_mcp_probe, sanitize_mcp_status,
-        sanitize_pair_record, sanitize_schedule_record, sanitize_session_fork,
+        MAX_WORKTREE_DIFF_BYTES, sanitize_antigravity_settings, sanitize_browser_logs,
+        sanitize_browser_selection, sanitize_browser_snapshot, sanitize_customization_list,
+        sanitize_gate_record, sanitize_inline_label, sanitize_learn_apply, sanitize_learn_draft,
+        sanitize_mcp_call, sanitize_mcp_grant, sanitize_mcp_grants_list, sanitize_mcp_probe,
+        sanitize_mcp_status, sanitize_pair_record, sanitize_schedule_record, sanitize_session_fork,
         sanitize_subagent_dto, sanitize_terminal_output, sanitize_usage_summary,
         truncate_utf8_bytes, validate_identifier,
     };
@@ -970,25 +972,25 @@ mod unix {
     use serde::de::DeserializeOwned;
     use srx_policy::{LinearSecretMatcher, SecretMatcher};
     use srx_proto::{
-        ApprovalDecideReq, BrowserActReq, BrowserAddToChatReq, BrowserLogsPayload, BrowserLogsReq,
-        BrowserNavigateReq, BrowserOpenReq, BrowserSelectionPayload, BrowserSnapshotPayload,
-        BrowserSnapshotReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_BROWSER_ACT,
-        CMD_BROWSER_ADD_TO_CHAT, CMD_BROWSER_LOGS, CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN,
-        CMD_BROWSER_SNAPSHOT, CMD_CUSTOMIZATION_LIST, CMD_GATE_LIST, CMD_GATE_RESOLVE,
-        CMD_INDEX_STATUS, CMD_LEARN_APPLY, CMD_LEARN_DRAFT, CMD_MCP_CALL, CMD_MCP_GRANT,
-        CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_APPROVE,
-        CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_RELAY_PROBE,
-        CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE,
-        CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE,
-        CMD_SESSION_FORK, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN,
-        CMD_SESSION_WRITE, CMD_SETTINGS_GET, CMD_SETTINGS_UPDATE, CMD_SUBAGENT_KILL,
-        CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN, CMD_THREAD_ARCHIVE,
-        CMD_THREAD_CHECKPOINT_CREATE, CMD_THREAD_CHECKPOINT_LIST, CMD_THREAD_CHECKPOINT_REVERT,
-        CMD_THREAD_CREATE, CMD_THREAD_HANDOFF, CMD_THREAD_LIST, CMD_THREAD_QUEUE_LIST,
-        CMD_THREAD_QUEUE_PUSH, CMD_THREAD_SWITCH_MODEL, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST,
-        CMD_VERIFY_STATUS, CMD_WORKTREE_COMMIT, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF,
-        CMD_WORKTREE_LIST, CMD_WORKTREE_PR_DRAFT, CMD_WORKTREE_PUSH, CMD_WORKTREE_REMOVE,
-        CMD_WORKTREE_UPDATE_CARD, AntigravitySettingsDto, AntigravitySettingsUpdateReq,
+        AntigravitySettingsDto, AntigravitySettingsUpdateReq, ApprovalDecideReq, BrowserActReq,
+        BrowserAddToChatReq, BrowserLogsPayload, BrowserLogsReq, BrowserNavigateReq,
+        BrowserOpenReq, BrowserSelectionPayload, BrowserSnapshotPayload, BrowserSnapshotReq,
+        CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_BROWSER_ACT, CMD_BROWSER_ADD_TO_CHAT,
+        CMD_BROWSER_LOGS, CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN, CMD_BROWSER_SNAPSHOT,
+        CMD_CUSTOMIZATION_LIST, CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_INDEX_STATUS, CMD_LEARN_APPLY,
+        CMD_LEARN_DRAFT, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE,
+        CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_APPROVE, CMD_PAIR_CREATE, CMD_PAIR_LIST,
+        CMD_PAIR_REVOKE, CMD_PING, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST,
+        CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST,
+        CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_SESSION_KILL,
+        CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_SETTINGS_GET,
+        CMD_SETTINGS_UPDATE, CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE,
+        CMD_SUBAGENT_SPAWN, CMD_THREAD_ARCHIVE, CMD_THREAD_CHECKPOINT_CREATE,
+        CMD_THREAD_CHECKPOINT_LIST, CMD_THREAD_CHECKPOINT_REVERT, CMD_THREAD_CREATE,
+        CMD_THREAD_HANDOFF, CMD_THREAD_LIST, CMD_THREAD_QUEUE_LIST, CMD_THREAD_QUEUE_PUSH,
+        CMD_THREAD_SWITCH_MODEL, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS,
+        CMD_WORKTREE_COMMIT, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
+        CMD_WORKTREE_PR_DRAFT, CMD_WORKTREE_PUSH, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD,
         ChatCompactReq, ChatCompactResp, ChatPromptReq, ChatPromptResp, ChatRevertReq,
         ChatRevertResp, ChatSessionCreateReq, ChatSessionDetailResp, ChatSessionIdReq,
         ChatSessionRecord, CustomizationListResp, DiffCommentAddReq, DiffCommentListReq,
@@ -1076,13 +1078,31 @@ mod unix {
                 };
             }
         };
-        if let Err(e) = client.call_raw(CMD_PING, Vec::new()) {
-            return DaemonSnapshot {
-                connected: false,
-                status_message: format!("srxd ping failed: {e}"),
-                ..DaemonSnapshot::default()
-            };
+        let ping_bytes = match client.call_raw(CMD_PING, Vec::new()) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                return DaemonSnapshot {
+                    connected: false,
+                    status_message: format!("srxd ping failed: {e}"),
+                    ..DaemonSnapshot::default()
+                };
+            }
+        };
+        #[derive(serde::Deserialize)]
+        struct PingEgressWire {
+            #[serde(default)]
+            egress_tier: Option<srx_proto::EgressTier>,
         }
+        #[derive(serde::Deserialize)]
+        struct ProximityStatusWire {
+            #[serde(default)]
+            active: bool,
+            #[serde(default)]
+            ttl_remaining_secs: u64,
+        }
+        let polled_egress = serde_json::from_slice::<PingEgressWire>(&ping_bytes)
+            .ok()
+            .and_then(|p| p.egress_tier);
         let matcher = LinearSecretMatcher::new();
         let mut worktrees: Vec<WorktreeRecord> =
             call_json(&mut client, CMD_WORKTREE_LIST, b"{}").unwrap_or_default();
@@ -1267,6 +1287,29 @@ mod unix {
         let mut machines: Vec<MachineRecord> =
             call_json(&mut client, srx_proto::CMD_MACHINE_LIST, &[]).unwrap_or_default();
         machines.truncate(MAX_DAEMON_ITEMS);
+        let effective_egress = polled_egress
+            .or_else(|| relay_status.as_ref().map(|r| r.egress_tier))
+            .unwrap_or(srx_proto::EgressTier::AirgapLocal);
+        let airgap_view = srx_kit::AirgapSurfaceView::from_posture(
+            effective_egress,
+            srx_proto::HostRadioAdvisory::Partial,
+        );
+        let proximity_view = if effective_egress == srx_proto::EgressTier::AirgapLocal {
+            srx_kit::ProximitySurfaceView::for_airgap_override()
+        } else {
+            match client.call_raw(rpc_kind::CMD_PROXIMITY_STATUS, Vec::new()) {
+                Ok(bytes) => serde_json::from_slice::<ProximityStatusWire>(&bytes)
+                    .map(|wire| {
+                        if wire.active {
+                            srx_kit::ProximitySurfaceView::active(wire.ttl_remaining_secs, None)
+                        } else {
+                            srx_kit::ProximitySurfaceView::disabled()
+                        }
+                    })
+                    .unwrap_or_else(|_| srx_kit::ProximitySurfaceView::disabled()),
+                Err(_) => srx_kit::ProximitySurfaceView::disabled(),
+            }
+        };
         DaemonSnapshot {
             connected: true,
             status_message: "Connected to srxd (client.sock)".to_owned(),
@@ -1299,6 +1342,8 @@ mod unix {
             pinned_ids,
             diff_comments,
             machines,
+            airgap_view,
+            proximity_view,
         }
     }
 

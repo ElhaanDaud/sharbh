@@ -10,9 +10,10 @@ use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, Nonce, UnboundKey};
 use ring::hkdf::{HKDF_SHA256, KeyType, Salt};
 use ring::rand::{SecureRandom, SystemRandom};
 use sha2::{Digest, Sha256};
+use srx_kit::{AirgapSurfaceView, ProximitySurfaceView, sanitize_lane_b_display};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use srx_proto::{
-    IdempotencyKey, MAX_PUSH_BOX_TTL_NS, PUSH_V2_AEAD_INFO, PUSH_V2_SALT_DOMAIN,
+    EgressTier, IdempotencyKey, MAX_PUSH_BOX_TTL_NS, PUSH_V2_AEAD_INFO, PUSH_V2_SALT_DOMAIN,
     clear_event_signing_bytes_v2, push_box_aad, push_box_signing_bytes,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -1301,6 +1302,77 @@ impl MobileSettingsProfile {
     }
 }
 
+/// Fail-closed air-gap and proximity posture state mirrored onto mobile, tablet, and TV clients.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct MobilePostureState {
+    pub airgap: AirgapSurfaceView,
+    pub proximity: ProximitySurfaceView,
+}
+
+impl Default for MobilePostureState {
+    fn default() -> Self {
+        Self {
+            airgap: AirgapSurfaceView::default(),
+            proximity: ProximitySurfaceView::disabled(),
+        }
+    }
+}
+
+impl MobilePostureState {
+    /// Updates air-gap posture and forces proximity disabled while `AirgapLocal` is active.
+    pub fn apply_airgap(&mut self, view: AirgapSurfaceView) {
+        self.airgap = view;
+        if self.airgap.egress_tier == EgressTier::AirgapLocal {
+            self.proximity = ProximitySurfaceView::for_airgap_override();
+        }
+    }
+
+    /// Updates proximity posture, refusing activation while `AirgapLocal` is active.
+    pub fn apply_proximity(&mut self, view: ProximitySurfaceView) {
+        if self.airgap.egress_tier == EgressTier::AirgapLocal {
+            self.proximity = ProximitySurfaceView::for_airgap_override();
+        } else {
+            self.proximity = view;
+        }
+    }
+
+    /// Returns active badge labels without allowing `AIRGAP:LOCAL` and `BLE:ACTIVE` together.
+    pub fn posture_badges(&self) -> Vec<&str> {
+        let mut badges = Vec::with_capacity(2);
+        if !self.airgap.badge_label.is_empty() {
+            badges.push(self.airgap.badge_label.as_str());
+        }
+        if self.airgap.egress_tier != EgressTier::AirgapLocal
+            && self.proximity.radio_active
+            && !self.proximity.badge_label.is_empty()
+        {
+            badges.push(self.proximity.badge_label.as_str());
+        }
+        badges
+    }
+
+    /// Strips ANSI CSI/OSC escapes, controls, and BiDi/invisible chars from Lane B previews.
+    pub fn sanitize_lane_b_preview(raw: &str) -> String {
+        sanitize_lane_b_display(raw)
+    }
+
+    /// Encodes posture state as UTF-8 JSON bytes.
+    pub fn to_json_bytes(&self) -> Result<Vec<u8>, MobileError> {
+        serde_json::to_vec(self).map_err(|e| MobileError::Codec(format!("encode posture: {e}")))
+    }
+
+    /// Decodes posture state from UTF-8 JSON bytes and enforces the `AirgapLocal` override.
+    pub fn from_json_bytes(bytes: &[u8]) -> Result<Self, MobileError> {
+        let mut decoded: Self = serde_json::from_slice(bytes)
+            .map_err(|e| MobileError::Codec(format!("decode posture: {e}")))?;
+        if decoded.airgap.egress_tier == EgressTier::AirgapLocal {
+            decoded.proximity = ProximitySurfaceView::for_airgap_override();
+        }
+        Ok(decoded)
+    }
+}
+
 #[cfg(test)]
 mod opencode_companion_tests {
     use super::*;
@@ -1475,5 +1547,69 @@ impl MobileThreadHubState {
             "steer".to_owned()
         };
         self.default_prompt_delivery.as_str()
+    }
+}
+
+#[cfg(test)]
+mod posture_tests {
+    use super::*;
+    use srx_kit::{
+        AIRGAP_BADGE_LOCAL, PROXIMITY_BADGE_ACTIVE, PROXIMITY_CONTROLLER_POWER_DISCLOSURE,
+        PROXIMITY_HOSTNAME_EXPOSURE_WARNING,
+    };
+    use srx_proto::HostRadioAdvisory;
+
+    #[test]
+    fn mobile_posture_defaults_and_enforces_airgap_override() -> Result<(), MobileError> {
+        let mut posture = MobilePostureState::default();
+        assert_eq!(posture.airgap.egress_tier, EgressTier::AirgapLocal);
+        assert!(!posture.proximity.radio_active);
+        assert_eq!(posture.posture_badges(), vec![AIRGAP_BADGE_LOCAL]);
+
+        posture.apply_proximity(ProximitySurfaceView::active(3_600, None));
+        assert!(!posture.proximity.radio_active);
+        assert_eq!(posture.posture_badges(), vec![AIRGAP_BADGE_LOCAL]);
+
+        // Untrusted JSON claiming AirgapLocal + active proximity must fail closed on decode.
+        let forged = MobilePostureState {
+            airgap: AirgapSurfaceView::from_posture(
+                EgressTier::AirgapLocal,
+                HostRadioAdvisory::Clear,
+            ),
+            proximity: ProximitySurfaceView::active(900, None),
+        };
+        let raw = forged.to_json_bytes()?;
+        let sanitized = MobilePostureState::from_json_bytes(&raw)?;
+        assert!(!sanitized.proximity.radio_active);
+        assert_eq!(sanitized.posture_badges(), vec![AIRGAP_BADGE_LOCAL]);
+
+        // Switching to LanVpnMesh allows active proximity with mandatory disclosures.
+        posture.apply_airgap(AirgapSurfaceView::from_posture(
+            EgressTier::LanVpnMesh,
+            HostRadioAdvisory::Partial,
+        ));
+        posture.apply_proximity(ProximitySurfaceView::active(1_800, None));
+        assert!(posture.proximity.radio_active);
+        assert_eq!(
+            posture.posture_badges(),
+            vec!["LAN:MESH", PROXIMITY_BADGE_ACTIVE]
+        );
+        assert_eq!(
+            posture.proximity.hostname_exposure_warning,
+            PROXIMITY_HOSTNAME_EXPOSURE_WARNING
+        );
+        assert_eq!(
+            posture.proximity.controller_power_disclosure,
+            PROXIMITY_CONTROLLER_POWER_DISCLOSURE
+        );
+
+        let rt = MobilePostureState::from_json_bytes(&posture.to_json_bytes()?)?;
+        assert_eq!(rt, posture);
+
+        assert_eq!(
+            MobilePostureState::sanitize_lane_b_preview("\x1b[31m+ok\x1b[0m\u{202E}txt\x00"),
+            "+oktxt"
+        );
+        Ok(())
     }
 }

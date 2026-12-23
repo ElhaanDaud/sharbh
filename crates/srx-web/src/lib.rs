@@ -53,7 +53,7 @@ pub use server::WebServer;
 pub use ui::{
     PolicyProbeInput, TRINITY_FAMILIES, TvWallboardView, WorkspaceView, build_app_css,
     build_icons_sprite_svg, render_file_icon_use, render_icon_use, render_marketplace_page,
-    render_plugin_catalog_html, render_sandboxed_plugin_iframe_html,
+    render_plugin_catalog_html, render_posture_badges_html, render_sandboxed_plugin_iframe_html,
     render_tv_plugin_approval_chip_html, render_tv_wallboard,
 };
 pub use wasm_client::{
