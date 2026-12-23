@@ -3,13 +3,13 @@
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
 * **Version:** `0.0.1`
-* **Status:** All 16 Accepted
+* **Status:** All 18 Accepted
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 
-These sixteen records lock Sharbh's foundation crates and runtime boundaries. Each record documents trade-offs, a first-party library or fork path, future enhancements, rejected options, and an exit trigger.
+These eighteen records lock Sharbh's foundation crates and runtime boundaries. Each record documents trade-offs, a first-party library or fork path, future enhancements, rejected options, and an exit trigger.
 
 <!-- srx:sync:start:adr_index_summary -->
-* **Accepted Records:** 16 | **Version:** `0.0.1`
+* **Accepted Records:** 18 | **Version:** `0.0.1`
 
 | ID | Title | Status | Scope |
 | :--- | :--- | :--- | :--- |
@@ -29,6 +29,8 @@ These sixteen records lock Sharbh's foundation crates and runtime boundaries. Ea
 | [ADR-0014](./0014-platforms.md) | Dedicated Platforms, Signed Hub, and Aggregator Interop | **Accepted** | `Sharbh Hub`, `Sharbh Gateway`, sibling-repo topology, `DSSE`/`TUF` manifest trust, `ZdrAssurance`, and Hugging Face / OpenCode Zen & Go `Interop` |
 | [ADR-0015](./0015-plugin.md) | Unified Plugin Ecosystem and Supply-Chain Boundary | **Accepted** | Staged unified `Plugin` ecosystem (`v0.1.0` through `v0.4.0`), `plugin.toml` convergence over `srx-mcp::customizations`, `srx-policy::hub` `DSSE`/`TUF` reuse, non-rewindable trust tables (`KERNEL_SCHEMA_VERSION = 5`), `O(1)` `Cedar` templates, and `UiSlotTree`. |
 | [ADR-0016](./0016-blobs.md) | Content-Verified Blob and Torrent Distribution | **Accepted** | Content-verified blob distribution (`srx-blob` inside `crates/srx-collab`), `iroh 1.7.0` + `iroh-blobs 0.105.0` default transport, `hub_download.rs` `BEP 52` WebSeed reuse, `.srx/blobs/<name>.toml` pointers, `librqbit 9.1.0` Phase 0 exclusion, and default-off `--features blob-bt` gate. |
+| [ADR-0017](./0017-airgap.md) | Zero-RF Air-Gap Operation and Offline Transfer Bundles | **Accepted** | Zero-RF `AirgapLocal` verification (`srx doctor --airgap`), `.srx-depot/` offline transfer bundles (`srx-sys --features depot`), `G17.5` `id-MLDSA65-Ed25519-SHA512` detached signing, `StreamingSecretScrubber` + `AirgapExportReceipt`, `KERNEL_V6_USER_VERSION = 6` replay ledger, three-lane `0700` quarantine, and `Shulni`/`Prangri` Trinity boundaries. |
+| [ADR-0018](./0018-proximity.md) | Orthogonal BLE 5 Proximity Mesh | **Accepted** | Default-off desktop GATT-only BLE 5 sync (`srx-proximity` inside `crates/srx-collab`), `ForegroundManual` session-TTL pairing, `WanFrame`/`x25519`/`SSHSIG` reuse, `bao-tree` `1–4 KiB` leaves, zero-GPL `zbus` Linux adapter, `deny.toml` bans, frozen `SRX_MOBILE_ABI_VERSION = 1`, and `Shulni`/`Prangri` Trinity boundaries. |
 <!-- srx:sync:end:adr_index_summary -->
 
 ## First-Party Library and Fork Policy
@@ -59,6 +61,8 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | [ADR-0014](./0014-platforms.md) | Dedicated Platforms, Signed Hub, and Aggregator Interop | **Accepted** | Sibling-repo `Sharbh Hub` + `Sharbh Gateway` (`metered`/`pack`), `DSSE`+`TUF`, HF & OpenCode Zen/Go `Interop` | `MIT` | [design/platforms.md](../design/platforms.md) |
 | [ADR-0015](./0015-plugin.md) | Unified Plugin Ecosystem | **Accepted** | `plugin.toml` + `JCS` + `BLAKE3`, `srx-mcp`, `Cedar`, `UiSlotTree`, `ADR-0014` `DSSE`/`TUF`, `WASI 0.3` (`0G`/`v0.4.0`) | `MIT` / `Apache-2.0 WITH LLVM-exception` | [design/plugins.md](../design/plugins.md) |
 | [ADR-0016](./0016-blobs.md) | Content-Verified Blob and Torrent Distribution | **Accepted** | `iroh 1.7.0` + `iroh-blobs 0.105.0` (`ring`), `hub_download.rs`, `BEP 52` codec (`librqbit 9.1.0` excluded) | `MIT` / `Apache-2.0` | [design/blobs.md](../design/blobs.md) |
+| [ADR-0017](./0017-airgap.md) | Zero-RF Air-Gap Operation and Offline Transfer Bundles | **Accepted** | `.srx-depot/` slices (`srx-sys --features depot`), `G17.5` (`3,405 B`), `StreamingSecretScrubber`, `srx-kernel.db` `v6`, `Shulni`/`Prangri` walls | `MIT` | [design/airgap.md](../design/airgap.md) |
+| [ADR-0018](./0018-proximity.md) | Orthogonal BLE 5 Proximity Mesh | **Accepted** | Desktop GATT-only `srx-proximity` (`--features proximity-ble`), `zbus` (`BlueZ`), `WanFrame`/`x25519`/`bao-tree`, `Shulni`/`Prangri` walls | `MIT` | [design/proximity.md](../design/proximity.md) |
 
 ## Trade-offs and Future Enhancements Matrix
 
@@ -80,6 +84,8 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | [ADR-0014](./0014-platforms.md) | External aggregators lack wire-verifiable `ZDR`; sibling repo sync | 3-tier `ZdrAssurance`, `srx-proxy` body checks, `UserPinned`, JCS golden vectors | Sibling repos (`hub`, `gateway`); static Hub pre-GA | Outbound `tokio-rustls`, `4 MiB` chunk verify, quantization canaries, `WASI 0.3` manifests |
 | [ADR-0015](./0015-plugin.md) | No `v0.1.0` hosted store or compiled Tree-sitter; macOS/Windows strict hook floor | Static `Sharbh Hub` + custom `Tap`, `.scm` + `syntect`, hook lifting, `Tier 1` microVM | Reuse `srx-mcp`, `srx-kit`, `srx-policy`, `srx-store`, `srx-verify`, `ADR-0014` | `srx-ptc`, `toBytes` resume, `wasmCloud`, `M-of-N` taps |
 | [ADR-0016](./0016-blobs.md) | No live public BitTorrent peer-wire in default `v0.3.0`; `BEP 9` omits `piece layers` | `iroh-blobs 0.105.0` + `hub_download.rs` + `.torrent` export; `V2WirePeersUnsupported` fail-closed | First-party `BEP 52` codec + `BlobSwarm`; fork or clean-room `iroh` fallback | Phase 5 `--features blob-bt`, Windows AppContainer, `--anchor`, safetensors |
+| [ADR-0017](./0017-airgap.md) | No `X-Wing` mailboxes yet; manual USB handling; external `.a` archive | `.srx-depot/` only, `StreamingSecretScrubber`, local seal before receipt commit, `G17.5` fail-closed | Pure-Rust `srx-sys/src/depot.rs` + narrow `srx-pqc-sys` FFI; `Shulni`/`Prangri` zero-dep walls | `bao-tree` wireless streaming, `X-Wing` mailboxes, `mls-rs` (`v0.4.0`), optical QR |
+| [ADR-0018](./0018-proximity.md) | Desktop-only v1; no background discovery or relay; `0x2A00` hostname leak | `ForegroundManual` only, `inv-13d`/`inv-14a`/`inv-8`, aggregated audit rollups, `deny.toml` bans | Pure-Rust `srx_collab::dtn` + `zbus` (`MIT`); zero-BLE `Prangri` wall | Mobile ABI v2, `CarrierPeer` relay, `L2CAP CoC`, `Shulni` `sn-sys` GATT adapter |
 
 ## Dependency Map to `/egm-draft` Specs
 
@@ -101,6 +107,8 @@ flowchart LR
     ADR14["ADR-0014: Dedicated Platforms"] --> S14["Sharbh Hub + Gateway + HF/OpenCode Interop"]
     ADR15["ADR-0015: Unified Plugin Ecosystem"] --> S15["plugin.toml + JCS + UiSlotTree + DSSE/TUF + WASI 0.3"]
     ADR16["ADR-0016: Blob and Torrent Distribution"] --> S16["iroh-blobs + BEP 52 codec + hub_download (librqbit 9.1.0 excluded)"]
+    ADR17["ADR-0017: Air-Gap and Offline Bundles"] --> S17["srx-depot + G17.5 + kernel v6 + Shulni/Prangri walls"]
+    ADR18["ADR-0018: BLE 5 Proximity Mesh"] --> S18["srx-proximity GATT + zbus + WanFrame + Shulni/Prangri walls"]
 ```
 
 ## Cross-References

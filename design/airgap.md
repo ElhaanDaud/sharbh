@@ -5,8 +5,8 @@
 * **Status:** Proposed (Post-Review Revision)
 * **Date:** 2026-12-23
 * **Standard:** ASD-STE100 Issue 9
-* **Target Release:** `v0.2.0` (proposed `adr/0017-airgap.md`; paired with `v0.3.0+` [proximity.md](./proximity.md) / proposed `adr/0018-proximity.md`)
-* **Cross-References:** [Workspace Rules](../AGENTS.md) | [Proximity Mesh](./proximity.md) | [Blob Distribution](./blobs.md) | [Marketplace](./marketplace.md) | [Unified Plugins](./plugins.md) | [ADR-0002](../adr/0002-crdt.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0015](../adr/0015-plugin.md) | [ADR-0016](../adr/0016-blobs.md) | [P-02](../principles/confinement.md) | [P-04](../principles/determinism.md) | [P-08](../principles/offline.md)
+* **Target Release:** `v0.2.0` ([ADR-0017](../adr/0017-airgap.md); paired with `v0.3.0+` [proximity.md](./proximity.md) / [ADR-0018](../adr/0018-proximity.md))
+* **Cross-References:** [Workspace Rules](../AGENTS.md) | [Proximity Mesh](./proximity.md) | [Blob Distribution](./blobs.md) | [Marketplace](./marketplace.md) | [Unified Plugins](./plugins.md) | [ADR-0002](../adr/0002-crdt.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0015](../adr/0015-plugin.md) | [ADR-0016](../adr/0016-blobs.md) | [ADR-0017](../adr/0017-airgap.md) | [ADR-0018](../adr/0018-proximity.md) | [Shulni Pointer](./shulini.md) | [Prangri GUI Pointer](./gui.md) | [P-02](../principles/confinement.md) | [P-04](../principles/determinism.md) | [P-08](../principles/offline.md)
 
 ---
 
@@ -30,8 +30,8 @@ Five live repository gaps block safe air-gapped operation today:
    `LinearSecretMatcher` in [secrets.rs](../crates/srx-policy/src/secrets.rs) misses encoded secrets (`%XX`, `\u00XX`, hex, and base64). Without mandatory pre-pack scanning and replay-safe receipts, users can export secrets or binary blobs accidentally.
 4. **No single-pass quarantine for untrusted media:**
    Removable USB media can deliver malicious Git hooks, tampered crates, or mismatched model weights. [runner.rs](../crates/srx-vcs/src/runner.rs) sets `core.hooksPath` to the null device and allows `protocol.file.allow=user`, so imports still need stricter Git hardening.
-5. **Cross-document ID collisions in earlier drafts:**
-   Live [adr/README.md](../adr/README.md) already accepts `ADR-0016` ([0016-blobs.md](../adr/0016-blobs.md)). Live [baseline.cedar](../crates/srx-policy/policies/baseline.cedar) uses `inv-11a` through `inv-11d` (`ADR-0015`), and [blobs.md](./blobs.md) claims `inv-12a` through `inv-12d`. Live [freeze.md](../features/freeze.md) assigns `FF-173` and `FF-174`. Live [secrets.rs](../crates/srx-policy/src/secrets.rs#L31-L35) already exports `ScrubStatus`.
+5. **Sequential slots after landed `ADR-0015` and `ADR-0016`:**
+   Live `origin/main` accepts `ADR-0015` (`KERNEL_SCHEMA_VERSION = 5`, `inv-11a`–`inv-11d`) and `ADR-0016` (`BLOB_SWARM_V1 = 1 << 19`, `inv-12a`–`inv-12d`). Live [freeze.md](../features/freeze.md) assigns `FF-173` and `FF-174`. Live [secrets.rs](../crates/srx-policy/src/secrets.rs#L31-L35) already exports `ScrubStatus`.
 
 ---
 
@@ -266,6 +266,13 @@ Three promotion lanes:
 * **Lane B (human review):** Text diffs, `loro` snapshots, and `plan/` updates. Strip ANSI escapes, BiDi override characters, and control bytes before UI display.
 * **Lane C (hardened quarantine):** Git bundles run inside `HardenedGitRunner` with `core.hooksPath=<null_device()>`, `transfer.fsckObjects=true`, empty `core.attributesFile`, disabled `filter.*` smudge/clean drivers, `protocol.file.allow=user`, and `rlimit` caps.
 
+### 7. Trinity Coverage (`Shulni` and `Prangri`)
+
+Per [ADR-0009](../adr/0009-shulini.md) and [ADR-0017](../adr/0017-airgap.md), Track A keeps zero build or runtime dependency on `./shulni` or `./prangri`.
+
+* **`Shulni` (`sn`):** `.srx-depot/` transports pinned `OQ-1` ISO C11 toolchain digests, `G8` `Stage 2a == Stage 2b` reproducible bootstrap binaries, `sn-base`/`sn-sys` snapshots, and external `-fno-lto` `.a` PQC archives (`G17`). Exact local pre-import `OQ-1`/`G8` SHA-256 matches qualify for Lane A; `.sn` diffs go to Lane B; unpinned C11 emit outputs stay in Lane C. Stage 1 ISO C11 (`sn-emit-core`) never compiles signing, hashing, `subtle`, `zeroize`, `HostOsSlab`, or `McuStaticVault`. `RP2350` (`G5`/`G17`) receives verified firmware over offline USB or SWD only.
+* **`Prangri` (`pn`):** All air-gap views (`AirgapLocal` badge, `HostRadioAdvisory`, Lane B ANSI/BiDi-stripped diffs, receipt confirmations) cross `StranglerSeam` (`srx-kit` `ViewModel`/`UiIntent`, `G16` additive-only `N-1` decoders). Both `gpui` and `srx-sbc` (`<= 32 MiB` idle `VmRSS` per `G4`) render offline with zero network calls, zero web font fetches, and zero `depot`/`CoreBluetooth` linkage.
+
 ---
 
 ## Alternatives Considered
@@ -458,7 +465,7 @@ Three promotion lanes:
 
 10. **Documentation updates (`Modify` / `Create`):**
     * `Modify` [design/airgap.md](./airgap.md) (this file) and [design/README.md](./README.md).
-    * `Create` `adr/0017-airgap.md` (after confirming sequential slot order) and register in [adr/README.md](../adr/README.md).
+    * `Modify` [adr/0017-airgap.md](../adr/0017-airgap.md) (accepted and registered in [adr/README.md](../adr/README.md)).
     * `Modify` [specs/proto.md](../specs/proto.md), [specs/sandbox.md](../specs/sandbox.md), [specs/kernel.md](../specs/kernel.md), [specs/surfaces.md](../specs/surfaces.md), and [specs/verify.md](../specs/verify.md).
     * `Modify` [features/freeze.md](../features/freeze.md): append `FF-175` through `FF-179` (`IpEgress`/`inv-13*`, `.srx-depot/` format, `StreamingSecretScrubber` + receipts, `srx doctor --airgap` + probe fix, three-lane `0700` quarantine).
 

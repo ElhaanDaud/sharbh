@@ -5,8 +5,8 @@
 * **Status:** Proposed (Post-Review Revision)
 * **Date:** 2026-12-23
 * **Standard:** ASD-STE100 Issue 9
-* **Target Release:** `v0.3.0+` (proposed `adr/0018-proximity.md`; paired with `v0.2.0` [airgap.md](./airgap.md) / proposed `adr/0017-airgap.md`)
-* **Cross-References:** [Workspace Rules](../AGENTS.md) | [Air-Gap Operation](./airgap.md) | [Blob Distribution](./blobs.md) | [Master Architecture](./architecture.md) | [Collaboration Spec](../specs/collab.md) | [ADR-0002](../adr/0002-crdt.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0016](../adr/0016-blobs.md) | [P-02](../principles/confinement.md) | [P-07](../principles/frugality.md) | [P-08](../principles/offline.md)
+* **Target Release:** `v0.3.0+` ([ADR-0018](../adr/0018-proximity.md); paired with `v0.2.0` [airgap.md](./airgap.md) / [ADR-0017](../adr/0017-airgap.md))
+* **Cross-References:** [Workspace Rules](../AGENTS.md) | [Air-Gap Operation](./airgap.md) | [Blob Distribution](./blobs.md) | [Master Architecture](./architecture.md) | [Collaboration Spec](../specs/collab.md) | [ADR-0002](../adr/0002-crdt.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0016](../adr/0016-blobs.md) | [ADR-0017](../adr/0017-airgap.md) | [ADR-0018](../adr/0018-proximity.md) | [Shulni Pointer](./shulini.md) | [Prangri GUI Pointer](./gui.md) | [P-02](../principles/confinement.md) | [P-07](../principles/frugality.md) | [P-08](../principles/offline.md)
 
 ---
 
@@ -188,6 +188,13 @@ Add explicit `deny.toml` bans for `btleplug`, `bluer`, and `libdbus-sys`. Run `c
 * Expose `srx proximity status --json` with typed schema:
   * `posture`, `ttl_remaining_secs`, `worker_rss_bytes`, `ble_mtu_bytes`, `queue_depth`, `evictions_total`, `auth_rejects_total`, and `last_reject_reason` enum.
 * Never log MAC addresses, raw beacons, session tokens, or decrypted payloads (`telemetry.otlp.enabled = false`).
+
+### 6. Trinity Coverage (`Shulni` and `Prangri`)
+
+Per [ADR-0009](../adr/0009-shulini.md) and [ADR-0018](../adr/0018-proximity.md), Track A keeps zero build or runtime dependency on `./shulni` or `./prangri`.
+
+* **`Prangri` (`pn`):** `srx-sbc` and `srx-gui` never link `CoreBluetooth`, `WinRT` BLE, `zbus`, `BlueZ`, or `libdbus-sys` (`0 MiB` radio RSS, zero macOS TCC prompts). Radio badge, TTL countdown, `ForegroundManual` pairing sheet, `0x2A00` hostname and controller-power disclosures, and `> 256 KiB` fallback guidance cross `StranglerSeam` (`srx-kit` `ViewModel`/`UiIntent`, `G16` additive-only `N-1` decoders) for identical rendering on `gpui` and `srx-sbc` (`G4` `<= 32 MiB` idle `VmRSS`).
+* **`Shulni` (`sn`):** On `512 MiB` Linux ARM SBCs running `srx-sbc`, Track A `srx-proximity` runs out-of-process behind `srxd` via `zbus` to host `BlueZ`. `RP2350` (`520 KiB` SRAM, no MMU) and `sn-sys` do not run Track A `srx-proximity` in `v0.3.0+`. Any future `sn-sys` BLE GATT adapter lives in `SharbhDev/shulni`, fits `G5`/`G17` budgets, keeps crypto out of Stage 1 ISO C11 (`sn-emit-core`), and preserves `WanFrame`, `bao-tree` (`1–4 KiB` leaves), and `inv-8`.
 
 ---
 
@@ -374,7 +381,7 @@ Add explicit `deny.toml` bans for `btleplug`, `bluer`, and `libdbus-sys`. Run `c
 
 8. **Documentation updates (`Modify` / `Create`):**
    * `Modify` [design/proximity.md](./proximity.md) (this file) and [design/README.md](./README.md).
-   * `Create` `adr/0018-proximity.md` (after `adr/0017-airgap.md`) and register in [adr/README.md](../adr/README.md).
+   * `Modify` [adr/0018-proximity.md](../adr/0018-proximity.md) (accepted and registered in [adr/README.md](../adr/README.md)).
    * `Modify` [specs/proto.md](../specs/proto.md), [specs/sandbox.md](../specs/sandbox.md), [specs/kernel.md](../specs/kernel.md), [specs/collab.md](../specs/collab.md) (add `ProximityPosture` isolation note), [specs/surfaces.md](../specs/surfaces.md), and [specs/verify.md](../specs/verify.md).
    * `Modify` [features/freeze.md](../features/freeze.md): append `FF-180` through `FF-182` (desktop GATT-only `srx-proximity`, `ForegroundManual` session-TTL pairing, `WanFrame`/`x25519` + `bao-tree` `1–4 KiB` resume).
 
