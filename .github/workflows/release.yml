@@ -35,12 +35,12 @@ jobs:
       prerelease: ${{ steps.meta.outputs.prerelease }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
       - name: Install stable Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Resolve version and validate tag
         id: meta
@@ -80,15 +80,15 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Install stable Rust toolchain with Linux and Windows targets
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu,x86_64-pc-windows-msvc,aarch64-pc-windows-msvc
 
       - name: Cache Rust build artifacts
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
       - name: Install Linux packaging tools and Windows cross-linker (zstd, rpm, clang, lld)
         run: |
@@ -96,12 +96,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends zstd rpm clang lld
 
       - name: Install Zig for GLIBC 2.35 Linux ARM64 cross-compile
-        uses: goto-bus-stop/setup-zig@v2
+        uses: goto-bus-stop/setup-zig@abea47f85e598557f500fa1fd2ab7464fcb39406 # v2
         with:
           version: 0.14.1
 
       - name: Install cargo-zigbuild and cargo-xwin
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
         with:
           tool: cargo-zigbuild,cargo-xwin
 
@@ -118,7 +118,7 @@ jobs:
           --out dist/v${{ needs.plan.outputs.version }}
 
       - name: Upload Linux and Windows artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dist-linux-windows
           path: dist/v${{ needs.plan.outputs.version }}/*
@@ -131,15 +131,15 @@ jobs:
     runs-on: macos-15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Install stable Rust toolchain with arm64 and x86_64 Darwin targets
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - name: Cache Rust build artifacts
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
       - name: Build macOS arm64, x86_64, and universal bundles in one cached job
         run: >
@@ -152,7 +152,7 @@ jobs:
           --out dist/v${{ needs.plan.outputs.version }}
 
       - name: Upload macOS artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dist-macos
           path: dist/v${{ needs.plan.outputs.version }}/*
@@ -173,19 +173,19 @@ jobs:
             arch: arm64
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Install stable Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: ${{ matrix.triple }}
 
       - name: Cache Rust build artifacts
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
       - name: Configure MSVC ARM64 environment
         if: matrix.triple == 'aarch64-pc-windows-msvc'
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
         with:
           arch: amd64_arm64
 
@@ -204,7 +204,7 @@ jobs:
           --out dist/v${{ needs.plan.outputs.version }}
 
       - name: Upload Windows MSI artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dist-windows-msi-${{ matrix.arch }}
           path: dist/v${{ needs.plan.outputs.version }}/*.msi
@@ -213,8 +213,10 @@ jobs:
 
   assemble-and-release:
     needs: [plan, build-linux-windows, build-macos, build-windows-msi]
+    environment: release
     if: >
       always()
+      && startsWith(github.ref, 'refs/tags/v')
       && needs.plan.result == 'success'
       && needs.build-linux-windows.result == 'success'
       && (needs.build-macos.result == 'success' || needs.build-macos.result == 'skipped')
@@ -226,13 +228,13 @@ jobs:
       attestations: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Install stable Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Download all build artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: dist-*
           path: dist/v${{ needs.plan.outputs.version }}
@@ -258,19 +260,18 @@ jobs:
             cargo xtask release assemble --out "${OUT}" --bundle
             cargo xtask release verify --out "${OUT}" --signers .srx/allowed_signers --principal sarvex@sharbh
           else
-            cargo xtask release assemble --out "${OUT}" --bundle
-            cargo xtask release verify --out "${OUT}"
-            echo "NOTE: SHARBH_RELEASE_SSH_KEY not configured; SHA256SUMS.sig was not generated."
+            echo "ERROR: SHARBH_RELEASE_SSH_KEY not configured; refusing unsigned release." >&2
+            exit 1
           fi
 
       - name: Attest build provenance (public repos only; free tier)
         if: github.event.repository.private == false
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-checksums: dist/v${{ needs.plan.outputs.version }}/SHA256SUMS
 
       - name: Upload assembled release bundle
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-bundle
           path: dist/v${{ needs.plan.outputs.version }}
@@ -298,7 +299,8 @@ jobs:
             ASSETS+=("$file")
           done < <(find "${OUT}" -maxdepth 1 -type f -print0 | sort -z)
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" "${ASSETS[@]}" --clobber
+            echo "ERROR: release ${TAG} already exists; refusing --clobber overwrite." >&2
+            exit 1
           else
             gh release create "${TAG}" "${ASSETS[@]}" \
               --title "Sharbh ${TAG}" \
@@ -308,14 +310,14 @@ jobs:
 
   publish-registries:
     needs: [plan, assemble-and-release]
-    if: (startsWith(github.ref, 'refs/tags/v') || inputs.publish_registries == true) && inputs.draft != true
+    if: false # Disabled until v0.1.0 GA and OQ-S4 close (ADR-0019)
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Download assembled release bundle
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release-bundle
           path: release-bundle
@@ -341,7 +343,7 @@ jobs:
           fi
           cd homebrew-tap
           git config user.name "sharbh-release-bot"
-          git config user.email "sarvex.jatasra@gmail.com"
+          git config user.email "sharbh-release-bot[bot]@users.noreply.github.com"
           git add Formula/sharbh.rb Casks/sharbh.rb
           if [[ -f Casks/font-sharbh-nerd-font.rb ]]; then
             git add Casks/font-sharbh-nerd-font.rb
@@ -370,7 +372,7 @@ jobs:
           cp release-bundle/manifests/scoop/sharbh.json scoop-bucket/bucket/sharbh.json
           cd scoop-bucket
           git config user.name "sharbh-release-bot"
-          git config user.email "sarvex.jatasra@gmail.com"
+          git config user.email "sharbh-release-bot[bot]@users.noreply.github.com"
           git add bucket/sharbh.json
           if git diff --cached --quiet; then
             echo "Scoop manifest unchanged."
@@ -381,7 +383,7 @@ jobs:
 
       - name: Install stable Rust toolchain for crates.io publish
         if: needs.plan.outputs.prerelease != 'true'
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Publish workspace crates to crates.io (stable only)
         if: needs.plan.outputs.prerelease != 'true'
@@ -395,12 +397,13 @@ jobs:
             exit 0
           fi
           for crate in \
-            srx-icons srx-index-sys srx-proto-sys srx-proto srx-editor srx-oracle \
-            srx-policy srx-kernel srx-kit srx-mobile srx-pty-sys srx-pty srx-relay \
-            srx-sandbox-sys srx-sandbox srx-llm srx-store srx-bots srx-collab \
-            srx-debug srx-remote srx-sys srx-computer srx-lint srx-mcp srx-onnx \
-            srx-index srx-telemetry srx-cluster srx-tui srx-ui srx-vcs srx-verify \
-            srx-dream srx-voice srx-web srx srx-drive srx-webview srx-design \
-            srx-wit srx-agent srx-wasm srxd; do
-            cargo publish --locked -p "${crate}" || echo "WARNING: skipped or already published ${crate}"
+            srx-icons srx-sys srx-index-sys srx-proto-sys srx-pty-sys srx-sandbox-sys \
+            srx-onnx srx-proto srx-editor srx-lint srx-oracle srx-policy \
+            srx-relay srx-voice srx-wit srx-index srx-kernel srx-kit \
+            srx-mobile srx-pty srx-sandbox srx-telemetry srx-vcs srx-verify \
+            srx-wasm srx-agent srx-store srx-computer srx-ui srx-web \
+            srx-llm srx-mcp srx-webview srx-cluster srx-dream srx-bots \
+            srx-collab srx-debug srx-remote srx-tui srxd srx-design \
+            srx-drive srx; do
+            cargo publish --locked -p "${crate}"
           done
