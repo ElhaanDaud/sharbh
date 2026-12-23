@@ -329,14 +329,217 @@ pub fn render_settings(
                         .text_xs()
                         .text_color(rgba8(chrome.fg_secondary))
                         .child(format!(
-                            "Sandbox: {}  ·  Internet: {:?}",
+                            "Sandbox: {}  ·  Internet: {:?}  ·  PR Base: {}",
                             if view.ag.settings_model.sandbox_enabled {
                                 "On"
                             } else {
                                 "Off"
                             },
-                            view.ag.settings_model.internet_access
+                            view.ag.settings_model.internet_access,
+                            view.ag.settings_model.default_pr_base_branch
                         )),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgba8(chrome.fg_muted))
+                        .child("T3 CODE THREAD HUB DEFAULTS"),
+                )
+                .child(
+                    div()
+                        .id("set-t3-provider")
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgba8(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8(border))
+                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                        .text_xs()
+                        .text_color(rgba8(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if !this.shell.is_kiosk_tv() {
+                                const PROVIDERS: [&str; 7] = [
+                                    "claude",
+                                    "codex",
+                                    "opencode",
+                                    "cursor",
+                                    "grok",
+                                    "antigravity",
+                                    "local",
+                                ];
+                                let idx = PROVIDERS
+                                    .iter()
+                                    .position(|&p| {
+                                        p == this.ag.settings_model.default_thread_provider
+                                    })
+                                    .unwrap_or(0);
+                                let next = PROVIDERS[(idx + 1) % PROVIDERS.len()];
+                                this.ag.settings_model.default_thread_provider = next.to_owned();
+                                this.status_message = format!("Default thread provider: {next}");
+                                cx.notify();
+                            }
+                        }))
+                        .child(format!(
+                            "Default Thread Provider: {}",
+                            view.ag.settings_model.default_thread_provider
+                        )),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_2()
+                        .child(
+                            div()
+                                .id("set-t3-env")
+                                .px_3()
+                                .py_1()
+                                .rounded_md()
+                                .bg(rgba8(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8(border))
+                                .text_xs()
+                                .text_color(rgba8(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    if !this.shell.is_kiosk_tv() {
+                                        let next = if this.ag.settings_model.default_thread_env_mode
+                                            == "worktree"
+                                        {
+                                            "local"
+                                        } else {
+                                            "worktree"
+                                        };
+                                        this.ag.settings_model.default_thread_env_mode =
+                                            next.to_owned();
+                                        this.status_message = format!("Default thread env: {next}");
+                                        cx.notify();
+                                    }
+                                }))
+                                .child(format!(
+                                    "Env: {}",
+                                    view.ag.settings_model.default_thread_env_mode
+                                )),
+                        )
+                        .child(
+                            div()
+                                .id("set-t3-delivery")
+                                .px_3()
+                                .py_1()
+                                .rounded_md()
+                                .bg(rgba8(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8(border))
+                                .text_xs()
+                                .text_color(rgba8(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    if !this.shell.is_kiosk_tv() {
+                                        let next = if this.ag.settings_model.default_prompt_delivery
+                                            == "steer"
+                                        {
+                                            "queue"
+                                        } else {
+                                            "steer"
+                                        };
+                                        this.ag.settings_model.default_prompt_delivery =
+                                            next.to_owned();
+                                        this.status_message = format!("Prompt delivery: {next}");
+                                        cx.notify();
+                                    }
+                                }))
+                                .child(format!(
+                                    "Prompt Delivery: {}",
+                                    view.ag.settings_model.default_prompt_delivery
+                                )),
+                        )
+                        .child(
+                            div()
+                                .id("set-t3-autockpt")
+                                .px_3()
+                                .py_1()
+                                .rounded_md()
+                                .bg(rgba8(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8(border))
+                                .text_xs()
+                                .text_color(rgba8(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    if !this.shell.is_kiosk_tv() {
+                                        this.ag.settings_model.auto_checkpoint_per_turn =
+                                            !this.ag.settings_model.auto_checkpoint_per_turn;
+                                        cx.notify();
+                                    }
+                                }))
+                                .child(format!(
+                                    "Auto Checkpoint: {}",
+                                    if view.ag.settings_model.auto_checkpoint_per_turn {
+                                        "On"
+                                    } else {
+                                        "Off"
+                                    }
+                                )),
+                        )
+                        .child(
+                            div()
+                                .id("set-t3-hooks")
+                                .px_3()
+                                .py_1()
+                                .rounded_md()
+                                .bg(rgba8(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8(border))
+                                .text_xs()
+                                .text_color(rgba8(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    if !this.shell.is_kiosk_tv() {
+                                        this.ag.settings_model.t3_untrusted_hooks_blocked =
+                                            !this.ag.settings_model.t3_untrusted_hooks_blocked;
+                                        cx.notify();
+                                    }
+                                }))
+                                .child(format!(
+                                    "Untrusted t3.json Hooks: {}",
+                                    if view.ag.settings_model.t3_untrusted_hooks_blocked {
+                                        "Blocked (Fail-Closed)"
+                                    } else {
+                                        "Warn Only"
+                                    }
+                                )),
+                        )
+                        .child(
+                            div()
+                                .id("set-t3-quota")
+                                .px_3()
+                                .py_1()
+                                .rounded_md()
+                                .bg(rgba8(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8(border))
+                                .text_xs()
+                                .text_color(rgba8(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    if !this.shell.is_kiosk_tv() {
+                                        this.ag.settings_model.show_byo_quota_telemetry =
+                                            !this.ag.settings_model.show_byo_quota_telemetry;
+                                        cx.notify();
+                                    }
+                                }))
+                                .child(format!(
+                                    "BYO Quota Telemetry: {}",
+                                    if view.ag.settings_model.show_byo_quota_telemetry {
+                                        "On"
+                                    } else {
+                                        "Off"
+                                    }
+                                )),
+                        ),
                 )
                 .into_any_element(),
             SettingsSection::Appearance => {
@@ -446,6 +649,14 @@ pub fn render_settings(
                 let mut dev_list = div().flex().flex_col().gap_1();
                 for dev in view.shell.live_state().paired_devices.iter().take(8) {
                     let id_revoke = dev.id.clone();
+                    let id_approve = dev.id.clone();
+                    let (dev_state, dev_color) = if dev.revoked {
+                        ("revoked", chrome.status_fail)
+                    } else if !dev.approved {
+                        ("pending approval", chrome.status_warn)
+                    } else {
+                        ("active", chrome.status_pass)
+                    };
                     dev_list = dev_list.child(
                         div()
                             .flex()
@@ -462,27 +673,68 @@ pub fn render_settings(
                             .text_xs()
                             .child(
                                 div()
-                                    .text_color(rgba8(chrome.fg_primary))
-                                    .child(format!("{} · {}", dev.surface, dev.id)),
+                                    .flex()
+                                    .flex_row()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .text_color(rgba8(chrome.fg_primary))
+                                            .child(format!("{} · {}", dev.surface, dev.id)),
+                                    )
+                                    .child(div().text_color(rgba8(dev_color)).child(dev_state)),
                             )
                             .when(!kiosk && !dev.revoked, |el| {
                                 el.child(
                                     div()
-                                        .id(SharedString::from(format!("set-revoke-{}", dev.id)))
-                                        .px_2()
-                                        .py_1()
-                                        .rounded_sm()
-                                        .bg(rgba8(chrome.status_fail))
-                                        .text_xs()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(rgba8(chrome.fg_inverse))
-                                        .cursor_pointer()
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            let res = this.revoke_pair(id_revoke.clone());
-                                            this.apply_action_status(res);
-                                            cx.notify();
-                                        }))
-                                        .child("Revoke"),
+                                        .flex()
+                                        .flex_row()
+                                        .gap_1()
+                                        .when(!dev.approved, |row| {
+                                            row.child(
+                                                div()
+                                                    .id(SharedString::from(format!(
+                                                        "set-approve-{}",
+                                                        dev.id
+                                                    )))
+                                                    .px_2()
+                                                    .py_1()
+                                                    .rounded_sm()
+                                                    .bg(rgba8(chrome.status_pass))
+                                                    .text_xs()
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(rgba8(chrome.fg_inverse))
+                                                    .cursor_pointer()
+                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                        let res = this
+                                                            .approve_pair(id_approve.clone())
+                                                            .map(|_| ());
+                                                        this.apply_action_status(res);
+                                                        cx.notify();
+                                                    }))
+                                                    .child("Approve"),
+                                            )
+                                        })
+                                        .child(
+                                            div()
+                                                .id(SharedString::from(format!(
+                                                    "set-revoke-{}",
+                                                    dev.id
+                                                )))
+                                                .px_2()
+                                                .py_1()
+                                                .rounded_sm()
+                                                .bg(rgba8(chrome.status_fail))
+                                                .text_xs()
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(rgba8(chrome.fg_inverse))
+                                                .cursor_pointer()
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    let res = this.revoke_pair(id_revoke.clone());
+                                                    this.apply_action_status(res);
+                                                    cx.notify();
+                                                }))
+                                                .child("Revoke"),
+                                        ),
                                 )
                             }),
                     );
@@ -496,7 +748,45 @@ pub fn render_settings(
                             .text_xs()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgba8(chrome.fg_muted))
-                            .child("DEVICE PAIRING"),
+                            .child("DEVICE PAIRING & CONTROL PLANE"),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_secondary))
+                            .child(format!(
+                                "Control-Plane Bind: 127.0.0.1:{} (offset +{})",
+                                view.ag.settings_model.control_plane_port,
+                                view.ag.settings_model.control_plane_port_offset
+                            )),
+                    )
+                    .child(
+                        div()
+                            .id("set-require-pair-approval")
+                            .px_3()
+                            .py_1()
+                            .rounded_md()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8(border))
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if !this.shell.is_kiosk_tv() {
+                                    this.ag.settings_model.require_approval_for_new_devices =
+                                        !this.ag.settings_model.require_approval_for_new_devices;
+                                    cx.notify();
+                                }
+                            }))
+                            .child(format!(
+                                "Require Approval For New Devices: {}",
+                                if view.ag.settings_model.require_approval_for_new_devices {
+                                    "On (Fail-Closed)"
+                                } else {
+                                    "Off"
+                                }
+                            )),
                     )
                     .child(dev_list)
                     .when(!kiosk, |el| {

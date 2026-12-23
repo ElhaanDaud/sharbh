@@ -5149,6 +5149,546 @@ fn dispatch(
                 Some((notice.0, &notice.1)),
             )
         }
+        ("POST", "/workspace/daemon/thread/queue") => {
+            let form = parse_form(&req.body);
+            let Some(token) = form.get("session_token").map(String::as_str) else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Missing session token."),
+                );
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Invalid or revoked session."),
+                );
+            };
+            if session.role != "Operator" {
+                return HttpResponse::html(
+                    403,
+                    render_error_page(
+                        cfg.egress,
+                        "SRX-WEB-E05",
+                        "Only Operator sessions can queue thread prompts.",
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let thread_id = form.get("thread_id").cloned().unwrap_or_default();
+            let mode = match form.get("mode").map(String::as_str) {
+                Some("queue") => srx_proto::ThreadQueueMode::Queue,
+                _ => srx_proto::ThreadQueueMode::Steer,
+            };
+            let prompt = form.get("prompt").cloned().unwrap_or_default();
+            let notice = match cfg.state_dir.as_deref() {
+                Some(sd) => match push_daemon_thread_queue(
+                    sd,
+                    &ThreadQueuePushReq {
+                        thread_id,
+                        mode,
+                        prompt,
+                    },
+                ) {
+                    Ok(item) => (
+                        "alert-ok",
+                        format!(
+                            "Queued {} prompt {} on {}.",
+                            item.mode.as_str(),
+                            item.id,
+                            item.thread_id
+                        ),
+                    ),
+                    Err(e) => ("alert-bad", e.to_string()),
+                },
+                None => ("alert-warn", "No --state-dir configured.".to_owned()),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice.0, &notice.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/thread/handoff") => {
+            let form = parse_form(&req.body);
+            let Some(token) = form.get("session_token").map(String::as_str) else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Missing session token."),
+                );
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Invalid or revoked session."),
+                );
+            };
+            if session.role != "Operator" {
+                return HttpResponse::html(
+                    403,
+                    render_error_page(
+                        cfg.egress,
+                        "SRX-WEB-E05",
+                        "Only Operator sessions can hand off threads.",
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let thread_id = form.get("thread_id").cloned().unwrap_or_default();
+            let target_provider = form
+                .get("target_provider")
+                .cloned()
+                .unwrap_or_else(|| "codex".to_owned());
+            let target_model = form
+                .get("target_model")
+                .cloned()
+                .unwrap_or_else(|| "default".to_owned());
+            let notice = match cfg.state_dir.as_deref() {
+                Some(sd) => match handoff_daemon_thread(
+                    sd,
+                    &ThreadHandoffReq {
+                        source_thread_id: thread_id,
+                        target_provider,
+                        target_model,
+                        summary: None,
+                        create_worktree: false,
+                    },
+                ) {
+                    Ok(resp) => (
+                        "alert-ok",
+                        format!(
+                            "Handed off {} -> {} [{}/{}].",
+                            resp.source_thread_id,
+                            resp.target_thread.id,
+                            resp.target_thread.provider,
+                            resp.target_thread.model
+                        ),
+                    ),
+                    Err(e) => ("alert-bad", e.to_string()),
+                },
+                None => ("alert-warn", "No --state-dir configured.".to_owned()),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice.0, &notice.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/thread/checkpoint") => {
+            let form = parse_form(&req.body);
+            let Some(token) = form.get("session_token").map(String::as_str) else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Missing session token."),
+                );
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Invalid or revoked session."),
+                );
+            };
+            if session.role != "Operator" {
+                return HttpResponse::html(
+                    403,
+                    render_error_page(
+                        cfg.egress,
+                        "SRX-WEB-E05",
+                        "Only Operator sessions can create checkpoints.",
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let thread_id = form.get("thread_id").cloned().unwrap_or_default();
+            let label = form
+                .get("label")
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
+            let turn_index = form
+                .get("turn_index")
+                .and_then(|s| s.trim().parse::<u32>().ok())
+                .unwrap_or(1);
+            let notice = match cfg.state_dir.as_deref() {
+                Some(sd) => match create_daemon_thread_checkpoint(
+                    sd,
+                    &ThreadCheckpointCreateReq {
+                        thread_id,
+                        turn_index,
+                        label,
+                    },
+                ) {
+                    Ok(cp) => (
+                        "alert-ok",
+                        format!("Saved checkpoint {} on {}.", cp.id, cp.thread_id),
+                    ),
+                    Err(e) => ("alert-bad", e.to_string()),
+                },
+                None => ("alert-warn", "No --state-dir configured.".to_owned()),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice.0, &notice.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/thread/revert") => {
+            let form = parse_form(&req.body);
+            let Some(token) = form.get("session_token").map(String::as_str) else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Missing session token."),
+                );
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Invalid or revoked session."),
+                );
+            };
+            if session.role != "Operator" {
+                return HttpResponse::html(
+                    403,
+                    render_error_page(
+                        cfg.egress,
+                        "SRX-WEB-E05",
+                        "Only Operator sessions can revert checkpoints.",
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let thread_id = form.get("thread_id").cloned().unwrap_or_default();
+            let checkpoint_id = form.get("checkpoint_id").cloned().unwrap_or_default();
+            let expected_tree_oid = form
+                .get("expected_tree_oid")
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
+            let revert_files = form
+                .get("revert_files")
+                .is_some_and(|v| v == "1" || v == "true" || v == "on");
+            let notice = match cfg.state_dir.as_deref() {
+                Some(sd) => match revert_daemon_thread_checkpoint(
+                    sd,
+                    &ThreadCheckpointRevertReq {
+                        thread_id,
+                        checkpoint_id,
+                        revert_files,
+                        expected_tree_oid,
+                    },
+                ) {
+                    Ok(resp) => (
+                        "alert-ok",
+                        format!(
+                            "Reverted {} to checkpoint {} (tree {}).",
+                            resp.thread_id, resp.checkpoint_id, resp.restored_tree_oid
+                        ),
+                    ),
+                    Err(e) => ("alert-bad", e.to_string()),
+                },
+                None => ("alert-warn", "No --state-dir configured.".to_owned()),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice.0, &notice.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/thread/archive") => {
+            let form = parse_form(&req.body);
+            let Some(token) = form.get("session_token").map(String::as_str) else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Missing session token."),
+                );
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Invalid or revoked session."),
+                );
+            };
+            if session.role != "Operator" {
+                return HttpResponse::html(
+                    403,
+                    render_error_page(
+                        cfg.egress,
+                        "SRX-WEB-E05",
+                        "Only Operator sessions can archive threads.",
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let thread_id = form.get("thread_id").cloned().unwrap_or_default();
+            let notice = match cfg.state_dir.as_deref() {
+                Some(sd) => match archive_daemon_thread(sd, &ThreadArchiveReq { thread_id }) {
+                    Ok(t) => ("alert-ok", format!("Archived thread {}.", t.id)),
+                    Err(e) => ("alert-bad", e.to_string()),
+                },
+                None => ("alert-warn", "No --state-dir configured.".to_owned()),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice.0, &notice.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/worktree/commit") => {
+            let form = parse_form(&req.body);
+            let Some(token) = form.get("session_token").map(String::as_str) else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Missing session token."),
+                );
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Invalid or revoked session."),
+                );
+            };
+            if session.role != "Operator" {
+                return HttpResponse::html(
+                    403,
+                    render_error_page(
+                        cfg.egress,
+                        "SRX-WEB-E05",
+                        "Only Operator sessions can commit worktrees.",
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let worktree_id = form.get("worktree_id").cloned().unwrap_or_default();
+            let message = form.get("message").cloned().unwrap_or_default();
+            let notice = match cfg.state_dir.as_deref() {
+                Some(sd) => match commit_daemon_worktree(
+                    sd,
+                    &WorktreeCommitReq {
+                        worktree_id,
+                        message,
+                        stage_all: true,
+                    },
+                ) {
+                    Ok(resp) => (
+                        "alert-ok",
+                        format!(
+                            "Committed {} on {} ({}).",
+                            resp.commit_oid, resp.branch, resp.summary
+                        ),
+                    ),
+                    Err(e) => ("alert-bad", e.to_string()),
+                },
+                None => ("alert-warn", "No --state-dir configured.".to_owned()),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice.0, &notice.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/worktree/pr-draft") => {
+            let form = parse_form(&req.body);
+            let Some(token) = form.get("session_token").map(String::as_str) else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Missing session token."),
+                );
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Invalid or revoked session."),
+                );
+            };
+            if session.role != "Operator" {
+                return HttpResponse::html(
+                    403,
+                    render_error_page(
+                        cfg.egress,
+                        "SRX-WEB-E05",
+                        "Only Operator sessions can draft pull requests.",
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let worktree_id = form.get("worktree_id").cloned().unwrap_or_default();
+            let base_branch = form
+                .get("base_branch")
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
+            let notice = match cfg.state_dir.as_deref() {
+                Some(sd) => match draft_daemon_worktree_pr(
+                    sd,
+                    &WorktreePrDraftReq {
+                        worktree_id,
+                        base_branch,
+                        title: None,
+                    },
+                ) {
+                    Ok(draft) => (
+                        "alert-ok",
+                        format!(
+                            "Drafted PR: {} ({} -> {}).",
+                            draft.title, draft.head_branch, draft.base_branch
+                        ),
+                    ),
+                    Err(e) => ("alert-bad", e.to_string()),
+                },
+                None => ("alert-warn", "No --state-dir configured.".to_owned()),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice.0, &notice.1)),
+            )
+        }
         ("POST", "/api/v1/daemon/pairs/revoke") => {
             let Some(token) = bearer_token(&req.headers) else {
                 return HttpResponse::err_json(&WebError::Unauthorized(

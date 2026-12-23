@@ -1025,6 +1025,281 @@ pub fn dispatch_submitted_line(
                     app.push_chat_line("[usage] Standalone mode (no --state-dir configured).");
                 }
             }
+            SlashCommandResult::ThreadCmd(arg) =>
+            {
+                #[cfg(unix)]
+                if let Some(b) = bridge {
+                    let trimmed = arg.trim();
+                    if let Some(title) = trimmed
+                        .strip_prefix("new ")
+                        .or_else(|| trimmed.strip_prefix("create "))
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
+                        match b.thread_create(&srx_proto::ThreadCreateReq {
+                            title: title.to_owned(),
+                            provider: app.settings_model.default_thread_provider.clone(),
+                            model: "default".to_owned(),
+                            env_mode: if app.settings_model.default_thread_env_mode == "local" {
+                                srx_proto::ThreadEnvMode::Local
+                            } else {
+                                srx_proto::ThreadEnvMode::Worktree
+                            },
+                            worktree_id: None,
+                            branch: None,
+                        }) {
+                            Ok(t) => {
+                                app.active_thread_id = Some(t.id.clone());
+                                app.push_chat_line(&format!(
+                                    "[thread] created {} [{}/{}] {}",
+                                    t.id, t.provider, t.model, t.title
+                                ));
+                                app.threads.push(t);
+                            }
+                            Err(e) => app.push_chat_line(&format!("[thread] {e}")),
+                        }
+                    } else if let Some((mode, prompt)) = trimmed
+                        .strip_prefix("steer ")
+                        .map(|p| (srx_proto::ThreadQueueMode::Steer, p.trim()))
+                        .or_else(|| {
+                            trimmed
+                                .strip_prefix("queue ")
+                                .map(|p| (srx_proto::ThreadQueueMode::Queue, p.trim()))
+                        })
+                        .filter(|(_, p)| !p.is_empty())
+                    {
+                        if let Some(tid) = app.active_thread_id.clone() {
+                            match b.thread_queue_push(&srx_proto::ThreadQueuePushReq {
+                                thread_id: tid,
+                                mode,
+                                prompt: prompt.to_owned(),
+                            }) {
+                                Ok(item) => app.push_chat_line(&format!(
+                                    "[thread] queued {} ({}) on {}",
+                                    item.id,
+                                    item.mode.as_str(),
+                                    item.thread_id
+                                )),
+                                Err(e) => app.push_chat_line(&format!("[thread] {e}")),
+                            }
+                        } else {
+                            app.push_chat_line("[thread] no active thread selected");
+                        }
+                    } else {
+                        match b.thread_list() {
+                            Ok(list) => {
+                                app.threads = list;
+                                if app.active_thread_id.is_none() {
+                                    app.active_thread_id =
+                                        app.threads.first().map(|t| t.id.clone());
+                                }
+                                app.push_chat_line(&format!(
+                                    "[thread] {} thread(s) loaded",
+                                    app.threads.len()
+                                ));
+                                let summary_lines: Vec<String> = app
+                                    .threads
+                                    .iter()
+                                    .take(8)
+                                    .map(|t| {
+                                        format!(
+                                            "  {} [{}/{}] t={} q={} {}",
+                                            t.id,
+                                            t.provider,
+                                            t.model,
+                                            t.turn_count,
+                                            t.queued_count,
+                                            t.title
+                                        )
+                                    })
+                                    .collect();
+                                for line in summary_lines {
+                                    app.push_chat_line(&line);
+                                }
+                            }
+                            Err(e) => app.push_chat_line(&format!("[thread] {e}")),
+                        }
+                    }
+                } else {
+                    app.push_chat_line("[thread] Standalone mode (no --state-dir configured).");
+                }
+            }
+            SlashCommandResult::ModelCmd(arg) =>
+            {
+                #[cfg(unix)]
+                if let Some(b) = bridge {
+                    let mut parts = arg.split_whitespace();
+                    if let (Some(provider), Some(tid)) =
+                        (parts.next(), app.active_thread_id.clone())
+                    {
+                        let model = parts.next().unwrap_or("default");
+                        match b.thread_switch_model(&srx_proto::ThreadSwitchModelReq {
+                            thread_id: tid,
+                            provider: provider.to_owned(),
+                            model: model.to_owned(),
+                            reason: Some("tui /model".to_owned()),
+                        }) {
+                            Ok(t) => app.push_chat_line(&format!(
+                                "[model] {} -> {}/{}",
+                                t.id, t.provider, t.model
+                            )),
+                            Err(e) => app.push_chat_line(&format!("[model] {e}")),
+                        }
+                    } else {
+                        app.push_chat_line("[model] usage: /model <provider> [model]");
+                    }
+                } else {
+                    app.push_chat_line("[model] Standalone mode (no --state-dir configured).");
+                }
+            }
+            SlashCommandResult::HandoffCmd(arg) =>
+            {
+                #[cfg(unix)]
+                if let Some(b) = bridge {
+                    let mut parts = arg.split_whitespace();
+                    if let (Some(provider), Some(tid)) =
+                        (parts.next(), app.active_thread_id.clone())
+                    {
+                        let model = parts.next().unwrap_or("default");
+                        match b.thread_handoff(&srx_proto::ThreadHandoffReq {
+                            source_thread_id: tid,
+                            target_provider: provider.to_owned(),
+                            target_model: model.to_owned(),
+                            summary: None,
+                            create_worktree: false,
+                        }) {
+                            Ok(resp) => {
+                                app.active_thread_id = Some(resp.target_thread.id.clone());
+                                app.push_chat_line(&format!(
+                                    "[handoff] {} -> {} [{}/{}]",
+                                    resp.source_thread_id,
+                                    resp.target_thread.id,
+                                    resp.target_thread.provider,
+                                    resp.target_thread.model
+                                ));
+                            }
+                            Err(e) => app.push_chat_line(&format!("[handoff] {e}")),
+                        }
+                    } else {
+                        app.push_chat_line("[handoff] usage: /handoff <provider> [model]");
+                    }
+                } else {
+                    app.push_chat_line("[handoff] Standalone mode (no --state-dir configured).");
+                }
+            }
+            SlashCommandResult::CheckpointCmd(arg) =>
+            {
+                #[cfg(unix)]
+                if let Some(b) = bridge {
+                    if let Some(tid) = app.active_thread_id.clone() {
+                        let turn_index = app
+                            .threads
+                            .iter()
+                            .find(|t| t.id == tid)
+                            .map_or(1, |t| t.turn_count.saturating_add(1));
+                        let label = (!arg.trim().is_empty()).then(|| arg.trim().to_owned());
+                        match b.thread_checkpoint_create(&srx_proto::ThreadCheckpointCreateReq {
+                            thread_id: tid,
+                            turn_index,
+                            label,
+                        }) {
+                            Ok(cp) => app.push_chat_line(&format!(
+                                "[checkpoint] saved {} (turn={}) tree={}",
+                                cp.id, cp.turn_index, cp.tree_oid
+                            )),
+                            Err(e) => app.push_chat_line(&format!("[checkpoint] {e}")),
+                        }
+                    } else {
+                        app.push_chat_line("[checkpoint] no active thread selected");
+                    }
+                } else {
+                    app.push_chat_line("[checkpoint] Standalone mode (no --state-dir configured).");
+                }
+            }
+            SlashCommandResult::RevertCmd(arg) =>
+            {
+                #[cfg(unix)]
+                if let Some(b) = bridge {
+                    let mut parts = arg.split_whitespace();
+                    if let (Some(cp_id), Some(tid)) = (parts.next(), app.active_thread_id.clone()) {
+                        let expected_tree_oid = parts.next().map(str::to_owned);
+                        match b.thread_checkpoint_revert(&srx_proto::ThreadCheckpointRevertReq {
+                            thread_id: tid,
+                            checkpoint_id: cp_id.to_owned(),
+                            revert_files: true,
+                            expected_tree_oid,
+                        }) {
+                            Ok(r) => app.push_chat_line(&format!(
+                                "[revert] {} tree={} files={}",
+                                r.checkpoint_id, r.restored_tree_oid, r.reverted_files
+                            )),
+                            Err(e) => app.push_chat_line(&format!("[revert] {e}")),
+                        }
+                    } else {
+                        app.push_chat_line("[revert] usage: /revert <checkpoint_id> [tree_oid]");
+                    }
+                } else {
+                    app.push_chat_line("[revert] Standalone mode (no --state-dir configured).");
+                }
+            }
+            SlashCommandResult::CommitCmd(arg) =>
+            {
+                #[cfg(unix)]
+                if let Some(b) = bridge {
+                    let mut parts = arg.splitn(2, ' ');
+                    if let (Some(wt_id), Some(msg)) = (parts.next(), parts.next()) {
+                        match b.worktree_commit(&srx_proto::WorktreeCommitReq {
+                            worktree_id: wt_id.to_owned(),
+                            message: msg.trim().to_owned(),
+                            stage_all: true,
+                        }) {
+                            Ok(r) => app.push_chat_line(&format!(
+                                "[commit] {} on {} ({})",
+                                r.commit_oid, r.branch, r.summary
+                            )),
+                            Err(e) => app.push_chat_line(&format!("[commit] {e}")),
+                        }
+                    } else {
+                        app.push_chat_line("[commit] usage: /commit <worktree_id> <message>");
+                    }
+                } else {
+                    app.push_chat_line("[commit] Standalone mode (no --state-dir configured).");
+                }
+            }
+            SlashCommandResult::PrDraftCmd(arg) =>
+            {
+                #[cfg(unix)]
+                if let Some(b) = bridge {
+                    let mut parts = arg.split_whitespace();
+                    if let Some(wt_id) = parts.next() {
+                        let base_branch = parts
+                            .next()
+                            .map(str::to_owned)
+                            .or_else(|| Some(app.settings_model.default_pr_base_branch.clone()));
+                        match b.worktree_pr_draft(&srx_proto::WorktreePrDraftReq {
+                            worktree_id: wt_id.to_owned(),
+                            base_branch,
+                            title: None,
+                        }) {
+                            Ok(d) => app.push_chat_line(&format!(
+                                "[pr] {} ({} -> {}, {} files)",
+                                d.title, d.head_branch, d.base_branch, d.files_changed
+                            )),
+                            Err(e) => app.push_chat_line(&format!("[pr] {e}")),
+                        }
+                    } else {
+                        app.push_chat_line("[pr] usage: /pr <worktree_id> [base_branch]");
+                    }
+                } else {
+                    app.push_chat_line("[pr] Standalone mode (no --state-dir configured).");
+                }
+            }
+            SlashCommandResult::ConnectCmd(_) => {
+                app.push_chat_line(&format!(
+                    "[connect] bind=127.0.0.1:{} pending_devices={} | Run 'srx connect --qr' and approve via 'srx pair approve <id>'.",
+                    app.settings_model.control_plane_port, app.pending_device_approvals
+                ));
+            }
             SlashCommandResult::ScheduleCmd(arg) =>
             {
                 #[cfg(unix)]

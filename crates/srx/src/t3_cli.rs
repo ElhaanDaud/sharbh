@@ -39,6 +39,8 @@ pub struct UpArgs {
     pub host: Option<String>,
     #[arg(long)]
     pub no_browser: bool,
+    #[arg(long, short = 'y')]
+    pub yes: bool,
     #[arg(long)]
     pub state_dir: Option<PathBuf>,
     #[arg(long)]
@@ -82,6 +84,8 @@ pub struct ConnectArgs {
     pub ttl_secs: Option<u32>,
     #[arg(long)]
     pub lan: bool,
+    #[arg(long)]
+    pub qr: bool,
     #[arg(long)]
     pub relay_hint: Option<String>,
     #[arg(long)]
@@ -291,6 +295,23 @@ pub enum ThreadAction {
         #[arg(long)]
         json: bool,
     },
+    /// Inspect one thread with its prompt queue and checkpoints.
+    Inspect {
+        id: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Shortcut to steer an active thread immediately.
+    Steer {
+        id: String,
+        prompt: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Swap provider and model mid-thread.
     SwitchModel {
         id: String,
@@ -391,6 +412,7 @@ pub fn cmd_up(
     port: Option<u16>,
     host: Option<String>,
     no_browser: bool,
+    yes: bool,
     state_dir: Option<PathBuf>,
     dry_run: bool,
     json: bool,
@@ -422,18 +444,32 @@ pub fn cmd_up(
             "egress": bind.egress,
             "allow_remote": bind.allow_remote,
             "no_browser": no_browser,
+            "non_interactive": yes,
+            "fail_closed_defaults": {
+                "sandbox_enabled": true,
+                "t3_untrusted_hooks_blocked": true,
+                "require_approval_for_new_devices": true,
+            },
             "state_dir": dir.display().to_string(),
             "daemon_reachable": daemon_ok,
             "instance": bind.instance,
         });
         let human = format!(
-            "srx up (dry-run): url=http://{}/ egress={} daemon={} state_dir={}",
+            "srx up (dry-run): url=http://{}/ egress={} non_interactive={} daemon={} state_dir={}",
             bind.bind_addr,
             bind.egress,
+            yes,
             if daemon_ok { "online" } else { "offline" },
             dir.display()
         );
         return print_or_json(&val, json, &human);
+    }
+
+    if yes {
+        eprintln!(
+            "Non-interactive startup (--yes): keeping fail-closed defaults (loopback={}, egress={}, sandbox=on, untrusted_t3_hooks=blocked, device_approval=required).",
+            bind.bind_addr, bind.egress
+        );
     }
 
     if let Some(p) = &pairing {
@@ -507,6 +543,7 @@ pub fn cmd_status(state_dir: Option<PathBuf>, json: bool) -> Result<(), String> 
     let relay: Option<RelayStatusResp> =
         rpc_call_empty(&dir, SocketPlane::Client, CMD_RELAY_STATUS).ok();
     let pending_approvals = pairs.iter().filter(|p| !p.revoked && !p.approved).count();
+    let t3_json_detected = Path::new("t3.json").is_file();
     let val = serde_json::json!({
         "daemon_online": ping.is_some(),
         "state_dir": dir.display().to_string(),
@@ -515,10 +552,11 @@ pub fn cmd_status(state_dir: Option<PathBuf>, json: bool) -> Result<(), String> 
         "sessions": sessions.len(),
         "paired_devices": pairs.len(),
         "pending_device_approvals": pending_approvals,
+        "t3_json_detected": t3_json_detected,
         "usage": usage,
         "relay": relay,
     });
-    let human = format!(
+    let mut human = format!(
         "daemon: {}\nstate_dir: {}\nthreads: {}\nworktrees: {}\nsessions: {}\ndevices: {} (pending approval: {})",
         if ping.is_some() { "online" } else { "offline" },
         dir.display(),
@@ -528,7 +566,53 @@ pub fn cmd_status(state_dir: Option<PathBuf>, json: bool) -> Result<(), String> 
         pairs.len(),
         pending_approvals
     );
+    if let Some(hint) = status_dx_hints(pending_approvals, t3_json_detected) {
+        human.push('\n');
+        human.push_str(&hint);
+    }
     print_or_json(&val, json, &human)
+}
+
+fn status_dx_hints(pending_approvals: usize, t3_json_detected: bool) -> Option<String> {
+    let mut lines = Vec::new();
+    if pending_approvals > 0 {
+        lines.push(format!(
+            "Hint: {pending_approvals} device(s) awaiting approval — run 'srx pair approve <id>'"
+        ));
+    }
+    if t3_json_detected {
+        lines.push(
+            "Hint: detected t3.json — preview safe migration with 'srx import-t3 t3.json'"
+                .to_owned(),
+        );
+    }
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+/// Renders a deterministic UTF-8 pairing card / QR block for `srx connect --qr`.
+fn render_pairing_qr_card(device_id: &str, ticket_code: &str) -> String {
+    let uri = format!("sharbh://pair?id={device_id}&code={ticket_code}");
+    let seed = uri.bytes().fold(0x9E37_79B9_u64, |acc, b| {
+        acc.wrapping_mul(31).wrapping_add(u64::from(b))
+    });
+    let mut grid = String::new();
+    grid.push_str("  +----------------+\n");
+    for row in 0..8_u32 {
+        grid.push_str("  |");
+        for col in 0..8_u32 {
+            let border_finder =
+                (row < 2 && col < 2) || (row < 2 && col >= 6) || (row >= 6 && col < 2);
+            let bit = ((seed >> ((row * 8 + col) % 64)) & 1) == 1;
+            if border_finder || bit {
+                grid.push_str("##");
+            } else {
+                grid.push_str("  ");
+            }
+        }
+        grid.push_str("|\n");
+    }
+    grid.push_str("  +----------------+\n");
+    format!("{grid}  uri: {uri}")
 }
 
 /// Executes `srx connect`.
@@ -536,6 +620,7 @@ pub fn cmd_connect(
     target_label: Option<String>,
     ttl_secs: Option<u32>,
     lan: bool,
+    qr: bool,
     relay_hint: Option<String>,
     state_dir: Option<PathBuf>,
     json: bool,
@@ -548,6 +633,7 @@ pub fn cmd_connect(
         CMD_PAIR_CREATE,
         &PairCreateReq { surface, ttl_secs },
     )?;
+    let qr_card = qr.then(|| render_pairing_qr_card(&rec.id, &rec.ticket_code));
     let val = serde_json::json!({
         "device_id": rec.id,
         "surface": rec.surface,
@@ -556,12 +642,17 @@ pub fn cmd_connect(
         "expires_ns": rec.expires_ns,
         "for_label": target_label,
         "relay_hint": relay_hint,
+        "qr": qr,
         "approve_cmd": format!("srx pair approve {}", rec.id),
     });
-    let human = format!(
+    let mut human = format!(
         "Pairing ticket created (approval required)\n  device_id: {}\n  code:      {}\n  approved:  {}\n  next:      srx pair approve {}",
         rec.id, rec.ticket_code, rec.approved, rec.id
     );
+    if let Some(card) = qr_card {
+        human.push('\n');
+        human.push_str(&card);
+    }
     print_or_json(&val, json, &human)
 }
 
@@ -625,6 +716,78 @@ pub fn cmd_thread(action: ThreadAction) -> Result<(), String> {
                 } else {
                     &human
                 },
+            )
+        }
+        ThreadAction::Inspect {
+            id,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let items: Vec<ThreadRecord> =
+                rpc_call_empty(&dir, SocketPlane::Client, CMD_THREAD_LIST)?;
+            let thread = items
+                .into_iter()
+                .find(|t| t.id == id)
+                .ok_or_else(|| format!("thread '{id}' not found"))?;
+            let queue: Vec<ThreadQueueItem> = rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_THREAD_QUEUE_LIST,
+                &ThreadQueueListReq {
+                    thread_id: id.clone(),
+                },
+            )
+            .unwrap_or_default();
+            let checkpoints: Vec<ThreadCheckpointRecord> = rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_THREAD_CHECKPOINT_LIST,
+                &ThreadCheckpointListReq {
+                    thread_id: id.clone(),
+                },
+            )
+            .unwrap_or_default();
+            let val = serde_json::json!({
+                "thread": thread,
+                "queue": queue,
+                "checkpoints": checkpoints,
+            });
+            let human = format!(
+                "thread {} [{}/{}] status={:?} env={:?}\n  title:       {}\n  turns:       {}\n  queued:      {}\n  checkpoints: {}",
+                thread.id,
+                thread.provider,
+                thread.model,
+                thread.status,
+                thread.env_mode,
+                thread.title,
+                thread.turn_count,
+                queue.len(),
+                checkpoints.len()
+            );
+            print_or_json(&val, json, &human)
+        }
+        ThreadAction::Steer {
+            id,
+            prompt,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let item: ThreadQueueItem = rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_THREAD_QUEUE_PUSH,
+                &ThreadQueuePushReq {
+                    thread_id: id,
+                    mode: ThreadQueueMode::Steer,
+                    prompt,
+                },
+            )?;
+            emit(
+                &item,
+                json,
+                &format!("steered {} on {}", item.id, item.thread_id),
             )
         }
         ThreadAction::SwitchModel {
@@ -944,5 +1107,17 @@ mod tests {
             resolve_host_port_from(None, None, None, None, None, Some("../bad"), false, false)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn dx_hints_and_qr_card_format_cleanly() {
+        assert!(status_dx_hints(0, false).is_none());
+        let both = status_dx_hints(2, true).unwrap_or_default();
+        assert!(both.contains("srx pair approve <id>"));
+        assert!(both.contains("srx import-t3 t3.json"));
+
+        let card = render_pairing_qr_card("dev-1", "123456");
+        assert!(card.contains("+----------------+"));
+        assert!(card.contains("sharbh://pair?id=dev-1&code=123456"));
     }
 }

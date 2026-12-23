@@ -909,9 +909,19 @@ impl SharbhDesktopView {
                 if self.selected_session.is_none() {
                     self.selected_session = state.sessions.first().map(|s| s.session_id.clone());
                 }
+                self.ag.threads = state.threads.clone();
+                if let Some(id) = &self.ag.active_thread_id
+                    && !self.ag.threads.iter().any(|t| &t.id == id)
+                {
+                    self.ag.active_thread_id = None;
+                }
+                if self.ag.active_thread_id.is_none() {
+                    self.ag.active_thread_id = self.ag.threads.first().map(|t| t.id.clone());
+                }
                 self.status_message = format!(
-                    "Synced: {} worktrees, {} sessions, {} approvals, {} open gates.",
+                    "Synced: {} worktrees, {} threads, {} sessions, {} approvals, {} open gates.",
                     state.worktrees.len(),
+                    state.threads.len(),
                     state.sessions.len(),
                     state.pending_approval_count,
                     state.open_gate_count
@@ -1770,6 +1780,14 @@ impl SharbhDesktopView {
             ("OpenCode Settings: Servers", "Machines", "globe"),
             ("OpenCode Settings: Secrets", "Keyring", "shield"),
             ("OpenCode Settings: About", "Diagnostics", "alert"),
+            ("Thread Hub: New Thread", "T3", "chat"),
+            ("Thread Hub: Cycle Provider / Model", "T3", "refresh"),
+            ("Thread Hub: Save Turn Checkpoint", "T3", "layers"),
+            ("Thread Hub: Revert Latest Checkpoint", "T3", "undo"),
+            ("Thread Hub: Handoff to Next Provider", "T3", "arrow-right"),
+            ("Worktree: Commit Staged Changes", "Git", "check"),
+            ("Worktree: Draft Pull Request", "Git", "diff"),
+            ("Pairing: Approve Pending Device", "Security", "shield"),
         ];
         let mut out = Vec::new();
         for &(label, hint, glyph) in commands {
@@ -2098,6 +2116,62 @@ impl SharbhDesktopView {
             "OpenCode Settings: About" => {
                 self.oc.settings.active_page = crate::opencode_desk::OpenCodeSettingsPage::About;
                 self.select_tab(DesktopTab::Settings);
+            }
+            "Thread Hub: New Thread" => {
+                let provider = self.ag.settings_model.default_thread_provider.clone();
+                let res = self
+                    .create_t3_thread(
+                        format!("Thread {}", self.ag.threads.len() + 1),
+                        provider,
+                        "default".to_owned(),
+                    )
+                    .map(|_| ());
+                self.apply_action_status(res);
+            }
+            "Thread Hub: Cycle Provider / Model" => {
+                let res = self.cycle_active_thread_provider().map(|_| ());
+                self.apply_action_status(res);
+            }
+            "Thread Hub: Save Turn Checkpoint" => {
+                let res = self
+                    .checkpoint_active_thread("manual checkpoint".to_owned())
+                    .map(|_| ());
+                self.apply_action_status(res);
+            }
+            "Thread Hub: Revert Latest Checkpoint" => {
+                let res = self.revert_latest_thread_checkpoint().map(|_| ());
+                self.apply_action_status(res);
+            }
+            "Thread Hub: Handoff to Next Provider" => {
+                let next = self.next_t3_provider().to_owned();
+                let res = self.handoff_active_thread(next).map(|_| ());
+                self.apply_action_status(res);
+            }
+            "Worktree: Commit Staged Changes" => {
+                let res = self
+                    .commit_selected_worktree("feat: checkpoint worktree changes".to_owned())
+                    .map(|_| ());
+                self.apply_action_status(res);
+            }
+            "Worktree: Draft Pull Request" => {
+                let res = self.draft_selected_worktree_pr().map(|_| ());
+                self.apply_action_status(res);
+            }
+            "Pairing: Approve Pending Device" => {
+                let pending_id = self
+                    .shell
+                    .live_state()
+                    .paired_devices
+                    .iter()
+                    .find(|d| !d.revoked && !d.approved)
+                    .map(|d| d.id.clone());
+                if let Some(dev_id) = pending_id {
+                    let res = self.approve_pair(dev_id).map(|_| ());
+                    self.apply_action_status(res);
+                } else {
+                    self.open_settings_section(SettingsSection::Pairing);
+                    self.status_message = "No devices awaiting approval.".to_owned();
+                }
             }
             _ => {}
         }
@@ -3077,6 +3151,393 @@ impl SharbhDesktopView {
         self.status_message = format!("Revoked pair {device_id}.");
         self.refresh_daemon();
         Ok(())
+    }
+
+    const T3_PROVIDERS: [&'static str; 7] = [
+        "claude",
+        "codex",
+        "opencode",
+        "cursor",
+        "grok",
+        "antigravity",
+        "local",
+    ];
+
+    fn next_t3_provider(&self) -> &'static str {
+        let cur = self
+            .ag
+            .active_thread_id
+            .as_deref()
+            .and_then(|id| self.ag.threads.iter().find(|t| t.id == id))
+            .map(|t| t.provider.as_str())
+            .unwrap_or(self.ag.settings_model.default_thread_provider.as_str());
+        let idx = Self::T3_PROVIDERS
+            .iter()
+            .position(|&p| p == cur)
+            .unwrap_or(0);
+        Self::T3_PROVIDERS[(idx + 1) % Self::T3_PROVIDERS.len()]
+    }
+
+    /// Approves one newly paired device record via `srxd` (fail-closed in TV kiosk mode).
+    pub fn approve_pair(&mut self, device_id: String) -> Result<String, SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let _ = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::ApprovePairDevice(
+                srx_proto::PairApproveReq {
+                    device_id: device_id.clone(),
+                    approve: true,
+                    actor: "desktop-ui".to_owned(),
+                },
+            ))?;
+        self.status_message = format!("Approved device {device_id}.");
+        self.refresh_daemon();
+        Ok(self.status_message.clone())
+    }
+
+    /// Creates a Thread Hub record via `srxd` when live or locally in offline mode.
+    pub fn create_t3_thread(
+        &mut self,
+        title: String,
+        provider: String,
+        model: String,
+    ) -> Result<String, SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let env_mode = if self.ag.settings_model.default_thread_env_mode == "local" {
+            srx_proto::ThreadEnvMode::Local
+        } else {
+            srx_proto::ThreadEnvMode::Worktree
+        };
+        let thread = if self.shell.live_state().connected {
+            match self
+                .shell
+                .dispatch_live_action(DesktopLiveAction::CreateThread(
+                    srx_proto::ThreadCreateReq {
+                        title,
+                        provider,
+                        model,
+                        env_mode,
+                        worktree_id: self.selected_worktree.clone(),
+                        branch: None,
+                    },
+                ))? {
+                DesktopLiveResult::Thread(t) => t,
+                _ => {
+                    return Err(SurfaceError::Platform(
+                        "unexpected thread create response".to_owned(),
+                    ));
+                }
+            }
+        } else {
+            srx_proto::ThreadRecord {
+                id: format!("thr-local-{}", self.ag.threads.len() + 1),
+                title,
+                provider,
+                model,
+                env_mode,
+                worktree_id: self.selected_worktree.clone(),
+                session_id: None,
+                status: srx_proto::ThreadStatus::Active,
+                turn_count: 0,
+                queued_count: 0,
+                created_ns: 0,
+                updated_ns: 0,
+            }
+        };
+        let id = thread.id.clone();
+        self.status_message = format!(
+            "Created thread {} [{}/{}].",
+            thread.id, thread.provider, thread.model
+        );
+        if let Some(pos) = self.ag.threads.iter().position(|t| t.id == thread.id) {
+            self.ag.threads[pos] = thread;
+        } else {
+            self.ag.threads.push(thread);
+        }
+        self.ag.active_thread_id = Some(id);
+        Ok(self.status_message.clone())
+    }
+
+    /// Cycles the active thread's provider/model through the T3 Code provider roster.
+    pub fn cycle_active_thread_provider(&mut self) -> Result<String, SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let next_provider = self.next_t3_provider().to_owned();
+        let Some(tid) = self.ag.active_thread_id.clone() else {
+            self.ag.settings_model.default_thread_provider = next_provider.clone();
+            self.status_message = format!("Default thread provider: {next_provider}.");
+            return Ok(self.status_message.clone());
+        };
+        if self.shell.live_state().connected {
+            if let DesktopLiveResult::Thread(updated) =
+                self.shell
+                    .dispatch_live_action(DesktopLiveAction::SwitchThreadModel(
+                        srx_proto::ThreadSwitchModelReq {
+                            thread_id: tid.clone(),
+                            provider: next_provider.clone(),
+                            model: "default".to_owned(),
+                            reason: Some("gpui cycle".to_owned()),
+                        },
+                    ))?
+                && let Some(pos) = self.ag.threads.iter().position(|t| t.id == updated.id)
+            {
+                self.ag.threads[pos] = updated;
+            }
+        } else if let Some(t) = self.ag.threads.iter_mut().find(|t| t.id == tid) {
+            t.provider = next_provider.clone();
+            t.model = "default".to_owned();
+        }
+        self.status_message = format!("Thread {tid} switched to {next_provider}/default.");
+        Ok(self.status_message.clone())
+    }
+
+    /// Queues or steers a prompt into the active thread.
+    pub fn queue_active_thread_prompt(
+        &mut self,
+        mode: srx_proto::ThreadQueueMode,
+        prompt: String,
+    ) -> Result<String, SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let Some(tid) = self.ag.active_thread_id.clone() else {
+            return Err(SurfaceError::Platform(
+                "no active thread selected".to_owned(),
+            ));
+        };
+        let item = if self.shell.live_state().connected {
+            match self
+                .shell
+                .dispatch_live_action(DesktopLiveAction::QueueThreadPrompt(
+                    srx_proto::ThreadQueuePushReq {
+                        thread_id: tid.clone(),
+                        mode,
+                        prompt,
+                    },
+                ))? {
+                DesktopLiveResult::ThreadQueueItem(it) => it,
+                _ => {
+                    return Err(SurfaceError::Platform(
+                        "unexpected thread queue response".to_owned(),
+                    ));
+                }
+            }
+        } else {
+            srx_proto::ThreadQueueItem {
+                id: format!("q-local-{}", self.ag.thread_queue.len() + 1),
+                thread_id: tid.clone(),
+                mode,
+                prompt,
+                delivered: false,
+                created_ns: 0,
+            }
+        };
+        self.ag.thread_queue.push(item);
+        if let Some(t) = self.ag.threads.iter_mut().find(|t| t.id == tid) {
+            t.queued_count = t.queued_count.saturating_add(1);
+        }
+        self.status_message = format!("Queued ({mode:?}) prompt on thread {tid}.");
+        Ok(self.status_message.clone())
+    }
+
+    /// Hands off the active thread with secret scrubbing to `target_provider`.
+    pub fn handoff_active_thread(
+        &mut self,
+        target_provider: String,
+    ) -> Result<String, SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let Some(tid) = self.ag.active_thread_id.clone() else {
+            return Err(SurfaceError::Platform(
+                "no active thread selected".to_owned(),
+            ));
+        };
+        if self.shell.live_state().connected {
+            let _ = self
+                .shell
+                .dispatch_live_action(DesktopLiveAction::HandoffThread(
+                    srx_proto::ThreadHandoffReq {
+                        source_thread_id: tid.clone(),
+                        target_provider: target_provider.clone(),
+                        target_model: "default".to_owned(),
+                        summary: None,
+                        create_worktree: false,
+                    },
+                ))?;
+            self.refresh_daemon();
+        } else if let Some(t) = self.ag.threads.iter_mut().find(|t| t.id == tid) {
+            t.provider = target_provider.clone();
+            t.model = "default".to_owned();
+        }
+        self.status_message = format!("Handed off thread {tid} to {target_provider}.");
+        Ok(self.status_message.clone())
+    }
+
+    /// Records a turn checkpoint for the active thread.
+    pub fn checkpoint_active_thread(&mut self, label: String) -> Result<String, SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let Some(tid) = self.ag.active_thread_id.clone() else {
+            return Err(SurfaceError::Platform(
+                "no active thread selected".to_owned(),
+            ));
+        };
+        let next_turn = self
+            .ag
+            .threads
+            .iter()
+            .find(|t| t.id == tid)
+            .map_or(1, |t| t.turn_count.saturating_add(1));
+        let cp = if self.shell.live_state().connected {
+            match self
+                .shell
+                .dispatch_live_action(DesktopLiveAction::CreateCheckpoint(
+                    srx_proto::ThreadCheckpointCreateReq {
+                        thread_id: tid.clone(),
+                        turn_index: next_turn,
+                        label: Some(label),
+                    },
+                ))? {
+                DesktopLiveResult::ThreadCheckpoint(c) => c,
+                _ => {
+                    return Err(SurfaceError::Platform(
+                        "unexpected checkpoint response".to_owned(),
+                    ));
+                }
+            }
+        } else {
+            srx_proto::ThreadCheckpointRecord {
+                id: format!("cp-local-{}", self.ag.thread_checkpoints.len() + 1),
+                thread_id: tid.clone(),
+                turn_index: next_turn,
+                label,
+                tree_oid: "0000000000000000000000000000000000000000".to_owned(),
+                diff_summary: String::new(),
+                created_ns: 0,
+                reverted: false,
+            }
+        };
+        let cp_id = cp.id.clone();
+        if let Some(t) = self.ag.threads.iter_mut().find(|t| t.id == tid) {
+            t.turn_count = cp.turn_index;
+        }
+        self.ag.thread_checkpoints.push(cp);
+        self.status_message = format!("Saved checkpoint {cp_id} for thread {tid}.");
+        Ok(self.status_message.clone())
+    }
+
+    /// Reverts the active thread to its latest recorded checkpoint with optimistic tree guard.
+    pub fn revert_latest_thread_checkpoint(&mut self) -> Result<String, SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let Some(tid) = self.ag.active_thread_id.clone() else {
+            return Err(SurfaceError::Platform(
+                "no active thread selected".to_owned(),
+            ));
+        };
+        let Some(cp) = self
+            .ag
+            .thread_checkpoints
+            .iter()
+            .rev()
+            .find(|c| c.thread_id == tid)
+            .cloned()
+        else {
+            return Err(SurfaceError::Platform(
+                "no checkpoints recorded for active thread".to_owned(),
+            ));
+        };
+        if self.shell.live_state().connected {
+            let _ = self
+                .shell
+                .dispatch_live_action(DesktopLiveAction::RevertCheckpoint(
+                    srx_proto::ThreadCheckpointRevertReq {
+                        thread_id: tid.clone(),
+                        checkpoint_id: cp.id.clone(),
+                        revert_files: true,
+                        expected_tree_oid: Some(cp.tree_oid.clone()),
+                    },
+                ))?;
+            self.refresh_daemon();
+        }
+        self.status_message = format!("Reverted thread {tid} to checkpoint {}.", cp.id);
+        Ok(self.status_message.clone())
+    }
+
+    /// Commits staged changes in the selected worktree.
+    pub fn commit_selected_worktree(&mut self, message: String) -> Result<String, SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let Some(wt_id) = self.selected_worktree.clone() else {
+            return Err(SurfaceError::Platform("no worktree selected".to_owned()));
+        };
+        if self.shell.live_state().connected
+            && let DesktopLiveResult::WorktreeCommitted(resp) =
+                self.shell
+                    .dispatch_live_action(DesktopLiveAction::CommitWorktree(
+                        srx_proto::WorktreeCommitReq {
+                            worktree_id: wt_id.clone(),
+                            message,
+                            stage_all: true,
+                        },
+                    ))?
+        {
+            self.status_message = format!(
+                "Committed {} on {} ({}).",
+                resp.commit_oid, resp.branch, resp.summary
+            );
+            return Ok(self.status_message.clone());
+        }
+        self.status_message = format!("Commit staged for worktree {wt_id} (offline preview).");
+        Ok(self.status_message.clone())
+    }
+
+    /// Drafts an offline pull request summary for the selected worktree.
+    pub fn draft_selected_worktree_pr(&mut self) -> Result<String, SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let Some(wt_id) = self.selected_worktree.clone() else {
+            return Err(SurfaceError::Platform("no worktree selected".to_owned()));
+        };
+        let base_branch = self.ag.settings_model.default_pr_base_branch.clone();
+        if self.shell.live_state().connected
+            && let DesktopLiveResult::WorktreePrDraft(draft) =
+                self.shell
+                    .dispatch_live_action(DesktopLiveAction::DraftWorktreePr(
+                        srx_proto::WorktreePrDraftReq {
+                            worktree_id: wt_id.clone(),
+                            base_branch: Some(base_branch.clone()),
+                            title: None,
+                        },
+                    ))?
+        {
+            self.status_message = format!("Drafted PR: {} ({}).", draft.title, draft.head_branch);
+            self.ag.last_pr_draft = Some(draft);
+            return Ok(self.status_message.clone());
+        }
+        let draft = srx_proto::WorktreePrDraftResp {
+            worktree_id: wt_id.clone(),
+            head_branch: wt_id,
+            base_branch,
+            title: "Draft PR (offline preview)".to_owned(),
+            body_markdown: "Connect to srxd to compute live diff summary.".to_owned(),
+            files_changed: 0,
+            insertions: 0,
+            deletions: 0,
+        };
+        self.status_message = format!("Drafted PR: {}.", draft.title);
+        self.ag.last_pr_draft = Some(draft);
+        Ok(self.status_message.clone())
     }
 
     /// Runs a dry-run `PLAN_PROPOSE` RPC and stages the returned proposal for review.
@@ -5506,6 +5967,64 @@ impl SharbhDesktopView {
             }
         }
 
+        let active_tid = self.ag.active_thread_id.clone();
+        let mut thread_list = div().flex().flex_col().gap_1();
+        if self.ag.threads.is_empty() {
+            thread_list = thread_list.child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                    .child("No threads yet."),
+            );
+        } else {
+            for t in self.ag.threads.iter().take(8) {
+                let tid = t.id.clone();
+                let is_sel = active_tid.as_deref() == Some(t.id.as_str());
+                let bg = if is_sel {
+                    rgba8_to_gpui(chrome.bg_selection)
+                } else {
+                    rgba8_to_gpui(chrome.bg_elevated)
+                };
+                thread_list = thread_list.child(
+                    div()
+                        .id(SharedString::from(format!("thr-{}", t.id)))
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .p_2()
+                        .rounded_sm()
+                        .bg(bg)
+                        .border_1()
+                        .border_color(rgba8_to_gpui(if is_sel {
+                            chrome.accent_primary
+                        } else {
+                            chrome.border_subtle
+                        }))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.ag.active_thread_id = Some(tid.clone());
+                            this.status_message = format!("Selected thread {tid}.");
+                            cx.notify();
+                        }))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .child(t.title.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_muted))
+                                .child(format!(
+                                    "{}/{} | {:?} | t={} q={}",
+                                    t.provider, t.model, t.env_mode, t.turn_count, t.queued_count
+                                )),
+                        ),
+                );
+            }
+        }
+
         div()
             .flex()
             .flex_col()
@@ -5515,6 +6034,146 @@ impl SharbhDesktopView {
             .bg(rgba8_to_gpui(chrome.bg_recessed))
             .border_r_1()
             .border_color(rgba8_to_gpui(chrome.border_subtle))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                                    .child(format!("THREAD HUB ({})", self.ag.threads.len())),
+                            )
+                            .when(!kiosk, |el| {
+                                el.child(
+                                    div()
+                                        .id("btn-new-thread")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                        .border_1()
+                                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                        .text_xs()
+                                        .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            let p = this
+                                                .ag
+                                                .settings_model
+                                                .default_thread_provider
+                                                .clone();
+                                            let res = this
+                                                .create_t3_thread(
+                                                    format!("Thread {}", this.ag.threads.len() + 1),
+                                                    p,
+                                                    "default".to_owned(),
+                                                )
+                                                .map(|_| ());
+                                            this.apply_action_status(res);
+                                            cx.notify();
+                                        }))
+                                        .child("+ New"),
+                                )
+                            }),
+                    )
+                    .child(thread_list)
+                    .when(!kiosk, |el| {
+                        el.child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .id("btn-thr-swap")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                        .border_1()
+                                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                        .text_xs()
+                                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            let res =
+                                                this.cycle_active_thread_provider().map(|_| ());
+                                            this.apply_action_status(res);
+                                            cx.notify();
+                                        }))
+                                        .child("Swap"),
+                                )
+                                .child(
+                                    div()
+                                        .id("btn-thr-cp")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                        .border_1()
+                                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                        .text_xs()
+                                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            let res = this
+                                                .checkpoint_active_thread("sidebar".to_owned())
+                                                .map(|_| ());
+                                            this.apply_action_status(res);
+                                            cx.notify();
+                                        }))
+                                        .child("Ckpt"),
+                                )
+                                .child(
+                                    div()
+                                        .id("btn-thr-handoff")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                        .border_1()
+                                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                        .text_xs()
+                                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            let next = this.next_t3_provider().to_owned();
+                                            let res = this.handoff_active_thread(next).map(|_| ());
+                                            this.apply_action_status(res);
+                                            cx.notify();
+                                        }))
+                                        .child("Handoff"),
+                                )
+                                .child(
+                                    div()
+                                        .id("btn-thr-pr")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                        .border_1()
+                                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                        .text_xs()
+                                        .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            let res = this.draft_selected_worktree_pr().map(|_| ());
+                                            this.apply_action_status(res);
+                                            cx.notify();
+                                        }))
+                                        .child("PR Draft"),
+                                ),
+                        )
+                    }),
+            )
             .child(
                 div()
                     .flex()
@@ -6705,11 +7364,261 @@ impl SharbhDesktopView {
             );
         }
 
+        let kiosk = self.shell.is_kiosk_tv();
+        let active_thread = self
+            .ag
+            .active_thread_id
+            .as_deref()
+            .and_then(|id| self.ag.threads.iter().find(|t| t.id == id));
+        let t3_header = match active_thread {
+            Some(t) => format!(
+                "Thread Hub ({}) — Active: {} [{}/{} | turns={} | queued={}]",
+                self.ag.threads.len(),
+                t.title,
+                t.provider,
+                t.model,
+                t.turn_count,
+                t.queued_count
+            ),
+            None => format!(
+                "Thread Hub ({}) — No active thread selected",
+                self.ag.threads.len()
+            ),
+        };
+        let mut t3_panel = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_2()
+            .rounded_sm()
+            .bg(rgba8_to_gpui(chrome.bg_elevated))
+            .border_1()
+            .border_color(rgba8_to_gpui(chrome.border_subtle))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                    .child(t3_header),
+            )
+            .when(!kiosk, |el| {
+                el.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_1()
+                        .child(
+                            div()
+                                .id("sess-thr-new")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.accent_primary))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.accent_on_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let p = this.ag.settings_model.default_thread_provider.clone();
+                                    let res = this
+                                        .create_t3_thread(
+                                            format!("Thread {}", this.ag.threads.len() + 1),
+                                            p,
+                                            "default".to_owned(),
+                                        )
+                                        .map(|_| ());
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("+ New Thread"),
+                        )
+                        .child(
+                            div()
+                                .id("sess-thr-swap")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_recessed))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.cycle_active_thread_provider().map(|_| ());
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Swap Model"),
+                        )
+                        .child(
+                            div()
+                                .id("sess-thr-steer")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_recessed))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this
+                                        .queue_active_thread_prompt(
+                                            srx_proto::ThreadQueueMode::Steer,
+                                            "Follow-up steering instruction".to_owned(),
+                                        )
+                                        .map(|_| ());
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Steer"),
+                        )
+                        .child(
+                            div()
+                                .id("sess-thr-queue")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_recessed))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this
+                                        .queue_active_thread_prompt(
+                                            srx_proto::ThreadQueueMode::Queue,
+                                            "Queued follow-up instruction".to_owned(),
+                                        )
+                                        .map(|_| ());
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Queue"),
+                        )
+                        .child(
+                            div()
+                                .id("sess-thr-cp")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_recessed))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this
+                                        .checkpoint_active_thread("manual turn".to_owned())
+                                        .map(|_| ());
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Save Checkpoint"),
+                        )
+                        .child(
+                            div()
+                                .id("sess-thr-revert")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_recessed))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.status_warn))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.revert_latest_thread_checkpoint().map(|_| ());
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Revert"),
+                        )
+                        .child(
+                            div()
+                                .id("sess-thr-handoff")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_recessed))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let next = this.next_t3_provider().to_owned();
+                                    let res = this.handoff_active_thread(next).map(|_| ());
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Handoff"),
+                        )
+                        .child(
+                            div()
+                                .id("sess-wt-commit")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_recessed))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.status_pass))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this
+                                        .commit_selected_worktree(
+                                            "feat: commit worktree changes".to_owned(),
+                                        )
+                                        .map(|_| ());
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Commit"),
+                        )
+                        .child(
+                            div()
+                                .id("sess-wt-pr")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_recessed))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.draft_selected_worktree_pr().map(|_| ());
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("PR Draft"),
+                        ),
+                )
+            });
+        if let Some(pr) = &self.ag.last_pr_draft {
+            t3_panel = t3_panel.child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                    .child(format!(
+                        "Latest PR Draft: {} ({} -> {})",
+                        pr.title, pr.head_branch, pr.base_branch
+                    )),
+            );
+        }
+
         div()
             .flex()
             .flex_col()
             .flex_1()
             .gap_3()
+            .child(t3_panel)
             .child(list)
             .child(oc_panel)
             .child(self.render_terminal_canvas(None, cx))
@@ -8573,7 +9482,14 @@ impl SharbhDesktopView {
         } else {
             for dev in devices {
                 let dev_id = dev.id.clone();
-                let state_label = if dev.revoked { "revoked" } else { "active" };
+                let dev_id_approve = dev.id.clone();
+                let (state_label, state_color) = if dev.revoked {
+                    ("revoked", chrome.status_fail)
+                } else if !dev.approved {
+                    ("pending approval", chrome.status_warn)
+                } else {
+                    ("active", chrome.status_pass)
+                };
                 list = list.child(
                     div()
                         .flex()
@@ -8607,27 +9523,57 @@ impl SharbhDesktopView {
                                 .child(
                                     div()
                                         .text_xs()
-                                        .text_color(rgba8_to_gpui(chrome.fg_muted))
+                                        .text_color(rgba8_to_gpui(state_color))
                                         .child(state_label),
                                 ),
                         )
                         .when(!kiosk && !dev.revoked, |el| {
                             el.child(
                                 div()
-                                    .id(SharedString::from(format!("revoke-{}", dev.id)))
-                                    .px_2()
-                                    .py_1()
-                                    .rounded_sm()
-                                    .bg(rgba8_to_gpui(chrome.status_fail))
-                                    .text_xs()
-                                    .text_color(rgba8_to_gpui(chrome.fg_inverse))
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        let res = this.revoke_pair(dev_id.clone());
-                                        this.apply_action_status(res);
-                                        cx.notify();
-                                    }))
-                                    .child("Revoke"),
+                                    .flex()
+                                    .flex_row()
+                                    .gap_1()
+                                    .when(!dev.approved, |row| {
+                                        row.child(
+                                            div()
+                                                .id(SharedString::from(format!(
+                                                    "approve-{}",
+                                                    dev.id
+                                                )))
+                                                .px_2()
+                                                .py_1()
+                                                .rounded_sm()
+                                                .bg(rgba8_to_gpui(chrome.status_pass))
+                                                .text_xs()
+                                                .text_color(rgba8_to_gpui(chrome.fg_inverse))
+                                                .cursor_pointer()
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    let res = this
+                                                        .approve_pair(dev_id_approve.clone())
+                                                        .map(|_| ());
+                                                    this.apply_action_status(res);
+                                                    cx.notify();
+                                                }))
+                                                .child("Approve"),
+                                        )
+                                    })
+                                    .child(
+                                        div()
+                                            .id(SharedString::from(format!("revoke-{}", dev.id)))
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_sm()
+                                            .bg(rgba8_to_gpui(chrome.status_fail))
+                                            .text_xs()
+                                            .text_color(rgba8_to_gpui(chrome.fg_inverse))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                let res = this.revoke_pair(dev_id.clone());
+                                                this.apply_action_status(res);
+                                                cx.notify();
+                                            }))
+                                            .child("Revoke"),
+                                    ),
                             )
                         }),
                 );
@@ -11765,5 +12711,71 @@ diff --git a/src/net.rs b/src/net.rs
         assert!(view.inspector_open);
         assert_eq!(view.inspector_tab, InspectorTab::Plugins);
         assert!(view.status_message.starts_with("Marketplace:"));
+    }
+
+    #[test]
+    fn t3code_palette_entries_and_offline_actions_work() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        view.palette_query = "thread".to_owned();
+        let thr_hits = view.filtered_palette_entries();
+        assert!(
+            thr_hits
+                .iter()
+                .any(|(l, _, _)| l == "Thread Hub: New Thread")
+        );
+        assert!(
+            thr_hits
+                .iter()
+                .any(|(l, _, _)| l == "Thread Hub: Cycle Provider / Model")
+        );
+        assert!(
+            thr_hits
+                .iter()
+                .any(|(l, _, _)| l == "Thread Hub: Save Turn Checkpoint")
+        );
+        assert!(
+            thr_hits
+                .iter()
+                .any(|(l, _, _)| l == "Thread Hub: Revert Latest Checkpoint")
+        );
+        assert!(
+            thr_hits
+                .iter()
+                .any(|(l, _, _)| l == "Thread Hub: Handoff to Next Provider")
+        );
+        view.palette_query = "worktree".to_owned();
+        let wt_hits = view.filtered_palette_entries();
+        assert!(
+            wt_hits
+                .iter()
+                .any(|(l, _, _)| l == "Worktree: Commit Staged Changes")
+        );
+        assert!(
+            wt_hits
+                .iter()
+                .any(|(l, _, _)| l == "Worktree: Draft Pull Request")
+        );
+        view.palette_query = "approve".to_owned();
+        assert!(
+            view.filtered_palette_entries()
+                .iter()
+                .any(|(l, _, _)| l == "Pairing: Approve Pending Device")
+        );
+
+        view.create_t3_thread("Demo".to_owned(), "claude".to_owned(), "default".to_owned())
+            .unwrap_or_else(|e| panic!("create thread: {e}"));
+        assert_eq!(view.ag.threads.len(), 1);
+        view.cycle_active_thread_provider()
+            .unwrap_or_else(|e| panic!("swap provider: {e}"));
+        assert_eq!(view.ag.threads[0].provider, "codex");
+        view.checkpoint_active_thread("t1".to_owned())
+            .unwrap_or_else(|e| panic!("checkpoint: {e}"));
+        assert_eq!(view.ag.thread_checkpoints.len(), 1);
+        view.revert_latest_thread_checkpoint()
+            .unwrap_or_else(|e| panic!("revert: {e}"));
+        assert!(view.status_message.contains("Reverted thread"));
+        assert!(!view.ag.settings_model.search_settings("3773").is_empty());
+        assert!(!view.ag.settings_model.search_settings("t3.json").is_empty());
+        assert!(!view.ag.settings_model.search_settings("steer").is_empty());
     }
 }

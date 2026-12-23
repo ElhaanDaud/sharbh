@@ -212,6 +212,16 @@ fn render_header(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
             safety_badge_style(app.theme.spec, true, app.output_cap),
         ));
     }
+    if app.pending_device_approvals > 0 {
+        spans.push(Span::raw(" | "));
+        spans.push(Span::styled(
+            format!("[Pending Devices: {}]", app.pending_device_approvals),
+            safety_badge_style(app.theme.spec, false, app.output_cap),
+        ));
+    }
+    if !app.threads.is_empty() {
+        spans.push(Span::raw(format!(" | Threads: {}", app.threads.len())));
+    }
     if app.has_pending_approval() {
         spans.push(Span::raw(" | "));
         spans.push(Span::styled(
@@ -242,11 +252,26 @@ fn render_header(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
 }
 
 fn render_sessions(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
-    let lines: Vec<Line<'_>> = app
-        .sessions
-        .iter()
-        .map(|s| Line::from(app.scrub_text(s)))
-        .collect();
+    let mut lines: Vec<Line<'_>> = Vec::new();
+    lines.push(Line::from(format!(
+        "Thread Hub: {} | Pending Devices: {}",
+        app.threads.len(),
+        app.pending_device_approvals
+    )));
+    for t in app.threads.iter().take(6) {
+        let marker = if app.active_thread_id.as_deref() == Some(t.id.as_str()) {
+            "*"
+        } else {
+            " "
+        };
+        lines.push(Line::from(app.scrub_text(&format!(
+            "{marker} thr:{} [{}/{}] t={} q={}",
+            t.title, t.provider, t.model, t.turn_count, t.queued_count
+        ))));
+    }
+    for s in &app.sessions {
+        lines.push(Line::from(app.scrub_text(s)));
+    }
     let widget = Paragraph::new(lines)
         .block(pane_block(TuiPane::Sessions, app))
         .wrap(Wrap { trim: true });
@@ -500,8 +525,10 @@ fn render_antigravity_overlay(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
             let mut lines = vec![
                 Line::from(format!("Active Mode: {}", app.active_mode)),
                 Line::from(format!(
-                    "Sessions: {} | Subagents: {}/16 | Swarm Events: {}",
+                    "Sessions: {} | Threads: {} | Pending Devices: {} | Subagents: {}/16 | Swarm Events: {}",
                     app.sessions.len(),
+                    app.threads.len(),
+                    app.pending_device_approvals,
                     app.subagents.len(),
                     app.swarm_events.len()
                 )),
@@ -527,6 +554,32 @@ fn render_antigravity_overlay(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
                     app.cli_sandbox_override
                 )),
                 Line::from(format!("Extra Dirs (--add-dir): {}", app.extra_dirs.len())),
+                Line::from("--- T3 Code Thread Hub ---"),
+                Line::from(format!(
+                    "Default Provider: {} | Default Env: {}",
+                    app.settings_model.default_thread_provider,
+                    app.settings_model.default_thread_env_mode
+                )),
+                Line::from(format!(
+                    "Prompt Mode: {} | Auto Checkpoint: {}",
+                    app.settings_model.default_prompt_delivery,
+                    app.settings_model.auto_checkpoint_per_turn
+                )),
+                Line::from(format!(
+                    "PR Base: {} | Control-Plane Port: {} (+{})",
+                    app.settings_model.default_pr_base_branch,
+                    app.settings_model.control_plane_port,
+                    app.settings_model.control_plane_port_offset
+                )),
+                Line::from(format!(
+                    "Untrusted t3.json Hooks Blocked: {} | Device Approval Required: {}",
+                    app.settings_model.t3_untrusted_hooks_blocked,
+                    app.settings_model.require_approval_for_new_devices
+                )),
+                Line::from(format!(
+                    "BYO Quota Telemetry: {}",
+                    app.settings_model.show_byo_quota_telemetry
+                )),
             ],
         ),
         crate::app::TuiOverlay::Plugins => (

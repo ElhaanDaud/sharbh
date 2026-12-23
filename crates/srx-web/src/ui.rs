@@ -2473,7 +2473,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         fbar = family_bar(),
         t3_pending = view.daemon.pending_device_approvals,
         t3_count = view.daemon.threads.len(),
-        t3_hub_html = render_thread_hub_html(&view.daemon.threads, &tok, &cur_dir_esc, is_operator),
+        t3_hub_html = render_thread_hub_html(view.daemon, &tok, &cur_dir_esc, is_operator),
         oc_hub_html = render_opencode_hub_html(&tok, &cur_dir_esc, is_operator),
     );
     page_shell("Workspace", view.egress, &body)
@@ -2717,21 +2717,62 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
     )
 }
 
-/// Renders the T3-parity Multi-Agent Thread Hub panel (`FF-189`..`FF-194`).
+/// Renders the T3-parity Multi-Agent Thread Hub, pending approvals, Git actions, and settings summary (`FF-189`..`FF-194`).
 fn render_thread_hub_html(
-    threads: &[srx_proto::ThreadRecord],
+    daemon: &DaemonSnapshot,
     tok: &str,
     cur_dir_esc: &str,
     is_operator: bool,
 ) -> String {
-    let mut rows = String::new();
-    for t in threads {
-        let model_form = if is_operator {
+    let mut pending_html = String::new();
+    for dev in daemon
+        .paired_devices
+        .iter()
+        .filter(|d| !d.revoked && !d.approved)
+    {
+        let approve_form = if is_operator {
             format!(
-                "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/thread/model\">\
+                "<form class=\"btn-row\" method=\"post\" action=\"/workspace/daemon/pair/approve\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
-<input type=\"hidden\" name=\"thread_id\" value=\"{}\">\
+<input type=\"hidden\" name=\"device_id\" value=\"{}\">\
+<button class=\"btn btn-primary\" type=\"submit\">Approve</button></form>",
+                html_escape(&dev.id),
+            )
+        } else {
+            "<span class=\"badge\">pending approval</span>".to_owned()
+        };
+        pending_html.push_str(&format!(
+            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">pending</span><span class=\"plan-title\">{} ({})</span></span>{approve_form}</div>",
+            html_escape(&dev.surface),
+            html_escape(&dev.id),
+        ));
+    }
+    let approvals_block = if pending_html.is_empty() {
+        String::new()
+    } else {
+        format!("<h3>Pending Device Approvals</h3>{pending_html}")
+    };
+
+    let mut rows = String::new();
+    for t in &daemon.threads {
+        let tid = html_escape(&t.id);
+        let controls = if is_operator {
+            let revert_form = format!(
+                "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/thread/revert\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"thread_id\" value=\"{tid}\">\
+<input type=\"text\" name=\"checkpoint_id\" placeholder=\"checkpoint id\" required>\
+<input type=\"text\" name=\"expected_tree_oid\" placeholder=\"expected tree (opt)\">\
+<button class=\"btn\" type=\"submit\">Revert</button></form>"
+            );
+            format!(
+                "<div class=\"btn-row\">\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/thread/model\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"thread_id\" value=\"{tid}\">\
 <select name=\"provider\">\
 <option value=\"claude\">claude</option>\
 <option value=\"codex\">codex</option>\
@@ -2742,18 +2783,45 @@ fn render_thread_hub_html(
 <option value=\"local\">local</option>\
 </select>\
 <input type=\"text\" name=\"model\" value=\"{}\" placeholder=\"model\">\
-<button class=\"btn\" type=\"submit\">Swap</button></form>",
-                html_escape(&t.id),
+<button class=\"btn\" type=\"submit\">Swap</button></form>\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/thread/queue\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"thread_id\" value=\"{tid}\">\
+<select name=\"mode\"><option value=\"steer\">steer</option><option value=\"queue\">queue</option></select>\
+<input type=\"text\" name=\"prompt\" placeholder=\"Steer or queue prompt\" required>\
+<button class=\"btn\" type=\"submit\">Send</button></form>\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/thread/handoff\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"thread_id\" value=\"{tid}\">\
+<select name=\"target_provider\"><option value=\"codex\">codex</option><option value=\"claude\">claude</option><option value=\"opencode\">opencode</option><option value=\"local\">local</option></select>\
+<input type=\"hidden\" name=\"target_model\" value=\"default\">\
+<button class=\"btn\" type=\"submit\">Handoff</button></form>\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/thread/checkpoint\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"thread_id\" value=\"{tid}\">\
+<input type=\"text\" name=\"label\" placeholder=\"checkpoint label\">\
+<button class=\"btn\" type=\"submit\">Checkpoint</button></form>\
+{revert_form}\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/thread/archive\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"thread_id\" value=\"{tid}\">\
+<button class=\"btn\" type=\"submit\">Archive</button></form>\
+</div>",
                 html_escape(&t.model),
             )
         } else {
             String::new()
         };
         rows.push_str(&format!(
-            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}/{}</span><span class=\"plan-title\">{} (turns={}, queued={})</span></span>{model_form}</div>",
+            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}/{}</span><span class=\"plan-title\">{} (env={:?}, turns={}, queued={})</span></span>{controls}</div>",
             html_escape(&t.provider),
             html_escape(&t.model),
             html_escape(&t.title),
+            t.env_mode,
             t.turn_count,
             t.queued_count,
         ));
@@ -2774,7 +2842,47 @@ fn render_thread_hub_html(
     } else {
         String::new()
     };
-    format!("{rows}{create_form}")
+
+    let wt_git_block = if is_operator && !daemon.worktrees.is_empty() {
+        let mut opts = String::new();
+        for wt in &daemon.worktrees {
+            opts.push_str(&format!(
+                "<option value=\"{}\">{}</option>",
+                html_escape(&wt.id),
+                html_escape(&wt.slug)
+            ));
+        }
+        format!(
+            "<h3>Worktree Git Actions</h3>\
+<div class=\"btn-row\">\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/worktree/commit\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<select name=\"worktree_id\">{opts}</select>\
+<input type=\"text\" name=\"message\" placeholder=\"Commit message\" required>\
+<button class=\"btn\" type=\"submit\">Commit</button></form>\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/worktree/pr-draft\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<select name=\"worktree_id\">{opts}</select>\
+<input type=\"text\" name=\"base_branch\" value=\"main\" placeholder=\"base\">\
+<button class=\"btn\" type=\"submit\">Draft PR</button></form>\
+</div>"
+        )
+    } else {
+        String::new()
+    };
+
+    let settings_block = "<div class=\"badge-row\">\
+<span class=\"badge\">Control-Plane: 127.0.0.1:3773</span>\
+<span class=\"badge\">Egress: AirgapLocal</span>\
+<span class=\"badge\">Device Approval: Required</span>\
+<span class=\"badge\">Untrusted t3.json Hooks: Blocked</span>\
+<span class=\"badge\">Default Env: worktree</span>\
+<span class=\"badge\">Prompt Mode: steer</span>\
+</div>";
+
+    format!("{approvals_block}{rows}{create_form}{wt_git_block}{settings_block}")
 }
 
 /// Canonical 42-provider offline catalog exposed across `srx-web` SSR and JSON APIs.
@@ -3729,5 +3837,64 @@ diff --git a/policies/auth.cedar b/policies/auth.cedar
         assert!(html.contains("[AUTO-FOLD]"));
         assert!(!html.contains("<script"));
         assert!(!html.contains("style=\""));
+    }
+
+    #[test]
+    fn thread_hub_renders_full_t3_forms_pending_approvals_and_settings() {
+        let mut daemon = DaemonSnapshot {
+            connected: true,
+            ..DaemonSnapshot::default()
+        };
+        daemon.paired_devices.push(srx_proto::PairedDeviceRecord {
+            id: "dev-pending".to_owned(),
+            surface: "mobile".to_owned(),
+            ticket_code: "654321".to_owned(),
+            revoked: false,
+            approved: false,
+            created_ns: 1,
+            expires_ns: 99,
+        });
+        daemon.threads.push(srx_proto::ThreadRecord {
+            id: "thr-1".to_owned(),
+            title: "Refactor auth".to_owned(),
+            provider: "claude".to_owned(),
+            model: "default".to_owned(),
+            env_mode: srx_proto::ThreadEnvMode::Worktree,
+            worktree_id: Some("wt-1".to_owned()),
+            session_id: None,
+            status: srx_proto::ThreadStatus::Active,
+            turn_count: 2,
+            queued_count: 1,
+            created_ns: 1,
+            updated_ns: 2,
+        });
+        daemon.worktrees.push(srx_proto::WorktreeRecord {
+            id: "wt-1".to_owned(),
+            slug: "auth-wt".to_owned(),
+            path: "/tmp/wt".to_owned(),
+            branch: "feat/auth".to_owned(),
+            base_ref: "main".to_owned(),
+            card_state: WorktreeCardState::InProgress,
+            created_ns: 1,
+            updated_ns: 2,
+        });
+        let html = render_thread_hub_html(&daemon, "tok-1", "", true);
+        assert!(html.contains("/workspace/daemon/pair/approve"));
+        assert!(html.contains("/workspace/daemon/thread/model"));
+        assert!(html.contains("/workspace/daemon/thread/queue"));
+        assert!(html.contains("/workspace/daemon/thread/handoff"));
+        assert!(html.contains("/workspace/daemon/thread/checkpoint"));
+        assert!(html.contains("/workspace/daemon/thread/revert"));
+        assert!(html.contains("/workspace/daemon/thread/archive"));
+        assert!(html.contains("/workspace/daemon/worktree/commit"));
+        assert!(html.contains("/workspace/daemon/worktree/pr-draft"));
+        assert!(html.contains("127.0.0.1:3773"));
+        assert!(html.contains("Untrusted t3.json Hooks: Blocked"));
+        assert!(!html.contains("<script"));
+        assert!(!html.contains("style=\""));
+        let obs_html = render_thread_hub_html(&daemon, "tok-1", "", false);
+        assert!(!obs_html.contains("/workspace/daemon/thread/queue"));
+        assert!(!obs_html.contains("/workspace/daemon/worktree/commit"));
+        assert!(obs_html.contains("pending approval"));
     }
 }

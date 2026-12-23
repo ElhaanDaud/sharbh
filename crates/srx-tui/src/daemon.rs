@@ -373,6 +373,26 @@ impl DaemonBridge {
             list.grants.truncate(MAX_TUI_MCP_GRANTS);
             app.worker_diag.mcp_grants = list.grants;
         }
+        if let Ok(bytes) = client.call_raw(srx_proto::CMD_THREAD_LIST, Vec::new())
+            && let Ok(threads) = serde_json::from_slice::<Vec<srx_proto::ThreadRecord>>(&bytes)
+        {
+            app.threads = threads;
+            if let Some(id) = &app.active_thread_id
+                && !app.threads.iter().any(|t| &t.id == id)
+            {
+                app.active_thread_id = None;
+            }
+            if app.active_thread_id.is_none() {
+                app.active_thread_id = app.threads.first().map(|t| t.id.clone());
+            }
+        }
+        if let Ok(bytes) = client.call_raw(srx_proto::CMD_PAIR_LIST, Vec::new())
+            && let Ok(devices) =
+                serde_json::from_slice::<Vec<srx_proto::PairedDeviceRecord>>(&bytes)
+        {
+            app.pending_device_approvals =
+                devices.iter().filter(|d| !d.revoked && !d.approved).count();
+        }
         true
     }
 

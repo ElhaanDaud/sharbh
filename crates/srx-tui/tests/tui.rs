@@ -1689,3 +1689,97 @@ fn tui_nerd_font_glyph_palette_audit_and_font_profile_builder() {
         IconMode::NerdFontOptIn
     );
 }
+
+#[test]
+fn t3code_slash_commands_and_settings_overlay_render_cleanly() {
+    use srx_tui::app::{SlashCommandResult, TuiOverlay};
+
+    let mut app = TuiApp::new();
+    let ctx = srx_kernel::PathRedactionContext::default();
+    assert_eq!(
+        app.handle_slash_command("/thread list", ctx.clone()),
+        SlashCommandResult::ThreadCmd("list".to_owned())
+    );
+    assert_eq!(
+        app.handle_slash_command("/model codex default", ctx.clone()),
+        SlashCommandResult::ModelCmd("codex default".to_owned())
+    );
+    assert_eq!(
+        app.handle_slash_command("/handoff claude", ctx.clone()),
+        SlashCommandResult::HandoffCmd("claude".to_owned())
+    );
+    assert_eq!(
+        app.handle_slash_command("/checkpoint before-edit", ctx.clone()),
+        SlashCommandResult::CheckpointCmd("before-edit".to_owned())
+    );
+    assert_eq!(
+        app.handle_slash_command("/revert cp-1 deadbeef", ctx.clone()),
+        SlashCommandResult::RevertCmd("cp-1 deadbeef".to_owned())
+    );
+    assert_eq!(
+        app.handle_slash_command("/commit wt-1 feat: save", ctx.clone()),
+        SlashCommandResult::CommitCmd("wt-1 feat: save".to_owned())
+    );
+    assert_eq!(
+        app.handle_slash_command("/pr wt-1 main", ctx.clone()),
+        SlashCommandResult::PrDraftCmd("wt-1 main".to_owned())
+    );
+    assert_eq!(
+        app.handle_slash_command("/connect", ctx.clone()),
+        SlashCommandResult::ConnectCmd(String::new())
+    );
+    assert_eq!(
+        app.handle_slash_command("/help", ctx),
+        SlashCommandResult::ShowHelp
+    );
+    let help = app.chat_lines.last().cloned().unwrap_or_default();
+    for cmd in [
+        "/thread",
+        "/model",
+        "/handoff",
+        "/checkpoint",
+        "/revert",
+        "/commit",
+        "/pr",
+        "/connect",
+    ] {
+        assert!(help.contains(cmd), "help missing {cmd}: {help}");
+    }
+
+    app.pending_device_approvals = 2;
+    app.threads.push(srx_proto::ThreadRecord {
+        id: "thr-1".to_owned(),
+        title: "UI Thread".to_owned(),
+        provider: "claude".to_owned(),
+        model: "default".to_owned(),
+        env_mode: srx_proto::ThreadEnvMode::Worktree,
+        worktree_id: None,
+        session_id: None,
+        status: srx_proto::ThreadStatus::Active,
+        turn_count: 1,
+        queued_count: 2,
+        created_ns: 1,
+        updated_ns: 2,
+    });
+    app.active_thread_id = Some("thr-1".to_owned());
+    app.overlay = TuiOverlay::Settings;
+    let backend = TestBackend::new(160, 40);
+    let mut terminal = Terminal::new(backend).unwrap_or_else(|e| panic!("terminal: {e}"));
+    terminal
+        .draw(|f| render_app(f, &app))
+        .unwrap_or_else(|e| panic!("draw: {e}"));
+    let buf = terminal.backend().buffer();
+    let mut flat = String::new();
+    for y in 0..buf.area.height {
+        for x in 0..buf.area.width {
+            flat.push_str(buf[(x, y)].symbol());
+        }
+        flat.push('\n');
+    }
+    assert!(flat.contains("Pending Devices: 2"));
+    assert!(flat.contains("Threads: 1"));
+    assert!(flat.contains("Thread Hub: 1"));
+    assert!(flat.contains("Default Provider: claude"));
+    assert!(flat.contains("Control-Plane Port: 3773"));
+    assert!(flat.contains("Untrusted t3.json Hooks Blocked: true"));
+}

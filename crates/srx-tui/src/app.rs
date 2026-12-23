@@ -226,6 +226,14 @@ pub enum SlashCommandResult {
     GrillMeCmd(String),
     BrowserCmd(String),
     UsageCmd,
+    ThreadCmd(String),
+    ModelCmd(String),
+    HandoffCmd(String),
+    CheckpointCmd(String),
+    RevertCmd(String),
+    CommitCmd(String),
+    PrDraftCmd(String),
+    ConnectCmd(String),
 }
 
 /// Five canonical `srx-tui` panes.
@@ -711,6 +719,10 @@ pub struct TuiApp {
     pub usage: Option<srx_proto::UsageSummaryResp>,
     pub airgap_view: srx_kit::AirgapSurfaceView,
     pub proximity_view: srx_kit::ProximitySurfaceView,
+    pub threads: Vec<srx_proto::ThreadRecord>,
+    pub active_thread_id: Option<String>,
+    pub pending_device_approvals: usize,
+    pub settings_model: srx_kit::WorkspaceSettingsModel,
     secrets: LinearSecretMatcher,
 }
 
@@ -768,6 +780,10 @@ impl TuiApp {
             usage: None,
             airgap_view: srx_kit::AirgapSurfaceView::default(),
             proximity_view: srx_kit::ProximitySurfaceView::disabled(),
+            threads: Vec::new(),
+            active_thread_id: None,
+            pending_device_approvals: 0,
+            settings_model: srx_kit::WorkspaceSettingsModel::default(),
             secrets: LinearSecretMatcher::new(),
         }
     }
@@ -1104,6 +1120,14 @@ impl TuiApp {
             "/grill-me" => SlashCommandResult::GrillMeCmd(rest.to_owned()),
             "/browser" => SlashCommandResult::BrowserCmd(rest.to_owned()),
             "/usage" => SlashCommandResult::UsageCmd,
+            "/thread" => SlashCommandResult::ThreadCmd(rest.to_owned()),
+            "/model" => SlashCommandResult::ModelCmd(rest.to_owned()),
+            "/handoff" => SlashCommandResult::HandoffCmd(rest.to_owned()),
+            "/checkpoint" => SlashCommandResult::CheckpointCmd(rest.to_owned()),
+            "/revert" => SlashCommandResult::RevertCmd(rest.to_owned()),
+            "/commit" => SlashCommandResult::CommitCmd(rest.to_owned()),
+            "/pr" => SlashCommandResult::PrDraftCmd(rest.to_owned()),
+            "/connect" => SlashCommandResult::ConnectCmd(rest.to_owned()),
             "/clear" | "/new" => {
                 self.chat_lines.clear();
                 self.push_chat_line("[session] Started fresh conversation.");
@@ -1111,7 +1135,7 @@ impl TuiApp {
             }
             "/help" => {
                 self.push_chat_line(
-                    "Commands: /plan /fast /goal /compact /btw /diff /agents /swarm /schedule /fork /learn /grill-me /add-dir /usage /config /plugin /marketplace /browser /clear /exit",
+                    "Commands: /plan /fast /goal /compact /btw /diff /agents /swarm /thread /model /handoff /checkpoint /revert /commit /pr /connect /schedule /fork /learn /grill-me /add-dir /usage /config /plugin /marketplace /browser /clear /exit",
                 );
                 SlashCommandResult::ShowHelp
             }

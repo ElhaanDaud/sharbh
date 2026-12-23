@@ -1198,6 +1198,44 @@ pub struct ProjectSettingsOverride {
     pub sandbox_enabled: Option<bool>,
     pub preset: Option<PermissionPreset>,
     pub browser_allowlist: Vec<String>,
+    #[serde(default)]
+    pub default_thread_provider: Option<String>,
+    #[serde(default)]
+    pub default_thread_env_mode: Option<String>,
+    #[serde(default)]
+    pub default_prompt_delivery: Option<String>,
+    #[serde(default)]
+    pub auto_checkpoint_per_turn: Option<bool>,
+    #[serde(default)]
+    pub default_pr_base_branch: Option<String>,
+    #[serde(default)]
+    pub t3_untrusted_hooks_blocked: Option<bool>,
+    #[serde(default)]
+    pub require_approval_for_new_devices: Option<bool>,
+}
+
+fn default_thread_provider() -> String {
+    "claude".to_owned()
+}
+
+fn default_thread_env_mode() -> String {
+    "worktree".to_owned()
+}
+
+fn default_prompt_delivery() -> String {
+    "steer".to_owned()
+}
+
+fn default_pr_base_branch() -> String {
+    "main".to_owned()
+}
+
+fn default_control_plane_port() -> u16 {
+    3773
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// Shared headless settings model across Desktop, TUI, Web, and Mobile.
@@ -1216,6 +1254,24 @@ pub struct WorkspaceSettingsModel {
     pub keep_awake: bool,
     pub require_approval_for_new_devices: bool,
     pub appearance_theme: String,
+    #[serde(default = "default_thread_provider")]
+    pub default_thread_provider: String,
+    #[serde(default = "default_thread_env_mode")]
+    pub default_thread_env_mode: String,
+    #[serde(default = "default_prompt_delivery")]
+    pub default_prompt_delivery: String,
+    #[serde(default = "default_true")]
+    pub auto_checkpoint_per_turn: bool,
+    #[serde(default = "default_pr_base_branch")]
+    pub default_pr_base_branch: String,
+    #[serde(default = "default_control_plane_port")]
+    pub control_plane_port: u16,
+    #[serde(default)]
+    pub control_plane_port_offset: u16,
+    #[serde(default = "default_true")]
+    pub t3_untrusted_hooks_blocked: bool,
+    #[serde(default = "default_true")]
+    pub show_byo_quota_telemetry: bool,
 }
 
 impl Default for WorkspaceSettingsModel {
@@ -1234,6 +1290,15 @@ impl Default for WorkspaceSettingsModel {
             keep_awake: false,
             require_approval_for_new_devices: true,
             appearance_theme: "sharbh-dark".to_owned(),
+            default_thread_provider: default_thread_provider(),
+            default_thread_env_mode: default_thread_env_mode(),
+            default_prompt_delivery: default_prompt_delivery(),
+            auto_checkpoint_per_turn: true,
+            default_pr_base_branch: default_pr_base_branch(),
+            control_plane_port: default_control_plane_port(),
+            control_plane_port_offset: 0,
+            t3_untrusted_hooks_blocked: true,
+            show_byo_quota_telemetry: true,
         }
     }
 }
@@ -1286,6 +1351,35 @@ impl WorkspaceSettingsModel {
         if !ov.browser_allowlist.is_empty() {
             eff.browser_allowlist = ov.browser_allowlist.clone();
         }
+        if let Some(ref p) = ov.default_thread_provider {
+            eff.default_thread_provider = p.clone();
+        }
+        if let Some(ref m) = ov.default_thread_env_mode {
+            eff.default_thread_env_mode = m.clone();
+        }
+        if let Some(ref d) = ov.default_prompt_delivery {
+            eff.default_prompt_delivery = d.clone();
+        }
+        if let Some(ac) = ov.auto_checkpoint_per_turn {
+            eff.auto_checkpoint_per_turn = ac;
+        }
+        if let Some(ref b) = ov.default_pr_base_branch {
+            eff.default_pr_base_branch = b.clone();
+        }
+        if let Some(blocked) = ov.t3_untrusted_hooks_blocked {
+            eff.t3_untrusted_hooks_blocked = if trusted_repo_head {
+                blocked
+            } else {
+                eff.t3_untrusted_hooks_blocked || blocked
+            };
+        }
+        if let Some(req) = ov.require_approval_for_new_devices {
+            eff.require_approval_for_new_devices = if trusted_repo_head {
+                req
+            } else {
+                eff.require_approval_for_new_devices || req
+            };
+        }
         eff
     }
 
@@ -1335,6 +1429,41 @@ impl WorkspaceSettingsModel {
                 format!("{} domains", self.browser_allowlist.len()),
             ),
             (
+                SettingsSection::Agent,
+                "Default Thread Provider",
+                self.default_thread_provider.clone(),
+            ),
+            (
+                SettingsSection::Agent,
+                "Default Thread Environment",
+                self.default_thread_env_mode.clone(),
+            ),
+            (
+                SettingsSection::Agent,
+                "Prompt Delivery Mode",
+                self.default_prompt_delivery.clone(),
+            ),
+            (
+                SettingsSection::Agent,
+                "Auto Checkpoint Per Turn",
+                self.auto_checkpoint_per_turn.to_string(),
+            ),
+            (
+                SettingsSection::Agent,
+                "Default PR Base Branch",
+                self.default_pr_base_branch.clone(),
+            ),
+            (
+                SettingsSection::Agent,
+                "Block Untrusted t3.json Hooks",
+                self.t3_untrusted_hooks_blocked.to_string(),
+            ),
+            (
+                SettingsSection::Agent,
+                "Show BYO Quota Telemetry",
+                self.show_byo_quota_telemetry.to_string(),
+            ),
+            (
                 SettingsSection::System,
                 "Keep Computer Awake",
                 self.keep_awake.to_string(),
@@ -1343,6 +1472,16 @@ impl WorkspaceSettingsModel {
                 SettingsSection::System,
                 "Require Approval For New Devices",
                 self.require_approval_for_new_devices.to_string(),
+            ),
+            (
+                SettingsSection::System,
+                "Control-Plane Port",
+                self.control_plane_port.to_string(),
+            ),
+            (
+                SettingsSection::System,
+                "Control-Plane Port Offset",
+                self.control_plane_port_offset.to_string(),
             ),
         ];
         all.into_iter()
@@ -1417,11 +1556,16 @@ mod antigravity_kit_tests {
             sandbox_enabled: Some(false),
             preset: Some(PermissionPreset::Auto),
             browser_allowlist: Vec::new(),
+            t3_untrusted_hooks_blocked: Some(false),
+            require_approval_for_new_devices: Some(false),
+            ..ProjectSettingsOverride::default()
         };
         let eff = global.effective_for_project(&loosen, false);
         assert!(eff.sandbox_enabled);
         assert_eq!(eff.non_workspace_file_access, AccessPolicyMode::Ask);
         assert_eq!(eff.preset, PermissionPreset::RequestReview);
+        assert!(eff.t3_untrusted_hooks_blocked);
+        assert!(eff.require_approval_for_new_devices);
 
         let tighten = ProjectSettingsOverride {
             file_access: Some(AccessPolicyMode::Deny),
@@ -1429,13 +1573,35 @@ mod antigravity_kit_tests {
             sandbox_enabled: Some(true),
             preset: Some(PermissionPreset::Strict),
             browser_allowlist: vec!["localhost".to_owned()],
+            default_thread_provider: Some("codex".to_owned()),
+            default_thread_env_mode: Some("local".to_owned()),
+            default_prompt_delivery: Some("queue".to_owned()),
+            auto_checkpoint_per_turn: Some(false),
+            default_pr_base_branch: Some("develop".to_owned()),
+            ..ProjectSettingsOverride::default()
         };
         let eff2 = global.effective_for_project(&tighten, false);
         assert_eq!(eff2.non_workspace_file_access, AccessPolicyMode::Deny);
         assert_eq!(eff2.preset, PermissionPreset::Strict);
+        assert_eq!(eff2.default_thread_provider, "codex");
+        assert_eq!(eff2.default_thread_env_mode, "local");
+        assert_eq!(eff2.default_prompt_delivery, "queue");
+        assert!(!eff2.auto_checkpoint_per_turn);
+        assert_eq!(eff2.default_pr_base_branch, "develop");
         assert!(!eff2.search_settings("sandbox").is_empty());
         assert!(global.require_approval_for_new_devices);
+        assert!(global.t3_untrusted_hooks_blocked);
+        assert_eq!(global.control_plane_port, 3773);
+        assert_eq!(global.default_thread_env_mode, "worktree");
+        assert_eq!(global.default_prompt_delivery, "steer");
         assert!(!eff2.search_settings("device").is_empty());
+        assert!(!global.search_settings("3773").is_empty());
+        assert!(!global.search_settings("t3.json").is_empty());
+        assert!(!global.search_settings("steer").is_empty());
+
+        let trusted_eff = global.effective_for_project(&loosen, true);
+        assert!(!trusted_eff.t3_untrusted_hooks_blocked);
+        assert!(!trusted_eff.require_approval_for_new_devices);
     }
 
     #[test]
