@@ -531,6 +531,7 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         "trinity-banner.jpg",
         "social-banner.jpg",
         "social-preview.png",
+        "demo.gif",
         "hero.jpg",
         "emblem.jpg",
         "mark.svg",
@@ -539,6 +540,10 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
     ] {
         assert!(web_brand.contains(asset), "brand page missing '{asset}'");
     }
+    assert!(
+        web_out.join("assets/brand/demo.gif").is_file(),
+        "website output missing assets/brand/demo.gif"
+    );
 
     assert!(css.contains("#0D1117"));
     assert!(css.contains("#EA580C"));

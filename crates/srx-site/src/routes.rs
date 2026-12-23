@@ -2609,6 +2609,7 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix) -> String {
             "GitHub Social Preview",
             "gallery-img--banner",
         ),
+        ("demo.gif", "Animated Hero Demo", "gallery-img--wide"),
         ("hero.jpg", "Sharbh Flagship Hero", "gallery-img--wide"),
         ("face.jpg", "Sharbh Face Card", "gallery-img--square"),
         ("emblem.jpg", "Sharbh Emblem", "gallery-img--square"),
