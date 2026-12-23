@@ -3,8 +3,9 @@
 use crate::ddl::{
     KERNEL_SCHEMA_VERSION, KERNEL_V1_DDL, KERNEL_V1_USER_VERSION, KERNEL_V2_DDL,
     KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL, KERNEL_V2_USER_VERSION, KERNEL_V3_DDL,
-    KERNEL_V3_USER_VERSION, KERNEL_V4_DDL, KERNEL_V4_USER_VERSION, apply_pragmas,
-    chmod_sidecars_0600_nofollow, is_invisible_format, open_db_nofollow,
+    KERNEL_V3_USER_VERSION, KERNEL_V4_DDL, KERNEL_V4_USER_VERSION, KERNEL_V5_DDL,
+    KERNEL_V5_USER_VERSION, apply_pragmas, chmod_sidecars_0600_nofollow, is_invisible_format,
+    open_db_nofollow,
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::json;
@@ -13,15 +14,20 @@ use srx_kernel::{
     CheckpointPhase, ConflictPolicy, ContentDigest, DagEdge, DagNode, DagStore, EdgeKind,
     EffectClass, GcReport, Generation, HolisticCheckpoint, IdempotencyKey, IdempotencyOutcome,
     KernelError, LeaseId, LeaseRecord, LeaseState, MAX_SYNC_QUEUE_LIST_LIMIT, MicroUsd, NodeKind,
-    NodeState, Oid, OutboxSeq, PortLease, PortLeaseRegistry, PressureLevel, RepoHashAlgo,
-    ResourceGrant, ResourceLeaseBroker, ResourcePriority, ResourceRequest, ReworkPolicy,
-    Sha256Digest, SyncQueueEnqueueOutcome, SyncQueueEntry, SyncQueueState, SyncQueueStore, TaskId,
-    TaskLeaseStore, TaskSubmission, WorkerHealth, WorkerId, WorkerState, advance_loop_generation,
-    apply_worker_crash, conflict_policy_as_str, has_cycle, parse_conflict_policy, to_jcs,
+    NodeState, Oid, OutboxSeq, PluginFaultRecord, PortLease, PortLeaseRegistry, PressureLevel,
+    RepoHashAlgo, ResourceGrant, ResourceLeaseBroker, ResourcePriority, ResourceRequest,
+    ReworkPolicy, Sha256Digest, SyncQueueEnqueueOutcome, SyncQueueEntry, SyncQueueState,
+    SyncQueueStore, TaskId, TaskLeaseStore, TaskSubmission, WorkerHealth, WorkerId, WorkerState,
+    advance_loop_generation, apply_plugin_fault, apply_worker_crash, conflict_policy_as_str,
+    has_cycle, parse_conflict_policy, to_jcs, validate_plugin_transition,
     validate_sync_queue_entry, validate_workspace_env_ref,
 };
 use srx_kernel::{LinearSecretMatcher, SecretMatcher};
-use srx_proto::{PlanItemId, PlanOverlayMismatch, TrustRank};
+use srx_proto::{
+    PlanItemId, PlanOverlayMismatch, PluginCrlState, PluginLifecycleState,
+    PluginRevocationTargetKind, TrustRank,
+};
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
@@ -509,10 +515,10 @@ impl KernelStore {
                     }
                     if live_ver == 0 {
                         conn.execute_batch(&format!(
-                            "{KERNEL_V1_DDL}\n{KERNEL_V2_DDL}\n{KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL}\n{KERNEL_V3_DDL}\n{KERNEL_V4_DDL}\nPRAGMA user_version = {KERNEL_SCHEMA_VERSION};"
+                            "{KERNEL_V1_DDL}\n{KERNEL_V2_DDL}\n{KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL}\n{KERNEL_V3_DDL}\n{KERNEL_V4_DDL}\n{KERNEL_V5_DDL}\nPRAGMA user_version = {KERNEL_SCHEMA_VERSION};"
                         ))
                         .map_err(|e| {
-                            KernelError::Storage(format!("kernel v4 init failed: {e}"))
+                            KernelError::Storage(format!("kernel v5 init failed: {e}"))
                         })?;
                     }
                     Ok(())
@@ -773,6 +779,83 @@ impl KernelStore {
                                     backup_path_created,
                                     KernelError::Storage(format!(
                                         "kernel v3->v4 commit failed: {e}"
+                                    )),
+                                );
+                            }
+                        }
+                        Err(e) => return restore_backup(conn, backup_path_created, e),
+                    }
+                }
+
+                let ver_after_v4: u32 =
+                    match conn.pragma_query_value(None, "user_version", |row| row.get(0)) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            return restore_backup(
+                                conn,
+                                backup_path_created,
+                                KernelError::Storage(format!("read user_version failed: {e}")),
+                            );
+                        }
+                    };
+                if ver_after_v4 == KERNEL_V4_USER_VERSION {
+                    if let Err(e) = conn.execute_batch("BEGIN IMMEDIATE;") {
+                        return restore_backup(
+                            conn,
+                            backup_path_created,
+                            KernelError::Storage(format!("kernel v4->v5 begin failed: {e}")),
+                        );
+                    }
+                    let result = (|| -> Result<(), KernelError> {
+                        let live_ver: u32 = conn
+                            .pragma_query_value(None, "user_version", |row| row.get(0))
+                            .map_err(|e| {
+                                KernelError::Storage(format!("read user_version failed: {e}"))
+                            })?;
+                        if live_ver > KERNEL_SCHEMA_VERSION {
+                            return Err(KernelError::Storage(format!(
+                                "unsupported future user_version {live_ver} (max {KERNEL_SCHEMA_VERSION})"
+                            )));
+                        }
+                        if live_ver == KERNEL_V4_USER_VERSION {
+                            conn.execute_batch(&format!(
+                                "{KERNEL_V5_DDL}\nPRAGMA user_version = {KERNEL_V5_USER_VERSION};"
+                            ))
+                            .map_err(|e| {
+                                KernelError::Storage(format!("kernel v4->v5 ddl failed: {e}"))
+                            })?;
+                            if let Some(ref bpath) = backup_path_created {
+                                let bstr = bpath.to_string_lossy().into_owned();
+                                conn.execute(
+                                    "INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?1, ?2)",
+                                    params![MIGRATION_BACKUP_PATH_KEY, bstr],
+                                )
+                                .map_err(|e| {
+                                    KernelError::Storage(format!(
+                                        "store migration backup path: {e}"
+                                    ))
+                                })?;
+                                conn.execute(
+                                    "INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?1, ?2)",
+                                    params![MIGRATION_COMPLETED_NS_KEY, now_ns.to_string()],
+                                )
+                                .map_err(|e| {
+                                    KernelError::Storage(format!(
+                                        "store migration completed_ns: {e}"
+                                    ))
+                                })?;
+                            }
+                        }
+                        Ok(())
+                    })();
+                    match result {
+                        Ok(()) => {
+                            if let Err(e) = conn.execute_batch("COMMIT;") {
+                                return restore_backup(
+                                    conn,
+                                    backup_path_created,
+                                    KernelError::Storage(format!(
+                                        "kernel v4->v5 commit failed: {e}"
                                     )),
                                 );
                             }
@@ -2331,19 +2414,69 @@ impl CheckpointCoordinator for KernelStore {
             )
             .map_err(|e| KernelError::Storage(format!("orphan gc update: {e}")))?;
         let pin_cutoff = now_ns.saturating_sub(HYPERPLAN_CAS_PIN_TTL_NS);
-        let removed_pins = tx
-            .execute(
-                "DELETE FROM cas_pins WHERE owner_kind = 'hyperplan_run' AND pinned_ns <= ?1",
-                params![pin_cutoff],
-            )
-            .map_err(|e| KernelError::Storage(format!("orphan gc cas_pins: {e}")))?;
+        // Protect every CAS digest referenced by a non-Purged plugin in plugins_installed
+        // so HolisticCheckpoint rewinds of cas_pins cannot orphan active plugin blobs.
+        let mut protected_digests = BTreeSet::new();
+        {
+            let mut stmt = tx
+                .prepare("SELECT bundle_cas_digest FROM plugins_installed WHERE state <> 'Purged'")
+                .map_err(|e| KernelError::Storage(format!("orphan gc plugin digests: {e}")))?;
+            let rows = stmt
+                .query_map([], |r| r.get::<_, String>(0))
+                .map_err(|e| KernelError::Storage(format!("orphan gc plugin rows: {e}")))?;
+            for row in rows {
+                let raw =
+                    row.map_err(|e| KernelError::Storage(format!("orphan gc plugin row: {e}")))?;
+                if let Some(digest) = decode_prefixed_digest_32(&raw) {
+                    protected_digests.insert(digest);
+                }
+            }
+        }
+        let mut stale_candidates: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+        let mut skipped_active = 0u64;
+        {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT digest, owner_id FROM cas_pins
+                     WHERE owner_kind = 'hyperplan_run' AND pinned_ns <= ?1",
+                )
+                .map_err(|e| KernelError::Storage(format!("orphan gc cas_pins query: {e}")))?;
+            let rows = stmt
+                .query_map(params![pin_cutoff], |r| {
+                    Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Vec<u8>>(1)?))
+                })
+                .map_err(|e| KernelError::Storage(format!("orphan gc cas_pins rows: {e}")))?;
+            for row in rows {
+                let (digest, owner_id) =
+                    row.map_err(|e| KernelError::Storage(format!("orphan gc cas_pins row: {e}")))?;
+                if digest.len() == 32
+                    && let Ok(arr) = <[u8; 32]>::try_from(digest.as_slice())
+                    && protected_digests.contains(&arr)
+                {
+                    skipped_active += 1;
+                    continue;
+                }
+                stale_candidates.push((digest, owner_id));
+            }
+        }
+        let mut removed_pins = 0u64;
+        for (digest, owner_id) in stale_candidates {
+            let n = tx
+                .execute(
+                    "DELETE FROM cas_pins
+                     WHERE digest = ?1 AND owner_kind = 'hyperplan_run' AND owner_id = ?2",
+                    params![digest.as_slice(), owner_id.as_slice()],
+                )
+                .map_err(|e| KernelError::Storage(format!("orphan gc cas_pins: {e}")))?;
+            removed_pins += n as u64;
+        }
         let report = GcReport {
             removed_db_branches: 0,
             removed_sqlite_snapshots: cleaned as u64,
             removed_shadow_trees: 0,
-            removed_cas_blobs: removed_pins as u64,
+            removed_cas_blobs: removed_pins,
             marked_degraded: 0,
-            skipped_active: 0,
+            skipped_active,
         };
         Self::enqueue_outbox_tx(
             &tx,
@@ -2568,6 +2701,7 @@ fn audit_category_name(cat: srx_kernel::AuditCategory) -> &'static str {
         AuditCategory::Attestation => "Attestation",
         AuditCategory::Tombstone => "Tombstone",
         AuditCategory::BlobTransfer => "BlobTransfer",
+        AuditCategory::PluginEvent => "PluginEvent",
     }
 }
 
@@ -2587,6 +2721,7 @@ fn parse_audit_category(s: &str) -> Result<srx_kernel::AuditCategory, KernelErro
         "Attestation" => Ok(AuditCategory::Attestation),
         "Tombstone" => Ok(AuditCategory::Tombstone),
         "BlobTransfer" => Ok(AuditCategory::BlobTransfer),
+        "PluginEvent" => Ok(AuditCategory::PluginEvent),
         other => Err(KernelError::Storage(format!(
             "unknown AuditCategory `{other}`"
         ))),
@@ -4424,5 +4559,1015 @@ mod local_automation_tests {
 
         let _ = std::fs::remove_file(&tmp);
         Ok(())
+    }
+}
+
+/// Persisted installed plugin record (`plugins_installed`, `KERNEL_SCHEMA_VERSION = 5`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginInstalledRecord {
+    pub plugin_id: String,
+    pub bundle_cas_digest: String,
+    pub manifest_jcs_sha256: String,
+    pub scope: String,
+    pub state: PluginLifecycleState,
+    pub trust_rank: TrustRank,
+    pub license_spdx: String,
+    pub source_uri: String,
+    pub tap_id: Option<String>,
+    pub signer_key_pin: Option<String>,
+    pub transpiler_meta_jcs: Option<String>,
+    pub installed_ns: i64,
+    pub updated_ns: i64,
+}
+
+/// Persisted repo-scoped plugin approval record (`plugin_repo_approvals`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginRepoApprovalRecord {
+    pub repo_root_hash: [u8; 32],
+    pub plugin_id: String,
+    pub bundle_cas_digest: String,
+    pub capability_set_sha256: String,
+    pub signer_key_pin: Option<String>,
+    pub approval_surface: String,
+    pub approved_by: String,
+    pub approved_ns: i64,
+}
+
+/// Persisted monotonic plugin revocation tombstone (`plugin_revocations`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginRevocationRecord {
+    pub target_kind: PluginRevocationTargetKind,
+    pub target_value: String,
+    pub epoch: u64,
+    pub reason: String,
+    pub tap_id: String,
+    pub revoked_at_ns: i64,
+    pub expires_ns: Option<i64>,
+}
+
+/// Persisted sliding-window plugin fault record (`plugin_health`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginHealthRecord {
+    pub plugin_id: String,
+    pub bundle_cas_digest: String,
+    pub crash_count: u32,
+    pub window_start_ns: i64,
+    pub last_fault_ns: i64,
+    pub quarantined_ns: Option<i64>,
+    pub last_reason: Option<String>,
+}
+
+/// Persisted static Git `Tap` metadata (`plugin_taps`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginTapRecord {
+    pub tap_id: String,
+    pub root_version: u64,
+    pub snapshot_version: u64,
+    pub timestamp_version: u64,
+    pub crl_epoch: u64,
+    pub last_verified_ns: i64,
+    pub crl_expires_ns: i64,
+    pub trust_root_sha256: String,
+}
+
+/// Summary of post-`HolisticCheckpoint` plugin trust reconciliation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginReconcileReport {
+    pub revoked_count: u64,
+    pub demoted_dormant_count: u64,
+}
+
+fn decode_prefixed_digest_32(raw: &str) -> Option<[u8; 32]> {
+    let hex = raw
+        .strip_prefix("blake3:")
+        .or_else(|| raw.strip_prefix("sha256:"))?;
+    if hex.len() != 64 {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    let bytes = hex.as_bytes();
+    for (idx, slot) in out.iter_mut().enumerate() {
+        let pair = std::str::from_utf8(&bytes[idx * 2..idx * 2 + 2]).ok()?;
+        *slot = u8::from_str_radix(pair, 16).ok()?;
+    }
+    Some(out)
+}
+
+fn parse_trust_rank_i64(val: i64) -> Result<TrustRank, KernelError> {
+    match val {
+        0 => Ok(TrustRank::UntrustedExternal),
+        1 => Ok(TrustRank::RepoUnverified),
+        2 => Ok(TrustRank::ToolOutput),
+        3 => Ok(TrustRank::VerifiedArtifact),
+        4 => Ok(TrustRank::OperatorSigned),
+        other => Err(KernelError::Storage(format!("invalid trust_rank {other}"))),
+    }
+}
+
+fn map_plugin_installed_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<PluginInstalledRecord> {
+    let state_s: String = r.get(4)?;
+    let rank_i: i64 = r.get(5)?;
+    let state = PluginLifecycleState::from_str_name(&state_s).ok_or_else(|| {
+        rusqlite::Error::FromSqlConversionFailure(
+            4,
+            rusqlite::types::Type::Text,
+            Box::new(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("unknown PluginLifecycleState `{state_s}`"),
+            )),
+        )
+    })?;
+    let trust_rank = parse_trust_rank_i64(rank_i).map_err(|e| {
+        rusqlite::Error::FromSqlConversionFailure(5, rusqlite::types::Type::Integer, Box::new(e))
+    })?;
+    Ok(PluginInstalledRecord {
+        plugin_id: r.get(0)?,
+        bundle_cas_digest: r.get(1)?,
+        manifest_jcs_sha256: r.get(2)?,
+        scope: r.get(3)?,
+        state,
+        trust_rank,
+        license_spdx: r.get(6)?,
+        source_uri: r.get(7)?,
+        tap_id: r.get(8)?,
+        signer_key_pin: r.get(9)?,
+        transpiler_meta_jcs: r.get(10)?,
+        installed_ns: r.get(11)?,
+        updated_ns: r.get(12)?,
+    })
+}
+
+fn is_plugin_revoked_tx(
+    conn: &Connection,
+    plugin_id: &str,
+    bundle_cas_digest: &str,
+    signer_key_pin: Option<&str>,
+    now_ns: i64,
+) -> Result<bool, KernelError> {
+    let hit_id: Option<i64> = conn
+        .query_row(
+            "SELECT 1 FROM plugin_revocations
+             WHERE target_kind = 'PluginId' AND target_value = ?1
+               AND (expires_ns IS NULL OR expires_ns > ?2)
+             LIMIT 1",
+            params![plugin_id, now_ns],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| KernelError::Storage(format!("check revocation by id: {e}")))?;
+    if hit_id.is_some() {
+        return Ok(true);
+    }
+    let hit_digest: Option<i64> = conn
+        .query_row(
+            "SELECT 1 FROM plugin_revocations
+             WHERE target_kind = 'BundleDigest' AND target_value = ?1
+             LIMIT 1",
+            params![bundle_cas_digest],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| KernelError::Storage(format!("check revocation by digest: {e}")))?;
+    if hit_digest.is_some() {
+        return Ok(true);
+    }
+    if let Some(pin) = signer_key_pin {
+        let hit_pin: Option<i64> = conn
+            .query_row(
+                "SELECT 1 FROM plugin_revocations
+                 WHERE target_kind = 'SignerKeyPin' AND target_value = ?1
+                   AND (expires_ns IS NULL OR expires_ns > ?2)
+                 LIMIT 1",
+                params![pin, now_ns],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("check revocation by pin: {e}")))?;
+        if hit_pin.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+impl KernelStore {
+    /// Inserts or updates a row in `plugins_installed` and emits `AuditCategory::PluginEvent`.
+    pub fn upsert_plugin_installed(
+        &self,
+        rec: &PluginInstalledRecord,
+        actor: &str,
+        now_ns: i64,
+    ) -> Result<(), KernelError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin plugin upsert tx: {e}")))?;
+        tx.execute(
+            "INSERT INTO plugins_installed (
+                plugin_id, bundle_cas_digest, manifest_jcs_sha256, scope, state, trust_rank,
+                license_spdx, source_uri, tap_id, signer_key_pin, transpiler_meta_jcs,
+                installed_ns, updated_ns
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+             ON CONFLICT(plugin_id) DO UPDATE SET
+                bundle_cas_digest = excluded.bundle_cas_digest,
+                manifest_jcs_sha256 = excluded.manifest_jcs_sha256,
+                scope = excluded.scope,
+                state = excluded.state,
+                trust_rank = excluded.trust_rank,
+                license_spdx = excluded.license_spdx,
+                source_uri = excluded.source_uri,
+                tap_id = excluded.tap_id,
+                signer_key_pin = excluded.signer_key_pin,
+                transpiler_meta_jcs = excluded.transpiler_meta_jcs,
+                updated_ns = excluded.updated_ns",
+            params![
+                rec.plugin_id,
+                rec.bundle_cas_digest,
+                rec.manifest_jcs_sha256,
+                rec.scope,
+                rec.state.as_str(),
+                rec.trust_rank as i64,
+                rec.license_spdx,
+                rec.source_uri,
+                rec.tap_id,
+                rec.signer_key_pin,
+                rec.transpiler_meta_jcs,
+                rec.installed_ns,
+                rec.updated_ns,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("upsert plugins_installed: {e}")))?;
+        Self::enqueue_outbox_tx(
+            &tx,
+            "PluginEvent",
+            actor,
+            json!({
+                "event": "upsert_installed",
+                "plugin_id": rec.plugin_id,
+                "bundle_cas_digest": rec.bundle_cas_digest,
+                "state": rec.state.as_str(),
+                "scope": rec.scope,
+            }),
+            now_ns,
+        )?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit plugin upsert tx: {e}")))?;
+        Ok(())
+    }
+
+    /// Reads one row from `plugins_installed` by `plugin_id`.
+    pub fn get_plugin_installed(
+        &self,
+        plugin_id: &str,
+    ) -> Result<Option<PluginInstalledRecord>, KernelError> {
+        let conn = self.lock()?;
+        conn.query_row(
+            "SELECT plugin_id, bundle_cas_digest, manifest_jcs_sha256, scope, state, trust_rank,
+                    license_spdx, source_uri, tap_id, signer_key_pin, transpiler_meta_jcs,
+                    installed_ns, updated_ns
+             FROM plugins_installed WHERE plugin_id = ?1",
+            params![plugin_id],
+            map_plugin_installed_row,
+        )
+        .optional()
+        .map_err(|e| KernelError::Storage(format!("get plugin installed: {e}")))
+    }
+
+    /// Lists all rows from `plugins_installed` ordered by `plugin_id`.
+    pub fn list_plugins_installed(&self) -> Result<Vec<PluginInstalledRecord>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT plugin_id, bundle_cas_digest, manifest_jcs_sha256, scope, state, trust_rank,
+                        license_spdx, source_uri, tap_id, signer_key_pin, transpiler_meta_jcs,
+                        installed_ns, updated_ns
+                 FROM plugins_installed ORDER BY plugin_id ASC",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare list plugins: {e}")))?;
+        let rows = stmt
+            .query_map([], map_plugin_installed_row)
+            .map_err(|e| KernelError::Storage(format!("query list plugins: {e}")))?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| KernelError::Storage(format!("collect list plugins: {e}")))
+    }
+
+    /// Transitions an installed plugin's state after validating the FSM edge.
+    pub fn transition_plugin_state(
+        &self,
+        plugin_id: &str,
+        next_state: PluginLifecycleState,
+        actor: &str,
+        now_ns: i64,
+    ) -> Result<PluginInstalledRecord, KernelError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin plugin transition tx: {e}")))?;
+        let current = tx
+            .query_row(
+                "SELECT plugin_id, bundle_cas_digest, manifest_jcs_sha256, scope, state, trust_rank,
+                        license_spdx, source_uri, tap_id, signer_key_pin, transpiler_meta_jcs,
+                        installed_ns, updated_ns
+                 FROM plugins_installed WHERE plugin_id = ?1",
+                params![plugin_id],
+                map_plugin_installed_row,
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("load plugin for transition: {e}")))?
+            .ok_or_else(|| KernelError::Storage(format!("plugin `{plugin_id}` not installed")))?;
+        validate_plugin_transition(current.state, next_state)?;
+        if next_state == PluginLifecycleState::Active
+            && is_plugin_revoked_tx(
+                &tx,
+                &current.plugin_id,
+                &current.bundle_cas_digest,
+                current.signer_key_pin.as_deref(),
+                now_ns,
+            )?
+        {
+            return Err(KernelError::PolicyDenied(format!(
+                "plugin `{plugin_id}` is revoked"
+            )));
+        }
+        tx.execute(
+            "UPDATE plugins_installed SET state = ?1, updated_ns = ?2 WHERE plugin_id = ?3",
+            params![next_state.as_str(), now_ns, plugin_id],
+        )
+        .map_err(|e| KernelError::Storage(format!("update plugin state: {e}")))?;
+        Self::enqueue_outbox_tx(
+            &tx,
+            "PluginEvent",
+            actor,
+            json!({
+                "event": "state_transition",
+                "plugin_id": plugin_id,
+                "from": current.state.as_str(),
+                "to": next_state.as_str(),
+            }),
+            now_ns,
+        )?;
+        let mut updated = current;
+        updated.state = next_state;
+        updated.updated_ns = now_ns;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit plugin transition tx: {e}")))?;
+        Ok(updated)
+    }
+
+    /// Inserts or updates a repo-scoped plugin approval receipt (`plugin_repo_approvals`).
+    pub fn upsert_plugin_repo_approval(
+        &self,
+        rec: &PluginRepoApprovalRecord,
+        now_ns: i64,
+    ) -> Result<(), KernelError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin plugin approval tx: {e}")))?;
+        tx.execute(
+            "INSERT INTO plugin_repo_approvals (
+                repo_root_hash, plugin_id, bundle_cas_digest, capability_set_sha256,
+                signer_key_pin, approval_surface, approved_by, approved_ns
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(repo_root_hash, plugin_id) DO UPDATE SET
+                bundle_cas_digest = excluded.bundle_cas_digest,
+                capability_set_sha256 = excluded.capability_set_sha256,
+                signer_key_pin = excluded.signer_key_pin,
+                approval_surface = excluded.approval_surface,
+                approved_by = excluded.approved_by,
+                approved_ns = excluded.approved_ns",
+            params![
+                rec.repo_root_hash.as_slice(),
+                rec.plugin_id,
+                rec.bundle_cas_digest,
+                rec.capability_set_sha256,
+                rec.signer_key_pin,
+                rec.approval_surface,
+                rec.approved_by,
+                rec.approved_ns,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("upsert plugin_repo_approvals: {e}")))?;
+        Self::enqueue_outbox_tx(
+            &tx,
+            "PluginEvent",
+            &rec.approved_by,
+            json!({
+                "event": "repo_approval",
+                "plugin_id": rec.plugin_id,
+                "bundle_cas_digest": rec.bundle_cas_digest,
+                "approval_surface": rec.approval_surface,
+            }),
+            now_ns,
+        )?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit plugin approval tx: {e}")))?;
+        Ok(())
+    }
+
+    /// Reads one row from `plugin_repo_approvals`.
+    pub fn get_plugin_repo_approval(
+        &self,
+        repo_root_hash: [u8; 32],
+        plugin_id: &str,
+    ) -> Result<Option<PluginRepoApprovalRecord>, KernelError> {
+        let conn = self.lock()?;
+        conn.query_row(
+            "SELECT repo_root_hash, plugin_id, bundle_cas_digest, capability_set_sha256,
+                    signer_key_pin, approval_surface, approved_by, approved_ns
+             FROM plugin_repo_approvals
+             WHERE repo_root_hash = ?1 AND plugin_id = ?2",
+            params![repo_root_hash.as_slice(), plugin_id],
+            |r| {
+                let raw_hash: Vec<u8> = r.get(0)?;
+                let hash: [u8; 32] = raw_hash.as_slice().try_into().map_err(|_| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        0,
+                        rusqlite::types::Type::Blob,
+                        Box::new(std::io::Error::new(
+                            std::io::ErrorKind::InvalidData,
+                            "repo_root_hash must be 32 bytes",
+                        )),
+                    )
+                })?;
+                Ok(PluginRepoApprovalRecord {
+                    repo_root_hash: hash,
+                    plugin_id: r.get(1)?,
+                    bundle_cas_digest: r.get(2)?,
+                    capability_set_sha256: r.get(3)?,
+                    signer_key_pin: r.get(4)?,
+                    approval_surface: r.get(5)?,
+                    approved_by: r.get(6)?,
+                    approved_ns: r.get(7)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(|e| KernelError::Storage(format!("get plugin_repo_approval: {e}")))
+    }
+
+    /// Lists all rows from `plugin_repo_approvals`.
+    pub fn list_plugin_repo_approvals(&self) -> Result<Vec<PluginRepoApprovalRecord>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT repo_root_hash, plugin_id, bundle_cas_digest, capability_set_sha256,
+                        signer_key_pin, approval_surface, approved_by, approved_ns
+                 FROM plugin_repo_approvals ORDER BY approved_ns ASC",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare list plugin approvals: {e}")))?;
+        let rows = stmt
+            .query_map([], |r| {
+                let raw_hash: Vec<u8> = r.get(0)?;
+                let hash: [u8; 32] = raw_hash.as_slice().try_into().map_err(|_| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        0,
+                        rusqlite::types::Type::Blob,
+                        Box::new(std::io::Error::new(
+                            std::io::ErrorKind::InvalidData,
+                            "repo_root_hash must be 32 bytes",
+                        )),
+                    )
+                })?;
+                Ok(PluginRepoApprovalRecord {
+                    repo_root_hash: hash,
+                    plugin_id: r.get(1)?,
+                    bundle_cas_digest: r.get(2)?,
+                    capability_set_sha256: r.get(3)?,
+                    signer_key_pin: r.get(4)?,
+                    approval_surface: r.get(5)?,
+                    approved_by: r.get(6)?,
+                    approved_ns: r.get(7)?,
+                })
+            })
+            .map_err(|e| KernelError::Storage(format!("query list plugin approvals: {e}")))?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| KernelError::Storage(format!("collect list plugin approvals: {e}")))
+    }
+
+    /// Persists a monotonic revocation tombstone and marks matching installed plugins `Revoked`.
+    ///
+    /// Returns the number of `plugins_installed` rows transitioned to `Revoked`.
+    pub fn upsert_plugin_revocation(
+        &self,
+        rec: &PluginRevocationRecord,
+        actor: &str,
+        now_ns: i64,
+    ) -> Result<u64, KernelError> {
+        if rec.target_kind == PluginRevocationTargetKind::BundleDigest && rec.expires_ns.is_some() {
+            return Err(KernelError::Storage(
+                "BundleDigest revocations never expire".to_owned(),
+            ));
+        }
+        let epoch_i64 = i64::try_from(rec.epoch)
+            .map_err(|_| KernelError::Storage("revocation epoch overflows i64".to_owned()))?;
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin plugin revocation tx: {e}")))?;
+        let existing_epoch: Option<i64> = tx
+            .query_row(
+                "SELECT epoch FROM plugin_revocations
+                 WHERE target_kind = ?1 AND target_value = ?2",
+                params![rec.target_kind.as_str(), rec.target_value],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("query existing revocation epoch: {e}")))?;
+        if let Some(prev) = existing_epoch
+            && epoch_i64 < prev
+        {
+            return Err(KernelError::PolicyDenied(format!(
+                "revocation epoch rollback denied ({epoch_i64} < {prev})"
+            )));
+        }
+        tx.execute(
+            "INSERT INTO plugin_revocations (
+                target_kind, target_value, epoch, reason, tap_id, revoked_at_ns, expires_ns
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(target_kind, target_value) DO UPDATE SET
+                epoch = excluded.epoch,
+                reason = excluded.reason,
+                tap_id = excluded.tap_id,
+                revoked_at_ns = excluded.revoked_at_ns,
+                expires_ns = excluded.expires_ns",
+            params![
+                rec.target_kind.as_str(),
+                rec.target_value,
+                epoch_i64,
+                rec.reason,
+                rec.tap_id,
+                rec.revoked_at_ns,
+                rec.expires_ns,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("upsert plugin_revocations: {e}")))?;
+        let revoked_count = match rec.target_kind {
+            PluginRevocationTargetKind::PluginId => tx.execute(
+                "UPDATE plugins_installed SET state = 'Revoked', updated_ns = ?1
+                 WHERE plugin_id = ?2 AND state NOT IN ('Revoked', 'Uninstalling', 'Purged')",
+                params![now_ns, rec.target_value],
+            ),
+            PluginRevocationTargetKind::BundleDigest => tx.execute(
+                "UPDATE plugins_installed SET state = 'Revoked', updated_ns = ?1
+                 WHERE bundle_cas_digest = ?2 AND state NOT IN ('Revoked', 'Uninstalling', 'Purged')",
+                params![now_ns, rec.target_value],
+            ),
+            PluginRevocationTargetKind::SignerKeyPin => tx.execute(
+                "UPDATE plugins_installed SET state = 'Revoked', updated_ns = ?1
+                 WHERE signer_key_pin = ?2 AND state NOT IN ('Revoked', 'Uninstalling', 'Purged')",
+                params![now_ns, rec.target_value],
+            ),
+        }
+        .map_err(|e| KernelError::Storage(format!("apply revocation to installed plugins: {e}")))?;
+        Self::enqueue_outbox_tx(
+            &tx,
+            "PluginEvent",
+            actor,
+            json!({
+                "event": "revocation",
+                "target_kind": rec.target_kind.as_str(),
+                "target_value": rec.target_value,
+                "epoch": rec.epoch,
+                "revoked_count": revoked_count,
+                "reason": rec.reason,
+            }),
+            now_ns,
+        )?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit plugin revocation tx: {e}")))?;
+        Ok(revoked_count as u64)
+    }
+
+    /// Lists all rows from `plugin_revocations`.
+    pub fn list_plugin_revocations(&self) -> Result<Vec<PluginRevocationRecord>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT target_kind, target_value, epoch, reason, tap_id, revoked_at_ns, expires_ns
+                 FROM plugin_revocations ORDER BY epoch DESC, target_kind ASC, target_value ASC",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare list revocations: {e}")))?;
+        let rows = stmt
+            .query_map([], |r| {
+                let kind_s: String = r.get(0)?;
+                let kind = PluginRevocationTargetKind::from_str_name(&kind_s).ok_or_else(|| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        0,
+                        rusqlite::types::Type::Text,
+                        Box::new(std::io::Error::new(
+                            std::io::ErrorKind::InvalidData,
+                            format!("unknown revocation kind `{kind_s}`"),
+                        )),
+                    )
+                })?;
+                Ok(PluginRevocationRecord {
+                    target_kind: kind,
+                    target_value: r.get(1)?,
+                    epoch: r.get::<_, i64>(2)? as u64,
+                    reason: r.get(3)?,
+                    tap_id: r.get(4)?,
+                    revoked_at_ns: r.get(5)?,
+                    expires_ns: r.get(6)?,
+                })
+            })
+            .map_err(|e| KernelError::Storage(format!("query list revocations: {e}")))?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| KernelError::Storage(format!("collect list revocations: {e}")))
+    }
+
+    /// Returns `true` when the plugin ID, digest, or signer pin matches an active revocation.
+    pub fn is_plugin_revoked(
+        &self,
+        plugin_id: &str,
+        bundle_cas_digest: &str,
+        signer_key_pin: Option<&str>,
+        now_ns: i64,
+    ) -> Result<bool, KernelError> {
+        let conn = self.lock()?;
+        is_plugin_revoked_tx(&conn, plugin_id, bundle_cas_digest, signer_key_pin, now_ns)
+    }
+
+    /// Records a plugin fault in `plugin_health` and quarantines on the 5th fault in `60 s`.
+    pub fn record_plugin_fault(
+        &self,
+        plugin_id: &str,
+        bundle_cas_digest: &str,
+        reason: &str,
+        now_ns: i64,
+    ) -> Result<(PluginHealthRecord, bool), KernelError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin plugin fault tx: {e}")))?;
+        let existing = tx
+            .query_row(
+                "SELECT crash_count, window_start_ns, last_fault_ns, quarantined_ns, last_reason
+                 FROM plugin_health WHERE plugin_id = ?1 AND bundle_cas_digest = ?2",
+                params![plugin_id, bundle_cas_digest],
+                |r| {
+                    Ok(PluginFaultRecord {
+                        plugin_id: plugin_id.to_owned(),
+                        bundle_cas_digest: bundle_cas_digest.to_owned(),
+                        crash_count: r.get::<_, i64>(0)?.max(0) as u32,
+                        window_start_ns: r.get(1)?,
+                        last_fault_ns: r.get(2)?,
+                        quarantined_ns: r.get(3)?,
+                        last_reason: r.get(4)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("load plugin_health: {e}")))?;
+        let mut fault = existing.unwrap_or_else(|| PluginFaultRecord {
+            plugin_id: plugin_id.to_owned(),
+            bundle_cas_digest: bundle_cas_digest.to_owned(),
+            crash_count: 0,
+            window_start_ns: now_ns,
+            last_fault_ns: now_ns,
+            quarantined_ns: None,
+            last_reason: None,
+        });
+        let quarantined = apply_plugin_fault(&mut fault, now_ns, reason);
+        tx.execute(
+            "INSERT INTO plugin_health (
+                plugin_id, bundle_cas_digest, crash_count, window_start_ns,
+                last_fault_ns, quarantined_ns, last_reason
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(plugin_id, bundle_cas_digest) DO UPDATE SET
+                crash_count = excluded.crash_count,
+                window_start_ns = excluded.window_start_ns,
+                last_fault_ns = excluded.last_fault_ns,
+                quarantined_ns = excluded.quarantined_ns,
+                last_reason = excluded.last_reason",
+            params![
+                fault.plugin_id,
+                fault.bundle_cas_digest,
+                fault.crash_count as i64,
+                fault.window_start_ns,
+                fault.last_fault_ns,
+                fault.quarantined_ns,
+                fault.last_reason,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("upsert plugin_health: {e}")))?;
+        if quarantined {
+            tx.execute(
+                "UPDATE plugins_installed SET state = 'Quarantined', updated_ns = ?1
+                 WHERE plugin_id = ?2 AND bundle_cas_digest = ?3 AND state = 'Active'",
+                params![now_ns, plugin_id, bundle_cas_digest],
+            )
+            .map_err(|e| KernelError::Storage(format!("quarantine plugin: {e}")))?;
+        }
+        Self::enqueue_outbox_tx(
+            &tx,
+            "PluginEvent",
+            "kernel",
+            json!({
+                "event": if quarantined { "quarantined" } else { "fault" },
+                "plugin_id": plugin_id,
+                "bundle_cas_digest": bundle_cas_digest,
+                "crash_count": fault.crash_count,
+                "reason": reason,
+            }),
+            now_ns,
+        )?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit plugin fault tx: {e}")))?;
+        Ok((
+            PluginHealthRecord {
+                plugin_id: fault.plugin_id,
+                bundle_cas_digest: fault.bundle_cas_digest,
+                crash_count: fault.crash_count,
+                window_start_ns: fault.window_start_ns,
+                last_fault_ns: fault.last_fault_ns,
+                quarantined_ns: fault.quarantined_ns,
+                last_reason: fault.last_reason,
+            },
+            quarantined,
+        ))
+    }
+
+    /// Reads the `plugin_health` record for `(plugin_id, bundle_cas_digest)`.
+    pub fn get_plugin_health(
+        &self,
+        plugin_id: &str,
+        bundle_cas_digest: &str,
+    ) -> Result<Option<PluginHealthRecord>, KernelError> {
+        let conn = self.lock()?;
+        conn.query_row(
+            "SELECT plugin_id, bundle_cas_digest, crash_count, window_start_ns,
+                    last_fault_ns, quarantined_ns, last_reason
+             FROM plugin_health WHERE plugin_id = ?1 AND bundle_cas_digest = ?2",
+            params![plugin_id, bundle_cas_digest],
+            |r| {
+                Ok(PluginHealthRecord {
+                    plugin_id: r.get(0)?,
+                    bundle_cas_digest: r.get(1)?,
+                    crash_count: r.get::<_, i64>(2)?.max(0) as u32,
+                    window_start_ns: r.get(3)?,
+                    last_fault_ns: r.get(4)?,
+                    quarantined_ns: r.get(5)?,
+                    last_reason: r.get(6)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(|e| KernelError::Storage(format!("get plugin_health: {e}")))
+    }
+
+    /// Clears quarantine for a plugin bundle and moves `Quarantined -> Active`.
+    pub fn clear_plugin_quarantine(
+        &self,
+        plugin_id: &str,
+        actor: &str,
+        now_ns: i64,
+    ) -> Result<PluginInstalledRecord, KernelError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin unquarantine tx: {e}")))?;
+        let current = tx
+            .query_row(
+                "SELECT plugin_id, bundle_cas_digest, manifest_jcs_sha256, scope, state, trust_rank,
+                        license_spdx, source_uri, tap_id, signer_key_pin, transpiler_meta_jcs,
+                        installed_ns, updated_ns
+                 FROM plugins_installed WHERE plugin_id = ?1",
+                params![plugin_id],
+                map_plugin_installed_row,
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("load plugin for unquarantine: {e}")))?
+            .ok_or_else(|| KernelError::Storage(format!("plugin `{plugin_id}` not installed")))?;
+        if is_plugin_revoked_tx(
+            &tx,
+            &current.plugin_id,
+            &current.bundle_cas_digest,
+            current.signer_key_pin.as_deref(),
+            now_ns,
+        )? {
+            return Err(KernelError::PolicyDenied(format!(
+                "plugin `{plugin_id}` is revoked"
+            )));
+        }
+        validate_plugin_transition(current.state, PluginLifecycleState::Active)?;
+        tx.execute(
+            "DELETE FROM plugin_health WHERE plugin_id = ?1 AND bundle_cas_digest = ?2",
+            params![current.plugin_id, current.bundle_cas_digest],
+        )
+        .map_err(|e| KernelError::Storage(format!("clear plugin_health: {e}")))?;
+        tx.execute(
+            "UPDATE plugins_installed SET state = 'Active', updated_ns = ?1 WHERE plugin_id = ?2",
+            params![now_ns, plugin_id],
+        )
+        .map_err(|e| KernelError::Storage(format!("activate unquarantined plugin: {e}")))?;
+        Self::enqueue_outbox_tx(
+            &tx,
+            "PluginEvent",
+            actor,
+            json!({
+                "event": "unquarantined",
+                "plugin_id": plugin_id,
+            }),
+            now_ns,
+        )?;
+        let mut updated = current;
+        updated.state = PluginLifecycleState::Active;
+        updated.updated_ns = now_ns;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit unquarantine tx: {e}")))?;
+        Ok(updated)
+    }
+
+    /// Inserts or updates a static Git `Tap` row in `plugin_taps`.
+    pub fn upsert_plugin_tap(&self, rec: &PluginTapRecord) -> Result<(), KernelError> {
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO plugin_taps (
+                tap_id, root_version, snapshot_version, timestamp_version,
+                crl_epoch, last_verified_ns, crl_expires_ns, trust_root_sha256
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(tap_id) DO UPDATE SET
+                root_version = excluded.root_version,
+                snapshot_version = excluded.snapshot_version,
+                timestamp_version = excluded.timestamp_version,
+                crl_epoch = excluded.crl_epoch,
+                last_verified_ns = excluded.last_verified_ns,
+                crl_expires_ns = excluded.crl_expires_ns,
+                trust_root_sha256 = excluded.trust_root_sha256",
+            params![
+                rec.tap_id,
+                rec.root_version as i64,
+                rec.snapshot_version as i64,
+                rec.timestamp_version as i64,
+                rec.crl_epoch as i64,
+                rec.last_verified_ns,
+                rec.crl_expires_ns,
+                rec.trust_root_sha256,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("upsert plugin_taps: {e}")))?;
+        Ok(())
+    }
+
+    /// Reads one row from `plugin_taps`.
+    pub fn get_plugin_tap(&self, tap_id: &str) -> Result<Option<PluginTapRecord>, KernelError> {
+        let conn = self.lock()?;
+        conn.query_row(
+            "SELECT tap_id, root_version, snapshot_version, timestamp_version,
+                    crl_epoch, last_verified_ns, crl_expires_ns, trust_root_sha256
+             FROM plugin_taps WHERE tap_id = ?1",
+            params![tap_id],
+            |r| {
+                Ok(PluginTapRecord {
+                    tap_id: r.get(0)?,
+                    root_version: r.get::<_, i64>(1)? as u64,
+                    snapshot_version: r.get::<_, i64>(2)? as u64,
+                    timestamp_version: r.get::<_, i64>(3)? as u64,
+                    crl_epoch: r.get::<_, i64>(4)? as u64,
+                    last_verified_ns: r.get(5)?,
+                    crl_expires_ns: r.get(6)?,
+                    trust_root_sha256: r.get(7)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(|e| KernelError::Storage(format!("get plugin_tap: {e}")))
+    }
+
+    /// Lists all rows from `plugin_taps`.
+    pub fn list_plugin_taps(&self) -> Result<Vec<PluginTapRecord>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT tap_id, root_version, snapshot_version, timestamp_version,
+                        crl_epoch, last_verified_ns, crl_expires_ns, trust_root_sha256
+                 FROM plugin_taps ORDER BY tap_id ASC",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare list plugin_taps: {e}")))?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(PluginTapRecord {
+                    tap_id: r.get(0)?,
+                    root_version: r.get::<_, i64>(1)? as u64,
+                    snapshot_version: r.get::<_, i64>(2)? as u64,
+                    timestamp_version: r.get::<_, i64>(3)? as u64,
+                    crl_epoch: r.get::<_, i64>(4)? as u64,
+                    last_verified_ns: r.get(5)?,
+                    crl_expires_ns: r.get(6)?,
+                    trust_root_sha256: r.get(7)?,
+                })
+            })
+            .map_err(|e| KernelError::Storage(format!("query list plugin_taps: {e}")))?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| KernelError::Storage(format!("collect list plugin_taps: {e}")))
+    }
+
+    /// Evaluates 3-state `crlState` (`Fresh | Stale | UnboundLocal`) for a plugin's bound tap.
+    pub fn evaluate_plugin_crl_state(
+        &self,
+        tap_id: Option<&str>,
+        now_ns: i64,
+    ) -> Result<PluginCrlState, KernelError> {
+        let Some(id) = tap_id else {
+            return Ok(PluginCrlState::UnboundLocal);
+        };
+        match self.get_plugin_tap(id)? {
+            Some(tap) if now_ns <= tap.crl_expires_ns => Ok(PluginCrlState::Fresh),
+            Some(_) | None => Ok(PluginCrlState::Stale),
+        }
+    }
+
+    /// Reconciles `plugins_installed` after a `HolisticCheckpoint` restore without rewinding
+    /// `plugin_revocations` or `plugin_taps`.
+    pub fn reconcile_plugins_after_checkpoint_restore(
+        &self,
+        repo_root_hash: [u8; 32],
+        head_lock_digests: &BTreeMap<String, String>,
+        now_ns: i64,
+    ) -> Result<PluginReconcileReport, KernelError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin reconcile tx: {e}")))?;
+        let installed: Vec<PluginInstalledRecord> = {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT plugin_id, bundle_cas_digest, manifest_jcs_sha256, scope, state, trust_rank,
+                            license_spdx, source_uri, tap_id, signer_key_pin, transpiler_meta_jcs,
+                            installed_ns, updated_ns
+                     FROM plugins_installed WHERE state <> 'Purged'",
+                )
+                .map_err(|e| KernelError::Storage(format!("reconcile query installed: {e}")))?;
+            let rows = stmt
+                .query_map([], map_plugin_installed_row)
+                .map_err(|e| KernelError::Storage(format!("reconcile rows: {e}")))?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| KernelError::Storage(format!("reconcile collect: {e}")))?
+        };
+        let mut revoked_count = 0u64;
+        let mut demoted_dormant_count = 0u64;
+        for rec in installed {
+            if is_plugin_revoked_tx(
+                &tx,
+                &rec.plugin_id,
+                &rec.bundle_cas_digest,
+                rec.signer_key_pin.as_deref(),
+                now_ns,
+            )? {
+                if rec.state != PluginLifecycleState::Revoked {
+                    tx.execute(
+                        "UPDATE plugins_installed SET state = 'Revoked', updated_ns = ?1
+                         WHERE plugin_id = ?2",
+                        params![now_ns, rec.plugin_id],
+                    )
+                    .map_err(|e| KernelError::Storage(format!("reconcile revoke: {e}")))?;
+                    revoked_count += 1;
+                }
+                continue;
+            }
+            if rec.scope == "TrustedRepoHead" && rec.state != PluginLifecycleState::Dormant {
+                let lock_matches = head_lock_digests
+                    .get(&rec.plugin_id)
+                    .is_some_and(|d| d == &rec.bundle_cas_digest);
+                let approved_digest: Option<String> = tx
+                    .query_row(
+                        "SELECT bundle_cas_digest FROM plugin_repo_approvals
+                         WHERE repo_root_hash = ?1 AND plugin_id = ?2",
+                        params![repo_root_hash.as_slice(), rec.plugin_id],
+                        |r| r.get(0),
+                    )
+                    .optional()
+                    .map_err(|e| KernelError::Storage(format!("reconcile approval: {e}")))?;
+                let approval_matches =
+                    approved_digest.as_deref() == Some(rec.bundle_cas_digest.as_str());
+                if !lock_matches || !approval_matches {
+                    tx.execute(
+                        "UPDATE plugins_installed SET state = 'Dormant', updated_ns = ?1
+                         WHERE plugin_id = ?2",
+                        params![now_ns, rec.plugin_id],
+                    )
+                    .map_err(|e| KernelError::Storage(format!("reconcile demote: {e}")))?;
+                    demoted_dormant_count += 1;
+                }
+            }
+        }
+        Self::enqueue_outbox_tx(
+            &tx,
+            "PluginEvent",
+            "kernel",
+            json!({
+                "event": "checkpoint_reconcile",
+                "revoked_count": revoked_count,
+                "demoted_dormant_count": demoted_dormant_count,
+            }),
+            now_ns,
+        )?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit reconcile tx: {e}")))?;
+        Ok(PluginReconcileReport {
+            revoked_count,
+            demoted_dormant_count,
+        })
     }
 }

@@ -282,8 +282,9 @@ fn parse_category_arg(raw: &str) -> Result<AuditCategory, String> {
         "configdrift" | "config_drift" => Ok(AuditCategory::ConfigDrift),
         "attestation" => Ok(AuditCategory::Attestation),
         "tombstone" => Ok(AuditCategory::Tombstone),
+        "pluginevent" | "plugin_event" => Ok(AuditCategory::PluginEvent),
         other => Err(format!(
-            "unknown audit category '{other}'; expected one of TaskLifecycle, LeaseEvent, CheckpointEvent, BreakerEvent, OracleReceipt, PolicyDecision, InboxEvent, WorkerHealth, OperatorOverride, ConfigDrift, Attestation, Tombstone"
+            "unknown audit category '{other}'; expected one of TaskLifecycle, LeaseEvent, CheckpointEvent, BreakerEvent, OracleReceipt, PolicyDecision, InboxEvent, WorkerHealth, OperatorOverride, ConfigDrift, Attestation, Tombstone, PluginEvent"
         )),
     }
 }

@@ -5,7 +5,7 @@ use rusqlite::{Connection, OpenFlags};
 use srx_kernel::BreakerConfig;
 use srx_store::{
     AuditStore, KERNEL_V1_USER_VERSION, KERNEL_V2_USER_VERSION, KERNEL_V3_USER_VERSION,
-    KERNEL_V4_TABLE_COUNT, KERNEL_V4_USER_VERSION, KernelStore,
+    KERNEL_V4_USER_VERSION, KERNEL_V5_TABLE_COUNT, KERNEL_V5_USER_VERSION, KernelStore,
 };
 use std::collections::BTreeSet;
 use std::fs;
@@ -24,19 +24,20 @@ fn list_user_tables(path: &std::path::Path) -> BTreeSet<String> {
 }
 
 #[test]
-fn srx_kernel_db_v4_schema_frozen_and_rejects_future_version() {
+fn srx_kernel_db_v5_schema_frozen_and_rejects_future_version() {
     assert_eq!(KERNEL_V1_USER_VERSION, 1);
     assert_eq!(KERNEL_V2_USER_VERSION, 2);
     assert_eq!(KERNEL_V3_USER_VERSION, 3);
     assert_eq!(KERNEL_V4_USER_VERSION, 4);
+    assert_eq!(KERNEL_V5_USER_VERSION, 5);
 
     let dir = std::env::temp_dir().join(format!("srx-kernel-freeze-{}", Uuid::now_v7()));
     let _ = fs::create_dir_all(&dir);
     let db_path = dir.join("srx-kernel.db");
 
     let kernel = KernelStore::open(&db_path).unwrap_or_else(|e| panic!("open kernel: {e}"));
-    assert_eq!(kernel.user_version(), Ok(KERNEL_V4_USER_VERSION));
-    assert_eq!(kernel.table_count(), Ok(KERNEL_V4_TABLE_COUNT));
+    assert_eq!(kernel.user_version(), Ok(KERNEL_V5_USER_VERSION));
+    assert_eq!(kernel.table_count(), Ok(KERNEL_V5_TABLE_COUNT));
     drop(kernel);
 
     let conn = Connection::open_with_flags(&db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
@@ -44,11 +45,11 @@ fn srx_kernel_db_v4_schema_frozen_and_rejects_future_version() {
     let disk_ver: u32 = conn
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap_or_else(|e| panic!("user_version: {e}"));
-    assert_eq!(disk_ver, KERNEL_V4_USER_VERSION);
+    assert_eq!(disk_ver, KERNEL_V5_USER_VERSION);
     drop(conn);
 
     let tables = list_user_tables(&db_path);
-    assert_eq!(tables.len(), KERNEL_V4_TABLE_COUNT);
+    assert_eq!(tables.len(), KERNEL_V5_TABLE_COUNT);
     for required in [
         "sessions",
         "task_leases",
@@ -61,6 +62,11 @@ fn srx_kernel_db_v4_schema_frozen_and_rejects_future_version() {
         "cloud_leases",
         "debug_probes",
         "debug_hypotheses",
+        "plugins_installed",
+        "plugin_repo_approvals",
+        "plugin_revocations",
+        "plugin_health",
+        "plugin_taps",
     ] {
         assert!(
             tables.contains(required),

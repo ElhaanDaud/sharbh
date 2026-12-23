@@ -21,6 +21,7 @@ pub enum AuditCategory {
     Attestation,
     Tombstone,
     BlobTransfer,
+    PluginEvent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

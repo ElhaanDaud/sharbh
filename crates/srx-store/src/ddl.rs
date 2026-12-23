@@ -272,8 +272,11 @@ pub const KERNEL_V3_USER_VERSION: u32 = 3;
 /// `srx-kernel.db` schema version for `v0.4.0` (`cache_ledger`, `cloud_leases`, `debug_hypotheses`, `debug_probes`).
 pub const KERNEL_V4_USER_VERSION: u32 = 4;
 
-/// Active `srx-kernel.db` schema version (`user_version = 4`).
-pub const KERNEL_SCHEMA_VERSION: u32 = KERNEL_V4_USER_VERSION;
+/// `srx-kernel.db` schema version for `ADR-0015` unified plugin trust tables (`FF-168`).
+pub const KERNEL_V5_USER_VERSION: u32 = 5;
+
+/// Active `srx-kernel.db` schema version (`user_version = 5`).
+pub const KERNEL_SCHEMA_VERSION: u32 = KERNEL_V5_USER_VERSION;
 
 /// Expected total user table count in `srx-kernel.db` at `user_version = 2` (`46 + 6`).
 pub const KERNEL_V2_TABLE_COUNT: usize = 52;
@@ -283,6 +286,9 @@ pub const KERNEL_V3_TABLE_COUNT: usize = 53;
 
 /// Expected total user table count in `srx-kernel.db` at `user_version = 4` (`53 + 4`).
 pub const KERNEL_V4_TABLE_COUNT: usize = 57;
+
+/// Expected total user table count in `srx-kernel.db` at `user_version = 5` (`57 + 5`).
+pub const KERNEL_V5_TABLE_COUNT: usize = 62;
 
 /// `v1 -> v2` `ALTER TABLE` statements and additive `v0.2.0` `STRICT` tables.
 pub const KERNEL_V2_DDL: &str = r#"
@@ -436,6 +442,78 @@ CREATE TABLE debug_probes (
 ) STRICT;
 
 CREATE INDEX idx_debug_probes_session ON debug_probes (session_id, removed);
+"#;
+
+/// `v4 -> v5` additive `STRICT` plugin trust tables (`ADR-0015`, `FF-168`).
+/// Intentionally omits `IF NOT EXISTS` so a corrupt pre-existing table fails the migration
+/// transaction and restores the `VACUUM INTO` backup intact.
+pub const KERNEL_V5_DDL: &str = r#"
+CREATE TABLE plugins_installed (
+    plugin_id TEXT PRIMARY KEY CHECK (length(plugin_id) > 0 AND length(plugin_id) <= 128),
+    bundle_cas_digest TEXT NOT NULL CHECK (length(bundle_cas_digest) > 0),
+    manifest_jcs_sha256 TEXT NOT NULL CHECK (length(manifest_jcs_sha256) > 0),
+    scope TEXT NOT NULL CHECK (scope IN ('BuiltIn','UserGlobal','TrustedRepoHead','OrgMdm')),
+    state TEXT NOT NULL CHECK (state IN ('Staged','Verified','Dormant','PendingApproval','Active','Draining','Disabled','Quarantined','Revoked','Uninstalling','Purged')),
+    trust_rank INTEGER NOT NULL CHECK (trust_rank BETWEEN 0 AND 4),
+    license_spdx TEXT NOT NULL CHECK (length(license_spdx) > 0),
+    source_uri TEXT NOT NULL,
+    tap_id TEXT NULL,
+    signer_key_pin TEXT NULL,
+    transpiler_meta_jcs TEXT NULL,
+    installed_ns INTEGER NOT NULL,
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX idx_plugins_installed_state ON plugins_installed (state);
+CREATE INDEX idx_plugins_installed_digest ON plugins_installed (bundle_cas_digest);
+
+CREATE TABLE plugin_repo_approvals (
+    repo_root_hash BLOB NOT NULL CHECK (length(repo_root_hash) = 32),
+    plugin_id TEXT NOT NULL CHECK (length(plugin_id) > 0 AND length(plugin_id) <= 128),
+    bundle_cas_digest TEXT NOT NULL CHECK (length(bundle_cas_digest) > 0),
+    capability_set_sha256 TEXT NOT NULL CHECK (length(capability_set_sha256) > 0),
+    signer_key_pin TEXT NULL,
+    approval_surface TEXT NOT NULL CHECK (length(approval_surface) > 0),
+    approved_by TEXT NOT NULL CHECK (length(approved_by) > 0),
+    approved_ns INTEGER NOT NULL,
+    PRIMARY KEY (repo_root_hash, plugin_id)
+) STRICT;
+
+CREATE TABLE plugin_revocations (
+    target_kind TEXT NOT NULL CHECK (target_kind IN ('PluginId','BundleDigest','SignerKeyPin')),
+    target_value TEXT NOT NULL CHECK (length(target_value) > 0),
+    epoch INTEGER NOT NULL CHECK (epoch >= 0),
+    reason TEXT NOT NULL,
+    tap_id TEXT NOT NULL,
+    revoked_at_ns INTEGER NOT NULL,
+    expires_ns INTEGER NULL,
+    CHECK (target_kind <> 'BundleDigest' OR expires_ns IS NULL),
+    PRIMARY KEY (target_kind, target_value)
+) STRICT;
+
+CREATE INDEX idx_plugin_revocations_epoch ON plugin_revocations (epoch);
+
+CREATE TABLE plugin_health (
+    plugin_id TEXT NOT NULL CHECK (length(plugin_id) > 0 AND length(plugin_id) <= 128),
+    bundle_cas_digest TEXT NOT NULL CHECK (length(bundle_cas_digest) > 0),
+    crash_count INTEGER NOT NULL DEFAULT 0 CHECK (crash_count >= 0),
+    window_start_ns INTEGER NOT NULL,
+    last_fault_ns INTEGER NOT NULL,
+    quarantined_ns INTEGER NULL,
+    last_reason TEXT NULL,
+    PRIMARY KEY (plugin_id, bundle_cas_digest)
+) STRICT;
+
+CREATE TABLE plugin_taps (
+    tap_id TEXT PRIMARY KEY CHECK (length(tap_id) > 0 AND length(tap_id) <= 128),
+    root_version INTEGER NOT NULL CHECK (root_version >= 1),
+    snapshot_version INTEGER NOT NULL CHECK (snapshot_version >= 1),
+    timestamp_version INTEGER NOT NULL CHECK (timestamp_version >= 1),
+    crl_epoch INTEGER NOT NULL CHECK (crl_epoch >= 0),
+    last_verified_ns INTEGER NOT NULL,
+    crl_expires_ns INTEGER NOT NULL,
+    trust_root_sha256 TEXT NOT NULL CHECK (length(trust_root_sha256) > 0)
+) STRICT;
 "#;
 
 /// Opens connection pragmas mandated by `specs/kernel.md` Section 3.1.

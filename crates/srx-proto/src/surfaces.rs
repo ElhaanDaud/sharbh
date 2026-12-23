@@ -2,7 +2,7 @@
 
 use crate::{
     BufferRev, ChangeId, CharOffset, ContentDigest, IdempotencyKey, LeaseId, Oid, ProtoError,
-    ProtoVersion, SeqId, SessionId, Sha256Digest, WorkspaceGroupId,
+    ProtoVersion, SeqId, SessionId, Sha256Digest, TrustRank, WorkspaceGroupId,
 };
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -697,12 +697,160 @@ pub enum PluginLifecycleState {
     Purged,
 }
 
+impl PluginLifecycleState {
+    /// Returns the canonical string identifier stored in `plugins_installed.state`.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Staged => "Staged",
+            Self::Verified => "Verified",
+            Self::Dormant => "Dormant",
+            Self::PendingApproval => "PendingApproval",
+            Self::Active => "Active",
+            Self::Draining => "Draining",
+            Self::Disabled => "Disabled",
+            Self::Quarantined => "Quarantined",
+            Self::Revoked => "Revoked",
+            Self::Uninstalling => "Uninstalling",
+            Self::Purged => "Purged",
+        }
+    }
+
+    /// Parses a canonical plugin lifecycle state string.
+    pub fn from_str_name(s: &str) -> Option<Self> {
+        match s {
+            "Staged" => Some(Self::Staged),
+            "Verified" => Some(Self::Verified),
+            "Dormant" => Some(Self::Dormant),
+            "PendingApproval" => Some(Self::PendingApproval),
+            "Active" => Some(Self::Active),
+            "Draining" => Some(Self::Draining),
+            "Disabled" => Some(Self::Disabled),
+            "Quarantined" => Some(Self::Quarantined),
+            "Revoked" => Some(Self::Revoked),
+            "Uninstalling" => Some(Self::Uninstalling),
+            "Purged" => Some(Self::Purged),
+            _ => None,
+        }
+    }
+}
+
 /// Discriminator for rows inside `plugin_revocations` (`KERNEL_SCHEMA_VERSION = 5`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PluginRevocationTargetKind {
     PluginId,
     BundleDigest,
     SignerKeyPin,
+}
+
+impl PluginRevocationTargetKind {
+    /// Returns the canonical string identifier stored in `plugin_revocations.target_kind`.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::PluginId => "PluginId",
+            Self::BundleDigest => "BundleDigest",
+            Self::SignerKeyPin => "SignerKeyPin",
+        }
+    }
+
+    /// Parses a canonical revocation target kind string.
+    pub fn from_str_name(s: &str) -> Option<Self> {
+        match s {
+            "PluginId" => Some(Self::PluginId),
+            "BundleDigest" => Some(Self::BundleDigest),
+            "SignerKeyPin" => Some(Self::SignerKeyPin),
+            _ => None,
+        }
+    }
+}
+
+/// Summary DTO for one installed plugin (`0x0F01` / `0x0F08`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginSummaryDto {
+    pub plugin_id: String,
+    pub bundle_cas_digest: String,
+    pub scope: String,
+    pub state: PluginLifecycleState,
+    pub trust_rank: TrustRank,
+    pub license_spdx: String,
+    pub source_uri: String,
+    pub tap_id: Option<String>,
+    pub crl_state: PluginCrlState,
+}
+
+/// Response payload for `PLUGIN_LIST` (`0x0F01`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginListResp {
+    pub safe_mode: bool,
+    pub plugins: Vec<PluginSummaryDto>,
+}
+
+/// Request payload for `PLUGIN_INSTALL` (`0x0F02`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginInstallReq {
+    pub plugin_id: String,
+    pub bundle_cas_digest: String,
+    pub manifest_jcs_sha256: String,
+    pub scope: String,
+    pub trust_rank: TrustRank,
+    pub license_spdx: String,
+    pub source_uri: String,
+    pub tap_id: Option<String>,
+    pub activate: bool,
+}
+
+/// Request payload for `PLUGIN_ENABLE`, `PLUGIN_DISABLE`, `PLUGIN_REMOVE`, and `PLUGIN_EXPLAIN`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginActionReq {
+    pub plugin_id: String,
+}
+
+/// Request payload for `PLUGIN_APPROVE` (`0x0F06`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginApproveReq {
+    pub repo_root_hash_hex: String,
+    pub plugin_id: String,
+    pub bundle_cas_digest: String,
+    pub capability_set_sha256: String,
+    pub signer_key_pin: Option<String>,
+    pub approval_surface: SurfaceKind,
+    pub approved_by: String,
+    pub principal_kind: String,
+}
+
+/// Request payload for `PLUGIN_REVOKE` (`0x0F07`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginRevokeReq {
+    pub target_kind: PluginRevocationTargetKind,
+    pub target_value: String,
+    pub epoch: u64,
+    pub reason: String,
+    pub tap_id: String,
+    pub expires_ns: Option<i64>,
+}
+
+/// Response payload for `PLUGIN_EXPLAIN` (`0x0F08`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginExplainResp {
+    pub plugin: PluginSummaryDto,
+    pub cedar_decision: String,
+    pub policy_ids: Vec<String>,
+    pub quarantined_reason: Option<String>,
+}
+
+/// Response payload for mutating plugin RPC commands (`0x0F02..=0x0F07`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginActionResp {
+    pub plugin_id: String,
+    pub state: PluginLifecycleState,
+    pub revoked_count: u64,
 }
 
 #[cfg(test)]
