@@ -160,7 +160,7 @@ Sharbh separates software artifacts across four tiers to keep commercial logic o
 | :--- | :--- | :--- | :--- | :--- |
 | **Runtime Workspace** | Public repo (`crates/`) | `MIT` | Planned ADE crates (see [Release Roadmap](./roadmap.md)) | **None (forbidden)** |
 | **Repository Tooling** | Public repo (excluded standalone `crates/srx-*`) | `MIT` | `7` tools (`srx-xtask`, `srx-docgen`, `srx-track`, `srx-flow`, `srx-research`, `srx-dossier`, `srx-site`) | **None (forbidden)** |
-| **Opt-In Catalog (`Hub`)** | `SharbhDev/sharbh-hub` | `MIT` | Static `TUF` + `DSSE` snapshot (`< 2 MiB`, [ADR-0014](../adr/0014-platforms.md)) | **None (forbidden)** |
+| **Opt-In Catalog (`Hub`)** | `SharbhDev/hub` | `MIT` | Static `TUF` + `DSSE` snapshot (`< 2 MiB`, [ADR-0014](../adr/0014-platforms.md)) | **None (forbidden)** |
 | **Opt-In Convenience (`Gateway`)** | `SharbhDev/gateway` | `MIT` | Post-GA prepaid `metered`/`pack` router ([ADR-0014](../adr/0014-platforms.md)) | Optional Gateway quota only (exempt from workspace ban) |
 | **Commercial Enterprise** | Private repo (`SharbhDev/sharbh-enterprise`) | Commercial | `srx-control`, `srx-mirror`, air-gap `.tar.zst` bundles, VEX, compliance packs, LTS builds | **Exclusive owner** |
 

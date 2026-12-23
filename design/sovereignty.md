@@ -11,7 +11,7 @@
 
 ## Overview
 
-This document specifies a four-layer defense against hostile takeovers and copyright claims across three public Trinity repositories: `SharbhDev/sharbh` (Track A Rust ADE), `SharbhDev/shulni` (`Shulini` `.sn` language), and `SharbhDev/prangri` (`Pratyangira` GUI wing). It also defines the boundary with the opt-in sibling open-source repositories (`SharbhDev/sharbh-hub`, `SharbhDev/sharbh-gateway` per `ADR-0014`) and the one-way wall against commercial `SharbhDev/sharbh-enterprise` (per `design/business.md`).
+This document specifies a four-layer defense against hostile takeovers and copyright claims across three public Trinity repositories: `SharbhDev/sharbh` (Track A Rust ADE), `SharbhDev/shulni` (`Shulini` `.sn` language), and `SharbhDev/prangri` (`Pratyangira` GUI wing). It also defines the boundary with the opt-in sibling open-source repositories (`SharbhDev/hub`, `SharbhDev/gateway` per `ADR-0014`) and the one-way wall against commercial `SharbhDev/sharbh-enterprise` (per `design/business.md`).
 
 The defense uses four coordinated layers:
 
@@ -78,7 +78,7 @@ Live audit of `origin/main` (`c77a6ef2`) and local repository state identifies s
 * **`OQ-S2` (ADR Numbering Coordination):** `origin/main` already accepts `ADR-0001` through `ADR-0014`, and `design/business.md` reserves `ADR-0015` for enterprise seams. Confirm whether the licensing and sovereignty ADR claims `adr/0015-licensing.md` (moving business seams to `ADR-0016`) or `adr/0016-licensing.md`.
 * **`OQ-S3` (Counsel Clearance Track):** Complete jurisdiction-specific legal review for three items: (a) written employer IP carve-out or waiver covering `25aefaa0` and `adb75978`, (b) `SRX` clearance against Juniper Networks plus India Trade Marks Act §9(2)(b) screening, and (c) `v0.1.0` Steward-Owned Purpose Trust or Golden-Share charter text.
 * **`OQ-S4` (`[patch.crates-io]` Pre-`0.1.0` Exit Path):** Choose how to retire `Cargo.toml:142-144` `[patch.crates-io]` for `gpui_platform_apple` and `zed-font-kit`: upstream the `cbindgen`/`option-ext` removals, publish renamed permissive `srx-*` forks with §4(b) notices, or replace desktop `gpui` via `StranglerSeam`.
-* **`OQ-S5` (Sibling Platform Repo Cutover):** Confirm whether opt-in sibling repositories `SharbhDev/sharbh-hub` and `SharbhDev/sharbh-gateway` (`ADR-0014`, currently labeled `MIT` in `design/business.md` and `design/platforms.md`) migrate to sole `Apache-2.0` in the same cutover wave as `sharbh`, `shulni`, and `prangri`.
+* **`OQ-S5` (Sibling Platform Repo Cutover):** Confirm whether opt-in sibling repositories `SharbhDev/hub` and `SharbhDev/gateway` (`ADR-0014`, currently labeled `MIT` in `design/business.md` and `design/platforms.md`) migrate to sole `Apache-2.0` in the same cutover wave as `sharbh`, `shulni`, and `prangri`.
 
 ---
 

@@ -15,7 +15,7 @@ This document defines milestone proof gates and angel-readiness framing for the 
 
 * **Sharbh** (`SharbhDev/sharbh`): Local-first pure-Rust workspace and policy runtime for code agents. This `MIT` repository is the primary Act-1 product. Principles `P-01` through `P-15` stay intact.
 * **Commercial Pillar 1** (`SharbhDev/sharbh-enterprise`): Separate private **Self-Hosted / Customer-VPC Deployment** for Chief Information Security Officers (`CISOs`) and platform teams. [business.md](./business.md) owns its scope, pricing, legal terms, and reserved commercial ADR (note: `0015-plugin.md` now occupies `ADR-0015`, so the commercial ADR shifts to `ADR-0016` or later).
-* **Optional Pillar 2** (`SharbhDev/sharbh-hub` and `SharbhDev/gateway`): Opt-in `MIT` sibling repositories for post-`v0.1.0` GA catalog and prepaid routing. [platforms.md](./platforms.md) and [ADR-0014](../adr/0014-platforms.md) own their contracts.
+* **Optional Pillar 2** (`SharbhDev/hub` and `SharbhDev/gateway`): Opt-in `MIT` sibling repositories for post-`v0.1.0` GA catalog and prepaid routing. [platforms.md](./platforms.md) and [ADR-0014](../adr/0014-platforms.md) own their contracts.
 * **Sharbh Labs Submodules**: `Prangri` (`./prangri`, `SharbhDev/prangri`, edge UI for `512 MiB` boards) and `Shulni` (`./shulni`, `SharbhDev/shulni`, systems language) hold gated Act-2 R&D scope. Pointer files `shulini.md` and `adr/0009-shulini.md` keep the legacy `Shulini` spelling.
 
 ### Five-Document Strategic Split
@@ -85,7 +85,7 @@ flowchart TD
     Core -. "0 Cargo edges (CI checked)" .-> Prangri["Prangri Submodule (./prangri, G14)"]
     Core -. "0 Cargo edges (CI checked)" .-> Shulni["Shulni Submodule (./shulni, G0/G2)"]
     Seams --> Ent["Pillar 1: sharbh-enterprise (Self-Hosted / Customer-VPC)"]
-    Core -. "Opt-in online only" .-> Hub["Pillar 2: sharbh-hub (TUF + DSSE Catalog)"]
+    Core -. "Opt-in online only" .-> Hub["Pillar 2: hub (TUF + DSSE Catalog)"]
     Core -. "Opt-in online only" .-> Gw["Pillar 2: gateway (Prepaid Routing)"]
 ```
 

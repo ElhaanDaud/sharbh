@@ -61,6 +61,7 @@ exclude = [
     "shulni",
     "prangri",
     "gateway",
+    "hub",
     "opencode",
     "orca",
     "rscode",

@@ -32,3 +32,8 @@
 	url = git@github.com:SharbhDev/gateway.git
 	branch = main
 	update = merge
+[submodule "hub"]
+	path = hub
+	url = git@github.com:SharbhDev/hub.git
+	branch = main
+	update = merge
