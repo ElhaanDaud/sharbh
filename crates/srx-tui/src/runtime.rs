@@ -299,6 +299,16 @@ pub fn handle_key_event(
         app.overlay = crate::app::TuiOverlay::None;
         return TuiLoopAction::Continue;
     }
+    if app.overlay == crate::app::TuiOverlay::Settings
+        && matches!(key.code, KeyCode::Left | KeyCode::Right)
+    {
+        let delta = if key.code == KeyCode::Left { -1 } else { 1 };
+        let profile = app.step_morph_slider(delta);
+        if let Some(cfg_path) = resolve_user_surface_config_path() {
+            let _ = write_user_surface_profile(&cfg_path, profile);
+        }
+        return TuiLoopAction::Continue;
+    }
     if app.active_pane == crate::app::TuiPane::DagPlan
         && app.composer.buffer.is_empty()
         && !key.modifiers.contains(KeyModifiers::CONTROL)
@@ -1078,7 +1088,8 @@ pub fn dispatch_submitted_line(
                     }
                 }
             }
-            SlashCommandResult::OpenedSettings => {
+            SlashCommandResult::OpenedSettings =>
+            {
                 #[cfg(unix)]
                 if let Some(b) = bridge {
                     match b.settings_get() {
@@ -1093,6 +1104,13 @@ pub fn dispatch_submitted_line(
                         )),
                         Err(e) => app.push_chat_line(&format!("[settings] {e}")),
                     }
+                }
+            }
+            SlashCommandResult::MorphLevelChanged(profile) => {
+                if let Some(cfg_path) = resolve_user_surface_config_path()
+                    && let Err(e) = write_user_surface_profile(&cfg_path, &profile)
+                {
+                    app.push_chat_line(&format!("[morph] failed to save config: {e}"));
                 }
             }
             SlashCommandResult::SettingsSetCmd(arg) => {
@@ -1625,35 +1643,182 @@ pub fn run_interactive(opts: &TuiRunOptions) -> io::Result<()> {
         let _ = b.sync_into(&mut app);
     }
     let mut last_sync = Instant::now();
+    let mut dirty = true;
 
     loop {
         if let Some(b) = bridge.as_mut()
             && last_sync.elapsed() >= Duration::from_secs(2)
         {
-            let _ = b.sync_into(&mut app);
-            let _ = b.drain_swarm_events_into(
+            if b.sync_into(&mut app) {
+                dirty = true;
+            }
+            if let Ok(n) = b.drain_swarm_events_into(
                 &mut app,
                 &SwarmEventSubscribeRequest {
                     run_id: None,
                     max_events: 16,
                 },
                 Duration::from_millis(25),
-            );
+            ) && n > 0
+            {
+                dirty = true;
+            }
             last_sync = Instant::now();
         }
-        terminal.draw(|f| render_app(f, &app))?;
-        if event::poll(Duration::from_millis(100))?
-            && let Event::Key(key) = event::read()?
-            && handle_key_event(
-                &mut app,
-                key,
-                &default_ctx,
-                workspace_root.as_deref(),
-                bridge.as_ref(),
-            ) == TuiLoopAction::Quit
-        {
-            break;
+        if dirty {
+            terminal.draw(|f| render_app(f, &app))?;
+            dirty = false;
+        }
+        if event::poll(Duration::from_millis(250))? {
+            match event::read()? {
+                Event::Key(key) => {
+                    dirty = true;
+                    if handle_key_event(
+                        &mut app,
+                        key,
+                        &default_ctx,
+                        workspace_root.as_deref(),
+                        bridge.as_ref(),
+                    ) == TuiLoopAction::Quit
+                    {
+                        break;
+                    }
+                }
+                Event::Resize(_, _) | Event::Paste(_) | Event::Mouse(_) => {
+                    dirty = true;
+                }
+                _ => {}
+            }
         }
     }
+    Ok(())
+}
+
+fn resolve_user_surface_config_path() -> Option<std::path::PathBuf> {
+    if let Ok(xdg) = env::var("XDG_CONFIG_HOME")
+        && !xdg.is_empty()
+    {
+        return Some(std::path::PathBuf::from(xdg).join("srx/config.toml"));
+    }
+    if let Ok(home) = env::var("HOME")
+        && !home.is_empty()
+    {
+        return Some(std::path::PathBuf::from(home).join(".config/srx/config.toml"));
+    }
+    None
+}
+
+/// Atomically updates `[surface].profile` in `path` while preserving comments and other sections.
+pub fn write_user_surface_profile(path: &std::path::Path, profile: &str) -> Result<(), String> {
+    if profile.chars().any(char::is_control) {
+        return Err("profile contains control characters".to_owned());
+    }
+    let canon = match profile.trim().to_ascii_lowercase().as_str() {
+        "auto" => "auto",
+        "f0" | "terminal" => "terminal",
+        "f1" | "embedded" => "embedded",
+        "f2" | "flat" => "flat",
+        "f3" | "balanced" => "balanced",
+        "f4" | "full" => "full",
+        other => {
+            return Err(format!("invalid surface profile '{other}'"));
+        }
+    };
+    if let Ok(meta) = std::fs::symlink_metadata(path)
+        && meta.file_type().is_symlink()
+    {
+        return Err("refusing to write symlink config path".to_owned());
+    }
+    let existing = match std::fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("read config failed: {e}")),
+    };
+    let mut out_lines: Vec<String> = Vec::new();
+    let mut in_surface = false;
+    let mut saw_surface = false;
+    let mut updated = false;
+
+    for raw_line in existing.lines() {
+        let trimmed = raw_line.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            if in_surface && !updated {
+                out_lines.push(format!("profile = \"{canon}\""));
+                updated = true;
+            }
+            in_surface = trimmed == "[surface]";
+            if in_surface {
+                saw_surface = true;
+            }
+            out_lines.push(raw_line.to_owned());
+            continue;
+        }
+        if in_surface
+            && let Some(rest) = trimmed.strip_prefix("profile")
+            && rest.trim_start().starts_with('=')
+        {
+            let indent_len = raw_line.len().saturating_sub(raw_line.trim_start().len());
+            let indent = &raw_line[..indent_len];
+            let comment = raw_line
+                .find('#')
+                .map(|idx| format!(" {}", raw_line[idx..].trim_end()))
+                .unwrap_or_default();
+            out_lines.push(format!("{indent}profile = \"{canon}\"{comment}"));
+            updated = true;
+            continue;
+        }
+        out_lines.push(raw_line.to_owned());
+    }
+    if in_surface && !updated {
+        out_lines.push(format!("profile = \"{canon}\""));
+    } else if !saw_surface {
+        if !out_lines.is_empty() && out_lines.last().is_some_and(|l| !l.is_empty()) {
+            out_lines.push(String::new());
+        }
+        out_lines.push("[surface]".to_owned());
+        out_lines.push(format!("profile = \"{canon}\""));
+    }
+    let rendered = format!("{}\n", out_lines.join("\n"));
+
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent).map_err(|e| format!("create config dir failed: {e}"))?;
+    }
+    let tmp_name = format!(
+        ".{}.srx-tmp-{}",
+        path.file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("config.toml"),
+        std::process::id()
+    );
+    let tmp_path = path.with_file_name(tmp_name);
+    if let Ok(meta) = std::fs::symlink_metadata(&tmp_path)
+        && meta.file_type().is_symlink()
+    {
+        return Err("refusing to overwrite symlink temp path".to_owned());
+    }
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&tmp_path)
+            .map_err(|e| format!("open temp config failed: {e}"))?;
+        f.write_all(rendered.as_bytes())
+            .map_err(|e| format!("write temp config failed: {e}"))?;
+        f.sync_all()
+            .map_err(|e| format!("sync temp config failed: {e}"))?;
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::write(&tmp_path, rendered.as_bytes())
+            .map_err(|e| format!("write temp config failed: {e}"))?;
+    }
+    std::fs::rename(&tmp_path, path).map_err(|e| format!("rename config failed: {e}"))?;
     Ok(())
 }

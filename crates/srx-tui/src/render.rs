@@ -596,6 +596,10 @@ fn render_antigravity_overlay(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
                 Line::from(format!("Mode: {}", app.active_mode)),
                 Line::from(format!("Theme: {}", theme_header_label(app))),
                 Line::from(format!(
+                    "Morph Level: {} (Left/Right or /morph)",
+                    app.morph_slider_bar()
+                )),
+                Line::from(format!(
                     "Sandbox Override (--sandbox): {}",
                     app.cli_sandbox_override
                 )),

@@ -1783,3 +1783,81 @@ fn t3code_slash_commands_and_settings_overlay_render_cleanly() {
     assert!(flat.contains("Control-Plane Port: 3773"));
     assert!(flat.contains("Untrusted t3.json Hooks Blocked: true"));
 }
+
+#[test]
+fn tui_morph_slider_command_settings_render_and_toml_writer() {
+    use srx_kernel::PathRedactionContext;
+    use srx_tui::{SlashCommandResult, TuiOverlay, write_user_surface_profile};
+
+    let mut app = TuiApp::new();
+    let ctx = PathRedactionContext::default();
+    assert!(app.morph_slider.auto);
+    assert_eq!(app.morph_slider_bar(), "[>Auto< | F0 | F1 | F2 | F3 | F4]");
+
+    // Cycle all 6 stops forward and verify wrap-around.
+    let expected = ["terminal", "embedded", "flat", "balanced", "full", "auto"];
+    for exp in expected {
+        assert_eq!(app.step_morph_slider(1), exp);
+    }
+    assert_eq!(app.step_morph_slider(-1), "full");
+    assert_eq!(app.morph_slider_bar(), "[Auto | F0 | F1 | F2 | F3 | >F4<]");
+
+    assert_eq!(
+        app.handle_slash_command("/morph f2", ctx.clone()),
+        SlashCommandResult::MorphLevelChanged("flat".to_owned())
+    );
+    assert_eq!(app.morph_slider_bar(), "[Auto | F0 | F1 | >F2< | F3 | F4]");
+
+    // Settings overlay displays the Morph Level bar.
+    app.overlay = TuiOverlay::Settings;
+    let backend = TestBackend::new(160, 40);
+    let mut terminal = Terminal::new(backend).unwrap_or_else(|e| panic!("terminal: {e}"));
+    terminal
+        .draw(|f| render_app(f, &app))
+        .unwrap_or_else(|e| panic!("draw: {e}"));
+    let buf = terminal.backend().buffer();
+    let mut flat = String::new();
+    for y in 0..buf.area.height {
+        for x in 0..buf.area.width {
+            flat.push_str(buf[(x, y)].symbol());
+        }
+        flat.push('\n');
+    }
+    assert!(flat.contains("Morph Level: [Auto | F0 | F1 | >F2< | F3 | F4]"));
+
+    // Comment-preserving atomic TOML writer + symlink rejection.
+    let dir = std::env::temp_dir().join(format!("srx-tui-morph-cfg-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    let cfg = dir.join("config.toml");
+    let seed = "# top comment\n[theme]\ntheme = \"sharbh-dark\" # keep\n";
+    std::fs::write(&cfg, seed).unwrap_or_else(|e| panic!("seed: {e}"));
+
+    write_user_surface_profile(&cfg, "f3").unwrap_or_else(|e| panic!("write f3: {e}"));
+    let first = std::fs::read_to_string(&cfg).unwrap_or_else(|e| panic!("read first: {e}"));
+    assert!(first.contains("# top comment"));
+    assert!(first.contains("theme = \"sharbh-dark\" # keep"));
+    assert!(first.contains("[surface]\nprofile = \"balanced\""));
+
+    write_user_surface_profile(&cfg, "f2").unwrap_or_else(|e| panic!("write f2: {e}"));
+    let second = std::fs::read_to_string(&cfg).unwrap_or_else(|e| panic!("read second: {e}"));
+    assert!(second.contains("profile = \"flat\""));
+    assert_eq!(second.matches("[surface]").count(), 1);
+
+    assert!(write_user_surface_profile(&cfg, "bad\nvalue").is_err());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let mode = std::fs::symlink_metadata(&cfg)
+            .unwrap_or_else(|e| panic!("stat: {e}"))
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
+        let link = dir.join("link.toml");
+        symlink(&cfg, &link).unwrap_or_else(|e| panic!("symlink: {e}"));
+        assert!(write_user_surface_profile(&link, "full").is_err());
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

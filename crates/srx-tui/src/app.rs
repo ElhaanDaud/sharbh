@@ -206,6 +206,7 @@ pub enum SlashCommandResult {
     ToggledContext,
     ToggledMini(LayoutMode),
     ThemeChanged(String),
+    MorphLevelChanged(String),
     SwarmDispatch(srx_kit::SlashDispatchEnvelope),
     EnteredPlanMode,
     EnteredFastMode,
@@ -726,6 +727,7 @@ pub struct TuiApp {
     pub active_thread_id: Option<String>,
     pub pending_device_approvals: usize,
     pub settings_model: srx_kit::WorkspaceSettingsModel,
+    pub morph_slider: srx_kit::MorphSliderState,
     secrets: LinearSecretMatcher,
 }
 
@@ -788,8 +790,120 @@ impl TuiApp {
             active_thread_id: None,
             pending_device_approvals: 0,
             settings_model: srx_kit::WorkspaceSettingsModel::default(),
+            morph_slider: srx_kit::MorphSliderState {
+                active_profile: srx_proto::FidelityProfile::Terminal,
+                ..srx_kit::MorphSliderState::default()
+            },
             secrets: LinearSecretMatcher::new(),
         }
+    }
+
+    /// Sets the TUI Morph Slider stop (`auto`, `f0`..`f4`, or canonical profile name).
+    pub fn set_morph_level(&mut self, raw: &str) -> Result<&'static str, String> {
+        let key = raw.trim().to_ascii_lowercase();
+        let (auto, level_pct, preferred, active, label) = match key.as_str() {
+            "auto" => (
+                true,
+                100,
+                None,
+                srx_proto::FidelityProfile::Terminal,
+                "auto",
+            ),
+            "f0" | "terminal" => (
+                false,
+                0,
+                Some(srx_proto::FidelityProfile::Terminal),
+                srx_proto::FidelityProfile::Terminal,
+                "terminal",
+            ),
+            "f1" | "embedded" => (
+                false,
+                15,
+                Some(srx_proto::FidelityProfile::Embedded),
+                srx_proto::FidelityProfile::Embedded,
+                "embedded",
+            ),
+            "f2" | "flat" => (
+                false,
+                25,
+                Some(srx_proto::FidelityProfile::Flat),
+                srx_proto::FidelityProfile::Flat,
+                "flat",
+            ),
+            "f3" | "balanced" => (
+                false,
+                60,
+                Some(srx_proto::FidelityProfile::Balanced),
+                srx_proto::FidelityProfile::Balanced,
+                "balanced",
+            ),
+            "f4" | "full" => (
+                false,
+                100,
+                Some(srx_proto::FidelityProfile::Full),
+                srx_proto::FidelityProfile::Full,
+                "full",
+            ),
+            other => {
+                return Err(format!(
+                    "unknown morph level '{other}' (expected auto, f0..f4, terminal, embedded, flat, balanced, full)"
+                ));
+            }
+        };
+        self.morph_slider.auto = auto;
+        self.morph_slider.level_pct = level_pct;
+        self.morph_slider.preferred_profile = preferred;
+        self.morph_slider.active_profile = active;
+        self.push_chat_line(&format!("[morph] level set to {label}."));
+        Ok(label)
+    }
+
+    /// Steps the TUI Morph Slider across `[Auto, F0, F1, F2, F3, F4]`.
+    pub fn step_morph_slider(&mut self, delta: i8) -> &'static str {
+        const STOPS: [&str; 6] = ["auto", "f0", "f1", "f2", "f3", "f4"];
+        let cur: i8 = if self.morph_slider.auto {
+            0
+        } else {
+            match self.morph_slider.preferred_profile {
+                Some(srx_proto::FidelityProfile::Terminal) => 1,
+                Some(srx_proto::FidelityProfile::Embedded) => 2,
+                Some(srx_proto::FidelityProfile::Flat) => 3,
+                Some(srx_proto::FidelityProfile::Balanced) => 4,
+                Some(srx_proto::FidelityProfile::Full) => 5,
+                None => 0,
+            }
+        };
+        let next = (cur + delta).rem_euclid(STOPS.len() as i8) as usize;
+        self.set_morph_level(STOPS[next]).unwrap_or("auto")
+    }
+
+    /// Formats the stepped TUI Morph Slider indicator bar.
+    pub fn morph_slider_bar(&self) -> String {
+        let active_idx = if self.morph_slider.auto {
+            0
+        } else {
+            match self.morph_slider.preferred_profile {
+                Some(srx_proto::FidelityProfile::Terminal) => 1,
+                Some(srx_proto::FidelityProfile::Embedded) => 2,
+                Some(srx_proto::FidelityProfile::Flat) => 3,
+                Some(srx_proto::FidelityProfile::Balanced) => 4,
+                Some(srx_proto::FidelityProfile::Full) => 5,
+                None => 0,
+            }
+        };
+        let labels = ["Auto", "F0", "F1", "F2", "F3", "F4"];
+        let parts: Vec<String> = labels
+            .iter()
+            .enumerate()
+            .map(|(i, lbl)| {
+                if i == active_idx {
+                    format!(">{lbl}<")
+                } else {
+                    (*lbl).to_owned()
+                }
+            })
+            .collect();
+        format!("[{}]", parts.join(" | "))
     }
 
     /// Updates air-gap egress and radio advisory posture, overriding proximity on `AirgapLocal`.
@@ -1067,6 +1181,23 @@ impl TuiApp {
             "/theme" if !rest.is_empty() => {
                 self.set_theme(rest, None);
                 SlashCommandResult::ThemeChanged(self.theme.selection.id.slug().to_owned())
+            }
+            "/morph" => {
+                if rest.is_empty() {
+                    let bar = self.morph_slider_bar();
+                    self.push_chat_line(&format!(
+                        "[morph] {bar} (usage: /morph auto|f0|f1|f2|f3|f4)"
+                    ));
+                    SlashCommandResult::None
+                } else {
+                    match self.set_morph_level(rest) {
+                        Ok(canon) => SlashCommandResult::MorphLevelChanged(canon.to_owned()),
+                        Err(msg) => {
+                            self.push_chat_line(&format!("[morph] {msg}"));
+                            SlashCommandResult::None
+                        }
+                    }
+                }
             }
             "/plan" => {
                 self.active_mode = "Plan".to_owned();
