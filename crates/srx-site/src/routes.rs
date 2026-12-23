@@ -1957,7 +1957,7 @@ fn build_website(
         &downloads_body,
     );
 
-    let brand_body = render_brand_page(resolver, &p);
+    let brand_body = render_brand_page(resolver, &p, ctx.target);
     insert(
         "/brand/",
         "Brand Kit",
@@ -2625,7 +2625,7 @@ fn render_changelog_rss(changelog_md: &str, resolver: &UrlResolver, version: &st
     xml
 }
 
-fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix) -> String {
+fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix, target: SiteTarget) -> String {
     let tokens = [
         (
             "obsidian-canvas",
@@ -2858,6 +2858,64 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix) -> String {
             "<div class=\"gallery-card\"><img class=\"{img_cls}\" src=\"{url}\" alt=\"{label}\" width=\"{w}\" height=\"{h}\" loading=\"lazy\"><div class=\"gallery-label\"><span>{label}</span><a href=\"{url}\">{file}</a></div></div>\n"
         ));
     }
-    s.push_str("</div>\n");
+    s.push_str("</div>\n<h3>Wallpapers</h3>\n");
+    s.push_str(
+        "<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Device</th><th>Resolution</th><th>Artwork</th><th>Download</th></tr></thead><tbody>\n",
+    );
+    let wallpapers: &[(&str, &str, &str, &str)] = &[
+        (
+            "Desktop (16:9)",
+            "2560&times;1440",
+            "Trinity Banner v6c",
+            "desktop-trinity-2560x1440.jpg",
+        ),
+        (
+            "Desktop (16:9)",
+            "2560&times;1440",
+            "Sharbh v19",
+            "desktop-sharbh-2560x1440.jpg",
+        ),
+        (
+            "Ultrawide (21:9)",
+            "3440&times;1440",
+            "Trinity Banner v6c",
+            "ultrawide-trinity-3440x1440.jpg",
+        ),
+        (
+            "Ultrawide (21:9)",
+            "3440&times;1440",
+            "Sharbh v19",
+            "ultrawide-sharbh-3440x1440.jpg",
+        ),
+        (
+            "Mobile (9:19.5)",
+            "1290&times;2796",
+            "Trinity Banner v6c",
+            "mobile-trinity-1290x2796.jpg",
+        ),
+        (
+            "Mobile (9:19.5)",
+            "1290&times;2796",
+            "Sharbh v19",
+            "mobile-sharbh-1290x2796.jpg",
+        ),
+    ];
+    for (device, res, artwork, file) in wallpapers {
+        let link = match target {
+            SiteTarget::Website => {
+                let url = resolver.asset(&format!("wallpapers/{file}"));
+                format!("<a href=\"{url}\" download=\"{file}\">{file}</a>")
+            }
+            SiteTarget::GhPages => {
+                format!(
+                    "<a href=\"https://sharbh.dev/assets/wallpapers/{file}\" rel=\"noopener noreferrer\">{file}</a>"
+                )
+            }
+        };
+        s.push_str(&format!(
+            "<tr><td>{device}</td><td class=\"nowrap\"><code>{res}</code></td><td>{artwork}</td><td>{link}</td></tr>\n"
+        ));
+    }
+    s.push_str("</tbody></table></div>\n");
     s
 }

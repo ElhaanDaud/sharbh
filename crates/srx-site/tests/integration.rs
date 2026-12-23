@@ -1596,3 +1596,48 @@ fn dual_targets_emit_extended_design_spec_guides() {
     }
     let _ = fs::remove_dir_all(&web_out);
 }
+
+#[test]
+fn dual_targets_surface_wallpapers_appropriately() {
+    let root = repo_root();
+
+    let web_out = temp_dir("wallpapers-website");
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root.clone(),
+        out: web_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        arcade_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
+    assert!(
+        web_out
+            .join("assets/wallpapers/desktop-trinity-2560x1440.jpg")
+            .is_file()
+    );
+    let web_brand = fs::read_to_string(web_out.join("brand/index.html"))
+        .unwrap_or_else(|e| panic!("read website brand/index.html failed: {e}"));
+    assert!(web_brand.contains("<h3>Wallpapers</h3>"));
+    assert!(web_brand.contains("/assets/wallpapers/desktop-trinity-2560x1440.jpg"));
+    assert!(web_brand.contains("download=\"desktop-trinity-2560x1440.jpg\""));
+    let _ = fs::remove_dir_all(&web_out);
+
+    let gh_out = temp_dir("wallpapers-gh-pages");
+    build_site(&BuildOptions {
+        target: SiteTarget::GhPages,
+        repo: root,
+        out: gh_out.clone(),
+        origin: "https://sharbhdev.github.io".to_owned(),
+        base_path: "/sharbh/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        arcade_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
+    assert!(!gh_out.join("assets/wallpapers").exists());
+    assert!(!gh_out.join("brand/index.html").exists());
+    let _ = fs::remove_dir_all(&gh_out);
+}

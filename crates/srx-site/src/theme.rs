@@ -212,6 +212,36 @@ pub fn write_theme_and_assets(
             }
         }
     }
+
+    if target == SiteTarget::Website {
+        let wall_src = repo_root.join("brand/wallpapers");
+        if wall_src.is_dir() {
+            let wall_dst = assets_dir.join("wallpapers");
+            fs::create_dir_all(&wall_dst)?;
+            let mut entries: Vec<_> = fs::read_dir(&wall_src)?.filter_map(Result::ok).collect();
+            entries.sort_by_key(|e| e.file_name());
+            for entry in entries {
+                let Ok(ft) = entry.file_type() else {
+                    continue;
+                };
+                if ft.is_symlink() || !ft.is_file() {
+                    continue;
+                }
+                let path = entry.path();
+                let name = entry.file_name();
+                let ext_ok = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                    matches!(
+                        e.to_ascii_lowercase().as_str(),
+                        "jpg" | "jpeg" | "png" | "webp"
+                    )
+                });
+                if ext_ok {
+                    let bytes = read_regular_bytes_capped(&path, MAX_SITE_BINARY_FILE_BYTES)?;
+                    fs::write(wall_dst.join(name), bytes)?;
+                }
+            }
+        }
+    }
     Ok(arcade_integrity)
 }
 
