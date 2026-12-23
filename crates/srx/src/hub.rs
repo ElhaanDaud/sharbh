@@ -1,6 +1,6 @@
 //! `srx hub` subcommands for signed snapshot verification, isolated sync/pull, and `UserPinned` checks.
 
-use clap::Subcommand;
+use clap::{Args, Subcommand};
 use serde::{Deserialize, Serialize};
 use srx_policy::hub::{HubVerifyOptions, authorize_user_pinned_weight, verify_static_hub_snapshot};
 use srx_proto::{
@@ -24,6 +24,50 @@ const MAX_PROVENANCE_BYTES: usize = 64 * 1024;
 const MAX_HUB_URL_BYTES: usize = 2048;
 const MAX_REDIRECT_HOST_BYTES: usize = 253;
 const MAX_PROXY_ERROR_CHARS: usize = 512;
+
+/// Boxed arguments for `srx hub search` to keep `clap` subcommand enum size small.
+#[derive(Args, Debug, Clone)]
+pub struct HubSearchArgs {
+    /// Path to the serialized StaticHubSnapshot JSON file (<= 2 MiB; required unless --via-daemon).
+    #[arg(long)]
+    pub snapshot: Option<PathBuf>,
+    /// Path to the pinned TufRootMetadata JSON file (required unless --via-daemon).
+    #[arg(long)]
+    pub root: Option<PathBuf>,
+    /// Case-insensitive substring query across id, class, version, and license_spdx.
+    #[arg(long, default_value = "")]
+    pub query: String,
+    /// Optional artifact class filter (model_weight, skill, cedar_policy_pack, theme, eval_smoke_suite, wasi_plugin).
+    #[arg(long)]
+    pub class: Option<String>,
+    /// Tap identifier used to format copyable `<tap>/<id>@<version>` coordinates.
+    #[arg(long, default_value = HUB_DEFAULT_TAP_ID)]
+    pub tap: String,
+    /// Optional committed display shard identifier (used with --via-daemon).
+    #[arg(long)]
+    pub shard: Option<String>,
+    /// Include tombstoned takedowns when querying a display shard via srxd.
+    #[arg(long)]
+    pub include_tombstone: bool,
+    /// Override srxd state directory (used with --via-daemon).
+    #[arg(long)]
+    pub state_dir: Option<PathBuf>,
+    /// Query live srxd over MARKET_SEARCH (0x0F81) IPC instead of reading files directly.
+    #[arg(long)]
+    pub via_daemon: bool,
+    /// Maximum rows to return (1..=100).
+    #[arg(long, default_value_t = 25)]
+    pub limit: usize,
+    /// Optional Unix epoch seconds override for deterministic verification.
+    #[arg(long)]
+    pub now_utc: Option<i64>,
+    /// Enable Phase 4 WASI 0.3 plugin manifests (enforces WasiCapabilityProof).
+    #[arg(long)]
+    pub allow_wasi_plugins: bool,
+    /// Emit machine-readable JSON output.
+    #[arg(long)]
+    pub json: bool,
+}
 static STATE_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 static STAGE_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -71,32 +115,13 @@ pub enum HubAction {
         #[arg(long)]
         json: bool,
     },
-    /// Verify and search manifests in memory with copyable srx plugin add commands (FF-173).
-    Search {
-        /// Path to the serialized StaticHubSnapshot JSON file (<= 2 MiB).
+    /// Verify and search manifests in memory or via srxd IPC with copyable srx plugin add commands (FF-173).
+    Search(Box<HubSearchArgs>),
+    /// List committed marketplace display shards over srxd IPC (0x0F82, FF-173).
+    Shards {
+        /// Override srxd state directory (defaults to Sharbh state dir).
         #[arg(long)]
-        snapshot: PathBuf,
-        /// Path to the pinned TufRootMetadata JSON file.
-        #[arg(long)]
-        root: PathBuf,
-        /// Case-insensitive substring query across id, class, version, and license_spdx.
-        #[arg(long, default_value = "")]
-        query: String,
-        /// Optional artifact class filter (model_weight, skill, cedar_policy_pack, theme, eval_smoke_suite, wasi_plugin).
-        #[arg(long)]
-        class: Option<String>,
-        /// Tap identifier used to format copyable `<tap>/<id>@<version>` coordinates.
-        #[arg(long, default_value = HUB_DEFAULT_TAP_ID)]
-        tap: String,
-        /// Maximum rows to return (1..=100).
-        #[arg(long, default_value_t = 25)]
-        limit: usize,
-        /// Optional Unix epoch seconds override for deterministic verification.
-        #[arg(long)]
-        now_utc: Option<i64>,
-        /// Enable Phase 4 WASI 0.3 plugin manifests (enforces WasiCapabilityProof).
-        #[arg(long)]
-        allow_wasi_plugins: bool,
+        state_dir: Option<PathBuf>,
         /// Emit machine-readable JSON output.
         #[arg(long)]
         json: bool,
@@ -1353,17 +1378,22 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
             }
             ExitCode::SUCCESS
         }
-        HubAction::Search {
-            snapshot,
-            root,
-            query,
-            class,
-            tap,
-            limit,
-            now_utc,
-            allow_wasi_plugins,
-            json,
-        } => {
+        HubAction::Search(args) => {
+            let HubSearchArgs {
+                snapshot,
+                root,
+                query,
+                class,
+                tap,
+                shard,
+                include_tombstone,
+                state_dir,
+                via_daemon,
+                limit,
+                now_utc,
+                allow_wasi_plugins,
+                json,
+            } = *args;
             if !is_valid_tap_id(&tap) {
                 eprintln!("error: invalid tap id '{tap}'");
                 return ExitCode::FAILURE;
@@ -1386,8 +1416,56 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
                 },
                 None => None,
             };
+            if via_daemon {
+                let dir = state_dir.unwrap_or_else(crate::default_state_dir);
+                let req = srx_proto::MarketSearchReq {
+                    query,
+                    class,
+                    facet: None,
+                    tap: Some(tap),
+                    shard_id: shard,
+                    limit: u16::try_from(limit).ok(),
+                    include_tombstone,
+                };
+                let resp: srx_proto::MarketSearchResp = match crate::client::rpc_call(
+                    &dir,
+                    srx_proto::SocketPlane::Client,
+                    srx_proto::rpc_kind::MARKET_SEARCH,
+                    &req,
+                ) {
+                    Ok(r) => r,
+                    Err(err) => {
+                        eprintln!("error: marketplace daemon search failed: {err}");
+                        return ExitCode::FAILURE;
+                    }
+                };
+                if json {
+                    return print_json(&resp);
+                }
+                for row in &resp.rows {
+                    let install = row
+                        .install_command
+                        .as_deref()
+                        .map(crate::audit::sanitize_terminal_text)
+                        .unwrap_or_else(|| "(install disabled)".to_owned());
+                    println!(
+                        "{} [{}] {} {} {} -> {}",
+                        crate::audit::sanitize_terminal_text(&row.coordinate),
+                        crate::audit::sanitize_terminal_text(&row.class),
+                        crate::audit::sanitize_terminal_text(&row.trust_tier),
+                        crate::audit::sanitize_terminal_text(&row.status),
+                        crate::audit::sanitize_terminal_text(&row.license_spdx),
+                        install
+                    );
+                }
+                return ExitCode::SUCCESS;
+            }
+            let (Some(snap_path), Some(root_path)) = (snapshot.as_deref(), root.as_deref()) else {
+                eprintln!("error: --snapshot and --root are required unless --via-daemon is set");
+                return ExitCode::FAILURE;
+            };
             let verified =
-                match verify_from_files(&snapshot, &root, None, now_utc, allow_wasi_plugins) {
+                match verify_from_files(snap_path, root_path, None, now_utc, allow_wasi_plugins) {
                     Ok(v) => v,
                     Err(err) => {
                         eprintln!("error: hub snapshot rejected: {err}");
@@ -1406,6 +1484,41 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
                     crate::audit::sanitize_terminal_text(&row.license_spdx),
                     row.trust_tier,
                     crate::audit::sanitize_terminal_text(&row.install_command)
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        HubAction::Shards { state_dir, json } => {
+            let dir = state_dir.unwrap_or_else(crate::default_state_dir);
+            let resp: srx_proto::MarketShardListResp = match crate::client::rpc_call_empty(
+                &dir,
+                srx_proto::SocketPlane::Client,
+                srx_proto::rpc_kind::MARKET_SHARD_LIST,
+            ) {
+                Ok(r) => r,
+                Err(err) => {
+                    eprintln!("error: marketplace shard list failed: {err}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            if json {
+                return print_json(&resp);
+            }
+            println!(
+                "Snapshot v{} | CRL epoch {} | Shards: {}",
+                resp.snapshot_version,
+                resp.revocation_epoch,
+                resp.shards.len()
+            );
+            for s in &resp.shards {
+                println!(
+                    "  {} facet={} page={} rows={} gzip={}B sha256={}",
+                    crate::audit::sanitize_terminal_text(&s.shard_id),
+                    crate::audit::sanitize_terminal_text(&s.facet),
+                    s.page,
+                    s.row_count,
+                    s.gzip_bytes,
+                    crate::audit::sanitize_terminal_text(&s.sha256)
                 );
             }
             ExitCode::SUCCESS
@@ -1899,43 +2012,99 @@ mod tests {
         .unwrap_or_else(|e| panic!("write root: {e}"));
 
         assert_eq!(
-            cmd_hub(HubAction::Search {
-                snapshot: snap_path.clone(),
-                root: root_path.clone(),
+            cmd_hub(HubAction::Search(Box::new(HubSearchArgs {
+                snapshot: Some(snap_path.clone()),
+                root: Some(root_path.clone()),
                 query: "lint".to_owned(),
                 class: Some("skill".to_owned()),
                 tap: "hub".to_owned(),
+                shard: None,
+                include_tombstone: false,
+                state_dir: None,
+                via_daemon: false,
                 limit: 10,
                 now_utc: Some(1_900_000_000),
                 allow_wasi_plugins: false,
                 json: true,
-            }),
+            }))),
             ExitCode::SUCCESS
         );
         assert_eq!(
-            cmd_hub(HubAction::Search {
-                snapshot: snap_path.clone(),
-                root: root_path.clone(),
+            cmd_hub(HubAction::Search(Box::new(HubSearchArgs {
+                snapshot: Some(snap_path.clone()),
+                root: Some(root_path.clone()),
                 query: "lint".to_owned(),
                 class: None,
                 tap: "../evil".to_owned(),
+                shard: None,
+                include_tombstone: false,
+                state_dir: None,
+                via_daemon: false,
                 limit: 10,
                 now_utc: Some(1_900_000_000),
                 allow_wasi_plugins: false,
                 json: false,
-            }),
+            }))),
             ExitCode::FAILURE
         );
         assert_eq!(
-            cmd_hub(HubAction::Search {
-                snapshot: snap_path,
-                root: root_path,
+            cmd_hub(HubAction::Search(Box::new(HubSearchArgs {
+                snapshot: Some(snap_path),
+                root: Some(root_path),
                 query: "lint\u{202e}".to_owned(),
                 class: None,
                 tap: "hub".to_owned(),
+                shard: None,
+                include_tombstone: false,
+                state_dir: None,
+                via_daemon: false,
                 limit: 10,
                 now_utc: Some(1_900_000_000),
                 allow_wasi_plugins: false,
+                json: false,
+            }))),
+            ExitCode::FAILURE
+        );
+        assert_eq!(
+            cmd_hub(HubAction::Search(Box::new(HubSearchArgs {
+                snapshot: None,
+                root: None,
+                query: String::new(),
+                class: None,
+                tap: "hub".to_owned(),
+                shard: None,
+                include_tombstone: false,
+                state_dir: None,
+                via_daemon: false,
+                limit: 10,
+                now_utc: None,
+                allow_wasi_plugins: false,
+                json: false,
+            }))),
+            ExitCode::FAILURE
+        );
+        let missing_dir = tmp.join("no-srxd-here");
+        assert_eq!(
+            cmd_hub(HubAction::Search(Box::new(HubSearchArgs {
+                snapshot: None,
+                root: None,
+                query: "lint".to_owned(),
+                class: None,
+                tap: "hub".to_owned(),
+                shard: None,
+                include_tombstone: false,
+                state_dir: Some(missing_dir.clone()),
+                via_daemon: true,
+                limit: 10,
+                now_utc: None,
+                allow_wasi_plugins: false,
+                json: false,
+            }))),
+            ExitCode::FAILURE
+        );
+        assert_eq!(
+            cmd_hub(HubAction::Shards {
+                state_dir: Some(missing_dir),
                 json: false,
             }),
             ExitCode::FAILURE

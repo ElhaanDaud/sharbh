@@ -1802,6 +1802,104 @@ impl DaemonBridge {
     pub fn list_plugin_slots(&self) -> Result<srx_proto::PluginUiSlotListResp, String> {
         Err("daemon IPC unavailable on this platform".to_owned())
     }
+
+    /// Searches verified marketplace snapshots or display shards over `srxd` IPC (`0x0F81`).
+    #[cfg(unix)]
+    pub fn search_marketplace(
+        &self,
+        req: &srx_proto::MarketSearchReq,
+    ) -> Result<srx_proto::MarketSearchResp, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| format!("cannot connect to srxd: {e}"))?;
+        let body = serde_json::to_vec(req).map_err(|e| e.to_string())?;
+        let bytes = client
+            .call_raw(rpc_kind::MARKET_SEARCH, body)
+            .map_err(|e| e.to_string())?;
+        let mut resp: srx_proto::MarketSearchResp = serde_json::from_slice(&bytes)
+            .map_err(|e| format!("invalid MARKET_SEARCH JSON: {e}"))?;
+        sanitize_market_search_resp(&mut resp);
+        Ok(resp)
+    }
+
+    /// Returns an explicit error when Unix IPC is unavailable.
+    #[cfg(not(unix))]
+    pub fn search_marketplace(
+        &self,
+        _req: &srx_proto::MarketSearchReq,
+    ) -> Result<srx_proto::MarketSearchResp, String> {
+        Err("daemon IPC unavailable on this platform".to_owned())
+    }
+
+    /// Lists committed marketplace display shards over `srxd` IPC (`0x0F82`).
+    #[cfg(unix)]
+    pub fn list_marketplace_shards(&self) -> Result<srx_proto::MarketShardListResp, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| format!("cannot connect to srxd: {e}"))?;
+        let bytes = client
+            .call_raw(rpc_kind::MARKET_SHARD_LIST, Vec::new())
+            .map_err(|e| e.to_string())?;
+        let mut resp: srx_proto::MarketShardListResp = serde_json::from_slice(&bytes)
+            .map_err(|e| format!("invalid MARKET_SHARD_LIST JSON: {e}"))?;
+        for s in &mut resp.shards {
+            sanitize_market_shard_dto(s);
+        }
+        Ok(resp)
+    }
+
+    /// Returns an explicit error when Unix IPC is unavailable.
+    #[cfg(not(unix))]
+    pub fn list_marketplace_shards(&self) -> Result<srx_proto::MarketShardListResp, String> {
+        Err("daemon IPC unavailable on this platform".to_owned())
+    }
+}
+
+#[cfg(unix)]
+fn sanitize_market_text(raw: &str) -> String {
+    raw.chars()
+        .filter(|&c| {
+            !c.is_control()
+                && !matches!(
+                    c,
+                    '\u{00AD}'
+                        | '\u{061C}'
+                        | '\u{200B}'..='\u{200F}'
+                        | '\u{2028}'..='\u{2029}'
+                        | '\u{202A}'..='\u{202E}'
+                        | '\u{2060}'..='\u{2069}'
+                        | '\u{FEFF}'
+                )
+        })
+        .collect()
+}
+
+#[cfg(unix)]
+fn sanitize_market_shard_dto(s: &mut srx_proto::MarketShardInfoDto) {
+    s.shard_id = sanitize_market_text(&s.shard_id);
+    s.facet = sanitize_market_text(&s.facet);
+    s.sha256 = sanitize_market_text(&s.sha256);
+}
+
+#[cfg(unix)]
+fn sanitize_market_search_resp(resp: &mut srx_proto::MarketSearchResp) {
+    resp.tap = sanitize_market_text(&resp.tap);
+    resp.source = sanitize_market_text(&resp.source);
+    for row in &mut resp.rows {
+        row.coordinate = sanitize_market_text(&row.coordinate);
+        row.id = sanitize_market_text(&row.id);
+        row.class = sanitize_market_text(&row.class);
+        row.version = sanitize_market_text(&row.version);
+        row.summary = sanitize_market_text(&row.summary);
+        row.license_spdx = sanitize_market_text(&row.license_spdx);
+        row.trust_tier = sanitize_market_text(&row.trust_tier);
+        row.status = sanitize_market_text(&row.status);
+        row.sha256 = sanitize_market_text(&row.sha256);
+        row.install_command = row.install_command.take().map(|c| sanitize_market_text(&c));
+    }
+    for s in &mut resp.shards {
+        sanitize_market_shard_dto(s);
+    }
 }
 
 fn parse_action_risk(raw: &str) -> Result<ActionRisk, String> {
