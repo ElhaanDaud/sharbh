@@ -51,7 +51,7 @@ fn print_help() {
     println!();
     println!("USAGE:");
     println!(
-        "  srx-proximity [--ttl <secs>] [--adapter <mock|bluez|os-leaf>] [--self-test] [--json]"
+        "  srx-proximity [--ttl <secs>] [--adapter <mock|bluez|os-leaf>] [--self-test] [--probe] [--worker-sock <path> --session-id <id> [--sync-once]] [--json]"
     );
     println!("  srx-proximity --probe [--json]");
     println!("  srx-proximity --help");
@@ -65,7 +65,40 @@ fn now_wall_ns() -> i64 {
         .unwrap_or(1)
 }
 
-fn run_self_test(ttl_secs: u64, json: bool) -> Result<(), String> {
+fn run_worker_sync_round(
+    worker_sock: &str,
+    session_id: &str,
+    rollup: &ProximityAuditRollup,
+) -> Result<serde_json::Value, String> {
+    #[cfg(unix)]
+    {
+        let mut client = srx_proto::LocalRpcClient::connect(
+            std::path::Path::new(worker_sock),
+            srx_proto::SocketPlane::Worker,
+        )
+        .map_err(|e| format!("connect worker socket: {e}"))?;
+        let payload = serde_json::json!({
+            "session_id": session_id,
+            "frames_sent": rollup.chunks_verified,
+            "frames_received": rollup.chunks_verified,
+            "bytes_synced": rollup.bytes_synced,
+            "leaves_verified": rollup.chunks_verified,
+            "peer_errors": rollup.dropped_invalid_packets.saturating_add(rollup.handshake_rejects).saturating_add(rollup.size_limit_rejects).saturating_add(rollup.chunks_corrupted),
+        });
+        let body = serde_json::to_vec(&payload).map_err(|e| e.to_string())?;
+        let resp_bytes = client
+            .call_raw(srx_proto::rpc_kind::CMD_PROXIMITY_WORKER_SYNC, body)
+            .map_err(|e| format!("worker sync RPC failed: {e}"))?;
+        serde_json::from_slice(&resp_bytes).map_err(|e| format!("decode worker sync resp: {e}"))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (worker_sock, session_id, rollup);
+        Err("worker socket sync requires unix domain sockets".to_owned())
+    }
+}
+
+fn run_mock_round_rollup(ttl_secs: u64) -> Result<(SessionTtlGuard, ProximityAuditRollup), String> {
     let now_ns = now_wall_ns();
     let guard =
         SessionTtlGuard::new(Instant::now(), now_ns, ttl_secs).map_err(|e| e.to_string())?;
@@ -108,7 +141,6 @@ fn run_self_test(ttl_secs: u64, json: bool) -> Result<(), String> {
     adapter.drop_transmission(0);
     let mut rollup = ProximityAuditRollup::default();
 
-    // Send first pass (fragment 0 dropped), then retransmit missing leaves via SACK.
     for (idx, leaf) in xfer.leaves.iter().enumerate() {
         for frag in fragment_leaf(idx as u16, leaf) {
             adapter.send_fragment(frag).map_err(|e| e.to_string())?;
@@ -151,7 +183,11 @@ fn run_self_test(ttl_secs: u64, json: bool) -> Result<(), String> {
     if guard.is_expired(Instant::now(), now_wall_ns()) {
         return Err("self-test session TTL expired unexpectedly".to_owned());
     }
+    Ok((guard, rollup))
+}
 
+fn run_self_test(ttl_secs: u64, json: bool) -> Result<(), String> {
+    let (_guard, rollup) = run_mock_round_rollup(ttl_secs)?;
     if json {
         let report = serde_json::json!({
             "status": "ok",
@@ -198,6 +234,9 @@ fn main() -> ExitCode {
     let mut adapter_seen = false;
     let mut self_test = false;
     let mut probe = false;
+    let mut sync_once = false;
+    let mut worker_sock: Option<String> = None;
+    let mut session_id: Option<String> = None;
     let mut json = false;
 
     let mut i = 0usize;
@@ -250,6 +289,42 @@ fn main() -> ExitCode {
             "--probe" => {
                 probe = true;
                 i += 1;
+            }
+            "--sync-once" => {
+                sync_once = true;
+                i += 1;
+            }
+            "--worker-sock" => {
+                if worker_sock.is_some() {
+                    eprintln!("error: duplicate --worker-sock flag");
+                    return ExitCode::FAILURE;
+                }
+                let Some(raw) = args.get(i + 1) else {
+                    eprintln!("error: missing value for --worker-sock");
+                    return ExitCode::FAILURE;
+                };
+                if raw.is_empty() {
+                    eprintln!("error: --worker-sock must not be empty");
+                    return ExitCode::FAILURE;
+                }
+                worker_sock = Some(raw.clone());
+                i += 2;
+            }
+            "--session-id" => {
+                if session_id.is_some() {
+                    eprintln!("error: duplicate --session-id flag");
+                    return ExitCode::FAILURE;
+                }
+                let Some(raw) = args.get(i + 1) else {
+                    eprintln!("error: missing value for --session-id");
+                    return ExitCode::FAILURE;
+                };
+                if raw.is_empty() || raw.len() > 128 {
+                    eprintln!("error: --session-id must be 1..=128 bytes");
+                    return ExitCode::FAILURE;
+                }
+                session_id = Some(raw.clone());
+                i += 2;
             }
             "--json" => {
                 json = true;
@@ -315,15 +390,102 @@ fn main() -> ExitCode {
         };
     }
 
+    if let (Some(sock), Some(sid)) = (worker_sock.as_deref(), session_id.as_deref()) {
+        if adapter == "bluez" {
+            return match srx_collab::bluez::probe_system_bluez_service() {
+                Ok(true) => {
+                    eprintln!(
+                        "error: live BlueZ Profile1 registration loop requires privileged host session setup (fail closed; no silent fallback)"
+                    );
+                    ExitCode::FAILURE
+                }
+                Ok(false) => {
+                    eprintln!(
+                        "error: org.bluez is not running on system D-Bus (fail closed; no silent fallback)"
+                    );
+                    ExitCode::FAILURE
+                }
+                Err(e) => {
+                    eprintln!("error: {}", sanitize_for_stderr(&e.to_string()));
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        if adapter != "mock" {
+            eprintln!(
+                "error: live `{adapter}` adapter requires configured host BLE session socket (fail closed; no silent fallback)"
+            );
+            return ExitCode::FAILURE;
+        }
+        let (guard, rollup) = match run_mock_round_rollup(ttl_secs) {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("error: {}", sanitize_for_stderr(&e));
+                return ExitCode::FAILURE;
+            }
+        };
+        if sync_once {
+            return match run_worker_sync_round(sock, sid, &rollup) {
+                Ok(resp) => {
+                    if json {
+                        if let Ok(text) = serde_json::to_string_pretty(&resp) {
+                            println!("{text}");
+                        }
+                    } else {
+                        println!("OK: srx-proximity worker sync-once completed");
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("error: {}", sanitize_for_stderr(&e));
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        loop {
+            if guard.is_expired(Instant::now(), now_wall_ns()) {
+                return ExitCode::SUCCESS;
+            }
+            match run_worker_sync_round(sock, sid, &rollup) {
+                Ok(resp) if resp["should_stop"] == serde_json::Value::Bool(true) => {
+                    return ExitCode::SUCCESS;
+                }
+                Ok(_) => {}
+                Err(_) => return ExitCode::SUCCESS,
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    }
+
     match adapter.as_str() {
-        "bluez" | "os-leaf" => {
+        "bluez" => match srx_collab::bluez::probe_system_bluez_service() {
+            Ok(true) => {
+                eprintln!(
+                    "error: live BlueZ Profile1 adapter requires --worker-sock and --session-id (fail closed; no silent fallback)"
+                );
+                ExitCode::FAILURE
+            }
+            Ok(false) => {
+                eprintln!(
+                    "error: org.bluez is not running on system D-Bus (fail closed; no silent fallback)"
+                );
+                ExitCode::FAILURE
+            }
+            Err(e) => {
+                eprintln!("error: {}", sanitize_for_stderr(&e.to_string()));
+                ExitCode::FAILURE
+            }
+        },
+        "os-leaf" => {
             eprintln!(
                 "error: live `{adapter}` adapter requires configured host BLE session socket (fail closed; no silent fallback)"
             );
             ExitCode::FAILURE
         }
         "mock" => {
-            eprintln!("error: mock adapter runs only with --self-test");
+            eprintln!(
+                "error: mock adapter runs only with --self-test or --worker-sock/--session-id"
+            );
             ExitCode::FAILURE
         }
         other => {

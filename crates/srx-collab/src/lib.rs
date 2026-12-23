@@ -6,6 +6,8 @@
 //! (`specs/collab.md` §2.2, `FF-105`, `FF-131`).
 
 pub mod bencode;
+#[cfg(feature = "proximity-ble")]
+pub mod bluez;
 #[cfg(feature = "blob-bt")]
 pub mod bt;
 pub mod cob;

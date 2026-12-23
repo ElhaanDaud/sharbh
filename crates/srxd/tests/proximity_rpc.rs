@@ -299,3 +299,56 @@ fn proximity_rpc_enforces_airgap_plane_gates_payload_caps_and_audit()
     let _ = fs::remove_dir_all(&lan_work);
     Ok(())
 }
+
+#[test]
+fn proximity_supervisor_builds_network_denied_jail_and_supervises_child_lifecycle()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_proto::EgressTier;
+    use srxd::{ProximitySupervisor, build_proximity_jail_plan};
+    use std::time::Instant;
+
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+    let dir = PathBuf::from(format!(
+        "/tmp/srxd-psup-{}-{}",
+        std::process::id(),
+        nanos % 1_000_000
+    ));
+    fs::create_dir_all(&dir)?;
+    let sock = dir.join("worker.sock");
+    let fake_bin = dir.join("srx-proximity");
+
+    let plan = build_proximity_jail_plan(&fake_bin, &dir, &sock, "sess-jail-1", 600, "mock");
+    assert!(plan.deny_network);
+    assert!(plan.clean_env.is_empty());
+    assert!(plan.allow_loopback_port.is_none());
+    assert!(!plan.allow_loopback_bind);
+    assert!(!plan.allow_network_bind);
+    assert!(!plan.allow_network_inbound);
+    assert!(!plan.allow_udp);
+    assert!(!plan.allow_metal);
+    assert_eq!(
+        plan.allow_unix_socket_dir.as_deref(),
+        Some(dir.to_string_lossy().as_ref())
+    );
+    assert!(plan.command.iter().any(|a| a == "--worker-sock"));
+    assert!(plan.command.iter().any(|a| a == "sess-jail-1"));
+
+    if let Some(bin_raw) = std::env::var_os("SRX_PROXIMITY_BIN") {
+        let bin_path = PathBuf::from(bin_raw);
+        let mut sup = ProximitySupervisor::new();
+        let now_mono = Instant::now();
+        let now_wall = i64::try_from(nanos)?;
+        let status = sup.enable(EgressTier::LanVpnMesh, 60, now_mono, now_wall, None)?;
+        assert!(status.active);
+        let pid = sup.spawn_supervised_worker(&bin_path, &dir, &sock, "mock")?;
+        assert!(pid > 0);
+        assert_eq!(sup.active_worker_pid(), Some(pid));
+
+        let stopped = sup.on_egress_tier_change(EgressTier::AirgapLocal, now_wall + 1_000, None);
+        assert!(stopped);
+        assert_eq!(sup.active_worker_pid(), None);
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}

@@ -14,7 +14,7 @@ blob-iroh = ["dep:iroh", "dep:iroh-blobs", "dep:tokio", "dep:srx-sandbox-sys"]
 blob-bt = ["dep:tokio", "dep:srx-sandbox", "dep:srx-sandbox-sys"]
 blob-swarm = ["blob-iroh"]
 compute-mesh = ["blob-iroh"]
-proximity-ble = ["dep:bao-tree", "dep:ring", "dep:postcard", "dep:tokio", "dep:srx-sandbox-sys", "srx-sandbox-sys/proximity-os"]
+proximity-ble = ["dep:bao-tree", "dep:ring", "dep:postcard", "dep:srx-sandbox-sys", "srx-sandbox-sys/proximity-os", "dep:zbus"]
 
 [[bin]]
 name = "srx-blob"
@@ -56,3 +56,6 @@ tokio = { version = "1", optional = true, default-features = false, features = [
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5.19.0", optional = true }

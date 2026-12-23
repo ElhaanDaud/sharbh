@@ -19,7 +19,7 @@ pub use proximity::{
     PROXIMITY_MAX_TTL_SECS, PROXIMITY_OVERSIZE_HINT, PROXIMITY_SOFT_PAYLOAD_BYTES,
     ProximityDisableReq, ProximityEnableReq, ProximityEnqueueReq, ProximityPairReq,
     ProximityPairResp, ProximityStatusDto, ProximitySupervisor, ProximityWorkerSyncReq,
-    ProximityWorkerSyncResp,
+    ProximityWorkerSyncResp, build_proximity_jail_plan,
 };
 
 use orchestration::OrchestrationStore;

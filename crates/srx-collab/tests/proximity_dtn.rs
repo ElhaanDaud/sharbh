@@ -606,3 +606,194 @@ fn proximity_worker_probe_and_self_test_json_contract() -> Result<(), Box<dyn st
     );
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn bluez_profile1_adapter_transfers_encrypted_wan_frame_over_unix_fd()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_collab::bluez::{BluezProfile1Adapter, BluezProfileConfig};
+    use std::os::unix::net::UnixStream;
+
+    let now_ns = 1_700_000_000_000_000_000i64;
+    let sender_sk = SigningKey::from_bytes(&[0x31u8; 32]);
+    let sender_node_id = sender_sk.verifying_key().to_bytes();
+    let recipient_key = ProximityX25519Key::from_secret_bytes([0x42u8; 32]);
+    let recipient_node_id = [0x53u8; 32];
+
+    let mut registry = PeerRegistry::new();
+    registry.register(PeerIdentity {
+        node_id: sender_node_id,
+        device_label: "bluez-peer".to_owned(),
+        surface: CollabSurfaceKind::DesktopGui,
+        revoked: false,
+    });
+
+    let entry = MailboxEntry {
+        recipient_node_id,
+        sender_node_id,
+        epoch: 2,
+        seq: 9,
+        mls_ciphertext: vec![0x7Eu8; 1_800],
+        expires_ns: now_ns + 120_000_000_000,
+    };
+    let frame = seal_proximity_mailbox(
+        &entry,
+        &sender_sk,
+        &recipient_key.public_key(),
+        false,
+        "bluez-fd",
+    )?;
+    let wire = frame.encode()?;
+    let xfer = build_chunked_transfer([0x09u8; 16], &wire, LeafChunkSize::Kib1)?;
+
+    let (tx_sock, rx_sock) = UnixStream::pair()?;
+    let mut tx =
+        BluezProfile1Adapter::from_connected_stream(BluezProfileConfig::default(), tx_sock)?;
+    let mut rx =
+        BluezProfile1Adapter::from_connected_stream(BluezProfileConfig::default(), rx_sock)?;
+
+    let tx_leaves = xfer.leaves.clone();
+    let sender_thread = std::thread::spawn(move || -> Result<(), String> {
+        for (idx, leaf) in tx_leaves.iter().enumerate() {
+            for frag in fragment_leaf(idx as u16, leaf) {
+                tx.send_fragment(frag).map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
+    });
+
+    let mut reassembled = vec![Vec::<u8>::new(); xfer.leaves.len()];
+    while let Some(frag) = rx.recv_fragment()? {
+        let slot = reassembled
+            .get_mut(usize::from(frag.leaf_index))
+            .ok_or_else(|| "leaf index out of bounds".to_owned())?;
+        if usize::from(frag.offset) == slot.len() {
+            slot.extend_from_slice(&frag.payload);
+        }
+    }
+    sender_thread
+        .join()
+        .map_err(|_| "sender thread panicked".to_owned())??;
+
+    let mut receiver = ProximitySackReceiver::new(xfer.manifest)?;
+    let mut rollup = ProximityAuditRollup::default();
+    for (idx, buf) in reassembled.iter().enumerate() {
+        let _ = receiver.accept_leaf(idx as u16, buf, &mut rollup)?;
+    }
+    let decoded_wire = receiver.finalize()?;
+    let decoded_frame = WanFrame::decode(&decoded_wire)?;
+    let opened = open_proximity_mailbox(
+        &decoded_frame,
+        &recipient_key,
+        &registry,
+        now_ns,
+        &mut rollup,
+    )?;
+    assert_eq!(opened, entry);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn proximity_worker_sync_once_talks_to_worker_socket() -> Result<(), Box<dyn std::error::Error>> {
+    use srx_proto::{
+        FrameFlags, KIND_CLIENT_HELLO, KIND_SERVER_HELLO, ProtoVersion, RpcEnvelope, SocketPlane,
+        StreamSeqTracker, read_wire_frame, rpc_kind, write_wire_frame,
+    };
+    use std::os::unix::net::UnixListener;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+    let dir = PathBuf::from(format!(
+        "/tmp/spw-{}-{}",
+        std::process::id(),
+        nanos % 1_000_000
+    ));
+    std::fs::create_dir_all(&dir)?;
+    let sock = dir.join("worker.sock");
+    let listener = UnixListener::bind(&sock)?;
+
+    let server = std::thread::spawn(move || -> Result<serde_json::Value, String> {
+        let (mut stream, _) = listener.accept().map_err(|e| format!("accept: {e}"))?;
+        let mut rx = StreamSeqTracker::new();
+        let (_h, hello) =
+            read_wire_frame(&mut stream, true, &mut rx).map_err(|e| format!("hello: {e}"))?;
+        if hello.kind != KIND_CLIENT_HELLO {
+            return Err("expected ClientHello".to_owned());
+        }
+        let mut sh_bytes = Vec::with_capacity(36);
+        sh_bytes.extend_from_slice(&[1u8, 0u8]);
+        sh_bytes.extend_from_slice(&[5u8; 32]);
+        sh_bytes.extend_from_slice(&[0u8, 0u8]);
+        let sh = RpcEnvelope {
+            proto_version: ProtoVersion::CURRENT,
+            kind: KIND_SERVER_HELLO,
+            body_bytes: sh_bytes,
+            ext_bytes: Vec::new(),
+        };
+        write_wire_frame(
+            &mut stream,
+            SocketPlane::Worker,
+            FrameFlags::empty(),
+            0,
+            &sh,
+            true,
+        )
+        .map_err(|e| format!("write ServerHello: {e}"))?;
+        read_wire_frame(&mut stream, true, &mut rx).map_err(|e| format!("read Ready: {e}"))?;
+        let (_hdr, req) =
+            read_wire_frame(&mut stream, false, &mut rx).map_err(|e| format!("read req: {e}"))?;
+        if req.kind != rpc_kind::CMD_PROXIMITY_WORKER_SYNC {
+            return Err(format!("unexpected opcode {}", req.kind));
+        }
+        let parsed: serde_json::Value =
+            serde_json::from_slice(&req.body_bytes).map_err(|e| format!("json: {e}"))?;
+        let resp_body = serde_json::to_vec(&serde_json::json!({
+            "accepted": true,
+            "remaining_ttl_secs": 3599,
+            "should_stop": false,
+        }))
+        .map_err(|e| e.to_string())?;
+        let resp = RpcEnvelope {
+            proto_version: ProtoVersion::CURRENT,
+            kind: rpc_kind::CMD_PROXIMITY_WORKER_SYNC,
+            body_bytes: resp_body,
+            ext_bytes: Vec::new(),
+        };
+        write_wire_frame(
+            &mut stream,
+            SocketPlane::Worker,
+            FrameFlags::empty(),
+            1,
+            &resp,
+            false,
+        )
+        .map_err(|e| format!("write resp: {e}"))?;
+        Ok(parsed)
+    });
+
+    let bin = env!("CARGO_BIN_EXE_srx-proximity");
+    let out = Command::new(bin)
+        .args(["--adapter", "mock", "--worker-sock"])
+        .arg(&sock)
+        .args(["--session-id", "sess-e2e-1", "--sync-once", "--json"])
+        .output()?;
+    let seen = server
+        .join()
+        .map_err(|_| "mock server panicked".to_owned())??;
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(seen["session_id"], "sess-e2e-1");
+    assert!(seen["bytes_synced"].as_u64().unwrap_or(0) > 0);
+    assert!(seen["leaves_verified"].as_u64().unwrap_or(0) > 0);
+    let reply: serde_json::Value = serde_json::from_slice(&out.stdout)?;
+    assert_eq!(reply["accepted"], true);
+    assert_eq!(reply["should_stop"], false);
+    Ok(())
+}

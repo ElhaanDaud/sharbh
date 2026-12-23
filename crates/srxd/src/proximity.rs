@@ -11,11 +11,61 @@ use srx_proto::{
     ActionRisk, AgentMode, AutonomyMode, EgressTier, ProximityPosture, SandboxTier, SessionId,
     SurfaceKind, TrustRank,
 };
-use srx_sandbox_sys::{ChildProcessHandle, terminate_process_group};
+use srx_sandbox_sys::{
+    ChildProcessHandle, JailPlan, spawn_confined_process, terminate_process_group,
+};
 use srx_store::AuditStore;
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
+
+/// Builds a network-denied, zero-secret-env [`JailPlan`] for `srx-proximity`.
+pub fn build_proximity_jail_plan(
+    bin_path: &Path,
+    state_dir: &Path,
+    worker_sock: &Path,
+    session_id: &str,
+    ttl_secs: u64,
+    adapter: &str,
+) -> JailPlan {
+    let mut read_only_mounts = Vec::new();
+    if let Some(parent) = bin_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        read_only_mounts.push(parent.to_string_lossy().into_owned());
+    }
+    let state_str = state_dir.to_string_lossy().into_owned();
+    JailPlan {
+        worktree_root: state_str.clone(),
+        read_only_mounts,
+        writable_dirs: vec![state_str.clone()],
+        command: vec![
+            bin_path.to_string_lossy().into_owned(),
+            "--ttl".to_owned(),
+            ttl_secs.to_string(),
+            "--adapter".to_owned(),
+            adapter.to_owned(),
+            "--worker-sock".to_owned(),
+            worker_sock.to_string_lossy().into_owned(),
+            "--session-id".to_owned(),
+            session_id.to_owned(),
+        ],
+        clean_env: BTreeMap::new(),
+        deny_network: true,
+        allow_loopback_port: None,
+        allow_loopback_bind: false,
+        allow_network_bind: false,
+        allow_network_inbound: false,
+        allow_udp: false,
+        allow_unix_socket_dir: Some(state_str),
+        allow_metal: false,
+        metal_cache_dir: None,
+        restrict_socket_umask: true,
+        stdio_piped: false,
+        use_seatbelt_if_available: cfg!(target_os = "macos"),
+    }
+}
 
 /// Required plain-English pre-session disclosure (`ADR-0018`).
 pub const PROXIMITY_DISCLOSURE: &str = "OS 0x2A00 Device Name may expose host name during foreground BLE session. Stopping srx-proximity stops Sharbh listeners only, not OS Bluetooth controller power.";
@@ -242,6 +292,48 @@ impl ProximitySupervisor {
             now_wall_ns,
         );
         Ok(self.status(now_mono, now_wall_ns))
+    }
+
+    /// Returns the OS PID of the currently supervised `srx-proximity` worker, if any.
+    pub fn active_worker_pid(&self) -> Option<u32> {
+        self.active
+            .as_ref()
+            .and_then(|sess| sess.worker.as_ref())
+            .map(|handle| handle.pid)
+    }
+
+    /// Spawns a confined `srx-proximity` worker bound to the active foreground session.
+    pub fn spawn_supervised_worker(
+        &mut self,
+        bin_path: &Path,
+        state_dir: &Path,
+        worker_sock: &Path,
+        adapter: &str,
+    ) -> Result<u32, String> {
+        if !srx_sys::is_safe_helper_file(bin_path) {
+            return Err(format!(
+                "unsafe proximity worker binary path: {}",
+                bin_path.display()
+            ));
+        }
+        let Some(sess) = self.active.as_mut() else {
+            return Err("proximity session is disabled".to_owned());
+        };
+        if let Some(ref mut old) = sess.worker.take() {
+            let _ = terminate_process_group(old, Duration::from_millis(250));
+        }
+        let plan = build_proximity_jail_plan(
+            bin_path,
+            state_dir,
+            worker_sock,
+            &sess.session_id,
+            sess.ttl_secs,
+            adapter,
+        );
+        let handle = spawn_confined_process(&plan).map_err(|e| e.to_string())?;
+        let pid = handle.pid;
+        sess.worker = Some(handle);
+        Ok(pid)
     }
 
     /// Stops any active worker process and resets the supervisor to `Disabled`.
