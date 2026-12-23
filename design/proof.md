@@ -5,7 +5,7 @@
 * **Status:** Accepted (Implemented — Waves 1–5)
 * **Date:** 2026-12-23
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Design Index](./README.md) | [Venture Readiness](./venture.md) | [Diligence Guide](./diligence.md) | [Business Model](./business.md) | [Web Platform](./portal.md) | [Release Roadmap](./roadmap.md) | [Specs Index](../specs/README.md) | [Verify Spec](../specs/verify.md) | [Surfaces Spec](../specs/surfaces.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Design Index](./README.md) | [Showcase Design](./showcase.md) | [Venture Readiness](./venture.md) | [Diligence Guide](./diligence.md) | [Business Model](./business.md) | [Web Platform](./portal.md) | [Release Roadmap](./roadmap.md) | [Specs Index](../specs/README.md) | [Verify Spec](../specs/verify.md) | [Surfaces Spec](../specs/surfaces.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -37,6 +37,8 @@ The four defense layers execute as follows:
 4. **Tamper-Evident Audit Log (`A4`):** `srx audit export` will write a signed `DSSE` bundle from the ephemeral `srx-audit.db`, verify it with an explicit Ed25519 key (`pinned_key_verified == true`), and detect SQL `ABORT` edits, a 1-byte base64 payload flip, and a copied database chain mismatch after trigger removal.
 
 Primary native release jobs in [`.github/workflows/release.yml`](../.github/workflows/release.yml) will emit per-triple `attack-proof-v<VERSION>-<triple>.json` files. `cargo xtask release assemble` will auto-merge present files inside `--out <dir>` into `attack-proof-v<VERSION>.json` before `SHA256SUMS` and `SHA256SUMS.sig` signing. [`.github/workflows/website.yml`](../.github/workflows/website.yml) will verify the SSH signature via `ssh-keygen -Y verify` and pass `--attack-proof` to `cargo xtask site build`. `srx-site` will render multi-OS rows at the top of `https://sharbh.dev/benchmarks/` with `0 B` JS and `0 B` WASM.
+
+The static `/contain/` comparison page ([Showcase Design](./showcase.md)) displays simulated policy traces and directs local OS proof to `srx verify drill`.
 
 ### Terminology and Boundary Glossary
 
