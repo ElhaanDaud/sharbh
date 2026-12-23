@@ -143,12 +143,53 @@ fn package_and_verify_release_round_trip() {
     };
     let dir = temp_dir("release");
     let manifest = dir.join("release.yaml");
+
+    let mut existing_rev = 0u32;
+    let pinned_manifest = root.join("pitch/release.yaml");
+    if let Ok(raw) = fs::read_to_string(&pinned_manifest) {
+        let mut pinned_ver = None;
+        let mut pinned_rev = None;
+        for line in raw.lines() {
+            let line = line.trim();
+            if let Some(val) = line.strip_prefix("version:") {
+                pinned_ver = Some(val.trim().trim_matches('"').to_owned());
+            } else if let Some(val) = line.strip_prefix("revision:") {
+                pinned_rev = val.trim().parse::<u32>().ok();
+            }
+        }
+        if pinned_ver.as_deref() == Some("0.0.1")
+            && let Some(rev) = pinned_rev
+        {
+            existing_rev = rev;
+        }
+    }
+
+    if existing_rev > 0 {
+        let rejected = package_release(
+            &root,
+            &loaded,
+            PackageReleaseOpts {
+                version: "0.0.1",
+                revision: existing_rev,
+                audio_dir: None,
+                narration_source: None,
+                out_dir: &dir,
+                write_manifest: Some(&manifest),
+            },
+        );
+        assert!(
+            rejected.is_err(),
+            "expected monotonic revision guard to reject r{existing_rev}"
+        );
+    }
+
+    let next_rev = existing_rev.saturating_add(1);
     let rep = package_release(
         &root,
         &loaded,
         PackageReleaseOpts {
             version: "0.0.1",
-            revision: 1,
+            revision: next_rev,
             audio_dir: None,
             narration_source: None,
             out_dir: &dir,
@@ -160,7 +201,7 @@ fn package_and_verify_release_round_trip() {
         Ok(r) => r,
         Err(_) => return,
     };
-    assert_eq!(rep.tag, "pitch-v0.0.1-r1");
+    assert_eq!(rep.tag, format!("pitch-v0.0.1-r{next_rev}"));
     assert!(manifest.is_file());
     let verified = verify_release(&root, &dir);
     assert!(
