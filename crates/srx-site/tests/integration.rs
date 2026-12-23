@@ -3034,3 +3034,145 @@ fn website_emits_orca_and_vscode_migration_guides_with_links_and_llms_txt() {
 
     let _ = fs::remove_dir_all(&out);
 }
+
+#[test]
+fn angel_investor_funnel_cross_links_on_website_and_docs() {
+    use srx_site::verify::verify_site;
+    let root = repo_root();
+
+    let web_out = temp_dir("funnel-links-web");
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root.clone(),
+        out: web_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        attack_proof: None,
+        arcade_dir: None,
+        pitch_media_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
+    let web_report = verify_site(
+        &root,
+        &web_out,
+        SiteTarget::Website,
+        BuildMode::Slim,
+        "/",
+        false,
+    )
+    .unwrap_or_else(|e| panic!("website verify_site failed: {e}"));
+    assert_eq!(web_report.broken_link_count, 0);
+
+    let investors = fs::read_to_string(web_out.join("investors/index.html"))
+        .unwrap_or_else(|e| panic!("read investors/index.html: {e}"));
+    for expected in [
+        "href=\"/contain/\"",
+        "href=\"/docs/guides/proof/\"",
+        "href=\"/benchmarks/\"",
+        "href=\"/docs/guides/diligence/\"",
+    ] {
+        assert!(
+            investors.contains(expected),
+            "investors/index.html missing {expected}"
+        );
+    }
+
+    let benchmarks = fs::read_to_string(web_out.join("benchmarks/index.html"))
+        .unwrap_or_else(|e| panic!("read benchmarks/index.html: {e}"));
+    for expected in ["href=\"/contain/\"", "href=\"/docs/guides/diligence/\""] {
+        assert!(
+            benchmarks.contains(expected),
+            "benchmarks/index.html missing {expected}"
+        );
+    }
+
+    let contain = fs::read_to_string(web_out.join("contain/index.html"))
+        .unwrap_or_else(|e| panic!("read contain/index.html: {e}"));
+    for expected in [
+        "href=\"/docs/guides/diligence/\"",
+        "href=\"/docs/guides/proof/\"",
+    ] {
+        assert!(
+            contain.contains(expected),
+            "contain/index.html missing {expected}"
+        );
+    }
+
+    let diligence = fs::read_to_string(web_out.join("docs/guides/diligence/index.html"))
+        .unwrap_or_else(|e| panic!("read docs/guides/diligence/index.html: {e}"));
+    assert!(
+        diligence.contains("https://sharbh.dev/contain/"),
+        "docs/guides/diligence/index.html missing https://sharbh.dev/contain/"
+    );
+    let _ = fs::remove_dir_all(&web_out);
+
+    let receipt_dir = temp_dir("funnel-links-receipt");
+    fs::create_dir_all(&receipt_dir).unwrap_or_else(|e| panic!("create receipt_dir: {e}"));
+    let receipt_path = receipt_dir.join("bench-hooks.json");
+    fs::write(
+        &receipt_path,
+        r#"{"schema":"sharbh.bench-hooks/v1","bucket":"Deterministic","hello_tax_tokens":1840,"hello_tax_limit":2500,"cold_start_ms":87,"verify_self_test":"pass","interop_runners":{"ademark":"detected","ade_bench":"not_installed_interop","adebench":"not_installed_interop"},"passed":true}"#,
+    )
+    .unwrap_or_else(|e| panic!("write bench receipt: {e}"));
+    let web_receipt_out = temp_dir("funnel-links-web-receipt");
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root.clone(),
+        out: web_receipt_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: Some(receipt_path),
+        attack_proof: None,
+        arcade_dir: None,
+        pitch_media_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("website receipt build_site failed: {e}"));
+    let benchmarks_measured = fs::read_to_string(web_receipt_out.join("benchmarks/index.html"))
+        .unwrap_or_else(|e| panic!("read measured benchmarks/index.html: {e}"));
+    for expected in ["href=\"/contain/\"", "href=\"/docs/guides/diligence/\""] {
+        assert!(
+            benchmarks_measured.contains(expected),
+            "measured benchmarks/index.html missing {expected}"
+        );
+    }
+    let _ = fs::remove_dir_all(&web_receipt_out);
+    let _ = fs::remove_dir_all(&receipt_dir);
+
+    let gh_out = temp_dir("funnel-links-gh");
+    build_site(&BuildOptions {
+        target: SiteTarget::GhPages,
+        repo: root.clone(),
+        out: gh_out.clone(),
+        origin: "https://sharbhdev.github.io".to_owned(),
+        base_path: "/sharbh/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        attack_proof: None,
+        arcade_dir: None,
+        pitch_media_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
+    let gh_report = verify_site(
+        &root,
+        &gh_out,
+        SiteTarget::GhPages,
+        BuildMode::Slim,
+        "/sharbh",
+        false,
+    )
+    .unwrap_or_else(|e| panic!("gh-pages verify_site failed: {e}"));
+    assert_eq!(gh_report.broken_link_count, 0);
+    let gh_contain = fs::read_to_string(gh_out.join("contain/index.html"))
+        .unwrap_or_else(|e| panic!("read gh contain/index.html: {e}"));
+    assert!(
+        gh_contain.contains("href=\"/sharbh/guides/diligence/\""),
+        "gh contain/index.html missing /sharbh/guides/diligence/"
+    );
+    let _ = fs::remove_dir_all(&gh_out);
+}

@@ -1382,6 +1382,7 @@ fn emit_contain_routes(
     let href_fn = |r: &str| ctx.resolver.href(r);
     let proof_href = ctx.resolver.href(&format!("{}/proof/", p.guides));
     let morph_href = ctx.resolver.href(&format!("{}/morph/", p.guides));
+    let diligence_href = ctx.resolver.href(&format!("{}/diligence/", p.guides));
     let cat = &data.contain_catalog;
 
     let idx_desc = "Compare an unprotected AI agent beside Sharbh across four simulated Cedar policy scenarios (0 B JS).";
@@ -1392,6 +1393,7 @@ fn emit_contain_routes(
         &href_fn,
         &proof_href,
         &morph_href,
+        &diligence_href,
         &idx_card_url,
     );
     pages.insert(
@@ -1421,6 +1423,7 @@ fn emit_contain_routes(
             &href_fn,
             &proof_href,
             &morph_href,
+            &diligence_href,
             &card_url,
         );
         pages.insert(
@@ -2800,9 +2803,13 @@ fn build_website(
 <span class=\"cli-line\"><span class=\"cli-cmd\">cargo xtask bench hooks --json</span></span>\n\
 <span class=\"cli-line\"><span class=\"cli-cmd\">ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s SHA256SUMS.sig &lt; SHA256SUMS</span></span></code></pre></div>\n\
 <p class=\"prose\">Enterprise pilot inquiries: <!--email_off--><code>pilots@sharbh.dev</code><!--/email_off--> (plain text; zero trackers, zero forms).</p>\n\
-<p><a class=\"btn\" href=\"{}\">Containment Proof {}</a> <a class=\"btn\" href=\"{}\">Sharbh Labs (Act-2) {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a> <a class=\"btn\" href=\"{}\">Venture Readiness {}</a></p>\n",
+<p><a class=\"btn\" href=\"{}\">Attack vs. Contain {}</a> <a class=\"btn\" href=\"{}\">Containment Proof {}</a> <a class=\"btn\" href=\"{}\">90-Second Diligence {}</a> <a class=\"btn\" href=\"{}\">Sharbh Labs (Act-2) {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a> <a class=\"btn\" href=\"{}\">Venture Readiness {}</a></p>\n",
             html_escape(&data.facts.version),
+            resolver.href("/contain/"),
+            icon("arrow-right"),
             resolver.href("/docs/guides/proof/"),
+            icon("arrow-right"),
+            resolver.href("/docs/guides/diligence/"),
             icon("arrow-right"),
             resolver.href("/labs/"),
             icon("arrow-right"),
@@ -2842,7 +2849,7 @@ fn build_website(
 <span class=\"cli-line\"><span class=\"cli-cmd\">cargo xtask bench hooks --json</span></span>\n\
 <span class=\"cli-line\"><span class=\"cli-cmd\">ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s SHA256SUMS.sig &lt; SHA256SUMS</span></span></code></pre></div>\n\
 <p class=\"prose\">Enterprise pilot inquiries: <!--email_off--><code>pilots@sharbh.dev</code><!--/email_off--> (plain text; zero trackers, zero forms).</p>\n\
-<p><a class=\"btn\" href=\"{}\">Containment Proof {}</a> <a class=\"btn\" href=\"{}\">Sharbh Labs (Act-2) {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a> <a class=\"btn\" href=\"{}\">Venture Readiness {}</a></p>\n",
+<p><a class=\"btn\" href=\"{}\">Attack vs. Contain {}</a> <a class=\"btn\" href=\"{}\">Containment Proof {}</a> <a class=\"btn\" href=\"{}\">90-Second Diligence {}</a> <a class=\"btn\" href=\"{}\">Sharbh Labs (Act-2) {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a> <a class=\"btn\" href=\"{}\">Venture Readiness {}</a></p>\n",
                 html_escape(&r.schema),
                 html_escape(&r.bucket),
                 html_escape(&r.receipt_sha256),
@@ -2859,7 +2866,11 @@ fn build_website(
                 r.adebench,
                 bool_pill(r.adebench),
                 r.passed,
+                resolver.href("/contain/"),
+                icon("arrow-right"),
                 resolver.href("/docs/guides/proof/"),
+                icon("arrow-right"),
+                resolver.href("/docs/guides/diligence/"),
                 icon("arrow-right"),
                 resolver.href("/labs/"),
                 icon("arrow-right"),
@@ -4022,6 +4033,18 @@ fn render_investors_page(
         }
         out.push_str("</section>\n");
     }
+    let contain_href = html_escape(&resolver.href("/contain/"));
+    let proof_href = html_escape(&resolver.href("/docs/guides/proof/"));
+    let benchmarks_href = html_escape(&resolver.href("/benchmarks/"));
+    let diligence_href = html_escape(&resolver.href("/docs/guides/diligence/"));
+    let arrow = icon("arrow-right");
+    out.push_str(&format!(
+        "<section class=\"pitch-contact\" aria-label=\"Technical Verification\">\n\
+<h2>Technical Verification</h2>\n\
+<p class=\"prose\">Inspect simulated policy traces, run the offline 4-layer containment proof, or follow the 90-second diligence checklist.</p>\n\
+<p><a class=\"btn\" href=\"{contain_href}\">Attack vs. Contain {arrow}</a> <a class=\"btn\" href=\"{proof_href}\">Containment Proof {arrow}</a> <a class=\"btn\" href=\"{benchmarks_href}\">Benchmarks {arrow}</a> <a class=\"btn\" href=\"{diligence_href}\">90-Second Diligence {arrow}</a></p>\n\
+</section>\n",
+    ));
     out.push_str(&format!(
         "<section class=\"pitch-contact\">\n\
 <h2>Contact</h2>\n\

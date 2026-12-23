@@ -129,6 +129,7 @@ fn render_xray_and_card(
     sc: &ContainScenario,
     proof_href: &str,
     morph_href: &str,
+    diligence_href: &str,
     card_png_url: &str,
 ) -> String {
     let b1_ids = sc.beat1.expected_policy_ids.join(", ");
@@ -171,7 +172,7 @@ Notice: {}",
 <tr><td>Control</td><td><code>{}</code> on <code>{}</code> (<code>{}</code>)</td><td><code>{}</code></td><td><code>{}</code></td></tr>\
 </tbody></table></div>\n\
 <p><strong>Local OS Containment Proof:</strong> Run <code>{}</code>. Platform enforcement tiers follow <code>EgressEnforcement</code> (<code>Strict</code>, <code>BestEffort</code>, <code>None</code>) in <a href=\"{}\">Containment Proof Design</a>.</p>\n\
-<p class=\"muted\">Visual fidelity profiles (<code>F0</code>&ndash;<code>F4</code>) do not weaken security rules. Inspect display density previews in <a href=\"{}\">Adaptive Fidelity Design</a>.</p>\n\
+<p class=\"muted\">Visual fidelity profiles (<code>F0</code>&ndash;<code>F4</code>) do not weaken security rules. Inspect display density previews in <a href=\"{}\">Adaptive Fidelity Design</a>. Review the <a href=\"{}\">90-Second Diligence Brief</a> for governance and verification checks.</p>\n\
 </div>\n\
 </details>\n\
 <section class=\"contain-result-card\">\n\
@@ -200,6 +201,7 @@ Notice: {}",
         html_escape(&sc.replay_cmd),
         html_escape(proof_href),
         html_escape(morph_href),
+        html_escape(diligence_href),
         icon("shield"),
         html_escape(&card_text),
         html_escape(card_png_url),
@@ -214,6 +216,7 @@ pub fn render_contain_index(
     href: &dyn Fn(&str) -> String,
     proof_href: &str,
     morph_href: &str,
+    diligence_href: &str,
     card_png_url: &str,
 ) -> String {
     let nav = render_scenario_nav(catalog, None, href);
@@ -247,7 +250,14 @@ pub fn render_contain_index(
             html_escape(&sc.rung0_title),
             html_escape(&sc.rung0_summary),
             render_stage(catalog, sc, "idx"),
-            render_xray_and_card(catalog, sc, proof_href, morph_href, card_png_url),
+            render_xray_and_card(
+                catalog,
+                sc,
+                proof_href,
+                morph_href,
+                diligence_href,
+                card_png_url,
+            ),
         )
     });
 
@@ -260,10 +270,11 @@ pub fn render_contain_index(
 </section>\n\
 {cards}\
 {}\
-<p class=\"muted\">Looking for hardware display fidelity previews (<code>F0</code>&ndash;<code>F4</code>)? Read <a href=\"{}\">Adaptive Fidelity Design</a>. Looking for signed host containment proofs? Run <code>srx verify drill</code> per <a href=\"{}\">Containment Proof Design</a>.</p>\n",
+<p class=\"muted\">Looking for hardware display fidelity previews (<code>F0</code>&ndash;<code>F4</code>)? Read <a href=\"{}\">Adaptive Fidelity Design</a>. Looking for signed host containment proofs? Run <code>srx verify drill</code> per <a href=\"{}\">Containment Proof Design</a>. Review the <a href=\"{}\">90-Second Diligence Brief</a> for governance and verification checks.</p>\n",
         featured.unwrap_or_default(),
         html_escape(morph_href),
         html_escape(proof_href),
+        html_escape(diligence_href),
     )
 }
 
@@ -273,6 +284,7 @@ pub fn render_contain_scenario(
     href: &dyn Fn(&str) -> String,
     proof_href: &str,
     morph_href: &str,
+    diligence_href: &str,
     card_png_url: &str,
 ) -> String {
     let nav = render_scenario_nav(catalog, Some(&sc.slug), href);
@@ -289,6 +301,13 @@ pub fn render_contain_scenario(
         html_escape(&sc.rung0_title),
         html_escape(&sc.rung0_summary),
         render_stage(catalog, sc, &prefix),
-        render_xray_and_card(catalog, sc, proof_href, morph_href, card_png_url),
+        render_xray_and_card(
+            catalog,
+            sc,
+            proof_href,
+            morph_href,
+            diligence_href,
+            card_png_url,
+        ),
     )
 }
