@@ -809,6 +809,8 @@ pub fn render_drill(
 <div class=\"arcade-canvas-wrap\">\n\
 <canvas id=\"arcade-canvas\" class=\"arcade-canvas\" width=\"960\" height=\"540\"></canvas>\n\
 <div id=\"arcade-veil\" class=\"arcade-veil\" aria-live=\"polite\">{veil_msg}</div>\n\
+<div class=\"arcade-result arcade-result--win\" role=\"status\">VAULT SEALED &mdash; Click to Replay or Copy Rank Summary</div>\n\
+<div class=\"arcade-result arcade-result--over\" role=\"status\">VAULT BREACHED &mdash; Click to Retry Daily Seed</div>\n\
 </div>\n\
 <div id=\"arcade-hud\" class=\"arcade-hud\" data-wave=\"1\" data-hp=\"100\" data-score=\"0\" aria-live=\"polite\">\n\
 <div class=\"arcade-hud-metrics\">\
@@ -822,6 +824,13 @@ pub fn render_drill(
 <span class=\"status-pill status-pill--warn\">Daily Seed (UTC)</span>\
 </div>\n\
 <p id=\"arcade-status\" class=\"arcade-status\" aria-live=\"polite\">{start_note}</p>\n\
+<div class=\"arcade-legend\" aria-label=\"3D shape legend\">\
+<span><strong>Octahedron</strong> Forbid (F/1)</span>\
+<span><strong>Hex Prism</strong> Permit (P/2)</span>\
+<span><strong>Double Torus</strong> Approval (E/3)</span>\
+<span><strong>Gold Ring</strong> Perfect (+150)</span>\
+<span><strong>Click / Swipe</strong> Switch Lane</span>\
+</div>\n\
 <div class=\"arcade-controls\" role=\"group\" aria-label=\"Tactical actions\">\
 <button type=\"button\" class=\"btn\" data-act=\"4\">Forbid (F)</button>\
 <button type=\"button\" class=\"btn\" data-act=\"8\">Permit (P)</button>\
