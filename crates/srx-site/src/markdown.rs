@@ -581,6 +581,7 @@ pub fn sanitize_href(
 }
 
 pub fn brand_asset_dimensions(file: &str) -> (u32, u32) {
+    let file = file.strip_prefix("brand/").unwrap_or(file);
     match file {
         "face.jpg" => (864, 1152),
         "trinity-banner.jpg" | "social-banner.jpg" | "hero.jpg" | "prangri-hero.jpg"

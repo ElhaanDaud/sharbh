@@ -4541,7 +4541,7 @@ fn render_brand_page(
         let prev = (idx + wide_len - 1) % wide_len;
         let next = (idx + 1) % wide_len;
         let url = resolver.asset(&format!("brand/{file}"));
-        let (w, h) = brand_asset_dimensions(&format!("brand/{file}"));
+        let (w, h) = brand_asset_dimensions(file);
         let media_cls = if *contain {
             "carousel-media carousel-media--contain"
         } else {
@@ -4596,7 +4596,7 @@ fn render_brand_page(
         let prev = (idx + mark_len - 1) % mark_len;
         let next = (idx + 1) % mark_len;
         let url = resolver.asset(&format!("brand/{file}"));
-        let (w, h) = brand_asset_dimensions(&format!("brand/{file}"));
+        let (w, h) = brand_asset_dimensions(file);
         let badge = format!("{w}&times;{h}");
         mark_primary.push_str(&format!(
             "<figure id=\"brand-mark-{idx}\" class=\"carousel-slide carousel-slide--compact gallery-card\"><div class=\"carousel-media carousel-media--square{extra_media}\"><span class=\"carousel-badge\">{badge}</span><img class=\"{img_cls}\" src=\"{url}\" alt=\"{label}\" width=\"{w}\" height=\"{h}\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>{label}</span><span class=\"carousel-actions\"><a class=\"carousel-btn\" href=\"{url}\">{file}</a><a class=\"carousel-btn\" href=\"#brand-mark-{prev}\" aria-label=\"Previous slide\">&larr;</a><a class=\"carousel-btn\" href=\"#brand-mark-{next}\" aria-label=\"Next slide\">&rarr;</a></span></figcaption></figure>\n"
