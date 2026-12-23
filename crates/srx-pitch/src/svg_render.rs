@@ -1,4 +1,4 @@
-//! Clean-room pure-Rust `Register A` SVG-subset rasterizer (`1280x720` RGBA canvas).
+//! Clean-room pure-Rust `Register A` SVG-subset parser and `1280x720` RGBA rasterizer.
 
 use crate::error::PitchError;
 use crate::png::encode_rgba_png;
@@ -6,6 +6,165 @@ use std::collections::BTreeMap;
 
 pub const HERO_WIDTH: u32 = 1280;
 pub const HERO_HEIGHT: u32 = 720;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum SvgOp {
+    Rect {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        rx: f32,
+        fill: Option<[u8; 4]>,
+        stroke: Option<[u8; 4]>,
+        stroke_w: f32,
+    },
+    Circle {
+        cx: f32,
+        cy: f32,
+        r: f32,
+        fill: Option<[u8; 4]>,
+        stroke: Option<[u8; 4]>,
+        stroke_w: f32,
+    },
+    Line {
+        x1: f32,
+        y1: f32,
+        x2: f32,
+        y2: f32,
+        stroke: [u8; 4],
+        stroke_w: f32,
+    },
+    Polygon {
+        points: Vec<(f32, f32)>,
+        fill: [u8; 4],
+    },
+    Text {
+        x: f32,
+        y: f32,
+        size: f32,
+        fill: [u8; 4],
+        anchor: String,
+        font_family: String,
+        font_weight: u16,
+        text: String,
+    },
+}
+
+/// Parses a sanitized `Register A` pitch SVG into ordered vector drawing ops.
+#[must_use]
+pub fn parse_svg_ops(svg: &str) -> Vec<SvgOp> {
+    let mut ops = Vec::new();
+    let mut pos = 0usize;
+    let bytes = svg.as_bytes();
+    while let Some(rel) = svg[pos..].find('<') {
+        let start = pos + rel;
+        let Some(end_rel) = svg[start..].find('>') else {
+            break;
+        };
+        let end = start + end_rel;
+        let inner = svg[start + 1..end].trim();
+        pos = end + 1;
+        if inner.starts_with('?') || inner.starts_with('!') || inner.starts_with('/') {
+            continue;
+        }
+        let self_closing = inner.ends_with('/');
+        let tag_body = inner.trim_end_matches('/').trim();
+        let (tag_name, attr_str) = match tag_body.find(|c: char| c.is_whitespace()) {
+            Some(sp) => (&tag_body[..sp], &tag_body[sp + 1..]),
+            None => (tag_body, ""),
+        };
+        let attrs = parse_attrs(attr_str);
+        match tag_name {
+            "rect" => {
+                ops.push(SvgOp::Rect {
+                    x: parse_f32(&attrs, "x", 0.0),
+                    y: parse_f32(&attrs, "y", 0.0),
+                    w: parse_f32(&attrs, "width", 0.0),
+                    h: parse_f32(&attrs, "height", 0.0),
+                    rx: parse_f32(&attrs, "rx", 0.0),
+                    fill: attrs.get("fill").and_then(|v| parse_color(v)),
+                    stroke: attrs.get("stroke").and_then(|v| parse_color(v)),
+                    stroke_w: parse_f32(&attrs, "stroke-width", 1.0),
+                });
+            }
+            "circle" => {
+                ops.push(SvgOp::Circle {
+                    cx: parse_f32(&attrs, "cx", 0.0),
+                    cy: parse_f32(&attrs, "cy", 0.0),
+                    r: parse_f32(&attrs, "r", 0.0),
+                    fill: attrs.get("fill").and_then(|v| parse_color(v)),
+                    stroke: attrs.get("stroke").and_then(|v| parse_color(v)),
+                    stroke_w: parse_f32(&attrs, "stroke-width", 1.0),
+                });
+            }
+            "line" => {
+                let stroke = attrs
+                    .get("stroke")
+                    .and_then(|v| parse_color(v))
+                    .unwrap_or([0x94, 0xA3, 0xB8, 0xFF]);
+                ops.push(SvgOp::Line {
+                    x1: parse_f32(&attrs, "x1", 0.0),
+                    y1: parse_f32(&attrs, "y1", 0.0),
+                    x2: parse_f32(&attrs, "x2", 0.0),
+                    y2: parse_f32(&attrs, "y2", 0.0),
+                    stroke,
+                    stroke_w: parse_f32(&attrs, "stroke-width", 2.0),
+                });
+            }
+            "polygon" => {
+                if let Some(points_raw) = attrs.get("points")
+                    && let Some(fill) = attrs.get("fill").and_then(|v| parse_color(v))
+                {
+                    let points = parse_points(points_raw);
+                    if points.len() >= 3 {
+                        ops.push(SvgOp::Polygon { points, fill });
+                    }
+                }
+            }
+            "text" if !self_closing => {
+                let close_tag = "</text>";
+                if let Some(close_rel) = svg[pos..].find(close_tag) {
+                    let text_raw = &svg[pos..pos + close_rel];
+                    let text = decode_xml_entities(text_raw).trim().to_owned();
+                    pos += close_rel + close_tag.len();
+                    let font_weight = attrs
+                        .get("font-weight")
+                        .map(|w| match w.trim() {
+                            "bold" => 700,
+                            "normal" => 400,
+                            other => other.parse::<u16>().unwrap_or(400),
+                        })
+                        .unwrap_or(400);
+                    ops.push(SvgOp::Text {
+                        x: parse_f32(&attrs, "x", 0.0),
+                        y: parse_f32(&attrs, "y", 0.0),
+                        size: parse_f32(&attrs, "font-size", 18.0),
+                        fill: attrs
+                            .get("fill")
+                            .and_then(|v| parse_color(v))
+                            .unwrap_or([0xF8, 0xFA, 0xFC, 0xFF]),
+                        anchor: attrs
+                            .get("text-anchor")
+                            .cloned()
+                            .unwrap_or_else(|| "start".to_owned()),
+                        font_family: attrs
+                            .get("font-family")
+                            .cloned()
+                            .unwrap_or_else(|| "sans-serif".to_owned()),
+                        font_weight,
+                        text,
+                    });
+                }
+            }
+            _ => {}
+        }
+        if pos >= bytes.len() {
+            break;
+        }
+    }
+    ops
+}
 
 #[derive(Debug, Clone)]
 pub struct Canvas {
@@ -185,33 +344,61 @@ impl Canvas {
         color: [u8; 4],
         anchor: &str,
     ) {
-        let scale = (size / 8.0).max(1.0).round() as i32;
-        let char_w = 6 * scale;
-        let total_w = (text.chars().count() as i32) * char_w;
-        let start_x = match anchor {
-            "middle" => x.round() as i32 - total_w / 2,
-            "end" => x.round() as i32 - total_w,
-            _ => x.round() as i32,
+        let glyph_h = (size * 0.70).max(5.0);
+        let base_w = (size * 0.42).max(3.0);
+        let base_adv = (size * 0.49).max(4.0);
+        let narrow_adv = (size * 0.34).max(2.5);
+        let char_adv = |ch: char| -> f32 {
+            if matches!(ch, 'I' | 'i' | '1' | '.' | ',' | ':' | '·' | ' ') {
+                narrow_adv
+            } else {
+                base_adv
+            }
         };
-        let start_y = y.round() as i32 - 6 * scale;
-        for (idx, ch) in text.chars().enumerate() {
+        let total_w: f32 = text.chars().map(char_adv).sum();
+        let mut cursor_x = match anchor {
+            "middle" => x - total_w * 0.5,
+            "end" => x - total_w,
+            _ => x,
+        };
+        let y_top = y - glyph_h * 0.88;
+
+        for ch in text.chars() {
+            let adv = char_adv(ch);
+            let glyph_w = if matches!(ch, 'I' | 'i' | '1' | '.' | ',' | ':' | '·') {
+                (base_w * 0.78).max(2.0)
+            } else {
+                base_w
+            };
+            let gx0 = cursor_x + (adv - glyph_w) * 0.5;
             let glyph = glyph_5x7(ch);
-            let gx = start_x + (idx as i32) * char_w;
             for (row, bits) in glyph.iter().enumerate() {
                 for col in 0..5 {
                     if (bits >> (4 - col)) & 1 == 1 {
-                        for sy in 0..scale {
-                            for sx in 0..scale {
-                                self.blend_pixel(
-                                    gx + col * scale + sx,
-                                    start_y + (row as i32) * scale + sy,
-                                    color,
-                                );
+                        let px0 = gx0 + (col as f32 / 5.0) * glyph_w;
+                        let px1 = gx0 + ((col + 1) as f32 / 5.0) * glyph_w;
+                        let py0 = y_top + (row as f32 / 7.0) * glyph_h;
+                        let py1 = y_top + ((row + 1) as f32 / 7.0) * glyph_h;
+                        let ix0 = px0.floor() as i32;
+                        let ix1 = px1.ceil() as i32;
+                        let iy0 = py0.floor() as i32;
+                        let iy1 = py1.ceil() as i32;
+                        for py in iy0..iy1 {
+                            let cov_y = (py1.min((py + 1) as f32) - py0.max(py as f32)).max(0.0);
+                            for px in ix0..ix1 {
+                                let cov_x =
+                                    (px1.min((px + 1) as f32) - px0.max(px as f32)).max(0.0);
+                                let cov = (cov_x * cov_y).clamp(0.0, 1.0);
+                                if cov > 0.02 {
+                                    let a = ((color[3] as f32) * cov).round() as u8;
+                                    self.blend_pixel(px, py, [color[0], color[1], color[2], a]);
+                                }
                             }
                         }
                     }
                 }
             }
+            cursor_x += adv;
         }
     }
 }
@@ -219,36 +406,18 @@ impl Canvas {
 /// Rasterizes a sanitized `Register A` pitch SVG into a `1280x720` RGBA buffer.
 pub fn rasterize_svg(svg: &str) -> Result<Canvas, PitchError> {
     let mut canvas = Canvas::new(HERO_WIDTH, HERO_HEIGHT, [0x0D, 0x11, 0x17, 0xFF]);
-    let mut pos = 0usize;
-    let bytes = svg.as_bytes();
-    while let Some(rel) = svg[pos..].find('<') {
-        let start = pos + rel;
-        let Some(end_rel) = svg[start..].find('>') else {
-            break;
-        };
-        let end = start + end_rel;
-        let inner = svg[start + 1..end].trim();
-        pos = end + 1;
-        if inner.starts_with('?') || inner.starts_with('!') || inner.starts_with('/') {
-            continue;
-        }
-        let self_closing = inner.ends_with('/');
-        let tag_body = inner.trim_end_matches('/').trim();
-        let (tag_name, attr_str) = match tag_body.find(|c: char| c.is_whitespace()) {
-            Some(sp) => (&tag_body[..sp], &tag_body[sp + 1..]),
-            None => (tag_body, ""),
-        };
-        let attrs = parse_attrs(attr_str);
-        match tag_name {
-            "rect" => {
-                let x = parse_f32(&attrs, "x", 0.0);
-                let y = parse_f32(&attrs, "y", 0.0);
-                let w = parse_f32(&attrs, "width", 0.0);
-                let h = parse_f32(&attrs, "height", 0.0);
-                let rx = parse_f32(&attrs, "rx", 0.0);
-                let fill = attrs.get("fill").and_then(|v| parse_color(v));
-                let stroke = attrs.get("stroke").and_then(|v| parse_color(v));
-                let sw = parse_f32(&attrs, "stroke-width", 1.0);
+    for op in parse_svg_ops(svg) {
+        match op {
+            SvgOp::Rect {
+                x,
+                y,
+                w,
+                h,
+                rx,
+                fill,
+                stroke,
+                stroke_w,
+            } => {
                 canvas.fill_rounded_rect(
                     x,
                     y,
@@ -258,63 +427,36 @@ pub fn rasterize_svg(svg: &str) -> Result<Canvas, PitchError> {
                         rx,
                         fill,
                         stroke,
-                        stroke_w: sw,
+                        stroke_w,
                     },
                 );
             }
-            "circle" => {
-                let cx = parse_f32(&attrs, "cx", 0.0);
-                let cy = parse_f32(&attrs, "cy", 0.0);
-                let r = parse_f32(&attrs, "r", 0.0);
-                let fill = attrs.get("fill").and_then(|v| parse_color(v));
-                let stroke = attrs.get("stroke").and_then(|v| parse_color(v));
-                let sw = parse_f32(&attrs, "stroke-width", 1.0);
-                canvas.fill_circle(cx, cy, r, fill, stroke, sw);
-            }
-            "line" => {
-                let x1 = parse_f32(&attrs, "x1", 0.0);
-                let y1 = parse_f32(&attrs, "y1", 0.0);
-                let x2 = parse_f32(&attrs, "x2", 0.0);
-                let y2 = parse_f32(&attrs, "y2", 0.0);
-                let stroke = attrs
-                    .get("stroke")
-                    .and_then(|v| parse_color(v))
-                    .unwrap_or([0x94, 0xA3, 0xB8, 0xFF]);
-                let sw = parse_f32(&attrs, "stroke-width", 2.0);
-                canvas.draw_line(x1, y1, x2, y2, stroke, sw);
-            }
-            "polygon" => {
-                if let Some(points_raw) = attrs.get("points") {
-                    let pts = parse_points(points_raw);
-                    if let Some(fill) = attrs.get("fill").and_then(|v| parse_color(v)) {
-                        canvas.fill_polygon(&pts, fill);
-                    }
-                }
-            }
-            "text" if !self_closing => {
-                let close_tag = "</text>";
-                if let Some(close_rel) = svg[pos..].find(close_tag) {
-                    let text_raw = &svg[pos..pos + close_rel];
-                    let text = decode_xml_entities(text_raw).trim().to_owned();
-                    pos += close_rel + close_tag.len();
-                    let x = parse_f32(&attrs, "x", 0.0);
-                    let y = parse_f32(&attrs, "y", 0.0);
-                    let size = parse_f32(&attrs, "font-size", 18.0);
-                    let fill = attrs
-                        .get("fill")
-                        .and_then(|v| parse_color(v))
-                        .unwrap_or([0xF8, 0xFA, 0xFC, 0xFF]);
-                    let anchor = attrs
-                        .get("text-anchor")
-                        .map(String::as_str)
-                        .unwrap_or("start");
-                    canvas.draw_text(&text, x, y, size, fill, anchor);
-                }
-            }
-            _ => {}
-        }
-        if pos >= bytes.len() {
-            break;
+            SvgOp::Circle {
+                cx,
+                cy,
+                r,
+                fill,
+                stroke,
+                stroke_w,
+            } => canvas.fill_circle(cx, cy, r, fill, stroke, stroke_w),
+            SvgOp::Line {
+                x1,
+                y1,
+                x2,
+                y2,
+                stroke,
+                stroke_w,
+            } => canvas.draw_line(x1, y1, x2, y2, stroke, stroke_w),
+            SvgOp::Polygon { points, fill } => canvas.fill_polygon(&points, fill),
+            SvgOp::Text {
+                x,
+                y,
+                size,
+                fill,
+                anchor,
+                text,
+                ..
+            } => canvas.draw_text(&text, x, y, size, fill, &anchor),
         }
     }
     Ok(canvas)
@@ -419,10 +561,12 @@ fn decode_xml_entities(raw: &str) -> String {
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&apos;", "'")
-        .replace("&#183;", ".")
+        .replace("&#183;", "·")
+        .replace("&middot;", "·")
 }
 
-fn glyph_5x7(ch: char) -> [u8; 7] {
+#[must_use]
+pub fn glyph_5x7(ch: char) -> [u8; 7] {
     match ch.to_ascii_uppercase() {
         'A' => [
             0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001,
@@ -532,8 +676,41 @@ fn glyph_5x7(ch: char) -> [u8; 7] {
         '9' => [
             0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00001, 0b01110,
         ],
-        '.' | '·' => [
+        '$' => [
+            0b00100, 0b01111, 0b10100, 0b01110, 0b00101, 0b11110, 0b00100,
+        ],
+        '&' => [
+            0b01100, 0b10010, 0b10100, 0b01000, 0b10101, 0b10010, 0b01101,
+        ],
+        '!' => [
+            0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00000, 0b00100,
+        ],
+        '?' => [
+            0b01110, 0b10001, 0b00001, 0b00110, 0b00100, 0b00000, 0b00100,
+        ],
+        '=' => [
+            0b00000, 0b00000, 0b11111, 0b00000, 0b11111, 0b00000, 0b00000,
+        ],
+        '_' => [
+            0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b11111,
+        ],
+        '#' => [
+            0b01010, 0b01010, 0b11111, 0b01010, 0b11111, 0b01010, 0b01010,
+        ],
+        '"' => [
+            0b01010, 0b01010, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000,
+        ],
+        '\'' => [
+            0b00100, 0b00100, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000,
+        ],
+        '@' => [
+            0b01110, 0b10001, 0b10111, 0b10101, 0b10111, 0b10000, 0b01110,
+        ],
+        '.' => [
             0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b01100, 0b01100,
+        ],
+        '·' => [
+            0b00000, 0b00000, 0b00000, 0b01100, 0b01100, 0b00000, 0b00000,
         ],
         ',' => [
             0b00000, 0b00000, 0b00000, 0b00000, 0b00100, 0b00100, 0b01000,

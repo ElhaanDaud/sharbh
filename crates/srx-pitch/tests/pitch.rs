@@ -162,3 +162,22 @@ fn package_and_verify_release_round_trip() {
     }
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn svg_ops_parse_all_slides_and_glyphs_cover_dollar_sign() {
+    use srx_pitch::svg_render::{SvgOp, glyph_5x7, parse_svg_ops};
+    let loaded = match load_pitch(&repo_root()) {
+        Ok(l) => l,
+        Err(e) => panic!("load_pitch failed: {e}"),
+    };
+    for slide in &loaded.deck.slides {
+        let ops = parse_svg_ops(&slide.svg_content);
+        assert!(
+            ops.iter().any(|op| matches!(op, SvgOp::Text { .. })),
+            "slide {} produced zero text ops",
+            slide.id
+        );
+    }
+    assert!(glyph_5x7('$').iter().any(|&row| row != 0));
+    assert!(loaded.deck.slides[6].svg_content.contains("$0"));
+}

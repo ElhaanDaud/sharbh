@@ -1,9 +1,8 @@
-//! Deterministic pure-Rust tagged `PDF 1.7` (`16:9` `960x540 pt`) generator with `/Alt` accessibility tags.
+//! Deterministic pure-Rust tagged `PDF 1.7` (`16:9` `960x540 pt`) generator with native vector SVG diagrams and `/Alt` tags.
 
 use crate::deck::{LoadedPitch, format_epistemic_label};
 use crate::error::PitchError;
-use crate::png::rgba_to_rgb;
-use crate::svg_render::{HERO_HEIGHT, HERO_WIDTH, rasterize_svg};
+use crate::svg_render::{SvgOp, parse_svg_ops};
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
 use std::fmt::Write as _;
@@ -12,6 +11,14 @@ use std::io::Write;
 const PAGE_W: f32 = 960.0;
 const PAGE_H: f32 = 540.0;
 
+// Hero diagram frame inside the 85% hero panel (exact 16:9 scale from 1280x720 SVG).
+const HERO_X0: f32 = 138.0;
+const HERO_Y0: f32 = 142.0;
+const HERO_W: f32 = 528.0;
+const HERO_H: f32 = 297.0;
+const HERO_SCALE: f32 = 0.4125; // 528 / 1280 == 297 / 720
+const BEZIER_K: f32 = 0.552_284_8;
+
 pub fn build_pdf(loaded: &LoadedPitch) -> Result<Vec<u8>, PitchError> {
     let mut objs: Vec<Vec<u8>> = Vec::new();
     let add_obj = |objs: &mut Vec<Vec<u8>>, body: Vec<u8>| -> usize {
@@ -19,7 +26,7 @@ pub fn build_pdf(loaded: &LoadedPitch) -> Result<Vec<u8>, PitchError> {
         objs.len() // 1-indexed PDF object ID
     };
 
-    // Reserve IDs 1..=6 for Catalog, Pages, Fonts, StructTreeRoot
+    // Reserve IDs 1..=7 for Catalog, Pages, F1..F4, StructTreeRoot.
     let catalog_id = add_obj(&mut objs, Vec::new());
     let pages_id = add_obj(&mut objs, Vec::new());
     let font_reg = add_obj(
@@ -32,10 +39,14 @@ pub fn build_pdf(loaded: &LoadedPitch) -> Result<Vec<u8>, PitchError> {
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"
             .to_vec(),
     );
-    let font_mono = add_obj(
+    let font_mono_bold = add_obj(
         &mut objs,
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>"
             .to_vec(),
+    );
+    let font_mono = add_obj(
+        &mut objs,
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>".to_vec(),
     );
     let struct_root_id = add_obj(&mut objs, Vec::new());
 
@@ -45,18 +56,6 @@ pub fn build_pdf(loaded: &LoadedPitch) -> Result<Vec<u8>, PitchError> {
 
     for (idx, slide) in loaded.deck.slides.iter().enumerate() {
         let num = idx + 1;
-        let canvas = rasterize_svg(&slide.svg_content)?;
-        let rgb = rgba_to_rgb(&canvas.rgba);
-        let compressed_rgb = zlib_compress(&rgb)?;
-        let img_dict = format!(
-            "<< /Type /XObject /Subtype /Image /Width {HERO_WIDTH} /Height {HERO_HEIGHT} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length {} >>\nstream\n",
-            compressed_rgb.len()
-        );
-        let mut img_body = img_dict.into_bytes();
-        img_body.extend_from_slice(&compressed_rgb);
-        img_body.extend_from_slice(b"\nendstream");
-        let img_id = add_obj(&mut objs, img_body);
-
         let stream_text = render_page_stream(loaded, slide, num, total);
         let stream_bytes = zlib_compress(stream_text.as_bytes())?;
         let mut content_body = format!(
@@ -69,7 +68,7 @@ pub fn build_pdf(loaded: &LoadedPitch) -> Result<Vec<u8>, PitchError> {
         let content_id = add_obj(&mut objs, content_body);
 
         let page_obj = format!(
-            "<< /Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 {PAGE_W:.0} {PAGE_H:.0}] /StructParents {idx} /Resources << /Font << /F1 {font_reg} 0 R /F2 {font_bold} 0 R /F3 {font_mono} 0 R >> /XObject << /Im0 {img_id} 0 R >> >> /Contents {content_id} 0 R >>"
+            "<< /Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 {PAGE_W:.0} {PAGE_H:.0}] /StructParents {idx} /Resources << /Font << /F1 {font_reg} 0 R /F2 {font_bold} 0 R /F3 {font_mono_bold} 0 R /F4 {font_mono} 0 R >> >> /Contents {content_id} 0 R >>"
         );
         let page_id = add_obj(&mut objs, page_obj.into_bytes());
         page_ids.push(page_id);
@@ -179,9 +178,16 @@ fn render_page_stream(
         &slide.lead,
     );
 
-    // Marked Figure XObject (16:9 hero diagram)
+    // Native vector SVG diagram inside marked /Figure content block
     let _ = writeln!(s, "/Figure << /MCID 0 >> BDC");
-    let _ = writeln!(s, "q 528 0 0 297 138 142 cm /Im0 Do Q");
+    let _ = writeln!(
+        s,
+        "q {HERO_X0:.2} {HERO_Y0:.2} {HERO_W:.2} {HERO_H:.2} re W n"
+    );
+    for op in parse_svg_ops(&slide.svg_content) {
+        emit_svg_op(&mut s, op);
+    }
+    let _ = writeln!(s, "Q");
     let _ = writeln!(s, "EMC");
 
     // Bullets
@@ -256,10 +262,280 @@ fn render_page_stream(
     s
 }
 
+#[inline]
+fn map_x(sx: f32) -> f32 {
+    HERO_X0 + sx * HERO_SCALE
+}
+
+#[inline]
+fn map_y(sy: f32) -> f32 {
+    HERO_Y0 + (720.0 - sy) * HERO_SCALE
+}
+
+#[inline]
+fn fmt_rgb(c: [u8; 4]) -> String {
+    format!(
+        "{:.3} {:.3} {:.3}",
+        c[0] as f32 / 255.0,
+        c[1] as f32 / 255.0,
+        c[2] as f32 / 255.0
+    )
+}
+
+fn emit_svg_op(out: &mut String, op: SvgOp) {
+    match op {
+        SvgOp::Rect {
+            x,
+            y,
+            w,
+            h,
+            rx,
+            fill,
+            stroke,
+            stroke_w,
+        } => {
+            if fill.is_none() && stroke.is_none() {
+                return;
+            }
+            let px = map_x(x);
+            let py = map_y(y + h);
+            let pw = w * HERO_SCALE;
+            let ph = h * HERO_SCALE;
+            let pr = (rx * HERO_SCALE).max(0.0).min(pw * 0.5).min(ph * 0.5);
+            if let Some(fc) = fill {
+                let _ = write!(out, "{} rg ", fmt_rgb(fc));
+            }
+            if let Some(sc) = stroke {
+                let _ = write!(
+                    out,
+                    "{} RG {:.2} w ",
+                    fmt_rgb(sc),
+                    (stroke_w * HERO_SCALE).max(0.35)
+                );
+            }
+            append_rounded_rect_path(out, px, py, pw, ph, pr);
+            match (fill.is_some(), stroke.is_some()) {
+                (true, true) => {
+                    let _ = writeln!(out, "B");
+                }
+                (true, false) => {
+                    let _ = writeln!(out, "f");
+                }
+                (false, true) => {
+                    let _ = writeln!(out, "S");
+                }
+                (false, false) => {}
+            }
+        }
+        SvgOp::Circle {
+            cx,
+            cy,
+            r,
+            fill,
+            stroke,
+            stroke_w,
+        } => {
+            if fill.is_none() && stroke.is_none() {
+                return;
+            }
+            let px = map_x(cx);
+            let py = map_y(cy);
+            let pr = r * HERO_SCALE;
+            let k = pr * BEZIER_K;
+            if let Some(fc) = fill {
+                let _ = write!(out, "{} rg ", fmt_rgb(fc));
+            }
+            if let Some(sc) = stroke {
+                let _ = write!(
+                    out,
+                    "{} RG {:.2} w ",
+                    fmt_rgb(sc),
+                    (stroke_w * HERO_SCALE).max(0.35)
+                );
+            }
+            let _ = write!(
+                out,
+                "{:.2} {:.2} m {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c h ",
+                px + pr,
+                py,
+                px + pr,
+                py + k,
+                px + k,
+                py + pr,
+                px,
+                py + pr,
+                px - k,
+                py + pr,
+                px - pr,
+                py + k,
+                px - pr,
+                py,
+                px - pr,
+                py - k,
+                px - k,
+                py - pr,
+                px,
+                py - pr,
+                px + k,
+                py - pr,
+                px + pr,
+                py - k,
+                px + pr,
+                py,
+            );
+            match (fill.is_some(), stroke.is_some()) {
+                (true, true) => {
+                    let _ = writeln!(out, "B");
+                }
+                (true, false) => {
+                    let _ = writeln!(out, "f");
+                }
+                (false, true) => {
+                    let _ = writeln!(out, "S");
+                }
+                (false, false) => {}
+            }
+        }
+        SvgOp::Line {
+            x1,
+            y1,
+            x2,
+            y2,
+            stroke,
+            stroke_w,
+        } => {
+            let _ = writeln!(
+                out,
+                "{} RG {:.2} w {:.2} {:.2} m {:.2} {:.2} l S",
+                fmt_rgb(stroke),
+                (stroke_w * HERO_SCALE).max(0.35),
+                map_x(x1),
+                map_y(y1),
+                map_x(x2),
+                map_y(y2),
+            );
+        }
+        SvgOp::Polygon { points, fill } => {
+            if let Some(&(fx, fy)) = points.first() {
+                let _ = write!(
+                    out,
+                    "{} rg {:.2} {:.2} m",
+                    fmt_rgb(fill),
+                    map_x(fx),
+                    map_y(fy)
+                );
+                for &(px, py) in points.iter().skip(1) {
+                    let _ = write!(out, " {:.2} {:.2} l", map_x(px), map_y(py));
+                }
+                let _ = writeln!(out, " h f");
+            }
+        }
+        SvgOp::Text {
+            x,
+            y,
+            size,
+            fill,
+            anchor,
+            font_family,
+            font_weight,
+            text,
+        } => {
+            if text.is_empty() {
+                return;
+            }
+            let is_mono = font_family.to_ascii_lowercase().contains("mono");
+            let is_bold = font_weight >= 600;
+            let font = match (is_mono, is_bold) {
+                (true, true) => "F3",
+                (true, false) => "F4",
+                (false, true) => "F2",
+                (false, false) => "F1",
+            };
+            let pt_size = (size * HERO_SCALE).max(4.5);
+            let width_pt = estimate_text_width_pt(&text, pt_size, is_mono, is_bold);
+            let px = match anchor.as_str() {
+                "middle" => map_x(x) - width_pt * 0.5,
+                "end" => map_x(x) - width_pt,
+                _ => map_x(x),
+            };
+            let py = map_y(y);
+            draw_text(out, font, pt_size, px, py, &fmt_rgb(fill), &text);
+        }
+    }
+}
+
+fn append_rounded_rect_path(out: &mut String, x: f32, y: f32, w: f32, h: f32, r: f32) {
+    if r <= 0.1 {
+        let _ = write!(out, "{x:.2} {y:.2} {w:.2} {h:.2} re ");
+        return;
+    }
+    let k = r * BEZIER_K;
+    let _ = write!(
+        out,
+        "{:.2} {:.2} m {:.2} {:.2} l {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c \
+{:.2} {:.2} l {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c \
+{:.2} {:.2} l {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c \
+{:.2} {:.2} l {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c h ",
+        x + r,
+        y,
+        x + w - r,
+        y,
+        x + w - r + k,
+        y,
+        x + w,
+        y + r - k,
+        x + w,
+        y + r,
+        x + w,
+        y + h - r,
+        x + w,
+        y + h - r + k,
+        x + w - r + k,
+        y + h,
+        x + w - r,
+        y + h,
+        x + r,
+        y + h,
+        x + r - k,
+        y + h,
+        x,
+        y + h - r + k,
+        x,
+        y + h - r,
+        x,
+        y + r,
+        x,
+        y + r - k,
+        x + r - k,
+        y,
+        x + r,
+        y,
+    );
+}
+
+fn estimate_text_width_pt(text: &str, pt_size: f32, is_mono: bool, is_bold: bool) -> f32 {
+    if is_mono {
+        return (text.chars().count() as f32) * pt_size * 0.60;
+    }
+    let bold_factor = if is_bold { 1.05 } else { 1.0 };
+    let units: f32 = text
+        .chars()
+        .map(|ch| match ch {
+            'i' | 'l' | 'I' | 'j' | '.' | ',' | ':' | ';' | '!' | '·' | '\'' | '|' => 0.28,
+            'f' | 'r' | 't' | '-' | '(' | ')' | '/' | ' ' => 0.33,
+            'm' | 'w' | 'M' | 'W' | '@' | '%' => 0.82,
+            'A'..='Z' => 0.66,
+            '0'..='9' | '$' | '+' | '=' => 0.56,
+            _ => 0.52,
+        })
+        .sum();
+    units * pt_size * bold_factor
+}
+
 fn draw_text(out: &mut String, font: &str, size: f32, x: f32, y: f32, rgb: &str, text: &str) {
     let _ = writeln!(
         out,
-        "BT {rgb} rg /{font} {size:.1} Tf {x:.1} {y:.1} Td ({}) Tj ET",
+        "BT {rgb} rg /{font} {size:.2} Tf {x:.2} {y:.2} Td ({}) Tj ET",
         pdf_escape(text)
     );
 }
@@ -267,13 +543,26 @@ fn draw_text(out: &mut String, font: &str, size: f32, x: f32, y: f32, rgb: &str,
 fn pdf_escape(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for ch in raw.chars() {
-        let safe = match ch {
-            '—' | '–' => '-',
-            '·' | '•' => '-',
-            '☠' => '*',
-            c if c.is_ascii() => c,
-            _ => ' ',
-        };
+        match ch {
+            '·' => {
+                out.push_str("\\267");
+                continue;
+            }
+            '•' => {
+                out.push_str("\\225");
+                continue;
+            }
+            '—' | '–' => {
+                out.push('-');
+                continue;
+            }
+            '☠' => {
+                out.push('*');
+                continue;
+            }
+            _ => {}
+        }
+        let safe = if ch.is_ascii() { ch } else { ' ' };
         match safe {
             '(' => out.push_str("\\("),
             ')' => out.push_str("\\)"),
