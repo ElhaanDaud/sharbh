@@ -1192,8 +1192,13 @@ papers:
         evidence: Executable orchestration benchmark grading multi-agent task decomposition and handoff execution.
         sharbh_implication: Validate agent-authored plans against `srx-kernel` DAG invariants before dispatching worker leases.
         target_artifact: specs/kernel.md
+      - id: C2
+        claim: Runtime workflow errors emerge at handoff boundaries when worker outputs violate downstream input contracts.
+        evidence: WorkflowArena grades executable step transitions across decomposed multi-agent workflows.
+        sharbh_implication: Schema-check every inter-task handoff envelope inside `srx-kernel` before waking downstream DAG nodes.
+        target_artifact: specs/kernel.md
     limitations: Benchmark workloads focus on synthetic multi-step workflows rather than large Rust repos.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: f06be4821c9bb50ec76f097077580505047bf513b13e13ccd44653baaeead76e
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:2611.19140
@@ -1652,8 +1657,13 @@ papers:
         evidence: Threat-model synthesis linking prompt injection history with modern agent tool chains.
         sharbh_implication: Pair `Cedar` capability rules with OS-level confinement rather than text-only guardrails.
         target_artifact: specs/sandbox.md
+      - id: C2
+        claim: Hybrid threat chains exploit weak trust separation between retrieved tool data and privileged actions.
+        evidence: Taxonomy maps multi-stage prompt injection chains onto classical application vulnerability classes.
+        sharbh_implication: Preserve monotonic `TrustRank` taint across `AgentPolicyGate` decisions and egress proxy hops.
+        target_artifact: specs/sandbox.md
     limitations: Descriptive threat analysis without large-scale quantitative exploit benchmarks.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 885461805e23750068ce0eab8e5c1704a44824d6ceb0b1c27292c378fb8744b5
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:2510.12252
@@ -2446,8 +2456,13 @@ papers:
         evidence: Lean 4 retrieval and proving evaluation across new lemma repositories.
         sharbh_implication: Prefer graph-dependency ranking over embedding similarity alone when retrieving spec proofs.
         target_artifact: specs/verify.md
+      - id: C2
+        claim: Dependency-aware premise selection helps proof assistants retrieve newly authored lemmas with low prior frequency.
+        evidence: DAPS compares dependency-aware ranking against embedding similarity across Lean 4 proving tasks.
+        sharbh_implication: Combine `SCIP` import edges with lexical search when `srx-verify` builds proof-check contexts.
+        target_artifact: specs/verify.md
     limitations: Focuses on Lean 4 libraries; transfer to Verus lemma retrieval requires validation.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: a77d9dfeeec225823bdd4a6e05e5bbd0feb9f0bb227c5597cc05b9851fb837cd
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:2612.06013
@@ -2982,8 +2997,13 @@ papers:
         evidence: Theoretical and empirical speedup analysis on Transformer models (ICML 2023).
         sharbh_implication: Keep draft-verification compatibility optional inside local `srx-llm` inference backends.
         target_artifact: adr/0006-transport.md
+      - id: C2
+        claim: Speculative speedup scales directly with draft token acceptance rate and draft-to-target compute ratio.
+        evidence: Formal latency model derived in the ICML 2023 speculative decoding analysis.
+        sharbh_implication: Disable draft speculation automatically when acceptance drops below break-even during code edits.
+        target_artifact: specs/agent.md
     limitations: Speedup drops sharply when draft acceptance rate falls on out-of-distribution code edits.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 8967e2daab74178b8a73a6f0b0780c5cbb40f9f6dcbd5c456b24a89c128c52ed
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:2305.13971
@@ -3634,8 +3654,13 @@ papers:
         evidence: Comparative architectural and performance analysis across industrial co-editing workloads.
         sharbh_implication: Choose CRDT (`loro`) over OT for peer-to-peer `iroh` sessions without a mandatory central server.
         target_artifact: adr/0002-crdt.md
+      - id: C2
+        claim: CRDT metadata retention drives memory overhead unless systems prune or compact historical operation logs.
+        evidence: Architectural trade-off analysis between transformation functions and persistent CRDT state metadata.
+        sharbh_implication: Run periodic shallow `loro` snapshot compaction in `CrdtStore` to stay below the 40 MB RSS ceiling.
+        target_artifact: specs/collab.md
     limitations: Predates compact event-graph CRDT designs such as Eg-walker.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 2ee5e5c4f21f18ab4ec573c563a986470fbf101aa749dd5dde517605d5b62f07
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:2006.10494
@@ -7313,8 +7338,13 @@ papers:
         evidence: Empirical survey of 197 applications plus a headless benchmark spanning Rust `ratatui` and Go `bubbletea`.
         sharbh_implication: Build interactive headless key-input regression suites for Sharbh TUI panes inside `srx-pty`.
         target_artifact: specs/pty.md
+      - id: C2
+        claim: Headless key-sequence playback detects modal state, focus, and resize defects missed by static snapshot checks.
+        evidence: Interactive headless benchmark evaluates stateful TUI transitions across Rust and Go frameworks.
+        sharbh_implication: Pair static frame assertions with stateful key-input scripts inside `srx-verify` TUI lanes.
+        target_artifact: specs/verify.md
     limitations: Evaluates open-source CLI apps without measuring GPU-accelerated desktop terminal panes.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: bde831a703ae18dcde846f3ad96b78caf08c5e54686c62952a9a09653ab7cbb8
     cache_text_sha256: null
     admitted_on: 2026-12-21
   - canonical_id: arxiv:2612.19426
@@ -7450,8 +7480,13 @@ papers:
         evidence: "Trained across 680,000 hours of labeled internet audio and evaluated across diverse speech benchmarks."
         sharbh_implication: Retain Whisper-family quantized ONNX models as an accuracy baseline beside FastConformer TDT in `srx-speech`.
         target_artifact: specs/collab.md
+      - id: C2
+        claim: Encoder-decoder ASR models trade higher streaming latency for broad multilingual and noise robustness.
+        evidence: Benchmark comparison of zero-shot Whisper decoding across accented, noisy, and multilingual speech sets.
+        sharbh_implication: Default to low-latency `Parakeet INT8` TDT for live voice turns and keep Whisper as an offline fallback baseline.
+        target_artifact: specs/collab.md
     limitations: Autoregressive encoder-decoder design has higher streaming latency than transducer decoders.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 6337bde031b2f237547a977b022f831169a7e05b4d9047f29501166d83594566
     cache_text_sha256: null
     admitted_on: 2026-12-21
   - canonical_id: arxiv:2005.08100
@@ -8216,7 +8251,7 @@ papers:
         sharbh_implication: Scope agent membership strictly inside MLS-encrypted `srx-collab` epochs with explicit mention routing.
         target_artifact: specs/collab.md
     limitations: Examines consumer chat-platform bot APIs rather than MLS-native developer workspaces.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 733315bbf2e8928593f39e21231c5743a07577b15e8d49345a540052f463364e
     cache_text_sha256: null
     admitted_on: 2026-12-21
   - canonical_id: arxiv:2111.00169
@@ -8302,8 +8337,13 @@ papers:
         evidence: Causal provenance and virtual-time detonation analysis over real IDE marketplace extensions.
         sharbh_implication: Execute Sharbh plugins strictly inside capability-attenuated `WASI 0.3` sandboxes instead of Node hosts.
         target_artifact: specs/sandbox.md
+      - id: C2
+        claim: Time-delayed or conditional triggers evade brief static checks inside plugin marketplace review pipelines.
+        evidence: Virtual-time detonation exposes delayed malicious behaviors across real IDE extension packages.
+        sharbh_implication: Keep third-party plugins default-off with explicit capability grants and runtime `Cedar` mediation on every call.
+        target_artifact: specs/surfaces.md
     limitations: Dynamic detonation adds analysis cost for marketplace admission pipelines.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 4cd73cf8a0384796485c441b30b2c3cfc3d54e0a6b9b29fc65877bd601c3184a
     cache_text_sha256: null
     admitted_on: 2026-12-21
   - canonical_id: arxiv:2611.33314
@@ -8700,8 +8740,13 @@ papers:
         evidence: Controlled 60-session evaluation spanning six language models across four model providers.
         sharbh_implication: Enforce provenance gates deterministically in the `srx-policy` runtime instead of relying on model obedience.
         target_artifact: specs/agent.md
+      - id: C2
+        claim: Provenance-gate protection overhead differs sharply across model families on identical multi-session memory tasks.
+        evidence: Cross-vendor comparison measures task utility and defense cost across six models in 60-session workloads.
+        sharbh_implication: Report policy-denial counts separately from model quality scores inside `ADEMark` memory evaluations.
+        target_artifact: specs/sandbox.md
     limitations: Single synthetic 60-session suite may understate edge cases in large multi-repo teams.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: d779251add6fed5d01b522b51ab338f65b87d22e46effa90e9238531ea7f20f1
     cache_text_sha256: null
     admitted_on: 2026-12-21
   - canonical_id: arxiv:2612.25697
@@ -9195,8 +9240,13 @@ papers:
         evidence: Agentless achieves 32.00% (96/300) on SWE-bench Lite at $0.70 average cost per task (FSE 2025).
         sharbh_implication: Keep deterministic localization-repair-verify pipelines as the baseline inside `ADEMark` and `srx-agent`.
         target_artifact: specs/agent.md
+      - id: C2
+        claim: Hierarchical localization before patch sampling cuts irrelevant context and reduces failed edit attempts.
+        evidence: Ablation across file, class/function, and edit-location phases reported in the FSE 2025 Agentless evaluation.
+        sharbh_implication: Use `srx-index` AST skeletons and symbol graphs to narrow scope before requesting file edits.
+        target_artifact: design/landscape.md
     limitations: Fixed pipelines handle open-ended multi-command repository exploration less flexibly than interactive agents.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 1675c2dcd5ecaef47e8a4356062f60be642cee82e1bbacb044c9d047dce4c856
     cache_text_sha256: null
     admitted_on: 2026-12-22
   - canonical_id: arxiv:2503.17332
@@ -10378,8 +10428,13 @@ papers:
         evidence: Evaluation combines synthetic programs with known reachability and real-world sample-unit invariance checks for estimator stability.
         sharbh_implication: Do not halt VerifyLane 2 fuzz campaigns from statistical coverage estimates alone; enforce deterministic time and corpus caps.
         target_artifact: specs/verify.md
+      - id: C2
+        claim: Sample-unit invariance tests expose unstable estimator projections even when real-world reachability ground truth is absent.
+        evidence: Paper evaluates estimator consistency across varied sample partition sizes on real fuzzing targets.
+        sharbh_implication: Require time-bounded fuzz budgets and report coverage growth curves rather than extrapolated stop claims.
+        target_artifact: specs/verify.md
     limitations: Preprint defines an evaluation protocol and reports reliability checks across synthetic and real target programs.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 4cfd66094c0a0ca82b590dab4180a015c8c59749cbb70d049c1668c0e6aa271d
     cache_text_sha256: null
     admitted_on: 2026-12-23
   - canonical_id: arxiv:2509.24032

@@ -78,7 +78,9 @@ This domain covers command-line agent benchmarks, general terminal computer use,
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`imprecision`) | Relation `adopt`
 * **Summary:** Surveys 197 real-world TUI apps across Rust `ratatui` and Go `bubbletea`, finding only 12 percent of tests exercise interactive UI behavior.
 * **Claim C1:** Most TUI projects check static frames instead of driving stateful keyboard input loops. **Evidence:** Empirical survey of 197 applications plus a headless benchmark spanning Rust `ratatui` and Go `bubbletea`. **Sharbh Implication:** Build interactive headless key-input regression suites for Sharbh TUI panes inside `srx-pty`. ([`specs/pty.md`](../specs/pty.md))
+* **Claim C2:** Headless key-sequence playback detects modal state, focus, and resize defects missed by static snapshot checks. **Evidence:** Interactive headless benchmark evaluates stateful TUI transitions across Rust and Go frameworks. **Sharbh Implication:** Pair static frame assertions with stateful key-input scripts inside `srx-verify` TUI lanes. ([`specs/verify.md`](../specs/verify.md))
 * **Limitations:** Evaluates open-source CLI apps without measuring GPU-accelerated desktop terminal panes.
+* **Local Cache Verification:** PDF SHA-256 `bde831a703ae18dc` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2606.28480`](https://arxiv.org/abs/2606.28480) — TUA-Bench: A Benchmark for General-Purpose Terminal-Use Agents
 

@@ -81,6 +81,7 @@ This domain covers QUIC transport, HTTP/3 framing, NAT hole punching, and Messag
 * **Summary:** Analyzes privacy risks of automated bots in group messaging platforms where bots observe sender identities and unintended room messages.
 * **Claim C1:** Group-chat bots routinely receive messages and identity metadata far beyond their scoped task. **Evidence:** Empirical dataset study exposing over-broad message visibility and cross-group linking risks. **Sharbh Implication:** Scope agent membership strictly inside MLS-encrypted `srx-collab` epochs with explicit mention routing. ([`specs/collab.md`](../specs/collab.md))
 * **Limitations:** Examines consumer chat-platform bot APIs rather than MLS-native developer workspaces.
+* **Local Cache Verification:** PDF SHA-256 `733315bbf2e89285` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2309.16395v1`](https://arxiv.org/abs/2309.16395v1) — QUIC on the Highway: Evaluating Performance on High-rate Links
 

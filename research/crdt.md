@@ -130,7 +130,9 @@ This domain covers sequence CRDTs, Eg-walker, undo semantics, OT-vs-CRDT trade-o
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`imprecision`) | Relation `baseline`
 * **Summary:** This study compares engineering trade-offs between Operational Transformation and CRDTs in collaborative editors.
 * **Claim C1:** OT requires central sequencing for simplicity while CRDTs trade extra metadata for decentralized merging. **Evidence:** Comparative architectural and performance analysis across industrial co-editing workloads. **Sharbh Implication:** Choose CRDT (`loro`) over OT for peer-to-peer `iroh` sessions without a mandatory central server. ([`adr/0002-crdt.md`](../adr/0002-crdt.md))
+* **Claim C2:** CRDT metadata retention drives memory overhead unless systems prune or compact historical operation logs. **Evidence:** Architectural trade-off analysis between transformation functions and persistent CRDT state metadata. **Sharbh Implication:** Run periodic shallow `loro` snapshot compaction in `CrdtStore` to stay below the 40 MB RSS ceiling. ([`specs/collab.md`](../specs/collab.md))
 * **Limitations:** Predates compact event-graph CRDT designs such as Eg-walker.
+* **Local Cache Verification:** PDF SHA-256 `2ee5e5c4f21f18ab` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`10.1016/j.jpdc.2017.08.003`](https://doi.org/10.1016/j.jpdc.2017.08.003) — Delta state replicated data types
 

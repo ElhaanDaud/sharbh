@@ -178,7 +178,9 @@ This domain covers grammar-constrained decoding speed, parser bias correction, d
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `adopt`
 * **Summary:** Speculative decoding accelerates autoregressive inference by drafting candidate tokens and verifying them in parallel.
 * **Claim C1:** Parallel verification preserves the target model's exact output distribution while cutting serial forward passes. **Evidence:** Theoretical and empirical speedup analysis on Transformer models (ICML 2023). **Sharbh Implication:** Keep draft-verification compatibility optional inside local `srx-llm` inference backends. ([`adr/0006-transport.md`](../adr/0006-transport.md))
+* **Claim C2:** Speculative speedup scales directly with draft token acceptance rate and draft-to-target compute ratio. **Evidence:** Formal latency model derived in the ICML 2023 speculative decoding analysis. **Sharbh Implication:** Disable draft speculation automatically when acceptance drops below break-even during code edits. ([`specs/agent.md`](../specs/agent.md))
 * **Limitations:** Speedup drops sharply when draft acceptance rate falls on out-of-distribution code edits.
+* **Local Cache Verification:** PDF SHA-256 `8967e2daab74178b` (verified locally under gitignored `.srx/research-cache/`)
 
 ## Cross-References
 

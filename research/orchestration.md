@@ -109,7 +109,9 @@ This domain covers specification-driven agent workflows, structured multi-agent 
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`imprecision`) | Relation `validate`
 * **Summary:** WorkflowArena evaluates LLM-authored executable workflows that instantiate and coordinate worker agents at runtime.
 * **Claim C1:** Dynamic runtime workflow authoring shifts structural correctness risks from developers to the model. **Evidence:** Executable orchestration benchmark grading multi-agent task decomposition and handoff execution. **Sharbh Implication:** Validate agent-authored plans against `srx-kernel` DAG invariants before dispatching worker leases. ([`specs/kernel.md`](../specs/kernel.md))
+* **Claim C2:** Runtime workflow errors emerge at handoff boundaries when worker outputs violate downstream input contracts. **Evidence:** WorkflowArena grades executable step transitions across decomposed multi-agent workflows. **Sharbh Implication:** Schema-check every inter-task handoff envelope inside `srx-kernel` before waking downstream DAG nodes. ([`specs/kernel.md`](../specs/kernel.md))
 * **Limitations:** Benchmark workloads focus on synthetic multi-step workflows rather than large Rust repos.
+* **Local Cache Verification:** PDF SHA-256 `f06be4821c9bb50e` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2503.13657v3`](https://arxiv.org/abs/2503.13657v3) — Why Do Multi-Agent LLM Systems Fail?
 

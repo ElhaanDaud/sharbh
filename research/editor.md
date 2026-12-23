@@ -42,7 +42,9 @@ This domain covers rope buffers, versioned text structures, incremental GLR pars
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`imprecision`) | Relation `threat`
 * **Summary:** Presents VSGuard to detect malicious IDE extensions that run unsandboxed inside Node.js extension hosts with full user OS privileges.
 * **Claim C1:** Unsandboxed Node.js extension hosts grant third-party plugins full developer OS privileges. **Evidence:** Causal provenance and virtual-time detonation analysis over real IDE marketplace extensions. **Sharbh Implication:** Execute Sharbh plugins strictly inside capability-attenuated `WASI 0.3` sandboxes instead of Node hosts. ([`specs/sandbox.md`](../specs/sandbox.md))
+* **Claim C2:** Time-delayed or conditional triggers evade brief static checks inside plugin marketplace review pipelines. **Evidence:** Virtual-time detonation exposes delayed malicious behaviors across real IDE extension packages. **Sharbh Implication:** Keep third-party plugins default-off with explicit capability grants and runtime `Cedar` mediation on every call. ([`specs/surfaces.md`](../specs/surfaces.md))
 * **Limitations:** Dynamic detonation adds analysis cost for marketplace admission pipelines.
+* **Local Cache Verification:** PDF SHA-256 `4cd73cf8a0384796` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2611.33314v1`](https://arxiv.org/abs/2611.33314v1) — Building a Unified Inline Code Editing Model for GitHub Copilot
 

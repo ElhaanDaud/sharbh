@@ -178,7 +178,9 @@ This domain covers repository-level coding agents, benchmark reliability, test o
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `counterpoint`
 * **Summary:** Agentless uses a fixed localization, repair, and validation pipeline to rival open-source autonomous agents at lower cost.
 * **Claim C1:** A simple three-phase pipeline outperforms complex autonomous agent loops on SWE-bench Lite at low cost. **Evidence:** Agentless achieves 32.00% (96/300) on SWE-bench Lite at $0.70 average cost per task (FSE 2025). **Sharbh Implication:** Keep deterministic localization-repair-verify pipelines as the baseline inside `ADEMark` and `srx-agent`. ([`specs/agent.md`](../specs/agent.md))
+* **Claim C2:** Hierarchical localization before patch sampling cuts irrelevant context and reduces failed edit attempts. **Evidence:** Ablation across file, class/function, and edit-location phases reported in the FSE 2025 Agentless evaluation. **Sharbh Implication:** Use `srx-index` AST skeletons and symbol graphs to narrow scope before requesting file edits. ([`design/landscape.md`](../design/landscape.md))
 * **Limitations:** Fixed pipelines handle open-ended multi-command repository exploration less flexibly than interactive agents.
+* **Local Cache Verification:** PDF SHA-256 `1675c2dcd5ecaef4` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2407.01502v1`](https://arxiv.org/abs/2407.01502v1) — AI Agents That Matter
 

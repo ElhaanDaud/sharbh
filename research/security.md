@@ -167,7 +167,9 @@ This domain covers prompt injection defenses, capability-scoped harnesses, autho
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`imprecision`) | Relation `threat`
 * **Summary:** Prompt Injection 2.0 catalogs hybrid threats combining prompt injection with classical application vulnerabilities.
 * **Claim C1:** Pure text filters fail against hybrid chains that pair injection with tool misuse and parser bugs. **Evidence:** Threat-model synthesis linking prompt injection history with modern agent tool chains. **Sharbh Implication:** Pair `Cedar` capability rules with OS-level confinement rather than text-only guardrails. ([`specs/sandbox.md`](../specs/sandbox.md))
+* **Claim C2:** Hybrid threat chains exploit weak trust separation between retrieved tool data and privileged actions. **Evidence:** Taxonomy maps multi-stage prompt injection chains onto classical application vulnerability classes. **Sharbh Implication:** Preserve monotonic `TrustRank` taint across `AgentPolicyGate` decisions and egress proxy hops. ([`specs/sandbox.md`](../specs/sandbox.md))
 * **Limitations:** Descriptive threat analysis without large-scale quantitative exploit benchmarks.
+* **Local Cache Verification:** PDF SHA-256 `885461805e237500` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2503.18813v2`](https://arxiv.org/abs/2503.18813v2) — Defeating Prompt Injections by Design
 

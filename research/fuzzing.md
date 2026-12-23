@@ -107,7 +107,9 @@ This domain covers automated penetration testing, coverage-guided property-based
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `counterpoint`
 * **Summary:** Statistical maximum-coverage estimators for fuzz campaigns lack reliable ground-truth benchmarks and need invariance checks across sample sizes.
 * **Claim C1:** Species-richness reachability estimators cannot serve as sole stop criteria without ground-truth and sample-size reliability checks. **Evidence:** Evaluation combines synthetic programs with known reachability and real-world sample-unit invariance checks for estimator stability. **Sharbh Implication:** Do not halt VerifyLane 2 fuzz campaigns from statistical coverage estimates alone; enforce deterministic time and corpus caps. ([`specs/verify.md`](../specs/verify.md))
+* **Claim C2:** Sample-unit invariance tests expose unstable estimator projections even when real-world reachability ground truth is absent. **Evidence:** Paper evaluates estimator consistency across varied sample partition sizes on real fuzzing targets. **Sharbh Implication:** Require time-bounded fuzz budgets and report coverage growth curves rather than extrapolated stop claims. ([`specs/verify.md`](../specs/verify.md))
 * **Limitations:** Preprint defines an evaluation protocol and reports reliability checks across synthetic and real target programs.
+* **Local Cache Verification:** PDF SHA-256 `4cfd66094c0a0ca8` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`10.1109/sp54263.2024.00137`](https://doi.org/10.1109/sp54263.2024.00137) — SoK: Prudent Evaluation Practices for Fuzzing
 

@@ -88,7 +88,9 @@ This domain covers Rust verification harnesses, aliasing semantics, SMT solvers,
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`imprecision`) | Relation `baseline`
 * **Summary:** DAPS introduces dependency-aware premise selection for Lean 4 theorem proving to retrieve newly authored lemmas.
 * **Claim C1:** Similarity-only retrieval skews toward popular foundational lemmas and misses repository-local dependencies. **Evidence:** Lean 4 retrieval and proving evaluation across new lemma repositories. **Sharbh Implication:** Prefer graph-dependency ranking over embedding similarity alone when retrieving spec proofs. ([`specs/verify.md`](../specs/verify.md))
+* **Claim C2:** Dependency-aware premise selection helps proof assistants retrieve newly authored lemmas with low prior frequency. **Evidence:** DAPS compares dependency-aware ranking against embedding similarity across Lean 4 proving tasks. **Sharbh Implication:** Combine `SCIP` import edges with lexical search when `srx-verify` builds proof-check contexts. ([`specs/verify.md`](../specs/verify.md))
 * **Limitations:** Focuses on Lean 4 libraries; transfer to Verus lemma retrieval requires validation.
+* **Local Cache Verification:** PDF SHA-256 `a77d9dfeeec22582` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2610.29755v1`](https://arxiv.org/abs/2610.29755v1) — VeruSteer: Learning What to Repair Next in Verus
 

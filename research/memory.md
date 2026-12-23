@@ -77,7 +77,9 @@ This domain covers hierarchical agent memory, temporal knowledge graphs, hybrid 
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`imprecision`) | Relation `validate`
 * **Summary:** Measures the cost and model-versus-runtime attribution of provenance-gated agent memory across six language models from four vendors in 60-session workloads.
 * **Claim C1:** Runtime provenance gating blocks cross-session poisoning while revealing measurable model-vs-runtime protection costs. **Evidence:** Controlled 60-session evaluation spanning six language models across four model providers. **Sharbh Implication:** Enforce provenance gates deterministically in the `srx-policy` runtime instead of relying on model obedience. ([`specs/agent.md`](../specs/agent.md))
+* **Claim C2:** Provenance-gate protection overhead differs sharply across model families on identical multi-session memory tasks. **Evidence:** Cross-vendor comparison measures task utility and defense cost across six models in 60-session workloads. **Sharbh Implication:** Report policy-denial counts separately from model quality scores inside `ADEMark` memory evaluations. ([`specs/sandbox.md`](../specs/sandbox.md))
 * **Limitations:** Single synthetic 60-session suite may understate edge cases in large multi-repo teams.
+* **Local Cache Verification:** PDF SHA-256 `d779251add6fed5d` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2611.20455v1`](https://arxiv.org/abs/2611.20455v1) — Embeddings vs. Grep: Rethinking the Dense Advantage in Code Search
 

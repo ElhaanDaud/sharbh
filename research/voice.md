@@ -132,7 +132,9 @@ This domain covers linear-complexity conformer encoders, token-and-duration tran
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `baseline`
 * **Summary:** Introduces Whisper, demonstrating that large-scale weakly supervised multilingual speech training achieves strong zero-shot ASR robustness across benchmarks.
 * **Claim C1:** Weakly supervised multilingual training yields strong zero-shot robustness without task-specific fine-tuning. **Evidence:** Trained across 680,000 hours of labeled internet audio and evaluated across diverse speech benchmarks. **Sharbh Implication:** Retain Whisper-family quantized ONNX models as an accuracy baseline beside FastConformer TDT in `srx-speech`. ([`specs/collab.md`](../specs/collab.md))
+* **Claim C2:** Encoder-decoder ASR models trade higher streaming latency for broad multilingual and noise robustness. **Evidence:** Benchmark comparison of zero-shot Whisper decoding across accented, noisy, and multilingual speech sets. **Sharbh Implication:** Default to low-latency `Parakeet INT8` TDT for live voice turns and keep Whisper as an offline fallback baseline. ([`specs/collab.md`](../specs/collab.md))
 * **Limitations:** Autoregressive encoder-decoder design has higher streaming latency than transducer decoders.
+* **Local Cache Verification:** PDF SHA-256 `6337bde031b2f237` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2005.08100v1`](https://arxiv.org/abs/2005.08100v1) — Conformer: Convolution-augmented Transformer for Speech Recognition
 
