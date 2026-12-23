@@ -1247,73 +1247,194 @@ fn apply_mesh_layer(
     raw_json: &str,
     mode: LayerMode,
 ) -> Result<(), KernelError> {
+    const HARD_MAX_RELAY_TRANSFER_CAP_MIB: u32 = 1_024;
+    const HARD_MAX_RELAY_DAILY_CAP_MIB: u32 = 16_384;
+    const HARD_MAX_PROBE_TIMEOUT_MS: u32 = 10_000;
+    const HARD_MAX_MESH_RETRIES: u8 = 10;
+    const HARD_MIN_COOLDOWN_SECS: u32 = 1;
+    const HARD_MAX_COOLDOWN_SECS: u32 = 86_400;
+
     let parsed: PartialMeshConfig = serde_json::from_str(raw_json).map_err(|e| {
         KernelError::ConfigWeakenDenied(format!("malformed mesh config layer: {e}"))
     })?;
-    let tighten_only = mode != LayerMode::Unrestricted;
     if parsed.schema_version.unwrap_or(1) != 1 {
         return Err(KernelError::ConfigWeakenDenied(
             "unsupported mesh schema_version".into(),
         ));
     }
-    if let Some(enabled) = parsed.enabled {
-        if tighten_only && !cfg.enabled && enabled {
-            return Err(KernelError::ConfigWeakenDenied("mesh.enabled".into()));
-        }
-        cfg.enabled = enabled;
+
+    // Validate hard bounds in every mode before applying layer semantics.
+    if let Some(v) = parsed.relay_daily_cap_mib
+        && (v == 0 || v > HARD_MAX_RELAY_DAILY_CAP_MIB)
+    {
+        return Err(KernelError::ConfigWeakenDenied(format!(
+            "mesh.relay_daily_cap_mib out of bounds (1..={HARD_MAX_RELAY_DAILY_CAP_MIB})"
+        )));
     }
-    if let Some(profile) = parsed.donor_profile {
-        if tighten_only && donor_profile_rank(profile) > donor_profile_rank(cfg.donor_profile) {
-            return Err(KernelError::ConfigWeakenDenied("mesh.donor_profile".into()));
-        }
-        cfg.donor_profile = profile;
+    if let Some(v) = parsed.relay_transfer_cap_mib
+        && (v == 0 || v > HARD_MAX_RELAY_TRANSFER_CAP_MIB)
+    {
+        return Err(KernelError::ConfigWeakenDenied(format!(
+            "mesh.relay_transfer_cap_mib out of bounds (1..={HARD_MAX_RELAY_TRANSFER_CAP_MIB})"
+        )));
     }
-    if let Some(scope) = parsed.private_scope {
-        if tighten_only
-            && cfg.private_scope == crate::MeshPrivateScope::LocalOnly
-            && scope == crate::MeshPrivateScope::PersonalFleet
-        {
-            return Err(KernelError::ConfigWeakenDenied("mesh.private_scope".into()));
-        }
-        cfg.private_scope = scope;
+    if let Some(v) = parsed.probe_timeout_ms
+        && (v == 0 || v > HARD_MAX_PROBE_TIMEOUT_MS)
+    {
+        return Err(KernelError::ConfigWeakenDenied(format!(
+            "mesh.probe_timeout_ms out of bounds (1..={HARD_MAX_PROBE_TIMEOUT_MS})"
+        )));
     }
-    if let Some(v) = parsed.relay_transfer_cap_mib {
-        if v == 0 || (tighten_only && v > cfg.relay_transfer_cap_mib) {
-            return Err(KernelError::ConfigWeakenDenied(
-                "mesh.relay_transfer_cap_mib".into(),
-            ));
-        }
-        cfg.relay_transfer_cap_mib = v;
+    if let Some(v) = parsed.max_mesh_retries
+        && v > HARD_MAX_MESH_RETRIES
+    {
+        return Err(KernelError::ConfigWeakenDenied(format!(
+            "mesh.max_mesh_retries out of bounds (0..={HARD_MAX_MESH_RETRIES})"
+        )));
     }
-    if let Some(v) = parsed.relay_daily_cap_mib {
-        if v == 0 || (tighten_only && v > cfg.relay_daily_cap_mib) {
-            return Err(KernelError::ConfigWeakenDenied(
-                "mesh.relay_daily_cap_mib".into(),
-            ));
-        }
-        cfg.relay_daily_cap_mib = v;
+    if let Some(v) = parsed.cooldown_secs
+        && !(HARD_MIN_COOLDOWN_SECS..=HARD_MAX_COOLDOWN_SECS).contains(&v)
+    {
+        return Err(KernelError::ConfigWeakenDenied(format!(
+            "mesh.cooldown_secs out of bounds ({HARD_MIN_COOLDOWN_SECS}..={HARD_MAX_COOLDOWN_SECS})"
+        )));
     }
-    if let Some(v) = parsed.probe_timeout_ms {
-        if v == 0 || (tighten_only && v > cfg.probe_timeout_ms) {
-            return Err(KernelError::ConfigWeakenDenied(
-                "mesh.probe_timeout_ms".into(),
-            ));
+
+    match mode {
+        LayerMode::Unrestricted => {
+            if let Some(enabled) = parsed.enabled {
+                cfg.enabled = enabled;
+            }
+            if let Some(profile) = parsed.donor_profile {
+                cfg.donor_profile = profile;
+            }
+            if let Some(scope) = parsed.private_scope {
+                cfg.private_scope = scope;
+            }
+            // Apply daily cap before transfer cap so cross-field check uses effective daily cap.
+            if let Some(v) = parsed.relay_daily_cap_mib {
+                cfg.relay_daily_cap_mib = v;
+            }
+            if let Some(v) = parsed.relay_transfer_cap_mib {
+                if v > cfg.relay_daily_cap_mib {
+                    return Err(KernelError::ConfigWeakenDenied(
+                        "mesh.relay_transfer_cap_mib exceeds relay_daily_cap_mib".into(),
+                    ));
+                }
+                cfg.relay_transfer_cap_mib = v;
+            }
+            if let Some(v) = parsed.probe_timeout_ms {
+                cfg.probe_timeout_ms = v;
+            }
+            if let Some(v) = parsed.max_mesh_retries {
+                cfg.max_mesh_retries = v;
+            }
+            if let Some(v) = parsed.cooldown_secs {
+                cfg.cooldown_secs = v;
+            }
         }
-        cfg.probe_timeout_ms = v;
+        LayerMode::TrustedRepoTightenOnly => {
+            if let Some(enabled) = parsed.enabled {
+                if !cfg.enabled && enabled {
+                    return Err(KernelError::ConfigWeakenDenied("mesh.enabled".into()));
+                }
+                cfg.enabled = enabled;
+            }
+            if let Some(profile) = parsed.donor_profile {
+                if donor_profile_rank(profile) > donor_profile_rank(cfg.donor_profile) {
+                    return Err(KernelError::ConfigWeakenDenied("mesh.donor_profile".into()));
+                }
+                cfg.donor_profile = profile;
+            }
+            if let Some(scope) = parsed.private_scope {
+                if cfg.private_scope == crate::MeshPrivateScope::LocalOnly
+                    && scope == crate::MeshPrivateScope::PersonalFleet
+                {
+                    return Err(KernelError::ConfigWeakenDenied("mesh.private_scope".into()));
+                }
+                cfg.private_scope = scope;
+            }
+            if let Some(v) = parsed.relay_daily_cap_mib {
+                if v > cfg.relay_daily_cap_mib {
+                    return Err(KernelError::ConfigWeakenDenied(
+                        "mesh.relay_daily_cap_mib".into(),
+                    ));
+                }
+                cfg.relay_daily_cap_mib = v;
+            }
+            if let Some(v) = parsed.relay_transfer_cap_mib {
+                if v > cfg.relay_transfer_cap_mib || v > cfg.relay_daily_cap_mib {
+                    return Err(KernelError::ConfigWeakenDenied(
+                        "mesh.relay_transfer_cap_mib".into(),
+                    ));
+                }
+                cfg.relay_transfer_cap_mib = v;
+            }
+            if let Some(v) = parsed.probe_timeout_ms {
+                if v > cfg.probe_timeout_ms {
+                    return Err(KernelError::ConfigWeakenDenied(
+                        "mesh.probe_timeout_ms".into(),
+                    ));
+                }
+                cfg.probe_timeout_ms = v;
+            }
+            if let Some(v) = parsed.max_mesh_retries {
+                if v > cfg.max_mesh_retries {
+                    return Err(KernelError::ConfigWeakenDenied(
+                        "mesh.max_mesh_retries".into(),
+                    ));
+                }
+                cfg.max_mesh_retries = v;
+            }
+            if let Some(v) = parsed.cooldown_secs {
+                if v < cfg.cooldown_secs {
+                    return Err(KernelError::ConfigWeakenDenied("mesh.cooldown_secs".into()));
+                }
+                cfg.cooldown_secs = v;
+            }
+        }
+        LayerMode::OrgMdmTightenOnly => {
+            if let (Some(tx), Some(daily)) =
+                (parsed.relay_transfer_cap_mib, parsed.relay_daily_cap_mib)
+                && tx > daily
+            {
+                return Err(KernelError::ConfigWeakenDenied(
+                    "mesh.relay_transfer_cap_mib exceeds relay_daily_cap_mib".into(),
+                ));
+            }
+            if let Some(enabled) = parsed.enabled {
+                cfg.enabled = cfg.enabled && enabled;
+            }
+            if let Some(profile) = parsed.donor_profile
+                && donor_profile_rank(profile) < donor_profile_rank(cfg.donor_profile)
+            {
+                cfg.donor_profile = profile;
+            }
+            if let Some(scope) = parsed.private_scope
+                && scope == crate::MeshPrivateScope::LocalOnly
+            {
+                cfg.private_scope = crate::MeshPrivateScope::LocalOnly;
+            }
+            if let Some(v) = parsed.relay_daily_cap_mib {
+                cfg.relay_daily_cap_mib = cfg.relay_daily_cap_mib.min(v);
+            }
+            if let Some(v) = parsed.relay_transfer_cap_mib {
+                cfg.relay_transfer_cap_mib = cfg.relay_transfer_cap_mib.min(v);
+            }
+            if let Some(v) = parsed.probe_timeout_ms {
+                cfg.probe_timeout_ms = cfg.probe_timeout_ms.min(v);
+            }
+            if let Some(v) = parsed.max_mesh_retries {
+                cfg.max_mesh_retries = cfg.max_mesh_retries.min(v);
+            }
+            if let Some(v) = parsed.cooldown_secs {
+                cfg.cooldown_secs = cfg.cooldown_secs.max(v);
+            }
+        }
     }
-    if let Some(v) = parsed.max_mesh_retries {
-        if tighten_only && v > cfg.max_mesh_retries {
-            return Err(KernelError::ConfigWeakenDenied(
-                "mesh.max_mesh_retries".into(),
-            ));
-        }
-        cfg.max_mesh_retries = v;
-    }
-    if let Some(v) = parsed.cooldown_secs {
-        if tighten_only && v < cfg.cooldown_secs {
-            return Err(KernelError::ConfigWeakenDenied("mesh.cooldown_secs".into()));
-        }
-        cfg.cooldown_secs = v;
+
+    if cfg.relay_transfer_cap_mib > cfg.relay_daily_cap_mib {
+        cfg.relay_transfer_cap_mib = cfg.relay_daily_cap_mib;
     }
     Ok(())
 }
@@ -2297,6 +2418,108 @@ index_url = "https://hub.sharbh.dev/index.cbor.zst"
             resolver
                 .resolve_proximity(None, None, None, Some(&bad_thresh), false)
                 .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn mesh_config_bounds_daily_cap_clamp_and_org_mdm_ceilings() -> Result<(), KernelError> {
+        // Hard bounds reject zero and oversized values in unrestricted mode.
+        for bad in [
+            r#"{"relay_transfer_cap_mib":0}"#,
+            r#"{"relay_transfer_cap_mib":1025}"#,
+            r#"{"relay_daily_cap_mib":0}"#,
+            r#"{"relay_daily_cap_mib":16385}"#,
+            r#"{"probe_timeout_ms":0}"#,
+            r#"{"probe_timeout_ms":10001}"#,
+            r#"{"max_mesh_retries":11}"#,
+            r#"{"cooldown_secs":0}"#,
+            r#"{"cooldown_secs":86401}"#,
+            r#"{"relay_daily_cap_mib":8,"relay_transfer_cap_mib":16}"#,
+        ] {
+            assert!(
+                DefaultConfigResolver::resolve_mesh_config(Some(bad), None, false, None, None)
+                    .is_err(),
+                "expected mesh config rejection for {bad}"
+            );
+        }
+
+        // Tightening daily cap clamps transfer cap down to match.
+        let clamped = DefaultConfigResolver::resolve_mesh_config(
+            Some(r#"{"enabled":true,"relay_daily_cap_mib":64,"relay_transfer_cap_mib":32}"#),
+            Some(r#"{"relay_daily_cap_mib":8}"#),
+            true,
+            None,
+            None,
+        )?;
+        assert_eq!(clamped.relay_daily_cap_mib, 8);
+        assert_eq!(clamped.relay_transfer_cap_mib, 8);
+
+        // Trusted repo cannot loosen caps, retries, or cooldown.
+        for loosen in [
+            r#"{"relay_transfer_cap_mib":32}"#,
+            r#"{"relay_daily_cap_mib":512}"#,
+            r#"{"probe_timeout_ms":500}"#,
+            r#"{"max_mesh_retries":5}"#,
+            r#"{"cooldown_secs":10}"#,
+        ] {
+            assert!(
+                DefaultConfigResolver::resolve_mesh_config(None, Some(loosen), true, None, None)
+                    .is_err(),
+                "expected trusted repo loosen rejection for {loosen}"
+            );
+        }
+
+        // OrgMdm acts as a monotone ceiling: stricter user settings stay valid, looser ones clamp.
+        let user_strict = r#"{"enabled":false,"donor_profile":"opportunistic","private_scope":"local-only","relay_transfer_cap_mib":4,"relay_daily_cap_mib":64,"probe_timeout_ms":100,"max_mesh_retries":1,"cooldown_secs":120}"#;
+        let org_ceiling = r#"{"enabled":true,"donor_profile":"dedicated","private_scope":"personal-fleet","relay_transfer_cap_mib":16,"relay_daily_cap_mib":256,"probe_timeout_ms":250,"max_mesh_retries":2,"cooldown_secs":60}"#;
+        let resolved = DefaultConfigResolver::resolve_mesh_config(
+            Some(user_strict),
+            None,
+            false,
+            None,
+            Some(org_ceiling),
+        )?;
+        assert!(!resolved.enabled);
+        assert_eq!(resolved.donor_profile, crate::DonorProfile::Opportunistic);
+        assert_eq!(resolved.private_scope, crate::MeshPrivateScope::LocalOnly);
+        assert_eq!(resolved.relay_transfer_cap_mib, 4);
+        assert_eq!(resolved.relay_daily_cap_mib, 64);
+        assert_eq!(resolved.probe_timeout_ms, 100);
+        assert_eq!(resolved.max_mesh_retries, 1);
+        assert_eq!(resolved.cooldown_secs, 120);
+
+        let user_loose = r#"{"enabled":true,"donor_profile":"dedicated","private_scope":"personal-fleet","relay_transfer_cap_mib":64,"relay_daily_cap_mib":512,"probe_timeout_ms":500,"max_mesh_retries":5,"cooldown_secs":10}"#;
+        let org_tight = r#"{"enabled":false,"donor_profile":"off","private_scope":"local-only","relay_transfer_cap_mib":8,"relay_daily_cap_mib":16,"probe_timeout_ms":150,"max_mesh_retries":1,"cooldown_secs":300}"#;
+        let clamped_org = DefaultConfigResolver::resolve_mesh_config(
+            Some(user_loose),
+            None,
+            false,
+            None,
+            Some(org_tight),
+        )?;
+        assert!(!clamped_org.enabled);
+        assert_eq!(clamped_org.donor_profile, crate::DonorProfile::Off);
+        assert_eq!(
+            clamped_org.private_scope,
+            crate::MeshPrivateScope::LocalOnly
+        );
+        assert_eq!(clamped_org.relay_transfer_cap_mib, 8);
+        assert_eq!(clamped_org.relay_daily_cap_mib, 16);
+        assert_eq!(clamped_org.probe_timeout_ms, 150);
+        assert_eq!(clamped_org.max_mesh_retries, 1);
+        assert_eq!(clamped_org.cooldown_secs, 300);
+
+        // OrgMdm itself rejects invalid internal cross-field cap order.
+        assert!(
+            DefaultConfigResolver::resolve_mesh_config(
+                None,
+                None,
+                false,
+                None,
+                Some(r#"{"relay_daily_cap_mib":4,"relay_transfer_cap_mib":8}"#),
+            )
+            .is_err()
         );
         Ok(())
     }

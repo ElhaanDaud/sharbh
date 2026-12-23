@@ -268,3 +268,140 @@ fn inv_15e_inv_3_inv_4_inv_9_and_inv_11d_enforce_fail_closed_rules() {
         PolicyVerdict::Forbid { .. }
     ));
 }
+
+#[test]
+fn inv_15b_inv_15d_and_mesh_context_validation_block_bypasses() {
+    let eng = engine();
+
+    // inv-15b covers AcceptMeshJob when principal peer or job is TeamPeer.
+    let accept_job = base_req("Peer", "AcceptMeshJob", "MeshJob");
+    let mut team_principal = allowed_peer_mesh("PersonalFleet");
+    team_principal.principal_peer_trust_tier = "TeamPeer".to_owned();
+    team_principal.job_trust_tier = Some("PersonalFleet".to_owned());
+    team_principal.donor_sandbox_tier = "Tier2OsSandbox".to_owned();
+    assert!(matches!(
+        eng.evaluate_with_mesh(&accept_job, &team_principal, 10)
+            .unwrap_or_else(|e| panic!("eval accept team principal: {e}"))
+            .verdict,
+        PolicyVerdict::Forbid { .. }
+    ));
+    team_principal.donor_sandbox_tier = "Tier1MicroVm".to_owned();
+    assert_eq!(
+        eng.evaluate_with_mesh(&accept_job, &team_principal, 10)
+            .unwrap_or_else(|e| panic!("eval accept team microvm: {e}"))
+            .verdict,
+        PolicyVerdict::Permit
+    );
+
+    let mut team_job = allowed_peer_mesh("PersonalFleet");
+    team_job.job_trust_tier = Some("TeamPeer".to_owned());
+    team_job.donor_sandbox_tier = "Tier2OsSandbox".to_owned();
+    assert!(matches!(
+        eng.evaluate_with_mesh(&accept_job, &team_job, 10)
+            .unwrap_or_else(|e| panic!("eval accept team job: {e}"))
+            .verdict,
+        PolicyVerdict::Forbid { .. }
+    ));
+
+    // inv-15d blocks DispatchMeshJob targeting Observer, KioskViewer, TvKiosk, or casing variants.
+    let dispatch = base_req("User", "DispatchMeshJob", "Peer");
+    for role in [
+        "Observer",
+        "observer",
+        "OBSERVER",
+        "KioskViewer",
+        "kiosk_viewer",
+        "kiosk-viewer",
+    ] {
+        let mut m = allowed_peer_mesh("PersonalFleet");
+        m.target_peer_role = Some(role.to_owned());
+        assert!(
+            matches!(
+                eng.evaluate_with_mesh(&dispatch, &m, 10)
+                    .unwrap_or_else(|e| panic!("eval dispatch role {role}: {e}"))
+                    .verdict,
+                PolicyVerdict::Forbid { .. }
+            ),
+            "expected forbid for target_peer_role={role}"
+        );
+    }
+    let mut tv_target = allowed_peer_mesh("PersonalFleet");
+    tv_target.target_peer_surface_kind = Some("TvKiosk".to_owned());
+    assert!(matches!(
+        eng.evaluate_with_mesh(&dispatch, &tv_target, 10)
+            .unwrap_or_else(|e| panic!("eval tvkiosk target: {e}"))
+            .verdict,
+        PolicyVerdict::Forbid { .. }
+    ));
+
+    let mut lower_principal = base_req("Peer", "OffloadInference", "Peer");
+    lower_principal.principal_id = "p-src".to_owned();
+    lower_principal.resource_id = "p-dst".to_owned();
+    lower_principal.context.peer_role = "kiosk_viewer".to_owned();
+    assert!(matches!(
+        eng.evaluate_with_mesh(&lower_principal, &allowed_peer_mesh("PersonalFleet"), 10)
+            .unwrap_or_else(|e| panic!("eval lower principal role: {e}"))
+            .verdict,
+        PolicyVerdict::Forbid { .. }
+    ));
+
+    // Self-targeting Peer -> Peer is rejected fail-closed.
+    let mut self_peer = base_req("Peer", "OffloadInference", "Peer");
+    self_peer.principal_id = "p1".to_owned();
+    self_peer.resource_id = "p1".to_owned();
+    assert!(
+        eng.evaluate_with_mesh(&self_peer, &allowed_peer_mesh("PersonalFleet"), 10)
+            .is_err()
+    );
+
+    // Malformed / unknown / BiDi mesh context fields fail closed before policy eval.
+    let base_mesh = allowed_peer_mesh("PersonalFleet");
+    let invalid_cases = [
+        MeshPolicyContext {
+            principal_peer_trust_tier: "teampeer".to_owned(),
+            ..base_mesh.clone()
+        },
+        MeshPolicyContext {
+            target_peer_trust_tier: Some("Unknown".to_owned()),
+            ..base_mesh.clone()
+        },
+        MeshPolicyContext {
+            job_trust_tier: Some("personal-fleet".to_owned()),
+            ..base_mesh.clone()
+        },
+        MeshPolicyContext {
+            donor_sandbox_tier: "None".to_owned(),
+            ..base_mesh.clone()
+        },
+        MeshPolicyContext {
+            mesh_private_scope: "team-fleet".to_owned(),
+            ..base_mesh.clone()
+        },
+        MeshPolicyContext {
+            mesh_runtime_class: "Direct".to_owned(),
+            ..base_mesh.clone()
+        },
+        MeshPolicyContext {
+            target_peer_surface_kind: Some("tvkiosk".to_owned()),
+            ..base_mesh.clone()
+        },
+        MeshPolicyContext {
+            target_peer_id: Some("peer\u{202e}1".to_owned()),
+            ..base_mesh.clone()
+        },
+        MeshPolicyContext {
+            job_id: Some("job\u{200b}1".to_owned()),
+            ..base_mesh.clone()
+        },
+        MeshPolicyContext {
+            target_peer_role: Some(" Member".to_owned()),
+            ..base_mesh
+        },
+    ];
+    for (idx, bad_mesh) in invalid_cases.iter().enumerate() {
+        assert!(
+            eng.evaluate_with_mesh(&dispatch, bad_mesh, 10).is_err(),
+            "expected error for invalid mesh case {idx}"
+        );
+    }
+}

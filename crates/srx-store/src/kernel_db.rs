@@ -2944,16 +2944,25 @@ fn parse_audit_category(s: &str) -> Result<srx_kernel::AuditCategory, KernelErro
 
 fn query_preemptible_guest_grants(
     tx: &rusqlite::Transaction<'_>,
+    gpu_cap_only: bool,
 ) -> Result<Vec<ResourceGrant>, KernelError> {
+    let sql = if gpu_cap_only {
+        "SELECT grant_id, holder_id, effective_priority, cpu_rss_bytes, gpu_vram_bytes,
+                codec_slots, parent_grant_id, expires_ns, soft_unload_sent_ns,
+                granted_ns, pid, state
+         FROM resource_grants
+         WHERE lease_origin != 0 AND single_gpu_cap = 1 AND state IN ('Active','Revoking')
+         ORDER BY effective_priority ASC, granted_ns ASC"
+    } else {
+        "SELECT grant_id, holder_id, effective_priority, cpu_rss_bytes, gpu_vram_bytes,
+                codec_slots, parent_grant_id, expires_ns, soft_unload_sent_ns,
+                granted_ns, pid, state
+         FROM resource_grants
+         WHERE lease_origin != 0 AND state IN ('Active','Revoking')
+         ORDER BY effective_priority ASC, granted_ns ASC"
+    };
     let mut stmt = tx
-        .prepare(
-            "SELECT grant_id, holder_id, effective_priority, cpu_rss_bytes, gpu_vram_bytes,
-                    codec_slots, parent_grant_id, expires_ns, soft_unload_sent_ns,
-                    granted_ns, pid, state
-             FROM resource_grants
-             WHERE lease_origin != 0 AND effective_priority = 0 AND state IN ('Active','Revoking')
-             ORDER BY granted_ns ASC",
-        )
+        .prepare(sql)
         .map_err(|e| KernelError::Storage(format!("prepare guest victims: {e}")))?;
     let rows = stmt
         .query_map([], |r| {
@@ -2990,7 +2999,7 @@ fn query_preemptible_guest_grants(
         let (
             gid,
             hid,
-            _prio,
+            prio,
             cpu,
             gpu,
             codecs,
@@ -3016,13 +3025,21 @@ fn query_preemptible_guest_grants(
             }
             None => None,
         };
+        let cpu_rss_bytes = u64::try_from(cpu).map_err(|_| {
+            KernelError::Storage("negative cpu_rss_bytes in resource_grants".into())
+        })?;
+        let gpu_vram_bytes = u64::try_from(gpu).map_err(|_| {
+            KernelError::Storage("negative gpu_vram_bytes in resource_grants".into())
+        })?;
+        let codec_slots = u32::try_from(codecs)
+            .map_err(|_| KernelError::Storage("invalid codec_slots in resource_grants".into()))?;
         victims.push(ResourceGrant {
             grant_id: Uuid::from_bytes(gid_arr),
             holder_id: WorkerId(Uuid::from_bytes(hid_arr)),
-            effective_priority: ResourcePriority::BackgroundIo,
-            cpu_rss_bytes: u64::try_from(cpu).unwrap_or(0),
-            gpu_vram_bytes: u64::try_from(gpu).unwrap_or(0),
-            codec_slots: u32::try_from(codecs).unwrap_or(0),
+            effective_priority: priority_from_i64(prio)?,
+            cpu_rss_bytes,
+            gpu_vram_bytes,
+            codec_slots,
             parent_grant_id,
             expires_ns,
             soft_unload_sent_ns,
@@ -3076,6 +3093,12 @@ impl ResourceLeaseBroker for KernelStore {
         now_ns: i64,
     ) -> Result<SlotDecision, KernelError> {
         const LAPTOP_BUDGET_GATE_BYTES: u64 = 16 * 1024 * 1024 * 1024;
+        if req.ttl_ns <= 0 {
+            return Ok(SlotDecision::Denied);
+        }
+        if origin != LeaseOrigin::Local && req.priority != ResourcePriority::BackgroundIo {
+            return Ok(SlotDecision::Denied);
+        }
         let budget = self.host_budget_bytes.load(Ordering::Acquire);
         if budget == 0 {
             return Ok(SlotDecision::Denied);
@@ -3103,7 +3126,7 @@ impl ResourceLeaseBroker for KernelStore {
         {
             let active_local: i64 = tx
                 .query_row(
-                    "SELECT COUNT(*) FROM resource_grants WHERE lease_origin = 0 AND state = 'Active'",
+                    "SELECT COUNT(*) FROM resource_grants WHERE lease_origin = 0 AND state IN ('Active','Revoking')",
                     [],
                     |r| r.get(0),
                 )
@@ -3113,33 +3136,57 @@ impl ResourceLeaseBroker for KernelStore {
             }
         }
 
-        let mut total_used: u128 = u128::from(req.cpu_rss_bytes)
+        let req_bytes: u128 = u128::from(req.cpu_rss_bytes)
             .checked_add(u128::from(req.gpu_vram_bytes))
             .ok_or_else(|| KernelError::Storage("resource request overflow".into()))?;
+        let mut total_used: u128 = req_bytes;
+        let mut local_used: u128 = if origin == LeaseOrigin::Local {
+            req_bytes
+        } else {
+            0
+        };
         {
             let mut stmt = tx
                 .prepare(
-                    "SELECT cpu_rss_bytes, gpu_vram_bytes
+                    "SELECT cpu_rss_bytes, gpu_vram_bytes, lease_origin
                      FROM resource_grants
                      WHERE state IN ('Active','Revoking')",
                 )
                 .map_err(|e| KernelError::Storage(format!("prepare sum grants: {e}")))?;
             let rows = stmt
-                .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))
+                .query_map([], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, i64>(2)?,
+                    ))
+                })
                 .map_err(|e| KernelError::Storage(format!("query sum grants: {e}")))?;
             for row in rows {
-                let (c, g) = row.map_err(|e| KernelError::Storage(format!("row sum: {e}")))?;
-                let c_u = u64::try_from(c).unwrap_or(0);
-                let g_u = u64::try_from(g).unwrap_or(0);
+                let (c, g, row_origin) =
+                    row.map_err(|e| KernelError::Storage(format!("row sum: {e}")))?;
+                let c_u = u64::try_from(c).map_err(|_| {
+                    KernelError::Storage("negative cpu_rss_bytes in resource_grants".into())
+                })?;
+                let g_u = u64::try_from(g).map_err(|_| {
+                    KernelError::Storage("negative gpu_vram_bytes in resource_grants".into())
+                })?;
+                let row_bytes = u128::from(c_u)
+                    .checked_add(u128::from(g_u))
+                    .ok_or_else(|| KernelError::Storage("active grant bytes overflow".into()))?;
                 total_used = total_used
-                    .checked_add(u128::from(c_u))
-                    .and_then(|v| v.checked_add(u128::from(g_u)))
+                    .checked_add(row_bytes)
                     .ok_or_else(|| KernelError::Storage("active grants sum overflow".into()))?;
+                if row_origin == 0 {
+                    local_used = local_used
+                        .checked_add(row_bytes)
+                        .ok_or_else(|| KernelError::Storage("local grants sum overflow".into()))?;
+                }
             }
         }
         if total_used > u128::from(budget) {
-            if origin == LeaseOrigin::Local {
-                let victims = query_preemptible_guest_grants(&tx)?;
+            if origin == LeaseOrigin::Local && local_used <= u128::from(budget) {
+                let victims = query_preemptible_guest_grants(&tx, false)?;
                 if !victims.is_empty() {
                     return Ok(SlotDecision::PreemptRequired { victims });
                 }
@@ -3148,13 +3195,14 @@ impl ResourceLeaseBroker for KernelStore {
         }
 
         let grant_id = Uuid::now_v7();
-        let expires_ns = now_ns.saturating_add(req.ttl_ns.max(0));
-        // `UiEffects` must never trigger `idx_resource_grants_single_heavy_gpu` against `P-13` LLMs.
-        let single_gpu_cap = if req.holder_id == WORKER_ID_UI_EFFECTS {
-            0i64
-        } else {
-            i64::from(req.single_gpu_cap)
-        };
+        let expires_ns = now_ns.saturating_add(req.ttl_ns);
+        // `UiEffects` exemption applies strictly to local leases so guests cannot spoof it.
+        let single_gpu_cap =
+            if origin == LeaseOrigin::Local && req.holder_id == WORKER_ID_UI_EFFECTS {
+                0i64
+            } else {
+                i64::from(req.single_gpu_cap)
+            };
         let insert_res = tx.execute(
             "INSERT INTO resource_grants (
                 grant_id, holder_id, effective_priority, cpu_rss_bytes, gpu_vram_bytes,
@@ -3182,7 +3230,7 @@ impl ResourceLeaseBroker for KernelStore {
                 if err.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE =>
             {
                 if origin == LeaseOrigin::Local {
-                    let victims = query_preemptible_guest_grants(&tx)?;
+                    let victims = query_preemptible_guest_grants(&tx, true)?;
                     if !victims.is_empty() {
                         return Ok(SlotDecision::PreemptRequired { victims });
                     }
@@ -3301,7 +3349,7 @@ impl ResourceLeaseBroker for KernelStore {
             .execute(
                 "UPDATE resource_grants
                  SET effective_priority = ?1
-                 WHERE state = 'Active' AND effective_priority = ?2
+                 WHERE state = 'Active' AND lease_origin = 0 AND effective_priority = ?2
                    AND expires_ns > ?3 AND granted_ns <= ?4
                    AND holder_id != ?5",
                 params![

@@ -497,14 +497,18 @@ forbid (
     context.axes.egressTier == "AirgapLocal"
 };
 
-// Invariant 15b (design/mesh.md): Block TeamPeer compute dispatch until Tier1MicroVm ships.
+// Invariant 15b (design/mesh.md): Block TeamPeer compute dispatch/accept until Tier1MicroVm ships.
 @id("inv-15b-mesh-team-compute-microvm")
 forbid (
     principal,
-    action == Srx::Action::"DispatchMeshJob",
+    action in [
+        Srx::Action::"DispatchMeshJob",
+        Srx::Action::"AcceptMeshJob"
+    ],
     resource
 ) when {
-    ((resource is Srx::Peer && resource.trustTier == "TeamPeer") ||
+    ((principal is Srx::Peer && principal.trustTier == "TeamPeer") ||
+     (resource is Srx::Peer && resource.trustTier == "TeamPeer") ||
      (resource is Srx::MeshJob && resource.trustTier == "TeamPeer")) &&
     context.donorSandboxTier != "Tier1MicroVm"
 };
@@ -523,18 +527,19 @@ forbid (
       context.meshRuntimeClass == "PersonalMeshSupervised")
 };
 
-// Invariant 15d (design/mesh.md): Block Observer/KioskViewer peers and disabled capability flags.
+// Invariant 15d (design/mesh.md): Block Observer/KioskViewer/TvKiosk peers and disabled capability flags.
 @id("inv-15d-mesh-role-and-cap-gate")
 forbid (
     principal,
     action in [
+        Srx::Action::"DispatchMeshJob",
         Srx::Action::"AcceptMeshJob",
         Srx::Action::"OffloadInference"
     ],
     resource
 ) when {
     (principal is Srx::Peer && (principal.role == "Observer" || principal.role == "KioskViewer")) ||
-    (resource is Srx::Peer && (resource.role == "Observer" || resource.role == "KioskViewer")) ||
+    (resource is Srx::Peer && (resource.role == "Observer" || resource.role == "KioskViewer" || resource.surfaceKind == "TvKiosk")) ||
     (action == Srx::Action::"AcceptMeshJob" && !context.meshAllowCompute) ||
     (action == Srx::Action::"OffloadInference" && !context.meshAllowInfer)
 };

@@ -271,3 +271,154 @@ fn request_slot_or_preempt_and_laptop_idle_gate_and_audit_mesh_event() -> Result
     let _ = ConfigLayer::UserGlobal;
     Ok(())
 }
+
+#[test]
+fn guest_lease_hardening_guards_priority_spoof_ttl_revoking_and_preempt_scope() -> Result<(), String>
+{
+    let dir = tmp_dir("hardening")?;
+    let db = dir.join("srx-kernel.db");
+    let store = KernelStore::open(&db).map_err(|e| e.to_string())?;
+    store.set_host_budget_bytes(16 * 1024 * 1024 * 1024);
+
+    // Non-positive ttl_ns is denied.
+    for bad_ttl in [0, -1] {
+        let mut r = gpu_req(10, ResourcePriority::Foreground, 1024, 100);
+        r.ttl_ns = bad_ttl;
+        assert!(matches!(
+            store
+                .request_slot_or_preempt(&r, LeaseOrigin::Local, 1_000)
+                .map_err(|e| e.to_string())?,
+            SlotDecision::Denied
+        ));
+    }
+
+    // Guest requesting Batch or Foreground priority is denied.
+    for bad_prio in [ResourcePriority::Batch, ResourcePriority::Foreground] {
+        let r = gpu_req(11, bad_prio, 1024, 101);
+        assert!(matches!(
+            store
+                .request_slot_or_preempt(&r, LeaseOrigin::PersonalMesh, 1_000)
+                .map_err(|e| e.to_string())?,
+            SlotDecision::Denied
+        ));
+    }
+
+    // Guest spoofing WORKER_ID_UI_EFFECTS cannot bypass single_gpu_cap mutex on heavy GPU (>512 MiB).
+    let local_gpu = match store
+        .request_slot_or_preempt(
+            &gpu_req(12, ResourcePriority::Foreground, 1024 * 1024 * 1024, 200),
+            LeaseOrigin::Local,
+            1_000,
+        )
+        .map_err(|e| e.to_string())?
+    {
+        SlotDecision::Granted(g) => g,
+        other => return Err(format!("expected local GPU grant, got {other:?}")),
+    };
+    let mut spoofed_guest = ResourceRequest {
+        holder_id: srx_kernel::WORKER_ID_UI_EFFECTS,
+        ..gpu_req(13, ResourcePriority::BackgroundIo, 1024 * 1024 * 1024, 201)
+    };
+    spoofed_guest.single_gpu_cap = true;
+    store.set_host_budget_bytes(32 * 1024 * 1024 * 1024);
+    assert!(matches!(
+        store
+            .request_slot_or_preempt(&spoofed_guest, LeaseOrigin::PersonalMesh, 1_000)
+            .map_err(|e| e.to_string())?,
+        SlotDecision::Denied
+    ));
+
+    // Laptop <= 16 GiB gate blocks guest GPU lease when local lease is in Revoking state.
+    store.set_host_budget_bytes(16 * 1024 * 1024 * 1024);
+    let _ = store
+        .update_pressure(srx_kernel::PressureLevel::Critical, 1_500)
+        .map_err(|e| e.to_string())?;
+    assert!(matches!(
+        store
+            .request_slot_or_preempt(
+                &gpu_req(14, ResourcePriority::BackgroundIo, 1024, 202),
+                LeaseOrigin::PersonalMesh,
+                1_600,
+            )
+            .map_err(|e| e.to_string())?,
+        SlotDecision::Denied
+    ));
+    store
+        .release_slot(local_gpu.grant_id, 2_000)
+        .map_err(|e| e.to_string())?;
+
+    // Local heavy GPU collision with another local heavy GPU lease must not evict CPU-only guest.
+    store.set_host_budget_bytes(32 * 1024 * 1024 * 1024);
+    let cpu_guest = ResourceRequest {
+        holder_id: WorkerId(Uuid::from_bytes([15; 16])),
+        task_id: None,
+        priority: ResourcePriority::BackgroundIo,
+        cpu_rss_bytes: 2 * 1024 * 1024 * 1024,
+        gpu_vram_bytes: 0,
+        codec_slots: 0,
+        ttl_ns: 60_000_000_000,
+        parent_grant_id: None,
+        enqueued_ns: 2_000,
+        pid: Some(300),
+        single_gpu_cap: false,
+    };
+    let cpu_guest_grant = match store
+        .request_slot_or_preempt(&cpu_guest, LeaseOrigin::PersonalMesh, 2_000)
+        .map_err(|e| e.to_string())?
+    {
+        SlotDecision::Granted(g) => g,
+        other => return Err(format!("expected CPU guest grant, got {other:?}")),
+    };
+    let local_heavy_1 = store
+        .request_slot_or_preempt(
+            &gpu_req(16, ResourcePriority::Foreground, 1024 * 1024 * 1024, 301),
+            LeaseOrigin::Local,
+            2_100,
+        )
+        .map_err(|e| e.to_string())?;
+    assert!(matches!(local_heavy_1, SlotDecision::Granted(_)));
+    let local_heavy_2 = store
+        .request_slot_or_preempt(
+            &gpu_req(17, ResourcePriority::Foreground, 1024 * 1024 * 1024, 302),
+            LeaseOrigin::Local,
+            2_200,
+        )
+        .map_err(|e| e.to_string())?;
+    assert!(matches!(local_heavy_2, SlotDecision::Denied));
+
+    // Local request exceeding total budget even after evicting all guests returns Denied.
+    let huge_local = store
+        .request_slot_or_preempt(
+            &gpu_req(
+                18,
+                ResourcePriority::Foreground,
+                32 * 1024 * 1024 * 1024,
+                303,
+            ),
+            LeaseOrigin::Local,
+            2_300,
+        )
+        .map_err(|e| e.to_string())?;
+    assert!(matches!(huge_local, SlotDecision::Denied));
+
+    // Guest row injected directly at Batch priority must never be promoted by promote_aged_batch.
+    drop(store);
+    {
+        let conn = Connection::open(&db).map_err(|e| e.to_string())?;
+        conn.execute(
+            "UPDATE resource_grants SET effective_priority = 1 WHERE grant_id = ?1",
+            rusqlite::params![cpu_guest_grant.grant_id.as_bytes().as_slice()],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    let reopened = KernelStore::open(&db).map_err(|e| e.to_string())?;
+    assert_eq!(
+        reopened
+            .promote_aged_batch(90_000_000_000)
+            .map_err(|e| e.to_string())?,
+        0
+    );
+    drop(reopened);
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}

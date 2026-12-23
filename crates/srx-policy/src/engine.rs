@@ -356,6 +356,115 @@ fn verify_ed25519(
         .map_err(|_| PolicyError::ReceiptInvalidSignature)
 }
 
+const MAX_MESH_ID_BYTES: usize = 256;
+
+fn is_valid_mesh_trust_tier(tier: &str) -> bool {
+    matches!(tier, "PersonalFleet" | "TeamPeer")
+}
+
+fn is_valid_mesh_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= MAX_MESH_ID_BYTES
+        && id.trim() == id
+        && !id
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+}
+
+fn canonicalize_peer_role(raw: &str) -> Result<String, PolicyError> {
+    if raw.is_empty()
+        || raw.len() > MAX_PEER_ROLE_BYTES
+        || raw.trim() != raw
+        || raw
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+    {
+        return Err(PolicyError::EntityParse(
+            "peer_role must be non-empty, trimmed, <= 64 bytes, and free of control or invisible chars"
+                .to_owned(),
+        ));
+    }
+    let lower = raw.to_ascii_lowercase();
+    let canonical = match lower.as_str() {
+        "observer" => "Observer".to_owned(),
+        "kioskviewer" | "kiosk_viewer" | "kiosk-viewer" => "KioskViewer".to_owned(),
+        _ => raw.to_owned(),
+    };
+    Ok(canonical)
+}
+
+fn validate_mesh_context(mesh: &MeshPolicyContext) -> Result<(), PolicyError> {
+    if !is_valid_mesh_trust_tier(&mesh.principal_peer_trust_tier) {
+        return Err(PolicyError::EntityParse(
+            "invalid principal_peer_trust_tier".to_owned(),
+        ));
+    }
+    if let Some(ref tier) = mesh.target_peer_trust_tier
+        && !is_valid_mesh_trust_tier(tier)
+    {
+        return Err(PolicyError::EntityParse(
+            "invalid target_peer_trust_tier".to_owned(),
+        ));
+    }
+    if let Some(ref tier) = mesh.job_trust_tier
+        && !is_valid_mesh_trust_tier(tier)
+    {
+        return Err(PolicyError::EntityParse(
+            "invalid job_trust_tier".to_owned(),
+        ));
+    }
+    if !matches!(
+        mesh.donor_sandbox_tier.as_str(),
+        "Tier1MicroVm" | "Tier2OsSandbox" | "Tier3WorktreeOnly"
+    ) {
+        return Err(PolicyError::EntityParse(
+            "invalid donor_sandbox_tier".to_owned(),
+        ));
+    }
+    if !matches!(
+        mesh.mesh_private_scope.as_str(),
+        "local-only" | "personal-fleet"
+    ) {
+        return Err(PolicyError::EntityParse(
+            "invalid mesh_private_scope".to_owned(),
+        ));
+    }
+    if !matches!(
+        mesh.mesh_runtime_class.as_str(),
+        "LocalUnverified" | "PersonalMeshSupervised"
+    ) {
+        return Err(PolicyError::EntityParse(
+            "invalid mesh_runtime_class".to_owned(),
+        ));
+    }
+    if let Some(ref sk) = mesh.target_peer_surface_kind
+        && !matches!(
+            sk.as_str(),
+            "Cli" | "Tui" | "DesktopGui" | "Desktop" | "Web" | "Mobile" | "Tablet" | "TvKiosk"
+        )
+    {
+        return Err(PolicyError::EntityParse(
+            "invalid target_peer_surface_kind".to_owned(),
+        ));
+    }
+    if let Some(ref peer_id) = mesh.target_peer_id
+        && !is_valid_mesh_id(peer_id)
+    {
+        return Err(PolicyError::EntityParse(
+            "invalid target_peer_id".to_owned(),
+        ));
+    }
+    if let Some(ref job_id) = mesh.job_id
+        && !is_valid_mesh_id(job_id)
+    {
+        return Err(PolicyError::EntityParse("invalid job_id".to_owned()));
+    }
+    if let Some(ref role) = mesh.target_peer_role {
+        let _ = canonicalize_peer_role(role)?;
+    }
+    Ok(())
+}
+
 /// In-process `Cedar` policy engine enforcing Sharbh baseline invariants 1–9.
 pub struct CedarPolicyEngine {
     schema: Schema,
@@ -414,19 +523,7 @@ impl CedarPolicyEngine {
             }
             "Plugin" => plugin_entity_attrs(&req.principal_id, plugin_attrs)?,
             "Peer" => {
-                if req.context.peer_role.trim().is_empty()
-                    || req.context.peer_role.len() > MAX_PEER_ROLE_BYTES
-                    || req
-                        .context
-                        .peer_role
-                        .chars()
-                        .any(|c| c.is_control() || crate::is_invisible_format(c))
-                {
-                    return Err(PolicyError::EntityParse(
-                        "peer_role must be non-empty, <= 64 bytes, and free of control or invisible chars"
-                            .to_owned(),
-                    ));
-                }
+                let role = canonicalize_peer_role(&req.context.peer_role)?;
                 let mut m = HashMap::new();
                 m.insert(
                     "peerId".to_owned(),
@@ -436,10 +533,7 @@ impl CedarPolicyEngine {
                     "surfaceKind".to_owned(),
                     RestrictedExpression::new_string(surface_name(req.context.surface_kind).into()),
                 );
-                m.insert(
-                    "role".to_owned(),
-                    RestrictedExpression::new_string(req.context.peer_role.clone()),
-                );
+                m.insert("role".to_owned(), RestrictedExpression::new_string(role));
                 m.insert(
                     "verified".to_owned(),
                     RestrictedExpression::new_bool(req.context.peer_verified),
@@ -456,13 +550,23 @@ impl CedarPolicyEngine {
             }
             _ => HashMap::new(),
         };
+        let r_uid = make_uid(&req.resource_type, &req.resource_id)?;
+        let r_type_name = r_uid.type_name().to_string();
+        let same_entity = p_uid == r_uid;
+        if same_entity && r_type_name == "Srx::Peer" {
+            return Err(PolicyError::EntityParse(
+                "peer principal cannot target itself".to_owned(),
+            ));
+        }
         list.push(
             Entity::new(p_uid, p_attrs, HashSet::new())
                 .map_err(|e| PolicyError::EntityParse(e.to_string()))?,
         );
 
-        let r_uid = make_uid(&req.resource_type, &req.resource_id)?;
-        let r_type_name = r_uid.type_name().to_string();
+        if same_entity {
+            return Entities::from_entities(list, Some(&self.schema))
+                .map_err(|e| PolicyError::EntityParse(e.to_string()));
+        }
         if r_type_name == "Srx::Plugin" {
             let m = plugin_entity_attrs(&req.resource_id, plugin_attrs)?;
             list.push(
@@ -478,10 +582,10 @@ impl CedarPolicyEngine {
                 .target_peer_surface_kind
                 .clone()
                 .unwrap_or_else(|| "Desktop".to_owned());
-            let role = mesh
-                .target_peer_role
-                .clone()
-                .unwrap_or_else(|| "Member".to_owned());
+            let role = match mesh.target_peer_role.as_deref() {
+                Some(raw) => canonicalize_peer_role(raw)?,
+                None => "Member".to_owned(),
+            };
             let trust_tier = mesh
                 .target_peer_trust_tier
                 .clone()
@@ -817,6 +921,7 @@ impl CedarPolicyEngine {
         mesh: &MeshPolicyContext,
         now_ns: i64,
     ) -> Result<PolicyDecision, PolicyError> {
+        validate_mesh_context(mesh)?;
         let mut declassified = false;
         if let Some(receipt) = &request.context.declassification {
             let expected_digest = request
