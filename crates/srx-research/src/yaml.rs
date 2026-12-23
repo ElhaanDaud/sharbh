@@ -1,6 +1,11 @@
 use crate::json::JsonValue;
 use std::fmt::Write as _;
 
+/// Maximum allowed YAML document byte length (`16 MiB`).
+pub const MAX_YAML_BYTES: usize = 16 * 1024 * 1024;
+/// Maximum allowed YAML block nesting depth.
+pub const MAX_YAML_DEPTH: usize = 128;
+
 /// Serialize a `JsonValue` as deterministic, human-readable 2-space block YAML 1.2.
 /// Strings that could be misread as scalars, indicators, or escapes are double-quoted
 /// using RFC-8259 JSON string rules so round-tripping stays lossless.
@@ -23,6 +28,12 @@ pub fn to_yaml_pretty(val: &JsonValue) -> String {
 
 /// Parse a block YAML 1.2 document (or JSON superset) into a `JsonValue`.
 pub fn parse_yaml(input: &str) -> Result<JsonValue, String> {
+    if input.len() > MAX_YAML_BYTES {
+        return Err(format!(
+            "YAML input exceeds {MAX_YAML_BYTES} byte limit ({} bytes)",
+            input.len()
+        ));
+    }
     let stripped = input.strip_prefix('\u{FEFF}').unwrap_or(input);
     let trimmed = stripped.trim();
     if trimmed.is_empty() {
@@ -38,7 +49,7 @@ pub fn parse_yaml(input: &str) -> Result<JsonValue, String> {
     }
     let mut pos = 0usize;
     let first_indent = lines[0].indent;
-    let val = parse_block(&lines, &mut pos, first_indent)?;
+    let val = parse_block(&lines, &mut pos, first_indent, 0)?;
     if pos < lines.len() {
         return Err(format!(
             "line {}: unexpected trailing YAML content at indent {}: {}",
@@ -306,7 +317,9 @@ fn strip_inline_comment(s: &str) -> &str {
     let mut in_double = false;
     let mut in_single = false;
     let mut escaped = false;
-    for (i, &b) in bytes.iter().enumerate() {
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
         if in_double {
             if escaped {
                 escaped = false;
@@ -318,10 +331,7 @@ fn strip_inline_comment(s: &str) -> &str {
         } else if in_single {
             if b == b'\'' {
                 if i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
-                    // Handled by next iteration check.
-                    continue;
-                }
-                if i > 0 && bytes[i - 1] == b'\'' {
+                    i += 2;
                     continue;
                 }
                 in_single = false;
@@ -333,6 +343,7 @@ fn strip_inline_comment(s: &str) -> &str {
         } else if b == b'#' && i > 0 && bytes[i - 1].is_ascii_whitespace() {
             return &s[..i];
         }
+        i += 1;
     }
     s
 }
@@ -341,15 +352,23 @@ fn is_seq_marker(text: &str) -> bool {
     text == "-" || text.starts_with("- ")
 }
 
-fn parse_block(lines: &[YamlLine], pos: &mut usize, indent: usize) -> Result<JsonValue, String> {
+fn parse_block(
+    lines: &[YamlLine],
+    pos: &mut usize,
+    indent: usize,
+    depth: usize,
+) -> Result<JsonValue, String> {
+    if depth > MAX_YAML_DEPTH {
+        return Err(format!("YAML nesting depth exceeded ({MAX_YAML_DEPTH})"));
+    }
     if *pos >= lines.len() {
         return Ok(JsonValue::Null);
     }
     let line = &lines[*pos];
     if is_seq_marker(&line.text) {
-        parse_sequence(lines, pos, indent)
+        parse_sequence(lines, pos, indent, depth + 1)
     } else if split_key_value(&line.text).is_some() {
-        parse_mapping(lines, pos, indent)
+        parse_mapping(lines, pos, indent, depth + 1)
     } else {
         *pos += 1;
         parse_scalar(&line.text, line.line_no)
@@ -360,6 +379,7 @@ fn parse_sequence(
     lines: &[YamlLine],
     pos: &mut usize,
     seq_indent: usize,
+    depth: usize,
 ) -> Result<JsonValue, String> {
     let mut items = Vec::new();
     while *pos < lines.len() && lines[*pos].indent == seq_indent && is_seq_marker(&lines[*pos].text)
@@ -373,7 +393,7 @@ fn parse_sequence(
         if rest.is_empty() {
             if *pos < lines.len() && lines[*pos].indent > seq_indent {
                 let child_indent = lines[*pos].indent;
-                items.push(parse_block(lines, pos, child_indent)?);
+                items.push(parse_block(lines, pos, child_indent, depth)?);
             } else {
                 items.push(JsonValue::Null);
             }
@@ -384,7 +404,7 @@ fn parse_sequence(
             let map_indent = seq_indent + (line_text.len() - rest.len());
             let mut entries = Vec::new();
             let first_val = if first_val_raw.is_empty() {
-                parse_optional_child(lines, pos, map_indent)?
+                parse_optional_child(lines, pos, map_indent, depth)?
             } else {
                 parse_scalar(first_val_raw, line_no)?
             };
@@ -402,7 +422,7 @@ fn parse_sequence(
                 };
                 *pos += 1;
                 let v = if v_raw.is_empty() {
-                    parse_optional_child(lines, pos, map_indent)?
+                    parse_optional_child(lines, pos, map_indent, depth)?
                 } else {
                     parse_scalar(v_raw, next_no)?
                 };
@@ -420,6 +440,7 @@ fn parse_mapping(
     lines: &[YamlLine],
     pos: &mut usize,
     map_indent: usize,
+    depth: usize,
 ) -> Result<JsonValue, String> {
     let mut entries = Vec::new();
     while *pos < lines.len()
@@ -435,7 +456,7 @@ fn parse_mapping(
         };
         *pos += 1;
         let value = if val_raw.is_empty() {
-            parse_optional_child(lines, pos, map_indent)?
+            parse_optional_child(lines, pos, map_indent, depth)?
         } else {
             parse_scalar(val_raw, line_no)?
         };
@@ -448,13 +469,14 @@ fn parse_optional_child(
     lines: &[YamlLine],
     pos: &mut usize,
     parent_indent: usize,
+    depth: usize,
 ) -> Result<JsonValue, String> {
     if *pos < lines.len() {
         let next_indent = lines[*pos].indent;
         if next_indent > parent_indent
             || (next_indent == parent_indent && is_seq_marker(&lines[*pos].text))
         {
-            return parse_block(lines, pos, next_indent);
+            return parse_block(lines, pos, next_indent, depth);
         }
     }
     Ok(JsonValue::Null)
@@ -535,11 +557,27 @@ fn parse_scalar(raw: &str, line_no: usize) -> Result<JsonValue, String> {
         return JsonValue::parse(trimmed)
             .map_err(|e| format!("line {line_no}: invalid double-quoted YAML string: {e}"));
     }
-    if let Some(inner) = trimmed
-        .strip_prefix('\'')
-        .and_then(|s| s.strip_suffix('\''))
-    {
-        return Ok(JsonValue::String(inner.replace("''", "'")));
+    if trimmed.starts_with('\'') {
+        let bytes = trimmed.as_bytes();
+        let mut i = 1usize;
+        while i < bytes.len() {
+            if bytes[i] == b'\'' {
+                if i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
+                    i += 2;
+                    continue;
+                }
+                if i == bytes.len() - 1 {
+                    return Ok(JsonValue::String(trimmed[1..i].replace("''", "'")));
+                }
+                return Err(format!(
+                    "line {line_no}: malformed single-quoted YAML string"
+                ));
+            }
+            i += 1;
+        }
+        return Err(format!(
+            "line {line_no}: malformed single-quoted YAML string"
+        ));
     }
     match trimmed {
         "null" | "Null" | "NULL" | "~" => return Ok(JsonValue::Null),

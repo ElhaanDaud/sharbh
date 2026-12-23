@@ -43,6 +43,7 @@ const REQUIRED_RECEIPT_FIELDS: &[&str] = &[
 ];
 
 pub const RECENT_CUTOFF_YEAR: u16 = 2025;
+const MAX_WALK_DEPTH: usize = 64;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ResearchCheckOptions {
@@ -299,20 +300,41 @@ pub fn check_repo_with_options(
         let expected = render_all(&catalog, &version);
         for (rel, content) in &expected.files {
             let full = root.join(rel);
-            match fs::read_to_string(&full) {
-                Ok(actual) if actual == *content => {}
-                Ok(_) => violations.push(Violation {
-                    code: "RENDER_DRIFT",
-                    file: rel.clone(),
-                    message: format!("`{rel}` differs from rendered catalog output. Run `cargo xtask research render`."),
-                }),
-                Err(_) => violations.push(Violation {
+            match fs::symlink_metadata(&full) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => violations.push(Violation {
                     code: "RENDER_DRIFT",
                     file: rel.clone(),
                     message: format!(
                         "Missing rendered file `{rel}`. Run `cargo xtask research render`."
                     ),
                 }),
+                Err(e) => {
+                    return Err(format!("failed to stat {}: {e}", full.display()));
+                }
+                Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_file() => {
+                    violations.push(Violation {
+                        code: "RENDER_DRIFT",
+                        file: rel.clone(),
+                        message: format!(
+                            "Rendered file `{rel}` must be a regular non-symlink file."
+                        ),
+                    });
+                }
+                Ok(_) => {
+                    let actual = crate::fetch::read_bounded_utf8_nofollow(
+                        &full,
+                        crate::fetch::MAX_RESEARCH_DOC_BYTES,
+                    )?;
+                    if actual != *content {
+                        violations.push(Violation {
+                            code: "RENDER_DRIFT",
+                            file: rel.clone(),
+                            message: format!(
+                                "`{rel}` differs from rendered catalog output. Run `cargo xtask research render`."
+                            ),
+                        });
+                    }
+                }
             }
         }
     }
@@ -452,15 +474,18 @@ fn check_research_dir(
     if !dir.is_dir() {
         return Ok(());
     }
-    walk_for_pdfs(&dir, root, violations)?;
+    walk_for_pdfs(&dir, root, 0, violations)?;
     let entries =
         fs::read_dir(&dir).map_err(|e| format!("failed to read {}: {e}", dir.display()))?;
     for entry in entries {
         let entry = entry.map_err(|e| format!("dir entry error: {e}"))?;
-        let path = entry.path();
-        if !path.is_file() {
+        let ft = entry
+            .file_type()
+            .map_err(|e| format!("file_type error: {e}"))?;
+        if ft.is_symlink() || !ft.is_file() {
             continue;
         }
+        let path = entry.path();
         let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
         if name.ends_with(".md") && name != "README.md" && name != "protocol.md" {
             let stem = name.trim_end_matches(".md");
@@ -478,18 +503,36 @@ fn check_research_dir(
     Ok(())
 }
 
-fn walk_for_pdfs(dir: &Path, root: &Path, violations: &mut Vec<Violation>) -> Result<(), String> {
+fn walk_for_pdfs(
+    dir: &Path,
+    root: &Path,
+    depth: usize,
+    violations: &mut Vec<Violation>,
+) -> Result<(), String> {
+    if depth > MAX_WALK_DEPTH {
+        return Err(format!(
+            "directory recursion depth exceeded {MAX_WALK_DEPTH} at {}",
+            dir.display()
+        ));
+    }
     let entries =
         fs::read_dir(dir).map_err(|e| format!("failed to read {}: {e}", dir.display()))?;
     for entry in entries {
         let entry = entry.map_err(|e| format!("dir entry error: {e}"))?;
+        let ft = entry
+            .file_type()
+            .map_err(|e| format!("file_type error: {e}"))?;
+        if ft.is_symlink() {
+            continue;
+        }
         let path = entry.path();
-        if path.is_dir() {
-            walk_for_pdfs(&path, root, violations)?;
-        } else if path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+        if ft.is_dir() {
+            walk_for_pdfs(&path, root, depth + 1, violations)?;
+        } else if ft.is_file()
+            && path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
         {
             let rel = path
                 .strip_prefix(root)
@@ -508,8 +551,9 @@ fn walk_for_pdfs(dir: &Path, root: &Path, violations: &mut Vec<Violation>) -> Re
 
 fn check_receipts(root: &Path, violations: &mut Vec<Violation>) {
     let path = root.join(RECEIPTS_REL_PATH);
-    if !path.is_file() {
-        return;
+    match fs::symlink_metadata(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+        Ok(_) | Err(_) => {}
     }
     let rows = match read_jsonl(&path) {
         Ok(r) => r,
@@ -554,8 +598,14 @@ fn check_bare_arxiv_in_research(
         fs::read_dir(&dir).map_err(|e| format!("failed to read {}: {e}", dir.display()))?;
     for entry in entries {
         let entry = entry.map_err(|e| format!("dir entry error: {e}"))?;
+        let ft = entry
+            .file_type()
+            .map_err(|e| format!("file_type error: {e}"))?;
+        if ft.is_symlink() || !ft.is_file() {
+            continue;
+        }
         let path = entry.path();
-        if !path.is_file() || path.extension().and_then(|e| e.to_str()) != Some("md") {
+        if path.extension().and_then(|e| e.to_str()) != Some("md") {
             continue;
         }
         let rel = path
@@ -566,8 +616,8 @@ fn check_bare_arxiv_in_research(
         if rel == PROTOCOL_REL_PATH {
             continue;
         }
-        let text = fs::read_to_string(&path)
-            .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+        let text =
+            crate::fetch::read_bounded_utf8_nofollow(&path, crate::fetch::MAX_RESEARCH_DOC_BYTES)?;
         let mut in_fence = false;
         for (idx, line) in text.lines().enumerate() {
             let trimmed = line.trim_start();
@@ -646,8 +696,10 @@ fn is_inside_doi_prefix(prefix: &str) -> bool {
 }
 
 pub fn read_version(root: &Path) -> Result<String, String> {
-    let text = fs::read_to_string(root.join("VERSION"))
-        .map_err(|e| format!("failed to read VERSION: {e}"))?;
+    let text = crate::fetch::read_bounded_utf8_nofollow(
+        &root.join("VERSION"),
+        crate::fetch::MAX_RESEARCH_DOC_BYTES,
+    )?;
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return Err("VERSION is empty".to_owned());
@@ -681,8 +733,14 @@ pub fn audit_repo_citations(root: &Path) -> Result<(usize, Vec<Violation>), Stri
         let mut dir_files = Vec::new();
         for entry in entries {
             let entry = entry.map_err(|e| format!("dir entry error: {e}"))?;
+            let ft = entry
+                .file_type()
+                .map_err(|e| format!("file_type error: {e}"))?;
+            if ft.is_symlink() || !ft.is_file() {
+                continue;
+            }
             let path = entry.path();
-            if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("md") {
+            if path.extension().and_then(|e| e.to_str()) == Some("md") {
                 if dir_name == "features"
                     && path.file_name().and_then(|n| n.to_str()) == Some("unified.md")
                 {
@@ -701,8 +759,8 @@ pub fn audit_repo_citations(root: &Path) -> Result<(usize, Vec<Violation>), Stri
             .unwrap_or(&path)
             .to_string_lossy()
             .replace('\\', "/");
-        let text = fs::read_to_string(&path)
-            .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+        let text =
+            crate::fetch::read_bounded_utf8_nofollow(&path, crate::fetch::MAX_RESEARCH_DOC_BYTES)?;
         let mut fence_char: Option<char> = None;
         let mut fence_len = 0usize;
         for (idx, line) in text.lines().enumerate() {
@@ -876,8 +934,14 @@ pub fn audit_repo_coverage(
         let mut dir_files = Vec::new();
         for entry in entries {
             let entry = entry.map_err(|e| format!("dir entry error: {e}"))?;
+            let ft = entry
+                .file_type()
+                .map_err(|e| format!("file_type error: {e}"))?;
+            if ft.is_symlink() || !ft.is_file() {
+                continue;
+            }
             let path = entry.path();
-            if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("md") {
+            if path.extension().and_then(|e| e.to_str()) == Some("md") {
                 if dir_name == "features"
                     && path.file_name().and_then(|n| n.to_str()) == Some("unified.md")
                 {
@@ -895,8 +959,10 @@ pub fn audit_repo_coverage(
                 .to_string_lossy()
                 .replace('\\', "/");
             let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            let text = fs::read_to_string(&path)
-                .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+            let text = crate::fetch::read_bounded_utf8_nofollow(
+                &path,
+                crate::fetch::MAX_RESEARCH_DOC_BYTES,
+            )?;
             let is_pointer_stub = text
                 .lines()
                 .take(20)

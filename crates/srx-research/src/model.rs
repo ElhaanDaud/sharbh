@@ -1,7 +1,6 @@
 use crate::json::JsonValue;
 use crate::policy::{find_shallow_prose_issue, find_ste_violation, validate_grade};
 use std::collections::HashSet;
-use std::fs;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -259,8 +258,10 @@ pub struct DomainSpec {
 
 impl DomainSpec {
     pub fn from_json(val: &JsonValue) -> Result<Self, String> {
+        let slug = req_str(val, "slug", "domain")?;
+        crate::fetch::validate_domain_slug(&slug)?;
         Ok(Self {
-            slug: req_str(val, "slug", "domain")?,
+            slug,
             title: req_str(val, "title", "domain")?,
             specs: val.get_string_vec("specs"),
             adrs: val.get_string_vec("adrs"),
@@ -577,8 +578,8 @@ pub struct Catalog {
 
 impl Catalog {
     pub fn load(path: &Path) -> Result<Self, String> {
-        let text = fs::read_to_string(path)
-            .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+        let text =
+            crate::fetch::read_bounded_utf8_nofollow(path, crate::fetch::MAX_RESEARCH_DOC_BYTES)?;
         let val = crate::yaml::parse_yaml(&text)
             .map_err(|e| format!("failed to parse {}: {e}", path.display()))?;
         Self::from_json(&val)
@@ -642,12 +643,8 @@ impl Catalog {
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
-        }
-        fs::write(path, crate::yaml::to_yaml_pretty(&self.to_json()))
-            .map_err(|e| format!("failed to write {}: {e}", path.display()))
+        let content = crate::yaml::to_yaml_pretty(&self.to_json());
+        crate::fetch::write_file_atomic(path, content.as_bytes())
     }
 
     pub fn admit_paper(&mut self, root: &Path, paper: PaperRecord) -> Result<(), String> {

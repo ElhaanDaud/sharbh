@@ -23,6 +23,8 @@ pub const MAX_CACHE_PDF_BYTES: u64 = 50 * 1024 * 1024;
 pub const MAX_CACHE_TEXT_BYTES: u64 = 16 * 1024 * 1024;
 /// Maximum allowed cache index JSON size (`8 MiB`).
 pub const MAX_CACHE_INDEX_BYTES: u64 = 8 * 1024 * 1024;
+/// Maximum allowed committed research document/ledger size (`16 MiB`).
+pub(crate) const MAX_RESEARCH_DOC_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_DOMAIN_SLUG_BYTES: usize = 128;
 static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -33,14 +35,14 @@ static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
     target_os = "netbsd",
     target_os = "dragonfly"
 ))]
-const UNIX_O_NOFOLLOW: i32 = 0x0100;
+pub(crate) const UNIX_O_NOFOLLOW: i32 = 0x0100;
 #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-const UNIX_O_NOFOLLOW: i32 = 0o100000;
+pub(crate) const UNIX_O_NOFOLLOW: i32 = 0o100000;
 #[cfg(all(
     target_os = "linux",
     not(any(target_arch = "aarch64", target_arch = "arm"))
 ))]
-const UNIX_O_NOFOLLOW: i32 = 0o400000;
+pub(crate) const UNIX_O_NOFOLLOW: i32 = 0o400000;
 #[cfg(all(
     unix,
     not(any(
@@ -52,7 +54,7 @@ const UNIX_O_NOFOLLOW: i32 = 0o400000;
         target_os = "linux"
     ))
 ))]
-const UNIX_O_NOFOLLOW: i32 = 0;
+pub(crate) const UNIX_O_NOFOLLOW: i32 = 0;
 
 fn is_bidi_override(c: char) -> bool {
     matches!(
@@ -159,16 +161,19 @@ pub fn validate_domain_slug(domain: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn reject_if_symlink(path: &Path) -> Result<(), String> {
+pub(crate) fn reject_if_symlink(path: &Path) -> Result<(), String> {
     if let Ok(meta) = fs::symlink_metadata(path)
         && meta.file_type().is_symlink()
     {
-        return Err(format!("refusing symlink cache path: {}", path.display()));
+        return Err(format!("refusing symlink path: {}", path.display()));
     }
     Ok(())
 }
 
-fn read_bounded_regular_nofollow(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
+pub(crate) fn read_bounded_regular_nofollow(
+    path: &Path,
+    max_bytes: u64,
+) -> Result<Vec<u8>, String> {
     reject_if_symlink(path)?;
     let mut opts = OpenOptions::new();
     opts.read(true);
@@ -184,14 +189,11 @@ fn read_bounded_regular_nofollow(path: &Path, max_bytes: u64) -> Result<Vec<u8>,
         .metadata()
         .map_err(|e| format!("failed to stat {}: {e}", path.display()))?;
     if !meta.file_type().is_file() {
-        return Err(format!(
-            "cache path is not a regular file: {}",
-            path.display()
-        ));
+        return Err(format!("path is not a regular file: {}", path.display()));
     }
     if meta.len() > max_bytes {
         return Err(format!(
-            "cache file {} exceeds {max_bytes} B limit ({} B)",
+            "file {} exceeds {max_bytes} B limit ({} B)",
             path.display(),
             meta.len()
         ));
@@ -202,18 +204,32 @@ fn read_bounded_regular_nofollow(path: &Path, max_bytes: u64) -> Result<Vec<u8>,
         .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
     if buf.len() as u64 > max_bytes {
         return Err(format!(
-            "cache file {} grew past {max_bytes} B limit while reading",
+            "file {} grew past {max_bytes} B limit while reading",
             path.display()
         ));
     }
     Ok(buf)
 }
 
+pub(crate) fn read_bounded_utf8_nofollow(path: &Path, max_bytes: u64) -> Result<String, String> {
+    let bytes = read_bounded_regular_nofollow(path, max_bytes)?;
+    String::from_utf8(bytes).map_err(|e| format!("invalid UTF-8 in {}: {e}", path.display()))
+}
+
+pub(crate) fn write_file_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    write_file_atomic_inner(path, bytes, false)
+}
+
 fn write_file_atomic_0600(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    write_file_atomic_inner(path, bytes, true)
+}
+
+fn write_file_atomic_inner(path: &Path, bytes: &[u8], mode_0600: bool) -> Result<(), String> {
     reject_if_symlink(path)?;
     let parent = path
         .parent()
-        .ok_or_else(|| format!("missing parent dir for {}", path.display()))?;
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
     reject_if_symlink(parent)?;
     fs::create_dir_all(parent)
         .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
@@ -230,8 +246,13 @@ fn write_file_atomic_0600(path: &Path, bytes: &[u8]) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600).custom_flags(UNIX_O_NOFOLLOW);
+        opts.custom_flags(UNIX_O_NOFOLLOW);
+        if mode_0600 {
+            opts.mode(0o600);
+        }
     }
+    #[cfg(not(unix))]
+    let _ = mode_0600;
     let mut file = opts
         .open(&tmp_path)
         .map_err(|e| format!("failed to create temp file {}: {e}", tmp_path.display()))?;

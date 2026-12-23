@@ -8,7 +8,7 @@ use crate::model::{
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
-use std::path::Path;
+use std::path::{Component, Path};
 
 #[derive(Debug, Clone)]
 pub struct RenderedViews {
@@ -27,23 +27,53 @@ pub fn render_all(catalog: &Catalog, version: &str) -> RenderedViews {
     RenderedViews { files }
 }
 
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn validate_rendered_rel_path(rel: &str) -> Result<(), String> {
+    if !rel.starts_with("research/")
+        || rel
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || is_bidi_override(c))
+        || !Path::new(rel)
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)))
+    {
+        return Err(format!("invalid rendered relative path: `{rel}`"));
+    }
+    Ok(())
+}
+
 pub fn write_rendered_views(
     root: &Path,
     catalog: &Catalog,
     version: &str,
 ) -> Result<Vec<String>, String> {
+    for domain in &catalog.domains {
+        crate::fetch::validate_domain_slug(&domain.slug)?;
+    }
     let views = render_all(catalog, version);
     let mut written = Vec::new();
     for (rel, content) in &views.files {
+        validate_rendered_rel_path(rel)?;
         let full = root.join(rel);
-        let unchanged = fs::read_to_string(&full).is_ok_and(|existing| existing == *content);
-        if !unchanged {
-            if let Some(parent) = full.parent() {
-                fs::create_dir_all(parent)
-                    .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
+        crate::fetch::reject_if_symlink(&full)?;
+        let unchanged = match fs::symlink_metadata(&full) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+            Err(e) => return Err(format!("failed to stat {}: {e}", full.display())),
+            Ok(_) => {
+                crate::fetch::read_bounded_utf8_nofollow(
+                    &full,
+                    crate::fetch::MAX_RESEARCH_DOC_BYTES,
+                )? == *content
             }
-            fs::write(&full, content)
-                .map_err(|e| format!("failed to write {}: {e}", full.display()))?;
+        };
+        if !unchanged {
+            crate::fetch::write_file_atomic(&full, content.as_bytes())?;
             written.push(rel.clone());
         }
     }
@@ -531,7 +561,12 @@ fn render_bibtex(catalog: &Catalog) -> String {
         if let Some(doi) = &p.doi {
             let _ = writeln!(out, "  doi = {{{}}},", escape_bibtex(doi));
         }
-        let _ = writeln!(out, "  url = {{{}}}", p.abs_url);
+        let safe_url = p
+            .abs_url
+            .replace(['\r', '\n'], "")
+            .replace('{', "\\{")
+            .replace('}', "\\}");
+        let _ = writeln!(out, "  url = {{{safe_url}}}");
         let _ = writeln!(out, "}}");
     }
     out
@@ -542,12 +577,25 @@ fn sanitize_table(input: &str) -> String {
 }
 
 fn sanitize_mermaid(input: &str) -> String {
-    input.replace('"', "'").replace(['<', '>'], "")
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '"' => out.push('\''),
+            '<' | '>' => {}
+            '\r' | '\n' => out.push(' '),
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 fn escape_bibtex(input: &str) -> String {
     input
         .replace('\\', "")
+        .replace(['\r', '\n'], " ")
+        .replace('{', "\\{")
+        .replace('}', "\\}")
         .replace('&', "\\&")
         .replace('%', "\\%")
         .replace('_', "\\_")

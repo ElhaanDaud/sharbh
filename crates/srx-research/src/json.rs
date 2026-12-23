@@ -3,6 +3,9 @@ use std::fs::{self, OpenOptions};
 use std::io::Write as _;
 use std::path::Path;
 
+/// Maximum allowed JSON document byte length (`16 MiB`).
+pub const MAX_JSON_BYTES: usize = 16 * 1024 * 1024;
+
 /// Minimal RFC-8259 JSON value preserving object key insertion order.
 #[derive(Debug, Clone, PartialEq)]
 pub enum JsonValue {
@@ -155,6 +158,12 @@ impl JsonValue {
 
     /// Parse an RFC-8259 JSON document.
     pub fn parse(input: &str) -> Result<Self, String> {
+        if input.len() > MAX_JSON_BYTES {
+            return Err(format!(
+                "JSON input exceeds {MAX_JSON_BYTES} byte limit ({} bytes)",
+                input.len()
+            ));
+        }
         let mut parser = Parser::new(input);
         parser.skip_ws();
         let value = parser.parse_value(0)?;
@@ -168,15 +177,31 @@ impl JsonValue {
 
 /// Append one compact JSON line to a JSONL file, creating parent directories if needed.
 pub fn append_jsonl(path: &Path, value: &JsonValue) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
+    crate::fetch::reject_if_symlink(path)?;
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        crate::fetch::reject_if_symlink(parent)?;
         fs::create_dir_all(parent)
             .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
+        crate::fetch::reject_if_symlink(parent)?;
     }
-    let mut file = OpenOptions::new()
-        .create(true)
-        .append(true)
+    let mut opts = OpenOptions::new();
+    opts.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(crate::fetch::UNIX_O_NOFOLLOW);
+    }
+    let mut file = opts
         .open(path)
         .map_err(|e| format!("failed to open {}: {e}", path.display()))?;
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("failed to stat {}: {e}", path.display()))?;
+    if !meta.file_type().is_file() {
+        return Err(format!("path is not a regular file: {}", path.display()));
+    }
     let line = format!("{}\n", value.to_compact_string());
     file.write_all(line.as_bytes())
         .map_err(|e| format!("failed to append {}: {e}", path.display()))
@@ -184,11 +209,19 @@ pub fn append_jsonl(path: &Path, value: &JsonValue) -> Result<(), String> {
 
 /// Read all non-empty lines of a JSONL file as `(line_no, JsonValue)` tuples.
 pub fn read_jsonl(path: &Path) -> Result<Vec<(usize, JsonValue)>, String> {
-    if !path.is_file() {
-        return Ok(Vec::new());
+    match fs::symlink_metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("failed to stat {}: {e}", path.display())),
+        Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_file() => {
+            return Err(format!(
+                "refusing symlink or non-regular JSONL path: {}",
+                path.display()
+            ));
+        }
+        Ok(_) => {}
     }
     let text =
-        fs::read_to_string(path).map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+        crate::fetch::read_bounded_utf8_nofollow(path, crate::fetch::MAX_RESEARCH_DOC_BYTES)?;
     let mut out = Vec::new();
     for (idx, raw) in text.lines().enumerate() {
         let trimmed = raw.trim();
@@ -610,6 +643,9 @@ impl<'a> Parser<'a> {
         let f = raw
             .parse::<f64>()
             .map_err(|_| format!("failed to parse number '{raw}' at offset {start}"))?;
+        if !f.is_finite() {
+            return Err(format!("non-finite JSON number '{raw}' at offset {start}"));
+        }
         Ok(JsonValue::Number(f))
     }
 }
