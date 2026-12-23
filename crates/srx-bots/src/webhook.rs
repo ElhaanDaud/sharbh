@@ -1,6 +1,6 @@
 //! Constant-time HMAC-SHA256 webhook verification with replay windows (`FF-104`, `V-AGT-24`).
 
-use crate::{BotError, hex_decode, hex_encode, validate_ident};
+use crate::{BotError, hex_decode, hex_encode, is_invisible_format, validate_ident};
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use srx_proto::TrustRank;
@@ -167,7 +167,11 @@ impl WebhookVerifier {
                 "max_seen_nonces must be within 1..={MAX_WEBHOOK_SEEN_NONCES}"
             )));
         }
-        if signature_hex.trim().len() != 64 {
+        if signature_hex
+            .chars()
+            .any(|c| char::is_control(c) || is_invisible_format(c))
+            || signature_hex.trim().len() != 64
+        {
             return Err(BotError::SignatureInvalid(
                 "HMAC-SHA256 signature must be 64 hex characters".to_owned(),
             ));
@@ -231,6 +235,14 @@ impl WebhookVerifier {
         body: &[u8],
         now_secs: i64,
     ) -> Result<VerifiedWebhook, BotError> {
+        if provider_sig
+            .chars()
+            .any(|c| char::is_control(c) || is_invisible_format(c))
+        {
+            return Err(BotError::SignatureInvalid(
+                "signature header contains control or BiDi characters".to_owned(),
+            ));
+        }
         let trimmed = provider_sig.trim();
         let hex_part = trimmed
             .strip_prefix("sha256=")

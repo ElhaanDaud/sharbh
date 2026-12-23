@@ -1,7 +1,7 @@
 //! `SOUL.md` and `MEMORY.md` trust ranks, read-only `Look Around`, and zero-tool `Memory Upkeep` (`FF-100`).
 
 use crate::importer::scrub_bot_secrets;
-use crate::{BotError, read_regular_file_bounded, validate_ident};
+use crate::{BotError, is_invisible_format, read_regular_file_bounded, validate_ident};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use srx_policy::{
@@ -113,7 +113,7 @@ fn validate_rel_path(rel_path: &str) -> Result<(), BotError> {
         || rel_path.contains(':')
         || rel_path
             .chars()
-            .any(|c| c.is_control() || crate::is_invisible_format(c))
+            .any(|c| char::is_control(c) || is_invisible_format(c))
         || rel_path.split('/').any(|seg| {
             let lower = seg.to_ascii_lowercase();
             seg.is_empty()
@@ -129,6 +129,10 @@ fn validate_rel_path(rel_path: &str) -> Result<(), BotError> {
                         | ".ssh"
                         | ".aws"
                         | ".gnupg"
+                        | ".gemini"
+                        | ".kube"
+                        | ".docker"
+                        | ".azure"
                         | ".netrc"
                         | ".npmrc"
                         | ".pypirc"
@@ -147,7 +151,7 @@ fn sanitize_memory_line(raw: &str) -> String {
     raw.chars()
         .filter_map(|c| match c {
             '\r' | '\n' | '\t' => Some(' '),
-            c if c.is_control() || crate::is_invisible_format(c) => None,
+            c if c.is_control() || is_invisible_format(c) => None,
             c => Some(c),
         })
         .collect()
@@ -173,6 +177,12 @@ pub fn run_look_around(
         )));
     }
     for tool in &req.requested_tools {
+        if tool
+            .chars()
+            .any(|c| char::is_control(c) || is_invisible_format(c))
+        {
+            return Err(BotError::ReadOnlyViolation(tool.clone()));
+        }
         let lower = tool.trim().to_ascii_lowercase();
         if !READ_ONLY_LOOK_AROUND_TOOLS.contains(&lower.as_str()) {
             return Err(BotError::ReadOnlyViolation(tool.clone()));

@@ -12,6 +12,7 @@ use ed25519_dalek::SigningKey;
 use serde::{Deserialize, Serialize};
 use srx_policy::LinearSecretMatcher;
 use srx_proto::TrustRank;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
@@ -169,8 +170,15 @@ pub fn load_eval_suite(path: &Path) -> Result<BotEvalSuite, BotError> {
             suite.cases.len()
         )));
     }
+    let mut seen_ids = BTreeSet::new();
     for case in &suite.cases {
         validate_ident("eval case id", &case.id, 128)?;
+        if !seen_ids.insert(case.id.as_str()) {
+            return Err(BotError::InvalidInput(format!(
+                "duplicate eval case id '{}'",
+                case.id
+            )));
+        }
     }
     Ok(suite)
 }

@@ -84,10 +84,13 @@ pub(crate) const fn is_invisible_format(ch: char) -> bool {
     is_bidi_override(ch)
         || matches!(
             ch,
-            '\u{200B}'..='\u{200D}' | '\u{2060}'..='\u{2064}' | '\u{FEFF}' | '\u{00AD}'
+            '\u{200B}'..='\u{200D}'
+                | '\u{2028}'..='\u{2029}'
+                | '\u{2060}'..='\u{2065}'
+                | '\u{FEFF}'
+                | '\u{00AD}'
         )
 }
-
 pub(crate) fn is_system_root_symlink(path: &Path) -> bool {
     #[cfg(target_os = "macos")]
     {
@@ -107,7 +110,7 @@ pub(crate) fn validate_no_symlink_ancestors(path: &Path) -> Result<(), BotError>
     if path
         .to_string_lossy()
         .chars()
-        .any(|c| c.is_control() || is_bidi_override(c))
+        .any(|c| c.is_control() || is_invisible_format(c))
     {
         return Err(BotError::InvalidInput(
             "path contains control or BiDi characters".to_owned(),
@@ -286,7 +289,7 @@ pub(crate) fn read_regular_file_bounded(
         use std::os::unix::fs::MetadataExt;
         if open_meta.dev() != meta.dev() || open_meta.ino() != meta.ino() {
             return Err(BotError::InvalidInput(format!(
-                "file '{}' changed during open",
+                "file '{}' changed during open (TOCTOU detected)",
                 path.display()
             )));
         }
@@ -313,9 +316,11 @@ pub(crate) fn read_regular_file_bounded(
 
 /// Validates a short identifier (bot ID, room ID, sender ID, nonce) against control chars and bounds.
 pub(crate) fn validate_ident(label: &str, value: &str, max_len: usize) -> Result<(), BotError> {
-    if value.trim().is_empty()
+    if value
+        .chars()
+        .any(|c| char::is_control(c) || is_invisible_format(c))
+        || value.trim().is_empty()
         || value.len() > max_len
-        || value.chars().any(|c| c.is_control() || is_bidi_override(c))
     {
         return Err(BotError::InvalidInput(format!(
             "{label} must be 1..={max_len} bytes without control or BiDi chars"

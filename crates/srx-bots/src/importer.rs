@@ -1,14 +1,20 @@
 //! Secret-scrubbing importers for OpenClaw, Hermes, and OpenBot (`FF-101`, `V-AGT-24`).
 
-use crate::{BotError, read_regular_file_bounded, validate_no_symlink_ancestors};
+use crate::{
+    BotError, is_invisible_format, read_regular_file_bounded, validate_no_symlink_ancestors,
+};
 use serde::{Deserialize, Serialize};
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// Maximum directory recursion depth permitted during bot import.
 pub const MAX_IMPORT_DEPTH: usize = 8;
+/// Maximum number of directories visited during one bot import.
+pub const MAX_IMPORT_DIRS: usize = 512;
+/// Maximum number of refused entries recorded during one bot import.
+pub const MAX_REFUSED_FILES: usize = 1_024;
 /// Maximum number of files processed during one bot import.
 pub const MAX_IMPORT_FILES: usize = 128;
 /// Maximum byte size permitted for one imported file (`512 KiB`).
@@ -36,6 +42,7 @@ impl ImportFormat {
 
 /// Entry describing one artifact rejected during import.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RefusedImportFile {
     pub rel_path: String,
     pub reason: String,
@@ -43,6 +50,7 @@ pub struct RefusedImportFile {
 
 /// Deterministic summary produced by [`import_bot_dir`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ImportReport {
     pub format: ImportFormat,
     pub imported_files: Vec<String>,
@@ -60,6 +68,36 @@ pub fn validate_import_file(path: &Path, bytes: &[u8]) -> Result<(), BotError> {
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
 
+    if display
+        .chars()
+        .any(|c| char::is_control(c) || is_invisible_format(c))
+        || path.components().any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err(BotError::InvalidInput(format!(
+            "unsafe import path '{display}'"
+        )));
+    }
+    for comp in path.components() {
+        let seg = comp.as_os_str().to_string_lossy().to_ascii_lowercase();
+        if matches!(
+            seg.as_str(),
+            ".git"
+                | ".srx"
+                | ".ssh"
+                | ".aws"
+                | ".gnupg"
+                | ".gemini"
+                | ".kube"
+                | ".docker"
+                | ".azure"
+        ) {
+            return Err(BotError::ForbiddenImportArtifact {
+                path: display,
+                reason: format!("forbidden sensitive directory segment '{seg}'"),
+            });
+        }
+    }
+
     if file_name == "chat.db"
         || file_name.starts_with("chat.db-")
         || lower_path.contains("library/messages/")
@@ -70,16 +108,6 @@ pub fn validate_import_file(path: &Path, bytes: &[u8]) -> Result<(), BotError> {
         )));
     }
 
-    if path.components().any(|c| {
-        let seg = c.as_os_str().to_string_lossy().to_ascii_lowercase();
-        matches!(seg.as_str(), ".ssh" | ".aws" | ".gnupg")
-    }) {
-        return Err(BotError::ForbiddenImportArtifact {
-            path: display,
-            reason: "credential directory refused during import".to_owned(),
-        });
-    }
-
     if bytes.starts_with(SQLITE_MAGIC) {
         return Err(BotError::ForbiddenImportArtifact {
             path: display,
@@ -87,13 +115,24 @@ pub fn validate_import_file(path: &Path, bytes: &[u8]) -> Result<(), BotError> {
         });
     }
 
+    if bytes.contains(&0) {
+        return Err(BotError::ForbiddenImportArtifact {
+            path: display,
+            reason: "binary NUL byte detected in import artifact".to_owned(),
+        });
+    }
+
     const DB_EXTS: &[&str] = &[
         ".db",
         ".sqlite",
         ".sqlite3",
+        ".sqlite-wal",
+        ".sqlite-shm",
         ".db-wal",
         ".db-shm",
         ".db-journal",
+        ".wal",
+        ".shm",
         ".ldb",
         ".mdb",
     ];
@@ -105,7 +144,18 @@ pub fn validate_import_file(path: &Path, bytes: &[u8]) -> Result<(), BotError> {
     }
 
     const KEY_AND_CRED_EXTS: &[&str] = &[
-        ".pem", ".key", ".p12", ".pfx", ".jks", ".kdbx", ".ppk", ".cookies",
+        ".pem",
+        ".key",
+        ".p8",
+        ".jwk",
+        ".p12",
+        ".pfx",
+        ".jks",
+        ".keystore",
+        ".kdbx",
+        ".ppk",
+        ".cookie",
+        ".cookies",
     ];
     if KEY_AND_CRED_EXTS.iter().any(|ext| file_name.ends_with(ext)) {
         return Err(BotError::ForbiddenImportArtifact {
@@ -130,6 +180,12 @@ pub fn validate_import_file(path: &Path, bytes: &[u8]) -> Result<(), BotError> {
         ".pypirc",
         ".pgpass",
         ".git-credentials",
+        ".my.cnf",
+        ".vault-token",
+        ".htpasswd",
+        ".pip.conf",
+        ".mcp.json",
+        "credentials",
         "credentials.json",
         "auth.json",
         "token.json",
@@ -139,9 +195,17 @@ pub fn validate_import_file(path: &Path, bytes: &[u8]) -> Result<(), BotError> {
         "logins.json",
         "local state",
         ".netrc",
+        "_netrc",
         "netrc",
+        "master.key",
+        "terraform.tfstate",
+        "shadow",
+        "secrets",
     ];
-    if FORBIDDEN_NAMES.contains(&file_name.as_str()) || file_name.starts_with(".env.") {
+    if FORBIDDEN_NAMES.contains(&file_name.as_str())
+        || file_name.starts_with(".env.")
+        || file_name.starts_with("secrets.")
+    {
         return Err(BotError::ForbiddenImportArtifact {
             path: display,
             reason: "credential, private key, or cookie store refused".to_owned(),
@@ -269,11 +333,14 @@ fn redact_secret_assignments(input: &str) -> (String, u32) {
         "access_token",
         "refresh_token",
         "webhook_secret",
+        "signing_secret",
         "client_secret",
+        "client_key",
         "private_key",
         "signing_key",
         "password",
         "passwd",
+        "bearer_token",
         "cookie",
         "authorization",
         "secret",
@@ -293,10 +360,17 @@ fn redact_secret_assignments(input: &str) -> (String, u32) {
         if let Some((lhs, rhs)) = body.split_once('=').or_else(|| body.split_once(':')) {
             let sep_idx = lhs.len();
             let sep = &body[sep_idx..sep_idx + 1];
-            let norm_key = lhs
-                .trim()
+            let trimmed_lhs = lhs.trim();
+            let without_export =
+                if trimmed_lhs.len() >= 7 && trimmed_lhs[..7].eq_ignore_ascii_case("export ") {
+                    trimmed_lhs[7..].trim()
+                } else {
+                    trimmed_lhs
+                };
+            let norm_key = without_export
                 .trim_matches(|c| c == '"' || c == '\'')
-                .to_ascii_lowercase();
+                .to_ascii_lowercase()
+                .replace('-', "_");
             let trimmed_rhs = rhs.trim();
             let clean_val = trimmed_rhs.trim_matches(|c| c == '"' || c == '\'' || c == ',');
             if KEYS.contains(&norm_key.as_str())
@@ -430,6 +504,7 @@ pub fn import_bot_dir(
         secrets_scrubbed: 0,
     };
     let mut seen_count = 0usize;
+    let mut dirs_visited = 0usize;
     walk_import_dir(
         src_dir,
         Path::new(""),
@@ -437,11 +512,29 @@ pub fn import_bot_dir(
         0,
         matcher,
         &mut seen_count,
+        &mut dirs_visited,
         &mut report,
     )?;
     Ok(report)
 }
 
+fn push_refused(
+    report: &mut ImportReport,
+    rel_path: String,
+    reason: String,
+) -> Result<(), BotError> {
+    if report.refused_files.len() >= MAX_REFUSED_FILES {
+        return Err(BotError::InvalidInput(format!(
+            "import refused-file count exceeded {MAX_REFUSED_FILES}"
+        )));
+    }
+    report
+        .refused_files
+        .push(RefusedImportFile { rel_path, reason });
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
 fn walk_import_dir(
     src_root: &Path,
     rel: &Path,
@@ -449,11 +542,18 @@ fn walk_import_dir(
     depth: usize,
     matcher: &LinearSecretMatcher,
     seen_count: &mut usize,
+    dirs_visited: &mut usize,
     report: &mut ImportReport,
 ) -> Result<(), BotError> {
     if depth > MAX_IMPORT_DEPTH {
         return Err(BotError::InvalidInput(format!(
             "import directory depth exceeded {MAX_IMPORT_DEPTH}"
+        )));
+    }
+    *dirs_visited = dirs_visited.saturating_add(1);
+    if *dirs_visited > MAX_IMPORT_DIRS {
+        return Err(BotError::InvalidInput(format!(
+            "import directory count exceeded {MAX_IMPORT_DIRS}"
         )));
     }
     let current = if rel.as_os_str().is_empty() {
@@ -479,10 +579,7 @@ fn walk_import_dir(
         let meta = fs::symlink_metadata(&path)
             .map_err(|e| BotError::Io(format!("stat {}: {e}", path.display())))?;
         if meta.file_type().is_symlink() {
-            report.refused_files.push(RefusedImportFile {
-                rel_path: rel_str,
-                reason: "symlink refused during import".to_owned(),
-            });
+            push_refused(report, rel_str, "symlink refused during import".to_owned())?;
             continue;
         }
         if meta.file_type().is_dir() {
@@ -493,6 +590,7 @@ fn walk_import_dir(
                 depth + 1,
                 matcher,
                 seen_count,
+                dirs_visited,
                 report,
             )?;
             continue;
@@ -510,27 +608,18 @@ fn walk_import_dir(
         let bytes = match read_regular_file_bounded(&path, MAX_IMPORT_FILE_BYTES) {
             Ok(b) => b,
             Err(e) => {
-                report.refused_files.push(RefusedImportFile {
-                    rel_path: rel_str,
-                    reason: e.to_string(),
-                });
+                push_refused(report, rel_str, e.to_string())?;
                 continue;
             }
         };
 
         if let Err(e) = validate_import_file(&next_rel, &bytes) {
-            report.refused_files.push(RefusedImportFile {
-                rel_path: rel_str,
-                reason: e.to_string(),
-            });
+            push_refused(report, rel_str, e.to_string())?;
             continue;
         }
 
         let Ok(text) = String::from_utf8(bytes) else {
-            report.refused_files.push(RefusedImportFile {
-                rel_path: rel_str,
-                reason: "binary non-UTF-8 file refused".to_owned(),
-            });
+            push_refused(report, rel_str, "binary non-UTF-8 file refused".to_owned())?;
             continue;
         };
 

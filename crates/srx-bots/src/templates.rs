@@ -21,6 +21,7 @@ pub struct BotTemplate {
 
 /// Serializable view of a [`BotTemplate`] for CLI and UI output.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BotTemplateView {
     pub id: String,
     pub folder: String,

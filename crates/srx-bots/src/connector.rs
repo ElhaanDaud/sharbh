@@ -2,7 +2,8 @@
 //! trigger rate-limiting, and `srx-relay bridge` codec (`FF-034`, `FF-102`, `FF-103`).
 
 use crate::{
-    BotError, WebhookConfig, WebhookVerifier, importer::scrub_bot_secrets, validate_ident,
+    BotError, WebhookConfig, WebhookVerifier, importer::scrub_bot_secrets, is_invisible_format,
+    validate_ident, validate_no_symlink_ancestors,
 };
 use serde::{Deserialize, Serialize};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
@@ -78,7 +79,7 @@ impl BrokerTokenRef {
                 .broker_socket
                 .to_string_lossy()
                 .chars()
-                .any(|c| c.is_control() || crate::is_bidi_override(c))
+                .any(|c| char::is_control(c) || is_invisible_format(c))
         {
             return Err(BotError::BrokerViolation(
                 "broker_socket must be absolute without parent traversal, control, or BiDi chars"
@@ -106,6 +107,15 @@ impl BrokerTokenRef {
             ));
         }
 
+        if self
+            .allowed_host
+            .chars()
+            .any(|c| char::is_control(c) || is_invisible_format(c))
+        {
+            return Err(BotError::BrokerViolation(
+                "allowed_host must not contain control or BiDi characters".to_owned(),
+            ));
+        }
         let host_trimmed = self.allowed_host.trim().to_ascii_lowercase();
         let host = host_trimmed.trim_end_matches('.');
         let invalid_label = host.split('.').any(|lbl| {
@@ -119,13 +129,18 @@ impl BrokerTokenRef {
                 "allowed_host must be an exact DNS hostname without wildcards or ports".to_owned(),
             ));
         }
-        if host == "localhost"
+        if !host.contains('.')
+            || host == "localhost"
             || host.ends_with(".localhost")
+            || host.ends_with(".local")
+            || host.ends_with(".internal")
+            || host.ends_with(".home.arpa")
+            || host.ends_with(".lan")
             || host.parse::<IpAddr>().is_ok()
             || is_non_canonical_numeric_ipv4(host)
         {
             return Err(BotError::BrokerViolation(
-                "allowed_host must not target localhost or raw/numeric IP literals".to_owned(),
+                "allowed_host must be a public multi-label DNS hostname, not localhost, internal, or raw/numeric IP literal".to_owned(),
             ));
         }
         Ok(())
@@ -170,9 +185,10 @@ pub fn validate_imessage_access(
     }
     if let Some(p) = path {
         let raw = p.to_string_lossy();
-        if raw
-            .chars()
-            .any(|c| c.is_control() || crate::is_bidi_override(c))
+        if p.as_os_str().is_empty()
+            || raw
+                .chars()
+                .any(|c| char::is_control(c) || is_invisible_format(c))
             || p.components().any(|c| matches!(c, Component::ParentDir))
         {
             return Err(BotError::ForbiddenChatDb(format!(
@@ -191,6 +207,21 @@ pub fn validate_imessage_access(
                 "direct Messages DB access refused for '{}'",
                 p.display()
             )));
+        }
+        validate_no_symlink_ancestors(p).map_err(|e| BotError::ForbiddenChatDb(e.to_string()))?;
+        if let Ok(canon) = std::fs::canonicalize(p) {
+            let canon_lower = canon.to_string_lossy().to_ascii_lowercase();
+            if canon_lower.contains("chat.db")
+                || canon_lower.contains("sms.db")
+                || canon_lower.contains("messages.db")
+                || canon_lower.contains("library/messages")
+                || canon_lower.contains("library\\messages")
+            {
+                return Err(BotError::ForbiddenChatDb(format!(
+                    "direct Messages DB access refused for '{}'",
+                    p.display()
+                )));
+            }
         }
     }
     if !cfg.opt_in_enabled {
@@ -247,13 +278,24 @@ impl AutomationTriggerGate {
                 "automation trigger is disabled".to_owned(),
             ));
         }
+        let rec_egress = match automation.egress_tier {
+            0 => EgressTier::AirgapLocal,
+            1 => EgressTier::LanVpnMesh,
+            2 => EgressTier::InternetRelay,
+            other => {
+                return Err(BotError::InvalidInput(format!(
+                    "invalid automation egress_tier {other}"
+                )));
+            }
+        };
+        let effective_egress = rec_egress.min(host_egress);
         let norm_source = source_kind.trim().to_ascii_lowercase();
         let is_local = matches!(
             norm_source.as_str(),
             "schedule" | "cron" | "timer" | "local" | "fs_watch" | "git_hook"
         );
         let is_network = !is_local;
-        if is_network && host_egress == EgressTier::AirgapLocal {
+        if is_network && effective_egress == EgressTier::AirgapLocal {
             return Err(BotError::AirgapBlocked(format!(
                 "source '{source_kind}' blocked in AirgapLocal mode"
             )));
@@ -293,17 +335,6 @@ impl AutomationTriggerGate {
             .mark_local_automation_run(automation.automation_id, now_ns)
             .map_err(|e| BotError::Storage(e.to_string()))?;
 
-        let rec_egress = match automation.egress_tier {
-            0 => EgressTier::AirgapLocal,
-            1 => EgressTier::LanVpnMesh,
-            2 => EgressTier::InternetRelay,
-            other => {
-                return Err(BotError::InvalidInput(format!(
-                    "invalid automation egress_tier {other}"
-                )));
-            }
-        };
-        let effective_egress = rec_egress.min(host_egress);
         let trust_rank = if is_network {
             TrustRank::UntrustedExternal
         } else {
