@@ -18,7 +18,7 @@ workspace = true
 [dependencies]
 srx-proto = { workspace = true, default-features = false }
 srx-policy.workspace = true
-srx-icons.workspace = true
+srx-icons = { workspace = true, default-features = false }
 srx-editor = { workspace = true, default-features = false }
 serde = { workspace = true, features = ["std"] }
 serde_json.workspace = true

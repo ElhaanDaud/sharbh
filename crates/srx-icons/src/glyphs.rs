@@ -45,15 +45,14 @@ pub enum GlyphGroup {
     MotionFallback,
 }
 
-/// Start of the dedicated Sharbh Trinity Private Use Area block (`design/font.md`).
-pub const SHARBH_PUA_START: u32 = 0xE900;
-/// End (inclusive) of the dedicated Sharbh Trinity Private Use Area block (`55` glyphs).
-pub const SHARBH_PUA_END: u32 = 0xE936;
+use crate::ir::{IconStyle, OpticalSize, render_svg};
+pub use crate::trinity_vectors::{SHARBH_PUA_END, SHARBH_PUA_START, TRINITY_VECTORS};
 
 /// Canonical immutable glyph specification (`specs/surfaces.md` Section 2.7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GlyphSpec {
     pub id: &'static str,
+    pub vector: &'static [u8],
     pub svg_bytes: &'static [u8],
     pub tui_unicode: &'static str,
     pub tui_ascii: &'static str,
@@ -61,6 +60,14 @@ pub struct GlyphSpec {
     pub color: ColorToken,
     pub a11y_label: &'static str,
     pub license_tag: &'static str,
+}
+
+impl GlyphSpec {
+    /// Renders this glyph's packed vector IR as an SVG string at the requested optical size and style.
+    #[must_use]
+    pub fn render_svg(&self, size: OpticalSize, style: IconStyle) -> String {
+        render_svg(self.vector, size, style)
+    }
 }
 
 pub(crate) struct GlyphEntry {
@@ -106,6 +113,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("mark"),
         spec: GlyphSpec {
             id: "sharbh-mark",
+            vector: TRINITY_VECTORS[0].2,
             svg_bytes: BRAND_MARK_SVG,
             tui_unicode: "Ψ",
             tui_ascii: "SR",
@@ -120,6 +128,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("mono"),
         spec: GlyphSpec {
             id: "sharbh-mono",
+            vector: TRINITY_VECTORS[1].2,
             svg_bytes: BRAND_MONO_SVG,
             tui_unicode: "ψ",
             tui_ascii: "sr",
@@ -135,6 +144,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: None,
         spec: GlyphSpec {
             id: "sharbh-trishula",
+            vector: TRINITY_VECTORS[2].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M12 3v18"/><path d="M7 5c0 4 2 6 5 6s5-2 5-6"/><path d="M9 17h6"/>"#
             ),
@@ -151,6 +161,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: None,
         spec: GlyphSpec {
             id: "sharbh-change-id",
+            vector: TRINITY_VECTORS[3].2,
             svg_bytes: srx_svg!(r#"<circle cx="12" cy="12" r="4"/><path d="M12 3v5M12 16v5"/>"#),
             tui_unicode: "⊙",
             tui_ascii: "CHG",
@@ -165,6 +176,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: None,
         spec: GlyphSpec {
             id: "sharbh-checkpoint",
+            vector: TRINITY_VECTORS[4].2,
             svg_bytes: srx_svg!(
                 r#"<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M9 14l2 2 4-4"/>"#
             ),
@@ -181,6 +193,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: None,
         spec: GlyphSpec {
             id: "sharbh-oracle",
+            vector: TRINITY_VECTORS[5].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/><path d="M4 4l16 16"/>"#
             ),
@@ -197,6 +210,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: None,
         spec: GlyphSpec {
             id: "sharbh-egress-lattice",
+            vector: TRINITY_VECTORS[6].2,
             svg_bytes: srx_svg!(
                 r#"<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>"#
             ),
@@ -213,6 +227,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: None,
         spec: GlyphSpec {
             id: "sharbh-ste-lint",
+            vector: TRINITY_VECTORS[7].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M6 4h9l3 3v13H6z"/><path d="M9 12h6M9 16l1.5 1.5L14 14"/>"#
             ),
@@ -229,6 +244,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: None,
         spec: GlyphSpec {
             id: "sharbh-lease",
+            vector: TRINITY_VECTORS[8].2,
             svg_bytes: srx_svg!(
                 r#"<circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/>"#
             ),
@@ -246,6 +262,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("circle"),
         spec: GlyphSpec {
             id: "agent-idle",
+            vector: TRINITY_VECTORS[9].2,
             svg_bytes: srx_svg!(r#"<circle cx="12" cy="12" r="8"/>"#),
             tui_unicode: "○",
             tui_ascii: "o",
@@ -260,6 +277,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("sparkles"),
         spec: GlyphSpec {
             id: "agent-thinking",
+            vector: TRINITY_VECTORS[10].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/>"#
             ),
@@ -276,6 +294,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("loader-circle"),
         spec: GlyphSpec {
             id: "agent-running-tool",
+            vector: TRINITY_VECTORS[11].2,
             svg_bytes: srx_svg!(r#"<path d="M21 12a9 9 0 1 1-6.2-8.56"/>"#),
             tui_unicode: "⟳",
             tui_ascii: "*",
@@ -290,6 +309,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("hand"),
         spec: GlyphSpec {
             id: "agent-awaiting-approval",
+            vector: TRINITY_VECTORS[12].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M8 13V6a1.5 1.5 0 0 1 3 0v5m0-6a1.5 1.5 0 0 1 3 0v6m0-4a1.5 1.5 0 0 1 3 0v7a6 6 0 0 1-12 0v-3"/>"#
             ),
@@ -306,6 +326,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("octagon-x"),
         spec: GlyphSpec {
             id: "agent-blocked",
+            vector: TRINITY_VECTORS[13].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M9 9l6 6M15 9l-6 6"/>"#
             ),
@@ -322,6 +343,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("check-circle-2"),
         spec: GlyphSpec {
             id: "agent-completed",
+            vector: TRINITY_VECTORS[14].2,
             svg_bytes: srx_svg!(
                 r#"<circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>"#
             ),
@@ -338,6 +360,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("skull"),
         spec: GlyphSpec {
             id: "agent-crashed",
+            vector: TRINITY_VECTORS[15].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M9 17v3h6v-3M6 12a6 6 0 1 1 12 0c0 2.5-1.5 4-3 5H9c-1.5-1-3-2.5-3-5z"/><circle cx="9.5" cy="11.5" r="1"/><circle cx="14.5" cy="11.5" r="1"/>"#
             ),
@@ -355,6 +378,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("user"),
         spec: GlyphSpec {
             id: "autonomy-manual",
+            vector: TRINITY_VECTORS[16].2,
             svg_bytes: srx_svg!(
                 r#"<circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/>"#
             ),
@@ -371,6 +395,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("users"),
         spec: GlyphSpec {
             id: "autonomy-pair",
+            vector: TRINITY_VECTORS[17].2,
             svg_bytes: srx_svg!(
                 r#"<circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14a5 5 0 0 1 5 5"/>"#
             ),
@@ -387,6 +412,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("layers"),
         spec: GlyphSpec {
             id: "autonomy-wave",
+            vector: TRINITY_VECTORS[18].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5M3 17l9 5 9-5"/>"#
             ),
@@ -403,6 +429,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("factory"),
         spec: GlyphSpec {
             id: "autonomy-dark-factory",
+            vector: TRINITY_VECTORS[19].2,
             svg_bytes: srx_svg!(r#"<path d="M3 20V10l6 4v-4l6 4V6h6v14z"/>"#),
             tui_unicode: "D",
             tui_ascii: "D",
@@ -417,6 +444,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("shield-check"),
         spec: GlyphSpec {
             id: "sandbox-tier1",
+            vector: TRINITY_VECTORS[20].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-4.5"/>"#
             ),
@@ -433,6 +461,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("shield"),
         spec: GlyphSpec {
             id: "sandbox-tier2",
+            vector: TRINITY_VECTORS[21].2,
             svg_bytes: srx_svg!(r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>"#),
             tui_unicode: "2",
             tui_ascii: "S2",
@@ -447,6 +476,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("shield-alert"),
         spec: GlyphSpec {
             id: "sandbox-tier3",
+            vector: TRINITY_VECTORS[22].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 8v5M12 16h.01"/>"#
             ),
@@ -463,6 +493,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("wifi-off"),
         spec: GlyphSpec {
             id: "egress-airgap",
+            vector: TRINITY_VECTORS[23].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M3 3l18 18"/><path d="M5 12a10 10 0 0 1 6-3M15.5 9.8a10 10 0 0 1 3.5 2.2M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r=".8"/>"#
             ),
@@ -479,6 +510,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("network"),
         spec: GlyphSpec {
             id: "egress-lan",
+            vector: TRINITY_VECTORS[24].2,
             svg_bytes: srx_svg!(
                 r#"<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>"#
             ),
@@ -495,6 +527,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("globe"),
         spec: GlyphSpec {
             id: "egress-internet",
+            vector: TRINITY_VECTORS[25].2,
             svg_bytes: srx_svg!(
                 r#"<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>"#
             ),
@@ -511,6 +544,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("alert-triangle"),
         spec: GlyphSpec {
             id: "context-tainted",
+            vector: TRINITY_VECTORS[26].2,
             svg_bytes: srx_svg!(r#"<path d="M12 3l10 18H2z"/><path d="M12 9v5M12 17h.01"/>"#),
             tui_unicode: "⚠",
             tui_ascii: "TN",
@@ -526,6 +560,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("check"),
         spec: GlyphSpec {
             id: "verify-pass",
+            vector: TRINITY_VECTORS[27].2,
             svg_bytes: srx_svg!(r#"<path d="M4 12l5 5 11-11"/>"#),
             tui_unicode: "✓",
             tui_ascii: "OK",
@@ -540,6 +575,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("x"),
         spec: GlyphSpec {
             id: "verify-fail",
+            vector: TRINITY_VECTORS[28].2,
             svg_bytes: srx_svg!(r#"<path d="M6 6l12 12M18 6L6 18"/>"#),
             tui_unicode: "✗",
             tui_ascii: "FL",
@@ -554,6 +590,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("help-circle"),
         spec: GlyphSpec {
             id: "verify-unknown",
+            vector: TRINITY_VECTORS[29].2,
             svg_bytes: srx_svg!(
                 r#"<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 5 .5c0 2-2.5 2.5-2.5 4M12 17h.01"/>"#
             ),
@@ -570,6 +607,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("clock-alert"),
         spec: GlyphSpec {
             id: "verify-timeout",
+            vector: TRINITY_VECTORS[30].2,
             svg_bytes: srx_svg!(
                 r#"<circle cx="11" cy="12" r="8"/><path d="M11 8v4l3 2M20 8v5M20 16h.01"/>"#
             ),
@@ -586,6 +624,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("gauge"),
         spec: GlyphSpec {
             id: "verify-resource-exhausted",
+            vector: TRINITY_VECTORS[31].2,
             svg_bytes: srx_svg!(r#"<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 14l4-4"/>"#),
             tui_unicode: "⊞",
             tui_ascii: "RE",
@@ -600,6 +639,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("ban"),
         spec: GlyphSpec {
             id: "verify-cancelled",
+            vector: TRINITY_VECTORS[32].2,
             svg_bytes: srx_svg!(r#"<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>"#),
             tui_unicode: "⊗",
             tui_ascii: "CN",
@@ -614,6 +654,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("minus-circle"),
         spec: GlyphSpec {
             id: "verify-skipped",
+            vector: TRINITY_VECTORS[33].2,
             svg_bytes: srx_svg!(r#"<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>"#),
             tui_unicode: "–",
             tui_ascii: "SK",
@@ -628,6 +669,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("slash"),
         spec: GlyphSpec {
             id: "verify-not-applicable",
+            vector: TRINITY_VECTORS[34].2,
             svg_bytes: srx_svg!(r#"<path d="M18 5L6 19"/>"#),
             tui_unicode: "·",
             tui_ascii: "NA",
@@ -643,6 +685,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("zap-off"),
         spec: GlyphSpec {
             id: "breaker-open",
+            vector: TRINITY_VECTORS[35].2,
             svg_bytes: srx_svg!(r#"<path d="M3 3l18 18"/><path d="M13 3l-4 7h4l-2 11 5-8h-3"/>"#),
             tui_unicode: "⚡",
             tui_ascii: "CB",
@@ -657,6 +700,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("flame"),
         spec: GlyphSpec {
             id: "non-reversible",
+            vector: TRINITY_VECTORS[36].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M12 3c2 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-7 0 2 1 3 2 3 0-3 1-5 1-7z"/>"#
             ),
@@ -673,6 +717,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("mic-off"),
         spec: GlyphSpec {
             id: "voice-off",
+            vector: TRINITY_VECTORS[37].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M3 3l18 18"/><rect x="9" y="3" width="6" height="10" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/>"#
             ),
@@ -689,6 +734,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("ear"),
         spec: GlyphSpec {
             id: "voice-vad-standby",
+            vector: TRINITY_VECTORS[38].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M6 10a6 6 0 0 1 12 0c0 5-4 6-4 9a2 2 0 0 1-4 0"/><path d="M10 10a2 2 0 0 1 4 0"/>"#
             ),
@@ -705,6 +751,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: None,
         spec: GlyphSpec {
             id: "voice-waking-model",
+            vector: TRINITY_VECTORS[39].2,
             svg_bytes: srx_svg!(r#"<path d="M21 12a9 9 0 1 1-6.2-8.56"/>"#),
             tui_unicode: "⟳",
             tui_ascii: "WK",
@@ -719,6 +766,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("mic"),
         spec: GlyphSpec {
             id: "voice-mic-live",
+            vector: TRINITY_VECTORS[40].2,
             svg_bytes: srx_svg!(
                 r#"<rect x="9" y="3" width="6" height="10" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/>"#
             ),
@@ -735,6 +783,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("video"),
         spec: GlyphSpec {
             id: "live-av-collab",
+            vector: TRINITY_VECTORS[41].2,
             svg_bytes: srx_svg!(
                 r#"<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>"#
             ),
@@ -751,6 +800,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("cloud-upload"),
         spec: GlyphSpec {
             id: "cluster-burst",
+            vector: TRINITY_VECTORS[42].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M7 18a4 4 0 0 1-.5-8A5.5 5.5 0 0 1 17 8.5 3.5 3.5 0 0 1 17.5 16"/><path d="M12 12v8M9 15l3-3 3 3"/>"#
             ),
@@ -767,6 +817,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("cloud-off"),
         spec: GlyphSpec {
             id: "degraded-queued",
+            vector: TRINITY_VECTORS[43].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M3 3l18 18"/><path d="M7 18a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 9-2.8"/>"#
             ),
@@ -783,6 +834,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("hard-drive"),
         spec: GlyphSpec {
             id: "local-full",
+            vector: TRINITY_VECTORS[44].2,
             svg_bytes: srx_svg!(
                 r#"<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13l2-8h10l2 8M7 16.5h.01M11 16.5h.01"/>"#
             ),
@@ -800,6 +852,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("inbox"),
         spec: GlyphSpec {
             id: "task-backlog",
+            vector: TRINITY_VECTORS[45].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M4 13l2-8h12l2 8v6H4z"/><path d="M4 13h5l1.5 2h3L15 13h5"/>"#
             ),
@@ -816,6 +869,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("circle-dashed"),
         spec: GlyphSpec {
             id: "task-todo",
+            vector: TRINITY_VECTORS[46].2,
             svg_bytes: srx_svg!(r#"<circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/>"#),
             tui_unicode: "□",
             tui_ascii: "TODO",
@@ -830,6 +884,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("loader"),
         spec: GlyphSpec {
             id: "task-in-progress",
+            vector: TRINITY_VECTORS[47].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>"#
             ),
@@ -846,6 +901,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("git-pull-request"),
         spec: GlyphSpec {
             id: "task-in-review",
+            vector: TRINITY_VECTORS[48].2,
             svg_bytes: srx_svg!(
                 r#"<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M13 6h3a2 2 0 0 1 2 2v7.5"/>"#
             ),
@@ -862,6 +918,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("octagon-alert"),
         spec: GlyphSpec {
             id: "task-blocked",
+            vector: TRINITY_VECTORS[49].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M12 8v5M12 16h.01"/>"#
             ),
@@ -878,6 +935,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("check-square"),
         spec: GlyphSpec {
             id: "task-done",
+            vector: TRINITY_VECTORS[50].2,
             svg_bytes: srx_svg!(
                 r#"<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8.5 12l2.5 2.5 4.5-5"/>"#
             ),
@@ -894,6 +952,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("x-square"),
         spec: GlyphSpec {
             id: "task-cancelled",
+            vector: TRINITY_VECTORS[51].2,
             svg_bytes: srx_svg!(
                 r#"<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9l6 6M15 9l-6 6"/>"#
             ),
@@ -911,6 +970,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("hourglass"),
         spec: GlyphSpec {
             id: "reduced-motion-wait",
+            vector: TRINITY_VECTORS[52].2,
             svg_bytes: srx_svg!(r#"<path d="M6 3h12M6 21h12M7 3v4l5 5-5 5v4M17 3v4l-5 5 5 5v4"/>"#),
             tui_unicode: "⌛",
             tui_ascii: "..",
@@ -926,6 +986,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("sn"),
         spec: GlyphSpec {
             id: "shulni-lang",
+            vector: TRINITY_VECTORS[53].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M14 3v18"/><path d="M14 11c3 0 5-2 5-6"/><path d="M11 10C8 8.8 5.8 6.8 4 4"/><path d="M11 13.8C8.5 13 6.8 11.7 5.5 10"/><path d="M11 17h6"/>"#
             ),
@@ -942,6 +1003,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         alias: Some("pn"),
         spec: GlyphSpec {
             id: "prangri-gui",
+            vector: TRINITY_VECTORS[54].2,
             svg_bytes: srx_svg!(
                 r#"<path d="M10 3v18"/><path d="M10 3L5 7v4c0 2 2 3 5 3"/><path d="M13 10C16 8.8 18.2 6.8 20 4"/><path d="M13 13.8C15.5 13 17.2 11.7 18.5 10"/><path d="M7 17h6"/>"#
             ),

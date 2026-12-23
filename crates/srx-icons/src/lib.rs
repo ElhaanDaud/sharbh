@@ -8,13 +8,19 @@
 #![deny(rust_2018_idioms)]
 
 pub mod glyphs;
+pub mod ir;
 pub mod palette;
 pub mod repo_icon;
 pub mod theme;
+pub mod trinity_vectors;
 
 pub use glyphs::{
     GlyphGroup, GlyphSpec, IconMode, SHARBH_PUA_END, SHARBH_PUA_START, group_specs,
     resolve_reduced_motion, total_embedded_bytes,
+};
+pub use ir::{
+    IconStyle, IrError, OpticalSize, PaintMode, VectorCmd, VectorIter, render_svg,
+    validate_bytecode,
 };
 pub use palette::{
     ColorToken, Rgb, ThemeVariant, contrast_ratio, meets_wcag_aa, meets_wcag_aaa,
@@ -23,8 +29,9 @@ pub use palette::{
 pub use repo_icon::{
     MAX_JPEG_SEGMENTS, MAX_REPO_ICON_DIM, MAX_REPO_ICON_RASTER_BYTES, MAX_REPO_ICON_SVG_BYTES,
     MAX_REPO_ICON_SVG_DEPTH, MAX_REPO_ICON_SVG_ELEMENTS, REPO_ICON_CANDIDATES, RepoIconError,
-    RepoIconFormat, ValidatedRepoIcon, select_repo_icon, validate_repo_icon,
+    RepoIconFormat, ValidatedRepoIcon, is_bidi_control, select_repo_icon, validate_repo_icon,
 };
+pub use trinity_vectors::{TRINITY_VECTORS, lookup_trinity_vector, total_trinity_vector_bytes};
 
 use glyphs::{ALL_GLYPH_SPECS, GLYPH_ENTRIES};
 

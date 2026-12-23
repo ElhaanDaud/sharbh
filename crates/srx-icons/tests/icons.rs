@@ -1,9 +1,10 @@
 //! Registry integrity, WCAG AA/AAA contrast, and fallback checks (`VER-SURF-34`, `INV-SURF-13`).
 
 use srx_icons::{
-    ColorToken, DefaultIconRegistry, GlyphGroup, IconMode, IconRegistry, SHARBH_PUA_END,
-    SHARBH_PUA_START, ThemeVariant, contrast_ratio, group_specs, meets_wcag_aa, meets_wcag_aaa,
-    total_embedded_bytes,
+    ColorToken, DefaultIconRegistry, GlyphGroup, IconMode, IconRegistry, IconStyle, OpticalSize,
+    SHARBH_PUA_END, SHARBH_PUA_START, TRINITY_VECTORS, ThemeVariant, contrast_ratio,
+    group_specs, is_bidi_control, meets_wcag_aa, meets_wcag_aaa, total_embedded_bytes,
+    total_trinity_vector_bytes, validate_bytecode, validate_repo_icon,
 };
 use std::collections::HashSet;
 
@@ -262,4 +263,86 @@ fn icon_mode_fallbacks_aliases_and_reduced_motion() {
         );
     }
     assert_eq!(pua_seen.len(), 55);
+}
+
+#[test]
+fn vector_ir_parity_validation_and_optical_svg_rendering() {
+    let reg = DefaultIconRegistry::new();
+    let specs = reg.all_specs();
+    assert_eq!(TRINITY_VECTORS.len(), 55);
+    assert_eq!(specs.len(), TRINITY_VECTORS.len());
+    assert!(
+        total_trinity_vector_bytes() < 8_192,
+        "packed IR exceeded 8 KiB budget: {}",
+        total_trinity_vector_bytes()
+    );
+
+    for (idx, spec) in specs.iter().enumerate() {
+        let (cp, id, vec_bytes) = TRINITY_VECTORS[idx];
+        assert_eq!(cp, SHARBH_PUA_START + idx as u32);
+        assert_eq!(spec.id, id);
+        assert_eq!(spec.vector, vec_bytes);
+        assert_eq!(
+            spec.tui_nerd_font.chars().next().map(|c| c as u32),
+            Some(cp)
+        );
+        let cmd_count = validate_bytecode(spec.vector)
+            .unwrap_or_else(|e| panic!("IR validation failed for {id}: {e}"));
+        assert!(cmd_count >= 1, "expected >= 1 IR command for {id}");
+
+        for size in OpticalSize::ALL {
+            for style in [IconStyle::Outline, IconStyle::Filled] {
+                let svg = spec.render_svg(size, style);
+                assert!(
+                    svg.starts_with("<svg") && svg.ends_with("</svg>"),
+                    "invalid rendered SVG wrapper for {id} {size:?} {style:?}"
+                );
+                let expected_sw = match size {
+                    OpticalSize::Size16 => r#"stroke-width="1.875""#,
+                    OpticalSize::Size20 => r#"stroke-width="1.65""#,
+                    OpticalSize::Size24 => r#"stroke-width="1.5""#,
+                    OpticalSize::Size48Tv => r#"stroke-width="1.25""#,
+                };
+                assert!(
+                    svg.contains(expected_sw),
+                    "missing {expected_sw} for {id} {size:?}: {svg}"
+                );
+                let name = format!("{id}.svg");
+                let res = validate_repo_icon(&name, svg.as_bytes());
+                assert!(
+                    res.is_ok(),
+                    "rendered SVG rejected by validate_repo_icon for {name} {size:?} {style:?}: {res:?}"
+                );
+            }
+        }
+    }
+
+    assert!(
+        reg.lookup("task-todo")
+            .is_some_and(|s| s.render_svg(OpticalSize::Size24, IconStyle::Outline).contains("stroke-dasharray=\"3 3\""))
+    );
+    assert!(
+        reg.lookup("sharbh-checkpoint")
+            .is_some_and(|s| s.render_svg(OpticalSize::Size24, IconStyle::Outline).contains("rx=\"2\""))
+    );
+    assert!(
+        reg.lookup("context-tainted")
+            .is_some_and(|s| s.render_svg(OpticalSize::Size24, IconStyle::Outline).contains("fill=\"currentColor\" stroke=\"none\""))
+    );
+    assert!(
+        reg.lookup("verify-pass")
+            .is_some_and(|s| !s.render_svg(OpticalSize::Size24, IconStyle::Filled).contains("fill-opacity=\"0.22\""))
+    );
+    assert!(
+        reg.lookup("agent-idle")
+            .is_some_and(|s| s.render_svg(OpticalSize::Size24, IconStyle::Filled).contains("fill-opacity=\"0.22\""))
+    );
+}
+
+#[test]
+fn is_bidi_control_is_publicly_exported() {
+    assert!(is_bidi_control('\u{202E}'));
+    assert!(is_bidi_control('\u{2066}'));
+    assert!(is_bidi_control('\u{061C}'));
+    assert!(!is_bidi_control('a'));
 }
