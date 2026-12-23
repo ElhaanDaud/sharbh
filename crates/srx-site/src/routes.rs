@@ -698,8 +698,9 @@ fn page_shell_with_meta(
     };
     let footer_benchmarks_li = match target {
         SiteTarget::Website => format!(
-            "<li><a href=\"{}\">Benchmarks</a></li>",
-            html_escape(&resolver.href("/benchmarks/"))
+            "<li><a href=\"{}\">Benchmarks</a></li>\n<li><a href=\"{}\">Zed &amp; Delta Parity</a></li>",
+            html_escape(&resolver.href("/benchmarks/")),
+            html_escape(&resolver.href("/zed/")),
         ),
         SiteTarget::GhPages => String::new(),
     };
@@ -2909,6 +2910,14 @@ fn build_website(
         );
     }
 
+    let zed_body = render_zed_delta_page(resolver, &p, mode);
+    insert(
+        "/zed/",
+        "Zed & Delta Parity",
+        "Clean-room Zed Editor and Zed Delta parity across views, workflows, settings, CLI DX, and provenance.",
+        &zed_body,
+    );
+
     static_files.insert("llms.txt".to_owned(), build_llms_txt(data, &p, resolver));
     static_files.insert(
         "rss.xml".to_owned(),
@@ -3940,6 +3949,53 @@ fn render_investors_page(
         html_escape(&deck.contact_email),
     ));
     out
+}
+
+fn render_zed_delta_page(resolver: &UrlResolver, p: &DocPrefix, mode: BuildMode) -> String {
+    let tools_href = html_escape(&resolver.href("/tools/"));
+    let dossier_links = if mode == BuildMode::Full {
+        let zed_dossier = html_escape(&resolver.href("/tools/zed/"));
+        let delta_dossier = html_escape(&resolver.href("/tools/zed-delta/"));
+        format!(
+            "<a class=\"btn\" href=\"{zed_dossier}\">Zed Dossier</a> <a class=\"btn\" href=\"{delta_dossier}\">Zed Delta Dossier</a>"
+        )
+    } else {
+        format!("<a class=\"btn\" href=\"{tools_href}\">Tool Explorer</a>")
+    };
+    let matrix_href = html_escape(&resolver.href("/matrix/"));
+    let downloads_href = html_escape(&resolver.href("/downloads/"));
+    let bench_href = html_escape(&resolver.href("/benchmarks/"));
+    let freeze_href = html_escape(&resolver.href(&format!("{}/freeze/", p.features)));
+    format!(
+        "<h1>Zed &amp; Zed Delta Parity</h1>\n\
+<p class=\"prose\">Sharbh delivers clean-room <code>MIT</code>/<code>Apache-2.0</code> parity for both <strong>Zed Editor</strong> and <strong>Zed Delta</strong> (<code>DeltaDB</code>) with zero <code>GPL-3.0</code>/<code>AGPL-3.0</code> linkage and zero proprietary cloud dependency.</p>\n\
+<h2>Parity Matrix</h2>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Dimension</th><th>Zed (<code>v1.33.0</code>)</th><th>Zed Delta (<code>delta.dev</code>)</th><th>Sharbh (Clean-Room <code>Apache-2.0</code>/<code>MIT</code>)</th></tr></thead><tbody>\
+<tr><td><strong>Views</strong></td><td>GPUI editor, splits, docks, palette</td><td>Thread-first rooms, virtual worktrees</td><td>GPUI Classic &amp; Delta views, <code>srx-tui</code> SSH TUI, <code>srx-web /delta</code>, TV kiosk</td></tr>\
+<tr><td><strong>Workflows</strong></td><td>Tasks, DAP (<code>F4</code>), REPL, LSP, Git hunks</td><td>Live threads, Agent Blame, inline comments</td><td>Trust-gated tasks &amp; DAP, snippet expand, Inline Assistant, Edit Prediction, <code>DeltaLog</code></td></tr>\
+<tr><td><strong>UI &amp; Styles</strong></td><td><code>ThemeFamily</code>, <code>players</code>, relative line numbers</td><td>GPU thread feed, embedded preview tab</td><td>22 Trinity + HC themes, Git gutter bars, EOL Agent Blame, peer cursors, <code>Rel#</code></td></tr>\
+<tr><td><strong>UX &amp; Settings</strong></td><td><code>settings.json</code>, <code>keymap.json</code>, <code>debug.json</code></td><td>BYOK &amp; hosted model routing</td><td>Passive JSONC importers, tighten-only merge, Settings UI modal, status bar pills</td></tr>\
+<tr><td><strong>CLI DX</strong></td><td><code>zed [path:line:col]</code>, <code>--diff</code>, <code>--wait</code></td><td><code>delta-claude</code> (<code>AGPL-3.0</code>)</td><td><code>srx [path:line:col]</code>, <code>srx zed import</code>, <code>srx delta audit</code>, <code>srx delta share</code></td></tr>\
+<tr><td><strong>Provenance</strong></td><td>Buffer CRDT history</td><td>Closed proprietary <code>DeltaDB</code></td><td><code>DeltaLog</code> keyed by <code>ChangeId</code>, <code>patch_hash</code>, keyed prompt digests</td></tr>\
+<tr><td><strong>Security</strong></td><td>Regex shell allowlist</td><td>Cloud Early Access ToS</td><td><code>Cedar</code> policy gates, <code>srx-sandbox</code>, tar escape block, cloud host refusal</td></tr>\
+<tr><td><strong>Surfaces</strong></td><td>Desktop GUI, CLI</td><td>Desktop GUI, partial Web</td><td>6 surfaces: CLI, TUI, Desktop GPUI, IDE, zero-JS Web, Mobile/TV</td></tr>\
+</tbody></table></div>\n\
+<h2>Zero-Friction Migration Guide</h2>\n\
+<details class=\"card\" open><summary><strong>1. Import and audit <code>.zed/</code> configs passively</strong></summary>\n\
+<div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span></div>\
+<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">srx zed import . --json</span></span>\n\
+<span class=\"cli-line\"><span class=\"cli-cmd\">srx delta audit . --json</span></span></code></pre></div>\n\
+<p class=\"prose\">Sharbh parses <code>settings.json</code>, <code>keymap.json</code>, <code>debug.json</code>, <code>snippets.json</code>, <code>tasks.json</code>, and <code>themes/*.json</code> as passive data only. Unsafe keys (<code>agent.always_allow_tool_actions</code>, <code>LD_PRELOAD</code>, <code>DYLD_*</code>, <code>telemetry</code>, <code>delta.dev</code>, and <code>zed.dev</code> URLs) are stripped and reported.</p>\n\
+</details>\n\
+<details class=\"card\"><summary><strong>2. Share self-hosted Delta threads</strong></summary>\n\
+<div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span></div>\
+<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">srx delta share thread-1 --relay https://relay.example.org</span></span>\n\
+<span class=\"cli-line\"><span class=\"cli-cmd\">srx src/main.rs:42:5 --diff src/old.rs src/new.rs</span></span></code></pre></div>\n\
+<p class=\"prose\">Links use <code>srx://thread/</code> with your self-hosted relay. Proprietary <code>delta.dev</code>, <code>zed.dev</code>, and <code>zed.industries</code> endpoints are refused.</p>\n\
+</details>\n\
+<h2>References</h2>\n\
+<p><a class=\"btn\" href=\"{tools_href}\">Tool Explorer</a> <a class=\"btn\" href=\"{freeze_href}\">Feature Freeze (FF-155..FF-166, FF-204..FF-207)</a> {dossier_links} <a class=\"btn\" href=\"{matrix_href}\">Matrix</a> <a class=\"btn\" href=\"{bench_href}\">Benchmarks</a> <a class=\"btn\" href=\"{downloads_href}\">Downloads</a></p>\n"
+    )
 }
 
 fn render_brand_page(

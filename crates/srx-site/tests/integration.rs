@@ -389,6 +389,13 @@ fn drill_score_banner_follows_round_cards_in_dom() {
     assert!(css.contains(".nowrap"));
     assert!(css.contains(".hud-pip"));
 
+    let zed_html = fs::read_to_string(out.join("zed/index.html"))
+        .unwrap_or_else(|e| panic!("read zed parity page failed: {e}"));
+    assert!(zed_html.contains("DeltaLog"));
+    assert!(zed_html.contains("srx zed import"));
+    assert!(zed_html.contains("srx delta share"));
+    assert!(zed_html.contains("0 B JS"));
+
     let _ = fs::remove_dir_all(&out);
 }
 
