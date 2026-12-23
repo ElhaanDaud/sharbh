@@ -8,12 +8,16 @@ use crate::{MAX_TRANSCRIPT_BYTES, VoiceError};
 use srx_proto::{ActionRisk, ApprovalDecision, ApprovalReceipt, ContentDigest, HardwareSig};
 
 const MAX_GRANT_SCOPE_BYTES: usize = 128;
+const MAX_SESSION_GRANT_TTL_S: u32 = 86_400;
 
 fn is_valid_hardware_sig(sig: &HardwareSig) -> bool {
     match sig {
         HardwareSig::Ed25519(bytes) => *bytes != [0u8; 64],
         HardwareSig::EcdsaP256Der(der) => {
-            (8..=128).contains(&der.len()) && der.iter().any(|&b| b != 0)
+            (8..=72).contains(&der.len())
+                && der[0] == 0x30
+                && usize::from(der[1]) + 2 == der.len()
+                && der[2..].iter().any(|&b| b != 0)
         }
     }
 }
@@ -74,7 +78,7 @@ pub fn evaluate_voice_action_barrier(
     if draft
         .text
         .chars()
-        .any(|c| c.is_control() && c != '\n' && c != '\t')
+        .any(|c| (c.is_control() && c != '\n' && c != '\t') || crate::is_invisible_format(c))
     {
         return Err(VoiceError::InvalidInput {
             detail: "voice transcript contains disallowed control characters".to_owned(),
@@ -91,6 +95,7 @@ pub fn evaluate_voice_action_barrier(
     };
     if receipt.receipt_id == [0u8; 16]
         || receipt.device_id == [0u8; 16]
+        || receipt.session_id.0 == [0u8; 16]
         || receipt.request_id == [0u8; 16]
         || receipt.challenge_nonce == [0u8; 32]
         || receipt.card_display_digest.0 == [0u8; 32]
@@ -106,9 +111,13 @@ pub fn evaluate_voice_action_barrier(
         }),
         ApprovalDecision::AllowForSession { grant_scope, ttl_s }
             if !grant_scope.trim().is_empty()
+                && grant_scope.trim().len() == grant_scope.len()
                 && grant_scope.len() <= MAX_GRANT_SCOPE_BYTES
-                && !grant_scope.chars().any(char::is_control)
-                && *ttl_s > 0 =>
+                && !grant_scope
+                    .chars()
+                    .any(|c| c.is_control() || crate::is_invisible_format(c))
+                && *ttl_s > 0
+                && *ttl_s <= MAX_SESSION_GRANT_TTL_S =>
         {
             Ok(VoiceActionVerdict::ApprovedWithReceipt {
                 receipt_id: receipt.receipt_id,

@@ -12,44 +12,38 @@ pub const MAX_GRANT_ID_BYTES: usize = 128;
 /// Maximum number of explicit window entries allowed in one [`ComputerSessionGate`].
 pub const MAX_ALLOWLIST_ENTRIES: usize = 256;
 
+const MAX_WINDOW_TEXT_BYTES: usize = 1024;
+const MAX_RESOURCE_ID_BYTES: usize = 256;
 const VALID_MODS_MASK: u8 = MOD_SHIFT | MOD_CTRL | MOD_ALT | MOD_META;
 
-fn contains_ci(haystack: &str, needle: &str) -> bool {
-    haystack.to_ascii_lowercase().contains(needle)
-}
-
 fn has_disallowed_window_chars(s: &str) -> bool {
-    s.chars()
-        .any(|c| c.is_control() || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'))
+    s.len() > MAX_WINDOW_TEXT_BYTES
+        || s.chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
 }
 
 fn is_sharbh_owner(owner: &str, bundle_or_class: &str) -> bool {
     let owner_base = owner.rsplit(['/', '\\']).next().unwrap_or(owner);
-    for token in ["sharbh", "srx-ui", "srxd", "srx-computer", "srx"] {
-        if contains_ci(owner, token)
-            || contains_ci(owner_base, token)
-            || contains_ci(bundle_or_class, token)
-        {
-            // Avoid false positives like unrelated apps merely containing "srx" only when exact/delimited.
-            if token != "srx" {
-                return true;
-            }
-            let ol = owner_base.to_ascii_lowercase();
-            let bl = bundle_or_class.to_ascii_lowercase();
-            if ol == "srx"
-                || ol == "srx.exe"
-                || ol.starts_with("srx-")
-                || ol.starts_with("srx_")
-                || bl == "srx"
-                || bl.contains(".srx")
-                || bl.starts_with("srx-")
-                || bl.starts_with("srx_")
-            {
-                return true;
-            }
+    let ol = owner.to_ascii_lowercase();
+    let obl = owner_base.to_ascii_lowercase();
+    let bl = bundle_or_class.to_ascii_lowercase();
+    for token in ["sharbh", "srx-ui", "srxd", "srx-computer"] {
+        if ol.contains(token) || obl.contains(token) || bl.contains(token) {
+            return true;
         }
     }
-    false
+    // Avoid false positives like unrelated apps merely containing "srx" only when exact/delimited.
+    ol == "srx"
+        || obl == "srx"
+        || obl == "srx.exe"
+        || obl.starts_with("srx.")
+        || obl.starts_with("srx-")
+        || obl.starts_with("srx_")
+        || bl == "srx"
+        || bl.contains(".srx")
+        || bl.starts_with("srx.")
+        || bl.starts_with("srx-")
+        || bl.starts_with("srx_")
 }
 
 fn is_os_security_or_tcc_owner(owner: &str, bundle_or_class: &str, title: &str) -> bool {
@@ -57,30 +51,48 @@ fn is_os_security_or_tcc_owner(owner: &str, bundle_or_class: &str, title: &str) 
         "usernotificationcenter",
         "coreservicesuiagent",
         "coreautha",
+        "coreauthui",
         "localauthenticationuiagent",
         "securityagent",
+        "com.apple.security",
+        "keychainaccess",
+        "keychain access",
         "system settings",
+        "system preferences",
         "com.apple.systempreferences",
         "consent.exe",
         "credentialuibroker",
+        "logonui.exe",
+        "smartscreen.exe",
         "lockapp",
         "winlogon",
         "pinentry",
         "ssh-askpass",
+        "pkexec",
+        "kdesu",
+        "gksu",
         "gcr-prompter",
         "polkit",
         "policykit",
+        "xfce-polkit",
+        "lxpolkit",
         "xdg-desktop-portal",
+        "org.freedesktop.impl.portal",
         "tcc",
     ];
+    let ol = owner.to_ascii_lowercase();
+    let bl = bundle_or_class.to_ascii_lowercase();
+    let tl = title.to_ascii_lowercase();
     for pat in PATTERNS {
-        if contains_ci(owner, pat) || contains_ci(bundle_or_class, pat) {
+        if ol.contains(pat) || bl.contains(pat) {
             return true;
         }
     }
-    contains_ci(title, "accessibility permission")
-        || contains_ci(title, "would like to control")
-        || contains_ci(title, "user account control")
+    tl.contains("accessibility permission")
+        || tl.contains("would like to control")
+        || tl.contains("user account control")
+        || tl.contains("keychain access")
+        || tl.contains("authentication required")
 }
 
 /// Returns a blocking error when `window` must never receive synthetic input (`INV-GUI-10`).
@@ -91,7 +103,9 @@ pub fn is_blocked_window(window: &WindowInfo) -> Option<ComputerError> {
     {
         return Some(ComputerError::OsSecurityDialogBlocked(window.window_id));
     }
-    if window.is_cedar_approval_modal || contains_ci(&window.title, "cedar approval") {
+    if window.is_cedar_approval_modal
+        || window.title.to_ascii_lowercase().contains("cedar approval")
+    {
         return Some(ComputerError::CedarModalPaused);
     }
     if window.is_sharbh_window || is_sharbh_owner(&window.owner_app, &window.bundle_or_class_id) {
@@ -130,8 +144,11 @@ impl ComputerSessionGate {
         }
         let trimmed = grant_id.trim();
         if trimmed.is_empty()
-            || trimmed.len() > MAX_GRANT_ID_BYTES
-            || trimmed.chars().any(char::is_control)
+            || trimmed.len() != grant_id.len()
+            || grant_id.len() > MAX_GRANT_ID_BYTES
+            || grant_id
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
         {
             return Err(ComputerError::PolicyDenied(format!(
                 "operator grant id must be 1..={MAX_GRANT_ID_BYTES} non-control bytes"
@@ -170,6 +187,9 @@ impl ComputerSessionGate {
 
     /// Adds a target window to the explicit allowlist after verifying it is not blocked.
     pub fn allow_window(&mut self, window: &WindowInfo) -> Result<(), ComputerError> {
+        if window.window_id == 0 {
+            return Err(ComputerError::WindowNotAllowlisted(0));
+        }
         if let Some(err) = is_blocked_window(window) {
             return Err(err);
         }
@@ -200,9 +220,13 @@ impl ComputerSessionGate {
 
     /// Adds an operator-approved VM identifier.
     pub fn allow_vm(&mut self, vm_id: String) {
-        if !vm_id.trim().is_empty()
+        let trimmed = vm_id.trim();
+        if !trimmed.is_empty()
+            && trimmed.len() == vm_id.len()
             && vm_id.len() <= MAX_GRANT_ID_BYTES
-            && !vm_id.chars().any(char::is_control)
+            && !vm_id
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
             && (self.allowed_vms.contains(&vm_id) || self.allowed_vms.len() < MAX_ALLOWLIST_ENTRIES)
         {
             self.allowed_vms.insert(vm_id);
@@ -258,6 +282,9 @@ impl ComputerSessionGate {
     /// Verifies global readiness, `INV-GUI-10` window exclusions, and explicit allowlist membership.
     pub fn check_active_and_window(&self, window: &WindowInfo) -> Result<(), ComputerError> {
         self.check_active()?;
+        if window.window_id == 0 {
+            return Err(ComputerError::WindowNotAllowlisted(0));
+        }
         if let Some(err) = is_blocked_window(window) {
             return Err(err);
         }
@@ -298,8 +325,18 @@ impl ChordGuard {
     /// Validates an [`InputEvent`] against stateful modifiers and destructive chord rules.
     pub fn check_event(&mut self, event: &InputEvent) -> Result<(), ComputerError> {
         let InputEvent::KeyPress { key_code, mods } = *event else {
+            if let InputEvent::PointerClick { button } = *event
+                && (button == 0 || button > 8)
+            {
+                return Err(ComputerError::DestructiveChordBlocked(
+                    "InvalidPointerButton",
+                ));
+            }
             return Ok(());
         };
+        if key_code == 0 {
+            return Err(ComputerError::DestructiveChordBlocked("InvalidKeyCode"));
+        }
         if (mods & !VALID_MODS_MASK) != 0 {
             return Err(ComputerError::DestructiveChordBlocked(
                 "InvalidModifierMask",
@@ -313,6 +350,9 @@ impl ChordGuard {
 
         if has_ctrl && has_alt && has_shift && key_code == KEY_ESC {
             return Err(ComputerError::EmergencyStopped);
+        }
+        if has_ctrl && has_alt && (0x0070..=0x007B).contains(&key_code) {
+            return Err(ComputerError::DestructiveChordBlocked("Ctrl+Alt+Fn"));
         }
         if has_ctrl && has_shift && key_code == KEY_ESC {
             return Err(ComputerError::DestructiveChordBlocked("Ctrl+Shift+Esc"));
@@ -358,6 +398,16 @@ pub fn authorize_computer_policy(
     resource_id: &str,
     now_ns: i64,
 ) -> Result<(), ComputerError> {
+    if resource_id.is_empty()
+        || resource_id.len() > MAX_RESOURCE_ID_BYTES
+        || resource_id
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+    {
+        return Err(ComputerError::PolicyDenied(format!(
+            "resource_id must be 1..={MAX_RESOURCE_ID_BYTES} non-control bytes"
+        )));
+    }
     let request = PolicyRequest {
         principal_type: "Agent".to_owned(),
         principal_id: "srx-computer".to_owned(),

@@ -66,11 +66,14 @@ const MAX_ATTRIBUTION_BYTES: usize = 1_024;
 
 fn normalize_manifest_rel_path(raw: &str) -> Result<String, VoiceError> {
     if raw.is_empty()
+        || raw.len() > 256
         || raw.starts_with('/')
         || raw.starts_with('\\')
         || raw.contains('\\')
-        || raw.chars().any(char::is_control)
-        || raw.as_bytes().get(1) == Some(&b':')
+        || raw.contains(':')
+        || raw
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
     {
         return Err(VoiceError::InvalidInput {
             detail: format!("invalid manifest artifact rel_path '{raw}'"),
@@ -86,6 +89,11 @@ fn normalize_manifest_rel_path(raw: &str) -> Result<String, VoiceError> {
                 detail: format!("parent traversal rejected in artifact rel_path '{raw}'"),
             });
         }
+        if seg.ends_with('.') || seg.ends_with(' ') {
+            return Err(VoiceError::InvalidInput {
+                detail: format!("trailing dot or space rejected in artifact rel_path '{raw}'"),
+            });
+        }
         parts.push(seg);
     }
     if parts.is_empty() {
@@ -98,8 +106,20 @@ fn normalize_manifest_rel_path(raw: &str) -> Result<String, VoiceError> {
 
 /// Allows strictly `MIT`, `Apache-2.0`, or attributed `CC-BY-4.0` external weights (`P-01`).
 pub fn validate_weight_license(license: &str, attribution: Option<&str>) -> Result<(), VoiceError> {
+    if license.len() > 64
+        || license
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+    {
+        return Err(VoiceError::InvalidInput {
+            detail: "license must be <= 64 bytes without control characters".to_owned(),
+        });
+    }
     if let Some(attr) = attribution
-        && (attr.len() > MAX_ATTRIBUTION_BYTES || attr.chars().any(char::is_control))
+        && (attr.len() > MAX_ATTRIBUTION_BYTES
+            || attr
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c)))
     {
         return Err(VoiceError::InvalidInput {
             detail: "attribution must be <= 1024 bytes without control characters".to_owned(),
@@ -182,8 +202,13 @@ pub fn ensure_offline_audio_boundary(
     if let Some(target) = upload_target
         && !target.trim().is_empty()
     {
+        let sanitized: String = target
+            .chars()
+            .filter(|c| !c.is_control() && !crate::is_invisible_format(*c))
+            .take(128)
+            .collect();
         return Err(VoiceError::AirgapAudioUploadBlocked {
-            detail: format!("egress={egress:?} target={target}"),
+            detail: format!("egress={egress:?} target={sanitized}"),
         });
     }
     Ok(())

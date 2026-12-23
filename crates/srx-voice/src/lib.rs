@@ -6,6 +6,24 @@
 //! Ships zero `GPL`/`espeak-ng` linkage, zero cloud audio uploads, zeroized PCM
 //! rings, half-duplex `ResourceGrant` leases, and `P-03` `ActionRisk` barriers.
 
+pub(crate) const fn is_invisible_format(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{E0000}'..='\u{E007F}'
+    )
+}
+
 pub mod g2p;
 pub mod manifest;
 pub mod safety;

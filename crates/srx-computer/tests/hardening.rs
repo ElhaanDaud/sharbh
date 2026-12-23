@@ -8,9 +8,9 @@ use sha2::{Digest, Sha256};
 use srx_computer::{
     AccessibilityBackend, ChordGuard, ComputerError, ComputerSessionGate,
     DEFAULT_ALLOWLISTED_ORIGINS, DryRunEmulatorRunner, EmulatorKind, GuardedComputerController,
-    InputEvent, KEY_ESC, KEY_Q, KEY_TAB, MAX_ALLOWLIST_ENTRIES, MAX_GRANT_ID_BYTES, MOD_ALT,
-    MOD_CTRL, MOD_META, MOD_SHIFT, OsPlatform, WindowInfo, is_blocked_window, sign_helper_manifest,
-    verify_helper_binary_under, verify_helper_manifest,
+    InputEvent, KEY_ESC, KEY_F4, KEY_Q, KEY_TAB, MAX_ALLOWLIST_ENTRIES, MAX_GRANT_ID_BYTES,
+    MOD_ALT, MOD_CTRL, MOD_META, MOD_SHIFT, OsPlatform, WindowInfo, authorize_computer_policy,
+    is_blocked_window, sign_helper_manifest, verify_helper_binary_under, verify_helper_manifest,
 };
 use srx_policy::{CedarPolicyEngine, PolicyContext};
 use srx_proto::{
@@ -351,4 +351,245 @@ fn controller_fails_closed_before_backend_lookup_and_enforces_capture_frame_boun
             max: 16,
         })
     );
+}
+
+struct SpoofedIdBackend;
+
+impl AccessibilityBackend for SpoofedIdBackend {
+    fn platform(&self) -> OsPlatform {
+        OsPlatform::LinuxAtSpi
+    }
+
+    fn lookup_window(&self, _window_id: u64) -> Result<WindowInfo, ComputerError> {
+        Ok(window(88, "Editor", "org.example.Editor", "Spoofed"))
+    }
+
+    fn dispatch_input(&self, _window_id: u64, _event: &InputEvent) -> Result<(), ComputerError> {
+        Ok(())
+    }
+
+    fn capture_png(&self, _max_bytes: u32) -> Result<Vec<u8>, ComputerError> {
+        Ok(Vec::new())
+    }
+}
+
+#[test]
+fn guard_rejects_invisible_chars_oversized_text_zero_window_spoof_id_and_weak_keys() {
+    for ch in ['\u{200B}', '\u{FEFF}', '\u{2028}'] {
+        let bad_title = window(20, "Notes", "com.example.Notes", &format!("ok{ch}title"));
+        let bad_owner = window(21, &format!("No{ch}tes"), "com.example.Notes", "Doc");
+        assert_eq!(
+            is_blocked_window(&bad_title),
+            Some(ComputerError::OsSecurityDialogBlocked(20))
+        );
+        assert_eq!(
+            is_blocked_window(&bad_owner),
+            Some(ComputerError::OsSecurityDialogBlocked(21))
+        );
+    }
+    let oversized_title = window(22, "Notes", "com.example.Notes", &"a".repeat(1025));
+    assert_eq!(
+        is_blocked_window(&oversized_title),
+        Some(ComputerError::OsSecurityDialogBlocked(22))
+    );
+    let srx_app = window(23, "srx.app", "com.example.shell", "Main");
+    assert_eq!(
+        is_blocked_window(&srx_app),
+        Some(ComputerError::SharbhWindowBlocked(23))
+    );
+    for (owner, bundle) in [
+        ("Keychain Access", "com.apple.keychainaccess"),
+        ("pkexec", "org.freedesktop.pkexec"),
+        ("SmartScreen.exe", "windows.smartscreen"),
+    ] {
+        let w = window(24, owner, bundle, "Prompt");
+        assert_eq!(
+            is_blocked_window(&w),
+            Some(ComputerError::OsSecurityDialogBlocked(24))
+        );
+    }
+
+    let mut gate = ComputerSessionGate::new();
+    for bad_grant in [
+        " grant-ok",
+        "grant-ok ",
+        "grant\u{200B}ok",
+        "grant\u{FEFF}ok",
+        "grant\u{2028}ok",
+    ] {
+        assert!(matches!(
+            gate.enable_with_operator_opt_in(bad_grant.to_owned()),
+            Err(ComputerError::PolicyDenied(_))
+        ));
+    }
+    gate.enable_with_operator_opt_in("grant-ok".to_owned())
+        .unwrap_or_else(|e| panic!("enable: {e}"));
+    let zero_win = window(0, "Notes", "com.example.Notes", "Zero");
+    assert_eq!(
+        gate.allow_window(&zero_win),
+        Err(ComputerError::WindowNotAllowlisted(0))
+    );
+    assert_eq!(
+        gate.check_active_and_window(&zero_win),
+        Err(ComputerError::WindowNotAllowlisted(0))
+    );
+    for bad_vm in [" vm-1", "vm-1 ", "vm\u{200B}1"] {
+        gate.allow_vm(bad_vm.to_owned());
+        assert!(!gate.is_vm_allowed(bad_vm));
+    }
+
+    let mut chord = ChordGuard::new();
+    assert_eq!(
+        chord.check_event(&InputEvent::PointerClick { button: 0 }),
+        Err(ComputerError::DestructiveChordBlocked(
+            "InvalidPointerButton"
+        ))
+    );
+    assert_eq!(
+        chord.check_event(&InputEvent::PointerClick { button: 9 }),
+        Err(ComputerError::DestructiveChordBlocked(
+            "InvalidPointerButton"
+        ))
+    );
+    assert_eq!(
+        chord.check_event(&InputEvent::KeyPress {
+            key_code: 0,
+            mods: 0,
+        }),
+        Err(ComputerError::DestructiveChordBlocked("InvalidKeyCode"))
+    );
+    assert_eq!(
+        chord.check_event(&InputEvent::KeyPress {
+            key_code: KEY_F4,
+            mods: MOD_CTRL | MOD_ALT,
+        }),
+        Err(ComputerError::DestructiveChordBlocked("Ctrl+Alt+Fn"))
+    );
+
+    let sk = SigningKey::from_bytes(&[0x66u8; 32]);
+    let vk = sk.verifying_key().to_bytes();
+    let engine = CedarPolicyEngine::new(vk).unwrap_or_else(|e| panic!("cedar: {e}"));
+    for bad_res in ["", "win\u{200B}1", "win\x071"] {
+        assert!(matches!(
+            authorize_computer_policy(&engine, &policy_ctx(), bad_res, 100),
+            Err(ComputerError::PolicyDenied(_))
+        ));
+    }
+
+    let ctrl = GuardedComputerController::new(
+        SpoofedIdBackend,
+        DryRunEmulatorRunner::new(),
+        engine,
+        policy_ctx(),
+        100,
+        vk,
+    );
+    ctrl.enable_with_operator_opt_in("grant-spoof".to_owned())
+        .unwrap_or_else(|e| panic!("enable: {e}"));
+    let target = window(77, "Editor", "org.example.Editor", "Real");
+    let spoofed = window(88, "Editor", "org.example.Editor", "Spoofed");
+    ctrl.allow_window(&target)
+        .unwrap_or_else(|e| panic!("allow target: {e}"));
+    ctrl.allow_window(&spoofed)
+        .unwrap_or_else(|e| panic!("allow spoofed: {e}"));
+    assert_eq!(
+        ctrl.send_input_sync(77, InputEvent::PointerClick { button: 1 }),
+        Err(ComputerError::WindowNotAllowlisted(77))
+    );
+
+    // Weak small-order Ed25519 identity point verifying key must fail closed.
+    let mut weak_vk = [0u8; 32];
+    weak_vk[0] = 1;
+    let digest = sha256_digest(b"helper-payload");
+    let valid_manifest = sign_helper_manifest(
+        &sk,
+        "scrcpy".to_owned(),
+        "3.1.0".to_owned(),
+        digest,
+        "https://releases.sharbh.dev/scrcpy/3.1.0".to_owned(),
+    );
+    assert_eq!(
+        verify_helper_manifest(
+            EmulatorKind::AndroidScrcpy,
+            &valid_manifest,
+            &weak_vk,
+            DEFAULT_ALLOWLISTED_ORIGINS
+        ),
+        Err(ComputerError::HelperSignatureInvalid)
+    );
+
+    for bad_ver in ["..1", "-1.0"] {
+        let m = sign_helper_manifest(
+            &sk,
+            "scrcpy".to_owned(),
+            bad_ver.to_owned(),
+            digest,
+            "https://releases.sharbh.dev/scrcpy/3.1.0".to_owned(),
+        );
+        assert!(matches!(
+            verify_helper_manifest(
+                EmulatorKind::AndroidScrcpy,
+                &m,
+                &vk,
+                DEFAULT_ALLOWLISTED_ORIGINS
+            ),
+            Err(ComputerError::InvalidHelperManifest(_))
+        ));
+    }
+    for bad_origin in [
+        "https://releases.sharbh.dev/./scrcpy",
+        "https://releases.sharbh.dev/scrcpy/%252e",
+        "https://releases.sharbh.dev/scrcpy/%GG",
+    ] {
+        let m = sign_helper_manifest(
+            &sk,
+            "scrcpy".to_owned(),
+            "3.1.0".to_owned(),
+            digest,
+            bad_origin.to_owned(),
+        );
+        assert!(matches!(
+            verify_helper_manifest(
+                EmulatorKind::AndroidScrcpy,
+                &m,
+                &vk,
+                DEFAULT_ALLOWLISTED_ORIGINS
+            ),
+            Err(ComputerError::UntrustedHelperOrigin(_))
+        ));
+    }
+    assert!(matches!(
+        verify_helper_manifest(
+            EmulatorKind::AndroidScrcpy,
+            &valid_manifest,
+            &vk,
+            &["https://user@releases.sharbh.dev"]
+        ),
+        Err(ComputerError::UntrustedHelperOrigin(_))
+    ));
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!(
+        "srx-computer-harden-bin-{}-{nanos}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    let root = ConfinedDir::open(&dir).unwrap_or_else(|e| panic!("open confined dir: {e}"));
+    assert!(matches!(
+        verify_helper_binary_under(&root, "scrcpy", &Sha256Digest([0u8; 32]), 64),
+        Err(ComputerError::HelperBinaryTampered(_))
+    ));
+    assert!(matches!(
+        verify_helper_binary_under(&root, "scrcpy:stream", &digest, 64),
+        Err(ComputerError::HelperBinaryTampered(_))
+    ));
+    assert!(matches!(
+        verify_helper_binary_under(&root, "scr\u{200B}cpy", &digest, 64),
+        Err(ComputerError::HelperBinaryTampered(_))
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
 }

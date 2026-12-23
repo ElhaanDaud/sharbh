@@ -58,8 +58,12 @@ impl HalfDuplexLeaseGuard {
             });
         }
         if grant.owner_worker.trim().is_empty()
+            || grant.owner_worker.trim().len() != grant.owner_worker.len()
             || grant.owner_worker.len() > 128
-            || grant.owner_worker.chars().any(char::is_control)
+            || grant
+                .owner_worker
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
         {
             return Err(VoiceError::InvalidInput {
                 detail: "owner_worker must be 1..=128 non-control bytes".to_owned(),
@@ -161,6 +165,17 @@ impl TtsPipeline for OfflineKokoroPipeline {
                 ),
             });
         }
+        if let Some(bad) = phonemes
+            .iter()
+            .find(|ph| ph.is_empty() || ph.len() > 16 || !ph.bytes().all(|b| b.is_ascii_graphic()))
+        {
+            return Err(VoiceError::InvalidInput {
+                detail: format!("invalid phoneme token length={}", bad.len()),
+            });
+        }
+        if barge_in.load(Ordering::Acquire) {
+            return Ok(Vec::new());
+        }
         let mut out = Vec::with_capacity(phonemes.len().saturating_mul(64));
         for (idx, ph) in phonemes.iter().enumerate() {
             if barge_in.load(Ordering::Acquire) {
@@ -186,8 +201,14 @@ pub fn rerank_transcript_with_vocab(raw: &str, vocab: &VoiceVocab) -> String {
         .min(MAX_VOICE_VOCAB_TERMS);
     for (spoken, canonical) in vocab.aliases.iter().take(limit) {
         if !spoken.trim().is_empty()
+            && spoken.len() <= 256
             && canonical.len() <= 256
-            && !canonical.chars().any(char::is_control)
+            && !spoken
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
+            && !canonical
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
         {
             text = replace_case_insensitive(&text, spoken, canonical, MAX_TRANSCRIPT_BYTES);
         }
@@ -196,7 +217,13 @@ pub fn rerank_transcript_with_vocab(raw: &str, vocab: &VoiceVocab) -> String {
         .terms
         .iter()
         .take(limit)
-        .filter(|t| !t.is_empty() && t.len() <= 256 && !t.chars().any(char::is_control))
+        .filter(|t| {
+            !t.is_empty()
+                && t.len() <= 256
+                && !t
+                    .chars()
+                    .any(|c| c.is_control() || crate::is_invisible_format(c))
+        })
         .collect();
     if terms.is_empty() {
         return text;

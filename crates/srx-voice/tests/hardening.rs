@@ -7,15 +7,16 @@ use serde::Deserialize;
 use serde::de::{self, Deserializer, MapAccess, Visitor};
 use srx_onnx::{OnnxModelKind, compute_sha256};
 use srx_proto::{
-    ActionRisk, ApprovalDecision, ApprovalReceipt, ContentDigest, HardwareSig, LeaseId,
+    ActionRisk, ApprovalDecision, ApprovalReceipt, ContentDigest, EgressTier, HardwareSig, LeaseId,
     ResourceGrant, SessionId, Sha256Digest, VoiceVocab,
 };
 use srx_voice::{
-    HalfDuplexLeaseGuard, MAX_TRANSCRIPT_BYTES, MAX_TTS_PHONEMES, MAX_VOICE_MANIFEST_ARTIFACTS,
-    OfflineKokoroPipeline, PcmPreRollRing, SileroCompatibleVad, TtsPipeline, VAD_FRAME_SAMPLES,
-    VadEngine, VoiceActionVerdict, VoiceError, VoiceModelArtifact, VoiceModelManifest,
-    VoiceTranscriptDraft, evaluate_voice_action_barrier, rerank_transcript_with_vocab,
-    verify_voice_manifest,
+    G2pBackend, HalfDuplexLeaseGuard, LoquiCompatibleG2p, MAX_G2P_INPUT_CHARS,
+    MAX_TRANSCRIPT_BYTES, MAX_TTS_PHONEMES, MAX_VOICE_MANIFEST_ARTIFACTS, OfflineKokoroPipeline,
+    PcmPreRollRing, SileroCompatibleVad, TtsPipeline, VAD_FRAME_SAMPLES, VadEngine,
+    VoiceActionVerdict, VoiceError, VoiceModelArtifact, VoiceModelManifest, VoiceTranscriptDraft,
+    ensure_offline_audio_boundary, evaluate_voice_action_barrier, rerank_transcript_with_vocab,
+    validate_weight_license, verify_voice_manifest,
 };
 use std::fmt;
 use std::sync::atomic::AtomicBool;
@@ -326,4 +327,211 @@ fn safety_and_vad_reject_control_chars_zero_receipt_id_and_non_finite_thresholds
     let mut ring = PcmPreRollRing::new(4);
     ring.push_frame(&[1, 2, 3, 4, 5, 6, 7, 8]);
     assert_eq!(ring.drain_zeroized(), vec![5, 6, 7, 8]);
+}
+
+#[test]
+fn voice_rejects_invisible_chars_bad_paths_der_sigs_session_ttl_and_invalid_phonemes() {
+    let g2p = LoquiCompatibleG2p::new();
+    for bad in ["hi\u{202E}there", "hi\u{200B}there"] {
+        assert!(matches!(
+            g2p.phonemize(bad),
+            Err(VoiceError::InvalidInput { .. })
+        ));
+    }
+    assert!(matches!(
+        g2p.phonemize(&"a".repeat(MAX_G2P_INPUT_CHARS * 4 + 1)),
+        Err(VoiceError::InvalidInput { .. })
+    ));
+
+    assert!(matches!(
+        validate_weight_license("MIT\u{200B}", None),
+        Err(VoiceError::InvalidInput { .. })
+    ));
+    assert!(matches!(
+        validate_weight_license("CC-BY-4.0", Some("attr\u{202E}evil")),
+        Err(VoiceError::InvalidInput { .. })
+    ));
+    let boundary = ensure_offline_audio_boundary(
+        EgressTier::AirgapLocal,
+        Some(&format!(
+            "https://evil.example/\u{202E}\x07{}",
+            "x".repeat(200)
+        )),
+    );
+    match boundary {
+        Err(VoiceError::AirgapAudioUploadBlocked { detail }) => {
+            assert!(!detail.contains('\u{202E}'));
+            assert!(!detail.contains('\x07'));
+            assert!(detail.len() < 180);
+        }
+        other => panic!("expected AirgapAudioUploadBlocked, got {other:?}"),
+    }
+
+    let dir = std::env::temp_dir().join(format!("srx-voice-harden-paths-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))
+            .unwrap_or_else(|e| panic!("chmod: {e}"));
+    }
+    let payload = b"voice-path-fixture";
+    let digest = compute_sha256(payload);
+    std::fs::write(dir.join("model.onnx"), payload).unwrap_or_else(|e| panic!("write: {e}"));
+    for bad_path in ["model.onnx:stream", "model.onnx.", "mod\u{200B}el.onnx"] {
+        let m = VoiceModelManifest {
+            model_kind: OnnxModelKind::SileroVad,
+            license: "MIT".to_owned(),
+            attribution: None,
+            artifacts: vec![VoiceModelArtifact {
+                rel_path: bad_path.to_owned(),
+                expected_sha256: digest,
+            }],
+        };
+        assert!(matches!(
+            verify_voice_manifest(&m, &dir, 0o700, None),
+            Err(VoiceError::InvalidInput { .. })
+        ));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let action_digest = ContentDigest([0xEF; 32]);
+    let bad_draft = VoiceTranscriptDraft::from_transcript(
+        "echo\u{202E}ok".to_owned(),
+        9_000,
+        OnnxModelKind::ParakeetTdt06bInt8.model_id(),
+    );
+    assert!(matches!(
+        evaluate_voice_action_barrier(
+            &bad_draft,
+            ActionRisk::ReadOnly,
+            None,
+            action_digest,
+            10,
+            false
+        ),
+        Err(VoiceError::InvalidInput { .. })
+    ));
+
+    let clean_draft = VoiceTranscriptDraft::from_transcript(
+        "echo ok".to_owned(),
+        9_000,
+        OnnxModelKind::ParakeetTdt06bInt8.model_id(),
+    );
+    let base_receipt = ApprovalReceipt {
+        receipt_id: [0x11; 16],
+        host_node_id: [0u8; 32],
+        device_id: [0x22; 16],
+        session_id: SessionId([0x33; 16]),
+        request_id: [0x44; 16],
+        challenge_nonce: [0x55; 32],
+        card_display_digest: Sha256Digest([0x66; 32]),
+        action_digest,
+        decision: ApprovalDecision::ApproveOnce,
+        expires_ns: 100,
+        signature: HardwareSig::EcdsaP256Der(vec![0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01]),
+    };
+    assert_eq!(
+        evaluate_voice_action_barrier(
+            &clean_draft,
+            ActionRisk::ExternalMutation,
+            Some(&base_receipt),
+            action_digest,
+            10,
+            false
+        ),
+        Ok(VoiceActionVerdict::ApprovedWithReceipt {
+            receipt_id: [0x11; 16]
+        })
+    );
+
+    let mut zero_sid = base_receipt.clone();
+    zero_sid.session_id = SessionId([0u8; 16]);
+    let mut bad_scope_bidi = base_receipt.clone();
+    bad_scope_bidi.decision = ApprovalDecision::AllowForSession {
+        grant_scope: "git\u{202E}status".to_owned(),
+        ttl_s: 60,
+    };
+    let mut bad_scope_ws = base_receipt.clone();
+    bad_scope_ws.decision = ApprovalDecision::AllowForSession {
+        grant_scope: " git:status".to_owned(),
+        ttl_s: 60,
+    };
+    let mut bad_ttl = base_receipt.clone();
+    bad_ttl.decision = ApprovalDecision::AllowForSession {
+        grant_scope: "git:status".to_owned(),
+        ttl_s: 86_401,
+    };
+    let mut bad_der_tag = base_receipt.clone();
+    bad_der_tag.signature = HardwareSig::EcdsaP256Der(vec![0x31, 0x06, 1, 2, 3, 4, 5, 6]);
+    let mut bad_der_len = base_receipt.clone();
+    bad_der_len.signature = HardwareSig::EcdsaP256Der(vec![0x30, 0x05, 1, 2, 3, 4, 5, 6]);
+    let mut bad_der_big = base_receipt;
+    let mut oversized_der = vec![0x30, 71];
+    oversized_der.extend(std::iter::repeat_n(1u8, 71));
+    bad_der_big.signature = HardwareSig::EcdsaP256Der(oversized_der);
+
+    for bad in [
+        zero_sid,
+        bad_scope_bidi,
+        bad_scope_ws,
+        bad_ttl,
+        bad_der_tag,
+        bad_der_len,
+        bad_der_big,
+    ] {
+        assert!(matches!(
+            evaluate_voice_action_barrier(
+                &clean_draft,
+                ActionRisk::ExternalMutation,
+                Some(&bad),
+                action_digest,
+                10,
+                false
+            ),
+            Err(VoiceError::ApprovalReceiptInvalid)
+        ));
+    }
+
+    let mut guard = HalfDuplexLeaseGuard::new();
+    for bad_owner in [" srx-voice", "srx-voice ", "srx\u{200B}voice"] {
+        let grant = ResourceGrant {
+            grant_id: LeaseId([9u8; 16]),
+            owner_worker: bad_owner.to_owned(),
+            cpu_mb: 128,
+            vram_mb: 1024,
+            priority: 1,
+            expires_ns: 500,
+        };
+        assert!(matches!(
+            guard.acquire(grant, 256, 10),
+            Err(VoiceError::InvalidInput { .. })
+        ));
+    }
+
+    let kokoro = OfflineKokoroPipeline::new();
+    for bad_ph in ["".to_owned(), "A".repeat(17), "A B".to_owned()] {
+        assert!(matches!(
+            kokoro.synthesize_offline(&[bad_ph], &AtomicBool::new(false)),
+            Err(VoiceError::InvalidInput { .. })
+        ));
+    }
+    let pre_barge = kokoro
+        .synthesize_offline(&["SH".to_owned()], &AtomicBool::new(true))
+        .unwrap_or_else(|e| panic!("barge-in synth: {e}"));
+    assert!(pre_barge.is_empty());
+
+    let bidi_vocab = VoiceVocab {
+        terms: vec!["ok\u{202E}term".to_owned()],
+        aliases: vec![
+            ("bad\u{200B}".to_owned(), "replaced".to_owned()),
+            ("sharp".to_owned(), "evil\u{202E}".to_owned()),
+        ],
+        max_terms: 64,
+    };
+    assert_eq!(
+        rerank_transcript_with_vocab("check sharp bad\u{200B} ok", &bidi_vocab),
+        "check sharp bad\u{200B} ok"
+    );
 }

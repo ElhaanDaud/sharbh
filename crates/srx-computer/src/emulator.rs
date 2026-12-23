@@ -66,40 +66,130 @@ pub fn sign_helper_manifest(
 fn is_valid_version(version: &str) -> bool {
     !version.is_empty()
         && version.len() <= 64
+        && version.as_bytes()[0].is_ascii_alphanumeric()
+        && !version.contains("..")
         && version
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b'+')
 }
 
-fn origin_matches_allowlist(origin: &str, allowlist: &[&str]) -> bool {
-    if !origin.starts_with("https://")
-        || !origin.is_ascii()
-        || origin.len() > MAX_HELPER_ORIGIN_BYTES
-        || origin[8..].contains("//")
-        || origin.contains('@')
-        || origin.contains("..")
-        || origin.contains('\\')
-        || origin.contains('?')
-        || origin.contains('#')
-        || origin
+fn hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn has_valid_percent_encoding(url: &str) -> bool {
+    let bytes = url.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let (Some(&hi), Some(&lo)) = (bytes.get(i + 1), bytes.get(i + 2)) else {
+                return false;
+            };
+            let (Some(hi_v), Some(lo_v)) = (hex_nibble(hi), hex_nibble(lo)) else {
+                return false;
+            };
+            let decoded = (hi_v << 4) | lo_v;
+            if decoded <= 0x1F
+                || decoded >= 0x7F
+                || matches!(
+                    decoded,
+                    b' ' | b'#' | b'%' | b'.' | b'/' | b':' | b'?' | b'@' | b'\\'
+                )
+            {
+                return false;
+            }
+            i += 3;
+        } else {
+            i += 1;
+        }
+    }
+    true
+}
+
+fn is_valid_host(host: &str) -> bool {
+    if host.is_empty()
+        || host.len() > 253
+        || host.starts_with('.')
+        || host.ends_with('.')
+        || host.starts_with('-')
+        || host.ends_with('-')
+        || host.contains("..")
+        || !host
             .bytes()
-            .any(|b| b.is_ascii_control() || b.is_ascii_whitespace())
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
     {
         return false;
     }
-    let lower = origin.to_ascii_lowercase();
-    if ["%2e", "%2f", "%5c", "%00", "%0a", "%0d", "%20"]
-        .iter()
-        .any(|enc| lower.contains(enc))
+    host.split('.').all(|label| {
+        (1..=63).contains(&label.len()) && !label.starts_with('-') && !label.ends_with('-')
+    })
+}
+
+fn is_well_formed_https_origin(url: &str) -> bool {
+    let Some(after_scheme) = url.strip_prefix("https://") else {
+        return false;
+    };
+    if !url.is_ascii()
+        || url.len() > MAX_HELPER_ORIGIN_BYTES
+        || after_scheme.contains("//")
+        || url.contains('@')
+        || url.contains("..")
+        || url.contains('\\')
+        || url.contains('?')
+        || url.contains('#')
+        || url
+            .bytes()
+            .any(|b| b.is_ascii_control() || b.is_ascii_whitespace())
+        || !has_valid_percent_encoding(url)
     {
+        return false;
+    }
+    let (authority, path_opt) = match after_scheme.split_once('/') {
+        Some((auth, path)) => (auth, Some(path)),
+        None => (after_scheme, None),
+    };
+    if authority.is_empty() {
+        return false;
+    }
+    let host = match authority.split_once(':') {
+        Some((h, port_str)) => {
+            if port_str.is_empty() || !port_str.bytes().all(|b| b.is_ascii_digit()) {
+                return false;
+            }
+            let Ok(port) = port_str.parse::<u16>() else {
+                return false;
+            };
+            if port == 0 || h.contains(':') {
+                return false;
+            }
+            h
+        }
+        None => authority,
+    };
+    if !is_valid_host(host) {
+        return false;
+    }
+    if let Some(path) = path_opt
+        && !path.is_empty()
+        && path.split('/').any(|seg| seg == "." || seg == "..")
+    {
+        return false;
+    }
+    true
+}
+
+fn origin_matches_allowlist(origin: &str, allowlist: &[&str]) -> bool {
+    if !is_well_formed_https_origin(origin) {
         return false;
     }
     allowlist.iter().any(|allowed| {
         let base = allowed.trim_end_matches('/');
-        let Some(after_scheme) = base.strip_prefix("https://") else {
-            return false;
-        };
-        if after_scheme.is_empty() || after_scheme.starts_with('/') {
+        if !is_well_formed_https_origin(base) {
             return false;
         }
         origin == base
@@ -144,6 +234,9 @@ pub fn verify_helper_manifest(
     }
     let key = VerifyingKey::from_bytes(pinned_verifying_key)
         .map_err(|_| ComputerError::HelperSignatureInvalid)?;
+    if key.is_weak() {
+        return Err(ComputerError::HelperSignatureInvalid);
+    }
     let sig = Signature::from_bytes(&manifest.ed25519_sig);
     let msg = canonical_helper_manifest_bytes(manifest);
     key.verify_strict(&msg, &sig)
@@ -157,6 +250,22 @@ pub fn verify_helper_binary_under(
     expected_sha256: &Sha256Digest,
     max_bytes: u64,
 ) -> Result<usize, ComputerError> {
+    if expected_sha256.0 == [0u8; 32] {
+        return Err(ComputerError::HelperBinaryTampered(
+            "expected sha256 must not be all-zero".to_owned(),
+        ));
+    }
+    if rel_path.is_empty()
+        || rel_path.len() > 256
+        || rel_path.contains(':')
+        || rel_path
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+    {
+        return Err(ComputerError::HelperBinaryTampered(
+            "invalid helper binary relative path".to_owned(),
+        ));
+    }
     if max_bytes == 0 {
         return Err(ComputerError::HelperBinaryTampered(
             "helper binary max_bytes must be > 0".to_owned(),

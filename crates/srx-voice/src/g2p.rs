@@ -112,14 +112,14 @@ impl G2pBackend for LoquiCompatibleG2p {
     }
 
     fn phonemize(&self, text: &str) -> Result<Vec<String>, VoiceError> {
-        if text.chars().count() > MAX_G2P_INPUT_CHARS {
+        if text.len() > MAX_G2P_INPUT_CHARS * 4 || text.chars().count() > MAX_G2P_INPUT_CHARS {
             return Err(VoiceError::InvalidInput {
                 detail: format!("G2P input exceeds {MAX_G2P_INPUT_CHARS} chars"),
             });
         }
         if text
             .chars()
-            .any(|c| c.is_control() && c != '\n' && c != '\t')
+            .any(|c| (c.is_control() && c != '\n' && c != '\t') || crate::is_invisible_format(c))
         {
             return Err(VoiceError::InvalidInput {
                 detail: "G2P input contains disallowed control characters".to_owned(),

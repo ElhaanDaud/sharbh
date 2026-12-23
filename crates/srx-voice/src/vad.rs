@@ -97,7 +97,7 @@ impl PcmPreRollRing {
         for i in 0..self.len {
             let idx = (self.head + i) % self.cap;
             out.push(self.buf[idx]);
-            self.buf[idx] = 0;
+            self.buf[idx].zeroize();
         }
         self.head = 0;
         self.len = 0;

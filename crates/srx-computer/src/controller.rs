@@ -170,6 +170,9 @@ where
             st.gate.check_active()?;
         }
         let window = self.backend.lookup_window(target_window_id)?;
+        if window.window_id != target_window_id {
+            return Err(ComputerError::WindowNotAllowlisted(target_window_id));
+        }
         let (ctx, now_ns) = {
             let mut st = self.lock_state()?;
             st.gate.check_active_and_window(&window)?;
@@ -190,6 +193,10 @@ where
             &format!("window:{target_window_id}"),
             now_ns,
         )?;
+        {
+            let st = self.lock_state()?;
+            st.gate.check_active()?;
+        }
         self.backend.dispatch_input(target_window_id, &event)
     }
 
@@ -201,6 +208,10 @@ where
             (st.policy_ctx.clone(), st.now_ns)
         };
         authorize_computer_policy(&self.policy_engine, &ctx, "display:capture", now_ns)?;
+        {
+            let st = self.lock_state()?;
+            st.gate.check_active()?;
+        }
         if max_bytes == 0 || max_bytes > MAX_CAPTURE_FRAME_BYTES {
             return Err(ComputerError::CaptureBudgetExceeded {
                 requested: max_bytes,
@@ -247,6 +258,10 @@ where
                 &manifest.sha256,
                 MAX_HELPER_BINARY_BYTES,
             )?;
+        }
+        {
+            let st = self.lock_state()?;
+            st.gate.check_active()?;
         }
         self.emulator.launch_verified(kind, manifest)
     }
