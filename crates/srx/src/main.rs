@@ -11,6 +11,7 @@ mod blob;
 mod bots;
 mod client;
 mod diag;
+mod drill;
 mod gateway;
 mod hub;
 mod mcp;
@@ -640,6 +641,9 @@ enum HostCommands {
     },
     /// Import a repository t3.json project config (fail-closed, one-way).
     ImportT3(Box<t3_cli::ImportT3Args>),
+    /// Hidden pure-Rust loopback/fixture probe for `srx verify drill`.
+    #[command(hide = true, name = "__drill-probe")]
+    DrillProbe(Box<drill::DrillProbeArgs>),
 }
 
 #[derive(Debug, Subcommand)]
@@ -1848,6 +1852,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 )?;
                 Ok(ExitCode::SUCCESS)
             }
+            HostCommands::DrillProbe(args) => drill::run_drill_probe(*args),
         },
     }
 }
@@ -4613,6 +4618,10 @@ mod tests {
         assert!(
             Cli::try_parse_from(["srx", "audit", "report", "--via-daemon", "--json"]).is_ok(),
             "audit report --via-daemon --json must parse on default thread stack"
+        );
+        assert!(
+            Cli::try_parse_from(["srx", "verify", "drill", "--json"]).is_ok(),
+            "verify drill --json must parse on default thread stack"
         );
     }
 

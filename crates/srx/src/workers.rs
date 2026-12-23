@@ -38,6 +38,8 @@ pub enum VerifyAction {
         #[arg(long)]
         json: bool,
     },
+    /// Run the offline 4-layer security containment proof (`sharbh.attack-proof/v1`).
+    Drill(Box<crate::drill::VerifyDrillArgs>),
 }
 
 #[derive(Debug, Subcommand)]
@@ -114,6 +116,7 @@ pub fn cmd_verify(action: VerifyAction) -> Result<ExitCode, String> {
                 ExitCode::FAILURE
             })
         }
+        VerifyAction::Drill(args) => crate::drill::run_verify_drill(*args),
     }
 }
 

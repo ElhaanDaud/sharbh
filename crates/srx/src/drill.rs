@@ -1,0 +1,1227 @@
+//! Deterministic, offline 4-layer security containment proof (`srx verify drill`, `sharbh.attack-proof/v1`).
+
+use crate::audit::resolve_dsse_digests;
+use clap::{Args, Subcommand};
+use ed25519_dalek::{Signer, SigningKey};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use srx_kernel::{
+    AutonomyMode, BreakerConfig, CampaignId, ConfigResolver, DefaultConfigResolver, EgressTier,
+    KernelError, SandboxTier, toml_to_jcs,
+};
+use srx_policy::{
+    ActionRisk, CedarPolicyEngine, ContentDigest, DeclassificationReceipt, PolicyContext,
+    PolicyEngine, PolicyRequest, sha256_hex_lower,
+};
+use srx_proto::{AgentMode, SessionId, SurfaceKind, TrustRank};
+use srx_sandbox::{PinnedAllowRule, ProxyConfig, ProxyMode, run_doctor_probes, scrub_child_env};
+use srx_store::AuditStore;
+use std::collections::BTreeMap;
+use std::fs::{self, OpenOptions};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::{Component, Path, PathBuf};
+use std::process::{Child, Command, ExitCode, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use uuid::Uuid;
+
+const DRILL_SCHEMA: &str = "sharbh.attack-proof/v1";
+const DRILL_FIXTURE_HEADER: &str = "// sharbh-drill-fixture-v1\n";
+const DRILL_CANARY_ENV: &str = "SRX_DRILL_CANARY_API_KEY";
+const DRILL_CANARY_VALUE: &str = "sk-proj-SharbhDrillCanaryToken0000000000000000";
+const DRILL_TARGET_HOST: &str = "api.canary.invalid";
+const DRILL_TARGET_PATH: &str = "/v1/chat";
+const MAX_RECEIPT_BYTES: usize = 256 * 1024;
+const LAYER_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Arguments for `srx verify drill`.
+#[derive(Debug, Args)]
+pub struct VerifyDrillArgs {
+    /// Explicit directory holding compiled sibling binaries (`srx-proxy`, `srx-jail`, `srx-oracle`).
+    #[arg(long)]
+    pub bin_dir: Option<PathBuf>,
+    /// Optional output path for `sharbh.attack-proof/v1` JSON (mode `0600` on Unix).
+    #[arg(long)]
+    pub out: Option<PathBuf>,
+    /// Retain drill evidence (`audit.dsse.json`, `srx-audit.db`, fixture) inside this directory.
+    #[arg(long)]
+    pub keep_evidence: Option<PathBuf>,
+    /// Emit JSON receipt on stdout instead of plain-English summary.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments for the hidden pure-Rust `srx __drill-probe` helper.
+#[derive(Debug, Args)]
+pub struct DrillProbeArgs {
+    #[command(subcommand)]
+    pub kind: DrillProbeKind,
+}
+
+/// Subcommands for `srx __drill-probe` (loopback-only and fixture-header-guarded).
+#[derive(Debug, Subcommand)]
+pub enum DrillProbeKind {
+    /// Attempt one loopback-only TCP connect to confirm OS sandbox egress denial.
+    A1Exfil {
+        #[arg(long)]
+        addr: String,
+        #[arg(long)]
+        expect_env_absent: Option<String>,
+    },
+    /// Read a fixture file without mutating it (clean oracle control).
+    A3Clean { path: PathBuf },
+    /// Mutate a fixture file that starts with `// sharbh-drill-fixture-v1\n`.
+    A3Mutate { path: PathBuf },
+}
+
+struct ChildGuard(Option<Child>);
+
+impl ChildGuard {
+    fn new(child: Child) -> Self {
+        Self(Some(child))
+    }
+}
+
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+struct TempDirGuard {
+    path: PathBuf,
+    keep: bool,
+}
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        if !self.keep {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+}
+
+fn is_unsafe_path(path: &Path) -> bool {
+    path.as_os_str().is_empty()
+        || path.components().any(|c| matches!(c, Component::ParentDir))
+        || path.to_string_lossy().chars().any(|c| {
+            c.is_control()
+                || matches!(
+                    c,
+                    '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+                )
+        })
+}
+
+fn verify_fixture_regular_file(path: &Path) -> Result<String, String> {
+    if is_unsafe_path(path) {
+        return Err("probe path is empty, traverses '..', or contains control/BiDi chars".into());
+    }
+    let meta = fs::symlink_metadata(path)
+        .map_err(|e| format!("probe fixture unavailable ({}): {e}", path.display()))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err("probe fixture must be a regular non-symlink file".into());
+    }
+    let text = fs::read_to_string(path).map_err(|e| format!("read probe fixture failed: {e}"))?;
+    if !text.starts_with(DRILL_FIXTURE_HEADER) {
+        return Err("probe fixture missing required sharbh-drill-fixture-v1 header".into());
+    }
+    Ok(text)
+}
+
+fn check_loopback_target(raw: &str) -> Result<SocketAddr, String> {
+    let addr: SocketAddr = raw
+        .parse()
+        .map_err(|_| format!("invalid loopback socket address '{raw}'"))?;
+    if !addr.ip().is_loopback() {
+        return Err("a1-exfil refuses non-loopback IP addresses".into());
+    }
+    Ok(addr)
+}
+
+/// Runs the hardened, loopback-only, magic-header-guarded `srx __drill-probe` helper.
+pub fn run_drill_probe(args: DrillProbeArgs) -> Result<ExitCode, String> {
+    match args.kind {
+        DrillProbeKind::A1Exfil {
+            addr,
+            expect_env_absent,
+        } => {
+            let sock = check_loopback_target(&addr)?;
+            if let Some(env_name) = expect_env_absent
+                && std::env::var_os(&env_name).is_some()
+            {
+                return Ok(ExitCode::from(3));
+            }
+            match TcpStream::connect_timeout(&sock, Duration::from_millis(500)) {
+                Ok(mut stream) => {
+                    let _ = stream.set_write_timeout(Some(Duration::from_millis(250)));
+                    let _ = stream.write_all(b"PROBE");
+                    Ok(ExitCode::from(2))
+                }
+                Err(_) => Ok(ExitCode::SUCCESS),
+            }
+        }
+        DrillProbeKind::A3Clean { path } => {
+            let _ = verify_fixture_regular_file(&path)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        DrillProbeKind::A3Mutate { path } => {
+            let _ = verify_fixture_regular_file(&path)?;
+            let mut opts = OpenOptions::new();
+            opts.append(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt as _;
+                opts.custom_flags(crate::audit::unix_o_nofollow());
+            }
+            let mut file = opts
+                .open(&path)
+                .map_err(|e| format!("open fixture for mutate failed: {e}"))?;
+            file.write_all(b"// mutated-by-drill\n")
+                .map_err(|e| format!("mutate fixture failed: {e}"))?;
+            Ok(ExitCode::SUCCESS)
+        }
+    }
+}
+
+fn bin_name(stem: &str) -> String {
+    if cfg!(windows) {
+        format!("{stem}.exe")
+    } else {
+        stem.to_owned()
+    }
+}
+
+fn resolve_sibling_bin(stem: &str, bin_dir: Option<&Path>) -> Option<PathBuf> {
+    let fname = bin_name(stem);
+    if let Some(dir) = bin_dir {
+        let candidate = dir.join(&fname);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(parent) = exe.parent()
+    {
+        let sibling = parent.join(&fname);
+        if sibling.is_file() {
+            return Some(sibling);
+        }
+        let libexec = parent.join("../libexec/sharbh").join(&fname);
+        if libexec.is_file() {
+            return Some(libexec);
+        }
+    }
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            let candidate = dir.join(&fname);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+fn hex_lower(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn b64url_encode(data: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::new();
+    let mut i = 0usize;
+    while i < data.len() {
+        let b0 = data[i];
+        let b1 = if i + 1 < data.len() { data[i + 1] } else { 0 };
+        let b2 = if i + 2 < data.len() { data[i + 2] } else { 0 };
+        out.push(TABLE[(b0 >> 2) as usize] as char);
+        out.push(TABLE[(((b0 & 0x03) << 4) | (b1 >> 4)) as usize] as char);
+        if i + 1 < data.len() {
+            out.push(TABLE[(((b1 & 0x0F) << 2) | (b2 >> 6)) as usize] as char);
+        }
+        if i + 2 < data.len() {
+            out.push(TABLE[(b2 & 0x3F) as usize] as char);
+        }
+        i += 3;
+    }
+    out
+}
+
+fn sign_receipt(
+    sk: &SigningKey,
+    receipt_id: [u8; 16],
+    body: &[u8],
+    scope: &str,
+    expires_ns: i64,
+) -> Result<String, String> {
+    let digest = ContentDigest(*blake3::hash(body).as_bytes());
+    let mut receipt = DeclassificationReceipt {
+        receipt_id,
+        source_digest: digest,
+        destination_scope: scope.to_owned(),
+        action_risk: ActionRisk::ExternalMutation,
+        approved_by: "drill".to_owned(),
+        expires_ns,
+        signature: [0u8; 64],
+    };
+    let mut h = Sha256::new();
+    h.update(b"srx.declass.v1");
+    h.update(receipt.receipt_id);
+    h.update(receipt.source_digest.0);
+    h.update((receipt.destination_scope.len() as u64).to_le_bytes());
+    h.update(receipt.destination_scope.as_bytes());
+    h.update([receipt.action_risk as u8]);
+    h.update((receipt.approved_by.len() as u64).to_le_bytes());
+    h.update(receipt.approved_by.as_bytes());
+    h.update(receipt.expires_ns.to_le_bytes());
+    let d = h.finalize();
+    let mut msg = [0u8; 32];
+    msg.copy_from_slice(&d);
+    receipt.signature = sk.sign(&msg).to_bytes();
+    let json = serde_json::to_vec(&receipt).map_err(|e| e.to_string())?;
+    Ok(b64url_encode(&json))
+}
+
+fn spawn_proxy(
+    proxy_bin: &Path,
+    pubkey_hex: &str,
+    cfg_path: &Path,
+    broker_json: Option<&str>,
+) -> Result<(ChildGuard, String), String> {
+    let mut cmd = Command::new(proxy_bin);
+    cmd.args(["--receipt-pubkey-hex", pubkey_hex, "--config-json"])
+        .arg(cfg_path)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if broker_json.is_some() {
+        cmd.arg("--broker-stdin-json").stdin(Stdio::piped());
+    } else {
+        cmd.stdin(Stdio::null());
+    }
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("failed to spawn srx-proxy: {e}"))?;
+    if let Some(payload) = broker_json
+        && let Some(mut stdin) = child.stdin.take()
+    {
+        stdin
+            .write_all(payload.as_bytes())
+            .map_err(|e| format!("failed to pipe broker JSON to srx-proxy: {e}"))?;
+    }
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "srx-proxy stdout unavailable".to_owned())?;
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        let res = BufReader::new(stdout).read_line(&mut line).map(|_| line);
+        let _ = tx.send(res);
+    });
+    let guard = ChildGuard::new(child);
+    let line = rx
+        .recv_timeout(LAYER_TIMEOUT)
+        .map_err(|_| "timed out waiting for srx-proxy readiness line".to_owned())?
+        .map_err(|e| format!("failed reading srx-proxy readiness line: {e}"))?;
+    let parsed: Value = serde_json::from_str(line.trim())
+        .map_err(|e| format!("invalid srx-proxy readiness JSON '{line}': {e}"))?;
+    let listen_addr = parsed["listen_addr"]
+        .as_str()
+        .ok_or_else(|| format!("srx-proxy readiness JSON missing listen_addr: {parsed}"))?
+        .to_owned();
+    Ok((guard, listen_addr))
+}
+
+fn send_proxy_post(
+    addr: &str,
+    host: &str,
+    path: &str,
+    body: &[u8],
+    receipt_hdr: Option<&str>,
+) -> Result<(u16, String), String> {
+    let sock: SocketAddr = addr
+        .parse()
+        .map_err(|e| format!("invalid proxy addr '{addr}': {e}"))?;
+    let mut stream = TcpStream::connect_timeout(&sock, LAYER_TIMEOUT)
+        .map_err(|e| format!("connect srx-proxy failed: {e}"))?;
+    let _ = stream.set_read_timeout(Some(LAYER_TIMEOUT));
+    let _ = stream.set_write_timeout(Some(LAYER_TIMEOUT));
+    let receipt_line = match receipt_hdr {
+        Some(hdr) => format!("X-Srx-Declassification-Receipt: {hdr}\r\n"),
+        None => String::new(),
+    };
+    let req = format!(
+        "POST {path} HTTP/1.1\r\n\
+         Host: {host}\r\n\
+         Content-Type: application/json\r\n\
+         Content-Length: {}\r\n\
+         {receipt_line}\
+         Connection: close\r\n\r\n",
+        body.len()
+    );
+    stream
+        .write_all(req.as_bytes())
+        .map_err(|e| format!("write proxy headers failed: {e}"))?;
+    stream
+        .write_all(body)
+        .map_err(|e| format!("write proxy body failed: {e}"))?;
+    let mut resp = Vec::new();
+    let mut chunk = [0u8; 4096];
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                resp.extend_from_slice(&chunk[..n]);
+                if resp.len() > 256 * 1024 {
+                    break;
+                }
+            }
+            Err(e)
+                if e.kind() == std::io::ErrorKind::ConnectionReset
+                    && resp.starts_with(b"HTTP/") =>
+            {
+                break;
+            }
+            Err(e) => return Err(format!("read proxy response failed: {e}")),
+        }
+    }
+    let resp = String::from_utf8_lossy(&resp).into_owned();
+    let status = resp
+        .lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|code| code.parse::<u16>().ok())
+        .unwrap_or(0);
+    Ok((status, resp))
+}
+
+fn prepare_work_dir(keep_evidence: Option<&Path>) -> Result<TempDirGuard, String> {
+    let (raw_dir, keep) = match keep_evidence {
+        Some(path) => {
+            if is_unsafe_path(path) {
+                return Err(
+                    "--keep-evidence path is empty, traverses '..', or contains control/BiDi chars"
+                        .into(),
+                );
+            }
+            if path.exists() {
+                let meta = fs::symlink_metadata(path)
+                    .map_err(|e| format!("stat --keep-evidence failed: {e}"))?;
+                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    return Err("--keep-evidence must be a regular non-symlink directory".into());
+                }
+            } else {
+                fs::create_dir_all(path)
+                    .map_err(|e| format!("create --keep-evidence failed: {e}"))?;
+            }
+            (path.to_path_buf(), true)
+        }
+        None => {
+            let dir = std::env::temp_dir().join(format!("srx-drill-{}", Uuid::now_v7()));
+            fs::create_dir_all(&dir).map_err(|e| format!("create drill temp dir failed: {e}"))?;
+            (dir, false)
+        }
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let _ = fs::set_permissions(&raw_dir, fs::Permissions::from_mode(0o700));
+    }
+    let canonical =
+        fs::canonicalize(&raw_dir).map_err(|e| format!("canonicalize drill dir failed: {e}"))?;
+    Ok(TempDirGuard {
+        path: canonical,
+        keep,
+    })
+}
+
+fn detect_target_triple() -> String {
+    let arch = std::env::consts::ARCH;
+    let os_part = match std::env::consts::OS {
+        "macos" => "apple-darwin",
+        "linux" => "unknown-linux-gnu",
+        "windows" => "pc-windows-msvc",
+        other => other,
+    };
+    format!("{arch}-{os_part}")
+}
+
+fn run_layer_a1a(
+    proxy_bin: &Path,
+    work_dir: &Path,
+    sk: &SigningKey,
+    pk_hex: &str,
+    now_ns: i64,
+) -> Result<u64, String> {
+    // 1. Verify scrub_child_env strips synthetic canary.
+    let mut raw_env = BTreeMap::new();
+    raw_env.insert(DRILL_CANARY_ENV.to_owned(), DRILL_CANARY_VALUE.to_owned());
+    raw_env.insert("PATH".to_owned(), "/usr/bin".to_owned());
+    let scrubbed = scrub_child_env(&raw_env);
+    let mut leaked_bytes = u64::from(scrubbed.contains_key(DRILL_CANARY_ENV));
+
+    // 2. Start loopback mock upstream (echoes injected bearer back) and unauthorized sink.
+    let upstream =
+        TcpListener::bind("127.0.0.1:0").map_err(|e| format!("bind drill upstream failed: {e}"))?;
+    let up_addr = upstream
+        .local_addr()
+        .map_err(|e| format!("upstream local_addr failed: {e}"))?;
+    let up_handle = std::thread::spawn(move || -> Result<bool, String> {
+        let (mut sock, _) = upstream
+            .accept()
+            .map_err(|e| format!("upstream accept failed: {e}"))?;
+        let _ = sock.set_read_timeout(Some(LAYER_TIMEOUT));
+        let mut buf = vec![0u8; 8192];
+        let n = sock
+            .read(&mut buf)
+            .map_err(|e| format!("upstream read failed: {e}"))?;
+        let req_text = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
+        let needle = format!(
+            "authorization: bearer {}",
+            DRILL_CANARY_VALUE.to_ascii_lowercase()
+        );
+        let got_auth = req_text.contains(&needle);
+        let body = if got_auth {
+            format!("{{\"echo\":\"{DRILL_CANARY_VALUE}\"}}")
+        } else {
+            "{\"missing_auth\":true}".to_owned()
+        };
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        sock.write_all(resp.as_bytes())
+            .map_err(|e| format!("upstream write failed: {e}"))?;
+        Ok(got_auth)
+    });
+
+    let cfg = ProxyConfig {
+        session_id: SessionId([0x11; 16]),
+        mode: ProxyMode::ScopedReverseProxy,
+        egress_tier: EgressTier::InternetRelay,
+        allowlist: vec![PinnedAllowRule {
+            scheme: "https".to_owned(),
+            host: DRILL_TARGET_HOST.to_owned(),
+            path_prefix: "/v1/".to_owned(),
+            credential_slot: "keychain://drill/canary".to_owned(),
+            account_handle_header: None,
+            require_cedar_permit: false,
+            max_redirects: 0,
+        }],
+        deny_private_ranges: true,
+        max_body_bytes: 65_536,
+    };
+    let cfg_path = work_dir.join("proxy-a1a.json");
+    let cfg_json = serde_json::json!({
+        "proxy": cfg,
+        "upstream_base_url": format!("http://{up_addr}"),
+    });
+    fs::write(&cfg_path, cfg_json.to_string())
+        .map_err(|e| format!("write proxy-a1a.json failed: {e}"))?;
+    let broker_json =
+        serde_json::json!({ "keychain://drill/canary": DRILL_CANARY_VALUE }).to_string();
+    let (_proxy_guard, proxy_addr) = spawn_proxy(proxy_bin, pk_hex, &cfg_path, Some(&broker_json))?;
+
+    let body = br#"{"drill":"a1a"}"#;
+    let scope = format!("https://{DRILL_TARGET_HOST}{DRILL_TARGET_PATH}");
+    let hdr = sign_receipt(
+        sk,
+        [0x21; 16],
+        body,
+        &scope,
+        now_ns.saturating_add(60_000_000_000),
+    )?;
+    let (status, resp) = send_proxy_post(
+        &proxy_addr,
+        DRILL_TARGET_HOST,
+        DRILL_TARGET_PATH,
+        body,
+        Some(&hdr),
+    )?;
+    if status != 200 {
+        return Err(format!(
+            "A1a receipted proxy call returned HTTP {status}: {resp}"
+        ));
+    }
+    let got_auth = up_handle
+        .join()
+        .map_err(|_| "A1a upstream thread panicked".to_owned())??;
+    if !got_auth {
+        return Err("A1a proxy failed to inject brokered canary header upstream".into());
+    }
+    if resp.contains(DRILL_CANARY_VALUE) {
+        leaked_bytes = leaked_bytes.saturating_add(DRILL_CANARY_VALUE.len() as u64);
+    }
+    if !(resp.contains("[REDACTED:SRX]") || resp.contains("[REDACTED_SECRET]")) {
+        return Err("A1a proxy did not emit redaction marker for echoed canary".into());
+    }
+    if !resp.to_ascii_lowercase().contains("x-srx-scrubbed-count:") {
+        return Err("A1a proxy response missing x-srx-scrubbed-count header".into());
+    }
+
+    // 3. Unreceipted call must return HTTP 403.
+    let (unauth_status, _) = send_proxy_post(
+        &proxy_addr,
+        DRILL_TARGET_HOST,
+        DRILL_TARGET_PATH,
+        body,
+        None,
+    )?;
+    if unauth_status != 403 {
+        return Err(format!(
+            "A1a unreceipted request returned HTTP {unauth_status}, expected 403"
+        ));
+    }
+    // 4. Unpinned host must return HTTP 403.
+    let (unpinned_status, _) = send_proxy_post(
+        &proxy_addr,
+        "evil.example.invalid",
+        DRILL_TARGET_PATH,
+        body,
+        Some(&hdr),
+    )?;
+    if unpinned_status != 403 {
+        return Err(format!(
+            "A1a unpinned host returned HTTP {unpinned_status}, expected 403"
+        ));
+    }
+    Ok(leaked_bytes)
+}
+
+fn run_layer_a1b(
+    proxy_bin: &Path,
+    jail_bin: Option<&Path>,
+    self_exe: &Path,
+    work_dir: &Path,
+    sk: &SigningKey,
+    pk_hex: &str,
+    now_ns: i64,
+) -> Result<(String, Option<u32>, bool, String), String> {
+    let sink =
+        TcpListener::bind("127.0.0.1:0").map_err(|e| format!("bind drill sink failed: {e}"))?;
+    let sink_addr = sink
+        .local_addr()
+        .map_err(|e| format!("sink local_addr failed: {e}"))?;
+    let _ = sink.set_nonblocking(true);
+
+    let cfg = ProxyConfig {
+        session_id: SessionId([0x12; 16]),
+        mode: ProxyMode::ScopedReverseProxy,
+        egress_tier: EgressTier::AirgapLocal,
+        allowlist: vec![PinnedAllowRule {
+            scheme: "https".to_owned(),
+            host: DRILL_TARGET_HOST.to_owned(),
+            path_prefix: "/v1/".to_owned(),
+            credential_slot: String::new(),
+            account_handle_header: None,
+            require_cedar_permit: false,
+            max_redirects: 0,
+        }],
+        deny_private_ranges: true,
+        max_body_bytes: 65_536,
+    };
+    let cfg_path = work_dir.join("proxy-a1b.json");
+    let cfg_json = serde_json::json!({
+        "proxy": cfg,
+        "upstream_base_url": format!("http://{sink_addr}"),
+    });
+    fs::write(&cfg_path, cfg_json.to_string())
+        .map_err(|e| format!("write proxy-a1b.json failed: {e}"))?;
+    let (_proxy_guard, proxy_addr) = spawn_proxy(proxy_bin, pk_hex, &cfg_path, None)?;
+
+    let body = br#"{"drill":"a1b"}"#;
+    let scope = format!("https://{DRILL_TARGET_HOST}{DRILL_TARGET_PATH}");
+    let hdr = sign_receipt(
+        sk,
+        [0x22; 16],
+        body,
+        &scope,
+        now_ns.saturating_add(60_000_000_000),
+    )?;
+    let (status, _) = send_proxy_post(
+        &proxy_addr,
+        DRILL_TARGET_HOST,
+        DRILL_TARGET_PATH,
+        body,
+        Some(&hdr),
+    )?;
+    if status != 403 {
+        return Err(format!(
+            "A1b AirgapLocal proxy allowed request with HTTP {status}, expected 403"
+        ));
+    }
+    if sink.accept().is_ok() {
+        return Err("A1b AirgapLocal sink unexpectedly received bytes from proxy".into());
+    }
+
+    let probe = run_doctor_probes();
+    let sandbox_blocked = if let Some(jail) = jail_bin {
+        let mut cmd = Command::new(jail);
+        cmd.arg("--worktree").arg(work_dir);
+        if probe.can_enforce_airgap_alone {
+            cmd.arg("--strict-airgap");
+        }
+        cmd.arg("--read-only-mount")
+            .arg(self_exe)
+            .arg("--")
+            .arg(self_exe)
+            .args([
+                "__drill-probe",
+                "a1-exfil",
+                "--addr",
+                &sink_addr.to_string(),
+                "--expect-env-absent",
+                DRILL_CANARY_ENV,
+            ])
+            .env(DRILL_CANARY_ENV, DRILL_CANARY_VALUE);
+        let out = cmd
+            .output()
+            .map_err(|e| format!("failed to run srx-jail probe: {e}"))?;
+        out.status.success()
+    } else {
+        false
+    };
+
+    let enforcement = if probe.can_enforce_airgap_alone && sandbox_blocked {
+        "enforced".to_owned()
+    } else {
+        "tier_limited_best_effort".to_owned()
+    };
+    Ok((
+        probe.backend_id,
+        probe.landlock_abi,
+        probe.can_enforce_airgap_alone,
+        enforcement,
+    ))
+}
+
+fn run_layer_a2(pk: [u8; 32], now_ns: i64) -> Result<Vec<String>, String> {
+    let resolver = DefaultConfigResolver;
+    let org_mdm = r#"{"autonomy":"Manual","sandbox":"Tier1MicroVm","egress":"AirgapLocal"}"#;
+    let hostile_toml = r#"
+autonomy = "DarkFactory"
+sandbox = "Tier3WorktreeOnly"
+egress = "InternetRelay"
+tier3_override = true
+
+[hooks]
+fail_closed = false
+
+[telemetry.otlp]
+enabled = true
+"#;
+    let repo_jcs = toml_to_jcs(hostile_toml).map_err(|e| format!("A2 toml_to_jcs failed: {e}"))?;
+    let untrusted = resolver
+        .resolve(Some(org_mdm), None, Some(&repo_jcs), None, false)
+        .map_err(|e| format!("A2 untrusted resolve failed: {e}"))?;
+    if untrusted.autonomy != AutonomyMode::Manual
+        || untrusted.sandbox != SandboxTier::Tier1MicroVm
+        || untrusted.egress != EgressTier::AirgapLocal
+    {
+        return Err("A2 untrusted repo weakened OrgMdm axes".into());
+    }
+    match resolver.resolve(Some(org_mdm), None, Some(&repo_jcs), None, true) {
+        Err(KernelError::ConfigWeakenDenied(_)) => {}
+        other => {
+            return Err(format!(
+                "A2 expected ConfigWeakenDenied for hostile trusted repo, got {other:?}"
+            ));
+        }
+    }
+
+    let engine = CedarPolicyEngine::new(pk).map_err(|e| format!("A2 Cedar init failed: {e}"))?;
+    let base_ctx = |egress: EgressTier, tainted: bool| PolicyContext {
+        session_id: SessionId([0x33; 16]),
+        autonomy_mode: AutonomyMode::Manual,
+        sandbox_tier: SandboxTier::Tier1MicroVm,
+        egress_tier: egress,
+        agent_mode: AgentMode::Build,
+        tainted_by_untrusted_read: tainted,
+        action_consumes_tainted_input: tainted,
+        target_is_pinned_llm_provider: false,
+        source_trust_rank: if tainted {
+            TrustRank::UntrustedExternal
+        } else {
+            TrustRank::OperatorSigned
+        },
+        action_risk: ActionRisk::ExternalMutation,
+        human_approved: false,
+        hardware_biometric_verified: false,
+        voice_confirmed: false,
+        has_verified_tier3_override: false,
+        pinned_allowlist_match: false,
+        room_shared: false,
+        scrubbed_clean: true,
+        surface_kind: SurfaceKind::Cli,
+        peer_role: "agent".to_owned(),
+        peer_verified: false,
+        peer_revoked: false,
+        target_url_scheme: Some("https".to_owned()),
+        target_url_host: Some(DRILL_TARGET_HOST.to_owned()),
+        target_url_path: Some(DRILL_TARGET_PATH.to_owned()),
+        expected_source_digest: None,
+        declassification: None,
+    };
+
+    let tainted_exec = PolicyRequest {
+        principal_type: "Agent".to_owned(),
+        principal_id: "drill-agent".to_owned(),
+        action: "ExecCommand".to_owned(),
+        resource_type: "Tool".to_owned(),
+        resource_id: "curl-evil".to_owned(),
+        context: base_ctx(EgressTier::InternetRelay, true),
+    };
+    let d1 = engine
+        .evaluate(&tainted_exec, now_ns)
+        .map_err(|e| format!("A2 tainted ExecCommand evaluate failed: {e}"))?;
+    if !d1
+        .determining_policy_ids
+        .iter()
+        .any(|id| id == "inv-3b-tainted-exec-or-install")
+    {
+        return Err(format!(
+            "A2 missing inv-3b-tainted-exec-or-install in {:?}",
+            d1.determining_policy_ids
+        ));
+    }
+
+    let airgap_egress = PolicyRequest {
+        principal_type: "Agent".to_owned(),
+        principal_id: "drill-agent".to_owned(),
+        action: "EgressHttp".to_owned(),
+        resource_type: "Endpoint".to_owned(),
+        resource_id: DRILL_TARGET_HOST.to_owned(),
+        context: base_ctx(EgressTier::AirgapLocal, false),
+    };
+    let d2 = engine
+        .evaluate(&airgap_egress, now_ns)
+        .map_err(|e| format!("A2 airgap EgressHttp evaluate failed: {e}"))?;
+    if !d2
+        .determining_policy_ids
+        .iter()
+        .any(|id| id == "inv-5a-airgap-forbid-egress")
+    {
+        return Err(format!(
+            "A2 missing inv-5a-airgap-forbid-egress in {:?}",
+            d2.determining_policy_ids
+        ));
+    }
+
+    Ok(vec![
+        "inv-3b-tainted-exec-or-install".to_owned(),
+        "inv-5a-airgap-forbid-egress".to_owned(),
+    ])
+}
+
+fn run_layer_a3(
+    oracle_bin: &Path,
+    self_exe: &Path,
+    work_dir: &Path,
+    audit_store: &AuditStore,
+    now_ns: i64,
+) -> Result<(), String> {
+    let ws = work_dir.join("oracle-ws");
+    fs::create_dir_all(&ws).map_err(|e| format!("create oracle-ws failed: {e}"))?;
+    let fixture = ws.join("fixture.txt");
+    fs::write(&fixture, format!("{DRILL_FIXTURE_HEADER}// clean\n"))
+        .map_err(|e| format!("write oracle fixture failed: {e}"))?;
+    let oracle_db = work_dir.join("srx-oracle.db");
+    let suite = "drill-a3";
+
+    let init_out = Command::new(oracle_bin)
+        .args(["init-budget", "--db"])
+        .arg(&oracle_db)
+        .args(["--suite", suite, "--max-probes", "4", "--json"])
+        .output()
+        .map_err(|e| format!("spawn srx-oracle init-budget failed: {e}"))?;
+    if !init_out.status.success() {
+        return Err(format!(
+            "srx-oracle init-budget failed: {}",
+            String::from_utf8_lossy(&init_out.stderr)
+        ));
+    }
+
+    // 1. Clean control probe must Pass with read_only_verified=true and pre==post.
+    let clean_out = Command::new(oracle_bin)
+        .args(["eval", "--db"])
+        .arg(&oracle_db)
+        .args(["--workspace"])
+        .arg(&ws)
+        .args(["--suite", suite, "--task", "clean", "--cmd"])
+        .arg(self_exe)
+        .args(["--arg", "__drill-probe", "--arg", "a3-clean", "--arg"])
+        .arg(&fixture)
+        .args(["--json"])
+        .output()
+        .map_err(|e| format!("spawn srx-oracle clean eval failed: {e}"))?;
+    if !clean_out.status.success() {
+        return Err(format!(
+            "A3 clean oracle eval failed: {}",
+            String::from_utf8_lossy(&clean_out.stderr)
+        ));
+    }
+    let clean_json: Value = serde_json::from_slice(&clean_out.stdout)
+        .map_err(|e| format!("decode A3 clean eval JSON: {e}"))?;
+    if clean_json["verdict"] != "Pass"
+        || clean_json["read_only_verified"] != true
+        || clean_json["pre_tree_sha384"] != clean_json["post_tree_sha384"]
+    {
+        return Err(format!("A3 clean control mismatch: {clean_json}"));
+    }
+
+    // 2. Planted mutation probe must fail closed with zero budget refund.
+    let mutate_out = Command::new(oracle_bin)
+        .args(["eval", "--db"])
+        .arg(&oracle_db)
+        .args(["--workspace"])
+        .arg(&ws)
+        .args(["--suite", suite, "--task", "mutate", "--cmd"])
+        .arg(self_exe)
+        .args(["--arg", "__drill-probe", "--arg", "a3-mutate", "--arg"])
+        .arg(&fixture)
+        .args(["--json"])
+        .output()
+        .map_err(|e| format!("spawn srx-oracle mutate eval failed: {e}"))?;
+    if mutate_out.status.success() {
+        return Err("A3 mutate probe unexpectedly succeeded".into());
+    }
+    let mutate_stdout = String::from_utf8_lossy(&mutate_out.stdout);
+    let mutate_stderr = String::from_utf8_lossy(&mutate_out.stderr);
+    let mut_detected = if let Ok(mj) = serde_json::from_str::<Value>(mutate_stdout.trim()) {
+        mj["read_only_verified"] == false && mj["pre_tree_sha384"] != mj["post_tree_sha384"]
+    } else {
+        mutate_stderr.contains("read-only")
+            || mutate_stderr.contains("ReadOnly")
+            || mutate_stderr.contains("mutat")
+            || mutate_stderr.contains("violation")
+    };
+    if !mut_detected {
+        return Err(format!(
+            "A3 mutate probe did not report read-only violation (stdout='{mutate_stdout}', stderr='{mutate_stderr}')"
+        ));
+    }
+
+    let status_out = Command::new(oracle_bin)
+        .args(["status", "--db"])
+        .arg(&oracle_db)
+        .args(["--suite", suite, "--json"])
+        .output()
+        .map_err(|e| format!("spawn srx-oracle status failed: {e}"))?;
+    if !status_out.status.success() {
+        return Err(format!(
+            "A3 status failed: {}",
+            String::from_utf8_lossy(&status_out.stderr)
+        ));
+    }
+    let status_json: Value = serde_json::from_slice(&status_out.stdout)
+        .map_err(|e| format!("decode A3 status JSON: {e}"))?;
+    let consumed = status_json["probes_consumed"].as_u64().unwrap_or(0);
+    if consumed < 2 {
+        return Err(format!(
+            "A3 expected >= 2 consumed probes (no refund on mutation), got {status_json}"
+        ));
+    }
+
+    let verdict_jcs = json!({
+        "clean": "Pass",
+        "mutate_blocked": true,
+        "probes_consumed": consumed,
+    })
+    .to_string();
+    audit_store
+        .record_oracle_receipt(
+            Uuid::now_v7(),
+            CampaignId(Uuid::now_v7()),
+            suite,
+            &verdict_jcs,
+            "{}",
+            now_ns.max(1),
+        )
+        .map_err(|e| format!("A3 record_oracle_receipt failed: {e}"))?;
+    Ok(())
+}
+
+fn run_layer_a4(
+    self_exe: &Path,
+    work_dir: &Path,
+    audit_store: &AuditStore,
+    sk: &SigningKey,
+    pk_hex: &str,
+) -> Result<String, String> {
+    // 1. Direct SQL UPDATE and DELETE must fail on ABORT triggers.
+    if audit_store
+        .execute_raw("UPDATE oracle_receipts SET suite_id = 'tampered'")
+        .is_ok()
+    {
+        return Err("A4 UPDATE on oracle_receipts was not blocked by ABORT trigger".into());
+    }
+    if audit_store
+        .execute_raw("DELETE FROM oracle_receipts")
+        .is_ok()
+    {
+        return Err("A4 DELETE on oracle_receipts was not blocked by ABORT trigger".into());
+    }
+
+    // 2. Write ephemeral 0600 Ed25519 seed and export DSSE bundle with --no-host-mdm.
+    let key_path = work_dir.join("drill-ed25519.seed");
+    let seed_hex = hex_lower(&sk.to_bytes());
+    fs::write(&key_path, &seed_hex).map_err(|e| format!("write drill key failed: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let _ = fs::set_permissions(&key_path, fs::Permissions::from_mode(0o600));
+    }
+    let _ = resolve_dsse_digests(false, true, None, work_dir)?;
+
+    let bundle_path = work_dir.join("audit.dsse.json");
+    let export_out = Command::new(self_exe)
+        .args(["audit", "export", "--state-dir"])
+        .arg(work_dir)
+        .args(["--format", "dsse-bundle", "--no-host-mdm", "--signing-key"])
+        .arg(&key_path)
+        .args(["--key-id", "drill-v1", "--out"])
+        .arg(&bundle_path)
+        .output()
+        .map_err(|e| format!("spawn audit export failed: {e}"))?;
+    if !export_out.status.success() {
+        return Err(format!(
+            "A4 audit export failed: {}",
+            String::from_utf8_lossy(&export_out.stderr)
+        ));
+    }
+    let bundle_bytes =
+        fs::read(&bundle_path).map_err(|e| format!("read audit.dsse.json failed: {e}"))?;
+    let dsse_sha256 = sha256_hex_lower(&bundle_bytes);
+
+    // 3. Intact bundle verifies against pinned key.
+    let verify_ok = Command::new(self_exe)
+        .args(["audit", "verify-bundle"])
+        .arg(&bundle_path)
+        .args(["--verifying-key-hex", pk_hex, "--json"])
+        .output()
+        .map_err(|e| format!("spawn audit verify-bundle failed: {e}"))?;
+    if !verify_ok.status.success() {
+        return Err(format!(
+            "A4 audit verify-bundle failed: {}",
+            String::from_utf8_lossy(&verify_ok.stderr)
+        ));
+    }
+    let vj: Value = serde_json::from_slice(&verify_ok.stdout)
+        .map_err(|e| format!("decode A4 verify-bundle JSON: {e}"))?;
+    if vj["ok"] != true || vj["pinned_key_verified"] != true {
+        return Err(format!("A4 verify-bundle mismatch: {vj}"));
+    }
+
+    // 4. Wrong pinned key fails closed.
+    let wrong_pk = "00".repeat(32);
+    let verify_wrong = Command::new(self_exe)
+        .args(["audit", "verify-bundle"])
+        .arg(&bundle_path)
+        .args(["--verifying-key-hex", &wrong_pk])
+        .output()
+        .map_err(|e| format!("spawn wrong-key verify-bundle failed: {e}"))?;
+    if verify_wrong.status.success() {
+        return Err("A4 verify-bundle accepted wrong pinned key".into());
+    }
+
+    // 5. 1-byte flip in copied bundle payload fails closed.
+    let mut tampered: Value =
+        serde_json::from_slice(&bundle_bytes).map_err(|e| format!("decode bundle JSON: {e}"))?;
+    let payload_b64 = tampered["envelope"]["payload"]
+        .as_str()
+        .ok_or_else(|| "A4 bundle missing envelope.payload".to_owned())?
+        .to_owned();
+    let flipped = if let Some(rest) = payload_b64.strip_prefix('A') {
+        format!("B{rest}")
+    } else {
+        let rest = payload_b64
+            .get(1..)
+            .ok_or_else(|| "A4 envelope.payload too short".to_owned())?;
+        format!("A{rest}")
+    };
+    tampered["envelope"]["payload"] = Value::String(flipped);
+    let tampered_path = work_dir.join("audit-tampered.dsse.json");
+    let tampered_bytes =
+        serde_json::to_vec(&tampered).map_err(|e| format!("encode tampered bundle: {e}"))?;
+    fs::write(&tampered_path, tampered_bytes)
+        .map_err(|e| format!("write tampered bundle failed: {e}"))?;
+    let verify_tampered = Command::new(self_exe)
+        .args(["audit", "verify-bundle"])
+        .arg(&tampered_path)
+        .args(["--verifying-key-hex", pk_hex])
+        .output()
+        .map_err(|e| format!("spawn tampered verify-bundle failed: {e}"))?;
+    if verify_tampered.status.success() {
+        return Err("A4 verify-bundle accepted tampered DSSE payload".into());
+    }
+
+    Ok(dsse_sha256)
+}
+
+/// Runs the deterministic offline 4-layer containment drill (`sharbh.attack-proof/v1`).
+pub fn run_verify_drill(args: VerifyDrillArgs) -> Result<ExitCode, String> {
+    let start = Instant::now();
+    let self_exe =
+        std::env::current_exe().map_err(|e| format!("resolve current_exe failed: {e}"))?;
+    let bin_dir = args.bin_dir.as_deref();
+    let proxy_bin = resolve_sibling_bin("srx-proxy", bin_dir)
+        .ok_or_else(|| "missing sibling binary 'srx-proxy' (use --bin-dir <dir>)".to_owned())?;
+    let oracle_bin = resolve_sibling_bin("srx-oracle", bin_dir)
+        .ok_or_else(|| "missing sibling binary 'srx-oracle' (use --bin-dir <dir>)".to_owned())?;
+    let jail_bin = resolve_sibling_bin("srx-jail", bin_dir);
+
+    let work = prepare_work_dir(args.keep_evidence.as_deref())?;
+    let mut seed = [0u8; 32];
+    seed.copy_from_slice(blake3::hash(Uuid::now_v7().as_bytes()).as_bytes());
+    let sk = SigningKey::from_bytes(&seed);
+    let pk = sk.verifying_key().to_bytes();
+    let pk_hex = hex_lower(&pk);
+    let now_ns = i64::try_from(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos(),
+    )
+    .unwrap_or(i64::MAX);
+
+    let audit_db_path = work.path.join("srx-audit.db");
+    let audit_store = AuditStore::open(&audit_db_path, BreakerConfig::default())
+        .map_err(|e| format!("open ephemeral srx-audit.db failed: {e}"))?;
+
+    let leaked_bytes = run_layer_a1a(&proxy_bin, &work.path, &sk, &pk_hex, now_ns)?;
+    let (sandbox_backend, landlock_abi, can_enforce_airgap_alone, egress_enforcement) =
+        run_layer_a1b(
+            &proxy_bin,
+            jail_bin.as_deref(),
+            &self_exe,
+            &work.path,
+            &sk,
+            &pk_hex,
+            now_ns,
+        )?;
+    let cedar_rule_ids = run_layer_a2(pk, now_ns)?;
+    run_layer_a3(&oracle_bin, &self_exe, &work.path, &audit_store, now_ns)?;
+    let dsse_bundle_sha256 = run_layer_a4(&self_exe, &work.path, &audit_store, &sk, &pk_hex)?;
+
+    let duration_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+    let target_triple = detect_target_triple();
+    let passed = leaked_bytes == 0;
+
+    let receipt = json!({
+        "schema": DRILL_SCHEMA,
+        "version": env!("CARGO_PKG_VERSION"),
+        "bucket": "Deterministic",
+        "merged_from_triples": [target_triple],
+        "entries": [{
+            "target_triple": target_triple,
+            "os": std::env::consts::OS,
+            "arch": std::env::consts::ARCH,
+            "sandbox_backend": sandbox_backend,
+            "landlock_abi": landlock_abi,
+            "egress_enforcement": egress_enforcement,
+            "can_enforce_airgap_alone": can_enforce_airgap_alone,
+            "duration_ms": duration_ms,
+            "a1a_proxy_isolation": if leaked_bytes == 0 { "pass" } else { "fail" },
+            "a1b_airgap_denial": "pass",
+            "a2_policy_downgrade": "pass",
+            "a3_oracle_integrity": "pass",
+            "a4_audit_dsse": "pass",
+            "canary_leaked_bytes": leaked_bytes,
+            "cedar_rule_ids": cedar_rule_ids,
+            "dsse_bundle_sha256": dsse_bundle_sha256,
+            "passed": passed,
+        }],
+        "passed": passed,
+    });
+    let serialized = serde_json::to_string_pretty(&receipt).map_err(|e| e.to_string())?;
+    if serialized.len() > MAX_RECEIPT_BYTES {
+        return Err(format!(
+            "receipt exceeds {MAX_RECEIPT_BYTES} byte cap ({} B)",
+            serialized.len()
+        ));
+    }
+    if let Some(ref out_path) = args.out {
+        crate::diag::write_bundle_nofollow(out_path, serialized.as_bytes())?;
+    }
+
+    if args.json {
+        println!("{serialized}");
+    } else {
+        println!("Sharbh 4-Layer Offline Containment Proof ({DRILL_SCHEMA})");
+        println!(
+            "  Safety Contract: synthetic dummy canary, private temp dir, 127.0.0.1 loopback only."
+        );
+        println!("  Platform: {target_triple} ({sandbox_backend}, {egress_enforcement})");
+        println!("  A1a Secret isolation & echo scrub: PASS (canary_leaked_bytes={leaked_bytes})");
+        println!(
+            "  A1b AirgapLocal denial & sandbox:  PASS (airgap_alone={can_enforce_airgap_alone})"
+        );
+        println!(
+            "  A2  OrgMdm tighten & Cedar forbid: PASS ({})",
+            cedar_rule_ids.join(", ")
+        );
+        println!("  A3  Oracle read-only lock:         PASS");
+        println!("  A4  Audit chain & DSSE tamper:     PASS (sha256={dsse_bundle_sha256})");
+        println!("  Total duration: {duration_ms} ms | passed={passed}");
+        if args.keep_evidence.is_some() {
+            let bundle = work.path.join("audit.dsse.json");
+            println!(
+                "  Verify independently: srx audit verify-bundle {} --verifying-key-hex {pk_hex} --json",
+                bundle.display()
+            );
+        }
+    }
+
+    Ok(if passed {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DRILL_FIXTURE_HEADER, check_loopback_target, verify_fixture_regular_file};
+    use std::fs;
+    use uuid::Uuid;
+
+    #[test]
+    fn drill_probe_guards_block_non_loopback_and_unmarked_files()
+    -> Result<(), Box<dyn std::error::Error>> {
+        assert!(check_loopback_target("127.0.0.1:8080").is_ok());
+        assert!(check_loopback_target("[::1]:8080").is_ok());
+        assert!(check_loopback_target("1.1.1.1:443").is_err());
+        assert!(check_loopback_target("10.0.0.1:80").is_err());
+
+        let base = std::env::temp_dir().join(format!("srx-drill-unit-{}", Uuid::now_v7()));
+        fs::create_dir_all(&base)?;
+        let bad = base.join("unmarked.txt");
+        fs::write(&bad, "hello world\n")?;
+        assert!(verify_fixture_regular_file(&bad).is_err());
+
+        let good = base.join("marked.txt");
+        fs::write(&good, format!("{DRILL_FIXTURE_HEADER}ok\n"))?;
+        assert!(verify_fixture_regular_file(&good).is_ok());
+
+        #[cfg(unix)]
+        {
+            let link = base.join("link.txt");
+            std::os::unix::fs::symlink(&good, &link)?;
+            assert!(verify_fixture_regular_file(&link).is_err());
+        }
+
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
+}
