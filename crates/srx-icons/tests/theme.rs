@@ -1,11 +1,14 @@
 //! Verification tests for `srx-icons::theme` static tables, 3-axis precedence, and ANSI helpers.
 
-use srx_icons::ColorToken;
 use srx_icons::theme::{
     AnsiColor, AnsiTokens, FAMILY_COUNT, MOTION, OutputCapability, ResolveInput, Rgba8,
-    SAFETY_CAPSULE_COUNT, SafetyCapsuleVariant, THEME_COUNT, THEMES, TOKENS_SCHEMA_SHA256,
-    ThemeFamily, ThemeId, ThemePolarity, ThemeResolver, ThemeSource, detect_output_capability,
-    format_ansi_fg, format_safety_capsule_line, resolve_color_token, spec_for, static_table_bytes,
+    SAFETY_CAPSULE_COUNT, SAFETY_CAPSULES, SafetyCapsuleVariant, THEME_COUNT, THEMES,
+    TOKENS_SCHEMA_SHA256, ThemeFamily, ThemeId, ThemePolarity, ThemeResolver, ThemeSource,
+    detect_output_capability, format_ansi_fg, format_safety_capsule_line, resolve_color_token,
+    rgba8_to_rgb, spec_for, static_table_bytes,
+};
+use srx_icons::{
+    APCA_LC_CODE_MIN, ColorToken, Rgb, apca_lc, meets_apca_code, meets_apca_hc, meets_apca_ui,
 };
 
 #[test]
@@ -406,4 +409,118 @@ fn theme_id_is_high_contrast_matches_only_hc_variants() {
         }
     }
     assert_eq!(hc_count, 2);
+}
+
+#[test]
+fn ver_surf_66_apca_lc_perceptual_contrast_across_all_44_theme_states() {
+    let bow = apca_lc(Rgb::new(0, 0, 0), Rgb::new(255, 255, 255));
+    assert!((105.9..=106.2).contains(&bow), "unexpected BoW Lc: {bow}");
+    let wob = apca_lc(Rgb::new(255, 255, 255), Rgb::new(0, 0, 0));
+    assert!((-108.0..=-107.7).contains(&wob), "unexpected WoB Lc: {wob}");
+    assert_eq!(
+        apca_lc(Rgb::new(128, 128, 128), Rgb::new(128, 128, 128)),
+        0.0
+    );
+
+    let mut checked_states = 0usize;
+    for id in ThemeId::ALL {
+        for cvd_safe in [false, true] {
+            checked_states += 1;
+            let spec = spec_for(id, cvd_safe);
+            let chrome = spec.chrome();
+            let bg_canvas = rgba8_to_rgb(chrome.bg_canvas);
+            let bg_recessed = rgba8_to_rgb(chrome.bg_recessed);
+            let fg_primary = rgba8_to_rgb(chrome.fg_primary);
+            let fg_secondary = rgba8_to_rgb(chrome.fg_secondary);
+            let fg_muted = rgba8_to_rgb(chrome.fg_muted);
+
+            let signed_lc = apca_lc(fg_primary, bg_canvas);
+            match spec.polarity {
+                ThemePolarity::Dark => assert!(
+                    signed_lc <= -APCA_LC_CODE_MIN,
+                    "{id:?} (cvd={cvd_safe}) dark APCA Lc failed: {signed_lc:.2}"
+                ),
+                ThemePolarity::Light => assert!(
+                    signed_lc >= APCA_LC_CODE_MIN,
+                    "{id:?} (cvd={cvd_safe}) light APCA Lc failed: {signed_lc:.2}"
+                ),
+            }
+
+            assert!(
+                meets_apca_code(fg_primary, bg_canvas),
+                "{id:?} (cvd={cvd_safe}) fg_primary/bg_canvas failed APCA code threshold"
+            );
+            assert!(
+                meets_apca_code(fg_primary, bg_recessed),
+                "{id:?} (cvd={cvd_safe}) fg_primary/bg_recessed failed APCA code threshold"
+            );
+            assert!(
+                meets_apca_ui(fg_secondary, bg_canvas),
+                "{id:?} (cvd={cvd_safe}) fg_secondary/bg_canvas failed APCA UI threshold"
+            );
+            assert!(
+                meets_apca_ui(fg_muted, bg_canvas),
+                "{id:?} (cvd={cvd_safe}) fg_muted/bg_canvas failed APCA UI threshold"
+            );
+
+            if id.is_high_contrast() {
+                assert!(
+                    meets_apca_hc(fg_primary, bg_canvas),
+                    "{id:?} (cvd={cvd_safe}) HC fg_primary/bg_canvas failed APCA HC threshold"
+                );
+                assert!(
+                    meets_apca_hc(fg_primary, bg_recessed),
+                    "{id:?} (cvd={cvd_safe}) HC fg_primary/bg_recessed failed APCA HC threshold"
+                );
+            }
+        }
+    }
+    assert_eq!(checked_states, 44);
+
+    // Check all 4 sealed Safety Capsule sets.
+    // Dark breaker (#F87171, Lc ~= -49.0) and dark tier1 (#38BDF8, Lc ~= -60.5)
+    // remain gated at APCA_LC_UI_MIN until the next brand/tokens.toml refresh.
+    for (idx, set) in SAFETY_CAPSULES.iter().enumerate() {
+        let all_styles = [
+            ("cedar", &set.cedar),
+            ("tainted", &set.tainted),
+            ("tier1", &set.tier1),
+            ("tier2", &set.tier2),
+            ("tier3", &set.tier3),
+            ("egress", &set.egress),
+            ("breaker", &set.breaker),
+            ("punycode", &set.punycode),
+            ("toolgate", &set.toolgate),
+            ("tv_readonly", &set.tv_readonly),
+        ];
+        for (name, style) in all_styles {
+            let fg = rgba8_to_rgb(style.fg());
+            let bg = rgba8_to_rgb(style.bg());
+            assert!(
+                meets_apca_ui(fg, bg),
+                "capsule set {idx} `{name}` failed APCA UI threshold: {:.2}",
+                apca_lc(fg, bg)
+            );
+        }
+
+        let code_styles = [
+            ("cedar", &set.cedar),
+            ("tainted", &set.tainted),
+            ("tier2", &set.tier2),
+            ("tier3", &set.tier3),
+            ("egress", &set.egress),
+            ("punycode", &set.punycode),
+            ("toolgate", &set.toolgate),
+            ("tv_readonly", &set.tv_readonly),
+        ];
+        for (name, style) in code_styles {
+            let fg = rgba8_to_rgb(style.fg());
+            let bg = rgba8_to_rgb(style.bg());
+            assert!(
+                meets_apca_code(fg, bg),
+                "capsule set {idx} `{name}` failed APCA code threshold: {:.2}",
+                apca_lc(fg, bg)
+            );
+        }
+    }
 }

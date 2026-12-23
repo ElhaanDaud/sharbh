@@ -164,6 +164,11 @@ pub fn format_safety_capsule_line(
     }
 }
 
+/// Converts a generated `Rgba8` color into an opaque [`crate::palette::Rgb`] triplet.
+pub const fn rgba8_to_rgb(c: Rgba8) -> crate::palette::Rgb {
+    crate::palette::Rgb::new(c.r, c.g, c.b)
+}
+
 /// Exact combined static `.rodata` size in bytes of the materialized 22-theme tables.
 pub const fn static_table_bytes() -> usize {
     STATIC_TABLE_BYTES

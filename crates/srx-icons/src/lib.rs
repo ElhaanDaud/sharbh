@@ -35,8 +35,9 @@ pub use nerd_vectors::{
     NERD_V3_COMPAT_VECTORS, lookup_nerd_vector, total_nerd_vector_bytes, unique_nerd_vector_bytes,
 };
 pub use palette::{
-    ColorToken, Rgb, ThemeVariant, contrast_ratio, meets_wcag_aa, meets_wcag_aaa,
-    relative_luminance,
+    APCA_LC_BODY_MIN, APCA_LC_CODE_MIN, APCA_LC_HC_MIN, APCA_LC_UI_MIN, ColorToken, Rgb,
+    ThemeVariant, apca_lc, apca_lc_abs, contrast_ratio, meets_apca_body, meets_apca_code,
+    meets_apca_hc, meets_apca_ui, meets_wcag_aa, meets_wcag_aaa, relative_luminance,
 };
 pub use repo_icon::{
     MAX_JPEG_SEGMENTS, MAX_REPO_ICON_DIM, MAX_REPO_ICON_RASTER_BYTES, MAX_REPO_ICON_SVG_BYTES,
