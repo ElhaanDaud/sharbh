@@ -16,9 +16,9 @@ use srx_proto::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
-use std::fs::{self, File};
+use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -43,6 +43,56 @@ pub const MAX_CVC5_TIMEOUT_MS: u64 = 30_000;
 pub const MAX_CVC5_EXTRA_ARGS: usize = 8;
 /// Maximum byte length of a single extra CLI argument passed to `cvc5`.
 const MAX_CVC5_ARG_BYTES: usize = 256;
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0x10000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x20000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn is_disallowed_cvc5_extra_arg(arg: &str) -> bool {
+    let trimmed = arg.trim();
+    trimmed == "-o"
+        || trimmed == "--out"
+        || trimmed == "--output"
+        || trimmed.starts_with("-o=")
+        || trimmed.starts_with("--out=")
+        || trimmed.starts_with("--output=")
+        || trimmed.starts_with("--dump-")
+        || trimmed.starts_with("--regular-output-channel")
+        || trimmed.starts_with("--diagnostic-output-channel")
+}
 /// Required baseline advice invariant identifier.
 pub const BASELINE_ADVICE_INVARIANT_ID: &str = "inv-5-egress-require-approval";
 
@@ -194,9 +244,18 @@ fn validate_path_chars(path: &Path) -> Result<(), CedarSmtError> {
     let text = path.to_str().ok_or_else(|| {
         CedarSmtError::InvalidConfig("binary path must be valid UTF-8".to_owned())
     })?;
-    if text.is_empty() || text.chars().any(char::is_control) {
+    if text.is_empty()
+        || text.starts_with('-')
+        || text.chars().any(|c| c.is_control() || is_bidi_override(c))
+    {
         return Err(CedarSmtError::InvalidConfig(
-            "binary path must be non-empty and free of control chars".to_owned(),
+            "binary path must be non-empty, not start with '-', and be free of control/BiDi chars"
+                .to_owned(),
+        ));
+    }
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err(CedarSmtError::InvalidConfig(
+            "binary path must not contain '..' segments".to_owned(),
         ));
     }
     Ok(())
@@ -226,15 +285,27 @@ pub fn verify_cvc5_binary_pin(pin: &Cvc5BinaryPin) -> Result<[u8; 32], CedarSmtE
     {
         use std::os::unix::fs::PermissionsExt;
         let mode = meta.permissions().mode();
-        if mode & 0o002 != 0 {
+        if mode & 0o022 != 0 {
             return Err(CedarSmtError::UnsafeBinaryPath(
-                "cvc5 binary must not be world-writable".to_owned(),
+                "cvc5 binary must not be group- or world-writable".to_owned(),
             ));
         }
         if mode & 0o111 == 0 {
             return Err(CedarSmtError::UnsafeBinaryPath(
                 "cvc5 binary must be executable".to_owned(),
             ));
+        }
+        if let Some(parent) = pin.binary_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            let pmeta = fs::metadata(parent).map_err(|e| CedarSmtError::Io(e.to_string()))?;
+            let pmode = pmeta.permissions().mode();
+            if (pmode & 0o002) != 0 && (pmode & 0o1000) == 0 {
+                return Err(CedarSmtError::UnsafeBinaryPath(
+                    "cvc5 parent directory must not be world-writable without sticky bit"
+                        .to_owned(),
+                ));
+            }
         }
     }
     if meta.len() == 0 || meta.len() > MAX_CVC5_BINARY_BYTES {
@@ -243,7 +314,16 @@ pub fn verify_cvc5_binary_pin(pin: &Cvc5BinaryPin) -> Result<[u8; 32], CedarSmtE
         ));
     }
 
-    let file = File::open(&pin.binary_path).map_err(|e| CedarSmtError::Io(e.to_string()))?;
+    let mut open_opts = OpenOptions::new();
+    open_opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        open_opts.custom_flags(UNIX_O_NOFOLLOW);
+    }
+    let file = open_opts
+        .open(&pin.binary_path)
+        .map_err(|e| CedarSmtError::Io(e.to_string()))?;
     let file_meta = file
         .metadata()
         .map_err(|e| CedarSmtError::Io(e.to_string()))?;
@@ -1100,13 +1180,14 @@ pub fn run_cvc5_formal_proof(
             "cvc5 extra_args exceeds limit {MAX_CVC5_EXTRA_ARGS}"
         )));
     }
-    if config
-        .extra_args
-        .iter()
-        .any(|a| a.len() > MAX_CVC5_ARG_BYTES || a.chars().any(char::is_control))
-    {
+    if config.extra_args.iter().any(|a| {
+        a.is_empty()
+            || a.len() > MAX_CVC5_ARG_BYTES
+            || a.chars().any(|c| c.is_control() || is_bidi_override(c))
+            || is_disallowed_cvc5_extra_arg(a)
+    }) {
         return Err(VerifyError::InvalidInput(format!(
-            "cvc5 extra_args entries must be <= {MAX_CVC5_ARG_BYTES} bytes without control characters"
+            "cvc5 extra_args entries must be 1..={MAX_CVC5_ARG_BYTES} bytes without control/BiDi chars or file-output flags"
         )));
     }
 

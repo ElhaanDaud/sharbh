@@ -400,3 +400,142 @@ fn cli_cache_read_only_status_and_clear_lifecycle() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn cedar_smt_pin_and_extra_args_hardening() {
+    use srx_policy::CEDAR_BASELINE_POLICIES_SRC;
+    use srx_verify::{
+        Cvc5BinaryPin, Cvc5RunnerConfig, run_cvc5_formal_proof, verify_cvc5_binary_pin,
+    };
+
+    let zero_hex = "0".repeat(64);
+    for bad in ["-evil", "/tmp/a\u{202E}b", "/tmp/a/../b"] {
+        assert!(
+            verify_cvc5_binary_pin(&Cvc5BinaryPin {
+                binary_path: PathBuf::from(bad),
+                expected_sha256_hex: zero_hex.clone(),
+            })
+            .is_err(),
+            "expected pin reject for {bad:?}"
+        );
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = make_temp_dir("cvc5-mode");
+        let bin = dir.join("cvc5");
+        if let Err(e) = std::fs::write(&bin, b"#!/bin/sh\n") {
+            panic!("write fake cvc5: {e}");
+        }
+        if let Err(e) = std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o775)) {
+            panic!("chmod 0775: {e}");
+        }
+        assert!(
+            verify_cvc5_binary_pin(&Cvc5BinaryPin {
+                binary_path: bin,
+                expected_sha256_hex: zero_hex,
+            })
+            .is_err()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    for bad_arg in ["--dump-proofs-file", "--out", "--output=/tmp/pwn", "-o", ""] {
+        let cfg = Cvc5RunnerConfig {
+            pin: None,
+            timeout_ms: 1_000,
+            extra_args: vec![bad_arg.to_owned()],
+        };
+        let res = run_cvc5_formal_proof(
+            &cfg,
+            CEDAR_BASELINE_POLICIES_SRC,
+            ChangeId([1u8; 16]),
+            Oid {
+                algo: RepoHashAlgo::Sha256,
+                bytes: [1u8; 32],
+            },
+            Sha384Digest([1u8; 48]),
+            "2026-12-23T00:00:00Z",
+            1,
+        );
+        assert!(res.is_err(), "expected extra_args reject for {bad_arg:?}");
+    }
+}
+
+#[test]
+fn dsse_rejects_separator_evasion_and_bidi_metadata() {
+    use ed25519_dalek::SigningKey;
+    use srx_verify::{TrustRoot, TrustRootSigner, export_offline_proof_bundle};
+
+    let sk = SigningKey::from_bytes(&[7u8; 32]);
+    let trust = TrustRoot {
+        version: 1,
+        quorum_m: 1,
+        signers: vec![TrustRootSigner {
+            key_id: "k1".to_owned(),
+            principal_nfc: "maintainer".to_owned(),
+            public_key_bytes: sk.verifying_key().to_bytes().to_vec(),
+        }],
+        revoked_key_ids: std::collections::BTreeSet::new(),
+        not_before_ns: 0,
+        expires_ns: i64::MAX,
+    };
+
+    for bad_key in [
+        "api-key",
+        "private.key",
+        "auth-token",
+        "API KEY",
+        "x\u{202E}y",
+    ] {
+        let mut report = sample_cacheable_report(9, 100);
+        report
+            .metadata
+            .insert(bad_key.to_owned(), "harmless".to_owned());
+        let res = export_offline_proof_bundle(
+            &report,
+            "srx",
+            [9u8; 32],
+            "nonce-1",
+            trust.clone(),
+            &[("k1", &sk)],
+        );
+        assert!(
+            res.is_err(),
+            "expected DSSE metadata reject for {bad_key:?}"
+        );
+    }
+
+    let report = sample_cacheable_report(10, 100);
+    assert!(
+        export_offline_proof_bundle(
+            &report,
+            "srx\u{202E}exe",
+            [10u8; 32],
+            "nonce-2",
+            trust,
+            &[("k1", &sk)],
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn sbom_rejects_oversized_metadata_and_purl_injection() {
+    use srx_verify::parse_cargo_metadata_components;
+    use srx_verify::sbom::MAX_CARGO_METADATA_BYTES;
+
+    let huge = vec![b' '; MAX_CARGO_METADATA_BYTES + 1];
+    assert!(parse_cargo_metadata_components(&huge).is_err());
+
+    for bad_name in ["foo@bar", "foo/bar", "foo#frag", "foo\u{202E}bar"] {
+        let json = format!(
+            "{{\"packages\":[{{\"name\":\"{bad_name}\",\"version\":\"0.1.0\",\"license\":\"MIT\"}}]}}"
+        );
+        assert!(
+            parse_cargo_metadata_components(json.as_bytes()).is_err(),
+            "expected PURL reject for {bad_name:?}"
+        );
+    }
+}

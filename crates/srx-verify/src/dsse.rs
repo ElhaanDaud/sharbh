@@ -27,16 +27,25 @@ pub const MAX_DSSE_SIGNATURES: usize = 32;
 pub const MAX_REPLAY_NONCES: usize = 65_536;
 
 const MAX_REPLAY_NONCE_BYTES: usize = 128;
-const FORBIDDEN_METADATA_KEYS: &[&str] = &[
+const MAX_ARTIFACT_NAME_BYTES: usize = 512;
+const NORMALIZED_FORBIDDEN_METADATA_KEYS: &[&str] = &[
     "prompt",
     "secret",
-    "api_key",
     "apikey",
     "password",
-    "private_key",
+    "privatekey",
     "bearer",
-    "auth_token",
+    "authtoken",
+    "accesstoken",
+    "refreshtoken",
 ];
+
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
 const FORBIDDEN_METADATA_VALUES: &[&str] = &[
     "sk-",
     "ghp_",
@@ -339,9 +348,20 @@ fn validate_no_raw_prompts_or_secrets(
 ) -> Result<(), SupplyChainError> {
     let matcher = LinearSecretMatcher::default();
     for (k, v) in metadata {
-        let lower_k = k.to_ascii_lowercase();
-        for forbidden in FORBIDDEN_METADATA_KEYS {
-            if lower_k.contains(forbidden) {
+        if k.chars().any(|c| c.is_control() || is_bidi_override(c))
+            || v.chars().any(|c| c.is_control() || is_bidi_override(c))
+        {
+            return Err(SupplyChainError::SignatureInvalid(
+                "control or Unicode BiDi character forbidden in bundle metadata".to_owned(),
+            ));
+        }
+        let norm_k: String = k
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .map(|c| c.to_ascii_lowercase())
+            .collect();
+        for forbidden in NORMALIZED_FORBIDDEN_METADATA_KEYS {
+            if norm_k.contains(forbidden) {
                 return Err(SupplyChainError::SignatureInvalid(format!(
                     "forbidden metadata key containing '{forbidden}'"
                 )));
@@ -404,9 +424,14 @@ pub fn export_offline_proof_bundle(
     trust_root: TrustRoot,
     signers: &[(&str, &SigningKey)],
 ) -> Result<OfflineProofBundle, SupplyChainError> {
-    if artifact_name.trim().is_empty() || artifact_name.chars().any(char::is_control) {
+    if artifact_name.trim().is_empty()
+        || artifact_name.len() > MAX_ARTIFACT_NAME_BYTES
+        || artifact_name
+            .chars()
+            .any(|c| c.is_control() || is_bidi_override(c))
+    {
         return Err(SupplyChainError::SignatureInvalid(
-            "artifact_name must be non-empty and free of control characters".to_owned(),
+            "artifact_name must be 1..=512 bytes and free of control/BiDi characters".to_owned(),
         ));
     }
     validate_replay_nonce(replay_nonce)?;

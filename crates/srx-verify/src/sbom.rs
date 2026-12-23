@@ -560,10 +560,44 @@ fn normalize_legacy_spdx_slash(raw: &str) -> String {
     trimmed.to_owned()
 }
 
+/// Maximum allowed `cargo metadata` JSON byte length (`32 MiB`).
+pub const MAX_CARGO_METADATA_BYTES: usize = 32 * 1024 * 1024;
+/// Maximum allowed package components parsed into one SBOM.
+pub const MAX_SBOM_COMPONENTS: usize = 8_192;
+
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn validate_purl_segment(val: &str, label: &str) -> Result<(), SupplyChainError> {
+    if val.is_empty()
+        || val.len() > 128
+        || val.chars().any(|c| {
+            c.is_control()
+                || is_bidi_override(c)
+                || c.is_whitespace()
+                || matches!(c, '/' | '\\' | '@' | '?' | '#')
+        })
+    {
+        return Err(SupplyChainError::ForbiddenLicense(format!(
+            "invalid cargo metadata package {label}: '{val}'"
+        )));
+    }
+    Ok(())
+}
+
 /// Parses `cargo metadata --format-version 1` JSON into sorted [`WorkspaceCrateComponent`] entries.
 pub fn parse_cargo_metadata_components(
     metadata_json: &[u8],
 ) -> Result<Vec<WorkspaceCrateComponent>, SupplyChainError> {
+    if metadata_json.len() > MAX_CARGO_METADATA_BYTES {
+        return Err(SupplyChainError::ForbiddenLicense(format!(
+            "cargo metadata JSON exceeds {MAX_CARGO_METADATA_BYTES} bytes"
+        )));
+    }
     let doc: serde_json::Value = serde_json::from_slice(metadata_json).map_err(|e| {
         SupplyChainError::ForbiddenLicense(format!("parse cargo metadata JSON: {e}"))
     })?;
@@ -573,6 +607,11 @@ pub fn parse_cargo_metadata_components(
         .ok_or_else(|| {
             SupplyChainError::ForbiddenLicense("cargo metadata missing packages array".to_owned())
         })?;
+    if packages.len() > MAX_SBOM_COMPONENTS {
+        return Err(SupplyChainError::ForbiddenLicense(format!(
+            "cargo metadata package count exceeds {MAX_SBOM_COMPONENTS}"
+        )));
+    }
     let mut out = Vec::with_capacity(packages.len());
     for pkg in packages {
         let name = pkg
@@ -581,6 +620,7 @@ pub fn parse_cargo_metadata_components(
             .ok_or_else(|| {
                 SupplyChainError::ForbiddenLicense("cargo metadata package missing name".to_owned())
             })?;
+        validate_purl_segment(name, "name")?;
         let version = pkg
             .get("version")
             .and_then(serde_json::Value::as_str)
@@ -589,6 +629,7 @@ pub fn parse_cargo_metadata_components(
                     "cargo metadata package '{name}' missing version"
                 ))
             })?;
+        validate_purl_segment(version, "version")?;
         let raw_license = pkg
             .get("license")
             .and_then(serde_json::Value::as_str)
