@@ -1909,3 +1909,244 @@ fn package_fonts_tarball_manifests_and_release_verify_end_to_end() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn desktop_wix_manifest_stages_all_v01_desktop_bins() {
+    use srx_xtask::package::{DESKTOP_SIDECAR_FONT_FILES, V01_DESKTOP_BINS};
+
+    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|p| p.parent())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| panic!("resolve repo root"));
+    let wxs = fs::read_to_string(repo_root.join("scripts/sharbh.wxs"))
+        .unwrap_or_else(|e| panic!("read scripts/sharbh.wxs: {e}"));
+
+    for bin in V01_DESKTOP_BINS {
+        let needle = format!("$(var.SourceDir)\\{bin}.exe");
+        assert!(
+            wxs.contains(&needle),
+            "scripts/sharbh.wxs missing desktop binary {bin}.exe"
+        );
+    }
+
+    // Synthetic desktop repo missing one desktop binary must fail validate::run.
+    let dir = temp_dir("wxs-desktop-missing-bin");
+    seed_valid_repo(&dir);
+    let ui_dir = dir.join("crates/srx-ui");
+    fs::create_dir_all(&ui_dir).unwrap_or_else(|e| panic!("create srx-ui dir: {e}"));
+    fs::write(ui_dir.join("Cargo.toml"), "[package]\nname = \"srx-ui\"\n")
+        .unwrap_or_else(|e| panic!("write srx-ui Cargo.toml: {e}"));
+
+    let mut incomplete_wxs = String::from("<Wix>\n");
+    for bin in V01_DESKTOP_BINS {
+        if *bin == "srx-webview" {
+            continue;
+        }
+        incomplete_wxs.push_str(&format!("$(var.SourceDir)\\{bin}.exe\n"));
+    }
+    for font in DESKTOP_SIDECAR_FONT_FILES {
+        incomplete_wxs.push_str(&format!("$(var.SourceDir)\\fonts\\{font}\n"));
+    }
+    incomplete_wxs.push_str("</Wix>\n");
+    fs::write(dir.join("scripts/sharbh.wxs"), incomplete_wxs)
+        .unwrap_or_else(|e| panic!("write incomplete sharbh.wxs: {e}"));
+
+    let err = srx_xtask::validate::run(&dir)
+        .err()
+        .unwrap_or_else(|| panic!("expected validate::run to reject missing srx-webview.exe"));
+    assert!(err.contains("error(s)"), "unexpected error: {err}");
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn release_workflow_crates_io_publish_order_and_provenance_are_valid() {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    fn strip_toml_comment(line: &str) -> &str {
+        let mut in_double = false;
+        let mut in_single = false;
+        let mut prev_backslash = false;
+        for (idx, ch) in line.char_indices() {
+            if in_double {
+                if ch == '"' && !prev_backslash {
+                    in_double = false;
+                }
+                prev_backslash = ch == '\\' && !prev_backslash;
+                continue;
+            }
+            if in_single {
+                if ch == '\'' {
+                    in_single = false;
+                }
+                continue;
+            }
+            match ch {
+                '"' => in_double = true,
+                '\'' => in_single = true,
+                '#' => return &line[..idx],
+                _ => {}
+            }
+        }
+        line
+    }
+
+    fn parse_workspace_members(toml_text: &str) -> Vec<String> {
+        let mut in_workspace = false;
+        let mut in_members = false;
+        let mut out = Vec::new();
+        for raw in toml_text.lines() {
+            let line = strip_toml_comment(raw).trim();
+            if line.is_empty() {
+                continue;
+            }
+            if line.starts_with('[') && line.ends_with(']') && !in_members {
+                in_workspace = line == "[workspace]";
+                continue;
+            }
+            if !in_workspace {
+                continue;
+            }
+            if !in_members {
+                if let Some(rest) = line.strip_prefix("members")
+                    && let Some(after_eq) = rest.trim_start().strip_prefix('=')
+                    && after_eq.trim_start().starts_with('[')
+                {
+                    in_members = true;
+                    let tail = after_eq.trim_start().strip_prefix('[').unwrap_or("");
+                    for seg in tail.split('"').skip(1).step_by(2) {
+                        out.push(seg.to_owned());
+                    }
+                    if tail.contains(']') {
+                        break;
+                    }
+                }
+            } else {
+                for seg in line.split('"').skip(1).step_by(2) {
+                    out.push(seg.to_owned());
+                }
+                if line.contains(']') {
+                    break;
+                }
+            }
+        }
+        out
+    }
+
+    fn parse_crate_name_and_deps(toml_text: &str) -> (String, BTreeSet<String>) {
+        let mut section = String::new();
+        let mut pkg_name = String::new();
+        let mut deps = BTreeSet::new();
+        for raw in toml_text.lines() {
+            let line = strip_toml_comment(raw).trim();
+            if line.is_empty() {
+                continue;
+            }
+            if line.starts_with('[') && line.ends_with(']') {
+                section = line[1..line.len() - 1].trim().to_owned();
+                continue;
+            }
+            if section == "package"
+                && let Some(rest) = line.strip_prefix("name")
+                && let Some(after_eq) = rest.trim_start().strip_prefix('=')
+                && let Some(quoted) = after_eq.trim().strip_prefix('"')
+                && let Some(end) = quoted.find('"')
+            {
+                pkg_name = quoted[..end].to_owned();
+                continue;
+            }
+            let is_publish_dep_section = section == "dependencies"
+                || section == "build-dependencies"
+                || (section.starts_with("target.")
+                    && (section.ends_with(".dependencies")
+                        || section.ends_with(".build-dependencies")));
+            if !is_publish_dep_section {
+                continue;
+            }
+            if let Some((lhs, _rhs)) = line.split_once('=') {
+                let raw_key = lhs.trim().trim_matches('"');
+                let dep_name = raw_key.split('.').next().unwrap_or(raw_key).trim();
+                if dep_name.starts_with("srx-") {
+                    deps.insert(dep_name.to_owned());
+                }
+            }
+        }
+        (pkg_name, deps)
+    }
+
+    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|p| p.parent())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| panic!("resolve repo root"));
+    let workflow = fs::read_to_string(repo_root.join(".github/workflows/release.yml"))
+        .unwrap_or_else(|e| panic!("read release.yml: {e}"));
+
+    assert!(
+        workflow.contains("subject-checksums: dist/v${{ needs.plan.outputs.version }}/SHA256SUMS"),
+        "release.yml must attest via subject-checksums SHA256SUMS"
+    );
+    assert!(
+        !workflow.contains("subject-path: dist/v"),
+        "release.yml must not use subject-path directory glob"
+    );
+
+    let root_toml = fs::read_to_string(repo_root.join("Cargo.toml"))
+        .unwrap_or_else(|e| panic!("read root Cargo.toml: {e}"));
+    let members = parse_workspace_members(&root_toml);
+    assert!(!members.is_empty(), "parsed zero workspace members");
+
+    let mut ws_deps: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for member in &members {
+        let text = fs::read_to_string(repo_root.join(member).join("Cargo.toml"))
+            .unwrap_or_else(|e| panic!("read {member}/Cargo.toml: {e}"));
+        let (name, deps) = parse_crate_name_and_deps(&text);
+        assert!(!name.is_empty(), "missing package name in {member}");
+        ws_deps.insert(name, deps);
+    }
+
+    let marker = "for crate in \\";
+    let start = workflow
+        .find(marker)
+        .unwrap_or_else(|| panic!("missing crates.io publish loop in release.yml"));
+    let after = &workflow[start + marker.len()..];
+    let end = after
+        .find("; do")
+        .unwrap_or_else(|| panic!("missing `; do` in crates.io publish loop"));
+    let order: Vec<String> = after[..end]
+        .replace('\\', " ")
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+
+    let mut pos: BTreeMap<String, usize> = BTreeMap::new();
+    for (idx, crate_name) in order.iter().enumerate() {
+        assert!(
+            pos.insert(crate_name.clone(), idx).is_none(),
+            "duplicate crate '{crate_name}' in release.yml publish loop"
+        );
+    }
+
+    let ws_set: BTreeSet<String> = ws_deps.keys().cloned().collect();
+    let order_set: BTreeSet<String> = order.iter().cloned().collect();
+    assert_eq!(
+        order_set, ws_set,
+        "release.yml crates.io publish loop does not match workspace members"
+    );
+
+    for (crate_name, deps) in &ws_deps {
+        let crate_pos = pos
+            .get(crate_name)
+            .copied()
+            .unwrap_or_else(|| panic!("missing {crate_name} in pos map"));
+        for dep in deps {
+            if let Some(&dep_pos) = pos.get(dep) {
+                assert!(
+                    dep_pos < crate_pos,
+                    "publish order violation: '{crate_name}' (pos {crate_pos}) depends on '{dep}' (pos {dep_pos})"
+                );
+            }
+        }
+    }
+}

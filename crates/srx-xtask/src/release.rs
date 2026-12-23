@@ -1123,7 +1123,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
     }
 }
 
-fn cmd_doctor(_repo_root: &Path) -> Result<(), String> {
+fn cmd_doctor(repo_root: &Path) -> Result<(), String> {
     let host = package::host_triple();
     let installed = package::installed_rustup_targets();
     let cargo_bin = dispatch::resolved_cargo_program();
@@ -1156,6 +1156,7 @@ fn cmd_doctor(_repo_root: &Path) -> Result<(), String> {
         "cargo-xwin",
         "clang-cl",
         "lld-link",
+        "ssh-keygen",
         "gh",
     ] {
         let state = if dispatch::command_exists(tool) {
@@ -1164,6 +1165,22 @@ fn cmd_doctor(_repo_root: &Path) -> Result<(), String> {
             "missing"
         };
         println!("  [{state:<7}] {tool}");
+    }
+    println!();
+    println!("Signing Readiness:");
+    let signers_state = if repo_root.join(".srx/allowed_signers").is_file() {
+        "OK"
+    } else {
+        "missing"
+    };
+    println!("  [{signers_state:<7}] .srx/allowed_signers");
+    let key_set = std::env::var("SHARBH_SIGNING_KEY")
+        .ok()
+        .is_some_and(|v| !v.trim().is_empty());
+    if key_set {
+        println!("  [SET    ] SHARBH_SIGNING_KEY (local SSHSIG signing enabled)");
+    } else {
+        println!("  [unset  ] SHARBH_SIGNING_KEY (set to sign SHA256SUMS.sig locally)");
     }
     println!();
     println!("Tip (0 CI minutes on GitHub Free Tier):");
@@ -1583,6 +1600,15 @@ pub fn check_working_code_readiness(
         .args(["run", "-p", "srx-oracle", "--", "--self-test"])
         .current_dir(repo_root);
     package::run_cmd(smoke_oracle, "srx-oracle --self-test")?;
+
+    if repo_root.join("crates/srx-webview").is_dir() {
+        let mut smoke_webview = Command::new(&cargo);
+        smoke_webview
+            .env("PATH", &path_env)
+            .args(["run", "-p", "srx-webview", "--", "--self-test"])
+            .current_dir(repo_root);
+        package::run_cmd(smoke_webview, "srx-webview --self-test")?;
+    }
 
     let mut smoke_def005 = Command::new(&cargo);
     smoke_def005

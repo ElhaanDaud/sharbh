@@ -509,6 +509,24 @@ fn check_wxs_manifest(repo_root: &Path, errors: &mut Vec<String>) {
             "WiX manifest '{rel}' must contain <Wix> and </Wix> tags."
         ));
     }
+    if crate::package::has_desktop_crates(repo_root) {
+        for bin in crate::package::V01_DESKTOP_BINS {
+            let needle = format!("$(var.SourceDir)\\{bin}.exe");
+            if !content.contains(&needle) {
+                errors.push(format!(
+                    "WiX manifest '{rel}' is missing desktop binary '{bin}.exe'."
+                ));
+            }
+        }
+        for font in crate::package::DESKTOP_SIDECAR_FONT_FILES {
+            let needle = format!("$(var.SourceDir)\\fonts\\{font}");
+            if !content.contains(&needle) {
+                errors.push(format!(
+                    "WiX manifest '{rel}' is missing sidecar font 'fonts\\{font}'."
+                ));
+            }
+        }
+    }
 }
 
 fn check_brand_svgs(repo_root: &Path, errors: &mut Vec<String>) {

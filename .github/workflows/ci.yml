@@ -60,8 +60,8 @@ jobs:
       - name: Build isolated srx-proxy and srx-jail binaries
         run: cargo build -p srx-sandbox --bins --features proxy,jail
 
-      - name: Build remaining v0.1.0 runtime binaries (Pass 3 of 13-binary bundle)
-        run: cargo build -p srx-ui -p srx-pty -p srx -p srx-agent -p srx-llm -p srx-index -p srx-verify -p srx-oracle -p srx-lint -p srx-relay
+      - name: Build remaining v0.1.0 runtime binaries (Pass 3 of 14-binary bundle)
+        run: cargo build -p srx-ui -p srx-pty -p srx -p srx-agent -p srx-llm -p srx-index -p srx-verify -p srx-oracle -p srx-lint -p srx-relay -p srx-webview
 
       - name: Smoke-test unified srx headless TUI render
         run: |
