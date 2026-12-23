@@ -201,3 +201,91 @@ fn ui_cli_rejects_control_and_bidi_paths() {
         );
     }
 }
+
+#[test]
+fn terminal_resize_across_alt_screen_does_not_panic_and_preserves_dimensions() {
+    use srx_ui::terminal::TerminalScreen;
+
+    let mut term = TerminalScreen::new(40, 10);
+    term.feed("primary-line");
+    term.feed("\x1b[?1049hALT-SCREEN");
+    assert!(term.is_alt_screen());
+    term.resize(80, 20);
+    term.feed("\x1b[?1049l");
+    assert!(!term.is_alt_screen());
+    term.resize(60, 15);
+    let rows = term.visible_rows(15);
+    let first: String = rows[0].spans.iter().map(|s| s.text.as_str()).collect();
+    assert!(first.starts_with("primary-line"), "got {first:?}");
+}
+
+#[test]
+fn terminal_blocks_csi_overflow_c1_osc52_charset_leak_bidi_and_unwedged_esc_st() {
+    use srx_ui::terminal::{
+        MAX_CSI_PARAM_BYTES, MAX_KEYSTROKE_BYTES, TerminalScreen, encode_keystroke,
+    };
+
+    let mut term = TerminalScreen::new(40, 6);
+    // Oversized CSI (> MAX_CSI_PARAM_BYTES) must be ignored rather than mis-dispatched as `2J`.
+    term.feed("KEEP");
+    let overflow_csi = format!("\x1b[2;{}J", "0".repeat(MAX_CSI_PARAM_BYTES));
+    term.feed(&overflow_csi);
+    let row0: String = term.visible_rows(6)[0]
+        .spans
+        .iter()
+        .map(|s| s.text.as_str())
+        .collect();
+    assert!(
+        row0.starts_with("KEEP"),
+        "overflow CSI cleared grid: {row0:?}"
+    );
+
+    // 3-byte charset designation ESC ( B must not print 'B'.
+    term.feed("\x1b(B!");
+    let row0: String = term.visible_rows(6)[0]
+        .spans
+        .iter()
+        .map(|s| s.text.as_str())
+        .collect();
+    assert!(row0.starts_with("KEEP!"), "charset byte leaked: {row0:?}");
+
+    // C1 OSC 52 must not leak onto grid or set title.
+    term.feed("\u{009d}52;c;c2VjcmV0\u{009c}");
+    assert_eq!(term.title(), "");
+
+    // Double ESC before ST inside OSC must terminate cleanly so subsequent output renders.
+    term.feed("\x1b]2;bad\x1b\x1b\\OK");
+    assert_eq!(term.title(), "");
+    let row0: String = term.visible_rows(6)[0]
+        .spans
+        .iter()
+        .map(|s| s.text.as_str())
+        .collect();
+    assert!(
+        row0.contains("OK"),
+        "OSC double-ESC wedged parser: {row0:?}"
+    );
+
+    // BiDi override stripped from grid, title, and encode_keystroke.
+    term.feed("a\u{202E}b\x1b]2;hi\u{202E}yo\x07");
+    assert_eq!(term.title(), "hiyo");
+    let row0: String = term.visible_rows(6)[0]
+        .spans
+        .iter()
+        .map(|s| s.text.as_str())
+        .collect();
+    assert!(
+        !row0.contains('\u{202E}'),
+        "BiDi leaked into grid: {row0:?}"
+    );
+    assert_eq!(encode_keystroke("a", Some("\u{202E}"), false, false), None);
+    assert_eq!(
+        encode_keystroke(
+            "a",
+            Some(&"x".repeat(MAX_KEYSTROKE_BYTES + 1)),
+            false,
+            false
+        ),
+        None
+    );
+}

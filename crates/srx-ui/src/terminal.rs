@@ -20,6 +20,20 @@ pub const MAX_TERM_SCROLLBACK_LINES: usize = 1_000;
 pub const MAX_OSC_TITLE_BYTES: usize = 128;
 /// Maximum bytes buffered for a single CSI or OSC control sequence.
 pub const MAX_CSI_PARAM_BYTES: usize = 64;
+/// Maximum UTF-8 byte length accepted for a single encoded keystroke.
+pub const MAX_KEYSTROKE_BYTES: usize = 256;
+
+fn is_bidi_or_invisible(c: char) -> bool {
+    matches!(
+        c,
+        '\u{202A}'..='\u{202E}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{200E}'
+            | '\u{200F}'
+            | '\u{061C}'
+            | '\u{FEFF}'
+    )
+}
 
 /// Logical ANSI/VT100 terminal color.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -172,6 +186,7 @@ pub struct TerminalRenderRow {
 enum ParserState {
     Ground,
     Esc,
+    CharsetDesignate,
     Csi,
     Osc,
     IgnoreString,
@@ -197,6 +212,7 @@ pub struct TerminalScreen {
     scroll_offset: usize,
     state: ParserState,
     param_buf: String,
+    csi_overflow: bool,
     osc_buf: String,
     osc_overflow: bool,
     osc_esc_pending: bool,
@@ -224,6 +240,7 @@ impl TerminalScreen {
             scroll_offset: 0,
             state: ParserState::Ground,
             param_buf: String::new(),
+            csi_overflow: false,
             osc_buf: String::new(),
             osc_overflow: false,
             osc_esc_pending: false,
@@ -282,6 +299,7 @@ impl TerminalScreen {
         self.style = CellStyle::default();
         self.state = ParserState::Ground;
         self.param_buf.clear();
+        self.csi_overflow = false;
         self.osc_buf.clear();
         self.osc_overflow = false;
         self.osc_esc_pending = false;
@@ -294,19 +312,21 @@ impl TerminalScreen {
         if new_cols == self.cols && new_rows == self.rows {
             return;
         }
-        let mut next = make_grid(new_cols, new_rows);
-        let copy_rows = self.rows.min(new_rows);
-        let copy_cols = self.cols.min(new_cols);
-        for (r, dst_row) in next.iter_mut().enumerate().take(copy_rows) {
-            if let Some(src_row) = self.grid.get(r) {
-                dst_row[..copy_cols].copy_from_slice(&src_row[..copy_cols]);
-            }
+        self.grid = resize_grid(&self.grid, new_cols, new_rows);
+        if let Some(ref alt) = self.alt_grid {
+            self.alt_grid = Some(resize_grid(alt, new_cols, new_rows));
         }
         self.cols = new_cols;
         self.rows = new_rows;
-        self.grid = next;
         self.cursor_row = self.cursor_row.min(new_rows - 1);
         self.cursor_col = self.cursor_col.min(new_cols - 1);
+        self.saved_cursor = (
+            self.saved_cursor.0.min(new_rows - 1),
+            self.saved_cursor.1.min(new_cols - 1),
+        );
+        if let Some((r, c)) = self.alt_saved_cursor {
+            self.alt_saved_cursor = Some((r.min(new_rows - 1), c.min(new_cols - 1)));
+        }
         self.pending_wrap = false;
     }
 
@@ -316,17 +336,24 @@ impl TerminalScreen {
             match self.state {
                 ParserState::Ground => self.handle_ground_char(ch),
                 ParserState::Esc => self.handle_esc_char(ch),
+                ParserState::CharsetDesignate => {
+                    if ch == '\x1b' {
+                        self.state = ParserState::Esc;
+                    } else {
+                        self.state = ParserState::Ground;
+                    }
+                }
                 ParserState::Csi => self.handle_csi_char(ch),
                 ParserState::Osc => self.handle_osc_char(ch),
                 ParserState::IgnoreString => {
-                    if ch == '\x07' {
+                    if matches!(ch, '\x07' | '\u{009c}' | '\x18' | '\x1a') {
                         self.state = ParserState::Ground;
                     } else if ch == '\x1b' {
                         self.state = ParserState::IgnoreStringEsc;
                     }
                 }
                 ParserState::IgnoreStringEsc => {
-                    if ch == '\\' || ch == '\x07' {
+                    if matches!(ch, '\\' | '\x07' | '\u{009c}' | '\x18' | '\x1a') {
                         self.state = ParserState::Ground;
                     } else if ch != '\x1b' {
                         self.state = ParserState::IgnoreString;
@@ -370,6 +397,20 @@ impl TerminalScreen {
     fn handle_ground_char(&mut self, ch: char) {
         match ch {
             '\x1b' => self.state = ParserState::Esc,
+            '\u{009b}' => {
+                self.param_buf.clear();
+                self.csi_overflow = false;
+                self.state = ParserState::Csi;
+            }
+            '\u{009d}' => {
+                self.osc_buf.clear();
+                self.osc_overflow = false;
+                self.osc_esc_pending = false;
+                self.state = ParserState::Osc;
+            }
+            '\u{0090}' | '\u{0098}' | '\u{009e}' | '\u{009f}' => {
+                self.state = ParserState::IgnoreString;
+            }
             '\r' => {
                 self.cursor_col = 0;
                 self.pending_wrap = false;
@@ -387,7 +428,7 @@ impl TerminalScreen {
                 self.pending_wrap = false;
             }
             '\x07' => {}
-            c if c.is_control() => {}
+            c if c.is_control() || is_bidi_or_invisible(c) => {}
             c => self.put_char(c),
         }
     }
@@ -396,6 +437,7 @@ impl TerminalScreen {
         match ch {
             '[' => {
                 self.param_buf.clear();
+                self.csi_overflow = false;
                 self.state = ParserState::Csi;
             }
             ']' => {
@@ -426,9 +468,10 @@ impl TerminalScreen {
                 self.clear();
             }
             '(' | ')' | '*' | '+' => {
-                // Consume charset designation cleanly as ignored ground transition.
-                self.state = ParserState::Ground;
+                // Consume the following charset designator byte cleanly.
+                self.state = ParserState::CharsetDesignate;
             }
+            '\x18' | '\x1a' => self.state = ParserState::Ground,
             _ => self.state = ParserState::Ground,
         }
     }
@@ -437,34 +480,55 @@ impl TerminalScreen {
         if ch == '\x1b' {
             self.state = ParserState::Esc;
             self.param_buf.clear();
+            self.csi_overflow = false;
+            return;
+        }
+        if matches!(ch, '\x18' | '\x1a') {
+            self.state = ParserState::Ground;
+            self.param_buf.clear();
+            self.csi_overflow = false;
             return;
         }
         if ('@'..='~').contains(&ch) {
             let params = std::mem::take(&mut self.param_buf);
+            let overflow = std::mem::take(&mut self.csi_overflow);
             self.state = ParserState::Ground;
-            self.dispatch_csi(&params, ch);
+            if !overflow {
+                self.dispatch_csi(&params, ch);
+            }
             return;
         }
         if self.param_buf.len() < MAX_CSI_PARAM_BYTES && (ch.is_ascii_graphic() || ch == ' ') {
             self.param_buf.push(ch);
+        } else {
+            self.csi_overflow = true;
         }
     }
 
     fn handle_osc_char(&mut self, ch: char) {
-        if self.osc_esc_pending {
+        if matches!(ch, '\x18' | '\x1a') {
+            self.osc_buf.clear();
+            self.osc_overflow = false;
             self.osc_esc_pending = false;
-            if ch == '\\' {
+            self.state = ParserState::Ground;
+            return;
+        }
+        if self.osc_esc_pending {
+            if ch == '\\' || ch == '\x07' {
+                self.osc_esc_pending = false;
                 self.finish_osc();
                 return;
             }
-            if ch == '\x07' {
-                self.finish_osc();
+            if ch == '\x1b' {
+                self.osc_esc_pending = true;
+                self.osc_overflow = true;
                 return;
             }
+            self.osc_esc_pending = false;
             self.osc_overflow = true;
             return;
         }
-        if ch == '\x07' {
+        if ch == '\x07' || ch == '\u{009c}' {
             self.finish_osc();
             return;
         }
@@ -493,7 +557,10 @@ impl TerminalScreen {
         };
         // Strictly drop OSC 52 (clipboard injection) and unknown commands.
         if code == "0" || code == "2" {
-            let clean: String = value.chars().filter(|c| !c.is_control()).collect();
+            let clean: String = value
+                .chars()
+                .filter(|c| !c.is_control() && !is_bidi_or_invisible(*c))
+                .collect();
             self.title = truncate_utf8(&clean, MAX_OSC_TITLE_BYTES).to_owned();
         }
     }
@@ -903,6 +970,18 @@ fn make_grid(cols: usize, rows: usize) -> Vec<Vec<Cell>> {
     vec![vec![Cell::default(); cols]; rows]
 }
 
+fn resize_grid(grid: &[Vec<Cell>], new_cols: usize, new_rows: usize) -> Vec<Vec<Cell>> {
+    let mut next = make_grid(new_cols, new_rows);
+    let copy_rows = grid.len().min(new_rows);
+    for (r, dst_row) in next.iter_mut().enumerate().take(copy_rows) {
+        if let Some(src_row) = grid.get(r) {
+            let copy_cols = src_row.len().min(new_cols);
+            dst_row[..copy_cols].copy_from_slice(&src_row[..copy_cols]);
+        }
+    }
+    next
+}
+
 fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
     if text.len() <= max_bytes {
         return text;
@@ -1002,8 +1081,23 @@ pub fn encode_keystroke(
         "delete" => Some("\x1b[3~".to_owned()),
         "space" => Some(" ".to_owned()),
         _ => match key_char {
-            Some(ch) if !ch.is_empty() && !ch.chars().any(char::is_control) => Some(ch.to_owned()),
-            _ if key.chars().count() == 1 && !key.chars().any(char::is_control) => {
+            Some(ch) if !ch.is_empty() => {
+                if ch.len() <= MAX_KEYSTROKE_BYTES
+                    && !ch
+                        .chars()
+                        .any(|c| c.is_control() || is_bidi_or_invisible(c))
+                {
+                    Some(ch.to_owned())
+                } else {
+                    None
+                }
+            }
+            _ if key.chars().count() == 1
+                && key.len() <= MAX_KEYSTROKE_BYTES
+                && !key
+                    .chars()
+                    .any(|c| c.is_control() || is_bidi_or_invisible(c)) =>
+            {
                 Some(key.to_owned())
             }
             _ => None,
