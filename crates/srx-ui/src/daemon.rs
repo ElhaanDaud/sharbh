@@ -29,13 +29,14 @@ use srx_proto::{
     CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE,
     CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK,
     CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN,
-    CMD_SESSION_WRITE, CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE,
-    CMD_SUBAGENT_SPAWN, CMD_TASK_CREATE, CMD_TASK_LIST, CMD_THREAD_CHECKPOINT_CREATE,
-    CMD_THREAD_CHECKPOINT_REVERT, CMD_THREAD_CREATE, CMD_THREAD_HANDOFF, CMD_THREAD_LIST,
-    CMD_THREAD_QUEUE_PUSH, CMD_THREAD_SWITCH_MODEL, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST,
-    CMD_VERIFY_STATUS, CMD_WORKTREE_APPLY_PATCH, CMD_WORKTREE_COMMIT, CMD_WORKTREE_CREATE,
-    CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_PR_DRAFT, CMD_WORKTREE_REMOVE,
-    CMD_WORKTREE_UPDATE_CARD, GateStatus, LocalRpcClient, SocketPlane, rpc_kind,
+    CMD_SESSION_WRITE, CMD_SETTINGS_GET, CMD_SETTINGS_UPDATE, CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST,
+    CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN, CMD_TASK_CREATE, CMD_TASK_LIST,
+    CMD_THREAD_CHECKPOINT_CREATE, CMD_THREAD_CHECKPOINT_REVERT, CMD_THREAD_CREATE,
+    CMD_THREAD_HANDOFF, CMD_THREAD_LIST, CMD_THREAD_QUEUE_PUSH, CMD_THREAD_SWITCH_MODEL,
+    CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_APPLY_PATCH,
+    CMD_WORKTREE_COMMIT, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
+    CMD_WORKTREE_PR_DRAFT, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, GateStatus,
+    LocalRpcClient, SocketPlane, rpc_kind,
 };
 use std::path::{Path, PathBuf};
 
@@ -465,6 +466,8 @@ pub enum DesktopLiveAction {
     CommitWorktree(srx_proto::WorktreeCommitReq),
     DraftWorktreePr(srx_proto::WorktreePrDraftReq),
     ApprovePairDevice(srx_proto::PairApproveReq),
+    SettingsGet,
+    SettingsUpdate(srx_proto::AntigravitySettingsUpdateReq),
 }
 
 impl DesktopLiveAction {
@@ -494,7 +497,8 @@ impl DesktopLiveAction {
             | Self::BrowserSnapshot(_)
             | Self::BrowserLogs(_)
             | Self::SubagentList
-            | Self::DraftWorktreePr(_) => false,
+            | Self::DraftWorktreePr(_)
+            | Self::SettingsGet => false,
             Self::ProposePlan(req) => !req.dry_run,
             Self::DispatchWork(req) => !req.dry_run,
             Self::StartLoop(req) => !req.dry_run,
@@ -541,7 +545,8 @@ impl DesktopLiveAction {
             | Self::CreateCheckpoint(_)
             | Self::RevertCheckpoint(_)
             | Self::CommitWorktree(_)
-            | Self::ApprovePairDevice(_) => true,
+            | Self::ApprovePairDevice(_)
+            | Self::SettingsUpdate(_) => true,
         }
     }
 }
@@ -607,6 +612,7 @@ pub enum DesktopLiveResult {
     ThreadReverted(srx_proto::ThreadCheckpointRevertResp),
     WorktreeCommitted(srx_proto::WorktreeCommitResp),
     WorktreePrDraft(srx_proto::WorktreePrDraftResp),
+    Settings(srx_proto::AntigravitySettingsDto),
     Ack,
 }
 
@@ -1048,6 +1054,15 @@ impl DesktopDaemonClient {
             DesktopLiveAction::ApprovePairDevice(req) => Ok(DesktopLiveResult::Pair(call_json(
                 &mut client,
                 CMD_PAIR_APPROVE,
+                &req,
+            )?)),
+            DesktopLiveAction::SettingsGet => Ok(DesktopLiveResult::Settings(call_empty(
+                &mut client,
+                CMD_SETTINGS_GET,
+            )?)),
+            DesktopLiveAction::SettingsUpdate(req) => Ok(DesktopLiveResult::Settings(call_json(
+                &mut client,
+                CMD_SETTINGS_UPDATE,
                 &req,
             )?)),
         }

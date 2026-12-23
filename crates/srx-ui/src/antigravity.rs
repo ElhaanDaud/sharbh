@@ -6,14 +6,37 @@ use srx_editor::{
     InlineCommandSession, InlineDiffOverlay, build_diagnostic_autofix, extract_code_lenses,
 };
 use srx_kit::{
-    AccessPolicyMode, AuxPaneTab, ChatComposerState, ChatMode, PermissionPreset, SettingsSection,
-    ThreadCardKind, WorkspaceSettingsModel,
+    AccessPolicyMode, AuxPaneTab, ChatComposerState, ChatMode, MediaAttachment, PermissionPreset,
+    SettingsSection, ThreadCardKind, WorkspaceSettingsModel,
 };
+use srx_policy::hub::sha256_hex_lower;
 use srx_proto::{
-    BrowserElementRefDto, ChangeId, CustomizationListResp, LearnDraftResp, ScheduleRecord,
-    SubagentDto, ThreadCheckpointRecord, ThreadQueueItem, ThreadRecord, UsageSummaryResp,
-    WorktreePrDraftResp,
+    AntigravitySettingsDto, AntigravitySettingsUpdateReq, BrowserElementRefDto, ChangeId,
+    CustomizationListResp, LearnDraftResp, ScheduleRecord, SubagentDto, ThreadCheckpointRecord,
+    ThreadQueueItem, ThreadRecord, UsageSummaryResp, WorktreePrDraftResp,
 };
+use std::path::{Component, Path};
+
+/// Maximum attachment byte size accepted by desktop `/attach` (`10 MiB`).
+const MAX_ATTACHMENT_BYTES: u64 = 10 * 1024 * 1024;
+/// Cycling list of model identifiers shown in the desktop chat header.
+const MODEL_CYCLE: &[&str] = &[
+    "local-default",
+    "gemini-4-neon",
+    "gemini-4-carbon",
+    "gemini-4-hydrogen",
+];
+/// Cycling list of thinking levels shown in the desktop chat header.
+const THINKING_CYCLE: &[&str] = &["low", "medium", "high", "xhigh"];
+
+/// Interactive single- or multi-select question card rendered inline inside Chat.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingQuestionCard {
+    pub question: String,
+    pub options: Vec<String>,
+    pub is_multi_select: bool,
+    pub selected: Vec<usize>,
+}
 
 const MAX_CHAT_HISTORY: usize = 128;
 const MAX_BTW_HISTORY: usize = 64;
@@ -83,6 +106,7 @@ pub struct AntigravityDeskState {
     pub customizations: CustomizationListResp,
     pub subagents: Vec<SubagentDto>,
     pub pending_learn: Option<LearnDraftResp>,
+    pub pending_question: Option<PendingQuestionCard>,
     pub plugins_marketplace_view: bool,
     pub browser_url: String,
     pub browser_refs: Vec<BrowserElementRefDto>,
@@ -137,6 +161,7 @@ impl Default for AntigravityDeskState {
             customizations: CustomizationListResp::default(),
             subagents: Vec::new(),
             pending_learn: None,
+            pending_question: None,
             plugins_marketplace_view: false,
             browser_url: "https://example.com".to_owned(),
             browser_refs: Vec::new(),
@@ -477,16 +502,45 @@ impl AntigravityDeskState {
         }
         if trimmed == "/help" {
             self.push_chat(
-                "[help] /plan /fast /agent /btw <q> /compact /clear /new /schedule /usage /browser",
+                "[help] /plan /fast /agent /btw <q> /ask <q>|<o1>|<o2> /attach <path> /compact /clear /new /schedule /usage /browser",
             );
             let _ = self.push_thread_card(
                 ThreadCardKind::CommandBlock,
                 "Slash Commands",
-                "/plan /fast /agent /btw <q> /compact /clear /new /schedule /usage /browser",
+                "/plan /fast /agent /btw <q> /ask <q>|<o1>|<o2> /attach <path> /compact /clear /new /schedule /usage /browser",
                 None,
                 Vec::new(),
             );
             return "Displayed slash command help.".to_owned();
+        }
+        if let Some(rest) = trimmed.strip_prefix("/attach").map(str::trim) {
+            if rest == "clear" {
+                self.chat_composer.attachments.clear();
+                return "Cleared media attachments.".to_owned();
+            }
+            if rest.is_empty() {
+                return format!(
+                    "{} attachment(s) queued.",
+                    self.chat_composer.attachments.len()
+                );
+            }
+            return match self.attach_workspace_file(Path::new("."), rest) {
+                Ok(att) => format!("Attached {} ({} B).", att.file_name, att.byte_len),
+                Err(e) => format!("Attach failed: {e}"),
+            };
+        }
+        if let Some(rest) = trimmed.strip_prefix("/ask ").map(str::trim) {
+            let segments: Vec<String> = rest
+                .split('|')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .collect();
+            if segments.len() >= 3 {
+                self.open_question(segments[0].clone(), segments[1..].to_vec(), false);
+                return "Opened interactive question card.".to_owned();
+            }
+            return "Usage: /ask <question> | <option 1> | <option 2>".to_owned();
         }
         let mode = self.chat_composer.active_mode;
         self.push_chat(format!("[{mode:?}] {trimmed}"));
@@ -548,6 +602,226 @@ impl AntigravityDeskState {
         }
     }
 
+    /// Opens an inline interactive AskQuestion card.
+    pub fn open_question(
+        &mut self,
+        question: impl Into<String>,
+        options: Vec<String>,
+        is_multi_select: bool,
+    ) {
+        if options.is_empty() {
+            return;
+        }
+        self.pending_question = Some(PendingQuestionCard {
+            question: question.into(),
+            options,
+            is_multi_select,
+            selected: Vec::new(),
+        });
+    }
+
+    /// Toggles option `index` inside the active [`PendingQuestionCard`].
+    pub fn toggle_question_option(&mut self, index: usize) {
+        let Some(ref mut card) = self.pending_question else {
+            return;
+        };
+        if index >= card.options.len() {
+            return;
+        }
+        if card.is_multi_select {
+            if let Some(pos) = card.selected.iter().position(|&i| i == index) {
+                card.selected.remove(pos);
+            } else {
+                card.selected.push(index);
+                card.selected.sort_unstable();
+            }
+        } else {
+            card.selected = vec![index];
+        }
+    }
+
+    /// Submits selected option(s), appends the answer to chat, and clears the card.
+    pub fn submit_pending_question(&mut self) -> Option<String> {
+        let card = self.pending_question.take()?;
+        let chosen: Vec<&str> = card
+            .selected
+            .iter()
+            .filter_map(|&idx| card.options.get(idx).map(String::as_str))
+            .collect();
+        if chosen.is_empty() {
+            self.pending_question = Some(card);
+            return None;
+        }
+        let summary = format!("[answer] {} -> {}", card.question, chosen.join(", "));
+        self.push_chat(summary.clone());
+        Some(summary)
+    }
+
+    /// Dismisses the active [`PendingQuestionCard`] without answering.
+    pub fn dismiss_pending_question(&mut self) {
+        self.pending_question = None;
+    }
+
+    /// Cycles the active model identifier in both composer and settings.
+    pub fn cycle_model(&mut self) -> String {
+        let pos = MODEL_CYCLE
+            .iter()
+            .position(|&m| m == self.chat_composer.selected_model)
+            .unwrap_or(0);
+        let next = MODEL_CYCLE[(pos + 1) % MODEL_CYCLE.len()].to_owned();
+        self.chat_composer.selected_model = next.clone();
+        self.settings_model.active_model = next.clone();
+        next
+    }
+
+    /// Cycles the thinking effort level (`low -> medium -> high -> xhigh`).
+    pub fn cycle_thinking_level(&mut self) -> String {
+        let pos = THINKING_CYCLE
+            .iter()
+            .position(|&t| t == self.chat_composer.thinking_level)
+            .unwrap_or(0);
+        let next = THINKING_CYCLE[(pos + 1) % THINKING_CYCLE.len()].to_owned();
+        self.chat_composer.thinking_level = next.clone();
+        self.settings_model.thinking_level = next.clone();
+        next
+    }
+
+    /// Syncs a persisted [`AntigravitySettingsDto`] from `srxd` into local UI state.
+    pub fn apply_settings_dto(&mut self, dto: &AntigravitySettingsDto) {
+        self.settings_model.active_model = dto.active_model.clone();
+        self.settings_model.thinking_level = dto.thinking_level.clone();
+        self.chat_composer.selected_model = dto.active_model.clone();
+        self.chat_composer.thinking_level = dto.thinking_level.clone();
+        self.settings_model.sandbox_enabled = dto.sandbox_enabled;
+        self.settings_model.notifications_enabled = dto.notifications_enabled;
+        self.settings_model.keep_awake = dto.keep_awake;
+        self.settings_model.preset = match dto.preset.as_str() {
+            "strict" => PermissionPreset::Strict,
+            "proceed_in_sandbox" => PermissionPreset::ProceedInSandbox,
+            "auto" => PermissionPreset::Auto,
+            _ => PermissionPreset::RequestReview,
+        };
+        self.settings_model.non_workspace_file_access = match dto.non_workspace_file_access.as_str()
+        {
+            "deny" => AccessPolicyMode::Deny,
+            "allow" => AccessPolicyMode::Allow,
+            _ => AccessPolicyMode::Ask,
+        };
+        self.settings_model.internet_access = match dto.internet_access.as_str() {
+            "deny" => AccessPolicyMode::Deny,
+            "allow" => AccessPolicyMode::Allow,
+            _ => AccessPolicyMode::Ask,
+        };
+        self.settings_model.command_allowlist = dto.command_allowlist.clone();
+        self.settings_model.command_denylist = dto.command_denylist.clone();
+        self.settings_model.browser_allowlist = dto.browser_allowlist.clone();
+    }
+
+    /// Serializes current UI settings into an [`AntigravitySettingsUpdateReq`] for `srxd`.
+    #[must_use]
+    pub fn to_settings_update_req(&self) -> AntigravitySettingsUpdateReq {
+        let preset = match self.settings_model.preset {
+            PermissionPreset::Strict => "strict",
+            PermissionPreset::RequestReview => "request_review",
+            PermissionPreset::ProceedInSandbox => "proceed_in_sandbox",
+            PermissionPreset::Auto => "auto",
+        };
+        let access_str = |m: AccessPolicyMode| match m {
+            AccessPolicyMode::Deny => "deny",
+            AccessPolicyMode::Ask => "ask",
+            AccessPolicyMode::Allow => "allow",
+        };
+        AntigravitySettingsUpdateReq {
+            active_model: Some(self.settings_model.active_model.clone()),
+            thinking_level: Some(self.settings_model.thinking_level.clone()),
+            preset: Some(preset.to_owned()),
+            sandbox_enabled: Some(self.settings_model.sandbox_enabled),
+            non_workspace_file_access: Some(
+                access_str(self.settings_model.non_workspace_file_access).to_owned(),
+            ),
+            internet_access: Some(access_str(self.settings_model.internet_access).to_owned()),
+            notifications_enabled: Some(self.settings_model.notifications_enabled),
+            keep_awake: Some(self.settings_model.keep_awake),
+            command_allowlist: Some(self.settings_model.command_allowlist.clone()),
+            command_denylist: Some(self.settings_model.command_denylist.clone()),
+            browser_allowlist: Some(self.settings_model.browser_allowlist.clone()),
+            project_scoped: false,
+            trusted_workspace: true,
+        }
+    }
+
+    /// Attaches a workspace-confined file, rejecting `..`, absolute paths, symlinks, and > 10 MiB.
+    pub fn attach_workspace_file(
+        &mut self,
+        workspace_root: &Path,
+        rel_path: &str,
+    ) -> Result<MediaAttachment, String> {
+        let clean = rel_path.trim();
+        if clean.is_empty() || clean.len() > 256 || clean.chars().any(char::is_control) {
+            return Err("Attachment path must be 1..=256 printable bytes.".to_owned());
+        }
+        let rel = Path::new(clean);
+        if rel.is_absolute()
+            || rel
+                .components()
+                .any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_)))
+        {
+            return Err("Attachment path must stay inside the workspace.".to_owned());
+        }
+        let mut cursor = workspace_root.to_path_buf();
+        for comp in rel.components() {
+            let Component::Normal(seg) = comp else {
+                return Err("Invalid attachment path component.".to_owned());
+            };
+            cursor.push(seg);
+            let meta = std::fs::symlink_metadata(&cursor)
+                .map_err(|e| format!("Attachment not accessible: {e}"))?;
+            if meta.file_type().is_symlink() {
+                return Err("Symlink attachments are blocked.".to_owned());
+            }
+        }
+        let meta = std::fs::symlink_metadata(&cursor)
+            .map_err(|e| format!("Attachment metadata failed: {e}"))?;
+        if !meta.is_file() {
+            return Err("Attachment must be a regular file.".to_owned());
+        }
+        if meta.len() > MAX_ATTACHMENT_BYTES {
+            return Err(format!("Attachment exceeds {MAX_ATTACHMENT_BYTES} bytes."));
+        }
+        let bytes = std::fs::read(&cursor).map_err(|e| format!("Attachment read failed: {e}"))?;
+        let digest = sha256_hex_lower(&bytes);
+        let mime_type = match cursor.extension().and_then(|s| s.to_str()).unwrap_or("") {
+            "png" => "image/png",
+            "jpg" | "jpeg" => "image/jpeg",
+            "webp" => "image/webp",
+            "svg" => "image/svg+xml",
+            "md" => "text/markdown",
+            "rs" | "txt" | "toml" | "yaml" | "yml" | "json" => "text/plain",
+            _ => "application/octet-stream",
+        }
+        .to_owned();
+        let file_name = cursor
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("file")
+            .to_owned();
+        let att = MediaAttachment {
+            file_name,
+            mime_type,
+            byte_len: meta.len(),
+            blake3_hex: digest,
+        };
+        if !self
+            .chat_composer
+            .attachments
+            .iter()
+            .any(|a| a.blake3_hex == att.blake3_hex && a.file_name == att.file_name)
+        {
+            self.chat_composer.attachments.push(att.clone());
+        }
+        Ok(att)
+    }
+
     /// Computes live `/` slash and `@` file mention completions for the chat composer.
     pub fn chat_typeahead(&self, workspace_files: &[String]) -> Vec<String> {
         const SLASH: &[&str] = &[
@@ -555,6 +829,8 @@ impl AntigravityDeskState {
             "/fast",
             "/agent",
             "/btw",
+            "/ask",
+            "/attach",
             "/compact",
             "/clear",
             "/new",
@@ -645,12 +921,6 @@ mod gpui_views {
                 );
             }
             let mode_label = format!("Mode: {:?}", self.ag.chat_composer.active_mode);
-            let model_badge = format!(
-                "{} ({}) | Att: {}",
-                self.ag.chat_composer.selected_model,
-                self.ag.chat_composer.thinking_level,
-                self.ag.chat_composer.attachments.len()
-            );
             let header = div()
                 .flex()
                 .flex_row()
@@ -747,9 +1017,45 @@ mod gpui_views {
                         )
                         .child(
                             div()
+                                .id("btn-chat-model")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
                                 .text_xs()
-                                .text_color(rgba8_to_gpui(chrome.fg_muted))
-                                .child(model_badge),
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let m = this.ag.cycle_model();
+                                    this.status_message = format!("Model: {m}.");
+                                    cx.notify();
+                                }))
+                                .child(self.ag.chat_composer.selected_model.clone()),
+                        )
+                        .child(
+                            div()
+                                .id("btn-chat-thinking")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let t = this.ag.cycle_thinking_level();
+                                    this.status_message = format!("Thinking: {t}.");
+                                    cx.notify();
+                                }))
+                                .child(format!(
+                                    "{} | Att: {}",
+                                    self.ag.chat_composer.thinking_level,
+                                    self.ag.chat_composer.attachments.len()
+                                )),
                         ),
                 );
 
@@ -878,6 +1184,135 @@ mod gpui_views {
                                         .cursor_pointer()
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.ag.pending_learn = None;
+                                            cx.notify();
+                                        }))
+                                        .child("Dismiss"),
+                                ),
+                        ),
+                );
+            }
+
+            if !self.ag.chat_composer.attachments.is_empty() {
+                let mut att_row = div().flex().flex_row().flex_wrap().gap_1();
+                for att in &self.ag.chat_composer.attachments {
+                    att_row = att_row.child(
+                        div()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                            .child(format!("{} ({} B)", att.file_name, att.byte_len)),
+                    );
+                }
+                att_row = att_row.child(
+                    div()
+                        .id("btn-att-clear")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_recessed))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_muted))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.ag.chat_composer.attachments.clear();
+                            this.status_message = "Cleared attachments.".to_owned();
+                            cx.notify();
+                        }))
+                        .child("Clear Att"),
+                );
+                col = col.child(att_row);
+            }
+
+            if let Some(ref qcard) = self.ag.pending_question {
+                let mut opt_row = div().flex().flex_row().flex_wrap().gap_1();
+                for (idx, opt) in qcard.options.iter().enumerate() {
+                    let is_sel = qcard.selected.contains(&idx);
+                    opt_row = opt_row.child(
+                        div()
+                            .id(SharedString::from(format!("btn-ask-opt-{idx}")))
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(if is_sel {
+                                chrome.bg_selection
+                            } else {
+                                chrome.bg_elevated
+                            }))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(if is_sel {
+                                chrome.accent_primary
+                            } else {
+                                chrome.border_subtle
+                            }))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.ag.toggle_question_option(idx);
+                                cx.notify();
+                            }))
+                            .child(opt.clone()),
+                    );
+                }
+                col = col.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .p_2()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_recessed))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.accent_primary))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                .child(format!("Question: {}", qcard.question)),
+                        )
+                        .child(opt_row)
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .id("btn-ask-submit")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .bg(rgba8_to_gpui(chrome.status_pass))
+                                        .text_xs()
+                                        .text_color(rgba8_to_gpui(chrome.fg_inverse))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            if let Some(msg) = this.ag.submit_pending_question() {
+                                                this.status_message = msg;
+                                            }
+                                            cx.notify();
+                                        }))
+                                        .child("Submit Answer"),
+                                )
+                                .child(
+                                    div()
+                                        .id("btn-ask-dismiss")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                        .text_xs()
+                                        .text_color(rgba8_to_gpui(chrome.fg_muted))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.ag.dismiss_pending_question();
                                             cx.notify();
                                         }))
                                         .child("Dismiss"),
@@ -2042,6 +2477,67 @@ mod gpui_views {
                             cx.notify();
                         }))
                         .child("Refresh Usage"),
+                )
+                .child(
+                    div()
+                        .id("btn-set-save")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.status_pass))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_inverse))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let req = this.ag.to_settings_update_req();
+                            match this
+                                .shell
+                                .dispatch_live_action(DesktopLiveAction::SettingsUpdate(req))
+                            {
+                                Ok(DesktopLiveResult::Settings(dto)) => {
+                                    this.ag.apply_settings_dto(&dto);
+                                    this.status_message =
+                                        format!("Saved settings (preset={}).", dto.preset);
+                                }
+                                Ok(_) => {}
+                                Err(e) => {
+                                    this.status_message = format!("Settings save failed: {e}");
+                                }
+                            }
+                            cx.notify();
+                        }))
+                        .child("Save Settings"),
+                )
+                .child(
+                    div()
+                        .id("btn-set-reload")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            match this
+                                .shell
+                                .dispatch_live_action(DesktopLiveAction::SettingsGet)
+                            {
+                                Ok(DesktopLiveResult::Settings(dto)) => {
+                                    this.ag.apply_settings_dto(&dto);
+                                    this.status_message =
+                                        format!("Loaded settings (preset={}).", dto.preset);
+                                }
+                                Ok(_) => {}
+                                Err(e) => {
+                                    this.status_message = format!("Settings reload failed: {e}");
+                                }
+                            }
+                            cx.notify();
+                        }))
+                        .child("Reload Settings"),
                 );
 
             let usage_line = match &self.ag.usage {
@@ -3062,5 +3558,77 @@ mod tests {
         assert!(state.pending_learn.is_some());
         state.pending_learn = None;
         assert!(state.pending_learn.is_none());
+    }
+
+    #[test]
+    fn question_card_attachments_cyclers_and_settings_sync()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut state = AntigravityDeskState::default();
+
+        // Single-select question card flow.
+        state.open_question(
+            "Choose strategy",
+            vec!["Alpha".to_owned(), "Beta".to_owned()],
+            false,
+        );
+        state.toggle_question_option(0);
+        state.toggle_question_option(1);
+        let ans = state.submit_pending_question().unwrap_or_default();
+        assert!(ans.contains("Beta"));
+        assert!(!ans.contains("Alpha"));
+        assert!(state.pending_question.is_none());
+
+        // Multi-select question card flow.
+        state.open_question(
+            "Select checks",
+            vec!["fmt".to_owned(), "clippy".to_owned()],
+            true,
+        );
+        state.toggle_question_option(0);
+        state.toggle_question_option(1);
+        let multi = state.submit_pending_question().unwrap_or_default();
+        assert!(multi.contains("fmt, clippy"));
+
+        // Model & thinking cyclers.
+        assert_eq!(state.cycle_model(), "gemini-4-neon");
+        assert_eq!(state.cycle_thinking_level(), "xhigh");
+
+        // Workspace-confined attachment + symlink rejection.
+        let base = std::env::temp_dir().join(format!("srx-ui-att-{}", std::process::id()));
+        std::fs::create_dir_all(&base)?;
+        std::fs::write(base.join("demo.png"), b"fake-png-bytes")?;
+        let att = state.attach_workspace_file(&base, "demo.png")?;
+        assert_eq!(att.mime_type, "image/png");
+        assert_eq!(att.blake3_hex.len(), 64);
+        assert!(state.attach_workspace_file(&base, "../escape.txt").is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(base.join("demo.png"), base.join("link.png"))?;
+            assert!(state.attach_workspace_file(&base, "link.png").is_err());
+        }
+        let _ = std::fs::remove_dir_all(&base);
+
+        // Settings DTO roundtrip sync.
+        let dto = AntigravitySettingsDto {
+            active_model: "gemini-4-carbon".to_owned(),
+            thinking_level: "medium".to_owned(),
+            preset: "strict".to_owned(),
+            sandbox_enabled: true,
+            non_workspace_file_access: "deny".to_owned(),
+            internet_access: "deny".to_owned(),
+            notifications_enabled: false,
+            keep_awake: true,
+            command_allowlist: vec!["cargo".to_owned()],
+            command_denylist: vec!["rm".to_owned()],
+            browser_allowlist: vec!["example.com".to_owned()],
+        };
+        state.apply_settings_dto(&dto);
+        let req = state.to_settings_update_req();
+        assert_eq!(req.active_model.as_deref(), Some("gemini-4-carbon"));
+        assert_eq!(req.thinking_level.as_deref(), Some("medium"));
+        assert_eq!(req.preset.as_deref(), Some("strict"));
+        assert_eq!(req.non_workspace_file_access.as_deref(), Some("deny"));
+        assert_eq!(req.browser_allowlist, Some(vec!["example.com".to_owned()]));
+        Ok(())
     }
 }
