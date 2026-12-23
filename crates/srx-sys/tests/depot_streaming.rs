@@ -389,3 +389,80 @@ fn import_rejects_zero_sig_traversal_and_preserves_symlink_quarantine() -> Resul
     let _ = fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn export_copy_and_cleanup_reject_symlinks_without_clobbering_outside_files() -> Result<(), SysError>
+{
+    #[cfg(unix)]
+    {
+        let base = temp_dir("sec-symlink-ops");
+        let input_file = base.join("in.txt");
+        fs::write(&input_file, b"hello-depot").map_err(|e| SysError::Io(e.to_string()))?;
+        let specs = [DepotInputSpec {
+            source_path: &input_file,
+            kind: "text",
+            logical_path: "docs/in.txt",
+            license_spdx: "Apache-2.0",
+        }];
+
+        // Dangling symlink stage_dir rejected.
+        let dangling = base.join("dangling-stage");
+        std::os::unix::fs::symlink(base.join("does-not-exist"), &dangling)
+            .map_err(|e| SysError::Io(e.to_string()))?;
+        assert!(
+            export_depot_local(
+                &specs,
+                &dangling,
+                "bnd-dan-001",
+                "Clean",
+                1,
+                1_000,
+                5_000,
+                None,
+                &FixedSigner,
+            )
+            .is_err()
+        );
+
+        let stage = base.join("good-stage");
+        export_depot_local(
+            &specs,
+            &stage,
+            "bnd-good-001",
+            "Clean",
+            1,
+            1_000,
+            5_000,
+            None,
+            &FixedSigner,
+        )?;
+
+        // Symlink dst_media/slices rejected.
+        let outside_dir = base.join("outside-dir");
+        fs::create_dir_all(&outside_dir).map_err(|e| SysError::Io(e.to_string()))?;
+        let dst_sym_slices = base.join("dst-sym-slices");
+        fs::create_dir_all(&dst_sym_slices).map_err(|e| SysError::Io(e.to_string()))?;
+        std::os::unix::fs::symlink(&outside_dir, dst_sym_slices.join("slices"))
+            .map_err(|e| SysError::Io(e.to_string()))?;
+        assert!(copy_depot_dir(&stage, &dst_sym_slices).is_err());
+
+        // Symlink target slice file rejected without overwriting outside file.
+        let outside_file = base.join("keep-outside.bin");
+        fs::write(&outside_file, b"preserve-me").map_err(|e| SysError::Io(e.to_string()))?;
+        let dst_sym_file = base.join("dst-sym-file");
+        fs::create_dir_all(dst_sym_file.join("slices")).map_err(|e| SysError::Io(e.to_string()))?;
+        std::os::unix::fs::symlink(&outside_file, dst_sym_file.join("slices/part-0001.bin"))
+            .map_err(|e| SysError::Io(e.to_string()))?;
+        assert!(copy_depot_dir(&stage, &dst_sym_file).is_err());
+        assert_eq!(fs::read(&outside_file).ok(), Some(b"preserve-me".to_vec()));
+
+        // Symlink staging_root rejected by cleanup_stale_staging_dirs.
+        let sym_root = base.join("sym-root");
+        std::os::unix::fs::symlink(&outside_dir, &sym_root)
+            .map_err(|e| SysError::Io(e.to_string()))?;
+        assert!(cleanup_stale_staging_dirs(&sym_root, 0).is_err());
+
+        let _ = fs::remove_dir_all(&base);
+    }
+    Ok(())
+}

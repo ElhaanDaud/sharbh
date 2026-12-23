@@ -324,25 +324,18 @@ pub fn export_depot_local(
     receipt_id: Option<&str>,
     signer: &dyn DepotSigSigner,
 ) -> Result<(DepotManifest, [u8; DEPOT_COMPSIG_BYTES]), SysError> {
-    if stage_dir.exists() {
+    validate_clean_dir_path(stage_dir, "stage_dir")?;
+    if fs::symlink_metadata(stage_dir).is_ok() {
         return Err(SysError::Io(format!(
             "staging directory already exists: {}",
             stage_dir.display()
         )));
     }
-    fs::create_dir_all(stage_dir)
-        .map_err(|e| SysError::Io(format!("create staging dir failed: {e}")))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(stage_dir, fs::Permissions::from_mode(0o700))
-            .map_err(|e| SysError::Io(format!("chmod 0700 staging dir failed: {e}")))?;
-    }
+    let _ = ensure_non_symlink_dir(stage_dir, true)?;
 
     let seal_res = (|| -> Result<(DepotManifest, [u8; DEPOT_COMPSIG_BYTES]), SysError> {
         let slices_dir = stage_dir.join("slices");
-        fs::create_dir_all(&slices_dir)
-            .map_err(|e| SysError::Io(format!("create staging slices dir failed: {e}")))?;
+        let _ = ensure_non_symlink_dir(&slices_dir, true)?;
 
         let nfs = NativeFs;
         let mut buf = vec![0u8; DEPOT_STREAM_BUF_BYTES];
@@ -376,8 +369,7 @@ pub fn export_depot_local(
 
             let slice_name = format!("part-{:04}.bin", idx + 1);
             let dst_path = slices_dir.join(&slice_name);
-            let mut dst_file = File::create(&dst_path)
-                .map_err(|e| SysError::Io(format!("create slice `{slice_name}` failed: {e}")))?;
+            let mut dst_file = open_new_private_file(&dst_path, &slice_name)?;
 
             let mut blake = blake3::Hasher::new();
             let mut sha = Sha256::new();
@@ -454,19 +446,12 @@ pub fn export_depot_local(
         }
 
         let sig = signer.sign_manifest(manifest_bytes)?;
-        let mut mf = File::create(stage_dir.join(DEPOT_MANIFEST_FILE))
-            .map_err(|e| SysError::Io(format!("create staging manifest failed: {e}")))?;
-        mf.write_all(manifest_bytes)
-            .map_err(|e| SysError::Io(format!("write staging manifest failed: {e}")))?;
-        mf.sync_all()
-            .map_err(|e| SysError::Io(format!("sync staging manifest failed: {e}")))?;
-
-        let mut sf = File::create(stage_dir.join(DEPOT_SIG_FILE))
-            .map_err(|e| SysError::Io(format!("create staging sig failed: {e}")))?;
-        sf.write_all(&sig)
-            .map_err(|e| SysError::Io(format!("write staging sig failed: {e}")))?;
-        sf.sync_all()
-            .map_err(|e| SysError::Io(format!("sync staging sig failed: {e}")))?;
+        write_new_private_file(
+            &stage_dir.join(DEPOT_MANIFEST_FILE),
+            manifest_bytes,
+            DEPOT_MANIFEST_FILE,
+        )?;
+        write_new_private_file(&stage_dir.join(DEPOT_SIG_FILE), &sig, DEPOT_SIG_FILE)?;
 
         Ok((manifest, sig))
     })();
@@ -477,15 +462,9 @@ pub fn export_depot_local(
     seal_res
 }
 
-fn stream_copy_file(src: &Path, dst: &Path) -> Result<u64, SysError> {
-    let mut reader = File::open(src)
-        .map_err(|e| SysError::Io(format!("open copy source `{}` failed: {e}", src.display())))?;
-    let mut writer = File::create(dst).map_err(|e| {
-        SysError::Io(format!(
-            "create copy target `{}` failed: {e}",
-            dst.display()
-        ))
-    })?;
+fn stream_copy_file(src: &Path, dst: &Path, max_bytes: u64) -> Result<u64, SysError> {
+    let mut reader = open_regular_read_nofollow(src)?;
+    let mut writer = create_regular_nofollow(dst)?;
     let mut buf = vec![0u8; DEPOT_STREAM_BUF_BYTES];
     let mut total = 0u64;
     loop {
@@ -495,12 +474,18 @@ fn stream_copy_file(src: &Path, dst: &Path) -> Result<u64, SysError> {
         if n == 0 {
             break;
         }
-        writer.write_all(&buf[..n]).map_err(|e| {
-            SysError::Io(format!("write copy target `{}` failed: {e}", dst.display()))
-        })?;
         total = total
             .checked_add(n as u64)
             .ok_or_else(|| SysError::Io("copy byte count overflow".to_owned()))?;
+        if total > max_bytes {
+            return Err(SysError::Io(format!(
+                "copy source `{}` exceeds {max_bytes} bytes",
+                src.display()
+            )));
+        }
+        writer.write_all(&buf[..n]).map_err(|e| {
+            SysError::Io(format!("write copy target `{}` failed: {e}", dst.display()))
+        })?;
     }
     writer
         .sync_all()
@@ -511,36 +496,41 @@ fn stream_copy_file(src: &Path, dst: &Path) -> Result<u64, SysError> {
 /// Copies a locally sealed `.srx-depot/` directory onto destination media with bounded streaming IO.
 /// Rejects non-directory or symlink destinations and cleans up newly created output on error.
 pub fn copy_depot_dir(src_stage: &Path, dst_media: &Path) -> Result<u64, SysError> {
-    let dst_existed = match fs::symlink_metadata(dst_media) {
-        Ok(meta) => {
-            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
-                return Err(SysError::Io(format!(
-                    "destination is not a directory: {}",
-                    dst_media.display()
-                )));
-            }
-            true
-        }
-        Err(_) => false,
-    };
-
-    if !dst_existed {
-        fs::create_dir_all(dst_media)
-            .map_err(|e| SysError::Io(format!("create destination dir failed: {e}")))?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(dst_media, fs::Permissions::from_mode(0o700));
-        }
+    validate_clean_dir_path(src_stage, "src_stage")?;
+    validate_clean_dir_path(dst_media, "dst_media")?;
+    let src_meta = fs::symlink_metadata(src_stage).map_err(|e| {
+        SysError::Io(format!(
+            "stat staging dir `{}` failed: {e}",
+            src_stage.display()
+        ))
+    })?;
+    if src_meta.file_type().is_symlink() || !src_meta.file_type().is_dir() {
+        return Err(SysError::PathTraversal(format!(
+            "staging dir is not a regular directory: {}",
+            src_stage.display()
+        )));
     }
+    let src_slices = src_stage.join("slices");
+    let src_slices_meta = fs::symlink_metadata(&src_slices).map_err(|e| {
+        SysError::Io(format!(
+            "stat staging slices dir `{}` failed: {e}",
+            src_slices.display()
+        ))
+    })?;
+    if src_slices_meta.file_type().is_symlink() || !src_slices_meta.file_type().is_dir() {
+        return Err(SysError::PathTraversal(format!(
+            "staging slices dir is not a regular directory: {}",
+            src_slices.display()
+        )));
+    }
+
+    let dst_existed = ensure_non_symlink_dir(dst_media, true)?;
 
     let copy_res = (|| -> Result<u64, SysError> {
         let mut total = 0u64;
         let dst_slices = dst_media.join("slices");
-        fs::create_dir_all(&dst_slices)
-            .map_err(|e| SysError::Io(format!("create destination slices dir failed: {e}")))?;
+        let _ = ensure_non_symlink_dir(&dst_slices, true)?;
 
-        let src_slices = src_stage.join("slices");
         for entry in fs::read_dir(&src_slices)
             .map_err(|e| SysError::Io(format!("read staging slices dir failed: {e}")))?
         {
@@ -556,7 +546,11 @@ pub fn copy_depot_dir(src_stage: &Path, dst_media: &Path) -> Result<u64, SysErro
                 )));
             }
             total = total
-                .checked_add(stream_copy_file(&entry.path(), &dst_slices.join(name_str))?)
+                .checked_add(stream_copy_file(
+                    &entry.path(),
+                    &dst_slices.join(name_str),
+                    DEPOT_MAX_SLICE_BYTES,
+                )?)
                 .ok_or_else(|| SysError::Io("copy total overflow".to_owned()))?;
         }
 
@@ -564,21 +558,30 @@ pub fn copy_depot_dir(src_stage: &Path, dst_media: &Path) -> Result<u64, SysErro
             .checked_add(stream_copy_file(
                 &src_stage.join(DEPOT_MANIFEST_FILE),
                 &dst_media.join(DEPOT_MANIFEST_FILE),
+                DEPOT_MAX_MANIFEST_BYTES,
             )?)
             .ok_or_else(|| SysError::Io("copy total overflow".to_owned()))?;
         total = total
             .checked_add(stream_copy_file(
                 &src_stage.join(DEPOT_SIG_FILE),
                 &dst_media.join(DEPOT_SIG_FILE),
+                DEPOT_COMPSIG_BYTES as u64,
             )?)
             .ok_or_else(|| SysError::Io("copy total overflow".to_owned()))?;
 
         let frontier = src_stage.join(DEPOT_SYNC_FRONTIER_FILE);
-        if frontier.is_file() {
+        if let Ok(meta) = fs::symlink_metadata(&frontier) {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(SysError::PathTraversal(format!(
+                    "sync frontier is not a regular file: {}",
+                    frontier.display()
+                )));
+            }
             total = total
                 .checked_add(stream_copy_file(
                     &frontier,
                     &dst_media.join(DEPOT_SYNC_FRONTIER_FILE),
+                    DEPOT_MAX_MANIFEST_BYTES,
                 )?)
                 .ok_or_else(|| SysError::Io("copy total overflow".to_owned()))?;
         }
@@ -593,8 +596,22 @@ pub fn copy_depot_dir(src_stage: &Path, dst_media: &Path) -> Result<u64, SysErro
 
 /// Removes abandoned staging subdirectories older than `max_age_secs` without an active `.lock`.
 pub fn cleanup_stale_staging_dirs(staging_root: &Path, max_age_secs: u64) -> Result<u64, SysError> {
-    if !staging_root.is_dir() {
-        return Ok(0);
+    match fs::symlink_metadata(staging_root) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(SysError::PathTraversal(format!(
+                    "staging root is not a regular directory: {}",
+                    staging_root.display()
+                )));
+            }
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(0),
+        Err(e) => {
+            return Err(SysError::Io(format!(
+                "stat staging root `{}` failed: {e}",
+                staging_root.display()
+            )));
+        }
     }
     let now = std::time::SystemTime::now();
     let mut removed = 0u64;
@@ -606,7 +623,7 @@ pub fn cleanup_stale_staging_dirs(staging_root: &Path, max_age_secs: u64) -> Res
         let Ok(meta) = fs::symlink_metadata(&path) else {
             continue;
         };
-        if !meta.file_type().is_dir() || path.join(".lock").exists() {
+        if !meta.file_type().is_dir() || fs::symlink_metadata(path.join(".lock")).is_ok() {
             continue;
         }
         let Ok(modified) = meta.modified() else {
@@ -902,16 +919,145 @@ fn validate_clean_dir_path(path: &Path, label: &str) -> Result<(), SysError> {
     Ok(())
 }
 
+fn open_regular_read_nofollow(path: &Path) -> Result<File, SysError> {
+    let meta = fs::symlink_metadata(path)
+        .map_err(|e| SysError::Io(format!("stat source `{}` failed: {e}", path.display())))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(SysError::PathTraversal(format!(
+            "source is not a regular file: {}",
+            path.display()
+        )));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        let flags = (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32;
+        opts.custom_flags(flags);
+    }
+    let file = opts
+        .open(path)
+        .map_err(|e| SysError::Io(format!("open source `{}` failed: {e}", path.display())))?;
+    let fmeta = file
+        .metadata()
+        .map_err(|e| SysError::Io(format!("fstat source `{}` failed: {e}", path.display())))?;
+    if !fmeta.is_file() {
+        return Err(SysError::PathTraversal(format!(
+            "source is not a regular file: {}",
+            path.display()
+        )));
+    }
+    Ok(file)
+}
+
+fn create_regular_nofollow(path: &Path) -> Result<File, SysError> {
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+    {
+        return Err(SysError::PathTraversal(format!(
+            "target is not a regular file: {}",
+            path.display()
+        )));
+    }
+    let mut opts = OpenOptions::new();
+    opts.write(true).create(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        let flags = (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32;
+        opts.custom_flags(flags).mode(0o600);
+    }
+    let file = opts
+        .open(path)
+        .map_err(|e| SysError::Io(format!("create target `{}` failed: {e}", path.display())))?;
+    let fmeta = file
+        .metadata()
+        .map_err(|e| SysError::Io(format!("fstat target `{}` failed: {e}", path.display())))?;
+    if !fmeta.is_file() {
+        return Err(SysError::PathTraversal(format!(
+            "target is not a regular file: {}",
+            path.display()
+        )));
+    }
+    file.set_len(0)
+        .map_err(|e| SysError::Io(format!("truncate target `{}` failed: {e}", path.display())))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = file.set_permissions(fs::Permissions::from_mode(0o600));
+    }
+    Ok(file)
+}
+
+fn ensure_non_symlink_dir(path: &Path, mode_0700: bool) -> Result<bool, SysError> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(SysError::PathTraversal(format!(
+                    "path is not a regular directory: {}",
+                    path.display()
+                )));
+            }
+            Ok(true)
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            fs::create_dir_all(path).map_err(|err| {
+                SysError::Io(format!("create dir `{}` failed: {err}", path.display()))
+            })?;
+            let meta = fs::symlink_metadata(path).map_err(|err| {
+                SysError::Io(format!("stat dir `{}` failed: {err}", path.display()))
+            })?;
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(SysError::PathTraversal(format!(
+                    "path is not a regular directory: {}",
+                    path.display()
+                )));
+            }
+            #[cfg(unix)]
+            if mode_0700 {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(path, fs::Permissions::from_mode(0o700)).map_err(|err| {
+                    SysError::Io(format!("chmod 0700 dir `{}` failed: {err}", path.display()))
+                })?;
+            }
+            #[cfg(not(unix))]
+            let _ = mode_0700;
+            Ok(false)
+        }
+        Err(e) => Err(SysError::Io(format!(
+            "stat dir `{}` failed: {e}",
+            path.display()
+        ))),
+    }
+}
+
 fn open_new_private_file(path: &Path, label: &str) -> Result<std::fs::File, SysError> {
     let mut opts = OpenOptions::new();
     opts.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
+        let flags = (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32;
+        opts.custom_flags(flags).mode(0o600);
     }
-    opts.open(path)
-        .map_err(|e| SysError::Io(format!("create `{label}` failed: {e}")))
+    let file = opts
+        .open(path)
+        .map_err(|e| SysError::Io(format!("create `{label}` failed: {e}")))?;
+    let fmeta = file
+        .metadata()
+        .map_err(|e| SysError::Io(format!("fstat `{label}` failed: {e}")))?;
+    if !fmeta.is_file() {
+        return Err(SysError::PathTraversal(format!(
+            "target `{label}` is not a regular file"
+        )));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = file.set_permissions(fs::Permissions::from_mode(0o600));
+    }
+    Ok(file)
 }
 
 fn write_new_private_file(path: &Path, bytes: &[u8], label: &str) -> Result<(), SysError> {
