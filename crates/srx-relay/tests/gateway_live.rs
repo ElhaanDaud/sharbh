@@ -1024,4 +1024,217 @@ mod unix_gateway_tests {
         let _ = srv.await;
         let _ = std::fs::remove_dir_all(&state_dir);
     }
+
+    #[tokio::test]
+    async fn gateway_t3code_approved_device_full_lifecycle() {
+        let state_dir = temp_dir("t3life");
+        let _ = std::fs::create_dir_all(&state_dir);
+        let sock = state_dir.join("client.sock");
+        let listener_sock = std::os::unix::net::UnixListener::bind(&sock)
+            .unwrap_or_else(|e| panic!("bind sock: {e}"));
+        std::thread::spawn(move || {
+            for conn in listener_sock.incoming().flatten() {
+                std::thread::spawn(move || {
+                    let mut stream = conn;
+                    let mut recv_seq = StreamSeqTracker::new();
+                    let Ok((_h, hello_env)) = read_wire_frame(&mut stream, true, &mut recv_seq)
+                    else {
+                        return;
+                    };
+                    if hello_env.kind != KIND_CLIENT_HELLO {
+                        return;
+                    }
+                    let sh = ServerHello {
+                        negotiated: ProtoVersion::CURRENT,
+                        daemon_nonce: [9u8; 32],
+                        requires_reconnect_mac: false,
+                        session_caps: 0,
+                    };
+                    let Ok(bytes) = postcard::to_allocvec(&sh) else {
+                        return;
+                    };
+                    let env = RpcEnvelope {
+                        proto_version: ProtoVersion::CURRENT,
+                        kind: KIND_SERVER_HELLO,
+                        body_bytes: bytes,
+                        ext_bytes: Vec::new(),
+                    };
+                    if write_wire_frame(
+                        &mut stream,
+                        SocketPlane::Client,
+                        FrameFlags::empty(),
+                        0,
+                        &env,
+                        true,
+                    )
+                    .is_err()
+                    {
+                        return;
+                    }
+                    if read_wire_frame(&mut stream, true, &mut recv_seq).is_err() {
+                        return;
+                    }
+                    let mut send_seq = 1u64;
+                    while let Ok((_h, env)) = read_wire_frame(&mut stream, false, &mut recv_seq) {
+                        let body = match env.kind {
+                            CMD_PAIR_LIST => serde_json::to_vec(&vec![PairedDeviceRecord {
+                                id: "dev-approved".to_owned(),
+                                surface: "mobile".to_owned(),
+                                ticket_code: "SRX-APPROVED-T3".to_owned(),
+                                revoked: false,
+                                approved: true,
+                                created_ns: 0,
+                                expires_ns: i64::MAX / 2,
+                            }])
+                            .unwrap_or_default(),
+                            srx_proto::CMD_THREAD_LIST => {
+                                br#"[{"id":"thr-1","title":"Demo","provider":"claude","model":"default","env_mode":"worktree","worktree_id":"wt-1","session_id":null,"status":"Active","turn_count":0,"queued_count":0,"created_ns":1,"updated_ns":1}]"#.to_vec()
+                            }
+                            srx_proto::CMD_THREAD_CREATE
+                            | srx_proto::CMD_THREAD_SWITCH_MODEL
+                            | srx_proto::CMD_THREAD_ARCHIVE => {
+                                br#"{"id":"thr-1","title":"Demo","provider":"codex","model":"default","env_mode":"worktree","worktree_id":"wt-1","session_id":null,"status":"Active","turn_count":0,"queued_count":0,"created_ns":1,"updated_ns":2}"#.to_vec()
+                            }
+                            srx_proto::CMD_THREAD_QUEUE_PUSH => {
+                                br#"{"id":"q-1","thread_id":"thr-1","mode":"steer","prompt":"go","delivered":false,"created_ns":2}"#.to_vec()
+                            }
+                            srx_proto::CMD_THREAD_HANDOFF => {
+                                br#"{"source_thread_id":"thr-1","target_thread":{"id":"thr-2","title":"Demo","provider":"codex","model":"default","env_mode":"worktree","worktree_id":"wt-1","session_id":null,"status":"Active","turn_count":0,"queued_count":0,"created_ns":2,"updated_ns":2},"scrubbed_summary":"clean"}"#.to_vec()
+                            }
+                            srx_proto::CMD_THREAD_CHECKPOINT_CREATE => {
+                                br#"{"id":"cp-1","thread_id":"thr-1","turn_index":1,"label":"t1","tree_oid":"abc","diff_summary":"","created_ns":2,"reverted":false}"#.to_vec()
+                            }
+                            srx_proto::CMD_THREAD_CHECKPOINT_REVERT => {
+                                br#"{"checkpoint_id":"cp-1","thread_id":"thr-1","reverted_files":true,"restored_tree_oid":"abc"}"#.to_vec()
+                            }
+                            srx_proto::CMD_WORKTREE_COMMIT => {
+                                br#"{"worktree_id":"wt-1","commit_oid":"deadbeef","branch":"feat/t3","summary":"1 file"}"#.to_vec()
+                            }
+                            srx_proto::CMD_WORKTREE_PR_DRAFT => {
+                                br#"{"worktree_id":"wt-1","head_branch":"feat/t3","base_branch":"main","title":"Draft","body_markdown":"md","files_changed":1,"insertions":2,"deletions":0}"#.to_vec()
+                            }
+                            srx_proto::CMD_PAIR_APPROVE => serde_json::to_vec(&PairedDeviceRecord {
+                                id: "dev-2".to_owned(),
+                                surface: "mobile".to_owned(),
+                                ticket_code: "SRX-NEW".to_owned(),
+                                revoked: false,
+                                approved: true,
+                                created_ns: 1,
+                                expires_ns: i64::MAX / 2,
+                            })
+                            .unwrap_or_default(),
+                            _ => b"[]".to_vec(),
+                        };
+                        let resp_env = RpcEnvelope {
+                            proto_version: ProtoVersion::CURRENT,
+                            kind: env.kind,
+                            body_bytes: body,
+                            ext_bytes: Vec::new(),
+                        };
+                        if write_wire_frame(
+                            &mut stream,
+                            SocketPlane::Client,
+                            FrameFlags::RESPONSE,
+                            send_seq,
+                            &resp_env,
+                            false,
+                        )
+                        .is_err()
+                        {
+                            break;
+                        }
+                        send_seq = send_seq.saturating_add(1);
+                    }
+                });
+            }
+        });
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap_or_else(|e| panic!("bind http: {e}"));
+        let port = listener
+            .local_addr()
+            .unwrap_or_else(|e| panic!("addr: {e}"))
+            .port();
+        let mut cfg = GatewayConfig::loopback(state_dir.clone());
+        cfg.listen_addr = format!("127.0.0.1:{port}");
+        let shutdown = Arc::new(Notify::new());
+        let srv = tokio::spawn(serve_gateway(cfg, listener, Arc::clone(&shutdown)));
+
+        let calls = [
+            ("GET", "/api/v1/threads", ""),
+            (
+                "POST",
+                "/api/v1/threads",
+                r#"{"title":"Demo","provider":"claude","model":"default","env_mode":"worktree"}"#,
+            ),
+            (
+                "POST",
+                "/api/v1/threads/model",
+                r#"{"thread_id":"thr-1","provider":"codex","model":"default"}"#,
+            ),
+            (
+                "POST",
+                "/api/v1/threads/queue",
+                r#"{"thread_id":"thr-1","mode":"steer","prompt":"go"}"#,
+            ),
+            (
+                "POST",
+                "/api/v1/threads/handoff",
+                r#"{"source_thread_id":"thr-1","target_provider":"codex","target_model":"default"}"#,
+            ),
+            (
+                "POST",
+                "/api/v1/threads/checkpoints",
+                r#"{"thread_id":"thr-1","turn_index":1,"label":"t1"}"#,
+            ),
+            (
+                "POST",
+                "/api/v1/threads/checkpoints/revert",
+                r#"{"thread_id":"thr-1","checkpoint_id":"cp-1","revert_files":true}"#,
+            ),
+            (
+                "POST",
+                "/api/v1/threads/archive",
+                r#"{"thread_id":"thr-1"}"#,
+            ),
+            (
+                "POST",
+                "/api/v1/worktrees/commit",
+                r#"{"worktree_id":"wt-1","message":"feat","stage_all":true}"#,
+            ),
+            (
+                "POST",
+                "/api/v1/worktrees/pr-draft",
+                r#"{"worktree_id":"wt-1","base_branch":"main"}"#,
+            ),
+            (
+                "POST",
+                "/api/v1/pairs/approve",
+                r#"{"device_id":"dev-2","approve":true,"actor":"test"}"#,
+            ),
+        ];
+
+        for (method, path, body) in calls {
+            let req = if method == "GET" {
+                format!(
+                    "GET {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer SRX-APPROVED-T3\r\n\r\n"
+                )
+            } else {
+                format!(
+                    "POST {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer SRX-APPROVED-T3\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                    body.len()
+                )
+            };
+            let resp = http_call(port, &req).await;
+            assert!(
+                resp.starts_with("HTTP/1.1 200 OK"),
+                "expected 200 OK for {method} {path}, got: {resp}"
+            );
+        }
+
+        shutdown.notify_waiters();
+        let _ = srv.await;
+        let _ = std::fs::remove_dir_all(&state_dir);
+    }
 }

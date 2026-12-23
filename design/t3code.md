@@ -131,6 +131,24 @@ Sharbh mirrors T3 Code environment overrides with fail-closed validation:
 
 All keys are indexed in `search_settings()`. Users can search `3773`, `t3.json`, `steer`, `worktree`, or `device` from the Settings modal.
 
+## Mobile, TV Wallboard, and Website Product Pages
+
+### Mobile Surfaces (`srx-mobile`, `app/apple`, `app/android`)
+
+* **Pure-Rust Core (`srx-mobile`):** Tracks `MobileThreadHubState` (`MAX_MOBILE_THREADS = 64`), pending device counts, provider cycling, and fail-closed defaults inside the frozen 8-symbol C-ABI boundary.
+* **Apple SwiftUI (`app/apple`):** Provides `ThreadRecord`, `WorktreePrDraftResp`, `PairedDeviceRecord.approved`, 11 `GatewayClient` async methods, and native Thread Hub, pairing approval, and settings screens.
+* **Android Compose (`app/android`):** Mirrors Apple parity with Kotlin models, 11 `GatewayClient` methods, Compose screens, and unit tests for JSON decoding and TV kiosk guards.
+
+### 10-Foot TV Wallboard (`srx-web /tv`)
+
+* Renders a read-only `Thread Hub` KPI counter and up to four active thread titles sanitized with `TvSanitizedView`.
+* Emits zero `<form>` elements, zero session tokens, zero secrets, zero `<script>` tags, and zero inline `style` attributes.
+
+### Website Product Pages (`srx-site`)
+
+* Publishes `/guides/t3code/` (`gh-pages`), `/docs/guides/t3code/` (`sharbh.dev`), `/migrate/t3code/`, and `/schema/t3code.json`.
+* Adds cross-links in `/workflows/`, `/config/`, and `llms.txt` with `0 B` JavaScript and `0` broken links.
+
 ## Security and Clean-Room Boundary
 
 * **No Electron or Node.js:** Sharbh replaces the Electron shell and Node.js server with native pure-Rust binaries.

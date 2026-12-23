@@ -63,9 +63,9 @@ use srx_proto::{
     MachineManageReq, McpCallReq, McpGrantReq, McpGrantsListReq, McpProbeReq, McpRevokeReq,
     PairApproveReq, PairCreateReq, PairRevokeReq, PairingTicket, PeerRole, PinSyncAction,
     PinSyncReq, PlanMutationOp, RevertPhaseDto, RunCreateReq, RunUpdateReq, SandboxTier,
-    ScheduleCreateReq, ScheduleIdReq, ScheduleToggleReq, SessionForkReq, SessionId,
-    SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq,
-    SubagentKillReq, SubagentMessageReq, SubagentSpawnReq, SurfaceKind, SwarmEventSubscribeRequest,
+    ScheduleCreateReq, ScheduleIdReq, ScheduleToggleReq, SessionForkReq, SessionId, SessionKillReq,
+    SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SubagentKillReq,
+    SubagentMessageReq, SubagentSpawnReq, SurfaceKind, SwarmEventSubscribeRequest,
     ThreadArchiveReq, ThreadCheckpointCreateReq, ThreadCheckpointListReq,
     ThreadCheckpointRevertReq, ThreadCreateReq, ThreadEnvMode, ThreadHandoffReq,
     ThreadQueueListReq, ThreadQueuePushReq, ThreadSwitchModelReq, TrustRank, WorkDispatchManifest,
@@ -9456,7 +9456,14 @@ fn dispatch(
                 ));
             };
             if session.role != "Operator" {
-                record_audit(auth, now_ns, "settings_update", &session.role, "api", "DENY");
+                record_audit(
+                    auth,
+                    now_ns,
+                    "settings_update",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
                 return HttpResponse::err_json(&WebError::Forbidden(
                     "Only Operator sessions can update ADE settings.".to_owned(),
                 ));
@@ -9483,7 +9490,14 @@ fn dispatch(
                     HttpResponse::json(200, json!(settings))
                 }
                 Err(err) => {
-                    record_audit(auth, now_ns, "settings_update", &session.role, "api", "DENY");
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "settings_update",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
                     HttpResponse::err_json(&err)
                 }
             }

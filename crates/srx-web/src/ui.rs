@@ -2661,7 +2661,8 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         plugin_count = view.daemon.plugins.len(),
         slot_count = view.daemon.plugin_slots.len(),
         t3_hub_html = render_thread_hub_html(view.daemon, &tok, &cur_dir_esc, is_operator),
-        oc_hub_html = render_opencode_hub_live(view.daemon, None, "", &tok, &cur_dir_esc, is_operator),
+        oc_hub_html =
+            render_opencode_hub_live(view.daemon, None, "", &tok, &cur_dir_esc, is_operator),
     );
     page_shell_with_posture(
         "Workspace",
@@ -2835,8 +2836,26 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
     } else {
         "Standalone"
     };
+    let thread_count = view.daemon.threads.len();
+    let mut thread_rows = String::new();
+    for t in view.daemon.threads.iter().take(4) {
+        let san = TvSanitizedView::new(
+            &t.title,
+            format!("{}/{}", t.provider, t.model),
+            TV_OVERSCAN_PERCENT as u8,
+            0,
+            None,
+        );
+        thread_rows.push_str(&format!(
+            "<div class=\"tv-card-row\"><span>{}</span><span class=\"badge badge-info\">{}</span></div>",
+            html_escape(&san.title),
+            html_escape(&san.status_badge),
+        ));
+    }
     let status_rows = format!(
         "<div class=\"tv-card-row\"><span>Daemon</span><span class=\"badge badge-info\">{daemon_status_text}</span></div>\
+<div class=\"tv-card-row\"><span>Thread Hub</span><span class=\"tv-key\">{thread_count}</span></div>\
+{thread_rows}\
 <div class=\"tv-card-row\"><span>Safe Area (5%)</span><span class=\"tv-key\">{}x{}</span></div>\
 <div class=\"tv-card-row\"><span>OLED Shift</span><span class=\"tv-key\">{oled_dx},{oled_dy} px</span></div>\
 <div class=\"tv-card-row\"><span>Active Tile</span><span class=\"tv-key\">Tile {active_tile}</span></div>",
@@ -2882,6 +2901,7 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
 <div class=\"tv-kpi\"><div class=\"tv-stat\">{open_count}</div><div class=\"tv-label\">Open</div></div>\n\
 <div class=\"tv-kpi\"><div class=\"tv-stat\">{active_runs}</div><div class=\"tv-label\">Active Runs</div></div>\n\
 <div class=\"tv-kpi\"><div class=\"tv-stat\">{live_ptys}</div><div class=\"tv-label\">Live PTYs</div></div>\n\
+<div class=\"tv-kpi\"><div class=\"tv-stat\">{thread_count}</div><div class=\"tv-label\">Threads</div></div>\n\
 <div class=\"tv-kpi\"><div class=\"tv-stat\">{}</div><div class=\"tv-label\">Active Sessions</div></div>\n\
 </section>\n\
 <section class=\"tv-grid\">\n\
@@ -4281,5 +4301,46 @@ diff --git a/policies/auth.cedar b/policies/auth.cedar
         assert!(tv_html.contains("BLE:ACTIVE"));
         assert!(!tv_html.contains("<form"));
         assert!(!tv_html.contains("<script"));
+    }
+
+    #[test]
+    fn tv_wallboard_renders_read_only_thread_hub_without_forms() {
+        let board = WorkspacePlanBoard::default();
+        let mut daemon = DaemonSnapshot {
+            connected: true,
+            ..DaemonSnapshot::default()
+        };
+        daemon.threads.push(srx_proto::ThreadRecord {
+            id: "thr-tv-1".to_owned(),
+            title: "Auth migration".to_owned(),
+            provider: "claude".to_owned(),
+            model: "default".to_owned(),
+            env_mode: srx_proto::ThreadEnvMode::Worktree,
+            worktree_id: None,
+            session_id: None,
+            status: srx_proto::ThreadStatus::Active,
+            turn_count: 3,
+            queued_count: 1,
+            created_ns: 1,
+            updated_ns: 2,
+        });
+        let html = render_tv_wallboard(&TvWallboardView {
+            egress: EgressTier::AirgapLocal,
+            workspace_label: "sharbh",
+            plan_board: &board,
+            daemon: &daemon,
+            active_sessions: 1,
+            refresh_secs: None,
+            focus_tile: 1,
+            disconnected_secs: 0,
+            oled_minute_tick: 0,
+        });
+        assert!(html.contains("Thread Hub"));
+        assert!(html.contains("Auth migration"));
+        assert!(html.contains("claude/default"));
+        assert!(html.contains("Threads"));
+        assert!(!html.to_ascii_lowercase().contains("<form"));
+        assert!(!html.to_ascii_lowercase().contains("<script"));
+        assert!(!html.contains("style=\""));
     }
 }

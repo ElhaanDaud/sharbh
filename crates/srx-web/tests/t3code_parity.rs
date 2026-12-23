@@ -167,3 +167,187 @@ fn t3code_html_form_routes_enforce_auth_and_operator_rbac() {
         );
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn t3code_web_operator_html_forms_round_trip_live_srxd() {
+    use std::path::PathBuf;
+    use std::process::{Child, Command};
+    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+    struct ChildGuard(Child);
+    impl Drop for ChildGuard {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    let exe = std::env::current_exe().unwrap_or_else(|e| panic!("current_exe: {e}"));
+    let srxd_bin = exe
+        .ancestors()
+        .map(|p| p.join("srxd"))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| panic!("missing sibling srxd binary (build srxd first)"));
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let root: PathBuf = std::env::temp_dir().join(format!("srx-web-t3-live-{nanos}"));
+    let state_dir = root.join("state");
+    let work_dir = root.join("work");
+    let _ = std::fs::create_dir_all(&state_dir);
+    let _ = std::fs::create_dir_all(&work_dir);
+    let _ = std::fs::write(work_dir.join("README.md"), "# live test\n");
+    for args in [
+        &["init", "-q"][..],
+        &["config", "user.name", "Sharbh Test"][..],
+        &["config", "user.email", "test@sharbh.dev"][..],
+        &["config", "commit.gpgsign", "false"][..],
+        &["add", "README.md"][..],
+        &["commit", "-q", "-m", "init"][..],
+    ] {
+        let status = Command::new("git")
+            .current_dir(&work_dir)
+            .args(args)
+            .status()
+            .unwrap_or_else(|e| panic!("git {args:?}: {e}"));
+        assert!(status.success(), "git {args:?} failed");
+    }
+
+    let _srxd = ChildGuard(
+        Command::new(&srxd_bin)
+            .args([
+                "--state-dir",
+                &state_dir.to_string_lossy(),
+                "--workspace",
+                &work_dir.to_string_lossy(),
+            ])
+            .spawn()
+            .unwrap_or_else(|e| panic!("spawn srxd: {e}")),
+    );
+    let sock_path = state_dir.join("client.sock");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !sock_path.exists() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(50));
+    }
+    assert!(sock_path.exists(), "srxd client.sock did not appear");
+
+    let cfg = WebSecurityConfig {
+        bind: "127.0.0.1:0".to_owned(),
+        root_dir: None,
+        workspace_dir: Some(work_dir.clone()),
+        state_dir: Some(state_dir.clone()),
+        relay_urls: Vec::new(),
+        egress: EgressTier::AirgapLocal,
+        allow_remote: false,
+    };
+    let server = Arc::new(WebServer::bind(cfg).unwrap_or_else(|e| panic!("bind: {e}")));
+    let addr = server.local_addr();
+
+    let h = spawn_one_shot(Arc::clone(&server));
+    let (pair_status, op_html) = send_http(addr, "POST", "/pair/local", &[], "");
+    let _ = h.join();
+    assert_eq!(pair_status, 200);
+    let op_tok = extract_hidden_token(&op_html);
+    let tok_enc = url_encode_simple(&op_tok);
+
+    // 1. Create thread via HTML POST form.
+    let h = spawn_one_shot(Arc::clone(&server));
+    let (st, body) = send_http(
+        addr,
+        "POST",
+        "/workspace/daemon/thread/create",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        &format!("session_token={tok_enc}&title=Live+T3+Thread&provider=claude&model=default"),
+    );
+    let _ = h.join();
+    assert_eq!(st, 200);
+    assert!(body.contains("alert-ok"), "create failed: {body}");
+    assert!(body.contains("Live T3 Thread"));
+    assert!(!body.to_ascii_lowercase().contains("<script"));
+    assert!(!body.contains("style=\""));
+
+    let marker = "name=\"thread_id\" value=\"";
+    let t_start = body
+        .find(marker)
+        .map(|i| i + marker.len())
+        .unwrap_or_else(|| panic!("missing thread_id input"));
+    let t_end = body[t_start..]
+        .find('"')
+        .map(|i| t_start + i)
+        .unwrap_or(t_start);
+    let tid = url_encode_simple(&body[t_start..t_end]);
+
+    // 2. Swap provider/model.
+    let h = spawn_one_shot(Arc::clone(&server));
+    let (st, body) = send_http(
+        addr,
+        "POST",
+        "/workspace/daemon/thread/model",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        &format!("session_token={tok_enc}&thread_id={tid}&provider=codex&model=o4-mini"),
+    );
+    let _ = h.join();
+    assert_eq!(st, 200);
+    assert!(body.contains("codex/o4-mini"));
+
+    // 3. Steer prompt.
+    let h = spawn_one_shot(Arc::clone(&server));
+    let (st, body) = send_http(
+        addr,
+        "POST",
+        "/workspace/daemon/thread/queue",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        &format!("session_token={tok_enc}&thread_id={tid}&mode=steer&prompt=Keep+APIs"),
+    );
+    let _ = h.join();
+    assert_eq!(st, 200);
+    assert!(body.contains("Queued steer prompt"));
+
+    // 4. Save checkpoint.
+    let h = spawn_one_shot(Arc::clone(&server));
+    let (st, body) = send_http(
+        addr,
+        "POST",
+        "/workspace/daemon/thread/checkpoint",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        &format!("session_token={tok_enc}&thread_id={tid}&turn_index=1&label=pre-edit"),
+    );
+    let _ = h.join();
+    assert_eq!(st, 200);
+    assert!(body.contains("Saved checkpoint"));
+
+    // 5. Handoff to opencode.
+    let h = spawn_one_shot(Arc::clone(&server));
+    let (st, body) = send_http(
+        addr,
+        "POST",
+        "/workspace/daemon/thread/handoff",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        &format!(
+            "session_token={tok_enc}&thread_id={tid}&target_provider=opencode&target_model=default"
+        ),
+    );
+    let _ = h.join();
+    assert_eq!(st, 200);
+    assert!(body.contains("Handed off"));
+
+    // 6. Archive thread.
+    let h = spawn_one_shot(Arc::clone(&server));
+    let (st, body) = send_http(
+        addr,
+        "POST",
+        "/workspace/daemon/thread/archive",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        &format!("session_token={tok_enc}&thread_id={tid}"),
+    );
+    let _ = h.join();
+    assert_eq!(st, 200);
+    assert!(body.contains("Archived thread"));
+    assert!(!body.to_ascii_lowercase().contains("<script"));
+    assert!(!body.contains("style=\""));
+
+    let _ = std::fs::remove_dir_all(&root);
+}
