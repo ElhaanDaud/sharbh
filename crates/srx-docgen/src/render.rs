@@ -35,6 +35,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.\n\
              * [design/gtm.md](./design/gtm.md) — Master Go-to-Market (GTM) strategy, ICPs, PLG flywheel, and 16-track displacement playbook.\n\
              * [design/business.md](./design/business.md) — Business model, two-pillar commercial boundary, unit economics, and permanent MIT pledge.\n\
+             * [design/venture.md](./design/venture.md) — Trinity 90/10 priority, `M0`–`M4` proof gates, and angel-readiness controls.\n\
              * [design/platforms.md](./design/platforms.md) — Dedicated platforms (`hub.sharbh.dev`, `api.sharbh.dev`, `ADR-0014`), manifest trust, and aggregator interop.\n\
              * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.\n\
              * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, first-party `MIT` vector IR icons, and TUI glyph fallbacks.\n\
@@ -74,6 +75,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * **Landscape matrix and glossary:** [design/landscape.md](./design/landscape.md)\n\
              * **Go-to-Market (GTM) strategy:** [design/gtm.md](./design/gtm.md)\n\
              * **Business model and commercial boundary:** [design/business.md](./design/business.md)\n\
+             * **Venture readiness and proof gates:** [design/venture.md](./design/venture.md)\n\
              * **Dedicated platforms (`Sharbh Hub` and `Sharbh Gateway`):** [design/platforms.md](./design/platforms.md)\n\
              * **Visual design system:** [brand/DESIGN.md](./brand/DESIGN.md)\n\
              * **Brand and UI iconography:** [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md)\n\

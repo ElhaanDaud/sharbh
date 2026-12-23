@@ -725,6 +725,29 @@ fn readme_and_support_sync_blocks_link_business_model() {
 }
 
 #[test]
+fn readme_and_support_sync_blocks_link_venture_readiness() {
+    let dir = temp_repo("venture-links");
+    seed_minimal_repo(&dir);
+    let facts = scan_repo(&dir).unwrap_or_else(|e| panic!("scan failed: {e}"));
+
+    let readme_drawer = srx_docgen::render::render_block("readme_research_drawer", &facts)
+        .unwrap_or_else(|| panic!("missing readme_research_drawer"));
+    assert!(
+        readme_drawer.contains("[design/venture.md](./design/venture.md)"),
+        "readme_research_drawer missing design/venture.md link: {readme_drawer}"
+    );
+
+    let support_docs = srx_docgen::render::render_block("support_docs", &facts)
+        .unwrap_or_else(|| panic!("missing support_docs"));
+    assert!(
+        support_docs.contains("[design/venture.md](./design/venture.md)"),
+        "support_docs missing design/venture.md link: {support_docs}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn readme_and_support_sync_blocks_link_dedicated_platforms() {
     let dir = temp_repo("platforms-links");
     seed_minimal_repo(&dir);

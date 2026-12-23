@@ -191,7 +191,7 @@ flowchart TD
 
 ### Sharbh Trinity and Two-Track Architecture
 
-Sharbh uses a strict two-track boundary ([ADR-0009](./adr/0009-shulini.md)). Track A ships the `44`-crate Rust ADE with zero build or runtime dependency on Track B. Track B wings evolve in separate repositories behind shared seams (`StranglerSeam`, `ModuleSeam`, and `brand/tokens.toml`):
+Sharbh uses a strict two-track boundary ([ADR-0009](./adr/0009-shulini.md)). Track A ships the `44`-crate Rust ADE permanently in stable Rust with zero build or runtime dependency on Track B. Gated Act-2 Sharbh Labs wings evolve in separate repositories behind shared seams (`StranglerSeam`, `ModuleSeam`, and `brand/tokens.toml`); see [design/venture.md](./design/venture.md).
 
 | Track / Wing | Repository | Role |
 | :--- | :--- | :--- |
@@ -223,7 +223,7 @@ Full budget details live in [design/architecture.md](./design/architecture.md).
 </details>
 
 <details>
-<summary><strong>Accepted Architecture Decisions (15 ADRs)</strong></summary>
+<summary><strong>Accepted Architecture Decisions (16 ADRs)</strong></summary>
 
 Each external library sits behind a first-party Sharbh trait in [adr/README.md](./adr/README.md):
 
@@ -244,6 +244,7 @@ Each external library sits behind a first-party Sharbh trait in [adr/README.md](
 | [ADR-0013](./adr/0013-arcade.md) | Zero-dependency WebGL2 `srx-arcade` (`MIT`) | Procedural 3D developer arcade (`srx-arcade`, `srx-arcade-sys`) behind a route-scoped CSP airlock. |
 | [ADR-0014](./adr/0014-platforms.md) | Sibling-repo `Sharbh Hub` + `Sharbh Gateway` | `DSSE`+`TUF` manifest trust, `ZdrAssurance`, and Hugging Face / OpenCode Zen & Go `Interop`. |
 | [ADR-0015](./adr/0015-plugin.md) | Unified Plugin Ecosystem (`plugin.toml` + `JCS`) | Staged `v0.1.0`–`v0.4.0` plugins, `BLAKE3` lockfile, `Cedar` templates, and `WASI 0.3` boundary. |
+| [ADR-0016](./adr/0016-blobs.md) | Content-Verified Blob and Torrent Distribution | `iroh-blobs`, `hub_download.rs`, `BEP 52` codec, and default-off `--features blob-bt`. |
 
 </details>
 
@@ -343,7 +344,7 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 | [specs/README.md](./specs/README.md) | Ten normative Rust crate specifications, workspace DAG, and config map. |
 | [design/architecture.md](./design/architecture.md) | Master system architecture, CUJs, alternatives, NFRs, and file-by-file plan. |
 | [features/matrix.md](./features/matrix.md) | Cross-ADE feature matrix, token-overhead matrix, and auth-rotation matrix. |
-| [adr/README.md](./adr/README.md) | Thirteen accepted Architecture Decision Records and exit triggers. |
+| [adr/README.md](./adr/README.md) | Sixteen accepted Architecture Decision Records and exit triggers. |
 | [AGENTS.md](./AGENTS.md) | Clean-room rules, license allowlist, Mermaid standard, and ASD-STE100 rules. |
 
 <details>
@@ -358,6 +359,7 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.
 * [design/gtm.md](./design/gtm.md) — Master Go-to-Market (GTM) strategy, ICPs, PLG flywheel, and 16-track displacement playbook.
 * [design/business.md](./design/business.md) — Business model, two-pillar commercial boundary, unit economics, and permanent MIT pledge.
+* [design/venture.md](./design/venture.md) — Trinity 90/10 priority, `M0`–`M4` proof gates, and angel-readiness controls.
 * [design/platforms.md](./design/platforms.md) — Dedicated platforms (`hub.sharbh.dev`, `api.sharbh.dev`, `ADR-0014`), manifest trust, and aggregator interop.
 * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.
 * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, first-party `MIT` vector IR icons, and TUI glyph fallbacks.
