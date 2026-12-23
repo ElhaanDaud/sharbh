@@ -2,7 +2,7 @@
 # GENERATED FROM brand/tokens.toml + brand/themes/*.toml
 schema_version: 2
 version: "0.0.1"
-tokens_schema_sha256: "de4591a201bb7adc6fa262b5664695e174b1de9cc2680076c29a6088de4cf08b"
+tokens_schema_sha256: "42305704fa72e6b5a0d585b5fda32ce4ee50f147355a4926b4f91a781cab43e4"
 default_family: "sharbh"
 default_theme: "sharbh-dark"
 family_count: 10
@@ -75,12 +75,12 @@ The brand system unites three pillars derived from classical *Sharabheshwara* ic
 | Pillar | Source & Path | CLI / Extension | Palette & Syntax Strategy | Architecture Boundary |
 | :--- | :--- | :--- | :--- | :--- |
 | **`Sharbh`** (Center) | *Sharabha* / *Sharabheshwara* — Sovereign Synthesis | `sharbh` / `sr` (`srx`) | Slate / White (`258°`), balanced hexadic 6-hue spectrum, marbled emerald-green and cosmic sapphire-blue wings. | Immutable `srxd` kernel and 6 native surfaces. |
-| **`Prangri`** (Left Wing) | *Pratyangira* — Left-Hand Path (`Vamacara` / `Aghora`) | `prangri` / `pg` | `Indranila` midnight-sapphire (`237°`), flame-gold (`L <= 0.76`), lion-crimson; component chiaroscuro. | Out-of-tree `MIT` GUI toolkit or conditional Phase B2 `srx-gui` behind `StranglerSeam`. |
+| **`Prangri`** (Left Wing) | *Pratyangira* — Left-Hand Path (`Vamacara` / `Aghora`) | `prangri` / `pn` | `Indranila` midnight-sapphire (`237°`), flame-gold (`L <= 0.76`), lion-crimson; component chiaroscuro. | Out-of-tree `MIT` GUI toolkit or conditional Phase B2 `srx-gui` behind `StranglerSeam`. |
 | **`Shulni`** (Right Wing) | *Shulini* — Right-Hand Path (`Dakshinacara`) | `shulni` / `sn` (`.sn`) | Emerald obsidian (`166°`), bright emerald, jade-teal; 4-anchor algebraic editorial. | External `Interop` language over frozen 20-role `SyntaxTokens` (dot-prefix fallback, zero invented `.sn` keywords). |
 
-* **`Prangri` toolkit contract:** Consume `brand/tokens.toml` and `brand/themes/*.toml` via `From<Rgba8>`, enforce the 4 sealed `Safety Capsule` palettes, align to the `4 px` grid, and obey motion caps (`120/200 ms`, `<= 3 Hz`, `0 ms` reduced). Keep `pg` types out of `srx-kit`, `srx-tui`, `srx-mobile`, and `srx-web`.
+* **`Prangri` toolkit contract:** Consume `brand/tokens.toml` and `brand/themes/*.toml` via `From<Rgba8>`, enforce the 4 sealed `Safety Capsule` palettes, align to the `4 px` grid, and obey motion caps (`120/200 ms`, `<= 3 Hz`, `0 ms` reduced). Keep `pn` types out of `srx-kit`, `srx-tui`, `srx-mobile`, and `srx-web`.
 * **`Shulni` (`.sn`) syntax contract:** Bind future permissive `tree-sitter-shulini` captures strictly onto the 20 canonical `SyntaxTokens` roles (`keyword`, `keyword_control`, `type`, `type_builtin`, `function`, `function_builtin`, `string`, `string_escape`, `number`, `constant`, `comment`, `comment_doc`, `operator`, `punctuation`, `variable`, `variable_parameter`, `property`, `attribute`, `macro`, `tag`).
-* **Aliases:** `sr*` maps to `sharbh*`; `shulini*` and `sn*` map to `shulni*`; `pratyangira*` and `pg*` map to `prangri*`. `bhairav*` stays in `[meta.deprecated_aliases]` and resolves to `shulni*`.
+* **Aliases:** `sr*` maps to `sharbh*`; `shulini*` and `sn*` map to `shulni*`; `pratyangira*` and `pn*` map to `prangri*`. `bhairav*` stays in `[meta.deprecated_aliases]` and resolves to `shulni*`.
 
 ---
 
@@ -100,7 +100,7 @@ Sharbh ships **10 symmetric light/dark Indic-Scholarly families (`20` themes)** 
 | `nalanda` | `nalanda-dark` | `nalanda-light` | `mineral-fresco` | Fired Terracotta — design craft, warm clay |
 | `yantra` | `yantra-dark` | `yantra-light` | `triadic-cyanotype` | Verdigris Blueprint — clusters, CodeGraph, diffs |
 | `shulni` | `shulni-dark` | `shulni-light` | `algebraic-editorial` | Shulni (sn) — emerald obsidian & mint-emerald |
-| `prangri` | `prangri-dark` | `prangri-light` | `component-chiaroscuro` | Prangri (pg) — Indranila sapphire & flame-gold |
+| `prangri` | `prangri-dark` | `prangri-light` | `component-chiaroscuro` | Prangri (pn) — Indranila sapphire & flame-gold |
 <!-- srx:sync:end:brand_families_table -->
 
 <!-- srx:sync:start:brand_themes_table -->

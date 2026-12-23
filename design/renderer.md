@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [GUI Audit Pointer](./gui.md) | [ADR-0001](../adr/0001-ui.md) | [Surfaces Spec](../specs/surfaces.md) | [Master Architecture](./architecture.md) | [Roadmap](./roadmap.md) | [Workspace Rules](../AGENTS.md)
 
-The GPU renderer architecture and `srx-gui` evolution design moved into the **Prangri (`pg`)** toolkit submodule under `SharbhDev`:
+The GPU renderer architecture and `srx-gui` evolution design moved into the **Prangri (`pn`)** toolkit submodule under `SharbhDev`:
 
 * **Full renderer design:** [SharbhDev/prangri `design/renderer.md`](https://github.com/SharbhDev/prangri/blob/main/design/renderer.md).
 * **GUI framework audit:** [SharbhDev/prangri `design/gui.md`](https://github.com/SharbhDev/prangri/blob/main/design/gui.md).

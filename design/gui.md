@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Renderer Pointer](./renderer.md) | [ADR-0001](../adr/0001-ui.md) | [Master Architecture](./architecture.md) | [Design Index](./README.md) | [Workspace Rules](../AGENTS.md)
 
-The Rust GUI framework audit moved into the **Prangri (`pg`)** toolkit submodule under `SharbhDev`:
+The Rust GUI framework audit moved into the **Prangri (`pn`)** toolkit submodule under `SharbhDev`:
 
 * **Full GUI audit (29 libraries):** [SharbhDev/prangri `design/gui.md`](https://github.com/SharbhDev/prangri/blob/main/design/gui.md).
 * **Renderer architecture design:** [SharbhDev/prangri `design/renderer.md`](https://github.com/SharbhDev/prangri/blob/main/design/renderer.md).

@@ -18,7 +18,7 @@ Sharbh needs short interactive games on `sharbh.dev/learn/play/cedar/` that teac
 4. **Six-Export Command-Buffer ABI:** Expose `arcade_init`, `arcade_resize`, `arcade_tick`, `arcade_render`, `arcade_cmd_ptr`, and `arcade_input_ptr` with a `#[repr(C)]` `ArcadeHeader` and explicit return codes (`0` to `3`). Generate `boot.js` inside `crates/srx-arcade/src/boot.rs` using `core::mem::offset_of!`.
 5. **Route-Scoped Security Airlock:** Enable 3D WASM only on `sharbh.dev/learn/play/cedar/*` when `--arcade-dir <dir>` is passed to `srx-site`. Keep all other `sharbh.dev` routes and all of `sharbhdev.github.io/sharbh` at `0 B` JS and `0 B` WASM with `script-src 'none'`. Detach only `! Content-Security-Policy` in Cloudflare `_headers` and pin both `boot.js` and `srx_arcade.wasm` with `sha256-...` SRI digests via `srx_research::sha256::sha256_bytes`.
 6. **Progressive Enhancement:** Render the classic pure-HTML/CSS drill in normal DOM (no `<noscript>`). Hide it via class `arcade-active` only after WebGL2 starts.
-7. **Trinity Ownership:** Keep Sharbh ADE games in `sharbh`. Keep future Shulni (`srx-sn-arcade`) and Prangri (`srx-pg-arcade`) games in [SharbhDev/shulni](https://github.com/SharbhDev/shulni) and [SharbhDev/prangri](https://github.com/SharbhDev/prangri) with zero Track A dependency.
+7. **Trinity Ownership:** Keep Sharbh ADE games in `sharbh`. Keep future Shulni (`srx-sn-arcade`) and Prangri (`srx-pn-arcade`) games in [SharbhDev/shulni](https://github.com/SharbhDev/shulni) and [SharbhDev/prangri](https://github.com/SharbhDev/prangri) with zero Track A dependency.
 8. **CI Secret Isolation:** Split `.github/workflows/website.yml` into a secretless `build` job and an artifact-only `deploy` job.
 
 ## Trade-offs

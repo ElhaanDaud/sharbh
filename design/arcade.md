@@ -132,7 +132,7 @@ None. Scope, security airlock, crate split, ABI, and Trinity boundaries are lock
 * **Given:** A developer runs `CEDAR: BREACH` or views the post-run screen on `sharbh.dev/learn/play/cedar/`.
 * **When:** The developer presses `X` (or backtick `` ` ``) to toggle X-Ray Blueprint mode, then picks one of three `.sn` policy presets in Wave 4.
 * **Then:**
-  * The WebGL2 arena switches to `gl.LINES` wireframe. The semantic DOM drawer shows the active Cedar rule (`specs/sandbox.md`), `"Shulni .sn Policy Mirror"` snippet (`SN-IR-01` to `SN-IR-05` summary), and `"Arcade Telemetry (pg-sbc ABI v1 Schema)"` (`dt_us`, `p50`/`p95`/`p99`, draw calls).
+  * The WebGL2 arena switches to `gl.LINES` wireframe. The semantic DOM drawer shows the active Cedar rule (`specs/sandbox.md`), `"Shulni .sn Policy Mirror"` snippet (`SN-IR-01` to `SN-IR-05` summary), and `"Arcade Telemetry (pn-sbc ABI v1 Schema)"` (`dt_us`, `p50`/`p95`/`p99`, draw calls).
   * In Wave 4, the selected preset updates the live Rust gate rule and displays its verified static `.sn` snippet.
   * Direct links open `crates/srx-arcade`, `specs/sandbox.md`, `SharbhDev/shulni`, and `SharbhDev/prangri` on GitHub.
 
@@ -327,7 +327,7 @@ The command buffer starts with a fixed `#[repr(C)]` `ArcadeHeader` (`magic: u32`
 
 * **Pros:** Removes all policy mirror maintenance.
 * **Cons:** Gives systems developers no inspectable Sharbh, Shulni, or Prangri invariants.
-* **Decision Trade-Off:** Show clearly labeled `"Shulni .sn Policy Mirror"` snippets and `"pg-sbc ABI v1 Schema"` telemetry.
+* **Decision Trade-Off:** Show clearly labeled `"Shulni .sn Policy Mirror"` snippets and `"pn-sbc ABI v1 Schema"` telemetry.
 
 ### Alternative H: Building All Four Titles Upfront
 
@@ -400,10 +400,10 @@ The command buffer starts with a fixed `#[repr(C)]` `ArcadeHeader` (`magic: u32`
 ## Future Improvements
 
 * **Titles 2 to 4 (`undo`, `tokens`, `lattice`):** Add `CAS: CHRONO SHIFT`, `TOKEN: OVERDRIVE`, and `TRISHULA: CONTAINMENT` after Title 1 conversion validation (`<= 512_000 B` gzip combined).
-* **Submodule Aggregation (`srx-sn-arcade` and `srx-pg-arcade`):** Trigger when `SharbhDev/shulni` or `SharbhDev/prangri` publishes its first playable crate. Mount signed WASM cartridge artifacts under `sharbh.dev/learn/play/{shulni,prangri}/*` with zero Track A coupling.
+* **Submodule Aggregation (`srx-sn-arcade` and `srx-pn-arcade`):** Trigger when `SharbhDev/shulni` or `SharbhDev/prangri` publishes its first playable crate. Mount signed WASM cartridge artifacts under `sharbh.dev/learn/play/{shulni,prangri}/*` with zero Track A coupling.
 * **WebGPU Backend and Canvas2D Fallback:** Add WGSL parity shaders only after profiling shows WebGL2 limits on target laptops.
 * **Live `.sn` Compilation (`v0.4.0` `sn-host`):** Compile player-edited `.sn` rules in-browser.
-* **Direct `pg-sbc` Link:** Share display-list telemetry structs directly when `srx-arcade` links `pg-sbc`.
+* **Direct `pn-sbc` Link:** Share display-list telemetry structs directly when `srx-arcade` links `pn-sbc`.
 * **Stateless `#r=` Ghost Replay:** If added later, encode discrete integer-tick events only (`tick: u32`, `lane: u8`, `action: u8`), cap fragment length at `<= 512` chars and `decoded_ticks <= 18_000`, and label checksums as non-anti-cheat FNV-64 integrity checks.
 * **Offline `export-itch` ZIP and Rank Card PNG:** Package `index.html`, `boot.js`, `srx_arcade.wasm`, and `arcade.css` via `crates/srx-xtask/src/package/mod.rs:759` (`create_zip`). Keep inline SVG free of `<style>` and `style="` attributes for Safari compatibility.
 

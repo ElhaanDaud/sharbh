@@ -171,7 +171,7 @@ fn ver_surf_65_three_axis_precedence_and_aliases() {
             ThemeId::PrangriLight,
         ),
         (
-            "pg",
+            "pn",
             ThemeFamily::Prangri,
             ThemeId::PrangriDark,
             ThemeId::PrangriLight,
@@ -194,14 +194,14 @@ fn ver_surf_65_three_axis_precedence_and_aliases() {
         assert!(l.auto_polarity);
     }
 
-    // Legacy aliases (`dark`, `eink`, `oled`) and two-letter polarity aliases (`sr-*`, `sn-*`, `pg-*`).
+    // Legacy aliases (`dark`, `eink`, `oled`) and two-letter polarity aliases (`sr-*`, `sn-*`, `pn-*`).
     for (alias, expected) in [
         ("sr-dark", ThemeId::SharbhDark),
         ("sr-light", ThemeId::SharbhLight),
         ("sn-dark", ThemeId::ShulniDark),
         ("sn-light", ThemeId::ShulniLight),
-        ("pg-dark", ThemeId::PrangriDark),
-        ("pg-light", ThemeId::PrangriLight),
+        ("pn-dark", ThemeId::PrangriDark),
+        ("pn-light", ThemeId::PrangriLight),
     ] {
         assert_eq!(
             ThemeResolver::resolve(ResolveInput {

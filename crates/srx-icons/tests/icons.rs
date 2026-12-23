@@ -214,14 +214,14 @@ fn icon_mode_fallbacks_aliases_and_reduced_motion() {
     );
     assert_eq!(reg.text_symbol("missing-id", IconMode::AsciiOnly), "?");
     assert_eq!(reg.lookup("sn").map(|s| s.id), Some("shulni-lang"));
-    assert_eq!(reg.lookup("pg").map(|s| s.id), Some("prangri-gui"));
+    assert_eq!(reg.lookup("pn").map(|s| s.id), Some("prangri-gui"));
     assert_eq!(
         reg.status_label("shulni-lang", IconMode::BmpUnicode, false),
         Some(("λ", "Shulni language", ColorToken::EmeraldSeal))
     );
     assert_eq!(
         reg.status_label("prangri-gui", IconMode::AsciiOnly, false),
-        Some(("PG", "Prangri graphics engine", ColorToken::StormCobalt))
+        Some(("PN", "Prangri graphics engine", ColorToken::StormCobalt))
     );
     assert_eq!(
         reg.status_label("sharbh-mark", IconMode::AsciiOnly, false),

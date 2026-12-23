@@ -2,7 +2,7 @@
 // Zero-relocation .rodata tables, no_std-friendly Rust library.
 
 /// SHA-256 of LF-normalized `brand/tokens.toml` + sorted `brand/themes/*.toml`.
-pub const TOKENS_SCHEMA_SHA256: &str = "de4591a201bb7adc6fa262b5664695e174b1de9cc2680076c29a6088de4cf08b";
+pub const TOKENS_SCHEMA_SHA256: &str = "42305704fa72e6b5a0d585b5fda32ce4ee50f147355a4926b4f91a781cab43e4";
 
 pub const FAMILY_COUNT: usize = 10;
 pub const THEME_COUNT: usize = 22;
@@ -733,9 +733,9 @@ impl ThemeResolver {
             "light" => (Some("sharbh-light"), false),
             "oled" => (Some("shunya-dark"), false),
             "parchment" => (Some("patra-light"), false),
-            "pg" => (Some("prangri"), false),
-            "pg-dark" => (Some("prangri-dark"), false),
-            "pg-light" => (Some("prangri-light"), false),
+            "pn" => (Some("prangri"), false),
+            "pn-dark" => (Some("prangri-dark"), false),
+            "pn-light" => (Some("prangri-light"), false),
             "pratyangira" => (Some("prangri"), false),
             "pratyangira-dark" => (Some("prangri-dark"), false),
             "pratyangira-light" => (Some("prangri-light"), false),

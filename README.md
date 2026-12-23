@@ -197,7 +197,7 @@ Sharbh uses a strict two-track boundary ([ADR-0009](./adr/0009-shulini.md)). Tra
 | :--- | :--- | :--- |
 | **Track A (Center)** | [`SharbhDev/sharbh`](https://github.com/SharbhDev/sharbh) | `44`-crate pure-Rust ADE kernel, six surfaces, policy gate, and verification suite. |
 | **Track B (Right Wing)** | [`SharbhDev/shulni`](https://github.com/SharbhDev/shulni) | **Shulni (`sn` / `.sn`)** systems and AI-native language with strict ISO C11 backend (`G0`–`G17`). |
-| **Track B (Left Wing)** | [`SharbhDev/prangri`](https://github.com/SharbhDev/prangri) | **Prangri (`pg`)** pure-Rust GPU and low-memory `srx-sbc` GUI toolkit (`10` crates, `20` gates). |
+| **Track B (Left Wing)** | [`SharbhDev/prangri`](https://github.com/SharbhDev/prangri) | **Prangri (`pn`)** pure-Rust GPU and low-memory `srx-sbc` GUI toolkit (`10` crates, `20` gates). |
 
 <details>
 <summary><strong>Component Memory Budgets (16 GB Host Targets)</strong></summary>
@@ -328,7 +328,7 @@ In classical Indian mythology, **Sharabha** (Sharabheshwara) is Shiva's eight-ar
   <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trinity panoramic banner showing emerald-green winged Shulni on the viewer-left, marbled emerald-sapphire Sharbh at the center apex, and cosmic sapphire-blue winged Prangri on the viewer-right" width="100%" />
 </p>
 
-The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center) with two wing repositories: [**Prangri**](https://prangri.sharbh.dev/) ([GitHub](https://github.com/SharbhDev/prangri), `pg`, left wing), a pure-Rust GPU GUI toolkit, and [**Shulni**](https://shulni.sharbh.dev/) ([GitHub](https://github.com/SharbhDev/shulni), `sn` / `.sn`, right wing), a systems and AI-native programming language. See [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) for asset standards and [brand/social/README.md](./brand/social/README.md) for platform brand kits.
+The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center) with two wing repositories: [**Prangri**](https://prangri.sharbh.dev/) ([GitHub](https://github.com/SharbhDev/prangri), `pn`, left wing), a pure-Rust GPU GUI toolkit, and [**Shulni**](https://shulni.sharbh.dev/) ([GitHub](https://github.com/SharbhDev/shulni), `sn` / `.sn`, right wing), a systems and AI-native programming language. See [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) for asset standards and [brand/social/README.md](./brand/social/README.md) for platform brand kits.
 
 ---
 

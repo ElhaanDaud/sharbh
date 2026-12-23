@@ -1612,7 +1612,7 @@ fn build_website(
 <div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRINITY</div><h2>Three Repositories, Clear Boundaries</h2></div><a class=\"btn\" href=\"{}\">Brand &amp; Tokens {}</a></div>\n\
 <div class=\"grid grid-3 reveal-item\">\
 <div class=\"card card--active\"><div><div class=\"eyebrow\">HOST ADE &middot; sr / srx (You Are Here)</div><h3>Sharbh</h3><p class=\"muted\">Local-first pure-Rust runtime, PTY multiplexer, OS sandbox, and Cedar policy gate.</p></div><span class=\"card-foot\">sharbh.dev</span></div>\
-<a class=\"card-link\" href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">GUI TOOLKIT &middot; pg</div><h3>Prangri</h3><p class=\"muted\">Pure-Rust display IR, software compositor, hostile-input quarantine, and 512 MiB SBC framebuffer engine.</p></div><span class=\"card-foot\">prangri.sharbh.dev {}</span></a>\
+<a class=\"card-link\" href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">GUI TOOLKIT &middot; pn</div><h3>Prangri</h3><p class=\"muted\">Pure-Rust display IR, software compositor, hostile-input quarantine, and 512 MiB SBC framebuffer engine.</p></div><span class=\"card-foot\">prangri.sharbh.dev {}</span></a>\
 <a class=\"card-link\" href=\"https://shulni.sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">COMPILER &middot; sn / .sn</div><h3>Shulni</h3><p class=\"muted\">Zero-dependency pure-Rust bootstrap compiler and strict ISO C11 systems language.</p></div><span class=\"card-foot\">shulni.sharbh.dev {}</span></a>\
 </div>\n\
 </section>\n\

@@ -272352,7 +272352,7 @@ items:
     verdict: Interop
     domain: Skills and Specs
     title: No UI toolkit co-design
-    summary: Offers no equivalent to Prangri (pg).
+    summary: Offers no equivalent to Prangri (pn).
     origin: dossier
     origin_ref: dossiers/nerd/README.md#L103
     sharbh_owner: srxd
@@ -322892,7 +322892,7 @@ items:
     verdict: Interop
     domain: Skills and Specs
     title: No UI co-design
-    summary: Ships no Misery Floor GUI toolkit equivalent to Prangri (pg).
+    summary: Ships no Misery Floor GUI toolkit equivalent to Prangri (pn).
     origin: dossier
     origin_ref: dossiers/zerolang/README.md#L116
     sharbh_owner: srx-oracle

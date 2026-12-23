@@ -795,7 +795,7 @@ fn run_parity_sbc(repo_root: &Path) -> Result<(), String> {
             ],
         )?;
         println!(
-            "OK: Wave 2 srx-sbc Pratyangira .sn core and pg-sbc workspace tests passed G13 RGB565/C8 LUT + 1000-frame parity and G16 ABI check (SRX_ABI_VERSION=1u)."
+            "OK: Wave 2 srx-sbc Pratyangira .sn core and pn-sbc workspace tests passed G13 RGB565/C8 LUT + 1000-frame parity and G16 ABI check (SRX_ABI_VERSION=1u)."
         );
         Ok(())
     })();
