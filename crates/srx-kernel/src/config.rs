@@ -729,6 +729,10 @@ pub fn toml_to_jcs(raw_toml: &str) -> Result<String, KernelError> {
                 || k.starts_with("mcp.")
                 || k == "hub"
                 || k.starts_with("hub.")
+                || k == "surface"
+                || k.starts_with("surface.")
+                || k == "ui"
+                || k.starts_with("ui.")
             {
                 let json_v = serde_json::to_value(v)
                     .map_err(|e| KernelError::ConfigWeakenDenied(format!("{k}: {e}")))?;
@@ -1130,6 +1134,8 @@ struct PartialConfig {
     hooks_fail_closed: Option<bool>,
     theme: Option<serde_json::Value>,
     fonts: Option<serde_json::Value>,
+    surface: Option<serde_json::Value>,
+    ui: Option<serde_json::Value>,
     #[serde(rename = "icons.theme")]
     icons_theme: Option<serde_json::Value>,
     #[serde(rename = "icons.mode")]
@@ -1290,8 +1296,12 @@ fn apply_layer(
         for key in map.keys() {
             if key == "theme"
                 || key == "fonts"
+                || key == "surface"
+                || key == "ui"
                 || key.starts_with("theme.")
                 || key.starts_with("fonts.")
+                || key.starts_with("surface.")
+                || key.starts_with("ui.")
             {
                 return Err(KernelError::ConfigWeakenDenied(key.clone()));
             }
@@ -1326,6 +1336,12 @@ fn apply_layer(
         }
         if parsed.fonts.is_some() {
             return Err(KernelError::ConfigWeakenDenied("fonts".into()));
+        }
+        if parsed.surface.is_some() {
+            return Err(KernelError::ConfigWeakenDenied("surface".into()));
+        }
+        if parsed.ui.is_some() {
+            return Err(KernelError::ConfigWeakenDenied("ui".into()));
         }
         if parsed.icons_theme.is_some() {
             return Err(KernelError::ConfigWeakenDenied("icons.theme".into()));
@@ -1562,6 +1578,10 @@ pub fn parse_style_config_layers(
                     || k.starts_with("theme.")
                     || k == "fonts"
                     || k.starts_with("fonts.")
+                    || k == "surface"
+                    || k.starts_with("surface.")
+                    || k == "ui"
+                    || k.starts_with("ui.")
                 {
                     push_rejected(k);
                 }
@@ -1580,6 +1600,131 @@ pub fn parse_style_config_layers(
                 == Some("never")
             {
                 push_rejected("icons.reduced_motion");
+            }
+        }
+    }
+
+    cfg
+}
+
+/// Parsed `[surface]` adaptive fidelity configuration across `OrgMdm`, `UserGlobal`, and repo layers (`INV-SURF-02`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SurfaceConfig {
+    pub profile: String,
+    pub level_pct: Option<u8>,
+    pub backdrop_mode: String,
+    pub max_refresh_hz: Option<u32>,
+    pub org_mdm_max_fidelity: Option<String>,
+    pub rejected_repo_surface_keys: Vec<String>,
+}
+
+impl Default for SurfaceConfig {
+    fn default() -> Self {
+        Self {
+            profile: "auto".to_owned(),
+            level_pct: None,
+            backdrop_mode: "auto".to_owned(),
+            max_refresh_hz: None,
+            org_mdm_max_fidelity: None,
+            rejected_repo_surface_keys: Vec::new(),
+        }
+    }
+}
+
+fn fidelity_rank(s: &str) -> Option<u8> {
+    match s {
+        "terminal" => Some(0),
+        "embedded" => Some(1),
+        "flat" => Some(2),
+        "balanced" => Some(3),
+        "full" => Some(4),
+        _ => None,
+    }
+}
+
+/// Parses `OrgMdm`, `UserGlobal`, and untrusted repo TOML layers into a [`SurfaceConfig`].
+///
+/// Repo `[surface]` and `[ui]` keys are always rejected and scrubbed with [`LinearSecretMatcher`].
+/// `OrgMdm` `max_fidelity` is tighten-only and never raises a lower concrete user profile.
+pub fn parse_surface_config_layers(
+    org_mdm_toml: Option<&str>,
+    user_global_toml: Option<&str>,
+    repo_toml: Option<&str>,
+) -> SurfaceConfig {
+    let mut cfg = SurfaceConfig::default();
+
+    if let Some(raw) = org_mdm_toml
+        && let Ok(val) = toml::from_str::<toml::Value>(raw)
+        && let Some(surf_tbl) = val.get("surface").and_then(toml::Value::as_table)
+        && let Some(s) = surf_tbl.get("max_fidelity").and_then(toml::Value::as_str)
+        && fidelity_rank(s).is_some()
+    {
+        cfg.org_mdm_max_fidelity = Some(s.to_owned());
+    }
+
+    if let Some(raw) = user_global_toml
+        && let Ok(val) = toml::from_str::<toml::Value>(raw)
+        && let Some(surf_tbl) = val.get("surface").and_then(toml::Value::as_table)
+    {
+        if let Some(p) = surf_tbl.get("profile").and_then(toml::Value::as_str)
+            && (p == "auto" || fidelity_rank(p).is_some())
+        {
+            cfg.profile = p.to_owned();
+        }
+        if let Some(pct) = surf_tbl.get("level_pct").and_then(toml::Value::as_integer)
+            && (0..=100).contains(&pct)
+        {
+            cfg.level_pct = Some(pct as u8);
+        }
+        if let Some(bm) = surf_tbl.get("backdrop_mode").and_then(toml::Value::as_str)
+            && matches!(bm, "auto" | "vibrancy" | "opaque")
+        {
+            cfg.backdrop_mode = bm.to_owned();
+        }
+        if let Some(hz) = surf_tbl
+            .get("max_refresh_hz")
+            .and_then(toml::Value::as_integer)
+            && hz > 0
+            && let Ok(hz_u32) = u32::try_from(hz)
+        {
+            cfg.max_refresh_hz = Some(hz_u32);
+        }
+    }
+
+    if let Some(max_s) = cfg.org_mdm_max_fidelity.as_deref()
+        && let Some(max_r) = fidelity_rank(max_s)
+        && let Some(cur_r) = fidelity_rank(&cfg.profile)
+        && cur_r > max_r
+    {
+        cfg.profile = max_s.to_owned();
+    }
+
+    if let Some(raw) = repo_toml
+        && let Ok(val) = toml::from_str::<toml::Value>(raw)
+        && let Some(root_tbl) = val.as_table()
+    {
+        let scrubber = LinearSecretMatcher::new();
+        let mut push_rejected = |key: &str| {
+            let (clean, _) = scrubber.redact(key);
+            if !cfg.rejected_repo_surface_keys.contains(&clean) {
+                cfg.rejected_repo_surface_keys.push(clean);
+            }
+        };
+        for (k, v) in root_tbl {
+            if k == "surface" || k == "ui" {
+                if let Some(tbl) = v.as_table() {
+                    if tbl.is_empty() {
+                        push_rejected(k);
+                    } else {
+                        for sub in tbl.keys() {
+                            push_rejected(&format!("{k}.{sub}"));
+                        }
+                    }
+                } else {
+                    push_rejected(k);
+                }
+            } else if k.starts_with("surface.") || k.starts_with("ui.") {
+                push_rejected(k);
             }
         }
     }

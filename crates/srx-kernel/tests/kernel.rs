@@ -355,6 +355,8 @@ fn inv_surf_02_repo_layer_rejects_chrome_style_and_motion_relaxation() {
     let denied_payloads = [
         r#"{"theme":{"theme":"light"}}"#,
         r#"{"fonts":{"font_profile":"sharbh-go"}}"#,
+        r#"{"surface":{"profile":"full","shader":"custom"}}"#,
+        r#"{"ui":{"blur":true}}"#,
         r#"{"icons.theme":"hc-dark"}"#,
         r#"{"icons.mode":"nerd-font"}"#,
         r#"{"icons.reduced_motion":"never"}"#,
@@ -367,6 +369,60 @@ fn inv_surf_02_repo_layer_rejects_chrome_style_and_motion_relaxation() {
         let cli_ok = resolver.resolve(None, Some(payload), None, None, false);
         assert!(cli_ok.is_ok(), "expected cli layer to permit {payload}");
     }
+}
+
+#[test]
+fn surface_config_layers_enforce_mdm_tighten_only_and_reject_repo_keys() {
+    use srx_kernel::{parse_style_config_layers, parse_surface_config_layers, toml_to_jcs};
+
+    let mdm = "[surface]\nmax_fidelity = \"balanced\"\n";
+    let user_high = "[surface]\nprofile = \"full\"\nlevel_pct = 80\nbackdrop_mode = \"opaque\"\nmax_refresh_hz = 240\n";
+    let repo = "[surface]\nprofile = \"full\"\nshader = \"custom\"\n[ui]\nblur = true\n";
+
+    let cfg = parse_surface_config_layers(Some(mdm), Some(user_high), Some(repo));
+    assert_eq!(cfg.profile, "balanced");
+    assert_eq!(cfg.level_pct, Some(80));
+    assert_eq!(cfg.backdrop_mode, "opaque");
+    assert_eq!(cfg.max_refresh_hz, Some(240));
+    assert_eq!(cfg.org_mdm_max_fidelity.as_deref(), Some("balanced"));
+    assert!(
+        cfg.rejected_repo_surface_keys
+            .iter()
+            .any(|k| k == "surface.profile")
+    );
+    assert!(
+        cfg.rejected_repo_surface_keys
+            .iter()
+            .any(|k| k == "surface.shader")
+    );
+    assert!(
+        cfg.rejected_repo_surface_keys
+            .iter()
+            .any(|k| k == "ui.blur")
+    );
+
+    // MDM tighten-only must never loosen a lower user profile.
+    let user_low = "[surface]\nprofile = \"flat\"\nlevel_pct = 150\nbackdrop_mode = \"invalid\"\nmax_refresh_hz = 0\n";
+    let low_cfg = parse_surface_config_layers(Some(mdm), Some(user_low), None);
+    assert_eq!(low_cfg.profile, "flat");
+    assert_eq!(low_cfg.level_pct, None);
+    assert_eq!(low_cfg.backdrop_mode, "auto");
+    assert_eq!(low_cfg.max_refresh_hz, None);
+
+    // parse_style_config_layers also records rejected [surface] and [ui] repo tables.
+    let style = parse_style_config_layers(None, None, Some(repo));
+    assert!(
+        style
+            .rejected_repo_style_keys
+            .iter()
+            .any(|k| k == "surface")
+    );
+    assert!(style.rejected_repo_style_keys.iter().any(|k| k == "ui"));
+
+    // toml_to_jcs deterministically includes [surface].
+    let jcs = toml_to_jcs(user_high).unwrap_or_else(|e| panic!("toml_to_jcs: {e}"));
+    assert!(jcs.contains("\"surface\""));
+    assert!(jcs.contains("\"backdrop_mode\":\"opaque\""));
 }
 
 fn make_plan_item(
