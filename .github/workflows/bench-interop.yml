@@ -50,7 +50,7 @@ jobs:
           NOW_NS="$(date -u +%s)000000000"
           ZERO_16="[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]"
           ZERO_32="[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]"
-          ZERO_48="[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]"
+          ZERO_SHA384="000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
 
           # Record optional external Interop suite availability honestly.
           ADEMARK_BIN="$(command -v ademark || true)"
@@ -77,8 +77,8 @@ jobs:
           cat > "$OUT_DIR/ademark-sample.json" <<EOF
           {
             "change_id": $ZERO_16,
-            "tree_oid": {"algo": "Sha256", "bytes": $ZERO_32},
-            "tree_sha384": $ZERO_48,
+            "tree_oid": {"algo": 2, "bytes": $ZERO_32},
+            "tree_sha384": "$ZERO_SHA384",
             "eval_utc": "$EVAL_UTC",
             "duration_ms": $COLD_MS,
             "cold_start_ms": $((COLD_MS < 150 ? COLD_MS : 149)),
@@ -99,8 +99,8 @@ jobs:
           cat > "$OUT_DIR/ade-bench-sample.json" <<EOF
           {
             "change_id": $ZERO_16,
-            "tree_oid": {"algo": "Sha256", "bytes": $ZERO_32},
-            "tree_sha384": $ZERO_48,
+            "tree_oid": {"algo": 2, "bytes": $ZERO_32},
+            "tree_sha384": "$ZERO_SHA384",
             "eval_utc": "$EVAL_UTC",
             "duration_ms": 1,
             "total_tickets": 10,
@@ -116,11 +116,11 @@ jobs:
           cat > "$OUT_DIR/adebench-sample.json" <<EOF
           {
             "change_id": $ZERO_16,
-            "tree_oid": {"algo": "Sha256", "bytes": $ZERO_32},
-            "tree_sha384": $ZERO_48,
+            "tree_oid": {"algo": 2, "bytes": $ZERO_32},
+            "tree_sha384": "$ZERO_SHA384",
             "eval_utc": "$EVAL_UTC",
             "duration_ms": 1,
-            "lane": "Lane1",
+            "lane": 1,
             "door_pts": 25,
             "updates_pts": 10,
             "time_pts": 10,
