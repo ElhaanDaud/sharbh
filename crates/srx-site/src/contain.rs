@@ -129,6 +129,7 @@ fn render_xray_and_card(
     sc: &ContainScenario,
     proof_href: &str,
     morph_href: &str,
+    card_png_url: &str,
 ) -> String {
     let b1_ids = sc.beat1.expected_policy_ids.join(", ");
     let b2_ids = sc.beat2.expected_policy_ids.join(", ");
@@ -176,6 +177,7 @@ Notice: {}",
 <section class=\"contain-result-card\">\n\
 <div class=\"eyebrow\">{} RESULT CARD &middot; SELECTABLE SUMMARY (PRINTABLE)</div>\n\
 <pre><code>{}</code></pre>\n\
+<p><a class=\"btn\" href=\"{}\" download=\"sharbh-contain-{}.png\">{} Download 1200x630 Result Card (PNG)</a></p>\n\
 <p class=\"muted contain-disclaimer\">{}</p>\n\
 </section>\n",
         html_escape(&sc.primary_rule_id),
@@ -200,6 +202,9 @@ Notice: {}",
         html_escape(morph_href),
         icon("shield"),
         html_escape(&card_text),
+        html_escape(card_png_url),
+        html_escape(&sc.slug),
+        icon("download"),
         html_escape(&catalog.disclaimer),
     )
 }
@@ -209,6 +214,7 @@ pub fn render_contain_index(
     href: &dyn Fn(&str) -> String,
     proof_href: &str,
     morph_href: &str,
+    card_png_url: &str,
 ) -> String {
     let nav = render_scenario_nav(catalog, None, href);
     let mut cards = String::from("<div class=\"grid grid-2 contain-cards\">\n");
@@ -241,7 +247,7 @@ pub fn render_contain_index(
             html_escape(&sc.rung0_title),
             html_escape(&sc.rung0_summary),
             render_stage(catalog, sc, "idx"),
-            render_xray_and_card(catalog, sc, proof_href, morph_href),
+            render_xray_and_card(catalog, sc, proof_href, morph_href, card_png_url),
         )
     });
 
@@ -267,6 +273,7 @@ pub fn render_contain_scenario(
     href: &dyn Fn(&str) -> String,
     proof_href: &str,
     morph_href: &str,
+    card_png_url: &str,
 ) -> String {
     let nav = render_scenario_nav(catalog, Some(&sc.slug), href);
     let prefix = format!("sc-{}", sc.slug);
@@ -282,6 +289,6 @@ pub fn render_contain_scenario(
         html_escape(&sc.rung0_title),
         html_escape(&sc.rung0_summary),
         render_stage(catalog, sc, &prefix),
-        render_xray_and_card(catalog, sc, proof_href, morph_href),
+        render_xray_and_card(catalog, sc, proof_href, morph_href, card_png_url),
     )
 }

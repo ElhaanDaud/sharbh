@@ -1,5 +1,6 @@
 pub mod cli;
 pub mod contain;
+pub mod contain_og;
 pub mod diagrams;
 pub mod error;
 #[allow(dead_code)]
@@ -269,6 +270,7 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
         opts.arcade_dir.as_deref(),
         opts.pitch_media_dir.as_deref(),
     )?;
+    crate::contain_og::write_contain_og_cards(&data.contain_catalog, &opts.out)?;
     let asset_versions = compute_asset_versions(&opts.out.join("assets"))?;
     let resolver = UrlResolver::new(&opts.origin, &opts.base_path)
         .with_asset_versions(asset_versions)

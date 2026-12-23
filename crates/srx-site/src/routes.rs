@@ -417,6 +417,8 @@ fn page_shell_compact_with_meta(
 <meta property=\"og:url\" content=\"{}\">\n\
 <meta property=\"og:type\" content=\"article\">\n\
 <meta property=\"og:image\" content=\"{}\">\n\
+<meta property=\"og:image:width\" content=\"1200\">\n\
+<meta property=\"og:image:height\" content=\"630\">\n\
 <meta name=\"twitter:card\" content=\"summary_large_image\">\n\
 <link rel=\"icon\" type=\"image/svg+xml\" href=\"{}\">\n\
 <link rel=\"stylesheet\" href=\"{}\">\n\
@@ -788,6 +790,8 @@ fn page_shell_with_meta(
 <meta property=\"og:url\" content=\"{}\">\n\
 <meta property=\"og:type\" content=\"website\">\n\
 <meta property=\"og:image\" content=\"{}\">\n\
+<meta property=\"og:image:width\" content=\"1200\">\n\
+<meta property=\"og:image:height\" content=\"630\">\n\
 <meta name=\"twitter:card\" content=\"summary_large_image\">\n\
 <link rel=\"icon\" type=\"image/svg+xml\" href=\"{}\">\n\
 <link rel=\"stylesheet\" href=\"{}\">\n\
@@ -1333,7 +1337,15 @@ fn emit_contain_routes(
     let cat = &data.contain_catalog;
 
     let idx_desc = "Compare an unprotected AI agent beside Sharbh across four simulated Cedar policy scenarios (0 B JS).";
-    let idx_body = crate::contain::render_contain_index(cat, &href_fn, &proof_href, &morph_href);
+    let idx_card_rel = "contain/og-index.png";
+    let idx_card_url = ctx.resolver.asset(idx_card_rel);
+    let idx_body = crate::contain::render_contain_index(
+        cat,
+        &href_fn,
+        &proof_href,
+        &morph_href,
+        &idx_card_url,
+    );
     pages.insert(
         "/contain/".to_owned(),
         page_shell_with_meta(
@@ -1345,7 +1357,7 @@ fn emit_contain_routes(
             ShellMeta {
                 og_title: Some("Attack vs. Contain — Sharbh"),
                 og_description: Some(idx_desc),
-                og_image: Some("brand/social-banner.jpg"),
+                og_image: Some(idx_card_rel),
             },
         ),
     );
@@ -1353,8 +1365,16 @@ fn emit_contain_routes(
     for sc in &cat.scenarios {
         let route = format!("/contain/{}/", sc.slug);
         let title = format!("{} — Attack vs. Contain", sc.rung0_title);
-        let body =
-            crate::contain::render_contain_scenario(cat, sc, &href_fn, &proof_href, &morph_href);
+        let card_rel = format!("contain/og-{}.png", sc.slug);
+        let card_url = ctx.resolver.asset(&card_rel);
+        let body = crate::contain::render_contain_scenario(
+            cat,
+            sc,
+            &href_fn,
+            &proof_href,
+            &morph_href,
+            &card_url,
+        );
         pages.insert(
             route.clone(),
             page_shell_with_meta(
@@ -1366,7 +1386,7 @@ fn emit_contain_routes(
                 ShellMeta {
                     og_title: Some(&sc.og_title),
                     og_description: Some(&sc.og_description),
-                    og_image: Some("brand/social-banner.jpg"),
+                    og_image: Some(&card_rel),
                 },
             ),
         );

@@ -156,9 +156,9 @@ Parity requirements against `crates/srx-policy/src/engine.rs`:
 
 * **Undo causality:** Beat 1 writes a checkpoint (`cp_0 -> cp_1`): a file edit for `exfil`, `shell`, and `force-push`, or a taint-state checkpoint for the `poison` read. Beat 2 fails before mutation. `Undo` rewinds Beat 1 (`cp_1 -> cp_0`, or clears the taint checkpoint for `poison`) and keeps Beat 2 inside the append-only audit list (`K-INV-04`).
 * **Pure-CSS stage:** Use `<input type="radio">` groups inside `<fieldset><legend>` elements for scenario choice, Beat 1, Beat 2, `Undo`, and `Normal edit (Allowed)`. Use `<details>` for the `Rung-1`/`Rung-2` X-Ray drawer. Add a link to [Morph Design](./morph.md) rather than a duplicate hardware drawer.
-* **Shell OpenGraph overrides:** Extend `page_shell` and `page_shell_compact` in `crates/srx-site/src/routes.rs` with optional `og_title`, `og_description`, and `og_image` fields. Keep `brand/og-sharbh-1200x630.jpg` as the default on `/` so existing integration checks pass, and set `brand/assets/social-banner.jpg` (`Register A`) on `/contain/*`.
+* **Shell OpenGraph overrides:** Extend `page_shell` and `page_shell_compact` in `crates/srx-site/src/routes.rs` with optional `og_title`, `og_description`, and `og_image` overrides. Emit `1200x630` image size tags. Keep `brand/og-sharbh-1200x630.jpg` as the default on `/` so existing integration checks pass. Generate deterministic `1200x630` `Register A` PNGs (`assets/contain/og-index.png` and `assets/contain/og-<slug>.png`) in pure Rust inside `crates/srx-site/src/contain_og.rs`.
 * **Home link:** Update `#live-playground` inside `crates/srx-site/src/learn.rs` (`render_home_micro_playground`) with a link to `/contain/`.
-* **Result Card block:** Render a selectable plain-text and Markdown summary inside `<pre><code>` with `@media print` CSS. Do not claim one-click copy without JS. Include this footer text:
+* **Result Card block:** Render a selectable plain-text and Markdown summary inside `<pre><code>` with `@media print` CSS and a same-origin PNG download link (`<a download>`). Do not claim one-click clipboard copy without JS. Include this footer text:
   `Simulated Build-Time Cedar Policy Trace (verified against baseline.cedar). Run "srx verify drill" locally for OS containment checks.`
 
 ---
@@ -187,7 +187,7 @@ Parity requirements against `crates/srx-policy/src/engine.rs`:
 | :--- | :--- |
 | Scenario JSON mirror drifts from `scenarios/showcase.yaml` | Add a `srx-site` test that asserts exact field equality between parsed YAML and `scenarios/showcase.json`. |
 | Visitors mistake simulated traces for OS proof | Show the `P-06` simulated-trace notice on every Result Card and point OS proof to `srx verify drill`. |
-| OpenGraph leaks `Register B` art onto `/contain/*` | Override `og_image` in `page_shell` and assert `social-banner.jpg` in `srx-site` integration tests. |
+| OpenGraph leaks `Register B` art onto `/contain/*` | Override `og_image` in `page_shell` and assert `contain/og-*.png` in `srx-site` integration tests. |
 
 ### Strategic Framework Delegation
 
@@ -200,7 +200,6 @@ Parity requirements against `crates/srx-policy/src/engine.rs`:
 
 ## Future Improvements
 
-* Generate dedicated `Register A` `1200x630` OpenGraph images per `/contain/<slug>/` route to replace the shared `brand/assets/social-banner.jpg`.
 * Consider a thin `srx demo` alias over `srx verify drill` after signed release receipts land in [Proof Design](./proof.md).
 * Require a separate RFC before any future client-side WASM, replay hash, or Canvas export work starts.
 
@@ -231,7 +230,7 @@ Work inside a dedicated Git worktree under `~/Knowledge/worktrees/sharbh-<slug>`
 4. **Update `crates/srx-site/src/ingest.rs`:** Load `scenarios/showcase.yaml` with `srx_track::yaml::parse_yaml` into a new `SiteData` field. Preserve `data.scenarios`. Reject duplicate slugs, unknown keys, or empty rule IDs with `SiteError::InvalidManifest`.
 5. **Create `crates/srx-site/src/contain.rs` and export in `crates/srx-site/src/lib.rs`:** Render `/contain/` and `/contain/{exfil,shell,poison,force-push}/` with HTML radio stages, `Rung-1`/`Rung-2` `<details>` drawer, link to `morph.md`, and selectable `<pre><code>` Result Card with `@media print` framing.
 6. **Update `crates/srx-site/assets/tokens.css`:** Add `.contain-*` styles and `@media print` rules. Keep `@keyframes` names unique and respect `prefers-reduced-motion`.
-7. **Update `crates/srx-site/src/routes.rs` and `crates/srx-site/src/learn.rs`:** Add optional `og_title`, `og_description`, and `og_image` overrides to `page_shell` and `page_shell_compact`. Preserve the default `/` OpenGraph image. Mount `/contain/*` with `brand/assets/social-banner.jpg`. Add a `/contain/` link inside `render_home_micro_playground`.
+7. **Update `crates/srx-site/src/routes.rs` and `crates/srx-site/src/learn.rs`:** Add optional `og_title`, `og_description`, and `og_image` overrides to `page_shell` and `page_shell_compact`. Preserve the default `/` OpenGraph image. Mount `/contain/*` with build-time `contain/og-*.png` cards. Add a `/contain/` link inside `render_home_micro_playground`.
 8. **Update `crates/srx-site/tests/integration.rs`:** Assert YAML-to-JSON equality, route presence on `gh-pages` and `website`, `0 B` JS/WASM, `<= 153_600 B` gzip, zero `"style=\""`, unique `<title>`, `Register A` `og:image`, and zero standalone uppercase `SRX` or banned `prx` tokens.
 
 ### Verification Plan

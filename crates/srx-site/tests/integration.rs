@@ -2644,17 +2644,36 @@ fn contain_routes_and_yaml_json_parity() {
             manifest.wasm_file_count, 0,
             "{label}: expected 0 WASM files"
         );
+        let idx_png = fs::read(out.join("assets/contain/og-index.png"))
+            .unwrap_or_else(|e| panic!("{label}: read og-index.png: {e}"));
+        assert_eq!(
+            &idx_png[..8],
+            b"\x89PNG\r\n\x1a\n",
+            "{label}: og-index.png bad signature"
+        );
+        assert_eq!(
+            u32::from_be_bytes([idx_png[16], idx_png[17], idx_png[18], idx_png[19]]),
+            1200
+        );
+        assert_eq!(
+            u32::from_be_bytes([idx_png[20], idx_png[21], idx_png[22], idx_png[23]]),
+            630
+        );
         assert!(
-            out.join("assets/brand/social-banner.jpg").is_file(),
-            "{label}: social-banner.jpg must not be pruned"
+            idx_png.len() < 65_536,
+            "{label}: og-index.png exceeds 64 KiB"
         );
 
         let mut titles = std::collections::BTreeSet::new();
         let idx_html = fs::read_to_string(out.join("contain/index.html"))
             .unwrap_or_else(|e| panic!("{label}: read contain/index.html: {e}"));
         assert!(
-            idx_html.contains("brand/social-banner.jpg?v="),
+            idx_html.contains("contain/og-index.png?v="),
             "{label}: contain index missing Register A og:image"
+        );
+        assert!(
+            idx_html.contains("og:image:width\" content=\"1200\""),
+            "{label}: contain index missing og:image:width"
         );
         assert!(
             idx_html.contains("Simulated Build-Time Cedar Policy Trace"),
@@ -2666,12 +2685,37 @@ fn contain_routes_and_yaml_json_parity() {
         );
 
         for sc in &cat.scenarios {
+            let png_rel = format!("assets/contain/og-{}.png", sc.slug);
+            let png_bytes = fs::read(out.join(&png_rel))
+                .unwrap_or_else(|e| panic!("{label}: read {png_rel}: {e}"));
+            assert_eq!(
+                &png_bytes[..8],
+                b"\x89PNG\r\n\x1a\n",
+                "{label}: {png_rel} bad signature"
+            );
+            assert_eq!(
+                u32::from_be_bytes([png_bytes[16], png_bytes[17], png_bytes[18], png_bytes[19]]),
+                1200
+            );
+            assert_eq!(
+                u32::from_be_bytes([png_bytes[20], png_bytes[21], png_bytes[22], png_bytes[23]]),
+                630
+            );
+            assert!(
+                png_bytes.len() < 65_536,
+                "{label}: {png_rel} exceeds 64 KiB"
+            );
+
             let rel = format!("contain/{}/index.html", sc.slug);
             let html = fs::read_to_string(out.join(&rel))
                 .unwrap_or_else(|e| panic!("{label}: read {rel}: {e}"));
             assert!(
-                html.contains("brand/social-banner.jpg?v="),
+                html.contains(&format!("contain/og-{}.png?v=", sc.slug)),
                 "{label}: {rel} missing Register A og:image"
+            );
+            assert!(
+                html.contains(&format!("download=\"sharbh-contain-{}.png\"", sc.slug)),
+                "{label}: {rel} missing PNG download link"
             );
             assert!(
                 html.contains(&sc.og_title),
