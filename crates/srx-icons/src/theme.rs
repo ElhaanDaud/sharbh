@@ -173,3 +173,114 @@ pub const fn rgba8_to_rgb(c: Rgba8) -> crate::palette::Rgb {
 pub const fn static_table_bytes() -> usize {
     STATIC_TABLE_BYTES
 }
+
+/// Alpha floor at or above which translucent Zone-1 scrims snap to fully opaque (`1.0`).
+pub const ZONE1_SCRIM_OPAQUE_SNAP: f64 = 0.92;
+
+fn srgb_channel_to_linear(channel: u8) -> f64 {
+    let c = f64::from(channel) / 255.0;
+    if c <= 0.040_45 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn linear_to_luminance(rgb: [f64; 3]) -> f64 {
+    0.212_6 * rgb[0] + 0.715_2 * rgb[1] + 0.072_2 * rgb[2]
+}
+
+fn contrast_ratio_lum(l1: f64, l2: f64) -> f64 {
+    let (hi, lo) = if l1 >= l2 { (l1, l2) } else { (l2, l1) };
+    (hi + 0.05) / (lo + 0.05)
+}
+
+fn solve_scrim_alpha_min_rgb(fg: Rgba8, pane: Rgba8, target_contrast: f64) -> f64 {
+    let fg_lum = linear_to_luminance([
+        srgb_channel_to_linear(fg.r),
+        srgb_channel_to_linear(fg.g),
+        srgb_channel_to_linear(fg.b),
+    ]);
+    let pane_lin = [
+        srgb_channel_to_linear(pane.r),
+        srgb_channel_to_linear(pane.g),
+        srgb_channel_to_linear(pane.b),
+    ];
+    let backdrops = [[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]];
+    for step in 0..=100u32 {
+        let alpha = f64::from(step) / 100.0;
+        let inv = 1.0 - alpha;
+        let meets_all = backdrops.iter().all(|bg| {
+            let mixed = [
+                pane_lin[0] * alpha + bg[0] * inv,
+                pane_lin[1] * alpha + bg[1] * inv,
+                pane_lin[2] * alpha + bg[2] * inv,
+            ];
+            let bg_lum = linear_to_luminance(mixed);
+            contrast_ratio_lum(fg_lum, bg_lum) >= target_contrast
+        });
+        if meets_all {
+            return if alpha >= ZONE1_SCRIM_OPAQUE_SNAP {
+                1.0
+            } else {
+                alpha
+            };
+        }
+    }
+    1.0
+}
+
+/// Computes the minimum linear-light Zone-1 scrim alpha guaranteeing `target_contrast`
+/// against both `#000000` and `#FFFFFF` backdrops (`design/morph.md`).
+pub fn zone1_scrim_alpha_min(spec: &ThemeSpec, target_contrast: f64) -> f64 {
+    if matches!(
+        spec.id,
+        ThemeId::HcDark | ThemeId::HcLight | ThemeId::ShunyaDark
+    ) {
+        return 1.0;
+    }
+    let chrome = spec.chrome();
+    solve_scrim_alpha_min_rgb(chrome.fg_primary, chrome.bg_elevated, target_contrast)
+}
+
+#[cfg(test)]
+mod zone1_scrim_tests {
+    use super::*;
+
+    #[test]
+    fn hc_and_shunya_dark_always_snap_opaque() {
+        for id in [ThemeId::HcDark, ThemeId::HcLight, ThemeId::ShunyaDark] {
+            let spec = spec_for(id, false);
+            assert_eq!(zone1_scrim_alpha_min(spec, 4.5), 1.0);
+            assert_eq!(zone1_scrim_alpha_min(spec, 7.0), 1.0);
+        }
+    }
+
+    #[test]
+    fn dark_pane_over_white_matches_linear_light_floor_and_snap() {
+        let white = Rgba8::rgba(255, 255, 255, 255);
+        let pane = Rgba8::rgba(0x0A, 0x0C, 0x10, 255);
+        let a70 = solve_scrim_alpha_min_rgb(white, pane, 7.0);
+        assert!(
+            (a70 - 0.91).abs() < 1e-9,
+            "expected 0.91 at 7.0:1, got {a70}"
+        );
+        let a80 = solve_scrim_alpha_min_rgb(white, pane, 8.0);
+        assert_eq!(a80, 1.0);
+    }
+
+    #[test]
+    fn all_themes_return_bounded_finite_scrim_alpha() {
+        for id in ThemeId::ALL {
+            let spec = spec_for(id, false);
+            for target in [4.5, 7.0] {
+                let a = zone1_scrim_alpha_min(spec, target);
+                assert!(
+                    a.is_finite() && (0.0..=1.0).contains(&a),
+                    "invalid alpha {a} for {} at {target}",
+                    id.slug()
+                );
+            }
+        }
+    }
+}
