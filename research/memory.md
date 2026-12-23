@@ -25,9 +25,9 @@ This domain covers hierarchical agent memory, temporal knowledge graphs, hybrid 
 | [`2611.36401v1`](https://arxiv.org/abs/2611.36401v1) | 2026-11-26 | `T1` / `moderate` | `validate` | arXiv | Ask, Forget, Repair: What Provenance-Gated Agent Memory Costs Across Six Language Models | Radhika Motwani | [Abstract](https://arxiv.org/abs/2611.36401v1) / [PDF](https://arxiv.org/pdf/2611.36401v1) |
 | [`2611.20455v1`](https://arxiv.org/abs/2611.20455v1) | 2026-11-16 | `T1` / `moderate` | `counterpoint` | arXiv | Embeddings vs. Grep: Rethinking the Dense Advantage in Code Search | Siqiao Xue, Ziyin Zhang, Zihan Liao et al. | [Abstract](https://arxiv.org/abs/2611.20455v1) / [PDF](https://arxiv.org/pdf/2611.20455v1) |
 | [`2501.13956`](https://arxiv.org/abs/2501.13956) | 2025-01-20 | `T1` / `moderate` | `adopt` | arXiv | Zep: A Temporal Knowledge Graph Architecture for Agent Memory | Preston Rasmussen, Pavlo Paliychuk, Travis Beauvais et al. | [Abstract](https://arxiv.org/abs/2501.13956) / [PDF](https://arxiv.org/pdf/2501.13956) |
+| [`10.1145/3626772.3657834`](https://doi.org/10.1145/3626772.3657834) | 2024-07-10 | `T1` / `high` | `counterpoint` | Proceedings of the 47th International ACM SIGIR Conference on Research and Development in Information Retrieval | The Power of Noise: Redefining Retrieval for RAG Systems | Florin Cuconasu, Giovanni Trappolini, Federico Siciliano et al. | [Source](https://doi.org/10.1145/3626772.3657834) |
 | [`10.1162/tacl_a_00638`](https://doi.org/10.1162/tacl_a_00638) | 2024-02-23 | `T1` / `high` | `threat` | Transactions of the Association for Computational Linguistics | Lost in the Middle: How Language Models Use Long Contexts | Nelson F. Liu, Kevin Lin, John Hewitt et al. | [Source](https://doi.org/10.1162/tacl_a_00638) |
 | [`2310.08560v2`](https://arxiv.org/abs/2310.08560v2) | 2023-10-12 | `T1` / `moderate` | `baseline` | arXiv | MemGPT: Towards LLMs as Operating Systems | Charles Packer, Sarah Wooders, Kevin Lin et al. | [Abstract](https://arxiv.org/abs/2310.08560v2) / [PDF](https://arxiv.org/pdf/2310.08560v2) |
-| [`2307.03172v3`](https://arxiv.org/abs/2307.03172v3) | 2023-07-06 | `T1` / `high` | `counterpoint` | arXiv | Lost in the Middle: How Language Models Use Long Contexts | Nelson F. Liu, Kevin Lin, John Hewitt et al. | [Abstract](https://arxiv.org/abs/2307.03172v3) / [PDF](https://arxiv.org/pdf/2307.03172v3) |
 | [`2303.12570v3`](https://arxiv.org/abs/2303.12570v3) | 2023-03-22 | `T1` / `moderate` | `baseline` | arXiv | RepoCoder: Repository-Level Code Completion Through Iterative Retrieval and Generation | Fengji Zhang, Bei Chen, Yue Zhang et al. | [Abstract](https://arxiv.org/abs/2303.12570v3) / [PDF](https://arxiv.org/pdf/2303.12570v3) |
 | [`10.1145/3534678.3539081`](https://doi.org/10.1145/3534678.3539081) | 2022-08-14 | `T1` / `high` | `baseline` | Proceedings of the 28th ACM SIGKDD Conference on Knowledge Discovery and Data Mining | A Stochastic Shortest Path Algorithm for Optimizing Spaced Repetition Scheduling | Junyao Ye, Jingyong Su, Yilong Cao | [Source](https://doi.org/10.1145/3534678.3539081) |
 | [`10.1561/1500000019`](https://doi.org/10.1561/1500000019) | 2009-09-17 | `T1` / `high` | `adopt` | FnTIR 2009 | The Probabilistic Relevance Framework: BM25 and Beyond | Stephen Robertson, Hugo Zaragoza | [Source](https://doi.org/10.1561/1500000019) |
@@ -95,6 +95,13 @@ This domain covers hierarchical agent memory, temporal knowledge graphs, hybrid 
 * **Limitations:** Knowledge-graph extraction adds background compute cost and entity-resolution errors.
 * **Local Cache Verification:** PDF SHA-256 `d26f7eb599540e8b` (verified locally under gitignored `.srx/research-cache/`)
 
+### [`10.1145/3626772.3657834`](https://doi.org/10.1145/3626772.3657834) — The Power of Noise: Redefining Retrieval for RAG Systems
+
+* **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `counterpoint`
+* **Summary:** Retrieved distractor passages reduce RAG answer accuracy, so strict rank cutoffs outperform large unpruned context windows.
+* **Claim C1:** Noisy or partially relevant retrieved documents degrade LLM answer accuracy more than random passages in RAG prompts. **Evidence:** SIGIR 2024 controlled retrieval experiments vary document relevance and noise positions across multiple reader models. **Sharbh Implication:** Rank snippets strictly via hybrid RRF in srx-index and drop low-score distractors before srx-agent packs prompts. ([`specs/agent.md`](../specs/agent.md))
+* **Limitations:** CrossRef metadata omits full text; benchmark evaluates QA retrieval rather than multi-file code synthesis.
+
 ### [`10.1162/tacl_a_00638`](https://doi.org/10.1162/tacl_a_00638) — Lost in the Middle: How Language Models Use Long Contexts
 
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `threat`
@@ -109,13 +116,6 @@ This domain covers hierarchical agent memory, temporal knowledge graphs, hybrid 
 * **Summary:** MemGPT introduces OS-inspired virtual context management paging memory between fast context and archival storage.
 * **Claim C1:** Explicit memory paging lets agents handle histories longer than fixed transformer context windows. **Evidence:** Evaluated on extended multi-session dialogue and long-document analysis tasks. **Sharbh Implication:** Separate hot working context from append-only `srx-kernel.db` logs and `srx-dream` consolidation. ([`specs/agent.md`](../specs/agent.md))
 * **Limitations:** Self-directed memory edits risk pollution without `TrustRank` and schema validation.
-
-### [`2307.03172v3`](https://arxiv.org/abs/2307.03172v3) — Lost in the Middle: How Language Models Use Long Contexts
-
-* **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `counterpoint`
-* **Summary:** Long-context language models retrieve relevant facts poorly when evidence sits in the middle of the input prompt.
-* **Claim C1:** Model retrieval accuracy drops steeply when target facts appear in the middle of long contexts rather than the start or end. **Evidence:** Multi-document QA and key-value retrieval evaluations show U-shaped position sensitivity across long-context language models. **Sharbh Implication:** Rank and prune retrieved snippets with hybrid RRF in srx-index instead of packing large raw context windows. ([`specs/agent.md`](../specs/agent.md))
-* **Limitations:** Evaluates retrieval tasks on 2023 models; newer long-context architectures still require position-bias checks at scale.
 
 ### [`2303.12570v3`](https://arxiv.org/abs/2303.12570v3) — RepoCoder: Repository-Level Code Completion Through Iterative Retrieval and Generation
 

@@ -433,6 +433,20 @@ swept:
     admitted: 8
     rejected: 0
     notes: Targeted epistemic balance sweep raising all 12 domains to >= 2 counterpoint papers.
+  - from: 2015-01-01
+    to: 2026-12-23
+    run: 2026-12-23
+    battery: targeted
+    domains:
+      - decoding
+      - memory
+      - orchestration
+      - terminal
+      - voice
+    hits_evaluated: 6
+    admitted: 5
+    rejected: 1
+    notes: "Deduplicated [2307.03172v3](https://arxiv.org/abs/2307.03172v3) against TACL DOI and admitted 5 peer-reviewed DOIs raising all 12 domains to >=16 papers, >=6 peer-reviewed, and >=4 adopt."
 papers:
   - canonical_id: arxiv:2310.06770
     pinned_id: "2310.06770"
@@ -10291,51 +10305,6 @@ papers:
     cache_pdf_sha256: null
     cache_text_sha256: null
     admitted_on: 2026-12-23
-  - canonical_id: arxiv:2307.03172
-    pinned_id: 2307.03172v3
-    channel: arxiv
-    title: "Lost in the Middle: How Language Models Use Long Contexts"
-    authors:
-      - Nelson F. Liu
-      - Kevin Lin
-      - John Hewitt
-      - Ashwin Paranjape
-      - Michele Bevilacqua
-      - Fabio Petroni
-      - Percy Liang
-    published: 2023-07-06
-    venue: arXiv
-    peer_reviewed: false
-    primary_category: cs.CL
-    abs_url: https://arxiv.org/abs/2307.03172v3
-    pdf_url: https://arxiv.org/pdf/2307.03172v3
-    doi: null
-    code_url: null
-    domain: memory
-    subdomain: long-context
-    sharbh_components:
-      - srx-agent
-      - srx-index
-    target_artifacts:
-      - specs/agent.md
-    relation: counterpoint
-    trust_tier: T1
-    adjudication: preprint
-    liveness: active
-    grade_confidence: high
-    confidence_domains:
-      - tier-default
-    summary: Long-context language models retrieve relevant facts poorly when evidence sits in the middle of the input prompt.
-    claims:
-      - id: C1
-        claim: Model retrieval accuracy drops steeply when target facts appear in the middle of long contexts rather than the start or end.
-        evidence: Multi-document QA and key-value retrieval evaluations show U-shaped position sensitivity across long-context language models.
-        sharbh_implication: Rank and prune retrieved snippets with hybrid RRF in srx-index instead of packing large raw context windows.
-        target_artifact: specs/agent.md
-    limitations: Evaluates retrieval tasks on 2023 models; newer long-context architectures still require position-bias checks at scale.
-    cache_pdf_sha256: null
-    cache_text_sha256: null
-    admitted_on: 2026-12-23
   - canonical_id: arxiv:2509.24032
     pinned_id: 2509.24032v2
     channel: arxiv
@@ -10455,6 +10424,248 @@ papers:
         sharbh_implication: Reserve VerifyLane 2 formal proofs for security kernels and policy logic while keeping Lane 0 checks fast.
         target_artifact: specs/verify.md
     limitations: CrossRef metadata omits full text; findings reflect teams that adopt formal methods before widespread proof automation.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1145/3626772.3657834
+    pinned_id: 10.1145/3626772.3657834
+    channel: doi
+    title: "The Power of Noise: Redefining Retrieval for RAG Systems"
+    authors:
+      - Florin Cuconasu
+      - Giovanni Trappolini
+      - Federico Siciliano
+      - Simone Filice
+      - Cesare Campagnano
+      - Yoelle Maarek
+      - Nicola Tonellotto
+      - Fabrizio Silvestri
+    published: 2024-07-10
+    venue: Proceedings of the 47th International ACM SIGIR Conference on Research and Development in Information Retrieval
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/3626772.3657834
+    pdf_url: null
+    doi: 10.1145/3626772.3657834
+    code_url: null
+    domain: memory
+    subdomain: rag-retrieval
+    sharbh_components:
+      - srx-index
+      - srx-agent
+    target_artifacts:
+      - specs/agent.md
+    relation: counterpoint
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "Retrieved distractor passages reduce RAG answer accuracy, so strict rank cutoffs outperform large unpruned context windows."
+    claims:
+      - id: C1
+        claim: Noisy or partially relevant retrieved documents degrade LLM answer accuracy more than random passages in RAG prompts.
+        evidence: SIGIR 2024 controlled retrieval experiments vary document relevance and noise positions across multiple reader models.
+        sharbh_implication: Rank snippets strictly via hybrid RRF in srx-index and drop low-score distractors before srx-agent packs prompts.
+        target_artifact: specs/agent.md
+    limitations: CrossRef metadata omits full text; benchmark evaluates QA retrieval rather than multi-file code synthesis.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1109/icassp.2019.8682336
+    pinned_id: 10.1109/icassp.2019.8682336
+    channel: doi
+    title: Streaming End-to-end Speech Recognition for Mobile Devices
+    authors:
+      - Yanzhang He
+      - Tara N. Sainath
+      - Rohit Prabhavalkar
+      - Ian McGraw
+      - Raziel Alvarez
+      - Ding Zhao
+      - David Rybach
+      - Anjuli Kannan
+      - Yonghui Wu
+      - Ruoming Pang
+      - Qiao Liang
+      - Deepti Bhatia
+      - Yuan Shangguan
+      - Bo Li
+      - Golan Pundak
+      - Khe Chai Sim
+      - Tom Bagby
+      - Shuo-yiin Chang
+      - Kanishka Rao
+      - Alexander Gruenstein
+    published: 2019-05-01
+    venue: "ICASSP 2019 - 2019 IEEE International Conference on Acoustics, Speech and Signal Processing (ICASSP)"
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1109/icassp.2019.8682336
+    pdf_url: null
+    doi: 10.1109/icassp.2019.8682336
+    code_url: null
+    domain: voice
+    subdomain: on-device-asr
+    sharbh_components:
+      - srx-voice
+      - srx-speech
+    target_artifacts:
+      - specs/collab.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Quantized on-device RNN-transducer models deliver low-latency streaming speech recognition within mobile memory and compute budgets.
+    claims:
+      - id: C1
+        claim: A quantized end-to-end streaming transducer matches server ASR accuracy locally with low latency on mobile hardware.
+        evidence: "IEEE ICASSP 2019 evaluation measures latency, memory footprint, and word error rate on on-device speech benchmarks."
+        sharbh_implication: Run quantized streaming transducer models inside disposable srx-speech workers to keep audio local in AirgapLocal mode.
+        target_artifact: specs/collab.md
+    limitations: CrossRef metadata omits full text; architecture predates newer FastConformer TDT encoders.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1145/3620666.3651335
+    pinned_id: 10.1145/3620666.3651335
+    channel: doi
+    title: "SpecInfer: Accelerating Large Language Model Serving with Tree-based Speculative Inference and Verification"
+    authors:
+      - Xupeng Miao
+      - Gabriele Oliaro
+      - Zhihao Zhang
+      - Xinhao Cheng
+      - Zeyu Wang
+      - Zhengxin Zhang
+      - Rae Ying Yee Wong
+      - Alan Zhu
+      - Lijie Yang
+      - Xiaoxiang Shi
+      - Chunan Shi
+      - Zhuoming Chen
+      - Daiyaan Arfeen
+      - Reyna Abhyankar
+      - Zhihao Jia
+    published: 2024-04-27
+    venue: "Proceedings of the 29th ACM International Conference on Architectural Support for Programming Languages and Operating Systems, Volume 3"
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/3620666.3651335
+    pdf_url: null
+    doi: 10.1145/3620666.3651335
+    code_url: null
+    domain: decoding
+    subdomain: speculative-decoding
+    sharbh_components:
+      - srx-llm
+    target_artifacts:
+      - specs/agent.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: SpecInfer uses token-tree speculative decode and parallel checks to accelerate LLM serving with exact target output distributions.
+    claims:
+      - id: C1
+        claim: Tree-structured speculative drafts checked in parallel cut LLM decode latency while target model outputs stay exact.
+        evidence: ASPLOS 2024 evaluation measures end-to-end speedup across distributed and single-GPU LLM serve workloads.
+        sharbh_implication: Support tree-based speculative draft checks inside srx-llm alongside llguidance masks for faster local inference.
+        target_artifact: specs/agent.md
+    limitations: CrossRef metadata omits full text; tree check speedups depend on draft acceptance rates and GPU batch headroom.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1109/icse.2015.76
+    pinned_id: 10.1109/icse.2015.76
+    channel: doi
+    title: "Tricorder: Building a Program Analysis Ecosystem"
+    authors:
+      - Caitlin Sadowski
+      - Jeffrey Van Gogh
+      - Ciera Jaspan
+      - Emma Soderberg
+      - Collin Winter
+    published: 2015-05-01
+    venue: 2015 IEEE/ACM 37th IEEE International Conference on Software Engineering
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1109/icse.2015.76
+    pdf_url: null
+    doi: 10.1109/icse.2015.76
+    code_url: null
+    domain: orchestration
+    subdomain: code-review-automation
+    sharbh_components:
+      - srx-kernel
+      - EGM
+      - Refinery
+    target_artifacts:
+      - specs/kernel.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Tricorder integrates low-noise static analyzers into code review with feedback loops that suppress unhelpful warnings automatically.
+    claims:
+      - id: C1
+        claim: Developer-facing analyzer ecosystems succeed when findings stay integrated in review workflows with effective false-positive suppression.
+        evidence: "ICSE 2015 experience report documents deployment scale, analyzer adoption, and false-positive thresholds across Google reviews."
+        sharbh_implication: Surface deterministic EGM and Refinery findings inline with suppression logs and low-noise precision thresholds inside srx-kernel.
+        target_artifact: specs/kernel.md
+    limitations: CrossRef metadata omits full text; case study covers a single monorepo organization before LLM review agents.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1145/3447786.3456228
+    pinned_id: 10.1145/3447786.3456228
+    channel: doi
+    title: PaSh
+    authors:
+      - Nikos Vasilakis
+      - Konstantinos Kallas
+      - Konstantinos Mamouras
+      - Achilles Benetopoulos
+      - Lazar Cvetković
+    published: 2021-04-21
+    venue: Proceedings of the Sixteenth European Conference on Computer Systems
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/3447786.3456228
+    pdf_url: null
+    doi: 10.1145/3447786.3456228
+    code_url: null
+    domain: terminal
+    subdomain: shell-contracts
+    sharbh_components:
+      - srx-pty
+    target_artifacts:
+      - specs/pty.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: PaSh uses declarative command annotations to analyze and parallelize POSIX shell pipelines without changes to user scripts.
+    claims:
+      - id: C1
+        claim: Explicit command-contract annotations enable safe structured shell analysis and parallel execution without fragile script rewrites.
+        evidence: EuroSys 2021 evaluation checks pipeline speedups across classic POSIX shell workloads with explicit parallel annotations.
+        sharbh_implication: Model allowed terminal commands with declarative contracts in srx-pty rather than arbitrary shell eval strings.
+        target_artifact: specs/pty.md
+    limitations: CrossRef metadata omits full text; annotation coverage targets pure POSIX data-flow utilities rather than arbitrary daemons.
     cache_pdf_sha256: null
     cache_text_sha256: null
     admitted_on: 2026-12-23
@@ -10661,4 +10872,11 @@ rejected:
     source_domain: crdt
     reason_code: OFF_DOMAIN
     reason: Geospatial geometry CRDTs fall outside Sharbh collaborative code editing.
+    evaluated_on: 2026-12-23
+  - canonical_id: arxiv:2307.03172
+    title: "Lost in the Middle: How Language Models Use Long Contexts"
+    url: https://arxiv.org/abs/2307.03172v3
+    source_domain: memory
+    reason_code: DUPLICATE_PREPRINT_OF_DOI
+    reason: Preprint duplicate of peer-reviewed TACL 2024 entry doi:10.1162/tacl_a_00638.
     evaluated_on: 2026-12-23

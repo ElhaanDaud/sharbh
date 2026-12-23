@@ -1971,3 +1971,4 @@ pub trait PlanEngine: Send + Sync {
 | [`2611.29942v1`](https://arxiv.org/abs/2611.29942v1) | `baseline` | [orchestration](../research/orchestration.md) | Requires full integration builds inside `Refinery` instead of isolated module diffs. |
 | [`2612.24280v1`](https://arxiv.org/abs/2612.24280v1) | `counterpoint` | [orchestration](../research/orchestration.md) | Keeps `EGM` Goldfish reviewers cold-context and isolated until final synthesis. |
 | [`2612.24188v1`](https://arxiv.org/abs/2612.24188v1) | `baseline` | [orchestration](../research/orchestration.md) | Ranks and suppresses low-signal `EGM` findings before showing inline annotations. |
+| [`10.1109/icse.2015.76`](https://doi.org/10.1109/icse.2015.76) | `adopt` | [orchestration](../research/orchestration.md) | Tricorder grounds low-noise analyzer gates and suppression logs across `EGM` and `Refinery`. |

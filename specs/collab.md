@@ -971,3 +971,4 @@ pub trait RelayPushTransport: Send + Sync {
 | [`2210.13438`](https://arxiv.org/abs/2210.13438) | `baseline` | [voice](../research/voice.md) | Informs low-bandwidth voice transport budgets between `srx-mobile` and `srx-voice`. |
 | [`2212.04356v1`](https://arxiv.org/abs/2212.04356v1) | `baseline` | [voice](../research/voice.md) | Keeps quantized Whisper ONNX models as an accuracy baseline beside FastConformer TDT. |
 | [`10.1109/tpds.2022.3172570`](https://doi.org/10.1109/tpds.2022.3172570) | `counterpoint` | [crdt](../research/crdt.md) | Identifier growth forces shallow `loro` snapshot compaction in `CrdtStore` below `40 MB` idle RSS. |
+| [`10.1109/icassp.2019.8682336`](https://doi.org/10.1109/icassp.2019.8682336) | `adopt` | [voice](../research/voice.md) | Quantized on-device transducer ASR grounds local `srx-speech` workers without cloud audio egress. |

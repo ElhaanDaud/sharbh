@@ -1037,6 +1037,30 @@
   relation: baseline
   sharbh_components: "srx-kernel, EGM"
   summary: MetaGPT encodes standard operating procedures across specialized LLM agent roles to curb cascading hallucinations.
+- id: 10.1109/icse.2015.76
+  canonical_id: doi:10.1109/icse.2015.76
+  channel: doi
+  title: "Tricorder: Building a Program Analysis Ecosystem"
+  authors:
+    - Caitlin Sadowski
+    - Jeffrey Van Gogh
+    - Ciera Jaspan
+    - Emma Soderberg
+    - Collin Winter
+  published: 2015-05-01
+  venue: 2015 IEEE/ACM 37th IEEE International Conference on Software Engineering
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1109/icse.2015.76
+  pdf_url: null
+  doi: 10.1109/icse.2015.76
+  domain: orchestration
+  subdomain: code-review-automation
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-kernel, EGM, Refinery"
+  summary: Tricorder integrates low-noise static analyzers into code review with feedback loops that suppress unhelpful warnings automatically.
 - id: 10.1145/224056.224075
   canonical_id: doi:10.1145/224056.224075
   channel: doi
@@ -2474,6 +2498,33 @@
   relation: adopt
   sharbh_components: "srx-index, srx-dream"
   summary: Zep models agent memory as a temporal knowledge graph tracking when facts become valid and superseded.
+- id: 10.1145/3626772.3657834
+  canonical_id: doi:10.1145/3626772.3657834
+  channel: doi
+  title: "The Power of Noise: Redefining Retrieval for RAG Systems"
+  authors:
+    - Florin Cuconasu
+    - Giovanni Trappolini
+    - Federico Siciliano
+    - Simone Filice
+    - Cesare Campagnano
+    - Yoelle Maarek
+    - Nicola Tonellotto
+    - Fabrizio Silvestri
+  published: 2024-07-10
+  venue: Proceedings of the 47th International ACM SIGIR Conference on Research and Development in Information Retrieval
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1145/3626772.3657834
+  pdf_url: null
+  doi: 10.1145/3626772.3657834
+  domain: memory
+  subdomain: rag-retrieval
+  trust_tier: T1
+  grade_confidence: high
+  relation: counterpoint
+  sharbh_components: "srx-index, srx-agent"
+  summary: "Retrieved distractor passages reduce RAG answer accuracy, so strict rank cutoffs outperform large unpruned context windows."
 - id: 10.1162/tacl_a_00638
   canonical_id: doi:10.1162/tacl_a_00638
   channel: doi
@@ -2526,32 +2577,6 @@
   relation: baseline
   sharbh_components: "srx-index, srx-dream"
   summary: MemGPT introduces OS-inspired virtual context management paging memory between fast context and archival storage.
-- id: 2307.03172v3
-  canonical_id: arxiv:2307.03172
-  channel: arxiv
-  title: "Lost in the Middle: How Language Models Use Long Contexts"
-  authors:
-    - Nelson F. Liu
-    - Kevin Lin
-    - John Hewitt
-    - Ashwin Paranjape
-    - Michele Bevilacqua
-    - Fabio Petroni
-    - Percy Liang
-  published: 2023-07-06
-  venue: arXiv
-  peer_reviewed: false
-  primary_category: cs.CL
-  abs_url: https://arxiv.org/abs/2307.03172v3
-  pdf_url: https://arxiv.org/pdf/2307.03172v3
-  doi: null
-  domain: memory
-  subdomain: long-context
-  trust_tier: T1
-  grade_confidence: high
-  relation: counterpoint
-  sharbh_components: "srx-agent, srx-index"
-  summary: Long-context language models retrieve relevant facts poorly when evidence sits in the middle of the input prompt.
 - id: 2303.12570v3
   canonical_id: arxiv:2303.12570
   channel: arxiv
@@ -2958,6 +2983,40 @@
   relation: adopt
   sharbh_components: srx-llm
   summary: RouteLLM routes easy prompts to smaller low-cost models and reserves frontier models for hard requests.
+- id: 10.1145/3620666.3651335
+  canonical_id: doi:10.1145/3620666.3651335
+  channel: doi
+  title: "SpecInfer: Accelerating Large Language Model Serving with Tree-based Speculative Inference and Verification"
+  authors:
+    - Xupeng Miao
+    - Gabriele Oliaro
+    - Zhihao Zhang
+    - Xinhao Cheng
+    - Zeyu Wang
+    - Zhengxin Zhang
+    - Rae Ying Yee Wong
+    - Alan Zhu
+    - Lijie Yang
+    - Xiaoxiang Shi
+    - Chunan Shi
+    - Zhuoming Chen
+    - Daiyaan Arfeen
+    - Reyna Abhyankar
+    - Zhihao Jia
+  published: 2024-04-27
+  venue: "Proceedings of the 29th ACM International Conference on Architectural Support for Programming Languages and Operating Systems, Volume 3"
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1145/3620666.3651335
+  pdf_url: null
+  doi: 10.1145/3620666.3651335
+  domain: decoding
+  subdomain: speculative-decoding
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: srx-llm
+  summary: SpecInfer uses token-tree speculative decode and parallel checks to accelerate LLM serving with exact target output distributions.
 - id: 2403.19708v3
   canonical_id: arxiv:2403.19708
   channel: arxiv
@@ -4615,6 +4674,30 @@
   relation: counterpoint
   sharbh_components: srx-pty
   summary: Real-world shell configurations rely on diverse user aliases and custom functions that diverge from minimal POSIX environments.
+- id: 10.1145/3447786.3456228
+  canonical_id: doi:10.1145/3447786.3456228
+  channel: doi
+  title: PaSh
+  authors:
+    - Nikos Vasilakis
+    - Konstantinos Kallas
+    - Konstantinos Mamouras
+    - Achilles Benetopoulos
+    - Lazar Cvetković
+  published: 2021-04-21
+  venue: Proceedings of the Sixteenth European Conference on Computer Systems
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1145/3447786.3456228
+  pdf_url: null
+  doi: 10.1145/3447786.3456228
+  domain: terminal
+  subdomain: shell-contracts
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: srx-pty
+  summary: PaSh uses declarative command annotations to analyze and parallelize POSIX shell pipelines without changes to user scripts.
 - id: 10.1145/3371111
   canonical_id: doi:10.1145/3371111
   channel: doi
@@ -5459,6 +5542,45 @@
   relation: adopt
   sharbh_components: "srx-speech, srx-voice"
   summary: "Introduces Conformer, combining convolution layers for local acoustic features with self-attention for global context in speech recognition."
+- id: 10.1109/icassp.2019.8682336
+  canonical_id: doi:10.1109/icassp.2019.8682336
+  channel: doi
+  title: Streaming End-to-end Speech Recognition for Mobile Devices
+  authors:
+    - Yanzhang He
+    - Tara N. Sainath
+    - Rohit Prabhavalkar
+    - Ian McGraw
+    - Raziel Alvarez
+    - Ding Zhao
+    - David Rybach
+    - Anjuli Kannan
+    - Yonghui Wu
+    - Ruoming Pang
+    - Qiao Liang
+    - Deepti Bhatia
+    - Yuan Shangguan
+    - Bo Li
+    - Golan Pundak
+    - Khe Chai Sim
+    - Tom Bagby
+    - Shuo-yiin Chang
+    - Kanishka Rao
+    - Alexander Gruenstein
+  published: 2019-05-01
+  venue: "ICASSP 2019 - 2019 IEEE International Conference on Acoustics, Speech and Signal Processing (ICASSP)"
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1109/icassp.2019.8682336
+  pdf_url: null
+  doi: 10.1109/icassp.2019.8682336
+  domain: voice
+  subdomain: on-device-asr
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-voice, srx-speech"
+  summary: Quantized on-device RNN-transducer models deliver low-latency streaming speech recognition within mobile memory and compute budgets.
 - id: 10.1109/vlhcc.2006.9
   canonical_id: doi:10.1109/vlhcc.2006.9
   channel: doi

@@ -1192,4 +1192,5 @@ pub trait ForgeProvider: Send + Sync + 'static {
 | [`2609.39869v1`](https://arxiv.org/abs/2609.39869v1) | `baseline` | [decoding](../research/decoding.md) | Favors explicit schema prompts until local models need grammar-aligned decoding. |
 | [`2602.05892v3`](https://arxiv.org/abs/2602.05892v3) | `validate` | [agents](../research/agents.md) | ContextBench tracks recall, precision, and read efficiency separately inside `srx-index`. |
 | [`2408.02442v3`](https://arxiv.org/abs/2408.02442v3) | `counterpoint` | [decoding](../research/decoding.md) | Hard JSON/XML masks hurt reasoning; allow free-form scratchpads before tool-call grammar decode. |
-| [`2307.03172v3`](https://arxiv.org/abs/2307.03172v3) | `counterpoint` | [memory](../research/memory.md) | Middle-context recall drop motivates hybrid RRF ranking in `srx-index` over large raw prompts. |
+| [`10.1145/3626772.3657834`](https://doi.org/10.1145/3626772.3657834) | `counterpoint` | [memory](../research/memory.md) | Noisy RAG passages hurt answer accuracy; drop low-score distractors via RRF before prompt packing. |
+| [`10.1145/3620666.3651335`](https://doi.org/10.1145/3620666.3651335) | `adopt` | [decoding](../research/decoding.md) | SpecInfer tree-based speculative checks accelerate local `srx-llm` decode while outputs stay exact. |
