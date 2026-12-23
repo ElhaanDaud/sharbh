@@ -428,3 +428,35 @@ fn audit_dsse_bundle_sign_verify_and_tamper_rejection() -> TestResult {
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn audit_report_via_daemon_flag_and_missing_socket_failure() -> TestResult {
+    let help = srx_bin().args(["audit", "report", "--help"]).output()?;
+    assert!(
+        help.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&help.stderr)
+    );
+    let help_text = String::from_utf8_lossy(&help.stdout);
+    assert!(
+        help_text.contains("--via-daemon"),
+        "expected --via-daemon in help output: {help_text}"
+    );
+
+    let base = std::env::temp_dir().join(format!("srx-audit-report-vd-{}", Uuid::now_v7()));
+    let state_dir = base.join("state");
+    std::fs::create_dir_all(&state_dir)?;
+
+    let out = srx_bin()
+        .args(["audit", "report", "--via-daemon", "--state-dir"])
+        .arg(&state_dir)
+        .args(["--json"])
+        .output()?;
+    assert!(
+        !out.status.success(),
+        "expected failure when no srxd socket exists"
+    );
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}

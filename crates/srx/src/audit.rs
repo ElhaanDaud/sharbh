@@ -211,6 +211,9 @@ pub enum AuditAction {
         state_dir: Option<PathBuf>,
         #[arg(long)]
         json: bool,
+        /// Query the running srxd daemon over client IPC instead of reading local files directly.
+        #[arg(long)]
+        via_daemon: bool,
     },
 }
 
@@ -908,8 +911,62 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
             );
             print_or_json(&payload, json, &human)
         }
-        AuditAction::Report { state_dir, json } => {
+        AuditAction::Report {
+            state_dir,
+            json,
+            via_daemon,
+        } => {
             let dir = validate_state_dir(state_dir)?;
+            if via_daemon {
+                let dto: srx_proto::DiagBundleDto = crate::client::rpc_call_empty(
+                    &dir,
+                    srx_proto::SocketPlane::Client,
+                    srx_proto::CMD_DIAG_BUNDLE,
+                )?;
+                let payload = json!({
+                    "source": "daemon",
+                    "srx_version": dto.srx_version,
+                    "os": dto.os,
+                    "arch": dto.arch,
+                    "autonomy_mode": dto.autonomy_mode,
+                    "sandbox_tier": dto.sandbox_tier,
+                    "egress_tier": dto.egress_tier,
+                    "org_mdm_active": dto.org_mdm_active,
+                    "org_mdm_sha256": dto.org_mdm_sha256,
+                    "policy_bundle_sha256": dto.policy_bundle_sha256,
+                    "advisory_db_sha256": dto.advisory_db_sha256,
+                    "sandbox_backend": dto.sandbox_backend,
+                    "recommended_tier": dto.recommended_tier,
+                    "egress_enforcement": dto.egress_enforcement,
+                    "can_enforce_airgap_alone": dto.can_enforce_airgap_alone,
+                    "same_uid_ptrace_isolated": dto.same_uid_ptrace_isolated,
+                    "cedar_schema_valid": dto.cedar_schema_valid,
+                    "audit_db_present": dto.audit_db_present,
+                    "audit_chain_ok": dto.audit_chain_ok,
+                    "audit_table_counts": dto.audit_table_counts,
+                    "audit_head_hashes": dto.audit_head_hashes,
+                });
+                let human = format!(
+                    "Sharbh Confinement Report v{} (via daemon)\n  Platform: {} ({})\n  Axes: autonomy={:?} sandbox={:?} egress={:?}\n  OrgMdm active: {}\n  Policy bundle SHA-256: {}\n  Advisory DB SHA-256: {}\n  Sandbox backend: {} (egress_enforcement={}, airgap_alone={})\n  Cedar schema valid: {}\n  Audit DB present: {} (chain_ok={}, tables={})",
+                    dto.srx_version,
+                    dto.os,
+                    dto.arch,
+                    dto.autonomy_mode,
+                    dto.sandbox_tier,
+                    dto.egress_tier,
+                    dto.org_mdm_active,
+                    dto.policy_bundle_sha256,
+                    dto.advisory_db_sha256.as_deref().unwrap_or("none"),
+                    dto.sandbox_backend,
+                    dto.egress_enforcement,
+                    dto.can_enforce_airgap_alone,
+                    dto.cedar_schema_valid,
+                    dto.audit_db_present,
+                    dto.audit_chain_ok,
+                    dto.audit_table_counts.len(),
+                );
+                return print_or_json(&payload, json, &human);
+            }
             let doctor = run_doctor_probes();
             let mdm_jcs = FsMdmPolicyLoader::os_default()
                 .load_org_policy()
