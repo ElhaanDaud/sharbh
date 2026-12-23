@@ -362,6 +362,8 @@ fn classify_artifact(name: &str) -> (&'static str, &'static str) {
         "manifests-bundle"
     } else if name.starts_with("sharbh-fonts-") {
         "fonts-archive"
+    } else if name.starts_with("sharbh-icons-") || name.starts_with("sharbh-mobile-icons-") {
+        "icons-archive"
     } else if name.starts_with("sharbh-relay-") {
         "relay-archive"
     } else if name.starts_with("bench-hooks-") && name.ends_with(".json") {

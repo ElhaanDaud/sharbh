@@ -1238,6 +1238,7 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
     let mut skip_manifests = false;
     let mut skip_relay = false;
     let mut skip_fonts = false;
+    let mut skip_icons = false;
     let mut publish = false;
     let mut draft = false;
     let mut dry_run = false;
@@ -1266,6 +1267,7 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
             "--skip-manifests" => skip_manifests = true,
             "--skip-relay" => skip_relay = true,
             "--skip-fonts" => skip_fonts = true,
+            "--skip-icons" => skip_icons = true,
             "--publish" => publish = true,
             "--draft" => draft = true,
             "--dry-run" => dry_run = true,
@@ -1283,6 +1285,7 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
     opts.skip_manifests = skip_manifests;
     opts.skip_relay = skip_relay;
     opts.skip_fonts = skip_fonts;
+    opts.skip_icons = skip_icons;
 
     println!(
         "==> Sharbh Release Dist v{version} (profile={}, dry_run={}, out={})",
@@ -1301,6 +1304,9 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
         }
         if !opts.skip_fonts {
             package::fonts::run(repo_root, &version, &opts)?;
+        }
+        if !opts.skip_icons {
+            package::icons::run(repo_root, &version, &opts)?;
         }
         if !opts.skip_manifests {
             package::manifests::assemble_dir(&version, &opts.out_dir, true)?;
@@ -1377,6 +1383,9 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
 
     if !opts.skip_fonts && repo_root.join("crates/srx-font/Cargo.toml").is_file() {
         package::fonts::run(repo_root, &version, &opts)?;
+    }
+    if !opts.skip_icons && repo_root.join("crates/srx-font/Cargo.toml").is_file() {
+        package::icons::run(repo_root, &version, &opts)?;
     }
 
     if !opts.skip_manifests {

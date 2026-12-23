@@ -2694,5 +2694,18 @@ fn package_icons_emits_tarball_with_svgs_mobile_and_preview() {
         );
     }
 
+    srx_xtask::package::manifests::assemble_dir("0.0.1", &out_dir, false)
+        .unwrap_or_else(|e| panic!("assemble_dir failed: {e}"));
+    let manifest_yaml = fs::read_to_string(out_dir.join("release-manifest.yaml"))
+        .unwrap_or_else(|e| panic!("read release-manifest.yaml: {e}"));
+    assert!(
+        manifest_yaml.contains("sharbh-icons-v0.0.1.tar.gz"),
+        "release-manifest.yaml missing sharbh-icons-v0.0.1.tar.gz"
+    );
+    assert!(
+        manifest_yaml.contains("icons-archive"),
+        "release-manifest.yaml missing icons-archive kind"
+    );
+
     let _ = fs::remove_dir_all(&dir);
 }
