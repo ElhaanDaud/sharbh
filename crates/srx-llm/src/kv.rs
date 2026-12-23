@@ -26,6 +26,12 @@ pub const SLOT_FG_DEFAULT_MAX_TOKENS: usize = 8_192;
 /// Hard upper bound for `Slot 1` foreground capacity.
 pub const SLOT_FG_MAX_CAP_TOKENS: usize = 14_336;
 
+/// Hard upper bound on transformer layers allowed in a single KV slot.
+pub const MAX_KV_LAYERS: usize = 256;
+
+/// Hard safety cap on bytes allocated by a single KV slot (`16 GiB`).
+pub const MAX_KV_SLOT_BYTES: u64 = 16 * 1024 * 1024 * 1024;
+
 const INITIAL_SLOT_CAPACITY: usize = 512;
 const OVERHEAD_RESERVE_BYTES: u64 = 256 * 1024 * 1024;
 const MIN_SLOT_TOKENS: usize = 512;
@@ -110,6 +116,19 @@ impl KvSlot {
 
     /// Ensures backing layer buffers can hold at least `needed_len` tokens.
     pub fn ensure_capacity(&mut self, needed_len: usize) -> candle_core::Result<()> {
+        if self.n_layers == 0 || self.n_layers > MAX_KV_LAYERS {
+            candle_core::bail!(
+                "kv n_layers {} out of bounds (1..={MAX_KV_LAYERS})",
+                self.n_layers
+            );
+        }
+        if self.n_kv_head == 0 || self.head_dim == 0 {
+            candle_core::bail!(
+                "kv geometry must be positive (n_kv_head={}, head_dim={})",
+                self.n_kv_head,
+                self.head_dim
+            );
+        }
         if needed_len > self.max_tokens {
             candle_core::bail!(
                 "kv length {needed_len} exceeds slot max {}",
@@ -129,6 +148,19 @@ impl KvSlot {
             .unwrap_or(self.max_tokens)
             .min(self.max_tokens)
             .max(needed_len);
+
+        let total_bytes = (2u64)
+            .checked_mul(self.n_layers as u64)
+            .and_then(|v| v.checked_mul(self.n_kv_head as u64))
+            .and_then(|v| v.checked_mul(new_cap as u64))
+            .and_then(|v| v.checked_mul(self.head_dim as u64))
+            .and_then(|v| v.checked_mul(self.dtype.size_in_bytes() as u64))
+            .ok_or_else(|| candle_core::Error::Msg("kv allocation size overflow".to_owned()))?;
+        if total_bytes > MAX_KV_SLOT_BYTES {
+            candle_core::bail!(
+                "kv allocation {total_bytes} bytes exceeds safety cap {MAX_KV_SLOT_BYTES}"
+            );
+        }
 
         let mut next_layers = Vec::with_capacity(self.n_layers);
         for layer_idx in 0..self.n_layers {
@@ -165,9 +197,33 @@ impl KvSlot {
         v: &Tensor,
         offset: usize,
     ) -> candle_core::Result<(Tensor, Tensor)> {
-        let seq_len = k.dim(2)?;
+        if k.dtype() != self.dtype || v.dtype() != self.dtype {
+            candle_core::bail!(
+                "kv dtype mismatch: expected {:?}, got k={:?} v={:?}",
+                self.dtype,
+                k.dtype(),
+                v.dtype()
+            );
+        }
+        let (kb, kh, k_seq, kd) = k.dims4()?;
+        let (vb, vh, v_seq, vd) = v.dims4()?;
+        if kb != 1
+            || vb != 1
+            || kh != self.n_kv_head
+            || vh != self.n_kv_head
+            || kd != self.head_dim
+            || vd != self.head_dim
+            || k_seq == 0
+            || k_seq != v_seq
+        {
+            candle_core::bail!(
+                "kv tensor shape mismatch: expected (1, {}, >0, {}), got k=({kb}, {kh}, {k_seq}, {kd}) v=({vb}, {vh}, {v_seq}, {vd})",
+                self.n_kv_head,
+                self.head_dim
+            );
+        }
         let end = offset
-            .checked_add(seq_len)
+            .checked_add(k_seq)
             .ok_or_else(|| candle_core::Error::Msg("kv offset overflow".to_owned()))?;
         if end > self.capacity {
             candle_core::bail!(
@@ -189,9 +245,11 @@ impl KvSlot {
 
     /// Atomically updates the committed logical token prefix after all layers finish forward.
     pub fn commit_tokens(&mut self, new_tokens: &[u32], expected_offset: usize) {
-        let keep = expected_offset.min(self.tokens.len());
+        let keep = expected_offset.min(self.tokens.len()).min(self.max_tokens);
         self.tokens.truncate(keep);
-        self.tokens.extend_from_slice(new_tokens);
+        let avail = self.max_tokens.saturating_sub(keep);
+        self.tokens
+            .extend_from_slice(&new_tokens[..new_tokens.len().min(avail)]);
         self.valid_len = self.tokens.len();
     }
 
@@ -245,6 +303,21 @@ impl KvSlot {
     /// Returns the element storage dtype (`F16` on Metal, `F32` on CPU).
     pub fn dtype(&self) -> DType {
         self.dtype
+    }
+
+    /// Returns the configured layer count.
+    pub fn n_layers(&self) -> usize {
+        self.n_layers
+    }
+
+    /// Returns the configured KV head count.
+    pub fn n_kv_head(&self) -> usize {
+        self.n_kv_head
+    }
+
+    /// Returns the configured per-head dimension.
+    pub fn head_dim(&self) -> usize {
+        self.head_dim
     }
 
     /// Returns the telemetry label for this slot's KV element dtype.

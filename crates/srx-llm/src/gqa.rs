@@ -21,6 +21,15 @@ const DEFAULT_MAX_CONTEXT: usize = 8_192;
 const MIN_ROPE_LEN: usize = 2_048;
 const ROPE_HEADROOM_TOKENS: usize = 4_096;
 
+/// Hard upper bound on transformer layers accepted by [`ArchSpec::from_gguf`].
+pub const MAX_GQA_LAYERS: usize = 256;
+/// Hard upper bound on embedding dimension accepted by [`ArchSpec::from_gguf`].
+pub const MAX_GQA_EMBEDDING_LENGTH: usize = 65_536;
+/// Hard upper bound on attention or KV heads accepted by [`ArchSpec::from_gguf`].
+pub const MAX_GQA_HEADS: usize = 1_024;
+/// Hard upper bound on per-head dimension accepted by [`ArchSpec::from_gguf`].
+pub const MAX_GQA_HEAD_DIM: usize = 4_096;
+
 /// Architecture hyperparameters extracted from GGUF metadata.
 #[derive(Clone, Debug)]
 pub struct ArchSpec {
@@ -52,11 +61,24 @@ impl ArchSpec {
         }
 
         let block_count = meta_u32_req(ct, &format!("{prefix}.block_count"))? as usize;
+        if block_count == 0 || block_count > MAX_GQA_LAYERS {
+            candle_core::bail!("invalid block_count={block_count} (1..={MAX_GQA_LAYERS})");
+        }
         let embedding_length = meta_u32_req(ct, &format!("{prefix}.embedding_length"))? as usize;
+        if embedding_length == 0 || embedding_length > MAX_GQA_EMBEDDING_LENGTH {
+            candle_core::bail!(
+                "invalid embedding_length={embedding_length} (1..={MAX_GQA_EMBEDDING_LENGTH})"
+            );
+        }
         let head_count = meta_u32_req(ct, &format!("{prefix}.attention.head_count"))? as usize;
         let head_count_kv =
             meta_u32_req(ct, &format!("{prefix}.attention.head_count_kv"))? as usize;
-        if head_count == 0 || head_count_kv == 0 || !head_count.is_multiple_of(head_count_kv) {
+        if head_count == 0
+            || head_count > MAX_GQA_HEADS
+            || head_count_kv == 0
+            || head_count_kv > MAX_GQA_HEADS
+            || !head_count.is_multiple_of(head_count_kv)
+        {
             candle_core::bail!(
                 "invalid attention heads head_count={head_count} head_count_kv={head_count_kv}"
             );
@@ -66,8 +88,11 @@ impl ArchSpec {
             Some(v) => v as usize,
             None => embedding_length / head_count,
         };
-        if head_dim == 0 || !head_dim.is_multiple_of(2) {
-            candle_core::bail!("invalid head_dim={head_dim}");
+        if head_dim == 0 || head_dim > MAX_GQA_HEAD_DIM || !head_dim.is_multiple_of(2) {
+            candle_core::bail!("invalid head_dim={head_dim} (2..={MAX_GQA_HEAD_DIM}, even)");
+        }
+        if head_count.checked_mul(head_dim).is_none() {
+            candle_core::bail!("attention output dimension overflow");
         }
 
         if let Some(rope_dim) = meta_u32(ct, &format!("{prefix}.rope.dimension_count"))
@@ -85,9 +110,15 @@ impl ArchSpec {
         let rms_norm_eps = meta_f32(ct, &format!("{prefix}.attention.layer_norm_rms_epsilon"))
             .map(f64::from)
             .unwrap_or(1e-5);
+        if !rms_norm_eps.is_finite() || rms_norm_eps <= 0.0 {
+            candle_core::bail!("invalid rms_norm_eps={rms_norm_eps}");
+        }
         let rope_freq_base = meta_f32(ct, &format!("{prefix}.rope.freq_base"))
             .map(f64::from)
             .unwrap_or(10_000.0);
+        if !rope_freq_base.is_finite() || rope_freq_base <= 0.0 {
+            candle_core::bail!("invalid rope_freq_base={rope_freq_base}");
+        }
         let rope_is_neox = matches!(arch, "qwen2" | "qwen3");
 
         Ok(Self {
@@ -388,6 +419,26 @@ impl GqaModel {
         if tokens.is_empty() {
             candle_core::bail!("forward_hidden called with empty token slice");
         }
+        if kv.n_layers() != self.spec.block_count
+            || kv.n_kv_head() != self.spec.head_count_kv
+            || kv.head_dim() != self.spec.head_dim
+        {
+            candle_core::bail!(
+                "kv slot geometry mismatch: expected ({}, {}, {}), got ({}, {}, {})",
+                self.spec.block_count,
+                self.spec.head_count_kv,
+                self.spec.head_dim,
+                kv.n_layers(),
+                kv.n_kv_head(),
+                kv.head_dim()
+            );
+        }
+        if index_pos > kv.valid_len() {
+            candle_core::bail!(
+                "index_pos {index_pos} exceeds committed kv length {}",
+                kv.valid_len()
+            );
+        }
         let seq_len = tokens.len();
         let kv_len = index_pos
             .checked_add(seq_len)
@@ -579,8 +630,16 @@ fn build_additive_causal_mask_f32(
     index_pos: usize,
     device: &Device,
 ) -> candle_core::Result<Tensor> {
-    let kv_len = index_pos + seq_len;
-    let mut data = vec![0.0f32; seq_len * kv_len];
+    if seq_len == 0 {
+        candle_core::bail!("causal mask seq_len must be > 0");
+    }
+    let kv_len = index_pos
+        .checked_add(seq_len)
+        .ok_or_else(|| candle_core::Error::Msg("causal mask kv_len overflow".to_owned()))?;
+    let total_elems = seq_len
+        .checked_mul(kv_len)
+        .ok_or_else(|| candle_core::Error::Msg("causal mask element count overflow".to_owned()))?;
+    let mut data = vec![0.0f32; total_elems];
     for row in 0..seq_len {
         let limit = index_pos + row;
         for col in (limit + 1)..kv_len {

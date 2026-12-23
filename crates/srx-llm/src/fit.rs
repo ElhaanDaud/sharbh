@@ -25,6 +25,59 @@ const fn is_bidi_override(ch: char) -> bool {
     )
 }
 
+fn has_control_or_bidi(s: &str) -> bool {
+    s.chars().any(|c| c.is_control() || is_bidi_override(c))
+}
+
+fn validate_calibration_record(rec: &CalibrationRecord) -> Result<(), LlmError> {
+    if rec.model_key.is_empty() || rec.model_key.len() > 512 || has_control_or_bidi(&rec.model_key)
+    {
+        return Err(LlmError::TransportFailed {
+            detail: "calibration record has invalid model_key".to_owned(),
+        });
+    }
+    if rec.device.is_empty() || rec.device.len() > 64 || has_control_or_bidi(&rec.device) {
+        return Err(LlmError::TransportFailed {
+            detail: "calibration record has invalid device".to_owned(),
+        });
+    }
+    if !rec
+        .kv_quant
+        .as_deref()
+        .is_none_or(|s| s.len() <= 32 && !has_control_or_bidi(s))
+    {
+        return Err(LlmError::TransportFailed {
+            detail: "calibration record has invalid kv_quant".to_owned(),
+        });
+    }
+    if !rec
+        .engine_profile
+        .as_deref()
+        .is_none_or(|s| s.len() <= 32 && !has_control_or_bidi(s))
+    {
+        return Err(LlmError::TransportFailed {
+            detail: "calibration record has invalid engine_profile".to_owned(),
+        });
+    }
+    if !rec
+        .observed_decode_tok_per_s
+        .is_none_or(|v| v.is_finite() && v > 0.0)
+    {
+        return Err(LlmError::TransportFailed {
+            detail: "calibration record has invalid observed_decode_tok_per_s".to_owned(),
+        });
+    }
+    if !rec
+        .observed_ttft_ms
+        .is_none_or(|v| v.is_finite() && v >= 0.0)
+    {
+        return Err(LlmError::TransportFailed {
+            detail: "calibration record has invalid observed_ttft_ms".to_owned(),
+        });
+    }
+    Ok(())
+}
+
 fn validate_calibration_path(path: &Path) -> Result<(), LlmError> {
     if path.as_os_str().is_empty()
         || path
@@ -633,6 +686,26 @@ impl CalibrationStore {
         let store: Self = serde_json::from_slice(&buf).map_err(|e| LlmError::TransportFailed {
             detail: format!("parse calibration {}: {e}", path.display()),
         })?;
+        if store.schema_version == 0 || store.schema_version > CALIBRATION_SCHEMA_VERSION {
+            return Err(LlmError::TransportFailed {
+                detail: format!(
+                    "calibration {} has unsupported schema_version {}",
+                    path.display(),
+                    store.schema_version
+                ),
+            });
+        }
+        if store.records.len() > MAX_CALIBRATION_RECORDS {
+            return Err(LlmError::TransportFailed {
+                detail: format!(
+                    "calibration {} exceeds max {MAX_CALIBRATION_RECORDS} records",
+                    path.display()
+                ),
+            });
+        }
+        for rec in &store.records {
+            validate_calibration_record(rec)?;
+        }
         Ok(store)
     }
 

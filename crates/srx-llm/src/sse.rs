@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 
 /// Maximum buffered bytes allowed for one Server-Sent Event (`1 MiB`).
 pub const MAX_SSE_EVENT_BYTES: usize = 1024 * 1024;
+/// Maximum `data:` lines allowed in one Server-Sent Event.
+pub const MAX_SSE_DATA_LINES: usize = 16_384;
 /// Maximum hex digits accepted in one chunk-size header line.
 const MAX_CHUNK_SIZE_LINE_BYTES: usize = 64;
 
@@ -123,6 +125,12 @@ impl ChunkedDecoder {
                         self.line_buf.clear();
                         if size == 0 {
                             self.state = ChunkState::Done;
+                        } else if (size as u64) > self.max_total_bytes
+                            || self.total_decoded.saturating_add(size as u64) > self.max_total_bytes
+                        {
+                            return Err(LlmError::TransportFailed {
+                                detail: "chunked response exceeded maximum size".to_owned(),
+                            });
                         } else {
                             self.state = ChunkState::Data(size);
                         }
@@ -254,7 +262,9 @@ impl SseParser {
             Some((f, v)) => (f, v.strip_prefix(' ').unwrap_or(v)),
             None => (line, ""),
         };
-        let next_bytes = self.buffered_bytes.saturating_add(raw_val.len());
+        let next_bytes = self
+            .buffered_bytes
+            .saturating_add(raw_val.len().saturating_add(1));
         if next_bytes > MAX_SSE_EVENT_BYTES {
             return Err(LlmError::TransportFailed {
                 detail: "SSE event exceeded maximum size".to_owned(),
@@ -266,6 +276,11 @@ impl SseParser {
                 self.current_event = Some(raw_val.to_owned());
             }
             "data" => {
+                if self.data_lines.len() >= MAX_SSE_DATA_LINES {
+                    return Err(LlmError::TransportFailed {
+                        detail: "SSE event exceeded maximum data lines".to_owned(),
+                    });
+                }
                 self.buffered_bytes = next_bytes;
                 self.data_lines.push(raw_val.to_owned());
             }

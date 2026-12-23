@@ -12,10 +12,8 @@ use srx_llm::{
 use srx_proto::rpc_kind::{CMD_WORKER_INFER, CMD_WORKER_LOAD};
 use srx_proto::{FrameFlags, ProtoVersion, RpcEnvelope, StreamSeqTracker, encode_worker_frame};
 use std::path::{Path, PathBuf};
-#[cfg(unix)]
 use std::sync::atomic::{AtomicU64, Ordering};
 
-#[cfg(unix)]
 fn temp_dir(tag: &str) -> PathBuf {
     static SEQ: AtomicU64 = AtomicU64::new(1);
     let n = SEQ.fetch_add(1, Ordering::Relaxed);
@@ -384,4 +382,244 @@ fn cas_rejects_empty_and_bidi_paths() {
     assert!(import_model(Path::new("/tmp/m.gguf"), Path::new("/tmp/w\u{2066}"), 1).is_err());
     assert!(verify_model(Path::new("")).is_err());
     assert!(verify_model(Path::new("/tmp/m\u{202E}.gguf")).is_err());
+}
+
+#[test]
+fn chunked_and_sse_parser_bounds() {
+    use srx_llm::sse::{ChunkedDecoder, MAX_SSE_DATA_LINES, SseParser};
+
+    // Fail fast on declared chunk header > max_total_bytes before payload arrives.
+    let mut dec = ChunkedDecoder::new(1024);
+    let mut out = Vec::new();
+    assert!(dec.feed(b"100000\r\n", &mut out).is_err());
+
+    // Cumulative overflow across sequential chunks rejected on the second chunk header.
+    let mut dec2 = ChunkedDecoder::new(10);
+    let mut out2 = Vec::new();
+    assert!(dec2.feed(b"6\r\nabcdef\r\n", &mut out2).is_ok());
+    assert!(dec2.feed(b"5\r\n", &mut out2).is_err());
+
+    // Repeated empty `data:\n` lines cannot bypass MAX_SSE_DATA_LINES.
+    let mut parser = SseParser::new();
+    let mut stream = Vec::with_capacity((MAX_SSE_DATA_LINES + 2) * 6);
+    for _ in 0..=MAX_SSE_DATA_LINES {
+        stream.extend_from_slice(b"data:\n");
+    }
+    assert!(parser.feed(&stream).is_err());
+}
+
+#[test]
+fn calibration_store_load_rejects_bad_schema_overflow_and_corrupt_records() {
+    let dir = temp_dir("cal-load");
+    let path = dir.join("llm-calibration.json");
+
+    for bad_schema in [0u32, 99u32] {
+        let json = serde_json::json!({
+            "schema_version": bad_schema,
+            "records": [],
+        })
+        .to_string();
+        std::fs::write(&path, json).unwrap_or_else(|e| panic!("write schema: {e}"));
+        assert!(CalibrationStore::load(&path).is_err());
+    }
+
+    // More than MAX_CALIBRATION_RECORDS (64) entries rejected on load.
+    let many: Vec<_> = (0..65u64)
+        .map(|i| {
+            serde_json::json!({
+                "model_key": format!("file:m{i}.gguf:10"),
+                "device": "cpu",
+                "ctx_tokens": 2048,
+                "observed_peak_rss_mib": 100,
+                "updated_unix_s": i,
+            })
+        })
+        .collect();
+    let many_json = serde_json::json!({
+        "schema_version": 2,
+        "records": many,
+    })
+    .to_string();
+    std::fs::write(&path, many_json).unwrap_or_else(|e| panic!("write many: {e}"));
+    assert!(CalibrationStore::load(&path).is_err());
+
+    let bad_records = [
+        serde_json::json!({
+            "model_key": "m",
+            "device": "cpu",
+            "ctx_tokens": 2048,
+            "observed_peak_rss_mib": 100,
+            "observed_ttft_ms": -1.0,
+            "updated_unix_s": 1,
+        }),
+        serde_json::json!({
+            "model_key": "m",
+            "device": "cpu",
+            "ctx_tokens": 2048,
+            "observed_peak_rss_mib": 100,
+            "observed_decode_tok_per_s": 0.0,
+            "updated_unix_s": 1,
+        }),
+        serde_json::json!({
+            "model_key": "bad\u{202E}model",
+            "device": "cpu",
+            "ctx_tokens": 2048,
+            "observed_peak_rss_mib": 100,
+            "updated_unix_s": 1,
+        }),
+        serde_json::json!({
+            "model_key": "m",
+            "device": "cpu",
+            "ctx_tokens": 2048,
+            "observed_peak_rss_mib": 100,
+            "kv_quant": "F16\n",
+            "updated_unix_s": 1,
+        }),
+        serde_json::json!({
+            "model_key": "m",
+            "device": "cpu",
+            "ctx_tokens": 2048,
+            "observed_peak_rss_mib": 100,
+            "engine_profile": "nat\u{2066}ive",
+            "updated_unix_s": 1,
+        }),
+    ];
+    for rec in bad_records {
+        let json = serde_json::json!({
+            "schema_version": 2,
+            "records": [rec],
+        })
+        .to_string();
+        std::fs::write(&path, json).unwrap_or_else(|e| panic!("write bad rec: {e}"));
+        assert!(CalibrationStore::load(&path).is_err());
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(feature = "local-infer")]
+#[test]
+fn gqa_arch_spec_and_kv_slot_hardening() {
+    use candle_core::quantized::gguf_file;
+    use candle_core::{DType, Device, Tensor};
+    use srx_llm::gqa::{
+        ArchSpec, MAX_GQA_EMBEDDING_LENGTH, MAX_GQA_HEAD_DIM, MAX_GQA_HEADS, MAX_GQA_LAYERS,
+    };
+    use srx_llm::kv::{KvSlot, MAX_KV_LAYERS};
+    use std::io::Cursor;
+
+    enum MetaVal {
+        U32(u32),
+        F32(f32),
+    }
+
+    fn read_meta_gguf(entries: &[(&str, MetaVal)]) -> gguf_file::Content {
+        let mut buf = Vec::new();
+        buf.extend_from_slice(b"GGUF");
+        buf.extend_from_slice(&3u32.to_le_bytes());
+        buf.extend_from_slice(&0u64.to_le_bytes()); // tensor_count
+        buf.extend_from_slice(&(entries.len() as u64).to_le_bytes());
+        for (k, v) in entries {
+            buf.extend_from_slice(&(k.len() as u64).to_le_bytes());
+            buf.extend_from_slice(k.as_bytes());
+            match v {
+                MetaVal::U32(n) => {
+                    buf.extend_from_slice(&4u32.to_le_bytes()); // GGUF_TYPE_UINT32
+                    buf.extend_from_slice(&n.to_le_bytes());
+                }
+                MetaVal::F32(f) => {
+                    buf.extend_from_slice(&6u32.to_le_bytes()); // GGUF_TYPE_FLOAT32
+                    buf.extend_from_slice(&f.to_le_bytes());
+                }
+            }
+        }
+        gguf_file::Content::read(&mut Cursor::new(&buf))
+            .unwrap_or_else(|e| panic!("read synthetic gguf meta: {e}"))
+    }
+
+    let make_ct =
+        |blocks: u32, emb: u32, heads: u32, kv_heads: u32, key_len: u32, eps: f32, rope: f32| {
+            read_meta_gguf(&[
+                ("llama.block_count", MetaVal::U32(blocks)),
+                ("llama.embedding_length", MetaVal::U32(emb)),
+                ("llama.attention.head_count", MetaVal::U32(heads)),
+                ("llama.attention.head_count_kv", MetaVal::U32(kv_heads)),
+                ("llama.attention.key_length", MetaVal::U32(key_len)),
+                ("llama.attention.layer_norm_rms_epsilon", MetaVal::F32(eps)),
+                ("llama.rope.freq_base", MetaVal::F32(rope)),
+            ])
+        };
+
+    // Valid baseline succeeds.
+    let ok_ct = make_ct(1, 64, 4, 2, 16, 1e-5, 10_000.0);
+    assert!(ArchSpec::from_gguf("llama", &ok_ct).is_ok());
+
+    let bad_specs = [
+        make_ct(0, 64, 4, 2, 16, 1e-5, 10_000.0),
+        make_ct((MAX_GQA_LAYERS + 1) as u32, 64, 4, 2, 16, 1e-5, 10_000.0),
+        make_ct(1, 0, 4, 2, 16, 1e-5, 10_000.0),
+        make_ct(
+            1,
+            (MAX_GQA_EMBEDDING_LENGTH + 1) as u32,
+            4,
+            2,
+            16,
+            1e-5,
+            10_000.0,
+        ),
+        make_ct(1, 64, (MAX_GQA_HEADS + 1) as u32, 1, 16, 1e-5, 10_000.0),
+        make_ct(1, 64, 4, 2, (MAX_GQA_HEAD_DIM + 2) as u32, 1e-5, 10_000.0),
+        make_ct(1, 64, 4, 2, 16, f32::NAN, 10_000.0),
+        make_ct(1, 64, 4, 2, 16, -1e-5, 10_000.0),
+        make_ct(1, 64, 4, 2, 16, 1e-5, 0.0),
+        make_ct(1, 64, 4, 2, 16, 1e-5, f32::INFINITY),
+    ];
+    for ct in bad_specs {
+        assert!(ArchSpec::from_gguf("llama", &ct).is_err());
+    }
+
+    // KvSlot::ensure_capacity rejects invalid geometries.
+    let dev = Device::Cpu;
+    assert!(
+        KvSlot::new(0, 2, 4, 16, DType::F32, dev.clone())
+            .ensure_capacity(1)
+            .is_err()
+    );
+    assert!(
+        KvSlot::new(MAX_KV_LAYERS + 1, 2, 4, 16, DType::F32, dev.clone())
+            .ensure_capacity(1)
+            .is_err()
+    );
+    assert!(
+        KvSlot::new(1, 0, 4, 16, DType::F32, dev.clone())
+            .ensure_capacity(1)
+            .is_err()
+    );
+    assert!(
+        KvSlot::new(1, 2, 0, 16, DType::F32, dev.clone())
+            .ensure_capacity(1)
+            .is_err()
+    );
+
+    // KvSlot::append_layer validates dtype, head_dim/n_kv_head, and non-zero seq_len.
+    let mut slot = KvSlot::new(1, 2, 4, 4, DType::F32, dev.clone());
+    assert!(slot.ensure_capacity(4).is_ok());
+    let f16_k = Tensor::zeros((1, 2, 1, 4), DType::F16, &dev).unwrap_or_else(|e| panic!("k: {e}"));
+    let f16_v = Tensor::zeros((1, 2, 1, 4), DType::F16, &dev).unwrap_or_else(|e| panic!("v: {e}"));
+    assert!(slot.append_layer(0, &f16_k, &f16_v, 0).is_err());
+
+    let bad_h = Tensor::zeros((1, 3, 1, 4), DType::F32, &dev).unwrap_or_else(|e| panic!("h: {e}"));
+    let ok_t = Tensor::zeros((1, 2, 1, 4), DType::F32, &dev).unwrap_or_else(|e| panic!("ok: {e}"));
+    assert!(slot.append_layer(0, &bad_h, &ok_t, 0).is_err());
+
+    let bad_d = Tensor::zeros((1, 2, 1, 8), DType::F32, &dev).unwrap_or_else(|e| panic!("d: {e}"));
+    assert!(slot.append_layer(0, &bad_d, &ok_t, 0).is_err());
+
+    let empty_t =
+        Tensor::zeros((1, 2, 0, 4), DType::F32, &dev).unwrap_or_else(|e| panic!("e: {e}"));
+    assert!(slot.append_layer(0, &empty_t, &empty_t, 0).is_err());
+
+    // KvSlot::commit_tokens caps valid_len() at max_tokens().
+    slot.commit_tokens(&[1, 2, 3, 4, 5, 6], 0);
+    assert_eq!(slot.valid_len(), 4);
 }
