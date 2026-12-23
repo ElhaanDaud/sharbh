@@ -3,7 +3,8 @@
 use crate::ddl::{
     KERNEL_SCHEMA_VERSION, KERNEL_V1_DDL, KERNEL_V1_USER_VERSION, KERNEL_V2_DDL,
     KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL, KERNEL_V2_USER_VERSION, KERNEL_V3_DDL,
-    KERNEL_V3_USER_VERSION, KERNEL_V4_DDL, KERNEL_V4_USER_VERSION, apply_pragmas, open_db_nofollow,
+    KERNEL_V3_USER_VERSION, KERNEL_V4_DDL, KERNEL_V4_USER_VERSION, apply_pragmas,
+    chmod_sidecars_0600_nofollow, is_invisible_format, open_db_nofollow,
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::json;
@@ -225,11 +226,15 @@ fn validate_migration_backup_path(
     expected_db_path: Option<&Path>,
 ) -> Result<(), KernelError> {
     if path.as_os_str().is_empty()
-        || path.to_string_lossy().chars().any(char::is_control)
+        || path
+            .to_string_lossy()
+            .chars()
+            .any(|c| c.is_control() || is_invisible_format(c))
         || path.components().any(|c| matches!(c, Component::ParentDir))
     {
         return Err(KernelError::Storage(
-            "migration backup path is empty, contains control chars, or traverses '..'".to_owned(),
+            "migration backup path is empty, contains control/BiDi chars, or traverses '..'"
+                .to_owned(),
         ));
     }
     let Some(file_name) = path.file_name().and_then(|n| n.to_str()) else {
@@ -268,15 +273,31 @@ fn validate_migration_backup_path(
     Ok(())
 }
 
+fn validate_clean_field(field: &str, value: &str, max_bytes: usize) -> Result<(), KernelError> {
+    if value
+        .chars()
+        .any(|c| c.is_control() || is_invisible_format(c))
+        || value.trim().is_empty()
+        || value.len() > max_bytes
+    {
+        return Err(KernelError::Storage(format!(
+            "{field} must be 1..={max_bytes} bytes and free of control or BiDi chars"
+        )));
+    }
+    Ok(())
+}
+
 fn validate_rel_intent_path(rel_path: &str) -> Result<(), KernelError> {
-    if rel_path.trim().is_empty()
+    if rel_path
+        .chars()
+        .any(|c| c.is_control() || is_invisible_format(c))
+        || rel_path.trim().is_empty()
         || rel_path.len() > 1_024
         || rel_path.contains(':')
         || rel_path.contains('\\')
-        || rel_path.chars().any(char::is_control)
     {
         return Err(KernelError::Storage(
-            "file_edit_intents rel_path must be non-empty, <= 1024 bytes, and free of ':', '\\', or control chars".to_owned(),
+            "file_edit_intents rel_path must be non-empty, <= 1024 bytes, and free of ':', '\\', control, or BiDi chars".to_owned(),
         ));
     }
     if rel_path.starts_with('/') {
@@ -284,9 +305,11 @@ fn validate_rel_intent_path(rel_path: &str) -> Result<(), KernelError> {
             "file_edit_intents rel_path must be relative".to_owned(),
         ));
     }
-    if rel_path.split('/').any(|seg| seg == "..") {
+    if rel_path.split('/').any(|seg| {
+        seg.is_empty() || seg == ".." || (seg != "." && (seg.ends_with('.') || seg.ends_with(' ')))
+    }) {
         return Err(KernelError::Storage(
-            "file_edit_intents rel_path must not contain '..'".to_owned(),
+            "file_edit_intents rel_path contains unsafe segment".to_owned(),
         ));
     }
     Ok(())
@@ -408,8 +431,32 @@ impl KernelStore {
                     })?;
                 #[cfg(unix)]
                 {
-                    use std::os::unix::fs::PermissionsExt;
-                    std::fs::set_permissions(&backup_path, std::fs::Permissions::from_mode(0o600))
+                    use std::fs::OpenOptions;
+                    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+                    let bfile = OpenOptions::new()
+                        .read(true)
+                        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                        .open(&backup_path)
+                        .map_err(|e| {
+                            KernelError::Storage(format!(
+                                "open backup {} nofollow failed: {e}",
+                                backup_path.display()
+                            ))
+                        })?;
+                    let bmeta = bfile.metadata().map_err(|e| {
+                        KernelError::Storage(format!(
+                            "stat backup {} failed: {e}",
+                            backup_path.display()
+                        ))
+                    })?;
+                    if !bmeta.file_type().is_file() {
+                        return Err(KernelError::Storage(format!(
+                            "migration backup {} is not a regular file",
+                            backup_path.display()
+                        )));
+                    }
+                    bfile
+                        .set_permissions(std::fs::Permissions::from_mode(0o600))
                         .map_err(|e| {
                             KernelError::Storage(format!(
                                 "set_permissions 0600 on backup {} failed: {e}",
@@ -734,6 +781,9 @@ impl KernelStore {
                     }
                 }
             }
+        }
+        if !is_memory && let Some(path) = db_path {
+            chmod_sidecars_0600_nofollow(path)?;
         }
         Ok(Self {
             conn: Mutex::new(conn),
@@ -3001,12 +3051,24 @@ impl KernelStore {
 
     /// Inserts or updates one [`LocalAutomationRecord`].
     pub fn upsert_local_automation(&self, rec: &LocalAutomationRecord) -> Result<(), KernelError> {
-        if rec.repo_root.trim().is_empty()
-            || rec.cron_expr.trim().is_empty()
-            || rec.prompt_text.trim().is_empty()
+        validate_clean_field("repo_root", &rec.repo_root, 1_024)?;
+        if Path::new(&rec.repo_root)
+            .components()
+            .any(|c| matches!(c, Component::ParentDir))
         {
             return Err(KernelError::Storage(
-                "local_automations repo_root, cron_expr, and prompt_text must be non-empty"
+                "local_automations repo_root must not contain '..'".to_owned(),
+            ));
+        }
+        validate_clean_field("cron_expr", &rec.cron_expr, 256)?;
+        if rec.prompt_text.trim().is_empty()
+            || rec
+                .prompt_text
+                .chars()
+                .any(|c| (c.is_control() && c != '\n' && c != '\t') || is_invisible_format(c))
+        {
+            return Err(KernelError::Storage(
+                "local_automations prompt_text must be non-empty and free of control or BiDi chars"
                     .to_owned(),
             ));
         }
@@ -3206,11 +3268,7 @@ impl KernelStore {
 
     /// Saves a [`UnifiedLoopRunRecord`] with generation capped to `1..=50`.
     pub fn save_unified_loop_run(&self, rec: &UnifiedLoopRunRecord) -> Result<(), KernelError> {
-        if rec.task_key.trim().is_empty() || rec.task_key.chars().any(char::is_control) {
-            return Err(KernelError::Storage(
-                "unified_loop_runs task_key must be non-empty and free of control chars".to_owned(),
-            ));
-        }
+        validate_clean_field("task_key", &rec.task_key, 256)?;
         if !(1..=srx_kernel::MAX_LOOP_GENERATIONS).contains(&rec.generation) {
             return Err(KernelError::Storage(format!(
                 "unified_loop_runs generation {} exceeds 1..={}",
@@ -3404,21 +3462,8 @@ impl KernelStore {
     /// Inserts or updates one [`BotTriggerRecord`] in `bot_triggers`.
     pub fn upsert_bot_trigger(&self, rec: &BotTriggerRecord) -> Result<(), KernelError> {
         const MAX_FILTER_EXPR_BYTES: usize = 4096;
-        if rec.bot_id.trim().is_empty() || rec.bot_id.chars().any(char::is_control) {
-            return Err(KernelError::Storage(
-                "bot_triggers bot_id must be non-empty and free of control chars".to_owned(),
-            ));
-        }
-        if rec.filter_expr.trim().is_empty() || rec.filter_expr.chars().any(char::is_control) {
-            return Err(KernelError::Storage(
-                "bot_triggers filter_expr must be non-empty and free of control chars".to_owned(),
-            ));
-        }
-        if rec.filter_expr.len() > MAX_FILTER_EXPR_BYTES {
-            return Err(KernelError::Storage(
-                "bot_triggers filter_expr exceeds 4096 bytes".to_owned(),
-            ));
-        }
+        validate_clean_field("bot_id", &rec.bot_id, 128)?;
+        validate_clean_field("filter_expr", &rec.filter_expr, MAX_FILTER_EXPR_BYTES)?;
         if !matches!(
             rec.source_kind.as_str(),
             "webhook" | "schedule" | "slack" | "linear" | "github"
@@ -3547,11 +3592,7 @@ impl KernelStore {
 
     /// Inserts or updates one [`BotMemoryIndexRecord`] in `bot_memory_index`.
     pub fn upsert_bot_memory_index(&self, rec: &BotMemoryIndexRecord) -> Result<(), KernelError> {
-        if rec.bot_id.trim().is_empty() || rec.bot_id.chars().any(char::is_control) {
-            return Err(KernelError::Storage(
-                "bot_memory_index bot_id must be non-empty and free of control chars".to_owned(),
-            ));
-        }
+        validate_clean_field("bot_id", &rec.bot_id, 128)?;
         validate_rel_intent_path(&rec.file_path)?;
         if rec.trust_rank > 4 {
             return Err(KernelError::Storage(
@@ -3640,18 +3681,16 @@ impl KernelStore {
                     .to_owned(),
             ));
         }
-        if rec.source_tool.trim().is_empty()
-            || rec.source_tool.len() > 64
-            || rec.source_tool.chars().any(char::is_control)
-        {
-            return Err(KernelError::Storage(
-                "imported_transcript_manifests source_tool must be 1..=64 printable bytes"
-                    .to_owned(),
-            ));
-        }
+        validate_clean_field("source_tool", &rec.source_tool, 64)?;
         let matcher = LinearSecretMatcher::new();
+        let stripped_tool: String = rec
+            .source_tool
+            .chars()
+            .filter(|c| !is_invisible_format(*c))
+            .collect();
         let (_, secret_hits) = matcher.redact(&rec.source_tool);
-        if secret_hits > 0 {
+        let (_, stripped_hits) = matcher.redact(&stripped_tool);
+        if secret_hits > 0 || stripped_hits > 0 {
             return Err(KernelError::Storage(
                 "imported_transcript_manifests source_tool rejected by secret matcher".to_owned(),
             ));
@@ -3987,6 +4026,9 @@ impl SyncQueueStore for KernelStore {
 impl KernelStore {
     /// Upserts one `cache_ledger` entry (`user_version = 4`, `FF-120`).
     pub fn upsert_cache_ledger(&self, rec: &CacheLedgerRecord) -> Result<(), KernelError> {
+        validate_clean_field("target_id", &rec.target_id, 256)?;
+        validate_clean_field("cache_key", &rec.cache_key, 256)?;
+        validate_clean_field("owner_marker", &rec.owner_marker, 256)?;
         let bytes_i64 = i64::try_from(rec.bytes)
             .map_err(|_| KernelError::Storage("cache_ledger bytes exceeds i64".into()))?;
         let conn = self.lock()?;
@@ -4043,6 +4085,18 @@ impl KernelStore {
 
     /// Inserts one `cloud_leases` record (`user_version = 4`).
     pub fn insert_cloud_lease(&self, rec: &CloudLeaseRecord) -> Result<(), KernelError> {
+        validate_clean_field("client_token", &rec.client_token, 256)?;
+        validate_clean_field("provider", &rec.provider, 64)?;
+        validate_clean_field("region", &rec.region, 64)?;
+        validate_clean_field("state", &rec.state, 64)?;
+        if let Some(inst) = rec.instance_id.as_deref() {
+            validate_clean_field("instance_id", inst, 256)?;
+        }
+        if rec.expires_ns < rec.started_ns {
+            return Err(KernelError::Storage(
+                "cloud_leases expires_ns must be >= started_ns".to_owned(),
+            ));
+        }
         let spend_i64 = i64::try_from(rec.spend_cap_micro_usd)
             .map_err(|_| KernelError::Storage("spend_cap_micro_usd exceeds i64".into()))?;
         let conn = self.lock()?;
@@ -4076,6 +4130,10 @@ impl KernelStore {
         reap_attempts: u32,
         instance_id: Option<&str>,
     ) -> Result<bool, KernelError> {
+        validate_clean_field("state", state, 64)?;
+        if let Some(inst) = instance_id {
+            validate_clean_field("instance_id", inst, 256)?;
+        }
         let conn = self.lock()?;
         let changed = conn
             .execute(
@@ -4139,6 +4197,18 @@ impl KernelStore {
 
     /// Upserts one `debug_hypotheses` record (`user_version = 4`).
     pub fn upsert_debug_hypothesis(&self, rec: &DebugHypothesisRecord) -> Result<(), KernelError> {
+        if rec.statement.trim().is_empty()
+            || rec.statement.len() > 4_096
+            || rec
+                .statement
+                .chars()
+                .any(|c| (c.is_control() && c != '\n' && c != '\t') || is_invisible_format(c))
+        {
+            return Err(KernelError::Storage(
+                "debug_hypotheses statement must be 1..=4096 bytes and free of control or BiDi chars".to_owned(),
+            ));
+        }
+        validate_clean_field("status", &rec.status, 64)?;
         let conn = self.lock()?;
         conn.execute(
             "INSERT INTO debug_hypotheses (hypothesis_id, session_id, statement, status, updated_ns)
@@ -4205,6 +4275,7 @@ impl KernelStore {
 
     /// Inserts one `debug_probes` record (`user_version = 4`).
     pub fn insert_debug_probe(&self, rec: &DebugProbeRecord) -> Result<(), KernelError> {
+        validate_rel_intent_path(&rec.file_id)?;
         let digest_opt: Option<&[u8]> = rec.marker_digest.as_ref().map(|d| d.as_slice());
         let conn = self.lock()?;
         conn.execute(

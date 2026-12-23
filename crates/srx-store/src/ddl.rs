@@ -4,7 +4,20 @@ use rusqlite::{Connection, OpenFlags};
 use srx_kernel::KernelError;
 use std::ffi::OsString;
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
+
+pub(crate) const fn is_invisible_format(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{2029}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
 
 fn sidecar_file(base: &Path, suffix: &str) -> PathBuf {
     let mut os: OsString = base.as_os_str().to_owned();
@@ -12,12 +25,34 @@ fn sidecar_file(base: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(os)
 }
 
+fn reject_sidecars(base: &Path) -> Result<(), KernelError> {
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let sidecar = sidecar_file(base, suffix);
+        if let Ok(meta) = std::fs::symlink_metadata(&sidecar)
+            && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+        {
+            return Err(KernelError::Storage(format!(
+                "sqlite sidecar '{}' must be a regular non-symlink file",
+                sidecar.display()
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn resolve_and_check_db_path(path: &Path) -> Result<PathBuf, KernelError> {
-    if path.as_os_str().is_empty() || path.to_string_lossy().chars().any(char::is_control) {
+    if path.as_os_str().is_empty()
+        || path.components().any(|c| matches!(c, Component::ParentDir))
+        || path
+            .to_string_lossy()
+            .chars()
+            .any(|c| c.is_control() || is_invisible_format(c))
+    {
         return Err(KernelError::Storage(
-            "db path is empty or contains control characters".to_owned(),
+            "db path must be non-empty without traversal, control, or BiDi characters".to_owned(),
         ));
     }
+    reject_sidecars(path)?;
     let resolved = match (path.parent(), path.file_name()) {
         (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
             if let Ok(canon_parent) = std::fs::canonicalize(parent) {
@@ -28,18 +63,56 @@ fn resolve_and_check_db_path(path: &Path) -> Result<PathBuf, KernelError> {
         }
         _ => path.to_path_buf(),
     };
-    for suffix in ["-wal", "-shm"] {
+    reject_sidecars(&resolved)?;
+    Ok(resolved)
+}
+
+/// Restricts existing SQLite sidecars (`-wal`, `-shm`, `-journal`) to mode `0600` via open FD.
+#[cfg(unix)]
+pub(crate) fn chmod_sidecars_0600_nofollow(path: &Path) -> Result<(), KernelError> {
+    use std::fs::OpenOptions;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let resolved = resolve_and_check_db_path(path)?;
+    for suffix in ["-wal", "-shm", "-journal"] {
         let sidecar = sidecar_file(&resolved, suffix);
-        if let Ok(meta) = std::fs::symlink_metadata(&sidecar)
-            && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+        match OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(&sidecar)
         {
-            return Err(KernelError::Storage(format!(
-                "sqlite sidecar '{}' must be a regular non-symlink file",
-                sidecar.display()
-            )));
+            Ok(file) => {
+                let meta = file.metadata().map_err(|e| {
+                    KernelError::Storage(format!("stat sidecar '{}': {e}", sidecar.display()))
+                })?;
+                if !meta.file_type().is_file() {
+                    return Err(KernelError::Storage(format!(
+                        "sqlite sidecar '{}' is not a regular file",
+                        sidecar.display()
+                    )));
+                }
+                file.set_permissions(std::fs::Permissions::from_mode(0o600))
+                    .map_err(|e| {
+                        KernelError::Storage(format!(
+                            "set_permissions 0600 on sidecar '{}' failed: {e}",
+                            sidecar.display()
+                        ))
+                    })?;
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(KernelError::Storage(format!(
+                    "open sidecar '{}' nofollow failed: {e}",
+                    sidecar.display()
+                )));
+            }
         }
     }
-    Ok(resolved)
+    Ok(())
+}
+
+#[cfg(not(unix))]
+pub(crate) fn chmod_sidecars_0600_nofollow(_path: &Path) -> Result<(), KernelError> {
+    Ok(())
 }
 
 /// Opens a SQLite database file while rejecting a symlinked leaf file (`SQLITE_OPEN_NOFOLLOW`),
@@ -47,7 +120,7 @@ fn resolve_and_check_db_path(path: &Path) -> Result<PathBuf, KernelError> {
 /// Canonicalizes the parent directory first so OS symlinks such as macOS `/var -> /private/var` succeed.
 pub(crate) fn open_db_nofollow(path: &Path) -> Result<Connection, KernelError> {
     let resolved = resolve_and_check_db_path(path)?;
-    let mut existed = false;
+    let mut pre_meta: Option<std::fs::Metadata> = None;
     match std::fs::symlink_metadata(&resolved) {
         Ok(meta) => {
             if meta.file_type().is_symlink() || !meta.file_type().is_file() {
@@ -56,7 +129,7 @@ pub(crate) fn open_db_nofollow(path: &Path) -> Result<Connection, KernelError> {
                     resolved.display()
                 )));
             }
-            existed = true;
+            pre_meta = Some(meta);
         }
         Err(e) if e.kind() == ErrorKind::NotFound => {}
         Err(e) => {
@@ -69,11 +142,11 @@ pub(crate) fn open_db_nofollow(path: &Path) -> Result<Connection, KernelError> {
     #[cfg(unix)]
     {
         use std::fs::OpenOptions;
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
         let open_existing_regular = |path: &Path| -> Result<std::fs::File, KernelError> {
             let file = OpenOptions::new()
                 .read(true)
-                .custom_flags(libc::O_NOFOLLOW)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
                 .open(path)
                 .map_err(|e| {
                     KernelError::Storage(format!(
@@ -90,14 +163,22 @@ pub(crate) fn open_db_nofollow(path: &Path) -> Result<Connection, KernelError> {
                     path.display()
                 )));
             }
+            if let Some(prev) = &pre_meta
+                && (meta.dev() != prev.dev() || meta.ino() != prev.ino())
+            {
+                return Err(KernelError::Storage(format!(
+                    "db path '{}' changed during open (TOCTOU detected)",
+                    path.display()
+                )));
+            }
             Ok(file)
         };
-        let file = if !existed {
+        let file = if pre_meta.is_none() {
             match OpenOptions::new()
                 .write(true)
                 .create_new(true)
                 .mode(0o600)
-                .custom_flags(libc::O_NOFOLLOW)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
                 .open(&resolved)
             {
                 Ok(file) => file,
@@ -121,7 +202,7 @@ pub(crate) fn open_db_nofollow(path: &Path) -> Result<Connection, KernelError> {
             })?;
     }
     #[cfg(not(unix))]
-    let _ = existed;
+    let _ = pre_meta;
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
         | OpenFlags::SQLITE_OPEN_CREATE
         | OpenFlags::SQLITE_OPEN_NOFOLLOW;
@@ -130,7 +211,7 @@ pub(crate) fn open_db_nofollow(path: &Path) -> Result<Connection, KernelError> {
 }
 
 /// Opens an existing SQLite database strictly read-only while rejecting symlinked leaf files
-/// and symlinked `-wal`/`-shm` sidecars.
+/// and symlinked `-wal`/`-shm`/`-journal` sidecars.
 /// Canonicalizes the parent directory first so OS symlinks such as macOS `/var -> /private/var` succeed.
 pub(crate) fn open_db_read_only_nofollow(path: &Path) -> Result<Connection, KernelError> {
     let resolved = resolve_and_check_db_path(path)?;
@@ -141,6 +222,36 @@ pub(crate) fn open_db_read_only_nofollow(path: &Path) -> Result<Connection, Kern
             "db path '{}' must be a regular non-symlink file",
             resolved.display()
         )));
+    }
+    #[cfg(unix)]
+    {
+        use std::fs::OpenOptions;
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+        let file = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(&resolved)
+            .map_err(|e| {
+                KernelError::Storage(format!(
+                    "open read-only db nofollow '{}' failed: {e}",
+                    resolved.display()
+                ))
+            })?;
+        let open_meta = file.metadata().map_err(|e| {
+            KernelError::Storage(format!(
+                "stat read-only db '{}' failed: {e}",
+                resolved.display()
+            ))
+        })?;
+        if !open_meta.file_type().is_file()
+            || open_meta.dev() != meta.dev()
+            || open_meta.ino() != meta.ino()
+        {
+            return Err(KernelError::Storage(format!(
+                "db path '{}' changed or is non-regular during read-only open",
+                resolved.display()
+            )));
+        }
     }
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY
         | OpenFlags::SQLITE_OPEN_NOFOLLOW

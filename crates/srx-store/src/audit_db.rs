@@ -1,6 +1,9 @@
 //! Append-only hash-chained `srx-audit.db` store and monotonic circuit breaker ledger.
 
-use crate::ddl::{AUDIT_V1_DDL, apply_pragmas, open_db_nofollow, open_db_read_only_nofollow};
+use crate::ddl::{
+    AUDIT_V1_DDL, apply_pragmas, chmod_sidecars_0600_nofollow, is_invisible_format,
+    open_db_nofollow, open_db_read_only_nofollow,
+};
 use crate::{ComputeReceiptRow, RouteDecisionEvent};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::json;
@@ -29,9 +32,14 @@ fn checked_i64(field: &str, value: u64) -> Result<i64, KernelError> {
 }
 
 fn require_clean_text(field: &str, value: &str) -> Result<(), KernelError> {
-    if value.trim().is_empty() || value.chars().any(char::is_control) {
+    if value
+        .chars()
+        .any(|c| c.is_control() || is_invisible_format(c))
+        || value.trim().is_empty()
+        || value.len() > 1_024
+    {
         return Err(KernelError::Storage(format!(
-            "{field} must be non-empty and free of control characters"
+            "{field} must be 1..=1024 bytes and free of control or BiDi characters"
         )));
     }
     Ok(())
@@ -47,7 +55,9 @@ impl AuditStore {
     /// Opens or initializes an on-disk `srx-audit.db` file with append-only `ABORT` triggers.
     pub fn open(path: &Path, breaker_cfg: BreakerConfig) -> Result<Self, KernelError> {
         let conn = open_db_nofollow(path)?;
-        Self::init(conn, false, breaker_cfg)
+        let store = Self::init(conn, false, breaker_cfg)?;
+        chmod_sidecars_0600_nofollow(path)?;
+        Ok(store)
     }
 
     /// Opens an existing on-disk `srx-audit.db` strictly read-only without running DDL.
@@ -502,6 +512,11 @@ impl AuditStore {
         &self,
         input: &SwarmVerifyReceiptInput,
     ) -> Result<(u64, Sha256Digest), KernelError> {
+        require_clean_text("lane", &input.lane)?;
+        require_clean_text("bucket", &input.bucket)?;
+        require_clean_text("status_tag", &input.status_tag)?;
+        require_clean_text("verdict", &input.verdict)?;
+        require_clean_text("attribution", &input.attribution)?;
         let norm_ext = normalize_ext_jcs(&input.ext_jcs)?;
         let mut conn = self.lock()?;
         let tx = conn
@@ -577,6 +592,12 @@ impl AuditStore {
         &self,
         input: &SwarmComputeReceiptInput,
     ) -> Result<(u64, Sha256Digest), KernelError> {
+        require_clean_text("leg_id", &input.leg_id)?;
+        require_clean_text("class", &input.class)?;
+        require_clean_text("target_id", &input.target_id)?;
+        require_clean_text("target_kind", &input.target_kind)?;
+        require_clean_text("platform_os", &input.platform_os)?;
+        require_clean_text("platform_arch", &input.platform_arch)?;
         let norm_ext = normalize_ext_jcs(&input.ext_jcs)?;
         let mut conn = self.lock()?;
         let tx = conn
@@ -874,11 +895,21 @@ fn hex_lower(bytes: &[u8]) -> String {
 }
 
 fn normalize_ext_jcs(raw: &str) -> Result<String, KernelError> {
+    if raw.len() > MAX_AUDIT_EXT_JCS_BYTES {
+        return Err(KernelError::Storage(format!(
+            "audit ext_jcs exceeds {MAX_AUDIT_EXT_JCS_BYTES} bytes"
+        )));
+    }
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Ok("{}".into());
     }
     let canonical = canonicalize_json_str(trimmed)?;
+    if canonical.len() > MAX_AUDIT_EXT_JCS_BYTES {
+        return Err(KernelError::Storage(format!(
+            "audit ext_jcs exceeds {MAX_AUDIT_EXT_JCS_BYTES} bytes"
+        )));
+    }
     if !canonical.starts_with('{') {
         return Err(KernelError::Storage("ext_jcs must be a JSON object".into()));
     }

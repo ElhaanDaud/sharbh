@@ -5,12 +5,15 @@
 
 use srx_kernel::{
     AuditCategory, AuditLedger, AuditOutboxEntry, BreakerConfig, BreakerKind, BreakerLedger,
-    CampaignId, ChangeId, IdempotencyKey, MicroUsd, OutboxRelay, OutboxSeq, Sha256Digest,
-    SwarmComputeReceiptInput, TaskId,
+    CampaignId, ChangeId, ContentDigest, IdempotencyKey, MicroUsd, OutboxRelay, OutboxSeq,
+    Sha256Digest, SwarmComputeReceiptInput, SwarmVerifyReceiptInput, TaskId,
 };
+use srx_proto::TrustRank;
 use srx_store::{
-    AuditStore, FileEditIntentRecord, KernelStore, MAX_AUDIT_EXT_JCS_BYTES,
-    MAX_AUDIT_PAYLOAD_BYTES, SqliteOutboxRelay,
+    AuditStore, BotMemoryIndexRecord, BotTriggerRecord, CacheLedgerRecord, CloudLeaseRecord,
+    DebugHypothesisRecord, DebugProbeRecord, FileEditIntentRecord,
+    ImportedTranscriptManifestRecord, KernelStore, LocalAutomationRecord, MAX_AUDIT_EXT_JCS_BYTES,
+    MAX_AUDIT_PAYLOAD_BYTES, SqliteOutboxRelay, UnifiedLoopRunRecord,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -277,4 +280,324 @@ fn file_edit_intents_rejects_backslash_paths() {
             "expected backslash path rejected: {bad}"
         );
     }
+}
+
+#[test]
+fn db_open_rejects_traversal_bidi_journal_symlink_fifo_and_sets_sidecar_0600() {
+    let dir = temp_dir("db-deep");
+    assert!(KernelStore::open(&dir.join("..").join("escape.db")).is_err());
+    assert!(KernelStore::open(&dir.join("bad\u{202E}.db")).is_err());
+    assert!(KernelStore::open(&dir.join("bad\u{200B}.db")).is_err());
+    assert!(AuditStore::open(&dir.join("..").join("a.db"), BreakerConfig::default()).is_err());
+    assert!(AuditStore::open(&dir.join("bad\u{2028}.db"), BreakerConfig::default()).is_err());
+    assert!(AuditStore::open_read_only(&dir.join("..").join("ro.db")).is_err());
+    assert!(AuditStore::open_read_only(&dir.join("bad\u{202E}.db")).is_err());
+
+    let k_path = dir.join("sidecar.db");
+    let k = KernelStore::open(&k_path).unwrap_or_else(|e| panic!("open k: {e}"));
+    let a_path = dir.join("audit-sidecar.db");
+    let a = AuditStore::open(&a_path, BreakerConfig::default())
+        .unwrap_or_else(|e| panic!("open a: {e}"));
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        for base in [&k_path, &a_path] {
+            for suffix in ["-wal", "-shm"] {
+                let sc = PathBuf::from(format!("{}{suffix}", base.display()));
+                if let Ok(meta) = fs::symlink_metadata(&sc) {
+                    assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+                }
+            }
+        }
+    }
+    drop(k);
+    drop(a);
+
+    #[cfg(unix)]
+    {
+        let victim = dir.join("victim.txt");
+        fs::write(&victim, b"keep").unwrap_or_else(|e| panic!("write victim: {e}"));
+        let jrn_db = dir.join("jrn.db");
+        std::os::unix::fs::symlink(&victim, format!("{}-journal", jrn_db.display()))
+            .unwrap_or_else(|e| panic!("symlink journal: {e}"));
+        assert!(KernelStore::open(&jrn_db).is_err());
+        assert!(AuditStore::open(&jrn_db, BreakerConfig::default()).is_err());
+
+        let fifo_db = dir.join("fifo.db");
+        let st = std::process::Command::new("mkfifo").arg(&fifo_db).status();
+        if matches!(st, Ok(s) if s.success()) {
+            assert!(KernelStore::open(&fifo_db).is_err());
+            assert!(AuditStore::open(&fifo_db, BreakerConfig::default()).is_err());
+            assert!(AuditStore::open_read_only(&fifo_db).is_err());
+        }
+
+        let wal_fifo_db = dir.join("wal-fifo.db");
+        let wal_fifo = dir.join("wal-fifo.db-wal");
+        let st_wal = std::process::Command::new("mkfifo").arg(&wal_fifo).status();
+        if matches!(st_wal, Ok(s) if s.success()) {
+            assert!(KernelStore::open(&wal_fifo_db).is_err());
+            assert!(AuditStore::open(&wal_fifo_db, BreakerConfig::default()).is_err());
+        }
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn audit_rejects_bidi_invisible_and_oversized_ext_jcs_on_receipts() {
+    let audit = AuditStore::open_in_memory(BreakerConfig::default())
+        .unwrap_or_else(|e| panic!("open audit mem: {e}"));
+
+    for bad in ["sarvex\u{202E}", "sarvex\u{2028}", "sarvex\u{200B}"] {
+        assert!(
+            audit
+                .append_idempotent(&sample_entry(Uuid::now_v7(), bad, "{}", 1))
+                .is_err()
+        );
+        assert!(
+            audit
+                .operator_reset(bad, BreakerKind::AttemptCap, "sarvex", "ok", 10)
+                .is_err()
+        );
+        assert!(
+            audit
+                .operator_reset("scope-1", BreakerKind::AttemptCap, bad, "ok", 10)
+                .is_err()
+        );
+        assert!(
+            audit
+                .operator_reset("scope-1", BreakerKind::AttemptCap, "sarvex", bad, 10)
+                .is_err()
+        );
+    }
+
+    let huge_ext = format!(r#"{{"pad":"{}"}}"#, "x".repeat(MAX_AUDIT_EXT_JCS_BYTES));
+    let verify_in = SwarmVerifyReceiptInput {
+        envelope_id: Uuid::now_v7(),
+        change_id: ChangeId([0x11; 16]),
+        lane: "unit".to_owned(),
+        bucket: "deterministic".to_owned(),
+        evidence_tier: 1,
+        assurance_rank: 1,
+        disposition: 0,
+        status_tag: "ok".to_owned(),
+        verdict: "pass".to_owned(),
+        attribution: "srx".to_owned(),
+        read_only_ok: true,
+        pre_tree_sha384: srx_proto::Sha384Digest([0x22; 48]),
+        post_tree_sha384: srx_proto::Sha384Digest([0x22; 48]),
+        ext_jcs: huge_ext.clone(),
+        created_ns: 10,
+    };
+    assert!(audit.record_verify_receipt(&verify_in).is_err());
+    assert!(
+        audit
+            .record_verify_receipt(&SwarmVerifyReceiptInput {
+                ext_jcs: "{}".to_owned(),
+                lane: "unit\u{202E}".to_owned(),
+                ..verify_in
+            })
+            .is_err()
+    );
+
+    let compute_in = SwarmComputeReceiptInput {
+        receipt_id: Uuid::now_v7(),
+        idempotency_key: IdempotencyKey([0x33; 16]),
+        leg_id: "leg-1".to_owned(),
+        request_digest: Sha256Digest([0x44; 32]),
+        change_id: ChangeId([0x55; 16]),
+        class: "build".to_owned(),
+        target_id: "local".to_owned(),
+        target_kind: "local".to_owned(),
+        platform_os: "macos".to_owned(),
+        platform_arch: "aarch64".to_owned(),
+        input_digest: Sha256Digest([0x66; 32]),
+        output_digest: None,
+        exit_code: Some(0),
+        availability_hold: false,
+        duration_ms: 10,
+        llm_ms: 0,
+        remote_compute_ms: 0,
+        queue_ms: 0,
+        human_wait_ms: 0,
+        local_tool_ms: 10,
+        cost_micro_usd: MicroUsd(1),
+        ext_jcs: huge_ext,
+        created_ns: 10,
+    };
+    assert!(audit.record_compute_receipt(&compute_in).is_err());
+    assert!(
+        audit
+            .record_compute_receipt(&SwarmComputeReceiptInput {
+                ext_jcs: "{}".to_owned(),
+                target_id: "local\u{200B}".to_owned(),
+                ..compute_in
+            })
+            .is_err()
+    );
+}
+
+#[test]
+fn kernel_store_rejects_bidi_traversal_and_invalid_v2_v4_inputs() {
+    let kernel = KernelStore::open_in_memory().unwrap_or_else(|e| panic!("open kernel: {e}"));
+
+    for bad_path in ["src/bad\u{202E}.rs", "src/bad./a.rs", "src//a.rs"] {
+        assert!(
+            kernel
+                .upsert_file_edit_intent(&FileEditIntentRecord {
+                    intent_id: Uuid::now_v7(),
+                    worktree_id: [1; 16],
+                    rel_path: bad_path.to_owned(),
+                    holder_session_id: [2; 16],
+                    intent_kind: "Edit".to_owned(),
+                    expires_ns: 99,
+                    created_ns: 1,
+                })
+                .is_err()
+        );
+    }
+
+    assert!(
+        kernel
+            .upsert_local_automation(&LocalAutomationRecord {
+                automation_id: [1; 16],
+                repo_root: "/repo/../escape".to_owned(),
+                cron_expr: "* * * * *".to_owned(),
+                prompt_text: "hi".to_owned(),
+                autonomy_mode: 1,
+                egress_tier: 0,
+                enabled: true,
+                last_run_ns: None,
+                created_ns: 1,
+            })
+            .is_err()
+    );
+    assert!(
+        kernel
+            .upsert_local_automation(&LocalAutomationRecord {
+                automation_id: [2; 16],
+                repo_root: "/repo".to_owned(),
+                cron_expr: "* * * * *".to_owned(),
+                prompt_text: "hi\u{202E}".to_owned(),
+                autonomy_mode: 1,
+                egress_tier: 0,
+                enabled: true,
+                last_run_ns: None,
+                created_ns: 1,
+            })
+            .is_err()
+    );
+
+    assert!(
+        kernel
+            .save_unified_loop_run(&UnifiedLoopRunRecord {
+                task_key: "loop\u{2028}".to_owned(),
+                snapshot_json: "{}".to_owned(),
+                generation: 1,
+                terminal: false,
+                updated_ns: 1,
+            })
+            .is_err()
+    );
+
+    assert!(
+        kernel
+            .upsert_bot_trigger(&BotTriggerRecord {
+                trigger_id: Uuid::now_v7(),
+                bot_id: "bot\u{200B}".to_owned(),
+                source_kind: "webhook".to_owned(),
+                filter_expr: "all".to_owned(),
+                autonomy_mode: 1,
+                enabled: true,
+                created_ns: 1,
+            })
+            .is_err()
+    );
+
+    assert!(
+        kernel
+            .upsert_bot_memory_index(&BotMemoryIndexRecord {
+                entry_id: Uuid::now_v7(),
+                bot_id: "bot\u{202E}".to_owned(),
+                file_path: "docs/a.md".to_owned(),
+                trust_rank: 0,
+                content_sha256: [0; 32],
+                updated_ns: 1,
+            })
+            .is_err()
+    );
+
+    assert!(
+        kernel
+            .insert_imported_transcript_manifest(&ImportedTranscriptManifestRecord {
+                manifest_id: Uuid::now_v7(),
+                source_tool: "claude\u{202E}".to_owned(),
+                cas_digest: ContentDigest([0; 32]),
+                trust_rank: TrustRank::UntrustedExternal,
+                imported_ns: 1,
+            })
+            .is_err()
+    );
+
+    assert!(
+        kernel
+            .upsert_cache_ledger(&CacheLedgerRecord {
+                target_id: "t\u{202E}".to_owned(),
+                cache_key: "k".to_owned(),
+                owner_marker: "srx".to_owned(),
+                bytes: 1,
+                last_used_ns: 1,
+            })
+            .is_err()
+    );
+
+    let lease_id = Uuid::now_v7();
+    assert!(
+        kernel
+            .insert_cloud_lease(&CloudLeaseRecord {
+                lease_id,
+                client_token: "tok".to_owned(),
+                provider: "aws".to_owned(),
+                instance_id: None,
+                region: "us-east-1".to_owned(),
+                spend_cap_micro_usd: 100,
+                state: "pending".to_owned(),
+                reap_attempts: 0,
+                started_ns: 500,
+                expires_ns: 100,
+            })
+            .is_err()
+    );
+    assert!(
+        kernel
+            .update_cloud_lease_state(lease_id, "bad\u{200B}", 0, None)
+            .is_err()
+    );
+
+    assert!(
+        kernel
+            .upsert_debug_hypothesis(&DebugHypothesisRecord {
+                hypothesis_id: Uuid::now_v7(),
+                session_id: Uuid::now_v7(),
+                statement: "bad\u{202E}stmt".to_owned(),
+                status: "open".to_owned(),
+                updated_ns: 1,
+            })
+            .is_err()
+    );
+    assert!(
+        kernel
+            .insert_debug_probe(&DebugProbeRecord {
+                probe_id: Uuid::now_v7(),
+                session_id: Uuid::now_v7(),
+                file_id: "../escape.rs".to_owned(),
+                line_no: 1,
+                is_source_marker: false,
+                marker_digest: None,
+                removed: false,
+                created_ns: 1,
+            })
+            .is_err()
+    );
 }
