@@ -13,6 +13,7 @@ pub const TOOL_CRATES: &[(&str, &str)] = &[
     ("srx-research", "crates/srx-research"),
     ("srx-dossier", "crates/srx-dossier"),
     ("srx-site", "crates/srx-site"),
+    ("srx-pitch", "crates/srx-pitch"),
 ];
 
 pub fn find_repo_root() -> Result<PathBuf, String> {
@@ -198,7 +199,7 @@ pub fn prebuilt_is_fresh(bin: &Path, crate_dir: &Path) -> bool {
     }
     if let Some(crates_dir) = crate_dir.parent() {
         let shared_files: &[&str] = match crate_dir.file_name().and_then(|s| s.to_str()) {
-            Some("srx-font") => &[
+            Some("srx-font") | Some("srx-pitch") => &[
                 "srx-icons/src/ir.rs",
                 "srx-icons/src/trinity_vectors.rs",
                 "srx-icons/src/nerd_vectors.rs",

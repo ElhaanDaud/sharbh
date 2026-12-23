@@ -35,7 +35,7 @@ This document owns angel-readiness sequencing, 90/10 repository priority, stop-l
 
 Verbal identity rules, locked taglines, phonetics, and bounded copy slots live in `design/voice.md` (`brand/VOICE.md`).
 
-For exact crate counts across releases, see [roadmap.md](./roadmap.md). Root [Cargo.toml](../Cargo.toml) excludes `8` standalone tool crates (including `srx-font`) plus `3` non-tool packages (`srx-pqc-sys`, `srx-arcade`, `srx-arcade-sys`).
+For exact crate counts across releases, see [roadmap.md](./roadmap.md). Root [Cargo.toml](../Cargo.toml) excludes `9` standalone tool crates (including `srx-font` and `srx-pitch`) plus `3` non-tool packages (`srx-pqc-sys`, `srx-arcade`, `srx-arcade-sys`).
 
 ---
 

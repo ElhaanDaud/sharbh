@@ -51,6 +51,7 @@ exclude = [
     "crates/srx-dossier",
     "crates/srx-flow",
     "crates/srx-font",
+    "crates/srx-pitch",
     "crates/srx-research",
     "crates/srx-site",
     "crates/srx-track",

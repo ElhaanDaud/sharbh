@@ -163,7 +163,7 @@ Sharbh separates software artifacts across public, Act-2 R&D, opt-in, and privat
 | Tier | Location | License | Scope | Commercial Entitlement Code |
 | :--- | :--- | :--- | :--- | :--- |
 | **Runtime Workspace** | Public repo (`crates/`) | `Apache-2.0` | Planned ADE crates (see [Release Roadmap](./roadmap.md)) | **None (forbidden)** |
-| **Repository Tooling** | Public repo (excluded standalone `crates/srx-*`) | `Apache-2.0` | `8` tools (`srx-xtask`, `srx-docgen`, `srx-font`, `srx-track`, `srx-flow`, `srx-research`, `srx-dossier`, `srx-site`) | **None (forbidden)** |
+| **Repository Tooling** | Public repo (excluded standalone `crates/srx-*`) | `Apache-2.0` | `9` tools (`srx-xtask`, `srx-docgen`, `srx-font`, `srx-track`, `srx-flow`, `srx-research`, `srx-dossier`, `srx-site`, `srx-pitch`) | **None (forbidden)** |
 | **Act-2 Systems Language (`Shulni`)** | `SharbhDev/shulni` (`./shulni`) | `Apache-2.0` (`sn-base`: `+ LLVM-exception`) | `srx-sn` compiler, `sn-lsp`, `sn-base`, C11 emitter ([ADR-0009](../adr/0009-shulini.md)) | **None (forbidden)** |
 | **Act-2 UI Toolkit (`Prangri`)** | `SharbhDev/prangri` (`./prangri`) | `Apache-2.0` | `pn-*` crates, `srx-sbc`, `pn-web`, `20`-gate verifier ([ADR-0009](../adr/0009-shulini.md)) | **None (forbidden)** |
 | **Opt-In Catalog (`Hub`)** | `SharbhDev/hub` | `Apache-2.0` | Static `TUF` + `DSSE` snapshot (`< 2 MiB`, [ADR-0014](../adr/0014-platforms.md)) | **None (forbidden)** |

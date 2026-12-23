@@ -1,0 +1,164 @@
+use srx_pitch::deck::{check_compliance, load_pitch};
+use srx_pitch::fonts::stage_fonts;
+use srx_pitch::media::{MAX_PAGES_MEDIA_BYTES, render_media, write_content_addressed};
+use srx_pitch::pdf::build_pdf;
+use srx_pitch::pptx::build_pptx;
+use srx_pitch::release::{package_release, verify_release};
+use srx_pitch::zip::list_zip_entries;
+use srx_research::sha256::sha256_hex;
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+fn repo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|p| p.parent())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn temp_dir(label: &str) -> PathBuf {
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!(
+        "srx-pitch-test-{label}-{}-{seq}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    let _ = fs::create_dir_all(&dir);
+    dir
+}
+
+#[test]
+fn real_repo_deck_and_script_pass_validation() {
+    let loaded = load_pitch(&repo_root());
+    assert!(loaded.is_ok(), "load_pitch failed: {:?}", loaded.err());
+    let loaded = match loaded {
+        Ok(l) => l,
+        Err(_) => return,
+    };
+    assert_eq!(loaded.deck.slides.len(), 10);
+    assert_eq!(loaded.script.slides.len(), 10);
+    assert!(check_compliance("pitch/deck.yaml", "memory-safe type-safe fail-safe").is_ok());
+    assert!(check_compliance("pitch/deck.yaml", "Invest in our SAFE round.").is_err());
+    assert!(check_compliance("pitch/script.yaml", "No valuation cap here.").is_err());
+}
+
+#[test]
+fn pptx_is_deterministic_valid_zip_with_alt_text() {
+    let loaded = match load_pitch(&repo_root()) {
+        Ok(l) => l,
+        Err(e) => panic!("load_pitch failed: {e}"),
+    };
+    let a = match build_pptx(&loaded) {
+        Ok(b) => b,
+        Err(e) => panic!("build_pptx A failed: {e}"),
+    };
+    let b = match build_pptx(&loaded) {
+        Ok(b) => b,
+        Err(e) => panic!("build_pptx B failed: {e}"),
+    };
+    assert_eq!(sha256_hex(&a), sha256_hex(&b));
+    let entries = match list_zip_entries(&a) {
+        Ok(e) => e,
+        Err(e) => panic!("list_zip_entries failed: {e}"),
+    };
+    assert!(entries.contains(&"[Content_Types].xml".to_owned()));
+    assert!(entries.contains(&"ppt/presentation.xml".to_owned()));
+    assert!(entries.contains(&"ppt/slides/slide1.xml".to_owned()));
+    assert!(entries.contains(&"ppt/slides/slide10.xml".to_owned()));
+    assert!(entries.contains(&"ppt/notesSlides/notesSlide1.xml".to_owned()));
+    assert!(entries.contains(&"ppt/notesSlides/notesSlide10.xml".to_owned()));
+    assert!(entries.contains(&"ppt/media/slide-01.svg".to_owned()));
+    assert!(entries.contains(&"ppt/media/slide-01.png".to_owned()));
+}
+
+#[test]
+fn pdf_is_deterministic_tagged_with_alt_text() {
+    let loaded = match load_pitch(&repo_root()) {
+        Ok(l) => l,
+        Err(e) => panic!("load_pitch failed: {e}"),
+    };
+    let a = match build_pdf(&loaded) {
+        Ok(b) => b,
+        Err(e) => panic!("build_pdf A failed: {e}"),
+    };
+    let b = match build_pdf(&loaded) {
+        Ok(b) => b,
+        Err(e) => panic!("build_pdf B failed: {e}"),
+    };
+    assert_eq!(sha256_hex(&a), sha256_hex(&b));
+    assert!(a.starts_with(b"%PDF-1.7"));
+    let text = String::from_utf8_lossy(&a);
+    assert!(text.ends_with("%%EOF\n"));
+    assert!(text.contains("/StructTreeRoot"));
+    assert!(text.contains("/Marked true"));
+    assert_eq!(text.matches("/S /Figure").count(), 10);
+    assert_eq!(text.matches("/Alt (").count(), 10);
+}
+
+#[test]
+fn stage_fonts_builds_and_verifies_apache2_ttfs() {
+    let loaded = match load_pitch(&repo_root()) {
+        Ok(l) => l,
+        Err(e) => panic!("load_pitch failed: {e}"),
+    };
+    let dir = temp_dir("fonts");
+    let rep = stage_fonts(&dir, &loaded.used_chars());
+    assert!(rep.is_ok(), "stage_fonts failed: {:?}", rep.err());
+    let rep = match rep {
+        Ok(r) => r,
+        Err(_) => return,
+    };
+    assert!(rep.font_count >= 1);
+    assert!(dir.join("SHA256SUMS").is_file());
+    assert!(rep.missing_ascii_chars.is_empty());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn render_media_fails_closed_without_founder_audio_and_caps_8mib() {
+    let loaded = match load_pitch(&repo_root()) {
+        Ok(l) => l,
+        Err(e) => panic!("load_pitch failed: {e}"),
+    };
+    let dir = temp_dir("media");
+    let err = render_media(&loaded, None, &dir, false);
+    assert!(err.is_err(), "expected failure without founder audio");
+
+    let oversized = vec![0u8; (MAX_PAGES_MEDIA_BYTES as usize) + 1];
+    let cap_err = write_content_addressed(&dir, "too-big.mp4", &oversized);
+    assert!(cap_err.is_err(), "expected 8 MiB cap error");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn package_and_verify_release_round_trip() {
+    let root = repo_root();
+    let loaded = match load_pitch(&root) {
+        Ok(l) => l,
+        Err(e) => panic!("load_pitch failed: {e}"),
+    };
+    let dir = temp_dir("release");
+    let manifest = dir.join("release.yaml");
+    let rep = package_release(&root, &loaded, "0.0.1", 1, None, &dir, Some(&manifest));
+    assert!(rep.is_ok(), "package_release failed: {:?}", rep.err());
+    let rep = match rep {
+        Ok(r) => r,
+        Err(_) => return,
+    };
+    assert_eq!(rep.tag, "pitch-v0.0.1-r1");
+    assert!(manifest.is_file());
+    let verified = verify_release(&root, &dir);
+    assert!(
+        verified.is_ok(),
+        "verify_release failed: {:?}",
+        verified.err()
+    );
+    if let Ok(d) = verified {
+        assert_eq!(d, rep.sha256sums_digest);
+    }
+    let _ = fs::remove_dir_all(&dir);
+}

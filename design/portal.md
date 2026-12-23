@@ -21,7 +21,7 @@ This document specifies the **Sharbh Unified Web Platform** across three separat
 
 ### Key Terms Used in This Document
 
-* **Roadmap crate partition (`38 + 3 + 0 + 3 = 44`):** `38` runtime crates in `v0.1.0`, `3` in `v0.2.0`, `0` in `v0.3.0`, and `3` in `v0.4.0` ([roadmap.md](./roadmap.md)). Standalone repo tools (`srx-xtask`, `srx-docgen`, `srx-font`, `srx-track`, `srx-flow`, `srx-research`, `srx-dossier`, `srx-site`) sit outside this count.
+* **Roadmap crate partition (`38 + 3 + 0 + 3 = 44`):** `38` runtime crates in `v0.1.0`, `3` in `v0.2.0`, `0` in `v0.3.0`, and `3` in `v0.4.0` ([roadmap.md](./roadmap.md)). Standalone repo tools (`srx-xtask`, `srx-docgen`, `srx-font`, `srx-track`, `srx-flow`, `srx-research`, `srx-dossier`, `srx-site`, `srx-pitch`) sit outside this count.
 * **Checkpoints `0A`–`0C`:** Early `v0.1.0` build milestones ending at Checkpoint `0C`, when runnable `srx` binaries compile and test Sharbh itself (self-hosting).
 * **Six Native Surfaces:** CLI, TUI, Desktop GUI, Web (`srx-web`), Mobile/Tablet, and TV.
 * **Four Verdict Tiers:** `Supersede` (build native Rust replacement), `Foundation` (reuse permissive crate or open spec), `Interop` (optional external target), and `Disqualified` (exclude code/runtime due to license or supply chain).

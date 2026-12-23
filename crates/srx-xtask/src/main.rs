@@ -12,6 +12,9 @@ fn print_usage() {
     println!("  dossiers [cmd] [args..] Delegate to srx-dossier (alias: design)");
     println!("  design [cmd] [args...] Delegate to srx-dossier (sync runs docs + track too)");
     println!("  site <build|check|deploy>  Delegate to srx-site (pure-HTML/CSS static portal)");
+    println!(
+        "  pitch <build|check|stage-fonts|script-sheet|render-media|package-release|verify-release> [args...]"
+    );
     println!("  arcade <build|check>   Build and budget-check srx-arcade WASM and boot.js");
     println!(
         "  font <cmd> [args...]   Build, check, patch, inspect, or install Sharbh Apache-2.0 Nerd Fonts"
@@ -80,6 +83,7 @@ fn run() -> Result<(), String> {
         "research" => dispatch::run_tool(&repo_root, "srx-research", "crates/srx-research", rest),
         "dossiers" | "design" => run_design(&repo_root, rest),
         "site" => dispatch::run_tool(&repo_root, "srx-site", "crates/srx-site", rest),
+        "pitch" => dispatch::run_tool(&repo_root, "srx-pitch", "crates/srx-pitch", rest),
         "arcade" => arcade::run(&repo_root, rest),
         "font" => dispatch::run_tool(&repo_root, "srx-font", "crates/srx-font", rest),
         "icons" => {
