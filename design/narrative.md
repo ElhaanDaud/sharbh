@@ -43,7 +43,7 @@ Locked taglines, phonetics (`SHAHRB`, `SHOOL-nee`, `PRAHN-gree`), `Apache-2.0` l
 | `brand/{DESIGN,ICONOGRAPHY}.md` | Visual tokens, themes, typography profiles, and artwork catalog. |
 | `narrative.md` (this doc) | `90/10` stop-loss arc, Flight Rules, audience ladder, origin rules, and visual registers. |
 
-This specification obeys [Venture Readiness](./venture.md) `M0` rules. It holds zero promotional campaigns, zero pitch decks, and zero `POST` intake forms during `M0`.
+This specification obeys [Venture Readiness](./venture.md) `M0` rules. It holds zero promotional campaigns, zero active securities offerings, and zero `POST` intake forms during `M0`. Informational thesis content lives solely in [pitch.md](./pitch.md) and `sharbh.dev/investors/`.
 
 ---
 
@@ -73,7 +73,7 @@ Snapshot `2955f994` exhibits five remaining narrative and front-screen defects:
 
 * Do not define taglines, phonetics, or social bios owned by `design/voice.md` (`brand/VOICE.md`).
 * Do not duplicate price bands ([business.md](./business.md)), growth channels ([gtm.md](./gtm.md)), proof thresholds ([venture.md](./venture.md)), or color tokens ([DESIGN.md](../brand/DESIGN.md)).
-* Do not add promotional campaigns, pitch decks, or `POST` forms during `M0`.
+* Do not add promotional campaigns, active securities offerings, or `POST` forms during `M0`. Informational deck packages live solely under [pitch.md](./pitch.md).
 * Do not build a custom `srx-docgen` denylist parser, copy-atom scraper, or SPDX generator during `M0`.
 * Do not publish `design/narrative.md` inside `sharbh.dev/docs/guides/` (`is_raw_corpus_page` in `verify.rs` skips public jargon checks there).
 * Do not create a new `brand/LORE.md` file; link to [Iconography](../brand/ICONOGRAPHY.md).

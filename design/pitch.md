@@ -26,7 +26,7 @@ The deck presents the Sharbh Trinity as one project under a `90/10` priority spl
 
 The operating entity forms at `Pilot #1 LOI` (the first enterprise pilot Letter of Intent) per [Business Model](./business.md). Public pages contain zero securities-offering terms, zero valuation caps, and zero SAFE instruments. Every slide displays an inline **Provenance Rail** (`Shipped 0.0.1`, `Target Budget`, `Target Model — Pre-Revenue`, `Product Concept`, or `Gated R&D`). Plain-text contact uses `investors@sharbh.dev` inside `<!--email_off-->` tags.
 
-**Why Wave 1 narrows the `M0` ban:** [Venture Readiness](./venture.md) and [Narrative Playbook](./narrative.md) block pitch decks during `M0` (pre-code hygiene) to stop scope sprawl and hype. Wave 1 ships only a minimal, zero-JS informational thesis page from existing crates so angel conversations have one accurate URL before `M1` (`Checkpoint 0C`: runnable CLI/TUI plus `Cedar` proxy). Optional `.pptx`, audio, and video deliverables (**Wave 2**) stay deferred until `Checkpoint 0C` finishes and investors request them.
+**Why Wave 1 narrows the `M0` ban:** [Venture Readiness](./venture.md) and [Narrative Playbook](./narrative.md) block pitch decks during `M0` (pre-code hygiene) to stop scope sprawl and hype. Wave 1 ships a minimal, zero-JS informational thesis page from existing crates so angel conversations have one accurate URL before `M1` (`Checkpoint 0C`: runnable CLI/TUI plus `Cedar` proxy). **Wave 2** (`.pptx`, standalone `.pdf`, founder-recorded media pipeline, and signed GitHub Release lane) is now active by explicit maintainer override under the locked guardrails below.
 
 ### Strategic Document Ownership
 
@@ -70,9 +70,11 @@ Five gaps block a clear, accurate investor entry point today:
 * **Guard repository and email output:** Add `pptx`, `mp4`, `webm`, `opus`, `mp3`, and `wav` to `BANNED_EXTS` in `validate.rs`. Enforce `<!--email_off-->` in `srx-site/src/verify.rs`. Run a bounded `GET` smoke check on `/investors/` in `website.yml`.
 * **Link spokes without new routes:** Add one `Investors` footer link and one `README.md` line in `shulni` and `prangri` pointing to `https://sharbh.dev/investors/#labs`. Omit `/investors/` on `gh-pages` (matching `/benchmarks/` and `/labs/`).
 
-### Wave 2 Goals (Deferred — Post-`Checkpoint 0C` Trigger)
+### Wave 2 Goals (Active — Maintainer Override of `Checkpoint 0C` Trigger)
 
-* Defer `.pptx`, standalone `.pdf`, and founder-narrated audio/video until `Checkpoint 0C` finishes and investors request them. See [Post-`Checkpoint 0C` Wave 2 Trigger](#post-checkpoint-0c-wave-2-trigger-deferred).
+* Build standalone pure-Rust `crates/srx-pitch` (`Apache-2.0`, `unsafe_code = "forbid"`, zero copyleft crates) for deterministic `16:9` `.pptx` and tagged `.pdf` output.
+* Maintain canonical `pitch/script.yaml` narration and WebVTT captions with Reg D linting and founder-recorded audio only (zero synthetic TTS).
+* Integrate optional signed `pitch-v<VERSION>-r<N>` GitHub Release media into `sharbh.dev/investors/` with an `8 MiB` fail-closed Pages ceiling and `git revert` rollback via `pitch/release.yaml`.
 
 ---
 
@@ -355,16 +357,14 @@ Only **Wave 1** is active below (`0` new crates, `0` Pages media, `0` new submod
 
 ---
 
-## Post-`Checkpoint 0C` Wave 2 Trigger (Deferred)
+## Wave 2 Media Pipeline and Signed Release Lane (Active)
 
-Do not start Wave 2 until **both** conditions hold: (1) `M1` (`Checkpoint 0C`: runnable CLI/TUI + `Cedar` proxy) ships, and (2) prospective investors request downloadable `.pptx` or founder-narrated media.
+Wave 2 is active by explicit maintainer override of the `Checkpoint 0C` gate. Every locked technical guardrail remains enforced:
 
-When triggered, open a separate Wave 2 design PR obeying these locked guardrails:
-
-* **License wall:** Zero `MPL-2.0` (`resvg`, `usvg`, `svg2pdf`), `GPL`, or `LGPL` (`ffmpeg`, `espeak-ng`) crates. Standalone `crates/srx-pitch` uses `[workspace]`, `version = "0.0.1"`, `edition = "2024"`, `rust-version = "1.92.0"`, `license = "Apache-2.0"`, `unsafe_code = "forbid"`, `srx_research::sha256::sha256_hex`, and `flate2` (`default-features = false, features = ["rust_backend"]` + `flate2::Crc`). Update `TOOL_CRATES` (`8 -> 9`), `crates/srx-xtask/src/main.rs`, `dispatch.rs` `shared_files`, and `docs.yml` (`docgen-and-scripts` and `supply-chain`).
-* **Fonts and audio:** Stage `srx-font` TTFs at build time into `.srx/pitch-cache/fonts/` (pinned by SHA-256) with glyph-coverage checks (zero `.ttf` in Git). Accept founder-recorded audio only (zero synthetic TTS / `Kokoro-82M`). Key clips by `slide_id + script_sha256`; render `.mp4` from timeless hero frames (no baked `{{facts.*}}`).
-* **Media delivery and limits:** Keep `.pptx` and standalone `.pdf` on GitHub Releases only (serve only `.mp4`, `.m4a`, `.opus`, `.vtt` from Cloudflare Pages). Enforce **one** hard ceiling: `<= 8 MiB` raw per Pages media file (fail closed in `collect_deploy_bundle()` / `plan_upload_batches()` via `read_regular_bytes_capped` under `MAX_BATCH_BYTES = 12 MiB`). Encode CFR H.264 (`-r 2 -fps_mode cfr -g 4 -profile:v main -level 4.0 -pix_fmt yuv420p -movflags +faststart`), list `.m4a` before `.opus`, set `<track kind="captions" srclang="en" label="English" default>`, set `preload="none"` + `poster`, and check `poster=` in `verify.rs`. Include `.pptx` `<p:cNvPr descr="...">` and PDF `/Alt` tags.
-* **Headers and release lane:** Update both `WEBSITE_HEADERS_BASE` and `WEBSITE_HEADERS_ARCADE` with `! Content-Security-Policy` (`media-src 'self'`) on `/investors/*` and `! Cache-Control` (`immutable`) strictly on `<sha256>-*` files under `/assets/pitch/media/*`. In `website.yml`, replace `gh release view` with filtered `gh release list`, ignore `pitch-*` during `EVENT_NAME=release`, no-op when `pitch/release.yaml` is absent, verify `ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file` + `sha256sums_digest` + `sha256sum -c` + monotonic `r<N>`, wire `--pitch-media-dir` in `theme.rs::write_theme_and_assets()`, verify HTTP `206` via `GET -H "Range: bytes=0-1"`, and document rollback via reverting `pitch/release.yaml`.
+* **License wall:** Zero `MPL-2.0` (`resvg`, `usvg`, `svg2pdf`), `GPL`, or `LGPL` (`ffmpeg`, `espeak-ng`) crates. Standalone `crates/srx-pitch` uses `[workspace]`, `version = "0.0.1"`, `edition = "2024"`, `rust-version = "1.92.0"`, `license = "Apache-2.0"`, `unsafe_code = "forbid"`, `srx_research::sha256::sha256_hex`, and `flate2` (`default-features = false, features = ["rust_backend"]` + `flate2::Crc`). `TOOL_CRATES` counts `9` tools, wired in `crates/srx-xtask/src/main.rs`, `dispatch.rs` `shared_files`, and `docs.yml` (`docgen-and-scripts` and `supply-chain`).
+* **Fonts, script, and audio:** `pitch/script.yaml` holds canonical narration and WebVTT cue timings matched 1:1 with `pitch/deck.yaml`. Stage `srx-font` TTFs at build time into `.srx/pitch-cache/fonts/` (pinned by SHA-256) with glyph-coverage checks (zero `.ttf` in Git). Accept founder-recorded audio only (zero synthetic TTS / `Kokoro-82M`). Key clips by `slide_id + script_sha256`; render `.mp4` from timeless hero frames (no baked `{{facts.*}}`).
+* **Media delivery and limits:** Keep `.pptx` and standalone `.pdf` on GitHub Releases only (serve only `.mp4`, `.m4a`, `.opus`, `.vtt`, and `.png` posters from Cloudflare Pages). Enforce **one** hard ceiling: `<= 8 MiB` raw per Pages media file (fail closed in `collect_deploy_bundle()` / `plan_upload_batches()` via `read_regular_bytes_capped` under `MAX_BATCH_BYTES = 12 MiB`). Encode CFR H.264 (`-r 2 -fps_mode cfr -g 4 -profile:v main -level 4.0 -pix_fmt yuv420p -movflags +faststart`), list `.m4a` before `.opus`, set `<track kind="captions" srclang="en" label="English" default>`, set `preload="none"` + `poster`, and check `poster=` in `verify.rs`. Include `.pptx` `<p:cNvPr descr="...">` and PDF `/Alt` tags.
+* **Headers, release lane, and rollback:** Update both `WEBSITE_HEADERS_BASE` and `WEBSITE_HEADERS_ARCADE` with `! Content-Security-Policy` (`media-src 'self'`) on `/investors/*` and `! Cache-Control` (`immutable`) strictly on `<sha256>-*` files under `/assets/pitch/media/*`. In `website.yml`, replace `gh release view` with filtered `gh release list`, ignore `pitch-*` during `EVENT_NAME=release`, no-op when `pitch/release.yaml` is absent, verify `ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file` + `sha256sums_digest` + `sha256sum -c` + monotonic `r<N>`, wire `--pitch-media-dir` in `theme.rs::write_theme_and_assets()`, and verify HTTP `206` via `GET -H "Range: bytes=0-1"`. Roll back a published deck release by reverting `pitch/release.yaml` (`git revert <commit>`) and pushing to `main`; `website.yml` then redeploys the previous release or clean Wave 1 view.
 
 ---
 

@@ -1,0 +1,132 @@
+schema_version: 1
+slides:
+  - slide_id: "vision"
+    duration_sec: 22
+    narration: "Sharbh is a local-first pure-Rust workspace for isolated code agents. It replaces fragmented terminal, editor, and proxy tools with one runtime. Source code, prompts, and credentials stay on your machine with zero accounts, zero default telemetry, and an Apache-2.0 core."
+    captions:
+      - start_sec: 0
+        end_sec: 7
+        text: "Sharbh is a local-first pure-Rust workspace for isolated code agents."
+      - start_sec: 7
+        end_sec: 14
+        text: "It replaces fragmented terminal, editor, and proxy tools with one runtime."
+      - start_sec: 14
+        end_sec: 22
+        text: "Code and keys stay local with zero accounts and an Apache-2.0 core."
+  - slide_id: "problem"
+    duration_sec: 24
+    narration: "Today, teams stitch together browser-based editors, Node scripts, and raw API keys. Child tools inherit bearer secrets, idle editors consume hundreds of megabytes, and prompt-only rules fail against untrusted inputs. Regulated organizations reject unsigned binaries and unverified agent runs."
+    captions:
+      - start_sec: 0
+        end_sec: 8
+        text: "Teams stitch together browser editors, Node scripts, and raw API keys."
+      - start_sec: 8
+        end_sec: 16
+        text: "Child tools leak secrets and prompt-only rules fail on untrusted inputs."
+      - start_sec: 16
+        end_sec: 24
+        text: "Regulated organizations reject unsigned binaries and unverified runs."
+  - slide_id: "architecture"
+    duration_sec: 24
+    narration: "Every agent tool call passes through a single-hop policy gate, an OS sandbox, and a host credential proxy. Child processes never see raw provider API keys. Organization rules stay root-owned and tamper-evident, and air-gap mode runs with zero external egress."
+    captions:
+      - start_sec: 0
+        end_sec: 8
+        text: "Each tool call passes a policy gate, OS sandbox, and credential proxy."
+      - start_sec: 8
+        end_sec: 16
+        text: "Child processes never receive raw provider API keys."
+      - start_sec: 16
+        end_sec: 24
+        text: "Air-gap mode operates with zero external network egress."
+  - slide_id: "verification"
+    duration_sec: 22
+    narration: "Deterministic checks override probabilistic agents. Compiler errors, static analysis, and isolated acceptance suites stop agents from gaming their own tests. Hash-chained local audit logs record actions, and atomic workspace snapshots roll back files and state together."
+    captions:
+      - start_sec: 0
+        end_sec: 7
+        text: "Deterministic checks override probabilistic agent claims."
+      - start_sec: 7
+        end_sec: 15
+        text: "Isolated acceptance suites stop agents from gaming their own tests."
+      - start_sec: 15
+        end_sec: 22
+        text: "Hash-chained logs and atomic snapshots protect every change."
+  - slide_id: "budgets"
+    duration_sec: 22
+    narration: "Pre-release exit targets cap daemon memory under 50 megabytes idle and startup under 150 milliseconds. The terminal multiplexer targets under 15 megabytes base memory. At version 0.0.1, these numbers remain target budgets pending measured release benchmarks."
+    captions:
+      - start_sec: 0
+        end_sec: 8
+        text: "Daemon target: under 50 MB idle memory and 150 ms startup."
+      - start_sec: 8
+        end_sec: 15
+        text: "Terminal multiplexer target: under 15 MB base memory."
+      - start_sec: 15
+        end_sec: 22
+        text: "At 0.0.1, these figures remain unmeasured target budgets."
+  - slide_id: "evidence"
+    duration_sec: 24
+    narration: "Sharbh publishes engineering rigor before claiming commercial traction. At version 0.0.1, revenue is zero and incorporation awaits the first enterprise pilot Letter of Intent. Public tool audits, peer-reviewed citations, clean-room license checks, and this zero-JS portal run automatically today."
+    captions:
+      - start_sec: 0
+        end_sec: 8
+        text: "At 0.0.1, revenue is zero and Sharbh is pre-incorporation."
+      - start_sec: 8
+        end_sec: 16
+        text: "Audits, citations, and clean-room checks run automatically today."
+      - start_sec: 16
+        end_sec: 24
+        text: "Incorporation waits for the first enterprise pilot Letter of Intent."
+  - slide_id: "business"
+    duration_sec: 24
+    narration: "Individual developers keep the Apache-2.0 runtime free with zero accounts and zero telemetry. Regulated enterprises pay for signed air-gap bundles, triage feeds, and support SLAs. Sharbh adds zero token markup on bring-your-own keys or local open-weight models."
+    captions:
+      - start_sec: 0
+        end_sec: 8
+        text: "Developers keep the Apache-2.0 runtime free with zero accounts."
+      - start_sec: 8
+        end_sec: 16
+        text: "Enterprises pay for signed air-gap bundles, triage feeds, and SLAs."
+      - start_sec: 16
+        end_sec: 24
+        text: "Zero token markup on bring-your-own keys or local models."
+  - slide_id: "gtm"
+    duration_sec: 22
+    narration: "Staff engineers adopt local worktrees and credential wrapping without changing editors. Security teams validate policy packs inside existing CI in under 15 minutes. That bottom-up workflow leads directly into annual self-hosted enterprise pilots."
+    captions:
+      - start_sec: 0
+        end_sec: 7
+        text: "Engineers adopt local worktrees and key wrapping with zero lock-in."
+      - start_sec: 7
+        end_sec: 15
+        text: "Security teams test policy packs in CI in under 15 minutes."
+      - start_sec: 15
+        end_sec: 22
+        text: "Bottom-up adoption converts into self-hosted enterprise pilots."
+  - slide_id: "milestones"
+    duration_sec: 22
+    narration: "Every stage requires verified public output before scope expands. The first product gate delivers a runnable CLI and terminal proxy with measured benchmarks. The commercial gate targets three design-partner pilots. Downloadable deck packages ship on signed GitHub Releases outside Git history."
+    captions:
+      - start_sec: 0
+        end_sec: 7
+        text: "Each milestone requires verified output before scope expands."
+      - start_sec: 7
+        end_sec: 15
+        text: "First gate: runnable CLI and proxy with measured benchmarks."
+      - start_sec: 15
+        end_sec: 22
+        text: "Deck packages ship on signed GitHub Releases outside Git history."
+  - slide_id: "labs"
+    duration_sec: 24
+    narration: "Sharbh receives 90 percent focus and stays permanently in stable Rust. Sharbh Labs receives 10 percent under public stop-loss gates. Prangri explores edge displays down to 512 megabytes, and Shulni researches systems languages. Zero Cargo edges connect either wing back to Sharbh."
+    captions:
+      - start_sec: 0
+        end_sec: 8
+        text: "Sharbh receives 90 percent focus in stable Rust."
+      - start_sec: 8
+        end_sec: 16
+        text: "Prangri and Shulni run as isolated 10 percent Labs research."
+      - start_sec: 16
+        end_sec: 24
+        text: "Zero Cargo edges link either Lab wing back to Sharbh."

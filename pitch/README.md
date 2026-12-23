@@ -20,9 +20,33 @@ Open the zero-JS slide deck and `16:9` print view at [sharbh.dev/investors/](htt
 ## Source Files
 
 * [`deck.yaml`](./deck.yaml) — Canonical `10`-slide deck definition across `6` fixed layouts.
+* [`script.yaml`](./script.yaml) — Canonical narration script and WebVTT captions matched 1:1 to `deck.yaml`.
 * [`assets/slide-01.svg`](./assets/slide-01.svg) through [`assets/slide-10.svg`](./assets/slide-10.svg) — Geometric `Register A` diagrams with zero embedded scripts or external URLs.
 
 Git history stores text and small geometric SVGs only. Binary `.pdf`, `.pptx`, audio, video, and font files are excluded from Git by `cargo xtask validate`.
+
+## Build and Media Commands
+
+Run `crates/srx-pitch` through `cargo xtask pitch`:
+
+```text
+cargo xtask pitch check
+cargo xtask pitch stage-fonts --cache-dir .srx/pitch-cache/fonts
+cargo xtask pitch build --out-dir dist/pitch
+cargo xtask pitch script-sheet --out dist/pitch/recording-guide.md
+cargo xtask pitch render-media --audio-dir <dir> --out-dir dist/pitch/media
+cargo xtask pitch package-release --version 0.0.1 --revision 1 --out-dir dist/pitch/release
+cargo xtask pitch verify-release --dir dist/pitch/release
+```
+
+## Founder Audio and Rollback
+
+* Record one audio clip per slide using founder voice only. Synthetic TTS is disallowed.
+* Name clips `<slide_id>.wav`, `<slide_id>.m4a`, `<slide_id>.flac`, or `<slide_id>-<sha12>.*`.
+* Run `cargo xtask pitch script-sheet` to print exact `script_sha256` digests and target durations.
+* Keep `.pptx` and `.pdf` on signed GitHub Releases (`pitch-v<VERSION>-r<N>`).
+* Serve only `.mp4`, `.m4a`, `.opus`, `.vtt`, and `.png` posters (`<= 8 MiB` each) from Cloudflare Pages.
+* Revert `pitch/release.yaml` with `git revert <commit>` and push to `main` to roll back a release.
 
 ## Slide Index
 
