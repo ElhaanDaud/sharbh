@@ -8126,6 +8126,7 @@ dependencies = [
 name = "srx-ui"
 version = "0.0.1"
 dependencies = [
+ "alacritty_terminal",
  "gpui",
  "gpui_platform",
  "harfrust 0.12.0",

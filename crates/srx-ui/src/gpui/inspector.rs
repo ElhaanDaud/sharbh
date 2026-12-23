@@ -1,0 +1,491 @@
+//! Collapsible right Agent / Diff / Plan / Approvals inspector (`design/workbench.md`).
+
+use crate::gpui::assets::icon;
+use crate::gpui::tokens::{INSPECTOR_W, cedar_capsule, rgba8};
+use crate::gpui_app::{InspectorTab, SharbhDesktopView};
+use gpui::{
+    Context, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
+};
+use srx_proto::GateStatus;
+
+/// Renders the collapsible 328 px right contextual inspector panel.
+pub fn render_inspector(
+    view: &SharbhDesktopView,
+    cx: &mut Context<'_, SharbhDesktopView>,
+) -> impl IntoElement {
+    let spec = view.shell.active_theme();
+    let chrome = spec.chrome();
+    let live = view.shell.live_state();
+    let pending = live
+        .pending_approval_count
+        .saturating_add(live.open_gate_count);
+
+    let tabs: [(InspectorTab, &str, &str); 4] = [
+        (InspectorTab::Approvals, "shield", "Approvals"),
+        (InspectorTab::Diff, "diff", "Diff"),
+        (InspectorTab::Plan, "layers", "Plan"),
+        (InspectorTab::Agents, "play", "Agents"),
+    ];
+
+    let mut seg = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .p_2()
+        .border_b_1()
+        .border_color(rgba8(chrome.border_subtle));
+    for (tab, glyph, label) in tabs {
+        let active = view.inspector_tab == tab;
+        let show_cnt = tab == InspectorTab::Approvals && pending > 0;
+        let txt = if show_cnt {
+            format!("{label} ({pending})")
+        } else {
+            label.to_owned()
+        };
+        seg = seg.child(
+            div()
+                .id(SharedString::from(format!("insp-tab-{label}")))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .px_2()
+                .py_1()
+                .rounded_sm()
+                .bg(rgba8(if active {
+                    chrome.bg_selection
+                } else {
+                    chrome.bg_recessed
+                }))
+                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                .text_xs()
+                .text_color(rgba8(if active {
+                    chrome.accent_primary
+                } else {
+                    chrome.fg_muted
+                }))
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.inspector_tab = tab;
+                    cx.notify();
+                }))
+                .child(icon(
+                    glyph,
+                    12.0,
+                    if show_cnt {
+                        cedar_capsule(spec).border()
+                    } else if active {
+                        chrome.accent_primary
+                    } else {
+                        chrome.fg_muted
+                    },
+                ))
+                .child(txt),
+        );
+    }
+
+    let body = match view.inspector_tab {
+        InspectorTab::Approvals => render_approvals_body(view, cx).into_any_element(),
+        InspectorTab::Diff => render_diff_body(view, cx).into_any_element(),
+        InspectorTab::Plan => render_plan_body(view, cx).into_any_element(),
+        InspectorTab::Agents => render_agents_body(view, cx).into_any_element(),
+    };
+
+    div()
+        .flex()
+        .flex_col()
+        .w(px(INSPECTOR_W))
+        .min_h_0()
+        .bg(rgba8(chrome.bg_recessed))
+        .border_l_1()
+        .border_color(rgba8(chrome.border_subtle))
+        .child(seg)
+        .child(
+            div()
+                .id("inspector-scroll")
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .p_3()
+                .gap_2()
+                .overflow_y_scroll()
+                .track_scroll(&view.inspector_scroll)
+                .child(body),
+        )
+}
+
+fn render_approvals_body(
+    view: &SharbhDesktopView,
+    cx: &mut Context<'_, SharbhDesktopView>,
+) -> impl IntoElement {
+    let spec = view.shell.active_theme();
+    let chrome = spec.chrome();
+    let cap = cedar_capsule(spec);
+    let live = view.shell.live_state();
+    let kiosk = view.shell.is_kiosk_tv();
+    let mut col = div().flex().flex_col().gap_2();
+
+    if live.approvals.is_empty() && live.gates.is_empty() {
+        return col.child(
+            div()
+                .text_xs()
+                .text_color(rgba8(chrome.fg_muted))
+                .child("No pending approvals or decision gates."),
+        );
+    }
+
+    for ap in &live.approvals {
+        let id_ok = ap.id.clone();
+        let id_deny = ap.id.clone();
+        col = col.child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_3()
+                .rounded_md()
+                .bg(rgba8(cap.bg()))
+                .border_1()
+                .border_color(rgba8(cap.border()))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .text_xs()
+                        .text_color(rgba8(cap.fg()))
+                        .child(icon("shield", 13.0, cap.fg()))
+                        .child(format!("[APPROVAL] {}", ap.title)),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8(cap.fg()))
+                        .child(format!("{} · {}", ap.scope, ap.status)),
+                )
+                .when(!kiosk && ap.status == "pending", |el| {
+                    el.child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!("insp-ap-ok-{}", ap.id)))
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8(chrome.status_pass))
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_inverse))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        let res = this.decide_approval(id_ok.clone(), true);
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child("Approve"),
+                            )
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!("insp-ap-deny-{}", ap.id)))
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8(chrome.status_fail))
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_inverse))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        let res = this.decide_approval(id_deny.clone(), false);
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child("Deny"),
+                            ),
+                    )
+                }),
+        );
+    }
+
+    for gate in &live.gates {
+        let gid = gate.id.clone();
+        col = col.child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_3()
+                .rounded_md()
+                .bg(rgba8(cap.bg()))
+                .border_1()
+                .border_color(rgba8(cap.border()))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8(cap.fg()))
+                        .child(format!("[GATE] {}", gate.question)),
+                )
+                .when(!kiosk && gate.status == GateStatus::Open, |el| {
+                    el.child(
+                        div()
+                            .id(SharedString::from(format!("insp-gate-ok-{}", gate.id)))
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(chrome.accent_primary))
+                            .text_xs()
+                            .text_color(rgba8(chrome.accent_on_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let res = this.resolve_gate(gid.clone(), "approve".to_owned());
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child("Approve Gate"),
+                    )
+                }),
+        );
+    }
+    col
+}
+
+fn render_diff_body(
+    view: &SharbhDesktopView,
+    cx: &mut Context<'_, SharbhDesktopView>,
+) -> impl IntoElement {
+    let spec = view.shell.active_theme();
+    let chrome = spec.chrome();
+    let diff = spec.diff();
+    let hunks = &view.shell.diff_review.hunks;
+    let mut col = div().flex().flex_col().gap_2();
+    col = col.child(
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .id("insp-diff-load")
+                    .px_2()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8(chrome.bg_elevated))
+                    .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                    .text_xs()
+                    .text_color(rgba8(chrome.accent_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let res = this
+                            .load_selected_worktree_diff_via_daemon(false)
+                            .map(|_| ());
+                        this.apply_action_status(res);
+                        cx.notify();
+                    }))
+                    .child("Refresh Diff"),
+            )
+            .when(!view.shell.is_kiosk_tv() && !hunks.is_empty(), |el| {
+                el.child(
+                    div()
+                        .id("insp-diff-reject-all")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8(chrome.bg_elevated))
+                        .text_xs()
+                        .text_color(rgba8(chrome.status_fail))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let res = this.reject_all_agent_hunks();
+                            this.apply_action_status(res);
+                            cx.notify();
+                        }))
+                        .child("Reject Agent"),
+                )
+            }),
+    );
+
+    if hunks.is_empty() {
+        return col.child(
+            div()
+                .text_xs()
+                .text_color(rgba8(chrome.fg_muted))
+                .child("Clean worktree (0 hunks)."),
+        );
+    }
+
+    for hunk in hunks.iter().take(12) {
+        let mut lines = div().flex().flex_col();
+        for line in hunk.text.lines().take(12) {
+            let (bg, fg) = if line.starts_with("@@") {
+                (diff.hunk_bg, diff.hunk_fg)
+            } else if line.starts_with('+') {
+                (diff.add_bg, diff.add_fg)
+            } else if line.starts_with('-') {
+                (diff.del_bg, diff.del_fg)
+            } else {
+                (chrome.bg_canvas, chrome.fg_secondary)
+            };
+            lines = lines.child(
+                div()
+                    .px_2()
+                    .bg(rgba8(bg))
+                    .text_xs()
+                    .text_color(rgba8(fg))
+                    .child(line.to_owned()),
+            );
+        }
+        col = col.child(
+            div()
+                .flex()
+                .flex_col()
+                .rounded_md()
+                .border_1()
+                .border_color(rgba8(chrome.border_subtle))
+                .overflow_hidden()
+                .child(
+                    div()
+                        .px_2()
+                        .py_1()
+                        .bg(rgba8(chrome.bg_elevated))
+                        .text_xs()
+                        .text_color(rgba8(chrome.fg_primary))
+                        .child(hunk.path.clone()),
+                )
+                .child(lines),
+        );
+    }
+    col
+}
+
+fn render_plan_body(
+    view: &SharbhDesktopView,
+    cx: &mut Context<'_, SharbhDesktopView>,
+) -> impl IntoElement {
+    let chrome = view.shell.active_theme().chrome();
+    let mut col = div().flex().flex_col().gap_2();
+    col = col.child(
+        div()
+            .id("insp-plan-load")
+            .px_2()
+            .py_1()
+            .rounded_sm()
+            .bg(rgba8(chrome.bg_elevated))
+            .text_xs()
+            .text_color(rgba8(chrome.accent_primary))
+            .cursor_pointer()
+            .on_click(cx.listener(|this, _, _, cx| {
+                let res = this.load_plan_graph().map(|_| ());
+                this.apply_action_status(res);
+                cx.notify();
+            }))
+            .child("Load Plan Graph"),
+    );
+    for item in view.plan_items.iter().take(24) {
+        let key = item.key.clone();
+        col = col.child(
+            div()
+                .id(SharedString::from(format!("insp-plan-{}", item.key)))
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .px_2()
+                .py_1()
+                .rounded_sm()
+                .bg(rgba8(chrome.bg_elevated))
+                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                .text_xs()
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.select_plan_item(key.clone());
+                    cx.notify();
+                }))
+                .child(
+                    div()
+                        .text_color(rgba8(chrome.fg_primary))
+                        .child(item.title.clone()),
+                )
+                .child(
+                    div()
+                        .text_color(rgba8(chrome.fg_muted))
+                        .child(item.status.clone()),
+                ),
+        );
+    }
+    col
+}
+
+fn render_agents_body(
+    view: &SharbhDesktopView,
+    cx: &mut Context<'_, SharbhDesktopView>,
+) -> impl IntoElement {
+    let chrome = view.shell.active_theme().chrome();
+    let live = view.shell.live_state();
+    let kiosk = view.shell.is_kiosk_tv();
+    let mut col = div().flex().flex_col().gap_2();
+    if !kiosk {
+        col = col.child(
+            div()
+                .id("insp-new-run")
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .px_2()
+                .py_1()
+                .rounded_sm()
+                .bg(rgba8(chrome.accent_primary))
+                .text_xs()
+                .text_color(rgba8(chrome.accent_on_primary))
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let res = this.start_run(None).map(|_| ());
+                    this.apply_action_status(res);
+                    cx.notify();
+                }))
+                .child(icon("play", 11.0, chrome.accent_on_primary))
+                .child("New Agent Run"),
+        );
+    }
+    for run in &live.runs {
+        let rid = run.id.clone();
+        col = col.child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .px_2()
+                .py_1()
+                .rounded_sm()
+                .bg(rgba8(chrome.bg_elevated))
+                .text_xs()
+                .child(
+                    div()
+                        .text_color(rgba8(chrome.fg_primary))
+                        .child(format!("{} ({})", run.name, run.status)),
+                )
+                .when(!kiosk && run.status == "active", |el| {
+                    el.child(
+                        div()
+                            .id(SharedString::from(format!("insp-stop-{}", run.id)))
+                            .text_color(rgba8(chrome.status_fail))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let res = this.stop_run(rid.clone()).map(|_| ());
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child("Stop"),
+                    )
+                }),
+        );
+    }
+    col
+}

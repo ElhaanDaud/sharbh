@@ -8,12 +8,15 @@ pub mod backend;
 pub mod daemon;
 pub mod fonts;
 #[cfg(feature = "gpui-native")]
+pub mod gpui;
+#[cfg(feature = "gpui-native")]
 pub mod gpui_app;
 pub mod media;
 pub mod security;
 pub mod shell;
 pub mod shm;
 pub mod state;
+pub mod syntax;
 pub mod terminal;
 pub mod workspace;
 
@@ -56,10 +59,12 @@ pub use state::{
     SrxCapWriteReport, UiStateLoadOutcome, flush_srxcap_to_dir, load_or_rotate_ui_state_file,
     save_ui_state_file,
 };
+pub use syntax::{MAX_SYNTAX_LINE_BYTES, SyntaxRole, tokenize_line};
 pub use terminal::{
     CellStyle, DEFAULT_TERM_COLS, DEFAULT_TERM_ROWS, MAX_CSI_PARAM_BYTES, MAX_OSC_TITLE_BYTES,
-    MAX_TERM_COLS, MAX_TERM_ROWS, MAX_TERM_SCROLLBACK_LINES, TerminalColor, TerminalRenderRow,
-    TerminalScreen, TerminalSpan, encode_keystroke,
+    MAX_TERM_COLS, MAX_TERM_ROWS, MAX_TERM_SCROLLBACK_LINES, MIN_TERM_COLS, MIN_TERM_ROWS,
+    TerminalColor, TerminalRenderRow, TerminalScreen, TerminalSpan, encode_keystroke,
+    encode_keystroke_with_alt, format_pty_paste,
 };
 pub use workspace::{
     DEFAULT_EDITOR_PAGE_LINES, EditorDocument, FilePreviewKind, MAX_EDITOR_FILE_BYTES,

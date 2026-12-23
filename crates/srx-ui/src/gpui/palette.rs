@@ -1,0 +1,459 @@
+//! Progressive-disclosure `Cmd+K` Command Palette and `Settings` modal overlays.
+
+use crate::fonts::default_sidecar_font_dirs;
+use crate::gpui::assets::icon;
+use crate::gpui::tokens::rgba8;
+use crate::gpui_app::{DesktopTab, SettingsSection, SharbhDesktopView};
+use gpui::{
+    Context, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
+};
+use srx_icons::theme::ThemeId;
+
+/// Renders the centered `Cmd+K` Command Palette overlay.
+pub fn render_palette(
+    view: &SharbhDesktopView,
+    cx: &mut Context<'_, SharbhDesktopView>,
+) -> impl IntoElement {
+    let chrome = view.shell.active_theme().chrome();
+    let entries = view.filtered_palette_entries();
+
+    let mut list = div().flex().flex_col().gap_1().p_2();
+    for (idx, (label, hint, glyph)) in entries.iter().take(12).enumerate() {
+        let is_sel = idx == view.palette_selected;
+        list = list.child(
+            div()
+                .id(SharedString::from(format!("pal-item-{idx}")))
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .px_3()
+                .py_2()
+                .rounded_md()
+                .bg(rgba8(if is_sel {
+                    chrome.bg_selection
+                } else {
+                    chrome.bg_overlay
+                }))
+                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                .text_xs()
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.execute_palette_index(idx);
+                    cx.notify();
+                }))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .child(icon(
+                            glyph,
+                            13.0,
+                            if is_sel {
+                                chrome.accent_primary
+                            } else {
+                                chrome.fg_muted
+                            },
+                        ))
+                        .child(
+                            div()
+                                .text_color(rgba8(chrome.fg_primary))
+                                .child(label.clone()),
+                        ),
+                )
+                .child(div().text_color(rgba8(chrome.fg_muted)).child(hint.clone())),
+        );
+    }
+
+    div()
+        .id("palette-scrim")
+        .absolute()
+        .inset_0()
+        .flex()
+        .flex_col()
+        .items_center()
+        .pt(px(80.0))
+        .bg(gpui::Rgba {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+            a: 0.55,
+        })
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.close_overlays();
+            cx.notify();
+        }))
+        .child(
+            div()
+                .id("palette-card")
+                .flex()
+                .flex_col()
+                .w(px(560.0))
+                .rounded_lg()
+                .bg(rgba8(chrome.bg_overlay))
+                .border_1()
+                .border_color(rgba8(chrome.border_default))
+                .overflow_hidden()
+                .on_click(|_, _, _| {})
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .px_4()
+                        .py_3()
+                        .border_b_1()
+                        .border_color(rgba8(chrome.border_subtle))
+                        .child(icon("search", 14.0, chrome.accent_primary))
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_sm()
+                                .text_color(rgba8(if view.palette_query.is_empty() {
+                                    chrome.fg_muted
+                                } else {
+                                    chrome.fg_primary
+                                }))
+                                .child(if view.palette_query.is_empty() {
+                                    "Type a command or file name...".to_owned()
+                                } else {
+                                    format!("{}|", view.palette_query)
+                                }),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgba8(chrome.fg_muted))
+                                .child("ESC"),
+                        ),
+                )
+                .child(list),
+        )
+}
+
+/// Renders the `Settings` modal containing themes, fonts, CVD, pairing, diagnostics, and report.
+pub fn render_settings(
+    view: &SharbhDesktopView,
+    cx: &mut Context<'_, SharbhDesktopView>,
+) -> impl IntoElement {
+    let chrome = view.shell.active_theme().chrome();
+    let sections: [(SettingsSection, &str); 4] = [
+        (SettingsSection::Appearance, "Appearance"),
+        (SettingsSection::Pairing, "Pairing"),
+        (SettingsSection::Diagnostics, "Diagnostics"),
+        (SettingsSection::Report, "Report"),
+    ];
+
+    let mut nav = div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .w(px(160.0))
+        .p_3()
+        .border_r_1()
+        .border_color(rgba8(chrome.border_subtle));
+    for (sec, label) in sections {
+        let active = view.settings_section == sec;
+        nav = nav.child(
+            div()
+                .id(SharedString::from(format!("set-sec-{label}")))
+                .px_3()
+                .py_2()
+                .rounded_md()
+                .bg(rgba8(if active {
+                    chrome.bg_selection
+                } else {
+                    chrome.bg_overlay
+                }))
+                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                .text_xs()
+                .text_color(rgba8(if active {
+                    chrome.accent_primary
+                } else {
+                    chrome.fg_secondary
+                }))
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.settings_section = sec;
+                    cx.notify();
+                }))
+                .child(label),
+        );
+    }
+
+    let body = match view.settings_section {
+        SettingsSection::Appearance => {
+            let mut themes_grid = div().flex().flex_wrap().gap_1();
+            for tid in ThemeId::ALL {
+                let active = view.shell.theme_id() == tid;
+                themes_grid = themes_grid.child(
+                    div()
+                        .id(SharedString::from(format!("set-theme-{}", tid.slug())))
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8(if active {
+                            chrome.accent_primary
+                        } else {
+                            chrome.bg_elevated
+                        }))
+                        .border_1()
+                        .border_color(rgba8(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8(if active {
+                            chrome.accent_on_primary
+                        } else {
+                            chrome.fg_primary
+                        }))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let cvd = this.shell.is_cvd_safe();
+                            this.shell.set_theme(tid, cvd);
+                            this.status_message = format!("Theme: {}", tid.slug());
+                            cx.notify();
+                        }))
+                        .child(tid.slug()),
+                );
+            }
+            div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8(chrome.fg_muted))
+                        .child("THEMES (22 TRINITY + HIGH CONTRAST)"),
+                )
+                .child(themes_grid)
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap_2()
+                        .child(
+                            div()
+                                .id("set-toggle-cvd")
+                                .px_3()
+                                .py_1()
+                                .rounded_md()
+                                .bg(rgba8(if view.shell.is_cvd_safe() {
+                                    chrome.accent_primary
+                                } else {
+                                    chrome.bg_elevated
+                                }))
+                                .text_xs()
+                                .text_color(rgba8(if view.shell.is_cvd_safe() {
+                                    chrome.accent_on_primary
+                                } else {
+                                    chrome.fg_primary
+                                }))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.toggle_cvd_safe();
+                                    cx.notify();
+                                }))
+                                .child(if view.shell.is_cvd_safe() {
+                                    "CVD-Safe: On"
+                                } else {
+                                    "CVD-Safe: Off"
+                                }),
+                        )
+                        .child(
+                            div()
+                                .id("set-cycle-font")
+                                .px_3()
+                                .py_1()
+                                .rounded_md()
+                                .bg(rgba8(chrome.bg_elevated))
+                                .text_xs()
+                                .text_color(rgba8(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let dirs = default_sidecar_font_dirs(
+                                        std::env::current_exe().ok().as_deref(),
+                                    );
+                                    this.cycle_font_profile(&dirs);
+                                    cx.notify();
+                                }))
+                                .child(format!(
+                                    "Font: {}",
+                                    view.shell.font_profile().effective.as_str()
+                                )),
+                        ),
+                )
+                .into_any_element()
+        }
+        SettingsSection::Pairing => div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8(chrome.fg_muted))
+                    .child("DEVICE PAIRING"),
+            )
+            .when(!view.shell.is_kiosk_tv(), |el| {
+                el.child(
+                    div()
+                        .id("set-open-pairing-tab")
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgba8(chrome.accent_primary))
+                        .text_xs()
+                        .text_color(rgba8(chrome.accent_on_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.select_tab(DesktopTab::Pairing);
+                            this.close_overlays();
+                            cx.notify();
+                        }))
+                        .child("Open Full Pairing Console"),
+                )
+            })
+            .into_any_element(),
+        SettingsSection::Diagnostics => div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8(chrome.fg_muted))
+                    .child("DAEMON & WORKER DIAGNOSTICS"),
+            )
+            .child(
+                div()
+                    .id("set-sync-daemon")
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgba8(chrome.bg_elevated))
+                    .text_xs()
+                    .text_color(rgba8(chrome.fg_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.refresh_daemon();
+                        cx.notify();
+                    }))
+                    .child("Sync Daemon State"),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8(chrome.fg_secondary))
+                    .child(format!(
+                        "Worktrees: {}  ·  Sessions: {}  ·  Runs: {}",
+                        view.shell.live_state().worktrees.len(),
+                        view.shell.live_state().sessions.len(),
+                        view.shell.live_state().runs.len()
+                    )),
+            )
+            .into_any_element(),
+        SettingsSection::Report => div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8(chrome.fg_muted))
+                    .child("SANITIZED REPORT & DIAGNOSTICS"),
+            )
+            .child(
+                div()
+                    .id("set-open-report-tab")
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgba8(chrome.bg_elevated))
+                    .text_xs()
+                    .text_color(rgba8(chrome.fg_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.select_tab(DesktopTab::Report);
+                        this.close_overlays();
+                        cx.notify();
+                    }))
+                    .child("Open Report & Worker Probes"),
+            )
+            .into_any_element(),
+    };
+
+    div()
+        .id("settings-scrim")
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(gpui::Rgba {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+            a: 0.55,
+        })
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.close_overlays();
+            cx.notify();
+        }))
+        .child(
+            div()
+                .id("settings-card")
+                .flex()
+                .flex_col()
+                .w(px(680.0))
+                .h(px(440.0))
+                .rounded_lg()
+                .bg(rgba8(chrome.bg_overlay))
+                .border_1()
+                .border_color(rgba8(chrome.border_default))
+                .overflow_hidden()
+                .on_click(|_, _, _| {})
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .px_4()
+                        .py_3()
+                        .border_b_1()
+                        .border_color(rgba8(chrome.border_subtle))
+                        .child(
+                            div()
+                                .text_sm()
+                                .text_color(rgba8(chrome.fg_primary))
+                                .child("Settings"),
+                        )
+                        .child(
+                            div()
+                                .id("settings-close")
+                                .p_1()
+                                .rounded_sm()
+                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.close_overlays();
+                                    cx.notify();
+                                }))
+                                .child(icon("x", 14.0, chrome.fg_muted)),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .flex_1()
+                        .min_h_0()
+                        .child(nav)
+                        .child(div().flex().flex_col().flex_1().p_4().child(body)),
+                ),
+        )
+}

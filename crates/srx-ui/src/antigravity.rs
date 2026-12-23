@@ -9,9 +9,7 @@ use srx_kit::{
     AccessPolicyMode, AuxPaneTab, ChatComposerState, ChatMode, PermissionPreset, SettingsSection,
     WorkspaceSettingsModel,
 };
-use srx_proto::{
-    BrowserElementRefDto, CustomizationListResp, ScheduleRecord, UsageSummaryResp,
-};
+use srx_proto::{BrowserElementRefDto, CustomizationListResp, ScheduleRecord, UsageSummaryResp};
 
 const MAX_CHAT_HISTORY: usize = 128;
 const MAX_BTW_HISTORY: usize = 64;
@@ -51,7 +49,9 @@ impl Default for AntigravityDeskState {
     fn default() -> Self {
         Self {
             chat_composer: ChatComposerState::default(),
-            chat_messages: vec!["Sharbh ADE ready. Use / for commands or @ for context.".to_owned()],
+            chat_messages: vec![
+                "Sharbh ADE ready. Use / for commands or @ for context.".to_owned(),
+            ],
             btw_drawer: Vec::new(),
             btw_drawer_open: false,
             aux_pane_open: true,
@@ -68,7 +68,8 @@ impl Default for AntigravityDeskState {
             browser_url: "https://example.com".to_owned(),
             browser_refs: Vec::new(),
             browser_logs: Vec::new(),
-            browser_status: "Isolated out-of-process srx-webview (vault domains auto-blocked)".to_owned(),
+            browser_status: "Isolated out-of-process srx-webview (vault domains auto-blocked)"
+                .to_owned(),
             ide_completion: IdeCompletionState::new(),
             inline_command: None,
             inline_cmd_prompt: String::new(),
@@ -201,7 +202,9 @@ impl AntigravityDeskState {
             return "Chat context compacted.".to_owned();
         }
         if trimmed == "/help" {
-            self.push_chat("[help] /plan /fast /agent /btw <q> /compact /clear /new /schedule /usage /browser");
+            self.push_chat(
+                "[help] /plan /fast /agent /btw <q> /compact /clear /new /schedule /usage /browser",
+            );
             return "Displayed slash command help.".to_owned();
         }
         let mode = self.chat_composer.active_mode;
@@ -229,7 +232,10 @@ impl AntigravityDeskState {
         let diag = self.diagnostics.get(index)?;
         let plan = build_diagnostic_autofix(diag, surrounding_lines);
         self.chat_composer.input = plan.prompt.clone();
-        self.push_chat(format!("[auto-fix] {}:{} {}", plan.file_path, plan.line, diag.code));
+        self.push_chat(format!(
+            "[auto-fix] {}:{} {}",
+            plan.file_path, plan.line, diag.code
+        ));
         Some(plan)
     }
 
@@ -391,7 +397,14 @@ mod gpui_views {
                 );
 
             let mut chip_row = div().flex().flex_row().flex_wrap().gap_1();
-            for chip in ["/plan ", "/fast ", "/btw ", "/compact", "/clear", "@AGENTS.md "] {
+            for chip in [
+                "/plan ",
+                "/fast ",
+                "/btw ",
+                "/compact",
+                "/clear",
+                "@AGENTS.md ",
+            ] {
                 let text = chip.to_owned();
                 chip_row = chip_row.child(
                     div()
@@ -560,7 +573,10 @@ mod gpui_views {
                                     .gap_1()
                                     .child(
                                         div()
-                                            .id(SharedString::from(format!("sched-toggle-{}", s.automation_id)))
+                                            .id(SharedString::from(format!(
+                                                "sched-toggle-{}",
+                                                s.automation_id
+                                            )))
                                             .px_2()
                                             .py_1()
                                             .rounded_sm()
@@ -579,7 +595,10 @@ mod gpui_views {
                                                 );
                                                 match res {
                                                     Ok(_) => this.refresh_schedules(),
-                                                    Err(e) => this.status_message = format!("Toggle failed: {e}"),
+                                                    Err(e) => {
+                                                        this.status_message =
+                                                            format!("Toggle failed: {e}")
+                                                    }
                                                 }
                                                 cx.notify();
                                             }))
@@ -587,7 +606,10 @@ mod gpui_views {
                                     )
                                     .child(
                                         div()
-                                            .id(SharedString::from(format!("sched-run-{}", s.automation_id)))
+                                            .id(SharedString::from(format!(
+                                                "sched-run-{}",
+                                                s.automation_id
+                                            )))
                                             .px_2()
                                             .py_1()
                                             .rounded_sm()
@@ -607,10 +629,14 @@ mod gpui_views {
                                                 );
                                                 match res {
                                                     Ok(_) => {
-                                                        this.status_message = format!("Ran schedule {id_run}.");
+                                                        this.status_message =
+                                                            format!("Ran schedule {id_run}.");
                                                         this.refresh_schedules();
                                                     }
-                                                    Err(e) => this.status_message = format!("Run failed: {e}"),
+                                                    Err(e) => {
+                                                        this.status_message =
+                                                            format!("Run failed: {e}")
+                                                    }
                                                 }
                                                 cx.notify();
                                             }))
@@ -618,7 +644,10 @@ mod gpui_views {
                                     )
                                     .child(
                                         div()
-                                            .id(SharedString::from(format!("sched-del-{}", s.automation_id)))
+                                            .id(SharedString::from(format!(
+                                                "sched-del-{}",
+                                                s.automation_id
+                                            )))
                                             .px_2()
                                             .py_1()
                                             .rounded_sm()
@@ -638,7 +667,10 @@ mod gpui_views {
                                                 );
                                                 match res {
                                                     Ok(_) => this.refresh_schedules(),
-                                                    Err(e) => this.status_message = format!("Delete failed: {e}"),
+                                                    Err(e) => {
+                                                        this.status_message =
+                                                            format!("Delete failed: {e}")
+                                                    }
                                                 }
                                                 cx.notify();
                                             }))
@@ -761,7 +793,10 @@ mod gpui_views {
             if self.ag.plugins_marketplace_view {
                 for (name, desc) in [
                     ("cloudflare", "Workers, D1, R2, and Turnstile skills"),
-                    ("scientific-literature", "arXiv, OpenAlex, and citation audit"),
+                    (
+                        "scientific-literature",
+                        "arXiv, OpenAlex, and citation audit",
+                    ),
                     ("sharbh-core", "Built-in pure-Rust ADE skills and hooks"),
                 ] {
                     list = list.child(
@@ -919,7 +954,8 @@ mod gpui_views {
                                     .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         if this.ag.add_browser_ref_to_chat(idx).is_some() {
-                                            this.status_message = "Added browser element to Chat.".to_owned();
+                                            this.status_message =
+                                                "Added browser element to Chat.".to_owned();
                                         }
                                         cx.notify();
                                     }))
@@ -1116,7 +1152,10 @@ mod gpui_views {
                                 !this.ag.settings_model.sandbox_enabled;
                             cx.notify();
                         }))
-                        .child(format!("Sandbox: {}", self.ag.settings_model.sandbox_enabled)),
+                        .child(format!(
+                            "Sandbox: {}",
+                            self.ag.settings_model.sandbox_enabled
+                        )),
                 )
                 .child(
                     div()
@@ -1350,7 +1389,11 @@ mod gpui_views {
                     format!("MCP servers: {}", self.ag.customizations.mcp_servers.len())
                 }
                 AuxPaneTab::Browser => {
-                    format!("{} ({} refs)", self.ag.browser_url, self.ag.browser_refs.len())
+                    format!(
+                        "{} ({} refs)",
+                        self.ag.browser_url,
+                        self.ag.browser_refs.len()
+                    )
                 }
             };
             div()
@@ -1386,7 +1429,10 @@ mod gpui_views {
                 )
         }
 
-        pub(crate) fn render_ide_overlay_bar(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        pub(crate) fn render_ide_overlay_bar(
+            &self,
+            cx: &mut Context<'_, Self>,
+        ) -> impl IntoElement {
             let chrome = self.shell.active_theme().chrome();
             let mut row = div()
                 .flex()
@@ -1544,7 +1590,12 @@ mod gpui_views {
             }
 
             for (idx, lens) in self.ag.code_lenses.iter().take(4).enumerate() {
-                let prompt = format!("{} `{}` at line {}", lens.label, lens.symbol_name, lens.line + 1);
+                let prompt = format!(
+                    "{} `{}` at line {}",
+                    lens.label,
+                    lens.symbol_name,
+                    lens.line + 1
+                );
                 row = row.child(
                     div()
                         .id(SharedString::from(format!("lens-{idx}")))
@@ -1660,7 +1711,10 @@ mod gpui_views {
         }
 
         fn refresh_schedules(&mut self) {
-            match self.shell.dispatch_live_action(DesktopLiveAction::ScheduleList) {
+            match self
+                .shell
+                .dispatch_live_action(DesktopLiveAction::ScheduleList)
+            {
                 Ok(DesktopLiveResult::Schedules(rows)) => {
                     self.status_message = format!("Loaded {} schedule(s).", rows.len());
                     self.ag.schedules = rows;
@@ -1724,7 +1778,10 @@ mod gpui_views {
         }
 
         fn refresh_usage_summary(&mut self) {
-            match self.shell.dispatch_live_action(DesktopLiveAction::UsageSummary) {
+            match self
+                .shell
+                .dispatch_live_action(DesktopLiveAction::UsageSummary)
+            {
                 Ok(DesktopLiveResult::UsageSummary(u)) => {
                     self.status_message = format!("Usage refreshed ({}).", u.active_model);
                     self.ag.usage = Some(u);
@@ -1786,14 +1843,13 @@ mod gpui_views {
         fn browser_fetch_logs(&mut self) {
             match self
                 .shell
-                .dispatch_live_action(DesktopLiveAction::BrowserLogs(
-                    srx_proto::BrowserLogsReq {
-                        profile: "default".to_owned(),
-                    },
-                )) {
+                .dispatch_live_action(DesktopLiveAction::BrowserLogs(srx_proto::BrowserLogsReq {
+                    profile: "default".to_owned(),
+                })) {
                 Ok(DesktopLiveResult::BrowserLogs(payload)) => {
                     for c in payload.console {
-                        self.ag.push_browser_log(format!("[{}] {}", c.level, c.message));
+                        self.ag
+                            .push_browser_log(format!("[{}] {}", c.level, c.message));
                     }
                     for n in payload.network {
                         self.ag.push_browser_log(format!(
@@ -1824,7 +1880,12 @@ mod tests {
         state.settings_search = "sandbox".to_owned();
         assert_eq!(state.filtered_settings().len(), 1);
         state.refresh_code_lenses("pub fn run_task() {}\n", "rs");
-        assert!(state.code_lenses.iter().any(|l| l.symbol_name == "run_task"));
+        assert!(
+            state
+                .code_lenses
+                .iter()
+                .any(|l| l.symbol_name == "run_task")
+        );
     }
 
     #[test]
@@ -1856,9 +1917,17 @@ mod tests {
             frame_epoch: 1,
         });
         assert!(state.add_browser_ref_to_chat(0).is_some());
-        assert!(state.chat_messages.last().is_some_and(|m| m.contains("@e1")));
+        assert!(
+            state
+                .chat_messages
+                .last()
+                .is_some_and(|m| m.contains("@e1"))
+        );
 
-        assert_eq!(state.cycle_permission_preset(), PermissionPreset::ProceedInSandbox);
+        assert_eq!(
+            state.cycle_permission_preset(),
+            PermissionPreset::ProceedInSandbox
+        );
         assert_eq!(
             AntigravityDeskState::next_access_mode(state.settings_model.non_workspace_file_access),
             AccessPolicyMode::Allow
@@ -1866,12 +1935,15 @@ mod tests {
 
         let mut buf = RopeBuffer::from_str("fn main() {}\n");
         let rev = buf.rev();
-        state.ide_completion.propose_inline(ByteOffset(10), 0, "/* ok */", rev);
+        state
+            .ide_completion
+            .propose_inline(ByteOffset(10), 0, "/* ok */", rev);
         assert!(state.ide_completion.is_active());
         assert!(state.ide_completion.accept_full(&mut buf).is_ok());
         assert!(!state.ide_completion.is_active());
 
-        let mut ic = InlineCommandSession::open_at_cursor(ByteOffset(0), BufferRev(buf.rev().0), "add doc");
+        let mut ic =
+            InlineCommandSession::open_at_cursor(ByteOffset(0), BufferRev(buf.rev().0), "add doc");
         assert!(ic.stage_proposal(&buf, "/// docs\n".to_owned()).is_ok());
         assert!(ic.accept(&mut buf).is_ok());
 
@@ -1883,7 +1955,11 @@ mod tests {
             message: "cannot find value".to_owned(),
             severity: DiagnosticSeverity::Error,
         });
-        assert!(state.queue_diagnostic_autofix(0, &["fn main() {}"]).is_some());
+        assert!(
+            state
+                .queue_diagnostic_autofix(0, &["fn main() {}"])
+                .is_some()
+        );
         assert!(state.chat_composer.input.contains("E0425"));
     }
 }

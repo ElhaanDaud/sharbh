@@ -1,0 +1,69 @@
+//! Zero-data `ThemeSpec` projections, 4 px grid constants, and OS monospace font resolution.
+
+use crate::fonts::{DesktopFontProfile, ResolvedFontProfile};
+use gpui::{Hsla, Rgba, SharedString};
+use srx_icons::theme::{Rgba8, SafetyCapsuleStyle, ThemeSpec};
+
+/// 4 px spacing grid constants (`brand/DESIGN.md`).
+pub const SP_1: f32 = 4.0;
+pub const SP_2: f32 = 8.0;
+pub const SP_3: f32 = 12.0;
+pub const SP_4: f32 = 16.0;
+pub const SP_6: f32 = 24.0;
+
+/// Structural chrome metrics aligned to the 4 px grid.
+pub const TITLEBAR_H: f32 = 40.0;
+pub const STATUSBAR_H: f32 = 24.0;
+pub const RAIL_W: f32 = 248.0;
+pub const INSPECTOR_W: f32 = 328.0;
+pub const MACOS_TRAFFIC_LIGHT_INSET: f32 = 76.0;
+pub const TERM_FONT_PX: f32 = 13.0;
+pub const TERM_LINE_H: f32 = 18.0;
+pub const TERM_CELL_W_APPROX: f32 = 7.8;
+
+/// Converts an `srx-icons` [`Rgba8`] color into a GPUI [`Rgba`].
+pub fn rgba8(c: Rgba8) -> Rgba {
+    Rgba {
+        r: f32::from(c.r) / 255.0,
+        g: f32::from(c.g) / 255.0,
+        b: f32::from(c.b) / 255.0,
+        a: f32::from(c.a) / 255.0,
+    }
+}
+
+/// Converts an `srx-icons` [`Rgba8`] color into a GPUI [`Hsla`].
+pub fn hsla8(c: Rgba8) -> Hsla {
+    rgba8(c).into()
+}
+
+/// Returns a copy of `c` with overridden alpha (`0..=255`).
+pub fn with_alpha(c: Rgba8, alpha: u8) -> Rgba {
+    rgba8(Rgba8 { a: alpha, ..c })
+}
+
+/// Resolves a real OS monospace family name (fixes `"ui-monospace"` proportional fallback).
+pub fn resolve_mono_font(profile: &ResolvedFontProfile) -> SharedString {
+    if profile.effective != DesktopFontProfile::SystemNative
+        && !profile.mono_family.is_empty()
+        && profile.mono_family != "ui-monospace"
+    {
+        return SharedString::from(profile.mono_family);
+    }
+    if cfg!(target_os = "macos") {
+        SharedString::from("Menlo")
+    } else if cfg!(target_os = "windows") {
+        SharedString::from("Consolas")
+    } else {
+        SharedString::from("DejaVu Sans Mono")
+    }
+}
+
+/// Returns the sealed `Cedar` approval Safety Capsule style for the active theme.
+pub fn cedar_capsule(spec: &ThemeSpec) -> SafetyCapsuleStyle {
+    spec.safety().cedar
+}
+
+/// Returns the sealed `TV Read-Only` Safety Capsule style for the active theme.
+pub fn tv_capsule(spec: &ThemeSpec) -> SafetyCapsuleStyle {
+    spec.safety().tv_readonly
+}

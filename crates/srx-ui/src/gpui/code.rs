@@ -1,0 +1,383 @@
+//! Syntax-highlighted multi-tab code pane rendered with `StyledText` and `SyntaxTokens`.
+
+use crate::gpui::assets::icon;
+use crate::gpui::tokens::{TERM_FONT_PX, TERM_LINE_H, hsla8, resolve_mono_font, rgba8};
+use crate::gpui_app::{InputTarget, SharbhDesktopView};
+use crate::syntax::tokenize_line;
+use gpui::{
+    Context, HighlightStyle, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, StyledText, div, prelude::FluentBuilder, px,
+};
+
+/// Maximum code lines rendered in one scrollable viewport pass.
+const MAX_CODE_RENDER_LINES: usize = 600;
+
+/// Renders the Zed-style syntax-highlighted multi-tab code pane.
+pub fn render_code_pane(
+    view: &SharbhDesktopView,
+    cx: &mut Context<'_, SharbhDesktopView>,
+) -> impl IntoElement {
+    let spec = view.shell.active_theme();
+    let chrome = spec.chrome();
+    let syn = spec.syntax();
+    let kiosk = view.shell.is_kiosk_tv();
+    let mono = resolve_mono_font(view.shell.font_profile());
+    let active_rel = view
+        .workspace
+        .active_doc
+        .as_ref()
+        .map(|d| d.rel_path.clone());
+
+    let mut tab_strip = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .h(px(32.0))
+        .px_2()
+        .bg(rgba8(chrome.bg_recessed))
+        .border_b_1()
+        .border_color(rgba8(chrome.border_subtle));
+
+    for rel in &view.open_tabs {
+        let is_active = active_rel.as_deref() == Some(rel.as_str());
+        let name = rel.rsplit('/').next().unwrap_or(rel.as_str()).to_owned();
+        let rel_open = rel.clone();
+        let rel_close = rel.clone();
+        let is_dirty = is_active && view.workspace.active_doc.as_ref().is_some_and(|d| d.dirty);
+        tab_strip = tab_strip.child(
+            div()
+                .id(SharedString::from(format!("code-tab-{rel}")))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .px_2()
+                .py_1()
+                .rounded_sm()
+                .bg(rgba8(if is_active {
+                    chrome.bg_canvas
+                } else {
+                    chrome.bg_recessed
+                }))
+                .when(is_active, |el| {
+                    el.border_b_2().border_color(rgba8(chrome.accent_primary))
+                })
+                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                .text_xs()
+                .text_color(rgba8(if is_active {
+                    chrome.fg_primary
+                } else {
+                    chrome.fg_muted
+                }))
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let res = this.open_workspace_file(&rel_open);
+                    this.apply_action_status(res);
+                    cx.notify();
+                }))
+                .child(icon(
+                    "code",
+                    12.0,
+                    if is_active {
+                        chrome.accent_primary
+                    } else {
+                        chrome.fg_muted
+                    },
+                ))
+                .child(if is_dirty { format!("{name} *") } else { name })
+                .child(
+                    div()
+                        .id(SharedString::from(format!("code-tab-close-{rel}")))
+                        .p_1()
+                        .rounded_sm()
+                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.close_editor_tab(&rel_close);
+                            cx.notify();
+                        }))
+                        .child(icon("x", 10.0, chrome.fg_muted)),
+                ),
+        );
+    }
+
+    let body = match &view.workspace.active_doc {
+        Some(doc) => {
+            let rel_path = doc.rel_path.clone();
+            let line_count = doc.line_count();
+            let cursor_line = doc.cursor_line;
+            let find_focused = view.active_input == InputTarget::EditorFind;
+            let line_edit_focused = view.active_input == InputTarget::EditorLine;
+
+            let toolbar = div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .h(px(28.0))
+                .px_3()
+                .bg(rgba8(chrome.bg_canvas))
+                .border_b_1()
+                .border_color(rgba8(chrome.border_subtle))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8(chrome.fg_muted))
+                        .child(format!("{}  ·  {} lines", doc.rel_path, line_count)),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .child(
+                            div()
+                                .id("code-btn-find")
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1()
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                .text_xs()
+                                .text_color(rgba8(chrome.fg_secondary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let _ = this.focus_input(InputTarget::EditorFind);
+                                    cx.notify();
+                                }))
+                                .child(icon("search", 11.0, chrome.fg_muted))
+                                .child("Find"),
+                        )
+                        .when(!kiosk && doc.dirty, |el| {
+                            el.child(
+                                div()
+                                    .id("code-btn-revert")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_secondary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let res = this.revert_active_document();
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child("Revert"),
+                            )
+                            .child(
+                                div()
+                                    .id("code-btn-save")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8(chrome.accent_primary))
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.accent_on_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let res = this.save_active_document().map(|_| ());
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child("Save"),
+                            )
+                        }),
+                );
+
+            let find_bar = if find_focused || !view.editor_find_buf.is_empty() {
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .px_3()
+                    .py_1()
+                    .bg(rgba8(chrome.bg_elevated))
+                    .border_b_1()
+                    .border_color(rgba8(chrome.border_subtle))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_primary))
+                            .child(format!(
+                                "Find: {}{}",
+                                view.editor_find_buf,
+                                if find_focused { "|" } else { "" }
+                            )),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_muted))
+                            .child(format!("{} hits", doc.search_matches.len())),
+                    )
+                    .into_any_element()
+            } else {
+                div().into_any_element()
+            };
+
+            let edit_bar = if !kiosk && line_edit_focused {
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .px_3()
+                    .py_1()
+                    .bg(rgba8(chrome.bg_elevated))
+                    .border_b_1()
+                    .border_color(rgba8(chrome.accent_primary))
+                    .child(
+                        div()
+                            .flex_1()
+                            .font_family(mono.clone())
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_primary))
+                            .child(format!("L{}: {}|", cursor_line + 1, view.editor_line_buf)),
+                    )
+                    .child(
+                        div()
+                            .id("code-btn-apply-line")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(chrome.accent_primary))
+                            .text_xs()
+                            .text_color(rgba8(chrome.accent_on_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let res = this.commit_editor_line();
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child("Apply"),
+                    )
+                    .into_any_element()
+            } else {
+                div().into_any_element()
+            };
+
+            let mut lines_el = div()
+                .id("code-scroll-viewport")
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .py_2()
+                .overflow_y_scroll()
+                .track_scroll(&view.code_scroll)
+                .font_family(mono)
+                .text_size(px(TERM_FONT_PX));
+
+            let lines = doc.visible_lines(0, MAX_CODE_RENDER_LINES);
+            for (line_no, text) in lines {
+                let line_idx = line_no.saturating_sub(1);
+                let is_cursor = line_idx == cursor_line;
+                let spans = tokenize_line(&rel_path, &text);
+                let highlights: Vec<_> = spans
+                    .into_iter()
+                    .map(|(range, role)| {
+                        (
+                            range,
+                            HighlightStyle {
+                                color: Some(hsla8(role.color(syn))),
+                                ..HighlightStyle::default()
+                            },
+                        )
+                    })
+                    .collect();
+                lines_el = lines_el.child(
+                    div()
+                        .id(SharedString::from(format!("code-ln-{line_no}")))
+                        .flex()
+                        .flex_row()
+                        .h(px(TERM_LINE_H))
+                        .px_2()
+                        .bg(rgba8(if is_cursor {
+                            chrome.bg_selection
+                        } else {
+                            chrome.bg_canvas
+                        }))
+                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let res = this.select_editor_line(line_idx);
+                            this.apply_action_status(res);
+                            cx.notify();
+                        }))
+                        .child(
+                            div()
+                                .w(px(44.0))
+                                .pr_3()
+                                .text_color(rgba8(if is_cursor {
+                                    chrome.fg_secondary
+                                } else {
+                                    chrome.fg_muted
+                                }))
+                                .child(format!("{line_no:>4}")),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_color(rgba8(chrome.fg_primary))
+                                .child(StyledText::new(text).with_highlights(highlights)),
+                        ),
+                );
+            }
+
+            let show_ide_overlay = view.ag.ide_completion.is_active()
+                || view.ag.inline_command.is_some()
+                || view.ag.inline_diff.is_some()
+                || !view.ag.code_lenses.is_empty();
+
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .child(toolbar)
+                .child(find_bar)
+                .child(edit_bar)
+                .when(show_ide_overlay, |el| {
+                    el.child(view.render_ide_overlay_bar(cx))
+                })
+                .child(lines_el)
+        }
+        None => div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .items_center()
+            .justify_center()
+            .gap_3()
+            .child(icon("code", 24.0, chrome.fg_muted))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8(chrome.fg_muted))
+                    .child("Select a file in the Explorer or press Cmd+K"),
+            ),
+    };
+
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_h_0()
+        .min_w_0()
+        .rounded_md()
+        .bg(rgba8(chrome.bg_canvas))
+        .border_1()
+        .border_color(rgba8(chrome.border_subtle))
+        .overflow_hidden()
+        .child(tab_strip)
+        .child(body)
+}

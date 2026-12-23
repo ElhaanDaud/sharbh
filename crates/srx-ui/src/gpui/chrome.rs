@@ -1,0 +1,382 @@
+//! Unified macOS titlebar and calm 24 px status bar (`design/workbench.md`).
+
+use crate::gpui::assets::icon;
+use crate::gpui::tokens::{
+    MACOS_TRAFFIC_LIGHT_INSET, STATUSBAR_H, TITLEBAR_H, cedar_capsule, rgba8, tv_capsule,
+};
+use crate::gpui_app::{CenterSplitMode, InspectorTab, SharbhDesktopView, native_backend_label};
+use gpui::{
+    Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
+    WindowControlArea, div, prelude::FluentBuilder, px,
+};
+use std::path::Path;
+
+/// Renders the minimal 40 px unified titlebar with progressive disclosure.
+pub fn render_titlebar(
+    view: &SharbhDesktopView,
+    cx: &mut Context<'_, SharbhDesktopView>,
+) -> impl IntoElement {
+    let spec = view.shell.active_theme();
+    let chrome = spec.chrome();
+    let live = view.shell.live_state();
+    let kiosk = view.shell.is_kiosk_tv();
+    let pending = live
+        .pending_approval_count
+        .saturating_add(live.open_gate_count);
+    let conn_col = if live.connected {
+        chrome.status_pass
+    } else {
+        chrome.status_warn
+    };
+    let ws_name = view
+        .workspace
+        .root
+        .as_ref()
+        .and_then(|p| p.file_name())
+        .and_then(|n| n.to_str())
+        .unwrap_or("sharbh");
+    let branch = view
+        .selected_worktree
+        .as_deref()
+        .and_then(|id| live.worktrees.iter().find(|w| w.id == id))
+        .map(|w| w.branch.as_str())
+        .unwrap_or("main");
+    let left_pad = if cfg!(target_os = "macos") {
+        MACOS_TRAFFIC_LIGHT_INSET
+    } else {
+        12.0
+    };
+    let split_icon = match view.center_split {
+        CenterSplitMode::Stacked => "split-v",
+        _ => "split-h",
+    };
+
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .h(px(TITLEBAR_H))
+        .pl(px(left_pad))
+        .pr_3()
+        .bg(rgba8(chrome.bg_recessed))
+        .border_b_1()
+        .border_color(rgba8(chrome.border_subtle))
+        .window_control_area(WindowControlArea::Drag)
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(icon("sharbh-mark", 18.0, chrome.accent_primary))
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(rgba8(chrome.fg_primary))
+                        .child(ws_name.to_owned()),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .bg(rgba8(chrome.bg_elevated))
+                        .text_xs()
+                        .text_color(rgba8(chrome.fg_secondary))
+                        .child(icon("git-branch", 12.0, chrome.fg_muted))
+                        .child(branch.to_owned()),
+                )
+                .child(
+                    div()
+                        .w(px(8.0))
+                        .h(px(8.0))
+                        .rounded_full()
+                        .bg(rgba8(conn_col)),
+                )
+                .when(kiosk, |el| {
+                    let cap = tv_capsule(spec);
+                    el.child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .bg(rgba8(cap.bg()))
+                            .border_1()
+                            .border_color(rgba8(cap.border()))
+                            .text_xs()
+                            .text_color(rgba8(cap.fg()))
+                            .child(icon("shield", 12.0, cap.fg()))
+                            .child("[TV READ-ONLY]"),
+                    )
+                }),
+        )
+        .child(
+            div()
+                .id("btn-titlebar-palette")
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .w(px(320.0))
+                .h(px(28.0))
+                .px_3()
+                .rounded_md()
+                .bg(rgba8(chrome.bg_elevated))
+                .border_1()
+                .border_color(rgba8(chrome.border_subtle))
+                .hover(|s| {
+                    s.bg(rgba8(chrome.bg_hover))
+                        .border_color(rgba8(chrome.border_default))
+                })
+                .text_xs()
+                .text_color(rgba8(chrome.fg_muted))
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.open_palette();
+                    cx.notify();
+                }))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .child(icon("search", 12.0, chrome.fg_muted))
+                        .child("Search files & commands..."),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .text_color(rgba8(chrome.fg_muted))
+                        .child(icon("command", 11.0, chrome.fg_muted))
+                        .child("K"),
+                ),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .child(icon_btn(
+                    "btn-rail-toggle",
+                    "panel-left",
+                    !view.sidebar_collapsed,
+                    chrome,
+                    cx.listener(|this, _, _, cx| {
+                        this.sidebar_collapsed = !this.sidebar_collapsed;
+                        cx.notify();
+                    }),
+                ))
+                .child(icon_btn(
+                    "btn-split-cycle",
+                    split_icon,
+                    view.center_split != CenterSplitMode::CodeOnly,
+                    chrome,
+                    cx.listener(|this, _, _, cx| {
+                        this.cycle_center_split();
+                        cx.notify();
+                    }),
+                ))
+                .when(!kiosk, |el| {
+                    el.child(icon_btn(
+                        "btn-new-pty",
+                        "terminal",
+                        false,
+                        chrome,
+                        cx.listener(|this, _, _, cx| {
+                            this.new_terminal_and_focus();
+                            cx.notify();
+                        }),
+                    ))
+                })
+                .child({
+                    let active = view.inspector_open;
+                    let col = if pending > 0 {
+                        cedar_capsule(spec).border()
+                    } else if active {
+                        chrome.accent_primary
+                    } else {
+                        chrome.fg_secondary
+                    };
+                    div()
+                        .id("btn-inspector-toggle")
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .h(px(28.0))
+                        .px_2()
+                        .rounded_md()
+                        .bg(if active {
+                            rgba8(chrome.bg_selection)
+                        } else {
+                            rgba8(chrome.bg_recessed)
+                        })
+                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.toggle_inspector(None);
+                            cx.notify();
+                        }))
+                        .child(icon("panel-right", 15.0, col))
+                        .when(pending > 0, |b| {
+                            let cap = cedar_capsule(spec);
+                            b.child(
+                                div()
+                                    .px_1()
+                                    .rounded_sm()
+                                    .bg(rgba8(cap.bg()))
+                                    .border_1()
+                                    .border_color(rgba8(cap.border()))
+                                    .text_xs()
+                                    .text_color(rgba8(cap.fg()))
+                                    .child(format!("{pending}")),
+                            )
+                        })
+                })
+                .child(icon_btn(
+                    "btn-settings-toggle",
+                    "settings",
+                    view.settings_open,
+                    chrome,
+                    cx.listener(|this, _, _, cx| {
+                        this.open_settings();
+                        cx.notify();
+                    }),
+                )),
+        )
+}
+
+fn icon_btn(
+    id: &'static str,
+    glyph: &'static str,
+    active: bool,
+    chrome: &srx_icons::theme::ChromeTokens,
+    handler: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
+) -> impl IntoElement {
+    let fg = if active {
+        chrome.accent_primary
+    } else {
+        chrome.fg_secondary
+    };
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .justify_center()
+        .w(px(28.0))
+        .h(px(28.0))
+        .rounded_md()
+        .bg(if active {
+            rgba8(chrome.bg_selection)
+        } else {
+            rgba8(chrome.bg_recessed)
+        })
+        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+        .cursor_pointer()
+        .on_click(handler)
+        .child(icon(glyph, 15.0, fg))
+}
+
+/// Renders the calm 24 px bottom status bar with sealed pending-approval signal.
+pub fn render_status_bar(
+    view: &SharbhDesktopView,
+    cx: &mut Context<'_, SharbhDesktopView>,
+) -> impl IntoElement {
+    let spec = view.shell.active_theme();
+    let chrome = spec.chrome();
+    let live = view.shell.live_state();
+    let pending = live
+        .pending_approval_count
+        .saturating_add(live.open_gate_count);
+    let shell_meta = view
+        .selected_session
+        .as_deref()
+        .and_then(|id| live.sessions.iter().find(|s| s.session_id == id))
+        .map(|s| {
+            let short = Path::new(&s.program)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("sh");
+            let dims = view
+                .terminal_emulators
+                .get(&s.session_id)
+                .map(|t| format!("{}x{}", t.cols(), t.rows()))
+                .unwrap_or_else(|| "120x28".to_owned());
+            format!("{short} · {dims}")
+        })
+        .unwrap_or_else(|| "no shell".to_owned());
+
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .h(px(STATUSBAR_H))
+        .px_3()
+        .bg(rgba8(chrome.bg_recessed))
+        .border_t_1()
+        .border_color(rgba8(chrome.border_subtle))
+        .text_xs()
+        .text_color(rgba8(chrome.fg_muted))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_3()
+                .child(native_backend_label())
+                .child(shell_meta),
+        )
+        .child(
+            div()
+                .text_color(rgba8(chrome.fg_secondary))
+                .child(view.status_message.clone()),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_3()
+                .when(pending > 0, |el| {
+                    let cap = cedar_capsule(spec);
+                    el.child(
+                        div()
+                            .id("status-pending-approvals")
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .px_2()
+                            .rounded_sm()
+                            .bg(rgba8(cap.bg()))
+                            .border_1()
+                            .border_color(rgba8(cap.border()))
+                            .text_color(rgba8(cap.fg()))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_inspector(Some(InspectorTab::Approvals));
+                                cx.notify();
+                            }))
+                            .child(icon("shield", 11.0, cap.fg()))
+                            .child(format!("{pending} pending")),
+                    )
+                })
+                .child(view.shell.theme_id().slug())
+                .child("Cmd+K  Cmd+\\"),
+        )
+}
