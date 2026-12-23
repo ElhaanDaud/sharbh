@@ -44,6 +44,7 @@ pub struct ArchSpec {
     pub rms_norm_eps: f64,
     pub rope_freq_base: f64,
     pub rope_is_neox: bool,
+    pub sliding_window: Option<usize>,
 }
 
 impl ArchSpec {
@@ -121,6 +122,8 @@ impl ArchSpec {
             candle_core::bail!("invalid rope_freq_base={rope_freq_base}");
         }
         let rope_is_neox = matches!(arch, "qwen2" | "qwen3");
+        let sliding_window = meta_u32(ct, &format!("{prefix}.attention.sliding_window"))
+            .and_then(|v| (v > 0).then_some(v as usize));
 
         Ok(Self {
             arch: arch.to_owned(),
@@ -133,6 +136,7 @@ impl ArchSpec {
             rms_norm_eps,
             rope_freq_base,
             rope_is_neox,
+            sliding_window,
         })
     }
 }
@@ -473,18 +477,6 @@ impl GqaModel {
         let cos = self.cos.narrow(0, index_pos, seq_len)?;
         let sin = self.sin.narrow(0, index_pos, seq_len)?;
 
-        let use_metal_sdpa =
-            self.device.is_metal() && is_sdpa_supported_head_dim(self.spec.head_dim);
-        let cpu_mask = if seq_len > 1 && !use_metal_sdpa {
-            Some(build_additive_causal_mask_f32(
-                seq_len,
-                index_pos,
-                &self.device,
-            )?)
-        } else {
-            None
-        };
-
         let n_head = self.spec.head_count;
         let n_kv_head = self.spec.head_count_kv;
         let head_dim = self.spec.head_dim;
@@ -492,6 +484,44 @@ impl GqaModel {
         let attn_out_dim = n_head * head_dim;
         let scale = 1.0 / (head_dim as f32).sqrt();
         let kv_dtype = kv.dtype();
+
+        let k_start = self
+            .spec
+            .sliding_window
+            .map_or(0, |w| index_pos.saturating_sub(w.saturating_sub(1)));
+        let eff_kv_len = kv_len - k_start;
+        let swa_active = self.spec.sliding_window.is_some_and(|w| kv_len > w);
+
+        let use_metal_sdpa =
+            self.device.is_metal() && is_sdpa_supported_head_dim(self.spec.head_dim);
+        let cpu_mask = if seq_len > 1 && !use_metal_sdpa {
+            Some(build_additive_causal_mask_f32(
+                seq_len,
+                index_pos,
+                k_start,
+                self.spec.sliding_window,
+                &self.device,
+            )?)
+        } else {
+            None
+        };
+        let metal_swa_mask = if seq_len > 1 && use_metal_sdpa && swa_active {
+            let m_f32 = build_additive_causal_mask_f32(
+                seq_len,
+                index_pos,
+                k_start,
+                self.spec.sliding_window,
+                &self.device,
+            )?;
+            let m_typed = if m_f32.dtype() != kv_dtype {
+                m_f32.to_dtype(kv_dtype)?
+            } else {
+                m_f32
+            };
+            Some(m_typed.broadcast_as((1, n_head, seq_len, eff_kv_len))?)
+        } else {
+            None
+        };
 
         for (layer_idx, layer) in self.layers.iter().enumerate() {
             let residual = &h;
@@ -560,6 +590,14 @@ impl GqaModel {
             };
 
             let (k_view, v_view) = kv.append_layer(layer_idx, &k_kv, &v_kv, index_pos)?;
+            let (k_view, v_view) = if k_start > 0 {
+                (
+                    k_view.narrow(2, k_start, eff_kv_len)?,
+                    v_view.narrow(2, k_start, eff_kv_len)?,
+                )
+            } else {
+                (k_view, v_view)
+            };
 
             let attn_out = if use_metal_sdpa {
                 let q_sdpa = if q.dtype() != kv_dtype {
@@ -567,9 +605,14 @@ impl GqaModel {
                 } else {
                     q
                 };
-                let do_causal = seq_len > 1;
-                let y =
-                    candle_nn::ops::sdpa(&q_sdpa, &k_view, &v_view, None, do_causal, scale, 1.0)?;
+                let (sdpa_mask, do_causal) = if let Some(ref m) = metal_swa_mask {
+                    (Some(m), false)
+                } else {
+                    (None, seq_len > 1)
+                };
+                let y = candle_nn::ops::sdpa(
+                    &q_sdpa, &k_view, &v_view, sdpa_mask, do_causal, scale, 1.0,
+                )?;
                 if y.dtype() != DType::F32 {
                     y.to_dtype(DType::F32)?
                 } else {
@@ -650,6 +693,8 @@ fn repeat_kv(x: &Tensor, n_rep: usize) -> candle_core::Result<Tensor> {
 fn build_additive_causal_mask_f32(
     seq_len: usize,
     index_pos: usize,
+    k_start: usize,
+    sliding_window: Option<usize>,
     device: &Device,
 ) -> candle_core::Result<Tensor> {
     if seq_len == 0 {
@@ -658,17 +703,24 @@ fn build_additive_causal_mask_f32(
     let kv_len = index_pos
         .checked_add(seq_len)
         .ok_or_else(|| candle_core::Error::Msg("causal mask kv_len overflow".to_owned()))?;
+    let eff_kv_len = kv_len
+        .checked_sub(k_start)
+        .ok_or_else(|| candle_core::Error::Msg("causal mask k_start exceeds kv_len".to_owned()))?;
     let total_elems = seq_len
-        .checked_mul(kv_len)
+        .checked_mul(eff_kv_len)
         .ok_or_else(|| candle_core::Error::Msg("causal mask element count overflow".to_owned()))?;
     let mut data = vec![0.0f32; total_elems];
     for row in 0..seq_len {
-        let limit = index_pos + row;
-        for col in (limit + 1)..kv_len {
-            data[row * kv_len + col] = f32::NEG_INFINITY;
+        let q_pos = index_pos + row;
+        let min_key = sliding_window.map_or(0, |w| q_pos.saturating_sub(w.saturating_sub(1)));
+        for col in 0..eff_kv_len {
+            let k_pos = k_start + col;
+            if k_pos > q_pos || k_pos < min_key {
+                data[row * eff_kv_len + col] = f32::NEG_INFINITY;
+            }
         }
     }
-    Tensor::from_vec(data, (1, 1, seq_len, kv_len), device)
+    Tensor::from_vec(data, (1, 1, seq_len, eff_kv_len), device)
 }
 
 fn precompute_rope_tables(

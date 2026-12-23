@@ -2456,3 +2456,103 @@ async fn pipe_infer_updates_kv_cache_bytes_q4_lt_q8() {
         observed[0]
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn e2e_bench_pipe_reports_peak_kv_cache_mib_and_kv_quant_after_soft_unload() {
+    use std::io::{BufRead, BufReader};
+
+    let dir = temp_test_dir("bench-pipe-kv-mib");
+    let gguf_path = dir.join("tiny-llama-pipe.gguf");
+    write_tiny_real_llama_gguf(&gguf_path);
+
+    let srx_llm_bin = env!("CARGO_BIN_EXE_srx-llm");
+    let local_bin = env!("CARGO_BIN_EXE_srx-llm-local");
+    let mut child = Command::new(srx_llm_bin)
+        .args([
+            "bench-pipe",
+            "--model",
+            gguf_path.to_string_lossy().as_ref(),
+            "--worker-bin",
+            local_bin,
+            "--kv-quant",
+            "q4_0",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .unwrap_or_else(|e| panic!("spawn srx-llm bench-pipe: {e}"));
+
+    let mut stdin = child
+        .stdin
+        .take()
+        .unwrap_or_else(|| panic!("missing stdin"));
+    let stdout = child
+        .stdout
+        .take()
+        .unwrap_or_else(|| panic!("missing stdout"));
+    let mut reader = BufReader::new(stdout);
+    let mut _guard = ChildGuard(Some(child));
+
+    let ops = [
+        serde_json::json!({ "op": "load" }),
+        serde_json::json!({
+            "op": "infer",
+            "id": 1,
+            "prompt": "hello",
+            "max_tokens": 4,
+            "intent": "quick",
+            "model_label": "local",
+            "grammar_json": null,
+            "cancel_after_ms": null,
+        }),
+        serde_json::json!({ "op": "soft_unload" }),
+        serde_json::json!({ "op": "quit" }),
+    ];
+
+    let mut replies = Vec::new();
+    for op in &ops {
+        writeln!(stdin, "{op}").unwrap_or_else(|e| panic!("write op: {e}"));
+        stdin.flush().unwrap_or_else(|e| panic!("flush op: {e}"));
+        let mut line = String::new();
+        let n = reader
+            .read_line(&mut line)
+            .unwrap_or_else(|e| panic!("read reply: {e}"));
+        assert!(n > 0, "unexpected EOF waiting for reply to {op}");
+        let val: serde_json::Value =
+            serde_json::from_str(line.trim()).unwrap_or_else(|e| panic!("parse reply JSON: {e}"));
+        replies.push(val);
+    }
+
+    assert_eq!(replies[0]["ok"], true, "load failed: {}", replies[0]);
+    assert_eq!(replies[1]["ok"], true, "infer failed: {}", replies[1]);
+    assert!(
+        replies[1]["kv_cache_bytes"].as_u64().is_some_and(|b| b > 0),
+        "expected infer kv_cache_bytes > 0, got {}",
+        replies[1]
+    );
+    assert_eq!(replies[2]["ok"], true, "soft_unload failed: {}", replies[2]);
+    assert_eq!(replies[3]["ok"], true, "quit failed: {}", replies[3]);
+    assert_eq!(
+        replies[3]["kv_quant"].as_str(),
+        Some("Q4_0"),
+        "expected quit kv_quant Q4_0 across soft_unload, got {}",
+        replies[3]
+    );
+    assert!(
+        replies[3]["kv_cache_mib"].as_f64().is_some_and(|v| v > 0.0),
+        "expected quit kv_cache_mib > 0.0 across soft_unload, got {}",
+        replies[3]
+    );
+
+    drop(stdin);
+    let status = _guard
+        .0
+        .take()
+        .unwrap_or_else(|| panic!("child missing"))
+        .wait()
+        .unwrap_or_else(|e| panic!("wait bench-pipe: {e}"));
+    assert!(status.success(), "bench-pipe exited {status}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

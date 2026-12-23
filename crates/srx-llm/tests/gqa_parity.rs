@@ -53,9 +53,13 @@ fn tiny_vocab_values(vocab_size: usize) -> (Vec<gguf_file::Value>, Vec<gguf_file
 }
 
 fn det_q8(rows: usize, cols: usize, seed: f32) -> QTensor {
+    det_q8_amp(rows, cols, seed, 0.08)
+}
+
+fn det_q8_amp(rows: usize, cols: usize, seed: f32, amp: f32) -> QTensor {
     let len = rows * cols;
     let data: Vec<f32> = (0..len)
-        .map(|i| (((i as f32) * 0.17 + seed).sin()) * 0.08)
+        .map(|i| (((i as f32) * 0.17 + seed).sin()) * amp)
         .collect();
     let t = Tensor::from_vec(data, (rows, cols), &Device::Cpu)
         .unwrap_or_else(|e| panic!("det_q8 tensor: {e}"));
@@ -81,6 +85,15 @@ fn bias_f32(len: usize, seed: f32) -> QTensor {
 }
 
 fn write_synthetic_gguf(path: &Path, arch: &str) {
+    write_synthetic_gguf_with_swa(path, arch, None, 0.08);
+}
+
+fn write_synthetic_gguf_with_swa(
+    path: &Path,
+    arch: &str,
+    sliding_window: Option<u32>,
+    qk_amp: f32,
+) {
     const VOCAB: usize = 64;
     const HEAD_DIM: usize = 32;
     const HEADS: usize = 2;
@@ -170,6 +183,12 @@ fn write_synthetic_gguf(path: &Path, arch: &str) {
             gguf_file::Value::U32(HEAD_DIM as u32),
         ));
     }
+    if let Some(w) = sliding_window {
+        metadata.push((
+            format!("{prefix}.attention.sliding_window"),
+            gguf_file::Value::U32(w),
+        ));
+    }
     let metadata_refs: Vec<(&str, &gguf_file::Value)> =
         metadata.iter().map(|(k, v)| (k.as_str(), v)).collect();
 
@@ -178,8 +197,14 @@ fn write_synthetic_gguf(path: &Path, arch: &str) {
         ("output_norm.weight", norm_f32(hidden, 0.2)),
         ("blk.0.attn_norm.weight", norm_f32(hidden, 0.3)),
         ("blk.0.ffn_norm.weight", norm_f32(hidden, 0.4)),
-        ("blk.0.attn_q.weight", det_q8(Q_DIM, hidden, 0.5)),
-        ("blk.0.attn_k.weight", det_q8(KV_DIM, hidden, 0.6)),
+        (
+            "blk.0.attn_q.weight",
+            det_q8_amp(Q_DIM, hidden, 0.5, qk_amp),
+        ),
+        (
+            "blk.0.attn_k.weight",
+            det_q8_amp(KV_DIM, hidden, 0.6, qk_amp),
+        ),
         ("blk.0.attn_v.weight", det_q8(KV_DIM, hidden, 0.7)),
         ("blk.0.attn_output.weight", det_q8(hidden, Q_DIM, 0.8)),
         ("blk.0.ffn_gate.weight", det_q8(inter, hidden, 0.9)),
@@ -720,5 +745,144 @@ fn gguf_load_fast_fails_unsupported_arch_with_typed_error() {
         "expected UnsupportedModelArch(gemma2), got {:?}",
         res.err()
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn gqa_sliding_window_masks_tokens_outside_window_and_matches_chunked_decode() {
+    use srx_llm::gqa::GqaModel;
+    use srx_llm::kv::KvSlot;
+
+    let dir = temp_dir("sliding-window");
+    let swa_path = dir.join("mistral-swa.gguf");
+    let full_path = dir.join("mistral-full.gguf");
+    // Use moderate Q/K amplitude so softmax does not saturate to one-hot on CPU F32.
+    write_synthetic_gguf_with_swa(&swa_path, "mistral", Some(3), 0.015);
+    write_synthetic_gguf_with_swa(&full_path, "mistral", None, 0.015);
+
+    #[cfg(feature = "local-infer-metal")]
+    let device = Device::new_metal(0).unwrap_or(Device::Cpu);
+    #[cfg(not(feature = "local-infer-metal"))]
+    let device = Device::Cpu;
+    let kv_dtype = if device.is_metal() {
+        DType::F16
+    } else {
+        DType::F32
+    };
+
+    let load_gqa = |p: &Path| {
+        let mut f = std::fs::File::open(p).unwrap_or_else(|e| panic!("open {}: {e}", p.display()));
+        let ct = gguf_file::Content::read(&mut f)
+            .unwrap_or_else(|e| panic!("read gguf {}: {e}", p.display()));
+        GqaModel::from_gguf("mistral", &ct, &mut f, &device)
+            .unwrap_or_else(|e| panic!("load GqaModel {}: {e}", p.display()))
+    };
+
+    let swa_model = load_gqa(&swa_path);
+    let full_model = load_gqa(&full_path);
+    assert_eq!(swa_model.spec().sliding_window, Some(3));
+    assert_eq!(full_model.spec().sliding_window, None);
+
+    let new_slot = |m: &GqaModel| {
+        let s = m.spec();
+        KvSlot::new(
+            s.block_count,
+            s.head_count_kv,
+            s.head_dim,
+            32,
+            kv_dtype,
+            device.clone(),
+        )
+    };
+
+    let seq_a = [2u32, 3, 4, 5, 6, 7];
+    let seq_b = [12u32, 3, 4, 5, 6, 7];
+
+    // 1. Single-call prefill vs chunked prefill + decode under SWA.
+    let mut slot_single_a = new_slot(&swa_model);
+    let logits_swa_single = swa_model
+        .forward_last_logits(&mut slot_single_a, &seq_a, 0)
+        .and_then(|t| t.to_vec1::<f32>())
+        .unwrap_or_else(|e| panic!("swa single a: {e}"));
+
+    let mut slot_chunked_a = new_slot(&swa_model);
+    swa_model
+        .forward_prefill_chunk(&mut slot_chunked_a, &seq_a[..4], 0)
+        .unwrap_or_else(|e| panic!("swa chunk a[..4]: {e}"));
+    let _ = swa_model
+        .forward_last_logits(&mut slot_chunked_a, &seq_a[4..5], 4)
+        .unwrap_or_else(|e| panic!("swa chunk a[4..5]: {e}"));
+    let logits_swa_chunked = swa_model
+        .forward_last_logits(&mut slot_chunked_a, &seq_a[5..6], 5)
+        .and_then(|t| t.to_vec1::<f32>())
+        .unwrap_or_else(|e| panic!("swa chunk a[5..6]: {e}"));
+
+    let diff_chunk = max_abs_diff(&logits_swa_single, &logits_swa_chunked);
+    assert!(
+        diff_chunk < 2e-3,
+        "SWA single vs chunked max_abs_diff too large: {diff_chunk}"
+    );
+
+    // 2. 1-layer strict window invariance: token 0 is outside window 3 for position 5.
+    let mut slot_single_b = new_slot(&swa_model);
+    let logits_swa_mutated = swa_model
+        .forward_last_logits(&mut slot_single_b, &seq_b, 0)
+        .and_then(|t| t.to_vec1::<f32>())
+        .unwrap_or_else(|e| panic!("swa single b: {e}"));
+    let diff_swa_inv = max_abs_diff(&logits_swa_single, &logits_swa_mutated);
+    assert!(
+        diff_swa_inv < 2e-3,
+        "SWA failed to mask token 0 outside window 3: {diff_swa_inv}"
+    );
+
+    let mut slot_chunked_b = new_slot(&swa_model);
+    swa_model
+        .forward_prefill_chunk(&mut slot_chunked_b, &seq_b[..4], 0)
+        .unwrap_or_else(|e| panic!("swa chunk b[..4]: {e}"));
+    let _ = swa_model
+        .forward_last_logits(&mut slot_chunked_b, &seq_b[4..5], 4)
+        .unwrap_or_else(|e| panic!("swa chunk b[4..5]: {e}"));
+    let logits_swa_chunked_b = swa_model
+        .forward_last_logits(&mut slot_chunked_b, &seq_b[5..6], 5)
+        .and_then(|t| t.to_vec1::<f32>())
+        .unwrap_or_else(|e| panic!("swa chunk b[5..6]: {e}"));
+    let diff_swa_chunk_inv = max_abs_diff(&logits_swa_single, &logits_swa_chunked_b);
+    assert!(
+        diff_swa_chunk_inv < 2e-3,
+        "SWA chunked decode failed to mask token 0 outside window 3: {diff_swa_chunk_inv}"
+    );
+
+    // 2b. Rectangular SWA chunked prefill (index_pos > 0, seq_len > 1, k_start > 0).
+    let mut slot_rect_a = new_slot(&swa_model);
+    swa_model
+        .forward_prefill_chunk(&mut slot_rect_a, &seq_a[..3], 0)
+        .unwrap_or_else(|e| panic!("swa rect a[..3]: {e}"));
+    let logits_swa_rect_a = swa_model
+        .forward_last_logits(&mut slot_rect_a, &seq_a[3..6], 3)
+        .and_then(|t| t.to_vec1::<f32>())
+        .unwrap_or_else(|e| panic!("swa rect a[3..6]: {e}"));
+    let diff_rect = max_abs_diff(&logits_swa_single, &logits_swa_rect_a);
+    assert!(
+        diff_rect < 2e-3,
+        "SWA rectangular chunked prefill max_abs_diff too large: {diff_rect}"
+    );
+
+    // 3. Control: non-SWA model must respond strongly to token 0.
+    let mut slot_full_a = new_slot(&full_model);
+    let logits_full_a = full_model
+        .forward_last_logits(&mut slot_full_a, &seq_a, 0)
+        .and_then(|t| t.to_vec1::<f32>())
+        .unwrap_or_else(|e| panic!("full single a: {e}"));
+    let mut slot_full_b = new_slot(&full_model);
+    let logits_full_b = full_model
+        .forward_last_logits(&mut slot_full_b, &seq_b, 0)
+        .and_then(|t| t.to_vec1::<f32>())
+        .unwrap_or_else(|e| panic!("full single b: {e}"));
+    let diff_full = max_abs_diff(&logits_full_a, &logits_full_b);
+    assert!(
+        diff_full > 1e-2,
+        "control non-SWA model unexpectedly insensitive to token 0: {diff_full}"
+    );
+
     let _ = std::fs::remove_dir_all(&dir);
 }

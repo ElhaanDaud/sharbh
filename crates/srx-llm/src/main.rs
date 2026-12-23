@@ -866,6 +866,8 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
             let mut ttft_samples: Vec<f64> = Vec::new();
             let mut tps_samples: Vec<f64> = Vec::new();
             let mut observed_device: Option<String> = None;
+            let mut observed_kv_quant: Option<String> = None;
+            let mut peak_kv_cache_bytes: Option<u64> = None;
             for line_res in stdin_io.lock().lines() {
                 let line = line_res.map_err(|e| e.to_string())?;
                 let trimmed = line.trim();
@@ -877,10 +879,20 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
                 let op = val.get("op").and_then(|v| v.as_str()).unwrap_or("");
                 let reply = match op {
                     "load" => match client.load(model_path.clone()).await {
-                        Ok(ok) => serde_json::json!({
-                            "id": 0, "ok": ok, "ttft_ms": null, "decode_tok_per_s": null,
-                            "cancel_ms": null, "soft_unload_ms": null, "text": null, "error": null
-                        }),
+                        Ok(ok) => {
+                            let (_, kv_q, kv_b) = client.last_kv_telemetry();
+                            if let Some(q) = kv_q {
+                                observed_kv_quant = Some(q);
+                            }
+                            if let Some(b) = kv_b {
+                                peak_kv_cache_bytes =
+                                    Some(peak_kv_cache_bytes.map_or(b, |prev| prev.max(b)));
+                            }
+                            serde_json::json!({
+                                "id": 0, "ok": ok, "ttft_ms": null, "decode_tok_per_s": null,
+                                "cancel_ms": null, "soft_unload_ms": null, "text": null, "error": null
+                            })
+                        }
                         Err(e) => serde_json::json!({
                             "id": 0, "ok": false, "ttft_ms": null, "decode_tok_per_s": null,
                             "cancel_ms": null, "soft_unload_ms": null, "text": null, "error": e.to_string()
@@ -1037,6 +1049,14 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
                                 if observed_device.is_none() {
                                     observed_device = client.last_device();
                                 }
+                                let (_, kv_q, kv_b) = client.last_kv_telemetry();
+                                if let Some(q) = kv_q {
+                                    observed_kv_quant = Some(q);
+                                }
+                                if let Some(b) = kv_b {
+                                    peak_kv_cache_bytes =
+                                        Some(peak_kv_cache_bytes.map_or(b, |prev| prev.max(b)));
+                                }
                                 serde_json::json!({
                                     "id": id,
                                     "ok": err_msg.is_none(),
@@ -1046,6 +1066,7 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
                                     "soft_unload_ms": null,
                                     "input_tokens": input_tokens,
                                     "cached_input_tokens": cached_input_tokens,
+                                    "kv_cache_bytes": kv_b,
                                     "text": text,
                                     "error": err_msg,
                                 })
@@ -1080,7 +1101,15 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
             if observed_device.is_none() {
                 observed_device = client.last_device();
             }
-            let (_, observed_kv_quant, _) = client.last_kv_telemetry();
+            let (_, last_kv_q, last_kv_b) = client.last_kv_telemetry();
+            if observed_kv_quant.is_none() {
+                observed_kv_quant = last_kv_q;
+            }
+            if let Some(b) = last_kv_b {
+                peak_kv_cache_bytes = Some(peak_kv_cache_bytes.map_or(b, |prev| prev.max(b)));
+            }
+            let kv_cache_mib: Option<f64> =
+                peak_kv_cache_bytes.map(|b| (b as f64) / (1024.0 * 1024.0));
             drop(client);
             let _ = stdin_pump.await;
             let _ = child.wait();
@@ -1126,6 +1155,7 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
                 let reply = serde_json::json!({
                     "id": 0, "ok": true, "ttft_ms": null, "decode_tok_per_s": null,
                     "cancel_ms": null, "soft_unload_ms": null, "peak_rss_mib": peak_rss_mib,
+                    "kv_quant": observed_kv_quant, "kv_cache_mib": kv_cache_mib,
                     "text": null, "error": null
                 });
                 let _ = writeln!(stdout_io, "{reply}");

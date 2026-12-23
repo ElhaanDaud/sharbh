@@ -312,6 +312,7 @@ fn bench_http_json_and_file_hardening() {
         valid_tool_json_pct: 100.0,
         semantic_accuracy_pct: 100.0,
         kv_quant: None,
+        kv_cache_mib: None,
         per_intent: Default::default(),
         passed: false,
     };
