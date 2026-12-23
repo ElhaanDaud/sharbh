@@ -2,11 +2,20 @@
 //! views, and native IDE overlay integrations for `srx-ui` (zero `libwebkit`/`WebView2` linkage).
 
 use srx_editor::{
-    CodeLensItem, EditorDiagnostic, IdeCompletionState, InlineCommandSession, InlineDiffOverlay,
-    extract_code_lenses,
+    CodeLensItem, DiagnosticAutoFixPlan, EditorDiagnostic, IdeCompletionState,
+    InlineCommandSession, InlineDiffOverlay, build_diagnostic_autofix, extract_code_lenses,
 };
-use srx_kit::{AuxPaneTab, ChatComposerState, SettingsSection, WorkspaceSettingsModel};
-use srx_proto::{BrowserElementRefDto, CustomizationListResp, ScheduleRecord, UsageSummaryResp};
+use srx_kit::{
+    AccessPolicyMode, AuxPaneTab, ChatComposerState, ChatMode, PermissionPreset, SettingsSection,
+    WorkspaceSettingsModel,
+};
+use srx_proto::{
+    BrowserElementRefDto, CustomizationListResp, ScheduleRecord, UsageSummaryResp,
+};
+
+const MAX_CHAT_HISTORY: usize = 128;
+const MAX_BTW_HISTORY: usize = 64;
+const MAX_BROWSER_LOGS: usize = 64;
 
 /// Shared Antigravity ADE + IDE state held by [`SharbhDesktopView`](crate::gpui_app::SharbhDesktopView).
 #[derive(Debug, Clone)]
@@ -14,6 +23,7 @@ pub struct AntigravityDeskState {
     pub chat_composer: ChatComposerState,
     pub chat_messages: Vec<String>,
     pub btw_drawer: Vec<String>,
+    pub btw_drawer_open: bool,
     pub aux_pane_open: bool,
     pub aux_tab: AuxPaneTab,
     pub settings_model: WorkspaceSettingsModel,
@@ -21,12 +31,17 @@ pub struct AntigravityDeskState {
     pub settings_search: String,
     pub usage: Option<UsageSummaryResp>,
     pub schedules: Vec<ScheduleRecord>,
+    pub schedule_cron: String,
+    pub schedule_prompt: String,
     pub customizations: CustomizationListResp,
+    pub plugins_marketplace_view: bool,
     pub browser_url: String,
     pub browser_refs: Vec<BrowserElementRefDto>,
+    pub browser_logs: Vec<String>,
     pub browser_status: String,
     pub ide_completion: IdeCompletionState,
     pub inline_command: Option<InlineCommandSession>,
+    pub inline_cmd_prompt: String,
     pub inline_diff: Option<InlineDiffOverlay>,
     pub diagnostics: Vec<EditorDiagnostic>,
     pub code_lenses: Vec<CodeLensItem>,
@@ -36,10 +51,9 @@ impl Default for AntigravityDeskState {
     fn default() -> Self {
         Self {
             chat_composer: ChatComposerState::default(),
-            chat_messages: vec![
-                "Sharbh ADE ready. Use / for commands or @ for context.".to_owned(),
-            ],
+            chat_messages: vec!["Sharbh ADE ready. Use / for commands or @ for context.".to_owned()],
             btw_drawer: Vec::new(),
+            btw_drawer_open: false,
             aux_pane_open: true,
             aux_tab: AuxPaneTab::Subagents,
             settings_model: WorkspaceSettingsModel::default(),
@@ -47,13 +61,17 @@ impl Default for AntigravityDeskState {
             settings_search: String::new(),
             usage: None,
             schedules: Vec::new(),
+            schedule_cron: "0 * * * *".to_owned(),
+            schedule_prompt: String::new(),
             customizations: CustomizationListResp::default(),
+            plugins_marketplace_view: false,
             browser_url: "https://example.com".to_owned(),
             browser_refs: Vec::new(),
-            browser_status: "Isolated out-of-process srx-webview (vault domains auto-blocked)"
-                .to_owned(),
+            browser_logs: Vec::new(),
+            browser_status: "Isolated out-of-process srx-webview (vault domains auto-blocked)".to_owned(),
             ide_completion: IdeCompletionState::new(),
             inline_command: None,
+            inline_cmd_prompt: String::new(),
             inline_diff: None,
             diagnostics: Vec::new(),
             code_lenses: Vec::new(),
@@ -77,17 +95,178 @@ impl AntigravityDeskState {
     pub fn filtered_settings(&self) -> Vec<(SettingsSection, &'static str, String)> {
         self.settings_model.search_settings(&self.settings_search)
     }
+
+    /// Appends a bounded message to the main chat transcript.
+    pub fn push_chat(&mut self, line: impl Into<String>) {
+        self.chat_messages.push(line.into());
+        if self.chat_messages.len() > MAX_CHAT_HISTORY {
+            let excess = self.chat_messages.len() - MAX_CHAT_HISTORY;
+            self.chat_messages.drain(0..excess);
+        }
+    }
+
+    /// Appends a bounded read-only side question to the `/btw` drawer.
+    pub fn push_btw(&mut self, line: impl Into<String>) {
+        self.btw_drawer.push(line.into());
+        if self.btw_drawer.len() > MAX_BTW_HISTORY {
+            let excess = self.btw_drawer.len() - MAX_BTW_HISTORY;
+            self.btw_drawer.drain(0..excess);
+        }
+    }
+
+    /// Appends a bounded browser console or network log line.
+    pub fn push_browser_log(&mut self, line: impl Into<String>) {
+        self.browser_logs.push(line.into());
+        if self.browser_logs.len() > MAX_BROWSER_LOGS {
+            let excess = self.browser_logs.len() - MAX_BROWSER_LOGS;
+            self.browser_logs.drain(0..excess);
+        }
+    }
+
+    /// Cycles the composer mode (`Agent -> Plan -> Fast -> Agent`).
+    pub fn cycle_chat_mode(&mut self) -> ChatMode {
+        let next = match self.chat_composer.active_mode {
+            ChatMode::Agent => ChatMode::Plan,
+            ChatMode::Plan => ChatMode::Fast,
+            ChatMode::Fast => ChatMode::Agent,
+        };
+        self.chat_composer.active_mode = next;
+        next
+    }
+
+    /// Starts a fresh chat transcript and clears composer draft input.
+    pub fn new_chat(&mut self) {
+        self.chat_messages.clear();
+        self.chat_messages
+            .push("New conversation started. Use / for commands or @ for context.".to_owned());
+        self.chat_composer.input.clear();
+        self.chat_composer.attachments.clear();
+        self.chat_composer.slash_menu_open = false;
+        self.chat_composer.mention_menu_open = false;
+    }
+
+    /// Submits the current chat composer buffer, handling Antigravity slash commands.
+    /// Returns a compact status message describing the action taken.
+    pub fn submit_chat_composer(&mut self) -> String {
+        let raw = std::mem::take(&mut self.chat_composer.input);
+        let trimmed = raw.trim();
+        self.chat_composer.slash_menu_open = false;
+        self.chat_composer.mention_menu_open = false;
+        if trimmed.is_empty() {
+            return "Empty chat input ignored.".to_owned();
+        }
+        if trimmed == "/plan" || trimmed.starts_with("/plan ") {
+            self.chat_composer.active_mode = ChatMode::Plan;
+            let rest = trimmed.strip_prefix("/plan").unwrap_or("").trim();
+            if !rest.is_empty() {
+                self.push_chat(format!("[Plan] {rest}"));
+            } else {
+                self.push_chat("[mode] Switched to Plan mode.");
+            }
+            return "Chat mode: Plan.".to_owned();
+        }
+        if trimmed == "/fast" || trimmed.starts_with("/fast ") {
+            self.chat_composer.active_mode = ChatMode::Fast;
+            let rest = trimmed.strip_prefix("/fast").unwrap_or("").trim();
+            if !rest.is_empty() {
+                self.push_chat(format!("[Fast] {rest}"));
+            } else {
+                self.push_chat("[mode] Switched to Fast mode.");
+            }
+            return "Chat mode: Fast.".to_owned();
+        }
+        if trimmed == "/agent" {
+            self.chat_composer.active_mode = ChatMode::Agent;
+            self.push_chat("[mode] Switched to Agent mode.");
+            return "Chat mode: Agent.".to_owned();
+        }
+        if let Some(q) = trimmed.strip_prefix("/btw").map(str::trim) {
+            if !q.is_empty() {
+                self.push_btw(format!("[btw] {q}"));
+            }
+            self.btw_drawer_open = true;
+            return "Side question added to /btw drawer.".to_owned();
+        }
+        if trimmed == "/clear" || trimmed == "/new" {
+            self.new_chat();
+            return "Chat transcript cleared.".to_owned();
+        }
+        if trimmed == "/compact" {
+            let keep = self.chat_messages.len().min(6);
+            if self.chat_messages.len() > keep {
+                let drop_count = self.chat_messages.len() - keep;
+                self.chat_messages.drain(0..drop_count);
+            }
+            self.push_chat("[compact] Older transcript entries summarized.");
+            return "Chat context compacted.".to_owned();
+        }
+        if trimmed == "/help" {
+            self.push_chat("[help] /plan /fast /agent /btw <q> /compact /clear /new /schedule /usage /browser");
+            return "Displayed slash command help.".to_owned();
+        }
+        let mode = self.chat_composer.active_mode;
+        self.push_chat(format!("[{mode:?}] {trimmed}"));
+        format!("Submitted {mode:?} prompt.")
+    }
+
+    /// Appends a snapshotted `@eN` browser element reference to the chat transcript.
+    pub fn add_browser_ref_to_chat(&mut self, index: usize) -> Option<String> {
+        let r = self.browser_refs.get(index)?;
+        let snippet = format!(
+            "[browser {}] {} ({}) on {}",
+            r.handle, r.role, r.accessible_name, self.browser_url
+        );
+        self.push_chat(snippet.clone());
+        Some(snippet)
+    }
+
+    /// Builds a diagnostic auto-fix prompt and queues it into the chat transcript.
+    pub fn queue_diagnostic_autofix(
+        &mut self,
+        index: usize,
+        surrounding_lines: &[&str],
+    ) -> Option<DiagnosticAutoFixPlan> {
+        let diag = self.diagnostics.get(index)?;
+        let plan = build_diagnostic_autofix(diag, surrounding_lines);
+        self.chat_composer.input = plan.prompt.clone();
+        self.push_chat(format!("[auto-fix] {}:{} {}", plan.file_path, plan.line, diag.code));
+        Some(plan)
+    }
+
+    /// Cycles the permission preset (`Strict -> RequestReview -> ProceedInSandbox -> Auto`).
+    pub fn cycle_permission_preset(&mut self) -> PermissionPreset {
+        let next = match self.settings_model.preset {
+            PermissionPreset::Strict => PermissionPreset::RequestReview,
+            PermissionPreset::RequestReview => PermissionPreset::ProceedInSandbox,
+            PermissionPreset::ProceedInSandbox => PermissionPreset::Auto,
+            PermissionPreset::Auto => PermissionPreset::Strict,
+        };
+        self.settings_model.preset = next;
+        next
+    }
+
+    /// Cycles an [`AccessPolicyMode`] (`Deny -> Ask -> Allow -> Deny`).
+    pub const fn next_access_mode(mode: AccessPolicyMode) -> AccessPolicyMode {
+        match mode {
+            AccessPolicyMode::Deny => AccessPolicyMode::Ask,
+            AccessPolicyMode::Ask => AccessPolicyMode::Allow,
+            AccessPolicyMode::Allow => AccessPolicyMode::Deny,
+        }
+    }
 }
 
 #[cfg(feature = "gpui-native")]
 mod gpui_views {
-    use crate::gpui_app::{DesktopTab, SharbhDesktopView, rgba8_to_gpui};
+    use crate::daemon::{DesktopLiveAction, DesktopLiveResult};
+    use crate::gpui_app::{DesktopTab, InputTarget, SharbhDesktopView, rgba8_to_gpui};
     use gpui::{Context, IntoElement, SharedString, div, prelude::*, px};
+    use srx_editor::InlineCommandStatus;
     use srx_kit::{AuxPaneTab, SettingsSection};
 
     impl SharbhDesktopView {
-        pub(crate) fn render_chat_tab(&self, _cx: &mut Context<'_, Self>) -> impl IntoElement {
+        pub(crate) fn render_chat_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
             let chrome = self.shell.active_theme().chrome();
+            let composer_active = self.active_input == InputTarget::ChatComposer;
             let mut list = div().flex().flex_col().gap_1().flex_1();
             for msg in self.ag.chat_messages.iter().rev().take(24).rev() {
                 list = list.child(
@@ -102,13 +281,373 @@ mod gpui_views {
                         .child(msg.clone()),
                 );
             }
-            let mode_badge = format!(
-                "Mode: {:?} | Model: {} ({}) | Attachments: {}",
-                self.ag.chat_composer.active_mode,
+            let mode_label = format!("Mode: {:?}", self.ag.chat_composer.active_mode);
+            let model_badge = format!(
+                "{} ({}) | Att: {}",
                 self.ag.chat_composer.selected_model,
                 self.ag.chat_composer.thinking_level,
                 self.ag.chat_composer.attachments.len()
             );
+            let header = div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.accent_primary))
+                        .child("ADE Chat Canvas (/ commands, @ mentions, /btw drawer)"),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .child(
+                            div()
+                                .id("btn-chat-mode")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_selection))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let next = this.ag.cycle_chat_mode();
+                                    this.status_message = format!("Chat mode: {next:?}.");
+                                    cx.notify();
+                                }))
+                                .child(mode_label),
+                        )
+                        .child(
+                            div()
+                                .id("btn-chat-new")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.ag.new_chat();
+                                    this.status_message = "New chat started.".to_owned();
+                                    cx.notify();
+                                }))
+                                .child("New Chat"),
+                        )
+                        .child(
+                            div()
+                                .id("btn-chat-fork")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.fork_active_session(false);
+                                    cx.notify();
+                                }))
+                                .child("Fork"),
+                        )
+                        .child(
+                            div()
+                                .id("btn-chat-btw")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(if self.ag.btw_drawer_open {
+                                    chrome.bg_selection
+                                } else {
+                                    chrome.bg_elevated
+                                }))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.ag.btw_drawer_open = !this.ag.btw_drawer_open;
+                                    cx.notify();
+                                }))
+                                .child(format!("/btw ({})", self.ag.btw_drawer.len())),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_muted))
+                                .child(model_badge),
+                        ),
+                );
+
+            let mut chip_row = div().flex().flex_row().flex_wrap().gap_1();
+            for chip in ["/plan ", "/fast ", "/btw ", "/compact", "/clear", "@AGENTS.md "] {
+                let text = chip.to_owned();
+                chip_row = chip_row.child(
+                    div()
+                        .id(SharedString::from(format!("chat-chip-{}", chip.trim())))
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.ag.chat_composer.input.push_str(&text);
+                            let _ = this.focus_input(InputTarget::ChatComposer);
+                            cx.notify();
+                        }))
+                        .child(chip.trim().to_owned()),
+                );
+            }
+
+            let mut col = div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .flex_1()
+                .child(header)
+                .child(list);
+
+            if self.ag.btw_drawer_open {
+                let mut btw_list = div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .p_2()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_recessed))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.accent_primary))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.accent_primary))
+                            .child("/btw Read-Only Side Drawer (isolated from main transcript)"),
+                    );
+                if self.ag.btw_drawer.is_empty() {
+                    btw_list = btw_list.child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_muted))
+                            .child("Use `/btw <question>` to ask a side question."),
+                    );
+                } else {
+                    for line in self.ag.btw_drawer.iter().rev().take(8).rev() {
+                        btw_list = btw_list.child(
+                            div()
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .child(line.clone()),
+                        );
+                    }
+                }
+                col = col.child(btw_list);
+            }
+
+            let composer_row = div()
+                .flex()
+                .flex_row()
+                .gap_2()
+                .items_center()
+                .child(
+                    div()
+                        .id("input-chat-composer")
+                        .flex_1()
+                        .p_2()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_recessed))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(if composer_active {
+                            chrome.accent_primary
+                        } else {
+                            chrome.border_subtle
+                        }))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(if self.ag.chat_composer.input.is_empty() {
+                            chrome.fg_muted
+                        } else {
+                            chrome.fg_primary
+                        }))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let _ = this.focus_input(InputTarget::ChatComposer);
+                            cx.notify();
+                        }))
+                        .child(if self.ag.chat_composer.input.is_empty() {
+                            "Click to type prompt, /slash command, or @mention...".to_owned()
+                        } else if composer_active {
+                            format!("{}|", self.ag.chat_composer.input)
+                        } else {
+                            self.ag.chat_composer.input.clone()
+                        }),
+                )
+                .child(
+                    div()
+                        .id("btn-chat-send")
+                        .px_3()
+                        .py_2()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.accent_primary))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.accent_on_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.status_message = this.ag.submit_chat_composer();
+                            cx.notify();
+                        }))
+                        .child("Send"),
+                );
+
+            col.child(chip_row).child(composer_row)
+        }
+
+        pub(crate) fn render_schedules_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
+            let chrome = self.shell.active_theme().chrome();
+            let prompt_active = self.active_input == InputTarget::SchedulePrompt;
+            let mut list = div().flex().flex_col().gap_1();
+            if self.ag.schedules.is_empty() {
+                list = list.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_muted))
+                        .child("No scheduled tasks. Enter a prompt above and click Create."),
+                );
+            } else {
+                for s in &self.ag.schedules {
+                    let id_toggle = s.automation_id.clone();
+                    let next_enabled = !s.enabled;
+                    let id_run = s.automation_id.clone();
+                    let id_del = s.automation_id.clone();
+                    list = list.child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .p_2()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .child(format!(
+                                        "{} | enabled={} | {} | {}",
+                                        s.automation_id, s.enabled, s.cron_expr, s.prompt_text
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .id(SharedString::from(format!("sched-toggle-{}", s.automation_id)))
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_sm()
+                                            .bg(rgba8_to_gpui(chrome.bg_selection))
+                                            .text_xs()
+                                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                let res = this.shell.dispatch_live_action(
+                                                    DesktopLiveAction::ScheduleToggle(
+                                                        srx_proto::ScheduleToggleReq {
+                                                            automation_id: id_toggle.clone(),
+                                                            enabled: next_enabled,
+                                                        },
+                                                    ),
+                                                );
+                                                match res {
+                                                    Ok(_) => this.refresh_schedules(),
+                                                    Err(e) => this.status_message = format!("Toggle failed: {e}"),
+                                                }
+                                                cx.notify();
+                                            }))
+                                            .child(if s.enabled { "Pause" } else { "Enable" }),
+                                    )
+                                    .child(
+                                        div()
+                                            .id(SharedString::from(format!("sched-run-{}", s.automation_id)))
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_sm()
+                                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                            .border_1()
+                                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                            .text_xs()
+                                            .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                let res = this.shell.dispatch_live_action(
+                                                    DesktopLiveAction::ScheduleRunNow(
+                                                        srx_proto::ScheduleIdReq {
+                                                            automation_id: id_run.clone(),
+                                                        },
+                                                    ),
+                                                );
+                                                match res {
+                                                    Ok(_) => {
+                                                        this.status_message = format!("Ran schedule {id_run}.");
+                                                        this.refresh_schedules();
+                                                    }
+                                                    Err(e) => this.status_message = format!("Run failed: {e}"),
+                                                }
+                                                cx.notify();
+                                            }))
+                                            .child("Run Now"),
+                                    )
+                                    .child(
+                                        div()
+                                            .id(SharedString::from(format!("sched-del-{}", s.automation_id)))
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_sm()
+                                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                            .border_1()
+                                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                            .text_xs()
+                                            .text_color(rgba8_to_gpui(chrome.status_fail))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                let res = this.shell.dispatch_live_action(
+                                                    DesktopLiveAction::ScheduleDelete(
+                                                        srx_proto::ScheduleIdReq {
+                                                            automation_id: id_del.clone(),
+                                                        },
+                                                    ),
+                                                );
+                                                match res {
+                                                    Ok(_) => this.refresh_schedules(),
+                                                    Err(e) => this.status_message = format!("Delete failed: {e}"),
+                                                }
+                                                cx.notify();
+                                            }))
+                                            .child("Delete"),
+                                    ),
+                            ),
+                    );
+                }
+            }
             div()
                 .flex()
                 .flex_col()
@@ -119,41 +658,112 @@ mod gpui_views {
                         .flex()
                         .flex_row()
                         .justify_between()
-                        .text_xs()
-                        .text_color(rgba8_to_gpui(chrome.accent_primary))
-                        .child("ADE Chat Canvas (/ commands, @ mentions, /btw drawer)")
-                        .child(mode_badge),
+                        .items_center()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                .child("Scheduled Tasks (Cron & One-Shot Timers)"),
+                        )
+                        .child(
+                            div()
+                                .id("btn-sched-refresh")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.refresh_schedules();
+                                    cx.notify();
+                                }))
+                                .child("Refresh"),
+                        ),
                 )
-                .child(list)
                 .child(
                     div()
-                        .p_2()
-                        .rounded_sm()
-                        .bg(rgba8_to_gpui(chrome.bg_recessed))
-                        .border_1()
-                        .border_color(rgba8_to_gpui(chrome.border_subtle))
-                        .text_xs()
-                        .text_color(rgba8_to_gpui(chrome.fg_muted))
-                        .child(if self.ag.chat_composer.input.is_empty() {
-                            "Type prompt, /slash command, or @mention...".to_owned()
-                        } else {
-                            self.ag.chat_composer.input.clone()
-                        }),
+                        .flex()
+                        .flex_row()
+                        .gap_2()
+                        .items_center()
+                        .child(
+                            div()
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                                .child(self.ag.schedule_cron.clone()),
+                        )
+                        .child(
+                            div()
+                                .id("input-sched-prompt")
+                                .flex_1()
+                                .p_2()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_recessed))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(if prompt_active {
+                                    chrome.accent_primary
+                                } else {
+                                    chrome.border_subtle
+                                }))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(if self.ag.schedule_prompt.is_empty() {
+                                    chrome.fg_muted
+                                } else {
+                                    chrome.fg_primary
+                                }))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let _ = this.focus_input(InputTarget::SchedulePrompt);
+                                    cx.notify();
+                                }))
+                                .child(if self.ag.schedule_prompt.is_empty() {
+                                    "Click to enter schedule prompt...".to_owned()
+                                } else if prompt_active {
+                                    format!("{}|", self.ag.schedule_prompt)
+                                } else {
+                                    self.ag.schedule_prompt.clone()
+                                }),
+                        )
+                        .child(
+                            div()
+                                .id("btn-sched-create")
+                                .px_3()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.accent_primary))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.accent_on_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.create_schedule_from_input();
+                                    cx.notify();
+                                }))
+                                .child("Create"),
+                        ),
                 )
+                .child(list)
         }
 
-        pub(crate) fn render_schedules_tab(&self, _cx: &mut Context<'_, Self>) -> impl IntoElement {
+        pub(crate) fn render_plugins_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
             let chrome = self.shell.active_theme().chrome();
+            let c = &self.ag.customizations;
             let mut list = div().flex().flex_col().gap_1();
-            if self.ag.schedules.is_empty() {
-                list = list.child(
-                    div()
-                        .text_xs()
-                        .text_color(rgba8_to_gpui(chrome.fg_muted))
-                        .child("No scheduled tasks. Use `srx schedule create` or `/schedule`."),
-                );
-            } else {
-                for s in &self.ag.schedules {
+            if self.ag.plugins_marketplace_view {
+                for (name, desc) in [
+                    ("cloudflare", "Workers, D1, R2, and Turnstile skills"),
+                    ("scientific-literature", "arXiv, OpenAlex, and citation audit"),
+                    ("sharbh-core", "Built-in pure-Rust ADE skills and hooks"),
+                ] {
                     list = list.child(
                         div()
                             .p_2()
@@ -163,10 +773,38 @@ mod gpui_views {
                             .border_color(rgba8_to_gpui(chrome.border_subtle))
                             .text_xs()
                             .text_color(rgba8_to_gpui(chrome.fg_primary))
-                            .child(format!(
-                                "{} | enabled={} | {} | {}",
-                                s.automation_id, s.enabled, s.cron_expr, s.prompt_text
-                            )),
+                            .child(format!("{name} — {desc}")),
+                    );
+                }
+            } else {
+                for (group, items) in [
+                    ("Rules", &c.rules),
+                    ("Skills", &c.skills),
+                    ("Plugins", &c.plugins),
+                    ("Hooks", &c.hooks),
+                    ("MCP Servers", &c.mcp_servers),
+                    ("Sidecars", &c.sidecars),
+                ] {
+                    let detail = if items.is_empty() {
+                        "none".to_owned()
+                    } else {
+                        items
+                            .iter()
+                            .take(6)
+                            .map(|i| i.name.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    };
+                    list = list.child(
+                        div()
+                            .p_2()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .child(format!("{group}: {} installed ({detail})", items.len())),
                     );
                 }
             }
@@ -177,73 +815,127 @@ mod gpui_views {
                 .flex_1()
                 .child(
                     div()
-                        .text_xs()
-                        .text_color(rgba8_to_gpui(chrome.accent_primary))
-                        .child("Scheduled Tasks (Cron & One-Shot Timers)"),
+                        .flex()
+                        .flex_row()
+                        .justify_between()
+                        .items_center()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                .child("Plugins, Marketplace & Customizations (.agents/)"),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .id("btn-plugins-mode")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .bg(rgba8_to_gpui(chrome.bg_selection))
+                                        .text_xs()
+                                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.ag.plugins_marketplace_view =
+                                                !this.ag.plugins_marketplace_view;
+                                            cx.notify();
+                                        }))
+                                        .child(if self.ag.plugins_marketplace_view {
+                                            "Show Installed"
+                                        } else {
+                                            "Marketplace"
+                                        }),
+                                )
+                                .child(
+                                    div()
+                                        .id("btn-plugins-refresh")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                        .border_1()
+                                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                        .text_xs()
+                                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.refresh_customizations();
+                                            cx.notify();
+                                        }))
+                                        .child("Refresh"),
+                                ),
+                        ),
                 )
                 .child(list)
         }
 
-        pub(crate) fn render_plugins_tab(&self, _cx: &mut Context<'_, Self>) -> impl IntoElement {
+        pub(crate) fn render_browser_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
             let chrome = self.shell.active_theme().chrome();
-            let c = &self.ag.customizations;
-            let mut list = div().flex().flex_col().gap_1();
-            for (group, items) in [
-                ("Rules", &c.rules),
-                ("Skills", &c.skills),
-                ("Plugins", &c.plugins),
-                ("Hooks", &c.hooks),
-                ("MCP Servers", &c.mcp_servers),
-                ("Sidecars", &c.sidecars),
-            ] {
-                list = list.child(
-                    div()
-                        .p_2()
-                        .rounded_sm()
-                        .bg(rgba8_to_gpui(chrome.bg_elevated))
-                        .border_1()
-                        .border_color(rgba8_to_gpui(chrome.border_subtle))
-                        .text_xs()
-                        .text_color(rgba8_to_gpui(chrome.fg_primary))
-                        .child(format!("{group}: {} installed", items.len())),
-                );
-            }
-            div()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .flex_1()
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(rgba8_to_gpui(chrome.accent_primary))
-                        .child("Plugins, Marketplace & Customizations (.agents/)"),
-                )
-                .child(list)
-        }
-
-        pub(crate) fn render_browser_tab(&self, _cx: &mut Context<'_, Self>) -> impl IntoElement {
-            let chrome = self.shell.active_theme().chrome();
+            let url_active = self.active_input == InputTarget::BrowserUrl;
             let mut refs = div().flex().flex_col().gap_1();
             if self.ag.browser_refs.is_empty() {
                 refs = refs.child(
                     div()
                         .text_xs()
                         .text_color(rgba8_to_gpui(chrome.fg_muted))
-                        .child("No @eN refs snapshotted yet."),
+                        .child("No @eN refs snapshotted yet. Click Snapshot @eN."),
                 );
             } else {
-                for r in &self.ag.browser_refs {
+                for (idx, r) in self.ag.browser_refs.iter().enumerate() {
                     refs = refs.child(
                         div()
-                            .text_xs()
-                            .text_color(rgba8_to_gpui(chrome.fg_primary))
-                            .child(format!(
-                                "{} [{}] {} (epoch {})",
-                                r.handle, r.role, r.accessible_name, r.frame_epoch
-                            )),
+                            .flex()
+                            .flex_row()
+                            .justify_between()
+                            .items_center()
+                            .p_2()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .child(format!(
+                                        "{} [{}] {} (epoch {})",
+                                        r.handle, r.role, r.accessible_name, r.frame_epoch
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!("browser-add-chat-{idx}")))
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_selection))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if this.ag.add_browser_ref_to_chat(idx).is_some() {
+                                            this.status_message = "Added browser element to Chat.".to_owned();
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .child("Add to Chat"),
+                            ),
                     );
                 }
+            }
+            let mut logs = div().flex().flex_col().gap_1();
+            for line in self.ag.browser_logs.iter().rev().take(8).rev() {
+                logs = logs.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_muted))
+                        .child(line.clone()),
+                );
             }
             div()
                 .flex()
@@ -258,23 +950,102 @@ mod gpui_views {
                 )
                 .child(
                     div()
-                        .p_2()
-                        .rounded_sm()
-                        .bg(rgba8_to_gpui(chrome.bg_elevated))
-                        .border_1()
-                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .flex()
+                        .flex_row()
+                        .gap_2()
+                        .items_center()
+                        .child(
+                            div()
+                                .id("input-browser-url")
+                                .flex_1()
+                                .p_2()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_recessed))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(if url_active {
+                                    chrome.accent_primary
+                                } else {
+                                    chrome.border_subtle
+                                }))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let _ = this.focus_input(InputTarget::BrowserUrl);
+                                    cx.notify();
+                                }))
+                                .child(if url_active {
+                                    format!("{}|", self.ag.browser_url)
+                                } else {
+                                    self.ag.browser_url.clone()
+                                }),
+                        )
+                        .child(
+                            div()
+                                .id("btn-browser-nav")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.accent_primary))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.accent_on_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.browser_navigate_active();
+                                    cx.notify();
+                                }))
+                                .child("Navigate"),
+                        )
+                        .child(
+                            div()
+                                .id("btn-browser-snap")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.browser_snapshot_active();
+                                    cx.notify();
+                                }))
+                                .child("Snapshot @eN"),
+                        )
+                        .child(
+                            div()
+                                .id("btn-browser-logs")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.browser_fetch_logs();
+                                    cx.notify();
+                                }))
+                                .child("Logs"),
+                        ),
+                )
+                .child(
+                    div()
                         .text_xs()
-                        .text_color(rgba8_to_gpui(chrome.fg_primary))
-                        .child(format!(
-                            "URL: {} — {}",
-                            self.ag.browser_url, self.ag.browser_status
-                        )),
+                        .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                        .child(self.ag.browser_status.clone()),
                 )
                 .child(refs)
+                .child(logs)
         }
 
         pub(crate) fn render_settings_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
             let chrome = self.shell.active_theme().chrome();
+            let search_active = self.active_input == InputTarget::SettingsSearch;
             let mut section_row = div().flex().flex_row().gap_2();
             for sec in [
                 SettingsSection::Preferences,
@@ -306,6 +1077,165 @@ mod gpui_views {
                         .child(label),
                 );
             }
+            let controls = div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .gap_2()
+                .child(
+                    div()
+                        .id("btn-set-preset")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_selection))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.accent_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let next = this.ag.cycle_permission_preset();
+                            this.status_message = format!("Preset: {next:?}.");
+                            cx.notify();
+                        }))
+                        .child(format!("Preset: {:?}", self.ag.settings_model.preset)),
+                )
+                .child(
+                    div()
+                        .id("btn-set-sandbox")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.ag.settings_model.sandbox_enabled =
+                                !this.ag.settings_model.sandbox_enabled;
+                            cx.notify();
+                        }))
+                        .child(format!("Sandbox: {}", self.ag.settings_model.sandbox_enabled)),
+                )
+                .child(
+                    div()
+                        .id("btn-set-file")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.ag.settings_model.non_workspace_file_access =
+                                crate::antigravity::AntigravityDeskState::next_access_mode(
+                                    this.ag.settings_model.non_workspace_file_access,
+                                );
+                            cx.notify();
+                        }))
+                        .child(format!(
+                            "Files: {:?}",
+                            self.ag.settings_model.non_workspace_file_access
+                        )),
+                )
+                .child(
+                    div()
+                        .id("btn-set-net")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.ag.settings_model.internet_access =
+                                crate::antigravity::AntigravityDeskState::next_access_mode(
+                                    this.ag.settings_model.internet_access,
+                                );
+                            cx.notify();
+                        }))
+                        .child(format!(
+                            "Internet: {:?}",
+                            self.ag.settings_model.internet_access
+                        )),
+                )
+                .child(
+                    div()
+                        .id("btn-set-notif")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.ag.settings_model.notifications_enabled =
+                                !this.ag.settings_model.notifications_enabled;
+                            cx.notify();
+                        }))
+                        .child(format!(
+                            "Notify: {}",
+                            self.ag.settings_model.notifications_enabled
+                        )),
+                )
+                .child(
+                    div()
+                        .id("btn-set-awake")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.ag.settings_model.keep_awake = !this.ag.settings_model.keep_awake;
+                            cx.notify();
+                        }))
+                        .child(format!("Keep Awake: {}", self.ag.settings_model.keep_awake)),
+                )
+                .child(
+                    div()
+                        .id("btn-set-usage")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.accent_primary))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.accent_on_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.refresh_usage_summary();
+                            cx.notify();
+                        }))
+                        .child("Refresh Usage"),
+                );
+
+            let usage_line = match &self.ag.usage {
+                Some(u) => format!(
+                    "Usage: model={} | tokens={}/{} | sessions={} | schedules={} | breaker={}",
+                    u.active_model,
+                    u.prompt_tokens,
+                    u.completion_tokens,
+                    u.active_sessions,
+                    u.active_schedules,
+                    u.circuit_breaker_state
+                ),
+                None => "Usage: offline (click Refresh Usage when srxd is connected).".to_owned(),
+            };
+
             let mut rows = div().flex().flex_col().gap_1();
             for (sec, key, val) in self.ag.filtered_settings() {
                 if !self.ag.settings_search.is_empty() || sec == self.ag.settings_section {
@@ -333,7 +1263,45 @@ mod gpui_views {
                         .text_color(rgba8_to_gpui(chrome.accent_primary))
                         .child("Settings (Preferences / Agent / System + Tighten-Only Project Overrides)"),
                 )
+                .child(
+                    div()
+                        .id("input-settings-search")
+                        .p_2()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_recessed))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(if search_active {
+                            chrome.accent_primary
+                        } else {
+                            chrome.border_subtle
+                        }))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(if self.ag.settings_search.is_empty() {
+                            chrome.fg_muted
+                        } else {
+                            chrome.fg_primary
+                        }))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let _ = this.focus_input(InputTarget::SettingsSearch);
+                            cx.notify();
+                        }))
+                        .child(if self.ag.settings_search.is_empty() {
+                            "Click to search settings...".to_owned()
+                        } else if search_active {
+                            format!("{}|", self.ag.settings_search)
+                        } else {
+                            self.ag.settings_search.clone()
+                        }),
+                )
                 .child(section_row)
+                .child(controls)
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                        .child(usage_line),
+                )
                 .child(rows)
         }
 
@@ -368,7 +1336,7 @@ mod gpui_views {
                 );
             }
             let content = match self.ag.aux_tab {
-                AuxPaneTab::Subagents => format!("Subagents active: 0 (cap 16)"),
+                AuxPaneTab::Subagents => "Subagents active: 0 (cap 16)".to_owned(),
                 AuxPaneTab::BackgroundTasks => format!("Schedules: {}", self.ag.schedules.len()),
                 AuxPaneTab::Artifacts => format!("Active tab: {}", self.active_tab.label()),
                 AuxPaneTab::FilesChanged => format!(
@@ -381,11 +1349,9 @@ mod gpui_views {
                 AuxPaneTab::McpApps => {
                     format!("MCP servers: {}", self.ag.customizations.mcp_servers.len())
                 }
-                AuxPaneTab::Browser => format!(
-                    "{} ({} refs)",
-                    self.ag.browser_url,
-                    self.ag.browser_refs.len()
-                ),
+                AuxPaneTab::Browser => {
+                    format!("{} ({} refs)", self.ag.browser_url, self.ag.browser_refs.len())
+                }
             };
             div()
                 .flex()
@@ -420,35 +1386,426 @@ mod gpui_views {
                 )
         }
 
-        pub(crate) fn render_ide_overlay_bar(&self) -> impl IntoElement {
+        pub(crate) fn render_ide_overlay_bar(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
             let chrome = self.shell.active_theme().chrome();
-            let tab_hint = if self.ag.ide_completion.is_active() {
-                format!("Tab: {:?}", self.ag.ide_completion.kind)
-            } else {
-                "Tab: idle".to_owned()
-            };
-            let cmd_hint = if let Some(ref ic) = self.ag.inline_command {
-                format!("Cmd+I: {:?}", ic.status)
-            } else {
-                "Cmd+I: ready".to_owned()
-            };
-            div()
+            let mut row = div()
                 .flex()
                 .flex_row()
-                .justify_between()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
                 .px_2()
                 .py_1()
                 .rounded_sm()
                 .bg(rgba8_to_gpui(chrome.bg_recessed))
                 .border_1()
-                .border_color(rgba8_to_gpui(chrome.border_subtle))
-                .text_xs()
-                .text_color(rgba8_to_gpui(chrome.fg_muted))
-                .child(format!(
-                    "{tab_hint} | {cmd_hint} | Lenses: {} | Diagnostics: {}",
-                    self.ag.code_lenses.len(),
-                    self.ag.diagnostics.len()
-                ))
+                .border_color(rgba8_to_gpui(chrome.border_subtle));
+
+            if self.ag.ide_completion.is_active() {
+                let kind_label = format!("Tab: {:?}", self.ag.ide_completion.kind);
+                row = row
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.accent_primary))
+                            .child(kind_label),
+                    )
+                    .child(
+                        div()
+                            .id("btn-ide-tab-accept")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.accent_primary))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.accent_on_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.ide_accept_tab_full();
+                                cx.notify();
+                            }))
+                            .child("Accept"),
+                    )
+                    .child(
+                        div()
+                            .id("btn-ide-tab-word")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.ide_accept_tab_word();
+                                cx.notify();
+                            }))
+                            .child("Word"),
+                    )
+                    .child(
+                        div()
+                            .id("btn-ide-tab-dismiss")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_muted))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.ag.ide_completion.dismiss();
+                                cx.notify();
+                            }))
+                            .child("Dismiss"),
+                    );
+            } else {
+                row = row.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_muted))
+                        .child("Tab: idle"),
+                );
+            }
+
+            if let Some(ref ic) = self.ag.inline_command {
+                let status = ic.status;
+                row = row.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.accent_primary))
+                        .child(format!("Cmd+I: {status:?}")),
+                );
+                if self.active_input == InputTarget::InlineCommand {
+                    row = row.child(
+                        div()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.accent_primary))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .child(format!("{}|", self.ag.inline_cmd_prompt)),
+                    );
+                }
+                if status == InlineCommandStatus::Previewing {
+                    row = row
+                        .child(
+                            div()
+                                .id("btn-ide-cmd-accept")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.status_pass))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_inverse))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.ide_accept_inline_command();
+                                    cx.notify();
+                                }))
+                                .child("Accept"),
+                        )
+                        .child(
+                            div()
+                                .id("btn-ide-cmd-reject")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.status_fail))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_inverse))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.ide_reject_inline_command();
+                                    cx.notify();
+                                }))
+                                .child("Reject"),
+                        );
+                }
+            } else {
+                row = row.child(
+                    div()
+                        .id("btn-ide-cmd-open")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.open_inline_command_prompt();
+                            cx.notify();
+                        }))
+                        .child("Cmd+I"),
+                );
+            }
+
+            for (idx, lens) in self.ag.code_lenses.iter().take(4).enumerate() {
+                let prompt = format!("{} `{}` at line {}", lens.label, lens.symbol_name, lens.line + 1);
+                row = row.child(
+                    div()
+                        .id(SharedString::from(format!("lens-{idx}")))
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.ag.chat_composer.input = prompt.clone();
+                            this.select_tab(DesktopTab::Chat);
+                            let _ = this.focus_input(InputTarget::ChatComposer);
+                            cx.notify();
+                        }))
+                        .child(format!("{}: {}", lens.symbol_name, lens.label)),
+                );
+            }
+
+            if let Some(ref ov) = self.ag.inline_diff {
+                for (hidx, entry) in ov.hunks.iter().take(3).enumerate() {
+                    row = row
+                        .child(
+                            div()
+                                .id(SharedString::from(format!("ov-acc-{hidx}")))
+                                .px_1()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.status_pass))
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    if let Some(ref mut d) = this.ag.inline_diff {
+                                        let _ = d.accept_hunk(hidx);
+                                    }
+                                    cx.notify();
+                                }))
+                                .child(format!("H{hidx}+ ({:?})", entry.state)),
+                        )
+                        .child(
+                            div()
+                                .id(SharedString::from(format!("ov-rej-{hidx}")))
+                                .px_1()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.status_fail))
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    if let Some(ref mut d) = this.ag.inline_diff {
+                                        let _ = d.reject_hunk(hidx);
+                                    }
+                                    cx.notify();
+                                }))
+                                .child(format!("H{hidx}-")),
+                        );
+                }
+            }
+
+            if !self.ag.diagnostics.is_empty() {
+                row = row.child(
+                    div()
+                        .id("btn-ide-diag-fix")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.status_warn))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_inverse))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if this.ag.queue_diagnostic_autofix(0, &[]).is_some() {
+                                this.select_tab(DesktopTab::Chat);
+                                let _ = this.focus_input(InputTarget::ChatComposer);
+                            }
+                            cx.notify();
+                        }))
+                        .child(format!("Fix ({})", self.ag.diagnostics.len())),
+                );
+            }
+
+            row
+        }
+
+        fn fork_active_session(&mut self, isolated_worktree: bool) {
+            let sid = self
+                .selected_session
+                .clone()
+                .unwrap_or_else(|| "active".to_owned());
+            match self
+                .shell
+                .dispatch_live_action(DesktopLiveAction::SessionFork(srx_proto::SessionForkReq {
+                    session_id: sid,
+                    turn_index: None,
+                    isolated_worktree,
+                    worktree_slug: None,
+                })) {
+                Ok(DesktopLiveResult::SessionForked(r)) => {
+                    self.ag.push_chat(format!(
+                        "[fork] {} -> {} ({})",
+                        r.parent_session_id, r.new_session_id, r.workspace_path
+                    ));
+                    self.status_message = format!("Forked session {}.", r.new_session_id);
+                }
+                Ok(_) => self.status_message = "Unexpected daemon fork response.".to_owned(),
+                Err(e) => self.status_message = format!("Fork failed: {e}"),
+            }
+        }
+
+        fn refresh_schedules(&mut self) {
+            match self.shell.dispatch_live_action(DesktopLiveAction::ScheduleList) {
+                Ok(DesktopLiveResult::Schedules(rows)) => {
+                    self.status_message = format!("Loaded {} schedule(s).", rows.len());
+                    self.ag.schedules = rows;
+                }
+                Ok(_) => {}
+                Err(e) => self.status_message = format!("Schedule refresh failed: {e}"),
+            }
+        }
+
+        pub(crate) fn create_schedule_from_input(&mut self) {
+            let prompt = self.ag.schedule_prompt.trim().to_owned();
+            if prompt.is_empty() {
+                self.status_message = "Enter a schedule prompt first.".to_owned();
+                return;
+            }
+            let repo_root = self
+                .workspace
+                .root
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            match self
+                .shell
+                .dispatch_live_action(DesktopLiveAction::ScheduleCreate(
+                    srx_proto::ScheduleCreateReq {
+                        repo_root,
+                        cron_expr: Some(self.ag.schedule_cron.clone()),
+                        one_shot_delay_secs: None,
+                        prompt_text: prompt,
+                        autonomy_mode: Some(0),
+                        egress_tier: Some(0),
+                        enabled: true,
+                    },
+                )) {
+                Ok(DesktopLiveResult::Schedule(rec)) => {
+                    self.ag.schedule_prompt.clear();
+                    self.status_message = format!("Created schedule {}.", rec.automation_id);
+                    self.refresh_schedules();
+                }
+                Ok(_) => {}
+                Err(e) => self.status_message = format!("Create schedule failed: {e}"),
+            }
+        }
+
+        fn refresh_customizations(&mut self) {
+            match self
+                .shell
+                .dispatch_live_action(DesktopLiveAction::CustomizationList)
+            {
+                Ok(DesktopLiveResult::Customizations(c)) => {
+                    self.status_message = format!(
+                        "Loaded {} skill(s), {} plugin(s).",
+                        c.skills.len(),
+                        c.plugins.len()
+                    );
+                    self.ag.customizations = c;
+                }
+                Ok(_) => {}
+                Err(e) => self.status_message = format!("Customizations failed: {e}"),
+            }
+        }
+
+        fn refresh_usage_summary(&mut self) {
+            match self.shell.dispatch_live_action(DesktopLiveAction::UsageSummary) {
+                Ok(DesktopLiveResult::UsageSummary(u)) => {
+                    self.status_message = format!("Usage refreshed ({}).", u.active_model);
+                    self.ag.usage = Some(u);
+                }
+                Ok(_) => {}
+                Err(e) => self.status_message = format!("Usage failed: {e}"),
+            }
+        }
+
+        pub(crate) fn browser_navigate_active(&mut self) {
+            let url = self.ag.browser_url.trim().to_owned();
+            if url.is_empty() {
+                return;
+            }
+            match self
+                .shell
+                .dispatch_live_action(DesktopLiveAction::BrowserNavigate(
+                    srx_proto::BrowserNavigateReq {
+                        profile: "default".to_owned(),
+                        url: url.clone(),
+                        elements: Vec::new(),
+                    },
+                )) {
+                Ok(_) => {
+                    self.ag.browser_status = format!("Loaded {url}");
+                    self.status_message = format!("Browser navigated to {url}.");
+                }
+                Err(e) => {
+                    self.ag.browser_status = format!("Blocked or offline: {e}");
+                    self.status_message = format!("Browser navigate failed: {e}");
+                }
+            }
+        }
+
+        fn browser_snapshot_active(&mut self) {
+            match self
+                .shell
+                .dispatch_live_action(DesktopLiveAction::BrowserSnapshot(
+                    srx_proto::BrowserSnapshotReq {
+                        profile: "default".to_owned(),
+                        max_tokens: 800,
+                    },
+                )) {
+                Ok(DesktopLiveResult::BrowserSnapshot(snap)) => {
+                    self.ag.browser_status = format!(
+                        "Snapshot {} (epoch {}, {} refs)",
+                        snap.profile,
+                        snap.frame_epoch,
+                        snap.elements.len()
+                    );
+                    self.ag.browser_refs = snap.elements;
+                    self.status_message = "Browser snapshot updated.".to_owned();
+                }
+                Ok(_) => {}
+                Err(e) => self.status_message = format!("Browser snapshot failed: {e}"),
+            }
+        }
+
+        fn browser_fetch_logs(&mut self) {
+            match self
+                .shell
+                .dispatch_live_action(DesktopLiveAction::BrowserLogs(
+                    srx_proto::BrowserLogsReq {
+                        profile: "default".to_owned(),
+                    },
+                )) {
+                Ok(DesktopLiveResult::BrowserLogs(payload)) => {
+                    for c in payload.console {
+                        self.ag.push_browser_log(format!("[{}] {}", c.level, c.message));
+                    }
+                    for n in payload.network {
+                        self.ag.push_browser_log(format!(
+                            "[net {}] {} {}",
+                            n.status, n.method, n.url_origin
+                        ));
+                    }
+                    self.status_message = "Browser logs updated.".to_owned();
+                }
+                Ok(_) => {}
+                Err(e) => self.status_message = format!("Browser logs failed: {e}"),
+            }
         }
     }
 }
@@ -456,6 +1813,8 @@ mod gpui_views {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use srx_editor::{DiagnosticSeverity, RopeBuffer, TextBuffer};
+    use srx_proto::{BufferRev, ByteOffset};
 
     #[test]
     fn antigravity_desk_state_settings_aux_and_code_lenses() {
@@ -465,11 +1824,66 @@ mod tests {
         state.settings_search = "sandbox".to_owned();
         assert_eq!(state.filtered_settings().len(), 1);
         state.refresh_code_lenses("pub fn run_task() {}\n", "rs");
-        assert!(
-            state
-                .code_lenses
-                .iter()
-                .any(|l| l.symbol_name == "run_task")
+        assert!(state.code_lenses.iter().any(|l| l.symbol_name == "run_task"));
+    }
+
+    #[test]
+    fn chat_composer_slash_commands_and_btw_isolation() {
+        let mut state = AntigravityDeskState::default();
+        state.chat_composer.input = "/plan design auth".to_owned();
+        let _ = state.submit_chat_composer();
+        assert_eq!(state.chat_composer.active_mode, ChatMode::Plan);
+
+        let before = state.chat_messages.len();
+        state.chat_composer.input = "/btw check token ttl".to_owned();
+        let _ = state.submit_chat_composer();
+        assert_eq!(state.chat_messages.len(), before);
+        assert!(state.btw_drawer_open);
+        assert_eq!(state.btw_drawer.len(), 1);
+
+        state.chat_composer.input = "/clear".to_owned();
+        let _ = state.submit_chat_composer();
+        assert_eq!(state.chat_messages.len(), 1);
+    }
+
+    #[test]
+    fn browser_add_to_chat_settings_toggles_and_ide_lifecycle() {
+        let mut state = AntigravityDeskState::default();
+        state.browser_refs.push(BrowserElementRefDto {
+            handle: "@e1".to_owned(),
+            role: "button".to_owned(),
+            accessible_name: "Submit".to_owned(),
+            frame_epoch: 1,
+        });
+        assert!(state.add_browser_ref_to_chat(0).is_some());
+        assert!(state.chat_messages.last().is_some_and(|m| m.contains("@e1")));
+
+        assert_eq!(state.cycle_permission_preset(), PermissionPreset::ProceedInSandbox);
+        assert_eq!(
+            AntigravityDeskState::next_access_mode(state.settings_model.non_workspace_file_access),
+            AccessPolicyMode::Allow
         );
+
+        let mut buf = RopeBuffer::from_str("fn main() {}\n");
+        let rev = buf.rev();
+        state.ide_completion.propose_inline(ByteOffset(10), 0, "/* ok */", rev);
+        assert!(state.ide_completion.is_active());
+        assert!(state.ide_completion.accept_full(&mut buf).is_ok());
+        assert!(!state.ide_completion.is_active());
+
+        let mut ic = InlineCommandSession::open_at_cursor(ByteOffset(0), BufferRev(buf.rev().0), "add doc");
+        assert!(ic.stage_proposal(&buf, "/// docs\n".to_owned()).is_ok());
+        assert!(ic.accept(&mut buf).is_ok());
+
+        state.diagnostics.push(EditorDiagnostic {
+            file_path: "src/main.rs".to_owned(),
+            line: 1,
+            col: 1,
+            code: "E0425".to_owned(),
+            message: "cannot find value".to_owned(),
+            severity: DiagnosticSeverity::Error,
+        });
+        assert!(state.queue_diagnostic_autofix(0, &["fn main() {}"]).is_some());
+        assert!(state.chat_composer.input.contains("E0425"));
     }
 }

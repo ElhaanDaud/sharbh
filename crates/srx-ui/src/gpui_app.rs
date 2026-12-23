@@ -20,6 +20,7 @@ use gpui::{
     Window, WindowBounds, WindowOptions, div, prelude::*, px, size,
 };
 use sha2::{Digest, Sha256};
+use srx_editor::TextBuffer;
 use srx_icons::theme::{Rgba8, ThemeId, ThemePolarity};
 use srx_kit::{
     DiffReviewController, DiffScopeMode, PlanDagLayout, ReviewHunkEntry, SurfaceError,
@@ -67,6 +68,11 @@ pub enum InputTarget {
     EditorLine,
     SessionCommand,
     TerminalLive,
+    ChatComposer,
+    InlineCommand,
+    BrowserUrl,
+    SettingsSearch,
+    SchedulePrompt,
 }
 
 /// Active center workspace tab inside [`SharbhDesktopView`].
@@ -2012,7 +2018,12 @@ impl SharbhDesktopView {
         if self.shell.is_kiosk_tv()
             && matches!(
                 target,
-                InputTarget::EditorLine | InputTarget::SessionCommand | InputTarget::TerminalLive
+                InputTarget::EditorLine
+                    | InputTarget::SessionCommand
+                    | InputTarget::TerminalLive
+                    | InputTarget::ChatComposer
+                    | InputTarget::InlineCommand
+                    | InputTarget::SchedulePrompt
             )
         {
             return Err(SurfaceError::TvKioskReadOnly);
@@ -2076,6 +2087,7 @@ impl SharbhDesktopView {
             line_idx + 1,
             doc.rev()
         );
+        self.refresh_active_code_lenses();
         Ok(())
     }
 
@@ -2217,7 +2229,168 @@ impl SharbhDesktopView {
             InputTarget::EditorFind => Some(&mut self.editor_find_buf),
             InputTarget::EditorLine => Some(&mut self.editor_line_buf),
             InputTarget::SessionCommand => Some(&mut self.session_input_buf),
+            InputTarget::ChatComposer => Some(&mut self.ag.chat_composer.input),
+            InputTarget::InlineCommand => Some(&mut self.ag.inline_cmd_prompt),
+            InputTarget::BrowserUrl => Some(&mut self.ag.browser_url),
+            InputTarget::SettingsSearch => Some(&mut self.ag.settings_search),
+            InputTarget::SchedulePrompt => Some(&mut self.ag.schedule_prompt),
         }
+    }
+
+    pub(crate) fn refresh_active_code_lenses(&mut self) {
+        let Some(doc) = &self.workspace.active_doc else {
+            self.ag.code_lenses.clear();
+            return;
+        };
+        let ext = doc
+            .rel_path
+            .rsplit('.')
+            .next()
+            .unwrap_or_default()
+            .to_owned();
+        let text = doc
+            .buffer
+            .slice_utf8(srx_proto::ByteOffset(0)..doc.buffer.len_bytes())
+            .unwrap_or_default();
+        self.ag.refresh_code_lenses(&text, &ext);
+    }
+
+    pub(crate) fn open_inline_command_prompt(&mut self) {
+        if self.shell.is_kiosk_tv() {
+            self.status_message = "Action failed: TV kiosk is read-only.".to_owned();
+            return;
+        }
+        let Some(doc) = &self.workspace.active_doc else {
+            self.status_message = "Open a file before using Cmd+I.".to_owned();
+            return;
+        };
+        let offset = doc
+            .buffer
+            .line_byte_range(doc.cursor_line as u64)
+            .map_or(srx_proto::ByteOffset(0), |r| r.start);
+        let rev = doc.buffer.rev();
+        self.ag.inline_command = Some(srx_editor::InlineCommandSession::open_at_cursor(
+            offset, rev, "",
+        ));
+        self.ag.inline_cmd_prompt.clear();
+        self.active_input = InputTarget::InlineCommand;
+        self.status_message = "Cmd+I active. Type edit prompt and press Enter.".to_owned();
+    }
+
+    pub(crate) fn submit_inline_command(&mut self) {
+        let prompt = self.ag.inline_cmd_prompt.trim().to_owned();
+        self.active_input = InputTarget::None;
+        if prompt.is_empty() {
+            self.ag.inline_command = None;
+            self.status_message = "Cmd+I canceled (empty prompt).".to_owned();
+            return;
+        }
+        let Some(doc) = &self.workspace.active_doc else {
+            self.ag.inline_command = None;
+            self.status_message = "No active document for Cmd+I.".to_owned();
+            return;
+        };
+        let Some(session) = self.ag.inline_command.as_mut() else {
+            self.status_message = "No active Cmd+I session.".to_owned();
+            return;
+        };
+        session.prompt = prompt.clone();
+        let comment = format!("// TODO(inline): {prompt}\n");
+        match session.stage_proposal(&doc.buffer, comment) {
+            Ok(hunks) => {
+                self.status_message = format!(
+                    "Cmd+I preview ready ({} hunk(s)). Click Accept or Reject.",
+                    hunks.len()
+                );
+            }
+            Err(err) => {
+                self.status_message = format!("Cmd+I failed: {err}");
+            }
+        }
+    }
+
+    pub(crate) fn ide_accept_tab_full(&mut self) {
+        if self.shell.is_kiosk_tv() {
+            self.status_message = "Action failed: TV kiosk is read-only.".to_owned();
+            return;
+        }
+        let Some(doc) = self.workspace.active_doc.as_mut() else {
+            self.ag.ide_completion.dismiss();
+            return;
+        };
+        match self.ag.ide_completion.accept_full(&mut doc.buffer) {
+            Ok(srx_editor::TabAcceptOutcome::Edited { applied, .. }) => {
+                doc.dirty = true;
+                let applied_len = applied.len();
+                self.refresh_active_code_lenses();
+                self.status_message = format!("Tab accepted ({applied_len} B).");
+            }
+            Ok(srx_editor::TabAcceptOutcome::Jumped(target)) => {
+                doc.cursor_line = target.line.min(doc.line_count().saturating_sub(1));
+                self.status_message = format!("Tab jumped to line {}.", doc.cursor_line + 1);
+            }
+            Ok(srx_editor::TabAcceptOutcome::AlreadyImported { symbol }) => {
+                self.status_message = format!("`{symbol}` is already imported.");
+            }
+            Err(err) => {
+                self.status_message = format!("Tab accept failed: {err}");
+            }
+        }
+    }
+
+    pub(crate) fn ide_accept_tab_word(&mut self) {
+        if self.shell.is_kiosk_tv() {
+            self.status_message = "Action failed: TV kiosk is read-only.".to_owned();
+            return;
+        }
+        let Some(doc) = self.workspace.active_doc.as_mut() else {
+            self.ag.ide_completion.dismiss();
+            return;
+        };
+        match self.ag.ide_completion.accept_word(&mut doc.buffer) {
+            Ok(word) => {
+                doc.dirty = true;
+                self.refresh_active_code_lenses();
+                self.status_message = format!("Accepted word: {word}");
+            }
+            Err(err) => {
+                self.status_message = format!("Word accept failed: {err}");
+            }
+        }
+    }
+
+    pub(crate) fn ide_accept_inline_command(&mut self) {
+        if self.shell.is_kiosk_tv() {
+            self.status_message = "Action failed: TV kiosk is read-only.".to_owned();
+            return;
+        }
+        let Some(doc) = self.workspace.active_doc.as_mut() else {
+            self.ag.inline_command = None;
+            return;
+        };
+        let Some(mut session) = self.ag.inline_command.take() else {
+            return;
+        };
+        match session.accept(&mut doc.buffer) {
+            Ok(rev) => {
+                doc.dirty = true;
+                self.refresh_active_code_lenses();
+                self.status_message = format!("Cmd+I applied (rev {}).", rev.0);
+            }
+            Err(err) => {
+                self.ag.inline_command = Some(session);
+                self.status_message = format!("Cmd+I accept failed: {err}");
+            }
+        }
+    }
+
+    pub(crate) fn ide_reject_inline_command(&mut self) {
+        if let Some(mut session) = self.ag.inline_command.take() {
+            session.reject();
+        }
+        self.ag.inline_cmd_prompt.clear();
+        self.active_input = InputTarget::None;
+        self.status_message = "Cmd+I edit rejected.".to_owned();
     }
 
     /// Processes a single normalized keystroke for interactive tabs and shortcuts.
@@ -2285,6 +2458,25 @@ impl SharbhDesktopView {
             self.apply_action_status(res);
             return true;
         }
+        if mod_primary && !shift && lower_key == "i" && self.active_tab == DesktopTab::Editor {
+            self.open_inline_command_prompt();
+            return true;
+        }
+        if self.active_tab == DesktopTab::Editor && self.ag.ide_completion.is_active() {
+            if !mod_primary && !shift && lower_key == "tab" {
+                self.ide_accept_tab_full();
+                return true;
+            }
+            if mod_primary && !shift && lower_key == "right" {
+                self.ide_accept_tab_word();
+                return true;
+            }
+            if !mod_primary && lower_key == "escape" {
+                self.ag.ide_completion.dismiss();
+                self.status_message = "Tab suggestion dismissed.".to_owned();
+                return true;
+            }
+        }
         if self.active_input == InputTarget::TerminalLive {
             if self.shell.is_kiosk_tv() {
                 self.active_input = InputTarget::None;
@@ -2343,7 +2535,12 @@ impl SharbhDesktopView {
         if self.shell.is_kiosk_tv()
             && matches!(
                 self.active_input,
-                InputTarget::EditorLine | InputTarget::SessionCommand | InputTarget::TerminalLive
+                InputTarget::EditorLine
+                    | InputTarget::SessionCommand
+                    | InputTarget::TerminalLive
+                    | InputTarget::ChatComposer
+                    | InputTarget::InlineCommand
+                    | InputTarget::SchedulePrompt
             )
         {
             self.active_input = InputTarget::None;
@@ -2370,6 +2567,28 @@ impl SharbhDesktopView {
                     InputTarget::EditorFind => self.submit_editor_find().map(|_| ()),
                     InputTarget::EditorLine => self.commit_editor_line(),
                     InputTarget::SessionCommand => self.submit_session_command(),
+                    InputTarget::ChatComposer => {
+                        self.status_message = self.ag.submit_chat_composer();
+                        return true;
+                    }
+                    InputTarget::InlineCommand => {
+                        self.submit_inline_command();
+                        return true;
+                    }
+                    InputTarget::BrowserUrl => {
+                        self.browser_navigate_active();
+                        self.active_input = InputTarget::None;
+                        return true;
+                    }
+                    InputTarget::SettingsSearch => {
+                        self.active_input = InputTarget::None;
+                        return true;
+                    }
+                    InputTarget::SchedulePrompt => {
+                        self.create_schedule_from_input();
+                        self.active_input = InputTarget::None;
+                        return true;
+                    }
                     InputTarget::None | InputTarget::TerminalLive => Ok(()),
                 };
                 self.apply_action_status(res);
@@ -2428,6 +2647,7 @@ impl SharbhDesktopView {
             FilePreviewKind::Code | FilePreviewKind::Markdown => DesktopTab::Editor,
         };
         self.status_message = format!("Opened {rel_path} ({}).", kind.label());
+        self.refresh_active_code_lenses();
         Ok(())
     }
 
@@ -2459,6 +2679,7 @@ impl SharbhDesktopView {
         };
         doc.append_line(line, kiosk)?;
         self.status_message = format!("Edited {} (rev {}).", doc.rel_path, doc.rev());
+        self.refresh_active_code_lenses();
         Ok(())
     }
 
@@ -2491,6 +2712,7 @@ impl SharbhDesktopView {
         doc.revert(kiosk)?;
         self.workspace.editor_scroll_line = 0;
         self.status_message = format!("Reverted {}.", doc.rel_path);
+        self.refresh_active_code_lenses();
         Ok(())
     }
 
@@ -2684,6 +2906,37 @@ impl SharbhDesktopView {
                                 .child("Terminal"),
                         )
                     })
+                    .child(
+                        div()
+                            .id("btn-top-toggle-aux")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(if self.ag.aux_pane_open {
+                                chrome.bg_selection
+                            } else {
+                                chrome.bg_elevated
+                            }))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(if self.ag.aux_pane_open {
+                                chrome.accent_primary
+                            } else {
+                                chrome.fg_secondary
+                            }))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let open = this.ag.toggle_aux_pane();
+                                this.status_message = if open {
+                                    "Aux pane visible.".to_owned()
+                                } else {
+                                    "Aux pane hidden.".to_owned()
+                                };
+                                cx.notify();
+                            }))
+                            .child("Aux"),
+                    )
                     .child(
                         div()
                             .id("btn-top-toggle-sidebar")
@@ -3140,6 +3393,102 @@ impl SharbhDesktopView {
             }
         }
 
+        let quick_nav = div()
+            .flex()
+            .flex_row()
+            .flex_wrap()
+            .gap_1()
+            .child(
+                div()
+                    .id("sb-new-chat")
+                    .px_2()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.accent_primary))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.accent_on_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.ag.new_chat();
+                        this.select_tab(DesktopTab::Chat);
+                        let _ = this.focus_input(InputTarget::ChatComposer);
+                        cx.notify();
+                    }))
+                    .child("New Chat"),
+            )
+            .child(
+                div()
+                    .id("sb-nav-schedules")
+                    .px_2()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.select_tab(DesktopTab::Schedules);
+                        cx.notify();
+                    }))
+                    .child("Schedules"),
+            )
+            .child(
+                div()
+                    .id("sb-nav-plugins")
+                    .px_2()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.select_tab(DesktopTab::Plugins);
+                        cx.notify();
+                    }))
+                    .child("Plugins"),
+            )
+            .child(
+                div()
+                    .id("sb-nav-browser")
+                    .px_2()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.select_tab(DesktopTab::Browser);
+                        cx.notify();
+                    }))
+                    .child("Browser"),
+            )
+            .child(
+                div()
+                    .id("sb-nav-settings")
+                    .px_2()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.select_tab(DesktopTab::Settings);
+                        cx.notify();
+                    }))
+                    .child("Settings"),
+            );
+
         div()
             .flex()
             .flex_col()
@@ -3149,6 +3498,7 @@ impl SharbhDesktopView {
             .bg(rgba8_to_gpui(chrome.bg_recessed))
             .border_r_1()
             .border_color(rgba8_to_gpui(chrome.border_subtle))
+            .child(quick_nav)
             .child(
                 div()
                     .flex()
@@ -3894,7 +4244,7 @@ impl SharbhDesktopView {
                     .child(ws_results),
             );
         }
-        pane.child(self.render_ide_overlay_bar()).child(body)
+        pane.child(self.render_ide_overlay_bar(cx)).child(body)
     }
 
     fn render_preview_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
@@ -7875,5 +8225,81 @@ diff --git a/src/main.rs b/src/main.rs
         );
         kiosk.bootstrap_interactive_window();
         assert!(!kiosk.terminal_drawer_open);
+    }
+
+    #[test]
+    fn desktop_view_antigravity_chat_inline_cmd_and_tab_shortcuts() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        assert!(view.focus_input(InputTarget::ChatComposer).is_ok());
+        for ch in "/plan refactor router".chars() {
+            let s = ch.to_string();
+            assert!(view.handle_key_input_with_modifiers(&s, Some(&s), false, false, false));
+        }
+        assert!(view.handle_key_input_with_modifiers("enter", None, false, false, false));
+        assert_eq!(view.ag.chat_composer.active_mode, srx_kit::ChatMode::Plan);
+
+        let before_chat = view.ag.chat_messages.len();
+        view.ag.chat_composer.input = "/btw check ttl".to_owned();
+        assert!(view.handle_key_input_with_modifiers("enter", None, false, false, false));
+        assert_eq!(view.ag.chat_messages.len(), before_chat);
+        assert!(view.ag.btw_drawer_open);
+        assert_eq!(view.ag.btw_drawer.len(), 1);
+
+        let tmp = std::env::temp_dir().join(format!(
+            "srx-ui-ag-ide-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp);
+        assert!(std::fs::create_dir_all(tmp.join("src")).is_ok());
+        assert!(std::fs::write(tmp.join("src/lib.rs"), "pub fn greet() {}\n").is_ok());
+        view.workspace = WorkspaceWorkbenchState::new(Some(tmp.clone()));
+        assert!(view.open_workspace_file("src/lib.rs").is_ok());
+        assert!(view.ag.code_lenses.iter().any(|l| l.symbol_name == "greet"));
+
+        let rev = match view.workspace.active_doc.as_ref() {
+            Some(doc) => doc.buffer.rev(),
+            None => panic!("active doc missing"),
+        };
+        view.ag
+            .ide_completion
+            .propose_inline(srx_proto::ByteOffset(16), 0, "/*a*/ /*b*/", rev);
+        assert!(view.handle_key_input_with_modifiers("right", None, true, false, false));
+        assert!(
+            view.workspace
+                .active_doc
+                .as_ref()
+                .is_some_and(|doc| doc.dirty)
+        );
+        assert!(view.handle_key_input_with_modifiers("escape", None, false, false, false));
+        assert!(!view.ag.ide_completion.is_active());
+
+        assert!(view.handle_key_input_with_modifiers("i", Some("i"), false, true, false));
+        assert_eq!(view.active_input, InputTarget::InlineCommand);
+        for ch in "add docs".chars() {
+            let s = ch.to_string();
+            assert!(view.handle_key_input_with_modifiers(&s, Some(&s), false, false, false));
+        }
+        assert!(view.handle_key_input_with_modifiers("enter", None, false, false, false));
+        assert_eq!(
+            view.ag.inline_command.as_ref().map(|ic| ic.status),
+            Some(srx_editor::InlineCommandStatus::Previewing)
+        );
+        view.ide_accept_inline_command();
+        assert!(view.ag.inline_command.is_none());
+        let _ = std::fs::remove_dir_all(&tmp);
+
+        let mut kiosk = SharbhDesktopView::new(None, true, ThemeId::SharbhDark, false);
+        assert_eq!(
+            kiosk.focus_input(InputTarget::ChatComposer),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(
+            kiosk.focus_input(InputTarget::InlineCommand),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(
+            kiosk.focus_input(InputTarget::SchedulePrompt),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
     }
 }

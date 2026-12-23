@@ -20,8 +20,8 @@ use srx_proto::{
 };
 #[cfg(unix)]
 use srx_proto::{
-    CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_BROWSER_ADD_TO_CHAT, CMD_BROWSER_NAVIGATE,
-    CMD_BROWSER_OPEN, CMD_BROWSER_SNAPSHOT, CMD_CUSTOMIZATION_LIST, CMD_GATE_CREATE, CMD_GATE_LIST,
+    CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_BROWSER_ADD_TO_CHAT, CMD_BROWSER_LOGS,
+    CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN, CMD_BROWSER_SNAPSHOT, CMD_CUSTOMIZATION_LIST, CMD_GATE_CREATE, CMD_GATE_LIST,
     CMD_GATE_RESOLVE, CMD_INDEX_STATUS, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST,
     CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE,
     CMD_PING, CMD_PLAN_GRAPH, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST,
@@ -208,6 +208,7 @@ pub enum DesktopLiveAction {
     BrowserNavigate(srx_proto::BrowserNavigateReq),
     BrowserSnapshot(srx_proto::BrowserSnapshotReq),
     BrowserAddToChat(srx_proto::BrowserAddToChatReq),
+    BrowserLogs(srx_proto::BrowserLogsReq),
 }
 
 impl DesktopLiveAction {
@@ -234,7 +235,8 @@ impl DesktopLiveAction {
             | Self::UsageSummary
             | Self::ScheduleList
             | Self::CustomizationList
-            | Self::BrowserSnapshot(_) => false,
+            | Self::BrowserSnapshot(_)
+            | Self::BrowserLogs(_) => false,
             Self::ProposePlan(req) => !req.dry_run,
             Self::DispatchWork(req) => !req.dry_run,
             Self::StartLoop(req) => !req.dry_run,
@@ -317,6 +319,7 @@ pub enum DesktopLiveResult {
     BrowserJson(serde_json::Value),
     BrowserSnapshot(srx_proto::BrowserSnapshotPayload),
     BrowserSelection(srx_proto::BrowserSelectionPayload),
+    BrowserLogs(srx_proto::BrowserLogsPayload),
     Ack,
 }
 
@@ -670,6 +673,9 @@ impl DesktopDaemonClient {
             )),
             DesktopLiveAction::BrowserAddToChat(req) => Ok(DesktopLiveResult::BrowserSelection(
                 call_json(&mut client, CMD_BROWSER_ADD_TO_CHAT, &req)?,
+            )),
+            DesktopLiveAction::BrowserLogs(req) => Ok(DesktopLiveResult::BrowserLogs(
+                call_json(&mut client, CMD_BROWSER_LOGS, &req)?,
             )),
         }
     }
