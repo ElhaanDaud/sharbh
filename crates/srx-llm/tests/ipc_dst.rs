@@ -2569,3 +2569,472 @@ fn e2e_bench_pipe_reports_peak_kv_cache_mib_and_kv_quant_after_soft_unload() {
     assert!(status.success(), "bench-pipe exited {status}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn e2e_serve_local_crash_breaker_rolls_back_to_interop_and_route_explain_reflects_mode() {
+    use srx_proto::rpc_kind::{
+        CMD_LEASE_RELEASE, CMD_LEASE_REQUEST, CMD_LLM_INFER, CMD_LLM_MODEL_IMPORT,
+        CMD_LLM_REGISTER, CMD_LLM_ROLLBACK, CMD_LLM_ROUTE_EXPLAIN, CMD_LLM_STATUS,
+        CMD_SUP_SPAWN_LOCAL, CMD_SUP_STOP_WORKER, CMD_WORKER_HEADROOM, CMD_WORKER_INFER,
+        CMD_WORKER_LOAD,
+    };
+    use srx_proto::{
+        ClientHello, EgressTier, ErrorPayload, FRAME_HEADER_LEN, FrameFlags, HeadroomReport,
+        LeaseState, LlmEngineMode, LlmInferRequest, LlmStatusResponse, MAX_FRAME_BYTES,
+        MAX_HANDSHAKE_FRAME_BYTES, ModelImportRequest, ModelImportResponse, ProtoVersion,
+        ResourceGrantDto, RollbackRequest, RouteExplainRequest, RouteExplainResponse, RpcEnvelope,
+        ServerHandshakeReply, ServerHello, SocketPlane, WORKER_ID_LLM_LOCAL_BYTES,
+        decode_handshake_msg, decode_worker_frame, decode_worker_frame_header,
+        encode_handshake_msg, encode_worker_frame,
+    };
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::UnixListener;
+    use tokio::sync::mpsc;
+
+    async fn read_hs<T: serde::de::DeserializeOwned>(
+        stream: &mut tokio::net::unix::OwnedReadHalf,
+    ) -> T {
+        let mut len_buf = [0u8; 4];
+        tokio::time::timeout(Duration::from_secs(5), stream.read_exact(&mut len_buf))
+            .await
+            .unwrap_or_else(|_| panic!("hs len timeout"))
+            .unwrap_or_else(|e| panic!("read hs len: {e}"));
+        let body_len = u32::from_le_bytes(len_buf) as usize;
+        assert!(body_len <= MAX_HANDSHAKE_FRAME_BYTES);
+        let mut buf = vec![0u8; 4 + body_len];
+        buf[..4].copy_from_slice(&len_buf);
+        tokio::time::timeout(Duration::from_secs(5), stream.read_exact(&mut buf[4..]))
+            .await
+            .unwrap_or_else(|_| panic!("hs body timeout"))
+            .unwrap_or_else(|e| panic!("read hs body: {e}"));
+        decode_handshake_msg(&buf).unwrap_or_else(|e| panic!("decode hs: {e}"))
+    }
+
+    async fn write_hs<T: serde::Serialize>(stream: &mut tokio::net::unix::OwnedWriteHalf, msg: &T) {
+        let bytes = encode_handshake_msg(msg).unwrap_or_else(|e| panic!("encode hs: {e}"));
+        stream
+            .write_all(&bytes)
+            .await
+            .unwrap_or_else(|e| panic!("write hs: {e}"));
+        stream
+            .flush()
+            .await
+            .unwrap_or_else(|e| panic!("flush hs: {e}"));
+    }
+
+    async fn read_frame(
+        reader: &mut tokio::net::unix::OwnedReadHalf,
+        seq: &mut StreamSeqTracker,
+    ) -> Option<(FrameFlags, RpcEnvelope)> {
+        let mut hdr_buf = [0u8; FRAME_HEADER_LEN];
+        if reader.read_exact(&mut hdr_buf).await.is_err() {
+            return None;
+        }
+        let hdr = decode_worker_frame_header(&hdr_buf).ok()?;
+        let total = FRAME_HEADER_LEN.checked_add(hdr.payload_len as usize)?;
+        if total > MAX_FRAME_BYTES {
+            return None;
+        }
+        let mut frame = vec![0u8; total];
+        frame[..FRAME_HEADER_LEN].copy_from_slice(&hdr_buf);
+        if reader
+            .read_exact(&mut frame[FRAME_HEADER_LEN..])
+            .await
+            .is_err()
+        {
+            return None;
+        }
+        let (fhdr, env) = decode_worker_frame(&frame, seq).ok()?;
+        Some((fhdr.flags, env))
+    }
+
+    let dir = temp_test_dir("crash-breaker");
+    let worker_sock = dir.join("worker.sock");
+    let xdg_data = dir.join("data");
+    let xdg_state = dir.join("state");
+    let home = dir.join("home");
+    std::fs::create_dir_all(&xdg_data).unwrap_or_else(|e| panic!("mkdir data: {e}"));
+    std::fs::create_dir_all(&xdg_state).unwrap_or_else(|e| panic!("mkdir state: {e}"));
+    std::fs::create_dir_all(&home).unwrap_or_else(|e| panic!("mkdir home: {e}"));
+
+    let model_file = dir.join("tiny-cb.gguf");
+    std::fs::write(&model_file, b"GGUF\x03\x00\x00\x00stubweights-wave4j")
+        .unwrap_or_else(|e| panic!("write gguf: {e}"));
+
+    let listener = UnixListener::bind(&worker_sock)
+        .unwrap_or_else(|e| panic!("bind {}: {e}", worker_sock.display()));
+
+    let serve_child = Command::new(env!("CARGO_BIN_EXE_srx-llm"))
+        .args([
+            "serve",
+            "--worker-sock",
+            worker_sock.to_string_lossy().as_ref(),
+            "--engine",
+            "local-infer",
+            "--egress-tier",
+            "airgap-local",
+        ])
+        .env("XDG_DATA_HOME", &xdg_data)
+        .env("XDG_STATE_HOME", &xdg_state)
+        .env("HOME", &home)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .unwrap_or_else(|e| panic!("spawn srx-llm serve: {e}"));
+    let mut serve_guard = ChildGuard(Some(serve_child));
+
+    let (stream, _) = tokio::time::timeout(Duration::from_secs(5), listener.accept())
+        .await
+        .unwrap_or_else(|_| panic!("timed out waiting for srx-llm serve connect"))
+        .unwrap_or_else(|e| panic!("accept: {e}"));
+    let (mut rd, mut wr) = stream.into_split();
+
+    let hello: ClientHello = read_hs(&mut rd).await;
+    assert_eq!(hello.plane, SocketPlane::Worker);
+    write_hs(
+        &mut wr,
+        &ServerHandshakeReply::Ok(ServerHello {
+            negotiated: ProtoVersion::CURRENT,
+            daemon_nonce: [0x44; 32],
+            requires_reconnect_mac: false,
+            session_caps: 0,
+        }),
+    )
+    .await;
+    let _ready: srx_proto::Ready = read_hs(&mut rd).await;
+
+    let (to_serve_tx, mut to_serve_rx) = mpsc::channel::<(FrameFlags, RpcEnvelope)>(128);
+    let writer_task = tokio::spawn(async move {
+        let mut send_seq = 0u64;
+        while let Some((flags, env)) = to_serve_rx.recv().await {
+            let Ok(frame) = encode_worker_frame(flags, send_seq, &env) else {
+                break;
+            };
+            if wr.write_all(&frame).await.is_err() || wr.flush().await.is_err() {
+                break;
+            }
+            send_seq = send_seq.saturating_add(1);
+        }
+    });
+
+    let (from_serve_tx, mut from_serve_rx) = mpsc::channel::<(FrameFlags, RpcEnvelope)>(128);
+    let to_serve_bridge = to_serve_tx.clone();
+    let router_task = tokio::spawn(async move {
+        let mut recv_seq = StreamSeqTracker::new();
+        while let Some((flags, env)) = read_frame(&mut rd, &mut recv_seq).await {
+            if flags.contains(FrameFlags::RESPONSE) {
+                if from_serve_tx.send((flags, env)).await.is_err() {
+                    break;
+                }
+                continue;
+            }
+            let reply_ext = env.ext_bytes.clone();
+            match env.kind {
+                CMD_LLM_REGISTER | CMD_LEASE_RELEASE | CMD_SUP_STOP_WORKER
+                | CMD_SUP_SPAWN_LOCAL => {
+                    let _ = to_serve_bridge
+                        .send((
+                            FrameFlags::RESPONSE,
+                            RpcEnvelope {
+                                proto_version: ProtoVersion::CURRENT,
+                                kind: env.kind,
+                                body_bytes: b"{\"ok\":true}".to_vec(),
+                                ext_bytes: reply_ext,
+                            },
+                        ))
+                        .await;
+                }
+                CMD_LEASE_REQUEST => {
+                    let now_ns = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_nanos().min(i64::MAX as u128) as i64)
+                        .unwrap_or(0);
+                    let grant = ResourceGrantDto {
+                        grant_id: [0x11; 16],
+                        holder_id: WORKER_ID_LLM_LOCAL_BYTES,
+                        effective_priority: 2,
+                        cpu_rss_bytes: 0,
+                        gpu_vram_bytes: 128 * 1024 * 1024,
+                        codec_slots: 0,
+                        parent_grant_id: None,
+                        expires_ns: now_ns.saturating_add(300_000_000_000),
+                        soft_unload_sent_ns: None,
+                        granted_ns: now_ns,
+                        pid: None,
+                        state: LeaseState::Active,
+                    };
+                    let body = serde_json::to_vec(&Some(grant)).unwrap_or_default();
+                    let _ = to_serve_bridge
+                        .send((
+                            FrameFlags::RESPONSE,
+                            RpcEnvelope {
+                                proto_version: ProtoVersion::CURRENT,
+                                kind: env.kind,
+                                body_bytes: body,
+                                ext_bytes: reply_ext,
+                            },
+                        ))
+                        .await;
+                }
+                CMD_WORKER_LOAD => {
+                    let headroom = HeadroomReport {
+                        metal_recommended_mib: 8192,
+                        used_mib: 512,
+                        active_device: Some("cpu".to_owned()),
+                        kv_backend: Some("native".to_owned()),
+                        kv_quant: Some("Q4_0".to_owned()),
+                        kv_cache_bytes: Some(2048),
+                    };
+                    let _ = to_serve_bridge
+                        .send((
+                            FrameFlags::empty(),
+                            RpcEnvelope {
+                                proto_version: ProtoVersion::CURRENT,
+                                kind: CMD_WORKER_HEADROOM,
+                                body_bytes: serde_json::to_vec(&headroom).unwrap_or_default(),
+                                ext_bytes: Vec::new(),
+                            },
+                        ))
+                        .await;
+                    let _ = to_serve_bridge
+                        .send((
+                            FrameFlags::RESPONSE,
+                            RpcEnvelope {
+                                proto_version: ProtoVersion::CURRENT,
+                                kind: env.kind,
+                                body_bytes: b"{\"ok\":true}".to_vec(),
+                                ext_bytes: reply_ext,
+                            },
+                        ))
+                        .await;
+                }
+                CMD_WORKER_INFER => {
+                    let err = ErrorPayload {
+                        code: "worker_crashed".to_owned(),
+                        message: "simulated crash".to_owned(),
+                    };
+                    let _ = to_serve_bridge
+                        .send((
+                            FrameFlags::RESPONSE | FrameFlags::ERROR,
+                            RpcEnvelope {
+                                proto_version: ProtoVersion::CURRENT,
+                                kind: env.kind,
+                                body_bytes: serde_json::to_vec(&err).unwrap_or_default(),
+                                ext_bytes: reply_ext,
+                            },
+                        ))
+                        .await;
+                }
+                _ => {}
+            }
+        }
+    });
+
+    async fn call(
+        kind: u16,
+        req_id: u64,
+        body: Vec<u8>,
+        tx: mpsc::Sender<(FrameFlags, RpcEnvelope)>,
+        rx: &mut mpsc::Receiver<(FrameFlags, RpcEnvelope)>,
+    ) -> (FrameFlags, RpcEnvelope) {
+        tx.send((
+            FrameFlags::empty(),
+            RpcEnvelope {
+                proto_version: ProtoVersion::CURRENT,
+                kind,
+                body_bytes: body,
+                ext_bytes: srx_llm::encode_req_id(req_id),
+            },
+        ))
+        .await
+        .unwrap_or_else(|e| panic!("send {kind:#x}: {e}"));
+        tokio::time::timeout(Duration::from_secs(5), rx.recv())
+            .await
+            .unwrap_or_else(|_| panic!("timeout waiting for {kind:#x}"))
+            .unwrap_or_else(|| panic!("channel closed waiting for {kind:#x}"))
+    }
+
+    // 1. Import tiny stub model.
+    let (imp_flags, imp_env) = call(
+        CMD_LLM_MODEL_IMPORT,
+        1,
+        serde_json::to_vec(&ModelImportRequest {
+            source_path: model_file.to_string_lossy().into_owned(),
+            move_from_staging: None,
+        })
+        .unwrap_or_default(),
+        to_serve_tx.clone(),
+        &mut from_serve_rx,
+    )
+    .await;
+    assert!(!imp_flags.contains(FrameFlags::ERROR));
+    let imp_resp: ModelImportResponse =
+        serde_json::from_slice(&imp_env.body_bytes).unwrap_or_else(|e| panic!("import resp: {e}"));
+
+    // 2. Route explain before any worker spawn reflects local-infer mode.
+    let explain_body = serde_json::to_vec(&RouteExplainRequest {
+        intent: ModelIntent::Quick,
+        egress_tier: EgressTier::AirgapLocal,
+    })
+    .unwrap_or_default();
+    let (exp1_flags, exp1_env) = call(
+        CMD_LLM_ROUTE_EXPLAIN,
+        2,
+        explain_body.clone(),
+        to_serve_tx.clone(),
+        &mut from_serve_rx,
+    )
+    .await;
+    assert!(!exp1_flags.contains(FrameFlags::ERROR));
+    let exp1: RouteExplainResponse =
+        serde_json::from_slice(&exp1_env.body_bytes).unwrap_or_else(|e| panic!("exp1: {e}"));
+    assert_eq!(exp1.decision, "local:srx-llm-local");
+
+    let make_infer_body = |rid: u64| {
+        serde_json::to_vec(&LlmInferRequest {
+            req_id: rid,
+            session: [0x01; 16],
+            model_id: imp_resp.sha256.clone(),
+            intent: ModelIntent::Quick,
+            egress_tier: EgressTier::AirgapLocal,
+            prompt: "hi".to_owned(),
+            grammar_json: None,
+            max_tokens: 4,
+            prefix_hash: None,
+            cache_retention: CacheRetention::Default,
+            declassification_receipt_b64: None,
+            upstream_host: None,
+            upstream_scheme: None,
+        })
+        .unwrap_or_default()
+    };
+
+    // 3. First crash keeps local_infer mode and clears worker telemetry.
+    let (inf1_flags, inf1_env) = call(
+        CMD_LLM_INFER,
+        3,
+        make_infer_body(3),
+        to_serve_tx.clone(),
+        &mut from_serve_rx,
+    )
+    .await;
+    assert!(inf1_flags.contains(FrameFlags::ERROR));
+    let inf1_err: ErrorPayload =
+        serde_json::from_slice(&inf1_env.body_bytes).unwrap_or_else(|e| panic!("inf1 err: {e}"));
+    assert_eq!(inf1_err.code, "worker_crashed");
+
+    let (st1_flags, st1_env) = call(
+        CMD_LLM_STATUS,
+        4,
+        b"{}".to_vec(),
+        to_serve_tx.clone(),
+        &mut from_serve_rx,
+    )
+    .await;
+    assert!(!st1_flags.contains(FrameFlags::ERROR));
+    let st1: LlmStatusResponse =
+        serde_json::from_slice(&st1_env.body_bytes).unwrap_or_else(|e| panic!("st1: {e}"));
+    assert_eq!(st1.mode, "local_infer");
+    assert!(st1.local_infer);
+    assert_eq!(st1.active_engine, None);
+    assert_eq!(st1.active_device, None);
+    assert_eq!(st1.kv_quant, None);
+    assert_eq!(st1.kv_cache_bytes, None);
+
+    // 4. Second crash within 60 s trips LocalCrashBreaker to interop.
+    let (inf2_flags, inf2_env) = call(
+        CMD_LLM_INFER,
+        5,
+        make_infer_body(5),
+        to_serve_tx.clone(),
+        &mut from_serve_rx,
+    )
+    .await;
+    assert!(inf2_flags.contains(FrameFlags::ERROR));
+    let inf2_err: ErrorPayload =
+        serde_json::from_slice(&inf2_env.body_bytes).unwrap_or_else(|e| panic!("inf2 err: {e}"));
+    assert_eq!(inf2_err.code, "worker_crashed");
+
+    let (st2_flags, st2_env) = call(
+        CMD_LLM_STATUS,
+        6,
+        b"{}".to_vec(),
+        to_serve_tx.clone(),
+        &mut from_serve_rx,
+    )
+    .await;
+    assert!(!st2_flags.contains(FrameFlags::ERROR));
+    let st2: LlmStatusResponse =
+        serde_json::from_slice(&st2_env.body_bytes).unwrap_or_else(|e| panic!("st2: {e}"));
+    assert_eq!(st2.mode, "interop");
+    assert!(!st2.local_infer);
+
+    // 5. Route explain now reflects llama-server.
+    let (exp2_flags, exp2_env) = call(
+        CMD_LLM_ROUTE_EXPLAIN,
+        7,
+        explain_body.clone(),
+        to_serve_tx.clone(),
+        &mut from_serve_rx,
+    )
+    .await;
+    assert!(!exp2_flags.contains(FrameFlags::ERROR));
+    let exp2: RouteExplainResponse =
+        serde_json::from_slice(&exp2_env.body_bytes).unwrap_or_else(|e| panic!("exp2: {e}"));
+    assert_eq!(exp2.decision, "local:llama-server");
+
+    // 6. Symmetric CMD_LLM_ROLLBACK restores local_infer.
+    let (rb_flags, rb_env) = call(
+        CMD_LLM_ROLLBACK,
+        8,
+        serde_json::to_vec(&RollbackRequest {
+            target: LlmEngineMode::LocalInfer,
+        })
+        .unwrap_or_default(),
+        to_serve_tx.clone(),
+        &mut from_serve_rx,
+    )
+    .await;
+    assert!(!rb_flags.contains(FrameFlags::ERROR));
+    let rb_val: serde_json::Value =
+        serde_json::from_slice(&rb_env.body_bytes).unwrap_or_else(|e| panic!("rb val: {e}"));
+    assert_eq!(rb_val["active_engine"], "local_infer");
+
+    let (st3_flags, st3_env) = call(
+        CMD_LLM_STATUS,
+        9,
+        b"{}".to_vec(),
+        to_serve_tx.clone(),
+        &mut from_serve_rx,
+    )
+    .await;
+    assert!(!st3_flags.contains(FrameFlags::ERROR));
+    let st3: LlmStatusResponse =
+        serde_json::from_slice(&st3_env.body_bytes).unwrap_or_else(|e| panic!("st3: {e}"));
+    assert_eq!(st3.mode, "local_infer");
+    assert!(st3.local_infer);
+
+    let (exp3_flags, exp3_env) = call(
+        CMD_LLM_ROUTE_EXPLAIN,
+        10,
+        explain_body,
+        to_serve_tx.clone(),
+        &mut from_serve_rx,
+    )
+    .await;
+    assert!(!exp3_flags.contains(FrameFlags::ERROR));
+    let exp3: RouteExplainResponse =
+        serde_json::from_slice(&exp3_env.body_bytes).unwrap_or_else(|e| panic!("exp3: {e}"));
+    assert_eq!(exp3.decision, "local:srx-llm-local");
+
+    drop(to_serve_tx);
+    router_task.abort();
+    writer_task.abort();
+    if let Some(mut child) = serve_guard.0.take() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

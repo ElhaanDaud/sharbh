@@ -1295,6 +1295,50 @@ mod serve_impl {
     const MAX_ACTIVE_CANCELS: usize = 256;
     const MAX_RECEIPT_BUF: usize = 512;
     const MAX_INFER_PROMPT_BYTES: usize = 4 * 1024 * 1024;
+    const LOCAL_CRASH_BREAKER_THRESHOLD: u32 = 2;
+    const LOCAL_CRASH_BREAKER_WINDOW_NS: i64 = 60_000_000_000;
+
+    #[derive(Debug, Default)]
+    struct LocalCrashBreaker {
+        consecutive_crashes: u32,
+        window_start_ns: i64,
+    }
+
+    impl LocalCrashBreaker {
+        fn record_crash(&mut self, now_ns: i64) -> bool {
+            if self.consecutive_crashes == 0
+                || now_ns.saturating_sub(self.window_start_ns) > LOCAL_CRASH_BREAKER_WINDOW_NS
+            {
+                self.consecutive_crashes = 1;
+                self.window_start_ns = now_ns;
+            } else {
+                self.consecutive_crashes = self.consecutive_crashes.saturating_add(1);
+            }
+            self.consecutive_crashes >= LOCAL_CRASH_BREAKER_THRESHOLD
+        }
+
+        fn reset(&mut self) -> bool {
+            let had_state = self.consecutive_crashes > 0 || self.window_start_ns != 0;
+            self.consecutive_crashes = 0;
+            self.window_start_ns = 0;
+            had_state
+        }
+    }
+
+    fn supervised_engine_slug(
+        resident_worker_id: Option<[u8; 16]>,
+        engine_mode: LlmEngineMode,
+    ) -> &'static str {
+        if resident_worker_id == Some(WORKER_ID_LLM_LOCAL_BYTES) {
+            "srx-llm-local"
+        } else if resident_worker_id == Some(WORKER_ID_LLAMA_SERVER_BYTES) {
+            "llama-server"
+        } else if engine_mode == LlmEngineMode::LocalInfer {
+            "srx-llm-local"
+        } else {
+            "llama-server"
+        }
+    }
 
     struct ActiveCancelGuard {
         state: Arc<ServeState>,
@@ -1331,6 +1375,7 @@ mod serve_impl {
         last_pressure: Mutex<Option<PressureLevel>>,
         active_device: Mutex<Option<String>>,
         kv_telemetry: Mutex<KvStatusSnapshot>,
+        local_crash_breaker: Mutex<LocalCrashBreaker>,
         receipt_buf: Mutex<Vec<ComputeReceiptDto>>,
     }
 
@@ -1343,6 +1388,34 @@ mod serve_impl {
             kv.kv_quant = None;
             kv.kv_cache_bytes = None;
         }
+    }
+
+    fn handle_local_pipe_crash(state: &ServeState, now_ns: i64) -> bool {
+        clear_worker_telemetry(state);
+        let tripped = state
+            .local_crash_breaker
+            .lock()
+            .ok()
+            .is_some_and(|mut b| b.record_crash(now_ns));
+        if tripped {
+            let switched = if let Ok(mut m) = state.engine_mode.lock() {
+                if *m == LlmEngineMode::LocalInfer {
+                    *m = LlmEngineMode::Interop;
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            };
+            if switched {
+                if let Ok(mut b) = state.local_crash_breaker.lock() {
+                    b.reset();
+                }
+                return true;
+            }
+        }
+        false
     }
 
     fn now_ns() -> i64 {
@@ -1487,6 +1560,7 @@ mod serve_impl {
                 kv_quant: None,
                 kv_cache_bytes: None,
             }),
+            local_crash_breaker: Mutex::new(LocalCrashBreaker::default()),
             receipt_buf: Mutex::new(Vec::new()),
         });
 
@@ -1669,16 +1743,19 @@ mod serve_impl {
                     .await;
                     return;
                 }
-                let discovered = LocalEndpointProbe::default().probe_all().await;
-                let available_local = {
-                    let res_guard = state.resident.lock().await;
-                    if res_guard.is_some() {
-                        Some((RuntimeClass::SupervisedAirgap, EngineKind::LlamaServer))
-                    } else {
-                        discovered.first().and_then(|e| {
-                            EngineKind::parse_slug(&e.engine).map(|k| (e.runtime_class, k))
-                        })
-                    }
+                let resident_wid = state.resident.lock().await.as_ref().map(|r| r.worker_id);
+                let current_mode = state
+                    .engine_mode
+                    .lock()
+                    .map(|g| *g)
+                    .unwrap_or(LlmEngineMode::Interop);
+                let available_local = if resident_wid.is_some() || state.cas.model_count() > 0 {
+                    Some((RuntimeClass::SupervisedAirgap, EngineKind::LlamaServer))
+                } else {
+                    let discovered = LocalEndpointProbe::default().probe_all().await;
+                    discovered.first().and_then(|e| {
+                        EngineKind::parse_slug(&e.engine).map(|k| (e.runtime_class, k))
+                    })
                 };
                 let has_distinct = state
                     .active_grants
@@ -1695,10 +1772,20 @@ mod serve_impl {
                     srx_proto::MeshPrivateScope::LocalOnly,
                 );
                 let (dec_str, reason) = match decision {
-                    RouteDecision::Local(class, eng) => (
-                        format!("local:{}", eng.as_str()),
-                        format!("selected {class:?} {}", eng.as_str()),
-                    ),
+                    RouteDecision::Local(class, eng) => {
+                        if class == RuntimeClass::SupervisedAirgap {
+                            let slug = supervised_engine_slug(resident_wid, current_mode);
+                            (
+                                format!("local:{slug}"),
+                                format!("selected {class:?} {slug}"),
+                            )
+                        } else {
+                            (
+                                format!("local:{}", eng.as_str()),
+                                format!("selected {class:?} {}", eng.as_str()),
+                            )
+                        }
+                    }
                     RouteDecision::LanVpn(ep) => {
                         ("lan_vpn".to_owned(), format!("lan endpoint {ep}"))
                     }
@@ -1801,7 +1888,11 @@ mod serve_impl {
                 };
                 let reset = match req.account_id {
                     Some(aid) => state.pool.reset_account_by_id(aid).await,
-                    None => false,
+                    None => state
+                        .local_crash_breaker
+                        .lock()
+                        .ok()
+                        .is_some_and(|mut b| b.reset()),
                 };
                 send_json_reply(
                     &state.client,
@@ -1867,11 +1958,15 @@ mod serve_impl {
                     .await;
                     return;
                 };
-                if rb.target == LlmEngineMode::Interop {
+                let target_wid = match rb.target {
+                    LlmEngineMode::Interop => WORKER_ID_LLAMA_SERVER_BYTES,
+                    LlmEngineMode::LocalInfer => WORKER_ID_LLM_LOCAL_BYTES,
+                };
+                {
                     let mut res_guard = state.resident.lock().await;
                     if let Some(res) = res_guard
                         .as_ref()
-                        .filter(|r| r.worker_id == WORKER_ID_LLM_LOCAL_BYTES)
+                        .filter(|r| r.worker_id != target_wid)
                         .cloned()
                     {
                         *res_guard = None;
@@ -1897,6 +1992,9 @@ mod serve_impl {
                     } else {
                         drop(res_guard);
                     }
+                }
+                if let Ok(mut b) = state.local_crash_breaker.lock() {
+                    b.reset();
                 }
                 if let Ok(mut m) = state.engine_mode.lock() {
                     *m = rb.target;
@@ -2546,14 +2644,12 @@ mod serve_impl {
                                         let mut res_guard = state.resident.lock().await;
                                         if res_guard.as_ref().is_some_and(|r| r.worker_id == WORKER_ID_LLM_LOCAL_BYTES) {
                                             *res_guard = None;
-                                            if let Ok(mut d) = state.active_device.lock() {
-                                                *d = None;
-                                            }
                                         }
                                         drop(res_guard);
                                         if let Ok(mut g) = state.active_grants.lock() {
                                             g.remove(&WORKER_ID_LLM_LOCAL_BYTES);
                                         }
+                                        let _ = handle_local_pipe_crash(&state, now_ns());
                                     }
                                     if state
                                         .active_cancels
@@ -2597,6 +2693,9 @@ mod serve_impl {
                                         last_usage = Some(u.clone());
                                     }
                                     if chunk.done {
+                                        if let Ok(mut b) = state.local_crash_breaker.lock() {
+                                            b.reset();
+                                        }
                                         if state
                                             .active_cancels
                                             .lock()
@@ -2626,12 +2725,12 @@ mod serve_impl {
                                     let mut res_guard = state.resident.lock().await;
                                     if res_guard.as_ref().is_some_and(|r| r.worker_id == WORKER_ID_LLM_LOCAL_BYTES) {
                                         *res_guard = None;
-                                        clear_worker_telemetry(&state);
                                     }
                                     drop(res_guard);
                                     if let Ok(mut g) = state.active_grants.lock() {
                                         g.remove(&WORKER_ID_LLM_LOCAL_BYTES);
                                     }
+                                    let _ = handle_local_pipe_crash(&state, now_ns());
                                     if state
                                         .active_cancels
                                         .lock()
@@ -3165,6 +3264,42 @@ mod serve_impl {
             let j_remote: serde_json::Value = serde_json::from_str(&r_remote.ext_jcs)
                 .unwrap_or_else(|e| panic!("invalid ext_jcs: {e}"));
             assert!(j_remote["kv_slot_id"].is_null());
+        }
+
+        #[test]
+        fn local_crash_breaker_trips_at_threshold_within_window_and_resets() {
+            let mut b = LocalCrashBreaker::default();
+            assert!(!b.record_crash(10_000_000_000));
+            assert!(b.record_crash(40_000_000_000));
+            assert!(b.reset());
+            assert!(!b.reset());
+
+            assert!(!b.record_crash(100_000_000_000));
+            assert!(!b.record_crash(170_000_000_000));
+            assert!(b.record_crash(200_000_000_000));
+        }
+
+        #[test]
+        fn supervised_engine_slug_reflects_resident_and_mode() {
+            assert_eq!(
+                supervised_engine_slug(Some(WORKER_ID_LLM_LOCAL_BYTES), LlmEngineMode::Interop),
+                "srx-llm-local"
+            );
+            assert_eq!(
+                supervised_engine_slug(
+                    Some(WORKER_ID_LLAMA_SERVER_BYTES),
+                    LlmEngineMode::LocalInfer
+                ),
+                "llama-server"
+            );
+            assert_eq!(
+                supervised_engine_slug(None, LlmEngineMode::LocalInfer),
+                "srx-llm-local"
+            );
+            assert_eq!(
+                supervised_engine_slug(None, LlmEngineMode::Interop),
+                "llama-server"
+            );
         }
     }
 }
