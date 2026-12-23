@@ -44,6 +44,7 @@ Sharbh holds pre-code architecture specifications at version `0.0.1`. Read the d
 * **Trinity verbal identity kit (`brand/VOICE.md`):** [design/voice.md](./design/voice.md)
 * **T3 Code full parity:** [design/t3code.md](./design/t3code.md)
 * **"Attack vs. Contain" live showcase:** [design/showcase.md](./design/showcase.md)
+* **Containment receipt replay RFC (Phase 2):** [design/replay.md](./design/replay.md)
 * **Trinity TDD and real-surface UI testing:** [design/testing.md](./design/testing.md)
 * **Parallel agentic workflows:** [design/workflows.md](./design/workflows.md)
 * **Dedicated design system spec:** [design/brand.md](./design/brand.md)

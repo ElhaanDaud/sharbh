@@ -21,6 +21,7 @@ This directory contains Sharbh architecture and technical design documents. Exte
 | [pilot.md](./pilot.md) | 15-minute offline CISO Design Partner pilot evaluation guide, sample `OrgMdm`/`Cedar` pack, and `SOC 2` evidence crosswalk. |
 | [proof.md](./proof.md) | Deterministic 4-layer offline security containment proof (`srx verify drill`, `sharbh.attack-proof/v1`), runtime seam fixes, and signed multi-OS web receipts. |
 | [showcase.md](./showcase.md) | "Attack vs. Contain" Live Showcase: lean Phase 1 `0 B` JS `/contain/` routes + 4 static scenario permalinks, build-time `CedarPolicyEngine` parity, and link to `srx verify drill`. |
+| [replay.md](./replay.md) | Phase 2 RFC for offline `srx demo --card` proof cards and an isolated `connect-src 'none'` `/contain/replay/` Ed25519 DSSE receipt verifier. |
 | [narrative.md](./narrative.md) | Canonical Trinity narrative architecture: 90/10 stop-loss arc, Eight Flight Rules, 3-Rung ladder, cultural airlock, and visual registers. |
 | [voice.md](./voice.md) | Operational Verbal Identity Kit spec for `brand/VOICE.md` across `sharbh`, `shulni`, and `prangri` (locked taglines, phonetics, social caps, `Apache-2.0` guardrails). |
 | [pitch.md](./pitch.md) | Sharbh Trinity pitch deck (`.pptx`, `.pdf`, audio, video), signed release lane, and `/investors/` web presentation. |

@@ -1178,6 +1178,7 @@ pub(crate) fn guide_eyebrow(slug: &str) -> Option<&'static str> {
         "voice" => Some("Guide &middot; Verbal Identity"),
         "t3code" => Some("Guide &middot; T3 Code Parity"),
         "showcase" => Some("Guide &middot; Live Showcase"),
+        "replay" => Some("Guide &middot; Receipt Replay RFC"),
         "testing" => Some("Guide &middot; Trinity TDD"),
         "architecture" => Some("Guide &middot; Master Architecture"),
         "renderer" => Some("Guide &middot; GUI Renderer"),

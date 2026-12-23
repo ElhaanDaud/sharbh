@@ -200,7 +200,8 @@ Parity requirements against `crates/srx-policy/src/engine.rs`:
 
 ## Future Improvements
 
-* Require a separate RFC before any future client-side WASM, replay hash, or Canvas export work starts.
+* Track Phase 2 CLI proof cards (`srx demo --card`) and isolated offline receipt verification (`/contain/replay/`) in [Replay RFC](./replay.md).
+* Require a separate RFC before any future client-side WASM or custom scenario composer work starts.
 
 ---
 
