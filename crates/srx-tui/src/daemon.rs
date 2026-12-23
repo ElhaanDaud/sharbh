@@ -62,6 +62,62 @@ fn proximity_wire_to_view(wire: &ProximityStatusWire) -> srx_kit::ProximitySurfa
     }
 }
 
+#[cfg(unix)]
+#[derive(serde::Deserialize, Default)]
+struct MeshStatusWire {
+    #[serde(default)]
+    enabled: bool,
+    #[serde(default)]
+    paused_until_ns: Option<i64>,
+}
+
+#[cfg(unix)]
+#[derive(serde::Deserialize, Default)]
+struct MeshPeerWire {
+    #[serde(default)]
+    peer_short_id: String,
+    #[serde(default)]
+    trust_tier: Option<srx_proto::MeshTrustTier>,
+    #[serde(default)]
+    online: bool,
+    #[serde(default)]
+    active_device: Option<String>,
+}
+
+#[cfg(unix)]
+#[derive(serde::Deserialize, Default)]
+struct MeshPeersWire {
+    #[serde(default)]
+    peers: Vec<MeshPeerWire>,
+}
+
+#[cfg(unix)]
+fn mesh_wire_to_banner(
+    status: &MeshStatusWire,
+    peers: &[MeshPeerWire],
+    egress_tier: Option<srx_proto::EgressTier>,
+) -> srx_kit::MeshBannerState {
+    if egress_tier == Some(srx_proto::EgressTier::AirgapLocal) {
+        return srx_kit::MeshBannerState::for_airgap_override();
+    }
+    srx_kit::MeshBannerState {
+        enabled: status.enabled,
+        paused_until_ns: status.paused_until_ns,
+        hold_reason: None,
+        peers: peers
+            .iter()
+            .map(|p| srx_kit::MeshPeerBadge {
+                peer_short_id: p.peer_short_id.clone(),
+                trust_tier: p
+                    .trust_tier
+                    .unwrap_or(srx_proto::MeshTrustTier::PersonalFleet),
+                online: p.online,
+                active_device: p.active_device.clone(),
+            })
+            .collect(),
+    }
+}
+
 fn utf8_prefix(s: &str, max_bytes: usize) -> &str {
     if s.len() <= max_bytes {
         return s;
@@ -356,6 +412,18 @@ impl DaemonBridge {
             && let Ok(wire) = serde_json::from_slice::<ProximityStatusWire>(&bytes)
         {
             app.set_proximity_view(proximity_wire_to_view(&wire));
+        }
+        if let Ok(bytes) = client.call_raw(rpc_kind::CMD_MESH_STATUS, Vec::new())
+            && let Ok(status) = serde_json::from_slice::<MeshStatusWire>(&bytes)
+        {
+            let peers = client
+                .call_raw(rpc_kind::CMD_MESH_LIST_PEERS, Vec::new())
+                .ok()
+                .and_then(|b| serde_json::from_slice::<MeshPeersWire>(&b).ok())
+                .map_or_else(Vec::new, |p| p.peers);
+            app.set_mesh_banner(mesh_wire_to_banner(&status, &peers, polled_egress));
+        } else if polled_egress == Some(srx_proto::EgressTier::AirgapLocal) {
+            app.set_mesh_banner(srx_kit::MeshBannerState::for_airgap_override());
         }
         if let Ok(bytes) = client.call_raw(CMD_MCP_STATUS, Vec::new())
             && let Ok(mut mcp) = serde_json::from_slice::<McpStatusResp>(&bytes)
@@ -1301,6 +1369,54 @@ impl DaemonBridge {
 
     #[cfg(not(unix))]
     pub fn query_proximity_status(&self) -> Result<srx_kit::ProximitySurfaceView, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Queries `CMD_MESH_STATUS` (`0x0B02`) and `CMD_MESH_LIST_PEERS` (`0x0B0D`) from `srxd`.
+    #[cfg(unix)]
+    pub fn query_mesh_status(&self) -> Result<srx_kit::MeshBannerState, String> {
+        let status: MeshStatusWire = self.call_empty_json(rpc_kind::CMD_MESH_STATUS)?;
+        let peers = self
+            .call_empty_json::<MeshPeersWire>(rpc_kind::CMD_MESH_LIST_PEERS)
+            .map(|w| w.peers)
+            .unwrap_or_default();
+        Ok(mesh_wire_to_banner(&status, &peers, None))
+    }
+
+    #[cfg(not(unix))]
+    pub fn query_mesh_status(&self) -> Result<srx_kit::MeshBannerState, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Dispatches one [`srx_kit::MeshUiIntent`] against `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn dispatch_mesh_intent(
+        &self,
+        intent: srx_kit::MeshUiIntent,
+    ) -> Result<srx_kit::MeshBannerState, String> {
+        match intent {
+            srx_kit::MeshUiIntent::EnableMesh => {
+                let _: serde_json::Value = self.call_empty_json(rpc_kind::CMD_MESH_ENABLE)?;
+            }
+            srx_kit::MeshUiIntent::PauseDonor { duration_secs } => {
+                let _: serde_json::Value = self.call_json(
+                    rpc_kind::CMD_MESH_PAUSE,
+                    &serde_json::json!({ "duration_secs": duration_secs }),
+                )?;
+            }
+            srx_kit::MeshUiIntent::CancelHold => {
+                let _: serde_json::Value = self.call_empty_json(rpc_kind::CMD_MESH_EVICT)?;
+            }
+            srx_kit::MeshUiIntent::RetryOnMesh | srx_kit::MeshUiIntent::RunLocalFallback => {}
+        }
+        self.query_mesh_status()
+    }
+
+    #[cfg(not(unix))]
+    pub fn dispatch_mesh_intent(
+        &self,
+        _intent: srx_kit::MeshUiIntent,
+    ) -> Result<srx_kit::MeshBannerState, String> {
         Err("live UDS TUI client requires Unix".to_owned())
     }
 

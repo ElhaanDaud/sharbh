@@ -113,6 +113,12 @@ fn build_header_line<'a>(
             safety_badge_style(app.theme.spec, true, app.output_cap),
         ));
     }
+    if let Some(label) = app.mesh_banner.badge_label() {
+        badge_spans.push(Span::styled(
+            format!("[{label}]"),
+            safety_badge_style(app.theme.spec, !app.mesh_banner.is_alert(), app.output_cap),
+        ));
+    }
     if app.pending_device_approvals > 0 {
         badge_spans.push(Span::styled(
             format!("[Pending Devices: {}]", app.pending_device_approvals),
@@ -723,7 +729,9 @@ fn render_antigravity_overlay(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
                     app.active_model,
                     app.thinking_level
                 )),
-                Line::from("Tabs: Subagents | BackgroundTasks | Artifacts | FilesChanged | Terminals"),
+                Line::from(
+                    "Tabs: Subagents | BackgroundTasks | Artifacts | FilesChanged | Terminals",
+                ),
             ];
             ("Auxiliary Pane (Esc to close)", lines)
         }
@@ -1053,5 +1061,62 @@ mod plugin_render_tests {
         let approval = render_plugin_approval_lines(&prompt, true);
         assert!(approval.iter().any(|l| l.contains("Alt+A")));
         assert!(approval.iter().any(|l| l.contains("inv-11c")));
+    }
+
+    #[test]
+    fn tui_mesh_banner_renders_badges_and_respects_airgap_override() {
+        let mut app = TuiApp::new();
+        app.set_airgap_posture(
+            srx_proto::EgressTier::LanVpnMesh,
+            srx_proto::HostRadioAdvisory::Partial,
+        );
+        let active = srx_kit::MeshBannerState {
+            enabled: true,
+            paused_until_ns: None,
+            hold_reason: None,
+            peers: vec![srx_kit::MeshPeerBadge {
+                peer_short_id: "deadbeef".to_owned(),
+                trust_tier: srx_proto::MeshTrustTier::PersonalFleet,
+                online: true,
+                active_device: Some("mesh".to_owned()),
+            }],
+        };
+        app.set_mesh_banner(active.clone());
+
+        let render_text = |state: &TuiApp| -> String {
+            let backend = TestBackend::new(140, 24);
+            let mut terminal = match Terminal::new(backend) {
+                Ok(t) => t,
+                Err(_) => return String::new(),
+            };
+            let _ = terminal.draw(|f| render_app(f, state));
+            terminal
+                .backend()
+                .buffer()
+                .content()
+                .iter()
+                .map(|c| c.symbol())
+                .collect::<Vec<_>>()
+                .join("")
+        };
+
+        assert!(render_text(&app).contains("[MESH:1P]"));
+
+        app.set_mesh_banner(srx_kit::MeshBannerState {
+            paused_until_ns: Some(1_000),
+            ..active.clone()
+        });
+        assert!(render_text(&app).contains("[MESH:PAUSED]"));
+
+        app.set_airgap_posture(
+            srx_proto::EgressTier::AirgapLocal,
+            srx_proto::HostRadioAdvisory::Partial,
+        );
+        assert!(!app.mesh_banner.enabled);
+        app.set_mesh_banner(active);
+        assert!(!app.mesh_banner.enabled);
+        let airgap_text = render_text(&app);
+        assert!(airgap_text.contains("[AIRGAP:LOCAL]"));
+        assert!(!airgap_text.contains("[MESH:"));
     }
 }

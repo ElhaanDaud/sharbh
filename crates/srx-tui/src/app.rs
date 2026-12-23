@@ -805,6 +805,7 @@ pub struct TuiApp {
     pub usage: Option<srx_proto::UsageSummaryResp>,
     pub airgap_view: srx_kit::AirgapSurfaceView,
     pub proximity_view: srx_kit::ProximitySurfaceView,
+    pub mesh_banner: srx_kit::MeshBannerState,
     pub threads: Vec<srx_proto::ThreadRecord>,
     pub active_thread_id: Option<String>,
     pub pending_device_approvals: usize,
@@ -872,6 +873,7 @@ impl TuiApp {
             usage: None,
             airgap_view: srx_kit::AirgapSurfaceView::default(),
             proximity_view: srx_kit::ProximitySurfaceView::disabled(),
+            mesh_banner: srx_kit::MeshBannerState::disabled(),
             threads: Vec::new(),
             active_thread_id: None,
             pending_device_approvals: 0,
@@ -1001,6 +1003,7 @@ impl TuiApp {
         self.airgap_view = srx_kit::AirgapSurfaceView::from_posture(egress_tier, radio);
         if egress_tier == srx_proto::EgressTier::AirgapLocal {
             self.proximity_view = srx_kit::ProximitySurfaceView::for_airgap_override();
+            self.mesh_banner = srx_kit::MeshBannerState::for_airgap_override();
         }
     }
 
@@ -1010,6 +1013,15 @@ impl TuiApp {
             self.proximity_view = srx_kit::ProximitySurfaceView::for_airgap_override();
         } else {
             self.proximity_view = view;
+        }
+    }
+
+    /// Updates the displayed compute-mesh banner while enforcing `AirgapLocal` precedence.
+    pub fn set_mesh_banner(&mut self, banner: srx_kit::MeshBannerState) {
+        if self.airgap_view.egress_tier == srx_proto::EgressTier::AirgapLocal {
+            self.mesh_banner = srx_kit::MeshBannerState::for_airgap_override();
+        } else {
+            self.mesh_banner = banner;
         }
     }
 

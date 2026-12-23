@@ -88,6 +88,7 @@ pub struct DesktopShell {
     subsystems: crate::subsystems::IdeSubsystemsState,
     pub airgap_view: srx_kit::AirgapSurfaceView,
     pub proximity_view: srx_kit::ProximitySurfaceView,
+    pub mesh_banner: srx_kit::MeshBannerState,
 }
 
 fn default_tv_grid() -> NormalizedTileGrid {
@@ -181,6 +182,7 @@ impl DesktopShell {
             subsystems: crate::subsystems::IdeSubsystemsState::new(),
             airgap_view: srx_kit::AirgapSurfaceView::default(),
             proximity_view: srx_kit::ProximitySurfaceView::disabled(),
+            mesh_banner: srx_kit::MeshBannerState::disabled(),
         }
     }
 
@@ -193,6 +195,7 @@ impl DesktopShell {
         self.airgap_view = srx_kit::AirgapSurfaceView::from_posture(egress_tier, radio);
         if egress_tier == srx_proto::EgressTier::AirgapLocal {
             self.proximity_view = srx_kit::ProximitySurfaceView::for_airgap_override();
+            self.mesh_banner = srx_kit::MeshBannerState::for_airgap_override();
         }
     }
 
@@ -205,7 +208,16 @@ impl DesktopShell {
         }
     }
 
-    /// Returns active semantic posture badges (`AIRGAP:LOCAL`, `BLE:ACTIVE`).
+    /// Updates compute-mesh posture while enforcing `AirgapLocal` fail-closed override.
+    pub fn set_mesh_banner(&mut self, banner: srx_kit::MeshBannerState) {
+        if self.airgap_view.egress_tier == srx_proto::EgressTier::AirgapLocal {
+            self.mesh_banner = srx_kit::MeshBannerState::for_airgap_override();
+        } else {
+            self.mesh_banner = banner;
+        }
+    }
+
+    /// Returns active semantic posture badges (`AIRGAP:LOCAL`, `BLE:ACTIVE`, `MESH:*`).
     pub fn posture_badges(&self) -> Vec<String> {
         let mut badges = Vec::new();
         if self.airgap_view.egress_tier == srx_proto::EgressTier::AirgapLocal {
@@ -213,6 +225,9 @@ impl DesktopShell {
         }
         if self.proximity_view.radio_active && !self.proximity_view.badge_label.is_empty() {
             badges.push(self.proximity_view.badge_label.clone());
+        }
+        if let Some(label) = self.mesh_banner.badge_label() {
+            badges.push(label);
         }
         badges
     }
@@ -478,12 +493,14 @@ impl DesktopShell {
         &mut self,
         egress_tier: Option<srx_proto::EgressTier>,
         proximity: srx_kit::ProximitySurfaceView,
+        mesh_banner: srx_kit::MeshBannerState,
     ) {
         self.set_airgap_posture(
             egress_tier.unwrap_or(srx_proto::EgressTier::AirgapLocal),
             srx_proto::HostRadioAdvisory::Partial,
         );
         self.set_proximity_view(proximity);
+        self.set_mesh_banner(mesh_banner);
     }
 
     /// Pulls fresh live state from the attached `srxd` daemon.
@@ -493,7 +510,11 @@ impl DesktopShell {
         };
         let state = client.refresh()?;
         self.daemon_proto = state.daemon_proto;
-        self.apply_daemon_posture(state.egress_tier, state.proximity_view.clone());
+        self.apply_daemon_posture(
+            state.egress_tier,
+            state.proximity_view.clone(),
+            state.mesh_banner.clone(),
+        );
         self.daemon_snapshot = state.to_snapshot();
         self.live_state = state;
         Ok(&self.live_state)
@@ -514,7 +535,11 @@ impl DesktopShell {
         let result = client.execute(action)?;
         if is_refresh && let DesktopLiveResult::Snapshot(ref snapshot) = result {
             self.daemon_proto = snapshot.daemon_proto;
-            self.apply_daemon_posture(snapshot.egress_tier, snapshot.proximity_view.clone());
+            self.apply_daemon_posture(
+                snapshot.egress_tier,
+                snapshot.proximity_view.clone(),
+                snapshot.mesh_banner.clone(),
+            );
             self.daemon_snapshot = snapshot.to_snapshot();
             self.live_state = snapshot.clone();
         }
@@ -526,6 +551,9 @@ impl DesktopShell {
                 ..
             }) => {
                 self.discard_proposal_review();
+            }
+            DesktopLiveResult::MeshBanner(ref banner) => {
+                self.set_mesh_banner(banner.clone());
             }
             _ => {}
         }
@@ -1066,4 +1094,56 @@ impl DesktopShell {
 /// Parses any canonical 22-theme slug, bare family slug, or legacy alias.
 pub fn parse_theme_slug(slug: &str) -> Option<ThemeId> {
     ThemeResolver::parse_slug(slug).0
+}
+
+#[cfg(test)]
+mod mesh_tests {
+    use super::*;
+    use crate::backend::HeadlessDesktopBackend;
+    use srx_kit::{MeshBannerState, MeshPeerBadge, MeshUiIntent};
+    use srx_proto::{EgressTier, HostRadioAdvisory, MeshTrustTier};
+
+    #[test]
+    fn desktop_shell_mesh_banner_airgap_override_and_kiosk_guard() {
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::ShunyaDark,
+        );
+        shell.set_airgap_posture(EgressTier::LanVpnMesh, HostRadioAdvisory::Partial);
+        let active = MeshBannerState {
+            enabled: true,
+            paused_until_ns: None,
+            hold_reason: None,
+            peers: vec![MeshPeerBadge {
+                peer_short_id: "deadbeef".to_owned(),
+                trust_tier: MeshTrustTier::PersonalFleet,
+                online: true,
+                active_device: Some("mesh".to_owned()),
+            }],
+        };
+        shell.set_mesh_banner(active.clone());
+        assert!(shell.posture_badges().iter().any(|b| b == "MESH:1P"));
+
+        shell.set_airgap_posture(EgressTier::AirgapLocal, HostRadioAdvisory::Partial);
+        assert!(!shell.mesh_banner.enabled);
+        assert!(shell.mesh_banner.peers.is_empty());
+        shell.set_mesh_banner(active);
+        assert!(!shell.mesh_banner.enabled);
+        assert!(
+            shell
+                .posture_badges()
+                .iter()
+                .all(|b| !b.starts_with("MESH:"))
+        );
+
+        let mut kiosk = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            true,
+            ThemeId::ShunyaDark,
+        );
+        let err =
+            kiosk.dispatch_live_action(DesktopLiveAction::MeshIntent(MeshUiIntent::EnableMesh));
+        assert!(matches!(err, Err(SurfaceError::TvKioskReadOnly)));
+    }
 }

@@ -425,6 +425,8 @@ pub fn render_status_bar(
     let chrome = spec.chrome();
     let border = chrome_border(theme_id, chrome);
     let live = view.shell.live_state();
+    let mesh_badge = view.shell.mesh_banner.badge_label();
+    let mesh_alert = view.shell.mesh_banner.is_alert();
     let pending = live
         .pending_approval_count
         .saturating_add(live.open_gate_count);
@@ -633,6 +635,39 @@ pub fn render_status_bar(
                             }))
                             .child(icon("package", 11.0, chrome.accent_primary))
                             .child(format!("{valid_slot_count} slots")),
+                    )
+                })
+                .when_some(mesh_badge, |el, label| {
+                    el.child(
+                        div()
+                            .id("status-mesh-badge")
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .px_2()
+                            .rounded_sm()
+                            .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                            .text_color(rgba8(if mesh_alert {
+                                chrome.status_warn
+                            } else {
+                                chrome.accent_primary
+                            }))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.open_settings_section(SettingsSection::Diagnostics);
+                                cx.notify();
+                            }))
+                            .child(icon(
+                                "layers",
+                                11.0,
+                                if mesh_alert {
+                                    chrome.status_warn
+                                } else {
+                                    chrome.accent_primary
+                                },
+                            ))
+                            .child(label),
                     )
                 })
                 .when_some(usage_chip, |el, (label, alert)| {

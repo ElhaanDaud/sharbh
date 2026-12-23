@@ -1343,44 +1343,164 @@ pub fn render_settings(
                 }
                 list.into_any_element()
             }
-            SettingsSection::Diagnostics => div()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(rgba8(chrome.fg_muted))
-                        .child("DAEMON & WORKER DIAGNOSTICS"),
-                )
-                .child(
-                    div()
-                        .id("set-sync-daemon")
-                        .px_3()
-                        .py_2()
-                        .rounded_md()
-                        .bg(rgba8(chrome.bg_elevated))
-                        .text_xs()
-                        .text_color(rgba8(chrome.fg_primary))
-                        .cursor_pointer()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.refresh_daemon();
-                            cx.notify();
-                        }))
-                        .child("Sync Daemon State"),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(rgba8(chrome.fg_secondary))
-                        .child(format!(
-                            "Worktrees: {}  ·  Sessions: {}  ·  Runs: {}",
-                            view.shell.live_state().worktrees.len(),
-                            view.shell.live_state().sessions.len(),
-                            view.shell.live_state().runs.len()
-                        )),
-                )
-                .into_any_element(),
+            SettingsSection::Diagnostics => {
+                let mesh = &view.shell.mesh_banner;
+                let mesh_summary = if let Some(reason) = mesh.hold_reason {
+                    format!("Hold ({reason:?})  ·  Peers: {}", mesh.peers.len())
+                } else if mesh.enabled && mesh.paused_until_ns.is_some() {
+                    format!("Paused  ·  Peers: {}", mesh.peers.len())
+                } else if mesh.enabled {
+                    format!("Enabled  ·  Peers: {}", mesh.peers.len())
+                } else {
+                    "Off (0 MiB idle RSS)".to_owned()
+                };
+                let mut peer_list = div().flex().flex_col().gap_1();
+                for peer in &mesh.peers {
+                    peer_list = peer_list.child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_secondary))
+                            .child(format!(
+                                "{}  ·  {:?}  ·  {}",
+                                peer.peer_short_id,
+                                peer.trust_tier,
+                                if peer.online { "online" } else { "offline" }
+                            )),
+                    );
+                }
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_muted))
+                            .child("DAEMON & WORKER DIAGNOSTICS"),
+                    )
+                    .child(
+                        div()
+                            .id("set-sync-daemon")
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.refresh_daemon();
+                                cx.notify();
+                            }))
+                            .child("Sync Daemon State"),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_secondary))
+                            .child(format!(
+                                "Worktrees: {}  ·  Sessions: {}  ·  Runs: {}",
+                                view.shell.live_state().worktrees.len(),
+                                view.shell.live_state().sessions.len(),
+                                view.shell.live_state().runs.len()
+                            )),
+                    )
+                    .child(
+                        div()
+                            .pt_2()
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_muted))
+                            .child("COMPUTE & INFERENCE MESH"),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_secondary))
+                            .child(mesh_summary),
+                    )
+                    .child(peer_list)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .id("set-mesh-enable")
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgba8(chrome.bg_elevated))
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let res = this
+                                            .shell
+                                            .dispatch_live_action(
+                                                crate::daemon::DesktopLiveAction::MeshIntent(
+                                                    srx_kit::MeshUiIntent::EnableMesh,
+                                                ),
+                                            )
+                                            .map(|_| ());
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child("Enable Mesh"),
+                            )
+                            .child(
+                                div()
+                                    .id("set-mesh-pause")
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgba8(chrome.bg_elevated))
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let res = this
+                                            .shell
+                                            .dispatch_live_action(
+                                                crate::daemon::DesktopLiveAction::MeshIntent(
+                                                    srx_kit::MeshUiIntent::PauseDonor {
+                                                        duration_secs: 1_800,
+                                                    },
+                                                ),
+                                            )
+                                            .map(|_| ());
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child("Pause 30m"),
+                            )
+                            .child(
+                                div()
+                                    .id("set-mesh-evict")
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgba8(chrome.bg_elevated))
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let res = this
+                                            .shell
+                                            .dispatch_live_action(
+                                                crate::daemon::DesktopLiveAction::MeshIntent(
+                                                    srx_kit::MeshUiIntent::CancelHold,
+                                                ),
+                                            )
+                                            .map(|_| ());
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child("Evict & Cooldown"),
+                            ),
+                    )
+                    .into_any_element()
+            }
             SettingsSection::Report => div()
                 .flex()
                 .flex_col()

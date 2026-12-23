@@ -77,6 +77,84 @@ fn proximity_wire_to_view(
     }
 }
 
+#[cfg(unix)]
+#[derive(serde::Deserialize, Default)]
+struct MeshStatusWire {
+    #[serde(default)]
+    enabled: bool,
+    #[serde(default)]
+    paused_until_ns: Option<i64>,
+}
+
+#[cfg(unix)]
+#[derive(serde::Deserialize, Default)]
+struct MeshPeerWire {
+    #[serde(default)]
+    peer_short_id: String,
+    #[serde(default)]
+    trust_tier: Option<srx_proto::MeshTrustTier>,
+    #[serde(default)]
+    online: bool,
+    #[serde(default)]
+    active_device: Option<String>,
+}
+
+#[cfg(unix)]
+#[derive(serde::Deserialize, Default)]
+struct MeshPeersWire {
+    #[serde(default)]
+    peers: Vec<MeshPeerWire>,
+}
+
+#[cfg(unix)]
+fn mesh_wire_to_banner(
+    status: &MeshStatusWire,
+    peers: &[MeshPeerWire],
+    egress_tier: Option<srx_proto::EgressTier>,
+) -> srx_kit::MeshBannerState {
+    if egress_tier == Some(srx_proto::EgressTier::AirgapLocal) {
+        return srx_kit::MeshBannerState::for_airgap_override();
+    }
+    srx_kit::MeshBannerState {
+        enabled: status.enabled,
+        paused_until_ns: status.paused_until_ns,
+        hold_reason: None,
+        peers: peers
+            .iter()
+            .map(|p| srx_kit::MeshPeerBadge {
+                peer_short_id: p.peer_short_id.clone(),
+                trust_tier: p
+                    .trust_tier
+                    .unwrap_or(srx_proto::MeshTrustTier::PersonalFleet),
+                online: p.online,
+                active_device: p.active_device.clone(),
+            })
+            .collect(),
+    }
+}
+
+#[cfg(unix)]
+fn fetch_mesh_banner(
+    client: &mut LocalRpcClient,
+    egress_tier: Option<srx_proto::EgressTier>,
+) -> srx_kit::MeshBannerState {
+    if egress_tier == Some(srx_proto::EgressTier::AirgapLocal) {
+        return srx_kit::MeshBannerState::for_airgap_override();
+    }
+    let Ok(bytes) = client.call_raw(rpc_kind::CMD_MESH_STATUS, Vec::new()) else {
+        return srx_kit::MeshBannerState::disabled();
+    };
+    let Ok(status) = serde_json::from_slice::<MeshStatusWire>(&bytes) else {
+        return srx_kit::MeshBannerState::disabled();
+    };
+    let peers = client
+        .call_raw(rpc_kind::CMD_MESH_LIST_PEERS, Vec::new())
+        .ok()
+        .and_then(|b| serde_json::from_slice::<MeshPeersWire>(&b).ok())
+        .map_or_else(Vec::new, |w| w.peers);
+    mesh_wire_to_banner(&status, &peers, egress_tier)
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DaemonSnapshot {
     pub connected: bool,
@@ -88,6 +166,7 @@ pub struct DaemonSnapshot {
     pub plugin_slots: Vec<srx_proto::UiSlotTree>,
     pub egress_tier: Option<srx_proto::EgressTier>,
     pub proximity_view: srx_kit::ProximitySurfaceView,
+    pub mesh_banner: srx_kit::MeshBannerState,
 }
 
 /// Polls a local `srxd` daemon's `client.sock` for worktrees, sessions, and approvals.
@@ -157,6 +236,7 @@ impl UiDaemonBridge {
         } else if snapshot.egress_tier == Some(srx_proto::EgressTier::AirgapLocal) {
             snapshot.proximity_view = srx_kit::ProximitySurfaceView::for_airgap_override();
         }
+        snapshot.mesh_banner = fetch_mesh_banner(&mut client, snapshot.egress_tier);
         snapshot
     }
 
@@ -318,6 +398,8 @@ pub struct DesktopLiveState {
     pub egress_tier: Option<srx_proto::EgressTier>,
     pub proximity_view: srx_kit::ProximitySurfaceView,
     #[serde(default)]
+    pub mesh_banner: srx_kit::MeshBannerState,
+    #[serde(default)]
     pub plugins_safe_mode: bool,
     #[serde(default)]
     pub plugins: Vec<srx_proto::PluginSummaryDto>,
@@ -341,6 +423,7 @@ impl Default for DesktopLiveState {
             open_gate_count: 0,
             egress_tier: None,
             proximity_view: srx_kit::ProximitySurfaceView::disabled(),
+            mesh_banner: srx_kit::MeshBannerState::disabled(),
             plugins_safe_mode: false,
             plugins: Vec::new(),
             plugin_slots: Vec::new(),
@@ -361,6 +444,7 @@ impl DesktopLiveState {
             plugin_slots: self.plugin_slots.clone(),
             egress_tier: self.egress_tier,
             proximity_view: self.proximity_view.clone(),
+            mesh_banner: self.mesh_banner.clone(),
         }
     }
 }
@@ -478,6 +562,7 @@ pub enum DesktopLiveAction {
     ApprovePairDevice(srx_proto::PairApproveReq),
     SettingsGet,
     SettingsUpdate(srx_proto::AntigravitySettingsUpdateReq),
+    MeshIntent(srx_kit::MeshUiIntent),
 }
 
 impl DesktopLiveAction {
@@ -557,7 +642,8 @@ impl DesktopLiveAction {
             | Self::CommitWorktree(_)
             | Self::PushWorktree(_)
             | Self::ApprovePairDevice(_)
-            | Self::SettingsUpdate(_) => true,
+            | Self::SettingsUpdate(_)
+            | Self::MeshIntent(_) => true,
         }
     }
 }
@@ -625,6 +711,7 @@ pub enum DesktopLiveResult {
     WorktreePushed(srx_proto::WorktreePushResp),
     WorktreePrDraft(srx_proto::WorktreePrDraftResp),
     Settings(srx_proto::AntigravitySettingsDto),
+    MeshBanner(srx_kit::MeshBannerState),
     Ack,
 }
 
@@ -690,6 +777,7 @@ impl DesktopDaemonClient {
                 .unwrap_or_else(|_| srx_kit::ProximitySurfaceView::disabled()),
             Err(_) => srx_kit::ProximitySurfaceView::disabled(),
         };
+        let mesh_banner = fetch_mesh_banner(&mut client, egress_tier);
         let (plugins_safe_mode, plugins) = client
             .call_raw(rpc_kind::PLUGIN_LIST, Vec::new())
             .ok()
@@ -716,6 +804,7 @@ impl DesktopDaemonClient {
             open_gate_count,
             egress_tier,
             proximity_view,
+            mesh_banner,
             plugins_safe_mode,
             plugins,
             plugin_slots,
@@ -1139,6 +1228,36 @@ impl DesktopDaemonClient {
                 CMD_SETTINGS_UPDATE,
                 &req,
             )?)),
+            DesktopLiveAction::MeshIntent(intent) => {
+                match intent {
+                    srx_kit::MeshUiIntent::EnableMesh => {
+                        let _: serde_json::Value =
+                            call_empty(&mut client, rpc_kind::CMD_MESH_ENABLE)?;
+                    }
+                    srx_kit::MeshUiIntent::PauseDonor { duration_secs } => {
+                        let _: serde_json::Value = call_json(
+                            &mut client,
+                            rpc_kind::CMD_MESH_PAUSE,
+                            &serde_json::json!({ "duration_secs": duration_secs }),
+                        )?;
+                    }
+                    srx_kit::MeshUiIntent::CancelHold => {
+                        let _: serde_json::Value =
+                            call_empty(&mut client, rpc_kind::CMD_MESH_EVICT)?;
+                    }
+                    srx_kit::MeshUiIntent::RetryOnMesh
+                    | srx_kit::MeshUiIntent::RunLocalFallback => {}
+                }
+                let ping_bytes = client.call_raw(CMD_PING, Vec::new()).ok();
+                let egress_tier = ping_bytes
+                    .as_deref()
+                    .and_then(|b| serde_json::from_slice::<PingEgressWire>(b).ok())
+                    .and_then(|p| p.egress_tier);
+                Ok(DesktopLiveResult::MeshBanner(fetch_mesh_banner(
+                    &mut client,
+                    egress_tier,
+                )))
+            }
         }
     }
 
