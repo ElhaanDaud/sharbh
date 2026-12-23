@@ -5,9 +5,10 @@ use srx_policy::hub::{
     sha256_hex_lower, sign_dsse_envelope, verify_static_hub_snapshot,
 };
 use srx_proto::{
-    HUB_DSSE_MANIFEST_PAYLOAD_TYPE, HUB_MAX_SNAPSHOT_BYTES, HUB_SNAPSHOT_SCHEMA_VERSION,
-    HUB_WEIGHT_CHUNK_BYTES, HubArtifactClass, HubManifest, HubTrustTier, TrustRank, TufClientState,
-    TufRevocationMetadata, TufRoleDelegation, TufRootMetadata, UserPinnedWeightRequest,
+    HUB_DSSE_MANIFEST_PAYLOAD_TYPE, HUB_DSSE_ROOT_PAYLOAD_TYPE, HUB_MAX_SNAPSHOT_BYTES,
+    HUB_SNAPSHOT_SCHEMA_VERSION, HUB_WEIGHT_CHUNK_BYTES, HubArtifactClass, HubManifest,
+    HubTrustTier, TrustRank, TufClientState, TufRevocationMetadata, TufRoleDelegation,
+    TufRootMetadata, UserPinnedWeightRequest,
 };
 use std::collections::BTreeMap;
 
@@ -688,5 +689,166 @@ fn hub_phase4_wasi_plugin_manifests_and_cedar_capability_proofs() {
     assert!(matches!(
         verify_wasi_plugin_capability_proof(&huge_fuel, cedar_src, &allowed),
         Err(HubTrustError::InvalidWasiCapabilityProof { .. })
+    ));
+}
+
+#[test]
+fn hub_rejects_weak_ed25519_keys_same_version_root_mutation_and_malformed_mirror_urls() {
+    let pki = TestPki::new();
+    let root_v1 = pki.root(1, 2_000_000_000);
+    let rev = TufRevocationMetadata {
+        epoch: 1,
+        expires_utc_secs: 2_000_000_000,
+        revoked_key_ids: Vec::new(),
+        revoked_manifest_sha256s: Vec::new(),
+    };
+    let manifests = vec![sample_weight_manifest()];
+
+    // All-zero and small-order (identity point [1, 0, ...]) Ed25519 keys rejected.
+    let mut zero_root = root_v1.clone();
+    zero_root
+        .keys
+        .insert("weak-zero".to_owned(), "00".repeat(32));
+    let zero_snap = build_signed_hub_snapshot(
+        &root_v1,
+        &rev,
+        &manifests,
+        &versions(1, 1, 2_000_000_000),
+        &pki.signing_keys(),
+    )
+    .unwrap_or_else(|e| panic!("build snapshot: {e}"));
+    let zero_json =
+        serde_json::to_vec(&zero_snap).unwrap_or_else(|e| panic!("serialize snapshot: {e}"));
+    assert!(matches!(
+        verify_static_hub_snapshot(
+            &zero_json,
+            &zero_root,
+            &TufClientState::default(),
+            1_900_000_000,
+            HubVerifyOptions::default(),
+        ),
+        Err(HubTrustError::SignatureInvalid { .. })
+    ));
+
+    let mut small_order_bytes = [0u8; 32];
+    small_order_bytes[0] = 1;
+    let small_order_hex: String = small_order_bytes
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let mut weak_root = root_v1.clone();
+    weak_root
+        .keys
+        .insert("weak-torsion".to_owned(), small_order_hex);
+    assert!(matches!(
+        verify_static_hub_snapshot(
+            &zero_json,
+            &weak_root,
+            &TufClientState::default(),
+            1_900_000_000,
+            HubVerifyOptions::default(),
+        ),
+        Err(HubTrustError::SignatureInvalid { .. })
+    ));
+
+    // Version 0 root rejected.
+    let v0_root = pki.root(0, 2_000_000_000);
+    assert!(matches!(
+        verify_static_hub_snapshot(
+            &zero_json,
+            &v0_root,
+            &TufClientState::default(),
+            1_900_000_000,
+            HubVerifyOptions::default(),
+        ),
+        Err(HubTrustError::InvalidEncoding { .. })
+    ));
+
+    // Same-version TUF root mutation (signed by pinned root keys with altered delegation) rejected.
+    let mut mutated_root = root_v1.clone();
+    mutated_root.expires_utc_secs = 2_050_000_000;
+    let mut mutated_snap = build_signed_hub_snapshot(
+        &mutated_root,
+        &rev,
+        &manifests,
+        &versions(1, 1, 2_000_000_000),
+        &pki.signing_keys(),
+    )
+    .unwrap_or_else(|e| panic!("build mutated snapshot: {e}"));
+    let mutated_bytes =
+        serde_json::to_vec(&mutated_root).unwrap_or_else(|e| panic!("serialize root: {e}"));
+    mutated_snap.root_envelope = sign_dsse_envelope(
+        HUB_DSSE_ROOT_PAYLOAD_TYPE,
+        &mutated_bytes,
+        &[("root-a", &pki.root_a), ("root-b", &pki.root_b)],
+    )
+    .unwrap_or_else(|e| panic!("sign root: {e}"));
+    let mutated_json =
+        serde_json::to_vec(&mutated_snap).unwrap_or_else(|e| panic!("serialize mutated: {e}"));
+    assert!(matches!(
+        verify_static_hub_snapshot(
+            &mutated_json,
+            &root_v1,
+            &TufClientState::default(),
+            1_900_000_000,
+            HubVerifyOptions::default(),
+        ),
+        Err(HubTrustError::SignatureInvalid { .. })
+    ));
+
+    // Malformed mirror URLs rejected (trailing dot HF bypass, IPv6 bracket suffix, bad ports).
+    for bad_url in [
+        "https://huggingface.co./org/repo/resolve/main/model.gguf",
+        "https://[::1]evil.com/model.gguf",
+        "https://cdn.example.com:0/model.gguf",
+        "https://cdn.example.com:notaport/model.gguf",
+        "https://cdn.example.com:443:80/model.gguf",
+    ] {
+        let req = UserPinnedWeightRequest {
+            mirror_url: bad_url.to_owned(),
+            commit_oid: "b".repeat(40),
+            expected_sha256: "c".repeat(64),
+            expected_bytes: 1024,
+            license_spdx: "Apache-2.0".to_owned(),
+        };
+        assert!(
+            matches!(
+                authorize_user_pinned_weight(HubArtifactClass::ModelWeight, &req, false),
+                Err(HubTrustError::InvalidMirrorUrl { .. })
+            ),
+            "expected InvalidMirrorUrl for {bad_url}"
+        );
+    }
+
+    // Excessive mirrors count (> 16) rejected.
+    let mut too_many = sample_weight_manifest();
+    too_many.mirrors = (0..17)
+        .map(|i| {
+            mirror_locator(
+                &format!("https://cdn.example.com/mirror-{i}/model.gguf"),
+                None,
+                "cdn",
+            )
+        })
+        .collect();
+    let many_snap = build_signed_hub_snapshot(
+        &root_v1,
+        &rev,
+        &[too_many],
+        &versions(1, 1, 2_000_000_000),
+        &pki.signing_keys(),
+    )
+    .unwrap_or_else(|e| panic!("build too_many snapshot: {e}"));
+    let many_json =
+        serde_json::to_vec(&many_snap).unwrap_or_else(|e| panic!("serialize too_many: {e}"));
+    assert!(matches!(
+        verify_static_hub_snapshot(
+            &many_json,
+            &root_v1,
+            &TufClientState::default(),
+            1_900_000_000,
+            HubVerifyOptions::default(),
+        ),
+        Err(HubTrustError::InvalidMirrorUrl { .. })
     ));
 }

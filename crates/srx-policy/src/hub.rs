@@ -20,6 +20,8 @@ use thiserror::Error;
 
 const MAX_DSSE_SIGNATURES: usize = 32;
 const MAX_TUF_METADATA_BYTES: usize = 1024 * 1024;
+const MAX_MIRROR_URL_BYTES: usize = 2048;
+const MAX_MANIFEST_MIRRORS: usize = 16;
 const ALLOWED_BASE_SPDX: &[&str] = &[
     "MIT",
     "Apache-2.0",
@@ -390,6 +392,24 @@ pub fn sign_dsse_envelope(
     })
 }
 
+fn parse_strict_verifying_key(key_id: &str, pk_hex: &str) -> Result<VerifyingKey, HubTrustError> {
+    let pk_bytes = decode_hex_32(pk_hex)?;
+    if pk_bytes == [0u8; 32] {
+        return Err(HubTrustError::SignatureInvalid {
+            detail: format!("all-zero Ed25519 public key rejected for '{key_id}'"),
+        });
+    }
+    let vk = VerifyingKey::from_bytes(&pk_bytes).map_err(|e| HubTrustError::SignatureInvalid {
+        detail: format!("invalid Ed25519 public key for '{key_id}': {e}"),
+    })?;
+    if vk.is_weak() {
+        return Err(HubTrustError::SignatureInvalid {
+            detail: format!("weak small-order Ed25519 public key rejected for '{key_id}'"),
+        });
+    }
+    Ok(vk)
+}
+
 fn validate_delegation(
     role: &str,
     delegation: &TufRoleDelegation,
@@ -412,10 +432,7 @@ fn validate_delegation(
                 detail: format!("role '{role}' references unknown keyid '{key_id}'"),
             });
         };
-        let pk_bytes = decode_hex_32(pk_hex)?;
-        VerifyingKey::from_bytes(&pk_bytes).map_err(|e| HubTrustError::SignatureInvalid {
-            detail: format!("invalid Ed25519 public key for '{key_id}': {e}"),
-        })?;
+        let _ = parse_strict_verifying_key(key_id, pk_hex)?;
     }
     Ok(())
 }
@@ -429,16 +446,18 @@ fn validate_root_structure(root: &TufRootMetadata) -> Result<(), HubTrustError> 
             ),
         });
     }
+    if root.version == 0 {
+        return Err(HubTrustError::InvalidEncoding {
+            detail: "TUF root version must be >= 1".to_owned(),
+        });
+    }
     for (key_id, pk_hex) in &root.keys {
         if has_unsafe_text(key_id) {
             return Err(HubTrustError::InvalidEncoding {
                 detail: "invalid keyid in TUF root keys map".to_owned(),
             });
         }
-        let pk_bytes = decode_hex_32(pk_hex)?;
-        VerifyingKey::from_bytes(&pk_bytes).map_err(|e| HubTrustError::SignatureInvalid {
-            detail: format!("invalid Ed25519 public key for '{key_id}': {e}"),
-        })?;
+        let _ = parse_strict_verifying_key(key_id, pk_hex)?;
     }
     validate_delegation("root", &root.root, &root.keys)?;
     validate_delegation("timestamp", &root.timestamp, &root.keys)?;
@@ -505,11 +524,7 @@ pub fn verify_dsse_threshold(
                 detail: format!("missing public key for '{}'", entry.keyid),
             });
         };
-        let pk_bytes = decode_hex_32(pk_hex)?;
-        let vk =
-            VerifyingKey::from_bytes(&pk_bytes).map_err(|e| HubTrustError::SignatureInvalid {
-                detail: format!("invalid Ed25519 key '{}': {e}", entry.keyid),
-            })?;
+        let vk = parse_strict_verifying_key(&entry.keyid, pk_hex)?;
         let sig_bytes = decode_base64_bounded(&entry.sig, 64)?;
         let sig_arr: [u8; 64] =
             sig_bytes
@@ -550,15 +565,52 @@ fn check_not_expired(
     Ok(())
 }
 
+fn parse_strict_port(url: &str, port_s: &str) -> Result<(), HubTrustError> {
+    if port_s.is_empty()
+        || !port_s.bytes().all(|b| b.is_ascii_digit())
+        || port_s.parse::<u16>().ok().filter(|&p| p > 0).is_none()
+    {
+        return Err(HubTrustError::InvalidMirrorUrl {
+            url: url.to_owned(),
+            detail: "invalid port".to_owned(),
+        });
+    }
+    Ok(())
+}
+
+fn validate_hostname_labels(url: &str, host: &str) -> Result<(), HubTrustError> {
+    if host.is_empty() || host.len() > 253 || host.ends_with('.') {
+        return Err(HubTrustError::InvalidMirrorUrl {
+            url: url.to_owned(),
+            detail: "invalid host".to_owned(),
+        });
+    }
+    for label in host.split('.') {
+        let valid_len = !label.is_empty() && label.len() <= 63;
+        let valid_chars = label
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-');
+        let valid_edges = !label.starts_with('-') && !label.ends_with('-');
+        if !valid_len || !valid_chars || !valid_edges {
+            return Err(HubTrustError::InvalidMirrorUrl {
+                url: url.to_owned(),
+                detail: "invalid host label".to_owned(),
+            });
+        }
+    }
+    Ok(())
+}
+
 fn validate_https_mirror_url(url: &str) -> Result<String, HubTrustError> {
     if url.is_empty()
+        || url.len() > MAX_MIRROR_URL_BYTES
         || url
             .chars()
             .any(|c| c.is_whitespace() || c.is_control() || is_invisible_format(c))
     {
         return Err(HubTrustError::InvalidMirrorUrl {
             url: url.to_owned(),
-            detail: "contains whitespace, control, or BiDi characters".to_owned(),
+            detail: "contains invalid length, whitespace, control, or BiDi characters".to_owned(),
         });
     }
     let Some(rest) = url.strip_prefix("https://") else {
@@ -578,22 +630,45 @@ fn validate_https_mirror_url(url: &str) -> Result<String, HubTrustError> {
         });
     }
     let host = if let Some(h) = authority.strip_prefix('[') {
-        let Some((inner, _)) = h.split_once(']') else {
+        let Some((inner, tail)) = h.split_once(']') else {
             return Err(HubTrustError::InvalidMirrorUrl {
                 url: url.to_owned(),
                 detail: "unclosed IPv6 bracket".to_owned(),
             });
         };
+        if inner.parse::<std::net::Ipv6Addr>().is_err() {
+            return Err(HubTrustError::InvalidMirrorUrl {
+                url: url.to_owned(),
+                detail: "invalid IPv6 literal".to_owned(),
+            });
+        }
+        if !tail.is_empty() {
+            let Some(port_s) = tail.strip_prefix(':') else {
+                return Err(HubTrustError::InvalidMirrorUrl {
+                    url: url.to_owned(),
+                    detail: "unexpected trailing characters after IPv6 literal".to_owned(),
+                });
+            };
+            parse_strict_port(url, port_s)?;
+        }
         inner
     } else {
-        authority.split(':').next().unwrap_or("")
+        if authority.contains('[') || authority.contains(']') {
+            return Err(HubTrustError::InvalidMirrorUrl {
+                url: url.to_owned(),
+                detail: "unexpected IPv6 bracket in authority".to_owned(),
+            });
+        }
+        let h = match authority.split_once(':') {
+            Some((h, port_s)) => {
+                parse_strict_port(url, port_s)?;
+                h
+            }
+            None => authority,
+        };
+        validate_hostname_labels(url, h)?;
+        h
     };
-    if host.is_empty() {
-        return Err(HubTrustError::InvalidMirrorUrl {
-            url: url.to_owned(),
-            detail: "empty host".to_owned(),
-        });
-    }
     if path_part.contains('\\')
         || path_part
             .split(['?', '#'])
@@ -909,10 +984,10 @@ fn validate_manifest_contents(
             context: format!("manifest byte_size for '{id}'"),
         });
     }
-    if manifest.mirrors.is_empty() {
+    if manifest.mirrors.is_empty() || manifest.mirrors.len() > MAX_MANIFEST_MIRRORS {
         return Err(HubTrustError::InvalidMirrorUrl {
             url: String::new(),
-            detail: "manifest must declare at least one mirror".to_owned(),
+            detail: format!("manifest must declare 1..={MAX_MANIFEST_MIRRORS} mirrors"),
         });
     }
     for mirror in &manifest.mirrors {
@@ -929,7 +1004,8 @@ fn validate_manifest_contents(
         }
         if class == HubArtifactClass::ModelWeight {
             let host = validate_weight_url_format(&mirror.url)?;
-            if (host == "huggingface.co" || host.ends_with(".huggingface.co"))
+            let norm_host = host.trim_end_matches('.');
+            if (norm_host == "huggingface.co" || norm_host.ends_with(".huggingface.co"))
                 && !mirror
                     .commit_oid
                     .as_deref()
@@ -1037,6 +1113,10 @@ pub fn verify_static_hub_snapshot(
             &empty_revoked,
             MAX_TUF_METADATA_BYTES,
         )?;
+    } else if active_root != *pinned_root {
+        return Err(HubTrustError::SignatureInvalid {
+            detail: "same-version TUF root differs from pinned root".to_owned(),
+        });
     }
 
     // 2. Verify monotonic revocation epoch.
