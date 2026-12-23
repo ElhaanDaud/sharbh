@@ -6,6 +6,7 @@
 mod acp;
 mod antigravity_cli;
 mod audit;
+mod blob;
 mod bots;
 mod client;
 mod diag;
@@ -360,6 +361,11 @@ enum Commands {
     Plugin {
         #[command(subcommand)]
         action: plugin::PluginAction,
+    },
+    /// Import, export, fetch, seed, inspect, or explain content-verified blobs via srxd.
+    Blob {
+        #[command(subcommand)]
+        cmd: blob::BlobCommand,
     },
     /// Verify Sharbh Gateway attestations, headers, and pack admission offline.
     Gateway {
@@ -1545,6 +1551,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         Commands::Plugin { action } => {
             Ok(plugin::cmd_plugin(action, cli.safe_mode || cli.no_plugins))
         }
+        Commands::Blob { cmd } => Ok(blob::cmd_blob(cmd)),
         Commands::Gateway { action } => Ok(gateway::cmd_gateway(action)),
         Commands::Route { action } => Ok(cmd_route(action)),
         Commands::Llm { action } => Ok(cmd_llm(action)),

@@ -1685,8 +1685,9 @@ mod serve_impl {
                     return;
                 };
                 let cas = state.cas.clone();
-                let res = tokio::task::spawn_blocking(move || {
-                    cas.import(std::path::Path::new(&req.source_path))
+                let res = tokio::task::spawn_blocking(move || match req.move_from_staging {
+                    Some(staged) => cas.import_from_staging(std::path::Path::new(&staged)),
+                    None => cas.import(std::path::Path::new(&req.source_path)),
                 })
                 .await;
                 match res {

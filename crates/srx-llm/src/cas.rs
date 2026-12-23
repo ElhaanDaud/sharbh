@@ -127,6 +127,11 @@ impl WeightCasStore {
         import_model(src, &self.root, self.quota_gib)
     }
 
+    /// Promotes a staged `.gguf` file via atomic same-mount `rename()` (`ADR-0016`).
+    pub fn import_from_staging(&self, staged: &Path) -> Result<ModelImportResponse, LlmError> {
+        import_model_move_from_staging(staged, &self.root, self.quota_gib)
+    }
+
     /// Imports a `.gguf` file and writes sibling `provenance.json` (`0400`).
     pub fn import_with_provenance(
         &self,
@@ -505,6 +510,171 @@ pub fn import_model_with_provenance(
     }
     let _ = write_weight_provenance(weights_dir, provenance)?;
     Ok(imported)
+}
+
+/// Promotes a pre-staged `.gguf` file into `WeightCasStore` via atomic same-mount `rename()`
+/// (zero redundant byte copy; falls back to `import_model` + unlink only on `EXDEV`, `ADR-0016`).
+pub fn import_model_move_from_staging(
+    staged: &Path,
+    weights_dir: &Path,
+    quota_gib: u32,
+) -> Result<ModelImportResponse, LlmError> {
+    validate_cas_path(staged, "staged model path")?;
+    validate_cas_path(weights_dir, "weights_dir")?;
+    let src_meta = std::fs::symlink_metadata(staged).map_err(|e| LlmError::TransportFailed {
+        detail: format!("stat {}: {e}", staged.display()),
+    })?;
+    if src_meta.file_type().is_symlink() || !src_meta.file_type().is_file() {
+        return Err(LlmError::WeightDigestMismatch {
+            expected: "regular file".to_owned(),
+            actual: "symlink or non-regular".to_owned(),
+        });
+    }
+
+    let mut reader = open_regular_nofollow(staged)?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; HASH_BUF_BYTES];
+    let mut total_bytes = 0u64;
+    let mut magic = [0u8; 4];
+    let mut magic_filled = 0usize;
+    loop {
+        let n = reader
+            .read(&mut buf)
+            .map_err(|e| LlmError::TransportFailed {
+                detail: format!("read {}: {e}", staged.display()),
+            })?;
+        if n == 0 {
+            break;
+        }
+        if magic_filled < 4 {
+            let take = (4 - magic_filled).min(n);
+            magic[magic_filled..magic_filled + take].copy_from_slice(&buf[..take]);
+            magic_filled += take;
+        }
+        hasher.update(&buf[..n]);
+        total_bytes = total_bytes.saturating_add(n as u64);
+    }
+    reader.sync_all().map_err(|e| LlmError::TransportFailed {
+        detail: format!("fsync staged model: {e}"),
+    })?;
+    drop(reader);
+
+    if total_bytes == 0 || magic_filled < 4 || &magic != GGUF_MAGIC {
+        return Err(LlmError::TransportFailed {
+            detail: "staged file is empty or missing 4-byte GGUF magic".to_owned(),
+        });
+    }
+    let sha_bytes = hasher.finalize();
+    let sha256_hex: String = sha_bytes.iter().map(|b| format!("{b:02x}")).collect();
+    let entry_dir = weights_dir.join(&sha256_hex);
+    let model_dest = entry_dir.join("model.gguf");
+    let sidecar_dest = entry_dir.join("sidecar.json");
+
+    if let Ok(sc) = verify_model(&model_dest)
+        && sc.sha256 == sha256_hex
+        && sc.byte_size == total_bytes
+    {
+        let _ = std::fs::remove_file(staged);
+        let estimated_mib = calibrated_estimated_mib(&model_dest, total_bytes, DEFAULT_CTX_TOKENS);
+        return Ok(ModelImportResponse {
+            sha256: sha256_hex,
+            bytes: total_bytes,
+            estimated_mib,
+        });
+    }
+
+    let quota_bytes = u64::from(quota_gib).saturating_mul(1_073_741_824);
+    let current_bytes = sum_cas_model_bytes(weights_dir);
+    if current_bytes.saturating_add(total_bytes) > quota_bytes {
+        let req_mb = u32::try_from(
+            current_bytes
+                .saturating_add(total_bytes)
+                .div_ceil(1_048_576),
+        )
+        .unwrap_or(u32::MAX);
+        let cap_mb = u32::try_from(quota_bytes / 1_048_576).unwrap_or(u32::MAX);
+        return Err(LlmError::InsufficientMemory {
+            required_mb: req_mb,
+            budget_mb: cap_mb,
+        });
+    }
+
+    ensure_private_dir(weights_dir)?;
+    ensure_private_dir(&entry_dir)?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(staged, std::fs::Permissions::from_mode(0o400)).map_err(|e| {
+            LlmError::TransportFailed {
+                detail: format!("chmod staged model: {e}"),
+            }
+        })?;
+    }
+
+    if let Err(rename_err) = std::fs::rename(staged, &model_dest) {
+        #[cfg(unix)]
+        let is_exdev = rename_err.raw_os_error() == Some(rustix::io::Errno::XDEV.raw_os_error());
+        #[cfg(not(unix))]
+        let is_exdev = false;
+        if is_exdev {
+            let resp = import_model(staged, weights_dir, quota_gib)?;
+            let _ = std::fs::remove_file(staged);
+            return Ok(resp);
+        }
+        return Err(LlmError::TransportFailed {
+            detail: format!("atomic rename staged model: {rename_err}"),
+        });
+    }
+
+    let meta = std::fs::symlink_metadata(&model_dest).map_err(|e| LlmError::TransportFailed {
+        detail: format!("stat moved model: {e}"),
+    })?;
+    let (dev, ino, mtime_ns) = extract_stat_tuple(&meta);
+    let sidecar = WeightSidecar {
+        sha256: sha256_hex.clone(),
+        dev,
+        ino,
+        byte_size: meta.len(),
+        mtime_ns,
+    };
+    let sidecar_bytes = serde_json::to_vec(&sidecar).map_err(|e| LlmError::TransportFailed {
+        detail: format!("serialize sidecar: {e}"),
+    })?;
+    let pid = std::process::id();
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp_sidecar = entry_dir.join(format!(".sidecar.json.tmp.{pid}.{seq}"));
+    let mut sc_file = create_temp_file(&tmp_sidecar)?;
+    sc_file
+        .write_all(&sidecar_bytes)
+        .map_err(|e| LlmError::TransportFailed {
+            detail: format!("write temp sidecar: {e}"),
+        })?;
+    sc_file.sync_all().map_err(|e| LlmError::TransportFailed {
+        detail: format!("fsync temp sidecar: {e}"),
+    })?;
+    drop(sc_file);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&tmp_sidecar, std::fs::Permissions::from_mode(0o400)).map_err(
+            |e| LlmError::TransportFailed {
+                detail: format!("chmod temp sidecar: {e}"),
+            },
+        )?;
+    }
+    std::fs::rename(&tmp_sidecar, &sidecar_dest).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp_sidecar);
+        LlmError::TransportFailed {
+            detail: format!("rename sidecar: {e}"),
+        }
+    })?;
+    let estimated_mib = calibrated_estimated_mib(&model_dest, total_bytes, DEFAULT_CTX_TOKENS);
+    Ok(ModelImportResponse {
+        sha256: sha256_hex,
+        bytes: total_bytes,
+        estimated_mib,
+    })
 }
 
 /// Imports a `.gguf` file into `<weights_dir>/<sha256_hex>/model.gguf` with a `sidecar.json`.

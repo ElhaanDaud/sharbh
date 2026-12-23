@@ -25,6 +25,8 @@ srx-kit.workspace = true
 srx-mcp.workspace = true
 srx-web.workspace = true
 srx-store.workspace = true
+srx-collab = { workspace = true, default-features = false }
+blake3 = { workspace = true, features = ["std"] }
 srx-icons = { workspace = true, default-features = false }
 srx-sandbox = { workspace = true, default-features = false }
 srx-bots.workspace = true

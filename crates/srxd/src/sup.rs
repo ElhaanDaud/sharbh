@@ -42,6 +42,12 @@ pub const WORKER_ID_LLAMA_SERVER: WorkerId = WorkerId(uuid::Uuid::from_bytes(
 /// Deterministic worker identifier for the `srx-llm serve` router child.
 pub const WORKER_ID_LLM_SERVE: WorkerId =
     WorkerId(uuid::Uuid::from_bytes(srx_proto::WORKER_ID_LLM_SERVE_BYTES));
+/// Deterministic `WorkerId` for `srx-blob --mode iroh-private` (`ADR-0016`).
+pub const WORKER_ID_BLOB_IROH: WorkerId =
+    WorkerId(uuid::Uuid::from_bytes(srx_proto::WORKER_ID_BLOB_IROH_BYTES));
+/// Deterministic `WorkerId` for `srx-blob --mode bt-public` (`ADR-0016`).
+pub const WORKER_ID_BLOB_BT: WorkerId =
+    WorkerId(uuid::Uuid::from_bytes(srx_proto::WORKER_ID_BLOB_BT_BYTES));
 
 /// Default session approval TTL (`900 s`).
 pub const DEFAULT_APPROVAL_TTL_NS: i64 = 900 * 1_000_000_000;
@@ -558,6 +564,12 @@ impl Supervisor {
             Err(_) => Vec::new(),
         };
         let revoke_bytes: Vec<[u8; 16]> = revoke.iter().map(|w| *w.0.as_bytes()).collect();
+        // Immediately reap BackgroundIo blob workers revoked by memory pressure (`ADR-0016`).
+        for wid in &revoke {
+            if *wid == WORKER_ID_BLOB_IROH || *wid == WORKER_ID_BLOB_BT {
+                self.reap_or_kill_existing(*wid);
+            }
+        }
 
         let prev = self.last_pressure;
         self.last_pressure = Some(level);

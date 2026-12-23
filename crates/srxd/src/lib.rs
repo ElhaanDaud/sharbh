@@ -4,6 +4,7 @@
 //! Resident `srxd` control-plane daemon (`< 50 MiB` idle RSS, `< 150 ms` cold start).
 
 pub mod antigravity;
+pub mod blob;
 pub mod mcp_diag;
 pub mod opencode;
 pub mod orchestration;
@@ -257,6 +258,7 @@ pub struct DaemonRuntime {
     policy_bundle_sha256: String,
     active_plugin_cancels: Mutex<BTreeMap<String, Arc<AtomicBool>>>,
     pub(crate) subagents: Mutex<Vec<antigravity::SubagentEntry>>,
+    pub blob: blob::BlobRuntime,
 }
 
 impl Drop for DaemonRuntime {
@@ -380,6 +382,15 @@ impl DaemonRuntime {
                 false,
             )
             .map_err(|e| DaemonError::Config(e.to_string()))?;
+        let blob_cfg = resolver
+            .resolve_blob(
+                org_mdm_jcs.as_deref(),
+                None,
+                None,
+                user_global_jcs.as_deref(),
+                false,
+            )
+            .map_err(|e| DaemonError::Config(e.to_string()))?;
 
         let policy =
             CedarPolicyEngine::new([0u8; 32]).map_err(|e| DaemonError::Policy(e.to_string()))?;
@@ -412,6 +423,8 @@ impl DaemonRuntime {
         })
         .map_err(DaemonError::Io)?;
 
+        let blob =
+            blob::BlobRuntime::open(config.state_dir.clone(), blob_cfg).map_err(DaemonError::Io)?;
         let (swarm_tx, _) = tokio::sync::broadcast::channel(256);
         Ok(Self {
             config,
@@ -442,6 +455,7 @@ impl DaemonRuntime {
             policy_bundle_sha256,
             active_plugin_cancels: Mutex::new(BTreeMap::new()),
             subagents: Mutex::new(Vec::new()),
+            blob,
         })
     }
 
@@ -895,6 +909,101 @@ impl DaemonRuntime {
             rpc_kind::PLUGIN_EXPLAIN => {
                 let req: srx_proto::PluginActionReq = decode_json(&env.body_bytes)?;
                 encode_json(&self.handle_plugin_explain(&req)?)
+            }
+            rpc_kind::CMD_BLOB_IMPORT => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::CMD_BLOB_IMPORT));
+                }
+                let req: srx_proto::BlobImportRequest = decode_json(&env.body_bytes)?;
+                let manifest = self
+                    .blob
+                    .import_local_artifact(&req)
+                    .map_err(DaemonError::BadRequest)?;
+                encode_json(&manifest)
+            }
+            rpc_kind::CMD_BLOB_EXPORT => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::CMD_BLOB_EXPORT));
+                }
+                let req: srx_proto::BlobExportRequest = decode_json(&env.body_bytes)?;
+                let resp = self
+                    .blob
+                    .export_torrent(&req)
+                    .map_err(DaemonError::BadRequest)?;
+                encode_json(&resp)
+            }
+            rpc_kind::CMD_BLOB_FETCH => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::CMD_BLOB_FETCH));
+                }
+                let req: srx_proto::BlobFetchRequest = decode_json(&env.body_bytes)?;
+                let explain = self
+                    .blob
+                    .explain_target(
+                        &srx_proto::BlobExplainRequest {
+                            target: req.target.clone(),
+                        },
+                        self.axes.egress,
+                        &self.policy,
+                        SystemClock.now_ns(),
+                    )
+                    .map_err(DaemonError::BadRequest)?;
+                if !explain.allowed {
+                    return Err(DaemonError::Policy(explain.reason));
+                }
+                Err(DaemonError::BadRequest(
+                    "remote swarm fetch requires active srx-blob --mode iroh-private worker"
+                        .to_owned(),
+                ))
+            }
+            rpc_kind::CMD_BLOB_SEED => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::CMD_BLOB_SEED));
+                }
+                let req: srx_proto::BlobSeedRequest = decode_json(&env.body_bytes)?;
+                let explain = self
+                    .blob
+                    .explain_target(
+                        &srx_proto::BlobExplainRequest {
+                            target: req.name.clone(),
+                        },
+                        self.axes.egress,
+                        &self.policy,
+                        SystemClock.now_ns(),
+                    )
+                    .map_err(DaemonError::BadRequest)?;
+                if !explain.allowed {
+                    return Err(DaemonError::Policy(explain.reason));
+                }
+                Err(DaemonError::BadRequest(
+                    "seeding requires active srx-blob --mode iroh-private worker".to_owned(),
+                ))
+            }
+            rpc_kind::CMD_BLOB_STATUS => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::CMD_BLOB_STATUS));
+                }
+                let req: srx_proto::BlobStatusRequest = decode_json(&env.body_bytes)?;
+                encode_json(&self.blob.status(&req))
+            }
+            rpc_kind::CMD_BLOB_STOP => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::CMD_BLOB_STOP));
+                }
+                let req: srx_proto::BlobStopRequest = decode_json(&env.body_bytes)?;
+                self.blob.stop(&req);
+                encode_json(&serde_json::json!({"stopped": true}))
+            }
+            rpc_kind::CMD_BLOB_EXPLAIN => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::CMD_BLOB_EXPLAIN));
+                }
+                let req: srx_proto::BlobExplainRequest = decode_json(&env.body_bytes)?;
+                let resp = self
+                    .blob
+                    .explain_target(&req, self.axes.egress, &self.policy, SystemClock.now_ns())
+                    .map_err(DaemonError::BadRequest)?;
+                encode_json(&resp)
             }
             CMD_AUDIT_EXPORT => {
                 if !matches!(plane, SocketPlane::Client | SocketPlane::Admin) {

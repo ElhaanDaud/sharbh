@@ -9240,12 +9240,14 @@ dependencies = [
 name = "srx"
 version = "0.0.1"
 dependencies = [
+ "blake3",
  "clap",
  "ed25519-dalek 2.2.0",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "srx-bots",
+ "srx-collab",
  "srx-icons",
  "srx-kernel",
  "srx-kit",
@@ -9957,18 +9959,20 @@ name = "srxd"
 version = "0.0.1"
 dependencies = [
  "blake3",
- "ed25519-dalek",
+ "ed25519-dalek 2.2.0",
  "postcard",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "srx-collab",
  "srx-kernel",
  "srx-mcp",
  "srx-policy",
  "srx-proto",
  "srx-pty-sys",
  "srx-sandbox",
+ "srx-sandbox-sys",
  "srx-store",
  "srx-sys",
  "thiserror 2.0.21",
