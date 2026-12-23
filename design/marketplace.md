@@ -8,8 +8,8 @@
 * **Cross-References:** [Workspace Rules](../AGENTS.md) | [Dedicated Platforms](./platforms.md) | [Plugin Ecosystem](./plugins.md) | [Web Platform Design](./portal.md) | [Go-to-Market Strategy](./gtm.md) | [Business Model](./business.md) | [Brand System](./brand.md) | [Release Roadmap](./roadmap.md) | [Feature Freeze](../features/freeze.md) | [ADR-0007](../adr/0007-sandbox.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0015](../adr/0015-plugin.md) | [Normative Specs](../specs/README.md) | [Sandbox Spec](../specs/sandbox.md) | [Protocol Spec](../specs/proto.md) | [Compute Spec](../specs/compute.md)
 
 <!-- srx:sync:start:design_index_stats -->
-* **Total Tool Dossiers:** 648 (7 manual source-level audits + 641 track dossiers)
-* **Verdict Breakdown:** `Supersede`: 259 | `Foundation`: 65 | `Interop`: 252 | `Disqualified`: 72
+* **Total Tool Dossiers:** 652 (7 manual source-level audits + 645 track dossiers)
+* **Verdict Breakdown:** `Supersede`: 262 | `Foundation`: 65 | `Interop`: 252 | `Disqualified`: 73
 * **Roadmap Partition:** `38 + 3 + 0 + 3 = 44` crates (`v0.1.0` through `v1.0.0`)
 * **Core Artifacts:** 15 principles | 10 crate specs | 20 ADRs | 20 feature docs (16 subsystem) | 223 papers
 <!-- srx:sync:end:design_index_stats -->

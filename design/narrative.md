@@ -9,8 +9,8 @@
 * **References:** [Design Index](./README.md) | [Concept Brief](./sharbh.md) | [GTM Strategy](./gtm.md) | [Business Model](./business.md) | [Venture Readiness](./venture.md) | [Pitch Deck](./pitch.md) | [Dedicated Platforms](./platforms.md) | [Web Platform](./portal.md) | [Sovereignty](./sovereignty.md) | [Two-Track Pointer](./shulini.md) | [GUI Pointer](./gui.md) | [Brand System](../brand/DESIGN.md) | [Iconography](../brand/ICONOGRAPHY.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0019](../adr/0019-licensing.md) | [Workspace Rules](../AGENTS.md)
 
 <!-- srx:sync:start:design_index_stats -->
-* **Total Tool Dossiers:** 648 (7 manual source-level audits + 641 track dossiers)
-* **Verdict Breakdown:** `Supersede`: 259 | `Foundation`: 65 | `Interop`: 252 | `Disqualified`: 72
+* **Total Tool Dossiers:** 652 (7 manual source-level audits + 645 track dossiers)
+* **Verdict Breakdown:** `Supersede`: 262 | `Foundation`: 65 | `Interop`: 252 | `Disqualified`: 73
 * **Roadmap Partition:** `38 + 3 + 0 + 3 = 44` crates (`v0.1.0` through `v1.0.0`)
 * **Core Artifacts:** 15 principles | 10 crate specs | 20 ADRs | 20 feature docs (16 subsystem) | 223 papers
 <!-- srx:sync:end:design_index_stats -->

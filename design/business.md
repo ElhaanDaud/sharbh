@@ -8,8 +8,8 @@
 * **References:** [Concept Brief](./sharbh.md) | [GTM Strategy](./gtm.md) | [Venture Readiness](./venture.md) | [Narrative Playbook](./narrative.md) | [Pitch Deck](./pitch.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Web Platform](./portal.md) | [Core Principles](../principles/README.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Shulni Business Model](https://github.com/SharbhDev/shulni/blob/main/design/business.md) | [Prangri Business Model](https://github.com/SharbhDev/prangri/blob/main/design/business.md) | [DEFERRED.md](../DEFERRED.md) | [Governance](../GOVERNANCE.md) | [Workspace Rules](../AGENTS.md)
 
 <!-- srx:sync:start:design_index_stats -->
-* **Total Tool Dossiers:** 648 (7 manual source-level audits + 641 track dossiers)
-* **Verdict Breakdown:** `Supersede`: 259 | `Foundation`: 65 | `Interop`: 252 | `Disqualified`: 72
+* **Total Tool Dossiers:** 652 (7 manual source-level audits + 645 track dossiers)
+* **Verdict Breakdown:** `Supersede`: 262 | `Foundation`: 65 | `Interop`: 252 | `Disqualified`: 73
 * **Roadmap Partition:** `38 + 3 + 0 + 3 = 44` crates (`v0.1.0` through `v1.0.0`)
 * **Core Artifacts:** 15 principles | 10 crate specs | 20 ADRs | 20 feature docs (16 subsystem) | 223 papers
 <!-- srx:sync:end:design_index_stats -->
