@@ -2,7 +2,7 @@
 // Zero-relocation .rodata tables, no_std-friendly Rust library.
 
 /// SHA-256 of LF-normalized `brand/tokens.toml` + sorted `brand/themes/*.toml`.
-pub const TOKENS_SCHEMA_SHA256: &str = "df74fac9308b1f951a7e78ed0454d0b9278cb5d6f8cc44bb79047dade7662dfd";
+pub const TOKENS_SCHEMA_SHA256: &str = "8ebe15522069a4e4e5ca1ba492aea334457fcbea13dbbe016de94104f59a92bc";
 
 pub const FAMILY_COUNT: usize = 10;
 pub const THEME_COUNT: usize = 22;
@@ -983,14 +983,14 @@ pub static SAFETY_CAPSULES: [SafetyCapsuleSet; SAFETY_CAPSULE_COUNT] = [
     SafetyCapsuleSet {
         cedar: SafetyCapsuleStyle::sealed(Rgba8::rgb(7, 10, 15), Rgba8::rgb(248, 250, 252), Rgba8::rgb(253, 230, 138), Rgba8::rgb(255, 255, 255), 2, 140),
         cedar_non_reversible: Rgba8::rgb(253, 230, 138),
-        cedar_deny: Rgba8::rgb(248, 113, 113),
-        cedar_allow: Rgba8::rgb(56, 189, 248),
+        cedar_deny: Rgba8::rgb(255, 194, 120),
+        cedar_allow: Rgba8::rgb(103, 232, 249),
         tainted: SafetyCapsuleStyle::sealed(Rgba8::rgb(7, 10, 15), Rgba8::rgb(253, 230, 138), Rgba8::rgb(253, 230, 138), Rgba8::rgb(255, 255, 255), 2, 140),
-        tier1: SafetyCapsuleStyle::sealed(Rgba8::rgb(7, 10, 15), Rgba8::rgb(56, 189, 248), Rgba8::rgb(253, 230, 138), Rgba8::rgb(255, 255, 255), 2, 140),
+        tier1: SafetyCapsuleStyle::sealed(Rgba8::rgb(7, 10, 15), Rgba8::rgb(103, 232, 249), Rgba8::rgb(253, 230, 138), Rgba8::rgb(255, 255, 255), 2, 140),
         tier2: SafetyCapsuleStyle::sealed(Rgba8::rgb(7, 10, 15), Rgba8::rgb(248, 250, 252), Rgba8::rgb(253, 230, 138), Rgba8::rgb(255, 255, 255), 2, 140),
         tier3: SafetyCapsuleStyle::sealed(Rgba8::rgb(7, 10, 15), Rgba8::rgb(253, 230, 138), Rgba8::rgb(253, 230, 138), Rgba8::rgb(255, 255, 255), 2, 140),
         egress: SafetyCapsuleStyle::sealed(Rgba8::rgb(7, 10, 15), Rgba8::rgb(248, 250, 252), Rgba8::rgb(253, 230, 138), Rgba8::rgb(255, 255, 255), 2, 140),
-        breaker: SafetyCapsuleStyle::sealed(Rgba8::rgb(7, 10, 15), Rgba8::rgb(248, 113, 113), Rgba8::rgb(253, 230, 138), Rgba8::rgb(255, 255, 255), 2, 140),
+        breaker: SafetyCapsuleStyle::sealed(Rgba8::rgb(7, 10, 15), Rgba8::rgb(255, 194, 120), Rgba8::rgb(253, 230, 138), Rgba8::rgb(255, 255, 255), 2, 140),
         punycode: SafetyCapsuleStyle::sealed(Rgba8::rgb(7, 10, 15), Rgba8::rgb(253, 230, 138), Rgba8::rgb(253, 230, 138), Rgba8::rgb(255, 255, 255), 2, 140),
         toolgate: SafetyCapsuleStyle::sealed(Rgba8::rgb(7, 10, 15), Rgba8::rgb(248, 250, 252), Rgba8::rgb(253, 230, 138), Rgba8::rgb(255, 255, 255), 2, 140),
         tv_readonly: SafetyCapsuleStyle::sealed(Rgba8::rgb(7, 10, 15), Rgba8::rgb(248, 250, 252), Rgba8::rgb(253, 230, 138), Rgba8::rgb(255, 255, 255), 2, 140),
@@ -1017,14 +1017,14 @@ pub static SAFETY_CAPSULES: [SafetyCapsuleSet; SAFETY_CAPSULE_COUNT] = [
     SafetyCapsuleSet {
         cedar: SafetyCapsuleStyle::sealed(Rgba8::rgb(0, 0, 0), Rgba8::rgb(255, 255, 255), Rgba8::rgb(254, 240, 138), Rgba8::rgb(255, 255, 255), 2, 140),
         cedar_non_reversible: Rgba8::rgb(254, 240, 138),
-        cedar_deny: Rgba8::rgb(248, 113, 113),
-        cedar_allow: Rgba8::rgb(56, 189, 248),
+        cedar_deny: Rgba8::rgb(255, 194, 120),
+        cedar_allow: Rgba8::rgb(103, 232, 249),
         tainted: SafetyCapsuleStyle::sealed(Rgba8::rgb(0, 0, 0), Rgba8::rgb(254, 240, 138), Rgba8::rgb(254, 240, 138), Rgba8::rgb(255, 255, 255), 2, 140),
-        tier1: SafetyCapsuleStyle::sealed(Rgba8::rgb(0, 0, 0), Rgba8::rgb(56, 189, 248), Rgba8::rgb(254, 240, 138), Rgba8::rgb(255, 255, 255), 2, 140),
+        tier1: SafetyCapsuleStyle::sealed(Rgba8::rgb(0, 0, 0), Rgba8::rgb(103, 232, 249), Rgba8::rgb(254, 240, 138), Rgba8::rgb(255, 255, 255), 2, 140),
         tier2: SafetyCapsuleStyle::sealed(Rgba8::rgb(0, 0, 0), Rgba8::rgb(255, 255, 255), Rgba8::rgb(254, 240, 138), Rgba8::rgb(255, 255, 255), 2, 140),
         tier3: SafetyCapsuleStyle::sealed(Rgba8::rgb(0, 0, 0), Rgba8::rgb(254, 240, 138), Rgba8::rgb(254, 240, 138), Rgba8::rgb(255, 255, 255), 2, 140),
         egress: SafetyCapsuleStyle::sealed(Rgba8::rgb(0, 0, 0), Rgba8::rgb(255, 255, 255), Rgba8::rgb(254, 240, 138), Rgba8::rgb(255, 255, 255), 2, 140),
-        breaker: SafetyCapsuleStyle::sealed(Rgba8::rgb(0, 0, 0), Rgba8::rgb(248, 113, 113), Rgba8::rgb(254, 240, 138), Rgba8::rgb(255, 255, 255), 2, 140),
+        breaker: SafetyCapsuleStyle::sealed(Rgba8::rgb(0, 0, 0), Rgba8::rgb(255, 194, 120), Rgba8::rgb(254, 240, 138), Rgba8::rgb(255, 255, 255), 2, 140),
         punycode: SafetyCapsuleStyle::sealed(Rgba8::rgb(0, 0, 0), Rgba8::rgb(254, 240, 138), Rgba8::rgb(254, 240, 138), Rgba8::rgb(255, 255, 255), 2, 140),
         toolgate: SafetyCapsuleStyle::sealed(Rgba8::rgb(0, 0, 0), Rgba8::rgb(255, 255, 255), Rgba8::rgb(254, 240, 138), Rgba8::rgb(255, 255, 255), 2, 140),
         tv_readonly: SafetyCapsuleStyle::sealed(Rgba8::rgb(0, 0, 0), Rgba8::rgb(255, 255, 255), Rgba8::rgb(254, 240, 138), Rgba8::rgb(255, 255, 255), 2, 140),

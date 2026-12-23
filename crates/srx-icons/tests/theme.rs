@@ -477,9 +477,7 @@ fn ver_surf_66_apca_lc_perceptual_contrast_across_all_44_theme_states() {
     }
     assert_eq!(checked_states, 44);
 
-    // Check all 4 sealed Safety Capsule sets.
-    // Dark breaker (#F87171, Lc ~= -49.0) and dark tier1 (#38BDF8, Lc ~= -60.5)
-    // remain gated at APCA_LC_UI_MIN until the next brand/tokens.toml refresh.
+    // Enforce APCA code threshold (|Lc| >= 75.0) across all 4 sealed Safety Capsule sets.
     for (idx, set) in SAFETY_CAPSULES.iter().enumerate() {
         let all_styles = [
             ("cedar", &set.cedar),
@@ -497,29 +495,23 @@ fn ver_surf_66_apca_lc_perceptual_contrast_across_all_44_theme_states() {
             let fg = rgba8_to_rgb(style.fg());
             let bg = rgba8_to_rgb(style.bg());
             assert!(
-                meets_apca_ui(fg, bg),
-                "capsule set {idx} `{name}` failed APCA UI threshold: {:.2}",
+                meets_apca_code(fg, bg),
+                "capsule set {idx} `{name}` failed APCA code threshold: {:.2}",
                 apca_lc(fg, bg)
             );
         }
 
-        let code_styles = [
-            ("cedar", &set.cedar),
-            ("tainted", &set.tainted),
-            ("tier2", &set.tier2),
-            ("tier3", &set.tier3),
-            ("egress", &set.egress),
-            ("punycode", &set.punycode),
-            ("toolgate", &set.toolgate),
-            ("tv_readonly", &set.tv_readonly),
-        ];
-        for (name, style) in code_styles {
-            let fg = rgba8_to_rgb(style.fg());
-            let bg = rgba8_to_rgb(style.bg());
+        let cedar_bg = rgba8_to_rgb(set.cedar.bg());
+        for (name, color) in [
+            ("cedar_non_reversible", set.cedar_non_reversible),
+            ("cedar_deny", set.cedar_deny),
+            ("cedar_allow", set.cedar_allow),
+        ] {
+            let fg = rgba8_to_rgb(color);
             assert!(
-                meets_apca_code(fg, bg),
+                meets_apca_code(fg, cedar_bg),
                 "capsule set {idx} `{name}` failed APCA code threshold: {:.2}",
-                apca_lc(fg, bg)
+                apca_lc(fg, cedar_bg)
             );
         }
     }
