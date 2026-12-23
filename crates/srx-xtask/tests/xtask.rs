@@ -2749,10 +2749,25 @@ fn package_icons_emits_tarball_with_svgs_mobile_and_preview() {
         manifest_yaml.contains("sharbh-icons-v0.0.1.tar.gz"),
         "release-manifest.yaml missing sharbh-icons-v0.0.1.tar.gz"
     );
+    let tar_sha = srx_xtask::sha256::sha256_file(&tar_path)
+        .unwrap_or_else(|e| panic!("sha256 icons tarball: {e}"));
     assert!(
         manifest_yaml.contains("icons-archive"),
         "release-manifest.yaml missing icons-archive kind"
     );
+    assert!(
+        manifest_yaml.contains("manifests/homebrew/Formula/sharbh-icons.rb"),
+        "release-manifest.yaml missing sharbh-icons Homebrew formula"
+    );
+    let icons_formula =
+        fs::read_to_string(out_dir.join("manifests/homebrew/Formula/sharbh-icons.rb"))
+            .unwrap_or_else(|e| panic!("read Homebrew icons formula: {e}"));
+    assert!(!icons_formula.contains("<SHA256_PENDING>"));
+    assert!(icons_formula.contains(&tar_sha));
+    assert!(icons_formula.contains("class SharbhIcons < Formula"));
+    assert!(icons_formula.contains("sharbh-icons-v0.0.1.tar.gz"));
+    assert!(icons_formula.contains("license \"Apache-2.0\""));
+    assert!(icons_formula.contains("pkgshare.install \"svg\", \"mobile\", \"preview.html\""));
 
     let _ = fs::remove_dir_all(&dir);
 }

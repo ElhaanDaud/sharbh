@@ -1283,6 +1283,7 @@ fn theme_telemetry_json(ctx: &CliThemeContext) -> serde_json::Value {
         "font_fallback_reason": ctx.font_resolution.fallback_reason.map(FontFallbackReason::as_str),
         "verified_sidecar_count": ctx.font_resolution.sidecar_fonts.len(),
         "icon_mode": icon_mode_slug(ctx.icon_mode),
+        "icon_catalog": icons::catalog_health_json(),
         "deprecated_alias": ctx.resolved.deprecated_alias,
         "legacy_icons_theme_warning": ctx.legacy_icons_theme_warning,
         "fallback_reason": ctx.resolved.fallback_reason,

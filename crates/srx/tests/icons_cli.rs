@@ -196,3 +196,70 @@ fn icons_export_supports_svg_android_out_and_blocks_symlinks()
     let _ = std::fs::remove_dir_all(&tmp_dir);
     Ok(())
 }
+
+#[test]
+fn icons_preview_and_doctor_catalog_health() -> Result<(), Box<dyn std::error::Error>> {
+    let term_out = srx_cmd()
+        .args(["icons", "preview", "--all-modes"])
+        .output()?;
+    assert!(term_out.status.success(), "preview failed: {:?}", term_out.stderr);
+    let term_text = String::from_utf8_lossy(&term_out.stdout);
+    assert!(term_text.contains("ASCII"));
+    assert!(term_text.contains("BMP"));
+    assert!(term_text.contains("NerdFont"));
+    assert!(term_text.contains("sharbh-mark"));
+
+    let html_out = srx_cmd().args(["icons", "preview", "--html"]).output()?;
+    assert!(html_out.status.success());
+    let html = String::from_utf8_lossy(&html_out.stdout);
+    assert!(html.contains("<!DOCTYPE html>"));
+    assert!(html.contains("Apache-2.0"));
+    assert!(html.contains("sharbh-mark"));
+    assert!(html.contains("file-rust"));
+
+    let tmp_dir = std::env::temp_dir().join(format!("srx-icons-prev-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+    std::fs::create_dir_all(&tmp_dir)?;
+    let out_html = tmp_dir.join("preview.html");
+    let file_out = srx_cmd()
+        .args(["icons", "preview", "--out", &out_html.to_string_lossy()])
+        .output()?;
+    assert!(file_out.status.success());
+    let written = std::fs::read_to_string(&out_html)?;
+    assert!(written.contains("<!DOCTYPE html>") && written.contains("Apache-2.0"));
+
+    #[cfg(unix)]
+    {
+        let real_html = tmp_dir.join("real.html");
+        let sym_html = tmp_dir.join("sym.html");
+        std::fs::write(&real_html, "")?;
+        std::os::unix::fs::symlink(&real_html, &sym_html)?;
+        let sym_out = srx_cmd()
+            .args(["icons", "preview", "--out", &sym_html.to_string_lossy()])
+            .output()?;
+        assert!(!sym_out.status.success());
+        assert!(std::fs::read_to_string(&real_html)?.is_empty());
+    }
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+
+    let clean_home = std::env::temp_dir().join(format!("srx-doc-icons-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&clean_home);
+    std::fs::create_dir_all(&clean_home)?;
+    let doc_out = srx_cmd()
+        .env("HOME", &clean_home)
+        .args(["doctor", "--json"])
+        .output()?;
+    assert!(doc_out.status.success(), "doctor failed: {:?}", doc_out.stderr);
+    let doc_json: serde_json::Value = serde_json::from_slice(&doc_out.stdout)?;
+    let cat = &doc_json["theme"]["icon_catalog"];
+    assert_eq!(cat["ok"], true);
+    assert_eq!(cat["license"], "Apache-2.0");
+    assert_eq!(cat["total_icons"], 734);
+    assert_eq!(cat["semantic_icons"], 313);
+    assert_eq!(cat["unique_ir_bytes"], 15_155);
+    assert_eq!(cat["embedded_svg_bytes"], 0);
+    assert_eq!(cat["embedded_font_bytes"], 0);
+    let _ = std::fs::remove_dir_all(&clean_home);
+    Ok(())
+}

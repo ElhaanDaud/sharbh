@@ -82,6 +82,7 @@ pub fn assemble_dir_with_published_at(
             "manifests/nix/sharbh.nix",
             "manifests/nix/flake.nix",
             "manifests/homebrew/Casks/font-sharbh-nerd-font.rb (when sharbh-fonts archive is present)",
+            "manifests/homebrew/Formula/sharbh-icons.rb (when sharbh-icons archive is present)",
             "manifests/homebrew/sharbh-alpha.rb (when prerelease)",
             "manifests/homebrew/Casks/sharbh-alpha.rb (when prerelease)",
             "manifests/scoop/sharbh-alpha.json (when prerelease)",
@@ -171,6 +172,19 @@ pub fn assemble_dir_with_published_at(
                 .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
         }
         fs::write(&dst, font_cask).map_err(|e| format!("Cannot write {}: {e}", dst.display()))?;
+        manifest_paths.push(rel);
+    }
+    let icons_tarball = format!("sharbh-icons-v{version}.tar.gz");
+    if artifacts.contains_key(&icons_tarball) {
+        let icons_formula = render_homebrew_icons_formula(version, &artifacts);
+        let rel = "manifests/homebrew/Formula/sharbh-icons.rb";
+        let dst = out_dir.join(rel);
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
+        }
+        fs::write(&dst, icons_formula)
+            .map_err(|e| format!("Cannot write {}: {e}", dst.display()))?;
         manifest_paths.push(rel);
     }
     let release_yaml = render_release_manifest_yaml(version, &artifacts, &manifest_paths);
@@ -519,6 +533,36 @@ pub fn render_homebrew_font_cask(
   homepage "https://sharbh.dev"
 
 {font_lines}end
+"##
+    )
+}
+
+pub fn render_homebrew_icons_formula(
+    version: &str,
+    hashes: &BTreeMap<String, ArtifactEntry>,
+) -> String {
+    let archive = format!("sharbh-icons-v{version}.tar.gz");
+    let archive_url = dl_url(version, &archive);
+    let archive_sha = hash_or_pending(hashes, &archive);
+
+    format!(
+        r##"class SharbhIcons < Formula
+  desc "Clean-room Apache-2.0 vector icon pack for Sharbh (SVG, Android XML, Apple SVG, contact sheet)"
+  homepage "https://sharbh.dev"
+  url "{archive_url}"
+  version "{version}"
+  sha256 "{archive_sha}"
+  license "Apache-2.0"
+
+  def install
+    pkgshare.install "svg", "mobile", "preview.html", "LICENSE", "NOTICE", "README.md"
+  end
+
+  test do
+    assert_path_exists pkgshare/"svg/sharbh-mark.svg"
+    assert_path_exists pkgshare/"preview.html"
+  end
+end
 "##
     )
 }

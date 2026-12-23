@@ -56,6 +56,15 @@ pub(crate) enum IconsAction {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Render a terminal icon specimen or an offline HTML contact sheet.
+    Preview {
+        #[arg(long)]
+        all_modes: bool,
+        #[arg(long)]
+        html: bool,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
 }
 
 pub(crate) fn cmd_icons(action: IconsAction, icon_mode: IconMode) -> Result<ExitCode, String> {
@@ -73,7 +82,255 @@ pub(crate) fn cmd_icons(action: IconsAction, icon_mode: IconMode) -> Result<Exit
             format,
             out,
         } => cmd_export(&id, size, &style, &format, out.as_deref()),
+        IconsAction::Preview {
+            all_modes,
+            html,
+            out,
+        } => cmd_preview(all_modes, html, out.as_deref(), icon_mode),
     }
+}
+
+pub(crate) fn catalog_health_json() -> serde_json::Value {
+    let reg = DefaultIconRegistry::new();
+    let trinity = reg.all_specs();
+    let semantic_icons = trinity.len() + UI_ICON_SPECS.len() + FILE_ICON_SPECS.len();
+    let total_icons = semantic_icons + NERD_V3_COMPAT_VECTORS.len();
+    let unique_ir_bytes = total_trinity_vector_bytes()
+        + total_ui_vector_bytes()
+        + total_file_vector_bytes()
+        + unique_nerd_vector_bytes();
+
+    let mut seen_ids = HashSet::with_capacity(semantic_icons);
+    let mut ok = true;
+
+    for (id, vector, license_tag) in trinity
+        .iter()
+        .map(|s| (s.id, s.vector, s.license_tag))
+        .chain(UI_ICON_SPECS.iter().map(|s| (s.id, s.vector, s.license_tag)))
+        .chain(
+            FILE_ICON_SPECS
+                .iter()
+                .map(|s| (s.id, s.vector, s.license_tag)),
+        )
+    {
+        if !seen_ids.insert(id) || license_tag != "Apache-2.0" || validate_bytecode(vector).is_err()
+        {
+            ok = false;
+        }
+    }
+    for &(_, _, vector) in NERD_V3_COMPAT_VECTORS {
+        if validate_bytecode(vector).is_err() {
+            ok = false;
+        }
+    }
+
+    json!({
+        "ok": ok,
+        "license": "Apache-2.0",
+        "total_icons": total_icons,
+        "semantic_icons": semantic_icons,
+        "unique_ir_bytes": unique_ir_bytes,
+        "embedded_svg_bytes": 0,
+        "embedded_font_bytes": 0,
+    })
+}
+
+fn push_preview_card(out: &mut String, set_name: &str, id: &str, label: &str, vector: &[u8]) {
+    let svg = render_svg(vector, OpticalSize::Size24, IconStyle::Outline);
+    let safe_id = html_escape(id);
+    let safe_label = html_escape(label);
+    let safe_set = html_escape(set_name);
+    out.push_str("<div class=\"card\" data-q=\"");
+    out.push_str(&safe_id.to_ascii_lowercase());
+    out.push(' ');
+    out.push_str(&safe_label.to_ascii_lowercase());
+    out.push(' ');
+    out.push_str(&safe_set);
+    out.push_str("\"><div class=\"glyph\">");
+    out.push_str(&svg);
+    out.push_str("</div><div class=\"id\">");
+    out.push_str(&safe_id);
+    out.push_str("</div><div class=\"meta\">");
+    out.push_str(&safe_set);
+    out.push_str(" · ");
+    out.push_str(&safe_label);
+    out.push_str("</div></div>\n");
+}
+
+fn html_escape(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for c in input.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn render_icons_preview_html() -> String {
+    let reg = DefaultIconRegistry::new();
+    let trinity = reg.all_specs();
+    let semantic_count = trinity.len() + UI_ICON_SPECS.len() + FILE_ICON_SPECS.len();
+    let mut out = String::with_capacity(180_000);
+    out.push_str(
+        r#"<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sharbh Apache-2.0 Icon Contact Sheet</title>
+<style>
+:root{--bg:#0d1117;--card:#161d29;--fg:#f8fafc;--muted:#94a3b8;--border:#30363d;--sz:24px;}
+html[data-theme="light"]{--bg:#ffffff;--card:#f6f8fa;--fg:#0f172a;--muted:#475569;--border:#d0d7de;}
+body{margin:0;padding:24px;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:20px;}
+h1{margin:0;font-size:20px;}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+input,select,button{background:var(--card);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:13px;}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;}
+.card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:6px;}
+.card.hidden{display:none;}
+.glyph svg{width:var(--sz);height:var(--sz);display:block;}
+.id{font-family:ui-monospace,monospace;font-size:12px;font-weight:600;word-break:break-word;}
+.meta{font-size:11px;color:var(--muted);}
+</style>
+</head>
+<body>
+<header>
+<div><h1>Sharbh Clean-Room Apache-2.0 Icons</h1><div class="meta">"#,
+    );
+    out.push_str(&format!(
+        "{semantic_count} semantic icons ({} Trinity + {} UI + {} File) · 0 B static SVG · 0 B fonts",
+        trinity.len(),
+        UI_ICON_SPECS.len(),
+        FILE_ICON_SPECS.len()
+    ));
+    out.push_str(
+        r#"</div></div>
+<div class="controls">
+<input id="q" type="search" placeholder="Filter icons...">
+<select id="sz"><option value="16px">16 px</option><option value="20px">20 px</option><option value="24px" selected>24 px</option><option value="48px">48 px</option></select>
+<button id="th" type="button">Toggle Theme</button>
+</div>
+</header>
+<main class="grid">
+"#,
+    );
+    for spec in trinity {
+        push_preview_card(&mut out, "trinity", spec.id, spec.a11y_label, spec.vector);
+    }
+    for spec in UI_ICON_SPECS {
+        push_preview_card(&mut out, "ui", spec.id, spec.a11y_label, spec.vector);
+    }
+    for spec in FILE_ICON_SPECS {
+        push_preview_card(&mut out, "file", spec.id, spec.a11y_label, spec.vector);
+    }
+    out.push_str(
+        r#"</main>
+<script>
+document.getElementById('q').addEventListener('input',e=>{const v=e.target.value.trim().toLowerCase();document.querySelectorAll('.card').forEach(c=>{c.classList.toggle('hidden',v!==''&&!c.dataset.q.includes(v));});});
+document.getElementById('sz').addEventListener('change',e=>{document.documentElement.style.setProperty('--sz',e.target.value);});
+document.getElementById('th').addEventListener('click',()=>{const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark';});
+</script>
+</body>
+</html>"#,
+    );
+    out
+}
+
+fn cmd_preview(
+    all_modes: bool,
+    html: bool,
+    out: Option<&Path>,
+    icon_mode: IconMode,
+) -> Result<ExitCode, String> {
+    if html || out.is_some() {
+        let doc = render_icons_preview_html();
+        if let Some(dest) = out {
+            ensure_safe_output_path(dest)?;
+            fs::write(dest, doc.as_bytes())
+                .map_err(|e| format!("Failed to write '{}': {e}", dest.display()))?;
+            println!(
+                "Wrote Sharbh icon preview ({} B) to {}",
+                doc.len(),
+                dest.display()
+            );
+        } else {
+            println!("{doc}");
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    let reg = DefaultIconRegistry::new();
+    let trinity_ids = [
+        "sharbh-mark",
+        "verify-pass",
+        "verify-fail",
+        "agent-thinking",
+        "shulni-lang",
+        "prangri-gui",
+    ];
+    let ui_samples = ["git-branch", "search", "terminal", "sun", "moon"];
+    let file_samples = ["Cargo.toml", "src/lib.rs", "README.md", "src"];
+
+    println!(
+        "Sharbh Icon Specimen (Apache-2.0, 734 total, icon_mode={}):",
+        crate::icon_mode_slug(icon_mode)
+    );
+    if all_modes {
+        for (label, mode) in [
+            ("ASCII", IconMode::AsciiOnly),
+            ("BMP", IconMode::BmpUnicode),
+            ("NerdFont", IconMode::NerdFontOptIn),
+        ] {
+            let row: Vec<String> = trinity_ids
+                .iter()
+                .map(|id| format!("{} {id}", reg.text_symbol(id, mode)))
+                .collect();
+            println!("  {label:<10} {}", row.join("  |  "));
+        }
+    } else {
+        let row: Vec<String> = trinity_ids
+            .iter()
+            .map(|id| format!("{} {id}", reg.text_symbol(id, icon_mode)))
+            .collect();
+        println!("  Trinity:   {}", row.join("  |  "));
+    }
+
+    let ui_row: Vec<String> = ui_samples
+        .iter()
+        .filter_map(|id| lookup_ui_icon(id))
+        .map(|spec| {
+            let sym = if icon_mode == IconMode::AsciiOnly {
+                spec.tui_ascii
+            } else {
+                spec.tui_unicode
+            };
+            format!("{sym} {}", spec.id)
+        })
+        .collect();
+    println!("  UI:        {}", ui_row.join("  |  "));
+
+    let file_row: Vec<String> = file_samples
+        .iter()
+        .map(|sample| {
+            let is_dir = !sample.contains('.');
+            let spec = resolve_file_icon(sample, is_dir).icon.spec();
+            let sym = if icon_mode == IconMode::AsciiOnly {
+                spec.tui_ascii
+            } else {
+                spec.tui_unicode
+            };
+            format!("{sym} {sample} ({})", spec.id)
+        })
+        .collect();
+    println!("  Files:     {}", file_row.join("  |  "));
+    Ok(ExitCode::SUCCESS)
 }
 
 fn cmd_status(icon_mode: IconMode, as_json: bool) -> Result<ExitCode, String> {

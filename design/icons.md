@@ -127,9 +127,9 @@ Each icon renders on a `24×24` viewBox grid with `round` caps and `round` joins
 * **Terminal (`srx-tui` and `srx`):** Uses BMP Unicode symbols by default. Forces ASCII through `--ascii-icons`, `TERM=dumb`, or `NO_COLOR`. Enables PUA glyphs only via user opt-in `IconMode::NerdFontOptIn`.
 * **Fonts (`srx-font`):** Compiles all `55` Trinity icons and `421` Nerd v3 glyphs directly from the shared IR into `14` deterministic `Apache-2.0` `.ttf` variants.
 * **Mobile (`srx-font` export):** Generates Android VectorDrawable XML (`android/ic_srx_<snake>.xml`) and Apple SVG templates (`apple/<id>.svg`) at build time. `cargo xtask package --target mobile` bundles them as `sharbh-mobile-icons-v<VERSION>.tar.gz` while the frozen `8`-symbol `srx-mobile` C-ABI stays unchanged.
-* **Standalone package (`cargo xtask package --target icons`):** Validates all `734` icons and emits `sharbh-icons-v<VERSION>.tar.gz` (plus `.zip` when `zip` is available) containing `svg/`, `mobile/`, `preview.html`, `LICENSE`, `NOTICE`, and `README.md`.
+* **Standalone package (`cargo xtask package --target icons`):** Validates all `734` icons and emits `sharbh-icons-v<VERSION>.tar.gz` (plus `.zip` when available) with `svg/`, `mobile/`, `preview.html`, `LICENSE`, `NOTICE`, and `README.md`. `release assemble` emits `manifests/homebrew/Formula/sharbh-icons.rb`.
 * **Validation CLI (`cargo xtask icons`):** Runs `check`, `preview` (`dist/icons/preview.html`), and `export --set trinity|ui|file|all --target svg|mobile`.
-* **User CLI (`srx icons`):** Runs `status`, `check`, `list`, `resolve`, and `export` directly from `srx-icons` with `--json` output and symlink-safe file writes.
+* **User CLI (`srx icons`):** Runs `status`, `check`, `list`, `resolve`, `export`, and `preview` directly from `srx-icons`. `srx doctor --json` reports `theme.icon_catalog`.
 * **Freshness tracking (`srx-xtask`):** `prebuilt_is_fresh` watches five shared files for `srx-font` and four (`ir.rs`, `trinity_vectors.rs`, `ui_icons.rs`, `file_icons.rs`) for `srx-site`.
 
 ---
