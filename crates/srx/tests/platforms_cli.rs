@@ -761,3 +761,232 @@ fn srx_hub_webseed_pull_fail_closed_and_validation_checks() -> TestResult {
     let _ = std::fs::remove_dir_all(&dir);
     Ok(())
 }
+
+fn find_sibling_srx_proxy() -> Option<std::path::PathBuf> {
+    let name = if cfg!(windows) {
+        "srx-proxy.exe"
+    } else {
+        "srx-proxy"
+    };
+    let dir = std::path::Path::new(env!("CARGO_BIN_EXE_srx")).parent()?;
+    let candidate = dir.join(name);
+    if candidate.is_file() {
+        return Some(candidate);
+    }
+    let parent_candidate = dir.parent()?.join(name);
+    if parent_candidate.is_file() {
+        return Some(parent_candidate);
+    }
+    None
+}
+
+fn assert_no_hub_temp_files(dir: &std::path::Path) -> TestResult {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let s = name.to_string_lossy();
+        assert!(
+            !s.starts_with(".srx-hub-fetch.spec.")
+                && !s.starts_with(".srx-hub-snapshot.stage.")
+                && !s.starts_with(".srx-hub.tmp."),
+            "leftover temporary Hub file found: {s}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn srx_hub_live_cross_binary_wire_parity_with_real_srx_proxy() -> TestResult {
+    let Some(proxy_bin) = find_sibling_srx_proxy() else {
+        eprintln!("skipping live cross-binary test: sibling srx-proxy binary not yet built");
+        return Ok(());
+    };
+
+    let dir = std::env::temp_dir().join(format!("srx-platforms-cross-bin-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&dir)?;
+    let root_path = dir.join("root.json");
+    let snap_path = dir.join("snapshot.json");
+    std::fs::write(&root_path, HUB_DEMO_ROOT_JSON)?;
+    std::fs::write(&snap_path, HUB_DEMO_SNAPSHOT_JSON)?;
+
+    // Case 1: srx hub sync -> srx-proxy mode=artifact (no expected_sha256).
+    let sync_dest = dir.join("synced.json");
+    let sync_out = srx_bin()
+        .args([
+            "hub",
+            "sync",
+            "--url",
+            "https://127.0.0.1:443/snapshots/latest.json",
+            "--root",
+        ])
+        .arg(&root_path)
+        .arg("--dest")
+        .arg(&sync_dest)
+        .args([
+            "--egress-tier",
+            "internet_relay",
+            "--redirect-host",
+            "cdn.sharbh.dev",
+            "--proxy-bin",
+        ])
+        .arg(&proxy_bin)
+        .output()?;
+    assert!(!sync_out.status.success());
+    let sync_err = String::from_utf8_lossy(&sync_out.stderr);
+    assert!(
+        !sync_err.contains("invalid --hub-fetch-json payload")
+            && !sync_err.contains("does not accept"),
+        "wire schema mismatch on sync: {sync_err}"
+    );
+    assert!(
+        sync_err.contains("ipv4_loopback"),
+        "expected ipv4_loopback SSRF block on sync: {sync_err}"
+    );
+    assert!(!sync_dest.exists());
+    assert_no_hub_temp_files(&dir)?;
+
+    // Case 2: srx hub pull -> srx-proxy mode=artifact (with expected_sha256 + auth_bearer_env).
+    let pull_dest = dir.join("pulled.wasm");
+    let pull_out = srx_bin()
+        .env_remove("SRX_CROSS_BIN_MISSING_TOKEN")
+        .args(["hub", "pull", "--snapshot"])
+        .arg(&snap_path)
+        .arg("--root")
+        .arg(&root_path)
+        .args(["--id", "plugins-wasi/echo", "--dest"])
+        .arg(&pull_dest)
+        .args([
+            "--now-utc",
+            "1800000001",
+            "--allow-wasi-plugins",
+            "--egress-tier",
+            "internet_relay",
+            "--auth-bearer-env",
+            "SRX_CROSS_BIN_MISSING_TOKEN",
+            "--proxy-bin",
+        ])
+        .arg(&proxy_bin)
+        .output()?;
+    assert!(!pull_out.status.success());
+    let pull_err = String::from_utf8_lossy(&pull_out.stderr);
+    assert!(
+        !pull_err.contains("invalid --hub-fetch-json payload")
+            && !pull_err.contains("does not accept"),
+        "wire schema mismatch on pull: {pull_err}"
+    );
+    assert!(
+        pull_err.contains("missing environment variable 'SRX_CROSS_BIN_MISSING_TOKEN'"),
+        "expected missing auth_bearer_env rejection on pull: {pull_err}"
+    );
+    assert!(!pull_dest.exists());
+    assert_no_hub_temp_files(&dir)?;
+
+    // Case 3: srx hub pin-pull -> srx-proxy mode=weight.
+    let commit = "c".repeat(40);
+    let sha = "d".repeat(64);
+    let weight_url = format!("https://127.0.0.1:443/org/demo/resolve/{commit}/model.gguf");
+    let pin_dest = dir.join("model.gguf");
+    let prov_dest = dir.join("provenance.json");
+    let pin_out = srx_bin()
+        .args([
+            "hub",
+            "pin-pull",
+            "--url",
+            &weight_url,
+            "--commit",
+            &commit,
+            "--sha256",
+            &sha,
+            "--bytes",
+            "4096",
+            "--license",
+            "Apache-2.0",
+            "--dest",
+        ])
+        .arg(&pin_dest)
+        .arg("--provenance-out")
+        .arg(&prov_dest)
+        .args(["--egress-tier", "internet_relay", "--proxy-bin"])
+        .arg(&proxy_bin)
+        .output()?;
+    assert!(!pin_out.status.success());
+    let pin_err = String::from_utf8_lossy(&pin_out.stderr);
+    assert!(
+        !pin_err.contains("invalid --hub-fetch-json payload")
+            && !pin_err.contains("does not accept"),
+        "wire schema mismatch on pin-pull: {pin_err}"
+    );
+    assert!(
+        pin_err.contains("ipv4_loopback"),
+        "expected ipv4_loopback SSRF block on pin-pull: {pin_err}"
+    );
+    assert!(!pin_dest.exists());
+    assert!(!prov_dest.exists());
+    assert_no_hub_temp_files(&dir)?;
+
+    // Case 4: srx hub webseed-pull -> srx-proxy mode=webseed.
+    let piece_hash = "a".repeat(64);
+    let ws_dest = dir.join("blob.bin");
+    let ws_out = srx_bin()
+        .args([
+            "hub",
+            "webseed-pull",
+            "--url",
+            "https://127.0.0.1:443/webseed/blob.bin",
+            "--bytes",
+            "16",
+            "--piece-length",
+            "16384",
+            "--piece-hash",
+            &piece_hash,
+            "--merkle-root",
+            &piece_hash,
+            "--dest",
+        ])
+        .arg(&ws_dest)
+        .args(["--egress-tier", "internet_relay", "--proxy-bin"])
+        .arg(&proxy_bin)
+        .output()?;
+    assert!(!ws_out.status.success());
+    let ws_err = String::from_utf8_lossy(&ws_out.stderr);
+    assert!(
+        !ws_err.contains("invalid --hub-fetch-json payload") && !ws_err.contains("does not accept"),
+        "wire schema mismatch on webseed-pull: {ws_err}"
+    );
+    assert!(
+        ws_err.contains("ipv4_loopback"),
+        "expected ipv4_loopback SSRF block on webseed-pull: {ws_err}"
+    );
+    assert!(!ws_dest.exists());
+    assert_no_hub_temp_files(&dir)?;
+
+    // Case 5: symlinked --proxy-bin rejected before exec on Unix.
+    #[cfg(unix)]
+    {
+        let proxy_link = dir.join("proxy-link");
+        std::os::unix::fs::symlink(&proxy_bin, &proxy_link)?;
+        let link_out = srx_bin()
+            .args([
+                "hub",
+                "sync",
+                "--url",
+                "https://127.0.0.1:443/snapshots/latest.json",
+                "--root",
+            ])
+            .arg(&root_path)
+            .arg("--dest")
+            .arg(&sync_dest)
+            .args(["--egress-tier", "internet_relay", "--proxy-bin"])
+            .arg(&proxy_link)
+            .output()?;
+        assert!(!link_out.status.success());
+        let link_err = String::from_utf8_lossy(&link_out.stderr);
+        assert!(
+            link_err.contains("proxy-bin must be a regular non-symlink file"),
+            "expected symlink rejection on --proxy-bin: {link_err}"
+        );
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}
