@@ -76,3 +76,211 @@ fn decode_ext_tlv_rejects_unknown_must_understand_and_accepts_mesh_job_ctx() {
     .unwrap_or_else(|e| panic!("encode unknown tlv: {e}"));
     assert!(decode_ext_tlv(&unknown, &[EXT_TAG_MESH_JOB_CTX]).is_err());
 }
+
+#[test]
+fn preempt_and_admit_local_kills_guest_pid_releases_row_and_starts_60s_cooldown()
+-> Result<(), String> {
+    use srx_kernel::{
+        LeaseOrigin, ResourceLeaseBroker, ResourcePriority, ResourceRequest, SlotDecision, WorkerId,
+    };
+    use srx_store::KernelStore;
+    use srxd::mesh::MeshSupervisor;
+    use srxd::sup::{
+        MESH_DONOR_COOLDOWN_SECS, MESH_PREEMPT_REAP_TIMEOUT_MS, kill_and_reap_pid_bounded,
+    };
+    use std::time::{Duration, Instant};
+
+    let store = KernelStore::open_in_memory().map_err(|e| e.to_string())?;
+    let gib = 1024 * 1024 * 1024u64;
+    store.set_host_budget_bytes(32 * gib);
+    let now_mono = Instant::now();
+    let now_ns = 1_000_000_000_000i64;
+
+    // Spawn a real harmless sleep process representing a guest srx-llm-local worker.
+    let mut child = std::process::Command::new("sleep")
+        .arg("30")
+        .spawn()
+        .map_err(|e| format!("spawn sleep victim: {e}"))?;
+    let victim_pid = child.id();
+
+    let guest_req = ResourceRequest {
+        holder_id: WorkerId(uuid::Uuid::from_bytes([0xA1; 16])),
+        task_id: None,
+        priority: ResourcePriority::BackgroundIo,
+        cpu_rss_bytes: gib,
+        gpu_vram_bytes: 8 * gib,
+        codec_slots: 0,
+        parent_grant_id: None,
+        ttl_ns: 60_000_000_000,
+        enqueued_ns: now_ns,
+        pid: Some(victim_pid),
+        single_gpu_cap: true,
+    };
+    let guest_grant = match store
+        .request_slot_or_preempt(&guest_req, LeaseOrigin::PersonalMesh, now_ns)
+        .map_err(|e| e.to_string())?
+    {
+        SlotDecision::Granted(g) => g,
+        other => return Err(format!("expected guest grant, got {other:?}")),
+    };
+
+    let local_req = ResourceRequest {
+        holder_id: WorkerId(uuid::Uuid::from_bytes([0xB2; 16])),
+        task_id: None,
+        priority: ResourcePriority::Interactive,
+        cpu_rss_bytes: gib,
+        gpu_vram_bytes: 8 * gib,
+        codec_slots: 0,
+        parent_grant_id: None,
+        ttl_ns: 60_000_000_000,
+        enqueued_ns: now_ns,
+        pid: Some(std::process::id()),
+        single_gpu_cap: true,
+    };
+
+    let mut msup = MeshSupervisor::new();
+    let start = Instant::now();
+    let decision = msup
+        .preempt_and_admit_local(&store, &local_req, now_mono, now_ns, |victim| {
+            let _ = child.kill();
+            let _ = child.wait();
+            victim
+                .pid
+                .is_some_and(|p| kill_and_reap_pid_bounded(p, MESH_PREEMPT_REAP_TIMEOUT_MS))
+        })
+        .map_err(|e| e.to_string())?;
+    assert!(
+        start.elapsed() <= Duration::from_millis(MESH_PREEMPT_REAP_TIMEOUT_MS),
+        "preemption exceeded 500 ms reap budget"
+    );
+    assert!(matches!(decision, SlotDecision::Granted(_)));
+
+    let active = store
+        .list_active_grants(now_ns)
+        .map_err(|e| e.to_string())?;
+    assert!(
+        active.iter().all(|g| g.grant_id != guest_grant.grant_id),
+        "guest grant must be released after preemption"
+    );
+
+    assert!(msup.is_in_cooldown(now_mono, now_ns));
+    assert!(msup.is_in_cooldown(
+        now_mono + Duration::from_secs(MESH_DONOR_COOLDOWN_SECS - 1),
+        now_ns + ((MESH_DONOR_COOLDOWN_SECS as i64 - 1) * 1_000_000_000),
+    ));
+    assert!(!msup.is_in_cooldown(
+        now_mono + Duration::from_secs(MESH_DONOR_COOLDOWN_SECS + 1),
+        now_ns + ((MESH_DONOR_COOLDOWN_SECS as i64 + 1) * 1_000_000_000),
+    ));
+    Ok(())
+}
+
+#[test]
+fn verify_staged_blob_atomic_renames_before_hash_and_airgap_blocks_enable() -> Result<(), String> {
+    use srx_proto::EgressTier;
+    use srxd::mesh::{MeshSupervisor, verify_staged_blob_atomic};
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let mut msup = MeshSupervisor::new();
+    assert!(msup.enable(EgressTier::AirgapLocal, 1_000, None).is_err());
+    assert!(!msup.enabled);
+    assert!(msup.enable(EgressTier::LanVpnMesh, 2_000, None).is_ok());
+    assert!(msup.enabled);
+    msup.on_egress_change(EgressTier::AirgapLocal, 3_000, None);
+    assert!(!msup.enabled);
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let root = std::env::temp_dir().join(format!("srxd-mesh-stage-{}-{nanos}", std::process::id()));
+    let staging = root.join("staging");
+    let verified = root.join("verified");
+    fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
+
+    let payload = b"verified-mesh-blob-bytes";
+    let expected = blake3::hash(payload).to_hex().to_string();
+    let staged_ok = staging.join("ok.part");
+    fs::write(&staged_ok, payload).map_err(|e| e.to_string())?;
+    let dest = verify_staged_blob_atomic(&staged_ok, &verified, &expected)?;
+    assert!(
+        !staged_ok.exists(),
+        "staged file must be renamed out before verification"
+    );
+    assert!(dest.exists());
+
+    let staged_bad = staging.join("bad.part");
+    fs::write(&staged_bad, b"tampered").map_err(|e| e.to_string())?;
+    let bad_hex = "a".repeat(64);
+    assert!(verify_staged_blob_atomic(&staged_bad, &verified, &bad_hex).is_err());
+    assert!(!verified.join(format!("{bad_hex}.blob")).exists());
+
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+#[test]
+fn cuj_1_to_4_supervisor_lifecycle_and_exit_75_contract() -> Result<(), String> {
+    use srx_proto::{
+        DonorProfile, EgressTier, HOLD_EXIT_CODE, HoldReason, MeshHopTrailer, PressureLevel,
+        rpc_kind,
+    };
+    use srxd::mesh::MeshSupervisor;
+    use std::time::Instant;
+
+    assert_eq!(HOLD_EXIT_CODE, 75);
+    assert_eq!(rpc_kind::CMD_MESH_ENABLE, 0x0B00);
+    assert_eq!(rpc_kind::CMD_MESH_HEARTBEAT, 0x0B0F);
+
+    let mut msup = MeshSupervisor::new();
+    // CUJ 4: AirgapLocal fails closed with 0 MiB RSS.
+    assert!(msup.enable(EgressTier::AirgapLocal, 100, None).is_err());
+    assert!(!msup.enabled);
+
+    // CUJ 1: Enable under LanVpnMesh, inspect status, record hop trailer, explain job.
+    assert!(msup.enable(EgressTier::LanVpnMesh, 200, None).is_ok());
+    let status = msup.status_json(Instant::now(), 200, 1, 2);
+    assert_eq!(status.get("enabled").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(
+        status
+            .get("donor_profile")
+            .and_then(|v| serde_json::from_value::<DonorProfile>(v.clone()).ok()),
+        Some(DonorProfile::Opportunistic)
+    );
+    msup.record_job_hop(
+        "job-42",
+        MeshHopTrailer {
+            peer_short_id: "dsk01".to_owned(),
+            transport_path: "DirectQuic".to_owned(),
+            active_device: "metal".to_owned(),
+            grammar_mode: "constrained".to_owned(),
+            cas_sync_ms: 8,
+            queue_ms: 1,
+            net_rtt_us: 450,
+            compute_ms: 120,
+            pressure_level: PressureLevel::Nominal,
+            abort_reason: Some(HoldReason::DonorPreempted),
+        },
+    );
+    let explained = msup.explain_job("job-42");
+    assert_eq!(
+        explained
+            .get("hops")
+            .and_then(|v| v.as_array())
+            .map(Vec::len),
+        Some(1)
+    );
+
+    // CUJ 2: Pause and cooldown.
+    let now_mono = Instant::now();
+    assert!(msup.pause(7_200, now_mono, 300, None).is_ok());
+    msup.start_cooldown(now_mono, 300);
+    assert!(msup.is_in_cooldown(now_mono, 300));
+
+    // Disable cleanly.
+    let off = msup.disable(400, None);
+    assert_eq!(off.get("enabled").and_then(|v| v.as_bool()), Some(false));
+    assert_eq!(off.get("iroh_rss_mib").and_then(|v| v.as_u64()), Some(0));
+    Ok(())
+}

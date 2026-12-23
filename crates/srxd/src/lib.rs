@@ -7,6 +7,7 @@ pub mod antigravity;
 pub mod blob;
 pub mod market;
 pub mod mcp_diag;
+pub mod mesh;
 pub mod opencode;
 pub mod orchestration;
 pub mod proximity;
@@ -278,6 +279,7 @@ pub struct DaemonRuntime {
     pub(crate) subagents: Mutex<Vec<antigravity::SubagentEntry>>,
     pub blob: blob::BlobRuntime,
     proximity: Mutex<proximity::ProximitySupervisor>,
+    mesh_sup: Mutex<mesh::MeshSupervisor>,
     pub(crate) ag_settings: Mutex<srx_proto::AntigravitySettingsDto>,
 }
 
@@ -285,6 +287,9 @@ impl Drop for DaemonRuntime {
     fn drop(&mut self) {
         if let Ok(mut sup) = self.proximity.lock() {
             let _ = sup.disable(SystemClock.now_ns(), "daemon_shutdown", None);
+        }
+        if let Ok(mut msup) = self.mesh_sup.lock() {
+            msup.stop_worker();
         }
         let _ = self.sup.tx.try_send(sup::SupCmd::Shutdown);
     }
@@ -491,6 +496,7 @@ impl DaemonRuntime {
             subagents: Mutex::new(Vec::new()),
             blob,
             proximity: Mutex::new(proximity::ProximitySupervisor::new()),
+            mesh_sup: Mutex::new(mesh::MeshSupervisor::new()),
             ag_settings: Mutex::new(ag_settings),
         })
     }
@@ -1454,6 +1460,173 @@ impl DaemonRuntime {
                 let resp =
                     sup.record_worker_sync(self.axes.egress, &req, now_mono, now_ns, Some(&audit));
                 encode_json(&resp)
+            }
+            rpc_kind::CMD_MESH_ENABLE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::CMD_MESH_ENABLE));
+                }
+                let now_ns = SystemClock.now_ns();
+                let mut msup = self
+                    .mesh_sup
+                    .lock()
+                    .map_err(|_| DaemonError::Io("mesh_sup lock poisoned".to_owned()))?;
+                let audit = self
+                    .audit_db
+                    .lock()
+                    .map_err(|_| DaemonError::Io("audit_db lock poisoned".to_owned()))?;
+                let resp = msup
+                    .enable(self.axes.egress, now_ns, Some(&audit))
+                    .map_err(DaemonError::BadRequest)?;
+                encode_json(&resp)
+            }
+            rpc_kind::CMD_MESH_DISABLE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::CMD_MESH_DISABLE));
+                }
+                let now_ns = SystemClock.now_ns();
+                let mut msup = self
+                    .mesh_sup
+                    .lock()
+                    .map_err(|_| DaemonError::Io("mesh_sup lock poisoned".to_owned()))?;
+                let audit = self
+                    .audit_db
+                    .lock()
+                    .map_err(|_| DaemonError::Io("audit_db lock poisoned".to_owned()))?;
+                encode_json(&msup.disable(now_ns, Some(&audit)))
+            }
+            rpc_kind::CMD_MESH_STATUS => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::CMD_MESH_STATUS));
+                }
+                let now_mono = Instant::now();
+                let now_ns = SystemClock.now_ns();
+                let active_leases = self
+                    .kernel_db
+                    .lock()
+                    .ok()
+                    .and_then(|k| k.list_active_grants(now_ns).ok())
+                    .map(|g| g.len())
+                    .unwrap_or(0);
+                let mut msup = self
+                    .mesh_sup
+                    .lock()
+                    .map_err(|_| DaemonError::Io("mesh_sup lock poisoned".to_owned()))?;
+                let audit = self
+                    .audit_db
+                    .lock()
+                    .map_err(|_| DaemonError::Io("audit_db lock poisoned".to_owned()))?;
+                msup.on_egress_change(self.axes.egress, now_ns, Some(&audit));
+                let peers = msup.paired_peer_count();
+                encode_json(&msup.status_json(now_mono, now_ns, active_leases, peers))
+            }
+            rpc_kind::CMD_MESH_PAUSE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::CMD_MESH_PAUSE));
+                }
+                #[derive(Deserialize)]
+                struct PauseReq {
+                    duration_secs: u64,
+                }
+                let req: PauseReq = decode_json(&env.body_bytes)?;
+                let now_mono = Instant::now();
+                let now_ns = SystemClock.now_ns();
+                let mut msup = self
+                    .mesh_sup
+                    .lock()
+                    .map_err(|_| DaemonError::Io("mesh_sup lock poisoned".to_owned()))?;
+                let audit = self
+                    .audit_db
+                    .lock()
+                    .map_err(|_| DaemonError::Io("audit_db lock poisoned".to_owned()))?;
+                let resp = msup
+                    .pause(req.duration_secs, now_mono, now_ns, Some(&audit))
+                    .map_err(DaemonError::BadRequest)?;
+                encode_json(&resp)
+            }
+            rpc_kind::CMD_MESH_EVICT => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::CMD_MESH_EVICT));
+                }
+                let now_mono = Instant::now();
+                let now_ns = SystemClock.now_ns();
+                let mut msup = self
+                    .mesh_sup
+                    .lock()
+                    .map_err(|_| DaemonError::Io("mesh_sup lock poisoned".to_owned()))?;
+                msup.start_cooldown(now_mono, now_ns);
+                encode_json(
+                    &serde_json::json!({ "evicted": true, "cooldown_secs": sup::MESH_DONOR_COOLDOWN_SECS }),
+                )
+            }
+            rpc_kind::CMD_MESH_EXPLAIN => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::CMD_MESH_EXPLAIN));
+                }
+                #[derive(Deserialize)]
+                struct ExplainReq {
+                    job_id: String,
+                }
+                let req: ExplainReq = decode_json(&env.body_bytes)?;
+                let msup = self
+                    .mesh_sup
+                    .lock()
+                    .map_err(|_| DaemonError::Io("mesh_sup lock poisoned".to_owned()))?;
+                encode_json(&msup.explain_job(&req.job_id))
+            }
+            rpc_kind::CMD_MESH_DIAG => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::CMD_MESH_DIAG));
+                }
+                #[derive(Deserialize)]
+                struct DiagReq {
+                    trace_id: String,
+                }
+                let req: DiagReq = decode_json(&env.body_bytes)?;
+                let msup = self
+                    .mesh_sup
+                    .lock()
+                    .map_err(|_| DaemonError::Io("mesh_sup lock poisoned".to_owned()))?;
+                encode_json(&msup.explain_job(&req.trace_id))
+            }
+            rpc_kind::CMD_MESH_UPDATE_PEER_TRUST => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(
+                        rpc_kind::CMD_MESH_UPDATE_PEER_TRUST,
+                    ));
+                }
+                let req: srx_proto::MeshPeerTrustUpdateReq = decode_json(&env.body_bytes)?;
+                let now_ns = SystemClock.now_ns();
+                let mut msup = self
+                    .mesh_sup
+                    .lock()
+                    .map_err(|_| DaemonError::Io("mesh_sup lock poisoned".to_owned()))?;
+                let audit = self
+                    .audit_db
+                    .lock()
+                    .map_err(|_| DaemonError::Io("audit_db lock poisoned".to_owned()))?;
+                msup.update_peer_trust(req, now_ns, Some(&audit));
+                encode_json(&serde_json::json!({ "updated": true }))
+            }
+            rpc_kind::CMD_MESH_VERIFY_STAGED_BLOB => {
+                if plane != SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(
+                        rpc_kind::CMD_MESH_VERIFY_STAGED_BLOB,
+                    ));
+                }
+                #[derive(Deserialize)]
+                struct VerifyReq {
+                    staged_path: String,
+                    expected_blake3_hex: String,
+                }
+                let req: VerifyReq = decode_json(&env.body_bytes)?;
+                let verified_dir = self.config.state_dir.join("mesh-verified");
+                let dest = mesh::verify_staged_blob_atomic(
+                    Path::new(&req.staged_path),
+                    &verified_dir,
+                    &req.expected_blake3_hex,
+                )
+                .map_err(DaemonError::BadRequest)?;
+                encode_json(&serde_json::json!({ "verified_path": dest.to_string_lossy() }))
             }
             CMD_AUDIT_EXPORT => {
                 if !matches!(plane, SocketPlane::Client | SocketPlane::Admin) {

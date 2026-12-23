@@ -48,6 +48,54 @@ pub const WORKER_ID_BLOB_IROH: WorkerId =
 /// Deterministic `WorkerId` for `srx-blob --mode bt-public` (`ADR-0016`).
 pub const WORKER_ID_BLOB_BT: WorkerId =
     WorkerId(uuid::Uuid::from_bytes(srx_proto::WORKER_ID_BLOB_BT_BYTES));
+/// Deterministic `WorkerId` for persistent `srx-mesh` network worker (`design/mesh.md`).
+pub const WORKER_ID_MESH_NET: WorkerId =
+    WorkerId(uuid::Uuid::from_bytes(srx_proto::WORKER_ID_MESH_NET_BYTES));
+
+/// Maximum OS exit reap timeout in milliseconds after donor preemption `SIGKILL`.
+pub const MESH_PREEMPT_REAP_TIMEOUT_MS: u64 = 500;
+/// Donor cooldown period in seconds after evicting a guest lease.
+pub const MESH_DONOR_COOLDOWN_SECS: u64 = 60;
+
+/// Terminates a guest worker PID safely without `unsafe` and waits up to `timeout_ms` for exit.
+///
+/// Refuses PID `0` and the current daemon PID.
+pub fn kill_and_reap_pid_bounded(pid: u32, timeout_ms: u64) -> bool {
+    if pid == 0 || pid == std::process::id() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        let pid_str = pid.to_string();
+        let _ = std::process::Command::new("kill")
+            .args(["-KILL", &pid_str])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+        loop {
+            let alive = std::process::Command::new("kill")
+                .args(["-0", &pid_str])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            if !alive {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = timeout_ms;
+        false
+    }
+}
 
 /// Default session approval TTL (`900 s`).
 pub const DEFAULT_APPROVAL_TTL_NS: i64 = 900 * 1_000_000_000;

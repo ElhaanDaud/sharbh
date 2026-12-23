@@ -8,6 +8,7 @@ pub mod breakpoints;
 pub mod fonts;
 pub mod i18n;
 pub mod mcp_host;
+pub mod mesh;
 pub mod morph;
 pub mod overlay;
 pub mod palette;
@@ -46,6 +47,7 @@ pub use mcp_host::{
     render_ui_slot_tree_html, render_ui_slot_tree_plain, tui_fallback_to_ui_slot_tree,
     validate_ui_slot_tree,
 };
+pub use mesh::{MeshBannerState, MeshPeerBadge, MeshUiIntent};
 pub use morph::{
     BACKDROP_VIBRANCY_MAX_HZ, BACKOFF_WINDOW_MS, BASE_COOLDOWN_MS, BackdropMode,
     CRITICAL_AVAILABLE_RAM_BYTES, CRITICAL_PSI_BPS, ClampReason, DEFAULT_REFRESH_MHZ,

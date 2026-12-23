@@ -27,6 +27,7 @@ srx-mcp.workspace = true
 srx-store.workspace = true
 srx-pty-sys.workspace = true
 srx-collab = { workspace = true, default-features = false }
+srx-remote.workspace = true
 srx-sandbox-sys.workspace = true
 srx-sandbox = { workspace = true, default-features = false }
 blake3 = { workspace = true, features = ["std"] }
