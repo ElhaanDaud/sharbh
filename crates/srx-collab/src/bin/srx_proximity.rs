@@ -13,7 +13,36 @@ use srx_collab::{CollabSurfaceKind, MailboxEntry, PeerIdentity, PeerRegistry, Wa
 use std::process::ExitCode;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+const MAX_CLI_ARGS: usize = 32;
 const DISCLOSURE: &str = "OS 0x2A00 Device Name may expose host name during foreground BLE session. Stopping srx-proximity stops Sharbh listeners only, not OS Bluetooth controller power.";
+
+const fn is_invisible_format(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'
+            | '\u{1160}'
+            | '\u{17B4}'
+            | '\u{17B5}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{3164}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{FFF9}'..='\u{FFFB}'
+    )
+}
+
+fn sanitize_for_stderr(raw: &str) -> String {
+    raw.chars()
+        .filter(|c| !is_invisible_format(*c) && !c.is_control())
+        .take(64)
+        .collect()
+}
 
 fn print_help() {
     println!("srx-proximity - Isolated desktop BLE 5 GATT proximity worker");
@@ -86,7 +115,9 @@ fn run_self_test(ttl_secs: u64, json: bool) -> Result<(), String> {
     }
     let mut reassembled = vec![Vec::<u8>::new(); xfer.leaves.len()];
     while let Some(frag) = adapter.recv_fragment().map_err(|e| e.to_string())? {
-        let slot = &mut reassembled[usize::from(frag.leaf_index)];
+        let Some(slot) = reassembled.get_mut(usize::from(frag.leaf_index)) else {
+            return Err("received fragment with out-of-bounds leaf index".to_owned());
+        };
         if usize::from(frag.offset) == slot.len() {
             slot.extend_from_slice(&frag.payload);
         }
@@ -140,6 +171,17 @@ fn run_self_test(ttl_secs: u64, json: bool) -> Result<(), String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.len() > MAX_CLI_ARGS {
+        eprintln!("error: too many arguments (max {MAX_CLI_ARGS})");
+        return ExitCode::FAILURE;
+    }
+    if args
+        .iter()
+        .any(|a| a.chars().any(|c| c.is_control() || is_invisible_format(c)))
+    {
+        eprintln!("error: control or invisible characters rejected in CLI arguments");
+        return ExitCode::FAILURE;
+    }
     if args.iter().any(|a| a == "--help" || a == "-h") {
         print_help();
         return ExitCode::SUCCESS;
@@ -150,7 +192,9 @@ fn main() -> ExitCode {
     }
 
     let mut ttl_secs = PROXIMITY_DEFAULT_TTL_SECS;
+    let mut ttl_seen = false;
     let mut adapter = "mock".to_owned();
+    let mut adapter_seen = false;
     let mut self_test = false;
     let mut json = false;
 
@@ -158,10 +202,19 @@ fn main() -> ExitCode {
     while i < args.len() {
         match args[i].as_str() {
             "--ttl" => {
+                if ttl_seen {
+                    eprintln!("error: duplicate --ttl flag");
+                    return ExitCode::FAILURE;
+                }
+                ttl_seen = true;
                 let Some(raw) = args.get(i + 1) else {
                     eprintln!("error: missing value for --ttl");
                     return ExitCode::FAILURE;
                 };
+                if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
+                    eprintln!("error: --ttl must be ASCII digits in 1..={PROXIMITY_MAX_TTL_SECS}");
+                    return ExitCode::FAILURE;
+                }
                 match raw.parse::<u64>() {
                     Ok(v) if (1..=PROXIMITY_MAX_TTL_SECS).contains(&v) => ttl_secs = v,
                     _ => {
@@ -172,10 +225,19 @@ fn main() -> ExitCode {
                 i += 2;
             }
             "--adapter" => {
+                if adapter_seen {
+                    eprintln!("error: duplicate --adapter flag");
+                    return ExitCode::FAILURE;
+                }
+                adapter_seen = true;
                 let Some(raw) = args.get(i + 1) else {
                     eprintln!("error: missing value for --adapter");
                     return ExitCode::FAILURE;
                 };
+                if !matches!(raw.as_str(), "mock" | "bluez" | "os-leaf") {
+                    eprintln!("error: unsupported adapter `{}`", sanitize_for_stderr(raw));
+                    return ExitCode::FAILURE;
+                }
                 adapter = raw.clone();
                 i += 2;
             }
@@ -188,17 +250,21 @@ fn main() -> ExitCode {
                 i += 1;
             }
             other => {
-                eprintln!("error: unknown argument `{other}`");
+                eprintln!("error: unknown argument `{}`", sanitize_for_stderr(other));
                 return ExitCode::FAILURE;
             }
         }
     }
 
     if self_test {
+        if adapter != "mock" {
+            eprintln!("error: --self-test is permitted only with --adapter mock");
+            return ExitCode::FAILURE;
+        }
         return match run_self_test(ttl_secs, json) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
-                eprintln!("error: {e}");
+                eprintln!("error: {}", sanitize_for_stderr(&e));
                 ExitCode::FAILURE
             }
         };
@@ -216,7 +282,10 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
         other => {
-            eprintln!("error: unsupported adapter `{other}`");
+            eprintln!(
+                "error: unsupported adapter `{}`",
+                sanitize_for_stderr(other)
+            );
             ExitCode::FAILURE
         }
     }

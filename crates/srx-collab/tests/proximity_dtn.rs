@@ -7,10 +7,12 @@
 
 use ed25519_dalek::SigningKey;
 use srx_collab::dtn::{
-    LeafChunkSize, MockFaultRadioAdapter, PROXIMITY_DEFAULT_MAX_BYTES, PROXIMITY_HARD_MAX_BYTES,
-    PROXIMITY_MAX_ATT_PAYLOAD_BYTES, ProximityAuditRollup, ProximitySackReceiver,
-    ProximityX25519Key, RadioAdapter, SessionTtlGuard, build_chunked_transfer, fragment_leaf,
-    open_proximity_mailbox, seal_proximity_mailbox, validate_payload_size,
+    BleAttFragment, LeafChunkSize, MockFaultRadioAdapter, PROXIMITY_DEFAULT_MAX_BYTES,
+    PROXIMITY_HARD_MAX_BYTES, PROXIMITY_MAX_ATT_PAYLOAD_BYTES, PROXIMITY_MAX_FRAME_PAYLOAD_BYTES,
+    PROXIMITY_MAX_LEAF_BYTES, PROXIMITY_MAX_LEAVES, PROXIMITY_MAX_MOCK_QUEUE, ProximityAuditRollup,
+    ProximitySackReceiver, ProximitySealedBox, ProximityX25519Key, RadioAdapter, SessionTtlGuard,
+    build_chunked_transfer, fragment_leaf, open_proximity_mailbox, seal_proximity_mailbox,
+    validate_payload_size,
 };
 use srx_collab::{CollabSurfaceKind, MailboxEntry, PeerIdentity, PeerRegistry, WanFrame};
 use std::process::Command;
@@ -250,5 +252,305 @@ fn srx_proximity_binary_cli_checks() -> Result<(), Box<dyn std::error::Error>> {
         flags: 0,
         payload: Vec::new(),
     };
+    Ok(())
+}
+
+#[test]
+fn hardening_seal_open_sack_ttl_radio_and_cli_bounds() -> Result<(), Box<dyn std::error::Error>> {
+    let (sender_sk, registry, recipient_key, sender_id) = make_peer_pair();
+    let now_ns = 1_000_000_000_000i64;
+    let valid_entry = MailboxEntry {
+        recipient_node_id: [0x55u8; 32],
+        sender_node_id: sender_id,
+        epoch: 1,
+        seq: 1,
+        mls_ciphertext: b"ok".to_vec(),
+        expires_ns: now_ns + 60_000_000_000,
+    };
+
+    // seal_proximity_mailbox rejects mismatched sender_node_id, zero node IDs, and expires_ns <= 0.
+    let mut bad_sender = valid_entry.clone();
+    bad_sender.sender_node_id = [0x99u8; 32];
+    assert!(
+        seal_proximity_mailbox(
+            &bad_sender,
+            &sender_sk,
+            &recipient_key.public_key(),
+            false,
+            "chg-1"
+        )
+        .is_err()
+    );
+    let mut zero_sender = valid_entry.clone();
+    zero_sender.sender_node_id = [0u8; 32];
+    assert!(
+        seal_proximity_mailbox(
+            &zero_sender,
+            &sender_sk,
+            &recipient_key.public_key(),
+            false,
+            "chg-1"
+        )
+        .is_err()
+    );
+    let mut zero_recipient = valid_entry.clone();
+    zero_recipient.recipient_node_id = [0u8; 32];
+    assert!(
+        seal_proximity_mailbox(
+            &zero_recipient,
+            &sender_sk,
+            &recipient_key.public_key(),
+            false,
+            "chg-1"
+        )
+        .is_err()
+    );
+    let mut bad_exp = valid_entry.clone();
+    bad_exp.expires_ns = 0;
+    assert!(
+        seal_proximity_mailbox(
+            &bad_exp,
+            &sender_sk,
+            &recipient_key.public_key(),
+            false,
+            "chg-1"
+        )
+        .is_err()
+    );
+
+    // Hint sanitization removes shell metacharacters and control characters.
+    let hint_err = validate_payload_size(PROXIMITY_HARD_MAX_BYTES + 1, true, "chg;id\n\u{202E}")
+        .err()
+        .map(|e| e.to_string())
+        .unwrap_or_default();
+    assert!(
+        hint_err.contains("run `srx bundle export --change chgid`"),
+        "expected sanitized hint, got: {hint_err}"
+    );
+    assert!(!hint_err.contains('\u{202E}'));
+
+    // open_proximity_mailbox rejects non-zero flags, oversized frame payload, oversized armor,
+    // zero nonce/node IDs, truncated ciphertext, and wrong recipient X25519 key.
+    let frame = seal_proximity_mailbox(
+        &valid_entry,
+        &sender_sk,
+        &recipient_key.public_key(),
+        false,
+        "chg-1",
+    )?;
+    let mut rollup = ProximityAuditRollup::default();
+
+    let mut flagged = frame.clone();
+    flagged.flags = 1;
+    assert!(
+        open_proximity_mailbox(&flagged, &recipient_key, &registry, now_ns, &mut rollup).is_err()
+    );
+    assert_eq!(rollup.dropped_invalid_packets, 1);
+
+    let oversized = WanFrame {
+        channel: srx_collab::dtn::PROXIMITY_WAN_CHANNEL,
+        flags: 0,
+        payload: vec![0u8; PROXIMITY_MAX_FRAME_PAYLOAD_BYTES + 1],
+    };
+    assert!(
+        open_proximity_mailbox(&oversized, &recipient_key, &registry, now_ns, &mut rollup).is_err()
+    );
+    assert_eq!(rollup.size_limit_rejects, 1);
+
+    let mut sealed: ProximitySealedBox = postcard::from_bytes(&frame.payload)?;
+    sealed.nonce = [0u8; 12];
+    let zero_nonce_frame = WanFrame {
+        channel: srx_collab::dtn::PROXIMITY_WAN_CHANNEL,
+        flags: 0,
+        payload: postcard::to_allocvec(&sealed)?,
+    };
+    assert!(
+        open_proximity_mailbox(
+            &zero_nonce_frame,
+            &recipient_key,
+            &registry,
+            now_ns,
+            &mut rollup
+        )
+        .is_err()
+    );
+
+    let mut short_ct: ProximitySealedBox = postcard::from_bytes(&frame.payload)?;
+    short_ct.ciphertext = vec![1u8; 15];
+    let short_ct_frame = WanFrame {
+        channel: srx_collab::dtn::PROXIMITY_WAN_CHANNEL,
+        flags: 0,
+        payload: postcard::to_allocvec(&short_ct)?,
+    };
+    assert!(
+        open_proximity_mailbox(
+            &short_ct_frame,
+            &recipient_key,
+            &registry,
+            now_ns,
+            &mut rollup
+        )
+        .is_err()
+    );
+
+    let mut big_armor: ProximitySealedBox = postcard::from_bytes(&frame.payload)?;
+    big_armor.sshsig_armor = "A".repeat(2_049);
+    let big_armor_frame = WanFrame {
+        channel: srx_collab::dtn::PROXIMITY_WAN_CHANNEL,
+        flags: 0,
+        payload: postcard::to_allocvec(&big_armor)?,
+    };
+    assert!(
+        open_proximity_mailbox(
+            &big_armor_frame,
+            &recipient_key,
+            &registry,
+            now_ns,
+            &mut rollup
+        )
+        .is_err()
+    );
+
+    let mut zero_id_box: ProximitySealedBox = postcard::from_bytes(&frame.payload)?;
+    zero_id_box.sender_node_id = [0u8; 32];
+    let zero_id_frame = WanFrame {
+        channel: srx_collab::dtn::PROXIMITY_WAN_CHANNEL,
+        flags: 0,
+        payload: postcard::to_allocvec(&zero_id_box)?,
+    };
+    assert!(
+        open_proximity_mailbox(
+            &zero_id_frame,
+            &recipient_key,
+            &registry,
+            now_ns,
+            &mut rollup
+        )
+        .is_err()
+    );
+
+    let wrong_recipient = ProximityX25519Key::from_secret_bytes([0x88u8; 32]);
+    assert!(
+        open_proximity_mailbox(&frame, &wrong_recipient, &registry, now_ns, &mut rollup).is_err()
+    );
+
+    // SACK manifest validation rejects zero transfer_id, zero bao_root, zero leaf hash,
+    // padded extra leaves, and short leaf lists.
+    assert!(build_chunked_transfer([0u8; 16], b"abc", LeafChunkSize::Kib1).is_err());
+    let valid_xfer = build_chunked_transfer([0x05u8; 16], b"abc", LeafChunkSize::Kib1)?;
+
+    let mut bad_m = valid_xfer.manifest.clone();
+    bad_m.transfer_id = [0u8; 16];
+    assert!(ProximitySackReceiver::new(bad_m).is_err());
+
+    let mut bad_root = valid_xfer.manifest.clone();
+    bad_root.bao_root = [0u8; 32];
+    assert!(ProximitySackReceiver::new(bad_root).is_err());
+
+    let mut zero_leaf = valid_xfer.manifest.clone();
+    zero_leaf.leaf_hashes[0] = [0u8; 32];
+    assert!(ProximitySackReceiver::new(zero_leaf).is_err());
+
+    let mut padded = valid_xfer.manifest.clone();
+    padded.leaf_hashes.push([0xAAu8; 32]);
+    assert!(ProximitySackReceiver::new(padded).is_err());
+
+    let mut short = valid_xfer.manifest.clone();
+    short.leaf_hashes.clear();
+    assert!(ProximitySackReceiver::new(short).is_err());
+
+    // SessionTtlGuard fails closed on non-positive wall timestamps.
+    let start = Instant::now();
+    assert!(SessionTtlGuard::new(start, 0, 10).is_err());
+    assert!(SessionTtlGuard::new(start, -1, 10).is_err());
+    let guard = SessionTtlGuard::new(start, 1_000_000_000, 60)?;
+    assert!(guard.is_expired(start, 0));
+    assert!(guard.is_expired(start, -5));
+
+    // MockFaultRadioAdapter enforces empty, leaf_index, offset+len, and queue caps.
+    let mut adapter = MockFaultRadioAdapter::new();
+    assert!(
+        adapter
+            .send_fragment(BleAttFragment {
+                leaf_index: 0,
+                offset: 0,
+                payload: Vec::new(),
+            })
+            .is_err()
+    );
+    assert!(
+        adapter
+            .send_fragment(BleAttFragment {
+                leaf_index: PROXIMITY_MAX_LEAVES as u16,
+                offset: 0,
+                payload: vec![1u8; 4],
+            })
+            .is_err()
+    );
+    assert!(
+        adapter
+            .send_fragment(BleAttFragment {
+                leaf_index: 0,
+                offset: PROXIMITY_MAX_LEAF_BYTES as u16,
+                payload: vec![1u8; 1],
+            })
+            .is_err()
+    );
+    for _ in 0..PROXIMITY_MAX_MOCK_QUEUE {
+        adapter.send_fragment(BleAttFragment {
+            leaf_index: 0,
+            offset: 0,
+            payload: vec![1u8; 1],
+        })?;
+    }
+    assert!(
+        adapter
+            .send_fragment(BleAttFragment {
+                leaf_index: 0,
+                offset: 0,
+                payload: vec![1u8; 1],
+            })
+            .is_err()
+    );
+
+    // srx-proximity CLI rejects +10, duplicate --ttl, --adapter bluez --self-test,
+    // control/invisible chars, and excessive argument count.
+    assert!(
+        !Command::new(PROX_BIN)
+            .args(["--ttl", "+10", "--self-test"])
+            .output()?
+            .status
+            .success()
+    );
+    assert!(
+        !Command::new(PROX_BIN)
+            .args(["--ttl", "10", "--ttl", "20", "--self-test"])
+            .output()?
+            .status
+            .success()
+    );
+    assert!(
+        !Command::new(PROX_BIN)
+            .args(["--adapter", "bluez", "--self-test"])
+            .output()?
+            .status
+            .success()
+    );
+    assert!(
+        !Command::new(PROX_BIN)
+            .args(["--adapter", "mock\u{202E}", "--self-test"])
+            .output()?
+            .status
+            .success()
+    );
+    let too_many: Vec<&str> = std::iter::repeat_n("--json", 33).collect();
+    assert!(
+        !Command::new(PROX_BIN)
+            .args(too_many)
+            .output()?
+            .status
+            .success()
+    );
+
     Ok(())
 }

@@ -17,7 +17,7 @@ use ring::hkdf::{HKDF_SHA256, KeyType, Salt};
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use subtle::ConstantTimeEq;
 use zeroize::{Zeroize, Zeroizing};
 
@@ -39,9 +39,29 @@ pub const PROXIMITY_MAX_TTL_SECS: u64 = 86_400;
 pub const PROXIMITY_WAN_CHANNEL: u16 = srx_proto::rpc_kind::CMD_PROXIMITY_WORKER_SYNC;
 /// Maximum leaves tracked by [`ProximitySackReceiver`] (`512` x `1 KiB` = `512 KiB`).
 pub const PROXIMITY_MAX_LEAVES: usize = 512;
+/// Maximum serialized `ProximitySealedBox` payload inside a `WanFrame` (`260 KiB`).
+pub const PROXIMITY_MAX_FRAME_PAYLOAD_BYTES: usize = PROXIMITY_HARD_MAX_BYTES + 4_096;
+/// Maximum queued fragments inside [`MockFaultRadioAdapter`].
+pub const PROXIMITY_MAX_MOCK_QUEUE: usize = 4_096;
 
+const PROXIMITY_MAX_SEALED_CIPHERTEXT_BYTES: usize = PROXIMITY_HARD_MAX_BYTES + 1_024;
+const PROXIMITY_MAX_SSHSIG_ARMOR_BYTES: usize = 2_048;
+const PROXIMITY_AEAD_TAG_BYTES: usize = 16;
 const PROXIMITY_SIGN_DOMAIN: &[u8] = b"SRX-PROXIMITY-DTN-V1\0";
 const PROXIMITY_HKDF_INFO: &[u8] = b"srx.proximity.dtn.x25519.chacha20poly1305.v1";
+
+fn sanitize_change_id_hint(hint: &str) -> String {
+    let cleaned: String = hint
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        .take(64)
+        .collect();
+    if cleaned.is_empty() {
+        "<change-id>".to_owned()
+    } else {
+        cleaned
+    }
+}
 
 struct KeyLen32;
 impl KeyType for KeyLen32 {
@@ -162,8 +182,9 @@ pub fn validate_payload_size(
     change_id_hint: &str,
 ) -> Result<(), CollabError> {
     if len > PROXIMITY_HARD_MAX_BYTES {
+        let safe_hint = sanitize_change_id_hint(change_id_hint);
         return Err(CollabError::Transport(format!(
-            "payload {len} bytes exceeds 256 KiB BLE GATT limit; run `srx bundle export --change {change_id_hint}`"
+            "payload {len} bytes exceeds 256 KiB BLE GATT limit; run `srx bundle export --change {safe_hint}`"
         )));
     }
     if len > PROXIMITY_DEFAULT_MAX_BYTES && !confirm_large {
@@ -177,13 +198,16 @@ pub fn validate_payload_size(
 fn build_aad(
     sender_node_id: &[u8; 32],
     recipient_node_id: &[u8; 32],
+    sender_ephemeral_x25519: &[u8; 32],
     epoch: u64,
     seq: u64,
     expires_ns: i64,
 ) -> Vec<u8> {
-    let mut aad = Vec::with_capacity(88);
+    let mut aad = Vec::with_capacity(PROXIMITY_SIGN_DOMAIN.len() + 120);
+    aad.extend_from_slice(PROXIMITY_SIGN_DOMAIN);
     aad.extend_from_slice(sender_node_id);
     aad.extend_from_slice(recipient_node_id);
+    aad.extend_from_slice(sender_ephemeral_x25519);
     aad.extend_from_slice(&epoch.to_le_bytes());
     aad.extend_from_slice(&seq.to_le_bytes());
     aad.extend_from_slice(&expires_ns.to_le_bytes());
@@ -208,10 +232,16 @@ fn canonical_seal_bytes(sealed: &ProximitySealedBox) -> Vec<u8> {
 fn derive_aead_key(
     shared_secret: &[u8; 32],
     nonce: &[u8; 12],
+    sender_ephemeral_x25519: &[u8; 32],
+    recipient_x25519_pk: &[u8; 32],
 ) -> Result<Zeroizing<[u8; 32]>, CollabError> {
     let salt = Salt::new(HKDF_SHA256, nonce);
     let prk = salt.extract(shared_secret);
-    let info = [PROXIMITY_HKDF_INFO];
+    let info = [
+        PROXIMITY_HKDF_INFO,
+        sender_ephemeral_x25519.as_slice(),
+        recipient_x25519_pk.as_slice(),
+    ];
     let okm = prk
         .expand(&info, KeyLen32)
         .map_err(|_| CollabError::Transport("HKDF expand failed".into()))?;
@@ -229,48 +259,70 @@ pub fn seal_proximity_mailbox(
     confirm_large: bool,
     change_id_hint: &str,
 ) -> Result<WanFrame, CollabError> {
+    if entry.sender_node_id == [0u8; 32] || entry.recipient_node_id == [0u8; 32] {
+        return Err(CollabError::Transport(
+            "sender and recipient node IDs must be non-zero".into(),
+        ));
+    }
+    if entry.sender_node_id != sender_ed25519.verifying_key().to_bytes() {
+        return Err(CollabError::Transport(
+            "entry sender_node_id does not match signing key".into(),
+        ));
+    }
+    if entry.expires_ns <= 0 {
+        return Err(CollabError::Transport(
+            "entry expires_ns must be positive".into(),
+        ));
+    }
     validate_payload_size(entry.mls_ciphertext.len(), confirm_large, change_id_hint)?;
 
-    let plaintext = postcard::to_allocvec(entry)
-        .map_err(|e| CollabError::Transport(format!("encode MailboxEntry: {e}")))?;
+    let mut plaintext = Zeroizing::new(
+        postcard::to_allocvec(entry)
+            .map_err(|e| CollabError::Transport(format!("encode MailboxEntry: {e}")))?,
+    );
     let ephemeral = ProximityX25519Key::generate()?;
+    let ephemeral_pk = ephemeral.public_key();
     let shared = ephemeral.agree_x25519(recipient_x25519_pk)?;
 
     let rng = SystemRandom::new();
     let mut nonce_bytes = [0u8; 12];
     rng.fill(&mut nonce_bytes)
         .map_err(|_| CollabError::Transport("CSPRNG failure generating nonce".into()))?;
+    if nonce_bytes == [0u8; 12] {
+        return Err(CollabError::Transport("CSPRNG returned zero nonce".into()));
+    }
 
-    let aead_key_bytes = derive_aead_key(&shared, &nonce_bytes)?;
+    let aead_key_bytes =
+        derive_aead_key(&shared, &nonce_bytes, &ephemeral_pk, recipient_x25519_pk)?;
     let unbound = UnboundKey::new(&CHACHA20_POLY1305, aead_key_bytes.as_ref())
         .map_err(|_| CollabError::Transport("construct AEAD key failed".into()))?;
     let aead_key = LessSafeKey::new(unbound);
     let aad = build_aad(
         &entry.sender_node_id,
         &entry.recipient_node_id,
+        &ephemeral_pk,
         entry.epoch,
         entry.seq,
         entry.expires_ns,
     );
 
-    let mut ciphertext = plaintext;
     aead_key
         .seal_in_place_append_tag(
             Nonce::assume_unique_for_key(nonce_bytes),
             Aad::from(aad.as_slice()),
-            &mut ciphertext,
+            &mut *plaintext,
         )
         .map_err(|_| CollabError::Transport("AEAD seal failed".into()))?;
 
     let mut sealed = ProximitySealedBox {
         sender_node_id: entry.sender_node_id,
         recipient_node_id: entry.recipient_node_id,
-        sender_ephemeral_x25519: ephemeral.public_key(),
+        sender_ephemeral_x25519: ephemeral_pk,
         nonce: nonce_bytes,
         epoch: entry.epoch,
         seq: entry.seq,
         expires_ns: entry.expires_ns,
-        ciphertext,
+        ciphertext: std::mem::take(&mut *plaintext),
         sshsig_armor: String::new(),
     };
     let sig_bytes = sender_ed25519.sign(&canonical_seal_bytes(&sealed));
@@ -278,6 +330,12 @@ pub fn seal_proximity_mailbox(
 
     let payload = postcard::to_allocvec(&sealed)
         .map_err(|e| CollabError::Transport(format!("encode ProximitySealedBox: {e}")))?;
+    if payload.len() > PROXIMITY_MAX_FRAME_PAYLOAD_BYTES {
+        return Err(CollabError::Transport(format!(
+            "encoded proximity frame {} bytes exceeds {PROXIMITY_MAX_FRAME_PAYLOAD_BYTES} B limit",
+            payload.len()
+        )));
+    }
     Ok(WanFrame {
         channel: PROXIMITY_WAN_CHANNEL,
         flags: 0,
@@ -300,6 +358,20 @@ pub fn open_proximity_mailbox(
             frame.channel
         )));
     }
+    if frame.flags != 0 {
+        rollup.dropped_invalid_packets = rollup.dropped_invalid_packets.saturating_add(1);
+        return Err(CollabError::Transport(format!(
+            "unexpected WAN frame flags 0x{:02x}",
+            frame.flags
+        )));
+    }
+    if frame.payload.len() > PROXIMITY_MAX_FRAME_PAYLOAD_BYTES {
+        rollup.size_limit_rejects = rollup.size_limit_rejects.saturating_add(1);
+        return Err(CollabError::Transport(format!(
+            "proximity frame {} bytes exceeds {PROXIMITY_MAX_FRAME_PAYLOAD_BYTES} B limit",
+            frame.payload.len()
+        )));
+    }
     let sealed: ProximitySealedBox = match postcard::from_bytes(&frame.payload) {
         Ok(v) => v,
         Err(e) => {
@@ -309,6 +381,33 @@ pub fn open_proximity_mailbox(
             )));
         }
     };
+
+    if sealed.sender_node_id == [0u8; 32] || sealed.recipient_node_id == [0u8; 32] {
+        rollup.handshake_rejects = rollup.handshake_rejects.saturating_add(1);
+        return Err(CollabError::Transport(
+            "sender and recipient node IDs must be non-zero".into(),
+        ));
+    }
+    if sealed.nonce == [0u8; 12] {
+        rollup.dropped_invalid_packets = rollup.dropped_invalid_packets.saturating_add(1);
+        return Err(CollabError::Transport("zero nonce rejected".into()));
+    }
+    if sealed.ciphertext.len() < PROXIMITY_AEAD_TAG_BYTES {
+        rollup.dropped_invalid_packets = rollup.dropped_invalid_packets.saturating_add(1);
+        return Err(CollabError::Transport("truncated AEAD ciphertext".into()));
+    }
+    if sealed.ciphertext.len() > PROXIMITY_MAX_SEALED_CIPHERTEXT_BYTES {
+        rollup.size_limit_rejects = rollup.size_limit_rejects.saturating_add(1);
+        return Err(CollabError::Transport(
+            "sealed ciphertext exceeds limit".into(),
+        ));
+    }
+    if sealed.sshsig_armor.len() > PROXIMITY_MAX_SSHSIG_ARMOR_BYTES {
+        rollup.handshake_rejects = rollup.handshake_rejects.saturating_add(1);
+        return Err(CollabError::Transport(
+            "oversized SSHSIG armor rejected".into(),
+        ));
+    }
 
     if let Err(err) = peer_registry.check_active(&sealed.sender_node_id) {
         rollup.handshake_rejects = rollup.handshake_rejects.saturating_add(1);
@@ -343,7 +442,7 @@ pub fn open_proximity_mailbox(
         });
     }
 
-    if sealed.expires_ns < now_ns {
+    if sealed.expires_ns <= 0 || sealed.expires_ns < now_ns {
         rollup.dropped_invalid_packets = rollup.dropped_invalid_packets.saturating_add(1);
         return Err(CollabError::Transport("proximity mailbox expired".into()));
     }
@@ -355,19 +454,25 @@ pub fn open_proximity_mailbox(
             return Err(err);
         }
     };
-    let aead_key_bytes = derive_aead_key(&shared, &sealed.nonce)?;
+    let aead_key_bytes = derive_aead_key(
+        &shared,
+        &sealed.nonce,
+        &sealed.sender_ephemeral_x25519,
+        &recipient_key.public_key(),
+    )?;
     let unbound = UnboundKey::new(&CHACHA20_POLY1305, aead_key_bytes.as_ref())
         .map_err(|_| CollabError::Transport("construct AEAD key failed".into()))?;
     let aead_key = LessSafeKey::new(unbound);
     let aad = build_aad(
         &sealed.sender_node_id,
         &sealed.recipient_node_id,
+        &sealed.sender_ephemeral_x25519,
         sealed.epoch,
         sealed.seq,
         sealed.expires_ns,
     );
 
-    let mut buf = sealed.ciphertext;
+    let mut buf = Zeroizing::new(sealed.ciphertext);
     let plaintext = match aead_key.open_in_place(
         Nonce::assume_unique_for_key(sealed.nonce),
         Aad::from(aad.as_slice()),
@@ -387,6 +492,18 @@ pub fn open_proximity_mailbox(
             return Err(CollabError::Transport(format!("decode MailboxEntry: {e}")));
         }
     };
+
+    if entry.sender_node_id != sealed.sender_node_id
+        || entry.recipient_node_id != sealed.recipient_node_id
+        || entry.epoch != sealed.epoch
+        || entry.seq != sealed.seq
+        || entry.expires_ns != sealed.expires_ns
+    {
+        rollup.dropped_invalid_packets = rollup.dropped_invalid_packets.saturating_add(1);
+        return Err(CollabError::Transport(
+            "inner MailboxEntry header mismatch".into(),
+        ));
+    }
 
     if entry.mls_ciphertext.len() > PROXIMITY_HARD_MAX_BYTES {
         rollup.size_limit_rejects = rollup.size_limit_rejects.saturating_add(1);
@@ -454,6 +571,11 @@ pub fn build_chunked_transfer(
     frame_bytes: &[u8],
     leaf_size: LeafChunkSize,
 ) -> Result<ProximityChunkTransfer, CollabError> {
+    if transfer_id == [0u8; 16] {
+        return Err(CollabError::Transport(
+            "transfer_id must be non-zero".into(),
+        ));
+    }
     let chunk_bytes = leaf_size.byte_len();
     let max_frame_bytes = PROXIMITY_MAX_LEAVES.saturating_mul(chunk_bytes);
     if frame_bytes.len() > max_frame_bytes {
@@ -504,16 +626,30 @@ pub struct ProximitySackReceiver {
 impl ProximitySackReceiver {
     /// Creates a bounded receiver for `manifest`.
     pub fn new(manifest: ChunkTransferManifest) -> Result<Self, CollabError> {
-        let leaf_count = manifest.leaf_hashes.len();
-        if leaf_count > PROXIMITY_MAX_LEAVES {
+        if manifest.transfer_id == [0u8; 16] {
             return Err(CollabError::Transport(
-                "manifest exceeds PROXIMITY_MAX_LEAVES".into(),
+                "manifest transfer_id must be non-zero".into(),
             ));
         }
-        let max_expected = leaf_count.saturating_mul(manifest.leaf_size.byte_len());
-        if manifest.total_len as usize > max_expected {
+        if manifest.bao_root == [0u8; 32] {
             return Err(CollabError::Transport(
-                "manifest total_len exceeds leaf capacity".into(),
+                "manifest bao_root must be non-zero".into(),
+            ));
+        }
+        let leaf_count = manifest.leaf_hashes.len();
+        let expected_leaves = if manifest.total_len == 0 {
+            0
+        } else {
+            (manifest.total_len as usize).div_ceil(manifest.leaf_size.byte_len())
+        };
+        if expected_leaves > PROXIMITY_MAX_LEAVES || leaf_count != expected_leaves {
+            return Err(CollabError::Transport(
+                "manifest leaf count does not match total_len and leaf_size".into(),
+            ));
+        }
+        if manifest.leaf_hashes.contains(&[0u8; 32]) {
+            return Err(CollabError::Transport(
+                "manifest contains zero leaf hash".into(),
             ));
         }
         Ok(Self {
@@ -628,6 +764,11 @@ impl SessionTtlGuard {
         started_wall_ns: i64,
         ttl_secs: u64,
     ) -> Result<Self, CollabError> {
+        if started_wall_ns <= 0 {
+            return Err(CollabError::Transport(
+                "started_wall_ns must be positive".into(),
+            ));
+        }
         if ttl_secs == 0 || ttl_secs > PROXIMITY_MAX_TTL_SECS {
             return Err(CollabError::Transport(format!(
                 "proximity TTL {ttl_secs}s out of bounds (1..={PROXIMITY_MAX_TTL_SECS})"
@@ -642,11 +783,13 @@ impl SessionTtlGuard {
 
     /// Returns `true` when either monotonic or wall-clock elapsed duration meets or exceeds `ttl_secs`.
     pub fn is_expired(&self, now_mono: Instant, now_wall_ns: i64) -> bool {
+        if now_wall_ns <= 0 {
+            return true;
+        }
         let mono_elapsed = now_mono
             .checked_duration_since(self.started_mono)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        if mono_elapsed >= self.ttl_secs {
+            .unwrap_or(Duration::ZERO);
+        if mono_elapsed >= Duration::from_secs(self.ttl_secs) {
             return true;
         }
         let wall_elapsed_ns = now_wall_ns.saturating_sub(self.started_wall_ns);
@@ -701,11 +844,33 @@ impl MockFaultRadioAdapter {
 
 impl RadioAdapter for MockFaultRadioAdapter {
     fn send_fragment(&mut self, mut fragment: BleAttFragment) -> Result<(), CollabError> {
+        if fragment.payload.is_empty() {
+            return Err(CollabError::Transport(
+                "ATT fragment must not be empty".into(),
+            ));
+        }
         if fragment.payload.len() > PROXIMITY_MAX_ATT_PAYLOAD_BYTES {
             return Err(CollabError::Transport(format!(
                 "ATT fragment {} bytes exceeds {PROXIMITY_MAX_ATT_PAYLOAD_BYTES} B limit",
                 fragment.payload.len()
             )));
+        }
+        if usize::from(fragment.leaf_index) >= PROXIMITY_MAX_LEAVES {
+            return Err(CollabError::Transport(
+                "ATT fragment leaf_index exceeds PROXIMITY_MAX_LEAVES".into(),
+            ));
+        }
+        if usize::from(fragment.offset).saturating_add(fragment.payload.len())
+            > PROXIMITY_MAX_LEAF_BYTES
+        {
+            return Err(CollabError::Transport(
+                "ATT fragment offset + length exceeds PROXIMITY_MAX_LEAF_BYTES".into(),
+            ));
+        }
+        if self.queue.len() >= PROXIMITY_MAX_MOCK_QUEUE {
+            return Err(CollabError::Transport(
+                "mock radio queue capacity exceeded".into(),
+            ));
         }
         let idx = self.sent_count;
         self.sent_count = self.sent_count.saturating_add(1);
@@ -731,9 +896,12 @@ pub fn fragment_leaf(leaf_index: u16, leaf: &[u8]) -> Vec<BleAttFragment> {
     let mut out = Vec::new();
     let mut offset = 0usize;
     for chunk in leaf.chunks(PROXIMITY_MAX_ATT_PAYLOAD_BYTES) {
+        let Ok(offset_u16) = u16::try_from(offset) else {
+            break;
+        };
         out.push(BleAttFragment {
             leaf_index,
-            offset: offset as u16,
+            offset: offset_u16,
             payload: chunk.to_vec(),
         });
         offset = offset.saturating_add(chunk.len());
@@ -1044,4 +1212,87 @@ fn fe_to_bytes(a: &Fe) -> [u8; 32] {
     out[16..24].copy_from_slice(&v2.to_le_bytes());
     out[24..32].copy_from_slice(&v3.to_le_bytes());
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{CollabSurfaceKind, PeerIdentity};
+
+    #[test]
+    fn open_rejects_inner_outer_header_mismatch() -> Result<(), CollabError> {
+        let sender_sk = SigningKey::from_bytes(&[0x71u8; 32]);
+        let sender_id = sender_sk.verifying_key().to_bytes();
+        let recipient_key = ProximityX25519Key::from_secret_bytes([0x72u8; 32]);
+        let recipient_id = [0x73u8; 32];
+        let mut registry = PeerRegistry::new();
+        registry.register(PeerIdentity {
+            node_id: sender_id,
+            device_label: "peer".to_owned(),
+            surface: CollabSurfaceKind::DesktopGui,
+            revoked: false,
+        });
+
+        let outer_epoch = 10u64;
+        let inner_entry = MailboxEntry {
+            recipient_node_id: recipient_id,
+            sender_node_id: sender_id,
+            epoch: outer_epoch + 1,
+            seq: 1,
+            mls_ciphertext: b"header-mismatch".to_vec(),
+            expires_ns: 2_000,
+        };
+        let mut pt = postcard::to_allocvec(&inner_entry)
+            .map_err(|e| CollabError::Transport(e.to_string()))?;
+        let eph = ProximityX25519Key::from_secret_bytes([0x74u8; 32]);
+        let eph_pk = eph.public_key();
+        let rec_pk = recipient_key.public_key();
+        let shared = eph.agree_x25519(&rec_pk)?;
+        let nonce = [0x75u8; 12];
+        let key_bytes = derive_aead_key(&shared, &nonce, &eph_pk, &rec_pk)?;
+        let unbound = UnboundKey::new(&CHACHA20_POLY1305, key_bytes.as_ref())
+            .map_err(|_| CollabError::Transport("unbound".into()))?;
+        let aead_key = LessSafeKey::new(unbound);
+        let aad = build_aad(&sender_id, &recipient_id, &eph_pk, outer_epoch, 1, 2_000);
+        aead_key
+            .seal_in_place_append_tag(
+                Nonce::assume_unique_for_key(nonce),
+                Aad::from(aad.as_slice()),
+                &mut pt,
+            )
+            .map_err(|_| CollabError::Transport("seal".into()))?;
+        let mut sealed = ProximitySealedBox {
+            sender_node_id: sender_id,
+            recipient_node_id: recipient_id,
+            sender_ephemeral_x25519: eph_pk,
+            nonce,
+            epoch: outer_epoch,
+            seq: 1,
+            expires_ns: 2_000,
+            ciphertext: pt,
+            sshsig_armor: String::new(),
+        };
+        let sig = sender_sk.sign(&canonical_seal_bytes(&sealed));
+        sealed.sshsig_armor = encode_sshsig_armor(&sig.to_bytes());
+        let payload =
+            postcard::to_allocvec(&sealed).map_err(|e| CollabError::Transport(e.to_string()))?;
+        let frame = WanFrame {
+            channel: PROXIMITY_WAN_CHANNEL,
+            flags: 0,
+            payload,
+        };
+        let mut rollup = ProximityAuditRollup::default();
+        assert!(
+            open_proximity_mailbox(&frame, &recipient_key, &registry, 1_000, &mut rollup).is_err()
+        );
+        assert_eq!(rollup.dropped_invalid_packets, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn sanitize_change_id_hint_strips_shell_and_control_chars() {
+        assert_eq!(sanitize_change_id_hint("chg-42_a.b"), "chg-42_a.b");
+        assert_eq!(sanitize_change_id_hint("chg;rm -rf /\n"), "chgrm-rf");
+        assert_eq!(sanitize_change_id_hint("\u{202E}!!!"), "<change-id>");
+    }
 }
