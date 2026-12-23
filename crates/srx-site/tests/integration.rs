@@ -1186,3 +1186,44 @@ fn learn_play_hub_links_trinity_arcades() {
     assert!(html.contains("/learn/play/cedar/"));
     let _ = fs::remove_dir_all(&out);
 }
+
+#[test]
+fn dual_targets_emit_gtm_guide_page() {
+    let root = repo_root();
+
+    let gh_out = temp_dir("gtm-gh-pages");
+    build_site(&BuildOptions {
+        target: SiteTarget::GhPages,
+        repo: root.clone(),
+        out: gh_out.clone(),
+        origin: "https://sharbhdev.github.io".to_owned(),
+        base_path: "/sharbh/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        arcade_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
+    let gh_html = fs::read_to_string(gh_out.join("guides/gtm/index.html"))
+        .unwrap_or_else(|e| panic!("read guides/gtm/index.html failed: {e}"));
+    assert!(gh_html.contains("Go-to-Market"));
+    assert!(gh_html.contains("PLG Flywheel"));
+    let _ = fs::remove_dir_all(&gh_out);
+
+    let web_out = temp_dir("gtm-website");
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root,
+        out: web_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        arcade_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
+    let web_html = fs::read_to_string(web_out.join("docs/guides/gtm/index.html"))
+        .unwrap_or_else(|e| panic!("read docs/guides/gtm/index.html failed: {e}"));
+    assert!(web_html.contains("Go-to-Market"));
+    assert!(web_html.contains("PLG Flywheel"));
+    let _ = fs::remove_dir_all(&web_out);
+}

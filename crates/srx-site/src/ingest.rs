@@ -613,6 +613,7 @@ fn load_learn_handbooks(root: &Path) -> Result<BTreeMap<String, DocPage>, SiteEr
 fn load_guide_docs(root: &Path) -> Result<Vec<DocPage>, SiteError> {
     let curated = [
         ("sharbh", "design/sharbh.md"),
+        ("gtm", "design/gtm.md"),
         ("architecture", "design/architecture.md"),
         ("renderer", "design/renderer.md"),
         ("workflows", "design/workflows.md"),
