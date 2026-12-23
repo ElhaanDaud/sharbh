@@ -210,6 +210,7 @@ pub fn verify_site(
 
         check_external_assets(path, &html)?;
         check_img_dimensions(path, &html)?;
+        check_media_elements(&rel_out, &html)?;
         if target == SiteTarget::Website {
             check_unguarded_sharbh_email(&rel_out, &html)?;
         }
@@ -381,6 +382,27 @@ fn verify_website_headers(headers: &str, allow_arcade: bool) -> Result<(), SiteE
             }
         }
     }
+    let inv = sections.get("/investors/*").ok_or_else(|| {
+        SiteError::SecurityViolation("_headers missing '/investors/*' section.".to_owned())
+    })?;
+    if !inv.contains("! Content-Security-Policy")
+        || !inv.contains("media-src 'self'")
+        || !inv.contains("script-src 'none'")
+    {
+        return Err(SiteError::SecurityViolation(
+            "_headers '/investors/*' must detach CSP and set script-src 'none' + media-src 'self'."
+                .to_owned(),
+        ));
+    }
+    let media_cache = sections.get("/assets/pitch/media/*").ok_or_else(|| {
+        SiteError::SecurityViolation("_headers missing '/assets/pitch/media/*' section.".to_owned())
+    })?;
+    if !media_cache.contains("! Cache-Control") || !media_cache.contains("immutable") {
+        return Err(SiteError::SecurityViolation(
+            "_headers '/assets/pitch/media/*' must detach Cache-Control and set immutable."
+                .to_owned(),
+        ));
+    }
     Ok(())
 }
 
@@ -526,7 +548,7 @@ fn walk_out(root: &Path, dir: &Path, acc: &mut WalkAcc) -> Result<(), SiteError>
 }
 
 fn check_external_assets(path: &Path, html: &str) -> Result<(), SiteError> {
-    for attr in ["src=\"", "srcset=\""] {
+    for attr in ["src=\"", "srcset=\"", "poster=\""] {
         let mut rest = html;
         while let Some(pos) = rest.find(attr) {
             let after = &rest[pos + attr.len()..];
@@ -561,7 +583,7 @@ fn check_internal_links(
 ) -> Result<(), SiteError> {
     let bp = base_path.trim_end_matches('/');
     let mut checked: HashSet<String> = HashSet::new();
-    for attr in ["href=\"", "src=\""] {
+    for attr in ["href=\"", "src=\"", "poster=\""] {
         let mut rest = html;
         while let Some(pos) = rest.find(attr) {
             let after = &rest[pos + attr.len()..];
@@ -707,6 +729,64 @@ fn contains_banned_prx_token(html: &str) -> bool {
     false
 }
 
+fn check_media_elements(rel_out: &str, html: &str) -> Result<(), SiteError> {
+    let mut rest = html;
+    while let Some(pos) = rest.find("<video ") {
+        let after = &rest[pos..];
+        let Some(end_rel) = after.find("</video>") else {
+            return Err(SiteError::InvalidManifest(format!(
+                "{rel_out}: unclosed <video> tag."
+            )));
+        };
+        let block = &after[..end_rel + 8];
+        if !block.contains("preload=\"none\"") {
+            return Err(SiteError::InvalidManifest(format!(
+                "{rel_out}: <video> must set preload=\"none\"."
+            )));
+        }
+        if !block.contains("poster=\"") {
+            return Err(SiteError::InvalidManifest(format!(
+                "{rel_out}: <video> must set poster=\"...\"."
+            )));
+        }
+        if !block.contains("<track kind=\"captions\"")
+            || !block.contains("srclang=\"en\"")
+            || !block.contains("label=\"English\"")
+            || !block.contains("default")
+        {
+            return Err(SiteError::InvalidManifest(format!(
+                "{rel_out}: <video> must include default English captions <track>."
+            )));
+        }
+        rest = &after[end_rel + 8..];
+    }
+
+    let mut rest_a = html;
+    while let Some(pos) = rest_a.find("<audio ") {
+        let after = &rest_a[pos..];
+        let Some(end_rel) = after.find("</audio>") else {
+            return Err(SiteError::InvalidManifest(format!(
+                "{rel_out}: unclosed <audio> tag."
+            )));
+        };
+        let block = &after[..end_rel + 8];
+        if !block.contains("preload=\"none\"") {
+            return Err(SiteError::InvalidManifest(format!(
+                "{rel_out}: <audio> must set preload=\"none\"."
+            )));
+        }
+        if let (Some(m4a_pos), Some(opus_pos)) = (block.find(".m4a"), block.find(".opus"))
+            && m4a_pos > opus_pos
+        {
+            return Err(SiteError::InvalidManifest(format!(
+                "{rel_out}: <audio> must list .m4a source before .opus source."
+            )));
+        }
+        rest_a = &after[end_rel + 8..];
+    }
+    Ok(())
+}
+
 fn check_unguarded_sharbh_email(rel_out: &str, html: &str) -> Result<(), SiteError> {
     let mut cleaned = strip_style_and_svg(html);
     while let Some(start) = cleaned.find("<!--email_off-->") {
@@ -767,7 +847,11 @@ fn contains_standalone_consumer_srx(html: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::contains_standalone_consumer_srx;
+    use super::{
+        check_external_assets, check_media_elements, contains_standalone_consumer_srx,
+        verify_website_headers,
+    };
+    use std::path::Path;
 
     #[test]
     fn standalone_consumer_srx_guard_matches_expected_tokens() {
@@ -782,5 +866,43 @@ mod tests {
         assert!(!contains_standalone_consumer_srx(
             "<div data-id=\"SRX\">ok</div>"
         ));
+    }
+
+    #[test]
+    fn media_elements_enforce_preload_poster_captions_and_audio_order() {
+        let good = r#"
+<video controls preload="none" poster="/assets/pitch/media/p.png">
+<source src="/assets/pitch/media/v.mp4" type="video/mp4">
+<track kind="captions" src="/assets/pitch/media/c.vtt" srclang="en" label="English" default>
+</video>
+<audio controls preload="none">
+<source src="/assets/pitch/media/a.m4a" type="audio/mp4">
+<source src="/assets/pitch/media/a.opus" type="audio/ogg; codecs=opus">
+</audio>"#;
+        assert!(check_media_elements("investors/index.html", good).is_ok());
+
+        let no_poster = r#"<video controls preload="none"><track kind="captions" srclang="en" label="English" default></video>"#;
+        assert!(check_media_elements("investors/index.html", no_poster).is_err());
+
+        let no_track = r#"<video controls preload="none" poster="/a.png"></video>"#;
+        assert!(check_media_elements("investors/index.html", no_track).is_err());
+
+        let bad_audio_order =
+            r#"<audio controls preload="none"><source src="/a.opus"><source src="/a.m4a"></audio>"#;
+        assert!(check_media_elements("investors/index.html", bad_audio_order).is_err());
+
+        assert!(
+            check_external_assets(
+                Path::new("investors/index.html"),
+                r#"<video poster="https://evil.example/p.png"></video>"#,
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn website_headers_require_investors_csp_and_immutable_pitch_media() {
+        let missing = "/*\n  script-src 'none'\n  frame-ancestors 'none'\n  form-action 'none'\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=()\n";
+        assert!(verify_website_headers(missing, false).is_err());
     }
 }

@@ -238,6 +238,9 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
     if let Some(ref p) = opts.arcade_dir {
         crate::cli::validate_cli_path("--arcade-dir", p)?;
     }
+    if let Some(ref p) = opts.pitch_media_dir {
+        crate::cli::validate_cli_path("--pitch-media-dir", p)?;
+    }
     validate_build_out_dir(&opts.repo, &opts.out)?;
 
     let data = ingest_repo(
@@ -259,6 +262,7 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
         tokens_ref,
         opts.target,
         opts.arcade_dir.as_deref(),
+        opts.pitch_media_dir.as_deref(),
     )?;
     let asset_versions = compute_asset_versions(&opts.out.join("assets"))?;
     let resolver = UrlResolver::new(&opts.origin, &opts.base_path)
@@ -392,6 +396,7 @@ pub fn check_site(opts: &CheckOptions) -> Result<CheckReport, SiteError> {
             release_manifest: opts.release_manifest.clone(),
             bench_receipt: opts.bench_receipt.clone(),
             arcade_dir: opts.arcade_dir.clone(),
+            pitch_media_dir: opts.pitch_media_dir.clone(),
         };
         let manifest = build_site(&build_opts)?;
         if opts.out.is_none() {

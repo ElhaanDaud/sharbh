@@ -20,8 +20,8 @@ use std::fs;
 use std::path::Path;
 
 const GH_PAGES_CSP: &str = "default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'";
-const WEBSITE_HEADERS_BASE: &str = "/*\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n\n/assets/*\n  Cache-Control: public, max-age=300, must-revalidate\n\n/build-manifest.json\n  Cache-Control: no-cache, must-revalidate\n";
-const WEBSITE_HEADERS_ARCADE: &str = "/*\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n\n/learn/play/cedar/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/undo/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/tokens/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/lattice/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/swarm/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/voice/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/assets/*\n  Cache-Control: public, max-age=300, must-revalidate\n\n/build-manifest.json\n  Cache-Control: no-cache, must-revalidate\n";
+const WEBSITE_HEADERS_BASE: &str = "/*\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n\n/investors/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/assets/*\n  Cache-Control: public, max-age=300, must-revalidate\n\n/assets/pitch/media/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n\n/build-manifest.json\n  Cache-Control: no-cache, must-revalidate\n";
+const WEBSITE_HEADERS_ARCADE: &str = "/*\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n\n/investors/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/cedar/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/undo/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/tokens/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/lattice/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/swarm/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/voice/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/assets/*\n  Cache-Control: public, max-age=300, must-revalidate\n\n/assets/pitch/media/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n\n/build-manifest.json\n  Cache-Control: no-cache, must-revalidate\n";
 const WEBSITE_REDIRECTS: &str = "/audit/* /tools/:splat 301\n/games /learn/play/ 301\n/games/* /learn/play/:splat 301\n/docs/features/matrix/ /matrix/ 301\n/docs/features/matrix /matrix/ 301\n/docs/guides/roadmap/ /roadmap/ 301\n/docs/guides/roadmap /roadmap/ 301\n";
 
 #[derive(Debug, Clone)]
@@ -2913,8 +2913,76 @@ fn render_investors_page(
         out.push_str("</ul>\n</aside>\n</section>\n");
     }
 
+    out.push_str("</div>\n");
+    if let Some(rel) = data.pitch_release.as_ref() {
+        let base_rel = format!(
+            "https://github.com/SharbhDev/sharbh/releases/download/{}",
+            html_escape(&rel.tag)
+        );
+        out.push_str(&format!(
+            "<section class=\"pitch-downloads\" aria-label=\"Downloads and Walkthrough\">\n\
+<h2>Downloads &amp; Walkthrough</h2>\n\
+<p class=\"prose\">Signed release <code>{}</code> (<code>SHA256SUMS</code> digest <code>{}</code>):</p>\n\
+<ul class=\"pitch-download-links\">\n\
+<li><a href=\"{base_rel}/{}\">PowerPoint Deck (.pptx)</a></li>\n\
+<li><a href=\"{base_rel}/{}\">Standalone Tagged PDF (.pdf)</a></li>\n\
+<li><a href=\"{base_rel}/SHA256SUMS\">SHA256SUMS</a></li>\n\
+<li><a href=\"{base_rel}/SHA256SUMS.sig\">SHA256SUMS.sig</a></li>\n\
+</ul>\n",
+            html_escape(&rel.tag),
+            html_escape(&rel.sha256sums_digest[..12]),
+            html_escape(&rel.pptx_file),
+            html_escape(&rel.pdf_file),
+        ));
+        let staged_path = |name: &str| -> Option<String> {
+            let key = format!("pitch/media/{name}");
+            if resolver.asset_versions.contains_key(&key) {
+                Some(resolver.href(&format!("/assets/{key}")))
+            } else {
+                None
+            }
+        };
+        if let (Some(mp4_name), Some(poster_name), Some(vtt_name)) = (
+            rel.video_mp4.as_deref(),
+            rel.poster_png.as_deref(),
+            rel.captions_vtt.as_deref(),
+        ) && let (Some(mp4_href), Some(poster_href), Some(vtt_href)) = (
+            staged_path(mp4_name),
+            staged_path(poster_name),
+            staged_path(vtt_name),
+        ) {
+            out.push_str(&format!(
+                "<figure class=\"pitch-media\">\n\
+<video class=\"pitch-video\" controls preload=\"none\" poster=\"{}\">\n\
+<source src=\"{}\" type=\"video/mp4\">\n\
+<track kind=\"captions\" src=\"{}\" srclang=\"en\" label=\"English\" default>\n\
+</video>\n\
+</figure>\n",
+                html_escape(&poster_href),
+                html_escape(&mp4_href),
+                html_escape(&vtt_href),
+            ));
+        }
+        if let (Some(m4a_name), Some(opus_name)) =
+            (rel.audio_m4a.as_deref(), rel.audio_opus.as_deref())
+            && let (Some(m4a_href), Some(opus_href)) =
+                (staged_path(m4a_name), staged_path(opus_name))
+        {
+            out.push_str(&format!(
+                "<div class=\"pitch-media\">\n\
+<audio class=\"pitch-audio\" controls preload=\"none\">\n\
+<source src=\"{}\" type=\"audio/mp4\">\n\
+<source src=\"{}\" type=\"audio/ogg; codecs=opus\">\n\
+</audio>\n\
+</div>\n",
+                html_escape(&m4a_href),
+                html_escape(&opus_href),
+            ));
+        }
+        out.push_str("</section>\n");
+    }
     out.push_str(&format!(
-        "</div>\n<section class=\"pitch-contact\">\n\
+        "<section class=\"pitch-contact\">\n\
 <h2>Contact</h2>\n\
 <p class=\"prose\">Informational questions: <!--email_off--><code>{}</code><!--/email_off--> (plain text; zero forms, zero trackers). Do not send source code, API keys, or confidential data.</p>\n\
 </section>\n",

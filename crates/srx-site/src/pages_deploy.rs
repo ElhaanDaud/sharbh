@@ -396,6 +396,10 @@ pub fn content_type_for_path(rel_path: &str) -> &'static str {
         "woff2" => "font/woff2",
         "ttf" => "font/ttf",
         "otf" => "font/otf",
+        "mp4" => "video/mp4",
+        "m4a" => "audio/mp4",
+        "opus" => "audio/ogg; codecs=opus",
+        "vtt" => "text/vtt; charset=utf-8",
         _ => "application/octet-stream",
     }
 }
@@ -447,7 +451,11 @@ pub fn collect_deploy_bundle(dir: &Path) -> Result<DeployBundle, SiteError> {
             redirects_path = Some(path);
             continue;
         }
-        let bytes = fs::read(&path)?;
+        let bytes = if rel.starts_with("assets/pitch/media/") {
+            crate::read_regular_bytes_capped(&path, crate::theme::MAX_PITCH_MEDIA_FILE_BYTES)?
+        } else {
+            fs::read(&path)?
+        };
         let (key, value_base64) = hash_pages_asset(&bytes, &rel);
         let content_type = content_type_for_path(&rel);
         let manifest_key = format!("/{rel}");
@@ -486,7 +494,7 @@ pub fn collect_deploy_bundle(dir: &Path) -> Result<DeployBundle, SiteError> {
 fn plan_upload_batches<'a>(
     assets: &'a BTreeMap<String, AssetPayload>,
     missing: &BTreeSet<String>,
-) -> Vec<Vec<&'a AssetPayload>> {
+) -> Result<Vec<Vec<&'a AssetPayload>>, SiteError> {
     let mut batches: Vec<Vec<&'a AssetPayload>> = Vec::new();
     let mut current: Vec<&'a AssetPayload> = Vec::new();
     let mut current_bytes = 2usize;
@@ -494,6 +502,12 @@ fn plan_upload_batches<'a>(
     for (key, payload) in assets {
         if !missing.contains(key) {
             continue;
+        }
+        if payload.json_len + 3 > MAX_BATCH_BYTES {
+            return Err(SiteError::BudgetExceeded(format!(
+                "Asset '{key}' encoded payload ({} B) exceeds single-batch limit ({MAX_BATCH_BYTES} B).",
+                payload.json_len + 3
+            )));
         }
         if !current.is_empty()
             && (current.len() >= MAX_BATCH_ITEMS
@@ -509,7 +523,7 @@ fn plan_upload_batches<'a>(
     if !current.is_empty() {
         batches.push(current);
     }
-    batches
+    Ok(batches)
 }
 
 fn json_escape_string(raw: &str) -> String {
@@ -781,7 +795,7 @@ pub fn deploy_pages(opts: &DeployOptions) -> Result<DeployReport, SiteError> {
     let all_hashes: BTreeSet<String> = bundle.assets.keys().cloned().collect();
 
     if opts.dry_run {
-        let batches = plan_upload_batches(&bundle.assets, &all_hashes);
+        let batches = plan_upload_batches(&bundle.assets, &all_hashes)?;
         return Ok(DeployReport {
             project: opts.project.clone(),
             branch: opts.branch.clone(),
@@ -849,7 +863,7 @@ pub fn deploy_pages(opts: &DeployOptions) -> Result<DeployReport, SiteError> {
     let missing: BTreeSet<String> = missing_vec.into_iter().collect();
 
     // Step 3: Upload missing assets in bounded JSON batches.
-    let batches = plan_upload_batches(&bundle.assets, &missing);
+    let batches = plan_upload_batches(&bundle.assets, &missing)?;
     let mut uploaded_assets = 0usize;
     let upload_url = format!("{CF_API_BASE}/pages/assets/upload");
     for (idx, batch) in batches.iter().enumerate() {

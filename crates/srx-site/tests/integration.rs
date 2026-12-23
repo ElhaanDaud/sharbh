@@ -57,6 +57,7 @@ fn live_repo_dual_target_check_passes() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("check_site failed: {e}"));
 
@@ -87,6 +88,7 @@ fn website_build_is_deterministic_bit_for_bit() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("build A failed: {e}"));
     let m_b = build_site(&BuildOptions {
@@ -99,6 +101,7 @@ fn website_build_is_deterministic_bit_for_bit() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("build B failed: {e}"));
 
@@ -171,6 +174,7 @@ fn release_manifest_activates_downloads_page() {
         release_manifest: Some(manifest_path),
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("build with manifest failed: {e}"));
 
@@ -216,6 +220,7 @@ fn gh_pages_404_uses_rooted_base_path_assets() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build failed: {e}"));
 
@@ -242,6 +247,7 @@ fn drill_score_banner_follows_round_cards_in_dom() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build failed: {e}"));
 
@@ -285,6 +291,7 @@ fn both_targets_render_full_docs_games_and_obsidian_theme() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build failed: {e}"));
 
@@ -298,6 +305,7 @@ fn both_targets_render_full_docs_games_and_obsidian_theme() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build failed: {e}"));
 
@@ -384,6 +392,7 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build failed: {e}"));
 
@@ -397,6 +406,7 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build failed: {e}"));
 
@@ -543,7 +553,14 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
     assert!(headers.contains("must-revalidate"));
     assert!(headers.contains("form-action 'none'"));
     assert!(headers.contains("/build-manifest.json"));
-    assert!(!headers.contains("immutable"));
+    let assets_block = headers
+        .split("/assets/*\n")
+        .nth(1)
+        .and_then(|s| s.split("\n\n").next())
+        .unwrap_or("");
+    assert!(assets_block.contains("must-revalidate"));
+    assert!(!assets_block.contains("immutable"));
+    assert!(headers.contains("/assets/pitch/media/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable"));
     let redirects = fs::read_to_string(web_out.join("_redirects"))
         .unwrap_or_else(|e| panic!("read _redirects failed: {e}"));
     assert!(redirects.contains("/games/* /learn/play/:splat 301"));
@@ -674,6 +691,7 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages full build A failed: {e}"));
 
@@ -687,6 +705,7 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages full build B failed: {e}"));
 
@@ -700,6 +719,7 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("website full build failed: {e}"));
 
@@ -961,6 +981,7 @@ fn regression_security_chips_emails_and_intern_score_order() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build failed: {e}"));
 
@@ -1003,6 +1024,7 @@ fn arcade_airlock_allows_only_cedar_and_rejects_tampering() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: Some(stage.clone()),
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("arcade website build failed: {e}"));
 
@@ -1115,6 +1137,7 @@ fn arcade_airlock_allows_only_cedar_and_rejects_tampering() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: Some(stage.clone()),
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages ignores arcade_dir: {e}"));
     assert!(!gh_out.join("assets/arcade/boot.js").exists());
@@ -1248,6 +1271,7 @@ fn learn_play_hub_links_trinity_arcades() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("build_site failed: {e}"));
     let html = fs::read_to_string(out.join("learn/play/index.html"))
@@ -1321,6 +1345,7 @@ fn dual_targets_emit_gtm_guide_page() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
     let gh_html = fs::read_to_string(gh_out.join("guides/gtm/index.html"))
@@ -1340,6 +1365,7 @@ fn dual_targets_emit_gtm_guide_page() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
     let web_html = fs::read_to_string(web_out.join("docs/guides/gtm/index.html"))
@@ -1364,6 +1390,7 @@ fn tool_pages_and_explorer_surface_six_framework_badges_and_gtm_callout() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("website full build_site failed: {e}"));
 
@@ -1411,6 +1438,7 @@ fn tool_pages_and_explorer_surface_six_framework_badges_and_gtm_callout() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages full build_site failed: {e}"));
 
@@ -1453,6 +1481,7 @@ fn dual_targets_emit_business_guide_page() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
     let gh_html = fs::read_to_string(gh_out.join("guides/business/index.html"))
@@ -1476,6 +1505,7 @@ fn dual_targets_emit_business_guide_page() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
     let web_html = fs::read_to_string(web_out.join("docs/guides/business/index.html"))
@@ -1504,6 +1534,7 @@ fn dual_targets_emit_platforms_guide_page() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
     let gh_html = fs::read_to_string(gh_out.join("guides/platforms/index.html"))
@@ -1530,6 +1561,7 @@ fn dual_targets_emit_platforms_guide_page() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
     let web_html = fs::read_to_string(web_out.join("docs/guides/platforms/index.html"))
@@ -1589,6 +1621,7 @@ fn dual_targets_emit_extended_design_spec_guides() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
     let gh_docs = fs::read_to_string(gh_out.join("docs/index.html"))
@@ -1620,6 +1653,7 @@ fn dual_targets_emit_extended_design_spec_guides() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
     let web_docs = fs::read_to_string(web_out.join("docs/index.html"))
@@ -1656,6 +1690,7 @@ fn dual_targets_surface_wallpapers_appropriately() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
     assert!(
@@ -1681,6 +1716,7 @@ fn dual_targets_surface_wallpapers_appropriately() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
     assert!(!gh_out.join("assets/wallpapers").exists());
@@ -1705,6 +1741,7 @@ fn bench_receipt_activates_benchmarks_and_labs_routes() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("pre-receipt website build failed: {e}"));
     assert!(pre_manifest.bench_receipt_sha256.is_none());
@@ -1740,6 +1777,7 @@ fn bench_receipt_activates_benchmarks_and_labs_routes() {
         release_manifest: None,
         bench_receipt: Some(receipt_path),
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("post-receipt website build failed: {e}"));
     let sha = post_manifest
@@ -1820,6 +1858,7 @@ fn dual_targets_emit_remaining_design_spec_guides() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
     let gh_docs = fs::read_to_string(gh_out.join("docs/index.html"))
@@ -1851,6 +1890,7 @@ fn dual_targets_emit_remaining_design_spec_guides() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
     let web_docs = fs::read_to_string(web_out.join("docs/index.html"))
@@ -1914,6 +1954,7 @@ fn dual_targets_emit_latest_five_design_guides() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
     let gh_docs = fs::read_to_string(gh_out.join("docs/index.html"))
@@ -1945,6 +1986,7 @@ fn dual_targets_emit_latest_five_design_guides() {
         release_manifest: None,
         bench_receipt: None,
         arcade_dir: None,
+        pitch_media_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
     let web_docs = fs::read_to_string(web_out.join("docs/index.html"))
@@ -1964,4 +2006,122 @@ fn dual_targets_emit_latest_five_design_guides() {
         );
     }
     let _ = fs::remove_dir_all(&web_out);
+}
+
+#[test]
+fn website_headers_and_pitch_media_staging_guards() {
+    let root = repo_root();
+    let web_out = temp_dir("pitch-w2-headers");
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root.clone(),
+        out: web_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        arcade_dir: None,
+        pitch_media_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
+    let headers = fs::read_to_string(web_out.join("_headers"))
+        .unwrap_or_else(|e| panic!("read _headers failed: {e}"));
+    assert!(headers.contains("/investors/*"));
+    assert!(headers.contains("media-src 'self'"));
+    assert!(headers.contains("/assets/pitch/media/*"));
+    assert!(headers.contains("! Cache-Control"));
+    assert!(headers.contains("immutable"));
+    let _ = fs::remove_dir_all(&web_out);
+
+    // Reject .pptx inside pitch_media_dir.
+    let bad_pptx_dir = temp_dir("pitch-w2-bad-pptx");
+    fs::create_dir_all(&bad_pptx_dir).unwrap_or_else(|e| panic!("mkdir bad_pptx_dir: {e}"));
+    fs::write(bad_pptx_dir.join("sharbh-pitch-0.0.1.pptx"), b"pk")
+        .unwrap_or_else(|e| panic!("write pptx: {e}"));
+    let bad_out = temp_dir("pitch-w2-bad-pptx-out");
+    assert!(
+        build_site(&BuildOptions {
+            target: SiteTarget::Website,
+            repo: root.clone(),
+            out: bad_out.clone(),
+            origin: "https://sharbh.dev".to_owned(),
+            base_path: "/".to_owned(),
+            mode: BuildMode::Slim,
+            release_manifest: None,
+            bench_receipt: None,
+            arcade_dir: None,
+            pitch_media_dir: Some(bad_pptx_dir.clone()),
+        })
+        .is_err()
+    );
+    let _ = fs::remove_dir_all(&bad_pptx_dir);
+    let _ = fs::remove_dir_all(&bad_out);
+
+    // Reject non-content-addressed filename.
+    let bad_name_dir = temp_dir("pitch-w2-bad-name");
+    fs::create_dir_all(&bad_name_dir).unwrap_or_else(|e| panic!("mkdir bad_name_dir: {e}"));
+    fs::write(bad_name_dir.join("demo.mp4"), b"mp4").unwrap_or_else(|e| panic!("write mp4: {e}"));
+    let bad_name_out = temp_dir("pitch-w2-bad-name-out");
+    assert!(
+        build_site(&BuildOptions {
+            target: SiteTarget::Website,
+            repo: root.clone(),
+            out: bad_name_out.clone(),
+            origin: "https://sharbh.dev".to_owned(),
+            base_path: "/".to_owned(),
+            mode: BuildMode::Slim,
+            release_manifest: None,
+            bench_receipt: None,
+            arcade_dir: None,
+            pitch_media_dir: Some(bad_name_dir.clone()),
+        })
+        .is_err()
+    );
+    let _ = fs::remove_dir_all(&bad_name_dir);
+    let _ = fs::remove_dir_all(&bad_name_out);
+
+    // Stage valid content-addressed media file and confirm copy.
+    let good_dir = temp_dir("pitch-w2-good-media");
+    fs::create_dir_all(&good_dir).unwrap_or_else(|e| panic!("mkdir good_dir: {e}"));
+    let valid_name = format!("{}-sharbh-pitch.vtt", "a".repeat(64));
+    fs::write(good_dir.join(&valid_name), b"WEBVTT\n\n")
+        .unwrap_or_else(|e| panic!("write vtt: {e}"));
+    let good_out = temp_dir("pitch-w2-good-out");
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root.clone(),
+        out: good_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        arcade_dir: None,
+        pitch_media_dir: Some(good_dir.clone()),
+    })
+    .unwrap_or_else(|e| panic!("valid media build_site failed: {e}"));
+    assert!(
+        good_out
+            .join("assets/pitch/media")
+            .join(&valid_name)
+            .is_file()
+    );
+    let _ = fs::remove_dir_all(&good_dir);
+    let _ = fs::remove_dir_all(&good_out);
+
+    // Reject oversized (> 8 MiB) pitch media file in collect_deploy_bundle().
+    let bundle_dir = temp_dir("pitch-w2-bundle-cap");
+    let media_dir = bundle_dir.join("assets/pitch/media");
+    fs::create_dir_all(&media_dir).unwrap_or_else(|e| panic!("mkdir media: {e}"));
+    fs::write(bundle_dir.join("index.html"), b"<html></html>")
+        .unwrap_or_else(|e| panic!("write index: {e}"));
+    let big_bytes = vec![0u8; (8 * 1024 * 1024) + 1];
+    fs::write(
+        media_dir.join(format!("{}-big.mp4", "b".repeat(64))),
+        &big_bytes,
+    )
+    .unwrap_or_else(|e| panic!("write big mp4: {e}"));
+    assert!(srx_site::pages_deploy::collect_deploy_bundle(&bundle_dir).is_err());
+    let _ = fs::remove_dir_all(&bundle_dir);
 }

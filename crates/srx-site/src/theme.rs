@@ -10,6 +10,8 @@ use std::path::Path;
 pub const SITE_CSS: &str = include_str!("../assets/tokens.css");
 pub const ARCADE_CSS: &str = include_str!("../assets/arcade.css");
 pub const PITCH_CSS: &str = include_str!("../assets/pitch.css");
+/// Hard raw byte ceiling per Cloudflare Pages pitch media file (`8 MiB`).
+pub const MAX_PITCH_MEDIA_FILE_BYTES: u64 = 8 * 1024 * 1024;
 
 #[derive(Debug, Clone, Default)]
 pub struct ArcadeIntegrity {
@@ -146,6 +148,7 @@ pub fn write_theme_and_assets(
     tokens: Option<&BrandTokens>,
     target: SiteTarget,
     arcade_dir: Option<&Path>,
+    pitch_media_dir: Option<&Path>,
 ) -> Result<Option<ArcadeIntegrity>, SiteError> {
     let assets_dir = out_dir.join("assets");
     fs::create_dir_all(&assets_dir)?;
@@ -185,6 +188,9 @@ pub fn write_theme_and_assets(
                     fs::write(pitch_dst.join(entry.file_name()), bytes)?;
                 }
             }
+        }
+        if let Some(media_src) = pitch_media_dir {
+            stage_pitch_media(media_src, &assets_dir.join("pitch/media"))?;
         }
     }
 
@@ -665,6 +671,57 @@ fn emit_cvd_block(out: &mut String, selector: &str, theme: &ThemeResolved) {
     if !body.is_empty() {
         out.push_str(&format!("{selector} {{\n{body}}}\n"));
     }
+}
+
+/// Copies content-addressed pitch media (`<64-hex>-*.{mp4,m4a,opus,vtt,png}`) with an `8 MiB` fail-closed cap.
+fn stage_pitch_media(src_dir: &Path, dst_dir: &Path) -> Result<(), SiteError> {
+    if !src_dir.is_dir() {
+        return Err(SiteError::InvalidManifest(format!(
+            "Pitch media directory '{}' does not exist.",
+            src_dir.display()
+        )));
+    }
+    fs::create_dir_all(dst_dir)?;
+    let mut entries: Vec<_> = fs::read_dir(src_dir)?.filter_map(Result::ok).collect();
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if ft.is_symlink() || !ft.is_file() {
+            continue;
+        }
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if matches!(ext.as_str(), "pptx" | "pdf") {
+            return Err(SiteError::SecurityViolation(format!(
+                "Pitch media dir must not contain downloadable deck binary '{name}' (GitHub Releases only)."
+            )));
+        }
+        if !matches!(ext.as_str(), "mp4" | "m4a" | "opus" | "vtt" | "png") {
+            continue;
+        }
+        if !is_content_addressed_media_name(&name) {
+            return Err(SiteError::SecurityViolation(format!(
+                "Pitch media file '{name}' must use '<64-hex>-<name>' content-addressed naming."
+            )));
+        }
+        let bytes = read_regular_bytes_capped(&path, MAX_PITCH_MEDIA_FILE_BYTES)?;
+        fs::write(dst_dir.join(&name), bytes)?;
+    }
+    Ok(())
+}
+
+fn is_content_addressed_media_name(name: &str) -> bool {
+    let Some((hash, rest)) = name.split_once('-') else {
+        return false;
+    };
+    !rest.is_empty() && hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// Sharbh clean-room `Apache-2.0` inline SVG icons rendered from the shared packed `0.25 px` vector IR.

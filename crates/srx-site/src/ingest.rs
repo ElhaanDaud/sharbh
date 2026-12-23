@@ -144,6 +144,21 @@ pub struct PitchDeck {
 }
 
 #[derive(Debug, Clone)]
+pub struct PitchReleaseManifest {
+    pub tag: String,
+    pub version: String,
+    pub revision: u32,
+    pub sha256sums_digest: String,
+    pub pptx_file: String,
+    pub pdf_file: String,
+    pub video_mp4: Option<String>,
+    pub audio_m4a: Option<String>,
+    pub audio_opus: Option<String>,
+    pub captions_vtt: Option<String>,
+    pub poster_png: Option<String>,
+}
+
+#[derive(Debug, Clone)]
 pub struct SiteData {
     pub repo_root: PathBuf,
     pub facts: RepoFacts,
@@ -166,6 +181,7 @@ pub struct SiteData {
     pub release_manifest: Option<ReleaseManifest>,
     pub bench_receipt: Option<BenchReceipt>,
     pub pitch_deck: Option<PitchDeck>,
+    pub pitch_release: Option<PitchReleaseManifest>,
 }
 
 fn is_safe_slug(slug: &str) -> bool {
@@ -395,6 +411,7 @@ pub fn ingest_repo(
         None => None,
     };
     let pitch_deck = load_pitch_deck(root)?;
+    let pitch_release = load_pitch_release(root)?;
 
     Ok(SiteData {
         repo_root: root.to_path_buf(),
@@ -418,6 +435,7 @@ pub fn ingest_repo(
         release_manifest,
         bench_receipt,
         pitch_deck,
+        pitch_release,
     })
 }
 
@@ -559,6 +577,66 @@ fn req_pitch_str(val: &JsonValue, key: &str, ctx: &str) -> Result<String, SiteEr
             "{ctx}: missing non-empty string '{key}'."
         ))),
     }
+}
+
+fn load_pitch_release(root: &Path) -> Result<Option<PitchReleaseManifest>, SiteError> {
+    let path = root.join("pitch/release.yaml");
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let raw = read_regular_utf8_capped(&path, MAX_SITE_TEXT_FILE_BYTES)?;
+    let val = srx_track::yaml::parse_yaml(&raw)
+        .map_err(|e| SiteError::InvalidManifest(format!("pitch/release.yaml: {e}")))?;
+    let tag = req_pitch_str(&val, "tag", "pitch/release.yaml")?;
+    if !tag.starts_with("pitch-v") || !tag.contains("-r") {
+        return Err(SiteError::InvalidManifest(format!(
+            "pitch/release.yaml: tag '{tag}' must match pitch-v<semver>-r<N>."
+        )));
+    }
+    let version = req_pitch_str(&val, "version", "pitch/release.yaml")?;
+    let revision_i64 = val.get_i64("revision").unwrap_or(0);
+    let revision = u32::try_from(revision_i64)
+        .ok()
+        .filter(|&r| r >= 1)
+        .ok_or_else(|| {
+            SiteError::InvalidManifest(format!(
+                "pitch/release.yaml: invalid revision {revision_i64}."
+            ))
+        })?;
+    let sha256sums_digest = req_pitch_str(&val, "sha256sums_digest", "pitch/release.yaml")?;
+    if sha256sums_digest.len() != 64 || !sha256sums_digest.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(SiteError::InvalidManifest(
+            "pitch/release.yaml: sha256sums_digest must be 64 hex chars.".to_owned(),
+        ));
+    }
+    let opt_file = |key: &str| -> Result<Option<String>, SiteError> {
+        let Some(v) = val.get_str(key) else {
+            return Ok(None);
+        };
+        let t = v.trim();
+        if t.is_empty() {
+            return Ok(None);
+        }
+        if t.contains('/') || t.contains('\\') || t.contains("..") {
+            return Err(SiteError::InvalidManifest(format!(
+                "pitch/release.yaml: unsafe filename for '{key}': '{t}'."
+            )));
+        }
+        Ok(Some(t.to_owned()))
+    };
+    Ok(Some(PitchReleaseManifest {
+        tag,
+        version,
+        revision,
+        sha256sums_digest,
+        pptx_file: req_pitch_str(&val, "pptx_file", "pitch/release.yaml")?,
+        pdf_file: req_pitch_str(&val, "pdf_file", "pitch/release.yaml")?,
+        video_mp4: opt_file("video_mp4")?,
+        audio_m4a: opt_file("audio_m4a")?,
+        audio_opus: opt_file("audio_opus")?,
+        captions_vtt: opt_file("captions_vtt")?,
+        poster_png: opt_file("poster_png")?,
+    }))
 }
 
 fn load_scenarios(root: &Path) -> Result<Vec<GameScenario>, SiteError> {

@@ -77,6 +77,7 @@ pub struct BuildOptions {
     pub release_manifest: Option<PathBuf>,
     pub bench_receipt: Option<PathBuf>,
     pub arcade_dir: Option<PathBuf>,
+    pub pitch_media_dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone)]
@@ -88,6 +89,7 @@ pub struct CheckOptions {
     pub release_manifest: Option<PathBuf>,
     pub bench_receipt: Option<PathBuf>,
     pub arcade_dir: Option<PathBuf>,
+    pub pitch_media_dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone)]
@@ -101,8 +103,8 @@ pub enum Command {
 
 pub fn usage_text() -> &'static str {
     "Usage:
-  srx-site build --target gh-pages|website --repo <dir> --out <dir> --origin <url> --base-path <path> [--mode slim|full] [--release-manifest <file>] [--bench-receipt <file>] [--arcade-dir <dir>]
-  srx-site check --repo <dir> [--verify-target gh-pages|website ...] [--mode slim|full] [--out <dir>] [--release-manifest <file>] [--bench-receipt <file>] [--arcade-dir <dir>]
+  srx-site build --target gh-pages|website --repo <dir> --out <dir> --origin <url> --base-path <path> [--mode slim|full] [--release-manifest <file>] [--bench-receipt <file>] [--arcade-dir <dir>] [--pitch-media-dir <dir>]
+  srx-site check --repo <dir> [--verify-target gh-pages|website ...] [--mode slim|full] [--out <dir>] [--release-manifest <file>] [--bench-receipt <file>] [--arcade-dir <dir>] [--pitch-media-dir <dir>]
   srx-site deploy --dir <dir> --project <name> [--branch <name>] [--account-id <id>] [--commit-hash <sha>] [--dry-run]
   srx-site --help | --version"
 }
@@ -261,6 +263,7 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
     let mut release_manifest: Option<PathBuf> = None;
     let mut bench_receipt: Option<PathBuf> = None;
     let mut arcade_dir: Option<PathBuf> = None;
+    let mut pitch_media_dir: Option<PathBuf> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -281,6 +284,9 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
             }
             "--arcade-dir" => {
                 arcade_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?));
+            }
+            "--pitch-media-dir" => {
+                pitch_media_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?));
             }
             other => {
                 return Err(SiteError::CliUsage(format!(
@@ -312,6 +318,9 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
     if let Some(ref p) = arcade_dir {
         validate_cli_path("--arcade-dir", p)?;
     }
+    if let Some(ref p) = pitch_media_dir {
+        validate_cli_path("--pitch-media-dir", p)?;
+    }
 
     Ok(Command::Build(BuildOptions {
         target: resolved_target,
@@ -323,6 +332,7 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
         release_manifest,
         bench_receipt,
         arcade_dir,
+        pitch_media_dir,
     }))
 }
 
@@ -334,6 +344,7 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
     let mut release_manifest: Option<PathBuf> = None;
     let mut bench_receipt: Option<PathBuf> = None;
     let mut arcade_dir: Option<PathBuf> = None;
+    let mut pitch_media_dir: Option<PathBuf> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -354,6 +365,9 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
             }
             "--arcade-dir" => {
                 arcade_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?));
+            }
+            "--pitch-media-dir" => {
+                pitch_media_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?));
             }
             other => {
                 return Err(SiteError::CliUsage(format!(
@@ -380,6 +394,9 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
     if let Some(ref p) = arcade_dir {
         validate_cli_path("--arcade-dir", p)?;
     }
+    if let Some(ref p) = pitch_media_dir {
+        validate_cli_path("--pitch-media-dir", p)?;
+    }
 
     Ok(Command::Check(CheckOptions {
         repo,
@@ -389,6 +406,7 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
         release_manifest,
         bench_receipt,
         arcade_dir,
+        pitch_media_dir,
     }))
 }
 
