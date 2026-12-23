@@ -1050,7 +1050,6 @@ fn load_guide_docs(root: &Path) -> Result<Vec<DocPage>, SiteError> {
         ("iconography", "brand/ICONOGRAPHY.md"),
         ("fonts", "brand/fonts/README.md"),
         ("font-suite", "design/font.md"),
-        ("icons", "design/icons.md"),
         ("agents", "AGENTS.md"),
     ];
     let mut out = Vec::new();
@@ -1360,5 +1359,20 @@ mod tests {
             Some("Platform teams building internal tooling.")
         );
         assert_eq!(summary.counter_playbook, None);
+    }
+
+    #[test]
+    fn load_guide_docs_has_unique_slugs() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let docs =
+            super::load_guide_docs(&root).unwrap_or_else(|e| panic!("load_guide_docs failed: {e}"));
+        let mut seen = std::collections::BTreeSet::new();
+        for doc in &docs {
+            assert!(
+                seen.insert(doc.slug.as_str()),
+                "duplicate guide slug '{}' in load_guide_docs",
+                doc.slug
+            );
+        }
     }
 }
