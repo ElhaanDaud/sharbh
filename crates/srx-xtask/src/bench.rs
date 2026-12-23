@@ -365,7 +365,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         }
         "hooks" => {
             let opts = parse_hooks_args(&args[1..])?;
-            let report = run_bench_hooks(repo_root, opts.skip_build)?;
+            let report = run_bench_hooks_in(repo_root, opts.skip_build, opts.bin_dir.as_deref())?;
             if opts.as_json {
                 println!("{}", format_hooks_json(&report));
             } else {
@@ -392,7 +392,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         "soak" => crate::soak::run(repo_root, &args[1..]),
         "-h" | "--help" | "help" => {
             println!(
-                "Usage:\n  cargo xtask bench local-16gb [--engine <llama-server|mlx-lm|srx-llm-local>] [--model <path>] [--worker-bin <path>] [--srx-llm-bin <path>] [--endpoint <url>] [--duration-secs <u64>] [--corpus <path>] [--calibration-file <path>] [--kv-quant <f16|q8_0|q4_0>] [--with-cargo-check|--no-cargo-check] [--erase-slots|--no-erase-slots] [--probe-cancel|--no-probe-cancel]\n  cargo xtask bench parity --candidate <report.json> --baseline <report.json>\n  cargo xtask bench hooks [--json] [--skip-build] [--out <path>]\n  cargo xtask bench soak [--mode <smoke|soak-72h>] [--cycles <u32>] [--duration-secs <u64>] [--ops-per-cycle <u32>] [--sample-interval-secs <u64>] [--skip-build] [--json] [--out <path>]"
+                "Usage:\n  cargo xtask bench local-16gb [--engine <llama-server|mlx-lm|srx-llm-local>] [--model <path>] [--worker-bin <path>] [--srx-llm-bin <path>] [--endpoint <url>] [--duration-secs <u64>] [--corpus <path>] [--calibration-file <path>] [--kv-quant <f16|q8_0|q4_0>] [--with-cargo-check|--no-cargo-check] [--erase-slots|--no-erase-slots] [--probe-cancel|--no-probe-cancel]\n  cargo xtask bench parity --candidate <report.json> --baseline <report.json>\n  cargo xtask bench hooks [--json] [--skip-build] [--bin-dir <dir>] [--out <path>]\n  cargo xtask bench soak [--mode <smoke|soak-72h>] [--cycles <u32>] [--duration-secs <u64>] [--ops-per-cycle <u32>] [--sample-interval-secs <u64>] [--skip-build] [--json] [--out <path>]"
             );
             Ok(())
         }
@@ -407,13 +407,15 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
 pub struct BenchHooksOpts {
     pub as_json: bool,
     pub skip_build: bool,
+    pub bin_dir: Option<PathBuf>,
     pub out_path: Option<PathBuf>,
 }
 
-/// Parses CLI arguments for `cargo xtask bench hooks [--json] [--skip-build] [--out <path>]`.
+/// Parses CLI arguments for `cargo xtask bench hooks [--json] [--skip-build] [--bin-dir <dir>] [--out <path>]`.
 pub fn parse_hooks_args(args: &[String]) -> Result<BenchHooksOpts, String> {
     let mut as_json = false;
     let mut skip_build = false;
+    let mut bin_dir = None;
     let mut out_path = None;
     let mut i = 0usize;
     while i < args.len() {
@@ -422,6 +424,20 @@ pub fn parse_hooks_args(args: &[String]) -> Result<BenchHooksOpts, String> {
             as_json = true;
         } else if arg == "--skip-build" {
             skip_build = true;
+        } else if arg == "--bin-dir" {
+            let val = args
+                .get(i + 1)
+                .ok_or_else(|| "Missing path value for --bin-dir.".to_owned())?;
+            if val.is_empty() {
+                return Err("Empty path value for --bin-dir.".to_owned());
+            }
+            bin_dir = Some(PathBuf::from(val));
+            i += 1;
+        } else if let Some(val) = arg.strip_prefix("--bin-dir=") {
+            if val.is_empty() {
+                return Err("Empty path value for --bin-dir.".to_owned());
+            }
+            bin_dir = Some(PathBuf::from(val));
         } else if arg == "--out" {
             let val = args
                 .get(i + 1)
@@ -438,7 +454,7 @@ pub fn parse_hooks_args(args: &[String]) -> Result<BenchHooksOpts, String> {
             out_path = Some(PathBuf::from(val));
         } else {
             return Err(format!(
-                "Unknown flag '{arg}' for bench hooks. Use --json, --skip-build, or --out <path>."
+                "Unknown flag '{arg}' for bench hooks. Use --json, --skip-build, --bin-dir <dir>, or --out <path>."
             ));
         }
         i += 1;
@@ -446,6 +462,7 @@ pub fn parse_hooks_args(args: &[String]) -> Result<BenchHooksOpts, String> {
     Ok(BenchHooksOpts {
         as_json,
         skip_build,
+        bin_dir,
         out_path,
     })
 }
@@ -521,16 +538,31 @@ fn interop_status(bin: &str) -> &'static str {
     }
 }
 
-fn debug_bin_path(repo_root: &Path, name: &str) -> PathBuf {
+fn bin_in_dir(dir: &Path, name: &str) -> PathBuf {
     #[cfg(windows)]
     let file = format!("{name}.exe");
     #[cfg(not(windows))]
     let file = name.to_owned();
-    repo_root.join("target/debug").join(file)
+    dir.join(file)
 }
 
 /// Runs out-of-process `V-AGT-01`, cold-start `srx doctor`, and `srx-verify --self-test` probes.
 pub fn run_bench_hooks(repo_root: &Path, skip_build: bool) -> Result<BenchHooksReport, String> {
+    run_bench_hooks_in(repo_root, skip_build, None)
+}
+
+/// Runs out-of-process `bench-hooks` probes using binaries from `bin_dir` (or `target/debug` when `None`).
+pub fn run_bench_hooks_in(
+    repo_root: &Path,
+    skip_build: bool,
+    bin_dir: Option<&Path>,
+) -> Result<BenchHooksReport, String> {
+    if !skip_build && bin_dir.is_some() {
+        return Err(
+            "--bin-dir requires --skip-build so prebuilt release/dist binaries are measured directly."
+                .to_owned(),
+        );
+    }
     if !skip_build {
         let cargo = crate::dispatch::resolved_cargo_program();
         let status = Command::new(cargo)
@@ -543,9 +575,14 @@ pub fn run_bench_hooks(repo_root: &Path, skip_build: bool) -> Result<BenchHooksR
         }
     }
 
-    let srx_bin = debug_bin_path(repo_root, "srx");
-    let agent_bin = debug_bin_path(repo_root, "srx-agent");
-    let verify_bin = debug_bin_path(repo_root, "srx-verify");
+    let resolved_dir = match bin_dir {
+        Some(dir) if dir.is_absolute() => dir.to_path_buf(),
+        Some(dir) => repo_root.join(dir),
+        None => repo_root.join("target/debug"),
+    };
+    let srx_bin = bin_in_dir(&resolved_dir, "srx");
+    let agent_bin = bin_in_dir(&resolved_dir, "srx-agent");
+    let verify_bin = bin_in_dir(&resolved_dir, "srx-verify");
 
     for bin in [&srx_bin, &agent_bin, &verify_bin] {
         if !bin.is_file() {

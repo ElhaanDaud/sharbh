@@ -120,6 +120,8 @@ jobs:
       - name: Emit bench-hooks receipt (Bucket D) for signed release bundle
         run: >
           cargo xtask bench hooks
+          --skip-build
+          --bin-dir target/x86_64-unknown-linux-gnu/dist
           --json
           --out dist/v${{ needs.plan.outputs.version }}/bench-hooks-v${{ needs.plan.outputs.version }}.json
 

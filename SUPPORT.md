@@ -20,7 +20,6 @@ Sharbh holds pre-code architecture specifications at version `0.0.1`. Read the d
 * **Unified plugin ecosystem (`ADR-0015`):** [design/plugins.md](./design/plugins.md)
 * **Content-verified blobs (`ADR-0016`):** [design/blobs.md](./design/blobs.md)
 * **Local-first hybrid inference (`ADR-0011`):** [design/inference.md](./design/inference.md)
-* **Venture readiness and proof gates:** [design/venture.md](./design/venture.md)
 * **Sovereignty and clean-room defense:** [design/sovereignty.md](./design/sovereignty.md)
 * **Visual design system:** [brand/DESIGN.md](./brand/DESIGN.md)
 * **Brand and UI iconography:** [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md)

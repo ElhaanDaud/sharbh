@@ -1717,7 +1717,8 @@ fn bench_hooks_json_and_cli_validation() {
 #[test]
 fn bench_hooks_out_and_release_assemble_receipt() {
     use srx_xtask::bench::{
-        BenchHooksOpts, BenchHooksReport, parse_hooks_args, parse_json, write_hooks_receipt,
+        BenchHooksOpts, BenchHooksReport, parse_hooks_args, parse_json, run_bench_hooks_in,
+        write_hooks_receipt,
     };
     use srx_xtask::release::{self, verify_release_dir};
 
@@ -1726,6 +1727,7 @@ fn bench_hooks_out_and_release_assemble_receipt() {
         Ok(BenchHooksOpts {
             as_json: false,
             skip_build: false,
+            bin_dir: None,
             out_path: None,
         })
     );
@@ -1733,29 +1735,39 @@ fn bench_hooks_out_and_release_assemble_receipt() {
         parse_hooks_args(&[
             "--json".to_owned(),
             "--skip-build".to_owned(),
+            "--bin-dir".to_owned(),
+            "target/dist".to_owned(),
             "--out".to_owned(),
             "/tmp/a.json".to_owned(),
         ]),
         Ok(BenchHooksOpts {
             as_json: true,
             skip_build: true,
+            bin_dir: Some(PathBuf::from("target/dist")),
             out_path: Some(PathBuf::from("/tmp/a.json")),
         })
     );
     assert_eq!(
-        parse_hooks_args(&["--out=/tmp/b.json".to_owned()]),
+        parse_hooks_args(&[
+            "--bin-dir=target/release".to_owned(),
+            "--out=/tmp/b.json".to_owned(),
+        ]),
         Ok(BenchHooksOpts {
             as_json: false,
             skip_build: false,
+            bin_dir: Some(PathBuf::from("target/release")),
             out_path: Some(PathBuf::from("/tmp/b.json")),
         })
     );
+    assert!(parse_hooks_args(&["--bin-dir".to_owned()]).is_err());
+    assert!(parse_hooks_args(&["--bin-dir=".to_owned()]).is_err());
     assert!(parse_hooks_args(&["--out".to_owned()]).is_err());
     assert!(parse_hooks_args(&["--out=".to_owned()]).is_err());
     assert!(parse_hooks_args(&["--unknown".to_owned()]).is_err());
 
     let dir = temp_dir("bench-hooks-assemble");
     seed_valid_repo(&dir);
+    assert!(run_bench_hooks_in(&dir, false, Some(Path::new("target/dist"))).is_err());
     let receipt_path = dir.join("tmp-receipt/bench-hooks.json");
     let report = BenchHooksReport {
         hello_tax_tokens: 42,

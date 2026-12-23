@@ -41,7 +41,7 @@ fn print_usage() {
     );
     println!("  bench local-16gb [flags...]  Run local 16 GiB inference soak harness");
     println!(
-        "  bench hooks [--json] [--skip-build] [--out <path>]  Run out-of-process benchmark hooks (V-TEST-26)"
+        "  bench hooks [--json] [--skip-build] [--bin-dir <dir>] [--out <path>]  Run out-of-process benchmark hooks (V-TEST-26)"
     );
     println!(
         "  bench soak [--mode smoke|soak-72h] [flags...]  Run multi-surface soak and RSS slope harness"

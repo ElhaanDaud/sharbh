@@ -41,7 +41,6 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [design/plugins.md](./design/plugins.md) — Unified plugin ecosystem (`ADR-0015`), `plugin.toml`, and `O(1)` `Cedar` templates.\n\
              * [design/blobs.md](./design/blobs.md) — Content-verified blob and BitTorrent distribution (`srx-blob`, `ADR-0016`).\n\
              * [design/inference.md](./design/inference.md) — Local-first hybrid LLM inference (`ADR-0011`), `WeightCasStore`, and KV telemetry.\n\
-             * [design/venture.md](./design/venture.md) — Trinity venture readiness and empirical proof gates.\n\
              * [design/sovereignty.md](./design/sovereignty.md) — Hostile-takeover and copyright-claim defense across Sharbh, Shulni, and Prangri.\n\
              * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.\n\
              * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, first-party `Apache-2.0` vector IR icons, and TUI glyph fallbacks.\n\
@@ -87,7 +86,6 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * **Unified plugin ecosystem (`ADR-0015`):** [design/plugins.md](./design/plugins.md)\n\
              * **Content-verified blobs (`ADR-0016`):** [design/blobs.md](./design/blobs.md)\n\
              * **Local-first hybrid inference (`ADR-0011`):** [design/inference.md](./design/inference.md)\n\
-             * **Venture readiness and proof gates:** [design/venture.md](./design/venture.md)\n\
              * **Sovereignty and clean-room defense:** [design/sovereignty.md](./design/sovereignty.md)\n\
              * **Visual design system:** [brand/DESIGN.md](./brand/DESIGN.md)\n\
              * **Brand and UI iconography:** [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md)\n\

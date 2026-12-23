@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Accepted (M0 Hygiene, K-INV-15 Wall, and Wave 0 Tri-State Landed; M1–M4 Active)
+* **Status:** Accepted (M0 Hygiene, K-INV-15 Wall, Wave 0 Tri-State, and M1 Signed Receipt Pipeline Landed; M1 Outreach and M2–M4 Active)
 * **Date:** 2026-12-23
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Concept Brief](./sharbh.md) | [Business Model](./business.md) | [GTM Strategy](./gtm.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Two-Track Pointer](./shulini.md) | [Web Platform](./portal.md) | [Core Principles](../principles/README.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0013](../adr/0013-arcade.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [Workspace Rules](../AGENTS.md)
@@ -166,7 +166,7 @@ Only doc-level and CI-gate changes belong in this plan. Commercial runtime seams
 #### Phase A — `M0` Cross-Document Reconciliation
 
 1. **[design/business.md](./business.md) and [design/gtm.md](./gtm.md)** (Modify): Update `Four-Document Scope Split` to `Five-Document Scope Split` and add `./venture.md` back-links. Align `v0.1.0` crate counts to [roadmap.md](./roadmap.md) and replace stale `Z3` with `cvc5` in `gtm.md`.
-2. **[README.md](../README.md), [design/platforms.md](./platforms.md), [design/portal.md](./portal.md), [adr/0009-shulini.md](../adr/0009-shulini.md), and [adr/0014-platforms.md](../adr/0014-platforms.md)** (Modify): Align `44`-crate partitions to [roadmap.md](./roadmap.md). Fix the `README.md` ADR drawer count (`13` vs. `14`). Record permanent Track A pure Rust in [adr/0009-shulini.md](../adr/0009-shulini.md) and mirror it via a separate PR in `SharbhDev/shulni` plus a submodule pointer bump.
+2. **[README.md](../README.md), [design/platforms.md](./platforms.md), [design/portal.md](./portal.md), [adr/0009-shulini.md](../adr/0009-shulini.md), and [adr/0014-platforms.md](../adr/0014-platforms.md)** (Modify): Align `44`-crate partitions to [roadmap.md](./roadmap.md). Auto-sync the `README.md` ADR drawer and docs table in `srx-docgen`. Record permanent Track A pure Rust in [adr/0009-shulini.md](../adr/0009-shulini.md) and mirror it via a separate PR in `SharbhDev/shulni` plus a submodule pointer bump.
 
 #### Phase B — `M0` Hygiene and Dependency Isolation Gates
 
@@ -176,7 +176,7 @@ Only doc-level and CI-gate changes belong in this plan. Commercial runtime seams
 #### Phase C — `M1`–`M4` Proof Drops (Owned by Linked Docs)
 
 5. **[crates/srx-xtask/src/sn.rs](../crates/srx-xtask/src/sn.rs)** (Modify): Add tri-state reporting (`Measured | Blocked_MissingPrereq | Failed`), `--require-hardware`, and `--require-models` for the dedicated `M4` runner. Update `print_usage()`.
-6. **[crates/srx-site/src/routes.rs](../crates/srx-site/src/routes.rs) and [design/portal.md](./portal.md)** (Modify at `M1`): After `M1` emits signed `ADEMark` receipts, add non-arcade `/benchmarks/` and `/labs/` routes. Reuse `website.yml` `ssh-keygen -Y verify` ([portal.md](./portal.md) Phase 2B) and display `pilots@sharbh.dev` as plain text.
+6. **[crates/srx-site/src/routes.rs](../crates/srx-site/src/routes.rs) and [design/portal.md](./portal.md)** (Implemented): Non-arcade `/benchmarks/` and `/labs/` routes, `bench hooks --out --bin-dir`, `release assemble --bench-receipt`, and `release.yml`/`website.yml` signed receipt verification are wired. Plain-text `pilots@sharbh.dev` stays wrapped in `<!--email_off-->`.
 
 ### Verification Plan
 
