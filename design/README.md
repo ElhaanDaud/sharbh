@@ -30,6 +30,7 @@ This directory contains Sharbh architecture and technical design documents. Exte
 | [inference.md](./inference.md) | Local-first hybrid inference architecture design. |
 | [swarm.md](./swarm.md) | Multi-agent swarm execution and coordination design. |
 | [arcade.md](./arcade.md) | Procedural 3D WebGPU/WebGL2 developer arcade (`srx-arcade`) and Trinity game-ownership architecture. |
+| [workbench.md](./workbench.md) | Native GPUI desktop workbench redesign RFC (ORCA + Zed hybrid, `alacritty_terminal`, progressive disclosure). |
 
 ## Related Directories
 
