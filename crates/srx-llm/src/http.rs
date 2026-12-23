@@ -56,6 +56,11 @@ pub enum EngineKind {
     MlxLm,
     LmStudio,
     Vllm,
+    Sglang,
+    Omlx,
+    VllmMlx,
+    DockerModelRunner,
+    Ktransformers,
     Proxy,
 }
 
@@ -68,6 +73,11 @@ impl EngineKind {
             Self::MlxLm => "mlx-lm",
             Self::LmStudio => "lm-studio",
             Self::Vllm => "vllm",
+            Self::Sglang => "sglang",
+            Self::Omlx => "omlx",
+            Self::VllmMlx => "vllm-mlx",
+            Self::DockerModelRunner => "docker-model-runner",
+            Self::Ktransformers => "ktransformers",
             Self::Proxy => "proxy",
         }
     }
@@ -75,11 +85,17 @@ impl EngineKind {
     /// Parses an engine slug returned by [`LocalEndpointProbe`](crate::LocalEndpointProbe).
     pub fn parse_slug(raw: &str) -> Option<Self> {
         match raw.to_ascii_lowercase().as_str() {
-            "llama-server" | "llama_server" | "llama.cpp" => Some(Self::LlamaServer),
+            "llama-server" | "llama_server" | "llama.cpp" | "ramalama" | "ik-llama-cpp"
+            | "ik_llama.cpp" => Some(Self::LlamaServer),
             "ollama" => Some(Self::Ollama),
             "mlx-lm" | "mlx_lm" => Some(Self::MlxLm),
             "lm-studio" | "lm_studio" => Some(Self::LmStudio),
             "vllm" => Some(Self::Vllm),
+            "sglang" => Some(Self::Sglang),
+            "omlx" => Some(Self::Omlx),
+            "vllm-mlx" | "vllm_mlx" => Some(Self::VllmMlx),
+            "docker-model-runner" | "docker_model_runner" | "dmr" => Some(Self::DockerModelRunner),
+            "ktransformers" => Some(Self::Ktransformers),
             "proxy" => Some(Self::Proxy),
             _ => None,
         }
@@ -198,6 +214,7 @@ impl HyperLocalClient {
     fn endpoint_path(&self) -> &'static str {
         match self.kind {
             EngineKind::Ollama => "/api/chat",
+            EngineKind::DockerModelRunner => "/engines/llama.cpp/v1/chat/completions",
             _ => "/v1/chat/completions",
         }
     }
@@ -413,7 +430,15 @@ impl HyperLocalClient {
                     }
                 }
             }
-            EngineKind::MlxLm | EngineKind::LmStudio | EngineKind::Vllm | EngineKind::Proxy => {
+            EngineKind::MlxLm
+            | EngineKind::LmStudio
+            | EngineKind::Vllm
+            | EngineKind::Sglang
+            | EngineKind::Omlx
+            | EngineKind::VllmMlx
+            | EngineKind::DockerModelRunner
+            | EngineKind::Ktransformers
+            | EngineKind::Proxy => {
                 obj.insert(
                     "max_tokens".to_owned(),
                     serde_json::json!(req.max_output_tokens),
@@ -752,9 +777,15 @@ impl LlmTransport for HyperLocalClient {
                 }
                 Ok(())
             }
-            EngineKind::MlxLm | EngineKind::LmStudio | EngineKind::Vllm | EngineKind::Proxy => {
-                Ok(())
-            }
+            EngineKind::MlxLm
+            | EngineKind::LmStudio
+            | EngineKind::Vllm
+            | EngineKind::Sglang
+            | EngineKind::Omlx
+            | EngineKind::VllmMlx
+            | EngineKind::DockerModelRunner
+            | EngineKind::Ktransformers
+            | EngineKind::Proxy => Ok(()),
         }
     }
 }

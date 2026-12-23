@@ -15,6 +15,9 @@ pub const DEFAULT_PROBE_PORTS: &[(&str, u16)] = &[
     ("llama-server", 8080),
     ("lm-studio", 1234),
     ("vllm", 8000),
+    ("sglang", 30000),
+    ("docker-model-runner", 12434),
+    ("ktransformers", 10002),
 ];
 
 /// Maximum probe timeout in milliseconds (`V-LLM-13`).
@@ -40,7 +43,7 @@ pub struct DiscoveredLocalEngine {
     pub runtime_class: RuntimeClass,
 }
 
-/// Parallel loopback probe across Ollama, llama-server/mlx-lm, LM Studio, and vLLM ports.
+/// Parallel loopback probe across local inference runners within `150 ms`.
 #[derive(Clone, Debug)]
 pub struct LocalEndpointProbe {
     timeout_ms: u64,
@@ -142,7 +145,12 @@ async fn fingerprint_endpoint(ip: IpAddr, port: u16, target_name: &str) -> Optio
         return has_local.then(|| "ollama".to_owned());
     }
 
-    if port == 8080 || lower.contains("llama") || lower.contains("mlx") {
+    if port == 8080
+        || lower.contains("llama")
+        || lower.contains("mlx-lm")
+        || lower.contains("mlx_lm")
+        || lower.contains("ramalama")
+    {
         if let Some((status, body)) = http_get_bounded(ip, port, "/health").await
             && status == 200
             && let Ok(val) = serde_json::from_slice::<serde_json::Value>(&body)
@@ -155,14 +163,8 @@ async fn fingerprint_endpoint(ip: IpAddr, port: u16, target_name: &str) -> Optio
             return None;
         }
         let val: serde_json::Value = serde_json::from_slice(&body).ok()?;
-        let is_mlx = val
-            .get("data")
-            .and_then(|d| d.as_array())
-            .is_some_and(|arr| {
-                arr.iter()
-                    .any(|item| item.get("owned_by").and_then(|v| v.as_str()) == Some("mlx-lm"))
-            });
-        return is_mlx.then(|| "mlx-lm".to_owned());
+        let data = val.get("data")?.as_array()?;
+        return detect_owned_by_runner(data, &["omlx", "vllm-mlx", "mlx-lm", "ramalama"]);
     }
 
     if port == 1234 || lower.contains("lm-studio") || lower.contains("lmstudio") {
@@ -177,7 +179,26 @@ async fn fingerprint_endpoint(ip: IpAddr, port: u16, target_name: &str) -> Optio
             .then(|| "lm-studio".to_owned());
     }
 
-    if port == 8000 || lower.contains("vllm") {
+    if port == 8000 || lower.contains("vllm") || lower.contains("omlx") {
+        let (status, body) = http_get_bounded(ip, port, "/v1/models").await?;
+        if status != 200 {
+            return None;
+        }
+        let val: serde_json::Value = serde_json::from_slice(&body).ok()?;
+        let data = val.get("data")?.as_array()?;
+        if let Some(runner) = detect_owned_by_runner(data, &["omlx", "vllm-mlx", "mlx-lm"]) {
+            return Some(runner);
+        }
+        if lower.contains("omlx") {
+            return Some("omlx".to_owned());
+        }
+        if lower.contains("vllm-mlx") {
+            return Some("vllm-mlx".to_owned());
+        }
+        return Some("vllm".to_owned());
+    }
+
+    if port == 30000 || lower.contains("sglang") {
         let (status, body) = http_get_bounded(ip, port, "/v1/models").await?;
         if status != 200 {
             return None;
@@ -186,9 +207,51 @@ async fn fingerprint_endpoint(ip: IpAddr, port: u16, target_name: &str) -> Optio
         return val
             .get("data")
             .is_some_and(serde_json::Value::is_array)
-            .then(|| "vllm".to_owned());
+            .then(|| "sglang".to_owned());
     }
 
+    if port == 12434
+        || lower.contains("docker-model-runner")
+        || lower.contains("docker")
+        || lower.contains("dmr")
+    {
+        for path in ["/engines/llama.cpp/v1/models", "/engines/v1/models"] {
+            if let Some((status, body)) = http_get_bounded(ip, port, path).await
+                && status == 200
+                && let Ok(val) = serde_json::from_slice::<serde_json::Value>(&body)
+                && val.get("data").is_some_and(serde_json::Value::is_array)
+            {
+                return Some("docker-model-runner".to_owned());
+            }
+        }
+        return None;
+    }
+
+    if port == 10002 || lower.contains("ktransformers") {
+        let (status, body) = http_get_bounded(ip, port, "/v1/models").await?;
+        if status != 200 {
+            return None;
+        }
+        let val: serde_json::Value = serde_json::from_slice(&body).ok()?;
+        return val
+            .get("data")
+            .is_some_and(serde_json::Value::is_array)
+            .then(|| "ktransformers".to_owned());
+    }
+
+    None
+}
+
+fn detect_owned_by_runner(data: &[serde_json::Value], candidates: &[&str]) -> Option<String> {
+    for candidate in candidates {
+        if data.iter().any(|item| {
+            item.get("owned_by")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|owner| owner.eq_ignore_ascii_case(candidate))
+        }) {
+            return Some((*candidate).to_owned());
+        }
+    }
     None
 }
 

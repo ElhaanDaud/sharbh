@@ -783,3 +783,197 @@ async fn worker_client_wakes_pending_calls_on_disconnect() {
     let _ = srv.await;
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+async fn spawn_mock_http_json(
+    expected_path_prefix: &'static str,
+    status: &'static str,
+    content_type: &'static str,
+    body: &'static str,
+) -> (u16, tokio::task::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind mock server: {e}"));
+    let port = listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("mock addr: {e}"))
+        .port();
+    let task = tokio::spawn(async move {
+        if let Ok((mut s, _)) = listener.accept().await {
+            let mut buf = [0u8; 2048];
+            let n = s.read(&mut buf).await.unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]);
+            let first = req.lines().next().unwrap_or("");
+            let resp = if first.contains(expected_path_prefix) {
+                format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+            } else {
+                "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    .to_owned()
+            };
+            let _ = s.write_all(resp.as_bytes()).await;
+        }
+    });
+    (port, task)
+}
+
+#[tokio::test]
+async fn probe_fingerprints_2026_runners_within_budget_and_rejects_spoofs() {
+    let (sglang_port, t1) = spawn_mock_http_json(
+        "GET /v1/models ",
+        "200 OK",
+        "application/json",
+        r#"{"data":[{"id":"qwen","owned_by":"sglang"}]}"#,
+    )
+    .await;
+    let (dmr_port, t2) = spawn_mock_http_json(
+        "GET /engines/llama.cpp/v1/models ",
+        "200 OK",
+        "application/json",
+        r#"{"data":[{"id":"ai/qwen2.5-coder","owned_by":"docker"}]}"#,
+    )
+    .await;
+    let (kt_port, t3) = spawn_mock_http_json(
+        "GET /v1/models ",
+        "200 OK",
+        "application/json",
+        r#"{"data":[{"id":"deepseek-r1","owned_by":"ktransformers"}]}"#,
+    )
+    .await;
+    let (omlx_port, t4) = spawn_mock_http_json(
+        "GET /v1/models ",
+        "200 OK",
+        "application/json",
+        r#"{"data":[{"id":"qwen3-4b","owned_by":"omlx"}]}"#,
+    )
+    .await;
+    let (vmlx_port, t5) = spawn_mock_http_json(
+        "GET /v1/models ",
+        "200 OK",
+        "application/json",
+        r#"{"data":[{"id":"qwen3-4b","owned_by":"vllm-mlx"}]}"#,
+    )
+    .await;
+    let (spoof_port, t6) = spawn_mock_http_json(
+        "GET /engines/",
+        "200 OK",
+        "text/html",
+        "<html>not a model runner</html>",
+    )
+    .await;
+
+    let probe = LocalEndpointProbe::with_targets(
+        150,
+        vec![
+            ("sglang".to_owned(), sglang_port),
+            ("docker-model-runner".to_owned(), dmr_port),
+            ("ktransformers".to_owned(), kt_port),
+            ("omlx".to_owned(), omlx_port),
+            ("vllm".to_owned(), vmlx_port),
+            ("docker-model-runner".to_owned(), spoof_port),
+        ],
+    );
+    let found = probe.probe_all().await;
+    assert_eq!(found.len(), 5, "unexpected probe results: {found:?}");
+    let by_port: std::collections::BTreeMap<u16, &str> =
+        found.iter().map(|e| (e.port, e.engine.as_str())).collect();
+    assert_eq!(by_port.get(&sglang_port).copied(), Some("sglang"));
+    assert_eq!(by_port.get(&dmr_port).copied(), Some("docker-model-runner"));
+    assert_eq!(by_port.get(&kt_port).copied(), Some("ktransformers"));
+    assert_eq!(by_port.get(&omlx_port).copied(), Some("omlx"));
+    assert_eq!(by_port.get(&vmlx_port).copied(), Some("vllm-mlx"));
+    assert!(!by_port.contains_key(&spoof_port));
+    assert!(
+        found
+            .iter()
+            .all(|e| e.runtime_class == RuntimeClass::DiscoveredBestEffort)
+    );
+
+    for t in [t1, t2, t3, t4, t5, t6] {
+        t.abort();
+    }
+}
+
+#[tokio::test]
+async fn http_client_routes_2026_engine_slugs_and_docker_model_runner_path() {
+    assert_eq!(EngineKind::parse_slug("sglang"), Some(EngineKind::Sglang));
+    assert_eq!(EngineKind::parse_slug("omlx"), Some(EngineKind::Omlx));
+    assert_eq!(
+        EngineKind::parse_slug("vllm-mlx"),
+        Some(EngineKind::VllmMlx)
+    );
+    assert_eq!(
+        EngineKind::parse_slug("docker-model-runner"),
+        Some(EngineKind::DockerModelRunner)
+    );
+    assert_eq!(
+        EngineKind::parse_slug("dmr"),
+        Some(EngineKind::DockerModelRunner)
+    );
+    assert_eq!(
+        EngineKind::parse_slug("ktransformers"),
+        Some(EngineKind::Ktransformers)
+    );
+    assert_eq!(
+        EngineKind::parse_slug("ramalama"),
+        Some(EngineKind::LlamaServer)
+    );
+    assert_eq!(
+        EngineKind::parse_slug("ik_llama.cpp"),
+        Some(EngineKind::LlamaServer)
+    );
+
+    let (dmr_port, dmr_srv) = spawn_mock_http_json(
+        "POST /engines/llama.cpp/v1/chat/completions ",
+        "200 OK",
+        "application/json",
+        r#"{"choices":[{"message":{"content":"dmr-ok"}}],"usage":{"prompt_tokens":4,"completion_tokens":2}}"#,
+    )
+    .await;
+    let dmr = HyperLocalClient::new(
+        format!("http://127.0.0.1:{dmr_port}"),
+        EngineKind::DockerModelRunner,
+        None,
+        Some("ai/qwen2.5-coder".to_owned()),
+        None,
+        0,
+    )
+    .unwrap_or_else(|e| panic!("dmr client: {e}"));
+    let (dmr_text, _) = dmr
+        .complete(
+            &AccountHandle("local".to_owned()),
+            sample_req("ai/qwen2.5-coder", GrammarConstraint::None),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("dmr complete: {e}"));
+    assert_eq!(dmr_text, "dmr-ok");
+
+    let (sg_port, sg_srv) = spawn_mock_http_json(
+        "POST /v1/chat/completions ",
+        "200 OK",
+        "application/json",
+        r#"{"choices":[{"message":{"content":"sg-ok"}}],"usage":{"prompt_tokens":4,"completion_tokens":2}}"#,
+    )
+    .await;
+    let sg = HyperLocalClient::new(
+        format!("http://127.0.0.1:{sg_port}"),
+        EngineKind::Sglang,
+        None,
+        Some("qwen".to_owned()),
+        None,
+        0,
+    )
+    .unwrap_or_else(|e| panic!("sglang client: {e}"));
+    let (sg_text, _) = sg
+        .complete(
+            &AccountHandle("local".to_owned()),
+            sample_req("qwen", GrammarConstraint::None),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("sglang complete: {e}"));
+    assert_eq!(sg_text, "sg-ok");
+
+    dmr_srv.abort();
+    sg_srv.abort();
+}
