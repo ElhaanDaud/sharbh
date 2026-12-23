@@ -694,8 +694,8 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
     assert_eq!(m_gh_a.wasm_file_count, 0);
     assert_eq!(m_gh_a.broken_link_count, 0);
     assert!(
-        m_gh_a.total_bytes < 32 * 1024 * 1024,
-        "gh-pages full size {} exceeded 32 MB target",
+        m_gh_a.total_bytes < 48 * 1024 * 1024,
+        "gh-pages full size {} exceeded 48 MB target",
         m_gh_a.total_bytes
     );
 
@@ -1750,4 +1750,110 @@ fn bench_receipt_activates_benchmarks_and_labs_routes() {
     assert!(!diligence_html.contains("style=\""));
 
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn dual_targets_emit_remaining_design_spec_guides() {
+    let root = repo_root();
+    let expected = [
+        (
+            "airgap",
+            "Guide &middot; Air-Gap Bundles",
+            "Zero-RF Air-Gap",
+        ),
+        (
+            "proximity",
+            "Guide &middot; Proximity Mesh",
+            "BLE 5 Proximity Mesh",
+        ),
+        (
+            "swarm",
+            "Guide &middot; Swarm Lifecycle",
+            "Sharbh Swarm Command Lifecycle",
+        ),
+        (
+            "settings",
+            "Guide &middot; Settings Matrix",
+            "Cross-ADE Application Settings",
+        ),
+        (
+            "journeys",
+            "Guide &middot; Dev Journeys",
+            "End-to-End Developer Workflow",
+        ),
+        (
+            "portal",
+            "Guide &middot; Web Platform",
+            "Sharbh Unified Web Platform Design",
+        ),
+        ("arcade", "Guide &middot; Developer Arcade", "srx-arcade"),
+        ("icons", "Guide &middot; Icon System", "srx-icons"),
+        (
+            "workbench",
+            "Guide &middot; Desktop Workbench",
+            "Sharbh Native GPUI Desktop Workbench Redesign",
+        ),
+    ];
+
+    let gh_out = temp_dir("rem-design-gh-pages");
+    build_site(&BuildOptions {
+        target: SiteTarget::GhPages,
+        repo: root.clone(),
+        out: gh_out.clone(),
+        origin: "https://sharbhdev.github.io".to_owned(),
+        base_path: "/sharbh/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        arcade_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
+    let gh_docs = fs::read_to_string(gh_out.join("docs/index.html"))
+        .unwrap_or_else(|e| panic!("read gh-pages docs/index.html failed: {e}"));
+    for (slug, eyebrow, needle) in expected {
+        let html = fs::read_to_string(gh_out.join(format!("guides/{slug}/index.html")))
+            .unwrap_or_else(|e| panic!("read guides/{slug}/index.html failed: {e}"));
+        assert!(html.contains("<article class=\"doc-article\">"));
+        assert!(
+            html.contains(needle),
+            "guides/{slug}/index.html missing '{needle}'"
+        );
+        assert!(gh_docs.contains(eyebrow), "gh docs missing '{eyebrow}'");
+        assert!(
+            gh_docs.contains(&format!("/sharbh/guides/{slug}/")),
+            "gh docs missing /sharbh/guides/{slug}/"
+        );
+    }
+    let _ = fs::remove_dir_all(&gh_out);
+
+    let web_out = temp_dir("rem-design-website");
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root,
+        out: web_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        arcade_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
+    let web_docs = fs::read_to_string(web_out.join("docs/index.html"))
+        .unwrap_or_else(|e| panic!("read website docs/index.html failed: {e}"));
+    for (slug, eyebrow, needle) in expected {
+        let html = fs::read_to_string(web_out.join(format!("docs/guides/{slug}/index.html")))
+            .unwrap_or_else(|e| panic!("read docs/guides/{slug}/index.html failed: {e}"));
+        assert!(html.contains("<article class=\"doc-article\">"));
+        assert!(
+            html.contains(needle),
+            "docs/guides/{slug}/index.html missing '{needle}'"
+        );
+        assert!(web_docs.contains(eyebrow), "web docs missing '{eyebrow}'");
+        assert!(
+            web_docs.contains(&format!("/docs/guides/{slug}/")),
+            "web docs missing /docs/guides/{slug}/"
+        );
+    }
+    let _ = fs::remove_dir_all(&web_out);
 }

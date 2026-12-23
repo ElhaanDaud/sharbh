@@ -836,6 +836,42 @@ fn readme_adr_drawer_and_docs_table_sync_with_facts() {
 }
 
 #[test]
+fn readme_and_support_sync_blocks_link_remaining_design_specs() {
+    let dir = temp_repo("remaining-design-links");
+    seed_minimal_repo(&dir);
+    let facts = scan_repo(&dir).unwrap_or_else(|e| panic!("scan failed: {e}"));
+
+    let readme_drawer = srx_docgen::render::render_block("readme_research_drawer", &facts)
+        .unwrap_or_else(|| panic!("missing readme_research_drawer"));
+    let support_docs = srx_docgen::render::render_block("support_docs", &facts)
+        .unwrap_or_else(|| panic!("missing support_docs"));
+
+    for doc in [
+        "design/airgap.md",
+        "design/proximity.md",
+        "design/swarm.md",
+        "design/settings.md",
+        "design/journeys.md",
+        "design/portal.md",
+        "design/arcade.md",
+        "design/icons.md",
+        "design/workbench.md",
+    ] {
+        let needle = format!("[{doc}](./{doc})");
+        assert!(
+            readme_drawer.contains(&needle),
+            "readme_research_drawer missing {needle}: {readme_drawer}"
+        );
+        assert!(
+            support_docs.contains(&needle),
+            "support_docs missing {needle}: {support_docs}"
+        );
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn check_catches_unindexed_design_doc() {
     let dir = temp_repo("design-index");
     seed_minimal_repo(&dir);

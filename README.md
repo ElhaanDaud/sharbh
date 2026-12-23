@@ -374,6 +374,15 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 * [design/blobs.md](./design/blobs.md) — Content-verified blob and BitTorrent distribution (`srx-blob`, `ADR-0016`).
 * [design/inference.md](./design/inference.md) — Local-first hybrid LLM inference (`ADR-0011`), `WeightCasStore`, and KV telemetry.
 * [design/sovereignty.md](./design/sovereignty.md) — Hostile-takeover and copyright-claim defense across Sharbh, Shulni, and Prangri.
+* [design/airgap.md](./design/airgap.md) — Zero-RF air-gap operation and offline transfer bundles.
+* [design/proximity.md](./design/proximity.md) — Orthogonal BLE 5 proximity mesh DTN for offline sync.
+* [design/swarm.md](./design/swarm.md) — Swarm command lifecycle, functional roles, and merge orchestration.
+* [design/settings.md](./design/settings.md) — Cross-ADE application settings, sensible defaults, and keybindings matrix.
+* [design/journeys.md](./design/journeys.md) — End-to-end developer workflow and journey analysis.
+* [design/portal.md](./design/portal.md) — Unified web platform design (`sharbhdev.github.io/sharbh`, `sharbh.dev`, `app.sharbh.dev`).
+* [design/arcade.md](./design/arcade.md) — Procedural 3D developer arcade (`srx-arcade`, `ADR-0013`).
+* [design/icons.md](./design/icons.md) — Clean-room `MIT` vector icon system (`srx-icons` and `srx-font`).
+* [design/workbench.md](./design/workbench.md) — Native GPUI desktop workbench redesign RFC.
 * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.
 * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, first-party `Apache-2.0` vector IR icons, and TUI glyph fallbacks.
 * [brand/fonts/README.md](./brand/fonts/README.md) — Clean-room `Apache-2.0` Sharbh Nerd Font suite (14 Normal, Mono, and Symbols variants).

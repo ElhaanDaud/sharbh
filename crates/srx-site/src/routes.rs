@@ -962,6 +962,15 @@ fn render_docs_hub(
                 ("Guide", "inference") => "Guide &middot; Local Inference",
                 ("Guide", "venture") => "Guide &middot; Venture Readiness",
                 ("Guide", "sovereignty") => "Guide &middot; Sovereignty",
+                ("Guide", "airgap") => "Guide &middot; Air-Gap Bundles",
+                ("Guide", "proximity") => "Guide &middot; Proximity Mesh",
+                ("Guide", "swarm") => "Guide &middot; Swarm Lifecycle",
+                ("Guide", "settings") => "Guide &middot; Settings Matrix",
+                ("Guide", "journeys") => "Guide &middot; Dev Journeys",
+                ("Guide", "portal") => "Guide &middot; Web Platform",
+                ("Guide", "arcade") => "Guide &middot; Developer Arcade",
+                ("Guide", "icons") => "Guide &middot; Icon System",
+                ("Guide", "workbench") => "Guide &middot; Desktop Workbench",
                 _ => badge,
             };
             s.push_str(&format!(

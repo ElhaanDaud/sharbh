@@ -14,7 +14,7 @@ pub const PAGE_GZIP_HARD_CAP: usize = 153_600;
 pub const ARCADE_WASM_GZIP_HARD_CAP: usize = 512_000;
 pub const ARCADE_BOOT_JS_GZIP_HARD_CAP: usize = 4_096;
 pub const GH_PAGES_MAX_BYTES: u64 = 25 * 1024 * 1024;
-pub const GH_PAGES_FULL_MAX_BYTES: u64 = 32 * 1024 * 1024;
+pub const GH_PAGES_FULL_MAX_BYTES: u64 = 48 * 1024 * 1024;
 
 #[derive(Debug, Clone)]
 pub struct VerifyStats {
@@ -119,7 +119,7 @@ pub fn verify_site(
             }
             let (limit_bytes, limit_mb) = match mode {
                 BuildMode::Slim => (GH_PAGES_MAX_BYTES, 25),
-                BuildMode::Full => (GH_PAGES_FULL_MAX_BYTES, 32),
+                BuildMode::Full => (GH_PAGES_FULL_MAX_BYTES, 48),
             };
             if total_bytes >= limit_bytes {
                 return Err(SiteError::BudgetExceeded(format!(

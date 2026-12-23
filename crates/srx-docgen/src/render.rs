@@ -42,6 +42,15 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [design/blobs.md](./design/blobs.md) — Content-verified blob and BitTorrent distribution (`srx-blob`, `ADR-0016`).\n\
              * [design/inference.md](./design/inference.md) — Local-first hybrid LLM inference (`ADR-0011`), `WeightCasStore`, and KV telemetry.\n\
              * [design/sovereignty.md](./design/sovereignty.md) — Hostile-takeover and copyright-claim defense across Sharbh, Shulni, and Prangri.\n\
+             * [design/airgap.md](./design/airgap.md) — Zero-RF air-gap operation and offline transfer bundles.\n\
+             * [design/proximity.md](./design/proximity.md) — Orthogonal BLE 5 proximity mesh DTN for offline sync.\n\
+             * [design/swarm.md](./design/swarm.md) — Swarm command lifecycle, functional roles, and merge orchestration.\n\
+             * [design/settings.md](./design/settings.md) — Cross-ADE application settings, sensible defaults, and keybindings matrix.\n\
+             * [design/journeys.md](./design/journeys.md) — End-to-end developer workflow and journey analysis.\n\
+             * [design/portal.md](./design/portal.md) — Unified web platform design (`sharbhdev.github.io/sharbh`, `sharbh.dev`, `app.sharbh.dev`).\n\
+             * [design/arcade.md](./design/arcade.md) — Procedural 3D developer arcade (`srx-arcade`, `ADR-0013`).\n\
+             * [design/icons.md](./design/icons.md) — Clean-room `MIT` vector icon system (`srx-icons` and `srx-font`).\n\
+             * [design/workbench.md](./design/workbench.md) — Native GPUI desktop workbench redesign RFC.\n\
              * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.\n\
              * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, first-party `Apache-2.0` vector IR icons, and TUI glyph fallbacks.\n\
              * [brand/fonts/README.md](./brand/fonts/README.md) — Clean-room `Apache-2.0` Sharbh Nerd Font suite (14 Normal, Mono, and Symbols variants).\n\
@@ -87,6 +96,15 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * **Content-verified blobs (`ADR-0016`):** [design/blobs.md](./design/blobs.md)\n\
              * **Local-first hybrid inference (`ADR-0011`):** [design/inference.md](./design/inference.md)\n\
              * **Sovereignty and clean-room defense:** [design/sovereignty.md](./design/sovereignty.md)\n\
+             * **Zero-RF air-gap bundles:** [design/airgap.md](./design/airgap.md)\n\
+             * **BLE 5 proximity mesh:** [design/proximity.md](./design/proximity.md)\n\
+             * **Swarm lifecycle and roles:** [design/swarm.md](./design/swarm.md)\n\
+             * **Settings and keybindings matrix:** [design/settings.md](./design/settings.md)\n\
+             * **Developer workflows and journeys:** [design/journeys.md](./design/journeys.md)\n\
+             * **Web platform design:** [design/portal.md](./design/portal.md)\n\
+             * **Procedural 3D arcade (`srx-arcade`):** [design/arcade.md](./design/arcade.md)\n\
+             * **MIT icon system (`srx-icons`):** [design/icons.md](./design/icons.md)\n\
+             * **GPUI desktop workbench RFC:** [design/workbench.md](./design/workbench.md)\n\
              * **Visual design system:** [brand/DESIGN.md](./brand/DESIGN.md)\n\
              * **Brand and UI iconography:** [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md)\n\
              * **Dossier catalog ({total_d} tools):** [dossiers/README.md](./dossiers/README.md)\n\
