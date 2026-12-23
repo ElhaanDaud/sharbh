@@ -150,14 +150,56 @@ const fn is_bidi_or_invisible(ch: char) -> bool {
         '\u{00AD}'
             | '\u{034F}'
             | '\u{061C}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180E}'
             | '\u{200B}'..='\u{200F}'
-            | '\u{202A}'..='\u{202E}'
+            | '\u{2028}'..='\u{202E}'
             | '\u{2060}'..='\u{2069}'
+            | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0F}'
             | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{E0000}'..='\u{E007F}'
+            | '\u{E0100}'..='\u{E01EF}'
     )
 }
 
-/// Strips ANSI CSI/OSC escapes, C0/C1 control chars (except `\n` and `\t`), and BiDi/invisible chars.
+fn skip_csi_params(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    for c in chars.by_ref() {
+        if ('@'..='~').contains(&c) {
+            break;
+        }
+    }
+}
+
+fn skip_osc_body(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    while let Some(c) = chars.next() {
+        if c == '\x07' || c == '\u{009C}' {
+            break;
+        }
+        if c == '\x1b' && chars.peek().copied() == Some('\\') {
+            let _ = chars.next();
+            break;
+        }
+    }
+}
+
+fn skip_st_string(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    while let Some(c) = chars.next() {
+        if c == '\u{009C}' {
+            break;
+        }
+        if c == '\x1b' && chars.peek().copied() == Some('\\') {
+            let _ = chars.next();
+            break;
+        }
+    }
+}
+
+/// Strips ANSI CSI/OSC/DCS/SOS/PM/APC escapes, 8-bit C1 sequences, 2-byte ESC sequences,
+/// C0/C1 control chars (except `\n` and `\t`), and BiDi/invisible/Unicode Tag chars.
 pub fn sanitize_lane_b_display(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut chars = input.chars().peekable();
@@ -166,26 +208,44 @@ pub fn sanitize_lane_b_display(input: &str) -> String {
             match chars.peek().copied() {
                 Some('[') => {
                     let _ = chars.next();
-                    for c in chars.by_ref() {
-                        if ('@'..='~').contains(&c) {
-                            break;
-                        }
-                    }
+                    skip_csi_params(&mut chars);
                 }
                 Some(']') => {
                     let _ = chars.next();
-                    while let Some(c) = chars.next() {
-                        if c == '\x07' {
+                    skip_osc_body(&mut chars);
+                }
+                Some('P' | 'X' | '^' | '_') => {
+                    let _ = chars.next();
+                    skip_st_string(&mut chars);
+                }
+                Some(' '..='/') => {
+                    while let Some(next) = chars.peek().copied() {
+                        let _ = chars.next();
+                        if ('0'..='~').contains(&next) {
                             break;
                         }
-                        if c == '\x1b' && chars.peek().copied() == Some('\\') {
-                            let _ = chars.next();
+                        if !(' '..='/').contains(&next) {
                             break;
                         }
                     }
                 }
+                Some('0'..='~') => {
+                    let _ = chars.next();
+                }
                 _ => {}
             }
+            continue;
+        }
+        if ch == '\u{009B}' {
+            skip_csi_params(&mut chars);
+            continue;
+        }
+        if ch == '\u{009D}' {
+            skip_osc_body(&mut chars);
+            continue;
+        }
+        if matches!(ch, '\u{0090}' | '\u{0098}' | '\u{009E}' | '\u{009F}') {
+            skip_st_string(&mut chars);
             continue;
         }
         let code = ch as u32;
@@ -198,4 +258,32 @@ pub fn sanitize_lane_b_display(input: &str) -> String {
         out.push(ch);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sanitize_lane_b_display;
+
+    #[test]
+    fn sanitize_lane_b_strips_vt_c1_and_invisible_sequences() {
+        assert_eq!(sanitize_lane_b_display("ok\x1b[31mred\x1b[0m"), "okred");
+        assert_eq!(sanitize_lane_b_display("a\x1b]0;title\x07b"), "ab");
+        assert_eq!(sanitize_lane_b_display("a\x1b]0;title\x1b\\b"), "ab");
+        assert_eq!(sanitize_lane_b_display("a\x1b]0;title\u{009C}b"), "ab");
+        assert_eq!(sanitize_lane_b_display("a\x1bP1$q\x1b\\b"), "ab");
+        assert_eq!(sanitize_lane_b_display("a\x1bXsecret\x1b\\b"), "ab");
+        assert_eq!(sanitize_lane_b_display("a\x1b^priv\x1b\\b"), "ab");
+        assert_eq!(sanitize_lane_b_display("a\x1b_apc\u{009C}b"), "ab");
+        assert_eq!(sanitize_lane_b_display("a\u{009B}32mb"), "ab");
+        assert_eq!(sanitize_lane_b_display("a\u{009D}0;t\u{009C}b"), "ab");
+        assert_eq!(sanitize_lane_b_display("a\u{0090}dcs\u{009C}b"), "ab");
+        assert_eq!(sanitize_lane_b_display("a\x1bcb\x1b(B!"), "ab!");
+        assert_eq!(
+            sanitize_lane_b_display(
+                "hi\u{202E}\u{200B}\u{E0001}\u{E0061}\u{E007F}\u{180E}\u{3164}\u{FFF9}\t\nok"
+            ),
+            "hi\t\nok"
+        );
+        assert_eq!(sanitize_lane_b_display("αβγ\n\tdepot"), "αβγ\n\tdepot");
+    }
 }
