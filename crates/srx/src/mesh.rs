@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::rpc_kind::{
     CMD_MESH_DIAG, CMD_MESH_DISABLE, CMD_MESH_ENABLE, CMD_MESH_EVICT, CMD_MESH_EXPLAIN,
-    CMD_MESH_PAUSE, CMD_MESH_STATUS,
+    CMD_MESH_LIST_PEERS, CMD_MESH_PAUSE, CMD_MESH_STATUS,
 };
 use srx_proto::{DonorProfile, HoldReason, MeshHopTrailer, MeshTrustTier, SocketPlane};
 use std::path::PathBuf;
@@ -38,6 +38,13 @@ pub enum MeshCommand {
     },
     /// Disable compute mesh and stop any active `srx-mesh` worker (`0 MiB` RSS).
     Disable {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// List paired mesh peers and their trust capabilities.
+    Peers {
         #[arg(long)]
         state_dir: Option<PathBuf>,
         #[arg(long)]
@@ -226,6 +233,31 @@ pub fn cmd_mesh(cmd: MeshCommand) -> Result<(), String> {
             let resp: serde_json::Value =
                 rpc_call_empty(&dir, SocketPlane::Client, CMD_MESH_DISABLE)?;
             emit_json_or_text(&resp, json, "compute mesh disabled (0 MiB idle RSS)")
+        }
+        MeshCommand::Peers { state_dir, json } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let resp: serde_json::Value =
+                rpc_call_empty(&dir, SocketPlane::Client, CMD_MESH_LIST_PEERS)?;
+            let count = resp
+                .get("peers")
+                .and_then(|v| v.as_array())
+                .map_or(0, Vec::len);
+            let mut lines = vec![format!("mesh peers={count}")];
+            if let Some(peers) = resp.get("peers").and_then(|v| v.as_array()) {
+                for peer in peers {
+                    let short = peer
+                        .get("peer_short_id")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("unknown");
+                    let tier = peer.get("trust_tier").and_then(|v| v.as_u64()).unwrap_or(0);
+                    let online = peer
+                        .get("online")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    lines.push(format!("{short} tier={tier} online={online}"));
+                }
+            }
+            emit_json_or_text(&resp, json, &lines.join("\n"))
         }
         MeshCommand::Status { state_dir, json } => {
             let dir = state_dir.unwrap_or_else(default_state_dir);
