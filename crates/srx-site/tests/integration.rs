@@ -1503,3 +1503,96 @@ fn dual_targets_emit_platforms_guide_page() {
     assert!(web_business.contains("/docs/guides/platforms/"));
     let _ = fs::remove_dir_all(&web_out);
 }
+
+#[test]
+fn dual_targets_emit_extended_design_spec_guides() {
+    let root = repo_root();
+    let expected = [
+        (
+            "marketplace",
+            "Guide &middot; Marketplace",
+            "Sharbh Marketplace",
+        ),
+        (
+            "plugins",
+            "Guide &middot; Plugin Ecosystem",
+            "Sharbh Plugin Ecosystem Design",
+        ),
+        ("blobs", "Guide &middot; Verified Blobs", "srx-blob"),
+        (
+            "inference",
+            "Guide &middot; Local Inference",
+            "WeightCasStore",
+        ),
+        (
+            "venture",
+            "Guide &middot; Venture Readiness",
+            "Sharbh Trinity Venture Readiness",
+        ),
+        (
+            "sovereignty",
+            "Guide &middot; Sovereignty",
+            "Hostile-Takeover",
+        ),
+    ];
+
+    let gh_out = temp_dir("ext-design-gh-pages");
+    build_site(&BuildOptions {
+        target: SiteTarget::GhPages,
+        repo: root.clone(),
+        out: gh_out.clone(),
+        origin: "https://sharbhdev.github.io".to_owned(),
+        base_path: "/sharbh/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        arcade_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
+    let gh_docs = fs::read_to_string(gh_out.join("docs/index.html"))
+        .unwrap_or_else(|e| panic!("read gh-pages docs/index.html failed: {e}"));
+    for (slug, eyebrow, needle) in expected {
+        let html = fs::read_to_string(gh_out.join(format!("guides/{slug}/index.html")))
+            .unwrap_or_else(|e| panic!("read guides/{slug}/index.html failed: {e}"));
+        assert!(html.contains("<article class=\"doc-article\">"));
+        assert!(
+            html.contains(needle),
+            "guides/{slug}/index.html missing '{needle}'"
+        );
+        assert!(gh_docs.contains(eyebrow), "gh docs missing '{eyebrow}'");
+        assert!(
+            gh_docs.contains(&format!("/sharbh/guides/{slug}/")),
+            "gh docs missing /sharbh/guides/{slug}/"
+        );
+    }
+    let _ = fs::remove_dir_all(&gh_out);
+
+    let web_out = temp_dir("ext-design-website");
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root,
+        out: web_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        arcade_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
+    let web_docs = fs::read_to_string(web_out.join("docs/index.html"))
+        .unwrap_or_else(|e| panic!("read website docs/index.html failed: {e}"));
+    for (slug, eyebrow, needle) in expected {
+        let html = fs::read_to_string(web_out.join(format!("docs/guides/{slug}/index.html")))
+            .unwrap_or_else(|e| panic!("read docs/guides/{slug}/index.html failed: {e}"));
+        assert!(html.contains("<article class=\"doc-article\">"));
+        assert!(
+            html.contains(needle),
+            "docs/guides/{slug}/index.html missing '{needle}'"
+        );
+        assert!(web_docs.contains(eyebrow), "web docs missing '{eyebrow}'");
+        assert!(
+            web_docs.contains(&format!("/docs/guides/{slug}/")),
+            "web docs missing /docs/guides/{slug}/"
+        );
+    }
+    let _ = fs::remove_dir_all(&web_out);
+}

@@ -940,6 +940,12 @@ fn render_docs_hub(
                 ("Guide", "gtm") => "Guide &middot; GTM Strategy",
                 ("Guide", "business") => "Guide &middot; Business Model",
                 ("Guide", "platforms") => "Guide &middot; Dedicated Platforms",
+                ("Guide", "marketplace") => "Guide &middot; Marketplace",
+                ("Guide", "plugins") => "Guide &middot; Plugin Ecosystem",
+                ("Guide", "blobs") => "Guide &middot; Verified Blobs",
+                ("Guide", "inference") => "Guide &middot; Local Inference",
+                ("Guide", "venture") => "Guide &middot; Venture Readiness",
+                ("Guide", "sovereignty") => "Guide &middot; Sovereignty",
                 _ => badge,
             };
             s.push_str(&format!(
