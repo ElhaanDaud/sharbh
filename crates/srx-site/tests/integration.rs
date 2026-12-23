@@ -475,7 +475,7 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         "Built Today vs. Spec",
         "trinity-90-10",
         "Access-Gated",
-        "https://prangri.sharbh.dev/",
+        "https://prangri.dev/",
         "https://shulni.dev/",
         "Sharbh Trinity",
         "hero-mark",
@@ -550,7 +550,7 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         .unwrap_or_else(|e| panic!("read llms.txt failed: {e}"));
     for url in [
         "https://sharbh.dev/",
-        "https://prangri.sharbh.dev/",
+        "https://prangri.dev/",
         "https://shulni.dev/",
     ] {
         assert!(llms_txt.contains(url), "llms.txt missing '{url}'");
@@ -820,7 +820,7 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         .unwrap_or_else(|e| panic!("read tools/alacritty/index.html failed: {e}"));
     assert!(alacritty_html.contains("id=\"mobile-nav\""));
     assert!(alacritty_html.contains("for=\"theme-light\""));
-    assert!(alacritty_html.contains("https://prangri.sharbh.dev/"));
+    assert!(alacritty_html.contains("https://prangri.dev/"));
     assert!(alacritty_html.contains("https://shulni.dev/"));
     let downloads_html = fs::read_to_string(web_out.join("downloads/index.html"))
         .unwrap_or_else(|e| panic!("read downloads/index.html failed: {e}"));
@@ -1286,7 +1286,7 @@ fn learn_play_hub_links_trinity_arcades() {
     let html = fs::read_to_string(out.join("learn/play/index.html"))
         .unwrap_or_else(|e| panic!("read learn/play/index.html failed: {e}"));
     assert!(html.contains("https://shulni.dev/learn/"));
-    assert!(html.contains("https://prangri.sharbh.dev/play/"));
+    assert!(html.contains("https://prangri.dev/play/"));
     assert!(html.contains("/learn/play/cedar/"));
     let _ = fs::remove_dir_all(&out);
 }

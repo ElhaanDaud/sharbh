@@ -72,6 +72,8 @@ pub struct RepoFacts {
     pub topic_brief_count: usize,
     pub scripts: Vec<String>,
     pub tokens: Option<Result<crate::tokens::BrandTokens, Vec<crate::tokens::TokenError>>>,
+    pub narrative:
+        Option<Result<crate::narrative::NarrativeLedger, Vec<crate::narrative::NarrativeError>>>,
 }
 
 fn is_regular_file(path: &Path) -> bool {
@@ -134,6 +136,14 @@ pub fn scan_repo(root: &Path) -> io::Result<RepoFacts> {
         None
     };
 
+    let narrative_path = root.join("brand/narrative.yaml");
+    let narrative = if is_regular_file(&narrative_path) {
+        let raw = crate::read_regular_utf8_capped(&narrative_path, crate::MAX_DOC_FILE_BYTES)?;
+        Some(crate::narrative::parse_narrative_yaml(&raw))
+    } else {
+        None
+    };
+
     Ok(RepoFacts {
         version,
         workspace_members,
@@ -149,6 +159,7 @@ pub fn scan_repo(root: &Path) -> io::Result<RepoFacts> {
         topic_brief_count,
         scripts,
         tokens,
+        narrative,
     })
 }
 

@@ -271,6 +271,65 @@ pub fn verify_site(
         )));
     }
 
+    if target == SiteTarget::Website {
+        let narrative_path = repo_root.join("brand/narrative.yaml");
+        if narrative_path.is_file() {
+            let raw = fs::read_to_string(&narrative_path)?;
+            if let Ok(nar) = srx_docgen::narrative::parse_narrative_yaml(&raw) {
+                let index_html = fs::read_to_string(out_dir.join("index.html"))?;
+                if !index_html.contains(&nar.positioning.headline) {
+                    return Err(SiteError::InvalidManifest(
+                        "index.html is missing canonical brand/narrative.yaml headline.".to_owned(),
+                    ));
+                }
+                if let Some(hero_start) = index_html.find("<section class=\"apple-hero\">")
+                    && let Some(hero_end_rel) = index_html[hero_start..].find("</section>")
+                {
+                    let hero = &index_html[hero_start..hero_start + hero_end_rel];
+                    let is_pre_ga = hero.contains("Pre-GA") || hero.contains("Pre-ADE");
+                    if is_pre_ga && hero.contains("btn-primary\" href=\"https://app.sharbh.dev/\"")
+                    {
+                        return Err(SiteError::SecurityViolation(
+                            "Pre-GA hero primary CTA must not point to auth-walled app.sharbh.dev."
+                                .to_owned(),
+                        ));
+                    }
+                }
+                let llms_path = out_dir.join("llms.txt");
+                if llms_path.is_file() {
+                    let llms = fs::read_to_string(&llms_path)?;
+                    if !llms.contains(&nar.positioning.tagline) {
+                        return Err(SiteError::InvalidManifest(
+                            "llms.txt is missing canonical brand/narrative.yaml tagline."
+                                .to_owned(),
+                        ));
+                    }
+                }
+                const ZONE1_BANNED: &[&str] = &[
+                    "Vamacara",
+                    "Dakshinacara",
+                    "Aghora",
+                    "Sharabheshwara",
+                    "Kampaharesvara",
+                    "Ugra-Shulini",
+                    "Maha-Pratyangira",
+                    "Mundamala",
+                ];
+                let visible_home = strip_style_and_svg(&index_html);
+                for term in ZONE1_BANNED {
+                    if visible_home
+                        .to_ascii_lowercase()
+                        .contains(&term.to_ascii_lowercase())
+                    {
+                        return Err(SiteError::SecurityViolation(format!(
+                            "index.html contains Zone-1 forbidden esoteric term '{term}'."
+                        )));
+                    }
+                }
+            }
+        }
+    }
+
     let tools_path = out_dir.join("tools/index.html");
     let tools_gzip = if tools_path.is_file() {
         let bytes = fs::read(&tools_path)?;

@@ -4,11 +4,13 @@
 
 <h1 align="center">Sharbh</h1>
 
+<!-- srx:sync:start:narrative_hero -->
 <p align="center">
   <strong>Run agents locally. Keep secrets contained.</strong><br />
   Pronounced <strong><code>SHAHRB</code></strong> (<code>/ʃɑːrb/</code>). One immutable pure-Rust kernel governs six native surfaces, eight lazy worker domains, and fail-closed Cedar policies.<br />
   Zero Docker · Zero leaked secrets · Zero telemetry by default.
 </p>
+<!-- srx:sync:end:narrative_hero -->
 
 <p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-0F766E?style=flat-square" alt="License: Apache-2.0" /></a>
@@ -192,13 +194,15 @@ flowchart TD
 
 ### Sharbh Trinity and Two-Track Architecture
 
-Sharbh uses a strict two-track boundary ([ADR-0009](./adr/0009-shulini.md)). Track A ships the `44`-crate Rust ADE permanently in stable Rust with zero build or runtime dependency on Track B. Gated Act-2 Sharbh Labs wings evolve in separate repositories behind shared seams (`StranglerSeam`, `ModuleSeam`, and `brand/tokens.toml`); see [design/venture.md](./design/venture.md).
+<!-- srx:sync:start:narrative_trinity -->
+Sharbh (Track A) builds and ships in pure Rust with zero dependency on Track B research repositories (ADR-0009).
 
 | Track / Wing | Repository | Role |
 | :--- | :--- | :--- |
-| **Track A (Center)** | [`SharbhDev/sharbh`](https://github.com/SharbhDev/sharbh) | `44`-crate pure-Rust ADE kernel, six surfaces, policy gate, and verification suite. |
-| **Track B (Right Wing)** | [`SharbhDev/shulni`](https://github.com/SharbhDev/shulni) | **Shulni (`sn` / `.sn`)** systems and UI language compiling explicit effects and lexical arenas to ISO C11 and `WASI 0.3` ([shulni.dev](https://shulni.dev/), `G0`–`G17`). |
-| **Track B (Left Wing)** | [`SharbhDev/prangri`](https://github.com/SharbhDev/prangri) | **Prangri (`pn`)** Shulni-exclusive (`.sn`) UI toolkit for desktop, web, TV, and `512 MiB` SBCs behind `StranglerSeam` (`ADR-0003`, `10` Rust oracle crates, `20` gates). |
+| **ACT-1 PRODUCT** (`sr / srx`) | [SharbhDev/sharbh](https://github.com/SharbhDev/sharbh) | Local-first pure-Rust runtime that isolates code agents with OS sandboxes, Cedar policies, and instant /undo rollback. |
+| **SHARBH LABS · ACT-2 R&D** (`pn`) | [SharbhDev/prangri](https://github.com/SharbhDev/prangri) | Shulni-exclusive (.sn) UI toolkit for desktops, thin browsers, TVs, and 512 MiB ARM boards. |
+| **SHARBH LABS · ACT-2 R&D** (`sn / .sn`) | [SharbhDev/shulni](https://github.com/SharbhDev/shulni) | Independent systems language that compiles explicit effects to strict ISO C11 for constrained hardware. |
+<!-- srx:sync:end:narrative_trinity -->
 
 <details>
 <summary><strong>Component Memory Budgets (16 GB Host Targets)</strong></summary>
@@ -311,10 +315,10 @@ All `44` crates map across four releases (`38 + 3 + 0 + 3 = 44`). Sharbh self-ho
 
 | Release | Crates | Scope | Platforms |
 | :--- | ---: | :--- | :--- |
-| **`v0.1.0`** *(Next)* | `30` | Desktop, TUI, Mobile/Relay, Verify (`cvc5`), Oracle, and Index core. | macOS, Linux, Windows, iOS, Android |
-| **`v0.2.0`** | `+4` (`34`) | Out-of-process WebView, design preview, webhook bots, and dream consolidation. | macOS, Linux, Windows |
-| **`v0.3.0`** | `+2` (`36`) | CRDT team collaboration (`loro`, `iroh`, `BEP 52`) and thin Web/TV client. | Web, TV, and P2P teams |
-| **`v0.4.0`** | `+8` (`44`) | Local voice, 3-OS accessibility automation, remote compute, optional K8s, and `WASI 0.3`. | Voice, AX, SSH, optional K8s |
+| **`v0.1.0`** *(Next)* | `38` | Desktop, TUI, Mobile/Relay, Verify (`cvc5`), Oracle, Index, RSCode, Zed, OpenCode, Web & Voice parity. | macOS, Linux, Windows, iOS, Android, Web |
+| **`v0.2.0`** | `+3` (`41`) | Design preview, webhook bots, and dream consolidation. | macOS, Linux, Windows |
+| **`v0.3.0`** | `+0` (`41`) | TV and Web marketplace parity (`srx-web` promoted to `v0.1.0` `0I`). | Web, TV |
+| **`v0.4.0`** | `+3` (`44`) | 3-OS accessibility automation, remote compute, optional K8s, and OTLP telemetry. | AX, SSH, optional K8s |
 | **`v1.0.0`** | `44` frozen | Frozen wire and SQLite schemas, `10M` fuzz runs, Miri, `72 h` soak, SBOM, and `sigstore`. | All supported targets |
 
 Full exit gates and per-crate milestones live in [design/roadmap.md](./design/roadmap.md).
@@ -324,11 +328,11 @@ Full exit gates and per-crate milestones live in [design/roadmap.md](./design/ro
 ## Why the Name Sharbh?
 
 <p align="center">
-  <img src="./brand/assets/hero.jpg" alt="Sharbh: Eight-armed, eight-legged winged Sharabheshwara with marbled emerald-green and cosmic sapphire-blue body, twin volcanoes, fiery solar-eclipse halo, centered silver crescent moon, cobra, and winged lion-minotaur guardians" width="100%" />
+  <img src="./brand/assets/hero.jpg" alt="Sharbh winged crest illustration in marbled emerald-green and cosmic sapphire-blue with centered silver crescent moon" width="100%" />
 </p>
 
 <p align="center">
-  <img src="./brand/assets/face.jpg" alt="Sharbh close-up dark-oil face card portrait in marbled emerald-green and cosmic sapphire-blue with centered silver crescent moon and fiery solar-eclipse halo" width="360" />
+  <img src="./brand/assets/face.jpg" alt="Sharbh close-up portrait illustration in marbled emerald-green and cosmic sapphire-blue with centered silver crescent moon" width="360" />
 </p>
 
 In classical Indian iconography, **Sharabha** is an eight-armed winged guardian that calms unchecked force. **Sharbh** (`SHAHRB`) applies that discipline to autonomous code agents: fast parallel workers governed by one calm, immutable kernel.
@@ -337,7 +341,7 @@ In classical Indian iconography, **Sharabha** is an eight-armed winged guardian 
   <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trinity panoramic banner showing emerald-green winged Shulni on the viewer-left, marbled emerald-sapphire Sharbh at the center apex, and cosmic sapphire-blue winged Prangri on the viewer-right" width="100%" />
 </p>
 
-The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center) with two wing repositories: [**Prangri**](https://prangri.sharbh.dev/) ([GitHub](https://github.com/SharbhDev/prangri), `pn`, left wing), a Shulni-exclusive (`.sn`) UI toolkit per `ADR-0003`, and [**Shulni**](https://shulni.dev/) ([GitHub](https://github.com/SharbhDev/shulni), `sn` / `.sn`, right wing), a systems and UI language emitting strict ISO C11 and `WASI 0.3`. See [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) for asset standards and [brand/social/README.md](./brand/social/README.md) for platform brand kits.
+The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center) with two wing repositories: [**Prangri**](https://prangri.dev/) ([GitHub](https://github.com/SharbhDev/prangri), `pn`, left wing), a Shulni-exclusive (`.sn`) UI toolkit per `ADR-0003`, and [**Shulni**](https://shulni.dev/) ([GitHub](https://github.com/SharbhDev/shulni), `sn` / `.sn`, right wing), a systems and UI language emitting strict ISO C11 and `WASI 0.3`. See [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) for asset standards and [brand/social/README.md](./brand/social/README.md) for platform brand kits.
 
 ---
 
@@ -368,6 +372,7 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 * [design/gtm.md](./design/gtm.md) — Master Go-to-Market (GTM) strategy, ICPs, PLG flywheel, and 16-track displacement playbook.
 * [design/business.md](./design/business.md) — Business model, two-pillar commercial boundary, unit economics, and permanent Apache-2.0 pledge.
 * [design/venture.md](./design/venture.md) — Trinity 90/10 priority, `M0`–`M4` proof gates, and angel-readiness controls.
+* [design/narrative.md](./design/narrative.md) — Canonical problem-led narrative, `brand/narrative.yaml` schema, and honesty gates.
 * [design/platforms.md](./design/platforms.md) — Dedicated platforms (`hub.sharbh.dev`, `api.sharbh.dev`, `ADR-0014`), manifest trust, and aggregator interop.
 * [design/marketplace.md](./design/marketplace.md) — Federated marketplace catalog, static discovery, and verified distribution.
 * [design/plugins.md](./design/plugins.md) — Unified plugin ecosystem (`ADR-0015`), `plugin.toml`, and `O(1)` `Cedar` templates.

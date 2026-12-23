@@ -139,6 +139,9 @@ pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> 
     // 1d. Brand design-token validation, generated artifact parity, and SVG/MD hex checks.
     check_brand_tokens(root, facts, &mut violations)?;
 
+    // 1e. Canonical narrative ledger validation and stale-claim enforcement.
+    check_narrative(root, facts, &mut violations)?;
+
     // 2. Check all authored markdown files for sync blocks, headers, links, Mermaid, arXiv, style.
     let all_md = collect_markdown_files(root)?;
     for path in all_md {
@@ -193,6 +196,83 @@ pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> 
     }
 
     violations.sort_by(|a, b| a.file.cmp(&b.file).then_with(|| a.line.cmp(&b.line)));
+    Ok(violations)
+}
+
+fn check_narrative(root: &Path, facts: &RepoFacts, out: &mut Vec<Violation>) -> io::Result<()> {
+    let Some(res) = facts.narrative.as_ref() else {
+        return Ok(());
+    };
+    let ledger = match res {
+        Ok(l) => l,
+        Err(errs) => {
+            for e in errs {
+                out.push(Violation {
+                    file: e.file.clone(),
+                    line: e.line,
+                    severity: e.severity,
+                    code: e.code,
+                    message: e.message.clone(),
+                });
+            }
+            return Ok(());
+        }
+    };
+    for e in crate::narrative::validate_narrative(ledger, &facts.version) {
+        out.push(Violation {
+            file: e.file,
+            line: e.line,
+            severity: e.severity,
+            code: e.code,
+            message: e.message,
+        });
+    }
+    const STALE_TARGETS: &[&str] = &[
+        "README.md",
+        "design/gtm.md",
+        "design/business.md",
+        "design/venture.md",
+    ];
+    for rel in STALE_TARGETS {
+        let p = root.join(rel);
+        if !p.is_file() {
+            continue;
+        }
+        let text = crate::read_regular_utf8_capped(&p, crate::MAX_DOC_FILE_BYTES)?;
+        for (idx, line) in text.lines().enumerate() {
+            for stale in &ledger.lint_rules.banned_stale_claims {
+                if line.contains(stale.as_str()) {
+                    out.push(Violation::error(
+                        (*rel).to_owned(),
+                        idx + 1,
+                        "NARRATIVE_STALE_CLAIM",
+                        format!("Stale claim '{stale}' found; sync from canonical facts."),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Opt-in maintainer audit checking cross-links inside local Track B wing submodules (ADR-0009).
+pub fn check_trinity_links(root: &Path) -> io::Result<Vec<Violation>> {
+    let mut violations = Vec::new();
+    for wing in ["shulni/README.md", "prangri/README.md"] {
+        let path = root.join(wing);
+        if !path.is_file() {
+            continue;
+        }
+        let text = crate::read_regular_utf8_capped(&path, crate::MAX_DOC_FILE_BYTES)?;
+        if !text.contains("https://sharbh.dev/") {
+            violations.push(Violation::error(
+                wing.to_owned(),
+                1,
+                "TRINITY_CROSS_LINK",
+                "Expected cross-link to 'https://sharbh.dev/' in sibling README.".to_owned(),
+            ));
+        }
+    }
     Ok(violations)
 }
 

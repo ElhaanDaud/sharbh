@@ -15,6 +15,7 @@ Sharbh holds pre-code architecture specifications at version `0.0.1`. Read the d
 * **Go-to-Market (GTM) strategy:** [design/gtm.md](./design/gtm.md)
 * **Business model and commercial boundary:** [design/business.md](./design/business.md)
 * **Venture readiness and proof gates:** [design/venture.md](./design/venture.md)
+* **Unified narrative and messaging:** [design/narrative.md](./design/narrative.md)
 * **Dedicated platforms (`Sharbh Hub` and `Sharbh Gateway`):** [design/platforms.md](./design/platforms.md)
 * **Federated marketplace:** [design/marketplace.md](./design/marketplace.md)
 * **Unified plugin ecosystem (`ADR-0015`):** [design/plugins.md](./design/plugins.md)

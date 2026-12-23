@@ -21,6 +21,12 @@
 
 ## Overview
 
+<!-- srx:sync:start:narrative_positioning -->
+> **Sharbh:** Local-first Rust runtime that isolates code agents from secrets. Apache-2.0. v0.0.1.
+>
+> One local-first pure-Rust runtime to run, isolate, and verify code agents across six native surfaces with zero Docker and zero leaked secrets.
+<!-- srx:sync:end:narrative_positioning -->
+
 Sharbh targets a bootstrapped software company (`$1M–$20M` annual recurring revenue (`ARR`), `1–18` staff). It accepts zero venture capital growth mandates. All planned runtime crates listed in [Release Roadmap](./roadmap.md) stay pure `Apache-2.0`, local-first (`AirgapLocal` default), zero-account, and zero-default-telemetry under [P-01](../principles/cleanroom.md), [P-08](../principles/offline.md), and [P-10](../principles/tokens.md).
 
 Primary commercial revenue comes from a separate, self-hosted offering (`SharbhDev/sharbh-enterprise`) sold to regulated enterprises and air-gapped networks. Buyers are Chief Information Security Officers (`CISOs`) and Vice Presidents of Engineering. Zero customer source code, bearer keys, or telemetry leave customer infrastructure.

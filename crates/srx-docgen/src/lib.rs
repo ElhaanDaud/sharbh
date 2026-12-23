@@ -1,6 +1,7 @@
 pub mod check;
 pub mod deferred;
 pub mod glossary;
+pub mod narrative;
 pub mod render;
 pub mod scan;
 pub mod sha256;

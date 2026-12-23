@@ -17,6 +17,12 @@
 
 ## 1. Executive Positioning and Category Thesis
 
+<!-- srx:sync:start:narrative_positioning -->
+> **Sharbh:** Local-first Rust runtime that isolates code agents from secrets. Apache-2.0. v0.0.1.
+>
+> One local-first pure-Rust runtime to run, isolate, and verify code agents across six native surfaces with zero Docker and zero leaked secrets.
+<!-- srx:sync:end:narrative_positioning -->
+
 Sharbh is a clean-room, pure-Rust, `Apache-2.0`-licensed Agentic Development Environment (ADE) spanning six client surfaces: `CLI`/`TUI`, `Desktop GUI`, `Web`, `Mobile`, `Tablet`, and `TV`.
 
 Competitors split the workflow across Electron editors, closed-source terminal multiplexers, vendor-locked CLI agents, and cloud-hosted SaaS orchestrators. Each separate layer increases idle memory, supply-chain risk, seat cost, and configuration drift.

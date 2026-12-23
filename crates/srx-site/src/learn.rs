@@ -122,7 +122,7 @@ pub const PERSONA_TRACKS: &[PersonaTrack] = &[
                 title: "Accepted ADRs",
                 target: "adr/README.md",
                 is_repo_file: true,
-                note: "Read all eight accepted architectural decisions.",
+                note: "Read all accepted architectural decisions.",
             },
             TrackStep {
                 title: "Kernel and Proto Specs",
@@ -164,7 +164,7 @@ pub const PERSONA_TRACKS: &[PersonaTrack] = &[
                 title: "Release Roadmap",
                 target: "/roadmap/",
                 is_repo_file: false,
-                note: "Track the 30 + 4 + 2 + 8 = 44 crate schedule.",
+                note: "Track the 44-crate v0.1.0 through v1.0.0 release schedule.",
             },
             TrackStep {
                 title: "Clean-Room License Allowlist",
@@ -405,7 +405,7 @@ pub fn render_games_arcade(
 <div class=\"grid grid-3\">\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">SHARBH ADE &middot; sr / srx</div><h3>6 Dedicated 3D Games</h3><p class=\"muted\">Play CEDAR: BREACH, UNDO: REWIND, TOKENS: CRUSH, LATTICE: TRISHULA, SWARM: REFINERY, and VOICE: GUARD inside one scoped WebGL2 engine.</p></div><span class=\"card-foot\">Launch CEDAR: BREACH {}</span></a>\n\
 <a class=\"card-link\" href=\"https://shulni.dev/learn/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHULNI COMPILER &middot; sn / .sn</div><h3>6 Shulni Compiler Games</h3><p class=\"muted\">Play EFFECT: BREAKER, ARENA: FLOOR, SECRET: OPAQUE, CAS: LEASE, C11: STRICT, and PQC: XWING across the Shulni arcade hub.</p></div><span class=\"card-foot\">shulni.dev/learn/ {}</span></a>\n\
-<a class=\"card-link\" href=\"https://prangri.sharbh.dev/play/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">PRANGRI TOOLKIT &middot; pn</div><h3>6 Prangri Toolkit Games</h3><p class=\"muted\">Play CAPSULE: OCCLUDE, TILE: PACER, PALETTE: G13, SEAM: FAILOVER, GLYPH: ATLAS, and FOCUS: LOCK across the Prangri arcade hub.</p></div><span class=\"card-foot\">prangri.sharbh.dev/play/ {}</span></a>\n\
+<a class=\"card-link\" href=\"https://prangri.dev/play/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">PRANGRI TOOLKIT &middot; pn</div><h3>6 Prangri Toolkit Games</h3><p class=\"muted\">Play CAPSULE: OCCLUDE, TILE: PACER, PALETTE: G13, SEAM: FAILOVER, GLYPH: ATLAS, and FOCUS: LOCK across the Prangri arcade hub.</p></div><span class=\"card-foot\">prangri.dev/play/ {}</span></a>\n\
 </div>\n\
 </section>\n",
         icon("gamepad-2"),

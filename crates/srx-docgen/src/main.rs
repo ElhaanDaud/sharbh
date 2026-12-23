@@ -13,7 +13,7 @@ fn print_help() {
     println!("Usage:");
     println!("  srx-docgen sync [--repo <path>]   Update guarded sync blocks and Version headers.");
     println!(
-        "  srx-docgen check [--repo <path>]  Validate sync blocks, headers, links, and rules."
+        "  srx-docgen check [--repo <path>] [--check-trinity]  Validate sync blocks, headers, links, and rules."
     );
     println!("  srx-docgen stats [--repo <path>]  Print repository facts derived from disk.");
     println!("  srx-docgen deferred-check [--repo <path>] [--base-ref <ref>] [--baseline <n>]");
@@ -80,15 +80,46 @@ fn main() -> ExitCode {
             }
         }
         "check" => {
-            let repo = match parse_repo_arg(&args[1..]) {
+            let mut repo = match env::current_dir() {
                 Ok(p) => p,
                 Err(e) => {
-                    eprintln!("ERROR: {e}");
+                    eprintln!("ERROR: failed to read current dir: {e}");
                     return ExitCode::FAILURE;
                 }
             };
+            let mut check_trinity = false;
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--repo" => {
+                        let Some(val) = args.get(i + 1) else {
+                            eprintln!("ERROR: missing path value after --repo");
+                            return ExitCode::FAILURE;
+                        };
+                        repo = PathBuf::from(val);
+                        i += 2;
+                    }
+                    "--check-trinity" => {
+                        check_trinity = true;
+                        i += 1;
+                    }
+                    other => {
+                        eprintln!("ERROR: unknown argument: {other}");
+                        return ExitCode::FAILURE;
+                    }
+                }
+            }
             match check_all(&repo) {
-                Ok((facts, violations)) => {
+                Ok((facts, mut violations)) => {
+                    if check_trinity {
+                        match srx_docgen::check::check_trinity_links(&repo) {
+                            Ok(extra) => violations.extend(extra),
+                            Err(e) => {
+                                eprintln!("ERROR: trinity check failed: {e}");
+                                return ExitCode::FAILURE;
+                            }
+                        }
+                    }
                     let error_count = violations
                         .iter()
                         .filter(|v| v.severity == Severity::Error)

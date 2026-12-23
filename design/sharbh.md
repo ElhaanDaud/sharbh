@@ -36,6 +36,12 @@ Note: `TRIZ` means Theory of Inventive Problem Solving. `IFR` means Ideal Final 
 
 ## Overview
 
+<!-- srx:sync:start:narrative_positioning -->
+> **Sharbh:** Local-first Rust runtime that isolates code agents from secrets. Apache-2.0. v0.0.1.
+>
+> One local-first pure-Rust runtime to run, isolate, and verify code agents across six native surfaces with zero Docker and zero leaked secrets.
+<!-- srx:sync:end:narrative_positioning -->
+
 Sharbh is a modular, local-first, pure-Rust ADE (`Apache-2.0` core). It covers 16 research tracks:
 
 1. Agentic terminals, multiplexers, and persistent session daemons

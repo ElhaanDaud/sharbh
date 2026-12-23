@@ -20,6 +20,46 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
             specs = facts.spec_count,
             v010 = r.v010,
         ),
+        "narrative_hero" => {
+            let n = facts.narrative.as_ref()?.as_ref().ok()?;
+            format!(
+                "<p align=\"center\">\n\
+                 \x20 <strong>{}</strong><br />\n\
+                 \x20 Pronounced <strong><code>SHAHRB</code></strong> (<code>/ʃɑːrb/</code>). {}<br />\n\
+                 \x20 Zero Docker · Zero leaked secrets · Zero telemetry by default.\n\
+                 </p>",
+                n.positioning.headline,
+                n.positioning.subhead.trim_end_matches(
+                    " Zero Docker, zero leaked secrets, zero telemetry by default."
+                )
+            )
+        }
+        "narrative_positioning" => {
+            let n = facts.narrative.as_ref()?.as_ref().ok()?;
+            format!(
+                "> **Sharbh:** {}\n>\n> {}",
+                n.positioning.tagline, n.positioning.category_claim
+            )
+        }
+        "narrative_trinity" => {
+            let n = facts.narrative.as_ref()?.as_ref().ok()?;
+            let mut rows = String::new();
+            for w in &n.trinity.wings {
+                rows.push_str(&format!(
+                    "| **{}** (`{}`) | [{}]({}) | {} |\n",
+                    w.role,
+                    w.code,
+                    w.repo.trim_start_matches("https://github.com/"),
+                    w.repo,
+                    w.blurb
+                ));
+            }
+            format!(
+                "{}\n\n| Track / Wing | Repository | Role |\n| :--- | :--- | :--- |\n{}",
+                n.trinity.decoupling_note,
+                rows.trim_end()
+            )
+        }
         "readme_roadmap_summary" => format!(
             "All `{total}` crates map across four releases (`{part}`). Sharbh self-hosts at Checkpoint `0C` (`{self_host}` crates).",
             total = r.total,
@@ -36,6 +76,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [design/gtm.md](./design/gtm.md) — Master Go-to-Market (GTM) strategy, ICPs, PLG flywheel, and 16-track displacement playbook.\n\
              * [design/business.md](./design/business.md) — Business model, two-pillar commercial boundary, unit economics, and permanent Apache-2.0 pledge.\n\
              * [design/venture.md](./design/venture.md) — Trinity 90/10 priority, `M0`–`M4` proof gates, and angel-readiness controls.\n\
+             * [design/narrative.md](./design/narrative.md) — Canonical problem-led narrative, `brand/narrative.yaml` schema, and honesty gates.\n\
              * [design/platforms.md](./design/platforms.md) — Dedicated platforms (`hub.sharbh.dev`, `api.sharbh.dev`, `ADR-0014`), manifest trust, and aggregator interop.\n\
              * [design/marketplace.md](./design/marketplace.md) — Federated marketplace catalog, static discovery, and verified distribution.\n\
              * [design/plugins.md](./design/plugins.md) — Unified plugin ecosystem (`ADR-0015`), `plugin.toml`, and `O(1)` `Cedar` templates.\n\
@@ -97,6 +138,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * **Go-to-Market (GTM) strategy:** [design/gtm.md](./design/gtm.md)\n\
              * **Business model and commercial boundary:** [design/business.md](./design/business.md)\n\
              * **Venture readiness and proof gates:** [design/venture.md](./design/venture.md)\n\
+             * **Unified narrative and messaging:** [design/narrative.md](./design/narrative.md)\n\
              * **Dedicated platforms (`Sharbh Hub` and `Sharbh Gateway`):** [design/platforms.md](./design/platforms.md)\n\
              * **Federated marketplace:** [design/marketplace.md](./design/marketplace.md)\n\
              * **Unified plugin ecosystem (`ADR-0015`):** [design/plugins.md](./design/plugins.md)\n\

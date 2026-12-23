@@ -1,0 +1,103 @@
+schema_version: 1
+owner: "brand/narrative.yaml"
+standard: "ASD-STE100 Issue 9"
+
+positioning:
+  headline: "Run agents locally. Keep secrets contained."
+  tagline: "Local-first Rust runtime that isolates code agents from secrets. Apache-2.0. v0.0.1."
+  subhead: "One immutable pure-Rust kernel governs six native surfaces, eight lazy worker domains, and fail-closed Cedar policies. Zero Docker, zero leaked secrets, zero telemetry by default."
+  audience: "Staff Engineers and security-focused teams that run code agents on local machines."
+  category_claim: "One local-first pure-Rust runtime to run, isolate, and verify code agents across six native surfaces with zero Docker and zero leaked secrets."
+
+maturity:
+  stage: "pre_ga"
+  available_today_summary: "44 pure-Rust workspace crates compile on stable Rust, including srx doctor, baseline Cedar policy rules, OS sandbox adapters, clean-room tool dossiers, verified papers, and Apache-2.0 fonts."
+  verify_command: "cargo xtask docs check && cargo test -p srx-policy"
+  next_milestone_summary: "Signed multi-OS Desktop, TUI, CLI, and Mobile installers publish at v0.1.0 only after ADEMark budgets and exit gates pass."
+  web_preview_note: "app.sharbh.dev is v0.3.0 staged — Access-Gated; public blind-relay web access ships in v0.3.0."
+
+cta:
+  pre_ga:
+    primary_label: "Verify Locally"
+    primary_href: "#verify-locally"
+    secondary_label: "Try Containment Demos"
+    secondary_href: "#live-playground"
+    tertiary_label: "Read Architecture Docs"
+    tertiary_href: "/docs/"
+  ga:
+    primary_label: "Download Signed Release"
+    primary_href: "/downloads/"
+    secondary_label: "Try Containment Drills (0 B JS)"
+    secondary_href: "#live-playground"
+    tertiary_label: "Read Architecture Docs"
+    tertiary_href: "/docs/"
+
+proof_pillars:
+  - id: "secrets"
+    title: "Zero Raw Secrets in Child Processes"
+    status: "built_today"
+    evidence: "srx-policy + srx-sandbox"
+    problem: "Untrusted code agents inherit raw API keys and SSH sockets in common shells."
+    mechanism: "Sharbh enforces Cedar policy rules and injects scoped tokens only on pinned host proxy routes."
+  - id: "rollback"
+    title: "Instant /undo and Blind Holdout Checks"
+    status: "built_today"
+    evidence: "srx-store + srx-oracle"
+    problem: "Agents edit files fast and hide failures behind modified test suites."
+    mechanism: "Sharbh pairs per-turn CAS snapshots with isolated hidden holdout tests (srx-oracle) before merge."
+  - id: "footprint"
+    title: "Low RAM Without Electron or Docker"
+    status: "target_budget"
+    evidence: "v0.1.0 CI Exit Budgets"
+    problem: "Electron ADE shells consume 741-2,397 MiB of idle RAM before a workspace opens."
+    mechanism: "Sharbh targets under 50 MB for srxd, under 15 MB for srx-pty, and at most 180 MiB PSS for desktop."
+
+trinity:
+  sharbh_share_pct: 90
+  wings_share_pct: 10
+  section_heading: "Track B Research Wings (Independent Repositories)"
+  decoupling_note: "Sharbh (Track A) builds and ships in pure Rust with zero dependency on Track B research repositories (ADR-0009)."
+  wings:
+    - id: "sharbh"
+      name: "Sharbh"
+      code: "sr / srx"
+      url: "https://sharbh.dev/"
+      repo: "https://github.com/SharbhDev/sharbh"
+      role: "ACT-1 PRODUCT"
+      blurb: "Local-first pure-Rust runtime that isolates code agents with OS sandboxes, Cedar policies, and instant /undo rollback."
+    - id: "prangri"
+      name: "Prangri"
+      code: "pn"
+      url: "https://prangri.dev/"
+      repo: "https://github.com/SharbhDev/prangri"
+      role: "SHARBH LABS · ACT-2 R&D"
+      blurb: "Shulni-exclusive (.sn) UI toolkit for desktops, thin browsers, TVs, and 512 MiB ARM boards."
+    - id: "shulni"
+      name: "Shulni"
+      code: "sn / .sn"
+      url: "https://shulni.dev/"
+      repo: "https://github.com/SharbhDev/shulni"
+      role: "SHARBH LABS · ACT-2 R&D"
+      blurb: "Independent systems language that compiles explicit effects to strict ISO C11 for constrained hardware."
+
+lint_rules:
+  banned_hype_terms:
+    - "cockpit"
+    - "revolutionary"
+    - "next-gen"
+    - "game-changing"
+    - "seamless"
+    - "supercharge"
+    - "unleash"
+    - "blazing"
+    - "Vamacara"
+    - "Dakshinacara"
+    - "Aghora"
+    - "Sharabheshwara"
+    - "Kampaharesvara"
+    - "Ugra-Shulini"
+    - "Maha-Pratyangira"
+    - "Mundamala"
+    - "Shulini"
+  banned_stale_claims:
+    - "30 + 4 + 2 + 8"

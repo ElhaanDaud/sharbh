@@ -11,6 +11,12 @@
 
 ## Overview
 
+<!-- srx:sync:start:narrative_positioning -->
+> **Sharbh:** Local-first Rust runtime that isolates code agents from secrets. Apache-2.0. v0.0.1.
+>
+> One local-first pure-Rust runtime to run, isolate, and verify code agents across six native surfaces with zero Docker and zero leaked secrets.
+<!-- srx:sync:end:narrative_positioning -->
+
 This document defines milestone proof gates and angel-readiness framing for the **Sharbh Trinity**: **Sharbh**, **Prangri**, and **Shulni**. It supports [business.md](./business.md) and keeps the bootstrapped, default-alive posture (`Target Model — Pre-Revenue Hypothesis`, no venture-capital requirement).
 
 * **Sharbh** (`SharbhDev/sharbh`): Local-first pure-Rust workspace and policy runtime for code agents. This `Apache-2.0` repository is the primary Act-1 product. Principles `P-01` through `P-15` stay intact.
