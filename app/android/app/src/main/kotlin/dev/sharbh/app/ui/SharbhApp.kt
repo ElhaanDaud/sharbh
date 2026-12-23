@@ -731,6 +731,16 @@ private fun DiffScreen(
     var diffResp by remember { mutableStateOf<WorktreeDiffResp?>(null) }
     var diffError by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var comments by remember { mutableStateOf<List<DiffCommentRecord>>(emptyList()) }
+    var newCommentPath by remember { mutableStateOf("src/lib.rs") }
+    var newCommentBody by remember { mutableStateOf("") }
+
+    fun loadComments() {
+        Thread {
+            val loaded = runCatching { client.listDiffComments() }.getOrDefault(emptyList())
+            mainHandler.post { comments = loaded }
+        }.start()
+    }
 
     fun loadDiff(id: String, cached: Boolean) {
         loading = true
@@ -753,6 +763,9 @@ private fun DiffScreen(
         val id = selectedWorktreeId
         if (id != null) {
             loadDiff(id, stagedOnly)
+        }
+        if (client.token.isNotEmpty()) {
+            loadComments()
         }
     }
 
@@ -832,6 +845,55 @@ private fun DiffScreen(
                         )
                     }
                 }
+            }
+        }
+        Text("Inline Diff Comments (${comments.size})", style = MaterialTheme.typography.titleSmall)
+        if (comments.isNotEmpty()) {
+            LazyColumn(modifier = Modifier.weight(0.22f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(comments) { c ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(8.dp)) {
+                            Text("${c.filePath}:${c.lineStart}-${c.lineEnd} [${c.author}]", style = MaterialTheme.typography.labelSmall)
+                            Text(c.body, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }
+        if (!client.tvKiosk) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = newCommentPath,
+                    onValueChange = { newCommentPath = it },
+                    label = { Text("File") },
+                    singleLine = true,
+                    modifier = Modifier.weight(0.35f),
+                )
+                OutlinedTextField(
+                    value = newCommentBody,
+                    onValueChange = { newCommentBody = it },
+                    label = { Text("Comment") },
+                    singleLine = true,
+                    modifier = Modifier.weight(0.45f),
+                )
+                Button(onClick = {
+                    val path = newCommentPath.trim()
+                    val body = newCommentBody.trim()
+                    if (path.isEmpty() || body.isEmpty()) return@Button
+                    newCommentBody = ""
+                    Thread {
+                        val res = runCatching {
+                            client.addDiffComment(
+                                filePath = path,
+                                contentHash = "0".repeat(64),
+                                lineStart = 1,
+                                lineEnd = 1,
+                                body = body,
+                            )
+                        }
+                        mainHandler.post { res.onSuccess { loadComments() } }
+                    }.start()
+                }) { Text("Post") }
             }
         }
     }
@@ -1445,6 +1507,10 @@ private fun ChatScreen(
     var sessions by remember { mutableStateOf<List<ChatSessionRecord>>(emptyList()) }
     var pinnedIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var activeSessionId by remember { mutableStateOf<String?>(null) }
+    var activeDetail by remember { mutableStateOf<ChatSessionDetailResp?>(null) }
+    var timelineQuery by remember { mutableStateOf("") }
+    var btwAnswer by remember { mutableStateOf<String?>(null) }
+    var voiceStatus by remember { mutableStateOf<String?>(null) }
     var promptText by remember { mutableStateOf("") }
     var delivery by remember { mutableIntStateOf(0) }
     var btwMode by remember { mutableStateOf(false) }
@@ -1452,6 +1518,13 @@ private fun ChatScreen(
     var threads by remember { mutableStateOf<List<ThreadRecord>>(emptyList()) }
     var activeThreadId by remember { mutableStateOf<String?>(null) }
     var prDraft by remember { mutableStateOf<WorktreePrDraftResp?>(null) }
+
+    fun loadDetail(sid: String) {
+        Thread {
+            val detail = runCatching { client.getChatSession(sid) }.getOrNull()
+            mainHandler.post { if (detail != null) activeDetail = detail }
+        }.start()
+    }
 
     fun refreshChat() {
         Thread {
@@ -1462,7 +1535,9 @@ private fun ChatScreen(
                 sessions = s
                 pinnedIds = p
                 threads = t
-                if (activeSessionId == null) activeSessionId = s.firstOrNull()?.sessionId
+                val chosen = activeSessionId ?: s.firstOrNull()?.sessionId
+                activeSessionId = chosen
+                if (chosen != null) loadDetail(chosen)
                 if (activeThreadId == null) activeThreadId = t.firstOrNull()?.id
             }
         }.start()
@@ -1525,7 +1600,10 @@ private fun ChatScreen(
             }
         }
         items(sessions) { chat ->
-            Card(modifier = Modifier.fillMaxWidth().clickable { activeSessionId = chat.sessionId }) {
+            Card(modifier = Modifier.fillMaxWidth().clickable {
+                activeSessionId = chat.sessionId
+                loadDetail(chat.sessionId)
+            }) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1647,6 +1725,29 @@ private fun ChatScreen(
                 }
             }
         }
+        if (activeSessionId != null) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Timeline · ${activeSessionId.orEmpty()}", style = MaterialTheme.typography.titleSmall)
+                        OutlinedTextField(
+                            value = timelineQuery,
+                            onValueChange = { timelineQuery = it },
+                            label = { Text("Find in timeline") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        val q = timelineQuery.trim().lowercase()
+                        val nodes = activeDetail?.nodes.orEmpty().filter {
+                            q.isEmpty() || it.content.lowercase().contains(q)
+                        }
+                        nodes.forEach { n ->
+                            Text("[${n.role}] ${n.content}", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }
         if (!client.tvKiosk && activeSessionId != null) {
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -1658,6 +1759,12 @@ private fun ChatScreen(
                             }
                             Text("Read-Only /btw")
                             Switch(checked = btwMode, onCheckedChange = { btwMode = it })
+                        }
+                        if (!btwAnswer.isNullOrEmpty()) {
+                            Text("/btw: ${btwAnswer.orEmpty()}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (!voiceStatus.isNullOrEmpty()) {
+                            Text("Voice: ${voiceStatus.orEmpty()}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                         }
                         OutlinedTextField(
                             value = promptText,
@@ -1676,19 +1783,58 @@ private fun ChatScreen(
                                         client.sendChatPrompt(sid, txt, delivery, settings.defaultAgentMode, btwMode)
                                     }
                                     mainHandler.post {
-                                        res.onSuccess { status = it.assistantText }
-                                            .onFailure { status = it.message ?: "Prompt failed" }
+                                        res.onSuccess {
+                                            if (it.btw) {
+                                                btwAnswer = it.assistantText
+                                            } else {
+                                                btwAnswer = null
+                                                loadDetail(sid)
+                                            }
+                                            status = it.assistantText
+                                        }.onFailure { status = it.message ?: "Prompt failed" }
                                     }
                                 }.start()
                             }) { Text("Send") }
+                            OutlinedButton(onClick = {
+                                val sid = activeSessionId ?: return@OutlinedButton
+                                val txt = promptText.trim().ifEmpty { "status check" }
+                                Thread {
+                                    val res = runCatching {
+                                        client.voiceSession(sessionId = sid, action = "dictate", transcriptUtf8 = txt)
+                                    }
+                                    mainHandler.post {
+                                        res.onSuccess {
+                                            voiceStatus = when {
+                                                !it.blockedReason.isNullOrEmpty() -> "Blocked: ${it.blockedReason}"
+                                                it.requiresConfirmation -> "Confirm: ${it.sanitizedTranscript}"
+                                                else -> "${it.status}: ${it.sanitizedTranscript}"
+                                            }
+                                        }.onFailure { voiceStatus = it.message ?: "Voice check failed" }
+                                    }
+                                }.start()
+                            }) { Text("Voice Check") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedButton(onClick = {
                                 val sid = activeSessionId ?: return@OutlinedButton
                                 Thread { runCatching { client.revertChat(sid, 0) } }.start()
                             }) { Text("Stage") }
                             OutlinedButton(onClick = {
                                 val sid = activeSessionId ?: return@OutlinedButton
+                                Thread { runCatching { client.revertChat(sid, 1) } }.start()
+                            }) { Text("Clear") }
+                            OutlinedButton(onClick = {
+                                val sid = activeSessionId ?: return@OutlinedButton
+                                Thread { runCatching { client.revertChat(sid, 2) } }.start()
+                            }) { Text("Commit") }
+                            OutlinedButton(onClick = {
+                                val sid = activeSessionId ?: return@OutlinedButton
                                 Thread { runCatching { client.revertChat(sid, 3) } }.start()
                             }) { Text("Undo") }
+                            OutlinedButton(onClick = {
+                                val sid = activeSessionId ?: return@OutlinedButton
+                                Thread { runCatching { client.revertChat(sid, 4) } }.start()
+                            }) { Text("Redo") }
                             OutlinedButton(onClick = {
                                 val sid = activeSessionId ?: return@OutlinedButton
                                 Thread { runCatching { client.compactChat(sid) } }.start()
@@ -1715,6 +1861,7 @@ private fun SettingsScreen(
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     var machines by remember { mutableStateOf<List<MachineRecord>>(emptyList()) }
     var providerCount by remember { mutableIntStateOf(42) }
+    var runtimeSettings by remember { mutableStateOf<GatewaySettingsResp?>(null) }
     var newLabel by remember { mutableStateOf("") }
     var newHost by remember { mutableStateOf("") }
 
@@ -1723,9 +1870,11 @@ private fun SettingsScreen(
             Thread {
                 val m = runCatching { client.listMachines() }.getOrDefault(emptyList())
                 val count = runCatching { client.fetchModelsCatalog().size }.getOrDefault(42)
+                val rt = runCatching { client.fetchSettingsSnapshot() }.getOrNull()
                 mainHandler.post {
                     machines = m
                     providerCount = count
+                    runtimeSettings = rt
                 }
             }.start()
         }
@@ -1758,6 +1907,13 @@ private fun SettingsScreen(
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Models & Compaction ($providerCount Providers)", style = MaterialTheme.typography.titleMedium)
                     Text("Model: ${settings.defaultModel} | Agent: ${settings.defaultAgentMode} | Effort: ${settings.reasoningEffort} | Buffer: ${settings.compactionBufferPct}%")
+                    runtimeSettings?.let { rt ->
+                        Text(
+                            "${rt.categoryCount} categories · ${rt.slashCommandCount} slash cmds · ${rt.compactionBufferPct}% buffer · ${rt.secretStorage} · ct_log_leaks=${rt.ctLogLeaks}",
+                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                     OutlinedButton(onClick = {
                         val next = when (settings.reasoningEffort) {
                             "low" -> "medium"

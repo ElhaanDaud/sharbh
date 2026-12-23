@@ -1075,6 +1075,17 @@ struct ChatScreen: View {
                             }
                             .pickerStyle(.segmented)
                             Toggle("Read-Only /btw Sidecar", isOn: $btwMode)
+                            if let btwAnswer = store.btwAnswer, !btwAnswer.isEmpty {
+                                Text("/btw: \(btwAnswer)")
+                                    .font(.caption)
+                                    .padding(6)
+                                    .foregroundStyle(Color(srxHex: palette.primaryHex))
+                            }
+                            if let voiceStatus = store.lastVoiceStatus, !voiceStatus.isEmpty {
+                                Text("Voice: \(voiceStatus)")
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.secondary)
+                            }
                             TextField("Prompt, /slash, or @mention...", text: $promptText)
                             HStack {
                                 Button("Send") {
@@ -1084,7 +1095,16 @@ struct ChatScreen: View {
                                     Task { await store.sendChatPrompt(sessionId: activeId, prompt: text, btw: btwMode) }
                                 }
                                 .buttonStyle(.borderedProminent)
+                                Button("Voice Check") {
+                                    let text = promptText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    Task { await store.sendVoiceCheck(sessionId: activeId, transcript: text.isEmpty ? "status check" : text) }
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            HStack {
                                 Button("Stage") { Task { await store.revertChat(sessionId: activeId, phase: 0) } }
+                                Button("Clear") { Task { await store.revertChat(sessionId: activeId, phase: 1) } }
+                                Button("Commit") { Task { await store.revertChat(sessionId: activeId, phase: 2) } }
                                 Button("Undo") { Task { await store.revertChat(sessionId: activeId, phase: 3) } }
                                 Button("Redo") { Task { await store.revertChat(sessionId: activeId, phase: 4) } }
                                 Button("Compact") { Task { await store.compactChat(sessionId: activeId) } }
@@ -1140,6 +1160,14 @@ struct SettingsScreen: View {
                     )
                     Button("Refresh 42-Provider Catalog") {
                         Task { await store.refreshModelsCatalog() }
+                    }
+                    Button("Refresh Runtime Settings") {
+                        Task { await store.refreshRuntimeSettings() }
+                    }
+                    if let rt = store.runtimeSettings {
+                        Text("\(rt.categoryCount) categories · \(rt.slashCommandCount) slash cmds · \(rt.compactionBufferPct)% buffer · \(rt.secretStorage) · ct_log_leaks=\(rt.ctLogLeaks)")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.secondary)
                     }
                 }
 

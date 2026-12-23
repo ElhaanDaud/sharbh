@@ -112,6 +112,34 @@ class GatewayAndThemeTest {
         assertEquals(20, settings.compactionBufferPct)
         assertTrue(settings.requireBiometricTier3)
         assertTrue(settings.voiceSafetyGate)
+
+        val voice = dev.sharbh.app.net.VoiceSessionResp.fromJson(
+            JSONObject("""{"status":"gated","requires_confirmation":true,"sanitized_transcript":"run check","blocked_reason":null}"""),
+        )
+        assertEquals("gated", voice.status)
+        assertTrue(voice.requiresConfirmation)
+        assertEquals("run check", voice.sanitizedTranscript)
+        assertNull(voice.blockedReason)
+
+        val gwSettings = dev.sharbh.app.net.GatewaySettingsResp.fromJson(
+            JSONObject(
+                """{"categories":["General","Appearance"],"category_count":14,"slash_commands":["/new","/compact"],"slash_command_count":16,"compaction_buffer_pct":20,"secret_storage":"os_keyring_only","ct_log_leaks":false}""",
+            ),
+        )
+        assertEquals(14, gwSettings.categoryCount)
+        assertEquals(16, gwSettings.slashCommandCount)
+        assertEquals(20, gwSettings.compactionBufferPct)
+        assertEquals("os_keyring_only", gwSettings.secretStorage)
+        assertFalse(gwSettings.ctLogLeaks)
+
+        val detail = dev.sharbh.app.net.ChatSessionDetailResp.fromJson(
+            JSONObject(
+                """{"session":{"session_id":"c1","agent_mode":"Build","egress_tier":"AirgapLocal","archived":false},"nodes":[{"node_id":"n1","role":"user","content":"hello"}]}""",
+            ),
+        )
+        assertEquals("c1", detail.session.sessionId)
+        assertEquals(1, detail.nodes.size)
+        assertEquals("hello", detail.nodes[0].content)
     }
 
     @Test

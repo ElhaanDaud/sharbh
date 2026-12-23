@@ -228,6 +228,37 @@ mod unix_gateway_tests {
         assert!(status.starts_with("HTTP/1.1 200 OK"), "status={status}");
         assert!(status.contains("\"proto_major\":1"), "status={status}");
 
+        // 3b. Authenticated settings snapshot returns 14 categories and 16 slash commands.
+        let settings = http_call(
+            port,
+            "GET /api/v1/settings HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer secret-tok\r\n\r\n",
+        )
+        .await;
+        assert!(
+            settings.starts_with("HTTP/1.1 200 OK"),
+            "settings={settings}"
+        );
+        assert!(
+            settings.contains("\"category_count\":14"),
+            "settings={settings}"
+        );
+        assert!(
+            settings.contains("\"slash_command_count\":16"),
+            "settings={settings}"
+        );
+        assert!(
+            settings.contains("\"compaction_buffer_pct\":20"),
+            "settings={settings}"
+        );
+        assert!(
+            settings.contains("\"secret_storage\":\"os_keyring_only\""),
+            "settings={settings}"
+        );
+        assert!(
+            settings.contains("\"ct_log_leaks\":false"),
+            "settings={settings}"
+        );
+
         // 4. Active pairing ticket authorizes POST /api/v1/runs.
         let body = "{\"name\":\"gw\"}";
         let run_req = format!(

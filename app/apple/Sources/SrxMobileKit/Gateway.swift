@@ -749,22 +749,16 @@ public final class GatewayClient: @unchecked Sendable {
         return try decoder.decode(ChatSessionDetailResp.self, from: data)
     }
 
-    /// Manages remote machines (`add` or `remove`).
-    public func manageMachine(action: String, label: String, transport: String, host: String) async throws -> [MachineRecord] {
-        let body: [String: Any] = [
-            "action": action,
-            "label": label,
-            "transport": transport,
-            "host": host,
-        ]
-        let data = try await postData("/api/v1/machines", body: body)
-        return try decoder.decode([MachineRecord].self, from: data)
-    }
-
     /// Fetches the 42-provider offline catalog from the gateway.
     public func fetchModelsCatalog() async throws -> ModelsCatalogResp {
         let data = try await getData("/api/v1/models")
         return try decoder.decode(ModelsCatalogResp.self, from: data)
+    }
+
+    /// Fetches runtime settings metadata from the gateway (allowed in TV kiosk mode).
+    public func fetchSettingsSnapshot() async throws -> GatewaySettingsResp {
+        let data = try await getData("/api/v1/settings")
+        return try decoder.decode(GatewaySettingsResp.self, from: data)
     }
 
     // MARK: - T3 Code Thread Hub & Control-Plane Parity (`FF-188`..`FF-194`)

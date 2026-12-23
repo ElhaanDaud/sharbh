@@ -500,6 +500,53 @@ async fn handle_client(
         return write_json(&mut stream, 200, "OK", &body, origin.as_deref()).await;
     }
 
+    if req.method == "GET" && req.path == "/api/v1/settings" {
+        let categories = [
+            "General",
+            "Appearance",
+            "Providers",
+            "Models",
+            "Agents",
+            "Permissions",
+            "Timeline",
+            "Shortcuts",
+            "Servers",
+            "Worktrees",
+            "MCP",
+            "Notifications",
+            "Secrets",
+            "About",
+        ];
+        let slash_commands = [
+            "/new",
+            "/compact",
+            "/undo",
+            "/redo",
+            "/btw",
+            "/models",
+            "/agent",
+            "/themes",
+            "/sessions",
+            "/pins",
+            "/review",
+            "/machines",
+            "/pair",
+            "/voice",
+            "/settings",
+            "/export",
+        ];
+        let body = serde_json::json!({
+            "categories": categories,
+            "category_count": categories.len(),
+            "slash_commands": slash_commands,
+            "slash_command_count": slash_commands.len(),
+            "compaction_buffer_pct": 20,
+            "secret_storage": "os_keyring_only",
+            "ct_log_leaks": false,
+        });
+        return write_json(&mut stream, 200, "OK", &body, origin.as_deref()).await;
+    }
+
     if req.method == "GET" && req.path == "/api/v1/events/sse" {
         let last_event_id = req
             .headers

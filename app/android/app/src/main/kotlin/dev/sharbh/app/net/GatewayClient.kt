@@ -361,28 +361,104 @@ class GatewayClient(
         postRaw("/api/v1/pairs/revoke", JSONObject().put("device_id", deviceId))
     }
 
-    fun listChatSessions(): JSONArray = JSONArray(getRaw("/api/v1/chat/sessions"))
+    fun voiceSession(
+        sessionId: String? = null,
+        action: String,
+        transcriptUtf8: String? = null,
+        confidenceBps: Int = 9_500,
+    ): VoiceSessionResp {
+        val payload = JSONObject().put("action", action).put("confidence_bps", confidenceBps)
+        if (sessionId != null) payload.put("session_id", sessionId)
+        if (transcriptUtf8 != null) payload.put("transcript_utf8", transcriptUtf8)
+        return VoiceSessionResp.fromJson(JSONObject(postRaw("/api/v1/voice/session", payload)))
+    }
+
+    fun openSseCall(lastEventId: String? = null): okhttp3.Call {
+        val query = if (token.isNotEmpty()) mapOf("token" to token) else emptyMap()
+        val builder = Request.Builder().url(buildUrl("/api/v1/events/sse", query))
+        if (!lastEventId.isNullOrEmpty()) {
+            builder.addHeader("Last-Event-ID", lastEventId)
+        }
+        return httpClient.newCall(builder.build())
+    }
+
+    fun readSse(call: okhttp3.Call, onSnapshot: (GatewaySnapshot) -> Unit): Response {
+        val resp = call.execute()
+        check(resp.isSuccessful) { "SSE connect failed (${resp.code})" }
+        val source = resp.body?.source() ?: return resp
+        val block = StringBuilder()
+        while (!call.isCanceled() && !source.exhausted()) {
+            val line = source.readUtf8Line() ?: break
+            if (line.isEmpty()) {
+                parseSseSnapshotBlock(block.toString())?.let(onSnapshot)
+                block.setLength(0)
+            } else {
+                block.append(line).append('\n')
+            }
+        }
+        return resp
+    }
+
+    fun connectSse(onSnapshot: (GatewaySnapshot) -> Unit): Response = readSse(openSseCall(), onSnapshot)
+
+    fun close() {
+        httpClient.dispatcher.cancelAll()
+        httpClient.dispatcher.executorService.shutdown()
+        httpClient.connectionPool.evictAll()
+    }
+
+    fun connectTerminalWs(sessionId: String, listener: WebSocketListener): WebSocket {
+        val wsBase = cleanBase
+            .replaceFirst("https://", "wss://")
+            .replaceFirst("http://", "ws://")
+        val query = buildMap {
+            put("id", sessionId)
+            if (token.isNotEmpty()) put("token", token)
+        }
+        val req = Request.Builder()
+            .url("$wsBase/api/v1/sessions/ws".replaceFirst("wss://", "https://").replaceFirst("ws://", "http://")
+                .toHttpUrl().newBuilder()
+                .apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }
+                .build()
+                .toString()
+                .replaceFirst("https://", "wss://")
+                .replaceFirst("http://", "ws://"))
+            .build()
+        return httpClient.newWebSocket(req, listener)
+    }
+
+    private fun <T> parseArray(raw: String, mapper: (JSONObject) -> T): List<T> {
+        val arr = JSONArray(raw)
+        return (0 until arr.length()).mapNotNull { idx -> arr.optJSONObject(idx)?.let(mapper) }
+    }
+
+    fun listChatSessions(): List<ChatSessionRecord> =
+        parseArray(getRaw("/api/v1/chat/sessions"), ChatSessionRecord::fromJson)
 
     fun createChatSession(
+        agentMode: String = "Build",
         repoId: String? = null,
-        agentMode: String? = null,
         parentSessionId: String? = null,
-    ): JSONObject {
-        val payload = JSONObject()
+    ): ChatSessionRecord {
+        val payload = JSONObject().put("agent_mode", agentMode)
         if (repoId != null) payload.put("repo_id", repoId)
-        if (agentMode != null) payload.put("agent_mode", agentMode)
         if (parentSessionId != null) payload.put("parent_session_id", parentSessionId)
-        return JSONObject(postRaw("/api/v1/chat/sessions", payload))
+        return ChatSessionRecord.fromJson(JSONObject(postRaw("/api/v1/chat/sessions", payload)))
     }
+
+    fun getChatSession(sessionId: String): ChatSessionDetailResp =
+        ChatSessionDetailResp.fromJson(
+            JSONObject(postRaw("/api/v1/chat/sessions/get", JSONObject().put("session_id", sessionId), allowInKiosk = true)),
+        )
 
     fun sendChatPrompt(
         sessionId: String,
         prompt: String,
         delivery: Int = 0,
         agentMode: String = "Build",
-        modelId: String? = null,
         btw: Boolean = false,
-    ): JSONObject {
+        modelId: String? = null,
+    ): ChatPromptResp {
         val payload = JSONObject()
             .put("session_id", sessionId)
             .put("prompt", prompt)
@@ -390,18 +466,28 @@ class GatewayClient(
             .put("agent_mode", agentMode)
             .put("btw", btw)
         if (modelId != null) payload.put("model_id", modelId)
-        return JSONObject(postRaw("/api/v1/chat/prompt", payload))
+        return ChatPromptResp.fromJson(JSONObject(postRaw("/api/v1/chat/prompt", payload)))
     }
 
-    fun getPins(): JSONObject = JSONObject(getRaw("/api/v1/pins"))
+    fun revertChat(sessionId: String, phase: Int): JSONObject =
+        JSONObject(postRaw("/api/v1/chat/revert", JSONObject().put("session_id", sessionId).put("phase", phase)))
 
-    fun syncPins(action: Int, sessionIds: List<String>): JSONObject = JSONObject(
-        postRaw("/api/v1/pins", JSONObject().put("action", action).put("session_ids", JSONArray(sessionIds))),
-    )
+    fun compactChat(sessionId: String): JSONObject =
+        JSONObject(postRaw("/api/v1/chat/compact", JSONObject().put("session_id", sessionId)))
 
-    fun listDiffComments(filePath: String? = null): JSONArray {
+    fun getPins(): PinSyncResp = PinSyncResp.fromJson(JSONObject(getRaw("/api/v1/pins")))
+
+    fun syncPins(action: Int, sessionIds: List<String>): PinSyncResp {
+        val arr = JSONArray()
+        sessionIds.forEach(arr::put)
+        return PinSyncResp.fromJson(
+            JSONObject(postRaw("/api/v1/pins", JSONObject().put("action", action).put("session_ids", arr))),
+        )
+    }
+
+    fun listDiffComments(filePath: String? = null): List<DiffCommentRecord> {
         val query = if (filePath != null) mapOf("file_path" to filePath) else emptyMap()
-        return JSONArray(getRaw("/api/v1/diffs/comments", query))
+        return parseArray(getRaw("/api/v1/diffs/comments", query), DiffCommentRecord::fromJson)
     }
 
     fun addDiffComment(
@@ -409,18 +495,20 @@ class GatewayClient(
         contentHash: String,
         lineStart: Int,
         lineEnd: Int,
-        author: String = "android-reviewer",
         body: String,
-    ): JSONObject = JSONObject(
-        postRaw(
-            "/api/v1/diffs/comments",
-            JSONObject()
-                .put("file_path", filePath)
-                .put("content_hash", contentHash)
-                .put("line_start", lineStart)
-                .put("line_end", lineEnd)
-                .put("author", author)
-                .put("body", body),
+        author: String = "android-reviewer",
+    ): DiffCommentRecord = DiffCommentRecord.fromJson(
+        JSONObject(
+            postRaw(
+                "/api/v1/diffs/comments",
+                JSONObject()
+                    .put("file_path", filePath)
+                    .put("content_hash", contentHash)
+                    .put("line_start", lineStart)
+                    .put("line_end", lineEnd)
+                    .put("author", author)
+                    .put("body", body),
+            ),
         ),
     )
 
@@ -493,19 +581,8 @@ class GatewayClient(
         )
     }
 
-    fun voiceSession(
-        sessionId: String? = null,
-        action: String,
-        transcriptUtf8: String? = null,
-        confidenceBps: Int = 9_500,
-    ): JSONObject {
-        val payload = JSONObject().put("action", action).put("confidence_bps", confidenceBps)
-        if (sessionId != null) payload.put("session_id", sessionId)
-        if (transcriptUtf8 != null) payload.put("transcript_utf8", transcriptUtf8)
-        return JSONObject(postRaw("/api/v1/voice/session", payload))
-    }
-
-    fun listMachines(): JSONArray = JSONArray(getRaw("/api/v1/machines"))
+    fun listMachines(): List<MachineRecord> =
+        parseArray(getRaw("/api/v1/machines"), MachineRecord::fromJson)
 
     fun manageMachine(
         action: String,
@@ -514,7 +591,7 @@ class GatewayClient(
         host: String = "",
         user: String? = null,
         machineId: String? = null,
-    ): JSONArray {
+    ): List<MachineRecord> {
         val payload = JSONObject()
             .put("action", action)
             .put("label", label)
@@ -522,156 +599,16 @@ class GatewayClient(
             .put("host", host)
         if (user != null) payload.put("user", user)
         if (machineId != null) payload.put("machine_id", machineId)
-        return JSONArray(postRaw("/api/v1/machines", payload))
+        return parseArray(postRaw("/api/v1/machines", payload), MachineRecord::fromJson)
     }
-
-    fun openSseCall(lastEventId: String? = null): okhttp3.Call {
-        val query = if (token.isNotEmpty()) mapOf("token" to token) else emptyMap()
-        val builder = Request.Builder().url(buildUrl("/api/v1/events/sse", query))
-        if (!lastEventId.isNullOrEmpty()) {
-            builder.addHeader("Last-Event-ID", lastEventId)
-        }
-        return httpClient.newCall(builder.build())
-    }
-
-    fun readSse(call: okhttp3.Call, onSnapshot: (GatewaySnapshot) -> Unit): Response {
-        val resp = call.execute()
-        check(resp.isSuccessful) { "SSE connect failed (${resp.code})" }
-        val source = resp.body?.source() ?: return resp
-        val block = StringBuilder()
-        while (!call.isCanceled() && !source.exhausted()) {
-            val line = source.readUtf8Line() ?: break
-            if (line.isEmpty()) {
-                parseSseSnapshotBlock(block.toString())?.let(onSnapshot)
-                block.setLength(0)
-            } else {
-                block.append(line).append('\n')
-            }
-        }
-        return resp
-    }
-
-    fun connectSse(onSnapshot: (GatewaySnapshot) -> Unit): Response = readSse(openSseCall(), onSnapshot)
-
-    fun close() {
-        httpClient.dispatcher.cancelAll()
-        httpClient.dispatcher.executorService.shutdown()
-        httpClient.connectionPool.evictAll()
-    }
-
-    fun connectTerminalWs(sessionId: String, listener: WebSocketListener): WebSocket {
-        val wsBase = cleanBase
-            .replaceFirst("https://", "wss://")
-            .replaceFirst("http://", "ws://")
-        val query = buildMap {
-            put("id", sessionId)
-            if (token.isNotEmpty()) put("token", token)
-        }
-        val req = Request.Builder()
-            .url("$wsBase/api/v1/sessions/ws".replaceFirst("wss://", "https://").replaceFirst("ws://", "http://")
-                .toHttpUrl().newBuilder()
-                .apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }
-                .build()
-                .toString()
-                .replaceFirst("https://", "wss://")
-                .replaceFirst("http://", "ws://"))
-            .build()
-        return httpClient.newWebSocket(req, listener)
-    }
-
-    private fun <T> parseArray(raw: String, mapper: (JSONObject) -> T): List<T> {
-        val arr = JSONArray(raw)
-        return (0 until arr.length()).mapNotNull { idx -> arr.optJSONObject(idx)?.let(mapper) }
-    }
-
-    fun listChatSessions(): List<ChatSessionRecord> =
-        parseArray(getRaw("/api/v1/chat/sessions"), ChatSessionRecord::fromJson)
-
-    fun createChatSession(agentMode: String = "Build"): ChatSessionRecord =
-        ChatSessionRecord.fromJson(
-            JSONObject(postRaw("/api/v1/chat/sessions", JSONObject().put("agent_mode", agentMode))),
-        )
-
-    fun sendChatPrompt(
-        sessionId: String,
-        prompt: String,
-        delivery: Int = 0,
-        agentMode: String = "Build",
-        btw: Boolean = false,
-    ): ChatPromptResp = ChatPromptResp.fromJson(
-        JSONObject(
-            postRaw(
-                "/api/v1/chat/prompt",
-                JSONObject()
-                    .put("session_id", sessionId)
-                    .put("prompt", prompt)
-                    .put("delivery", delivery)
-                    .put("agent_mode", agentMode)
-                    .put("btw", btw),
-            ),
-        ),
-    )
-
-    fun revertChat(sessionId: String, phase: Int): JSONObject =
-        JSONObject(postRaw("/api/v1/chat/revert", JSONObject().put("session_id", sessionId).put("phase", phase)))
-
-    fun compactChat(sessionId: String): JSONObject =
-        JSONObject(postRaw("/api/v1/chat/compact", JSONObject().put("session_id", sessionId)))
-
-    fun getPins(): PinSyncResp = PinSyncResp.fromJson(JSONObject(getRaw("/api/v1/pins")))
-
-    fun syncPins(action: Int, sessionIds: List<String>): PinSyncResp {
-        val arr = JSONArray()
-        sessionIds.forEach(arr::put)
-        return PinSyncResp.fromJson(
-            JSONObject(postRaw("/api/v1/pins", JSONObject().put("action", action).put("session_ids", arr))),
-        )
-    }
-
-    fun listDiffComments(): List<DiffCommentRecord> =
-        parseArray(getRaw("/api/v1/diffs/comments"), DiffCommentRecord::fromJson)
-
-    fun addDiffComment(
-        filePath: String,
-        contentHash: String,
-        lineStart: Int,
-        lineEnd: Int,
-        body: String,
-    ): DiffCommentRecord = DiffCommentRecord.fromJson(
-        JSONObject(
-            postRaw(
-                "/api/v1/diffs/comments",
-                JSONObject()
-                    .put("file_path", filePath)
-                    .put("content_hash", contentHash)
-                    .put("line_start", lineStart)
-                    .put("line_end", lineEnd)
-                    .put("author", "android-reviewer")
-                    .put("body", body),
-            ),
-        ),
-    )
-
-    fun listMachines(): List<MachineRecord> =
-        parseArray(getRaw("/api/v1/machines"), MachineRecord::fromJson)
-
-    fun manageMachine(action: String, label: String, transport: String, host: String): List<MachineRecord> =
-        parseArray(
-            postRaw(
-                "/api/v1/machines",
-                JSONObject()
-                    .put("action", action)
-                    .put("label", label)
-                    .put("transport", transport)
-                    .put("host", host),
-            ),
-            MachineRecord::fromJson,
-        )
 
     fun fetchModelsCatalog(): List<ProviderCatalogItem> {
         val arr = JSONObject(getRaw("/api/v1/models")).optJSONArray("providers") ?: JSONArray()
         return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(ProviderCatalogItem::fromJson) }
     }
+
+    fun fetchSettingsSnapshot(): GatewaySettingsResp =
+        GatewaySettingsResp.fromJson(JSONObject(getRaw("/api/v1/settings")))
 
     // T3 Code Thread Hub & Control-Plane Parity (`FF-188`..`FF-194`).
     fun listThreads(): List<ThreadRecord> =

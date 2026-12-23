@@ -793,6 +793,48 @@ data class ProviderCatalogItem(
     }
 }
 
+data class VoiceSessionResp(
+    val status: String,
+    val requiresConfirmation: Boolean = false,
+    val sanitizedTranscript: String = "",
+    val blockedReason: String? = null,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): VoiceSessionResp = VoiceSessionResp(
+            status = json.optString("status", "ok"),
+            requiresConfirmation = json.optBoolean("requires_confirmation", false),
+            sanitizedTranscript = json.optString("sanitized_transcript", ""),
+            blockedReason = if (json.isNull("blocked_reason")) null else json.optString("blocked_reason").takeIf { it.isNotEmpty() },
+        )
+    }
+}
+
+data class GatewaySettingsResp(
+    val categories: List<String> = emptyList(),
+    val categoryCount: Int = 0,
+    val slashCommands: List<String> = emptyList(),
+    val slashCommandCount: Int = 0,
+    val compactionBufferPct: Int = 20,
+    val secretStorage: String = "os_keyring_only",
+    val ctLogLeaks: Boolean = false,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): GatewaySettingsResp {
+            val cats = json.optJSONArray("categories") ?: JSONArray()
+            val cmds = json.optJSONArray("slash_commands") ?: JSONArray()
+            return GatewaySettingsResp(
+                categories = (0 until cats.length()).map { cats.optString(it) },
+                categoryCount = json.optInt("category_count", cats.length()),
+                slashCommands = (0 until cmds.length()).map { cmds.optString(it) },
+                slashCommandCount = json.optInt("slash_command_count", cmds.length()),
+                compactionBufferPct = json.optInt("compaction_buffer_pct", 20),
+                secretStorage = json.optString("secret_storage", "os_keyring_only"),
+                ctLogLeaks = json.optBoolean("ct_log_leaks", false),
+            )
+        }
+    }
+}
+
 data class MobileSettingsState(
     val defaultModel: String = "claude-sonnet-4",
     val defaultAgentMode: String = "Build",

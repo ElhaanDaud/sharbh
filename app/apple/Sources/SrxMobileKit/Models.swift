@@ -923,17 +923,51 @@ public struct ChatCompactResp: Codable, Equatable, Sendable {
     }
 }
 
-/// Offline curated provider catalog entry returned by `GET /api/v1/daemon/models`.
+/// Offline curated provider catalog entry returned by `GET /api/v1/models`.
 public struct ProviderCatalogItem: Codable, Identifiable, Equatable, Sendable {
     public let id: String
     public let category: String
     public let capabilities: [String]
+
+    public init(id: String, category: String, capabilities: [String] = []) {
+        self.id = id
+        self.category = category
+        self.capabilities = capabilities
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        category = try container.decode(String.self, forKey: .category)
+        capabilities = try container.decodeIfPresent([String].self, forKey: .capabilities) ?? []
+    }
 }
 
-/// Response from `GET /api/v1/daemon/models`.
+/// Response from `GET /api/v1/models`.
 public struct ModelsCatalogResp: Codable, Equatable, Sendable {
     public let count: Int
     public let providers: [ProviderCatalogItem]
+}
+
+/// Runtime settings metadata returned by `GET /api/v1/settings`.
+public struct GatewaySettingsResp: Codable, Equatable, Sendable {
+    public let categories: [String]
+    public let categoryCount: Int
+    public let slashCommands: [String]
+    public let slashCommandCount: Int
+    public let compactionBufferPct: Int
+    public let secretStorage: String
+    public let ctLogLeaks: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case categories
+        case categoryCount = "category_count"
+        case slashCommands = "slash_commands"
+        case slashCommandCount = "slash_command_count"
+        case compactionBufferPct = "compaction_buffer_pct"
+        case secretStorage = "secret_storage"
+        case ctLogLeaks = "ct_log_leaks"
+    }
 }
 
 /// Mobile settings profile synced in parity with Desktop, Web, and TUI.

@@ -34,6 +34,7 @@ public final class SharbhStore: ObservableObject {
     @Published public var hostProfiles: [HostProfile] = []
     @Published public var settings: MobileSettingsState = MobileSettingsState()
     @Published public var providerCatalog: [ProviderCatalogItem] = []
+    @Published public var runtimeSettings: GatewaySettingsResp?
     @Published public var lastSseEventId: String?
     @Published public var lastVoiceStatus: String?
     @Published public var pairedDeviceId: String?
@@ -189,10 +190,35 @@ public final class SharbhStore: ObservableObject {
 
     public func sendChatPrompt(sessionId: String, prompt: String, btw: Bool = false) async {
         do {
-            _ = try await client.sendChatPrompt(sessionId: sessionId, prompt: prompt, btw: btw)
+            let resp = try await client.sendChatPrompt(sessionId: sessionId, prompt: prompt, btw: btw)
+            if btw {
+                btwAnswer = resp.assistantText
+            } else {
+                btwAnswer = nil
+                await openChatSession(sessionId: sessionId)
+            }
             await refresh()
         } catch {
             lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func sendVoiceCheck(sessionId: String?, transcript: String) async {
+        do {
+            let resp = try await client.voiceSession(
+                sessionId: sessionId,
+                action: "dictate",
+                transcriptUtf8: transcript
+            )
+            if let reason = resp.blockedReason, !reason.isEmpty {
+                lastVoiceStatus = "Blocked: \(reason)"
+            } else if resp.requiresConfirmation {
+                lastVoiceStatus = "Confirm: \(resp.sanitizedTranscript)"
+            } else {
+                lastVoiceStatus = "\(resp.status): \(resp.sanitizedTranscript)"
+            }
+        } catch {
+            lastVoiceStatus = error.localizedDescription
         }
     }
 
@@ -265,6 +291,13 @@ public final class SharbhStore: ObservableObject {
     public func refreshModelsCatalog() async {
         if let catalog = try? await client.fetchModelsCatalog() {
             providerCatalog = catalog.providers
+        }
+    }
+
+    public func refreshRuntimeSettings() async {
+        if let snapshot = try? await client.fetchSettingsSnapshot() {
+            runtimeSettings = snapshot
+            settings.compactionBufferPct = snapshot.compactionBufferPct
         }
     }
 
