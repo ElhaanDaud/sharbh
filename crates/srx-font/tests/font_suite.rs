@@ -7,7 +7,7 @@ use srx_font::{
     FONT_VARIANTS, GO_SIDECAR_FILES, GlyphMetricMode, MONO_ADVANCE, NERD_V3_COMPAT_SPECS,
     NORMAL_ICON_ADVANCE, SHARBH_PUA_END, SHARBH_PUA_SPECS, SHARBH_PUA_START, build_all_variants,
     build_devanagari, build_extended_scripts, parse_manifest_hashes, patch_go_suite,
-    patch_ttf_pair, render_manifest_toml, render_specimen_html,
+    patch_ttf_pair, render_icon_preview_html, render_manifest_toml, render_specimen_html,
 };
 use std::collections::HashSet;
 
@@ -932,4 +932,49 @@ fn stage7_pres_matra_i_wide_and_gpos_mkmk_tables_verify_cleanly() {
         lk_types.push(read_u16(gsub, off).unwrap_or(0));
     }
     assert_eq!(lk_types, vec![4, 4, 4, 4, 4, 4, 1, 6]);
+}
+
+#[test]
+fn trinity_vectors_compile_and_render_offline_contact_sheet() {
+    use srx_font::{IconWidthMode, TRINITY_VECTORS, compile_ir_icon, validate_bytecode};
+
+    assert_eq!(TRINITY_VECTORS.len(), 55);
+    assert_eq!(SHARBH_PUA_SPECS.len(), 55);
+
+    for &(cp, name, bytecode) in TRINITY_VECTORS {
+        assert!((SHARBH_PUA_START..=SHARBH_PUA_END).contains(&cp));
+        let cmds = validate_bytecode(bytecode)
+            .unwrap_or_else(|e| panic!("invalid IR for {name}: {e}"));
+        assert!(cmds >= 1, "empty IR for {name}");
+        for mode in [IconWidthMode::Normal, IconWidthMode::Mono] {
+            let outline = compile_ir_icon(bytecode, mode, 1.5);
+            assert!(
+                !outline.contours.is_empty(),
+                "empty outline for {name} in {mode:?}"
+            );
+        }
+    }
+
+    // `task-todo` renders as a real dashed ring with multiple dash contours.
+    let task_todo = TRINITY_VECTORS
+        .iter()
+        .find(|&&(_, name, _)| name == "task-todo")
+        .unwrap_or_else(|| panic!("missing task-todo"));
+    let todo_outline = compile_ir_icon(task_todo.2, IconWidthMode::Normal, 1.5);
+    assert!(
+        todo_outline.contours.len() >= 4,
+        "expected >= 4 dashed contours for task-todo, got {}",
+        todo_outline.contours.len()
+    );
+
+    // Offline HTML contact sheet contains all 55 IDs and zero external URLs (beyond SVG xmlns).
+    let html = render_icon_preview_html();
+    for &(_, name, _) in TRINITY_VECTORS {
+        assert!(html.contains(name), "contact sheet missing {name}");
+    }
+    let scrubbed = html.replace("http://www.w3.org/2000/svg", "");
+    assert!(
+        !scrubbed.contains("http://") && !scrubbed.contains("https://"),
+        "contact sheet must stay strictly offline"
+    );
 }

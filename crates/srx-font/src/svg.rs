@@ -1,6 +1,10 @@
 //! Minimal pure-Rust SVG-to-TrueType outline compiler for 24x24 Lucide/Sharbh vector paths.
 
-use crate::outline::{ASCENDER, DESCENDER, GlyphOutline, MONO_ADVANCE, NORMAL_ICON_ADVANCE};
+use crate::ir::{PaintMode, VectorCmd, VectorIter, decode_len};
+use crate::outline::{
+    ASCENDER, Contour, DESCENDER, GlyphOutline, MONO_ADVANCE, NORMAL_ICON_ADVANCE, Point,
+    round_i16,
+};
 use std::f64::consts::PI;
 
 /// Icon cell width mode separating Normal (1.5x) and Mono (strict 1-cell) Nerd Fonts.
@@ -96,6 +100,313 @@ pub fn compile_svg_icon(svg: &str, mode: IconWidthMode, stroke_px: f64) -> Glyph
     }
 
     outline
+}
+
+/// Compiles packed `0.25 px` vector IR bytecode into a centered TrueType glyph outline
+/// scaled for `mode` and `stroke_px`.
+#[must_use]
+pub fn compile_ir_icon(bytecode: &[u8], mode: IconWidthMode, stroke_px: f64) -> GlyphOutline {
+    let mut outline = GlyphOutline::empty();
+    let advance = f64::from(mode.icon_advance());
+    let total_h = f64::from(ASCENDER) - f64::from(DESCENDER);
+    let icon_size = match mode {
+        IconWidthMode::Mono => (advance * 0.90).min(total_h * 0.72),
+        IconWidthMode::Normal => (advance * 0.88).min(total_h * 0.82),
+    };
+    let scale = icon_size / 24.0;
+    let x_off = (advance - icon_size) * 0.5;
+    let y_center = (f64::from(ASCENDER) + f64::from(DESCENDER)) * 0.5;
+    let y_top = y_center + icon_size * 0.5;
+    let stroke_w = stroke_px * scale;
+    let map = |x: f64, y: f64| (x_off + x * scale, y_top - y * scale);
+
+    let mut paint = PaintMode::Stroke;
+    let mut cur: Vec<(f64, f64)> = Vec::new();
+    let mut cx = 0.0_f64;
+    let mut cy = 0.0_f64;
+    let mut sx = 0.0_f64;
+    let mut sy = 0.0_f64;
+
+    let flush = |pts: &mut Vec<(f64, f64)>,
+                 closed: bool,
+                 paint_mode: PaintMode,
+                 out: &mut GlyphOutline| {
+        if pts.is_empty() {
+            return;
+        }
+        let mapped: Vec<(f64, f64)> = pts.iter().map(|&(x, y)| map(x, y)).collect();
+        match paint_mode {
+            PaintMode::Stroke => {
+                out.add_stroke_polyline(&mapped, stroke_w, closed);
+            }
+            PaintMode::StrokeDashed { dash_q, gap_q } => {
+                let dash = f64::from(decode_len(dash_q)) * scale;
+                let gap = f64::from(decode_len(gap_q)) * scale;
+                stroke_dashed_polyline(&mapped, stroke_w, dash, gap, closed, out);
+            }
+            PaintMode::FillCw | PaintMode::FillCcw => {
+                if mapped.len() >= 3 {
+                    let contour = Contour(
+                        mapped
+                            .iter()
+                            .map(|&(x, y)| Point::on(round_i16(x), round_i16(y)))
+                            .collect(),
+                    );
+                    out.push_contour(contour, matches!(paint_mode, PaintMode::FillCw));
+                }
+            }
+        }
+        pts.clear();
+    };
+
+    for item in VectorIter::new(bytecode) {
+        let Ok(cmd) = item else {
+            break;
+        };
+        match cmd {
+            VectorCmd::StyleStroke => {
+                flush(&mut cur, false, paint, &mut outline);
+                paint = PaintMode::Stroke;
+            }
+            VectorCmd::StyleStrokeDashed { dash_q, gap_q } => {
+                flush(&mut cur, false, paint, &mut outline);
+                paint = PaintMode::StrokeDashed { dash_q, gap_q };
+            }
+            VectorCmd::StyleFillCw => {
+                flush(&mut cur, false, paint, &mut outline);
+                paint = PaintMode::FillCw;
+            }
+            VectorCmd::StyleFillCcw => {
+                flush(&mut cur, false, paint, &mut outline);
+                paint = PaintMode::FillCcw;
+            }
+            VectorCmd::MoveTo { x, y } => {
+                flush(&mut cur, false, paint, &mut outline);
+                cx = f64::from(x);
+                cy = f64::from(y);
+                sx = cx;
+                sy = cy;
+                cur.push((cx, cy));
+            }
+            VectorCmd::LineTo { x, y } => {
+                cx = f64::from(x);
+                cy = f64::from(y);
+                cur.push((cx, cy));
+            }
+            VectorCmd::QuadTo {
+                cx: qcx,
+                cy: qcy,
+                x,
+                y,
+            } => {
+                let (ax2, ay2) = (f64::from(x), f64::from(y));
+                sample_quad(cx, cy, f64::from(qcx), f64::from(qcy), ax2, ay2, 8, &mut cur);
+                cx = ax2;
+                cy = ay2;
+            }
+            VectorCmd::CubicTo {
+                c1x,
+                c1y,
+                c2x,
+                c2y,
+                x,
+                y,
+            } => {
+                let (ax3, ay3) = (f64::from(x), f64::from(y));
+                sample_cubic(
+                    cx,
+                    cy,
+                    f64::from(c1x),
+                    f64::from(c1y),
+                    f64::from(c2x),
+                    f64::from(c2y),
+                    ax3,
+                    ay3,
+                    10,
+                    &mut cur,
+                );
+                cx = ax3;
+                cy = ay3;
+            }
+            VectorCmd::ArcTo {
+                rx,
+                ry,
+                large_arc,
+                sweep,
+                x,
+                y,
+            } => {
+                let (ax, ay) = (f64::from(x), f64::from(y));
+                sample_arc(
+                    cx,
+                    cy,
+                    f64::from(rx).abs(),
+                    f64::from(ry).abs(),
+                    0.0,
+                    large_arc,
+                    sweep,
+                    ax,
+                    ay,
+                    &mut cur,
+                );
+                cx = ax;
+                cy = ay;
+            }
+            VectorCmd::Close => {
+                flush(&mut cur, true, paint, &mut outline);
+                cx = sx;
+                cy = sy;
+            }
+            VectorCmd::Circle { cx: ccx, cy: ccy, r } => {
+                flush(&mut cur, false, paint, &mut outline);
+                let (mcx, mcy) = map(f64::from(ccx), f64::from(ccy));
+                let mr = f64::from(r) * scale;
+                match paint {
+                    PaintMode::Stroke => {
+                        if mr > stroke_w * 0.6 {
+                            outline.add_ring(mcx, mcy, mr + stroke_w * 0.5, mr - stroke_w * 0.5);
+                        } else {
+                            outline.add_circle(mcx, mcy, mr.max(stroke_w * 0.55), true);
+                        }
+                    }
+                    PaintMode::StrokeDashed { dash_q, gap_q } => {
+                        let dash = f64::from(decode_len(dash_q)) * scale;
+                        let gap = f64::from(decode_len(gap_q)) * scale;
+                        let circ = 2.0 * PI * mr;
+                        let step = (dash + gap).max(1.0);
+                        if dash <= 0.0 || circ <= 0.0 {
+                            outline.add_ring(mcx, mcy, mr + stroke_w * 0.5, mr - stroke_w * 0.5);
+                        } else {
+                            let count = (circ / step).floor().max(1.0) as usize;
+                            let span_angle = (2.0 * PI / (count as f64)) * (dash / (dash + gap));
+                            let mut pts = Vec::with_capacity(6);
+                            for k in 0..count {
+                                let a0 = (k as f64) * (2.0 * PI / (count as f64));
+                                pts.clear();
+                                for s in 0..=4 {
+                                    let a = a0 + span_angle * (s as f64) / 4.0;
+                                    pts.push((mcx + mr * a.cos(), mcy + mr * a.sin()));
+                                }
+                                outline.add_stroke_polyline(&pts, stroke_w, false);
+                            }
+                        }
+                    }
+                    PaintMode::FillCw => outline.add_circle(mcx, mcy, mr, true),
+                    PaintMode::FillCcw => outline.add_circle(mcx, mcy, mr, false),
+                }
+            }
+            VectorCmd::RoundedRect { x, y, w, h, rx } => {
+                flush(&mut cur, false, paint, &mut outline);
+                let (x_f, y_f, w_f, h_f) = (f64::from(x), f64::from(y), f64::from(w), f64::from(h));
+                let r_clamped = f64::from(rx).min(w_f * 0.5).min(h_f * 0.5).max(0.0);
+                match paint {
+                    PaintMode::FillCw | PaintMode::FillCcw => {
+                        let cw = matches!(paint, PaintMode::FillCw);
+                        let (x0, y1) = map(x_f, y_f);
+                        let (x1, y0) = map(x_f + w_f, y_f + h_f);
+                        if r_clamped > 0.0 {
+                            outline.add_rounded_rect(x0, y0, x1, y1, r_clamped * scale, cw);
+                        } else {
+                            outline.add_rect(x0, y0, x1, y1, cw);
+                        }
+                    }
+                    PaintMode::Stroke | PaintMode::StrokeDashed { .. } => {
+                        let pts = if r_clamped > 0.0 {
+                            sample_rounded_rect(x_f, y_f, w_f, h_f, r_clamped)
+                        } else {
+                            vec![
+                                (x_f, y_f),
+                                (x_f + w_f, y_f),
+                                (x_f + w_f, y_f + h_f),
+                                (x_f, y_f + h_f),
+                            ]
+                        };
+                        let mapped: Vec<(f64, f64)> =
+                            pts.iter().map(|&(px, py)| map(px, py)).collect();
+                        if let PaintMode::StrokeDashed { dash_q, gap_q } = paint {
+                            let dash = f64::from(decode_len(dash_q)) * scale;
+                            let gap = f64::from(decode_len(gap_q)) * scale;
+                            stroke_dashed_polyline(&mapped, stroke_w, dash, gap, true, &mut outline);
+                        } else {
+                            outline.add_stroke_polyline(&mapped, stroke_w, true);
+                        }
+                    }
+                }
+            }
+            VectorCmd::Dot { cx: dcx, cy: dcy } => {
+                flush(&mut cur, false, paint, &mut outline);
+                let (mcx, mcy) = map(f64::from(dcx), f64::from(dcy));
+                outline.add_circle(mcx, mcy, (stroke_w * 0.55).max(1.0), true);
+            }
+        }
+    }
+
+    flush(&mut cur, false, paint, &mut outline);
+    outline
+}
+
+fn sample_rounded_rect(x: f64, y: f64, w: f64, h: f64, r: f64) -> Vec<(f64, f64)> {
+    let mut pts = Vec::with_capacity(20);
+    let corners = [
+        (x + w - r, y + r, -PI * 0.5, 0.0),
+        (x + w - r, y + h - r, 0.0, PI * 0.5),
+        (x + r, y + h - r, PI * 0.5, PI),
+        (x + r, y + r, PI, PI * 1.5),
+    ];
+    for (ccx, ccy, a0, a1) in corners {
+        for s in 0..=4 {
+            let a = a0 + (a1 - a0) * (s as f64) / 4.0;
+            pts.push((ccx + r * a.cos(), ccy + r * a.sin()));
+        }
+    }
+    pts
+}
+
+fn stroke_dashed_polyline(
+    pts: &[(f64, f64)],
+    stroke_w: f64,
+    dash: f64,
+    gap: f64,
+    closed: bool,
+    outline: &mut GlyphOutline,
+) {
+    if pts.len() < 2 || dash <= 0.0 || gap <= 0.0 {
+        outline.add_stroke_polyline(pts, stroke_w, closed);
+        return;
+    }
+    let seg_count = if closed { pts.len() } else { pts.len() - 1 };
+    let cycle = dash + gap;
+    let mut dist = 0.0_f64;
+    for i in 0..seg_count {
+        let (x0, y0) = pts[i];
+        let (x1, y1) = pts[(i + 1) % pts.len()];
+        let seg_len = (x1 - x0).hypot(y1 - y0);
+        if seg_len < 1e-6 {
+            continue;
+        }
+        let mut t = 0.0_f64;
+        while t < seg_len {
+            let phase = (dist + t) % cycle;
+            if phase < dash {
+                let rem_dash = dash - phase;
+                let end_t = (t + rem_dash).min(seg_len);
+                let f0 = t / seg_len;
+                let f1 = end_t / seg_len;
+                outline.add_stroke_segment(
+                    x0 + (x1 - x0) * f0,
+                    y0 + (y1 - y0) * f0,
+                    x0 + (x1 - x0) * f1,
+                    y0 + (y1 - y0) * f1,
+                    stroke_w,
+                );
+                t = end_t;
+            } else {
+                let rem_gap = cycle - phase;
+                t = (t + rem_gap).min(seg_len);
+            }
+        }
+        dist += seg_len;
+    }
 }
 
 fn extract_attr(attrs: &str, name: &str) -> Option<String> {

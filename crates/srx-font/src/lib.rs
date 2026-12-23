@@ -4,6 +4,9 @@
 #![deny(rust_2018_idioms)]
 
 pub mod devanagari;
+pub mod icon_preview;
+#[path = "../../srx-icons/src/ir.rs"]
+pub mod ir;
 pub mod latin;
 pub mod ligatures;
 pub mod nerd;
@@ -14,6 +17,8 @@ pub mod sfnt;
 pub mod sha256;
 pub mod specimen;
 pub mod svg;
+#[path = "../../srx-icons/src/trinity_vectors.rs"]
+pub mod trinity_vectors;
 pub mod variants;
 
 pub use devanagari::{
@@ -22,6 +27,8 @@ pub use devanagari::{
     build_devanagari_matra_i_wide, build_devanagari_rakar_forms, build_devanagari_rakar_mark,
     build_devanagari_repha_mark,
 };
+pub use icon_preview::render_icon_preview_html;
+pub use ir::{IconStyle, OpticalSize, render_svg, validate_bytecode};
 pub use latin::{FontStyle, FontWeight, GeneratedGlyph, GlyphMetricMode};
 pub use nerd::{NERD_V3_COMPAT_SPECS, SHARBH_PUA_END, SHARBH_PUA_SPECS, SHARBH_PUA_START};
 pub use outline::{
@@ -37,7 +44,8 @@ pub use sfnt::{
     MarkAnchorSpec, MarkMarkAnchorSpec, build_ttf, build_ttf_full, build_ttf_with_gsub, verify_ttf,
 };
 pub use specimen::render_specimen_html;
-pub use svg::IconWidthMode;
+pub use svg::{IconWidthMode, compile_ir_icon};
+pub use trinity_vectors::{TRINITY_VECTORS, total_trinity_vector_bytes};
 pub use variants::{
     BuiltVariant, FONT_VARIANTS, FontVariantSpec, build_all_variants, build_variant,
     parse_manifest_hashes, render_manifest_toml,

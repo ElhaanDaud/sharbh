@@ -139,6 +139,56 @@ fn prebuilt_freshness_detects_stale_manifest_and_nested_src() {
 }
 
 #[test]
+fn prebuilt_freshness_watches_shared_icon_ir_for_srx_font() {
+    let dir = temp_dir("fresh-font-ir");
+    let font_dir = dir.join("crates/srx-font");
+    let icons_src = dir.join("crates/srx-icons/src");
+    if let Err(e) = fs::create_dir_all(font_dir.join("src")) {
+        panic!("mkdir font: {e}");
+    }
+    if let Err(e) = fs::create_dir_all(&icons_src) {
+        panic!("mkdir icons: {e}");
+    }
+    let manifest = font_dir.join("Cargo.toml");
+    let main_rs = font_dir.join("src/main.rs");
+    let ir_rs = icons_src.join("ir.rs");
+    let vec_rs = icons_src.join("trinity_vectors.rs");
+    let bin = dir.join("srx-font-bin");
+
+    let _ = fs::write(&manifest, "[package]\nname = \"srx-font\"\n");
+    let _ = fs::write(&main_rs, "fn main() {}\n");
+    let _ = fs::write(&ir_rs, "pub const X: u8 = 1;\n");
+    let _ = fs::write(&vec_rs, "pub const Y: u8 = 2;\n");
+    thread::sleep(Duration::from_millis(20));
+    let _ = fs::write(&bin, "#!/bin/sh\nexit 0\n");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&bin, fs::Permissions::from_mode(0o755));
+    }
+    assert!(prebuilt_is_fresh(&bin, &font_dir));
+
+    thread::sleep(Duration::from_millis(20));
+    let _ = fs::write(&ir_rs, "pub const X: u8 = 3;\n");
+    assert!(!prebuilt_is_fresh(&bin, &font_dir));
+
+    thread::sleep(Duration::from_millis(20));
+    let _ = fs::write(&bin, "#!/bin/sh\nexit 0\n");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&bin, fs::Permissions::from_mode(0o755));
+    }
+    assert!(prebuilt_is_fresh(&bin, &font_dir));
+
+    thread::sleep(Duration::from_millis(20));
+    let _ = fs::write(&vec_rs, "pub const Y: u8 = 4;\n");
+    assert!(!prebuilt_is_fresh(&bin, &font_dir));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn validate_accepts_pure_rust_and_rejects_shell_scripts() {
     let dir = temp_dir("validate");
     seed_valid_repo(&dir);

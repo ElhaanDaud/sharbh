@@ -1,8 +1,11 @@
 use srx_font::sfnt::sanitize_terminal_display;
 use srx_font::{
-    GO_SIDECAR_FILES, build_all_variants, parse_manifest_hashes, patch_go_suite, patch_ttf_pair,
-    render_manifest_toml, render_specimen_html, verify_ttf,
+    GO_SIDECAR_FILES, IconStyle, IconWidthMode, OpticalSize, SHARBH_PUA_START, TRINITY_VECTORS,
+    build_all_variants, compile_ir_icon, parse_manifest_hashes, patch_go_suite, patch_ttf_pair,
+    render_icon_preview_html, render_manifest_toml, render_specimen_html, render_svg,
+    total_trinity_vector_bytes, validate_bytecode, verify_ttf,
 };
+use std::collections::HashSet;
 use std::env;
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
@@ -205,6 +208,12 @@ fn print_usage() {
         "  install [--dir <path>]                        Build and install all 14 TTFs locally"
     );
     println!("  specimen [--out <path.html>]                  Generate offline HTML specimen page");
+    println!("  icons check                                   Validate all 55 Trinity vector IR icons");
+    println!("  icons preview [--out <path.html>]             Generate offline HTML icon contact sheet");
+    println!(
+        "  icons export [--out-dir <dir>] [--size 16|20|24|48] [--style outline|filled]"
+    );
+    println!("                                                Export individual Trinity SVG files");
 }
 
 fn find_arg_value(args: &[String], flag: &str) -> Result<Option<String>, String> {
@@ -292,6 +301,7 @@ fn run() -> Result<(), String> {
             );
             cmd_specimen(&out_path)
         }
+        "icons" => cmd_icons(rest),
         other => {
             print_usage();
             Err(format!("Unknown command `{other}`."))
@@ -559,6 +569,120 @@ fn cmd_specimen(out_path: &Path) -> Result<(), String> {
     let html = render_specimen_html(&variants);
     write_regular_nofollow(out_path, html.as_bytes())?;
     println!("OK: wrote specimen to {}.", out_path.display());
+    Ok(())
+}
+
+fn cmd_icons(args: &[String]) -> Result<(), String> {
+    let sub = args.first().map(String::as_str).unwrap_or("check");
+    let rest = if args.is_empty() { &[] } else { &args[1..] };
+    match sub {
+        "check" => cmd_icons_check(),
+        "preview" => {
+            let out_path = PathBuf::from(
+                find_arg_value(rest, "--out")?
+                    .unwrap_or_else(|| "dist/icons/preview.html".to_owned()),
+            );
+            cmd_icons_preview(&out_path)
+        }
+        "export" => {
+            let out_dir = PathBuf::from(
+                find_arg_value(rest, "--out-dir")?
+                    .unwrap_or_else(|| "dist/icons/svg".to_owned()),
+            );
+            let size = match find_arg_value(rest, "--size")?.as_deref() {
+                None | Some("24") => OpticalSize::Size24,
+                Some("16") => OpticalSize::Size16,
+                Some("20") => OpticalSize::Size20,
+                Some("48") => OpticalSize::Size48Tv,
+                Some(other) => {
+                    return Err(format!("Invalid --size `{other}`. Use 16, 20, 24, or 48."));
+                }
+            };
+            let style = match find_arg_value(rest, "--style")?.as_deref() {
+                None | Some("outline") => IconStyle::Outline,
+                Some("filled") => IconStyle::Filled,
+                Some(other) => {
+                    return Err(format!("Invalid --style `{other}`. Use outline or filled."));
+                }
+            };
+            cmd_icons_export(&out_dir, size, style)
+        }
+        other => Err(format!(
+            "Unknown icons subcommand `{other}`. Use check, preview, or export."
+        )),
+    }
+}
+
+fn cmd_icons_check() -> Result<(), String> {
+    let mut seen_ids = HashSet::new();
+    let mut total_cmds = 0usize;
+    for (idx, &(cp, id, bytecode)) in TRINITY_VECTORS.iter().enumerate() {
+        let expected_cp = SHARBH_PUA_START + idx as u32;
+        if cp != expected_cp {
+            return Err(format!(
+                "Trinity icon `{id}` codepoint U+{cp:04X} != expected U+{expected_cp:04X}."
+            ));
+        }
+        if !seen_ids.insert(id) {
+            return Err(format!("Duplicate Trinity icon id `{id}`."));
+        }
+        let cmds = validate_bytecode(bytecode)
+            .map_err(|e| format!("IR validation failed for `{id}`: {e}"))?;
+        total_cmds += cmds;
+        for mode in [IconWidthMode::Normal, IconWidthMode::Mono] {
+            let outline = compile_ir_icon(bytecode, mode, 1.5);
+            if outline.contours.is_empty() {
+                return Err(format!(
+                    "Empty compiled glyph outline for `{id}` in mode {mode:?}."
+                ));
+            }
+        }
+        for size in OpticalSize::ALL {
+            for style in [IconStyle::Outline, IconStyle::Filled] {
+                let svg = render_svg(bytecode, size, style);
+                if !svg.starts_with("<svg") || !svg.ends_with("</svg>") {
+                    return Err(format!(
+                        "Invalid rendered SVG wrapper for `{id}` ({size:?}, {style:?})."
+                    ));
+                }
+            }
+        }
+    }
+    println!(
+        "OK: verified {} Trinity icons ({} IR cmds, {} packed bytes).",
+        TRINITY_VECTORS.len(),
+        total_cmds,
+        total_trinity_vector_bytes()
+    );
+    Ok(())
+}
+
+fn cmd_icons_preview(out_path: &Path) -> Result<(), String> {
+    let parent = out_path.parent().unwrap_or_else(|| Path::new("dist/icons"));
+    if !parent.as_os_str().is_empty() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
+    }
+    let html = render_icon_preview_html();
+    write_regular_nofollow(out_path, html.as_bytes())?;
+    println!("OK: wrote icon preview to {}.", out_path.display());
+    Ok(())
+}
+
+fn cmd_icons_export(out_dir: &Path, size: OpticalSize, style: IconStyle) -> Result<(), String> {
+    fs::create_dir_all(out_dir).map_err(|e| format!("Cannot create {}: {e}", out_dir.display()))?;
+    for &(_, id, bytecode) in TRINITY_VECTORS {
+        let filename = format!("{id}.svg");
+        validate_single_filename(&filename)?;
+        let svg = render_svg(bytecode, size, style);
+        write_regular_nofollow(&out_dir.join(filename), svg.as_bytes())?;
+    }
+    println!(
+        "OK: exported {} SVGs ({}, {style:?}) to {}.",
+        TRINITY_VECTORS.len(),
+        size.label(),
+        out_dir.display()
+    );
     Ok(())
 }
 

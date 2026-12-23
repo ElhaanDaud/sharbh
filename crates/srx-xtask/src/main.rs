@@ -16,6 +16,9 @@ fn print_usage() {
     println!(
         "  font <cmd> [args...]   Build, check, patch, inspect, or install Sharbh MIT Nerd Fonts"
     );
+    println!(
+        "  icons <check|preview|export> [args...] Validate, preview, or export Sharbh Trinity icons"
+    );
     println!("  scout [cmd] [args...]  Discover ADEs and audit build-grade product depth");
     println!(
         "  backlog <cmd> [args..] Manage Git-native plan/ backlog (next, pick, add, sync, check)"
@@ -75,6 +78,11 @@ fn run() -> Result<(), String> {
         "site" => dispatch::run_tool(&repo_root, "srx-site", "crates/srx-site", rest),
         "arcade" => arcade::run(&repo_root, rest),
         "font" => dispatch::run_tool(&repo_root, "srx-font", "crates/srx-font", rest),
+        "icons" => {
+            let mut pass = vec!["icons".to_owned()];
+            pass.extend(rest.iter().cloned());
+            dispatch::run_tool(&repo_root, "srx-font", "crates/srx-font", &pass)
+        }
         "scout" => run_scout(&repo_root, rest),
         "backlog" => backlog::run(&repo_root, rest),
         "version" => release::run_version(&repo_root, rest),

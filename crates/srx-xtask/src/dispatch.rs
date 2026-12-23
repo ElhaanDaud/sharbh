@@ -193,7 +193,26 @@ pub fn prebuilt_is_fresh(bin: &Path, crate_dir: &Path) -> bool {
         return false;
     }
     let src_dir = crate_dir.join("src");
-    !(src_dir.is_dir() && has_newer_rs(&src_dir, bin_mtime, 0))
+    if src_dir.is_dir() && has_newer_rs(&src_dir, bin_mtime, 0) {
+        return false;
+    }
+    if crate_dir.file_name().and_then(|s| s.to_str()) == Some("srx-font")
+        && let Some(crates_dir) = crate_dir.parent()
+    {
+        for shared_rel in [
+            "srx-icons/src/ir.rs",
+            "srx-icons/src/trinity_vectors.rs",
+        ] {
+            let shared = crates_dir.join(shared_rel);
+            if let Ok(meta) = fs::metadata(&shared)
+                && let Ok(mtime) = meta.modified()
+                && mtime > bin_mtime
+            {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 fn has_newer_rs(dir: &Path, bin_mtime: SystemTime, depth: usize) -> bool {
