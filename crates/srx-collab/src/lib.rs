@@ -7,6 +7,7 @@
 
 pub mod cob;
 pub mod crdt;
+pub mod live;
 pub mod mesh;
 pub mod plan;
 pub mod soak;
@@ -28,6 +29,11 @@ pub use cob::{
 pub use crdt::{
     CrdtDeltaFrame, CrdtOp, IDLE_RSS_COMPACT_BYTES, LocalCrdtStore, MAX_DELTA_FRAME_BYTES,
     MAX_DELTA_OPS, MAX_EXPANSION_RATIO, MAX_PINS, PINS_DOC_ID,
+};
+pub use live::{
+    AudioCallParticipant, AudioCallRoom, ChannelChatMessage, CollabChannel, CollabChannelTree,
+    FollowModeState, MAX_CALL_PARTICIPANTS, MAX_CHANNEL_MESSAGES, MAX_COLLAB_CHANNELS,
+    PeerCursorState, reject_zed_cloud_endpoint,
 };
 pub use mesh::{
     DEFAULT_MAILBOX_TTL_NS, DEFAULT_TRANSFER_TTL_NS, LocalAvRoomTransport, LocalMeshTransport,

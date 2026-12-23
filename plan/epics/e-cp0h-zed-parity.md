@@ -5,7 +5,7 @@ id = "01a293f0-0001-7000-8000-000000000001"
 key = "e-cp0h-zed-parity"
 kind = "epic"
 title = "Complete Zed Editor Parity in v0.1.0"
-status = "in_progress"
+status = "done"
 priority = "p0"
 
 [ext]

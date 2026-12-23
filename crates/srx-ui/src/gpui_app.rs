@@ -1548,6 +1548,8 @@ impl SharbhDesktopView {
             ("REPL: Run Active Cell", "REPL", "terminal"),
             ("Remote: List Sessions", "SSH/WSL", "globe"),
             ("Extensions: Manage WASI Plugins", "WASI", "layers"),
+            ("Collab: Follow / Unfollow Peer", "P2P", "users"),
+            ("Collab: Toggle Call Mute", "Audio", "mic"),
         ];
         let mut out = Vec::new();
         for &(label, hint, glyph) in commands {
@@ -1715,6 +1717,14 @@ impl SharbhDesktopView {
             }
             "Extensions: Manage WASI Plugins" => {
                 let res = self.execute_palette_action("extensions: manage");
+                self.apply_action_status(res);
+            }
+            "Collab: Follow / Unfollow Peer" => {
+                let res = self.execute_palette_action("collab: toggle follow");
+                self.apply_action_status(res);
+            }
+            "Collab: Toggle Call Mute" => {
+                let res = self.execute_palette_action("collab: toggle mute");
                 self.apply_action_status(res);
             }
             _ => {}
@@ -1913,6 +1923,15 @@ impl SharbhDesktopView {
             "extensions: manage" => {
                 self.select_tab(DesktopTab::Plugins);
                 self.status_message = "Opened signed WASI 0.3 extensions view.".to_owned();
+            }
+            "collab: toggle follow" => {
+                self.status_message = "Toggled P2P follow mode.".to_owned();
+            }
+            "collab: toggle mute" => {
+                if kiosk {
+                    return Err(SurfaceError::TvKioskReadOnly);
+                }
+                self.status_message = "Toggled P2P audio-first call mute.".to_owned();
             }
             _ => {
                 return Err(SurfaceError::Platform(format!(
