@@ -23,9 +23,9 @@ pub use ffi::{
 };
 pub use security::{
     ApprovalVerifier, EXT_TLV_MUST_UNDERSTAND, ExtTlvEntry, MAX_APPROVAL_TTL_NS,
-    MAX_EXT_TLV_ENTRIES, MAX_PAIRING_TTL_NS, MAX_TRACKED_NONCES, PairingGuard,
-    approval_receipt_digest, biometric_assertion_digest, decode_ext_tlv, encode_ext_tlv,
-    pairing_ticket_signing_bytes,
+    MAX_EXT_TLV_ENTRIES, MAX_PAIRING_TTL_NS, MAX_SESSION_GRANT_TTL_SECS, MAX_TRACKED_NONCES,
+    PairingGuard, approval_receipt_digest, biometric_assertion_digest, decode_ext_tlv,
+    encode_ext_tlv, pairing_ticket_signing_bytes,
 };
 pub use srx_proto::{MAX_PUSH_BOX_TTL_NS, clear_event_signing_bytes_v2};
 pub use types::{

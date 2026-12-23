@@ -18,6 +18,8 @@ pub use srx_proto::{
 
 /// Maximum single-use pairing nonces and receipts stored in [`PairingGuard`].
 pub const MAX_TRACKED_NONCES: usize = 8_192;
+/// Maximum session grant lifetime for `ApprovalDecision::AllowForSession` (`24 h`).
+pub const MAX_SESSION_GRANT_TTL_SECS: u32 = 86_400;
 const MAX_CARD_SCOPE_BYTES: usize = 4_096;
 const MAX_CARD_PROMPT_OPTIONS: usize = 16;
 const MAX_CARD_OPTION_BYTES: usize = 256;
@@ -163,6 +165,9 @@ impl PairingGuard {
         receipt_id: [u8; 16],
         challenge_nonce: [u8; 32],
     ) -> Result<(), MobileError> {
+        if receipt_id == [0u8; 16] || challenge_nonce == [0u8; 32] {
+            return Err(MobileError::InvalidSignature);
+        }
         let key = (receipt_id, challenge_nonce);
         if self.used_receipts.contains_key(&key) {
             return Err(MobileError::NonceReplayed);
@@ -182,6 +187,9 @@ impl PairingGuard {
         expires_ns: i64,
         now_ns: i64,
     ) -> Result<(), MobileError> {
+        if receipt_id == [0u8; 16] || challenge_nonce == [0u8; 32] {
+            return Err(MobileError::InvalidSignature);
+        }
         if expires_ns <= now_ns || expires_ns.saturating_sub(now_ns) > MAX_APPROVAL_TTL_NS {
             return Err(MobileError::PairingExpired);
         }
@@ -203,7 +211,10 @@ impl PairingGuard {
         ticket: &PairingTicket,
         now_ns: i64,
     ) -> Result<(), MobileError> {
-        if ticket.nonce == [0u8; 32] {
+        if ticket.ticket_id == [0u8; 16]
+            || ticket.host_node_id == [0u8; 32]
+            || ticket.nonce == [0u8; 32]
+        {
             return Err(MobileError::InvalidSignature);
         }
         if ticket.expires_ns <= now_ns
@@ -241,6 +252,9 @@ impl PairingGuard {
 
     /// Revokes `device_id` immediately so all future assertions fail closed (`INV-SURF-08`).
     pub fn revoke_device(&mut self, device_id: [u8; 16]) {
+        if device_id == [0u8; 16] {
+            return;
+        }
         self.revoked_devices.insert(device_id);
     }
 
@@ -372,6 +386,9 @@ impl ApprovalVerifier {
                 let pk_bytes: [u8; 32] = device_pubkey
                     .try_into()
                     .map_err(|_| MobileError::InvalidSignature)?;
+                if pk_bytes == [0u8; 32] {
+                    return Err(MobileError::InvalidSignature);
+                }
                 let pk = EdVerifyingKey::from_bytes(&pk_bytes)
                     .map_err(|_| MobileError::InvalidSignature)?;
                 let sig = EdSignature::from_bytes(sig_bytes);
@@ -414,6 +431,9 @@ impl ApprovalVerifier {
                 let pk_bytes: [u8; 32] = device_pubkey
                     .try_into()
                     .map_err(|_| MobileError::InvalidSignature)?;
+                if pk_bytes == [0u8; 32] {
+                    return Err(MobileError::InvalidSignature);
+                }
                 let pk = EdVerifyingKey::from_bytes(&pk_bytes)
                     .map_err(|_| MobileError::InvalidSignature)?;
                 let sig = EdSignature::from_bytes(sig_bytes);
@@ -473,7 +493,12 @@ impl ApprovalVerifier {
         now_ns: i64,
     ) -> Result<(), MobileError> {
         Self::validate_card(card)?;
-        if expected_challenge_nonce == &[0u8; 32] {
+        if expected_host_node_id == &[0u8; 32]
+            || expected_session_id.0 == [0u8; 16]
+            || expected_card_display_digest.0 == [0u8; 32]
+            || expected_action_digest.0 == [0u8; 32]
+            || expected_challenge_nonce == &[0u8; 32]
+        {
             return Err(MobileError::InvalidSignature);
         }
         if !card.reversible {
@@ -492,8 +517,21 @@ impl ApprovalVerifier {
                 return Err(MobileError::BiometricRequired);
             }
             ApprovalDecision::AllowForSession { grant_scope, ttl_s } => {
-                if grant_scope.trim().is_empty() || *ttl_s == 0 {
+                if grant_scope.trim().is_empty()
+                    || *ttl_s == 0
+                    || *ttl_s > MAX_SESSION_GRANT_TTL_SECS
+                {
                     return Err(MobileError::BlastRadiusMissing);
+                }
+                if grant_scope.len() > MAX_CARD_SCOPE_BYTES
+                    || grant_scope
+                        .chars()
+                        .any(|c| c.is_control() || is_bidi_or_invisible_control(c))
+                {
+                    return Err(MobileError::Codec(
+                        "session grant_scope exceeds bounds or contains control/bidi chars"
+                            .to_owned(),
+                    ));
                 }
             }
             ApprovalDecision::SelectOption { option_idx } => {
@@ -504,6 +542,15 @@ impl ApprovalVerifier {
             ApprovalDecision::WaiveAvailabilityHold { reason } => {
                 if reason.trim().is_empty() {
                     return Err(MobileError::BlastRadiusMissing);
+                }
+                if reason.len() > MAX_CARD_SCOPE_BYTES
+                    || reason
+                        .chars()
+                        .any(|c| c.is_control() || is_bidi_or_invisible_control(c))
+                {
+                    return Err(MobileError::Codec(
+                        "waive reason exceeds bounds or contains control/bidi chars".to_owned(),
+                    ));
                 }
             }
             ApprovalDecision::ApproveOnce => {}

@@ -581,3 +581,181 @@ fn draft_store_push_box_stylus_tv_and_strict_serde_hardening()
     assert!(serde_json::from_slice::<MobileApprovalCard>(bad_card).is_err());
     Ok(())
 }
+
+#[test]
+fn pairing_receipt_and_push_box_reject_zero_ids_excessive_grant_ttl_and_bidi_scope()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_mobile::{
+        MAX_SESSION_GRANT_TTL_SECS, PairingTicket, PeerRole, pairing_ticket_signing_bytes,
+    };
+
+    let mut guard = PairingGuard::new();
+    assert_eq!(
+        guard.check_and_mark_receipt([0u8; 16], [1u8; 32]),
+        Err(MobileError::InvalidSignature)
+    );
+    assert_eq!(
+        guard.check_and_mark_receipt([1u8; 16], [0u8; 32]),
+        Err(MobileError::InvalidSignature)
+    );
+    guard.revoke_device([0u8; 16]);
+    assert!(!guard.is_revoked(&[0u8; 16]));
+
+    let sk = SigningKey::from_bytes(&[41u8; 32]);
+    let pk = sk.verifying_key().to_bytes();
+    let mut zero_ticket = PairingTicket {
+        ticket_id: [0u8; 16],
+        host_node_id: pk,
+        relay_hint: None,
+        lan_hint: None,
+        nonce: [3u8; 32],
+        expires_ns: 50_000,
+        max_role: PeerRole::Observer,
+        intended_surface: SurfaceKind::Mobile,
+        host_sig: [0u8; 64],
+    };
+    zero_ticket.host_sig = sk
+        .sign(&pairing_ticket_signing_bytes(&zero_ticket))
+        .to_bytes();
+    assert_eq!(
+        guard.accept_ticket(&zero_ticket, 1_000),
+        Err(MobileError::InvalidSignature)
+    );
+
+    let card = MobileApprovalCard {
+        request_id: [9u8; 16],
+        scope_summary: "Run check".to_owned(),
+        impacted_files: 1,
+        impacted_symbols: 1,
+        prompt_options: vec!["Allow".to_owned(), "Deny".to_owned()],
+        risk_badge: "Low".to_owned(),
+        reversible: true,
+    };
+    let make_receipt = |decision: ApprovalDecision| {
+        let mut r = ApprovalReceipt {
+            receipt_id: [2u8; 16],
+            host_node_id: pk,
+            device_id: [4u8; 16],
+            session_id: SessionId([5u8; 16]),
+            request_id: card.request_id,
+            challenge_nonce: [6u8; 32],
+            card_display_digest: Sha256Digest([7u8; 32]),
+            action_digest: ContentDigest([8u8; 32]),
+            decision,
+            expires_ns: 50_000,
+            signature: HardwareSig::Ed25519([0u8; 64]),
+        };
+        r.signature = HardwareSig::Ed25519(sk.sign(&approval_receipt_digest(&r)).to_bytes());
+        r
+    };
+
+    // Zero expected host_node_id rejected.
+    let ok_r = make_receipt(ApprovalDecision::ApproveOnce);
+    assert_eq!(
+        ApprovalVerifier::authorize_receipt_verified(
+            &mut guard,
+            &card,
+            &ok_r,
+            &pk,
+            &[0u8; 32],
+            SessionId([5u8; 16]),
+            Sha256Digest([7u8; 32]),
+            ContentDigest([8u8; 32]),
+            &[6u8; 32],
+            true,
+            false,
+            1_000,
+        ),
+        Err(MobileError::InvalidSignature)
+    );
+    // Excessive grant TTL and BiDi grant_scope rejected.
+    let bad_ttl_r = make_receipt(ApprovalDecision::AllowForSession {
+        grant_scope: "cargo check".to_owned(),
+        ttl_s: MAX_SESSION_GRANT_TTL_SECS + 1,
+    });
+    assert_eq!(
+        ApprovalVerifier::authorize_receipt_verified(
+            &mut guard,
+            &card,
+            &bad_ttl_r,
+            &pk,
+            &pk,
+            SessionId([5u8; 16]),
+            Sha256Digest([7u8; 32]),
+            ContentDigest([8u8; 32]),
+            &[6u8; 32],
+            true,
+            false,
+            1_000,
+        ),
+        Err(MobileError::BlastRadiusMissing)
+    );
+    let bidi_r = make_receipt(ApprovalDecision::AllowForSession {
+        grant_scope: "cargo\u{202E}check".to_owned(),
+        ttl_s: 60,
+    });
+    assert!(matches!(
+        ApprovalVerifier::authorize_receipt_verified(
+            &mut guard,
+            &card,
+            &bidi_r,
+            &pk,
+            &pk,
+            SessionId([5u8; 16]),
+            Sha256Digest([7u8; 32]),
+            ContentDigest([8u8; 32]),
+            &[6u8; 32],
+            true,
+            false,
+            1_000,
+        ),
+        Err(MobileError::Codec(_))
+    ));
+
+    // Zero device_id in v1 push box and zero box_id in apply_signed_clear rejected.
+    let aead_key = [44u8; 32];
+    let bad_pb = seal_test_push_box(
+        [1u8; 16],
+        [0u8; 16],
+        &sk,
+        &aead_key,
+        [2u8; 12],
+        50_000,
+        PushEventKind::Permission,
+        b"hi",
+    )?;
+    let mut dec = PushBoxDecryptor::new();
+    assert_eq!(
+        dec.decrypt(&bad_pb, &aead_key),
+        Err(MobileError::InvalidSignature)
+    );
+    assert_eq!(
+        dec.apply_signed_clear([0u8; 16], &pk, &pk, 50_000, &[1u8; 64], 1_000),
+        Err(MobileError::InvalidSignature)
+    );
+    Ok(())
+}
+
+#[test]
+fn draft_queue_rejects_zero_idempotency_key_and_replayed_store_import()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_mobile::OfflineDraftQueue;
+    use srx_proto::IdempotencyKey;
+
+    let mut drafts = OfflineDraftQueue::new();
+    assert_eq!(
+        drafts.enqueue(IdempotencyKey([0u8; 16]), "hello", false),
+        Err(MobileError::InvalidSignature)
+    );
+    let key_material = [77u8; 32];
+    let k = IdempotencyKey([9u8; 16]);
+    drafts.enqueue(k, "hello", false)?;
+    let sealed = drafts.seal_encrypted_drafts(&key_material)?;
+    let replayed = drafts.replay_once();
+    assert_eq!(replayed.len(), 1);
+    assert_eq!(
+        drafts.open_encrypted_drafts(&sealed, &key_material),
+        Err(MobileError::NonceReplayed)
+    );
+    Ok(())
+}

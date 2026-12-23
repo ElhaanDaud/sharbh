@@ -144,6 +144,8 @@ impl PushBoxDecryptor {
     ) -> Result<(PushEventKind, Vec<u8>), MobileError> {
         if push_box.version != 1
             || push_box.sender_ephemeral_x25519 != [0u8; 32]
+            || push_box.sender_node_id == [0u8; 32]
+            || push_box.device_id == [0u8; 16]
             || aead_key == &[0u8; 32]
             || push_box.box_id == [0u8; 16]
             || push_box.nonce == [0u8; 12]
@@ -204,6 +206,8 @@ impl PushBoxDecryptor {
     ) -> Result<(PushEventKind, Vec<u8>), MobileError> {
         if push_box.version != 2
             || push_box.sender_ephemeral_x25519 == [0u8; 32]
+            || push_box.sender_node_id == [0u8; 32]
+            || push_box.device_id == [0u8; 16]
             || push_box.box_id == [0u8; 16]
             || push_box.nonce == [0u8; 12]
         {
@@ -281,6 +285,9 @@ impl PushBoxDecryptor {
                 .as_slice()
                 .try_into()
                 .map_err(|_| MobileError::Codec("clear payload must be 16 bytes".to_owned()))?;
+            if target_box_id == [0u8; 16] {
+                return Err(MobileError::InvalidSignature);
+            }
             self.check_dismissed_capacity(&target_box_id)?;
             self.dismissed_boxes
                 .entry(target_box_id)
@@ -301,7 +308,10 @@ impl PushBoxDecryptor {
         sender_sig: &[u8; 64],
         now_ns: i64,
     ) -> Result<(), MobileError> {
-        if sender_node_id != expected_sender_node_id {
+        if box_id == [0u8; 16]
+            || sender_node_id == &[0u8; 32]
+            || sender_node_id != expected_sender_node_id
+        {
             return Err(MobileError::InvalidSignature);
         }
         if expires_ns <= now_ns || expires_ns.saturating_sub(now_ns) > MAX_PUSH_BOX_TTL_NS {
@@ -527,6 +537,10 @@ impl OfflineDraftQueue {
         requires_approval: bool,
     ) -> Result<usize, MobileError> {
         let mut body = body.into();
+        if idempotency_key.0 == [0u8; 16] {
+            body.zeroize();
+            return Err(MobileError::InvalidSignature);
+        }
         if body.len() > MAX_DRAFT_BODY_BYTES {
             body.zeroize();
             return Err(MobileError::Codec(
@@ -696,6 +710,12 @@ impl OfflineDraftQueue {
         let mut pending_queue_len = self.queue.len();
         let mut pending_total_bytes = self.total_bytes;
         for draft in &drafts {
+            if draft.idempotency_key.0 == [0u8; 16] {
+                return Err(MobileError::InvalidSignature);
+            }
+            if self.replayed_keys.contains(&draft.idempotency_key.0) {
+                return Err(MobileError::NonceReplayed);
+            }
             if draft.body.len() > MAX_DRAFT_BODY_BYTES {
                 return Err(MobileError::Codec(
                     "offline draft exceeds body cap".to_owned(),

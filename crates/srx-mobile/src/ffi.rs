@@ -241,18 +241,25 @@ pub unsafe extern "C" fn srx_mobile_send_frame(
                 ApprovalVerifier::negotiate_n4(ProtoVersion::CURRENT, peer_min, peer_max)
                     .map(|version| MobileResponse::VersionNegotiated { version })
             }
-            MobileRequest::PresentApprovalCard { card } => ApprovalVerifier::validate_card(&card)
-                .map(|()| {
-                    push_event_bounded(
-                        &mut session.events,
-                        MobileEvent::ApprovalReady {
+            MobileRequest::PresentApprovalCard { card } => {
+                if session.lifecycle == LifecyclePhase::SuspendNow {
+                    Err(MobileError::Codec(
+                        "cannot present approval card while suspended".to_owned(),
+                    ))
+                } else {
+                    ApprovalVerifier::validate_card(&card).map(|()| {
+                        push_event_bounded(
+                            &mut session.events,
+                            MobileEvent::ApprovalReady {
+                                request_id: card.request_id,
+                            },
+                        );
+                        MobileResponse::ApprovalCardAccepted {
                             request_id: card.request_id,
-                        },
-                    );
-                    MobileResponse::ApprovalCardAccepted {
-                        request_id: card.request_id,
-                    }
-                }),
+                        }
+                    })
+                }
+            }
             MobileRequest::QueueOfflineDraft {
                 idempotency_key,
                 body,
@@ -447,4 +454,69 @@ pub unsafe extern "C" fn srx_mobile_free_buf(ptr: *mut u8, len: usize) {
             drop(boxed);
         }
     }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::MobileApprovalCard;
+
+    #[test]
+    fn ffi_rejects_present_approval_card_while_suspended() {
+        let handle = srx_mobile_create();
+        assert_ne!(handle, 0);
+        assert_eq!(
+            srx_mobile_lifecycle(handle, LifecyclePhase::SuspendNow as u8),
+            SRX_MOBILE_OK
+        );
+
+        let card = MobileApprovalCard {
+            request_id: [1u8; 16],
+            scope_summary: "Approve test".to_owned(),
+            impacted_files: 1,
+            impacted_symbols: 1,
+            prompt_options: vec!["Approve".to_owned(), "Deny".to_owned()],
+            risk_badge: "Low".to_owned(),
+            reversible: true,
+        };
+        let frame = postcard::to_allocvec(&MobileRequest::PresentApprovalCard { card })
+            .unwrap_or_else(|e| panic!("encode frame: {e}"));
+        let mut out_ptr: *mut u8 = ptr::null_mut();
+        let mut out_len: usize = 0;
+        // SAFETY: `frame` is valid for `frame.len()` bytes and output pointers are valid and distinct.
+        #[allow(unsafe_code)]
+        let rc = unsafe {
+            srx_mobile_send_frame(
+                handle,
+                frame.as_ptr(),
+                frame.len(),
+                &mut out_ptr,
+                &mut out_len,
+            )
+        };
+        assert_ne!(rc, SRX_MOBILE_OK);
+        assert!(out_ptr.is_null());
+        assert_eq!(out_len, 0);
+
+        let mut ev_ptr: *mut u8 = ptr::null_mut();
+        let mut ev_len: usize = 0;
+        // SAFETY: Output pointers are valid, aligned, writable, and distinct.
+        #[allow(unsafe_code)]
+        let poll_rc = unsafe { srx_mobile_poll_event(handle, &mut ev_ptr, &mut ev_len) };
+        assert_eq!(poll_rc, SRX_MOBILE_OK);
+        if !ev_ptr.is_null() {
+            // SAFETY: `srx_mobile_poll_event` returned an initialized heap buffer of `ev_len` bytes.
+            #[allow(unsafe_code)]
+            let slice = unsafe { std::slice::from_raw_parts(ev_ptr, ev_len) };
+            let ev: MobileEvent =
+                postcard::from_bytes(slice).unwrap_or_else(|e| panic!("decode event: {e}"));
+            // SAFETY: `(ev_ptr, ev_len)` was returned by `srx_mobile_poll_event` and is freed once.
+            #[allow(unsafe_code)]
+            unsafe {
+                srx_mobile_free_buf(ev_ptr, ev_len);
+            }
+            assert_eq!(ev, MobileEvent::SuspendedCleanly);
+        }
+        assert_eq!(srx_mobile_destroy(handle), SRX_MOBILE_OK);
+    }
 }
