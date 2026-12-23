@@ -1,0 +1,270 @@
+#![forbid(unsafe_code)]
+
+use srx_policy::{
+    ActionRisk, AgentMode, AutonomyMode, CEDAR_BASELINE_POLICIES_SRC, CedarPolicyEngine,
+    EgressTier, MeshPolicyContext, PluginCrlState, PluginEntityAttrs, PolicyContext, PolicyRequest,
+    PolicyVerdict, SandboxTier, SessionId, SurfaceKind, TrustRank, inspect_cedar_policies,
+};
+use std::collections::BTreeSet;
+
+fn engine() -> CedarPolicyEngine {
+    CedarPolicyEngine::new([7u8; 32]).unwrap_or_else(|e| panic!("init cedar engine: {e}"))
+}
+
+fn base_req(principal_type: &str, action: &str, resource_type: &str) -> PolicyRequest {
+    PolicyRequest {
+        principal_type: principal_type.to_owned(),
+        principal_id: "p1".to_owned(),
+        action: action.to_owned(),
+        resource_type: resource_type.to_owned(),
+        resource_id: "r1".to_owned(),
+        context: PolicyContext {
+            session_id: SessionId([1u8; 16]),
+            autonomy_mode: AutonomyMode::SupervisedWave,
+            sandbox_tier: SandboxTier::Tier2OsSandbox,
+            egress_tier: EgressTier::LanVpnMesh,
+            agent_mode: AgentMode::Build,
+            tainted_by_untrusted_read: false,
+            action_consumes_tainted_input: false,
+            source_trust_rank: TrustRank::VerifiedArtifact,
+            action_risk: ActionRisk::ExternalMutation,
+            target_is_pinned_llm_provider: false,
+            has_verified_tier3_override: false,
+            human_approved: false,
+            hardware_biometric_verified: true,
+            voice_confirmed: false,
+            pinned_allowlist_match: true,
+            room_shared: false,
+            scrubbed_clean: true,
+            surface_kind: SurfaceKind::DesktopGui,
+            peer_role: "Member".to_owned(),
+            peer_verified: true,
+            peer_revoked: false,
+            target_url_scheme: None,
+            target_url_host: None,
+            target_url_path: None,
+            declassification: None,
+            expected_source_digest: None,
+        },
+    }
+}
+
+fn allowed_peer_mesh(tier: &str) -> MeshPolicyContext {
+    MeshPolicyContext {
+        target_peer_trust_tier: Some(tier.to_owned()),
+        target_peer_verified: true,
+        target_peer_revoked: false,
+        mesh_allow_compute: true,
+        mesh_allow_infer: true,
+        ..MeshPolicyContext::default()
+    }
+}
+
+#[test]
+fn strict_schema_validation_passes_for_baseline_policies() {
+    let metas = inspect_cedar_policies(CEDAR_BASELINE_POLICIES_SRC)
+        .unwrap_or_else(|e| panic!("strict cedar validation failed: {e}"));
+    for expected in [
+        "inv-15a-mesh-airgap-forbid",
+        "inv-15b-mesh-team-compute-microvm",
+        "inv-15c-mesh-local-private-optin",
+        "inv-15d-mesh-role-and-cap-gate",
+        "inv-15e-mesh-target-peer-verified",
+    ] {
+        assert!(
+            metas.iter().any(|m| m.id == expected && m.is_forbid),
+            "missing forbid rule {expected}"
+        );
+    }
+}
+
+#[test]
+fn inv_15a_and_inv_5a_block_mesh_under_airgap_local() {
+    let eng = engine();
+    let mesh = allowed_peer_mesh("PersonalFleet");
+    for (p, a, r) in [
+        ("User", "DispatchMeshJob", "Peer"),
+        ("Agent", "DispatchMeshJob", "Peer"),
+        ("Peer", "AcceptMeshJob", "MeshJob"),
+        ("Agent", "OffloadInference", "Peer"),
+        ("User", "PairMeshPeer", "Peer"),
+    ] {
+        let mut req = base_req(p, a, r);
+        req.context.egress_tier = EgressTier::AirgapLocal;
+        let dec = eng
+            .evaluate_with_mesh(&req, &mesh, 10)
+            .unwrap_or_else(|e| panic!("eval {a}: {e}"));
+        assert!(
+            matches!(dec.verdict, PolicyVerdict::Forbid { .. }),
+            "expected forbid for {p}/{a}/{r} under AirgapLocal, got {:?}",
+            dec.verdict
+        );
+    }
+}
+
+#[test]
+fn inv_15b_blocks_team_peer_compute_until_tier1_microvm() {
+    let eng = engine();
+    let req = base_req("User", "DispatchMeshJob", "Peer");
+    let mut mesh = allowed_peer_mesh("TeamPeer");
+    mesh.donor_sandbox_tier = "Tier2OsSandbox".to_owned();
+    let denied = eng
+        .evaluate_with_mesh(&req, &mesh, 10)
+        .unwrap_or_else(|e| panic!("eval denied: {e}"));
+    assert!(matches!(denied.verdict, PolicyVerdict::Forbid { .. }));
+
+    mesh.donor_sandbox_tier = "Tier1MicroVm".to_owned();
+    let allowed = eng
+        .evaluate_with_mesh(&req, &mesh, 10)
+        .unwrap_or_else(|e| panic!("eval allowed: {e}"));
+    assert_eq!(allowed.verdict, PolicyVerdict::Permit);
+}
+
+#[test]
+fn inv_15c_enforces_local_private_personal_fleet_optin() {
+    let eng = engine();
+    let req = base_req("User", "OffloadInference", "Peer");
+    let mut mesh = allowed_peer_mesh("PersonalFleet");
+    mesh.mesh_is_local_private = true;
+
+    // Default local-only scope must deny.
+    let d1 = eng
+        .evaluate_with_mesh(&req, &mesh, 10)
+        .unwrap_or_else(|e| panic!("eval default scope: {e}"));
+    assert!(matches!(d1.verdict, PolicyVerdict::Forbid { .. }));
+
+    // Opt-in + PersonalMeshSupervised + PersonalFleet permits.
+    mesh.mesh_private_scope = "personal-fleet".to_owned();
+    mesh.mesh_runtime_class = "PersonalMeshSupervised".to_owned();
+    let ok = eng
+        .evaluate_with_mesh(&req, &mesh, 10)
+        .unwrap_or_else(|e| panic!("eval opt-in: {e}"));
+    assert_eq!(ok.verdict, PolicyVerdict::Permit);
+
+    // TeamPeer with opt-in still fails closed.
+    mesh.target_peer_trust_tier = Some("TeamPeer".to_owned());
+    let d2 = eng
+        .evaluate_with_mesh(&req, &mesh, 10)
+        .unwrap_or_else(|e| panic!("eval team private: {e}"));
+    assert!(matches!(d2.verdict, PolicyVerdict::Forbid { .. }));
+}
+
+#[test]
+fn inv_15d_blocks_observer_kiosk_roles_and_disabled_flags() {
+    let eng = engine();
+    let req = base_req("User", "OffloadInference", "Peer");
+
+    let mut obs_res = allowed_peer_mesh("PersonalFleet");
+    obs_res.target_peer_role = Some("Observer".to_owned());
+    assert!(matches!(
+        eng.evaluate_with_mesh(&req, &obs_res, 10)
+            .unwrap_or_else(|e| panic!("eval observer res: {e}"))
+            .verdict,
+        PolicyVerdict::Forbid { .. }
+    ));
+
+    let mut no_infer = allowed_peer_mesh("PersonalFleet");
+    no_infer.mesh_allow_infer = false;
+    assert!(matches!(
+        eng.evaluate_with_mesh(&req, &no_infer, 10)
+            .unwrap_or_else(|e| panic!("eval no_infer: {e}"))
+            .verdict,
+        PolicyVerdict::Forbid { .. }
+    ));
+
+    let mut kiosk_principal = base_req("Peer", "AcceptMeshJob", "MeshJob");
+    kiosk_principal.context.peer_role = "KioskViewer".to_owned();
+    let mut mesh = allowed_peer_mesh("PersonalFleet");
+    mesh.job_clean_head = true;
+    assert!(matches!(
+        eng.evaluate_with_mesh(&kiosk_principal, &mesh, 10)
+            .unwrap_or_else(|e| panic!("eval kiosk principal: {e}"))
+            .verdict,
+        PolicyVerdict::Forbid { .. }
+    ));
+
+    let accept_req = base_req("Peer", "AcceptMeshJob", "MeshJob");
+    mesh.mesh_allow_compute = false;
+    assert!(matches!(
+        eng.evaluate_with_mesh(&accept_req, &mesh, 10)
+            .unwrap_or_else(|e| panic!("eval no_compute: {e}"))
+            .verdict,
+        PolicyVerdict::Forbid { .. }
+    ));
+}
+
+#[test]
+fn inv_15e_inv_3_inv_4_inv_9_and_inv_11d_enforce_fail_closed_rules() {
+    let eng = engine();
+    let mesh = allowed_peer_mesh("PersonalFleet");
+
+    // inv-15e: revoked or unverified target peer.
+    let req = base_req("User", "DispatchMeshJob", "Peer");
+    let mut revoked = mesh.clone();
+    revoked.target_peer_revoked = true;
+    assert!(matches!(
+        eng.evaluate_with_mesh(&req, &revoked, 10)
+            .unwrap_or_else(|e| panic!("eval revoked: {e}"))
+            .verdict,
+        PolicyVerdict::Forbid { .. }
+    ));
+    let mut unverified = mesh.clone();
+    unverified.target_peer_verified = false;
+    assert!(matches!(
+        eng.evaluate_with_mesh(&req, &unverified, 10)
+            .unwrap_or_else(|e| panic!("eval unverified: {e}"))
+            .verdict,
+        PolicyVerdict::Forbid { .. }
+    ));
+
+    // inv-3: tainted input without declassification receipt.
+    let mut tainted = base_req("Agent", "OffloadInference", "Peer");
+    tainted.context.action_consumes_tainted_input = true;
+    assert!(matches!(
+        eng.evaluate_with_mesh(&tainted, &mesh, 10)
+            .unwrap_or_else(|e| panic!("eval tainted: {e}"))
+            .verdict,
+        PolicyVerdict::Forbid { .. }
+    ));
+
+    // inv-4: voice-only confirmation without human approval.
+    let mut voice = base_req("User", "DispatchMeshJob", "Peer");
+    voice.context.voice_confirmed = true;
+    assert!(matches!(
+        eng.evaluate_with_mesh(&voice, &mesh, 10)
+            .unwrap_or_else(|e| panic!("eval voice: {e}"))
+            .verdict,
+        PolicyVerdict::Forbid { .. }
+    ));
+
+    // inv-9-plan-explore-readonly: Agent in Plan/Explore modes.
+    for mode in [AgentMode::Plan, AgentMode::Explore] {
+        let mut ro = base_req("Agent", "DispatchMeshJob", "Peer");
+        ro.context.agent_mode = mode;
+        assert!(matches!(
+            eng.evaluate_with_mesh(&ro, &mesh, 10)
+                .unwrap_or_else(|e| panic!("eval {mode:?}: {e}"))
+                .verdict,
+            PolicyVerdict::Forbid { .. }
+        ));
+    }
+
+    // inv-11d remains Srx::Plugin-only on stale CRL.
+    let plugin_attrs = PluginEntityAttrs {
+        plugin_id: "p1".to_owned(),
+        cas_digest: "a".repeat(64),
+        signed: true,
+        revoked: false,
+        quarantined: false,
+        trust_origin: "hub".to_owned(),
+        repo_id: "r1".to_owned(),
+        granted_caps: BTreeSet::new(),
+    };
+    let plugin_req = base_req("Plugin", "OffloadInference", "Endpoint");
+    assert!(matches!(
+        eng.evaluate_with_plugin_attrs(&plugin_req, Some(&plugin_attrs), PluginCrlState::Stale, 10)
+            .unwrap_or_else(|e| panic!("eval plugin stale: {e}"))
+            .verdict,
+        PolicyVerdict::Forbid { .. }
+    ));
+}

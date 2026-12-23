@@ -99,6 +99,51 @@ pub struct AirgapEvalAttrs {
     pub proximity_posture: ProximityPosture,
 }
 
+/// Typed compute- and inference-mesh policy attributes (`design/mesh.md`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeshPolicyContext {
+    pub principal_peer_trust_tier: String,
+    pub target_peer_id: Option<String>,
+    pub target_peer_surface_kind: Option<String>,
+    pub target_peer_role: Option<String>,
+    pub target_peer_trust_tier: Option<String>,
+    pub target_peer_verified: bool,
+    pub target_peer_revoked: bool,
+    pub job_id: Option<String>,
+    pub job_trust_tier: Option<String>,
+    pub job_clean_head: bool,
+    pub mesh_is_local_private: bool,
+    pub mesh_private_scope: String,
+    pub mesh_runtime_class: String,
+    pub mesh_allow_compute: bool,
+    pub mesh_allow_infer: bool,
+    pub donor_sandbox_tier: String,
+}
+
+impl Default for MeshPolicyContext {
+    fn default() -> Self {
+        Self {
+            principal_peer_trust_tier: "PersonalFleet".to_owned(),
+            target_peer_id: None,
+            target_peer_surface_kind: None,
+            target_peer_role: None,
+            target_peer_trust_tier: None,
+            target_peer_verified: false,
+            target_peer_revoked: false,
+            job_id: None,
+            job_trust_tier: None,
+            job_clean_head: false,
+            mesh_is_local_private: false,
+            mesh_private_scope: "local-only".to_owned(),
+            mesh_runtime_class: "LocalUnverified".to_owned(),
+            mesh_allow_compute: false,
+            mesh_allow_infer: false,
+            donor_sandbox_tier: "Tier2OsSandbox".to_owned(),
+        }
+    }
+}
+
 impl Default for AirgapEvalAttrs {
     fn default() -> Self {
         Self {
@@ -338,6 +383,7 @@ impl CedarPolicyEngine {
         &self,
         req: &PolicyRequest,
         plugin_attrs: Option<&PluginEntityAttrs>,
+        mesh: &MeshPolicyContext,
     ) -> Result<Entities, PolicyError> {
         let mut list = Vec::with_capacity(2);
         let p_uid = make_uid(&req.principal_type, &req.principal_id)?;
@@ -402,6 +448,10 @@ impl CedarPolicyEngine {
                     "revoked".to_owned(),
                     RestrictedExpression::new_bool(req.context.peer_revoked),
                 );
+                m.insert(
+                    "trustTier".to_owned(),
+                    RestrictedExpression::new_string(mesh.principal_peer_trust_tier.clone()),
+                );
                 m
             }
             _ => HashMap::new(),
@@ -412,8 +462,79 @@ impl CedarPolicyEngine {
         );
 
         let r_uid = make_uid(&req.resource_type, &req.resource_id)?;
-        if r_uid.type_name().to_string() == "Srx::Plugin" {
+        let r_type_name = r_uid.type_name().to_string();
+        if r_type_name == "Srx::Plugin" {
             let m = plugin_entity_attrs(&req.resource_id, plugin_attrs)?;
+            list.push(
+                Entity::new(r_uid, m, HashSet::new())
+                    .map_err(|e| PolicyError::EntityParse(e.to_string()))?,
+            );
+        } else if r_type_name == "Srx::Peer" {
+            let peer_id = mesh
+                .target_peer_id
+                .clone()
+                .unwrap_or_else(|| req.resource_id.clone());
+            let surface_kind = mesh
+                .target_peer_surface_kind
+                .clone()
+                .unwrap_or_else(|| "Desktop".to_owned());
+            let role = mesh
+                .target_peer_role
+                .clone()
+                .unwrap_or_else(|| "Member".to_owned());
+            let trust_tier = mesh
+                .target_peer_trust_tier
+                .clone()
+                .unwrap_or_else(|| "TeamPeer".to_owned());
+            let mut m = HashMap::new();
+            m.insert(
+                "peerId".to_owned(),
+                RestrictedExpression::new_string(peer_id),
+            );
+            m.insert(
+                "surfaceKind".to_owned(),
+                RestrictedExpression::new_string(surface_kind),
+            );
+            m.insert("role".to_owned(), RestrictedExpression::new_string(role));
+            m.insert(
+                "verified".to_owned(),
+                RestrictedExpression::new_bool(mesh.target_peer_verified),
+            );
+            m.insert(
+                "revoked".to_owned(),
+                RestrictedExpression::new_bool(mesh.target_peer_revoked),
+            );
+            m.insert(
+                "trustTier".to_owned(),
+                RestrictedExpression::new_string(trust_tier),
+            );
+            list.push(
+                Entity::new(r_uid, m, HashSet::new())
+                    .map_err(|e| PolicyError::EntityParse(e.to_string()))?,
+            );
+        } else if r_type_name == "Srx::MeshJob" {
+            let job_id = mesh
+                .job_id
+                .clone()
+                .unwrap_or_else(|| req.resource_id.clone());
+            let trust_tier = mesh
+                .job_trust_tier
+                .clone()
+                .unwrap_or_else(|| "TeamPeer".to_owned());
+            let mut m = HashMap::new();
+            m.insert("jobId".to_owned(), RestrictedExpression::new_string(job_id));
+            m.insert(
+                "trustTier".to_owned(),
+                RestrictedExpression::new_string(trust_tier),
+            );
+            m.insert(
+                "donorSandboxTier".to_owned(),
+                RestrictedExpression::new_string(mesh.donor_sandbox_tier.clone()),
+            );
+            m.insert(
+                "cleanHead".to_owned(),
+                RestrictedExpression::new_bool(mesh.job_clean_head),
+            );
             list.push(
                 Entity::new(r_uid, m, HashSet::new())
                     .map_err(|e| PolicyError::EntityParse(e.to_string()))?,
@@ -433,6 +554,7 @@ impl CedarPolicyEngine {
         crl_state: PluginCrlState,
         blob_is_public: bool,
         airgap_attrs: AirgapEvalAttrs,
+        mesh: &MeshPolicyContext,
     ) -> Result<Context, PolicyError> {
         let protected_path = if matches!(req.resource_type.as_str(), "File" | "Repo")
             && matches!(req.action.as_str(), "WriteFile" | "MutatePlan")
@@ -559,6 +681,30 @@ impl CedarPolicyEngine {
                     airgap_attrs.proximity_posture.as_cedar_str().into(),
                 ),
             ),
+            (
+                "meshIsLocalPrivate".to_owned(),
+                RestrictedExpression::new_bool(mesh.mesh_is_local_private),
+            ),
+            (
+                "meshPrivateScope".to_owned(),
+                RestrictedExpression::new_string(mesh.mesh_private_scope.clone()),
+            ),
+            (
+                "meshRuntimeClass".to_owned(),
+                RestrictedExpression::new_string(mesh.mesh_runtime_class.clone()),
+            ),
+            (
+                "meshAllowCompute".to_owned(),
+                RestrictedExpression::new_bool(mesh.mesh_allow_compute),
+            ),
+            (
+                "meshAllowInfer".to_owned(),
+                RestrictedExpression::new_bool(mesh.mesh_allow_infer),
+            ),
+            (
+                "donorSandboxTier".to_owned(),
+                RestrictedExpression::new_string(mesh.donor_sandbox_tier.clone()),
+            ),
         ]);
 
         Context::from_pairs(ctx_map).map_err(|e| PolicyError::EntityParse(e.to_string()))
@@ -580,6 +726,7 @@ impl CedarPolicyEngine {
             crl_state,
             false,
             AirgapEvalAttrs::default(),
+            &MeshPolicyContext::default(),
             now_ns,
         )
     }
@@ -597,6 +744,7 @@ impl CedarPolicyEngine {
             PluginCrlState::UnboundLocal,
             blob_is_public,
             AirgapEvalAttrs::default(),
+            &MeshPolicyContext::default(),
             now_ns,
         )
     }
@@ -614,6 +762,7 @@ impl CedarPolicyEngine {
             PluginCrlState::UnboundLocal,
             false,
             airgap_attrs,
+            &MeshPolicyContext::default(),
             now_ns,
         )
     }
@@ -634,10 +783,30 @@ impl CedarPolicyEngine {
                 proximity_posture,
                 ..AirgapEvalAttrs::default()
             },
+            &MeshPolicyContext::default(),
             now_ns,
         )
     }
 
+    /// Evaluates a policy request with compute- and inference-mesh attributes (`design/mesh.md`).
+    pub fn evaluate_with_mesh(
+        &self,
+        request: &PolicyRequest,
+        mesh: &MeshPolicyContext,
+        now_ns: i64,
+    ) -> Result<PolicyDecision, PolicyError> {
+        self.evaluate_internal(
+            request,
+            None,
+            PluginCrlState::UnboundLocal,
+            false,
+            AirgapEvalAttrs::default(),
+            mesh,
+            now_ns,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn evaluate_internal(
         &self,
         request: &PolicyRequest,
@@ -645,6 +814,7 @@ impl CedarPolicyEngine {
         crl_state: PluginCrlState,
         blob_is_public: bool,
         airgap_attrs: AirgapEvalAttrs,
+        mesh: &MeshPolicyContext,
         now_ns: i64,
     ) -> Result<PolicyDecision, PolicyError> {
         let mut declassified = false;
@@ -670,13 +840,14 @@ impl CedarPolicyEngine {
         let p_uid = make_uid(&request.principal_type, &request.principal_id)?;
         let a_uid = make_uid("Action", &request.action)?;
         let r_uid = make_uid(&request.resource_type, &request.resource_id)?;
-        let entities = self.build_entities(request, plugin_attrs)?;
+        let entities = self.build_entities(request, plugin_attrs, mesh)?;
         let context = self.build_context(
             request,
             declassified,
             crl_state,
             blob_is_public,
             airgap_attrs,
+            mesh,
         )?;
 
         let cedar_req = Request::new(p_uid, a_uid, r_uid, context, Some(&self.schema))

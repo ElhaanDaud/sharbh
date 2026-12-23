@@ -38,7 +38,11 @@ forbid (
         Srx::Action::"FetchBlob",
         Srx::Action::"SeedBlob",
         Srx::Action::"BundleExport",
-        Srx::Action::"ProximitySync"
+        Srx::Action::"ProximitySync",
+        Srx::Action::"DispatchMeshJob",
+        Srx::Action::"AcceptMeshJob",
+        Srx::Action::"OffloadInference",
+        Srx::Action::"PairMeshPeer"
     ],
     resource
 ) when {
@@ -136,7 +140,11 @@ forbid (
         Srx::Action::"BundleExport",
         Srx::Action::"BundleImport",
         Srx::Action::"BundlePromote",
-        Srx::Action::"ProximitySync"
+        Srx::Action::"ProximitySync",
+        Srx::Action::"DispatchMeshJob",
+        Srx::Action::"AcceptMeshJob",
+        Srx::Action::"OffloadInference",
+        Srx::Action::"PairMeshPeer"
     ],
     resource
 ) when {
@@ -154,7 +162,9 @@ forbid (
         Srx::Action::"CallA2a",
         Srx::Action::"CallMcp",
         Srx::Action::"InjectSecret",
-        Srx::Action::"InstallPlugin"
+        Srx::Action::"InstallPlugin",
+        Srx::Action::"DispatchMeshJob",
+        Srx::Action::"OffloadInference"
     ],
     resource
 ) when {
@@ -249,7 +259,9 @@ forbid (
         Srx::Action::"BundleExport",
         Srx::Action::"BundleImport",
         Srx::Action::"BundlePromote",
-        Srx::Action::"ProximitySync"
+        Srx::Action::"ProximitySync",
+        Srx::Action::"DispatchMeshJob",
+        Srx::Action::"OffloadInference"
     ],
     resource
 ) when {
@@ -468,6 +480,78 @@ forbid (
     resource
 ) when {
     context.proximityPosture != "PairedTeamDtn"
+};
+
+// Invariant 15a (design/mesh.md): Forbid all mesh actions under AirgapLocal for every principal.
+@id("inv-15a-mesh-airgap-forbid")
+forbid (
+    principal,
+    action in [
+        Srx::Action::"DispatchMeshJob",
+        Srx::Action::"AcceptMeshJob",
+        Srx::Action::"OffloadInference",
+        Srx::Action::"PairMeshPeer"
+    ],
+    resource
+) when {
+    context.axes.egressTier == "AirgapLocal"
+};
+
+// Invariant 15b (design/mesh.md): Block TeamPeer compute dispatch until Tier1MicroVm ships.
+@id("inv-15b-mesh-team-compute-microvm")
+forbid (
+    principal,
+    action == Srx::Action::"DispatchMeshJob",
+    resource
+) when {
+    ((resource is Srx::Peer && resource.trustTier == "TeamPeer") ||
+     (resource is Srx::MeshJob && resource.trustTier == "TeamPeer")) &&
+    context.donorSandboxTier != "Tier1MicroVm"
+};
+
+// Invariant 15c (design/mesh.md): Require explicit opt-in and PersonalMeshSupervised for LocalPrivate offload.
+@id("inv-15c-mesh-local-private-optin")
+forbid (
+    principal,
+    action == Srx::Action::"OffloadInference",
+    resource
+) when {
+    context.meshIsLocalPrivate &&
+    !(resource is Srx::Peer &&
+      resource.trustTier == "PersonalFleet" &&
+      context.meshPrivateScope == "personal-fleet" &&
+      context.meshRuntimeClass == "PersonalMeshSupervised")
+};
+
+// Invariant 15d (design/mesh.md): Block Observer/KioskViewer peers and disabled capability flags.
+@id("inv-15d-mesh-role-and-cap-gate")
+forbid (
+    principal,
+    action in [
+        Srx::Action::"AcceptMeshJob",
+        Srx::Action::"OffloadInference"
+    ],
+    resource
+) when {
+    (principal is Srx::Peer && (principal.role == "Observer" || principal.role == "KioskViewer")) ||
+    (resource is Srx::Peer && (resource.role == "Observer" || resource.role == "KioskViewer")) ||
+    (action == Srx::Action::"AcceptMeshJob" && !context.meshAllowCompute) ||
+    (action == Srx::Action::"OffloadInference" && !context.meshAllowInfer)
+};
+
+// Invariant 15e (design/mesh.md): Block mesh actions targeting revoked or unverified peers.
+@id("inv-15e-mesh-target-peer-verified")
+forbid (
+    principal,
+    action in [
+        Srx::Action::"DispatchMeshJob",
+        Srx::Action::"AcceptMeshJob",
+        Srx::Action::"OffloadInference",
+        Srx::Action::"PairMeshPeer"
+    ],
+    resource
+) when {
+    resource is Srx::Peer && (resource.revoked || !resource.verified)
 };
 
 // Baseline permit allowing safe operations unless a forbid invariant fires.

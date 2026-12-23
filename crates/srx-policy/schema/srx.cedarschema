@@ -31,6 +31,12 @@ namespace Srx {
         laneAPinnedMatch: Bool,
         orgMdmOverride: Bool,
         proximityPosture: String,
+        meshIsLocalPrivate: Bool,
+        meshPrivateScope: String,
+        meshRuntimeClass: String,
+        meshAllowCompute: Bool,
+        meshAllowInfer: Bool,
+        donorSandboxTier: String,
     };
 
     entity User;
@@ -58,6 +64,14 @@ namespace Srx {
         role: String,
         verified: Bool,
         revoked: Bool,
+        trustTier: String,
+    };
+
+    entity MeshJob = {
+        jobId: String,
+        trustTier: String,
+        donorSandboxTier: String,
+        cleanHead: Bool,
     };
 
     entity Repo;
@@ -76,6 +90,30 @@ namespace Srx {
            BundleExport, BundleImport, BundlePromote, ProximitySync appliesTo {
         principal: [User, Agent, Worker, Plugin, Peer],
         resource: [File, Repo, Tool, Endpoint, SecretSlot, Plugin],
+        context: SecurityContext
+    };
+
+    action DispatchMeshJob appliesTo {
+        principal: [User, Agent, Worker, Plugin],
+        resource: [Peer, MeshJob],
+        context: SecurityContext
+    };
+
+    action AcceptMeshJob appliesTo {
+        principal: [Peer],
+        resource: [MeshJob, Repo],
+        context: SecurityContext
+    };
+
+    action OffloadInference appliesTo {
+        principal: [User, Agent, Worker, Plugin, Peer],
+        resource: [Peer, Endpoint],
+        context: SecurityContext
+    };
+
+    action PairMeshPeer appliesTo {
+        principal: [User],
+        resource: [Peer],
         context: SecurityContext
     };
 }
