@@ -7,8 +7,8 @@
 * **References:** [Concept Brief](./sharbh.md) | [ADE Landscape Matrix](./landscape.md) | [Release Roadmap](./roadmap.md) | [Web Portal Design](./portal.md) | [Font Specification](./font.md) | [Brand Specification](./brand.md) | [Dossier Catalog](../dossiers/README.md) | [Design Index](./README.md)
 
 <!-- srx:sync:start:design_index_stats -->
-* **Total Tool Dossiers:** 578 (7 manual source-level audits + 571 track dossiers)
-* **Verdict Breakdown:** `Supersede`: 242 | `Foundation`: 61 | `Interop`: 207 | `Disqualified`: 68
+* **Total Tool Dossiers:** 586 (7 manual source-level audits + 579 track dossiers)
+* **Verdict Breakdown:** `Supersede`: 244 | `Foundation`: 63 | `Interop`: 210 | `Disqualified`: 69
 * **Roadmap Partition:** `30 + 4 + 2 + 8 = 44` crates (`v0.1.0` through `v1.0.0`)
 * **Core Artifacts:** 15 principles | 10 crate specs | 13 ADRs | 20 feature docs (16 subsystem) | 206 papers
 <!-- srx:sync:end:design_index_stats -->
