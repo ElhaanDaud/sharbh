@@ -30,7 +30,7 @@ use gpui::{
     size,
 };
 use sha2::{Digest, Sha256};
-use srx_editor::TextBuffer;
+use srx_editor::{KeymapMode, ModalEngine, ModalKey, TextBuffer};
 use srx_icons::theme::{Rgba8, ThemeId, ThemePolarity};
 use srx_kit::{
     DiffReviewController, DiffScopeMode, PlanDagLayout, ReviewHunkEntry, SurfaceError,
@@ -76,6 +76,7 @@ pub enum InputTarget {
     WorkspaceSearch,
     EditorFind,
     EditorLine,
+    EditorCanvas,
     SessionCommand,
     TerminalLive,
     ChatComposer,
@@ -1369,6 +1370,22 @@ impl SharbhDesktopView {
             ("Cycle Color Theme", "Appearance", "refresh"),
             ("Toggle CVD-Safe Palette", "Accessibility", "shield"),
             ("Sync Daemon State", "srxd", "refresh"),
+            ("Editor: Undo", "Cmd+Z", "undo"),
+            ("Editor: Redo", "Cmd+Shift+Z", "redo"),
+            ("Editor: Toggle Fold", "Fold", "chevron-right"),
+            ("Editor: Fold All", "Fold", "chevron-right"),
+            ("Editor: Unfold All", "Fold", "chevron-down"),
+            ("Editor: Keymap Standard", "Keymap", "code"),
+            ("Editor: Keymap Vim", "Keymap", "code"),
+            ("Editor: Keymap Helix", "Keymap", "code"),
+            ("Workspace: Split Pane Right", "Split", "split-h"),
+            ("Workspace: Split Pane Down", "Split", "split-v"),
+            ("Workspace: Close Pane", "Split", "x"),
+            ("Workspace: Toggle Zoom", "Split", "maximize"),
+            ("Editor: Next Tab", "Tab", "chevron-right"),
+            ("Editor: Previous Tab", "Tab", "chevron-left"),
+            ("Workspace: Toggle Bottom Dock", "Dock", "terminal"),
+            ("Workspace: Toggle Outline", "Outline", "list"),
         ];
         let mut out = Vec::new();
         for &(label, hint, glyph) in commands {
@@ -1442,8 +1459,231 @@ impl SharbhDesktopView {
                 self.toggle_cvd_safe();
             }
             "Sync Daemon State" => self.refresh_daemon(),
+            "Editor: Undo" => {
+                let res = self.execute_palette_action("editor: undo");
+                self.apply_action_status(res);
+            }
+            "Editor: Redo" => {
+                let res = self.execute_palette_action("editor: redo");
+                self.apply_action_status(res);
+            }
+            "Editor: Toggle Fold" => {
+                let res = self.execute_palette_action("editor: toggle fold");
+                self.apply_action_status(res);
+            }
+            "Editor: Fold All" => {
+                let res = self.execute_palette_action("editor: fold all");
+                self.apply_action_status(res);
+            }
+            "Editor: Unfold All" => {
+                let res = self.execute_palette_action("editor: unfold all");
+                self.apply_action_status(res);
+            }
+            "Editor: Keymap Standard" => {
+                let res = self.execute_palette_action("editor: keymap standard");
+                self.apply_action_status(res);
+            }
+            "Editor: Keymap Vim" => {
+                let res = self.execute_palette_action("editor: keymap vim");
+                self.apply_action_status(res);
+            }
+            "Editor: Keymap Helix" => {
+                let res = self.execute_palette_action("editor: keymap helix");
+                self.apply_action_status(res);
+            }
+            "Workspace: Split Pane Right" => {
+                let res = self.execute_palette_action("workspace: split right");
+                self.apply_action_status(res);
+            }
+            "Workspace: Split Pane Down" => {
+                let res = self.execute_palette_action("workspace: split down");
+                self.apply_action_status(res);
+            }
+            "Workspace: Close Pane" => {
+                let res = self.execute_palette_action("workspace: close pane");
+                self.apply_action_status(res);
+            }
+            "Workspace: Toggle Zoom" => {
+                let res = self.execute_palette_action("workspace: toggle zoom");
+                self.apply_action_status(res);
+            }
+            "Editor: Next Tab" => {
+                let res = self.execute_palette_action("editor: next tab");
+                self.apply_action_status(res);
+            }
+            "Editor: Previous Tab" => {
+                let res = self.execute_palette_action("editor: prev tab");
+                self.apply_action_status(res);
+            }
+            "Workspace: Toggle Bottom Dock" => {
+                let res = self.execute_palette_action("workspace: toggle bottom dock");
+                self.apply_action_status(res);
+            }
+            "Workspace: Toggle Outline" => {
+                let res = self.execute_palette_action("workspace: toggle outline");
+                self.apply_action_status(res);
+            }
             _ => {}
         }
+    }
+
+    /// Executes a Zed-style palette action identifier on the active workbench state.
+    pub fn execute_palette_action(&mut self, action_id: &str) -> Result<(), SurfaceError> {
+        let kiosk = self.shell.is_kiosk_tv();
+        match action_id {
+            "editor: undo" => {
+                if let Some(doc) = self.workspace.active_doc.as_mut() {
+                    let changed = doc.undo(kiosk)?;
+                    self.status_message = if changed {
+                        "Undid last edit.".to_owned()
+                    } else {
+                        "Nothing to undo.".to_owned()
+                    };
+                }
+                self.refresh_active_code_lenses();
+            }
+            "editor: redo" => {
+                if let Some(doc) = self.workspace.active_doc.as_mut() {
+                    let changed = doc.redo(kiosk)?;
+                    self.status_message = if changed {
+                        "Redid edit.".to_owned()
+                    } else {
+                        "Nothing to redo.".to_owned()
+                    };
+                }
+                self.refresh_active_code_lenses();
+            }
+            "editor: toggle fold" => {
+                if let Some(doc) = self.workspace.active_doc.as_mut() {
+                    let _ = doc.toggle_fold_at_cursor();
+                    self.status_message = "Toggled code fold.".to_owned();
+                }
+            }
+            "editor: fold all" => {
+                if let Some(doc) = self.workspace.active_doc.as_mut() {
+                    doc.fold_all();
+                    self.status_message = "Folded all blocks.".to_owned();
+                }
+            }
+            "editor: unfold all" => {
+                if let Some(doc) = self.workspace.active_doc.as_mut() {
+                    doc.unfold_all();
+                    self.status_message = "Unfolded all blocks.".to_owned();
+                }
+            }
+            "editor: keymap standard" => {
+                if let Some(doc) = self.workspace.active_doc.as_mut() {
+                    doc.set_keymap_mode(KeymapMode::Cua);
+                }
+                self.status_message = "Keymap set to Standard (CUA).".to_owned();
+            }
+            "editor: keymap vim" => {
+                if let Some(doc) = self.workspace.active_doc.as_mut() {
+                    doc.set_keymap_mode(KeymapMode::Vim);
+                }
+                self.status_message = "Keymap set to Vim.".to_owned();
+            }
+            "editor: keymap helix" => {
+                if let Some(doc) = self.workspace.active_doc.as_mut() {
+                    doc.set_keymap_mode(KeymapMode::Helix);
+                }
+                self.status_message = "Keymap set to Helix.".to_owned();
+            }
+            "workspace: split right" => {
+                let _ = self
+                    .workspace
+                    .splits
+                    .split_pane(srx_kit::PaneSplitAxis::Horizontal);
+                self.status_message = format!(
+                    "Split right ({} panes).",
+                    self.workspace.splits.root.pane_count()
+                );
+            }
+            "workspace: split down" => {
+                let _ = self
+                    .workspace
+                    .splits
+                    .split_pane(srx_kit::PaneSplitAxis::Vertical);
+                self.status_message = format!(
+                    "Split down ({} panes).",
+                    self.workspace.splits.root.pane_count()
+                );
+            }
+            "workspace: close pane" => {
+                let id = self.workspace.splits.focused_pane_id;
+                let _ = self.workspace.splits.close_pane(id);
+                self.status_message = format!(
+                    "Closed pane ({} panes).",
+                    self.workspace.splits.root.pane_count()
+                );
+            }
+            "workspace: toggle zoom" => {
+                let zoomed = self.workspace.splits.toggle_zoom().is_some();
+                self.status_message = if zoomed {
+                    "Zoomed focused pane.".to_owned()
+                } else {
+                    "Restored pane layout.".to_owned()
+                };
+            }
+            "editor: next tab" => {
+                let next_rel = self.workspace.splits.focused_pane_mut().and_then(|p| {
+                    p.next_tab();
+                    p.active().map(|t| t.rel_path.clone())
+                });
+                if let Some(rel) = next_rel {
+                    let _ = self.open_workspace_file(&rel);
+                } else if !self.open_tabs.is_empty() {
+                    let cur = self
+                        .workspace
+                        .active_doc
+                        .as_ref()
+                        .and_then(|d| self.open_tabs.iter().position(|t| t == &d.rel_path))
+                        .unwrap_or(0);
+                    let next = self.open_tabs[(cur + 1) % self.open_tabs.len()].clone();
+                    let _ = self.open_workspace_file(&next);
+                }
+            }
+            "editor: prev tab" => {
+                let prev_rel = self.workspace.splits.focused_pane_mut().and_then(|p| {
+                    p.prev_tab();
+                    p.active().map(|t| t.rel_path.clone())
+                });
+                if let Some(rel) = prev_rel {
+                    let _ = self.open_workspace_file(&rel);
+                } else if !self.open_tabs.is_empty() {
+                    let cur = self
+                        .workspace
+                        .active_doc
+                        .as_ref()
+                        .and_then(|d| self.open_tabs.iter().position(|t| t == &d.rel_path))
+                        .unwrap_or(0);
+                    let prev = self.open_tabs
+                        [(cur + self.open_tabs.len() - 1) % self.open_tabs.len()]
+                    .clone();
+                    let _ = self.open_workspace_file(&prev);
+                }
+            }
+            "workspace: toggle bottom dock" => {
+                self.workspace.splits.toggle_dock(
+                    srx_kit::DockSide::Bottom,
+                    Some(srx_kit::DockPanelKind::Diagnostics),
+                );
+                self.status_message = "Toggled bottom dock.".to_owned();
+            }
+            "workspace: toggle outline" => {
+                self.workspace.splits.toggle_dock(
+                    srx_kit::DockSide::Right,
+                    Some(srx_kit::DockPanelKind::Outline),
+                );
+                self.status_message = "Toggled outline dock.".to_owned();
+            }
+            _ => {
+                return Err(SurfaceError::Platform(format!(
+                    "unknown palette action: {action_id}"
+                )));
+            }
+        }
+        Ok(())
     }
 
     /// Returns `true` when the active terminal needs a `SIGWINCH` resize RPC.
@@ -2641,6 +2881,7 @@ impl SharbhDesktopView {
             && matches!(
                 target,
                 InputTarget::EditorLine
+                    | InputTarget::EditorCanvas
                     | InputTarget::SessionCommand
                     | InputTarget::TerminalLive
                     | InputTarget::ChatComposer
@@ -2846,7 +3087,7 @@ impl SharbhDesktopView {
 
     fn active_input_buf_mut(&mut self) -> Option<&mut String> {
         match self.active_input {
-            InputTarget::None | InputTarget::TerminalLive => None,
+            InputTarget::None | InputTarget::TerminalLive | InputTarget::EditorCanvas => None,
             InputTarget::QuickOpen => Some(&mut self.workspace.quick_open_query),
             InputTarget::WorkspaceSearch => Some(&mut self.workspace.workspace_search_query),
             InputTarget::EditorFind => Some(&mut self.editor_find_buf),
@@ -3322,6 +3563,116 @@ impl SharbhDesktopView {
             return true;
         }
 
+        // Interactive EditorCanvas handles Undo/Redo, Vim/Helix modal keys, and direct typing.
+        if self.active_input == InputTarget::EditorCanvas {
+            let kiosk = self.shell.is_kiosk_tv();
+            if kiosk {
+                self.active_input = InputTarget::None;
+                self.status_message = "Action failed: TV kiosk is read-only.".to_owned();
+                return true;
+            }
+            let mod_primary = ctrl || platform;
+            if mod_primary && !shift && lower_key == "z" {
+                let res = self.execute_palette_action("editor: undo");
+                self.apply_action_status(res);
+                return true;
+            }
+            if mod_primary && shift && lower_key == "z" {
+                let res = self.execute_palette_action("editor: redo");
+                self.apply_action_status(res);
+                return true;
+            }
+            if mod_primary && lower_key == "s" {
+                let res = self.save_active_document().map(|_| ());
+                self.apply_action_status(res);
+                return true;
+            }
+            let Some(doc) = self.workspace.active_doc.as_mut() else {
+                self.active_input = InputTarget::None;
+                return false;
+            };
+            let keymap = doc.modal.mode();
+            if matches!(keymap, KeymapMode::Vim | KeymapMode::Helix) {
+                let key_text = match key_char {
+                    Some(c) if !c.is_empty() && !c.chars().any(char::is_control) => c.to_owned(),
+                    _ if lower_key == "space" => " ".to_owned(),
+                    _ => key.to_owned(),
+                };
+                let mk = ModalKey {
+                    key: key_text,
+                    ctrl,
+                    alt: false,
+                    shift,
+                };
+                let mut ex_write = false;
+                let res = match doc.apply_modal_key(&mk, kiosk) {
+                    Ok(out) => {
+                        if let Some(hint) = out.status_hint {
+                            self.status_message = hint;
+                        }
+                        ex_write = out.ex_command.as_deref() == Some("w");
+                        Ok(())
+                    }
+                    Err(err) => Err(err),
+                };
+                if ex_write {
+                    let save_res = self.save_active_document().map(|_| ());
+                    self.apply_action_status(save_res);
+                } else {
+                    self.apply_action_status(res);
+                }
+                self.workspace.sync_active_doc_into_map();
+                self.refresh_active_code_lenses();
+                return true;
+            }
+            match lower_key.as_str() {
+                "escape" => {
+                    self.active_input = InputTarget::None;
+                    return true;
+                }
+                "backspace" => {
+                    let res = doc.backspace_at_cursor(kiosk).map(|_| ());
+                    self.workspace.sync_active_doc_into_map();
+                    self.refresh_active_code_lenses();
+                    self.apply_action_status(res);
+                    return true;
+                }
+                "enter" => {
+                    let res = doc.newline_with_auto_indent(kiosk);
+                    self.workspace.sync_active_doc_into_map();
+                    self.refresh_active_code_lenses();
+                    self.apply_action_status(res);
+                    return true;
+                }
+                "tab" if !mod_primary => {
+                    let res = doc.insert_text_at_cursor("    ", kiosk);
+                    self.workspace.sync_active_doc_into_map();
+                    self.refresh_active_code_lenses();
+                    self.apply_action_status(res);
+                    return true;
+                }
+                _ if !mod_primary => {
+                    let ch = match key_char {
+                        Some(c) if !c.is_empty() && !c.chars().any(char::is_control) => Some(c),
+                        _ if lower_key == "space" => Some(" "),
+                        _ if key.chars().count() == 1 && !key.chars().any(char::is_control) => {
+                            Some(key)
+                        }
+                        _ => None,
+                    };
+                    if let Some(chunk) = ch {
+                        let res = doc.insert_text_at_cursor(chunk, kiosk);
+                        self.workspace.sync_active_doc_into_map();
+                        self.refresh_active_code_lenses();
+                        self.apply_action_status(res);
+                        return true;
+                    }
+                }
+                _ => {}
+            }
+            return false;
+        }
+
         if self.active_input == InputTarget::None {
             return false;
         }
@@ -3329,6 +3680,7 @@ impl SharbhDesktopView {
             && matches!(
                 self.active_input,
                 InputTarget::EditorLine
+                    | InputTarget::EditorCanvas
                     | InputTarget::SessionCommand
                     | InputTarget::TerminalLive
                     | InputTarget::ChatComposer
@@ -3401,7 +3753,9 @@ impl SharbhDesktopView {
                         self.active_input = InputTarget::None;
                         return true;
                     }
-                    InputTarget::None | InputTarget::TerminalLive => Ok(()),
+                    InputTarget::None | InputTarget::TerminalLive | InputTarget::EditorCanvas => {
+                        Ok(())
+                    }
                 };
                 self.apply_action_status(res);
                 return true;

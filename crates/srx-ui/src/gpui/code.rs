@@ -8,6 +8,7 @@ use gpui::{
     Context, HighlightStyle, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, StyledText, div, prelude::FluentBuilder, px,
 };
+use srx_editor::{KeymapMode, ModalEngine};
 
 /// Maximum code lines rendered in one scrollable viewport pass.
 const MAX_CODE_RENDER_LINES: usize = 600;
@@ -108,6 +109,19 @@ pub fn render_code_pane(
             let cursor_line = doc.cursor_line;
             let find_focused = view.active_input == InputTarget::EditorFind;
             let line_edit_focused = view.active_input == InputTarget::EditorLine;
+            let canvas_focused = view.active_input == InputTarget::EditorCanvas;
+            let breadcrumbs = doc.breadcrumbs().join(" › ");
+            let keymap_label = match doc.modal.mode() {
+                KeymapMode::Cua => "Std",
+                KeymapMode::Vim => "Vim",
+                KeymapMode::Helix => "Helix",
+            };
+            let next_keymap_action = match doc.modal.mode() {
+                KeymapMode::Cua => "editor: keymap vim",
+                KeymapMode::Vim => "editor: keymap helix",
+                KeymapMode::Helix => "editor: keymap standard",
+            };
+            let pane_count = view.workspace.splits.root.pane_count();
 
             let toolbar = div()
                 .flex()
@@ -124,7 +138,7 @@ pub fn render_code_pane(
                     div()
                         .text_xs()
                         .text_color(rgba8(chrome.fg_muted))
-                        .child(format!("{}  ·  {} lines", doc.rel_path, line_count)),
+                        .child(format!("{breadcrumbs}  ·  {line_count} lines")),
                 )
                 .child(
                     div()
@@ -132,6 +146,93 @@ pub fn render_code_pane(
                         .flex_row()
                         .items_center()
                         .gap_1()
+                        .child(
+                            div()
+                                .id("code-btn-keymap")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                .text_xs()
+                                .text_color(rgba8(chrome.accent_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    let res = this.execute_palette_action(next_keymap_action);
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child(keymap_label),
+                        )
+                        .when(!kiosk, |el| {
+                            el.child(
+                                div()
+                                    .id("code-btn-undo")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_secondary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let res = this.execute_palette_action("editor: undo");
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child("Undo"),
+                            )
+                            .child(
+                                div()
+                                    .id("code-btn-redo")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_secondary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let res = this.execute_palette_action("editor: redo");
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child("Redo"),
+                            )
+                        })
+                        .child(
+                            div()
+                                .id("code-btn-fold")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                .text_xs()
+                                .text_color(rgba8(chrome.fg_secondary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.execute_palette_action("editor: toggle fold");
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Fold"),
+                        )
+                        .child(
+                            div()
+                                .id("code-btn-split")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                .text_xs()
+                                .text_color(rgba8(chrome.fg_secondary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.execute_palette_action("workspace: split right");
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child(format!("Split ({pane_count})")),
+                        )
                         .child(
                             div()
                                 .id("code-btn-find")
@@ -275,12 +376,25 @@ pub fn render_code_pane(
                 .overflow_y_scroll()
                 .track_scroll(&view.code_scroll)
                 .font_family(mono)
-                .text_size(px(TERM_FONT_PX));
+                .text_size(px(TERM_FONT_PX))
+                .when(canvas_focused, |el| {
+                    el.border_1().border_color(rgba8(chrome.accent_primary))
+                })
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let res = this.focus_input(InputTarget::EditorCanvas);
+                    this.apply_action_status(res);
+                    cx.notify();
+                }));
 
-            let lines = doc.visible_lines(0, MAX_CODE_RENDER_LINES);
-            for (line_no, text) in lines {
+            let lines = doc.visible_lines_with_folds(0, MAX_CODE_RENDER_LINES);
+            for (line_no, text, is_fold_start, is_collapsed) in lines {
                 let line_idx = line_no.saturating_sub(1);
                 let is_cursor = line_idx == cursor_line;
+                let fold_glyph = if is_fold_start {
+                    if is_collapsed { "▸" } else { "▾" }
+                } else {
+                    " "
+                };
                 let spans = tokenize_line(&rel_path, &text);
                 let highlights: Vec<_> = spans
                     .into_iter()
@@ -315,7 +429,24 @@ pub fn render_code_pane(
                         }))
                         .child(
                             div()
-                                .w(px(44.0))
+                                .id(SharedString::from(format!("code-fold-{line_no}")))
+                                .w(px(14.0))
+                                .text_color(rgba8(chrome.fg_muted))
+                                .cursor_pointer()
+                                .when(is_fold_start, |el| {
+                                    el.on_click(cx.listener(move |this, _, _, cx| {
+                                        if let Some(d) = this.workspace.active_doc.as_mut() {
+                                            d.cursor_line = line_idx;
+                                            let _ = d.toggle_fold_at_cursor();
+                                        }
+                                        cx.notify();
+                                    }))
+                                })
+                                .child(fold_glyph),
+                        )
+                        .child(
+                            div()
+                                .w(px(40.0))
                                 .pr_3()
                                 .text_color(rgba8(if is_cursor {
                                     chrome.fg_secondary

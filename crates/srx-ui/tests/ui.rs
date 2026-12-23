@@ -1557,16 +1557,56 @@ fn desktop_shell_icon_path_cache_hits_and_evicts_bounded() {
         ThemeId::SharbhDark,
     );
     let sample_keys = [
-        IconCacheKey::new(IconId::Trinity(TrinityIcon::SharbhMark), OpticalSize::Size16, IconStyle::Outline),
-        IconCacheKey::new(IconId::Trinity(TrinityIcon::TaskTodo), OpticalSize::Size20, IconStyle::Outline),
-        IconCacheKey::new(IconId::Trinity(TrinityIcon::AgentCompleted), OpticalSize::Size24, IconStyle::Filled),
-        IconCacheKey::new(IconId::Ui(UiIcon::Folder), OpticalSize::Size16, IconStyle::Outline),
-        IconCacheKey::new(IconId::Ui(UiIcon::FolderOpen), OpticalSize::Size16, IconStyle::Filled),
-        IconCacheKey::new(IconId::Ui(UiIcon::FileCode), OpticalSize::Size16, IconStyle::Outline),
-        IconCacheKey::new(IconId::Ui(UiIcon::GitBranch), OpticalSize::Size16, IconStyle::Outline),
-        IconCacheKey::new(IconId::Ui(UiIcon::Terminal), OpticalSize::Size20, IconStyle::Outline),
-        IconCacheKey::new(IconId::Ui(UiIcon::Search), OpticalSize::Size20, IconStyle::Outline),
-        IconCacheKey::new(IconId::Ui(UiIcon::Settings), OpticalSize::Size24, IconStyle::Outline),
+        IconCacheKey::new(
+            IconId::Trinity(TrinityIcon::SharbhMark),
+            OpticalSize::Size16,
+            IconStyle::Outline,
+        ),
+        IconCacheKey::new(
+            IconId::Trinity(TrinityIcon::TaskTodo),
+            OpticalSize::Size20,
+            IconStyle::Outline,
+        ),
+        IconCacheKey::new(
+            IconId::Trinity(TrinityIcon::AgentCompleted),
+            OpticalSize::Size24,
+            IconStyle::Filled,
+        ),
+        IconCacheKey::new(
+            IconId::Ui(UiIcon::Folder),
+            OpticalSize::Size16,
+            IconStyle::Outline,
+        ),
+        IconCacheKey::new(
+            IconId::Ui(UiIcon::FolderOpen),
+            OpticalSize::Size16,
+            IconStyle::Filled,
+        ),
+        IconCacheKey::new(
+            IconId::Ui(UiIcon::FileCode),
+            OpticalSize::Size16,
+            IconStyle::Outline,
+        ),
+        IconCacheKey::new(
+            IconId::Ui(UiIcon::GitBranch),
+            OpticalSize::Size16,
+            IconStyle::Outline,
+        ),
+        IconCacheKey::new(
+            IconId::Ui(UiIcon::Terminal),
+            OpticalSize::Size20,
+            IconStyle::Outline,
+        ),
+        IconCacheKey::new(
+            IconId::Ui(UiIcon::Search),
+            OpticalSize::Size20,
+            IconStyle::Outline,
+        ),
+        IconCacheKey::new(
+            IconId::Ui(UiIcon::Settings),
+            OpticalSize::Size24,
+            IconStyle::Outline,
+        ),
     ];
 
     // Simulate 200 file-tree rows cycling over 10 distinct icons.

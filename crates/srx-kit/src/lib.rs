@@ -8,6 +8,7 @@ pub mod fonts;
 pub mod i18n;
 pub mod mcp_host;
 pub mod overlay;
+pub mod palette;
 pub mod part;
 pub mod plan;
 pub mod term_import;
@@ -15,6 +16,7 @@ pub mod tv;
 pub mod types;
 pub mod vscode_import;
 pub mod workbench;
+pub mod workspace_layout;
 
 pub use breakpoints::{BreakpointClass, LayoutMetrics, LayoutPane, LayoutTree};
 pub use fonts::{
@@ -42,6 +44,7 @@ pub use overlay::{
     MAX_PENDING_A11Y_BLOCKS, OverlayDispatcher, OverlayKind, PacingTier, RenderBudget, RenderGuard,
     TabArbitrationPolicy, TabOwner, ThrottledA11yAdapter, UiIntent, resolve_tab,
 };
+pub use palette::{ActionEntry, CommandPalette, DEFAULT_PALETTE_LIMIT, builtin_actions};
 pub use part::{
     FocusRegionRing, PART_PANE_ID_BASE, PART_REGION_COUNT, PartFlushReport, PartRegion,
     PartViewHost, RovingTabIndex,
@@ -89,4 +92,8 @@ pub use workbench::{
     MAX_TABS_PER_GROUP, MenuBarSection, MenuItemEntry, NamedLayout, NamedLayoutRegistry,
     QuickAccessPrefix, QuickInputState, QuickPickItem, SecondarySideBarState, SplitAxis,
     ZenModeSnapshot, ZenModeState, parse_quick_access_query,
+};
+pub use workspace_layout::{
+    DockPanelKind, DockSide, DockState, EditorTabItem, MAX_PANES, MAX_SPLIT_DEPTH,
+    MAX_TABS_PER_PANE, PaneGroup, PaneSplitAxis, SplitNode, WorkspaceSplitState,
 };

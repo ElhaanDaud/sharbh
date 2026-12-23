@@ -13,8 +13,8 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 18 | **Tasks:** 49 (`44` done, `1` in progress, `0` in review, `0` blocked, `4` todo, `0` backlog, `0` cancelled)
-* **Next Ready Feature:** [`t-rscode-w6-ui-debug-test-nb-ext`](./tasks/t-rscode-w6-ui-debug-test-nb-ext.md) (`p1`, Wire DAP debug, Test Explorer, Notebooks, out-of-process Webview, and WASI plugins into srx-ui)
+* **Epics:** 18 | **Tasks:** 49 (`45` done, `0` in progress, `0` in review, `0` blocked, `4` todo, `0` backlog, `0` cancelled)
+* **Next Ready Feature:** [`t-zed-wave2-tasks-git-ai`](./tasks/t-zed-wave2-tasks-git-ai.md) (`p0`, Implement Zed tasks runner, Git hunk UI, edit prediction, Agent Panel, and CLI flags)
 <!-- srx:plan:end:summary -->
 
 ## Epics
@@ -29,7 +29,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 | [`e-cp0e-mobile`](./epics/e-cp0e-mobile.md) | `done` | `p1` | `v0.1.0-rc.1` | `1/1` | Mobile Companion and Self-Hosted Relay |
 | [`e-cp0f-verify`](./epics/e-cp0f-verify.md) | `done` | `p1` | `v0.1.0` | `1/1` | Verification, Oracle, and Semantic Index GA |
 | [`e-cp0g-rscode-parity`](./epics/e-cp0g-rscode-parity.md) | `in_progress` | `p0` | `v0.1.0` | `5/6` | RSCode Complete Pure-Rust IDE Parity for v0.1.0 |
-| [`e-cp0h-zed-parity`](./epics/e-cp0h-zed-parity.md) | `in_progress` | `p0` | `v0.1.0` | `0/4` | Complete Zed Editor Parity in v0.1.0 |
+| [`e-cp0h-zed-parity`](./epics/e-cp0h-zed-parity.md) | `in_progress` | `p0` | `v0.1.0` | `1/4` | Complete Zed Editor Parity in v0.1.0 |
 | [`e-def-gates`](./epics/e-def-gates.md) | `done` | `p1` | `v0.1.0` | `2/2` | Close Deferred Enforcement Register (DEF-004 and DEF-005) |
 | [`e-v01-antigravity`](./epics/e-v01-antigravity.md) | `done` | `p0` | `v0.1.0` | `1/1` | Antigravity ADE, IDE, and CLI Parity for v0.1.0 |
 | [`e-v02-bots-dream`](./epics/e-v02-bots-dream.md) | `done` | `p1` | `v0.2.0` | `2/2` | Self-Hosted Bots and Offline Self-Refine Dream (srx-bots, srx-dream) |
@@ -144,9 +144,8 @@ Note: Mermaid DAG truncated to stay within 40 nodes and 32 KiB.
 <!-- srx:plan:start:kanban -->
 | Key | Status | Priority | Epic | Milestone | Depends On | Title |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| [`t-zed-wave1-editor-lsp`](./tasks/t-zed-wave1-editor-lsp.md) | `in_progress` | `p0` | `e-cp0h-zed-parity` | `v0.1.0` | t-crate-srx-ui, t-crate-srx-editor, t-crate-srx-verify-index | Implement GPUI editor canvas, multibuffer, splits, palette, LSP, and Vim/Helix engine |
-| [`t-zed-wave2-tasks-git-ai`](./tasks/t-zed-wave2-tasks-git-ai.md) | `todo` | `p0` | `e-cp0h-zed-parity` | `v0.1.0` | t-zed-wave1-editor-lsp | Implement Zed tasks runner, Git hunk UI, edit prediction, Agent Panel, and CLI flags |
-| [`t-zed-wave3-dap-remote-wasm`](./tasks/t-zed-wave3-dap-remote-wasm.md) | `todo` | `p0` | `e-cp0h-zed-parity` | `v0.1.0` | t-zed-wave1-editor-lsp | Wire DAP debugger UI, REPL, SSH/WSL/DevContainer remote, and WASM extensions |
+| [`t-zed-wave2-tasks-git-ai`](./tasks/t-zed-wave2-tasks-git-ai.md) | `todo` (ready) | `p0` | `e-cp0h-zed-parity` | `v0.1.0` | t-zed-wave1-editor-lsp | Implement Zed tasks runner, Git hunk UI, edit prediction, Agent Panel, and CLI flags |
+| [`t-zed-wave3-dap-remote-wasm`](./tasks/t-zed-wave3-dap-remote-wasm.md) | `todo` (ready) | `p0` | `e-cp0h-zed-parity` | `v0.1.0` | t-zed-wave1-editor-lsp | Wire DAP debugger UI, REPL, SSH/WSL/DevContainer remote, and WASM extensions |
 | [`t-cli-plan-sync`](./tasks/t-cli-plan-sync.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Wire srx plan check Tarjan cycle validation and srx plan sync |
 | [`t-cli-report-flow`](./tasks/t-cli-report-flow.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Wire srx report CLI to ReportEngine and AuditStore outbox |
 | [`t-cp0a-foundation`](./tasks/t-cp0a-foundation.md) | `done` | `p0` | `e-cp0a-kernel` | `v0.0.x` | - | Implement Checkpoint 0A kernel, proto, policy, sys, and store |
@@ -160,6 +159,7 @@ Note: Mermaid DAG truncated to stay within 40 nodes and 32 KiB.
 | [`t-rscode-w3-workbench-kit`](./tasks/t-rscode-w3-workbench-kit.md) | `done` | `p0` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w1-editor-core, t-crate-srx-ui | Implement srx-kit EditorGrid, QuickInput palette, panels, breadcrumbs, settings/keybindings, and VS Code importer |
 | [`t-rscode-w5-ui-workbench-editor`](./tasks/t-rscode-w5-ui-workbench-editor.md) | `done` | `p0` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w2-lsp-client, t-rscode-w3-workbench-kit | Wire full RSCode workbench, EditorGrid, LSP overlays, Find/Replace, 3-way merge, and SCM graph into srx-ui |
 | [`t-v01-antigravity-parity`](./tasks/t-v01-antigravity-parity.md) | `done` | `p0` | `e-v01-antigravity` | `v0.1.0` | t-crate-srx-verify-index | Implement Antigravity ADE, IDE, and CLI parity across v0.1.0 crates |
+| [`t-zed-wave1-editor-lsp`](./tasks/t-zed-wave1-editor-lsp.md) | `done` | `p0` | `e-cp0h-zed-parity` | `v0.1.0` | t-crate-srx-ui, t-crate-srx-editor, t-crate-srx-verify-index | Implement GPUI editor canvas, multibuffer, splits, palette, LSP, and Vim/Helix engine |
 | [`t-rscode-w6-ui-debug-test-nb-ext`](./tasks/t-rscode-w6-ui-debug-test-nb-ext.md) | `todo` (ready) | `p1` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w4-tasks-i18n-trust, t-rscode-w5-ui-workbench-editor, t-crate-srx-debug, t-crate-srx-webview, t-crate-srx-wasm-wit | Wire DAP debug, Test Explorer, Notebooks, out-of-process Webview, and WASI plugins into srx-ui |
 | [`t-zed-wave4-collab-polish`](./tasks/t-zed-wave4-collab-polish.md) | `todo` | `p1` | `e-cp0h-zed-parity` | `v0.1.0` | t-zed-wave2-tasks-git-ai, t-zed-wave3-dap-remote-wasm | Wire P2P loro CRDT editing, follow mode, channels, and iroh calls |
 | [`t-crate-srx-bots`](./tasks/t-crate-srx-bots.md) | `done` | `p1` | `e-v02-bots-dream` | `v0.2.0` | t-v02-schema-v2-loop | Implement srx-bots runtime, SOUL/MEMORY upkeep, HMAC webhooks, and bridges |

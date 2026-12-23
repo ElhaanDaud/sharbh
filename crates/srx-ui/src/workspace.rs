@@ -4,12 +4,18 @@ use crate::security::{MAX_MARKDOWN_PREVIEW_BYTES, PreviewRenderOutput, PreviewRe
 #[cfg(not(target_arch = "wasm32"))]
 use srx_editor::search_workspace_fs;
 use srx_editor::{
-    ByteOffset, GitIgnoreRules, LineEnding, RopeBuffer, SearchMatch, SearchQuery, TextBuffer,
-    TextEdit, WorkspaceSearchConfig, WorkspaceSearchMatch, WorkspaceSearchStats, is_likely_binary,
-    score_fuzzy, search_buffer,
+    BoundedFallbackHighlighter, ByteOffset, CursorSelection, DEFAULT_SYNTECT_MAX_LINE_BYTES,
+    DefaultModalEngine, EditorDiagnostic, FoldIndex, GitIgnoreRules, KeymapMode, LineEnding,
+    ModalEngine, ModalKey, ModalOutcome, MultiBuffer, MultiCursorState, ReplaceOptions,
+    ReplaceReport, RopeBuffer, SearchMatch, SearchQuery, SyntaxFallback, TextBuffer, TextEdit,
+    TokenQuality, TokenSpan, TokenStore, UndoTree, WorkspaceSearchConfig, WorkspaceSearchMatch,
+    WorkspaceSearchStats, auto_close_pair, compute_auto_indent, find_matching_bracket,
+    is_likely_binary, scope_id_for_name, score_fuzzy, search_buffer,
 };
-use srx_kit::SurfaceError;
+use srx_kit::{SurfaceError, WorkspaceSplitState};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
+use srx_proto::CharOffset;
+use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -492,8 +498,16 @@ pub struct EditorDocument {
     original_bytes: Vec<u8>,
     pub dirty: bool,
     pub cursor_line: usize,
+    pub cursor_col: usize,
     pub search_query: String,
     pub search_matches: Vec<SearchMatch>,
+    pub undo_tree: UndoTree,
+    pub folds: FoldIndex,
+    pub cursors: MultiCursorState,
+    pub modal: DefaultModalEngine,
+    pub token_store: TokenStore,
+    pub diagnostics: Vec<EditorDiagnostic>,
+    edit_ts_seq: u64,
 }
 
 impl EditorDocument {
@@ -511,15 +525,481 @@ impl EditorDocument {
                 "non-UTF8 file cannot open in editor '{rel_path}': {e}"
             ))
         })?;
-        Ok(Self {
+        let mut doc = Self {
             rel_path: rel_path.to_owned(),
             buffer,
             original_bytes: bytes,
             dirty: false,
             cursor_line: 0,
+            cursor_col: 0,
             search_query: String::new(),
             search_matches: Vec::new(),
-        })
+            undo_tree: UndoTree::new(),
+            folds: FoldIndex::new(),
+            cursors: MultiCursorState::new(CursorSelection::caret(CharOffset(0))),
+            modal: DefaultModalEngine::new(),
+            token_store: TokenStore::new(),
+            diagnostics: Vec::new(),
+            edit_ts_seq: 1,
+        };
+        doc.refresh_derived();
+        Ok(doc)
+    }
+
+    /// Recomputes folds and incremental syntax highlight tokens for the active buffer.
+    pub fn refresh_derived(&mut self) {
+        self.folds.recompute(&self.buffer);
+        let highlighter = BoundedFallbackHighlighter::default();
+        let rev = self.buffer.rev();
+        let mut store = TokenStore::new();
+        let mut spans = Vec::new();
+        let total = self.buffer.len_lines().min(4_000);
+        for line_idx in 0..total {
+            if spans.len() >= 8_192 {
+                break;
+            }
+            let Some(range) = self.buffer.line_byte_range(line_idx) else {
+                continue;
+            };
+            let Ok(line_text) = self.buffer.slice_utf8(range.clone()) else {
+                continue;
+            };
+            let trimmed = line_text
+                .strip_suffix("\r\n")
+                .or_else(|| line_text.strip_suffix('\n'))
+                .unwrap_or(&line_text);
+            for (rel_range, scope) in
+                highlighter.highlight_line(line_idx, trimmed, DEFAULT_SYNTECT_MAX_LINE_BYTES)
+            {
+                spans.push(TokenSpan {
+                    range: ByteOffset(range.start.0.saturating_add(rel_range.start.0))
+                        ..ByteOffset(range.start.0.saturating_add(rel_range.end.0)),
+                    scope_id: scope_id_for_name(&scope),
+                    quality: TokenQuality::Heuristic,
+                });
+            }
+        }
+        store.apply_tokens(rev, TokenQuality::Heuristic, &spans);
+        self.token_store = store;
+    }
+
+    /// Returns syntax highlight token spans intersecting `line_idx` (`0`-based).
+    pub fn syntax_tokens_for_line(&self, line_idx: usize) -> Vec<TokenSpan> {
+        let Some(range) = self.buffer.line_byte_range(line_idx as u64) else {
+            return Vec::new();
+        };
+        self.token_store.tokens_in_range(range).to_vec()
+    }
+
+    /// Returns path segments suitable for a workbench breadcrumbs bar.
+    pub fn breadcrumbs(&self) -> Vec<String> {
+        self.rel_path
+            .split('/')
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .collect()
+    }
+
+    /// Returns visible lines honoring collapsed folds: `(1-based line_no, text, fold_start, collapsed)`.
+    pub fn visible_lines_with_folds(
+        &self,
+        start_vis: usize,
+        max_lines: usize,
+    ) -> Vec<(usize, String, bool, bool)> {
+        if max_lines == 0 {
+            return Vec::new();
+        }
+        let total = self.line_count();
+        let mut vis_idx = 0usize;
+        let mut out = Vec::with_capacity(max_lines.min(total));
+        for line_idx in 0..total {
+            if self.folds.is_line_hidden(line_idx as u64) {
+                continue;
+            }
+            if vis_idx < start_vis {
+                vis_idx += 1;
+                continue;
+            }
+            let Some(range) = self.buffer.line_byte_range(line_idx as u64) else {
+                break;
+            };
+            let raw = self.buffer.slice_utf8(range).unwrap_or_default();
+            let stripped = raw
+                .strip_suffix("\r\n")
+                .or_else(|| raw.strip_suffix('\n'))
+                .unwrap_or(&raw)
+                .to_owned();
+            let is_start = self.folds.is_fold_start(line_idx as u64);
+            let is_collapsed = self.folds.is_collapsed(line_idx as u64);
+            out.push((line_idx + 1, stripped, is_start, is_collapsed));
+            vis_idx += 1;
+            if out.len() >= max_lines {
+                break;
+            }
+        }
+        out
+    }
+
+    fn next_edit_ts(&mut self) -> u64 {
+        self.edit_ts_seq = self.edit_ts_seq.saturating_add(1);
+        self.edit_ts_seq.saturating_mul(10)
+    }
+
+    /// Syncs `cursor_line` and `cursor_col` from `self.cursors` primary selection.
+    pub fn sync_cursor_line_col_from_state(&mut self) {
+        let head = self
+            .cursors
+            .selections
+            .get(self.cursors.primary)
+            .map(|s| s.head)
+            .unwrap_or(CharOffset(0));
+        let clamped = CharOffset(head.0.min(self.buffer.len_chars().0));
+        if let Ok(byte_off) = self.buffer.char_to_byte(clamped)
+            && let Ok((line, col_b)) = self.buffer.byte_to_line_byte_col(byte_off)
+        {
+            self.cursor_line = line as usize;
+            let col_start = byte_off.0.saturating_sub(col_b.0);
+            let prefix = self
+                .buffer
+                .slice_utf8(ByteOffset(col_start)..byte_off)
+                .unwrap_or_default();
+            self.cursor_col = prefix.chars().count();
+        }
+    }
+
+    /// Syncs `self.cursors` primary caret from `self.cursor_line` and `self.cursor_col`.
+    pub fn sync_cursor_state_from_line_col(&mut self) {
+        let max_line = self.line_count().saturating_sub(1);
+        self.cursor_line = self.cursor_line.min(max_line);
+        let Some(range) = self.buffer.line_byte_range(self.cursor_line as u64) else {
+            return;
+        };
+        let line_text = self.buffer.slice_utf8(range.clone()).unwrap_or_default();
+        let trimmed = line_text
+            .strip_suffix("\r\n")
+            .or_else(|| line_text.strip_suffix('\n'))
+            .unwrap_or(&line_text);
+        let max_col = trimmed.chars().count();
+        self.cursor_col = self.cursor_col.min(max_col);
+        let rel_byte = trimmed
+            .char_indices()
+            .nth(self.cursor_col)
+            .map(|(b, _)| b)
+            .unwrap_or(trimmed.len());
+        let byte_off = ByteOffset(range.start.0.saturating_add(rel_byte as u64));
+        if let Ok(ch_off) = self.buffer.byte_to_char(byte_off) {
+            self.cursors = MultiCursorState::new(CursorSelection::caret(ch_off));
+        }
+    }
+
+    fn cursor_byte_offset(&mut self) -> ByteOffset {
+        self.sync_cursor_state_from_line_col();
+        let ch = self
+            .cursors
+            .selections
+            .get(self.cursors.primary)
+            .map(|s| s.head)
+            .unwrap_or(CharOffset(0));
+        self.buffer.char_to_byte(ch).unwrap_or(ByteOffset(0))
+    }
+
+    /// Inserts UTF-8 text at the primary cursor (auto-closing pairs for single delimiters).
+    pub fn insert_text_at_cursor(
+        &mut self,
+        text: &str,
+        kiosk_tv: bool,
+    ) -> Result<(), SurfaceError> {
+        if kiosk_tv {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        if text.chars().any(is_bidi_override) {
+            return Err(SurfaceError::Platform(
+                "BiDi override character rejected in editor input".to_owned(),
+            ));
+        }
+        let pos = self.cursor_byte_offset();
+        let before = self.cursors.clone();
+        let (payload, advance_chars) = if text.chars().count() == 1
+            && let Some(ch) = text.chars().next()
+            && let Some(close) = auto_close_pair(ch)
+            && matches!(ch, '(' | '[' | '{')
+        {
+            (format!("{ch}{close}"), 1usize)
+        } else {
+            (text.to_owned(), text.chars().count())
+        };
+        let head_char = before
+            .selections
+            .get(before.primary)
+            .map(|s| s.head.0)
+            .unwrap_or(0);
+        let after = MultiCursorState::new(CursorSelection::caret(CharOffset(
+            head_char.saturating_add(advance_chars as u64),
+        )));
+        let ts = self.next_edit_ts();
+        let coalesce = advance_chars == 1 && !payload.contains('\n');
+        self.undo_tree
+            .apply_and_record(
+                &mut self.buffer,
+                "editor.insert",
+                vec![TextEdit {
+                    range: pos..pos,
+                    replacement: payload,
+                }],
+                before,
+                after.clone(),
+                ts,
+                coalesce,
+            )
+            .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        self.cursors = after;
+        self.sync_cursor_line_col_from_state();
+        self.dirty = !self.undo_tree.is_at_saved_checkpoint();
+        self.refresh_derived();
+        Ok(())
+    }
+
+    /// Inserts a newline with automatic indentation matching the current line.
+    pub fn newline_with_auto_indent(&mut self, kiosk_tv: bool) -> Result<(), SurfaceError> {
+        if kiosk_tv {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let pos = self.cursor_byte_offset();
+        let line_text = self
+            .buffer
+            .line_utf8(self.cursor_line as u64)
+            .unwrap_or_default();
+        let trimmed = line_text
+            .strip_suffix("\r\n")
+            .or_else(|| line_text.strip_suffix('\n'))
+            .unwrap_or(&line_text);
+        let eol = match self.buffer.encoding().line_ending {
+            LineEnding::Lf => "\n",
+            LineEnding::Crlf => "\r\n",
+        };
+        let indent = compute_auto_indent(trimmed, 4, true);
+        let payload = format!("{eol}{indent}");
+        let before = self.cursors.clone();
+        let head_char = before
+            .selections
+            .get(before.primary)
+            .map(|s| s.head.0)
+            .unwrap_or(0);
+        let after = MultiCursorState::new(CursorSelection::caret(CharOffset(
+            head_char.saturating_add(payload.chars().count() as u64),
+        )));
+        let ts = self.next_edit_ts();
+        self.undo_tree
+            .apply_and_record(
+                &mut self.buffer,
+                "editor.newline",
+                vec![TextEdit {
+                    range: pos..pos,
+                    replacement: payload,
+                }],
+                before,
+                after.clone(),
+                ts,
+                false,
+            )
+            .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        self.cursors = after;
+        self.sync_cursor_line_col_from_state();
+        self.dirty = !self.undo_tree.is_at_saved_checkpoint();
+        self.refresh_derived();
+        Ok(())
+    }
+
+    /// Deletes the character immediately before the primary cursor.
+    pub fn backspace_at_cursor(&mut self, kiosk_tv: bool) -> Result<(), SurfaceError> {
+        if kiosk_tv {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let end_b = self.cursor_byte_offset();
+        let head_c = self
+            .cursors
+            .selections
+            .get(self.cursors.primary)
+            .map(|s| s.head.0)
+            .unwrap_or(0);
+        if head_c == 0 {
+            return Ok(());
+        }
+        let start_c = CharOffset(head_c - 1);
+        let start_b = self
+            .buffer
+            .char_to_byte(start_c)
+            .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        let before = self.cursors.clone();
+        let after = MultiCursorState::new(CursorSelection::caret(start_c));
+        let ts = self.next_edit_ts();
+        self.undo_tree
+            .apply_and_record(
+                &mut self.buffer,
+                "editor.backspace",
+                vec![TextEdit {
+                    range: start_b..end_b,
+                    replacement: String::new(),
+                }],
+                before,
+                after.clone(),
+                ts,
+                true,
+            )
+            .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        self.cursors = after;
+        self.sync_cursor_line_col_from_state();
+        self.dirty = !self.undo_tree.is_at_saved_checkpoint();
+        self.refresh_derived();
+        Ok(())
+    }
+
+    /// Deletes the character immediately after the primary cursor.
+    pub fn delete_at_cursor(&mut self, kiosk_tv: bool) -> Result<(), SurfaceError> {
+        if kiosk_tv {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let start_b = self.cursor_byte_offset();
+        let head_c = self
+            .cursors
+            .selections
+            .get(self.cursors.primary)
+            .map(|s| s.head.0)
+            .unwrap_or(0);
+        if head_c >= self.buffer.len_chars().0 {
+            return Ok(());
+        }
+        let end_b = self
+            .buffer
+            .char_to_byte(CharOffset(head_c + 1))
+            .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        let before = self.cursors.clone();
+        let after = before.clone();
+        let ts = self.next_edit_ts();
+        self.undo_tree
+            .apply_and_record(
+                &mut self.buffer,
+                "editor.delete",
+                vec![TextEdit {
+                    range: start_b..end_b,
+                    replacement: String::new(),
+                }],
+                before,
+                after,
+                ts,
+                false,
+            )
+            .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        self.sync_cursor_line_col_from_state();
+        self.dirty = !self.undo_tree.is_at_saved_checkpoint();
+        self.refresh_derived();
+        Ok(())
+    }
+
+    /// Moves cursor horizontally by `delta` characters within the active line.
+    pub fn move_cursor_col(&mut self, delta: isize) {
+        let next = (self.cursor_col as isize).saturating_add(delta).max(0) as usize;
+        self.cursor_col = next;
+        self.sync_cursor_state_from_line_col();
+    }
+
+    /// Moves cursor vertically by `delta` lines.
+    pub fn move_cursor_line(&mut self, delta: isize) {
+        let max_line = self.line_count().saturating_sub(1);
+        let next = (self.cursor_line as isize)
+            .saturating_add(delta)
+            .clamp(0, max_line as isize) as usize;
+        self.cursor_line = next;
+        self.sync_cursor_state_from_line_col();
+    }
+
+    /// Reverts the most recent transaction in [`UndoTree`].
+    pub fn undo(&mut self, kiosk_tv: bool) -> Result<bool, SurfaceError> {
+        if kiosk_tv {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let restored = self
+            .undo_tree
+            .undo(&mut self.buffer)
+            .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        if let Some(cursors) = restored {
+            self.cursors = cursors;
+            self.sync_cursor_line_col_from_state();
+            self.dirty = !self.undo_tree.is_at_saved_checkpoint();
+            self.refresh_derived();
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// Reapplies the next transaction in [`UndoTree`].
+    pub fn redo(&mut self, kiosk_tv: bool) -> Result<bool, SurfaceError> {
+        if kiosk_tv {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let restored = self
+            .undo_tree
+            .redo(&mut self.buffer)
+            .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        if let Some(cursors) = restored {
+            self.cursors = cursors;
+            self.sync_cursor_line_col_from_state();
+            self.dirty = !self.undo_tree.is_at_saved_checkpoint();
+            self.refresh_derived();
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// Toggles the code fold starting at the cursor line.
+    pub fn toggle_fold_at_cursor(&mut self) -> Option<bool> {
+        self.folds.toggle_fold(self.cursor_line as u64)
+    }
+
+    /// Collapses every fold range in this document.
+    pub fn fold_all(&mut self) {
+        self.folds.fold_all();
+    }
+
+    /// Expands every fold range in this document.
+    pub fn unfold_all(&mut self) {
+        self.folds.unfold_all();
+    }
+
+    /// Finds the matching bracket byte offset for the cursor position.
+    pub fn matching_bracket_byte(&mut self) -> Option<ByteOffset> {
+        let pos = self.cursor_byte_offset();
+        find_matching_bracket(&self.buffer, pos)
+    }
+
+    /// Switches the modal keymap engine between CUA, Vim, and Helix.
+    pub fn set_keymap_mode(&mut self, mode: KeymapMode) {
+        self.modal.set_mode(mode);
+    }
+
+    /// Dispatches one modal keystroke when Vim or Helix mode is active.
+    pub fn apply_modal_key(
+        &mut self,
+        key: &ModalKey,
+        kiosk_tv: bool,
+    ) -> Result<ModalOutcome, SurfaceError> {
+        if kiosk_tv {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let out = self.modal.handle_key(
+            key,
+            &mut self.buffer,
+            &mut self.cursors,
+            &mut self.undo_tree,
+        );
+        if out.handled {
+            self.sync_cursor_line_col_from_state();
+            if out.dirty {
+                self.dirty = !self.undo_tree.is_at_saved_checkpoint();
+                self.refresh_derived();
+            }
+        }
+        Ok(out)
     }
 
     /// Returns total logical line count.
@@ -653,7 +1133,11 @@ impl EditorDocument {
             .map_err(|e| SurfaceError::Platform(format!("revert failed: {e}")))?;
         self.dirty = false;
         self.cursor_line = 0;
+        self.cursor_col = 0;
+        self.cursors = MultiCursorState::new(CursorSelection::caret(CharOffset(0)));
+        self.undo_tree = UndoTree::new();
         self.search_matches.clear();
+        self.refresh_derived();
         Ok(())
     }
 
@@ -721,6 +1205,7 @@ impl EditorDocument {
         }
         let written = bytes.len();
         self.original_bytes = bytes;
+        self.undo_tree.mark_saved();
         self.dirty = false;
         Ok(written)
     }
@@ -826,8 +1311,16 @@ pub struct WorkspaceWorkbenchState {
     pub workspace_search_matches: Vec<WorkspaceSearchMatch>,
     pub workspace_search_stats: WorkspaceSearchStats,
     pub workspace_search_truncated: bool,
+    pub project_replace_query: String,
+    pub project_replace_case_sensitive: bool,
+    pub project_replace_whole_word: bool,
+    pub project_replace_preserve_case: bool,
     pub active_find_index: usize,
     pub active_doc: Option<EditorDocument>,
+    pub open_docs: BTreeMap<String, EditorDocument>,
+    pub splits: WorkspaceSplitState,
+    pub palette: srx_kit::CommandPalette,
+    pub multibuffer: Option<MultiBuffer>,
     pub active_preview: Option<WorkspacePreviewPayload>,
     pub editor_scroll_line: usize,
 }
@@ -844,11 +1337,141 @@ impl WorkspaceWorkbenchState {
             workspace_search_matches: Vec::new(),
             workspace_search_stats: WorkspaceSearchStats::default(),
             workspace_search_truncated: false,
+            project_replace_query: String::new(),
+            project_replace_case_sensitive: false,
+            project_replace_whole_word: false,
+            project_replace_preserve_case: true,
             active_find_index: 0,
             active_doc: None,
+            open_docs: BTreeMap::new(),
+            splits: WorkspaceSplitState::new(),
+            palette: srx_kit::CommandPalette::new(),
+            multibuffer: None,
             active_preview: None,
             editor_scroll_line: 0,
         }
+    }
+
+    /// Stores the current `active_doc` back into `open_docs` and syncs dirty indicators.
+    pub fn sync_active_doc_into_map(&mut self) {
+        if let Some(doc) = self.active_doc.as_ref() {
+            self.splits.root.set_dirty_all(&doc.rel_path, doc.dirty);
+            self.open_docs.insert(doc.rel_path.clone(), doc.clone());
+        }
+    }
+
+    /// Switches `active_doc` to an already-open document by relative path.
+    pub fn activate_open_doc(&mut self, rel_path: &str) -> bool {
+        self.sync_active_doc_into_map();
+        if let Some(doc) = self.open_docs.get(rel_path).cloned() {
+            self.active_doc = Some(doc);
+            self.editor_scroll_line = 0;
+            self.active_find_index = 0;
+            let title = Path::new(rel_path)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or(rel_path);
+            self.splits.open_tab(rel_path, title, false, false);
+            return true;
+        }
+        false
+    }
+
+    /// Builds an editable [`MultiBuffer`] from the current workspace search matches.
+    pub fn build_multibuffer_from_search(&mut self) -> usize {
+        let Some(ref root) = self.root else {
+            self.multibuffer = None;
+            return 0;
+        };
+        let mut files = BTreeMap::new();
+        for hit in &self.workspace_search_matches {
+            if files.contains_key(&hit.rel_path) || is_sensitive_search_path(&hit.rel_path) {
+                continue;
+            }
+            if let Ok(target) = resolve_confined_path(root, &hit.rel_path)
+                && let Ok(bytes) =
+                    read_capped_regular_file(&target, MAX_EDITOR_FILE_BYTES, &hit.rel_path)
+                && !is_likely_binary(&bytes)
+                && let Ok(text) = std::str::from_utf8(&bytes)
+            {
+                files.insert(hit.rel_path.clone(), text.to_owned());
+            }
+        }
+        let mb = MultiBuffer::build_from_search_matches(&self.workspace_search_matches, &files, 1);
+        let count = mb.excerpts().len();
+        self.multibuffer = Some(mb);
+        count
+    }
+
+    /// Runs project-wide replace-all across the active search [`MultiBuffer`].
+    pub fn replace_all_in_project(
+        &mut self,
+        replacement: &str,
+        kiosk_tv: bool,
+    ) -> Result<ReplaceReport, SurfaceError> {
+        if kiosk_tv {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        if self.workspace_search_query.is_empty() {
+            return Ok(ReplaceReport::default());
+        }
+        if self.multibuffer.is_none() {
+            self.build_multibuffer_from_search();
+        }
+        let Some(ref mut mb) = self.multibuffer else {
+            return Ok(ReplaceReport::default());
+        };
+        let report = mb
+            .replace_all_in_multibuffer(
+                &self.workspace_search_query,
+                replacement,
+                ReplaceOptions {
+                    case_sensitive: self.project_replace_case_sensitive,
+                    whole_word: self.project_replace_whole_word,
+                    preserve_case: self.project_replace_preserve_case,
+                },
+            )
+            .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        Ok(report)
+    }
+
+    /// Extracts lightweight outline entries from the active document for the Outline dock.
+    pub fn outline_symbols_active(&self) -> Vec<(usize, String)> {
+        let Some(doc) = self.active_doc.as_ref() else {
+            return Vec::new();
+        };
+        let total = doc.line_count().min(4_000);
+        let mut out = Vec::new();
+        for idx in 0..total {
+            if out.len() >= 128 {
+                break;
+            }
+            let Some(line) = doc.buffer.line_utf8(idx as u64) else {
+                continue;
+            };
+            let t = line.trim();
+            let is_symbol = t.starts_with("pub fn ")
+                || t.starts_with("fn ")
+                || t.starts_with("pub async fn ")
+                || t.starts_with("async fn ")
+                || t.starts_with("pub struct ")
+                || t.starts_with("struct ")
+                || t.starts_with("pub enum ")
+                || t.starts_with("enum ")
+                || t.starts_with("pub trait ")
+                || t.starts_with("trait ")
+                || t.starts_with("impl ")
+                || t.starts_with("def ")
+                || t.starts_with("class ")
+                || t.starts_with("export function ")
+                || t.starts_with("# ")
+                || t.starts_with("## ");
+            if is_symbol {
+                let label: String = t.chars().take(72).collect();
+                out.push((idx, label));
+            }
+        }
+        out
     }
 
     /// Runs bounded two-pass workspace search via `srx-editor` and skips sensitive paths.
@@ -971,6 +1594,12 @@ impl WorkspaceWorkbenchState {
         match kind {
             FilePreviewKind::Code => {
                 let doc = EditorDocument::open_confined(root, rel_path)?;
+                let title = Path::new(rel_path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(rel_path);
+                self.open_docs.insert(rel_path.to_owned(), doc.clone());
+                self.splits.open_tab(rel_path, title, false, false);
                 self.active_doc = Some(doc);
                 self.editor_scroll_line = 0;
                 self.active_find_index = 0;
@@ -979,6 +1608,12 @@ impl WorkspaceWorkbenchState {
             FilePreviewKind::Markdown => {
                 let doc = EditorDocument::open_confined(root, rel_path)?;
                 let preview = preview_confined(root, rel_path)?;
+                let title = Path::new(rel_path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(rel_path);
+                self.open_docs.insert(rel_path.to_owned(), doc.clone());
+                self.splits.open_tab(rel_path, title, false, false);
                 self.active_doc = Some(doc);
                 self.active_preview = Some(preview);
                 self.editor_scroll_line = 0;
