@@ -22,6 +22,7 @@ pub const CMD_WORKTREE_STATUS: u16 = 0x0022;
 pub const CMD_WORKTREE_UPDATE_CARD: u16 = 0x0023;
 pub const CMD_WORKTREE_REMOVE: u16 = 0x0024;
 pub const CMD_WORKTREE_DIFF: u16 = 0x0025;
+pub const CMD_WORKTREE_APPLY_PATCH: u16 = 0x0026;
 
 // Orchestration RPC opcodes (0x0030..=0x003F).
 pub const CMD_RUN_CREATE: u16 = 0x0030;
@@ -191,6 +192,26 @@ pub struct WorktreeDiffResp {
     pub worktree_id: String,
     pub diff_utf8: String,
     pub truncated: bool,
+}
+
+/// Request to stage or reverse-apply a bounded unified patch in one worktree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorktreeApplyPatchReq {
+    pub id: String,
+    pub patch_utf8: String,
+    #[serde(default)]
+    pub cached: bool,
+    #[serde(default)]
+    pub reverse: bool,
+}
+
+/// Response confirming a unified patch was applied inside a worktree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorktreeApplyPatchResp {
+    pub worktree_id: String,
+    pub applied: bool,
 }
 
 /// Orchestration task lifecycle state.

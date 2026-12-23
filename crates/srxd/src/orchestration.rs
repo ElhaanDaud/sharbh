@@ -7,19 +7,23 @@ use srx_proto::{
     GateResolveResp, GateStatus, MailboxCheckReq, MailboxMessage, MailboxSendReq, OrchTaskStatus,
     PairCreateReq, PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord, RunCreateReq,
     RunRecord, RunUpdateReq, TaskCreateReq, TaskListReq, TaskRecord, TaskUpdateReq, WorkerDoneReq,
-    WorkerStartReq, WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
-    WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq, WorktreeStatusReq, WorktreeStatusResp,
+    WorkerStartReq, WorktreeApplyPatchReq, WorktreeApplyPatchResp, WorktreeCardState,
+    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
+    WorktreeRemoveReq, WorktreeStatusReq, WorktreeStatusResp,
 };
 use srx_sys::{CowClone, NativeCowClone, OsClock, SystemClock};
 use std::ffi::OsString;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
 /// Maximum mailbox message body size in bytes (`256 KiB`).
 pub const MAX_MAILBOX_BODY_BYTES: usize = 256 * 1024;
 /// Maximum unified Git diff payload returned by `worktree_diff` (`256 KiB`).
 pub const MAX_WORKTREE_DIFF_BYTES: usize = 256 * 1024;
+/// Maximum unified patch payload accepted by `worktree_apply_patch` (`2 MiB`).
+pub const MAX_WORKTREE_APPLY_PATCH_BYTES: usize = 2 * 1024 * 1024;
 
 fn sidecar_path(base: &Path, suffix: &str) -> PathBuf {
     let mut os: OsString = base.as_os_str().to_owned();
@@ -488,7 +492,17 @@ impl OrchestrationStore {
             });
         }
         let mut cmd = hardened_git_command(path);
-        cmd.args(["diff", "--no-color", "--unified=3"]);
+        cmd.args([
+            "-c",
+            "diff.external=",
+            "-c",
+            "core.pager=cat",
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--unified=3",
+        ]);
         if req.cached {
             cmd.arg("--cached");
         }
@@ -516,6 +530,85 @@ impl OrchestrationStore {
             worktree_id: record.id,
             diff_utf8,
             truncated,
+        })
+    }
+
+    pub fn worktree_apply_patch(
+        &self,
+        req: &WorktreeApplyPatchReq,
+    ) -> Result<WorktreeApplyPatchResp, DaemonError> {
+        validate_patch_payload(&req.patch_utf8)?;
+        let record = self.find_worktree(&req.id)?;
+        let path = Path::new(&record.path);
+        if path.parent() != Some(self.worktrees_dir.as_path()) {
+            return Err(DaemonError::BadRequest(
+                "worktree path escapes state directory".to_owned(),
+            ));
+        }
+        let meta = std::fs::symlink_metadata(path).map_err(|e| {
+            DaemonError::BadRequest(format!("cannot stat worktree {}: {e}", path.display()))
+        })?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+            return Err(DaemonError::BadRequest(format!(
+                "refusing symlink or non-directory worktree: {}",
+                path.display()
+            )));
+        }
+        if !path.join(".git").exists() {
+            return Err(DaemonError::BadRequest(
+                "worktree is not a git repository".to_owned(),
+            ));
+        }
+        let mut cmd = hardened_git_command(path);
+        cmd.args(["apply", "--unidiff-zero"]);
+        if req.cached {
+            cmd.arg("--cached");
+        }
+        if req.reverse {
+            cmd.arg("--reverse");
+        }
+        let mut child = cmd
+            .arg("-")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| DaemonError::Io(format!("git apply failed to start: {e}")))?;
+        let patch_bytes = req.patch_utf8.as_bytes().to_vec();
+        let writer = child
+            .stdin
+            .take()
+            .map(|mut stdin| std::thread::spawn(move || stdin.write_all(&patch_bytes)));
+        let output = child
+            .wait_with_output()
+            .map_err(|e| DaemonError::Io(format!("git apply wait failed: {e}")))?;
+        if let Some(handle) = writer {
+            match handle.join() {
+                Ok(Ok(())) => {}
+                Ok(Err(e))
+                    if e.kind() == std::io::ErrorKind::BrokenPipe && !output.status.success() => {}
+                Ok(Err(e)) => {
+                    return Err(DaemonError::Io(format!(
+                        "git apply stdin write failed: {e}"
+                    )));
+                }
+                Err(_) => {
+                    return Err(DaemonError::Io(
+                        "git apply stdin writer thread panicked".to_owned(),
+                    ));
+                }
+            }
+        }
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(DaemonError::Io(format!(
+                "git apply failed: {}",
+                stderr.trim()
+            )));
+        }
+        Ok(WorktreeApplyPatchResp {
+            worktree_id: record.id,
+            applied: true,
         })
     }
 
@@ -1485,6 +1578,206 @@ fn store_err(err: rusqlite::Error) -> DaemonError {
     DaemonError::Store(err.to_string())
 }
 
+fn validate_patch_path(raw: &str) -> Result<(), DaemonError> {
+    let trimmed = raw.trim();
+    if trimmed == "/dev/null" || trimmed.is_empty() {
+        return Ok(());
+    }
+    let stripped = trimmed
+        .strip_prefix("a/")
+        .or_else(|| trimmed.strip_prefix("b/"))
+        .unwrap_or(trimmed);
+    if stripped.starts_with('/') || stripped.starts_with('\\') {
+        return Err(DaemonError::BadRequest(format!(
+            "patch path must be relative: {raw}"
+        )));
+    }
+    for comp in stripped.split(['/', '\\']) {
+        if comp == ".." {
+            return Err(DaemonError::BadRequest(format!(
+                "patch path contains traversal: {raw}"
+            )));
+        }
+        let lower = comp.to_ascii_lowercase();
+        if lower == ".git" || lower == ".githooks" {
+            return Err(DaemonError::BadRequest(format!(
+                "patch targets protected path: {raw}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn validate_patch_payload(patch: &str) -> Result<(), DaemonError> {
+    if patch.trim().is_empty() {
+        return Err(DaemonError::BadRequest("patch cannot be empty".to_owned()));
+    }
+    if patch.len() > MAX_WORKTREE_APPLY_PATCH_BYTES {
+        return Err(DaemonError::BadRequest(format!(
+            "patch exceeds {MAX_WORKTREE_APPLY_PATCH_BYTES} byte limit"
+        )));
+    }
+    if patch.bytes().any(|b| b == 0) {
+        return Err(DaemonError::BadRequest(
+            "patch contains forbidden NUL byte".to_owned(),
+        ));
+    }
+    if patch.chars().any(|c| {
+        matches!(
+            c,
+            '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        )
+    }) {
+        return Err(DaemonError::BadRequest(
+            "patch contains forbidden BiDi override character".to_owned(),
+        ));
+    }
+    for line in patch.lines() {
+        if let Some(rest) = line.strip_prefix("diff --git ") {
+            for token in rest.split_whitespace() {
+                validate_patch_path(token)?;
+            }
+        } else if let Some(rest) = line.strip_prefix("--- ") {
+            let path_part = rest.split('\t').next().unwrap_or(rest);
+            validate_patch_path(path_part)?;
+        } else if let Some(rest) = line.strip_prefix("+++ ") {
+            let path_part = rest.split('\t').next().unwrap_or(rest);
+            validate_patch_path(path_part)?;
+        }
+    }
+    Ok(())
+}
+
 fn lock_err() -> DaemonError {
     DaemonError::Store("orchestration mutex poisoned".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run_git(dir: &Path, args: &[&str]) {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .output()
+            .unwrap_or_else(|e| panic!("git {args:?}: {e}"));
+        assert!(
+            out.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    #[test]
+    fn worktree_apply_patch_stages_reverses_and_blocks_unsafe_patches() {
+        let base = std::env::temp_dir().join(format!("srxd-patch-test-{}", uuid::Uuid::now_v7()));
+        let ws = base.join("ws");
+        let state = base.join("state");
+        std::fs::create_dir_all(&ws).unwrap_or_else(|e| panic!("mkdir ws: {e}"));
+        std::fs::create_dir_all(&state).unwrap_or_else(|e| panic!("mkdir state: {e}"));
+
+        let store =
+            OrchestrationStore::open(&state, ws.clone()).unwrap_or_else(|e| panic!("open: {e}"));
+        let wt_path = store.worktrees_dir.join("patch-wt");
+        std::fs::create_dir_all(&wt_path).unwrap_or_else(|e| panic!("mkdir wt: {e}"));
+
+        run_git(&wt_path, &["init"]);
+        run_git(&wt_path, &["config", "user.name", "Sharbh Test"]);
+        run_git(&wt_path, &["config", "user.email", "test@sharbh.dev"]);
+        let sample = wt_path.join("sample.txt");
+        let base_lines: Vec<String> = (1..=12).map(|i| format!("line-{i:02}")).collect();
+        std::fs::write(&sample, format!("{}\n", base_lines.join("\n")))
+            .unwrap_or_else(|e| panic!("write sample: {e}"));
+        run_git(&wt_path, &["add", "sample.txt"]);
+        run_git(&wt_path, &["commit", "-m", "init"]);
+
+        let now_ns = SystemClock.now_ns();
+        let conn = store.conn.lock().unwrap_or_else(|e| panic!("lock: {e}"));
+        conn.execute(
+            "INSERT INTO worktrees (id, slug, branch, path, base_ref, card_state, created_ns, updated_ns)
+             VALUES ('wt-p1', 'patch-wt', 'task/patch-wt', ?1, 'HEAD', 'in-progress', ?2, ?2)",
+            params![wt_path.to_string_lossy().into_owned(), now_ns],
+        )
+        .unwrap_or_else(|e| panic!("insert wt: {e}"));
+        drop(conn);
+
+        // Modify line 2 to stage and line 11 to reverse-apply.
+        let mut modified = base_lines;
+        modified[1] = "line-02-staged".to_owned();
+        modified[10] = "line-11-rev".to_owned();
+        std::fs::write(&sample, format!("{}\n", modified.join("\n")))
+            .unwrap_or_else(|e| panic!("write mod: {e}"));
+
+        let stage_patch =
+            "--- a/sample.txt\n+++ b/sample.txt\n@@ -2,1 +2,1 @@\n-line-02\n+line-02-staged\n";
+        let staged = store
+            .worktree_apply_patch(&WorktreeApplyPatchReq {
+                id: "wt-p1".to_owned(),
+                patch_utf8: stage_patch.to_owned(),
+                cached: true,
+                reverse: false,
+            })
+            .unwrap_or_else(|e| panic!("stage patch: {e}"));
+        assert!(staged.applied);
+
+        let cached_diff = store
+            .worktree_diff(&WorktreeDiffReq {
+                id: "wt-p1".to_owned(),
+                cached: true,
+            })
+            .unwrap_or_else(|e| panic!("cached diff: {e}"));
+        assert!(cached_diff.diff_utf8.contains("+line-02-staged"));
+
+        let rev_patch =
+            "--- a/sample.txt\n+++ b/sample.txt\n@@ -11,1 +11,1 @@\n-line-11\n+line-11-rev\n";
+        let reversed = store
+            .worktree_apply_patch(&WorktreeApplyPatchReq {
+                id: "wt-p1".to_owned(),
+                patch_utf8: rev_patch.to_owned(),
+                cached: false,
+                reverse: true,
+            })
+            .unwrap_or_else(|e| panic!("reverse patch: {e}"));
+        assert!(reversed.applied);
+        let after = std::fs::read_to_string(&sample).unwrap_or_else(|e| panic!("read: {e}"));
+        assert!(after.contains("line-11\n"));
+        assert!(!after.contains("line-11-rev"));
+
+        // Reject unsafe patches fail-closed.
+        for bad in [
+            "",
+            "--- a/sample.txt\n+++ b/sample.txt\n@@ -1,1 +1,1 @@\n-a\n+b\0c\n",
+            "--- a/sample.txt\n+++ b/sample.txt\n@@ -1,1 +1,1 @@\n-a\n+\u{202E}b\n",
+            "--- a/../outside.txt\n+++ b/../outside.txt\n@@ -1,1 +1,1 @@\n-a\n+b\n",
+            "--- a/.githooks/pre-commit\n+++ b/.githooks/pre-commit\n@@ -1,1 +1,1 @@\n-a\n+b\n",
+            "--- a/.GIT/config\n+++ b/.GIT/config\n@@ -1,1 +1,1 @@\n-a\n+b\n",
+        ] {
+            assert!(
+                store
+                    .worktree_apply_patch(&WorktreeApplyPatchReq {
+                        id: "wt-p1".to_owned(),
+                        patch_utf8: bad.to_owned(),
+                        cached: false,
+                        reverse: false,
+                    })
+                    .is_err(),
+                "expected rejection for bad patch: {bad:?}"
+            );
+        }
+        assert!(
+            store
+                .worktree_apply_patch(&WorktreeApplyPatchReq {
+                    id: "wt-p1".to_owned(),
+                    patch_utf8: "x".repeat(MAX_WORKTREE_APPLY_PATCH_BYTES + 1),
+                    cached: false,
+                    reverse: false,
+                })
+                .is_err()
+        );
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

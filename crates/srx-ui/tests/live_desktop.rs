@@ -8,24 +8,24 @@ mod unix_desktop_tests {
         CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PING, CMD_PLAN_GRAPH, CMD_RELAY_PROBE,
         CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
         CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN,
-        CMD_SESSION_WRITE, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_CREATE,
-        CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD,
-        ContentDigest, EgressTier, FrameFlags, IndexStatusResp, KIND_CLIENT_HELLO,
-        KIND_SERVER_HELLO, LiveSessionInfo, MapRpcNode, MapRpcRequest, MapRpcResponse, McpCallResp,
-        McpGrantDto, McpGrantsListResp, McpProbeResp, McpRevokeResp, McpServerStatusDto,
-        McpStatusResp, McpToolStubDto, PairCreateReq, PairedDeviceRecord, PendingApprovalRecord,
-        PlanItemId, PlanKind, PlanListItem, PlanListResponse, PlanMutationOp, PlanMutationResponse,
-        PlanOp, PlanProposalApplyResponse, PlanProposalBatch, PlanProposalEntry,
-        PlanProposeRequest, PlanProposeResponse, ProtoVersion, RelayProbeResp, RelayStatusResp,
-        RpcEnvelope, RunCreateReq, RunRecord, RunUpdateReq, ServerHello, SessionKillReq,
-        SessionReadReq, SessionReadResp, SessionResizeReq, SessionSpawnReq, SessionWriteReq,
-        SocketPlane, StreamSeqTracker, TrustRank, VerifySelfTestResp, VerifyStatusResp,
-        WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
-        WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq, read_wire_frame, rpc_kind,
-        write_wire_frame,
+        CMD_SESSION_WRITE, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_APPLY_PATCH,
+        CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
+        CMD_WORKTREE_UPDATE_CARD, ContentDigest, EgressTier, FrameFlags, IndexStatusResp,
+        KIND_CLIENT_HELLO, KIND_SERVER_HELLO, LiveSessionInfo, MapRpcNode, MapRpcRequest,
+        MapRpcResponse, McpCallResp, McpGrantDto, McpGrantsListResp, McpProbeResp, McpRevokeResp,
+        McpServerStatusDto, McpStatusResp, McpToolStubDto, PairCreateReq, PairedDeviceRecord,
+        PendingApprovalRecord, PlanItemId, PlanKind, PlanListItem, PlanListResponse,
+        PlanMutationOp, PlanMutationResponse, PlanOp, PlanProposalApplyResponse, PlanProposalBatch,
+        PlanProposalEntry, PlanProposeRequest, PlanProposeResponse, ProtoVersion, RelayProbeResp,
+        RelayStatusResp, RpcEnvelope, RunCreateReq, RunRecord, RunUpdateReq, ServerHello,
+        SessionKillReq, SessionReadReq, SessionReadResp, SessionResizeReq, SessionSpawnReq,
+        SessionWriteReq, SocketPlane, StreamSeqTracker, TrustRank, VerifySelfTestResp,
+        VerifyStatusResp, WorktreeApplyPatchReq, WorktreeApplyPatchResp, WorktreeCardState,
+        WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp,
+        WorktreeRecord, WorktreeRemoveReq, read_wire_frame, rpc_kind, write_wire_frame,
     };
     use srx_ui::{DesktopLiveAction, DesktopLiveResult, DesktopShell, HeadlessDesktopBackend};
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::sync::{Arc, Mutex};
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -627,7 +627,33 @@ mod unix_desktop_tests {
                                         id: "wt-1".to_owned(),
                                         cached: false,
                                     });
-                                let diff_utf8 = if req.cached {
+                                let maybe_path = {
+                                    let guard = orch_state
+                                        .lock()
+                                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                    guard
+                                        .worktrees
+                                        .iter()
+                                        .find(|w| w.id == req.id)
+                                        .map(|w| w.path.clone())
+                                };
+                                let diff_utf8 = if let Some(ref wt_path) = maybe_path
+                                    && Path::new(wt_path).join(".git").exists()
+                                {
+                                    let mut cmd = std::process::Command::new("git");
+                                    cmd.arg("-C").arg(wt_path).args([
+                                        "diff",
+                                        "--no-color",
+                                        "--unified=3",
+                                    ]);
+                                    if req.cached {
+                                        cmd.arg("--cached");
+                                    }
+                                    cmd.env("GIT_CONFIG_NOSYSTEM", "1")
+                                        .output()
+                                        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+                                        .unwrap_or_default()
+                                } else if req.cached {
                                     "diff --git a/src/staged_diff.rs b/src/staged_diff.rs\n--- a/src/staged_diff.rs\n+++ b/src/staged_diff.rs\n@@ -1,2 +1,2 @@\n-old_staged\n+new_staged_line\n ctx\n".to_owned()
                                 } else {
                                     "diff --git a/src/daemon_diff.rs b/src/daemon_diff.rs\n--- a/src/daemon_diff.rs\n+++ b/src/daemon_diff.rs\n@@ -1,2 +1,2 @@\n-old_line\n+new_daemon_line\n ctx\n".to_owned()
@@ -636,6 +662,64 @@ mod unix_desktop_tests {
                                     worktree_id: req.id,
                                     diff_utf8,
                                     truncated: false,
+                                })
+                                .unwrap_or_default()
+                            }
+                            CMD_WORKTREE_APPLY_PATCH => {
+                                use std::io::Write as _;
+                                let req: WorktreeApplyPatchReq = serde_json::from_slice(
+                                    &env.body_bytes,
+                                )
+                                .unwrap_or(WorktreeApplyPatchReq {
+                                    id: "wt-1".to_owned(),
+                                    patch_utf8: String::new(),
+                                    cached: false,
+                                    reverse: false,
+                                });
+                                let maybe_path = {
+                                    let guard = orch_state
+                                        .lock()
+                                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                    guard
+                                        .worktrees
+                                        .iter()
+                                        .find(|w| w.id == req.id)
+                                        .map(|w| w.path.clone())
+                                };
+                                if let Some(ref wt_path) = maybe_path
+                                    && Path::new(wt_path).join(".git").exists()
+                                {
+                                    let mut cmd = std::process::Command::new("git");
+                                    cmd.arg("-C").arg(wt_path).args(["apply", "--unidiff-zero"]);
+                                    if req.cached {
+                                        cmd.arg("--cached");
+                                    }
+                                    if req.reverse {
+                                        cmd.arg("--reverse");
+                                    }
+                                    let mut child = cmd
+                                        .arg("-")
+                                        .stdin(std::process::Stdio::piped())
+                                        .stdout(std::process::Stdio::piped())
+                                        .stderr(std::process::Stdio::piped())
+                                        .env("GIT_CONFIG_NOSYSTEM", "1")
+                                        .spawn()
+                                        .unwrap_or_else(|e| panic!("mock git apply spawn: {e}"));
+                                    if let Some(mut stdin) = child.stdin.take() {
+                                        let _ = stdin.write_all(req.patch_utf8.as_bytes());
+                                    }
+                                    let out = child
+                                        .wait_with_output()
+                                        .unwrap_or_else(|e| panic!("mock git apply wait: {e}"));
+                                    assert!(
+                                        out.status.success(),
+                                        "mock git apply failed: {}",
+                                        String::from_utf8_lossy(&out.stderr)
+                                    );
+                                }
+                                serde_json::to_vec(&WorktreeApplyPatchResp {
+                                    worktree_id: req.id,
+                                    applied: true,
                                 })
                                 .unwrap_or_default()
                             }

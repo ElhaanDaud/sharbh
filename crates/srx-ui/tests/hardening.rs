@@ -370,3 +370,31 @@ fn workbench_layout_persistence_enforces_0600_clamps_rotates_corrupt_and_rejects
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn ui_crate_contains_zero_direct_process_commands() {
+    fn visit(dir: &std::path::Path, hits: &mut Vec<String>) {
+        let entries =
+            std::fs::read_dir(dir).unwrap_or_else(|e| panic!("read_dir {}: {e}", dir.display()));
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                visit(&path, hits);
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+                let text = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+                if text.contains("Command::new(") {
+                    hits.push(path.display().to_string());
+                }
+            }
+        }
+    }
+
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut hits = Vec::new();
+    visit(&src, &mut hits);
+    assert!(
+        hits.is_empty(),
+        "direct Command::new found in srx-ui/src: {hits:?}"
+    );
+}

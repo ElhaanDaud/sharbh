@@ -53,9 +53,9 @@ use srx_proto::{
     SessionReadReq, SessionResizeReq, SessionSpawnReq, SessionWriteReq, SocketPlane,
     SwarmPushEvent, TaskCreateReq, TaskListReq, TaskUpdateReq, WorkDispatchRequest,
     WorkDispatchResponse, WorkTaskExecutionDto, WorkTaskSpec, WorkWaveWorkerRequest,
-    WorkWaveWorkerResponse, WorkerDoneReq, WorkerHealthDto, WorkerStartReq, WorktreeCardUpdateReq,
-    WorktreeCreateReq, WorktreeDiffReq, WorktreeRemoveReq, WorktreeStatusReq, decode_ext_tlv,
-    rpc_kind,
+    WorkWaveWorkerResponse, WorkerDoneReq, WorkerHealthDto, WorkerStartReq, WorktreeApplyPatchReq,
+    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeRemoveReq,
+    WorktreeStatusReq, decode_ext_tlv, rpc_kind,
 };
 pub use srx_proto::{
     AuditExportReq, AuditExportResp, AuditExportRowDto, AuditTableSummaryDto, CMD_APPROVAL_DECIDE,
@@ -77,10 +77,10 @@ pub use srx_proto::{
     CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
     CMD_SHUTDOWN, CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN,
     CMD_TASK_CREATE, CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST,
-    CMD_VERIFY_STATUS, CMD_VOICE_SESSION, CMD_WORKER_DONE, CMD_WORKER_START, CMD_WORKTREE_CREATE,
-    CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS,
-    CMD_WORKTREE_UPDATE_CARD, DiagBundleDto, IndexStatusResp, RelayProbeResp, RelayStatusResp,
-    VerifySelfTestResp, VerifyStatusResp,
+    CMD_VERIFY_STATUS, CMD_VOICE_SESSION, CMD_WORKER_DONE, CMD_WORKER_START,
+    CMD_WORKTREE_APPLY_PATCH, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
+    CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, DiagBundleDto,
+    IndexStatusResp, RelayProbeResp, RelayStatusResp, VerifySelfTestResp, VerifyStatusResp,
 };
 use srx_sandbox::{DoctorReport, LocalSandboxProvider, run_doctor_probes};
 use srx_store::{
@@ -644,6 +644,10 @@ impl DaemonRuntime {
             CMD_WORKTREE_DIFF => {
                 let req: WorktreeDiffReq = decode_json(&env.body_bytes)?;
                 encode_json(&self.orch.worktree_diff(&req)?)
+            }
+            CMD_WORKTREE_APPLY_PATCH => {
+                let req: WorktreeApplyPatchReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.worktree_apply_patch(&req)?)
             }
             CMD_RUN_CREATE => {
                 let req: RunCreateReq = decode_json(&env.body_bytes)?;

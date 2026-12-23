@@ -54,15 +54,13 @@ use srx_proto::{
     SessionKillReq, SessionReadReq, SessionResizeReq, SessionSpawnReq, SessionWriteReq,
     SurfaceKind, SwarmEventSubscribeRequest, SwarmPushEvent, VerifySelfTestResp, VerifyStatusResp,
     WorkDispatchManifest, WorkDispatchRequest, WorkDispatchResponse, WorkTaskSpec,
-    WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
-    WorktreeRemoveReq,
+    WorktreeApplyPatchReq, WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq,
+    WorktreeDiffReq, WorktreeRemoveReq,
 };
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
 /// Maximum buffered UTF-8 scrollback per PTY session (128 KiB).
@@ -273,100 +271,6 @@ fn parse_unified_diff_with_headers(diff_text: &str) -> (Vec<ReviewHunkEntry>, Hu
 /// Parses unified diff text into bounded [`ReviewHunkEntry`] items.
 pub fn parse_unified_diff_hunks(diff_text: &str) -> Vec<ReviewHunkEntry> {
     parse_unified_diff_with_headers(diff_text).0
-}
-
-const MAX_GIT_APPLY_PATCH_BYTES: usize = 2 * 1024 * 1024;
-const MAX_UI_DIFF_BYTES: usize = 256 * 1024;
-
-fn hardened_git_cmd(wt_path: &Path) -> Result<Command, SurfaceError> {
-    let meta = std::fs::symlink_metadata(wt_path)
-        .map_err(|e| SurfaceError::Platform(format!("cannot stat worktree path: {e}")))?;
-    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
-        return Err(SurfaceError::Platform(
-            "refusing symlink or non-directory worktree path".to_owned(),
-        ));
-    }
-    #[cfg(windows)]
-    const NULL_DEV: &str = "NUL";
-    #[cfg(not(windows))]
-    const NULL_DEV: &str = "/dev/null";
-
-    let mut cmd = Command::new("git");
-    cmd.arg("-C")
-        .arg(wt_path)
-        .args([
-            "-c",
-            "core.fsmonitor=false",
-            "-c",
-            &format!("core.hooksPath={NULL_DEV}"),
-            "-c",
-            "protocol.ext.allow=never",
-        ])
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", NULL_DEV)
-        .env("GIT_TERMINAL_PROMPT", "0");
-    Ok(cmd)
-}
-
-fn run_git_apply(
-    wt_path: &Path,
-    patch: &str,
-    cached: bool,
-    reverse: bool,
-) -> Result<(), SurfaceError> {
-    if patch.len() > MAX_GIT_APPLY_PATCH_BYTES {
-        return Err(SurfaceError::Platform(format!(
-            "patch exceeds {MAX_GIT_APPLY_PATCH_BYTES} byte limit"
-        )));
-    }
-    let mut cmd = hardened_git_cmd(wt_path)?;
-    cmd.args(["apply", "--unidiff-zero"]);
-    if cached {
-        cmd.arg("--cached");
-    }
-    if reverse {
-        cmd.arg("--reverse");
-    }
-    let mut child = cmd
-        .arg("-")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| SurfaceError::Platform(format!("git apply failed to start: {e}")))?;
-    let patch_bytes = patch.as_bytes().to_vec();
-    let writer_handle = child
-        .stdin
-        .take()
-        .map(|mut stdin| std::thread::spawn(move || stdin.write_all(&patch_bytes)));
-    let output = child
-        .wait_with_output()
-        .map_err(|e| SurfaceError::Platform(format!("git apply wait failed: {e}")))?;
-    if let Some(handle) = writer_handle {
-        match handle.join() {
-            Ok(Ok(())) => {}
-            Ok(Err(e))
-                if e.kind() == std::io::ErrorKind::BrokenPipe && !output.status.success() => {}
-            Ok(Err(e)) => {
-                return Err(SurfaceError::Platform(format!(
-                    "git apply stdin write failed: {e}"
-                )));
-            }
-            Err(_) => {
-                return Err(SurfaceError::Platform(
-                    "git apply stdin writer thread panicked".to_owned(),
-                ));
-            }
-        }
-    }
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(SurfaceError::Platform(format!(
-            "git apply failed: {}",
-            stderr.trim()
-        )));
-    }
-    Ok(())
 }
 
 /// Converts a compiled `srx-icons` RGBA8 token into a normalized GPUI [`Rgba`] color.
@@ -974,7 +878,7 @@ impl SharbhDesktopView {
         self.last_rejected_patches.clear();
         self.selected_hunk_index = 0;
         self.status_message = format!("Selected worktree {worktree_id}.");
-        if self.active_tab == DesktopTab::Diff && self.selected_worktree_git_dir().is_some() {
+        if self.active_tab == DesktopTab::Diff && self.shell.daemon_state_dir().is_some() {
             let _ = self.load_selected_worktree_diff();
         }
     }
@@ -2444,23 +2348,43 @@ impl SharbhDesktopView {
         .detach();
     }
 
-    fn selected_worktree_git_dir(&self) -> Option<PathBuf> {
-        let wt = self
-            .selected_worktree
-            .as_deref()
-            .and_then(|id| {
-                self.shell
-                    .live_state()
-                    .worktrees
-                    .iter()
-                    .find(|w| w.id == id)
-            })
-            .or_else(|| self.shell.live_state().worktrees.first())?;
-        let wt_path = Path::new(&wt.path);
-        if wt_path.is_dir() && wt_path.join(".git").exists() {
-            Some(wt_path.to_path_buf())
-        } else {
-            None
+    fn active_worktree_id(&self) -> Option<String> {
+        self.selected_worktree.clone().or_else(|| {
+            self.shell
+                .live_state()
+                .worktrees
+                .first()
+                .map(|w| w.id.clone())
+        })
+    }
+
+    fn apply_worktree_patch_via_daemon(
+        &mut self,
+        patch_utf8: String,
+        cached: bool,
+        reverse: bool,
+    ) -> Result<(), SurfaceError> {
+        if self.shell.daemon_state_dir().is_none() {
+            return Ok(());
+        }
+        let Some(id) = self.active_worktree_id() else {
+            return Ok(());
+        };
+        let res = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::WorktreeApplyPatch(
+                WorktreeApplyPatchReq {
+                    id,
+                    patch_utf8,
+                    cached,
+                    reverse,
+                },
+            ))?;
+        match res {
+            DesktopLiveResult::WorktreePatchApplied(_) => Ok(()),
+            _ => Err(SurfaceError::Platform(
+                "unexpected daemon response for patch apply".to_owned(),
+            )),
         }
     }
 
@@ -2508,60 +2432,7 @@ impl SharbhDesktopView {
 
     /// Loads `git diff` from the selected worktree path (read-only, hardened config).
     pub fn load_selected_worktree_diff(&mut self) -> Result<usize, SurfaceError> {
-        let wt = self
-            .selected_worktree
-            .as_deref()
-            .and_then(|id| {
-                self.shell
-                    .live_state()
-                    .worktrees
-                    .iter()
-                    .find(|w| w.id == id)
-            })
-            .or_else(|| self.shell.live_state().worktrees.first())
-            .ok_or_else(|| SurfaceError::Platform("no worktree available for diff".to_owned()))?;
-        let wt_path = Path::new(&wt.path);
-        match std::fs::symlink_metadata(wt_path) {
-            Ok(meta) if meta.file_type().is_symlink() => {
-                return Err(SurfaceError::Platform(
-                    "refusing symlink worktree path".to_owned(),
-                ));
-            }
-            Ok(meta) if meta.file_type().is_dir() => {}
-            _ => return self.load_selected_worktree_diff_via_daemon(false),
-        }
-        let output = hardened_git_cmd(wt_path)?
-            .args([
-                "-c",
-                "diff.external=",
-                "-c",
-                "core.pager=cat",
-                "diff",
-                "--no-color",
-                "--no-ext-diff",
-                "--no-textconv",
-                "--unified=3",
-            ])
-            .output()
-            .map_err(|e| SurfaceError::Platform(format!("git diff failed: {e}")))?;
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            return Err(SurfaceError::Platform(format!(
-                "git diff exited with error: {}",
-                stderr.trim()
-            )));
-        }
-        let raw_text = String::from_utf8_lossy(&output.stdout);
-        let text = if raw_text.len() > MAX_UI_DIFF_BYTES {
-            let mut end = MAX_UI_DIFF_BYTES;
-            while end > 0 && !raw_text.is_char_boundary(end) {
-                end -= 1;
-            }
-            &raw_text[..end]
-        } else {
-            &raw_text
-        };
-        Ok(self.load_unified_diff(text))
+        self.load_selected_worktree_diff_via_daemon(false)
     }
 
     /// Loads a read-only unified diff (`working tree` or `staged`) over live `srxd` `CMD_WORKTREE_DIFF`.
@@ -2648,10 +2519,8 @@ impl SharbhDesktopView {
         else {
             return Ok(());
         };
-        if let Some(wt_path) = self.selected_worktree_git_dir() {
-            let patch = self.format_hunk_patch(&hunk);
-            run_git_apply(&wt_path, &patch, true, false)?;
-        }
+        let patch = self.format_hunk_patch(&hunk);
+        self.apply_worktree_patch_via_daemon(patch, true, false)?;
         let removed = self
             .shell
             .diff_review
@@ -2686,10 +2555,8 @@ impl SharbhDesktopView {
                 "cannot reject human edit hunk".to_owned(),
             ));
         }
-        if let Some(wt_path) = self.selected_worktree_git_dir() {
-            let patch = self.format_hunk_patch(&hunk);
-            run_git_apply(&wt_path, &patch, false, true)?;
-        }
+        let patch = self.format_hunk_patch(&hunk);
+        self.apply_worktree_patch_via_daemon(patch, false, true)?;
         let removed = self
             .shell
             .diff_review
@@ -2719,11 +2586,11 @@ impl SharbhDesktopView {
             .map(|h| self.format_hunk_patch(h))
             .collect();
         let mut applied_patches: Vec<String> = Vec::new();
-        if let Some(wt_path) = self.selected_worktree_git_dir() {
+        if self.shell.daemon_state_dir().is_some() && self.active_worktree_id().is_some() {
             for patch in agent_patches.iter().rev() {
-                if let Err(err) = run_git_apply(&wt_path, patch, false, true) {
+                if let Err(err) = self.apply_worktree_patch_via_daemon(patch.clone(), false, true) {
                     for prev in applied_patches.iter().rev() {
-                        let _ = run_git_apply(&wt_path, prev, false, false);
+                        let _ = self.apply_worktree_patch_via_daemon(prev.clone(), false, false);
                     }
                     return Err(err);
                 }
@@ -2745,11 +2612,10 @@ impl SharbhDesktopView {
         let Some(toast) = self.shell.diff_review.active_toast.clone() else {
             return Ok(());
         };
-        if let Some(wt_path) = self.selected_worktree_git_dir()
-            && !self.last_rejected_patches.is_empty()
-        {
-            for patch in self.last_rejected_patches.iter().rev() {
-                run_git_apply(&wt_path, patch, false, false)?;
+        if !self.last_rejected_patches.is_empty() {
+            let patches = self.last_rejected_patches.clone();
+            for patch in patches.iter().rev() {
+                self.apply_worktree_patch_via_daemon(patch.clone(), false, false)?;
             }
             self.last_rejected_patches.clear();
         }

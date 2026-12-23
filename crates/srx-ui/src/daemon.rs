@@ -15,8 +15,8 @@ use srx_proto::{
     SessionKillReq, SessionReadReq, SessionReadResp, SessionResizeReq, SessionSpawnReq,
     SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent, TaskCreateReq, TaskListReq,
     TaskRecord, VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse,
-    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
-    WorktreeRemoveReq,
+    WorktreeApplyPatchReq, WorktreeApplyPatchResp, WorktreeCardUpdateReq, WorktreeCreateReq,
+    WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
 };
 #[cfg(unix)]
 use srx_proto::{
@@ -31,8 +31,9 @@ use srx_proto::{
     CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
     CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN,
     CMD_TASK_CREATE, CMD_TASK_LIST, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS,
-    CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
-    CMD_WORKTREE_UPDATE_CARD, GateStatus, LocalRpcClient, SocketPlane, rpc_kind,
+    CMD_WORKTREE_APPLY_PATCH, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
+    CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, GateStatus, LocalRpcClient, SocketPlane,
+    rpc_kind,
 };
 use std::path::{Path, PathBuf};
 
@@ -260,6 +261,7 @@ pub enum DesktopLiveAction {
     UpdateWorktreeCard(WorktreeCardUpdateReq),
     RemoveWorktree(WorktreeRemoveReq),
     WorktreeDiff(WorktreeDiffReq),
+    WorktreeApplyPatch(WorktreeApplyPatchReq),
     CreateRun(RunCreateReq),
     UpdateRun(RunUpdateReq),
     CreateTask(TaskCreateReq),
@@ -351,6 +353,7 @@ impl DesktopLiveAction {
             Self::CreateWorktree(_)
             | Self::UpdateWorktreeCard(_)
             | Self::RemoveWorktree(_)
+            | Self::WorktreeApplyPatch(_)
             | Self::CreateRun(_)
             | Self::UpdateRun(_)
             | Self::CreateTask(_)
@@ -393,6 +396,7 @@ pub enum DesktopLiveResult {
     Snapshot(DesktopLiveState),
     Worktree(WorktreeRecord),
     WorktreeDiff(WorktreeDiffResp),
+    WorktreePatchApplied(WorktreeApplyPatchResp),
     Run(RunRecord),
     Task(TaskRecord),
     Tasks(Vec<TaskRecord>),
@@ -541,6 +545,13 @@ impl DesktopDaemonClient {
                 CMD_WORKTREE_DIFF,
                 &req,
             )?)),
+            DesktopLiveAction::WorktreeApplyPatch(req) => {
+                Ok(DesktopLiveResult::WorktreePatchApplied(call_json(
+                    &mut client,
+                    CMD_WORKTREE_APPLY_PATCH,
+                    &req,
+                )?))
+            }
             DesktopLiveAction::CreateRun(req) => Ok(DesktopLiveResult::Run(call_json(
                 &mut client,
                 CMD_RUN_CREATE,
