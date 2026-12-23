@@ -36,10 +36,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Cloud formatted dictation (`Wispr Flow`):** Streams microphone audio to server-side STT (`Canto-2`) and applies cloud LLM cleanup for fluent technical prose with zero local setup.
-* **Deterministic voice grammars (`Talon Voice`):** Evaluates declarative offline context-scoped rules inside embedded CPython 3 so symbols, flags, and brackets never suffer LLM hallucination.
-* **Local mode pipelines (`Superwhisper`):** Chains on-device speech weights (`Whisper`, `Parakeet`) with configurable post-processing modes and optional cloud refinement.
-* **Two complementary UX patterns:** Dictation handles natural-language prompts and docs; deterministic grammars handle precision editing and hands-free navigation.
+* **Cloud formatted dictation (`Wispr Flow`):** Streams microphone audio to server-side `Canto-2` speech recognition and applies cloud LLM cleanup for fluent prose with zero local model setup.
+* **Textbox capture (`Context Awareness` and `Dictionary`):** Uploads visible active-window text and team `Dictionary` entries to guide cloud formatting unless enterprise `ZDR` tiers disable retention.
+* **Deterministic voice grammars (`Talon Voice`):** Evaluates declarative `.talon` rules inside an offline C/C++ engine with embedded `CPython 3` so symbols and flags avoid LLM hallucination.
+* **Acoustic noises and gaze control (`Tobii 4C/5`):** Maps non-verbal pops and hisses alongside optional `Tobii 4C/5` gaze coordinates to cursor and editor actions.
+* **Community grammar packs (`talonhub/community`):** Distributes open-source `.talon` command sets, though embedded `CPython 3` executes user scripts with full host user privileges.
+* **Linux display lock-in (`X11` vs `Wayland`):** Restricts `Talon Voice` on Linux to `X11` sessions because `Wayland` lacks equivalent global input and accessibility hooks.
+* **Local mode pipelines (`Superwhisper`):** Chains per-app prompt modes over local `Whisper`, `Parakeet`, or `Cohere Transcribe` weights, plus screenshot dictation and optional cloud passes.
+* **Free Linux word cap (`Superwhisper`):** Blends local inference with a `10,000`-word/30-day cloud allowance on Linux while locking full Pro modes behind paid tiers.
+* **Direct injection hazard:** Injects recognized text or keystrokes straight into focused windows without a mandatory preview buffer, which risks destructive shell execution.
+* **Sharbh `srx-voice` pipeline (`FF-VOX-001`):** Runs pure-Rust offline inference atop `sherpa-onnx`, `Parakeet TDT 0.6B INT8`, `silero-vad`, and `Aho-Corasick` hotwords inside `srx-llm`.
+* **Local AST hotwords (`SCIP` and `tree-sitter`):** Supplies symbol names, file paths, and types from local `SCIP` and `tree-sitter` indexes instead of cloud textbox capture.
+* **Sandboxed `Wayland` parity (`AccessKit` and `Cedar`):** Bridges `NSAccessibility` and `AT-SPI` via `AccessKit`, bounds VRAM via `ResourceLeaseBroker`, gates commands via `Cedar`, and logs to `srx-audit.db`.
 
 ```mermaid
 flowchart LR

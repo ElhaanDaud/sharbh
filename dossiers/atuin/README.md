@@ -36,12 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Unified shell + agent session history:** Bridges interactive shell commands (`Ctrl+R`) and **Atuin Threads** so humans and agents share searchable execution context.
-* **Local-first SQLite ledger:** Persists timestamp, duration, exit code, working directory, hostname, username, and session ID offline in SQLite with zero account requirement.
-* **Optional E2E-encrypted sync:** Replicates shell and thread history across developer machines without exposing plaintext commands to the sync relay.
-* **Built-in MCP recall server:** Exposes past commands and agent transcripts to `claude-code`, `codex`, and other MCP clients so agents reuse solved workflows instead of guessing.
-* **Cross-shell hooks (`bash`, `zsh`, `fish`):** Captures interactive commands via shell integration installed by `atuin setup` alongside `atuin resume` session recall.
-* **Why Sharbh supersedes it:** Sharbh unifies terminal history, coding-agent transcripts, cryptographic audit receipts (`srx-audit.db`), `srx-mcp` recall, and `iroh` E2E sync natively inside `srxd` without shell hooks or `curl | sh` installers.
+* **Unified shell and agent history:** Bridges interactive `Ctrl+R` command search and `Atuin Threads` so humans and agents share searchable context.
+* **Local-first SQLite ledger:** Persists timestamp, duration, exit code, current directory, hostname, username, and session ID offline inside local `SQLite` databases.
+* **Cross-shell hook capture:** Installs interactive preexec and precmd hooks for `bash`, `zsh`, and `fish` through `atuin setup`.
+* **Background capture daemon:** Runs a local daemon configured via `daemon.enabled` and `socket_path` (`atuin.sock`) so history writes do not block the prompt.
+* **Agent session thread tracking:** Records coding-agent prompts, replies, and tool calls when `threads.enabled` is active via `atuin threads setup`.
+* **Cross-harness session resume:** Searches past agent conversations through `atuin resume` and transfers threads between `claude-code` and `codex`.
+* **Built-in stdio MCP server:** Exposes command history and agent transcripts over `atuin mcp` so connected coding agents query prior workflows.
+* **Workspace configuration file:** Stores daemon, thread, and `mcp.feedback` settings inside `config.toml` under `ATUIN_HOME` (`~/.atuin/`).
+* **Optional E2E-encrypted sync:** Replicates `SQLite` shell and thread history across workstations without plaintext exposure on the sync relay.
+* **Supply-chain build metadata:** Ships pure-Rust `Cargo.toml` manifests alongside `Cross.toml`, `SECURITY.md`, and `VOUCHED.td` for cross-target `crates.io/crates/atuin` releases.
+* **Why Sharbh supersedes it:** Unifies PTY history, agent transcripts, `srx-audit.db` receipts, `srx-mcp` recall, and `iroh` sync inside `srxd` without shell hooks.
 
 ```mermaid
 flowchart LR
@@ -191,6 +196,8 @@ flowchart LR
 ## Primary Sources
 
 * [atuinsh/atuin Repository (MIT)](https://github.com/atuinsh/atuin)
+* [atuinsh/atuin Releases](https://github.com/atuinsh/atuin/releases)
+* [Atuin Official Website](https://atuin.sh/)
 * [Atuin Official Documentation](https://docs.atuin.sh/)
 
 ---

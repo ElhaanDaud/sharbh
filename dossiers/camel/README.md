@@ -36,10 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Communicative agent abstraction:** `ChatAgent` encapsulates prompts, tools, memory, and model backends so multiple agents converse to decompose tasks.
-* **Society and role-play loops:** Pairs user-role and assistant-role agents in iterative turn-taking dialogs for synthetic data generation and cooperative problem solving.
-* **Multi-surface research monorepo:** Bundles framework code (`camel/`), example apps (`apps/`), backend services (`services/`), profiling (`profiling/`), and datasets (`data/`).
-* **Why Sharbh supersedes it:** Pure-Rust `srx-orch`, `srx-policy`, and `srx-trace` replace unconstrained Python role-play chatter with deterministic, budget-capped, policy-gated worker DAGs.
+* **Communicative `ChatAgent` core:** Encapsulates system prompts, tools, memory, and model backends inside `ChatAgent` instances so agents decompose tasks through turn-based dialog.
+* **Role-play society loop:** Pairs user-role and assistant-role agents in iterative dialogs introduced by the NeurIPS 2023 `CAMEL` architecture for cooperation and scaling studies.
+* **`MCP` and schema validation:** Declares `mcp>=1.3.0,<2`, `pydantic>=2.10.6`, `jsonschema>=4,<5`, `tiktoken`, and `docstring-parser` inside `pyproject.toml` (`0.2.91a7`).
+* **Python runtime and toolchain:** Targets `Python` `>=3.10,<3.15` (`v0.2.90`, `Apache-2.0`) with `camel-ai` installs managed via `uv`, `pip`, `uv.lock`, and `Makefile`.
+* **Research monorepo layout:** Organizes runtime code and experiments across `camel/`, `apps/`, `services/`, `data/`, `docs/`, `examples/`, `misc/`, `profiling/`, `test/`, and `.camel/`.
+* **Standalone HTML log inspection:** Ships `camel_log_viewer.html` at repository root to render recorded multi-agent transcripts and tool calls in a browser.
+* **Ambient secret and lint configs:** Stores API key templates in `.env.example` alongside `.style.yapf` style rules and `.pre-commit-config.yaml` repository hooks.
+* **Synthetic data and world simulation:** Focuses cookbooks at `docs.camel-ai.org` on dataset synthesis, multi-agent task automation, and simulated environments.
+* **Unbounded dialog failure risk:** Free-form agent role-play loops can burn tokens in repetitive chatter without deterministic `DAG` acyclicity or hard turn caps.
+* **Cross-agent taint propagation:** Unvalidated tool outputs read by one `ChatAgent` enter peer message histories unless sandboxed and isolated per worker.
+* **Sharbh deterministic Rust DAGs:** Supersedes Python chatter with `srx-orch` worker graphs, `srx-policy` (`Cedar`, `ADR-0007`), `ByoProxyInjected` auth, `srx-trace`, `srx-audit.db`, and `OTLP`.
 
 ```mermaid
 flowchart LR
@@ -177,7 +184,7 @@ flowchart LR
 ### How Sharbh Outperforms or Uses It
 
 * **Deterministic worker DAGs:** Replaces conversational Python role-play loops with bounded pure-Rust worker graphs inside `srx-orch` with strict turn and cost limits.
-* **Policy-gated delegation:** Checks every worker tool invocation against `Cedar` policies (`srx-policy`) rather than trusting peer-agent dialog instructions.
+* **Policy-gated delegation:** Checks every worker tool invocation against `Cedar` policies (`srx-policy`, `ADR-0007`) rather than trusting peer-agent dialog instructions.
 * **Structured audit ledger:** Replaces static HTML transcript dumps with queryable `srx-audit.db` receipts and `OTLP` spans.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

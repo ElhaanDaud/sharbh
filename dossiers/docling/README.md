@@ -36,10 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Multi-format document ingestion:** Converts office suites, emails, audio, web pages, and complex PDFs into clean AI-ready structured text without ad-hoc per-format glue scripts.
-* **Unified document AST (`DoclingDocument`):** Separates parsing backends from export targets (Markdown, HTML, WebVTT, DocLang), enabling deterministic downstream chunking.
-* **Ecosystem neutrality:** Uses permissive `MIT` licensing and OpenSSF hygiene while integrating cleanly with `uv`, `Ruff`, `Pydantic v2`, and `prek`.
-* **Why Sharbh supersedes it:** Sharbh keeps local code and doc ingestion fast and pure-Rust inside `srx-index` with zero Python/ML model runtime dependency, reserving heavyweight ML OCR strictly for optional out-of-process tools.
+* **Unified AST (`DoclingDocument`):** Normalizes heterogeneous inputs into one `DoclingDocument` schema before export to `Markdown`, `HTML`, `WebVTT`, or `DocLang`.
+* **Office and archive formats:** Parses `DOCX`, `PPTX`, `XLSX`, `EPUB`, and Apple iWork suites (`Pages`, `Numbers`, `Keynote`) without ad-hoc scripts.
+* **PDF layout pipeline:** Extracts page layout, reading order, tables, formulas, code blocks, and image classes as documented in [the technical report](https://arxiv.org/abs/2408.09869).
+* **Media and web ingestion:** Converts `WAV` and `MP3` audio, `PNG`, `TIFF`, and `JPEG` images, `EML`/`MSG` email, `ICS` calendars, `Box Notes`, and `LaTeX`.
+* **Modular package layout:** Organizes runtime code across `docling/` and `packages/`, with docs and verification suites under `docs/` and `tests/`.
+* **Strict module boundaries:** Enforces architecture imports through `tach.toml` alongside Python package metadata in `pyproject.toml` and `uv.lock`.
+* **Developer toolchain:** Standardizes local workflows around `uv`, `Ruff`, `Pydantic v2`, `prek`, `Makefile`, `mkdocs.yml`, and `Dockerfile`.
+* **CLI and SDK surface:** Exposes the `docling` CLI command (`pip install docling`) and Python SDK for deterministic downstream RAG chunking.
+* **Repository agent instructions:** Ships multi-agent repo guidance in `AGENTS.md`, `.agents`, `.claude`, `.codex`, `.opencode`, and `.plans`.
+* **Open governance lineage:** Originated at IBM Research `DS4SD`, `docling-project/docling` ships `MIT` licensing, `CITATION.cff`, `MAINTAINERS.md`, and an OpenSSF Best Practices badge.
+* **Sharbh replacement posture:** Replaces Python and ML runtime weight in `srx-index` with pure-Rust AST parsing and isolates binary decoders inside `srx-sandbox`.
 
 ```mermaid
 flowchart LR

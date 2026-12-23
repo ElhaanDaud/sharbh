@@ -33,11 +33,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Mandatory-capable `Plan Mode`:** Uses read-only permissions to inspect dependencies, ask clarifying questions on architecture and edge cases, and build a reviewable roadmap before editing any file.
-* **Kanban subtask decomposition (`Verdent Deck`):** Breaks a plain-language goal into parallel subtasks tracked on a visual board.
-* **Isolated parallel workers:** Spawns each subtask in its own bounded context window and isolated Git worktree or independent clone so backend, tests, and frontend execute without conflicts.
-* **Local automated `Reviewer` subagent:** Scans diffs and runs checks, ranking issues `P0` to `P2` before integration.
-* **Split-model routing:** Supports routing heavy planning steps to stronger models and implementation steps to faster, lower-cost models via BYOK.
+* **Read-only `Plan Mode`:** Inspects repository dependencies with read-only permissions, asks targeted architecture questions, and builds a reviewable roadmap before any file edit.
+* **Mode toggle shortcuts (`Shift+Tab` and `Ctrl+.`):** Switches the active session between read-only `Plan Mode` and write-capable `Agent Mode` inside `Verdent Deck`.
+* **Kanban subtask board (`Verdent Deck`):** Splits a plain-language goal into parallel subtasks after the developer clicks `Start Building` on the desktop board.
+* **Isolated `git worktree` and `git clone` workers:** Assigns each subtask to a separate context window and an isolated `git worktree` or `git clone` directory.
+* **Local `Reviewer` subagent:** Inspects branch diffs and test outputs, then classifies defects into `P0`, `P1`, and `P2` severity tiers before branch integration.
+* **Split-model `BYOK` routing:** Routes heavy architecture discovery to frontier models and sends parallel subtask edits to faster, lower-cost models via `BYOK`.
+* **IDE companion extensions (`VS Code` and `JetBrains`):** Syncs task status, roadmap rules, and diff triage between `Verdent Deck` and `VS Code` or `JetBrains` editors.
+* **Remote `Verdent Cloud` runners:** Offloads background subtasks to hosted `Verdent Cloud` runners while desktop sessions track branch progress on `macOS` and `Windows`.
+* **Global and project rule files:** Stores instruction boundaries and review parameters across user-level and workspace-level rule scopes (`docs.verdent.ai`).
+* **Missing OS kernel confinement:** Lacks documented `Landlock` or `Seatbelt` enforcement during `Agent Mode`, which leaves prompt-level `Plan Mode` guards unverified.
+* **Sharbh `features/plan.md` and `SHA-256` gate:** Replaces closed Kanban state with Git-backed `features/plan.md` graphs and `SHA-256` signed approvals in `srx-kernel`.
+* **Sharbh `Cedar` and `srxd` execution control:** Enforces read-only discovery in `srx-sandbox` (`Cedar`), bounds worker concurrency via `ResourceLeaseBroker` (`SQLite`), and logs reviews in `srx-audit.db`.
 
 ```mermaid
 flowchart LR

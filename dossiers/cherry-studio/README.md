@@ -35,12 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Custom scoped agents:** Creates agents with dedicated instructions, workspaces, models, and tool permissions.
-* **File, browser, and computer automation:** Gives desktop agents tools to edit files, run commands, browse pages, and drive GUI automation.
-* **Skills and `MCP` extensibility:** Extends agent capabilities with reusable Skills and `MCP` servers.
-* **Scheduled tasks and Channels:** Automates recurring agent jobs and routes outputs through messaging platform Channels.
-* **Local knowledge bases:** Indexes local files, folders, and web pages for retrieval directly inside agent workflows.
-* **Multi-model side-by-side comparison:** Compares responses from multiple models inside one unified conversation thread.
+* **Electron desktop runtime:** Runs a multi-process `TypeScript` and `Electron` shell over `Chromium` (`cherryai.com/download`) with no `CLI` or `TUI` mode.
+* **Custom scoped agents:** Defines isolated agents with per-agent instructions, workspace folders, model choices, and explicit tool permissions.
+* **Multi-model side-by-side comparison:** Evaluates responses from multiple cloud and local models inside one unified conversation thread.
+* **Local inference backends:** Routes requests to local `Ollama` and `LM Studio` endpoints alongside cloud provider API keys in one panel.
+* **File, browser, and GUI automation:** Grants desktop agents tools to edit files, run shell commands, browse pages, and trigger GUI automation.
+* **MCP and Skills extensibility:** Connects external `MCP` servers and reusable `Skills` packages to expand tool registries across agents.
+* **Scheduled tasks and Channels:** Triggers recurring background agent jobs and bridges outputs to external messaging platforms via `Channels`.
+* **Local knowledge bases:** Indexes local files, workspace folders, and web pages for retrieval inside desktop agent conversations.
+* **Repository agent conventions:** Ships `.agents/`, `.claude/`, `.zed/`, `AGENTS.md`, and `CLAUDE.md` definitions alongside `CONTRIBUTING.i18n.yaml` localization rules.
+* **Build and lint toolchain:** Enforces formatting and Node runtime pins through `.oxfmtrc.json`, `.pre-commit-config.yaml`, `.editorconfig`, `.node-version`, `.nvmrc`, and `.changeset/`.
+* **Disqualification boundary:** Excludes `CherryHQ/cherry-studio` (`v2.2.9`) from Sharbh reuse because `.env.example` and all workspace code carry `AGPL-3.0` copyleft.
 
 ```mermaid
 flowchart LR

@@ -36,11 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Minimalist `<1k`-token prompt and 4 core tools:** Ships a compact system prompt plus `read`, `write`, `edit`, and `bash`, preserving context budget for local models and deep code dumps.
-* **Multi-provider wire normalization (`pi-ai`):** Abstracts four wire protocols: OpenAI Completions, OpenAI Responses, Anthropic Messages, and Google Generative AI.
-* **Branchable JSONL session trees:** Stores conversation turns as linked DAG nodes so developers backtrack, fork, and compare trajectories cleanly.
-* **Cache-safe compaction (`CompactionEntry`):** Sets `cacheRetention: "none"` on transient summarization calls so compaction never pollutes or evicts hot provider prompt caches.
-* **Extension-first minimalism:** Deliberately omits core subagents, plan mode, permission popups, MCP, and OS sandboxing, shifting them to third-party packages (or forks such as `omp`).
+* **Minimalist prompt and four tools:** Ships an under-`1k`-token system prompt with `read`, `write`, `edit`, and `bash` to preserve context space.
+* **Modular npm workspace packages:** Splits the `MIT` monorepo across `pi-ai`, `pi-agent-core`, `pi-tui`, `pi-web-ui`, and `pi-coding-agent` (`@earendil-works/pi-coding-agent`).
+* **Multi-provider wire normalizer (`pi-ai`):** Abstracts `OpenAI Completions`, `OpenAI Responses`, `Anthropic Messages`, and `Google GenAI` behind one provider interface.
+* **Headless `--mode rpc` stdio bridge:** Emits newline-delimited JSON RPC frames over `stdio` so external orchestrators and `pi-acp` drive headless runs.
+* **Branchable `JSONL` session `DAG`:** Appends conversation turns as linked tree nodes so `/tree` and `/fork` navigate or split trajectories cleanly.
+* **Cache-safe `CompactionEntry` summaries:** Sets `cacheRetention: "none"` on transient summary calls so compaction never evicts hot provider prompt caches.
+* **Minimal core boundaries:** Omits built-in subagents, plan mode, permission prompts, `MCP`, and OS sandboxes from core `pi-agent-core`.
+* **Extension loader (`pi install`):** Installs third-party npm and git packs such as `pi-hashline-edit-pro` and Gondolin microVMs via `pi install`.
+* **Node.js and Bun runtime host:** Runs on `Node.js` or `Bun` rather than a static binary and omits `LSP` clients from core.
+* **Community wrappers and `omp` fork:** Integrates with `pi-gui` and `pi-web` wrappers while the `omp` fork adds a full terminal IDE layer.
+* **Repository lineage:** Transitioned from `badlogic/pi-mono` to `earendil-works/pi` and keeps `v1.10.0` releases under `pi.dev`.
 
 ```mermaid
 flowchart LR

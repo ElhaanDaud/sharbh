@@ -36,10 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Backend-aware app builder:** Pairs AI code generation with a reactive database, auth, file uploads, real-time UI updates, and background workflows powered by Convex.
-* **Constrained target framework:** Focuses codegen on Convex's opinionated TypeScript APIs instead of arbitrary backend stacks, improving generated app reliability.
-* **Browser preview sandbox:** Uses `iframe-worker` and bootstrap snapshots (`make-bootstrap-snapshot.js`) derived from `bolt.diy` to render live generated web apps.
-* **Why Sharbh supersedes it:** Sharbh keeps full-stack generation local-first, backend-agnostic, offline-capable, and isolated inside native Rust `srx-sandbox` and `srx-ui` without tying users to one hosted database control plane.
+* **Backend-aware app builder:** Pairs AI code generation with a reactive database, auth, file uploads, real-time UI updates, and background workflows on Convex.
+* **Fork lineage from `bolt.diy`:** Builds on the `stable` branch of `stackblitz-labs/bolt.diy` and adapts the Remix and Vite stack for `convex/chef`.
+* **Constrained target framework:** Focuses code generation on typed TypeScript `convex/` backend functions and schemas instead of arbitrary server stacks.
+* **Core agent package:** Isolates prompt assembly, tool definitions, and generation loops inside `chef-agent/` separately from the Remix web shell in `app/`.
+* **Published system prompts:** Compiles and packages prompt definitions with `buildSystemPrompts.ts` (`build:system-prompts`) for the `prompts-v0.0.1` release artifact.
+* **Browser preview worker:** Uses `iframe-worker/` and `make-bootstrap-snapshot.js` to bundle and render generated full-stack web apps inside an isolated browser frame.
+* **Evaluation harness:** Ships `chefshot/` as an automated verification and snapshot test package for generated Convex projects.
+* **Hosted OAuth provisioning:** Requires a `dashboard.convex.dev` OAuth application and `VITE_CONVEX_URL` in `.env.local` even for local `dev` runs.
+* **Build and dependency tooling:** Defines `remix vite:build`, `build:proxy`, and `update-env` scripts alongside `depscheck.mjs`, `knip.jsonc`, `eslint-rules/`, and `patches/`.
+* **Local CLI bootstrap:** Relies on `nvm`, `pnpm i`, and `npx convex dev --once` to push generated schemas to a Convex team deployment.
+* **Why Sharbh supersedes it:** Sharbh keeps generation local-first inside `srx-orch`, `srx-sandbox`, and `srx-ui` (`ADR-0007`) against portable `SQLite` and `Postgres` targets without hosted OAuth lock-in.
 
 ```mermaid
 flowchart LR
@@ -190,7 +197,9 @@ flowchart LR
 ## Primary Sources
 
 * [convex/chef Repository (Apache-2.0)](https://github.com/convex/chef)
+* [convex/chef Releases](https://github.com/convex/chef/releases)
 * [Chef by Convex Documentation](https://docs.convex.dev/chef)
+* [Chef Hosted Web App](https://chef.convex.dev)
 
 ---
 

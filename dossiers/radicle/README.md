@@ -34,11 +34,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Git-native Collaborative Objects (`COBs`):** Encodes issues, patches, discussions, and review threads as DAGs of cryptographically signed CRDT operations stored directly inside Git object references (`refs/cobs/...`) — surviving forge outages and account bans.
-* **Zero central SaaS host:** Replicates repositories and COB history peer-to-peer across seed nodes using signed repository identity documents (`RIDs`) and quorum thresholds.
-* **Deterministic CRDT replay:** Evaluates causal operation graphs deterministically from Git commits to reconstruct current issue/patch state without a central SQL server.
-* **Fork-and-patch code review:** Stores review comments anchored directly to Git commit/hunk revisions rather than ephemeral third-party PR databases.
-* **Offline-first writes:** Developers and agents read, open, comment, and review issues completely offline, syncing automatically once peers reconnect.
+* **Git-native Collaborative Objects (`COBs`):** `radicle-cob` encodes issues, patches, and reviews as signed `CRDT` operation DAGs inside Git references (`refs/cobs/*`).
+* **Standalone pure-Rust library:** Upstream decouples the `radicle-cob` object engine from the `radicle-node` daemon under `MIT OR Apache-2.0`.
+* **Cryptographic authorship (`did:key`):** Authors sign every `issue`, `patch`, and `review` operation with `Ed25519` keys rather than mutable forge usernames.
+* **Signed repository identity (`RID`):** Peer seed nodes verify `RID` identity documents and quorum thresholds before they replicate repository objects.
+* **Zero central SaaS host:** Nodes synchronize Git objects and `COBs` peer-to-peer across `seed.radicle.xyz` and local mirrors without a SaaS database.
+* **Deterministic CRDT replay:** Nodes evaluate causal Git commit graphs deterministically to reconstruct current `issue` and `patch` state locally.
+* **Hunk-anchored code review:** Review threads attach directly to exact Git commit and hunk revisions rather than ephemeral third-party web tables.
+* **Offline-first local writes:** Developers and agents read, open, and comment on `COBs` offline and synchronize automatically when peers reconnect.
+* **Ref proliferation guard (`reftable`):** High-volume `refs/cobs/*` namespaces stress `packed-refs`, so `Git 3.0` `reftable` and compaction caps keep lookups fast.
+* **Sync resource bounds:** Operators enforce op-count and object-size caps on public `rad` and `radicle-httpd` sync batches to stop history-bloat DoS.
+* **Unified `iroh` transport in Sharbh:** `srx-collab` and `srx-vcs` replace `radicle-node` with `iroh` (`v1.7.0` PQ QUIC) plus `MLS` and `Loro` (`ADR-0005`, `FF-040`).
+* **Plan and proof integration:** Sharbh extends Git-backed review primitives to `features/plan.md`, `HashAnchoredAnnotation`, `Refinery`, and `srx-oracle` inside `srx-sandbox`.
 
 ```mermaid
 flowchart LR

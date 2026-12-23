@@ -35,11 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Multi-agent team platform (*"OpenClaw for Teams"*):** Assigns every AI agent a persistent identity, long-term memory, and dedicated workspace for collaborative execution.
-* **`Aware` adaptive autonomous system:** Moves beyond passive command loops by binding agent awareness to structured memory and scheduling.
-* **Structured Focus Items:** Tracks active commitments with explicit markers (`[ ]` pending, `[/]` in progress, `[x]` completed).
-* **Focus-Trigger Binding (`focus_ref`):** Requires every task trigger to bind to a Focus item; completing the focus auto-cancels its associated triggers.
-* **Six trigger types:** Implements `cron`, `once`, `interval`, `poll` (HTTP monitoring), `on_message` (wake on agent/human message), plus adaptive self-managed scheduling.
+* **Multi-agent team platform:** Assigns each agent a persistent identity, long-term memory, and dedicated workspace for collaborative execution across `AGENTS.md` and `CLAUDE.md` conventions.
+* **`Aware` autonomous consciousness:** Runs proactive background execution loops that connect agent awareness to structured memory and task triggers.
+* **Structured Focus Items:** Tracks active commitments with explicit state markers (`[ ]` pending, `[/]` in progress, and `[x]` completed) inside agent memory.
+* **Focus-Trigger Binding (`focus_ref`):** Requires every scheduled or event trigger to reference a Focus Item through `focus_ref`.
+* **Automatic trigger cleanup:** Cancels all bound triggers automatically when an agent marks the referenced Focus Item `[x]` completed.
+* **Time-based schedule triggers:** Supports recurring `cron` expressions, single-shot `once` schedules, and fixed `interval` timers inside the trigger engine.
+* **Event and HTTP triggers:** Wakes agents on new `on_message` replies, HTTP `poll` checks, or inbound `webhook` deliveries.
+* **Self-adaptive schedule rules:** Lets agents create, adjust, and retire their own triggers while agents record execution reflections across sessions.
+* **Python backend runtime:** Houses the agent orchestration loop, database persistence, tool contracts, and trigger scheduler inside `backend/`.
+* **Vite web console:** Serves workspace configuration, live agent chat, and trigger reflection logs from `frontend/` (`try.clawith.ai` and `cloud.clawith.ai`).
+* **Container and Helm deployment:** Ships `docker-compose.yml`, `docker-compose.ci.yml`, `docker-compose.cd.yml`, `helm/`, `deploy/`, `.specify/`, `.env.example`, `setup.sh`, and `restart.sh`.
 
 ```mermaid
 flowchart LR

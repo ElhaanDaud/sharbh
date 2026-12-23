@@ -35,10 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Fair-code visual + code automation:** Combines drag-and-drop workflow nodes with inline JavaScript, Python, and npm packages.
-* **Massive integration ecosystem:** Exposes `1500+` integrations (`400+` in repo description; `1500+` in README) and `9,000+` community workflow templates.
-* **AI-native orchestration:** Supports OpenAI, Anthropic, Google, and open-source models alongside `MCP` client/server nodes, tool use, human approvals, and audit trails.
-* **Disqualification rationale:** Sharbh disqualifies `n8n` strictly because the *Sustainable Use License* (`SUL`) and `LICENSE_EE.md` are excluded source-available licenses.
+* **Visual and code DAG engine:** Combines browser-canvas workflow nodes (`http://localhost:5678`) with inline `JavaScript`, `Python`, and `npm` package steps on `Node.js`.
+* **Containerized self-host runtime:** Runs `docker.n8n.io/n8nio/n8n` on port `5678` and persists state inside the `n8n_data` volume at `/home/node/.n8n`.
+* **Integration and template scale:** Exposes `1500+` connectors (`400+` in repo metadata) alongside `9,000+` community workflow templates and hosted `app.n8n.cloud` service.
+* **AI agent and MCP orchestration:** Routes prompts across `OpenAI`, `Anthropic`, `Google`, and open models with `MCP` client and server nodes.
+* **Human-in-the-loop governance:** Pauses multi-step executions for human approval gates and records workflow audit logs under enterprise controls.
+* **Relational state persistence:** Stores workflow definitions, credentials, and execution state in `SQLite` or `Postgres` documented via `.tbls.sqlite.yml` and `.tbls.postgres.yml`.
+* **Environment configuration profiles:** Separates AI feature flags, evaluation settings, and local development overrides across `.env.ai-surfaces.example`, `.env.eval.example`, and `.env.local.example`.
+* **Static security and duplication checks:** Runs repository hygiene and pipeline scans through `.aikido`, `.poutine.yml`, and `.jscpd.json` configurations.
+* **Agent instruction directories:** Maintains coding assistant rules across `.agents/`, `.claude/`, `.claude-plugin/`, `.opencode/`, `AGENTS.md`, and `CLAUDE.md`.
+* **Fair-code and enterprise split:** Pairs the *Sustainable Use License* (`LICENSE.md`, `SUL`) with `LICENSE_EE.md` for `RBAC` and audit features, and causes GitHub `NOASSERTION`.
+* **Branch license restriction:** Excludes `n8n-io/n8n` (`n8n@3.6.8`) from Sharbh reuse because `LICENSE` leaves non-`master` branches explicitly unlicensed.
 
 ```mermaid
 flowchart LR
@@ -198,6 +205,7 @@ flowchart LR
 
 * [n8n-io/n8n Repository (SUL / Enterprise License)](https://github.com/n8n-io/n8n)
 * [n8n Documentation](https://docs.n8n.io)
+* [n8n-io/n8n Releases](https://github.com/n8n-io/n8n/releases)
 
 ---
 

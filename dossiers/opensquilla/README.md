@@ -35,12 +35,16 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Local cost-aware model router:** Evaluates each turn locally and sends it to the cheapest capable model to maximize work per token budget.
-* **Unified microkernel execution loop:** Routes CLI, Web UI, and chat channels through one shared loop so tool dispatch, retries, and decision logging behave identically everywhere.
-* **Layered sandbox execution:** Isolates agent tool runs behind layered sandbox controls.
-* **Persistent cross-session memory:** Retains context across turns and sessions without forcing full transcript replays.
-* **Built-in web search:** Includes native web lookup inside the microkernel tool loop.
-* **Multi-language documentation:** Publishes localized READMEs (`de`, `es`, `fr`, `ja`) alongside `PRIVACY.md` and `MIGRATION.md`.
+* **Local cost-aware model router:** Scores each turn locally and sends it to the cheapest capable model across `20+` configured providers.
+* **Unified `Python` microkernel loop:** Routes `CLI`, `Vue` console, and chat-channel inputs through one `Python` execution loop with shared retries and decision logs.
+* **Zero-code provider routing:** Connects `TokenRhythm`, `OpenRouter`, `OpenAI`, `Anthropic`, `Ollama`, `DeepSeek`, `Gemini`, and `Qwen/DashScope` via `.env.example` without code edits.
+* **Layered sandbox execution:** Isolates agent tool runs behind layered runtime sandbox checks inside the microkernel dispatch path.
+* **Persistent cross-session memory:** Stores structured context across sessions so workflows avoid full transcript replays on every turn.
+* **Built-in web search tool:** Integrates live web lookup directly inside the unified microkernel tool loop.
+* **Prebuilt desktop installers:** Distributes signed Windows, macOS, and Linux desktop binaries alongside checksum-verified `Python` wheels.
+* **Container and Homebrew packaging:** Maintains a Homebrew `Formula/`, container `Dockerfile`, and `.python-version` pin for reproducible host setups.
+* **Source build with `Git LFS`:** Requires `git clone` with `Git LFS` assets to compile the bundled `Vue` control console from source.
+* **Localized documentation and governance:** Publishes `PRIVACY.md`, `MIGRATION.md`, and translated READMEs (`de`, `es`, `fr`, `ja`) alongside `opensquilla.ai` under `Apache-2.0`.
 
 ```mermaid
 flowchart LR

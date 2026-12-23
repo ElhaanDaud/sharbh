@@ -36,11 +36,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Large pre-authenticated toolkit catalog:** Exposes `2000+` SaaS toolkits (GitHub repo description cites `1000+`; root README cites `2000+`) via unified tool search and remote `MCP` servers.
-* **Per-user scoped sessions:** Creates isolated sessions (`composio.create("user_123")`) binding auth, triggers, context management, and tool lists to one user ID.
-* **Framework provider adapters:** Ships first-party adapters for OpenAI Agents, Claude Agent SDK, Vercel AI SDK, and LangChain across TypeScript and Python.
-* **Lazy tool search and context control:** Keeps massive SaaS schemas out of base prompts until an agent queries relevant actions.
-* **Sandboxed workbench:** Pairs hosted auth flows with a managed workbench for executing multi-step external tool calls.
+* **Pre-authenticated toolkit catalog:** Composio exposes `2000+` SaaS toolkits (`1000+` in the repository summary) through unified tool search and remote `MCP` endpoints.
+* **Per-user scoped sessions:** Operators call `composio.create("user_123")` to isolate triggers, auth state, and `session.tools()` per user identifier.
+* **Hosted API key plane:** Runtime sessions authenticate against `dashboard.composio.dev/settings` with `COMPOSIO_API_KEY` to fetch managed OAuth credentials.
+* **TypeScript monorepo packages:** The repository splits TypeScript modules across `ts/packages/core`, `ts/packages/slim`, and `ts/packages/cli`.
+* **Agent-inspectable SDK source:** `@composio/core` bundles TypeScript source and docs for coding agents, while `@composio/slim` ships a smaller runtime footprint.
+* **Python SDK and test harness:** The monorepo pairs the `python/` PyPI `composio` package with cross-SDK verification suites under `harness/`.
+* **Native CLI scripting (`composio`):** `@composio/cli` lets engineers search, inspect, and execute connected SaaS actions directly from shell scripts.
+* **Framework provider adapters:** First-party adapters integrate `OpenAI Agents`, `Claude Agent SDK`, `Vercel AI SDK`, and `LangChain` across TypeScript and Python.
+* **Lazy tool search:** Agents query relevant actions on demand so large SaaS JSON schemas do not fill base prompt context windows.
+* **Repository security and lint checks:** Root configs enforce `.gitleaks.toml`, `.ast-grep`, `.oxlintrc.json`, `AGENTS.md`, `CONTEXT7.md`, and `INSTALL.md` (`install.ps1`).
+* **Optional `MCP` `Interop` bridge:** Sharbh connects to Composio solely over standard `MCP` rather than embedding TypeScript or Python runtimes in `srxd`.
+* **Host-side credential and policy guard:** `srx` injects `COMPOSIO_API_KEY` via `ByoProxyInjected`, gates `CMD_MCP_CALL` with `Cedar` (`ADR-0007`), and logs to `srx-audit.db`.
 
 ```mermaid
 flowchart LR
@@ -199,7 +206,10 @@ flowchart LR
 ## Primary Sources
 
 * [ComposioHQ/composio Repository (MIT)](https://github.com/ComposioHQ/composio)
+* [ComposioHQ/composio Releases](https://github.com/ComposioHQ/composio/releases)
+* [ComposioHQ/composio README](https://github.com/ComposioHQ/composio/blob/main/README.md)
 * [Composio Documentation](https://docs.composio.dev)
+* [Composio Platform](https://composio.dev)
 
 ---
 

@@ -35,9 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **`sugarloaf` cross-platform GPU engine:** Pure-Rust rendering crate built on `wgpu` targeting Metal (macOS), Vulkan (Linux), DX12 (Windows), and WebGPU/WASM with unified text shaping and atlas rendering.
-* **Modular crates (`rio-vt`, `librio`):** Separates the ANSI/VT parser (derived from Alacritty's `vte`) and terminal state from windowing chrome.
-* **Native splits and shader pipeline:** Provides horizontal and vertical pane splits, Kitty graphics/keyboard protocol support, and optional `slang-shaders`.
+* **Cross-platform `sugarloaf` GPU engine:** Builds text shaping and glyph-atlas rendering on `wgpu` for `Metal`, `Vulkan`, `DX12`, and `WebGPU` (`WASM`).
+* **Modular `rio-vt` and `librio` crates:** Separates the `vte`-derived ANSI parser and terminal state machine from desktop window chrome under `MIT`.
+* **Direct CLI launch flags:** Opens configured terminal windows immediately via `-e` (`--command`) and `-w` (`--working-dir`) flags.
+* **Live TOML configuration reload:** Watches `$HOME/.config/rio/config.toml` and applies `theme` and `confirm-before-quit` updates without restart.
+* **Structured `[window]` and `[navigation]` tables:** Configures `width`, `height`, `opacity`, `blur`, and `Windowed` splits across `Native` OS tabs or `Rio` mode.
+* **External `[editor]` launcher config:** Delegates file edits to external tools via `[editor]` `program` and `args` keys instead of an embedded editor.
+* **Native splits and Kitty protocols:** Supports horizontal and vertical pane splits alongside `Kitty` graphics and keyboard protocol extensions.
+* **WebGPU `slang-shaders` pipeline:** Runs optional RetroArch `slang-shaders` post-processing only on `WebGPU` paths rather than native `Metal` or `Vulkan` backends.
+* **Custom `TERM` identity:** Advertises `xterm-rio` or `rio` by default, which requires matching `terminfo` entries on remote `SSH` hosts.
+* **Window-bound PTY lifetime:** Ties child processes to the GUI window so users nest `tmux`, `screen`, or `mosh` for persistence across restarts.
+* **Host-privileged shell execution:** Runs child commands with full user privileges and omits `OSC 133` command-block provenance in `v0.5.32`.
 
 ```mermaid
 flowchart LR

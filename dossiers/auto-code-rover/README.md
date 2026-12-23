@@ -35,10 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Program-structure-aware retrieval:** Replaces naive text grep and full-file dumps with AST-based APIs that search classes, methods, and code symbols ([arXiv:2404.05427](https://arxiv.org/abs/2404.05427)).
-* **Spectrum-based fault localization (`SBFL`):** Uses existing test-suite pass/fail spectra to rank buggy methods before patch generation.
-* **Two-stage retrieve-then-patch loop:** Separates iterative context retrieval (via AST search) from focused patch synthesis to reduce wasted context tokens.
-* **Location-only output mode:** Supports emitting ranked bug locations for human engineers or downstream repair tools.
+* **Program-structure AST retrieval:** Replaces blind `grep` scans with AST APIs inside `app/` that query classes, methods, and symbols ([arXiv:2404.05427](https://arxiv.org/abs/2404.05427)).
+* **Class-level symbol lookup:** Invokes `search_class` to inspect class signatures, member fields, and inner methods without full-file prompt dumps.
+* **Scoped method retrieval:** Exposes `search_method`, `search_method_in_file`, and `search_method_in_class` so the agent fetches exact symbol definitions.
+* **Snippet fallback search:** Provides `search_code` and `search_code_in_file` when structural class or method bounds require raw snippet context.
+* **Spectrum-based fault localization (`SBFL`):** Scores suspect methods from test-suite pass/fail spectra before the agent constructs a patch.
+* **Two-stage retrieve-then-patch loop:** Separates iterative AST context search from patch synthesis via `ACR.py` and `app/main.py` (`github-issue`).
+* **Fix-location output mode:** Emits ranked candidate bug locations (`2024-07-18`) for human triage or external repair pipelines without patch emission.
+* **Containerized Docker profiles:** Executes repository analysis inside `Dockerfile`, `Dockerfile.experiment`, `Dockerfile.minimal`, `Dockerfile.scratch`, and `SWE-bench-docker/`.
+* **Runtime configuration and Conda:** Reads presets from `conf/` and pins host environments via `environment.osx-arm64.yml` and `environment.windows.yml`.
+* **Provider and CI wrappers:** Connects `OpenAI`, `Gemini`, and `Groq` models and exposes `action.yml` and `demo_vis/` for CI triage and visual output.
+* **Source-available license blocker:** Prohibits SonarQube substitutes under `SONAR Source-Available License v1.0` (`LICENSE`), which disqualifies reuse inside Sharbh.
 
 ```mermaid
 flowchart LR

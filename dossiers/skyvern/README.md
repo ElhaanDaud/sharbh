@@ -36,11 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Multi-agent browser workflow loop:** Decomposes form filling, portal navigation, and document retrieval into `planner`, `actor`, and `validator` vision LLM passes.
-* **Visual grounding over brittle XPath:** Reads rendered page screenshots with bounding-box annotations to adapt dynamically when DOM IDs or CSS selectors change.
-* **Structured JSON output extraction:** Validates scraped form/table outputs against user-supplied JSON Schema / `Pydantic` definitions before returning results.
-* **Self-hosted server API:** Exposes REST endpoints (`skyvern run server`) backed by `FastAPI`, `Playwright`, and `PostgreSQL` task state.
-* **Retry & artifact capture:** Saves step-by-step screenshots, DOM snapshots, and WebM video replays for debugging flaky portal runs.
+* **Multi-pass agent loop:** Splits web tasks across `planner`, `actor`, and `validator` vision LLM passes inside `skyvern/forge/agent.py`.
+* **Visual DOM grounding:** Combines `Playwright` `DOM` snapshots with box-annotated screenshots so flows survive `CSS` selector or `XPath` changes.
+* **Core package layout (`skyvern/forge/`):** Houses the `FastAPI` server routes, prompt templates, and browser execution loops in `Python`.
+* **Workflow block engine:** Chains `Browser Task`, `Login`, `Extraction`, `Go to URL`, `Loop`, `Conditional`, and `Wait` blocks into multi-step graphs.
+* **Document and integration blocks:** Adds `File Download`, `File Parser`, `PDF Fill`, and `HTTP Request` steps for end-to-end portal automation.
+* **Typed schema extraction:** Validates scraped form and table payloads against `Pydantic` models and `JSON Schema` contracts before API return.
+* **CLI server launchers:** Boots the backend API with `skyvern run server` or starts both backend and web studio with `skyvern run all`.
+* **REST and MCP triggers:** Exposes workflow execution endpoints over `REST` and connects coding agents through `MCP`.
+* **Persistent trace storage:** Writes step screenshots, `DOM` snapshots, downloaded files, and `WebM` replay videos into `PostgreSQL` and object stores.
+* **Stateful browser profiles:** Reuses `Chromium` session cookies and portal auth state across scheduled or multi-step runs.
+* **Copyleft license boundary:** Ships under `AGPL-3.0` (`v1.0.59`), which blocks direct code, prompt, or template reuse inside `MIT` Sharbh.
 
 ```mermaid
 flowchart LR

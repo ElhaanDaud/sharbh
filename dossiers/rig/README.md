@@ -36,9 +36,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Type-safe agent composition:** Defines an `Agent` cleanly as model + preamble + static/dynamic context + typed Rust tools.
-* **Multi-turn tool loop abstraction:** Automates request -> tool-call deserialization -> Rust handler execution -> follow-up prompt streaming.
-* **Zero-Python single-binary portability:** Compiles into small native binaries or `wasm32` edge targets with `tokio` concurrency and zero GIL bottlenecks.
+* **Core workspace crate:** Packages agent traits, provider clients, and runtime orchestration inside `rig-core` on `tokio` async I/O.
+* **Type-safe agent composition:** Defines each `Agent` struct with a `CompletionModel`, a preamble, context documents, and typed Rust tools.
+* **Unified model traits:** Abstracts `OpenAI`, `Anthropic`, `Cohere`, `Gemini`, `Ollama`, and custom HTTP endpoints under `CompletionModel` and `EmbeddingModel`.
+* **Compile-time tool schemas:** Derives JSON tool schemas from Rust structs via `serde` and `schemars` so `rustc` catches mismatches early.
+* **Multi-turn tool loop:** Automates completion requests, JSON tool-call deserialization, local Rust handler dispatch, and follow-up response streaming.
+* **Pluggable RAG storage:** Connects external vector stores such as `Qdrant`, `MongoDB`, `Neo4j`, and `LanceDB` through the `VectorStoreIndex` trait.
+* **In-memory fallback index:** Ships an in-process vector index option for local prototypes without external database daemons.
+* **Portable binary compilation:** Compiles into static native binaries or selective `wasm32` targets without Python or `GIL` runtime dependencies.
+* **Feature-gated dependencies:** Exposes provider and database integrations as `Cargo.toml` feature flags that expand `Cargo.lock` when enabled.
+* **Host-environment credentials:** Reads provider bearer keys directly from `std::env` variables inside the same process that runs tool handlers.
+* **Unsandboxed host execution:** Runs compiled tool handlers directly in the caller process without built-in OS isolation or `Cedar` policy gates.
+* **Rapid `0.x` trait cadence:** Ships frequent minor releases (`v0.47.2`) that change core trait signatures across downstream `Rust` callers.
 
 ```mermaid
 flowchart LR

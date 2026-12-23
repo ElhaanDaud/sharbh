@@ -36,12 +36,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Multi-threaded Redis/Memcached replacement:** Replaces single-threaded event loops with a modern C++ engine (`src/core`, `src/server`) designed to scale across CPU cores.
-* **Shared-nothing architecture concepts:** Partitions keys across threads cleanly to avoid coarse global locking while serving Redis and Memcached commands (`src/facade`, `src/redis`).
-* **Custom `DSAL` license gate:** Unlike `BSD-3-Clause` Redis forks, Dragonfly caps Production Use at `100` vCPUs aggregate across affiliates (`LICENSE.md`).
-* **Heavy C++ dependency surface:** `src/external_libs.cmake` and `CMakeLists.txt` require native C++ toolchains outside Sharbh's pure-Rust build model.
-* **In-memory cache semantics:** Focuses on high-throughput remote cache/store serving rather than embedded durable IDE audit ledgers.
-* **Why Sharbh disqualifies it:** Under `AGENTS.md` Section 1, custom source-available licenses (`DSAL`) with commercial usage caps fail the `MIT`/`Apache-2.0`/`BSD` allowlist. Sharbh links zero Dragonfly code and copies zero protocols or schemas.
+* **Multi-threaded cache daemon:** The `dragonfly` `C++` binary replaces single-threaded Redis event loops across multi-core server hardware (`v2.2.1`).
+* **Shared-nothing core engine:** `src/core` and `src/server` partition keys across threads so worker loops avoid coarse global locks.
+* **Decoupled wire-protocol facade:** `src/facade` and `src/redis` separate wire protocol decoders for `Redis` and `Memcached` from core storage.
+* **Shared C++ utility primitives:** `src/common` supplies foundational `C++` data structures and helper primitives across server subsystems.
+* **CMake build graph:** Root and `src/` build scripts use `CMakeLists.txt`, `external_libs.cmake`, and `GetGitRevisionDescription.cmake` for native compilation.
+* **External C++ dependency chain:** `external_libs.cmake` pulls native `C++` libraries outside Sharbh's pure-Rust `Edition 2024` toolchain.
+* **Custom `DSAL` license gate:** `LICENSE.md` (`NOASSERTION` SPDX) caps Production Use at 100 aggregate vCPUs across a licensee and all affiliates.
+* **Commercial procurement divergence:** Unlike `BSD-3-Clause` Redis forks or `MIT` / `Apache-2.0` crates, `DSAL` restricts large-scale production use.
+* **Standalone daemon deployment:** Dragonfly runs as an external network server process (`www.dragonflydb.io`) rather than an embedded in-process library.
+* **Clean-room Sharbh cache target:** Sharbh builds embedded pure-Rust `MIT` caches and records durable receipts inside `srx-audit.db` (`ADR-0008`).
+* **License-enforced CI gate:** Sharbh verifies zero `DSAL` or `C++` daemon linkage in `Cargo.toml` with `cargo deny` under `AGENTS.md` Section 1.
+* **Why Sharbh disqualifies it:** Custom source-available `DSAL` terms with vCPU caps fail the `AGENTS.md` allowlist, so `dragonflydb/dragonfly` stays `Disqualified`.
 
 ```mermaid
 flowchart LR

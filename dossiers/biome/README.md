@@ -36,12 +36,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Unified web toolchain:** Combines formatter and linter for `JavaScript`, `TypeScript`, `JSX`, `JSON`, and `CSS` inside one fast pure-Rust binary replacing Prettier + ESLint pairs.
-* **Dual CLI and LSP interface:** Runs identically in headless CI (`biome`) and interactive editors via its built-in Rust Language Server Protocol daemon.
-* **Open VSX distribution:** Lets non-Microsoft editors (VSCodium, open-source IDEs) install first-party extensions without proprietary marketplace lock-in.
-* **Snapshot-tested rule suite:** Backs diagnostics and formatting stability with `insta.yaml` snapshot testing and dedicated `e2e-tests/`.
-* **Plugin extensibility (`plugins/`):** Allows repositories to extend rules declaratively while retaining centralized `.biome.json` configuration.
-* **Why Sharbh uses it as Interop:** Sharbh keeps its core editor independent of language-specific web linters, invoking `biome` CLI/LSP optionally inside `srx-sandbox` on web repositories configured with `.biome.json` / `biome.json`.
+* **Unified web toolchain:** Combines formatter and linter pipelines for `JavaScript`, `TypeScript`, `JSX`, `JSON`, and `CSS` inside one pure-Rust binary.
+* **Single Rust CLI entrypoint:** Executes `biome` from `@biomejs/biome` to format and lint web repositories without Node-based Prettier or ESLint chains.
+* **Built-in LSP daemon:** Serves live editor diagnostics and formatting actions over `LSP` directly from the native Rust binary.
+* **Open VSX editor reach:** Distributes extensions on Visual Studio Marketplace and vendor-neutral `Open VSX` registries for non-proprietary IDEs.
+* **Centralized project configuration:** Reads formatter rules, linter presets, and plugin entries from one `.biome.json` or `biome.json` manifest.
+* **Declarative rule plugins:** Extends lint coverage through the `plugins/` workspace directory without recompiling core Rust crates.
+* **Monorepo crate layout:** Separates core Rust `crates/` from Node distribution `packages/` under `Cargo.toml`, `Cargo.lock`, and `pnpm-workspace.yaml`.
+* **Snapshot verification harness:** Locks diagnostic text and formatting stability via `insta.yaml` snapshot fixtures and `e2e-tests/` suites.
+* **Repository build discipline:** Enforces workspace lints and task automation through `clippy.toml` and `justfile` definitions.
+* **Project governance records:** Documents maintainer structure, release cadence, and migration history in `GOVERNANCE.md`, `RELEASES.md`, and `CHANGELOG_v1.md`.
+* **Agent context instructions:** Ships repository guidance for coding agents inside `.agents/`, `AGENTS.md`, and `.coderabbit.yaml`.
+* **Sharbh Interop boundary:** Invokes pinned `biome` optionally inside `srx-sandbox` on web repositories and records exit receipts in `srx-audit.db` (`ADR-0008`).
 
 ```mermaid
 flowchart LR
@@ -175,7 +181,7 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Optional `Interop` web gate:** Calls a repo's pinned `biome` CLI/LSP inside `srx-sandbox` when `.biome.json` is present, keeping Sharbh's core binary free of web-linter dependencies.
+* **Optional `Interop` web gate:** Calls a repo's pinned `biome` CLI/LSP inside `srx-sandbox` when `.biome.json` is present, keeping Sharbh's core binary free of web-linter dependencies (`ADR-0008`).
 * **LSP containment:** Scopes any attached Biome LSP process strictly to the active isolated CoW worktree with bounded timeouts.
 * **Unified verification ledger:** Logs Biome check results alongside Rust/Shulni, `Ruff`, and `Oxc` receipts inside `srx-audit.db`.
 
@@ -190,6 +196,9 @@ flowchart LR
 ## Primary Sources
 
 * [biomejs/biome Repository (Dual Apache-2.0 / MIT)](https://github.com/biomejs/biome)
+* [Biome GitHub Releases](https://github.com/biomejs/biome/releases)
+* [Biome GitHub Issues](https://github.com/biomejs/biome/issues)
+* [Biome Repository README](https://github.com/biomejs/biome/blob/main/README.md)
 * [Biome Official Documentation](https://biomejs.dev/)
 
 ---

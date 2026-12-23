@@ -34,12 +34,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Managed task assignment:** Treats agents as assignable workers on a shared progress board across `multica workspace` contexts.
-* **Compounding skill loop:** Saves reusable skills generated during completed runs so later tasks start with earlier procedural context.
-* **Run progress tracking:** Exposes task lifecycle states from queued work through completion in a web dashboard and `multica daemon status` checks.
-* **Go server backend:** Centralizes coordination logic inside a compiled Go service (`--server-url`, `--app-url`) rather than shell wrappers.
-* **Daemon CLI discovery:** `multica daemon start` auto-detects installed local coding CLIs, authenticates with `multica login --token`, claims remote task runs, and streams logs to `~/.multica/daemon.log`.
-* **Headless SSH onboarding:** `multica setup --remote` prints a one-time approval URL so headless servers and containers attach without a local browser.
+* **Managed task-board assignment:** Models agents as assignable workers on a shared board scoped by `multica workspace` contexts.
+* **Workspace context switcher:** Lists and selects active team boundaries via `multica workspace list` and `multica workspace switch`.
+* **Reusable skill loop:** Stores reusable procedures produced during completed runs so subsequent tasks start with prior execution context.
+* **Go server control plane:** Centralizes run state, queue dispatch, and board synchronization inside a compiled Go service (`v0.17.1`).
+* **Cloud and self-host setup:** Configures SaaS or private server endpoints via `multica setup` and `multica setup self-host` with `--server-url` and `--app-url`.
+* **Headless `--remote` SSH flow:** Prints a one-time browser approval link via `multica setup --remote` so headless hosts attach without a local display.
+* **PAT token authentication:** Authenticates CLI workers and checks active session profiles with `multica login --token` (`PAT`) and `multica auth status`.
+* **Daemon worker lifecycle:** Controls local polling workers through `multica daemon start`, `multica daemon status`, and `multica daemon restart`.
+* **Local CLI discovery and logs:** Auto-detects installed agent binaries on host machines, claims remote jobs, and writes diagnostics to `~/.multica/daemon.log`.
+* **Source-available license addendum:** Pairs `Apache-2.0` text with a custom `# Multica License` addendum reported as `SPDX` `NOASSERTION` on `/license`.
+* **Unverified host execution:** Installs via `curl | bash` scripts without `SBOM` attestation and runs local CLIs without OS sandbox gates.
 
 ```mermaid
 flowchart LR
@@ -208,6 +213,8 @@ flowchart LR
 
 * [multica-ai/multica GitHub Repository](https://github.com/multica-ai/multica)
 * [Multica Releases (`v0.17.0`)](https://github.com/multica-ai/multica/releases)
+* [multica-ai/multica Issues](https://github.com/multica-ai/multica/issues)
+* [multica-ai/multica README](https://github.com/multica-ai/multica/blob/main/README.md)
 
 ---
 

@@ -35,12 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Persistent background runtime:** `herdr-core` owns PTYs and agent processes outside client windows. Sessions survive closed terminals, dropped SSH links, and restarts.
-* **Agent lifecycle states:** A sidebar marks each pane as `working`, `blocked`, or `idle`. Alerts show when an agent requests input or permission approval.
-* **Agent-native socket API:** Agents call the CLI and local socket API to spawn peer panes. They also wait on blocks and exchange prompts.
-* **Multi-host SSH views:** One TUI aggregates local panes and remote SSH sessions inside grouped workspaces.
-* **Companion GUI clients:** **Sheprd** (formerly Herdr UI) connects to `herdr-core` as a Rust and GPUI desktop client with sidebar layouts and Git worktree views.
-* **Plugin ecosystem:** Repositories under the `herdr-plugin` topic extend panes. For example, `persiyanov/herdr-reviewr` adds a syntax-colored diff pane for line comments sent back to the agent.
+* **Persistent daemon (`herdrdev/herdr-core`):** Runs `herdr-core` in `Rust` under `Apache-2.0` outside terminal windows so `PTY` sessions survive dropped `SSH` links.
+* **Dual CLI control (`herdr` and `hc`):** Exposes `herdr` and `hc` commands to spawn panes, send prompts, and wait on state transitions.
+* **Local socket API:** Routes `CLI` and peer-agent requests to `herdr-core` over a local socket for programmatic pane coordination.
+* **Agent lifecycle states:** Marks each sidebar pane as `working`, `blocked`, or `idle` to surface input and permission prompts.
+* **Terminal UI (`Ratatui`):** Renders split panes, workspace groups, and `tmux`-style keybindings inside the `herdrdev/herdr` `TUI` client.
+* **Multi-host SSH views:** Combines local agent panes and remote `SSH` sessions inside grouped terminal workspaces.
+* **Native desktop shell (`herdrdev/herdr-app`):** Connects the standalone `herdr-app` desktop client to `herdr-core` for graphical workspace control.
+* **Sheprd GPUI client (`sheprd-labs/sheprd`):** Pairs `herdr-core` with the **Sheprd** `GPUI` desktop app for sidebar layouts and `Git` worktree views.
+* **Topic-based plugin system (`herdr-plugin`):** Extends workspace panes through community repositories tagged under the `herdr-plugin` topic.
+* **Diff review plugin (`herdr-reviewr`):** Adds a syntax-colored diff pane via `persiyanov/herdr-reviewr` and routes line comments back to the active agent.
+* **Boundary and target scope:** Operates without default-deny `Cedar` socket policies, `LSP` integration, or `wasm32` browser targets.
 
 ```mermaid
 flowchart LR

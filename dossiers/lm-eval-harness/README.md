@@ -36,10 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **YAML-driven reproducible benchmarking:** Defines prompts, Jinja2 templates, few-shot settings, answer extraction, filters, and metrics in declarative task YAMLs powering the Open LLM Leaderboard.
-* **Backend-agnostic harness:** Evaluates Hugging Face, `vLLM`, `SGLang`, MPS, and arbitrary OpenAI-compliant `local-completions` HTTP servers.
-* **Composable plugin architecture:** Keeps core evaluation logic clean while allowing third-party backends and metrics via `lm_eval.*` entry points.
-* **Why Sharbh uses it as Interop:** Sharbh's `srx-eval` invokes `lm_eval` optionally out-of-process against `srx-llm`'s local OpenAI-compatible endpoint to grade quantized local models without pulling Python or `torch` into Sharbh.
+* **YAML task specifications:** Declarative task configs define prompts, `Jinja2` templates, few-shot counts, answer extraction, filters, and metrics for the Open LLM Leaderboard.
+* **Refactored `lm_eval` CLI:** The command interface splits evaluation into `run`, `ls`, and `validate` subcommands driven by YAML `--config` files.
+* **Decoupled lightweight base install:** Base `lm_eval` omits `torch` and `transformers` in `pyproject.toml`, so operators add `lm_eval[hf]` or `lm_eval[vllm]` only when needed.
+* **Entry-point plugin architecture:** External packages register custom backends, filters, metrics, and aggregations through `lm_eval.*` entry points or `--plugins` without repository forks.
+* **Multi-backend model execution:** The harness evaluates `hf`, `vllm`, `sglang`, and Apple `MPS` backends alongside batched async OpenAI-compatible `local-completions` HTTP servers.
+* **Reasoning-trace removal:** The `think_end_token` parameter across `hf`, `vllm`, and `sglang` removes chain-of-thought blocks before final answer grading.
+* **Steering and multimodal hooks:** `EleutherAI/lm-evaluation-harness` supports Hugging Face activation steering and prototype `mmmu` tasks, while larger multimodal suites move to `lmms-eval`.
+* **Repository layout and metadata:** The tree separates core code in `lm_eval/` from `templates/`, `examples/`, `tests/`, `CITATION.bib`, and `pile_statistics.json`.
+* **Security surface of extensions:** Untrusted `--plugins` modules and arbitrary `Jinja2` task templates execute Python code on the evaluation host.
+* **Sharbh `Interop` boundary:** `srx-eval` calls `lm_eval` out-of-process against `srx-llm`'s `local-completions` endpoint so `srx` avoids `torch` and Python dependencies.
+* **Audit and sandbox isolation:** Sharbh runs untrusted suites inside `srx-sandbox` (`ADR-0008`) with stripped secrets and records task hashes plus `think_end_token` flags in `srx-audit.db`.
 
 ```mermaid
 flowchart LR
@@ -67,7 +74,7 @@ flowchart LR
 ## Developer Workflow Analysis
 
 1. **Install base + backend:** Operator installs `lm_eval` with only the needed extra (for example `lm_eval[vllm]` or API-only base).
-2. **Validate config:** Engineer inspects available tasks via `lm_eval ls` and checks YAML config with `lm_eval validate --config ...`.
+2. **Validate config:** Engineer inspects available tasks via `lm_eval ls` and checks YAML config with `lm_eval validate --config <config.yaml>`.
 3. **Run benchmark:** CLI invokes `lm_eval run` against a local OpenAI-compatible server (`local-completions`), `vLLM`, `SGLang`, or HF checkpoint.
 4. **Analyze reasoning models:** Runner applies `think_end_token` stripping, filters, and aggregations to emit comparable scores.
 
@@ -189,6 +196,8 @@ flowchart LR
 ## Primary Sources
 
 * [EleutherAI/lm-evaluation-harness Repository (MIT)](https://github.com/EleutherAI/lm-evaluation-harness)
+* [EleutherAI/lm-evaluation-harness Releases](https://github.com/EleutherAI/lm-evaluation-harness/releases)
+* [EleutherAI/lm-evaluation-harness Issues](https://github.com/EleutherAI/lm-evaluation-harness/issues)
 * [EleutherAI Official Site](https://www.eleuther.ai/)
 
 ---

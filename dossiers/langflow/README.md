@@ -36,11 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Visual graph authoring:** Uses React Flow to let developers wire LLMs, prompt templates, vector stores, tools, and multi-agent chains visually, backed by editable Python components.
-* **Dual server mode:** Serves both an interactive playground UI and production REST API / MCP server endpoints from the same Python runtime.
-* **Self-contained desktop wrapper:** Ships **Langflow Desktop** for macOS and Windows so users avoid managing Python `3.11`–`3.14` virtual environments manually.
-* **API, bundle, and security guardrails:** Documents packaged endpoints in `BUNDLE_API.md`, requires `LANGFLOW_SUPERUSER_PASSWORD` on official releases to disable auto-login, and ships `.secrets.baseline`, `.whitesource`, and `.devcontainer` configs.
-* **Why Sharbh supersedes it:** Pure-Rust `srx-orch` replaces heavy Python/web visual-node stacks with declarative Git-versioned DAGs, native first-party `MCP` servers, and fast low-RSS desktop/TUI surfaces.
+* **Visual graph authoring:** Uses React Flow to connect LLMs, prompt templates, vector stores, and agent tools on a drag-and-drop web canvas.
+* **Editable Python nodes:** Backs each graph node with inspectable Python component code that developers edit directly inside the builder UI.
+* **Interactive step playground:** Provides an interactive playground panel to run single nodes or full chains step by step before deployment.
+* **Dual server runtime:** Exposes authored flows as REST/JSON API endpoints and serialized JSON flow exports for Python applications.
+* **Built-in `MCP` server export:** Publishes any visual flow directly as an `MCP` server so external clients invoke graphs as tools.
+* **Self-contained desktop wrapper:** Packages **Langflow Desktop** (`langflow.org/desktop`) for macOS and Windows with Python `3.11`–`3.14` alongside `uv pip install langflow -U`.
+* **Fail-closed auth default:** Requires `LANGFLOW_SUPERUSER_PASSWORD` (default username `langflow`) on official releases to disable unauthenticated auto-login.
+* **Tracing and observability:** Emits execution traces to external platforms such as `LangSmith` and `Langfuse` alongside local playground inspection.
+* **Bundle API and build targets:** Documents packaged endpoints in `BUNDLE_API.md` and splits build targets across `Makefile`, `Makefile.frontend`, `DESIGN.md`, and `DEVELOPMENT.md`.
+* **Repo security and config hygiene:** Includes `deploy/`, `.devcontainer`, `.secrets.baseline`, `.whitesource`, `.hashicorp/`, `.env.example`, `AGENTS.md`, and `CLAUDE.md` for repo hygiene.
+* **Why Sharbh supersedes it:** Pure-Rust `srx-orch` and `srx-mcp` replace heavy Python bundles and JSON diffs with Git-diffable DAGs, `srx-ui`, and `srx-sandbox` (`Cedar`, `ADR-0007`).
 
 ```mermaid
 flowchart LR
@@ -191,7 +197,9 @@ flowchart LR
 ## Primary Sources
 
 * [langflow-ai/langflow Repository (MIT)](https://github.com/langflow-ai/langflow)
+* [langflow-ai/langflow Releases](https://github.com/langflow-ai/langflow/releases)
 * [Langflow Official Documentation](https://docs.langflow.org/)
+* [Langflow Desktop](https://langflow.org/desktop)
 
 ---
 

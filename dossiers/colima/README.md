@@ -36,10 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Zero-GUI Docker Desktop replacement:** Gives macOS and Linux developers standard `docker`, `nerdctl`, `kubectl`, and `incus` endpoints with minimal setup (`colima start`).
-* **Unified image-registry sharing:** Images built or pulled with Docker are automatically visible to Kubernetes; with `containerd`, images in the `k8s.io` namespace are shared directly.
-* **Profiled multi-instance VMs:** Allows separate isolated VM instances with configurable CPU, memory, runtime, and mounts via YAML (`colima start --edit`).
-* **Why Sharbh uses it as Interop:** Sharbh defaults to native pure-Rust `srx-sandbox` (`Landlock`, `Seatbelt`, `AppContainer`) and fast `Tier1MicroVm` providers without requiring a permanent Linux container VM; operators with existing `colima` profiles can target them optionally as an external `SandboxProvider`.
+* **Zero-GUI Docker Desktop replacement:** Gives macOS and Linux engineers standard `docker`, `nerdctl`, `kubectl`, and `incus` endpoints via `colima start`.
+* **Lima VM orchestration layer:** Wraps `lima-vm/lima` inside `core/`, `daemon/`, and `environment/` to manage guest Linux VM lifecycles, port forwards, and mounts.
+* **Four selectable container runtimes:** Supports `Docker`, `containerd` via `--runtime containerd`, `Kubernetes` via `--kubernetes`, and `Incus` containers and VMs.
+* **Unified image-registry sharing:** Exposes images built in `Docker` to `Kubernetes`, while `containerd` shares images in the `k8s.io` namespace.
+* **Profiled multi-instance YAML configuration:** Stores isolated VM specs inside `config/` and `store/` so operators tune CPU, memory, and mounts via `colima start --edit`.
+* **PATH shim for nerdctl:** Ships `colima nerdctl install` to expose a host `nerdctl` wrapper that routes commands to the guest `containerd` socket.
+* **GPU-accelerated AI containers:** Configures GPU passthrough support for AI workloads across Intel macOS, Apple Silicon, and Linux hosts.
+* **Modular Go CLI architecture:** Separates Cobra commands in `cli/` and `cmd/` from embedded scripts in `embedded/`, models in `model/`, and helpers in `util/`.
+* **Declarative Nix and mise packaging:** Ships `flake.nix`, `colima.nix`, `default.nix`, `shell.nix`, and `skills/` alongside `nixpkgs.colima` and `mise`.
+* **Host-to-guest socket boundary:** Forwards guest ports and `docker.sock` over host mounts, which expands blast radius if agents run privileged containers.
+* **Why Sharbh uses it as Interop:** Defaults to pure-Rust `srx-sandbox` (`Landlock`, `Seatbelt`, `AppContainer`) and `Tier1MicroVm`, while `colima` serves as an optional `SandboxProvider` (`ADR-0008`).
 
 ```mermaid
 flowchart LR
@@ -189,6 +196,8 @@ flowchart LR
 ## Primary Sources
 
 * [abiosoft/colima Repository (MIT)](https://github.com/abiosoft/colima)
+* [abiosoft/colima Releases](https://github.com/abiosoft/colima/releases)
+* [abiosoft/colima README](https://github.com/abiosoft/colima/blob/main/README.md)
 * [Colima Official Documentation](https://colima.run/docs/)
 
 ---

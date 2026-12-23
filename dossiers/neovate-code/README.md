@@ -35,11 +35,16 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Interactive diff and tool-approval loop:** Presents proposed edits and tool calls for explicit operator review before writing to disk.
-* **Multi-provider `/model` routing:** Connects user-configured provider keys (`.env.sample`) with fast interactive switching via `/model`.
-* **Multi-standard instruction compatibility:** Ships support for both `AGENTS.md` and `CLAUDE.md` alongside `.neovate/` configuration.
-* **API contract discipline:** Tracks public package exports via Microsoft `api-extractor.json` and end-to-end tests under `e2e/`.
-* **Modern TS engineering baseline:** Uses `pnpm` (`.pnpmfile.cjs`), Biome (`biome.json`), `.husky/`, and `.editorconfig`.
+* **Interactive diff and tool-approval loop:** Presents proposed file diffs and shell tool calls inside the `CLI` and `TUI` loop for explicit operator review before disk writes.
+* **Multi-provider `/model` routing:** Connects user-configured API keys from `.env.sample` and `.env` files with interactive model selection via the `/model` command.
+* **Project override directory:** Stores workspace state, model defaults, and local overrides inside `.neovate/` at the repository root.
+* **Multi-standard instruction compatibility:** Loads repository guidance from both `AGENTS.md` and `CLAUDE.md` alongside `.neovate/` rules.
+* **Node.js and TypeScript runtime:** Packages the agent loop under `@neovate/code` for global execution via `npm install -g @neovate/code` on `Node.js` and `TypeScript`.
+* **API contract discipline:** Locks public `TypeScript` SDK exports across releases with Microsoft `api-extractor.json` verification.
+* **End-to-end verification suite:** Validates interactive terminal flows and tool execution inside the `e2e/` test directory.
+* **Workspace dependency management:** Enforces deterministic `pnpm` package resolution with `.pnpmfile.cjs` and `.npmrc` settings.
+* **Code style and Git hooks:** Runs `Biome` format checks from `biome.json` alongside `.husky/` pre-commit hooks and `.editorconfig` rules.
+* **Editor and documentation footprint:** Ships workspace hints under `.vscode/` and publishes setup guides at `neovateai.dev/en/docs/quickstart` under the `MIT` license.
 
 ```mermaid
 flowchart LR

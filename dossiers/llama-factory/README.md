@@ -36,10 +36,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Unified tuning abstractions:** Standardizes supervised fine-tuning, `LoRA`, `QLoRA`, `PEFT`, `RLHF`, quantization, and `MoE` training recipes behind one YAML/CLI and web UI (`LLaMA-Board`).
-* **Multi-backend GPU orchestration:** Bridges `Transformers v5`, Docker GPU images, and cloud clusters (SageMaker, Aliyun, Colab, ModelScope).
-* **Export path to local inference:** Fine-tuned adapters and merged checkpoints convert cleanly to formats consumable by local inference runtimes (`vLLM`, `llama.cpp`, `srx-llm`).
-* **Why Sharbh uses it as Interop:** Training requires heavy Python/PyTorch/CUDA stacks that have no place inside a lightweight Rust ADE; Sharbh calls `LlamaFactory` optionally out-of-process and loads exported quantized weights locally in `srx-llm`.
+* **Unified post-training CLI:** Orchestrates supervised fine-tuning, evaluation, and weight export through `llamafactory-cli` defined inside `pyproject.toml` (`llamafactory`).
+* **Parameter-efficient tuning stack:** Standardizes full-parameter tuning, `LoRA`, `QLoRA`, `PEFT`, `RLHF`, quantization, and `MoE` recipes across 100+ LLMs and vision-language models.
+* **Browser-based `LLaMA-Board` UI:** Exposes zero-code training configuration, loss curves, and chat evaluation through a `Gradio` web interface served locally or in containers.
+* **Latest foundation model support:** Integrates `Transformers v5` pipelines to tune recent open-weight model families such as `Qwen3.5/3.6` and `Gemma 4` in `v0.9.5`.
+* **Structured dataset registry:** Reads instruction, preference, and multimodal `JSONL` corpora configured under `data/` and documented recipes under `examples/`.
+* **Modular Python workspace layout:** Separates core trainer modules in `src/`, dependency profiles in `requirements/`, automation helpers in `scripts/`, and build targets in `Makefile`.
+* **Dual-generation test coverage:** Maintains legacy and updated regression suites side-by-side inside `tests/` and `tests_v1/` for training and export pipelines.
+* **Containerized GPU deployment:** Ships official `hiyouga/llamafactory` images under `docker/` with `.env.local` configuration for reproducible `PyTorch` and `CUDA` execution.
+* **Cloud notebook and cluster templates:** Provides preconfigured launch guides for `Colab`, `ModelScope` Studios, Hugging Face Spaces, `Aliyun` DSW, `NVIDIA`, and Amazon SageMaker HyperPod.
+* **Repository agent metadata:** Includes `.agents`, `.claude`, `CLAUDE.md`, and `CITATION.cff` alongside cross-references to companion `PenguinHarness`.
+* **Open checkpoint export path:** Merges trained `LoRA` adapters into `safetensors` or quantized `GGUF` artifacts for downstream inference in `vLLM`, `llama.cpp`, or `srx-llm`.
+* **Why Sharbh uses it as Interop:** Heavy `PyTorch` and `CUDA` stacks do not fit `srxd`, so Sharbh runs batch tuning externally and loads exported weights in `srx-llm` (`ADR-0006`).
 
 ```mermaid
 flowchart LR
@@ -189,6 +197,8 @@ flowchart LR
 ## Primary Sources
 
 * [hiyouga/LlamaFactory Repository (Apache-2.0)](https://github.com/hiyouga/LlamaFactory)
+* [hiyouga/LlamaFactory Releases (v0.9.5)](https://github.com/hiyouga/LlamaFactory/releases)
+* [hiyouga/LlamaFactory Issues](https://github.com/hiyouga/LlamaFactory/issues)
 * [LlamaFactory Official Documentation](https://llamafactory.readthedocs.io/)
 
 ---

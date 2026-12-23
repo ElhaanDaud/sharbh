@@ -36,9 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Unix-pipe LLM utility:** Accepts prompts via CLI arguments, stdin pipes (`git diff | sgpt ...`, `docker logs -n 20 my_app | sgpt ...`), and shell redirections (`<`, `<<`, `<<<`).
-* **Interactive command synthesis:** Translates natural-language tasks into OS- and `$SHELL`-specific commands with an execute/describe/abort prompt.
-* **Lightweight single-purpose focus:** Targets quick shell lookups, commit messages, and log summaries instead of multi-file repo editing.
+* **Python CLI entrypoint:** Installs the `sgpt` binary via `pip install shell-gpt` from `pyproject.toml` and source modules in `sgpt/`.
+* **Unix-pipe ingestion:** Reads `stdin` streams (`git diff | sgpt`, `docker logs -n 20 my_app | sgpt`) alongside inline prompt arguments.
+* **Shell redirection support:** Accepts file and here-string input through standard input, `<<`, and `<<<` shell redirection operators.
+* **Interactive shell synthesis:** Enables command generation with `--shell` or `-s` and prompts `[E]xecute`, `[D]escribe`, or `[A]bort`.
+* **Host shell detection:** Inspects the operating system and `$SHELL` variable to tailor commands for `Bash`, `Zsh`, `PowerShell`, and `CMD`.
+* **Plaintext config storage:** Writes the user `OpenAI` API key and CLI defaults to `~/.config/shell_gpt/.sgptrc`.
+* **Direct host execution:** Runs approved `--shell` commands directly inside the user shell without `Landlock`, `Seatbelt`, or container confinement.
+* **Container and dev support:** Ships a root `Dockerfile` and `.devcontainer/` definition alongside `scripts/` and `tests/` directories.
+* **Local model caveat:** Documents `Ollama` configuration in the project wiki while noting `sgpt` lacks optimization for local models.
+* **Single-turn utility focus:** Targets fast log summaries, commit messages, and shell one-liners rather than multi-file repository editing.
+* **No open agent protocols:** Operates without `MCP`, `ACP`, `LSP`, or `SCIP` integration in release `1.5.1`.
 
 ```mermaid
 flowchart LR
@@ -197,7 +205,9 @@ flowchart LR
 ## Primary Sources
 
 * [TheR1D/shell_gpt Repository (MIT)](https://github.com/TheR1D/shell_gpt)
+* [TheR1D/shell_gpt README (MIT)](https://github.com/TheR1D/shell_gpt/blob/main/README.md)
 * [TheR1D/shell_gpt Releases](https://github.com/TheR1D/shell_gpt/releases)
+* [TheR1D/shell_gpt Issues](https://github.com/TheR1D/shell_gpt/issues)
 
 ---
 

@@ -36,11 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Coordinator-to-specialist delegation:** User briefs a coordinator persona ("Otto") in plain English; the coordinator routes subtasks to specialist agent roles configured with custom instructions, context, skills, and connected apps.
-* **Workflow automation platform:** Evolves beyond the viral 2023 autonomous CLI loop into a Dockerized, multi-service automation platform competing directly with `n8n`.
-* **Polyform-shielded core platform:** Keeps modern orchestration, billing, UI, and platform execution inside `autogpt_platform/` under a non-compete source-available license.
-* **Repository boundary separation:** Keeps legacy `classic/`, `local_executor/`, and `experimental/` directories outside `autogpt_platform/` under `MIT`, while enforcing `.gitleaks.toml`, `.secrets.baseline`, and `.oss-scanner` checks across commits.
-* **Why Sharbh disqualifies it:** Sharbh prohibits code, prompt, template, schema, or runtime linkage from non-OSI source-available licenses such as the **Polyform Shield License**; Sharbh builds clean-room `MIT` pure-Rust orchestration in `srx-orch`.
+* **Coordinator-to-specialist delegation:** Routes plain-English operator briefs from coordinator persona `Otto` to specialist roles (`Maria`, `Max`, `Frankie`) with custom context and skills.
+* **Multi-service workflow platform:** Runs a `Python` and `Docker` automation stack (`significantgravitas/autogpt`) that competes in the `n8n-alternative` category.
+* **Managed and self-hosted planes:** Delivers browser workspaces through hosted `platform.agpt.co` and self-hosted `autogpt_platform/` deployments.
+* **`MCP` tool and app connectors:** Integrates external business apps and model context via `mcp` and `mcp-client` protocols.
+* **Local command execution (`local_executor/`):** Separates local host task execution into `local_executor/` outside the managed web tier.
+* **Legacy agent loop (`classic/`):** Retains the original autonomous CLI runner inside `classic/` alongside sandbox experiments in `experimental/`.
+* **Split `Polyform Shield` license boundary:** Applies the non-OSI `Polyform Shield License` to `autogpt_platform/` while files outside it remain under `MIT`.
+* **SPDX `NOASSERTION` masking hazard:** Causes automated root scanners to report `NOASSERTION` rather than expose non-compete restrictions inside `autogpt_platform/`.
+* **Workspace orchestration and agent files:** Ships `orca.yaml`, `.orca/`, `.branchlet.json`, `.agents/`, `.claude/`, `AGENTS.md`, `CLAUDE.md`, and `CITATION.cff`.
+* **Repository security scanner suite:** Enforces secret and quality checks through `.gitleaks.toml`, `.secrets.baseline`, `.oss-scanner`, `.deepsource.toml`, and `.pr_agent.toml`.
+* **Clean-room `Disqualified` boundary:** Excludes all code, prompts, and schemas while `srx-orch` and `srxd` run `MIT` DAGs gated by `Cedar`, `srx-sandbox`, and `ByoProxyInjected` (`ADR-0007`).
 
 ```mermaid
 flowchart LR
@@ -86,7 +92,7 @@ flowchart LR
 
 * **License contamination hazard:** Copying schemas, prompts, or modules from `autogpt_platform/` introduces non-OSI **Polyform Shield License** non-compete restrictions into an `MIT` project.
 * **Broad app-connector blast radius:** Connecting specialist agents to sales, email, and content apps expands credential exposure and indirect prompt-injection reach.
-* **CVEs and advisories:** Classic autonomous-execution history demonstrated shell-escape and SSRF risks in unconstrained loops; verify NVD advisories before self-hosting any AutoGPT container.
+* **CVEs and advisories:** Classic autonomous-execution history showed shell-escape and SSRF risks in unconstrained loops; verify NVD advisories before self-hosting any AutoGPT container.
 * **User pain points:** `864` open issues; steep pivot from open `MIT` CLI tool to Polyform-licensed commercial platform; heavy Docker self-hosting footprint; `NOASSERTION` SPDX masking the split license from automated scanners.
 
 ---
@@ -191,7 +197,9 @@ flowchart LR
 ## Primary Sources
 
 * [Significant-Gravitas/AutoGPT Repository (Split Polyform Shield / MIT)](https://github.com/Significant-Gravitas/AutoGPT)
+* [Significant-Gravitas/AutoGPT Releases (autogpt-platform-beta-v0.12.6)](https://github.com/Significant-Gravitas/AutoGPT/releases)
 * [AutoGPT Platform Site](https://agpt.co/)
+* [AutoGPT Managed Platform](https://platform.agpt.co/)
 
 ---
 

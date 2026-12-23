@@ -35,12 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Spec-driven Rust reconstruction:** Started as a clean-room behavioral Rust rewrite documented inside `spec/` rather than wrapping Node.js.
-* **Multi-provider routing:** Supports `ANTHROPIC_API_KEY`, ChatGPT subscription login (Codex), and interactive `/connect` provider setup.
-* **Structured headless CI contract:** Emits line-delimited `stream-json` or schema-validated JSON answers for automated scripts and pipelines.
-* **Chat forking and memory consolidation:** Branches session history and compacts long threads into retained memory summaries.
-* **Optional voice feature gate:** Compiles microphone support as a default feature that operators can disable cleanly for headless servers.
-* **Zero telemetry posture:** README states zero tracking or telemetry collection.
+* **Spec-driven Rust workspace:** Reconstructs terminal agent behavior inside `src-rust/` from a clean-room behavioral `spec/` directory rather than wrapping Node.js.
+* **Multi-provider authentication:** Routes requests through `ANTHROPIC_API_KEY`, ChatGPT subscription `Codex` login, and interactive `/connect` setup inside `claurst`.
+* **Streaming headless contract:** Executes non-interactive prompts via `claurst -p` with `--output-format stream-json` for line-delimited JSON event streams.
+* **Schema-validated CI output:** Enforces deterministic final response structure using `--output-format json` paired with `--json-schema schema.json` validation.
+* **Interactive TUI and chat forking:** Runs a terminal pair-programming interface with plugin support, conversation branch forking, and session history compaction.
+* **Memory consolidation loop:** Summarizes long interactive threads into persistent retained context records across multi-turn terminal coding sessions.
+* **Opt-out voice feature gate:** Compiles microphone capture via `libasound2-dev` by default and supports `--no-default-features` via `cargo build --release --package claurst`.
+* **Containerized build toolchain:** Provisions `.devcontainer` environments with `gnupg2`, `libasound2-dev`, `libxdo-dev`, and `pkg-config` alongside persistent `Cargo` volumes.
+* **Cross-channel distribution:** Delivers binaries through `install.sh`, `install.ps1`, `npm/`, `bun` global wrappers, and in-place `claurst upgrade --version`.
+* **Editor and static web assets:** Bundles external editor glue in `editors/` and documentation assets inside `index.html` and `public/`.
+* **Zero-telemetry copyleft boundary:** Disables outbound usage tracking by default, yet `Kuberwastaken/claurst` (`v0.2.1`) remains excluded under `GPL-3.0` copyleft.
 
 ```mermaid
 flowchart LR
@@ -182,7 +187,7 @@ flowchart LR
 
 ### What Makes Claurst Effective Today
 
-* Demonstrates strong demand for a pure-Rust, zero-telemetry coding agent with `stream-json` and `--json-schema` headless CI modes.
+* Shows strong demand for a pure-Rust, zero-telemetry coding agent with `stream-json` and `--json-schema` headless CI modes.
 * Offers ergonomic chat forking and optional voice stripping via Cargo features.
 
 ### How Sharbh Outperforms or Uses It

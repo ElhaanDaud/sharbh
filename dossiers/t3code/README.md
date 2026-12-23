@@ -34,12 +34,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Multi-agent control surface:** Wraps Claude Code, Codex, Cursor, Grok Build, and OpenCode inside one thread hub. Users switch models mid-thread.
-* **Single-server live sync:** One Node.js WebSocket server (`t3`) syncs identical live threads across Desktop, Web, iOS, and Android clients.
-* **BYO-subscription posture:** Reuses local logins and plans for wrapped agents rather than billing a new platform subscription.
-* **Per-thread Git worktrees:** Each thread optionally runs inside an isolated Git worktree with inline diffs, commit controls, push, and one-button PR creation.
-* **Usage and quota telemetry:** Tracks token history, estimated API-equivalent cost, cache hit rates, and quota limits across connected tools.
-* **Remote link options:** Reaches host servers over local LAN, Tailscale, or the optional T3 Connect bridge.
+* **Multi-agent thread hub:** Wraps `Claude Code`, `Codex`, `Cursor`, `Grok Build`, and `OpenCode` in one workspace with mid-thread model swaps.
+* **Backend server (`apps/server`):** Runs a `Node.js` `WebSocket` daemon (`t3`) that spawns agent CLIs over `JSON-RPC` on `stdio` and serves static assets.
+* **Shared protocol contracts (`packages/contracts`):** Defines `Zod` schemas, `TypeScript` types, and `WebSocket` event payloads shared across all client surfaces.
+* **Web and desktop clients (`apps/web`, `apps/desktop`):** Serves a `React` and `Vite` web UI directly in browsers or inside an `Electron` desktop shell.
+* **Cross-device live sync:** Streams identical thread state from one `t3` host server to Desktop, Web, `iOS`, and `Android` clients.
+* **Lifecycle CLI (`t3`):** Provides `t3 up`, `t3 serve`, `t3 status --json`, and `t3 connect` commands for foreground, daemon, and remote device control.
+* **Port and service config:** Reads `T3CODE_PORT` (default `3773`), `T3CODE_HOST`, `T3CODE_PORT_OFFSET`, `T3CODE_DEV_INSTANCE`, and `~/.t3/service.env` overrides.
+* **Per-thread Git worktrees:** Isolates threads in separate `Git` worktrees with inline diffs, commits, branch pushes, and `PR` creation.
+* **Repository worktree hooks (`t3.json`):** Executes `runOnWorktreeCreate` and `runOnSettle` scripts and stores thread state under `.t3/userdata`.
+* **BYO-subscription and telemetry:** Reuses local agent logins and tracks token counts, estimated API cost, cache hits, and provider quotas.
+* **Remote transport options:** Connects mobile and remote clients over local `LAN`, `Tailscale`, or the optional `T3 Connect` relay bridge.
 
 ```mermaid
 flowchart LR

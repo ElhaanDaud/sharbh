@@ -36,12 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Unified polyglot environment manager:** Resolves language runtimes, CLIs, and pinned versions from one `mise.toml` across shell sessions, editors, and CI runners.
-* **Scoped environment injection:** Loads project environment variables declaratively per directory without executing arbitrary unreviewed shell scripts by default.
-* **Integrated task runner:** Executes dependency-ordered project tasks with caching and cross-platform behavior inside a single Rust binary (`crates.io/crates/mise`).
-* **Private mirror auth (`v2026.12.14`):** Supports per-host HTTP credentials for enterprise artifact mirrors and internal PyPI registries without leaking global tokens.
-* **Cross-compiled Rust distribution:** Ships via `Cross.toml`, `.signpath` Windows signing, `Dockerfile`, and crates.io with `Cargo.lock` reproducibility and `.oss-scanner` checks.
-* **Why Sharbh uses it as Interop:** Sharbh keeps its own build automation purely in `cargo xtask` (`srx-xtask`) and never auto-trusts untrusted repo `mise.toml` hooks or env overrides; operators who already manage polyglot toolchains with `mise` can invoke it optionally inside `srx-sandbox`.
+* **Unified polyglot environment manager:** Replaces `asdf`, `direnv`, `make`, and `just` with one pure-Rust `mise` binary distributed via `crates.io/crates/mise`.
+* **Declarative TOML manifest:** Reads `[tools]`, `[env]`, and `[tasks]` tables from `mise.toml` and legacy `.tool-versions` files across shells, editors, and CI.
+* **Directory-scoped activation:** Updates `PATH` and project environment variables per directory via shell hooks (`mise activate`) or shims without unreviewed script execution.
+* **Explicit repository trust gate:** Requires `mise trust` approval before `mise` activates a workspace `mise.toml` that defines tool installers, tasks, or `LD_PRELOAD` overrides.
+* **Reproducible tool installation:** Downloads and pins language runtimes via `mise install` and runs commands against pinned versions with `mise exec`.
+* **Dependency-ordered task runner:** Executes cached, dependency-ordered project workflows via `mise run` inside the same single-binary CLI.
+* **Per-host HTTP mirror authentication:** Adds scoped per-host HTTP credentials in `v2026.12.14` for private artifact mirrors and internal PyPI indexes.
+* **Cross-compiled supply-chain hygiene:** Ships reproducible builds (`Cargo.lock`, `Cross.toml`, `Dockerfile`) backed by `.signpath` artifact signatures and `.oss-scanner` checks.
+* **Repository lint and agent files:** Maintains `.taplo.toml`, `.shellcheckrc`, `.mise/`, `.cargo/`, `AGENTS.md`, and `CLAUDE.md` alongside `.agents/`, `.claude/`, `.codex/`, and `.cursor/`.
+* **Low backlog release discipline:** Sustains high release velocity (`v2026.12.14`) with only `24` open issues across `37,266` GitHub stars.
+* **Sharbh `Interop` trust boundary:** Sharbh keeps workspace automation in `cargo xtask` (`srx-xtask`) and confines optional `mise` execution inside `srx-sandbox` under `srx-policy` and `ByoProxyInjected`.
 
 ```mermaid
 flowchart LR
@@ -192,6 +197,9 @@ flowchart LR
 ## Primary Sources
 
 * [jdx/mise Repository (MIT)](https://github.com/jdx/mise)
+* [jdx/mise Releases](https://github.com/jdx/mise/releases)
+* [jdx/mise Issues](https://github.com/jdx/mise/issues)
+* [mise on crates.io](https://crates.io/crates/mise)
 * [mise Official Documentation](https://mise.jdx.dev/)
 
 ---

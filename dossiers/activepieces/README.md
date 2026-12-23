@@ -36,12 +36,19 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Type-safe TypeScript piece framework:** Packages every SaaS/tool connector as an npm package with local hot reloading during development (`60%` community-contributed per README).
-* **Unified MCP server catalog:** Turns the entire connector library into reusable MCP endpoints consumable by Claude Desktop, Cursor, Windsurf, and agent builders.
-* **Human-in-the-loop workflow steps:** Implements wait-for-approval and timed-delay steps as ordinary composable pieces inside multi-step flows.
-* **Split-worker Docker deployment:** Separates control plane (`Dockerfile`) from execution workers (`Dockerfile.worker`) with self-hosted and network-gapped deployment options.
-* **Enterprise-feature monorepo carve-out:** Places enterprise branding, governance, and access features inside `packages/ee/` and `packages/server/api/src/app/ee` under `packages/ee/LICENSE`.
-* **Why Sharbh disqualifies it:** Monorepo mixes `MIT Expat` code with proprietary `packages/ee/` enterprise files under `NOASSERTION` SPDX; Sharbh prohibits code, template, or runtime linkage from non-uniform/proprietary-split repos and builds clean-room `MIT` `srx-mcp` and `srx-orch`.
+* **Type-safe TypeScript piece packages:** Activepieces packages each SaaS connector as a typed `TypeScript` `npm` module with local hot reload (`npmjs.com`).
+* **Unified `MCP` server exposure:** The runtime converts enabled connectors into `MCP` endpoints for Claude Desktop, Cursor, and Windsurf clients.
+* **Human-in-the-loop pause primitives:** Flows model approval waits and timed delays as composable pieces alongside Chat and Form triggers.
+* **Split control and worker containers:** `Dockerfile` runs the control plane while `Dockerfile.worker` executes isolated background step workers.
+* **Monorepo environment and registry config:** Local development uses `.env.dev`, `.env.example`, `.devcontainer/`, and `.verdaccio/` for private package checks.
+* **Agent and MCP workspace manifests:** Repository automation ships `.mcp.json`, `.zap/`, `.agents/`, `.claude/`, `.cursor/`, `AGENTS.md`, and `CLAUDE.md`.
+* **Quality and spellcheck tooling:** Repository CI checks text rules through `.typos.toml` across `TypeScript` and documentation paths.
+* **Enterprise carve-out directories:** Proprietary governance and custom brand modules live in `packages/ee/` and `packages/server/api/src/app/ee` under `packages/ee/LICENSE`.
+* **Root license mismatch:** README shows an `MIT` badge, but root `LICENSE` declares `NOASSERTION` SPDX due to proprietary `packages/ee/` exclusions.
+* **Community npm supply-chain surface:** Roughly 60% of 280 to 400 connectors come from community `npm` packages loaded in `Node.js` workers.
+* **Clean-room Sharbh replacement target:** Sharbh builds pure-Rust `srx-mcp` and `srx-orch` under uniform `MIT` and avoids `Node.js` `MIT Expat` splits.
+* **Policy-gated plugin isolation:** Sharbh runs extensions inside `WASI 0.3` `srx-sandbox` boundaries with `Cedar` rules, `ByoProxyInjected` secrets, and `srx-audit.db` receipts (`ADR-0007`).
+* **Why Sharbh disqualifies it:** Non-uniform `MIT Expat` plus proprietary `packages/ee/` directories violate `AGENTS.md` Section 1; Sharbh prohibits code, template, or runtime linkage.
 
 ```mermaid
 flowchart LR
@@ -191,6 +198,8 @@ flowchart LR
 ## Primary Sources
 
 * [activepieces/activepieces Repository (Split MIT / Proprietary EE)](https://github.com/activepieces/activepieces)
+* [Activepieces Root `LICENSE`](https://github.com/activepieces/activepieces/blob/main/LICENSE)
+* [Activepieces Releases](https://github.com/activepieces/activepieces/releases)
 * [Activepieces Official Documentation](https://www.activepieces.com/docs)
 
 ---

@@ -36,12 +36,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Unified Python toolchain (`10–100x` faster):** Consolidates `pip`, `pip-tools`, `pipx`, `poetry`, `pyenv`, `twine`, and `virtualenv` into one zero-Python Rust binary.
-* **Universal lockfiles (`uv.lock`):** Resolves cross-platform dependency graphs deterministically with Cargo-style workspace support for multi-package Python monorepos.
-* **Inline script metadata execution:** Runs standalone scripts with declared inline dependencies in ephemeral isolated environments without polluting global Python installs.
-* **Managed Python version installer:** Downloads, pins, and manages Python interpreter versions per project (`.python-versions`) with no pre-installed Python or Rust required.
-* **Global deduplicated cache:** Shares unpacked wheels across virtual environments using OS copy-on-write/hardlinks to slash disk footprint and warm-cache install times.
-* **Why Sharbh uses it as Interop:** Sharbh keeps its own runtime and automation 100% pure Rust (`cargo xtask`, zero Python); when Sharbh engineers external Python repositories, invoking `uv` optionally inside `srx-sandbox` is the fastest, cleanest `Interop` resolver.
+* **Unified Python binary:** The `uv` CLI replaces `pip`, `pip-tools`, `pipx`, `poetry`, `pyenv`, `twine`, and `virtualenv` inside one Rust executable.
+* **PubGrub dependency solver:** The `uv-resolver` crate runs the `pubgrub` algorithm to compute cross-platform dependency graphs and conflict diagnostics.
+* **Fast environment installer:** The `uv-installer` crate populates `.venv` directories from a global cache with OS hardlinks and copy-on-write clones.
+* **Universal lockfile format:** The `uv lock` command writes deterministic `uv.lock` manifests that span multiple platforms and Python versions.
+* **Workspace synchronization:** The `uv sync` command reconciles `.venv` packages against `pyproject.toml` and `uv.lock` across monorepo members.
+* **Drop-in pip interface:** The `uv pip` subcommand mirrors `pip` workflows and supports `--only-binary` restrictions for build safety.
+* **Ephemeral script execution:** The `uv run` command provisions isolated dependencies from inline script metadata before command execution.
+* **Isolated CLI tool runner:** Commands `uv tool` and `uvx` execute standalone Python tools in temporary environments without global site-package pollution.
+* **Managed Python toolchains:** The `uv python` command downloads and pins interpreter builds from `.python-versions` without a prior Python install.
+* **Deduplicated wheel store:** Shared unpacked wheels under `~/.cache/uv` cut disk usage and warm-install latency across virtual environments.
+* **Benchmark and workspace layout:** Upstream crates under `crates/` track performance gates in `BENCHMARKS.md` and release configs in `dist-workspace.toml`.
+* **Sharbh Interop boundary:** Sharbh uses `cargo xtask` for pure-Rust automation and runs `uv` optionally inside `srx-sandbox` with `ByoProxyInjected` auth.
 
 ```mermaid
 flowchart LR
@@ -192,6 +198,9 @@ flowchart LR
 
 * [astral-sh/uv Repository (Dual Apache-2.0 / MIT)](https://github.com/astral-sh/uv)
 * [uv Official Documentation](https://docs.astral.sh/uv/)
+* [uv GitHub Releases](https://github.com/astral-sh/uv/releases)
+* [uv Benchmarks](https://github.com/astral-sh/uv/blob/main/BENCHMARKS.md)
+* [uv MIT License](https://github.com/astral-sh/uv/blob/main/LICENSE-MIT)
 
 ---
 

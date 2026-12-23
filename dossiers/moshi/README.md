@@ -35,11 +35,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Full-duplex dual-stream dialogue:** Models two simultaneous audio streams (user speaking and Moshi speaking) with zero turn-taking half-duplex delay.
-* **Inner monologue text prediction:** Predicts text tokens aligned with its own speech alongside audio streams, improving accuracy and factual grounding.
-* **Temporal + Depth Transformer:** Pairs a 7B-parameter Temporal Transformer with a smaller Depth Transformer modeling inter-codebook dependencies per time step.
-* **Mimi streaming neural audio codec:** Compresses `24 kHz` audio down to `12.5 Hz` at `1.1 kbps` with `80 ms` frame latency (`rustymimi` in Rust), outperforming non-streaming `50 Hz` / `4 kbps` codecs.
-* **Low-latency budget:** Reports `160 ms` theoretical latency (`80 ms` Mimi frame plus `80 ms` acoustic delay) and `200 ms` practical end-to-end latency on an L4 GPU.
+* **Full-duplex dual-stream dialogue:** Models simultaneous user and assistant audio streams with zero half-duplex turn-taking delay.
+* **Inner monologue alignment:** Predicts text tokens aligned with assistant speech alongside audio codebooks to improve factual accuracy.
+* **Temporal and Depth Transformers:** Pairs a `7B` Temporal Transformer over time steps with a smaller Depth Transformer across inter-codebook dependencies per frame.
+* **Mimi streaming audio codec:** Compresses `24 kHz` audio to `12.5 Hz` frames at `1.1 kbps` with `80 ms` frame latency and beats `50 Hz` / `4 kbps` codecs.
+* **Production Rust codec (`rustymimi`):** Implements the `Mimi` audio codec in `rust/` (`rustymimi-0.2.2`) without `PyTorch` runtime overhead.
+* **Low-latency budget:** Targets `160 ms` theoretical latency (`80 ms` Mimi frame plus `80 ms` acoustic delay) and `200 ms` practical latency on an `L4` GPU.
+* **Three-stack repository layout:** Separates `rust/` production servers, `moshi/` `PyTorch` research code, and `moshi_mlx/` Apple Silicon `MLX` runners.
+* **Web and container delivery:** Ships the `client/` web interface for `moshi.chat` alongside `configs/`, `docker-compose.yml`, `deploy.sh`, and `swarm-config.yml`.
+* **Separated weight distribution:** Keeps dual `LICENSE-APACHE` and `LICENSE-MIT` source code separate from external Hugging Face weights (`kyutai/moshi-v01-release`).
+* **Delayed Streams ecosystem:** Shares multi-stream architecture with `Hibiki` simultaneous speech translation and Kyutai `TTS`/`STT` Delayed Streams Modeling.
+* **Trait-wrapped voice codec:** Isolates `rustymimi` behind Sharbh `VoiceCodec` inside `srx-voice` so low-RSS hosts fall back to `Silero VAD` and `whisper-rs`.
+* **Audited spoken actions:** Logs inner-monologue transcripts to `srx-audit.db` and gates destructive commands behind `Cedar` approval (`ADR-0007`).
 
 ```mermaid
 flowchart LR
@@ -200,6 +207,9 @@ flowchart LR
 ## Primary Sources
 
 * [kyutai-labs/moshi Repository (Apache-2.0 / MIT code)](https://github.com/kyutai-labs/moshi)
+* [kyutai-labs/moshi Releases (`rustymimi-0.2.2`)](https://github.com/kyutai-labs/moshi/releases)
+* [kyutai-labs/moshi Root README](https://github.com/kyutai-labs/moshi/blob/main/README.md)
+* [Moshi Live Web Demo (`moshi.chat`)](https://moshi.chat)
 * [Moshi Hugging Face Collection](https://huggingface.co/collections/kyutai/moshi-v01-release-66eaeaf3302bef6bd9ad7acd)
 
 ---

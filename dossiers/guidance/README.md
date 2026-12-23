@@ -36,10 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Constrained generation DSL:** Guarantees syntactically valid model output using regular expressions, CFGs, and `select()` choices rather than post-hoc retry parsing.
-* **Immutable state branching:** Appending prompt blocks or `gen()` calls creates immutable state copies, preventing accidental mutation across sibling branches.
-* **Thin Python shell over `llguidance`:** Delegates the heavy Earley-parser token-masking hot path to the Rust `llguidance` engine (`MIT`), which Sharbh consumes directly as a `Foundation` crate.
-* **Why Sharbh supersedes it:** Sharbh embeds `llguidance` directly inside pure-Rust `srx-llm` (Section 15), removing Guidance's Python interpreter, Jinja2/psutil/requests stack, and Jupyter widget layer.
+* **Constrained generation DSL:** Enforces valid syntax during token generation via regular expressions, context-free grammars (`CFG`), and `select()` choices instead of post-hoc retries.
+* **Rust Earley token masking:** Delegates token-level grammar and regex logit masks to pinned `llguidance==1.6.1` (`MIT`) for low per-step mask latency.
+* **Immutable `Model` state:** Treats model objects as immutable values so `lm = phi_lm` branches conversation and generation state without side effects.
+* **Interleaved role blocks:** Combines Python control flow with `with system():`, `with user():`, `with assistant():`, and `gen(regex=...)` capture blocks via `lm["key"]`.
+* **Multi-backend adapters:** Wraps local `Transformers` and `LlamaCpp` runtimes alongside cloud OpenAI and optional `azureai` (`azure-ai-inference`) backends.
+* **Package directory structure:** Splits Python DSL modules in `guidance/`, frontend widget assets in `client/`, and helper packages in `packages/`.
+* **Jupyter notebook widget:** Bundles `guidance-stitch==0.1.5` to render token highlights and trace views inside Jupyter HTML cells and `notebooks/` demos.
+* **Python runtime dependencies:** Declares Python `>=3.10`, `jinja2>=2.10`, `numpy>=1.20`, `pydantic>=2`, `requests`, and `psutil>=5.0` inside `pyproject.toml`.
+* **Grammar schema support:** Accepts regex patterns, JSON Schemas, and Lark-style grammar rules that compile directly inside the `llguidance` engine.
+* **Governance and test suite:** Maintains automated tests under `tests/` alongside `GOVERNANCE.md` and `MAINTAINERS.md` after transfer from `microsoft/guidance`.
+* **Why Sharbh supersedes it:** Pure-Rust `srx-llm` embeds `llguidance` directly (`ADR-0006`) with typed immutable snapshots, and drops `jinja2`, `numpy`, `psutil`, and `guidance-stitch`.
 
 ```mermaid
 flowchart LR
@@ -190,6 +197,7 @@ flowchart LR
 ## Primary Sources
 
 * [guidance-ai/guidance Repository (MIT)](https://github.com/guidance-ai/guidance)
+* [guidance-ai/guidance Releases](https://github.com/guidance-ai/guidance/releases)
 * [llguidance Rust Crate (MIT)](https://github.com/guidance-ai/llguidance)
 
 ---

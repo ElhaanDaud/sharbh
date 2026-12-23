@@ -36,10 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Deterministic `MCP` server debugger:** Official tool for inspecting tools, resources, prompts, OAuth flows, and transports against live `MCP` servers.
-* **Multi-surface test harness:** Combines a browser SPA, CI-friendly `--cli` mode, Ink `--tui`, and persistent `mcpdo` connection daemon in one npm package.
-* **Shared `@inspector/core` alias:** Declares core runtime dependencies once at the repo root while isolating UI stack packages inside `clients/*`.
-* **Built-in conformance assets:** Includes `specification/`, `test-servers/`, `skills/`, and `docs/secret-storage.md` / `docs/v1-to-v2-migration.md`.
+* **Deterministic `MCP` server debugger:** Tests tools, resources, prompts, OAuth flows, and transports against live `MCP` servers.
+* **Four-surface package layout:** Exposes the default Web SPA, `--cli` automation mode, Ink `--tui`, and the persistent `mcpdo` daemon CLI from `@modelcontextprotocol/inspector`.
+* **Shared `@inspector/core` alias:** Resolves shared runtime dependencies from `core/` while each surface under `clients/` keeps an isolated dependency tree.
+* **Isolated client directories:** Separates presentation and CLI stacks across `clients/web/`, `clients/cli/`, `clients/tui/`, and `clients/mcpdo/` without an npm workspace.
+* **Split `--config` and `--catalog` flags:** Separates local server launch definitions from catalog entries in the `v2/main` release line.
+* **Legacy `v1` release branch:** Keeps v1 maintenance on `v1/main` under the `@v1-latest` dist-tag while active work targets `v2/main` and `main`.
+* **Persistent `mcpdo` daemon CLI:** Maintains live server connections in a background daemon so `npx -p @modelcontextprotocol/inspector mcpdo --help` serves repeated calls.
+* **Plaintext secret fallback path:** Uses the OS keychain via `libsecret` when available and writes unencrypted tokens and `env:` pairs to `~/.mcp-inspector/secrets.json` when absent.
+* **Strict patched Node floor:** Requires Node `^22.23.4 || ^24.22.1 || >=26.12.1` and enforces static checks via `eslint.config.js`, `knip.jsonc`, `tsconfig.base.json`, and `vitest.shared.mts`.
+* **OAuth metadata validation:** Checks OAuth resource and authorization endpoints under `RFC 8707` and `RFC 9728` across `stdio` and remote transports.
+* **Built-in conformance assets:** Bundles protocol schemas, fixtures, agent skills, and migration guides inside `specification/`, `test-servers/`, `skills/`, `docs/secret-storage.md`, and `docs/v1-to-v2-migration.md`.
 
 ```mermaid
 flowchart LR
@@ -200,6 +207,8 @@ flowchart LR
 
 * [modelcontextprotocol/inspector Repository (Apache-2.0 / MIT transition)](https://github.com/modelcontextprotocol/inspector)
 * [MCP Inspector Documentation](https://modelcontextprotocol.io/docs/2026-07-28/tools/inspector)
+* [modelcontextprotocol/inspector Releases (`2.20.0`)](https://github.com/modelcontextprotocol/inspector/releases)
+* [modelcontextprotocol/inspector Issues](https://github.com/modelcontextprotocol/inspector/issues)
 
 ---
 

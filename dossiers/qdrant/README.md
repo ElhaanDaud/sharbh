@@ -36,12 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Payload-filtered vector search:** Stores vectors alongside rich JSON payloads and HNSW indices, optimizing filtered similarity search, faceted queries, and tenant isolation.
-* **Hybrid search and quantization:** Supports dense/sparse hybrid search, vector quantization, and horizontal sharding written in memory-safe Rust.
-* **Client-server database model:** Designed as a dedicated network service (Docker/K8s/Cloud) rather than an embedded zero-daemon library inside a CLI IDE.
-* **Cargo workspace and API contract:** Splits engine crates under `lib/`, binary entrypoint in `src/`, build-time generation in `build.rs`, REST specs in `openapi/`, runtime tuning in `config/`, and reproducible builds via `Cargo.toml`, `Cargo.lock`, and `shell.nix`.
-* **Agent-facing skills bundle:** Publishes companion `qdrant/skills` guides covering `quantization`, `sharding`, `tenant isolation`, `hybrid search`, and embedding model migration.
-* **Why Sharbh uses it as Interop:** Sharbh keeps workspace memory lightweight and embedded in local SQLite (`srx-memory`), while letting enterprise teams connect to an existing Qdrant cluster over OpenAPI/gRPC as an optional `Interop` backend.
+* **Payload-filtered `HNSW` search:** Stores dense vectors alongside structured `JSON` payloads and `HNSW` indexes for filtered similarity queries and faceted lookups.
+* **Dense and sparse hybrid search:** Combines semantic vector scoring with sparse retrieval inside a memory-safe `Rust` engine.
+* **Vector quantization and sharding:** Compresses stored embeddings via `quantization` and partitions large collections with horizontal `sharding` across cluster nodes.
+* **Multi-tenant collection isolation:** Enforces server-side `tenant isolation` payload filters so shared collections prevent cross-tenant data reads.
+* **Client-server network architecture:** Runs as a dedicated `Docker` or cluster daemon rather than an embedded in-process library.
+* **Dual `OpenAPI 3.0` and `gRPC` contracts:** Publishes `openapi/` specifications alongside `gRPC` service definitions for deterministic multi-language client generation.
+* **Cargo workspace layout:** Separates core storage crates in `lib/`, server entrypoints in `src/`, build scripts in `build.rs`, and packages in `pkg/`.
+* **Runtime and developer configuration:** Centralizes server tuning inside `config/`, container builds in `Dockerfile`, and Nix toolchains in `shell.nix`.
+* **Repository quality and test tooling:** Maintains workspace hygiene through `Cargo.toml`, `Cargo.lock`, `rustfmt.toml`, `clippy.toml`, `.rusty-hook.toml`, `tests/`, `tools/`, and `docs/`.
+* **Official `qdrant/skills` guides:** Distributes coding-agent skill recipes for `quantization`, `sharding`, `hybrid search`, and embedding model migration.
+* **Optional `Interop` memory backend:** Connects `srx-memory` over `TLS` and `OpenAPI 3.0`/`gRPC` to `cloud.qdrant.io` or local `Docker` while defaulting to embedded `SQLite` `FTS5` under `ADR-0007`.
 
 ```mermaid
 flowchart LR
@@ -191,7 +196,9 @@ flowchart LR
 ## Primary Sources
 
 * [qdrant/qdrant Repository (Apache-2.0)](https://github.com/qdrant/qdrant)
+* [qdrant/qdrant Releases (v1.21.0)](https://github.com/qdrant/qdrant/releases)
 * [Qdrant Official Documentation](https://qdrant.tech/documentation/)
+* [Qdrant Benchmarks](https://qdrant.tech/benchmarks/)
 
 ---
 

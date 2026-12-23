@@ -38,12 +38,18 @@
 
 `Edict` (`Sowiedu/Edict`, `MIT`, `v1.23.3`) pairs an MCP tool interface with a parserless JSON-AST compiler that checks types, effects, and contracts before WASM output.
 
-* **Parserless MCP entry:** Agents invoke MCP tools with JSON AST objects instead of text edits.
-* **Static type and effect checks:** Validates type soundness and explicit side-effect tags at compile time.
-* **Contract verification:** Checks declared preconditions and postconditions before codegen.
-* **WASM output target:** Produces portable WebAssembly guests runnable inside `srx-wasm`.
-* **Rapid release cadence:** Reached `v1.23.3` by `2026-12-17` under permissive `MIT`.
-* **Syntactic-camp peer:** Grouped with `X07` and `ilo` in `agentlanguages.dev`.
+* **Parserless MCP submission:** Coding agents submit structured `JSON` AST payloads directly over `MCP` tool calls without text lexers or parsers.
+* **Grammar-free syntax avoidance:** `Edict` removes text syntax files so agents never emit syntax-parse errors over `MCP`.
+* **Static type soundness:** Validates type rules across the submitted `JSON` AST before any `WebAssembly` codegen stage runs.
+* **Explicit effect rows:** Tracks side-effect tags statically at compile time, echoing `! {Effects}` annotations in `Shulni`.
+* **Pre-codegen contract gates:** Verifies declared preconditions and postconditions on each module before emitting `WASM` output.
+* **Portable WASM codegen:** Emits standalone `.wasm` guest modules compatible with `WASI` capability sandboxes.
+* **JavaScript compiler host:** Runs the compiler and `MCP` server on `Node` and `npm`, outside Sharbh's pure-Rust `srxd` daemon.
+* **Sandboxed guest execution:** Executes emitted `.wasm` modules inside `srx-wasm` (`wasmtime 48.0.x`) under strict `fuel` and linear-memory limits.
+* **Zero ambient host mounts:** Denies default directory, network, and environment access inside `srx-wasm` capability walls and `srx-sandbox`.
+* **Tool call provenance:** Records signed program digests in `srx-store` and pairs checks with blind `srx-oracle` tests and `srx-verify`.
+* **Syntactic-camp peer alignment:** Shares the `agentlanguages.dev` AI-native language cohort alongside `X07` and `ilo` under `MIT` (`v1.23.3`).
+* **Track B differentiation:** Unlike parserless `Edict`, `Shulni` (`srx-sn`) keeps auditable `.sn` text files, `edit-CAS` (`G15`), `llguidance` (`G2`), and `SN-INV-01` PQC (`ADR-0009`, `ADR-0010`).
 
 ```mermaid
 flowchart LR
@@ -218,6 +224,9 @@ flowchart LR
 ## Primary Sources
 
 * [Sowiedu/Edict GitHub repository](https://github.com/Sowiedu/Edict)
+* [Sowiedu/Edict Releases](https://github.com/Sowiedu/Edict/releases)
+* [Sowiedu/Edict Issues](https://github.com/Sowiedu/Edict/issues)
+* [Sowiedu/Edict Repository README](https://github.com/Sowiedu/Edict/blob/main/README.md)
 * [agentlanguages.dev catalog](https://agentlanguages.dev/)
 
 ---

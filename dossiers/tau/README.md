@@ -35,11 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Strict three-layer architecture:** Separates `tau_ai` (provider-neutral event stream), `tau_agent` (`AgentHarness` portable brain), and `tau_coding` (`CodingSession` app shell).
-* **UI-agnostic core brain:** Keeps `tau_agent` completely ignorant of Textual, Rich, local config paths, and slash commands.
-* **Provider-neutral streaming layer:** Normalizes heterogeneous LLM provider outputs into one uniform stream inside `tau_ai`.
-* **Session and instruction packaging:** Wraps file/shell tools, provider config, project instructions, skills, and on-disk sessions strictly inside `tau_coding`.
-* **Educational readability goal:** Designed explicitly as a clean reference architecture so engineers understand coding-agent internals quickly.
+* **Three-package layout (`pyproject.toml`):** Splits source code across `src/tau_ai`, `src/tau_agent`, and `src/tau_coding` under the `hatchling` build backend.
+* **Provider stream layer (`tau_ai`):** Normalizes heterogeneous LLM provider outputs into one uniform event stream for upstream callers.
+* **UI-agnostic core (`tau_agent`):** Implements the `AgentHarness` loop, message history, tool dispatch, and `AgentSession` state without UI imports.
+* **Application shell (`tau_coding`):** Wraps `AgentHarness` inside `CodingSession` with file tools, shell tools, provider configs, and session storage.
+* **CLI entrypoint (`tau_coding.cli:app`):** Launches the `tau` command through `Typer` on `Python 3.12+` environments.
+* **Terminal UI stack:** Builds interactive terminal views with `Textual` and `Rich` widgets that consume typed events from `AgentHarness`.
+* **Async and HTTP runtime:** Uses `anyio` concurrency, `httpx` SOCKS-capable requests, and `Pydantic` models for structured message schemas.
+* **Workspace state and instructions:** Reads `AGENTS.md` and skill files and stores local config and session logs inside `.tau/`.
+* **PyPI rename transition:** Replaces the legacy `tau-ai` package with `tau` (`v0.5.0`) and requires `uv tool uninstall` or `pipx uninstall` first.
+* **Reproducible dependency lock:** Pins runtime dependencies in `uv.lock` for deterministic `uv`, `pipx`, or `pip` installs.
+* **Educational reference scope:** Documents design decisions in `dev-notes/` and `plans/` so engineers study agent internals without framework bloat.
 
 ```mermaid
 flowchart LR

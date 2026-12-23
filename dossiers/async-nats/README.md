@@ -34,11 +34,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Pure-Rust async client (`tokio` + `rustls`):** Avoids C client wrappers and OpenSSL linking inside distributed worker fleets (`srx-cluster`).
-* **Subject-based hierarchical routing:** Routes typed event streams cleanly (for example `srx.run.<id>.task.<tid>.state`) with wildcard subscriptions (`*`, `>`) and built-in queue groups for load-balanced worker claiming.
-* **JetStream persistence & exactly-once dedup:** Adds append-only durable streams, explicit consumer acks, and message-ID deduplication windows atop fast core pub/sub.
-* **CAS-guarded KV buckets:** Exposes optimistic concurrency (`update(key, val, expected_revision)`) mirroring Sharbh's single-node SQLite lease invariants across multi-node clusters.
-* **Chunked Object Store:** Streams large build artifacts, diffs, and logs natively through NATS without deploying separate S3/MinIO clusters for mid-sized fleets.
+* **Pure-Rust async runtime (`tokio` and `rustls`):** Runs `async-nats` (`async-nats/v0.53.0` in `nats-io/nats.rs`) atop `tokio` and `rustls` with zero C client wrappers or `OpenSSL` links.
+* **Single-connection multiplex:** Shares one `TLS 1.3` or `WebSockets` transport across core pub/sub, `JetStream`, `KV` buckets, and `Object Store` inside `srx-cluster`.
+* **Hierarchical subject paths:** Routes typed cluster events such as `srx.run.<id>.task.<tid>.state` with single-token and multi-token subject wildcards.
+* **Queue group load distribution:** Balances parallel worker claims across `srx-cluster` subscribers through native NATS queue groups with no external broker coordinator.
+* **Durable `JetStream` workqueues:** Persists append-only task streams with explicit consumer acknowledgments and message-ID deduplication windows atop fast core pub/sub.
+* **Optimistic CAS `KV` buckets:** Exposes `update(key, val, expected_revision)` so `expected_revision` enforces cluster lease invariants analogous to single-node `SQLite WAL` transactions.
+* **Chunked `Object Store` blobs:** Streams build diffs, logs, and artifacts directly through `nats-server` without separate `Kafka`, `Redis`, or `MinIO` deployments.
+* **Decentralized `NKey` and `JWT` isolation:** Enforces per-account `Ed25519` `NKey` identity and `JWT` subject ACLs to separate untrusted worker pools on `nats-server`.
+* **Edge leaf-node links:** Connects air-gapped remote `nats-server` nodes to central superclusters with subject remapping and local offline buffers.
+* **Replicated `Raft` consensus:** Requires external `nats-server` `Raft` quorums for multi-node `JetStream` durability, which adds operational weight compared with solo `UDS` sockets.
+* **Trait boundary (`EventBus` and `ClusterEventBus`):** Wraps `async-nats` behind `ClusterEventBus` (`v0.4.0`) while `srxd` defaults to `LocalIpcTransport` over `UDS`, Named Pipes, and `SQLite WAL`.
+* **Zero-leak build gate (`cargo tree`):** Keeps `async-nats` and `rustls` out of `srxd --no-default-features` via `cargo tree` CI checks, while `srx-audit.db` and `natscli` support cluster audits.
 
 ```mermaid
 flowchart LR

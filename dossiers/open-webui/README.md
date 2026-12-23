@@ -36,10 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Offline-capable self-hosted AI hub:** Connects local Ollama models, OpenAI-compatible APIs, RAG pipelines, `MCP` tools, and `ACP` agents inside one web platform.
-* **Tiered container packaging:** Separates heavy local AI dependencies (`:main`, `:cuda`, `:ollama`) from lightweight external-service deployments (`:slim`).
-* **Custom license gate:** Switched from permissive origins to the *Open WebUI License* (all rights reserved, branding/commercial restrictions documented in `LICENSE_HISTORY` and `LICENSE_NOTICE`).
-* **Disqualification rationale:** Sharbh disqualifies `open-webui` strictly because its custom source-available license and CLA fall outside Sharbh's permissive `MIT` allowlist.
+* **Offline-first self-hosted web hub:** Pairs a `Svelte` browser frontend with a `Python 3.12` backend at `localhost:8080` or container port `3000`.
+* **CLI launch and package installation:** Starts local instances with `open-webui serve`, `uvx --python 3.12 open-webui@latest serve`, or `pip install open-webui`.
+* **Persistent local data directory:** Stores application state, chat logs, and database records inside `DATA_DIR=~/.open-webui` across restarts.
+* **Multi-backend model and RAG routing:** Connects local `Ollama` daemons, `OpenAI`-compatible endpoints, `OpenAPI` connectors, and built-in `RAG` pipelines inside one server.
+* **Agent protocol bridges:** Integrates external `MCP` tools and `ACP` agents through `docs.openwebui.com/features/open-terminal/agents` inside the browser workspace.
+* **Five container release tags:** Publishes `ghcr.io/open-webui/open-webui` images across `:main`, `:cuda`, `:ollama` (bundled runtime), `:slim` (external voice and embeddings), and `:dev`.
+* **Build and container configuration:** Defines runtime builds and templates inside root `Dockerfile`, `.dockerignore`, `.env.example`, and `Makefile`.
+* **Frontend quality configuration:** Enforces formatting and lint rules with `.eslintrc.cjs`, `.eslintignore`, `.prettierrc`, and `.pre-commit-config.yaml`.
+* **License and CLA governance files:** Documents all-rights-reserved *Open WebUI License* terms and contributor duties in `LICENSE`, `LICENSE_HISTORY`, `LICENSE_NOTICE`, and `CONTRIBUTOR_LICENSE_AGREEMENT`.
+* **API metadata compliance trap:** Returns `NOASSERTION` from the GitHub license API, which hides custom commercial and branding limits from automated scanners.
+* **Sharbh disqualification boundary:** Excludes `open-webui` from code, prompt, or schema reuse under `MIT` rules while keeping `srx`, `srxd`, `ACP v2`, and `ADR-0007` clean-room.
 
 ```mermaid
 flowchart LR
@@ -198,7 +205,10 @@ flowchart LR
 ## Primary Sources
 
 * [open-webui/open-webui Repository (Open WebUI License)](https://github.com/open-webui/open-webui)
+* [open-webui/open-webui Releases](https://github.com/open-webui/open-webui/releases)
+* [open-webui/open-webui License File](https://github.com/open-webui/open-webui/blob/main/LICENSE)
 * [Open WebUI Documentation](https://docs.openwebui.com/)
+* [Open WebUI Open Terminal Agents Docs](https://docs.openwebui.com/features/open-terminal/agents)
 
 ---
 

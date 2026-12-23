@@ -36,12 +36,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Serving-time tensor inference:** Evaluates vectors, multi-dimensional tensors, text features, and structured predicates together during query execution (`vespa.ai`).
-* **Unified RAG and recommendation platform:** Combines retrieval, ranking, and inference inside one engine rather than chaining separate vector stores and rerankers.
-* **Full self-hosted openness:** Unlike split-license peers (`meilisearch`, `weaviate`), the repository contains all code required to build and operate Vespa under `Apache-2.0`.
-* **Web-service-first production API:** Separates operator CLI experimentation from high-throughput HTTP/web service endpoints recommended for production serving.
-* **Continuous Maven/Buildkite release pipeline:** Tracks `com/yahoo/vespa/parent` on Maven Central and continuous Buildkite builds (`vespaai/vespa-engine-vespa`).
-* **Why Sharbh uses it as Interop:** Sharbh keeps local agent memory lightweight and pure Rust (`srx-memory`), while exposing optional TLS `Interop` to existing external Vespa clusters (`Apache-2.0`) for enterprise-scale RAG workloads.
+* **Application topology file:** The `services.xml` manifest defines stateless `container` clusters, stateful `content` clusters, and `redundancy` factors.
+* **Typed schema definitions:** Files under `schemas/` with the `.sd` suffix declare `document` fields, `index` modes, `attribute` memory columns, and `summary` outputs.
+* **Query-time tensor inference:** Vespa evaluates multi-dimensional `tensor` fields, vector distances, and ML ranking models together inside query execution.
+* **YQL query language:** Clients send declarative `YQL` expressions that combine keyword predicates, structured filters, and `nearestNeighbor` vector search.
+* **REST Document API:** Stateless `container` nodes serve CRUD writes and updates over the HTTP `/document/v1/` endpoint.
+* **Unified RAG pipeline:** One distributed `Vespa` engine runs retrieval, multi-phase ranking, and tensor inference without separate reranker stores.
+* **Operator CLI utility:** The `vespa` CLI manages local, remote, and cloud deployments while upstream notes recommend HTTP APIs in production.
+* **Pure Apache-2.0 source:** The root `LICENSE` applies `Apache-2.0` across all Java and C++ code, unlike split-license peers `meilisearch` and `weaviate`.
+* **Maven and Buildkite pipeline:** Continuous builds track `com/yahoo/vespa/parent` on Maven Central and `vespaai/vespa-engine-vespa` CI pipelines.
+* **Frequent v8 release train:** Releases such as `v8.796.11`, `v8.797.12`, and `v8.804.15` ship updated CLI binaries and cluster packages.
+* **Production TLS boundary:** Remote integrations query `vespa.ai` web service endpoints over `TLS` instead of calling the dev CLI.
+* **Sharbh Interop boundary:** Sharbh keeps local agent memory in pure-Rust `srx-memory` and connects optionally to `Vespa` over `srx-policy` with receipts in `srx-audit.db`.
 
 ```mermaid
 flowchart LR

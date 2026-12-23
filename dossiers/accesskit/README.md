@@ -34,11 +34,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Unified retained accessibility tree:** Represents UI elements as immutable `Node` snapshots addressed by typed `NodeId` values, exposing role, label, value, bounds, focus, and supported actions independently of OS APIs.
-* **Incremental `TreeUpdate` diffs:** Ships only changed nodes and root/focus deltas each frame instead of rebuilding the entire accessibility hierarchy, lowering CPU cost during fast scrolling or agent output streaming.
-* **Action-handler inversion:** Screen readers (VoiceOver, NVDA, Narrator, Orca) dispatch semantic actions (`Click`, `SetValue`, `Focus`, `Scroll`) back into the host toolkit through one unified `ActionHandler` trait.
-* **Lazy activation:** Delays constructing full OS tree bridges until an assistive technology client actually queries the window, keeping overhead near zero when no screen reader runs.
-* **Single abstraction across custom GPU UIs:** Lets GPU-rendered frameworks (`gpui`, `wgpu`, `Skia`) achieve native screen-reader compatibility without embedding Chromium or native GTK/AppKit widgets.
+* **Retained `Node` snapshot tree:** Represents UI widgets as immutable `Node` structs addressed by typed `NodeId` keys with `Role`, label, bounds, and focus state.
+* **Incremental `TreeUpdate` diffs:** Transmits only changed `Node` entries, `Tree` root metadata, and focus deltas per frame to cut CPU overhead.
+* **Lazy `ActivationHandler` bridge:** Defers OS bridge construction until an assistive client calls `request_initial_tree`, keeping idle overhead near zero.
+* **Clean `DeactivationHandler` teardown:** Releases platform accessibility objects through `DeactivationHandler` when the active screen reader disconnects from the window.
+* **Bidirectional `ActionHandler` dispatch:** Routes assistive actions (`Click`, `SetValue`, `Focus`, `Scroll`) via `ActionRequest` back into the host toolkit.
+* **Windows `accesskit_windows` backend:** Maps `Node` roles, text ranges, and `TreeUpdate` events onto native Windows `UIA` COM providers.
+* **macOS `accesskit_macos` backend:** Exposes `NodeId` hierarchies and `ActionRequest` callbacks through `NSAccessibility` protocol bridges on AppKit windows.
+* **Linux `accesskit_unix` backend:** Publishes accessibility trees and focus events over `AT-SPI` `D-Bus` interfaces for Orca and Wayland hosts like `niri`.
+* **Android `accesskit_android` backend:** Connects custom native surfaces to Android Java accessibility services across mobile and tablet targets.
+* **Winit `accesskit_winit` adapter:** Binds window lifecycle events in `egui`, `Slint`, `Bevy`, `Freya`, and `Xilem` to OS adapters.
+* **Cross-language FFI adapters:** Ships `accesskit-c` and `accesskit-python` packages so non-Rust `gpui`, `wgpu`, or `Skia` hosts share one accessibility tree.
+* **Secret redaction and rate limits:** Uses `Role::PasswordInput` to hide credentials and throttles `TreeUpdate` batches inside `srx-ui` to protect frame budgets.
 
 ```mermaid
 flowchart LR

@@ -38,6 +38,23 @@
 
 This group covers four optional bridge adapters that link Sharbh or external coding agents to Figma and Google Stitch. Sharbh does not replace Figma or Stitch as primary runtimes and invokes these targets only as optional `Interop` bridges.
 
+* **Context tree compression:** `figma-context-mcp` simplifies raw Figma `REST` `JSON` node trees into compact layout and style summaries.
+* **Live WebSocket plugin relay:** `cursor-talk-to-figma-mcp` links an `MCP` server to a Figma desktop or web plugin over local `WebSocket`.
+* **Read and write node API:** `cursor-talk-to-figma-mcp` exposes read and write node operations across active `Figma` documents.
+* **Google Stitch skill packs:** `stitch-skills` (`v1.0`, `Apache-2.0`) bundles structured UI prompts and screen generation workflows for the Stitch `MCP` server.
+* **REST credential custody:** Upstream `figma-context-mcp` processes read `FIGMA_API_KEY` from environment variables unless a host egress proxy injects headers.
+* **Loopback bridge hardening:** Local `WebSocket` plugin relays require per-session token authentication on loopback interfaces to block cross-origin script injection.
+* **Read-write policy split:** `Cedar` policies isolate read-only frame inspection from destructive live canvas mutations inside `srx-mcp`.
+* **Response caching and throttling:** Workspace caching of trimmed `JSON` layout payloads prevents uncached `REST` polling from hitting Figma rate limits.
+* **Permissive license boundary:** Isolates `PolyForm Shield` `design-os-figma-plugin` in `copyleft-audit-tools` so this cluster stays strictly `MIT` and `Apache-2.0`.
+* **Open first-party fallback:** `srx-agent` defaults to local `srx-design` `DTCG` token files and `Penpot` `MCP` before invoking `Interop` SaaS bridges (`ADR-0001`, `ADR-0007`).
+
+| Tool | Repository | License | Stack | Distinct Mechanism | Sources |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Stitch Skills** | `google-labs-code/stitch-skills` | `Apache-2.0` | TypeScript, MCP | Supplies skills and plugins that design and build UI screens via the Stitch MCP server. | `awesome-ai-design.md`, `topic-ai-design.json` (18,514 stars) |
+| **Framelink Figma MCP** | `glips/figma-context-mcp` | `MIT` | TypeScript, MCP | Sends compact Figma layout and style context to coding agents over local MCP. | `awesome-ai-design.md` |
+| **Cursor Talk to Figma MCP** | `grab/cursor-talk-to-figma-mcp` | `MIT` | TypeScript, MCP, Plugin | Pairs a Figma plugin with an MCP server so agents read and edit live Figma nodes. | `awesome-ai-design.md` |
+
 ```mermaid
 flowchart LR
     Agent["srx-agent"] --> Gate["Cedar Policy + Host Egress Proxy"]
@@ -47,12 +64,6 @@ flowchart LR
     Ctx --> Canvas["External Design Canvas (Figma / Stitch)"]
     Ws --> Canvas
 ```
-
-| Tool | Repository | License | Stack | Distinct Mechanism | Sources |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Stitch Skills** | `google-labs-code/stitch-skills` | `Apache-2.0` | TypeScript, MCP | Supplies skills and plugins that design and build UI screens via the Stitch MCP server. | `awesome-ai-design.md`, `topic-ai-design.json` (18,514 stars) |
-| **Framelink Figma MCP** | `glips/figma-context-mcp` | `MIT` | TypeScript, MCP | Sends compact Figma layout and style context to coding agents over local MCP. | `awesome-ai-design.md` |
-| **Cursor Talk to Figma MCP** | `grab/cursor-talk-to-figma-mcp` | `MIT` | TypeScript, MCP, Plugin | Pairs a Figma plugin with an MCP server so agents read and edit live Figma nodes. | `awesome-ai-design.md` |
 
 ---
 
@@ -185,7 +196,7 @@ flowchart LR
 ### How Sharbh Outperforms or Uses Them as Interop
 
 * **Optional `Interop` adapter boundary:** `srx-mcp` connects to `MIT` or `Apache-2.0` bridges only when a user opts in for Figma or Stitch workflows.
-* **Fail-closed write approvals:** Read access stays isolated from write calls; live Figma node edits require explicit `Cedar` policy approval.
+* **Fail-closed write approvals:** Read access stays isolated from write calls; live Figma node edits require explicit `Cedar` policy approval (`ADR-0001`, `ADR-0007`).
 * **First-party fallback:** For open design files, Sharbh prefers native `srx-design` DTCG tokens and Penpot MCP over proprietary vendor bridges.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

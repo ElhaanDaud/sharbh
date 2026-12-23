@@ -35,12 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Decoupled Auto Drive and Auto Review:** Runs background Auto Review concurrently so `Esc` and typing stay responsive while review finalization continues.
-* **Bounded runtime state maps:** Enforces hard caps with deterministic drop and trim rules in `core`, coordinator, and TUI caches to prevent long-session memory leaks.
-* **Queryable review metadata:** Preserves branch and worktree context on completed background reviews so Auto Drive sessions can inspect outcomes later.
-* **Inline CDP browser integration:** Drives headless browsers via `CDP` and displays captured screenshots inline inside the terminal.
-* **Multi-agent slash commands:** Exposes `/plan`, `/code`, and `/solve` to coordinate multiple CLI agents with configurable reasoning levels (`medium`, `high`, `xhigh`).
-* **Non-blocking history notes:** Appends background review findings as visible history notes instead of injecting disruptive foreground tasks.
+* **Upstream `openai/codex` fork:** Extends the Rust `openai/codex` workspace with dual Cargo and Bazel (`BUILD.bazel`, `.bazelrc`, `.bazelversion`) builds plus `.codex/` configs.
+* **Collision-free CLI packaging:** Distributes `@just-every/code` on npm with both `code` and `coder` entry points to avoid VS Code `$PATH` collisions.
+* **`Auto Drive` multi-agent loop:** Coordinates long-horizon tasks across `/plan`, `/code`, and `/solve` slash commands for `gpt-5.5` plan passes and `gpt-5.4-mini` execution loops.
+* **Decoupled `Auto Review` watcher:** Runs background diff checks on ghost commits in a separate worktree so `Esc` and typing stay responsive.
+* **Lightweight review model tier:** Dispatches parallel `Auto Review` passes on models like `codex-5.1-mini-high` to flag regressions and prepare fixes.
+* **Bounded runtime state maps:** Enforces hard caps with deterministic trim and compaction rules inside `core`, coordinator, and TUI caches to stop OOM leaks.
+* **Queryable review metadata:** Retains branch and worktree linkage on archived agent reviews so `Auto Drive` inspects prior outcomes without duplicate work.
+* **Non-blocking history notes:** Appends completed `Auto Review` findings as visible transcript notes instead of foreground task interruptions.
+* **Headless `CDP` browser checks:** Automates browser sessions through Chrome DevTools Protocol (`CDP`) and renders captured screenshots inline inside the TUI.
+* **Unified settings and themes:** Configures `OPENAI_API_KEY` or ChatGPT auth, safety modes, model effort (`medium`, `high`, `xhigh`), `MCP` servers, and `/themes` via `/settings`.
+* **Companion CLI wrapper setup:** Invokes external Claude, Gemini, and Antigravity CLIs through optional Node.js helpers alongside `AGENTS.md` project instructions.
 
 ```mermaid
 flowchart LR

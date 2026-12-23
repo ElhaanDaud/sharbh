@@ -35,12 +35,16 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Rust engine with shared multi-device UI:** Runs long-horizon sessions in a Rust core engine while Desktop, Mobile, and Browser share one synced interface.
-* **Multi-host tab switching:** Lets operators switch between connected computers like browser tabs without breaking active agent context.
-* **Four work modes including `Ultimate`:** Scales from single-task flows up to `Ultimate` mode, which breaks complex problems across multiple agents.
-* **One-prompt Mini Apps:** Turns a single prompt into a reusable local tool packaged for the `MiniApp` marketplace.
-* **Specialist Agents and automation:** Defines custom role/model/tool bundles paired with MCP servers, reusable Skills, Hooks, and scheduled Routines.
-* **Cross-harness session import:** Runs `Claude Code`, `Codex`, and `OpenCode` side by side with one-click config and session import.
+* **Rust core agent engine:** Executes long-horizon sessions in a `Rust` Cargo workspace configured through `Cargo.toml`, `Cargo.lock`, and `.cargo/`.
+* **Unified multi-device UI sync:** Shares one real-time synced interface across `Desktop`, `CLI`, `Mobile`, and `Web` surfaces over a `pnpm` frontend build.
+* **Desktop development workflow:** Launches the native desktop workspace via `pnpm install` and `pnpm run desktop:dev` atop the `Rust` engine.
+* **Multi-host tab switching:** Lets operators switch among connected machines like browser tabs while active agent context stays intact.
+* **Four modes with `Ultimate`:** Scales from single-task flows up to `Ultimate` mode, which decomposes complex problems across parallel agents.
+* **Built-in `Code Agent` self-extension:** Invokes the internal `Code Agent` directly against the `openBitFun/OpenBitFun` source tree to add new features.
+* **One-prompt `MiniApp/` tools:** Packages single-prompt utilities under `MiniApp/` for distribution on `market.openbitfun.com/miniapp/`.
+* **Specialist Agents and `MCP`:** Bundles custom role, model, and tool profiles with external `MCP` servers, reusable `Skills`, `Hooks`, and scheduled `Routines`.
+* **Cross-harness session import:** Imports existing configurations and conversation histories from `Claude Code`, `Codex`, and `OpenCode` in one action.
+* **Repository governance and notices:** Ships root `AGENTS.md`, `SECURITY.md`, `SECURITY_CN.md`, and `THIRD_PARTY_NOTICES` files under the `MIT` license.
 
 ```mermaid
 flowchart LR

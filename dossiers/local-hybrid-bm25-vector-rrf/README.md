@@ -36,11 +36,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Lexical exact-match recall (BM25):** Catches exact identifiers, hex codes, error strings, crate names, and CLI flags that dense embeddings frequently blur.
-* **Dense semantic recall (vectors):** Retrieves conceptually related functions, ADRs, and comments even when query wording diverges from symbol names.
-* **Rank-invariant fusion (`RRF k=60`):** Combines disparate score scales robustly so top hits agreeing across both rankers float cleanly to the top.
-* **Incremental branch-aware invalidation:** Re-chunks and re-embeds only changed `tree-sitter` spans keyed by content hash to avoid full-repo rebuilds.
-* **Composite crate stack:** Combines `SQLite FTS5`, `tantivy` `0.27.x`, `sqlite-vec`, `fastembed-rs`, `tree-sitter`, and `scip_edges` behind Sharbh's `HybridSearch` trait with escaped `MATCH` queries and `RRF k=60` fusion.
+* **Lexical BM25 via `SQLite FTS5`:** Indexes exact identifiers, hex codes, error strings, crate names, and CLI flags that dense vectors often blur.
+* **Dense vectors via `fastembed-rs`:** Computes local ONNX embeddings for conceptually related functions, comments, and ADRs with zero cloud egress.
+* **Embedded `sqlite-vec` storage:** Stores dense float vectors inside the same local SQLite `WAL` database as `FTS5` tables with zero external daemons.
+* **Optional `tantivy` segment engine:** Switches `.srx/index.yaml` `lexical_backend` to pure-Rust `tantivy` (`0.27.x`) for high-throughput inverted indexes on large monorepos.
+* **Calibration-free `RRF k=60` fusion:** Combines lexical rank and vector rank via `1/(60+r_bm25) + 1/(60+r_vec)` without fragile score normalization.
+* **AST segmentation with `tree-sitter`:** Splits source code along function, `struct`, `trait`, and `impl` boundaries with file path, symbol name, and byte offsets.
+* **Structural `scip_edges` expansion:** Enriches top-K `RRF` spans inside `srx-index` with 1-hop to 2-hop `SCIP` caller and impact neighbors.
+* **Content-hash incremental invalidation:** Keys AST chunks to file content hashes and worktree tree `OID` values so edits invalidate only changed spans.
+* **Safe `FTS5` `MATCH` sanitization:** Tokenizes and escapes raw user or agent terms before `MATCH` queries to block wildcard amplification and syntax errors.
+* **Unified `HybridSearch` trait:** Abstracts `SQLite FTS5`, `tantivy`, `sqlite-vec`, and `fastembed-rs` behind one Rust interface in `srx-index` and `srx-memory`.
+* **Governed `ResourceLeaseBroker` batches:** Runs bulk background vector generation under `Batch` priority inside `srxd` so compilers keep foreground CPU and RAM headroom.
+* **Offline `srx search` workflow:** Serves `srx search` and `srx index` queries locally in `AirgapLocal` mode with progressive `FTS5` results during cold scans.
 
 ```mermaid
 flowchart LR

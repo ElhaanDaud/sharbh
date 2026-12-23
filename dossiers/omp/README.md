@@ -36,16 +36,20 @@
 ## Core Concepts and Technical Mechanisms
 
 ### Hash-Anchored Edits (`hashline`)
-* Replaces brittle whole-file rewrites and line-number search/replace blocks with **content-hash line anchors** emitted alongside file reads.
-* Models address target lines by explicit short content hash rather than fragile line numbers; edits fail closed if files mutate concurrently, cutting edit output tokens by up to `~61%`.
+* **Content-hash line anchors (`hashline`):** Emits short content hashes beside file lines during reads so edits target `hashline` anchors instead of fragile line numbers.
+* **Fail-closed concurrency guard:** Rejects stale `hashline` patches when concurrent disk writes alter target lines, which cuts edit output tokens by up to `~61%`.
+* **Hybrid `Rust` and `Bun` split:** Combines an `~80k` LOC `Rust` core with an outer `TypeScript` and `Bun` harness built from the `Pi` framework.
 
 ### Integrated LSP and DAP Tooling
-* **LSP-wired editing:** Exposes semantic go-to-definition, references, diagnostics, and symbol renames (`workspace/willRenameFiles`) across re-exports and aliased imports.
-* **DAP debugger hooks:** Integrates `dlv`, `debugpy`, and `lldb-dap`/`lldb` so agents attach, set breakpoints, step execution, and inspect stack frames.
+* **Semantic `LSP` symbol refactors:** Wires `LSP` navigation, references, diagnostics, and `workspace/willRenameFiles` operations directly into edits across re-exports and aliased imports.
+* **Live `DAP` debugger attachment:** Connects `DAP` adapters such as `dlv`, `debugpy`, and `lldb-dap` (or `lldb`) to set breakpoints, step execution, and inspect stack frames.
+* **Built-in `31+` tool surface:** Bundles file, search, compiler, and browser tools directly inside the `CLI` and `TUI` terminal IDE.
 
 ### Subagents and Persistent Execution Kernels
-* Spawns isolated subagents in separate Git worktrees returning schema-validated results to the parent.
-* Runs persistent Python and Bun execution kernels capable of calling back into agent tools across turns.
+* **Isolated `Git` worktree subagents:** Spawns parallel subagents inside separate `Git` worktrees that return schema-validated outputs to the parent loop.
+* **Stateful `Python` and `Bun` kernels:** Maintains persistent `Python` and `Bun` execution kernels that invoke agent tools across turns via cross-`FFI` callbacks.
+* **Multi-provider and `Hindsight` memory:** Routes across `60+` LLM providers and integrates optional `Hindsight` memory engines for cross-turn state.
+* **Automated `cargo-deny` compliance:** Enforces strict `MIT` dependency rules across the `Rust` workspace with `cargo-deny`.
 
 ```mermaid
 flowchart LR

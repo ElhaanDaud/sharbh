@@ -35,10 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Live Run Forking:** Gives an executing agent `fork_run` and `inspect_branches` tools to branch mid-run (for example, testing competing refactors), compare test pass counts and confidence scores, and pick the winning branch.
-* **Dual CLI + SDK repository:** Ships both a self-hosted terminal coding assistant (`pydantic-deep[cli]`) and a reusable type-safe Python library (`pydantic-deep`) in one monorepo.
-* **Model-agnostic provider strings:** Uses concise `provider:model` identifiers (such as `anthropic:claude-sonnet-4-6`) across arbitrary LLM backends.
-* **Strong governance documentation:** Maintains root `SECURITY.md`, `GOVERNANCE.md`, `CODE_QUALITY_REPORT.md`, `SYSTEM_REVIEW.md`, and `CLAUDE.md`.
+* **Single-call typed constructor:** `create_deep_agent` builds a type-safe agent graph in one Python call with explicit `model` selection and `forking=True` control.
+* **Mid-run branch creation:** The `forking=True` flag injects `fork_run` so an active session spawns parallel solution branches inside one run.
+* **Branch outcome selector:** `inspect_branches` compares branch test pass counts against model confidence scores and returns the selected winner to `agent.run`.
+* **Dual SDK and CLI layout:** One `vstorm-co/pydantic-deepagents` repository ships both the lean `pydantic-deep` Python library and the `pydantic-deep[cli]` terminal package.
+* **Zero-friction CLI bootstrap:** `install.sh` installs `uv` and the terminal assistant in one step, while `pip install "pydantic-deep[cli]"` supports standard environments.
+* **Lean library extra split:** Teams that embed the SDK install `pip install pydantic-deep` without terminal UI dependencies.
+* **Model-agnostic provider strings:** The constructor accepts `provider:model` identifiers such as `anthropic:claude-sonnet-4-6` across arbitrary LLM endpoints.
+* **Asynchronous execution API:** Applications invoke `await agent.run("<prompt>")` to drive typed agent loops inside async Python services.
+* **Repository quality gates:** Maintainers enforce static checks and release hygiene with `.pre-commit-config.yaml`, `Makefile`, and `CHANGELOG.md`.
+* **Governance and review ledgers:** Root files `SECURITY.md`, `GOVERNANCE.md`, `CODE_QUALITY_REPORT.md`, `SYSTEM_REVIEW.md`, and `CLAUDE.md` document policy and audit status.
+* **Examples and MkDocs site:** Runnable workflows live under `examples/`, `apps/`, and `jobs/`, while `mkdocs.yml` builds `docs/` into GitHub Pages.
 
 ```mermaid
 flowchart LR

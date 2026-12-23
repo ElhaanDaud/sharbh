@@ -35,10 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Automated vulnerability benchmark generation:** Uses a multi-agent pipeline to turn raw OSV database entries and CVE records into reproducible Docker vulnerability instances.
-* **Dual security evaluation tasks:** Grades LLM agents on both **PoC exploit generation** and **vulnerability patching**, with extensibility toward fuzzing and static analysis.
-* **Multi-agent evaluation compatibility:** Benchmarks external agents including `SWE-agent`, `OpenHands`, `Aider`, and `smolagents` inside isolated containers.
-* **Research foundation:** Published at NeurIPS 2025 by UIUC and Purdue researchers in [the NeurIPS 2025 SEC-bench paper](https://arxiv.org/abs/2506.11791).
+* **Automated OSV and CVE synthesis:** A multi-agent pipeline converts raw `OSV` entries and `CVE` records into reproducible `Docker` vulnerability instances inside `secb/`.
+* **Seed preprocessor CLI:** Operators invoke `secb.preprocessor.seed` with `--input-dir`, `--output-file`, and `--verbose` flags to materialize benchmark tasks.
+* **Report and wrapper scripts:** The `secb.preprocessor.report` module filters metrics by `--lang` and `--type`, paired with the root `run_preprocessor.sh` entrypoint.
+* **Dual security task grading:** Tasks evaluate agents on proof-of-concept exploit synthesis and vulnerability patch generation, with extension points for fuzzers and static analyzers.
+* **Supported external agent harnesses:** `SEC-bench/SEC-bench` benchmarks `SWE-agent`, `OpenHands`, `Aider`, and `smolagents` inside isolated evaluation containers.
+* **Configuration and Python manifest:** Root configuration lives in `config.example.toml`, while Python `3.12+` dependencies ship through `pyproject.toml` and `requirements.txt`.
+* **Credential environment variables:** Preprocessor and runner scripts read `GITHUB_TOKEN`, `GITLAB_TOKEN`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `HF_TOKEN_PATH`, and `HF_HOME`.
+* **Heavy container storage floor:** Upstream documentation recommends over `200 GB` of free disk space for cached `Docker` vulnerability images.
+* **Dataset and academic release:** UIUC and Purdue researchers distribute the benchmark via Hugging Face (`SEC-bench/SEC-bench`), `sec-bench.github.io`, and [the NeurIPS 2025 SEC-bench paper](https://arxiv.org/abs/2506.11791).
+* **Sharbh defensive `Interop` scope:** Sharbh runs `srx-agent` on patch tasks only alongside `CVE-Bench` and `CyberGym` without `Docker` or Python inside `srx`.
+* **Ephemeral sandbox isolation:** Sharbh disables container egress (`ADR-0007`), strips host tokens via `ByoProxyInjected`, and records pinned commit SHAs in `srx-audit.db`.
 
 ```mermaid
 flowchart LR
@@ -160,7 +167,7 @@ flowchart LR
 | :--- | :--- |
 | **Target ICP & Buyer** | AI agent researchers, security benchmark operators, and evaluation engineers testing automated vulnerability patching (`116` stars). |
 | **Positioning & Messaging** | NeurIPS 2025 automated OSV and CVE Docker benchmark grading coding agents on PoC exploit generation and defensive vulnerability patching. |
-| **Distribution & Acquisition Channels** | Academic paper (`arXiv:2506.11791`), GitHub (`SEC-bench/SEC-bench`), Hugging Face dataset (`SEC-bench/SEC-bench`), and `sec-bench.github.io` leaderboard. |
+| **Distribution & Acquisition Channels** | Academic paper ([NeurIPS 2025 SEC-bench paper](https://arxiv.org/abs/2506.11791)), GitHub (`SEC-bench/SEC-bench`), Hugging Face dataset (`SEC-bench/SEC-bench`), and `sec-bench.github.io` leaderboard. |
 | **Pricing, Packaging & Monetization** | Open-source `MIT` harness (`$0` plus operator API keys for OpenAI/Anthropic); commercial plans and customer counts are `Undisclosed`. |
 | **Sales Motion & Adoption Loop** | Research-driven adoption via Hugging Face dataset pulls and `secb.preprocessor` Docker runs comparing `SWE-agent`, `OpenHands`, `Aider`, and `smolagents`. |
 | **Ecosystem, Partnerships & Moats** | UIUC and Purdue academic backing plus automated OSV/CVE instance synthesis create high reproducibility alongside `CVE-Bench` and `CyberGym`. |

@@ -27,7 +27,7 @@
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **Offline `faux` provider:** Runs full SDK loops, real tool round-trips, and `/help` completely offline without an API key (demonstrated in `demo/tui.tape`).
+* **Offline `faux` provider:** Runs full SDK loops, real tool round-trips, and `/help` completely offline without an API key (shown in `demo/tui.tape`).
 * **Workspace state directory:** Uses `.rpi/` alongside `ROADMAP.md`, `RPI_SELF_REVIEW.md`, `SECURITY.md`, and `NOTICE`.
 * **Host mode:** Supports embedding the runtime cleanly inside third-party Rust hosts via a stable plugin ABI.
 
@@ -35,11 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Eleven composable Rust crates:** Splits provider adapters, durable crash-resumable agent loop, reusable runtime, TUI, and stable plugin ABI into clean library-first crates.
-* **Crash-resumable durable loop:** Persists execution state so long-running agent tasks resume safely after crashes or restarts.
-* **Stable Rust plugin ABI:** Extends the original `earendil-works/pi` design with its own Rust-native plugin ABI and execution host mode.
-* **Multi-frontend parity:** Serves `rpi-cli` TUI, `rpi-web` browser UI, and companion `GPUI` desktop (`RPI Work`) from one Rust core.
-* **Offline deterministic testing:** Bundles a `faux` provider for reproducible offline demos and CI round-trip tests.
+* **Eleven-crate Cargo workspace:** Splits provider adapters, durable agent loops, runtime core, TUI, and plugin ABI into `11` composable Rust crates.
+* **Crash-resumable durable loop:** Persists execution checkpoints so interrupted tool runs resume safely after a process restart.
+* **CLI and TUI entry:** Installs via `cargo install rpi-cli` and launches the interactive `rpi` terminal with `/help`.
+* **Offline `faux` provider:** Runs full SDK loops and tool round-trips offline with zero API keys, as shown in `demo/tui.tape`.
+* **Stable Rust plugin ABI:** Extends the `earendil-works/pi` design with a native Rust plugin ABI for extensions.
+* **Embeddable host mode:** Links individual runtime crates directly inside third-party Rust host binaries as a library workspace.
+* **Web frontend parity:** Serves `rpi-web` with a project sidebar, live tool activity, and Markdown replies from the shared core.
+* **Companion GPUI desktop:** Pairs with `RPI Work` in `pi-rust/rpi-work` for native `GPUI` side-by-side Git diff previews.
+* **Workspace state and docs:** Stores local state in `.rpi/` alongside `docs/guides/user-guide.md`, `README.md`, `README.zh-CN.md`, and `ROADMAP.md`.
+* **Governance and audit files:** Ships `RPI_SELF_REVIEW.md`, `SECURITY.md`, `NOTICE`, `CODE_OF_CONDUCT.md`, and `.git-blame-ignore-revs`.
+* **Sharbh supersession target:** Replaces the un-sandboxed native ABI with `wasmtime` `WASI 0.3`, `Cedar`, `Landlock`, `Seatbelt`, `SQLite WAL` `srx-kernel` checkpoints, `srx-gui`, `srx-web`, and CoW `Refinery` worktrees (`ADR-0001`, `ADR-0005`, `ADR-0007`).
 
 ```mermaid
 flowchart LR
@@ -183,7 +189,7 @@ flowchart LR
 
 ### What Makes rpi Effective Today
 
-* Demonstrates clean library-first Rust decomposition (`11` crates, `MIT`), a durable crash-resumable loop, an offline `faux` provider for zero-key testing, and `rpi-web` + `GPUI` frontends (`v1.4.0`).
+* Shows clean library-first Rust decomposition (`11` crates, `MIT`), a durable crash-resumable loop, an offline `faux` provider for zero-key testing, and `rpi-web` + `GPUI` frontends (`v1.4.0`).
 
 ### How Sharbh Outperforms or Uses It
 

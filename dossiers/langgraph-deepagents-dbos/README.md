@@ -36,9 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Cyclic graph state machine:** Moves beyond linear prompt chains to support explicit retry loops, reflection edges, parallel fan-out, and resumeable interrupts.
-* **Step-level durability (`DBOS`):** Wraps every non-deterministic tool or LLM call in a checkpointed database row, giving crash-proof replay semantics without a separate Temporal cluster.
-* **Time-travel debugging:** Replays or forks execution directly from any saved checkpoint ID during failure triage.
+* **Cyclic state graphs:** `StateGraph` models agent workflows as explicit nodes and edges over a `TypedDict` state schema rather than linear chains.
+* **Virtual boundary nodes:** Graphs route control from `START` through registered `add_node` callables and `add_edge` transitions to `END`.
+* **Dynamic fan-out and dispatch:** `Send` dispatches parallel worker tasks across dynamic lists, while `Command` updates state and selects the next node.
+* **Thread-scoped checkpoints:** `MemorySaver` and `PostgresSaver` (`langgraph.checkpoint.postgres`) save super-step snapshots keyed by `thread_id` so multi-turn conversations persist across requests.
+* **Human-in-the-loop pauses:** `interrupt()` halts graph execution at review points and wakes up when a caller passes a `Command` resume payload.
+* **Time-travel replay:** Operators inspect checkpoint history by `thread_id` and fork execution from an earlier snapshot to test fixes.
+* **Project configuration manifest:** `langgraph.json` declares graph entrypoints, environment variables, and Python or TypeScript dependencies for `langgraph dev` and LangGraph Studio.
+* **DeepAgents harness layer:** `deepagents` and `deepagentsjs` expose `create_deep_agent` to bundle task lists, virtual filesystem tools, and subagent delegation.
+* **Tool approval policies:** `create_deep_agent` accepts `interrupt_on` rules so sensitive tool calls pause for human review before execution.
+* **DBOS durable transactions:** `dbos-transact-py` and `langgraph-dbos` wrap execution with `@DBOS.workflow` and `@DBOS.step` decorators backed by PostgreSQL.
+* **Crash-safe step recovery:** `DBOS` records each `DBOS.step` output in PostgreSQL so restarted `dbos` workers skip completed LLM calls without Temporal.
 
 ```mermaid
 flowchart LR

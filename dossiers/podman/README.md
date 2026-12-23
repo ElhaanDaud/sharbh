@@ -36,12 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Daemonless OCI architecture:** Runs containers and pods directly as child processes via `libpod` without requiring a privileged background root daemon.
-* **Image build and trust verification:** Supports OCI and Docker image formats, pulling with signature/trust verification, building via `Containerfile` or `Dockerfile`, and pushing to registries.
-* **Full lifecycle and checkpointing:** Manages container creation from images or exploded root filesystems, execution, checkpoint/restore via `CRIU`, and clean teardown.
-* **Container networking via `Netavark`:** Delegates network namespace setup, DNS, and port rules to `Netavark` across isolated pods and multi-container groups.
-* **Cross-platform VM fallback:** Executes natively on Linux (including rootless mode) while bridging macOS and Windows via a Podman-managed VM (`build_osx.md`, `build_windows.md`).
-* **Why Sharbh uses it as Interop:** Sharbh defaults to native pure-Rust `srx-sandbox` (`Landlock`, `Seatbelt`, `AppContainer`) and fast `Tier1MicroVm` providers without requiring Go or Podman VMs; operators with existing rootless `podman` installations can select it as an optional external `SandboxProvider`.
+* **Daemonless OCI execution:** Runs containers and pods as direct child processes of `podman` via `libpod` without a privileged background root daemon.
+* **Rootless Linux user namespaces:** Maps unprivileged host UIDs inside containers with `--userns` and `crun` or `runc` OCI runtimes to limit privilege escalation.
+* **OCI image build and trust:** Builds images from `Containerfile` or `Dockerfile` via `podman build` and verifies registry signatures before pull.
+* **Multi-container pod grouping:** Shares network and IPC namespaces across co-located containers managed via `podman pod` commands.
+* **Userspace container networking:** Delegates bridge creation, IP allocation, DNS, and port rules to `Netavark` across rootless and rootful networks.
+* **Live container checkpoint and restore:** Freezes and restores active container memory and filesystem state on Linux through `CRIU` integration.
+* **Managed macOS and Windows VMs:** Bridges non-Linux hosts via `podman machine` virtual machines documented in `build_osx.md` and `build_windows.md`.
+* **Quarterly PGP release cadence:** Publishes quarterly releases (`v6.2.1`) signed with keys in `containers/release-keys` under a single-latest-release support window.
+* **Security and governance artifacts:** Ships `THREAT_MODEL.md`, `LLM_POLICY.md`, `SECURITY.md`, `GOVERNANCE.md`, and `AGENTS.md` alongside `cmd/`, `completions/`, `.golangci.yml`, and `.packit.yaml`.
+* **Strict resource and flag controls:** Enforces `--memory` and `--cpus` caps on `podman run` while Sharbh's `srx-policy` rejects `--privileged` and host-root mounts.
+* **Sharbh `Interop` boundary:** Sharbh defaults to native `srx-sandbox` (`Landlock`, `Seatbelt`, `AppContainer`) and `Tier1MicroVm`, and exposes `podman` as an optional `SandboxProvider`.
 
 ```mermaid
 flowchart LR
@@ -191,6 +196,8 @@ flowchart LR
 ## Primary Sources
 
 * [podman-container-tools/podman Repository (Apache-2.0)](https://github.com/podman-container-tools/podman)
+* [podman-container-tools/podman Releases](https://github.com/podman-container-tools/podman/releases)
+* [podman-container-tools/podman Issues](https://github.com/podman-container-tools/podman/issues)
 * [Podman Official Documentation](https://podman.io/docs)
 
 ---

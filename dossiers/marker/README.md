@@ -36,12 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Multi-format document conversion:** Converts PDF, images, `PPTX`, `DOCX`, `XLSX`, `HTML`, and `EPUB` into Markdown, JSON, chunks, and HTML across GPU, CPU, and Apple MPS.
-* **Rich structural fidelity:** Extracts tables, forms, equations, inline math, links, references, images, and code blocks while stripping recurring headers and footers.
-* **Page-and-position provenance:** Datalab's API and JSON output trace every parsed block back to exact page and coordinate positions so agents can cite verifiable sources.
-* **In-process ONNX fast tier:** `Marker fast` avoids GPU requirements via lightweight `Indra` ONNX weights (~29 MB) targeting high-throughput CPU/MPS conversion.
-* **Open benchmark publishing:** Evaluated publicly against `OmniParseBench` (`datalab-to/omni_parse_bench`) and `olmOCR-bench`, competing directly with `Docling` and `MinerU`.
-* **Why Sharbh supersedes it:** Sharbh keeps core document ingestion pure Rust inside `srx-index` with zero Python runtime and zero `OpenRAIL-M`-restricted weight dependencies, while adopting Marker's page/position provenance-tracing pattern.
+* **Multi-format document ingestion:** Converts `PDF`, images, `PPTX`, `DOCX`, `XLSX`, `HTML`, and `EPUB` inputs into `Markdown`, `JSON`, chunks, and `HTML`.
+* **Structural layout extraction:** Parses tables, forms, equations, inline math, links, references, and code blocks, and strips repeated headers and footers.
+* **Page-and-coordinate provenance:** Emits page numbers and bounding-box coordinates inside `JSON` outputs so downstream agents cite verifiable source spans.
+* **In-process ONNX fast tier:** Runs `Marker fast` with compact `Indra` `ONNX` weights (`~29 MB`) on `CPU` and Apple `MPS` without `GPU` hardware.
+* **Batch and single CLI runners:** Provides `convert.py` and `convert_single.py` over the `Python` package inside `marker/` managed via `uv.lock` and `pyproject.toml`.
+* **Local web and HTTP server wrappers:** Ships `marker_app.py` and `marker_server.py` to expose interactive previews and local API endpoints.
+* **Optional LLM refinement pass:** Accepts an external `LLM` endpoint and custom prompt to refine complex tables, equations, and multi-column layouts.
+* **Split code and weight licensing:** Pairs `Apache-2.0` code (`LICENSE`) and `CLA.md` with modified AI Pubs `OpenRAIL-M` weight terms (`MODEL_LICENSE`).
+* **Public parser benchmarks:** Publishes reproducible evaluation suites under `benchmarks/` for `OmniParseBench` (`datalab-to/omni_parse_bench`) and `olmOCR-bench`.
+* **Hosted Chandra SaaS bridge:** Connects local workflows to `datalab.to/playground` and the managed `Chandra` API for cloud document conversion.
+* **Sharbh replacement boundary:** Superseded by pure-Rust `srx-index` (`MIT`) to eliminate `Python` runtimes, `OpenRAIL-M` weights, and unsandboxed binary parsers.
 
 ```mermaid
 flowchart LR
@@ -191,6 +196,8 @@ flowchart LR
 ## Primary Sources
 
 * [datalab-to/marker Repository (Apache-2.0 Code / OpenRAIL-M Weights)](https://github.com/datalab-to/marker)
+* [Marker Releases (`v2.2.1`)](https://github.com/datalab-to/marker/releases)
+* [Marker Issues Tracker](https://github.com/datalab-to/marker/issues)
 * [Datalab Official Documentation](https://docs.datalab.to/)
 
 ---

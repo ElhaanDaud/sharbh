@@ -35,11 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Keyless OIDC signing (`Fulcio`):** Binds ephemeral in-memory keypairs to short-lived X.509 certificates (~10 min) minted from verified OIDC identities (GitHub Actions, Google, SPIFFE) — removing long-lived private signing keys vulnerable to theft.
-* **Tile-backed `Rekor v2` (`Trillian-Tessera`):** Replaced legacy Trillian DB backends with static object-storage **tile-backed logs** (`majorApiVersion: 2`), cutting operational cost and simplifying proof serving while public-good instances shard smoothly alongside Rekor v1.
-* **Signed Certificate Timestamps (`SCT`):** Requires verifiable inclusion proofs in Certificate Transparency logs alongside Rekor inclusion proofs to detect rogue CA issuance.
-* **TUF root rotation:** Protects verifiers against key compromise and endpoint hijack using threshold-signed TUF metadata distributing `SigningConfig`.
-* **In-toto / SLSA attestations:** Wraps build provenance, SBOMs, and verification receipts inside DSSE envelopes verified identically offline via bundled proofs.
+* **Keyless OIDC Signing (`Fulcio`):** Binds ephemeral in-memory keypairs to short-lived `X.509` certificates minted by `Fulcio` from verified `OIDC` tokens (`SPIFFE`, GitHub Actions, Google).
+* **Tile-Backed `Rekor v2` (`Trillian-Tessera`):** Replaces heavy `MySQL` and `Spanner` backends with static object-storage tile logs (`majorApiVersion: 2`) to lower database cost.
+* **Unified Sigstore Bundle:** Packages the artifact signature, `Fulcio` certificate chain, `SCT`, timestamp, and `Rekor` inclusion proof into one portable `Protobuf` or `JSON` envelope.
+* **Signed Certificate Timestamps (`SCT`):** Enforces `SCT` verification against Certificate Transparency logs alongside `Rekor` inclusion proofs to detect rogue `CA` issuance.
+* **`TUF` `SigningConfig` Rotation:** Distributes active and historical transparency log keys and endpoints via `cosign initialize` threshold-signed `TUF` metadata across shard rotations.
+* **Strict Identity Pinning:** Replaces deprecated `--certificate-email` checks with mandatory `--certificate-identity` and `--certificate-oidc-issuer` policy pins on `cosign` verification.
+* **`in-toto` and `DSSE` Attestations:** Wraps `SLSA` build provenance, `SBOM` payloads, and verification receipts inside `DSSE` envelopes for offline verification.
+* **Bundle Format Flags:** Activates the portable bundle pipeline and dynamic `TUF` shard lookup via `--new-bundle-format` and `--use-signing-config` in `cosign`.
+* **Multi-Language SDK Ecosystem:** Provides native verification libraries across Go (`sigstore-go`), Rust (`sigstore-rs`), Python, and Java with zero shell-out dependencies.
+* **Offline Verification Model:** Validates bundled signatures, `SCT` proofs, and `Rekor` Merkle inclusion proofs locally against cached `TUF` roots with zero network calls.
+* **Private Repo and `SSHSIG` Boundary:** Separates public-good `sigstore.dev` uploads from private internal artifacts via local `SSHSIG` (`Ed25519`) receipts inside `srx-audit.db`.
 
 ```mermaid
 flowchart LR

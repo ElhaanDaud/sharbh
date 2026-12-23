@@ -34,10 +34,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Zero-Python local ASR (`whisper.cpp`):** Runs OpenAI Whisper encoder-decoder transformer weights inside C/C++ `ggml` quantized tensors (`q5_0`, `q8_0`, `f16`) on CPU, Apple Silicon Metal, Vulkan, or CUDA without PyTorch.
-* **Safe Rust lifetime wrapper (`WhisperContext` / `WhisperState`):** Separates immutable loaded model weights (`WhisperContext`) from mutable per-stream decoding buffers (`WhisperState`) so concurrent audio streams avoid duplicating model weights in RAM.
-* **Streaming VAD gating:** Pair with **Silero VAD** (`~2 MB` ONNX) before invoking Whisper decoding to skip silence and avoid hallucinated filler phrases on quiet audio.
-* **Single-maintainer FFI coupling:** Wraps fast-moving `whisper.cpp` C headers via `bindgen` / `cmake`, leaving downstream apps exposed when upstream API signatures shift.
+* **Zero-Python `whisper.cpp` runtime:** Executes OpenAI Whisper encoder-decoder weights inside C/C++ `ggml` tensors with no Python or PyTorch runtime dependency.
+* **Quantized `ggml` weight formats:** Supports `q5_0`, `q8_0`, and `f16` model files to trade memory footprint against transcription accuracy.
+* **Shared `WhisperContext` weights:** Loads immutable transformer parameters once in `WhisperContext` so concurrent audio streams avoid duplicate RAM allocations.
+* **Isolated `WhisperState` buffers:** Allocates mutable per-stream decoder state inside `WhisperState` across parallel local dictation sessions.
+* **Hardware Cargo feature gates:** Exposes `metal`, `cuda`, `vulkan`, `coreml`, and `openblas` features mapped directly onto `whisper.cpp` `cmake` flags.
+* **Native `bindgen` FFI toolchain:** Generates Rust bindings from `whisper.cpp` headers through `cmake`, `bindgen`, and `libclang` during local builds.
+* **30-second window constraint:** Processes `16 kHz` mono `PCM` chunks in fixed 30-second windows and lags behind native stream models on partial latency.
+* **Pre-decode `Silero VAD` gate:** Filters quiet segments via a compact `ONNX` voice detector to prevent phantom silence phrases.
+* **Cache `SHA-256` verification:** Validates downloaded model weights by `SHA-256` digest in external user caches for `AirgapLocal` safety.
+* **Out-of-process `srx-voice` worker:** Runs C/C++ `ggml` inference inside a lazy `srx-voice` process so parser bugs cannot crash `srxd`.
+* **Unified `SttEngine` trait:** Decouples `srx-voice` from the archived `tazz4843/whisper-rs` GitHub mirror and logs active engines in `srx-audit.db`.
+* **Active 2026 Rust successors:** Routes default dictation to `sherpa-onnx` (`v2.0.4`) or `transcribe-rs` for `Parakeet-TDT 0.6B`, `Moonshine`, `Zipformer`, and `SenseVoice`.
 
 ```mermaid
 flowchart LR

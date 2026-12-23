@@ -36,10 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Local-first AI app builder:** Runs directly on a developer's macOS or Windows machine as an alternative to cloud builders like `v0`, `Lovable`, `Replit`, and `Bolt`.
-* **Zero-signup BYO-key model:** Uses user-supplied API keys for OpenAI, Anthropic, Gemini, DeepSeek, Qwen, and local Ollama without mandatory account lock-in.
-* **Open-core `src/pro/` split:** Separates community `Apache-2.0` app-builder scaffolding from fair-source `FSL-1.1-Apache-2.0` Pro features in one monorepo.
-* **Disqualification boundary:** Sharbh disqualifies `dyad` from code, prompt, template, or schema reuse because `src/pro/` carries the excluded `FSL-1.1-Apache-2.0` license.
+* **Local-first desktop runtime:** Runs `TypeScript` desktop installers on `macOS` and `Windows` (`dyad.sh/#download`) as an offline alternative to `v0`, `Lovable`, `Replit`, and `Bolt`.
+* **React and Next.js generation:** Scaffolds local `React` and `Next.js` web applications with a local file editor and live preview panel.
+* **Zero-signup BYO-key routing:** Connects directly to `OpenAI`, `Anthropic`, `Gemini`, `DeepSeek`, `Qwen`, and local `Ollama` without mandatory cloud account lock-in.
+* **UI component registry:** Organizes reusable interface primitives and design previews through `components.json` and `.storybook/` workspace configurations.
+* **Open-core monorepo split:** Places core application code under root `LICENSE` (`Apache-2.0`) and isolates Pro modules inside `src/pro/` under `src/pro/LICENSE` (`FSL-1.1-Apache-2.0`).
+* **License metadata ambiguity:** Triggers GitHub API `NOASSERTION` status because `FSL-1.1-Apache-2.0` inside `src/pro/` overrides the permissive root license expectation.
+* **Contributor governance files:** Requires external contributors to sign `CLA.md` alongside policies in `CONTRIBUTING.md`, `PRODUCT.md`, `SECURITY.md`, and `NOTICE`.
+* **Lint and format pipeline:** Standardizes code quality checks across the workspace with `biome.json`, `.eslintrc.json`, `.oxlintrc.json`, and `.oxfmtrc.json`.
+* **Local env and benchmark harness:** Configures local runtime variables in `.env.example` and tracks generation evaluations inside the `benchmarks/` directory.
+* **Multi-agent repo hints:** Ships assistant instructions across `.agents/`, `.claude/`, `.cursor/`, `.cursorignore`, `AGENTS.md`, and `CLAUDE.md`.
+* **Disqualification boundary:** Excludes `dyad-sh/dyad` (`v1.26.0`) from Sharbh code, prompt, template, and schema reuse due to `FSL-1.1-Apache-2.0`.
 
 ```mermaid
 flowchart LR
@@ -199,6 +206,7 @@ flowchart LR
 
 * [dyad-sh/dyad Repository (Apache-2.0 / FSL-1.1-Apache-2.0)](https://github.com/dyad-sh/dyad)
 * [Dyad Official Site (dyad.sh)](https://dyad.sh)
+* [dyad-sh/dyad Releases](https://github.com/dyad-sh/dyad/releases)
 
 ---
 

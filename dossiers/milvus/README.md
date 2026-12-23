@@ -36,12 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Billion-scale distributed ANN search:** Separates stateless query/index/data coordinators in Go over Kubernetes so clusters scale horizontally across tens of thousands of QPS on billions of vectors.
-* **Go + C++ hybrid architecture:** Pairs Go cloud-native control-plane logic (`cmd/`, `configs/`) with C++ CPU/GPU hardware-accelerated ANN kernels (`HNSW`, `DiskANN`, `FAISS`).
-* **Real-time streaming ingestion:** Supports live streaming vector updates alongside unstructured text, image, and multimodal search workloads.
-* **Standalone and `Milvus Lite` modes:** Lowers dev friction via single-node Docker (`docker-compose.yml`, `milvusdb/milvus`) and Python `Milvus Lite` quickstarts.
-* **Kubernetes-native deployments:** Ships `deployments/` manifests and `UPDATE_MILVUS_API.md` targeting enterprise cloud-native infrastructure.
-* **Why Sharbh uses it as Interop:** Massive Go/C++/Kubernetes vector clusters have no place inside a lightweight desktop ADE; Sharbh defaults to embedded SQLite in `srx-memory` and lets enterprise teams query existing Milvus / Zilliz clusters optionally behind Sharbh's vector-store trait.
+* **Separated control and data planes:** Splits stateless `Proxy` access gateways, `RootCoord`, `QueryCoord`, and `DataCoord` coordinators in Go across distributed Kubernetes clusters (`deployments/`).
+* **Elastic worker node roles:** Isolates ingestion in `DataNode`, vector indexing in `IndexNode`, and query execution in `QueryNode` to scale each tier independently.
+* **Go and C++ execution split:** Pairs Go control-plane orchestration (`cmd/`, `configs/`) with C++ CPU and GPU vector kernels (`Knowhere`) for low-latency search.
+* **Multiple ANN index families:** Supports `HNSW`, `DiskANN`, `FAISS`, and `IVF_FLAT` indices so teams trade recall, memory, and disk footprint per collection.
+* **Dual gRPC and REST interfaces:** Exposes `gRPC` and `HTTP` endpoints consumed by typed SDKs under `client/` and Python `pymilvus` clients.
+* **External metadata and object storage:** Stores cluster topology and collection schemas in `etcd` and persists immutable segment files to S3-compatible object storage.
+* **Real-time streaming ingestion:** Appends live vector inserts and deletes to write-ahead logs before background compaction builds indexed segments.
+* **Hybrid scalar and vector filtering:** Evaluates metadata predicates alongside vector similarity (`top_k`) to return filtered multimodal results in one pass.
+* **Standalone Docker and `Milvus Lite`:** Lowers local setup friction via single-node `docker-compose.yml` (`milvusdb/milvus`), `milvus.yaml`, and embedded Python `Milvus Lite`.
+* **Repo tooling and API docs:** Ships `COMMAND_HELP.md`, `UPDATE_MILVUS_API.md`, `.clang-tidy`, and `.golangci.yml` to enforce C++ and Go quality across releases (`v3.0.8`).
+* **Sharbh `Interop` boundary:** Sharbh defaults to embedded SQLite in `srx-memory` and treats `Milvus` clusters as optional backends over TLS with `ByoProxyInjected` tokens.
 
 ```mermaid
 flowchart LR
@@ -190,7 +195,10 @@ flowchart LR
 ## Primary Sources
 
 * [milvus-io/milvus Repository (Apache-2.0)](https://github.com/milvus-io/milvus)
+* [milvus-io/milvus Releases](https://github.com/milvus-io/milvus/releases)
+* [milvus-io/milvus Issues](https://github.com/milvus-io/milvus/issues)
 * [Milvus Official Documentation](https://milvus.io/docs/)
+* [Zilliz Cloud Managed Service](https://cloud.zilliz.com/)
 
 ---
 

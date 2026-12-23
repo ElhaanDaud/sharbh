@@ -35,11 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Visual agentic workflow studio:** Builds multi-step Workflows, Chatflows, human-review pauses, cron schedules, and webhook triggers inside a browser canvas.
-* **Dify Agent with sandboxed tools:** Connects agents to Skills, `MCP` servers, custom APIs, and sandboxed file/command execution (`dify-agent-runtime/`).
-* **Integrated RAG pipeline:** Imports files or web pages, configures chunking and indexing, and previews retrieval passage rankings directly in the UI.
-* **Multi-target deployment:** Targets Dify Cloud (`cloud.dify.ai`), private VPC, or self-hosted Docker Compose with a plugin Marketplace.
-* **Disqualification rationale:** Sharbh disqualifies `dify` strictly because its root `LICENSE` is a non-OSI *Modified Apache-2.0* source-available license outside Sharbh's allowlist.
+* **Visual workflow graph engine:** Executes `Workflows` and `Chatflows` inside `api/core/workflow/` across `LLM`, `Agent`, `Code`, `Template`, and `Condition` nodes.
+* **DSL and API backend:** Parses visual graph schemas and routes sessions, workspace permissions, and model providers inside `api/`.
+* **Next.js visual studio:** Renders the browser canvas, retrieval previews, and Marketplace panels from the `web/` frontend application.
+* **Sandboxed agent runtime:** Isolates agent tool calls inside `dify-agent/` and `dify-agent-runtime/` with `shellctl-runner` (`Go`) and Linux `Landlock` policies.
+* **Asynchronous event state:** Tracks active agent runs, temporary credentials, and execution event streams through `Redis` coordination.
+* **Tool and protocol connectors:** Attaches `MCP` servers, `Skills`, custom HTTP APIs, webhooks, and third-party integrations from `connectors/`.
+* **Integrated RAG pipeline:** Imports documents and web pages, configures chunk indexes, and previews passage rankings inside the studio UI.
+* **Human-in-the-loop triggers:** Supports human-review pauses, cron schedules, and webhook triggers inside multi-step `Workflows` and `Chatflows`.
+* **CLI and end-to-end suites:** Ships operator commands in `cli/` alongside automated browser test suites inside `e2e/` and `Makefile`.
+* **Multi-target deployment:** Targets `cloud.dify.ai`, private VPC clusters, or self-hosted `Docker Compose` stacks defined under `docker/` and `depot.json`.
+* **Disqualification rationale:** Excludes `langgenius/dify` because root `LICENSE` enforces non-OSI *Modified Apache-2.0* terms (`NOASSERTION`) outside Sharbh's allowlist.
 
 ```mermaid
 flowchart LR
@@ -197,6 +203,8 @@ flowchart LR
 ## Primary Sources
 
 * [langgenius/dify Repository (Modified Apache-2.0)](https://github.com/langgenius/dify)
+* [langgenius/dify Releases](https://github.com/langgenius/dify/releases)
+* [Dify Official Site](https://dify.ai)
 * [Dify Documentation](https://docs.dify.ai/en/home)
 
 ---

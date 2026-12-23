@@ -35,10 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Unified self-hosted `MIT` AI platform:** Connects OpenAI, Claude, Gemini, DeepSeek, and local models with strict `MIT` licensing (contrasting with `open-webui` and `dify`).
-* **Full agentic feature suite (`v0.8.9`):** Ships Agents, resumable background Subagents, inline Ask User prompts, Background Responses, `MCP`, `MCP Apps`, deferred Tool Search, Skills, Artifacts, Code Interpreter, Memory, Chat Projects, Scheduled Chats, and Slack Agent Channels.
-* **Security-conscious web controls:** Adds passkey authentication, clearer tool approval UX, multi-user isolation, and Node.js security updates.
-* **Experimental BYOM and SDK-backed Agents:** Explores enrolling personal machines, selecting per-chat workspaces, copying attachments, and tracking pull requests.
+* **Unified `MIT` multi-provider gateway:** Connects OpenAI, Anthropic, Google Gemini, DeepSeek, and local endpoints under `MIT` terms without custom commercial license riders.
+* **Workspace monorepo layout:** Splits frontend React UI in `client/`, legacy Express routes in `api/`, and shared TypeScript logic inside `packages/api`.
+* **Shared contracts and schemas:** `packages/data-provider` defines frontend-backend API types, while `packages/data-schemas` shares database models across backend services.
+* **Declarative YAML configuration:** `librechat.yaml` (modeled on `librechat.example.yaml`) configures `endpoints`, model specs, `fileStrategy`, and user token `balance` limits.
+* **Primary data and search stores:** `MongoDB` stores users, chats, and settings, while `Meilisearch` indexes conversations with `npm run reset-meili-sync` repair scripts.
+* **Separate RAG and vector service:** A dedicated Python FastAPI RAG service chunks uploaded files and queries PostgreSQL `pgvector` stores for grounded context.
+* **Native `MCP` and `MCP Apps`:** `mcpServers` connects external tools over `stdio`, `sse`, or `streamable-http` transports and renders interactive `MCP Apps` panels.
+* **Deferred tool discovery and skills:** `defaultPinnedTools` pins core actions such as `artifacts` and `execute_code`, while deferred Tool Search loads Skills on demand.
+* **Background and resumable agents:** Release `v0.8.9` adds Background Responses, resumable Subagents, inline Ask User prompts, Chat Projects, and Scheduled Chats.
+* **Event-driven and BYOM workflows:** `agentEvents` and `remoteAgents` support Slack Agent Channels, pull request triggers, and experimental personal-machine workspaces.
+* **Multi-user security controls:** Passkey authentication, explicit tool approval cards, role permissions, and `Dockerfile.multi` container builds isolate multi-tenant deployments.
 
 ```mermaid
 flowchart LR
@@ -196,6 +203,8 @@ flowchart LR
 ## Primary Sources
 
 * [LibreChat-AI/LibreChat Repository (MIT)](https://github.com/LibreChat-AI/LibreChat)
+* [LibreChat Releases (v0.8.9)](https://github.com/LibreChat-AI/LibreChat/releases)
+* [LibreChat Example Configuration (`librechat.example.yaml`)](https://github.com/LibreChat-AI/LibreChat/blob/main/librechat.example.yaml)
 * [LibreChat Official Site (librechat.ai)](https://librechat.ai/)
 
 ---

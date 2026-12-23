@@ -14,16 +14,19 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Miri is the official Rust **Mid-level Intermediate Representation (MIR)** interpreter under `rust-lang/miri`. It executes unit and property tests step-by-step on MIR with shadow memory and pointer provenance to detect **undefined behavior (UB)** inside `unsafe` Rust code.
+Miri is the official Rust **Mid-level Intermediate Representation (`MIR`)** interpreter under `rust-lang/miri`. It executes unit and property tests step-by-step on `MIR` with shadow memory and pointer provenance to detect **undefined behavior (UB)** inside `unsafe` Rust code.
 
-* **Shadow-memory UB detection:** Flags out-of-bounds accesses, use-after-free, uninitialized reads, alignment faults, invalid enum discriminants, dangling references, memory leaks, and data races.
-* **Stacked Borrows (default model):** Tracks borrow permissions per byte in a linear stack, catching invalid reference and raw-pointer aliasing patterns during retagging.
-* **Tree Borrows (`-Zmiri-tree-borrows`):** Experimental tree-based per-byte finite state machine modeling parent-child borrows, protectors, and `UnsafeCell` semantics. Evaluations report roughly 54% fewer false positives than Stacked Borrows on real-world crates.
-* **Pointer provenance tracking:** Preserves allocation IDs across integer-pointer casts so strict-provenance violations fail loudly instead of hiding behind optimizer assumptions.
-* **Deterministic concurrency interleavings:** Supports seeded scheduler exploration to expose subtle data races and ordering bugs in lock-free primitives.
-* **Isolation mode default:** Blocks arbitrary host syscalls, filesystem writes, and network calls unless explicitly disabled with `-Zmiri-disable-isolation`.
-* **Symbolic alignment checks:** Supports strict alignment verification beyond accidental hardware allocator alignment so unaligned pointer dereferences fail even on forgiving `x86_64` hosts.
-* **Data-race vector clocks:** Tracks per-byte happens-before vector clocks across spawned threads and atomic orderings (`Acquire`, `Release`, `SeqCst`, `Relaxed`) to flag subtle UB interleavings.
+* **Shadow-memory UB detection:** Executes unit and `proptest` suites on `rustc` `MIR` to catch out-of-bounds reads, use-after-free, uninitialized memory, invalid discriminants, and leaks.
+* **Stacked Borrows aliasing model:** Tracks per-byte borrow permissions in a linear stack to reject invalid reference and raw-pointer aliasing during retagging.
+* **Tree Borrows state machine:** Offers `-Zmiri-tree-borrows` to model parent-child borrows, protectors, and `UnsafeCell` rules with roughly 54% fewer cited false positives.
+* **Strict pointer provenance:** Preserves allocation IDs across integer-to-pointer casts under `-Zmiri-strict-provenance` so provenance violations fail loudly instead of hiding behind optimizer assumptions.
+* **Data-race vector clocks:** Tracks per-byte happens-before vector clocks across spawned threads and `Acquire`, `Release`, `SeqCst`, and `Relaxed` atomics to detect data races.
+* **Deterministic concurrency exploration:** Uses `-Zmiri-seed=<n>` and `-Zmiri-preemption-rate=<p>` to replay thread interleavings deterministically across `srx-verify` CI runs.
+* **Default syscall isolation:** Blocks arbitrary host syscalls, filesystem writes, and network calls unless the operator passes `-Zmiri-disable-isolation` explicitly.
+* **Symbolic alignment verification:** Enables `-Zmiri-symbolic-alignment-check` to catch unaligned pointer dereferences that succeed by accident on forgiving `x86_64` allocators but fail on `ARM64`.
+* **Allocation backtraces and leak control:** Prints allocation and deallocation frames with `-Zmiri-backtrace=full` and toggles static leak suppression with `-Zmiri-ignore-leaks`.
+* **Nightly sysroot instrumentation:** Installs via `rustup +nightly component add miri` and builds an instrumented standard-library sysroot before `cargo +nightly miri test` runs.
+* **Runtime flags and FFI boundary:** Accepts interpreter tuning through `MIRIFLAGS` and `-Zmiri-retag-fields`, while external C/C++ FFI (`libz3`, `libonnxruntime`) requires stubs or `cargo-fuzz`.
 
 ---
 
@@ -200,10 +203,10 @@ flowchart LR
 * Installs offline via `rustup` without external C++, OCaml, or SMT solver toolchains.
 
 ### How Sharbh Outperforms or Uses It
-* **Out-of-process Tier 1 `Interop`:** `srx-verify` invokes `cargo +nightly miri` externally inside dedicated CI lanes without tying Sharbh's stable `cargo build` to nightly `rustc`.
+* **Out-of-process Tier 1 `Interop`:** `srx-verify` invokes `cargo +nightly miri` externally inside dedicated CI lanes (`ADR-0007`, `ADR-0009`) without tying Sharbh's stable `cargo build` to nightly `rustc`.
 * **Leaf-crate isolation:** Sharbh concentrates `unsafe` code inside small leaf crates (platform FFI, ring buffers, lock-free queues) so Miri stays fast and actionable.
 * **Dual aliasing audit:** Runs unit and `proptest` suites under default Stacked Borrows and logs advisory `-Zmiri-tree-borrows` results for comparison.
-* **Layered verification pairing:** Pairs Miri with `cargo-fuzz` (ASan/TSan over FFI boundaries) and optional `Verus` or `Kani` proofs for synchronous unsafe invariants.
+* **Layered verification pairing:** Pairs Miri with `cargo-fuzz` (ASan/TSan over FFI boundaries) and optional `Verus` or `Kani` proofs for synchronous unsafe invariants (`ADR-0007`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * No production daemon or UI build dependency on nightly `rustc` or Miri compiler-driver APIs.

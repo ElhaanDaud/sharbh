@@ -35,11 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Context-token minimalism:** Keeps system prompt, tool descriptions, and tool examples intentionally concise to avoid wasting context window tokens.
-* **Neovim-style Lua plugin hooks:** Runs Lua hooks (`maki.sh/docs/hooks/`) able to rewrite a tool call before execution or filter/redact tool output (for example, secrets) before the model sees it.
-* **First-class `MCP` and `ACP` support:** Connects `stdio` or HTTP `MCP` servers (with OAuth) and exposes `ACP` for editors such as Zed.
-* **Turn-end notifications:** Emits **OSC 9**, terminal bell, or desktop notifications when a turn finishes or requires user input.
-* **Disciplined Rust engineering:** Maintains root `deny.toml`, `clippy.toml`, `flake.lock`, `.stylua.toml`, and `AGENTS.md`.
+* **Minimal context prompt:** Keeps system instructions, tool descriptions, and tool examples short so model turns preserve context window budget.
+* **Neovim-style Lua hooks:** Executes `Lua` hook scripts (`maki.sh/docs/hooks/`) to rewrite tool arguments before execution or redact secrets from tool output.
+* **Dual MCP transport:** Connects local `stdio` and remote `HTTP` `MCP` servers with `OAuth` support for external tool expansion.
+* **Editor integration via ACP:** Exposes the `ACP` protocol so external editors such as `Zed` drive the `Rust` agent runtime directly.
+* **Turn-end notifications:** Emits `OSC 9` escape sequences, terminal bells, and desktop alerts when a turn completes or requests user input.
+* **Anthropic ToS compliance:** Accepts `ANTHROPIC_API_KEY` and `CLAUDE_CODE_USE_BEDROCK=1` only, and blocks OAuth token reuse that violates vendor terms.
+* **Multi-provider auth commands:** Provides `maki auth login openai`, `maki auth login xai`, and `maki auth login copilot` subcommands alongside `OPENAI_API_KEY`, `XAI_API_KEY`, and `GEMINI_API_KEY`.
+* **Copilot token import:** Reads saved GitHub Copilot credentials from `~/.config/github-copilot/` or the `GH_COPILOT_TOKEN` environment variable.
+* **Supply-chain and lint gates:** Enforces Cargo dependency rules in `deny.toml`, Rust lints in `clippy.toml`, and Lua style rules in `.stylua.toml`.
+* **Reproducible distribution:** Ships `flake.nix` and `flake.lock` for Nix builds alongside `install.sh` and `install.ps1` installer scripts.
+* **Runtime scope boundary:** Runs a single-agent `TUI` loop without `WASI 0.3` plugin sandboxes, `Cedar` policies, or parallel Git worktree schedules.
 
 ```mermaid
 flowchart LR

@@ -35,15 +35,21 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Non-agentic three-phase pipeline:** Rejects open-ended autonomous tool loops in favor of fixed, inspectable stages: **Localization**, **Repair**, and **Patch Validation** ([arXiv:2407.01489](https://arxiv.org/abs/2407.01489)).
-* **Hierarchical fault localization:** Narrows search space top-down from repository structure to files, then classes/functions, and finally exact edit line ranges.
-* **Multi-sample focused repair:** Generates multiple candidate patches strictly over the narrowed edit locations rather than roaming freely across files.
-* **Test-backed patch validation:** Ranks candidate patches using reproduction tests, regression tests, and majority voting across samples.
-* **Cost-efficiency baseline:** Proves structured deterministic routing can match or beat autonomous agent loops at a fraction of token cost.
+* **Non-agentic three-phase pipeline:** Agentless replaces open-ended autonomous loops with fixed, inspectable stages for localization, repair, and patch validation ([arXiv:2407.01489](https://arxiv.org/abs/2407.01489)).
+* **Repository skeleton extraction (`get_repo_structure/`):** Scripts in `agentless/get_repo_structure/` and `get_repo_structure.py` parse target repositories into JSON file, class, and function trees.
+* **Preprocessed structure cache:** Operators export `PROJECT_FILE_LOC` to reuse serialized `swebench_repo_structure` and `swebench_lite_repo_structure.zip` trees across benchmark runs.
+* **Hierarchical fault localization (`agentless/fl/`):** The `localize.py` and `FL.py` modules narrow candidates from files to classes or functions and then to exact line intervals.
+* **Threaded file-level CLI pass:** Flag `--file_level` pairs with `--output_folder`, `--num_threads`, and `--skip_existing` to write ranked locations into `loc_outputs.jsonl`.
+* **Focused multi-sample repair (`agentless/repair/`):** Script `repair.py` reads `--loc_file` and generates candidate patches only inside localized windows rather than across full repositories.
+* **Context-bounded diff generation:** Repair runs pass `--loc_interval`, `--top_n`, `--context_window`, `--max_samples`, `--cot`, `--diff_format`, and `--gen_and_process` to constrain patch scope.
+* **Test-backed patch reranking (`rerank.py`):** Validation filters candidate diffs with reproduction and regression tests before `rerank.py` applies majority voting across surviving patches.
+* **Filtered benchmark artifacts (`classification/`):** The `classification/` directory stores manual `SWE-bench` Lite classifications alongside filtered `SWE-bench-lite-S` problem subsets.
+* **Flat Python environment setup:** Dependency file `requirements.txt` and environment variable `OPENAI_API_KEY` drive batch execution across `agentless_swebench_lite` and `agentless_swebench_verified` outputs.
+* **Deterministic cost-efficiency baseline:** Release `v1.5.0` proves structured staged routing matches autonomous loops on `SWE-bench` solve rates at much lower token cost.
 
 ```mermaid
 flowchart LR
-    Issue["Issue + Repo Structure Tree"] --> Loc["Phase 1: Hierarchical Localization (File -> Symbol -> Lines)"]
+    Issue["Issue + Repo Structure Tree"] --> Loc["Phase 1: Hierarchical Localization (File to Symbol to Lines)"]
     Loc --> Rep["Phase 2: Multi-Sample Candidate Repair"]
     Rep --> Val["Phase 3: Reproduction + Regression Tests + Voting"]
     Val --> Patch["Selected Verified Patch"]

@@ -36,16 +36,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **vLLM-style paged KV caching:** Partitions Key-Value tensors into fixed memory blocks to reduce allocation waste on Apple Silicon unified memory.
-* **Continuous batching:** Combines multiple active client requests into dynamic execution batches over `MLX` Metal kernels.
-* **Apple Silicon UMA execution:** Reads quantized safetensors weights directly from unified memory without host-to-GPU PCIe transfers.
-* **OpenAI-compatible API:** Exposes standard `/v1/models` and `/v1/chat/completions` HTTP routes for drop-in agent integration.
-* **Prefix reuse primitives:** Retains shared prompt KV blocks across repeated requests to cut Time-to-First-Token (`TTFT`).
-* **Quantized KV support:** Accepts lower-bit KV controls (`--kv-bits`) to fit larger context windows inside `16 GB`-`48 GB` Macs.
-* **Max KV ceiling:** Supports `--max-kv-size` style caps so runaway agent prompts cannot consume all host memory.
-* **Single-command launch:** `vllm-mlx serve <model-name-or-path> --port 8000` starts serving with minimal flags.
-* **Ecosystem foundation role:** Provides the open `Apache-2.0` paged-KV MLX server design reused by higher-level macOS apps and coding-agent setups.
-* **Why Sharbh uses it as Interop:** Teams that already run `vllm-mlx` on Apple Silicon can connect `srx-llm` optionally over loopback HTTP while Sharbh keeps pure-Rust defaults in `srx-llm-local`.
+* **vLLM-style paged KV caching:** Partitions Key-Value tensors into fixed memory blocks modeled on `vLLM` to cut allocation waste on Apple Silicon unified memory (`UMA`).
+* **Continuous request batching:** Combines concurrent client prompts into dynamic execution batches over `Python`, Apple `MLX`, and `Metal` compute kernels.
+* **Unified memory weight reads:** Reads quantized `safetensors` weights directly from `HF_HOME` or local paths without host-to-GPU PCIe transfers.
+* **OpenAI-compatible HTTP routes:** Serves `/v1/models` and `/v1/chat/completions` endpoints on `--port 8000` for drop-in agent integration.
+* **Prefix KV reuse primitives:** Retains shared prompt KV blocks across repeated agent turns to reduce Time-to-First-Token (`TTFT`).
+* **Quantized KV cache flags:** Accepts `--kv-bits` to compress KV state and fit longer context windows inside `16 GB` to `48 GB` unified memory.
+* **Bounded KV ceiling:** Uses `--max-kv-size` caps so large agent prompts cannot exhaust macOS memory and trigger swap thrash.
+* **Single-command server launch:** Starts `v0.7.0` (`waybarrios/vllm-mlx`, `Apache-2.0`) via `vllm-mlx serve <model-name-or-path> --port 8000`.
+* **Ecosystem pattern influence:** Establishes open `Apache-2.0` paged-KV `MLX` patterns referenced by downstream macOS servers such as `oMLX` and `mlx-lm`.
+* **Endpoint fingerprinting in Sharbh:** Detects `vllm-mlx` among port `8000` peers in `crates/srx-llm/src/probe.rs` via `owned_by` fields and tags `RuntimeClass::DiscoveredBestEffort`.
+* **Typed HTTP Interop routing:** Routes loopback requests through `EngineKind::VllmMlx` in `crates/srx-llm/src/http.rs` while rejecting `trust_remote_code` flags.
+* **Cross-platform pure-Rust default:** Runs `srx-llm-local` (`gqa.rs`, `kv.rs`, `KvArena`, `AirgapLocal`) via `srxd` under `ADR-0011` and `ADR-0006`.
 
 ```mermaid
 flowchart LR
@@ -215,6 +217,9 @@ flowchart LR
 ## Primary Sources
 
 * [waybarrios/vllm-mlx Repository (Apache-2.0)](https://github.com/waybarrios/vllm-mlx)
+* [waybarrios/vllm-mlx Releases](https://github.com/waybarrios/vllm-mlx/releases)
+* [waybarrios/vllm-mlx Issues](https://github.com/waybarrios/vllm-mlx/issues)
+* [waybarrios/vllm-mlx README](https://github.com/waybarrios/vllm-mlx/blob/main/README.md)
 
 ---
 

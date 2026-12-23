@@ -35,11 +35,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Research-friendly modular harness:** Separates LLM provider adapters, tool implementations, and evaluation scripts for reproducible agent experimentation ([arXiv:2507.23370](https://arxiv.org/abs/2507.23370)).
-* **Minimal core toolset:** Centers on `str_replace_based_edit_tool`, bash execution, and sequential thinking tools.
-* **YAML multi-provider schema:** Declares `model_providers` (with custom `base_url` overrides) and named `models` entries inside `trae_config.yaml`.
-* **Optional MCP integration:** Attaches external MCP servers (for example, `@playwright/mcp@0.0.27`) through the `mcp_servers` YAML section.
-* **Broad provider coverage:** Connects Anthropic, OpenAI, Google Gemini, OpenRouter, ByteDance Doubao, and local `Ollama` models.
+* **Python 3.12 harness:** Runs an open-source `MIT` CLI agent inside a `Python 3.12+` `.venv` managed through `uv` or `pip`.
+* **Three primary CLI subcommands:** Exposes `trae-cli run`, `trae-cli interactive`, and `trae-cli show-config` for batch, loop, and inspection flows.
+* **Strict config precedence:** Resolves runtime settings in fixed order (`CLI arguments > trae_config.yaml > environment variables > defaults`).
+* **YAML provider registry:** Declares `model`, `tools`, `model_providers`, `models`, and custom `base_url` overrides inside `trae_config.yaml`.
+* **Legacy JSON migration:** Documents older configuration migration paths in `docs/legacy_config.md` while defaulting to `trae_config.yaml.example`.
+* **Minimal core toolset:** Limits built-in agent actions to `str_replace_based_edit_tool`, bash execution, and sequential thinking tools.
+* **Optional MCP client:** Connects external tool servers such as `@playwright/mcp@0.0.27` via the `mcp_servers` YAML block.
+* **Broad model adapters:** Routes tasks across `Anthropic`, `OpenAI`, `Gemini`, `OpenRouter`, `Doubao`, and local `Ollama` endpoints.
+* **Flag-level provider override:** Selects target backends per invocation with `--provider` and `--model` flags on `trae-cli run`.
+* **Environment key loading:** Reads `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, `OPENROUTER_API_KEY`, and `DOUBAO_API_KEY` from `.env` or shell state.
+* **Research benchmark layout:** Separates benchmark drivers in `evaluation/` and helper utilities in `server/` per [arXiv:2507.23370](https://arxiv.org/abs/2507.23370).
+* **Unconfined bash execution:** Executes shell commands directly on the host without `Landlock`, `Seatbelt`, or signed release tags.
 
 ```mermaid
 flowchart LR
@@ -203,6 +210,8 @@ flowchart LR
 ## Primary Sources
 
 * [bytedance/trae-agent Repository (MIT)](https://github.com/bytedance/trae-agent)
+* [bytedance/trae-agent README (MIT)](https://github.com/bytedance/trae-agent/blob/main/README.md)
+* [bytedance/trae-agent Issues](https://github.com/bytedance/trae-agent/issues)
 * [Trae Agent Technical Report (arXiv:2507.23370)](https://arxiv.org/abs/2507.23370)
 * [Trae Dossier (Proprietary IDE)](../trae/README.md)
 

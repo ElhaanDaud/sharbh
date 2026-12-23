@@ -36,12 +36,19 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **LMDB-backed `milli` search crate:** `crates/milli` powers typo-tolerant full-text search, faceting, geosearch, and hybrid semantic/vector search inside memory-mapped storage.
-* **Asynchronous task queue:** `crates/index-scheduler` serializes document ingestion, deletion, and index rebuild tasks independently of HTTP read requests.
-* **Custom filter grammar:** `crates/filter-parser` parses structured attribute filters for combining keyword relevance with boolean constraints.
-* **Auth and key scoping:** `crates/meilisearch-auth` protects routes via `master_key` (all endpoints except `GET /health`).
-* **Default telemetry behavior:** `config.toml` notes that Meilisearch automatically collects analytics data unless the operator explicitly disables telemetry.
-* **Why Sharbh disqualifies it:** Under `AGENTS.md` Section 1, `BSL-1.1` (`BUSL-1.1` in `LICENSE-EE`) and `OpenLDAP` components disqualify Meilisearch from Sharbh source copying, crate reuse, or primary runtime linkage. Sharbh studies only observable hybrid-search UX patterns for clean-room `MIT` indexing.
+* **LMDB-backed search engine core:** `crates/milli` powers typo-tolerant full-text search, attribute facets, geosearch, and hybrid vector search over memory-mapped storage.
+* **Asynchronous task queue:** `crates/index-scheduler` serializes document ingestion, deletion, and index rebuild jobs independently of HTTP read traffic.
+* **Structured filter parser:** `crates/filter-parser` parses attribute constraints so queries combine keyword relevance with boolean filters.
+* **HTTP route and auth layer:** `crates/meilisearch`, `crates/meilisearch-auth`, `routes`, and `routes-macros` guard endpoints via `master_key` except `GET /health`.
+* **Offline maintenance and dumps:** `crates/meilitool`, `dump`, and `file-store` manage snapshots, migrations, and local object storage.
+* **Workspace types and OpenAPI tools:** `Cargo.toml` (`edition = "2021"`) includes `meilisearch-types`, `openapi-generator`, `external-crates/async-openai`, and `tikv-jemallocator`.
+* **Runtime TOML configuration:** `config.toml` sets `db_path = "./data.ms"`, `env = "development"`, `http_addr = "localhost:7700"`, and optional `master_key`.
+* **Default opt-out telemetry:** `config.toml` enables analytics collection automatically unless an operator disables outbound telemetry explicitly.
+* **Experimental embedder fault flag:** Release `v1.60.0` adds `ignoreEmbedderFailure` to ignore embedder errors when set to `true`.
+* **Fuzzers and workload harnesses:** Repository verification uses `crates/fuzzers`, `BENCHMARKS.md`, `PROFILING.md`, and `workloads/` fixtures.
+* **Split license and `heed` constraint:** Root `LICENSE` declares `MIT AND OpenLDAP AND BUSL-1.1` (`LICENSE-MIT`, `LICENSE-EE` `BSL-1.1`, `LICENSE-OPENLDAP` for `heed` `LMDB`).
+* **Clean-room Sharbh search target:** Sharbh builds pure-Rust `MIT` search indexes with zero telemetry, fail-closed embedder checks, `srx-audit.db` receipts, and `cargo deny` gates (`ADR-0008`).
+* **Why Sharbh disqualifies it:** `BUSL-1.1` (`LICENSE-EE`) and `OpenLDAP` (`heed`) violate `AGENTS.md` Section 1, so Sharbh excludes `meilisearch` and `milli` from code or runtime linkage.
 
 ```mermaid
 flowchart LR

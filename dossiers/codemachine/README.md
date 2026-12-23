@@ -35,10 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Repeatable long-running workflows:** Sequences external AI coding agents into deterministic multi-step pipelines rather than ad-hoc single prompts.
-* **Parallel agent execution:** Dispatches multiple agents simultaneously across independent stages of a workflow graph.
-* **Inter-agent communication:** Coordinates state and handoffs between specialized agents to resolve multi-step decisions.
-* **Centralized context engineering:** Separates `prompts/`, `templates/`, and `config/` to control exactly what context each agent receives at each step.
+* **Repeatable multi-step orchestration:** CodeMachine sequences external coding CLIs into deterministic extended engineering pipelines instead of single ad-hoc prompts.
+* **Bun and TypeScript runtime:** Source trees under `bin/` and `src/` execute on `Bun` and `TypeScript` pinned by `bun.lock`, `bunfig.toml`, `tsconfig.json`, and `eslint.config.js`.
+* **Multi-engine CLI dispatch:** Command `codemachine` routes workflow stages across external engines such as `Claude Code`, `Codex`, and `opencode` via `--engine`.
+* **Centralized context directories:** Separating `config/`, `prompts/`, and `templates/` controls exact prompt inputs and rules passed to each stage.
+* **Template-driven workflow specs:** Built-in scaffolding templates such as `specification.md` and `workflow.md` standardize task validation formats and repeatable step definitions.
+* **Parallel stage execution:** The orchestrator dispatches independent workflow stages simultaneously and pipes serialized task outputs across subsequent agent steps.
+* **Autonomous controller and steering:** A controller agent coordinates step handoffs while interactive prefixes let operators pause, resume, and steer active runs.
+* **Configurable loops and fallbacks:** Configuration rules define iterative test-fix loop triggers and fallback agents when a primary engine stalls or times out.
+* **Local XDG state directory:** Session history and engine settings persist under `~/.codemachine/` for resumable multi-step execution inside host terminals.
+* **Containerized execution and telemetry:** Repository directories include `docker/` for reproducible container runs alongside `TELEMETRY_MIGRATION_PHASE_PLAN.md` for instrumentation updates.
+* **Open `Apache-2.0` distribution (`v0.8.0`):** Release `v0.8.0` on `codemachine.co` packages the workflow orchestrator under `Apache-2.0` terms.
 
 ```mermaid
 flowchart LR

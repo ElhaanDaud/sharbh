@@ -33,9 +33,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Multi-agent TypeScript SDK/CLI loop:** Coordinates planner, file-picker, editor, and reviewer sub-loops over TypeScript agent definitions.
-* **Integrated browser and deployment tools:** Extends file editing into live browser interaction and full-stack application deployment.
-* **Open `Apache-2.0` multi-surface reach:** Ships CLI, desktop, and browser workflows from one TypeScript monorepo.
+* **Multi-agent TypeScript coordinator:** Codebuff coordinates planner, file-picker, editor, and reviewer sub-loops inside a `Node.js` and `TypeScript` monorepo (`CodebuffAI/freebuff`, formerly `CodebuffAI/codebuff`).
+* **Programmatic `@codebuff/sdk` runtime:** Applications instantiate `CodebuffClient` with `CODEBUFF_API_KEY` and call `client.run()` to drive scripted coding sessions.
+* **Typed `AgentDefinition` records:** Developers define custom agents via `AgentDefinition` objects that bind `model`, `instructionsPrompt`, and allowed `toolNames` arrays.
+* **Schema-validated `customToolDefinitions`:** Helper `getCustomToolDefinition()` pairs `Zod` argument schemas with async handlers inside `customToolDefinitions` arrays.
+* **Scoped run parameters:** Calls to `client.run()` accept `agentDefinitions`, `projectFiles`, `maxAgentSteps`, and `handleEvent` callbacks to bound context and stream events.
+* **Terminal `freebuff` and `codebuff` CLI:** Users install `freebuff` via `npm`, launch `codebuff` inside repositories, or scaffold templates with `--create`.
+* **Repository instruction files:** Local workflows respect repository guideline files such as `CLAUDE.md` to enforce coding rules and test checks.
+* **Integrated `Bash` and file tools:** Built-in tools read, write, and patch workspace files while `Bash` commands execute builds and test suites.
+* **Web fetch and `MCP` connectivity:** Agents query external documentation through `HTTP` clients and `MCP` tool servers routed across `OpenRouter` or cloud models.
+* **Browser and full-stack deployment:** Platform workflows connect code edits to live browser checks, full-stack app deployment, and the `Buffy` personal assistant.
+* **Open `Apache-2.0` distribution (`v1.0.679`):** Release `v1.0.679` ships the multi-surface CLI, desktop, and SDK codebase under `Apache-2.0` terms on `codebuff.com`.
 
 ```mermaid
 flowchart LR

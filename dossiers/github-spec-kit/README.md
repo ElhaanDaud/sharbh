@@ -37,6 +37,18 @@
 
 GitHub Spec Kit formalizes **Specification-Driven Development (SDD)** as a version-controlled, agent-agnostic artifact pipeline stored under `.specify/`:
 
+* **Root artifact directory:** Stores all versioned specification contracts, reusable templates, and helper scripts inside `.specify/` alongside repository source code.
+* **CLI bootstrap command:** Runs `specify init` through the Python `specify` package to scaffold workspace folders and target prompt files.
+* **In-place initialization:** Accepts a target directory path or `--here` flag so teams add `.specify/` inside active repositories without nested subfolders.
+* **Governance contract (`constitution.md`):** Stores repository-wide architecture rules and quality invariants in `.specify/memory/constitution.md` for every downstream phase.
+* **Specification and clarification:** Captures user behavior in `Specify` and resolves open ambiguity markers in `Clarify` before technical design starts.
+* **Technical planning and analysis:** Converts approved specs into architecture plans during `Plan` and checks cross-artifact consistency during `Analyze`.
+* **Ordered execution checklist (`tasks.md`):** Emits sequential task checkboxes in `tasks.md` for target agents to execute during `Implement`.
+* **Template skeleton layout:** Maintains `spec-template.md`, `plan-template.md`, and `tasks-template.md` inside `.specify/templates/` so agents format outputs uniformly.
+* **Agent prompt targets:** Uses `--integration` to emit prompt files for `copilot`, `claude`, `cursor`, and `gemini` directories.
+* **Slash command surface:** Installs `/speckit-constitution`, `/speckit-tasks`, and `/speckit-implement` commands to drive each workflow stage inside host agents.
+* **Headless CI and script backends:** Supports `--non-interactive` execution and selectable `sh`, `ps`, and `py` helper scripts under `.specify/scripts/`.
+
 ```mermaid
 flowchart LR
     A["Constitution"] --> B["Specify"]
@@ -46,12 +58,6 @@ flowchart LR
     E --> F["Tasks (tasks.md)"]
     F --> G["Implement"]
 ```
-
-* **`Constitution`:** Repository-wide architectural and quality invariants stored in `.specify/memory/constitution.md` and checked across every feature.
-* **`Specify -> Clarify`:** Captures user-facing behavior and resolves open ambiguity markers before technical design begins.
-* **`Plan -> Analyze -> Tasks`:** Produces technical plans, cross-checks spec/plan consistency, and emits ordered `tasks.md` checklists consumed by coding agents during `Implement`.
-* **Template skeleton layout:** Keeps `spec-template.md`, `plan-template.md`, and `tasks-template.md` under `.specify/templates/` so agents emit consistent structures.
-* **Selectable script backend:** Stores POSIX (`sh`), PowerShell (`ps`), or Python (`py`) helper utilities under `.specify/scripts/`.
 
 ---
 

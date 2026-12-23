@@ -35,11 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Lean default tool surface:** Exposes six default tools (`apply_patch`, `exec_command`, `write_stdin`, `search_tools`, `record_decision`, `message_user`) to keep model prompts small.
-* **On-demand tool discovery:** Packs `33` builtin tool registrations into `9` packs; MCP servers, skills, subagents, and planning load dynamically through `search_tools`.
-* **Shared single runloop:** Drives both the terminal TUI and the native macOS desktop app from one Rust execution engine.
-* **OS-backed secret storage:** Stores provider keys through `vtcode secret add <provider>` instead of writing secrets into `vtcode.toml`.
-* **Reviewable patch gate:** Applies edits via `apply_patch` diffs while sandbox and approval policies gate shell commands.
+* **Lean default tool surface:** The default profile exposes six tools (`apply_patch`, `exec_command`, `write_stdin`, `search_tools`, `record_decision`, and `message_user`) to keep prompts compact.
+* **On-demand tool discovery:** `search_tools` loads `33` builtin registrations across `9` packs alongside `MCP` servers, skills, subagents, and plan modules dynamically.
+* **Advanced profile expansion:** The advanced profile enables extra read, search, and web tools such as `code_search` when tasks need wider inspection.
+* **Shared single runloop:** One `Rust` (`1.100.1+`) execution engine drives the terminal `TUI`, headless CLI commands, and native `macOS 15+ arm64` desktop client.
+* **Headless execution split:** `vtcode exec` runs the full tool loop non-interactively, while `vtcode ask` disables all filesystem and shell tools.
+* **OS-backed secret storage:** `vtcode secret add <provider>` saves API keys in OS secure storage instead of plaintext `.env` or `vtcode.toml` files.
+* **Reviewable patch and shell gates:** `apply_patch` applies inspectable diffs while sandbox and approval policies gate every `exec_command` and `write_stdin` call.
+* **Workspace scaffold command:** `vtcode init` generates `vtcode.toml`, `.vtcodegitignore`, `.vtcode/README.md`, and `AGENTS.md` inside a target project.
+* **Project ignore and context files:** The repository ships `.vtcode/`, `.filesnapignore`, `.oss-scanner`, `CONTEXT.md`, and `Cross.toml` for build and context hygiene.
+* **Multi-channel distribution:** Teams install binaries through `cargo install vtcode`, Homebrew `vinhnx/tap/vtcode`, `scripts/install.sh`, or `scripts/install.ps1`.
+* **IDE tag synchronization:** Release automation pairs core `0.192.4` CLI builds with matching VS Code extension tags such as `vscode-v0.50.14`.
 
 ```mermaid
 flowchart LR

@@ -36,10 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Modular RAG and indexing toolkit:** Separates core abstractions (`llama-index-core`) from hundreds of connector, embedding, LLM, and vector-store plugins under `llama-index-integrations`.
-* **Document-centric context pipeline:** Parses unstructured files, chunks text, embeds vectors, builds retrieval indices, and feeds ranked context into LLM prompts.
-* **Commercial parsing funnel:** Positions OSS `llama_index` as the orchestration shell while directing hard PDF and table extraction workloads to hosted `LlamaParse`.
-* **Why Sharbh supersedes it:** Pure-Rust `srx-index`, `srx-memory`, and `srx-orch` deliver deterministic local repository indexing, AST-aware chunking, and strict context budgets with zero Python runtime or cloud OCR dependency.
+* **Modular core and plugin split:** `llama-index-core` defines retrieval abstractions while `llama-index-integrations` packages add LLM, embedding, loader, and vector-store adapters.
+* **Global settings registry:** `Settings` replaces the legacy `ServiceContext` bundle to set default `Settings.llm` and `Settings.embed_model` instances across pipelines.
+* **Document loads and ingestion:** `SimpleDirectoryReader` ingests local files, while `IngestionPipeline` chains text transforms and metadata extractors with an optional step cache.
+* **Sentence-aware text splitters:** `SentenceSplitter` divides source documents into bounded nodes with configurable `chunk_size` and `chunk_overlap` limits.
+* **Vector and graph indices:** `VectorStoreIndex` embeds nodes for semantic search, while `PropertyGraphIndex` extracts structured entities and relationships for graph retrieval.
+* **Unified storage persistence:** `StorageContext` bundles `docstore`, `kvstore`, index store, and vector store backends to persist and reload indices.
+* **Query and retriever interfaces:** Index objects expose `as_query_engine()` and `as_retriever()` methods to fetch ranked nodes and synthesize LLM answers.
+* **Event-driven workflow runtime:** `Workflow` classes link `@step` coroutines through typed `Event` messages and share mutable state via `Context`.
+* **Observability instrumentation:** `llama-index-instrumentation` emits structured span and event hooks across ingestion, retrieval, and `Workflow` execution steps.
+* **Commercial cloud parse funnel:** OSS `llama_index` handles Python orchestration while maintainers steer complex PDF and table workloads toward hosted `LlamaParse` and `LiteParse`.
+* **Sharbh pure-Rust replacement:** `srx-index`, `srx-memory`, and `srx-orch` replace Python RAG wrappers with local AST splits and deterministic context budgets.
 
 ```mermaid
 flowchart LR
@@ -94,7 +101,7 @@ flowchart LR
 
 * **Strengths:** Massive adoption (`53,323` stars), permissive `MIT` license, broad connector ecosystem, and honest README guidance about the `LlamaParse` pivot.
 * **Weaknesses:** Python-only runtime, sprawling `llama-index-integrations` dependency graph, `1,841` open issues, and reduced core framework focus relative to commercial parsing.
-* **Opportunities:** Demonstrates strong demand for open parsing benchmarks (`ParseBench`, `ExtractBench`) and decoupled core-versus-integration boundaries.
+* **Opportunities:** Shows strong demand for open parsing benchmarks (`ParseBench`, `ExtractBench`) and decoupled core-versus-integration boundaries.
 * **Threats:** Hosted agent platforms and lightweight pure-Rust indexing engines (`srx-index`, `tree-sitter`, `tantivy`) reduce the need for heavyweight Python RAG glue.
 
 ---
@@ -190,7 +197,9 @@ flowchart LR
 ## Primary Sources
 
 * [run-llama/llama_index Repository (MIT)](https://github.com/run-llama/llama_index)
+* [run-llama/llama_index Releases (v0.14.26)](https://github.com/run-llama/llama_index/releases)
 * [LlamaIndex Developer Documentation](https://developers.llamaindex.ai/)
+* [LlamaCloud / LlamaParse Platform](https://cloud.llamaindex.ai/)
 
 ---
 

@@ -35,12 +35,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Canonical vendor plugin anatomy:** Standardizes each plugin directory around `.claude-plugin/plugin.json` (required metadata), optional `.mcp.json` (MCP server declarations), and optional `agents/` (agent definitions).
-* **Auto-migrating rename ledger:** Tracks renamed plugin IDs inside a top-level `renames` map in `.claude-plugin/marketplace.json` so existing installs migrate automatically.
-* **Decoupled display vs slug identity:** Keeps stable immutable plugin IDs for lockfiles and scripts while letting `displayName` evolve for human UIs.
-* **Hosted curation pivot:** Shifts third-party review and distribution from open GitHub PRs to `claude.ai/directory/manage` while keeping Anthropic's own `plugins/` directory inside Git.
-* **Legacy external migration path:** Retains `external_plugins/` temporarily during the shift away from `.claude-plugin/marketplace.json` third-party entries.
-* **Built-in discovery command:** Installs and browses official packages inside Claude Code via `/plugin install` and `/plugin > Discover`.
+* **Canonical plugin anatomy:** Standardizes each package around `.claude-plugin/plugin.json` for required metadata, optional `.mcp.json` server lists, and optional `agents/` specs.
+* **Marketplace registry ledger:** Indexes Anthropic-owned entries inside `.claude-plugin/marketplace.json` under the permissive `Apache-2.0` catalog license.
+* **Auto-migrating rename ledger:** Maps legacy identifiers inside the top-level `renames` field of `.claude-plugin/marketplace.json` so upgrades keep existing installs intact.
+* **Decoupled display vs slug identity:** Keeps plugin folder slugs immutable for lockfiles while `displayName` updates human-facing labels.
+* **Anthropic-owned plugin directory:** Retains first-party packages inside `plugins/` in Git while third-party review shifts off GitHub.
+* **Legacy external transition folder:** Preserves `external_plugins/` temporarily while third-party entries migrate out of Git into `claude.ai/directory/manage`.
+* **Slash-command installation flow:** Installs official entries inside Claude Code via `/plugin install` with the `@claude-plugins-official` scope.
+* **Interactive discovery surface:** Browses catalog listings inside the terminal UI through `/plugin > Discover` or the hosted directory portal.
+* **MCP subprocess attachment:** Attaches `stdio` or remote `MCP` tool servers declared in `.mcp.json` directly into the active session.
+* **Subagent prompt packaging:** Bundles reusable subagent specifications inside `agents/` alongside the plugin manifest.
+* **Rolling branch distribution:** Publishes updates directly on `main` without tagged SemVer releases or cryptographic lockfile digests.
+* **Sharbh Interop boundary:** Imports compatible manifests read-only into `SKILL.md`, `srx-mcp`, or `WASI 0.3` packages guarded by `Cedar`, `srx-sandbox`, `ByoProxyInjected`, and `srx-audit.db` (`ADR-0007`).
 
 ```mermaid
 flowchart LR
@@ -204,7 +210,10 @@ flowchart LR
 ## Primary Sources
 
 * [anthropics/claude-plugins-official Repository (Apache-2.0)](https://github.com/anthropics/claude-plugins-official)
+* [Claude Plugins Official Issues](https://github.com/anthropics/claude-plugins-official/issues)
+* [Claude Plugins Official README](https://github.com/anthropics/claude-plugins-official/blob/main/README.md)
 * [Claude Code Plugins Documentation](https://code.claude.com/docs/en/plugins)
+* [Claude Directory Portal](https://claude.ai/directory/manage)
 
 ---
 

@@ -36,10 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Official GitHub platform `MCP` bridge:** Exposes repositories, files, commits, issues, PRs, Actions workflows, Dependabot alerts, and discussions through `MCP`.
-* **Dual hosted and local deployment:** Offers both a GitHub-hosted remote HTTP `MCP` server and a local Go binary / Docker image.
-* **CI/CD and security intelligence:** Lets agents inspect GitHub Actions failures, manage releases, triage security alerts, and review Dependabot findings.
-* **Optional external `Interop` target:** Sharbh never embeds Go runtime dependencies; Sharbh invokes `github-mcp-server` externally over `MCP` when GitHub forge access is enabled.
+* **Official GitHub `MCP` bridge:** Exposes repositories, commits, issues, pull requests, `Actions` workflows, `Dependabot` alerts, and discussions over `MCP`.
+* **Go v2 module layout:** Organizes Go source packages under `cmd/`, `pkg/`, `internal/`, and `e2e/` with module path `github.com/github/github-mcp-server/v2`.
+* **Hosted HTTP `MCP` endpoint:** Serves remote clients at `api.githubcopilot.com/mcp/` under rules documented in `docs/policies-and-governance.md`.
+* **Local stdio and Docker modes:** Runs locally as a compiled Go binary or container built from the root `Dockerfile` and `.dockerignore`.
+* **`MCP` registry and IDE metadata:** Publishes `server.json` alongside `agent-plugin/`, `gemini-extension.json`, and `.gemini-plugin/` for host discovery and installation.
+* **Cross-platform release pipeline:** Builds binaries with `.goreleaser.yaml`, `go.mod`, `go.sum`, and `.golangci.yml` checks across desktop platforms.
+* **Per-OS license attribution:** Ships `third-party-licenses.darwin.md`, `third-party-licenses.linux.md`, and `third-party-licenses.windows.md` for dependency compliance.
+* **CI/CD and security triage:** Lets connected agents inspect failed `Actions` runs, release metadata, and `Dependabot` security findings.
+* **Untrusted issue and PR boundary:** Processes external issue text and PR comments that require host-side taint framing against indirect prompt injection.
+* **Scoped token custody:** Requires least-privilege `OAuth` or `PAT` credentials instead of broad plaintext repository tokens.
+* **Optional external `Interop` target:** Connects to `srxd` via `MCP` with per-session `Cedar` grants (`CMD_MCP_CALL`), `ByoProxyInjected` auth, and `srx-audit.db` logs (`ADR-0007`).
 
 ```mermaid
 flowchart LR

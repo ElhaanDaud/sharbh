@@ -35,11 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Local-first document RAG workspace:** Provides drag-and-drop document ingestion, embeddings, vector databases, and source-cited chat out of the box.
-* **No-code AI Agent builder (`agent-flows`):** Lets users compose multi-step visual agent workflows without writing code.
-* **Scheduled Tasks (cron):** Runs recurring prompts and full agent jobs automatically on cron schedules.
-* **First-class `MCP` compatibility:** Attaches external `MCP` servers to custom workspace agents alongside web-browsing capabilities.
-* **Pluggable model/embedder/vector stack:** Swaps LLMs (`llama.cpp`, `Ollama`, NVIDIA NIM, cloud APIs), embedders, speech models, and vector DBs freely.
+* **Local-first document `RAG` workspace:** Ingests user files by drag-and-drop into workspace embeddings and vector databases with source-cited chat answers (`v1.21.0`).
+* **No-code `agent-flows` builder:** Lets operators compose multi-step visual agent workflows without hand-written orchestration code.
+* **Scheduled `cron` agent tasks:** Runs recurring prompts and full agent jobs automatically on user-defined `cron` schedules.
+* **First-class `MCP` and web browsing:** Attaches external `MCP` servers alongside web-browsing tools inside custom workspace agents.
+* **Pluggable model and vector stack:** Swaps `llama.cpp`, `Ollama`, `NVIDIA NIM`, cloud LLM APIs, embedders, speech models, and vector backends inside server settings.
+* **Desktop and Docker edition split:** Restricts multi-user `RBAC` permissions and the embeddable `anythingllm-embed` chat widget to the self-hosted Docker edition.
+* **Node.js and Electron runtime:** Pairs an `Electron` desktop shell (`anythingllm.com/download`) with a `Node.js` backend rather than a compiled native daemon.
+* **Companion browser and deploy tree:** Ships `browser-extension/` alongside `BARE_METAL.md`, `.devcontainer/`, `.dockerignore`, and `.hadolint.yaml` deployment manifests.
+* **Repository hygiene and governance:** Configures `.nvmrc`, `.prettierrc`, and `.editorconfig`, and pairs root `MIT` `LICENSE` with `SECURITY.md` and `TERMS_SELF_HOSTED.md`.
+* **Multi-user Docker threat surface:** Web workspaces with `cron` schedules, web-browsing agents, and `MCP` tools expand SSRF and privilege-escalation blast radius when exposed.
+* **Sharbh pure-Rust supersession:** Replaces `Electron` and `Node.js` with `srxd`, `SQLite` `FTS5` plus `sqlite-vec` (`RRF`), `srx-kernel` cron, and `Landlock`/`Seatbelt`/`Cedar` (`ADR-0001`, `ADR-0003`, `ADR-0007`).
 
 ```mermaid
 flowchart LR

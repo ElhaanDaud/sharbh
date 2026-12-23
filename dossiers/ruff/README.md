@@ -36,12 +36,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Orders-of-magnitude Rust speed (`10–100x`):** Parses, lints, and formats entire Python repositories (including CPython) drastically faster than Python-based `Flake8` and `Black` pipelines.
-* **Unified `900+` rule engine:** Replaces a dozen separate Python plugins (`isort`, `pydocstyle`, `pyupgrade`, `autoflake`, `flake8-bugbear`) behind one coherent configuration in `pyproject.toml`.
-* **Built-in incremental caching:** Avoids re-analyzing unchanged files across rapid edit-lint-fix loops during agentic coding sessions.
-* **Deterministic auto-fix support:** Applies safe AST-aware rewrites automatically (such as removing unused imports and sorting imports) before final patch review.
-* **Hierarchical monorepo config:** Cascades rules across nested `pyproject.toml` files without forcing duplicated linter configs per package.
-* **Why Sharbh uses it as Interop:** Sharbh keeps its own Rust/Shulni verification native and zero-Python, while invoking `ruff` optionally inside `srx-sandbox` as the fastest `Interop` check/format gate when agents edit external Python repos.
+* **Custom Python parser:** The `ruff_python_parser` crate converts Python source files into a typed AST without spawning a Python interpreter.
+* **Unified lint engine:** The `ruff_linter` crate implements `900+` built-in rules across `Flake8`, `isort`, `pydocstyle`, `pyupgrade`, `autoflake`, and `flake8-bugbear`.
+* **Black-compatible formatter:** The `ruff_formatter` and `ruff_python_formatter` crates render an intermediate representation via `ruff format` with `Black` parity.
+* **Primary CLI commands:** The `ruff` binary exposes `ruff check` for static diagnostics and `ruff format` for deterministic code layout.
+* **Native LSP server:** The `ruff_server` crate runs through `ruff server` to stream inline diagnostics and code actions to `ruff-vscode` and editors.
+* **Incremental disk cache:** Local runs store file hashes in `.ruff_cache` so `ruff check` skips unchanged files across rapid edit loops.
+* **Safe versus unsafe fixes:** The `--fix` flag writes safe AST edits automatically, while `--unsafe-fixes` requires explicit user approval.
+* **Monorepo config hierarchy:** Hierarchical discovery merges nested `pyproject.toml`, `ruff.toml`, and `.ruff.toml` files across multi-package workspaces.
+* **Python version target:** The `target-version` setting aligns syntax rules and parser grammar up to Python `3.15`.
+* **Fuzz-tested parser:** Automated parser tests inside `fuzz/` and browser checks on `play.ruff.rs` verify resilience on malformed inputs.
+* **Machine-readable diagnostic output:** Output flags such as `--output-format` emit structured diagnostics for CI checks, `BREAKING_CHANGES.md` audits, and editor clients.
+* **Sharbh Interop boundary:** Sharbh invokes `ruff` optionally inside `srx-sandbox` as an `Interop` Python check gate and logs receipts in `srx-audit.db`.
 
 ```mermaid
 flowchart LR
@@ -192,6 +198,9 @@ flowchart LR
 
 * [astral-sh/ruff Repository (MIT)](https://github.com/astral-sh/ruff)
 * [Ruff Official Documentation](https://docs.astral.sh/ruff/)
+* [Ruff GitHub Releases](https://github.com/astral-sh/ruff/releases)
+* [Ruff Root LICENSE](https://github.com/astral-sh/ruff/blob/main/LICENSE)
+* [Ruff Playground](https://play.ruff.rs/)
 
 ---
 

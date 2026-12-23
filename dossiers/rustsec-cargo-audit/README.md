@@ -35,11 +35,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Decoupled advisory data plane (`advisory-db`):** Stores community-curated `RUSTSEC-YYYY-NNNN` TOML+Markdown files mapped to affected semver ranges, categories (`memory-corruption`, `unmaintained`, `denial-of-service`, `unsound`), and CVE/GHSA aliases.
-* **Cross-ecosystem sync:** Publishes advisories continuously into **OSV** and **GitHub Advisory Database** so `osv-scanner`, Dependabot, and Trivy consume identical Rust data.
-* **Pure-Rust `rustsec` matcher crate:** Parses `Cargo.lock` dependency graphs directly against local Git `advisory-db` clones — zero SaaS API calls needed during air-gapped CI builds.
-* **Remediation guidance (`v0.23+`):** Suggests unaffected patched crate versions for both hard vulnerabilities and informational warnings.
-* **Binary auditability:** Pairs with `cargo-auditable` to embed compressed dependency manifests inside compiled ELF/Mach-O/PE release artifacts.
+* **Decoupled `advisory-db` repository:** Stores community-curated `RUSTSEC-YYYY-NNNN` TOML and Markdown files with semver ranges and `CVE` or `GHSA` aliases.
+* **Typed advisory categories:** Classifies findings across `memory-corruption`, `denial-of-service`, `unsound`, and `unmaintained` states for deterministic CI triage.
+* **Pure-Rust `rustsec` matcher:** Parses `Cargo.lock` dependency graphs directly against a local Git `advisory-db` clone with zero SaaS API calls.
+* **Explicit `cargo audit update-db`:** Separates local database synchronization from scans (`v0.23.0`) and supports offline `--no-fetch` execution in `AirgapLocal` CI.
+* **Leaner `cargo-audit` binary:** Drops the legacy `abscissa` framework (`v0.23.0`) to simplify builds and shrink tool dependency trees.
+* **Static `build.rs` isolation:** Inspects `Cargo.lock` statically without compilation or untrusted `build.rs` script execution on developer machines.
+* **Upstream `OSV` and `GHSA` sync:** Publishes advisories continuously so `osv-scanner`, Dependabot, and `Trivy` consume identical Rust vulnerability records.
+* **Malicious `crates.io` alerts:** Records removed typosquatted or compromised `crates.io` packages such as `pretty-changelog-logger` and `microsoftsystem64`.
+* **Patched semver remediation:** Suggests unaffected upgrade targets for both hard vulnerability hits and informational maintenance warnings.
+* **Workspace `cargo-deny` policy:** Enforces license allowlists, source registries, crate bans, and rationale-tagged `ignore` rules inside `deny.toml`.
+* **Embedded `cargo-auditable` manifests:** Stores compressed dependency lists inside compiled `ELF`, `Mach-O`, and `PE` binaries for post-build verification.
+* **Non-Cargo `srx-verify` pairing:** Complements `rustsec` with `srx-advisory.db` freshness checks, `osv-scanner`, and SBOM audits for `scanner.c` and `simdutf`.
 
 ```mermaid
 flowchart LR

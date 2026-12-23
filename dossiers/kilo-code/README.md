@@ -37,10 +37,17 @@
 
 Kilo Code combines lineage from Roo Code, Cline, and OpenCode-derived server layers behind a local daemon and optional commercial gateway.
 
-* **Local daemon handoff (`kilo serve`):** HTTP/SSE backend bridges VS Code, JetBrains, and CLI clients so tasks continue across surfaces.
-* **Specialized modes and CI:** Inherits `Code`, `Ask`, `Architect`, and `Debug` modes alongside `kilo run --auto`, Markdown rules, and an MCP marketplace.
-* **Mid-task model switching:** Switches mid-conversation across BYOK/local models or `500+` hosted models routed through `Kilo Gateway`.
-* **Local indexing package:** Ships `@kilocode/kilo-indexing` for client-side repository indexing independent of the hosted gateway.
+* **Local HTTP/SSE daemon:** Runs `kilo serve` over `HTTP/SSE` so `VS Code`, `JetBrains`, and `@kilocode/cli` share one live session.
+* **Merged multi-tool lineage:** Combines `Roo Code`, `Cline`, and `OpenCode` server patterns under one `MIT` client runtime (`Kilo-Org/kilocode`, `v7.10.0`).
+* **Layered JSONC configuration:** Resolves settings across `~/.config/kilo/kilo.jsonc`, `./kilo.jsonc`, and `.kilo/kilo.jsonc` for IDE and terminal parity.
+* **Agent roles and legacy modes:** Loads custom Markdown agents from `.kilo/agents/*.md` and preserves `.kilocodemodes` compatibility from `.roomodes`.
+* **Specialized task modes:** Switches workflows across `Code`, `Ask`, `Architect`, and `Debug` personas alongside Markdown rules and an `MCP` marketplace.
+* **Headless CI execution:** Invokes `kilo run --auto` in pipelines to apply pre-configured `kilo.jsonc` glob and tool auto-approve rules.
+* **Mid-task model swap:** Swaps models mid-thread between `BYOK` or local providers and `500+` hosted models behind `Kilo Gateway`.
+* **Client-side code index:** Bundles `@kilocode/kilo-indexing` in TypeScript and `Node.js` to index repositories locally without cloud calls.
+* **Proprietary cloud control plane:** Separates the `MIT` client from `Kilo-Org/cloud` hosted agents and billing built on `Cloudflare` Workers, Durable Objects, and Queues.
+* **Sharbh UDS daemon replacement:** Replaces `kilo serve` with `<50 MB` pure-Rust `srxd` over Unix domain sockets with `SO_PEERCRED`, `LOCAL_PEERCRED`, and `LOCAL_PEERPID` (`ADR-0006`).
+* **Sharbh zero-gateway routing:** Moves index and model routing into `srx-index` and `srx-llm` with `Degraded-Queued` offline mode and `Cedar` + `Landlock`/`Seatbelt` policy floors (`ADR-0007`).
 
 ```mermaid
 flowchart LR

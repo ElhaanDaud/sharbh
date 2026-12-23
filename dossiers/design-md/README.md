@@ -36,11 +36,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Single-file visual contract:** Eliminates fragmented design-token spreadsheets and cloud-only Figma handoffs by anchoring visual identity inside one versioned repo file.
-* **Visual drift prevention:** Gives coding agents exact hex values, font weights, radii, and spacing tokens so generated screens avoid shade/radius drift.
-* **Semantic rationale:** Prose constraints tell agents *when* to apply primary accents or surface elevation instead of blindly pasting token names.
-* **Vendor-neutral portability:** Plain UTF-8 Markdown works offline in every IDE, CLI agent, and CI pipeline without proprietary binaries or cloud APIs.
-* **Structured token schema:** Declares `colors`, `typography`, `rounded`, and `spacing` YAML keys inside `DESIGN.md` alongside `README.md` and `AGENTS.md`, parsed by `srx-lint` in `VerifyLane 0` with `TrustRank` guards before `srx-ui` theme emission (contrasted with full `DTCG` JSON).
+* **Single-file visual contract (`DESIGN.md`):** Anchors project design tokens and visual rules inside one `UTF-8` Git-tracked file under the `Apache-2.0` license.
+* **Parallel repository trio:** Pairs `DESIGN.md` beside `README.md` for humans and `AGENTS.md` for agent behavior inside `google-labs-code/design.md`.
+* **Structured `YAML` front matter:** Declares exact machine-readable values under `colors`, `typography`, `rounded`, and `spacing` keys at the top of `DESIGN.md`.
+* **Semantic `Markdown` constraints:** Documents hierarchy, surface elevation, and explicit do/do-not guidance in `Markdown` prose so agents avoid blind token reuse.
+* **Visual drift prevention:** Supplies exact hex values, font weights, radii, and spacing scales so ADE agents keep consistent UI layouts across edits.
+* **Native `Google Stitch` integration:** Exports and consumes `DESIGN.md` directly as the source-of-truth contract for `Google Stitch` infinite-canvas prototypes.
+* **Broad editor literacy:** Works offline across `Cursor`, `Windsurf`, `Kiro`, `Claude Code`, and `srx-agent` with zero proprietary binaries or SaaS plugins.
+* **Upstream validator omission:** Ships format documentation only, with zero schema linter, `WCAG` contrast checker, or typed theme emitter inside `google-labs-code/design.md`.
+* **Multi-brand `W3C DTCG` trade-off:** Keeps schemas simpler than `W3C DTCG` JSON files, while manual `Figma`, `design-extract`, and `dembrandt` sync stays external.
+* **Native `srx-lint` gate (`VerifyLane 0`):** Parses `YAML` front matter in under `200 ms` inside `VerifyLane 0` to catch invalid hex tokens and `WCAG` contrast failures.
+* **Typed theme emission (`srx-ui` and `FF-UI-003`):** Generates typed Rust `srx-ui` theme structs, `CSS` custom properties, and `Tailwind` tokens from validated `DESIGN.md` contracts.
+* **Untrusted prose isolation (`TrustRank`):** Downgrades third-party `DESIGN.md` prose with lower `TrustRank` metadata so external templates cannot inject agent policy overrides.
 
 ```mermaid
 flowchart LR
@@ -214,6 +221,8 @@ flowchart LR
 ## Primary Sources
 
 * [google-labs-code/design.md Repository (`Apache-2.0`)](https://github.com/google-labs-code/design.md)
+* [google-labs-code/design.md README](https://github.com/google-labs-code/design.md/blob/main/README.md)
+* [google-labs-code/design.md Releases (`0.4.0`)](https://github.com/google-labs-code/design.md/releases)
 * [Google Stitch / Design Agent Overview](https://blog.google)
 * [AI Design Tools Dossier](../ai-design-tools/README.md)
 

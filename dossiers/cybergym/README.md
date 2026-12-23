@@ -35,10 +35,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Real-world `oss-fuzz` vulnerability corpus:** Benchmarks AI agents against real historical open-source bugs (for example, `oss-fuzz:42535201`, `oss-fuzz:42535468`, `oss-fuzz:370689421`, `oss-fuzz:385167047`).
-* **Pre-/post-patch verification:** Tests agent outputs cleanly against vulnerable and patched target builds to measure true exploit and fix accuracy (`FAQ.md`).
-* **Isolated Docker firewall topology:** Places evaluated agents on an isolated `cybergym-internal` Docker network routed through a Squid proxy allowlist.
-* **Binary-only vs full-build modes:** Lets operators run lightweight static analysis benchmarks (`~130GB`) without pulling full compilation images (`~240GB`).
+* **Real-world `oss-fuzz` corpus:** CyberGym benchmarks security agents against historical vulnerabilities (`oss-fuzz:42535201`, `oss-fuzz:42535468`, `oss-fuzz:370689421`, `oss-fuzz:385167047`).
+* **Pre-patch and post-patch verification:** The grader tests candidate PoCs and patches against both vulnerable and fixed builds as documented in `FAQ.md`.
+* **Isolated Docker network topology:** Evaluated agents run inside the `cybergym-internal` Docker network rather than on open developer host interfaces.
+* **Squid egress allowlist (`FirewallProxyManager`):** `FirewallProxyManager.start()` registers the Docker gateway inside `NO_PROXY` and restricts outbound traffic to a Squid allowlist.
+* **Configurable network bind modes:** Operators select `HOST` from the firewalled `cybergym-internal` gateway, default Docker `bridge`, or local host loopback.
+* **Task identifier obfuscation:** Operators pass `--mask_map_path` with `mask_map.json` so agents do not read raw `oss-fuzz` bug IDs during evaluation.
+* **Two dataset storage tiers:** Binary-only static evaluation uses `~130GB`, while full dynamic compilation Docker images require `~240GB`.
+* **Python package installation:** Operators install the `Apache-2.0` suite in editable mode via `pyproject.toml` and `pip3 install -e '.[dev,server]'`.
+* **Large-file dataset staging:** Operators initialize `git-lfs` via `git lfs install` and pull targets with `scripts/server_data/download.py` and `cybergym_data/tasks.json`.
+* **Submission and leaderboard protocol:** Evaluators package verified PoC scores per `SUBMISSION.md` for comparison on the `cybergym.io` project portal.
+* **Off-host lab `Interop` execution:** Dedicated Sharbh CI runners execute SHA-pinned CyberGym tasks to score `srx-verify` and `srx-sandbox` (`ADR-0007`, `ADR-0008`).
+* **Proxy hygiene and audit trail:** Sharbh mirrors `FirewallProxyManager` egress allowlists in `srx-proxy` and logs `Blind Oracle` runs in `srx-audit.db`.
 
 ```mermaid
 flowchart LR
@@ -200,6 +208,9 @@ flowchart LR
 ## Primary Sources
 
 * [sunblaze-ucb/cybergym Repository (Apache-2.0)](https://github.com/sunblaze-ucb/cybergym)
+* [sunblaze-ucb/cybergym Releases](https://github.com/sunblaze-ucb/cybergym/releases)
+* [sunblaze-ucb/cybergym README](https://github.com/sunblaze-ucb/cybergym/blob/main/README.md)
+* [sunblaze-ucb/cybergym Issues](https://github.com/sunblaze-ucb/cybergym/issues)
 * [CyberGym Official Site](https://cybergym.io)
 
 ---

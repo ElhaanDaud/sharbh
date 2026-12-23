@@ -36,10 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Rigorous correctness oracle:** Generates substantially expanded unit-test suites and contract checks on top of `HumanEval` and `MBPP`, catching brittle solutions that pass original sparse tests.
-* **Performance grading (`EvalPerf`):** Evaluates runtime efficiency of correct solutions to expose slow brute-force code synthesized by LLMs.
-* **Industry-standard adoption:** Root README documents use by Meta (`Llama 3.1` and `3.3`), `Qwen2.5-Coder`, `DeepSeek-Coder V2`, `StarCoder2`, `Snowflake Arctic`, and Allen AI `TULU 1/2/3`.
-* **Why Sharbh uses it as Interop:** `srx-eval` can invoke EvalPlus / EvalPerf optionally inside an isolated container to benchmark local and frontier model routers without pulling Python or Docker into Sharbh's runtime.
+* **Expanded correctness oracle:** Augments `HumanEval` and `MBPP` into `HumanEval+` and `MBPP+` with denser unit tests and contract checks that catch brittle code.
+* **Cleaned `MBPP+` task set:** Ships `MBPP+` `v0.2.0` with `378` verified coding tasks after an audit dropped broken items from the `399`-task pool.
+* **Algorithmic efficiency grading (`EvalPerf`):** Measures execution efficiency on correct solutions to expose slow brute-force algorithms synthesized by language models.
+* **Unified `v0.3.1` CLI pipeline:** Combines generation, sanitization, and evaluation into one command installed via `pip install evalplus` or `ganler/evalplus`.
+* **Dockerized untrusted execution:** Isolates LLM-generated Python snippets inside `Dockerfile` containers (`ganler/evalplus`) with configurable timeout bounds from `v0.1.6`.
+* **Multi-backend model adapters:** Connects to `OpenAI`, `Anthropic`, `Google Gemini`, `vLLM`, and `Hugging Face` endpoints alongside `bigcode-evaluation-harness`.
+* **Modular repository layout:** Separates core evaluators in `evalplus/` from `tests/`, `tools/`, `docs/`, `pyproject.toml`, and `setup.cfg`.
+* **Split dependency profiles:** Maintains dedicated dependency manifests in `requirements.txt`, `requirements-evalperf.txt`, and `requirements-gaudi.txt` for distinct hardware targets.
+* **Public leaderboard and datasets:** Publishes `pass@1` rankings on `evalplus.github.io/leaderboard.html` and distributes benchmark suites via `Hugging Face` datasets.
+* **Frontier-lab benchmark baseline:** Reports scores from `Llama 3.1`, `Qwen2.5-Coder`, `DeepSeek-Coder V2`, `StarCoder2`, `Snowflake Arctic`, and `TULU 1/2/3`.
+* **Why Sharbh uses it as Interop:** Invokes `evalplus` out-of-process from `srx-eval` and `srx-bench` to score `srx-llm` routers inside `srx-sandbox` (`ADR-0008`).
 
 ```mermaid
 flowchart LR
@@ -189,7 +196,9 @@ flowchart LR
 ## Primary Sources
 
 * [evalplus/evalplus Repository (Apache-2.0)](https://github.com/evalplus/evalplus)
+* [evalplus/evalplus Releases](https://github.com/evalplus/evalplus/releases)
 * [EvalPlus Leaderboard and Docs](https://evalplus.github.io/)
+* [EvalPlus Public Leaderboard](https://evalplus.github.io/leaderboard.html)
 
 ---
 

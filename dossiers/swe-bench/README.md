@@ -36,10 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Real-world GitHub issue grading:** Supplies a real repository snapshot and issue description, asking a model or agent to generate a patch that passes unit tests.
-* **Reproducible Docker isolation:** Executes every candidate patch inside a pinned container environment so host OS drift does not taint scores.
-* **Verified human-curated subset:** SWE-bench Verified filters 500 problems confirmed solvable by human software engineers with OpenAI Preparedness.
-* **Multimodal v2 visual evaluation:** Expands grading to 480 open-source frontend/visual engineering tasks released `2026-09-01`.
+* **Issue-to-patch task schema:** Supplies a repository commit, issue prompt, and test patch so `swebench` grades model diffs against real unit tests.
+* **Harness module entry point:** Runs local container evaluations through `python -m swebench.harness.run_evaluation` with `--dataset_name`, `--split`, and `--run_id` flags.
+* **Prediction log format:** Reads candidate patches from `--predictions_path` as `.jsonl` records, or evaluates reference fixes with the `gold` mode.
+* **Parallel worker orchestration:** Scales container execution across `--max_workers` and narrows diagnostic runs to explicit tasks via `--instance_ids`.
+* **Layered Docker image cache:** Isolates task environments per instance and tunes image reuse across `--cache_level` tiers (`none`, `base`, `env`, `instance`).
+* **Cloud runner offloading:** Dispatches container workloads to `Modal` via `--modal` or submits predictions remotely through `sb-cli` (`swe-bench/sb-cli`).
+* **Remote submission CLI:** Authenticates operators with `sb-cli gen-api-key` and `sb-cli verify-api-key`, then uploads runs through `sb-cli submit`.
+* **Verified human-curated split:** Filters 500 solvable tasks in `SWE-bench/SWE-bench_Verified` that human engineers audited with OpenAI Preparedness.
+* **Multimodal v2 visual evaluation:** Expands evaluation to 480 frontend tasks inside `SWE-bench/SWE-bench_Multimodal` on Hugging Face (`2026-09-01`).
+* **Package and workspace layout:** Organizes harness logic in `swebench/`, test suites in `tests/`, docs in `docs/`, plus `pyproject.toml` and `uv.lock`.
+* **Documentation and CI checks:** Builds localized documentation via `mkdocs.yml` and tracks test coverage through `codecov.yml`.
 
 ```mermaid
 flowchart LR

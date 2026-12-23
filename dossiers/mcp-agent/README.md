@@ -35,10 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **`MCP`-first minimalism:** Built on the thesis that `MCP` plus simple composable patterns outperform sprawling agent frameworks.
-* **Managed `MCP` connection lifecycles:** `MCPApp` and `Agent` handle connecting, reusing, and shutting down multiple `MCP` servers (`server_names=["filesystem", "fetch"]`).
-* **Composable workflow patterns:** Implements Anthropic's *Building Effective Agents* patterns so developers chain routing, parallelization, and evaluator-optimizer loops cleanly.
-* **Durable execution path:** Switches from simple in-process async loops to Temporal-backed durable workflows without changing agent code.
+* **`MCP`-first minimalism:** Built on the thesis that `MCP` plus simple composable patterns outperform sprawling Python meta-frameworks.
+* **Application lifecycle wrapper:** `MCPApp` manages startup, config loads, telemetry context, and clean shutdown across attached `MCP` servers.
+* **Agent server bindings:** `Agent` instances declare task instructions and attach local functions plus remote `MCP` servers via `server_names`.
+* **Declarative YAML configs:** `mcp_agent.config.yaml` defines `MCP` server commands (`uvx`, `npx`), transports, and engine settings, while `mcp_agent.secrets.yaml` isolates API keys.
+* **Augmented LLM abstraction:** `AugmentedLLM` wraps provider SDKs across OpenAI, Anthropic, Gemini, Bedrock, and Ollama with uniform tool calls and memory.
+* **Dynamic intent routers:** `LLMRouter` and `EmbeddingRouter` route requests to specialized `Agent` instances, tools, or `MCP` servers by semantic intent.
+* **Parallel fan-out execution:** `ParallelLLM` runs concurrent worker agents across subtasks and merges their outputs through a fan-in `FanInInput` step.
+* **Iterative quality loops:** `EvaluatorOptimizerLLM` pairs a generator agent with an evaluator agent that returns structured feedback until criteria pass.
+* **Planner and swarm patterns:** `Orchestrator` and `DeepOrchestrator` decompose complex goals into worker tasks, while `Swarm`, `OpenAISwarm`, and `AnthropicSwarm` handle handoffs.
+* **Human approval callbacks:** `HumanInputCallback` pauses workflow steps to ask operators for clarification or permission before sensitive tool calls run.
+* **Swappable execution engines:** `AsyncioExecutor` runs local async loops, while `TemporalExecutor`, `SignalRegistry`, and `SignalWaitCallback` enable pause, resume, and crash recovery.
 
 ```mermaid
 flowchart LR
@@ -196,6 +203,8 @@ flowchart LR
 ## Primary Sources
 
 * [lastmile-ai/mcp-agent Repository (Apache-2.0)](https://github.com/lastmile-ai/mcp-agent)
+* [lastmile-ai/mcp-agent Releases (v0.0.21)](https://github.com/lastmile-ai/mcp-agent/releases)
+* [lastmile-ai/mcp-agent README](https://github.com/lastmile-ai/mcp-agent/blob/main/README.md)
 * [mcp-agent Documentation](https://docs.mcp-agent.com)
 
 ---

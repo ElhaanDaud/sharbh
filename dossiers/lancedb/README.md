@@ -36,12 +36,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **In-process embedded lakehouse:** Runs directly inside the host application (`rust/`, `python/`, `nodejs/`, `java/`) with zero external database daemon, similar to SQLite.
-* **Multimodal versioned tables:** Stores images, video, audio, text, and embeddings side-by-side with metadata inside one open `Lance` columnar table format.
-* **Hybrid vector + FTS + SQL search:** Executes vector similarity, full-text search, and hybrid queries with SQL predicates over identical versioned data.
-* **In-place schema evolution:** Adds new feature columns without rewriting existing massive table files on local disk or object storage.
-* **Rust-first supply-chain governance:** Enforces dependency policy via `deny.toml`, `about.toml`, `RUST_THIRD_PARTY_LICENSES.html`, and `release_process.md`.
-* **Why Sharbh uses it as Interop:** Although written in Rust and embedded-friendly, LanceDB's multimodal lakehouse/Arrow dependency tree is heavy for Sharbh's minimal core binary; Sharbh keeps default workspace memory on SQLite FTS5 + vectors (`srx-memory`) and exposes LanceDB as an optional `Interop` backend.
+* **In-process embedded lakehouse:** Runs directly inside host applications across `rust/`, `python/`, `nodejs/`, and `java/` SDKs without an external database daemon.
+* **Open `Lance` columnar format:** Stores tabular metadata, vectors, text, images, audio, and video inside versioned `Lance` files on local disk or `S3`/`GCS`/`Azure` URIs.
+* **Zero-copy `Arrow` interoperability:** Exchanges `RecordBatch` streams with `PyArrow`, `Polars`, and `DuckDB` through `Arrow` memory buffers without extra serialization copies.
+* **Connection and table lifecycle:** Opens local directories or cloud URIs with `connect`, then manages datasets through `create_table`, `open_table`, `add`, and `merge_insert`.
+* **Vector and hybrid search:** Runs approximate nearest-neighbor queries with `vector_search`, `IVF_PQ` or `HNSW` indexes, full-text search via `create_fts_index`, and `SQL` predicates.
+* **In-place schema evolution:** Appends new feature or vector columns to existing `Lance` tables without full rewrites of historical data fragments.
+* **Multimodal training bridge:** Streams shuffled `RecordBatch` slices directly into `PyTorch` data loaders over the same table that serves hybrid retrieval queries.
+* **Embedded vs. enterprise split:** Ships `Apache-2.0` `LanceDB Embedded` for single-node processes while gating distributed index builds, computed columns, and near-duplicate detection to `LanceDB Enterprise`.
+* **Multi-language SDK distribution:** Publishes Rust crates on `crates.io` (`lancedb`), Python wheels on `PyPI` (`lancedb`), TypeScript bindings on `npm` (`@lancedb/lancedb`), and JVM packages under `java/`.
+* **AI assistant repo templates:** Bundles `.agents/` and `.claude-plugin/` definitions alongside `AGENTS.md`, `REVIEW.md`, `.typos.toml`, and `.vale.ini` for contributor automation.
+* **Rust supply-chain governance:** Enforces dependency license policy and release checks via `deny.toml`, `about.toml`, `about.hbs`, `RUST_THIRD_PARTY_LICENSES.html`, and `release_process.md`.
+* **Why Sharbh uses it as Interop:** `Arrow` and object-store crates add heavy compile weight, so Sharbh defaults to `SQLite` `FTS5` in `srx-memory` and keeps `lancedb` optional.
 
 ```mermaid
 flowchart LR
@@ -190,7 +196,9 @@ flowchart LR
 ## Primary Sources
 
 * [lancedb/lancedb Repository (Apache-2.0)](https://github.com/lancedb/lancedb)
+* [lancedb/lancedb Releases (v0.42.1)](https://github.com/lancedb/lancedb/releases)
 * [LanceDB Official Documentation](https://lancedb.com/docs)
+* [Lance File Format Specification](https://lance.org/)
 
 ---
 

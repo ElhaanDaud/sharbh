@@ -36,10 +36,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Structured PTY telemetry without screen scraping:** Replaces brittle glyph/spinner regex heuristics with explicit in-band state transitions directly from shells and compliant CLIs.
-* **Semantic command blocks:** Groups each command's prompt, input, stdout/stderr, and exit code into addressable blocks for copy, search, and jump navigation.
-* **Accessibility throttling (`AccessKit`):** Debounces rapid `OSC 7501` updates to `10-15 Hz` so screen readers never choke during high-volume build output.
-* **Display-only trust boundary:** Treats all in-band escape sequences from untrusted child processes strictly as untrusted UI metadata — never as policy approvals or prompt injections.
+* **Structured PTY telemetry:** Explicit in-band `OSC` transitions replace fragile spinner and glyph regex scraping across `stdout` and `stderr` streams.
+* **Prompt start and input markers (`OSC 133`):** Shells emit `133;A` before the prompt and `133;B` after the prompt when user command input starts.
+* **Command execution and exit markers:** Shells emit `133;C` before command execution and `133;D;<exit>` when the process returns its exit status.
+* **Semantic command blocks:** `srx-pty` groups prompt text, command input, output bytes, and exit code into addressable blocks for jump navigation.
+* **Program status and attention (`OSC 7501`):** Compliant tools emit `working`, `blocked`, and `idle` state badges plus progress bars for `srx-ui` panes.
+* **Terminal program resume (`OSC 7577`):** Long-lived TUIs (`Neovim`, `lazygit`, `Claude Code`, `Codex`) advertise a safe resume command and CWD for crash recovery.
+* **Confirmation-gated respawn:** Sharbh displays `OSC 7577` restore hints as explicit user prompts and never executes resume strings automatically.
+* **Hardened parser caps:** `srx-proto` caps every sequence at `4,096` bytes and drops unclosed `BEL` or `ST` payloads (`DEF-001`).
+* **Accessibility throttling (`AccessKit`):** `srx-ui` debounces rapid `OSC 7501` updates to `10-15 Hz` so screen readers stay responsive during noisy builds.
+* **Cross-emulator portability:** Shells (`zsh`, `bash`, `fish`, `nushell`) and terminals (`Ghostty`, `WezTerm`, `iTerm2`, `Alacritty`, `tmux`) share these sequences without sidecars.
+* **Cross-surface PTY mirroring:** `srx-pty` and `Ratatui` stream parsed lifecycle events over `iroh`, `WebTransport`, and `WebSocket` to remote surfaces.
+* **Display-only trust boundary:** `srxd` treats all child `OSC` payloads as untrusted UI hints that never bypass `Cedar` authorization (`ADR-0007`).
 
 ```mermaid
 flowchart LR

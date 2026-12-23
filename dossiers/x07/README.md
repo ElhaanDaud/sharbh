@@ -36,15 +36,19 @@
 
 ## Core Concepts and Technical Mechanisms
 
-`X07` (`x07lang/x07`, `Apache-2.0 OR MIT`, `v0.2.17`) eliminates text syntax so coding agents manipulate canonical JSON ASTs through RFC 6902 patches.
+`X07` (`x07lang/x07`, `Apache-2.0 OR MIT`, `v0.2.17`) eliminates text syntax so coding agents manipulate canonical `JSON` ASTs through `RFC 6902` patches.
 
-* **Textless canonical AST:** Stores programs directly in deterministic JSON structure.
-* **RFC 6902 patch protocol:** Applies structured path edits instead of fragile line-based unified diffs.
-* **Rust compiler core:** Implements validation and C11/target lowering in memory-safe Rust.
-* **Eliminates syntax drift:** Prevents bracket mismatches, indentation bugs, and format churn.
-* **Syntactic-camp design:** `agentlanguages.dev` places `X07` beside `Edict` and `ilo`.
-* **Early adoption profile:** `12` stars and `v0.2.17` (last pushed `2026-07-12`) show research-stage maturity.
-* **Direct comparison to `edit-CAS`:** Mirrors `Shulni`'s structural edit motivation without readable text source.
+* **Textless canonical `JSON` `AST`:** Stores each module as a normalized `JSON` syntax tree rather than hand-typed source text.
+* **`RFC 6902` JSON patch protocol:** Mutates program nodes through standard `add`, `remove`, and `replace` operations instead of line-based unified diffs.
+* **`JSON` pointer path addressing:** Targets `AST` nodes by positional `JSON` pointer paths during automated multi-step edits.
+* **Zero lexer or trivia drift:** Eliminates bracket mismatches, indentation errors, and whitespace churn across automated agent turns.
+* **`Rust` compiler CLI (`x07`):** Validates patched `AST` structures and lowers programs toward `C11` or target code in memory-safe `Rust`.
+* **No standard `LSP` editor ergonomics:** Omits traditional text-editor `LSP` workflows because files store machine-oriented `JSON` trees.
+* **Dual permissive licensing:** Distributes `x07lang/x07` under `Apache-2.0 OR MIT` while GitHub SPDX metadata reports `Apache-2.0`.
+* **Syntactic-camp peer group:** Sits beside `Edict` and `ilo` in the `agentlanguages.dev` catalog of agent-oriented languages.
+* **Research-stage maturity:** Records 12 stars at release `v0.2.17` (pushed `2026-07-12`) with low external contributor volume.
+* **Positional pointer drift hazard:** Concurrent edits shift numeric array indexes unless callers attach hash preconditions.
+* **Comparison to `Shulni` `edit-CAS`:** Keeps `X07` as an external `Interop` reference (`G15`) under `ADR-0009`. `Shulni` pairs readable `.sn` `fmt` files with hash-pinned `@fn:k` (`K <= 4`) leases (`prompt_epoch`, `body_hash`, `sig_hash`, `file_hash`).
 
 ```mermaid
 flowchart LR
@@ -220,6 +224,8 @@ flowchart LR
 ## Primary Sources
 
 * [x07lang/x07 GitHub repository](https://github.com/x07lang/x07)
+* [x07lang/x07 Releases (v0.2.17)](https://github.com/x07lang/x07/releases)
+* [x07lang/x07 Issues](https://github.com/x07lang/x07/issues)
 * [agentlanguages.dev catalog](https://agentlanguages.dev/)
 
 ---

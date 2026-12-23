@@ -34,12 +34,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Code as truth:** Onlook opens real local React, Next.js, and Vite projects instead of mockups. Visual edits update actual source files on disk.
-* **DOM-to-AST write-back:** Compiler pre-processors tag rendered DOM nodes with source locations. Direct selection, resize, or restyle actions rewrite the exact JSX/TSX AST node.
-* **Tailwind inspector:** Visual controls map directly to Tailwind CSS classes and `shadcn/ui` variants. Designers modify spacing, typography, and colors with immediate diff output.
-* **Infinite canvas:** Multiple live app viewports appear side by side on a zoomable canvas. Teams compare responsive layouts inside one window.
-* **AI-assisted tweaks:** Natural language prompts apply scoped edits to selected components. Results land as standard Git diffs for normal review.
-* **Standard Tailwind/PostCSS parsing:** Inspects tokens directly from `tailwind.config.ts` and `postcss.config.js` so visual controls write idiomatic utility classes back to JSX/TSX.
+* **Code-first source edits:** Opens local `React`, `Next.js`, and `Vite` projects so visual edits write directly to project source files.
+* **Build-plugin source tags:** Uses compiler pre-processors during `Vite` and `PostCSS` builds to attach source locations to rendered `DOM` nodes.
+* **DOM-to-AST write-back:** Maps visual selection, resize, and restyle actions back to exact `JSX` and `TSX` AST spans on disk.
+* **Tailwind config discovery:** Reads `tailwind.config.js`, `tailwind.config.ts`, `postcss.config.js`, and CSS-first `Tailwind v4` rules automatically.
+* **Tokenized style inspector:** Binds visual spacing, color, and typography controls directly to `Tailwind CSS` utility classes and `shadcn/ui` variants.
+* **Infinite responsive canvas:** Displays multiple live app viewports side by side in one zoomable `Electron` window.
+* **Scoped AI component prompts:** Applies natural-language prompt edits to one selected `DOM` element and writes standard `Git` diffs.
+* **Desktop and web surfaces:** Pairs the `Electron` desktop app with a web-hosted workspace for browser-based `React` repositories.
+* **Local runtime footprint:** Runs embedded `Chromium` alongside live `Node.js` dev servers on local loopback ports.
+* **Framework and pipeline boundary:** Ties full AST write-back to `React`, `Next.js`, and `Vite` bundler plugins, which can clash with custom pipelines.
+* **Sharbh supersession target:** Replaces bundler pre-processors with pure-Rust `tree-sitter` write-back in `srx-design`, `srx-ui`, `srxd`, `ChangeId` diffs, `srx-audit.db`, `PortLeaseRegistry`, and `srx-oracle` (`ADR-0001`, `ADR-0004`).
 
 ```mermaid
 flowchart LR
@@ -207,6 +212,7 @@ flowchart LR
 
 * [onlook-dev/onlook GitHub Repository](https://github.com/onlook-dev/onlook)
 * [Onlook Releases (`v2.0.2`)](https://github.com/onlook-dev/onlook/releases)
+* [onlook-dev/onlook Issue Tracker](https://github.com/onlook-dev/onlook/issues)
 
 ---
 

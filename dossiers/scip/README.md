@@ -34,11 +34,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Document/Symbol-centric Protobuf schema (`scip.proto`):** Replaces LSIF's sprawling vertex/edge JSON graph with strongly typed binary records grouped cleanly by document, occurrences, definitions, references, and symbol relationships.
-* **Human-readable canonical symbol IDs:** Encodes manager, package, version, and descriptor path deterministically (for example `rust-analyzer cargo srx-proto 0.0.1 ...`), enabling cross-repo references with zero central ID server.
-* **Language-agnostic compiler fidelity:** External indexers (`rust-analyzer`, `scip-typescript`, `scip-python`, `scip-java`, `scip-clang`) emit identical `index.scip` files, separating indexing compute from query serving.
-* **Incremental compatibility:** File-scoped documents map cleanly onto content-hashed Merkle trees so unchanged subtrees skip re-ingestion.
-* **Snapshot test harness:** `scip snapshot` annotates source files inline with symbol definitions/references to verify indexer accuracy in CI.
+* **Document-centric Protobuf schema (`scip.proto`):** Replaces sprawling `LSIF` vertex-edge JSON graphs with typed binary records grouped by document, occurrences, definitions, references, and symbol relationships.
+* **Compact binary artifact (`index.scip`):** Compresses typed compiler output into Protocol Buffers payloads that measure `~8x` smaller and ingest `~3x` faster than legacy `LSIF` JSON.
+* **Deterministic canonical symbol IDs:** Encodes indexer, package manager, version, and descriptor path in readable strings such as `rust-analyzer cargo srx-proto 0.0.1` without a central ID server.
+* **Compiler-accurate language indexers:** Decouples index generation from query serving across `rust-analyzer`, `scip-typescript`, `scip-python`, `scip-java`, and `scip-clang`.
+* **Native Rust HIR export:** Emits `index.scip` directly from `rust-analyzer scip .` via typed HIR and trait-solver analysis.
+* **LSIF migration converter:** Translates legacy verbose `LSIF` JSON dumps into compact binary `index.scip` files through `scip convert`.
+* **Inline CI snapshot harness:** Verifies indexer accuracy in CI; `scip snapshot` annotates source lines with symbol definitions and references.
+* **Incremental Merkle alignment:** Maps file-scoped document records to `SHA-256` Merkle trees so `srx-index` skips unchanged subtrees on re-ingest.
+* **Multi-vendor SEP governance:** Coordinates `scip.proto` evolution through public SCIP Enhancement Proposals (`SEP`) under a steering committee (`Sourcegraph`, `Meta`, `Uber`).
+* **Bounded Rust wire decoding:** Reads `index.scip` inside `srx-index` with `prost` and strict byte-size ceilings to bound `srx-index.db` row allocations.
+* **Sandboxed indexer execution:** Runs external compilers (`rust-analyzer`, `tsc`, `javac`) inside `srx-sandbox` under `ResourceLeaseBroker` caps to isolate untrusted build scripts.
+* **Hybrid editor and agent query:** Fuses `SCIP` symbol graphs with `tree-sitter` PageRank, `FTS5`, `BM25`, and `LSP 3.18` inside `srx-agent`.
 
 ```mermaid
 flowchart LR

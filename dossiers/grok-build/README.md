@@ -15,7 +15,7 @@
 
 | Surface | Support | Notes |
 | :--- | :--- | :--- |
-| **CLI** | Full | `grok` interactive launch, headless `grok -p "..."` scripting, and `grok inspect`. |
+| **CLI** | Full | `grok` interactive launch, headless `grok -p "<prompt>"` scripting, and `grok inspect`. |
 | **TUI** | Full | Fullscreen, mouse-interactive Rust TUI with live diff scrollbacks and modal pickers. |
 | **Desktop GUI** | Companion | Unified `Grok Build` desktop branding pairs with the Rust terminal harness. |
 | **IDE** | Companion | Exposes `ACP` mode for external editors (`Zed`, JetBrains). |
@@ -34,11 +34,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Pure-Rust TUI pager architecture:** Built around `xai-grok-pager-bin` providing mouse interaction, live diff scrollbacks, split outputs, modal dashboard pickers, and inline tool confirmations.
-* **Three runtime modes from one core:** Interactive fullscreen TUI, headless CI (`grok -p "..."`), and editor `ACP` integration share one Rust engine.
-* **Subagents and worktree forks:** Supports spawning subagent workflows, background task cancellation, and worktree forks directly from the terminal dashboard.
-* **Declarative custom provider registry:** Allows mapping arbitrary custom OpenAI-compatible endpoints via `[endpoints]` and `[model.<name>]` sections inside `config.toml`.
-* **Reactive config watching:** Watches `config.toml` recursively and deletes keys cleanly during updates.
+* **Pure-Rust TUI pager:** Compiles the fullscreen mouse-interactive composition root in `xai-grok-pager-bin`, launched directly via `cargo run -p xai-grok-pager-bin`.
+* **Live terminal UI primitives:** Renders live diff scrollbacks, split outputs, modal dashboard pickers, and inline tool approval dialogs inside the terminal.
+* **Unified three-mode engine:** Drives interactive `grok` TUI sessions, headless `grok -p` CI automation, and editor `ACP` mode from one Rust core.
+* **Config precedence debugger:** Runs `grok inspect` to print the resolved stack across CLI flags, environment variables, user `config.toml`, and managed defaults.
+* **TOML provider registry:** Configures custom endpoints in `~/.grok/config.toml` with `[endpoints]` (`models_base_url`) and `[models]` (`default`).
+* **Per-model entry mapping:** Declares custom OpenAI-compatible targets under `[model.<id>]` with `model`, `name`, and `env_key` fields.
+* **Feature-flag toggles:** Controls `MCP` auto-restart, liveness watchers, and recursive config watch inside the `[features]` block.
+* **Reactive config updates:** Watches `config.toml` recursively for live reloads and removes deleted keys cleanly during updates.
+* **Subagents and worktree forks:** Dispatches subagent tasks, cancels stalled background runs, and manages worktree forks from the dashboard.
+* **Editor and desktop reach:** Exposes `ACP` integration for `Zed` and `JetBrains` alongside a companion `Grok Build` desktop surface under `Apache-2.0`.
+* **Sharbh architectural upgrade:** Preserves `srx config inspect` and `Ratatui` speed on one `srxd` daemon and adds `gpui`, `Cedar`, `srx-sandbox`, and `Refinery` (`ADR-0007`).
 
 ```mermaid
 flowchart LR

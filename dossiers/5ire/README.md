@@ -35,10 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **GUI-first MCP client:** Discovers and manages external MCP servers inside a desktop assistant interface with zero terminal syntax.
-* **Local knowledge base:** Stores local document collections alongside chat state for RAG-style retrieval without forcing cloud uploads.
-* **Conversation productivity tools:** Combines a reusable prompts library, bookmarks, usage analytics dashboard, and keyword quick search across all chats.
-* **Electron cross-platform packaging:** Targets Windows, macOS, and Linux from one TypeScript/Electron codebase (`.erb/`, `build/`).
+* **Electron multi-process split:** Separates OS integration inside `src/main/` (`Node.js`) from the React desktop interface inside `src/renderer/`.
+* **Preload IPC boundary:** Connects renderer panels to host capabilities through preload scripts and Electron `contextBridge` APIs.
+* **MCP client transport support:** Manages external `MCP` server lifecycles over `stdio`, `SSE`, and streamable `HTTP` transports.
+* **MCP server registry schema:** Configures connected tools with `mcpServers` JSON entries and spawns host runtimes such as `node`, `npx`, `python`, or `uvx`.
+* **Local Drizzle persistence:** Stores chats, prompts, and bookmarks in local `SQLite` tables managed by `drizzle-orm`, `drizzle.config.ts`, and `drizzle/` migrations.
+* **Migration generation script:** Produces versioned SQL schema migrations through `drizzle-kit` (`generate:drizzle`) without a remote database server.
+* **Local knowledge base:** Indexes user documents locally for retrieval-augmented generation inside desktop chats without mandatory cloud uploads.
+* **Productivity and analytics panels:** Combines a reusable prompts library, bookmarks, keyword quick search, and a local usage analytics dashboard.
+* **Cross-platform build pipeline:** Packages installers for Windows, macOS, and Linux from one `TypeScript` codebase via `.erb/` and `build/` templates.
+* **Repository lint and commit gates:** Enforces formatting and commit rules through `biome.json`, `.editorconfig`, `.husky/`, and `.better-commits.json`.
+* **Non-OSI commercial boundary:** Restricts modified distribution above 10 enterprise users under Section 3.2 of `LICENSE` (`Apache-2.0` addendum).
 
 ```mermaid
 flowchart LR

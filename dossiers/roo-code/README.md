@@ -36,9 +36,17 @@
 
 Roo Code extended Cline's VS Code agent loop with explicit role-scoped editing modes and automatic shadow-Git checkpointing.
 
-* **Multi-role modes (`.roomodes`):** Built-in `Architect`, `Code`, `Ask`, and `Debug` modes plus custom `.roomodes` files assign distinct prompts, file-regex write rules, and tool sets per role.
-* **Shadow Git checkpoints:** Before file writes or commands, snapshots the workspace into a separate hidden Git repo so users diff and undo individual turns cleanly.
-* **MCP and model-agnostic routing:** Connects MCP tool servers and routes requests across cloud APIs, OpenRouter-style gateways, and local endpoints.
+* **Core task loop (`src/core/task/Task.ts`):** Orchestrates prompt assembly, LLM API requests, and tool execution inside the `VS Code` extension host.
+* **System prompt assembly (`src/core/prompts/system.ts`):** Builds role-aware instructions, workspace trees, and tool rules before each turn.
+* **Tool-call parsing (`NativeToolCallParser.ts`):** Extracts structured tool invocations and file edits from `TypeScript` provider responses.
+* **Custom role modes (`.roomodes`):** Defines `YAML` profiles for `Architect`, `Code`, `Ask`, and `Debug` with per-role prompts, tool allowlists, and file-regex write rules.
+* **Workspace access filter (`.rooignore`):** Applies `.gitignore` syntax to block reads, writes, and `@directory` context mentions on secret or build paths.
+* **MCP server hub (`src/services/mcp/McpHub.ts`):** Manages external `MCP` servers over `stdio`, `SSE`, and `HTTP` transports and exposes tool schemas to `Task.ts`.
+* **Shadow-Git checkpoints:** Snapshots workspace files into a hidden Git repository before each file write or shell command so users inspect diffs and undo turns.
+* **Model-agnostic routing:** Connects `OpenRouter`, cloud vendor APIs, and local inference endpoints with per-mode model selection in `JSON` settings.
+* **Context mention resolution:** Expands `@directory` and file tokens into prompt attachments filtered through `.rooignore` rules.
+* **Downstream fork compatibility:** Preserves `.roomodes` schema portability across `Kilo Code` (`.kilocodemodes`) and `ZooCode` after the `v3.54.0` archive event.
+* **Extension host boundary:** Runs role gates, diff views, and shell tools inside `TypeScript` extension APIs rather than OS namespaces or `Cedar` policies.
 
 ```mermaid
 flowchart LR

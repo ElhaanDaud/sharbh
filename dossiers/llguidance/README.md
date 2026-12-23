@@ -34,11 +34,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Per-token logit masking (`toktrie`):** Computes a boolean bitmask over the full vocabulary at each decoding step, zeroing probabilities of every token violating the grammar before sampling — guaranteeing syntactic conformance with zero retry loops.
-* **Microsecond CPU mask computation:** Written in pure Rust (`~50 µs` per token for a `128k`-token vocabulary) with minimal compilation startup latency compared to Python FSA generators.
-* **Async GPU/CPU overlap:** Computes the next token mask on CPU concurrently while the GPU executes the preceding transformer forward pass, yielding near-zero wall-clock decoding overhead.
-* **Fast-forward deterministic spans:** Injects mandatory literal tokens (JSON braces, fixed keys, colons) directly without invoking full GPU sampling steps when only one token transition is valid.
-* **Broad schema coverage:** Handles nested objects, arrays, enums, conditionals, regex patterns, and hybrid CFG grammars across `10,000+` `JSONSchemaBench` schemas.
+* **Per-token logit masking (`toktrie`):** Computes a boolean bitmask over the full vocabulary at each decode step and zeros invalid token logits before token selection.
+* **Microsecond CPU mask speed:** Executes in pure Rust (`~50 µs` per token on a `128k` vocabulary) with minimal startup latency.
+* **Async GPU/CPU overlap:** Computes the next token mask on `CPU` while the `GPU` runs the transformer forward pass to keep decode overhead near zero.
+* **Fast-forward deterministic spans:** Emits mandatory literal tokens such as JSON braces, fixed keys, and colons directly without full `GPU` sample steps.
+* **Earley-based CFG parser:** Parses context-free grammars (`CFG`) in `Lark` syntax and embeds localized `JSON Schema` rules or regular expressions (`regex`).
+* **Byte-level `toktrie` alignment:** Maps tokenizer vocabulary tables to `UTF-8` byte prefixes so token masks enforce exact grammar boundaries across model families.
+* **Broad JSON Schema coverage:** Supports nested objects, typed arrays, enums, conditionals, and string patterns validated in `MaskBench` and `10,000+` `JSONSchemaBench` schemas.
+* **Multi-runtime integration:** Ships backends for `vLLM` (`--grammar-backend llguidance`), `SGLang`, `llama.cpp` (`-DLLAMA_LLGUIDANCE=ON`), `mistral.rs`, `onnxruntime-genai`, `TensorRT-LLM` (`LLGTRT`), and `window.ai`.
+* **Cross-language FFI bindings:** Exposes the core Rust `llguidance` engine through C, Python, and TypeScript `toktrie` bindings without a Python runtime inside Rust hosts.
+* **Bounded schema compilation:** Enforces memory and time limits against recursive `CFG` rules or pathological `regex` patterns from untrusted `MCP` tool schemas.
+* **Zero-retry structured output:** Guarantees syntactic JSON conformance on the first pass so `srx-llm` eliminates wasted retry turns on local models.
+* **Syntax-only security boundary:** Enforces structural validity only; every decoded payload still passes `serde` typing and `AgentPolicyGate` (`Cedar`) checks.
 
 ```mermaid
 flowchart LR

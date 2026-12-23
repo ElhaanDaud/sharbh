@@ -35,11 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Git-repository-as-agent:** Commits identity (`SOUL.md`), configuration (`agent.yaml`), memory (`memory/`), tools (`tools/`), schedules (`schedules/`), workflows (`workflows/`), and sub-agents (`agents/`) directly inside Git.
-* **Static Rust binary:** Compiles the entire runtime (`crates/`, `Cargo.toml`) into one self-contained executable with zero Python or Node.js runtime requirement.
-* **Declarative YAML tool contracts:** Declares tools in YAML under `tools/` backed by arbitrary local scripts.
-* **Git-versioned agent memory:** Stores persistent memory files under `memory/` so operators diff, audit, and roll back memory changes with standard Git history.
-* **Built-in schedule and workflow files:** Tracks cron-like `schedules/` and multi-step `workflows/` alongside sub-agent definitions under `agents/`.
+* **Git-repository-as-agent:** Commits identity (`SOUL.md`), runtime config (`agent.yaml`), and auxiliary folders directly inside one versioned Git repository.
+* **Static Rust compilation:** Builds the `gitagent` executable from `crates/` and `Cargo.toml` with zero Python or Node.js runtime dependencies.
+* **Pinned Rust toolchain:** Locks compiler settings in `rust-toolchain.toml` and documents repository structure inside `BLUEPRINT.md`.
+* **Declarative YAML tools:** Defines local script bindings under `tools/` in YAML so operators inspect tool contracts alongside source code.
+* **Git-versioned memory tree:** Persists mutable state inside `memory/` so teams audit and roll back agent changes via `git diff memory/`.
+* **Schedules, workflows, and sub-agents:** Tracks cron-style `schedules/`, multi-step `workflows/`, `profiles/`, `prompts/`, and sub-agent specs under `agents/`.
+* **One-shot CLI invocation:** Runs repository tasks with `gitagent -p`, `--dir`, and `--model` flags from any local checkout.
+* **Environment credential lookup:** Reads exported provider keys such as `ANTHROPIC_API_KEY` from the host shell environment.
+* **Distribution and client helpers:** Ships `scripts/install.sh`, `scripts/build-release.sh`, `npm install -g @open-gitagent/gitagent`, `cargo build --release`, and `clients/`.
+* **Evaluation harnesses:** Includes `bench/` and `gitagent_harbor/` suites inside the `open-gitagent/gitagent` (`v3.0.0`, renamed from `gitclaw`) workspace.
+* **Sharbh divergence:** Keeps declarative specs in `.srx/` while `srx-store` stores mutable memory in SQLite FTS5 + `CAS` and confines tools under `WASI 0.3`, `Cedar`, and `Landlock`/`Seatbelt`.
 
 ```mermaid
 flowchart LR
@@ -204,6 +210,8 @@ flowchart LR
 
 * [open-gitagent/gitagent Repository (MIT)](https://github.com/open-gitagent/gitagent)
 * [open-gitagent/gitagent Releases](https://github.com/open-gitagent/gitagent/releases)
+* [open-gitagent/gitagent Root README](https://github.com/open-gitagent/gitagent/blob/main/README.md)
+* [open-gitagent/gitagent Issues](https://github.com/open-gitagent/gitagent/issues)
 
 ---
 

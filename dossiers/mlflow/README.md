@@ -36,10 +36,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Unified ML and GenAI lifecycle:** Combines classic experiment tracking and model registry with agent tracing, LLM judges, prompt versioning, and gateway governance.
-* **Self-hostable control plane:** Runs locally or in Docker/Kubernetes as an HTTP tracking server, or connects to managed Databricks infrastructure.
-* **Coding-agent integration:** Ships `.agents`, `.claude`, `.claude-plugin`, `AGENTS.md`, and `CLAUDE.md` in its own repo plus a setup wizard that instruments external agent repos.
-* **Why Sharbh uses it as Interop:** Enterprises already standardized on MLflow can ingest Sharbh's local-first `OTLP` spans and eval artifacts without forcing Python or Databricks into Sharbh's core runtime.
+* **Unified ML and GenAI lifecycle:** Combines classic experiment runs and model registries with `v3.19.0` agent traces, `LLM` judges, prompt versions, and gateway governance.
+* **Modular Python distribution:** Splits full `mlflow` server dependencies from lightweight `mlflow-skinny` and `mlflow-tracing` client packages inside `pyproject.toml`.
+* **Self-hosted tracking server:** Runs locally or inside `Docker` and `Kubernetes` clusters as an HTTP tracking service paired with a `React` web console.
+* **Managed Databricks interoperability:** Connects self-hosted client SDKs to managed `Databricks` workspaces without application instrumentation changes.
+* **GenAI trace and span capture:** Records nested tool calls, model latencies, token counts, and span attributes for multi-step agent runs.
+* **Prompt registry and optimization:** Versions prompt templates centrally and tracks automated prompt optimization experiments across evaluation datasets.
+* **Built-in AI Gateway:** Routes model provider requests through one Python gateway surface for rate limits, credential centralization, and usage accounting.
+* **Agent setup wizard:** Ships a remote shell script (`setup.sh`) that detects `Claude Code`, `Codex`, or `OpenCode` and configures trace emission.
+* **Repository agent metadata:** Includes `.agents`, `.claude`, `.claude-plugin`, `AGENTS.md`, and `CLAUDE.md` alongside `bin/`, `assets/`, and `changelogs/`.
+* **OpenTelemetry (`OTLP`) compatibility:** Accepts standard `OTLP` trace exports so external runtimes forward spans without Python instrumentation packages.
+* **Local-first Sharbh contrast:** Sharbh writes authoritative execution receipts to embedded `srx-audit.db` and manages credentials in host-side `srx-proxy` (`ByoProxyInjected`).
+* **Why Sharbh uses it as Interop:** Enterprises standardize dashboards on `MLflow` `3.x`, so Sharbh scrubs secrets in `srx-trace` and exports optional `OTLP` spans (`ADR-0007`).
 
 ```mermaid
 flowchart LR
@@ -189,6 +197,7 @@ flowchart LR
 ## Primary Sources
 
 * [mlflow/mlflow Repository (Apache-2.0)](https://github.com/mlflow/mlflow)
+* [mlflow/mlflow Releases (v3.19.0)](https://github.com/mlflow/mlflow/releases)
 * [MLflow Documentation](https://mlflow.org/docs/latest)
 
 ---

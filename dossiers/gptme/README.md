@@ -36,11 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Local-first provider-agnostic terminal agent:** One of the earliest CLI agents (Spring 2023), still actively maintained in late 2026.
-* **Broad model backend matrix:** Supports Anthropic, OpenAI, Google, SpaceXAI, DeepSeek, OpenRouter, Requesty, existing ChatGPT/SuperGrok subscriptions, Ollama, and any OpenAI-compatible server.
-* **Rich built-in toolset:** Equips agents with shell execution, Python interpreter, web browsing, and vision tools out of the box.
-* **Plugins, Skills, and Lessons:** Extends agent behavior through structured plugins, reusable skills, and persisted lessons.
-* **Open protocol interoperability:** Integrates both `MCP` and `ACP` alongside persistent autonomous agent modes and configurable guardrails.
+* **Local-first terminal agent:** Runs from laptops, SSH sessions, `tmux` panes, and headless CI jobs without a mandatory cloud control plane.
+* **Modular Python package:** Organizes core agent loop code inside `gptme/` with shared workspace components in `packages/` and citation metadata in `CITATION.cff`.
+* **Broad provider matrix:** Connects to Anthropic, OpenAI, Google, DeepSeek, OpenRouter, Requesty, `Ollama`, and OpenAI-compatible endpoints via `.env.example` credentials.
+* **Built-in execution tools:** Equips the agent loop with shell execution, a Python interpreter, web tools, and vision tools by default.
+* **Project configuration files:** Reads `gptme.toml`, `AGENTS.md`, and `DOMAIN.md` from the repository root to load tool defaults and workspace context.
+* **Plugins, Skills, and Lessons:** Extends agent behavior through structured plugin modules, reusable task skills, and persisted lesson files across sessions.
+* **Protocol interoperability:** Speaks both `MCP` for external tool servers and `ACP` for IDE and editor client integration.
+* **Autonomous loop and guardrails:** Supports persistent autonomous agent loops bounded by configurable prompt and execution guardrails.
+* **Optional companion shells:** Bundles a browser UI in `webui/` and a desktop wrapper in `tauri/` alongside the static docs site in `site/`.
+* **Packaging and container isolation:** Uses `pyproject.toml`, `uv.lock`, `Makefile`, `Dockerfile`, and `docker-compose.yml` with `.dockerignore` for reproducible container deploys.
+* **Why Sharbh supersedes it:** Pure-Rust `srx` and `srxd` replace Python startup and `tauri/` webviews with `WASI 0.3` skills, `Refinery` CoW worktrees (`ADR-0005`), and `Landlock`/`Seatbelt`/`Cedar` sandboxes (`ADR-0007`).
 
 ```mermaid
 flowchart LR

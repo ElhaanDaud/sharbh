@@ -36,11 +36,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Visual-to-code synthesis:** Converts screenshots, UI mockups, Figma exports, and website screen recordings into functional frontend code.
-* **Six supported target stacks:** Emits `HTML + Tailwind`, `HTML + CSS`, `React + Tailwind`, `Vue + Tailwind`, `Bootstrap`, and `Ionic + Tailwind`.
-* **Multi-variant model comparison:** Runs multiple vision-capable LLMs side by side when more than one provider key is present.
-* **Asset extraction and generation:** Pairs Gemini-based logo/image extraction with Replicate (`z-image-turbo`) image editing, generation, and background removal.
-* **Video-to-prototype conversion:** Uses Gemini models to turn a recorded website walkthrough into an interactive prototype.
+* **Split web architecture:** Pairs a `Python` `FastAPI` server in `backend/` with a `TypeScript` `React` and `Vite` client in `frontend/`.
+* **Visual-to-code synthesis:** Converts uploaded screenshots, UI mockups, `Figma` exports, and screen recordings into frontend layout code.
+* **Six target output stacks:** Generates `HTML + Tailwind`, `HTML + CSS`, `React + Tailwind`, `Vue + Tailwind`, `Bootstrap`, and `Ionic + Tailwind`.
+* **Multi-variant comparison:** Queries multiple vision LLMs in parallel when `backend/.env` holds keys for more than one provider.
+* **Frontier model routing:** Supports `OpenAI` (`GPT-5.5`, `5.4 Mini`), `Anthropic` (`Claude Opus 4.6`, `4.8`), and `Gemini` (`Gemini 3 Flash`, `3.1 Pro Preview`).
+* **Video-to-prototype pipeline:** Uses `GEMINI_API_KEY` to convert recorded website walkthroughs into interactive frontend prototypes.
+* **Asset extraction and editing:** Pairs `Gemini` logo extraction with `Replicate` (`z-image-turbo`) handlers for `edit_images` and `remove_backgrounds`.
+* **Browser preview verification:** Installs headless `Chromium` via `Playwright` (`poetry run playwright install --with-deps chromium`) to verify rendered screenshots.
+* **Plaintext environment secrets:** Loads `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, and `REPLICATE_API_KEY` directly from `backend/.env`.
+* **Containerized local deployment:** Bundles backend and frontend services in `docker-compose.yml` alongside root `package.json` and `Poetry` manifests.
+* **Repository quality harness:** Tracks regression suites and design notes across `Evaluation.md`, `TESTING.md`, `QA.md`, `Troubleshooting.md`, and `design-docs/`.
+* **Local model fallback:** Documents community `Ollama` routing in repository issues, though output trails frontier cloud vision models.
 
 ```mermaid
 flowchart LR
@@ -201,6 +208,8 @@ flowchart LR
 ## Primary Sources
 
 * [abi/screenshot-to-code Repository (MIT)](https://github.com/abi/screenshot-to-code)
+* [abi/screenshot-to-code README (MIT)](https://github.com/abi/screenshot-to-code/blob/main/README.md)
+* [abi/screenshot-to-code Issues](https://github.com/abi/screenshot-to-code/issues)
 * [screenshot-to-code Hosted App (screenshottocode.com)](https://screenshottocode.com)
 
 ---

@@ -35,11 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Single static `C++26` binary:** Eliminates Node.js, Python, and Electron completely; ships a `~23 MB` executable with self-reported `47 ms` startup and `21 MB` idle RSS.
-* **OS-enforced default sandbox:** Executes every shell command behind an operating-system sandbox that masks `~/.ssh`, `~/.aws`, and `.env` files.
-* **Subscription and API-key parity:** Connects Claude Pro/Max, ChatGPT, GitHub Copilot, and Kimi plans alongside API keys (OpenAI, DeepSeek, Gemini, Grok, Mistral, Groq, OpenRouter) and local `Ollama`.
-* **Bidirectional open protocols:** Runs inside Zed and JetBrains via **ACP** and exposes itself as an **MCP** server.
-* **Zero-breakage rename migration:** Preserves old paths, env vars, and command aliases seamlessly during the `agentty` to `xibe` rename.
+* **Single static `C++26` binary:** `xibe` compiles without Node.js, Python, or Electron to a `~23 MB` executable with self-reported `47 ms` startup and `21 MB` idle RSS.
+* **OS-enforced default sandbox:** Every shell command runs inside an OS sandbox that masks `~/.ssh`, `~/.aws`, and `.env` files automatically.
+* **Subscription and API-key parity:** Operators authenticate with `Claude Pro/Max`, `ChatGPT`, `GitHub Copilot`, or `Kimi` plans alongside API keys and local `Ollama`.
+* **Multi-provider API route map:** Direct API backends cover `OpenAI`, `DeepSeek`, `Gemini`, `Grok`, `Mistral`, `Groq`, and `OpenRouter` inside one harness.
+* **Mid-thread model switch:** Interactive `TUI` shortcuts `^P` and `^/` switch models or providers and keep conversation context intact.
+* **Bidirectional editor protocols:** `xibe` integrates into `Zed` and `JetBrains` as an `ACP` agent and also exposes tools in `MCP` server mode.
+* **Zero-breakage rename migration:** First launch moves `~/.agentty` to `~/.xibe` with a compatibility symlink after the `1ay1/agentty` rename.
+* **Legacy alias preservation:** The `xibe` binary reads `$AGENTTY_*` environment variables, recognizes `.agentty/` project folders, and keeps the `agentty` command active.
+* **Cross-platform installer scripts:** Teams install `v0.9.83` through `install.sh` from `xibe.ai` on Unix shells or `install.ps1` on Windows.
+* **CMake native build toolchain:** Source builds rely on `CMakeLists.txt`, `CMakePresets.json`, `cmake/` modules, `ccache`, and `packaging/` recipes.
+* **Repository governance baseline:** Root documentation includes `AGENTS.md`, `CHANGELOG.md`, `SECURITY.md`, `CONTRIBUTING.md`, and `CODE_OF_CONDUCT.md`.
 
 ```mermaid
 flowchart LR

@@ -36,12 +36,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Agentic and RL-rollout serving:** Optimizes high-throughput serving for agentic coding workloads, large-scale inference, and reinforcement-learning rollouts alongside vision-language models.
-* **Multimodal diffusion engine:** Bundles **SGLang Diffusion** (`docs.sglang.io/docs/sglang-diffusion`) for image, video, audio, and action generation inside one repo.
-* **Hybrid Python + Rust router stack:** Combines Python GPU kernels/execution (`python/`) with Rust request routing (`rust/`, `sgl-router/`) and gRPC/Protobuf definitions (`proto/`).
-* **Containerized distribution:** Ships `lmsysorg/sglang:latest` on Docker Hub matching tested CUDA `13.4` dependencies to avoid PyPI PyTorch wheel mismatch.
-* **Cross-vendor hardware reach:** Targets NVIDIA Blackwell/Hopper/Ampere/Jetson, AMD Instinct `MI300X`–`MI355X`, Google TPUs, NPUs, CPUs, and Apple Silicon.
-* **Why Sharbh uses it as Interop:** Heavy CUDA/PyTorch serving stacks belong on LAN/cluster GPUs, not inside a lightweight desktop ADE binary; Sharbh connects `srx-llm` optionally to an existing `SGLang` OpenAI-compatible server alongside `vLLM`.
+* **Prefix-aware KV cache:** `RadixAttention` stores KV cache blocks in a radix tree so multi-turn `SGLang` requests share common prefixes.
+* **Python GPU runtime:** The `python/` package executes GPU model forward passes and reinforcement-learning rollouts inside the `SGLang` runtime (`SRT`).
+* **HTTP server entrypoint:** Operators start an OpenAI-compatible HTTP endpoint with `sglang.launch_server` and flags such as `--model-path`, `--host`, and `--port`.
+* **Rust gateway router:** The `rust/` and `sgl-router/` crates route requests, balance worker pools, and coordinate disaggregated prefill and decode nodes.
+* **gRPC schema definitions:** Protocol buffers in `proto/` define typed worker-to-router control planes and health checks across distributed cluster nodes.
+* **Frontend Python DSL:** Programs use `@sgl.function` and `sgl.gen` to express multi-call prompts and constrained `regex` or JSON outputs.
+* **Multimodal diffusion suite:** The repository bundles `SGLang Diffusion` under `docs.sglang.io/docs/sglang-diffusion` for image, video, audio, and action generation.
+* **Containerized CUDA baseline:** Official `lmsysorg/sglang:latest` images in `docker/` pin tested `CUDA 13.4` toolchains to avoid PyPI `CUDA 13.2` wheel skew.
+* **Cross-vendor accelerator backends:** The execution engine targets NVIDIA `B200` and `H100`, AMD `MI300X`–`MI355X`, `TPU`, `Jetson Orin`, and Apple Silicon.
+* **OpenAI-compatible REST API:** Worker endpoints expose standard chat and completion routes consumed by `srx-llm` and external coding tools.
+* **Benchmark and test harnesses:** Dedicated suites under `benchmark/` and `test/` validate throughput, latency, and kernel parity across hardware targets.
+* **Sharbh Interop boundary:** Sharbh keeps local inference on `mistral.rs`, `Candle`, and `llguidance`, and treats `SGLang` as an optional TLS `Interop` route via `srxd`.
 
 ```mermaid
 flowchart LR
@@ -191,6 +197,9 @@ flowchart LR
 
 * [sgl-project/sglang Repository (Apache-2.0)](https://github.com/sgl-project/sglang)
 * [SGLang Official Documentation](https://docs.sglang.io/)
+* [SGLang GitHub Releases](https://github.com/sgl-project/sglang/releases)
+* [SGLang Cookbooks](https://cookbook.sglang.io/)
+* [SGLang Website](https://sglang.io/)
 
 ---
 

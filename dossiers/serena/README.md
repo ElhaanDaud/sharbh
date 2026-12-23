@@ -34,12 +34,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Symbol-level MCP toolkit:** Serena replaces raw regex grep and whole-file reads with typed semantic tools. Agents operate on classes, functions, methods, and variables directly.
-* **Precision retrieval:** `find_symbol` locates definitions by name and AST hierarchy. This shrinks context tokens on large repositories.
-* **Cross-file reference map:** `find_referencing_symbols` traces callers and dependents before refactors. Agents assess blast radius without blind full-repo scans.
-* **Atomic structural edits:** Operations such as symbol body replace, global rename, and `insert_after_symbol` update files cleanly in one call. Line-number drift breaks fewer patches.
-* **Polyglot `SolidLSP` backend:** A Python abstraction manages LSP child processes across more than 40 programming languages. Optional JetBrains bridges reuse IDE indexes directly.
-* **Profile-scoped MCP server:** `serena start-mcp-server` reads `~/.serena/serena_config.yml`, applies `--context` tool filtering, binds `--project-from-cwd`, and serves `stdio`, `streamable-http`, or `sse` transports.
+* **Symbol-level MCP toolkit:** `oraios/serena` replaces regex grep and whole-file reads with typed `MCP` tools over classes, functions, methods, and variables.
+* **Precision symbol lookup:** `find_symbol` resolves definitions by symbol name and AST hierarchy to shrink token usage on large repositories.
+* **Cross-file reference map:** `find_referencing_symbols` traces callers and dependents across files so agents measure refactor blast radius before edits.
+* **Atomic structural edits:** `insert_after_symbol`, symbol body replacement, and global rename mutate target definitions cleanly without fragile line-number offsets.
+* **Polyglot `SolidLSP` layer:** The Python `SolidLSP` abstraction manages `LSP` child processes across `40+` programming languages and optional `JetBrains` index bridges.
+* **Project initialization CLI:** `serena init` prepares workspace metadata while `uv tool install serena-agent` distributes the `v2.1.0` Python package.
+* **Server entrypoint flags:** `serena start-mcp-server` launches the stateful daemon with `--project <path>` or `--project-from-cwd` workspace targeting.
+* **Host context profiles:** The `--context` flag filters exposed `MCP` schemas for `claude-code`, `ide`, `desktop-app`, or `codex` clients.
+* **Multi-transport modes:** The `--transport` option switches between local `stdio` subprocesses, `streamable-http`, and `sse` endpoints.
+* **Global YAML configuration:** `~/.serena/serena_config.yml` stores default language backends, `gui_log_window` toggles, and `web_dashboard_listen_address` bindings.
+* **IDE client ecosystem:** Hosts such as `Claude Code`, `Cursor`, `Windsurf`, and `Cline` attach to `serena` through standard `MCP` JSON settings.
 
 ```mermaid
 flowchart LR
@@ -209,6 +214,8 @@ flowchart LR
 
 * [oraios/serena GitHub Repository](https://github.com/oraios/serena)
 * [Serena Releases (`v2.1.0`)](https://github.com/oraios/serena/releases)
+* [Serena README](https://github.com/oraios/serena/blob/main/README.md)
+* [oraios/serena Issues](https://github.com/oraios/serena/issues)
 
 ---
 

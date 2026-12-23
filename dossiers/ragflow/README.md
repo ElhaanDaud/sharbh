@@ -36,10 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Context-infrastructure database:** Combines document parsing, knowledge compilation, hybrid retrieval, and agentic search into one backend engine designed for AI agents.
-* **Multi-container serving topology:** Separates runtime server binaries (`cmd/`), embedding inference (`Dockerfile_tei`), web UI (`web/`), and Dockerized storage dependencies.
-* **Open-core commercial path:** Pairs `Apache-2.0` community releases with hosted `cloud.ragflow.io` and enterprise build packaging (`build_ee.sh`).
-* **Why Sharbh supersedes it:** Pure-Rust `srx-index` and `srx-memory` embed local hybrid search (SQLite FTS5 + vectors + AST indexing) inside Sharbh's single binary with zero Docker stack, Go server, or enterprise split.
+* **Agent-native context database:** Combines document extraction, `knowledge-compilation`, and `retrieval-harness` endpoints under one `context-engine` architecture (`v1.1.0`).
+* **Go server core:** Implements primary backend orchestration and server binaries under `cmd/` and `bin/` with configuration stored in `conf/`.
+* **Multi-container Docker stack:** Deploys runtime layers across `Dockerfile`, `Dockerfile_base`, `Dockerfile_ci`, and Compose files in `docker/`.
+* **Dedicated embedding inference:** Separates vector generation into `Dockerfile_tei` for text-embeddings-inference workers or external endpoints.
+* **Chunked knowledge pipeline:** Parses PDF and wiki corpora into indexed document chunks with citation spans and hybrid search metadata.
+* **Web and desktop clients:** Serves the browser console from `web/` alongside a local client directory under `desktop/`.
+* **Open-core build split:** Pairs community `build.sh` (`Apache-2.0`) with enterprise builds in `build_ee.sh` and hosted `cloud.ragflow.io`.
+* **Container CVE ledger:** Records suppressed container scanner findings in `.trivyignore` alongside CI automation under `.github/`.
+* **Agent repository hygiene:** Includes `.agents/`, `AGENTS.md`, `.rooignore`, `deps/`, `docs/`, and `example/` across the repository root.
+* **Workstation resource overhead:** Requires multiple containers and `infiniflow/ragflow` images on local developer machines for full `agent-harness` operation.
+* **Sharbh supersession target:** Embeds local hybrid search via pure-Rust `srx-index` and `srx-memory` (`SQLite FTS5`, `sqlite-vec`, AST/`Git` diffs, `srx-policy`, `srx-audit.db`, `cargo deny`, `ADR-0007`).
 
 ```mermaid
 flowchart LR
@@ -175,7 +182,7 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Zero-Docker embedded context engine:** Applies RAGFlow's context-infrastructure insight directly inside pure-Rust `srx-index` and `srx-memory`, starting instantly offline with no container stack.
+* **Zero-Docker embedded context engine:** Applies RAGFlow's context-infrastructure insight directly inside pure-Rust `srx-index` and `srx-memory`, starting instantly offline with no container stack (`ADR-0007`).
 * **No enterprise-edition split:** Ships every core indexing and retrieval capability under uniform `MIT` licensing with no `build_ee.sh` fork.
 * **AST-native code grounding:** Understands symbols, call graphs, and Git diffs natively alongside prose documents.
 
@@ -190,6 +197,7 @@ flowchart LR
 ## Primary Sources
 
 * [infiniflow/ragflow Repository (Apache-2.0)](https://github.com/infiniflow/ragflow)
+* [infiniflow/ragflow Releases (`v1.1.0`)](https://github.com/infiniflow/ragflow/releases)
 * [RAGFlow Official Documentation](https://ragflow.io/docs/dev/)
 
 ---

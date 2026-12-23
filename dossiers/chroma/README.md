@@ -36,12 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Developer-first AI search API:** Abstracts tokenization, default embedding, and indexing behind four functions so prototypes work in memory and persist cleanly via `chroma run --path`.
-* **Hybrid, vector, and full-text search:** Offers both self-hosted vector retrieval and serverless **Chroma Cloud** hybrid/full-text search.
-* **Rust core engine:** Re-architected the backend server core in Rust (`Cargo.toml`, `Cargo.lock`, `idl/`) for lower latency and safer concurrency behind Python, JS, and Go SDKs.
-* **Auth-tested container topology:** Provides `Dockerfile`, `Dockerfile.windows`, `compose-env.linux`, `compose-env.windows`, `Tiltfile`, and `docker-compose.test-auth.yml`.
-* **Agent-aware repo layout:** Ships `AGENTS.md`, `CLAUDE.md`, `DEVELOP.md`, `RELEASE_PROCESS.md`, and `.pre-commit-config.yaml`.
-* **Why Sharbh uses it as Interop:** Sharbh keeps workspace memory ultra-light inside embedded SQLite FTS5 + vectors (`srx-memory`) with zero server process, while letting teams connect optionally to an existing Chroma server or Chroma Cloud collection behind Sharbh's first-party trait.
+* **Four-Function Core API:** Centers developer workflows on `Client()`, `create_collection`, `add`, and `query` so prototypes persist directly via `chroma run --path`.
+* **Collection Lifecycle Methods:** Exposes `get_collection`, `get_or_create_collection`, `delete_collection`, and `.get` by ID for explicit collection management.
+* **Metadata and Document Filtering:** Evaluates inline `where` metadata equality predicates and `where_document` `$contains` substring filters during `query` execution.
+* **Rust Backend Engine:** Rebuilds the server core in Rust (`Cargo.toml`, `Cargo.lock`, `.taplo.toml`) for lower latency and safer concurrency behind client SDKs.
+* **IDL Interface Contracts:** Defines service and storage schemas under `idl/` so polyglot clients stay aligned with the Rust backend.
+* **Polyglot Client SDKs:** Ships Python (`chromadb/`), JavaScript/TypeScript (`clients/`), and Go (`go/`) SDKs for the shared server API.
+* **Hybrid and Full-Text Retrieval:** Pairs dense vector similarity search (`n_results`, `query_texts`) with full-text and hybrid search in `Chroma Cloud`.
+* **Container and Local Dev Topologies:** Packages `Dockerfile`, `Dockerfile.windows`, `docker-bake.hcl`, `compose-env.linux`, `compose-env.windows`, and `Tiltfile` for reproducible environments.
+* **Auth Test Harness:** Validates authenticated server deployments via `docker-compose.test-auth.yml` and static security checks via `bandit.yaml`.
+* **Agent-Aware Repo Tooling:** Standardizes contributor automation and release gates with `AGENTS.md`, `CLAUDE.md`, `DEVELOP.md`, `RELEASE_PROCESS.md`, and `.pre-commit-config.yaml`.
+* **Sharbh `srx-memory` Interop Boundary:** Keeps single-user workspace memory inside embedded `SQLite` `FTS5` + vectors, and isolates remote `Chroma` behind an authenticated trait.
 
 ```mermaid
 flowchart LR
@@ -190,6 +195,8 @@ flowchart LR
 ## Primary Sources
 
 * [chroma-core/chroma Repository (Apache-2.0)](https://github.com/chroma-core/chroma)
+* [chroma-core/chroma Releases (`1.5.9`)](https://github.com/chroma-core/chroma/releases)
+* [chroma-core/chroma README](https://github.com/chroma-core/chroma/blob/main/README.md)
 * [Chroma Official Documentation](https://docs.trychroma.com/)
 
 ---

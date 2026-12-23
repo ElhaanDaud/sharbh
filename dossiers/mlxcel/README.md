@@ -37,16 +37,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Zero-Python serving path:** Implements request handling, routing, and CLI orchestration in Rust to remove Python overhead.
-* **MLX C++ FFI bridge:** Links Apple's C++ `MLX` library directly from Rust rather than rewriting tensor kernels in pure Rust.
-* **Multi-backend Cargo builds:** Targets Apple Metal/Accelerate (`--features metal,accelerate`), NVIDIA (`--features cuda`), and AMD (`--features rocm`).
-* **Multi-modal model scope:** Serves LLMs, VLMs, embeddings, rerankers, and audio checkpoints inside one binary.
-* **Model surgery and MTP:** Includes utilities to split models and pair multi-token prediction (`MTP`) drafters.
-* **Hardware autotuning:** `mlxcel tune` with `MLXCEL_AUTOTUNE=cache` records fast kernel tactics for the host device.
-* **Integrated `--webui`:** Bundles an optional browser model library and chat frontend directly into the server binary.
-* **Unix-domain socket transport:** `--host /path/to/socket.sock` removes local TCP exposure for same-host clients.
-* **Authenticated settings API:** `--settings` exposes `/v1/settings` behind API-key protection on non-loopback binds.
-* **Why Sharbh uses it as Interop:** Teams wanting Rust-wrapped MLX/CUDA/ROCm serving connect via OpenAI-compatible HTTP while Sharbh keeps pure-Rust `#![forbid(unsafe_code)]` defaults in `srx-llm-local`.
+* **Zero-Python serving path:** Implements HTTP request routing, `OpenAI`-compatible endpoints, and `CLI` orchestration in `Rust` to remove `Python` runtime overhead.
+* **MLX C++ FFI bridge:** Links Apple's `C++` `MLX` library directly from `Rust` (`lablup/mlxcel`, `v0.9.0`, `Apache-2.0`) rather than rewriting tensor kernels.
+* **Multi-backend Cargo builds:** Compiles hardware backends with `Cargo` flags `--features metal,accelerate` (macOS), `--features cuda` (NVIDIA), and `--features rocm` (AMD).
+* **Multi-modal model scope:** Serves `LLM`, `VLM`, embeddings, rerankers, and audio `safetensors` checkpoints inside a single binary.
+* **Model surgery and MTP:** Includes utilities inside `mlxcel` to split model weights and pair multi-token prediction (`MTP`) drafters.
+* **Hardware kernel autotuner:** Runs `mlxcel tune` with `MLXCEL_AUTOTUNE=cache` to profile and store fast kernel tactics (analogous to `CalibrationStore` v2).
+* **Integrated browser `--webui`:** Bundles an optional local chat and model library UI into the `mlxcel` server binary via `--webui`.
+* **Unix-domain socket transport:** Binds local `IPC` with `--host /path/to/socket.sock` to avoid `TCP` port exposure for same-host clients.
+* **Authenticated settings API:** Exposes dynamic `/v1/settings` configuration routes via `--settings`, protected by API keys on non-loopback interfaces.
+* **TLS and origin controls:** Configures `HTTPS` certificates and `CORS` headers through `--ssl-cert-file`, `--ssl-key-file`, `--allowed-origins`, and `--api-prefix`.
+* **Pure-Rust Sharbh default:** Keeps `srx-llm-local` (`Candle`, `gqa.rs`, `kv.rs`) `#![forbid(unsafe_code)]` under `ADR-0011` and `ADR-0006`.
+* **External Interop integration:** Connects `srx-llm` (`http.rs`) to user-managed `mlxcel` servers over `TLS` or loopback without linking `C++ FFI`.
 
 ```mermaid
 flowchart LR
@@ -219,6 +221,9 @@ flowchart LR
 ## Primary Sources
 
 * [lablup/mlxcel Repository (Apache-2.0)](https://github.com/lablup/mlxcel)
+* [lablup/mlxcel Releases](https://github.com/lablup/mlxcel/releases)
+* [lablup/mlxcel Issues](https://github.com/lablup/mlxcel/issues)
+* [lablup/mlxcel README](https://github.com/lablup/mlxcel/blob/main/README.md)
 
 ---
 

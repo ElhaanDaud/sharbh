@@ -38,11 +38,17 @@
 
 `NERD` (`Nerd-Lang/nerd-lang-core`, `Apache-2.0`, `v0.1.4`) acts as an intermediate language authored in C specifically for machine code generation.
 
-* **Machine-first syntax:** Removes implicit framework magic and ambiguous syntactic sugar.
-* **Intermediate-language focus:** Acts as a structured bridge between agent plans and executable code.
-* **C core footprint:** Keeps compiled toolchain dependencies small without Python or Node runtimes.
-* **MCP-aware framing:** Aims to reduce glue code for tool calls and error recovery.
-* **Permissive `Apache-2.0` license:** Allows clean-room architectural comparison and optional CLI `Interop`.
+* **Token-efficient word syntax:** `Nerd-Lang/nerd-lang-core` replaces punctuation symbols with English keywords (`fn`, `ret`, `done`, `out`, `plus`, `eq`, `mod`) to reduce LLM tokenizer waste.
+* **Native CLI workflow:** The `./nerd` binary executes `.nerd` scripts directly with `run` or compiles programs with `compile` into `LLVM IR`.
+* **Native binary toolchain:** Ahead-of-time builds lower emitted `LLVM IR` (`program.ll`) into native executables through external `clang` optimization passes.
+* **Explicit block delimiters:** Line-delimited statements close control structures with explicit `done` markers across `if`, `repeat`, and `while` blocks.
+* **C implementation core:** The `nerd-lang-core` compiler runs natively in C with zero Python or Node VM runtime overhead.
+* **MCP-oriented tool model:** Language design targets declarative `MCP` tool discovery, authentication hooks, and structured error recovery with less glue code.
+* **Parser memory-safety surface:** A raw C parser that reads untrusted LLM-generated `.nerd` input lacks Rust borrow-checker guarantees and requires `ASan` or `UBSan` checks.
+* **Static cadence signal:** Upstream `v0.1.4` (`Apache-2.0`) shows no commits since `2026-01-24`, which raises unpatched dependency risk.
+* **Sandboxed `Interop` boundary:** Sharbh discovers external `NERD` installs via `srx doctor`, isolates execution inside `srx-sandbox`, and records artifact hashes in `srx-store`.
+* **Trinity Rust frontend (`Shulni`):** Sharbh keeps `.sn` parsing and EBNF validation inside `#![forbid(unsafe_code)]` Rust (`srx-sn`) and emits `UBSan`-verified ISO C11 (`ADR-0009`).
+* **Security and MCU gaps:** Unlike `Shulni`, `NERD` omits `SN-INV-01` PQC typed-secret handles (`srx-pqc-sys`, `ADR-0010`) and `RP2350` static SRAM proofs.
 
 ```mermaid
 flowchart LR
@@ -213,6 +219,8 @@ flowchart LR
 ## Primary Sources
 
 * [Nerd-Lang/nerd-lang-core GitHub repository](https://github.com/Nerd-Lang/nerd-lang-core)
+* [Nerd-Lang/nerd-lang-core Releases](https://github.com/Nerd-Lang/nerd-lang-core/releases)
+* [Nerd-Lang/nerd-lang-core Issues](https://github.com/Nerd-Lang/nerd-lang-core/issues)
 * [NERD language site](https://nerd-lang.org/)
 
 ---

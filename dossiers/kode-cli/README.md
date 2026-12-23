@@ -35,7 +35,7 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Hierarchical `AGENTS.md` discovery:** Walks repository directories and prefers `AGENTS.override.md` over `AGENTS.md` (`AGENTS.override.md > AGENTS.md`), matching `Codex` precedence (`1` active file per directory).
+* **Hierarchical `AGENTS.md` discovery:** Walks repository directories and prefers `AGENTS.override.md` over `AGENTS.md` to match `Codex` precedence with one active file per directory.
 * **Multi-standard compatibility:** Preserves `.claude` workflow compatibility alongside open `AGENTS.md` instruction files and `AGENTS.override.md` overrides.
 * **Subagent delegation system:** Splits complex tasks across delegated subagents inside one `TypeScript`/`Bun` terminal harness (`apps/`, `packages/`).
 * **Multi-provider routing:** Connects `20+` AI model providers through one unified CLI configuration and `.env.example` (copied to `.env`).
@@ -43,8 +43,9 @@
 * **Bun toolchain config:** Locks packages with `bun.lock` and configures runtime behavior inside `bunfig.toml`.
 * **Formatting and Git hooks:** Configures code style in `.prettierrc` and local hook checks in `.husky/`.
 * **Containerized run setup:** Ships `Dockerfile` and `.dockerignore` for isolated CLI execution.
-* **Sample projects and docs:** Includes `examples/` and `docs/` to demonstrate workspace layout on `main`.
-* **Sharbh parity boundary:** Targets `<15 MB` native Rust footprint under `Apache-2.0` parity with `Cedar`, `Landlock`, and `Seatbelt` isolation (`.srx/`).
+* **Sample projects and docs:** Includes `examples/`, `test/`, and `tsconfig.json` to show workspace layout and TypeScript settings on `main`.
+* **Rolling branch distribution:** Ships `shareAI-lab/Kode-CLI` from `main` under `Apache-2.0` with `.env` provider keys rather than signed SemVer tags.
+* **Sharbh parity boundary:** Targets `<15 MB` native Rust footprint inside `srxd` with `ADR-0006` trust gates plus `Cedar`, `Landlock`, and `Seatbelt` isolation (`.srx/`).
 
 ```mermaid
 flowchart LR
@@ -206,6 +207,9 @@ flowchart LR
 ## Primary Sources
 
 * [shareAI-lab/Kode-CLI Repository (Apache-2.0)](https://github.com/shareAI-lab/Kode-CLI)
+* [shareAI-lab/Kode-CLI Releases](https://github.com/shareAI-lab/Kode-CLI/releases)
+* [shareAI-lab/Kode-CLI Issues](https://github.com/shareAI-lab/Kode-CLI/issues)
+* [shareAI-lab/Kode-CLI README](https://github.com/shareAI-lab/Kode-CLI/blob/main/README.md)
 
 ---
 

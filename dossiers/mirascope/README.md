@@ -36,10 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Minimalist provider abstraction:** Presents one uniform interface (`provider/model` string syntax such as `anthropic/claude-sonnet-5-5`) across frontier LLM providers.
-* **Zero-magic control flow:** Treats streaming, async, multi-turn resume, and tool execution as ordinary host-language loops rather than graph DSLs.
-* **First-class structured output and tools:** Pairs typed function signatures with schema validation and automatic tool-schema extraction.
-* **Why Sharbh supersedes it:** Sharbh adopts the same anti-framework clarity (explicit loops, zero hidden magic) directly in pure-Rust `srx-llm` and `srx-orch` with compile-time type safety, native `llguidance` grammar constraints, and zero Python or Bun runtime overhead.
+* **Minimalist provider string:** Uses one uniform `provider/model` identifier such as `anthropic/claude-sonnet-5-5` across frontier model APIs.
+* **Function decorator interface:** Turns plain host functions into model calls and tool definitions with `@llm.call` and `@llm.tool`.
+* **Explicit tool-execution loop:** Keeps multi-turn control flow in host code via `while response.tool_calls` and `response.resume()`.
+* **Direct host tool callbacks:** Runs caller-supplied functions directly from `response.execute_tools()` without a hidden graph engine.
+* **Typed schema outputs:** Accepts Pydantic `BaseModel` classes through the `format=` parameter and extracts objects via `.parse()`.
+* **Automatic tool schemas:** Derives tool parameter schemas directly from typed Python signatures and TypeScript type annotations.
+* **Dual-language monorepo:** Keeps API parity across `python/` (`requires-python >= 3.10`, `pyproject.toml`) and `typescript/` managed with `bun.lock`.
+* **Unified documentation pipeline:** Publishes shared guides from `docs/content` and `content/` into the `website/` app via `bun run website:dev`.
+* **Repository governance layout:** Ships `STRUCTURE.md`, `AGENTS.md`, `.gitguardian.yml`, `.codespellrc`, `.husky`, and `ci.yml` for contributor checks.
+* **Caller-scoped trust boundary:** Relies on ambient environment keys and host callbacks without built-in `Cedar` or sandbox isolation.
+* **Sharbh supersession target:** Implements explicit tool-resume loops inside pure-Rust `srx-llm` and `srx-orch` with `serde`, `schemars`, `llguidance`, `srx-policy`, `srx-sandbox`, and `ByoProxyInjected` (`ADR-0007`).
 
 ```mermaid
 flowchart LR
@@ -175,7 +182,7 @@ flowchart LR
 ### How Sharbh Outperforms or Uses It
 
 * **Pure-Rust anti-framework design:** Preserves Mirascope's readable explicit-loop clarity inside `srx-llm` using Rust traits, `serde`, and compile-time type checks with zero Python or Bun runtime.
-* **Built-in hardening:** Adds mandatory turn/spend ceilings, `Cedar` policy checks, `srx-sandbox` tool isolation, and `ByoProxyInjected` keyring custody around every tool loop.
+* **Built-in hardening:** Adds mandatory turn/spend ceilings, `Cedar` policy checks, `srx-sandbox` tool isolation, and `ByoProxyInjected` keyring custody around every tool loop (`ADR-0007`).
 * **Grammar-level guarantees:** Pairs typed outputs with `llguidance` constrained decoding on local backends rather than relying solely on post-hoc parsing.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
@@ -189,6 +196,7 @@ flowchart LR
 ## Primary Sources
 
 * [Mirascope/mirascope Repository (MIT)](https://github.com/Mirascope/mirascope)
+* [Mirascope Releases (`v2.8.4`)](https://github.com/Mirascope/mirascope/releases)
 * [Mirascope Documentation](https://mirascope.com/docs)
 
 ---

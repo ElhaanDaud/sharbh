@@ -35,10 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Agent knowledge infrastructure:** Converts dynamic JavaScript-heavy web pages into clean Markdown, structured JSON, and screenshots to reduce LLM token consumption.
-* **Local-first `MCP` bridge:** Firecrawl Local exposes a localhost API and `MCP` server for direct agent connection without cloud signup.
-* **Alexandria structured library:** Firecrawl Cloud adds curated external data providers covering company filings, court records, and research papers through one API key.
-* **Disqualification boundary:** Sharbh disqualifies `firecrawl` strictly because `AGPL-3.0` is an excluded copyleft license under Sharbh's clean-room `MIT` allowlist.
+* **Agent web extraction:** Converts dynamic `JavaScript` web pages into clean `Markdown`, structured `JSON`, and screenshots to trim downstream LLM token waste.
+* **Zero-signup CLI entrypoint:** Ships `firecrawl-cli` so operators run `npx -y firecrawl-cli@latest` with the `scrape` subcommand without an API key.
+* **Local-first `MCP` bridge:** **Firecrawl Local** exposes a `localhost` HTTP API and `MCP` server binary for direct agent connection without cloud signup.
+* **Self-hosted TypeScript stack:** Serves the backend API from `apps/api` inside `apps/` alongside root container manifests in `docker-compose.yaml` and `SELF_HOST.md`.
+* **Agent skill distribution:** Packages prompt and integration packs across `firecrawl-skills/`, `firecrawl-cli-skills/`, `firecrawl-workflows/`, `skills/`, `AGENTS.md`, and `CLAUDE.md`.
+* **Cloud execution modes:** **Firecrawl Cloud** adds web search, **Interact**, and **Agent** loops on top of single-page scraping (`v2.11.0`).
+* **Alexandria structured catalog:** Connects `alexandria.firecrawl.dev` data providers covering company filings, court records, and research papers through one cloud API key.
+* **Repository lineage:** Transferred upstream ownership from `mendableai/firecrawl` to `firecrawl/firecrawl` and keeps `firecrawl.dev` as its canonical web domain.
+* **SSRF and taint boundary:** Self-hosted crawlers that fetch arbitrary URLs require egress filtering for `169.254.169.254` and `RFC1918` subnets plus untrusted-data framing.
+* **Disqualification license gate:** Sharbh excludes `firecrawl/firecrawl` because `AGPL-3.0` requires network-service source disclosure incompatible with Sharbh's `MIT` core.
+* **Clean-room Sharbh replacement:** Sharbh builds pure-Rust extraction inside `srx` and `srxd` under `Landlock` or `Seatbelt` (`ADR-0007`) and logs `SHA-256` receipts in `srx-audit.db` with `ByoProxyInjected` auth.
 
 ```mermaid
 flowchart LR
@@ -198,6 +205,8 @@ flowchart LR
 ## Primary Sources
 
 * [firecrawl/firecrawl Repository (AGPL-3.0)](https://github.com/firecrawl/firecrawl)
+* [firecrawl/firecrawl Releases](https://github.com/firecrawl/firecrawl/releases)
+* [firecrawl/firecrawl Issues](https://github.com/firecrawl/firecrawl/issues)
 * [Firecrawl Official Site (firecrawl.dev)](https://firecrawl.dev)
 
 ---

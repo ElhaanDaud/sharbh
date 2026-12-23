@@ -38,11 +38,17 @@
 
 `Codong` (`brettinhere/Codong`, `MIT`, `v0.1.3`) is a Go-based AI-native language built around one strict rule: one correct way to write every construct.
 
-* **Zero style ambiguity:** Drops redundant loop, layout, and declaration forms to shrink LLM search space.
-* **Human review priority:** Keeps text source clean and predictable for human auditors.
-* **Go implementation:** Uses Go's fast compile loop and standard library.
-* **Permissive `MIT` license:** Clean fit for architectural study and optional CLI `Interop`.
-* **Direct echo in `Shulni`:** Mirrors `Shulni`'s canonical formatter (`fmt --check`), forbidden-keyword list, and `llguidance` grammar.
+* **Single Canonical Form:** Enforces one valid syntax per construct in `brettinhere/Codong` (`v0.1.3`) so agents stop style swings across equivalent idioms.
+* **Zero Redundant Spellings:** Removes alternate loop, layout, and declaration variants to shrink the `LLM` token search space at generation time.
+* **Human-Readable Text Source:** Preserves plain text files instead of textless `JSON` `AST` representations so human reviewers audit `Git` diffs directly.
+* **Deterministic Diff Surface:** Eliminates formatting churn across agent edits because the compiler rejects non-canonical constructs early.
+* **Go Compiler Toolchain:** Compiles `codong` binaries natively with the `Go` toolchain outside `Cargo` and pure-Rust workspace graphs.
+* **Optional CLI Discovery:** Probes an external `codong` binary on `PATH` through `srx doctor` and isolates runs inside `srx-sandbox`.
+* **Permissive `MIT` Reference:** Ships under `MIT` (`$0`), and allows clean-room architectural study without copyleft or proprietary license contamination.
+* **Syntax-Only Boundary:** Validates surface grammar rules without static effect rows (`! {Io, Timer, PqcKem}`) or `SN-IR-02` recursion bans.
+* **No Embedded or PQC Target:** Relies on a garbage-collected `Go` runtime and lacks `#![no_std]` `RP2350` (`Cortex-M33`) targets or `SN-INV-01` `Secret<T>` opacity.
+* **Alignment with `Shulni` (`srx-sn`):** Mirrors `.sn` single-form rules in `fmt --check`, `llguidance` grammar constraints, and `edit-CAS` reviewable source diffs.
+* **Forbidden-Keyword Parallel:** Echoes `Shulni` bans on ambiguous control keywords (`async`, `await`, `unsafe`, `macro`, `dyn`, `yield`, `goto`, `setjmp`) per `ADR-0009`.
 
 ```mermaid
 flowchart LR
@@ -215,6 +221,8 @@ flowchart LR
 ## Primary Sources
 
 * [brettinhere/Codong GitHub repository](https://github.com/brettinhere/Codong)
+* [brettinhere/Codong Releases (`v0.1.3`)](https://github.com/brettinhere/Codong/releases)
+* [brettinhere/Codong README](https://github.com/brettinhere/Codong/blob/main/README.md)
 * [agentlanguages.dev catalog](https://agentlanguages.dev/)
 
 ---

@@ -36,10 +36,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **WSL2-like Linux VMs:** Launches lightweight Linux guests with automatic host file sharing and port forwarding across macOS, Linux, NetBSD, and Windows.
-* **Container engine host:** Designed to bring `containerd` and `nerdctl` to macOS, now extended to Docker, Podman, Kubernetes, and general Linux workloads.
-* **Supply-chain discipline:** Requires DCO sign-off (`git commit -s`), runs OpenSSF Scorecard and Best Practices checks, and ships dual CycloneDX SBOMs.
-* **Why Sharbh uses it as Interop:** Sharbh defaults to native Rust `srx-sandbox` (`Landlock`, `Seatbelt`, `AppContainer`) and `Tier1MicroVm` providers (`ADR-0008`), while letting operators target existing Lima VMs, `nerdctl`, or `k8s` templates as an optional external `SandboxProvider`.
+* **WSL2-style Linux guest VMs:** Launches isolated Linux virtual machines across macOS, Linux, NetBSD, and Windows (`winget install Lima.Lima`) with host file mounts and port tunnels.
+* **Dual hypervisor backends:** Targets Apple `Virtualization.framework` (`vz`, signed with `vz.entitlements`) for low-overhead macOS guests or `QEMU` across broader host architectures.
+* **CLI control and command shim:** Separates VM lifecycle administration in `limactl` (`limactl start`, `limactl list`) from transparent guest command execution through the `lima` shim.
+* **YAML template provisioning:** Configures guest images, mounts, and runtimes declaratively with YAML specs under `templates/` such as `template:docker` and `template:k8s`.
+* **Container and cluster hosts:** Boots `containerd` and `nerdctl` out of the box while it also runs `Docker`, `Podman`, and single-node `Kubernetes` clusters.
+* **Host-socket and kubeconfig bridges:** Maps guest daemon endpoints such as `sock/docker.sock` and `copied-from-guest/kubeconfig.yaml` to host paths for `DOCKER_HOST` and `KUBECONFIG`.
+* **Downstream desktop OEM foundation:** Serves as the core Linux VM engine underneath Rancher Desktop, Colima, and Finch without proprietary desktop licenses.
+* **Go repository architecture:** Splits CLI entrypoints into `cmd/` and hypervisor, network, and guest-agent packages into `pkg/` under `Apache-2.0` licensing.
+* **Static lint and binary hygiene:** Enforces Go, protobuf, and artifact rules via `.golangci.yml`, `.protolint.yaml`, `.nobin.yaml`, and `.oss-scanner`.
+* **CycloneDX SBOM publication:** Generates dual `app` and `mod` CycloneDX `*.bom.json` manifests on releases since `v2.3` for downstream dependency verification.
+* **Contributor and OpenSSF governance:** Requires Developer Certificate of Origin sign-off (`git commit -s`), runs OpenSSF Scorecard checks, and maintains `ADOPTERS.md` and `ROADMAP.md`.
+* **Why Sharbh uses it as Interop:** Sharbh defaults to pure-Rust `srx-sandbox` (`Landlock`, `Seatbelt`, `AppContainer`) and `Tier1MicroVm` (`ADR-0008`), invoking `limactl` only as an optional `SandboxProvider`.
 
 ```mermaid
 flowchart LR
@@ -189,6 +197,8 @@ flowchart LR
 ## Primary Sources
 
 * [lima-vm/lima Repository (Apache-2.0)](https://github.com/lima-vm/lima)
+* [lima-vm/lima Releases (v2.3.1)](https://github.com/lima-vm/lima/releases)
+* [lima-vm/lima Issues](https://github.com/lima-vm/lima/issues)
 * [Lima Official Documentation](https://lima-vm.io/docs/)
 
 ---

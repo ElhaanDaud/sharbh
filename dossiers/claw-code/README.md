@@ -33,10 +33,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Autonomous Rust CLI harness:** Reconstructs terminal coding-agent REPL loops, prompt compaction, tool execution, and session state in pure Rust.
-* **Wide slash-command diagnostic surface:** Ships first-class inspection verbs (`/doctor`, `/context`, `/tasks`, `/security-review`, `/providers`, `/telemetry`) inside one terminal loop.
-* **Multi-provider API routing:** Connects Anthropic, OpenAI, and local OpenAI-compatible endpoints (`Ollama`, `llama.cpp`, `vLLM`) through environment-variable API keys.
-* **Agent-maintained repository experiment:** Positioned explicitly as an "agent-managed museum exhibit" evolved without direct human edits.
+* **Pure-Rust `claw` CLI harness:** Reconstructs terminal coding-agent `REPL` loops, prompt compaction, tool execution, and session state in `MIT`-licensed Rust.
+* **Source-build Cargo workflow:** Compiles the native `claw` binary via `cd rust && cargo build --release` because `cargo install claw-code` publishes only a notice stub.
+* **Built-in diagnostic slash verbs:** Exposes `/doctor`, `/context`, `/tasks`, `/mcp`, and `/telemetry` inside the interactive terminal loop to inspect runtime state.
+* **Review and orchestration commands:** Provides `/review`, `/security-review`, `/advisor`, `/insights`, `/agents`, `/subagent`, `/team`, `/skills`, and `/cron` directly from the `REPL`.
+* **Desktop and provider discovery:** Exposes `/desktop` and `/providers` slash commands and stays a terminal-first harness without a native GUI editor.
+* **Multi-provider API routing:** Connects Anthropic, `OpenAI`, and local `OpenAI`-compatible backends (`Ollama`, `llama.cpp`, `vLLM`) without proprietary `OAuth` locks.
+* **Borrowed `.claude.*` configuration:** Reads workspace defaults from `.claude.json` and local overrides from `.claude/settings.local`, mixing state with Anthropic's CLI namespace.
+* **Ambient environment credentials:** Authenticates upstream model requests through plaintext environment variables such as `ANTHROPIC_API_KEY` visible to child tool processes.
+* **Zero-human repository stewardship:** Operates `ultraworkers/claw-code` as an autonomous agent-managed repository without direct human commits or SSH-signed release trails.
+* **Companion Python workspace:** Keeps a reference Python workspace alongside `rust/` and focuses active native CLI development inside the Rust crate tree.
+* **Sharbh isolated `.srx/` replacement:** Supersedes `claw` with human-signed `Refinery` merges, `.srx/` isolation, `ByoProxyInjected` keyring secrets, `srx-sandbox`, `Landlock`/`Seatbelt`/`Cedar`, and `srx-audit.db` (`ADR-0001`, `ADR-0006`, `ADR-0007`).
 
 ```mermaid
 flowchart LR

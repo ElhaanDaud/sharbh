@@ -36,10 +36,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Three-pillar `MCP` application framework:** Unifies **Servers** (tools, resources, prompts), **Apps** (interactive UIs rendered inside conversations), and **Clients** (transport negotiation, auth, protocol lifecycle).
-* **Decorator-driven schema synthesis:** Declaring `@mcp.tool` on a typed Python function auto-generates JSON Schema validation and tool documentation.
-* **Built-in conformance suite:** Ships `conformance/` tests to validate protocol compliance across transports and releases.
-* **Optional external `Interop` target:** Third-party FastMCP servers communicate over standard `MCP`, letting Sharbh consume them cleanly without bundling Python into `srx`.
+* **Three-pillar `MCP` framework:** `PrefectHQ/fastmcp` unifies **Servers** (tools, resources, prompts), **Apps** (`MCP Apps`), and **Clients** (transport negotiation, auth, and protocol lifecycle).
+* **Decorator schema synthesis:** The `@mcp.tool` decorator inspects typed Python functions and generates JSON Schema definitions, argument validation, and tool descriptions.
+* **Modular Python subpackages:** The repository separates event hooks, remote proxies, slim builds, and task runners into `fastmcp_events/`, `fastmcp_remote/`, `fastmcp_slim/`, and `fastmcp_tasks/`.
+* **Dual-language SDK layout:** Python `fastmcp` ships via `pyproject.toml` and `.python-version`, while TypeScript `@prefecthq/fastmcp-ts` builds from `ts/` and `package.json`.
+* **Protocol transport layer:** Servers exchange `MCP` messages over local `stdio` streams or remote `Streamable HTTP` endpoints with client-negotiated auth.
+* **Interactive `MCP Apps` pillar:** Tool responses return embedded web UIs for host conversations, which demand strict iframe `CSP` sandboxing inside ADE panes.
+* **Built-in conformance suite:** The `conformance/` directory validates wire compatibility and schema behavior across `MCP` protocol transports and `v4.2.10` releases.
+* **Repository hygiene tooling:** Root manifests enforce `.gitleaks.toml` secret scans, `loq.toml` lint rules, `justfile` recipes, and `AGENTS.md` instructions.
+* **Lineage and SDK split:** FastMCP 1.0 entered the official `MCP` Python SDK in 2024, while Prefect maintains standalone `v4.2.10` separately.
+* **Sharbh `Interop` boundary:** `srx-mcp` (`rmcp`) mounts FastMCP processes out-of-process so `srxd` consumes Python tools without a bundled Python or Node runtime.
+* **Hardened policy enforcement:** Sharbh isolates `stdio` servers under `Landlock` or `Seatbelt` and injects credentials through `ByoProxyInjected` (`ADR-0007`). It logs `Cedar` `CMD_MCP_CALL` grants in `srx-audit.db` and uses `WASI 0.3` for first-party extensions.
 
 ```mermaid
 flowchart LR
@@ -199,6 +206,8 @@ flowchart LR
 ## Primary Sources
 
 * [PrefectHQ/fastmcp Repository (Apache-2.0)](https://github.com/PrefectHQ/fastmcp)
+* [PrefectHQ/fastmcp Releases](https://github.com/PrefectHQ/fastmcp/releases)
+* [PrefectHQ/fastmcp Issues](https://github.com/PrefectHQ/fastmcp/issues)
 * [FastMCP Documentation (gofastmcp.com)](https://gofastmcp.com)
 
 ---

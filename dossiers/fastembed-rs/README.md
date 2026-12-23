@@ -34,11 +34,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Zero-Python local embeddings:** Replaces heavyweight SentenceTransformers/PyTorch sidecars with native Rust + ONNX Runtime (`ort`), producing embeddings synchronously inside worker threads.
-* **Hybrid RAG ready:** Outputs dense vectors cleanly for SQLite vector extensions (`sqlite-vec`) alongside **FTS5/BM25** keyword search fused via **Reciprocal Rank Fusion (RRF)**.
-* **Quantized small models:** Ships presets for compact `INT8`/FP32 embedding models (`BGE`, `AllMiniLM`, `Nomic`, `Jina`, `MultilingualE5`) that fit comfortably on CPU-only laptops.
-* **Cross-encoder reranking:** Scores top-K BM25+vector candidates precisely to boost retrieval relevance before spending precious LLM context tokens.
-* **Decoupled from cloud APIs:** Keeps proprietary source code chunks completely on-machine under `AirgapLocal`.
+* **Zero-Python ONNX pipeline:** Replaces `SentenceTransformers` and `PyTorch` sidecars with native Rust plus `ort` (`ONNX Runtime`) inside worker threads.
+* **Unified embedding APIs:** Exposes `TextEmbedding`, `SparseTextEmbedding`, and `TextRerank` under one `Apache-2.0` crate API (`v8.0.0`).
+* **Dense vector generation:** Encodes text and code chunks into fixed-width `f32` vectors via `EmbeddingModel` presets (`BGE`, `AllMiniLM`, `Nomic`, `Jina`, `MultilingualE5`).
+* **Sparse neural expansion:** Computes `SPLADE` token-weight maps (`SparseEmbedding`) to capture lexical term importance beyond raw keyword stems.
+* **Cross-encoder reranking:** Scores query-document pairs jointly through `TextRerank` and `RerankInitOptions` to refine top-K candidates before LLM context assembly.
+* **Quantized model presets:** Ships `INT8` and `FP32` ONNX weights that keep inference fast on commodity `CPU` hardware.
+* **Execution provider dispatch:** Selects `CPU`, `CUDA`, `CoreML`, `DirectML`, or `OpenVINO` backends via `ort` Cargo features and `ExecutionProviderDispatch`.
+* **Deterministic model cache:** Stores downloaded `.onnx` graphs and `tokenizer.json` files under a configurable cache directory via `InitOptions`.
+* **Batched chunk encoding:** Processes chunk slices in batches (`embed`) to amortize `ort` session dispatch across files.
+* **Hybrid RAG output:** Feeds dense vectors directly into `sqlite-vec` alongside `FTS5` and `BM25` scores fused via Reciprocal Rank Fusion (`RRF`).
+* **Offline build boundary:** Isolates `ort` `load-dynamic` linkage outside `srxd` so air-gapped environments fall back cleanly to `SCIP` and `tree-sitter`.
+* **Air-gapped privacy posture:** Keeps proprietary repository chunks strictly on-machine inside `srx-onnx` under `AirgapLocal` with zero cloud calls.
 
 ```mermaid
 flowchart LR

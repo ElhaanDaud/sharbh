@@ -35,10 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Single facade over seven frameworks:** Wraps `TinyAgent`, `Google ADK`, `LangChain`/`LangGraph`, `LlamaIndex`, `OpenAI Agents SDK`, `smolagents`, and `Agno` under one Python interface.
-* **Cross-framework evaluation:** Built to run and compare agent behavior across heterogeneous orchestrators using shared tracing and eval suites.
-* **Unified `MCP` and `A2A` hooks:** Exposes consistent tool (`MCP`) and agent-serving (`A2A`) surfaces across wrapped frameworks.
-* **Distillation into `tinyagent`:** Research outcome proved that most framework abstractions collapse into one lean core loop (`mozilla-ai-tinyagent`).
+* **Unified factory entry point:** Instantiates cross-framework agents through `AnyAgent.create()` and `AnyAgent.create_async()` from a framework name or `AgentFramework` enum and an `AgentConfig`.
+* **Single facade over seven frameworks:** Wraps `TinyAgent`, `LangChain`, `LangGraph`, `LlamaIndex`, `Google ADK`, `OpenAI Agents SDK`, `smolagents`, and `Agno` under `src/`.
+* **Typed configuration model:** Defines `AgentConfig` with `model_id`, `instructions`, `tools`, and an `agent_args` dictionary for framework-specific options.
+* **Provider-agnostic model routing:** Resolves `model_id` strings across LLM backends through `any-llm` so evaluation runs swap models without code rewrites.
+* **Optional framework extras:** Selects target framework dependencies inside `pyproject.toml` so `pip install any-agent` installs only required SDK extras.
+* **Standardized execution trace:** Returns `AgentTrace` from `agent.run()` and `agent.run_async()` with `final_output` and `spans` serialized through `model_dump_json()`.
+* **OpenTelemetry span alignment:** Maps LLM calls, tool invocations, token counts, and execution cost onto `OpenTelemetry` `gen_ai.*` trace spans across adapters.
+* **Cross-framework evaluation harness:** Runs identical tasks across heterogeneous orchestrators and compares `AgentTrace` metrics through unified `Evaluation` suites in `tests/`.
+* **Unified `MCP` tool hooks:** Binds Python callables and `MCP` tool servers through one `tools` list across all supported agent frameworks.
+* **Standardized `A2A` serving:** Exposes uniform `A2A` server endpoints alongside `demo/` examples and `mkdocs.yml` documentation in `docs/`.
+* **Distillation into `tinyagent`:** Proved that heavy adapter layers collapse into one lean core loop that graduated into `mozilla-ai/tinyagent` (`mozilla-ai-tinyagent`).
 
 ```mermaid
 flowchart LR

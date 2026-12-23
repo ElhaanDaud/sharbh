@@ -35,10 +35,17 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Open computer-use agent framework:** Takes plain-English goals, observes the screen, and executes clicks, typing, and scrolling inside ordinary desktop and web applications.
-* **Private on-device macOS sandbox:** Combines *Sandbox on This Mac* with local Ollama so sensitive desktop automation never leaves the laptop.
-* **Strong OSWorld benchmark claims (upstream README):** Reports Agent S3 as the first open system surpassing human performance on OSWorld (`72.60%`) and Sai topping OSWorld 2.0 at `73%` lower cost than GPT/Opus.
-* **Cross-OS packaging:** Distributes signed/prebuilt macOS `.dmg`, Windows `.exe`/`.zip`, and PyPI `gui-agents` for Linux.
+* **Open computer-use agent framework:** Agent S accepts plain-English goals, observes desktop screens, and executes clicks, text entry, and scroll events across desktop and web applications.
+* **Modular `gui_agents/` package:** The PyPI `gui-agents` library organizes versioned agent implementations across `gui_agents/s3/`, `cli_app.py`, coordinate modules, and action executors.
+* **Evolving interface synthesis (`agent_s4/`):** The `agent_s4/` module evolves reusable tool and shadow interfaces from prior task trajectories rather than static action prompts.
+* **Native Swift desktop shell (`app/`):** The `app/` directory builds the signed macOS Apple Silicon `.dmg` client for `macOS 14+` alongside Windows `.exe` and `.zip` binaries.
+* **Private on-device macOS sandbox:** The desktop app pairs *Sandbox on This Mac* with local `Ollama` inference so screenshots and actions remain on the device.
+* **Multi-provider `MLLM` routing (`models.md`):** The `models.md` guide documents cloud providers, local `vLLM` servers, and dedicated visual coordinate models such as `UI-TARS`.
+* **Benchmark evaluation harnesses:** Root directories `osworld_setup/`, `scienceboard_setup/`, and `evaluation_sets/` alongside `WAA_setup.md` package reproducible desktop agent benchmark configurations.
+* **OSWorld performance baseline:** Upstream reports `72.60%` accuracy on `OSWorld` for Agent S3 and `73%` lower cost on `OSWorld 2.0` for `Sai`.
+* **Cross-surface project layout:** Additional directories `integrations/` and `website/` alongside `LESSONS.md` store ecosystem adapters, site assets, and recorded operational notes.
+* **Open `Apache-2.0` licensing (`v0.3.21`):** Release `v0.3.21` distributes both the Swift macOS app and Python `gui-agents` runtime under permissive `Apache-2.0` terms.
+* **Vision-first screen grounding:** Action executors map multimodal model coordinates to OS pointer and keyboard events instead of native accessibility trees.
 
 ```mermaid
 flowchart LR
@@ -198,6 +205,8 @@ flowchart LR
 
 * [simular-ai/Agent-S Repository (Apache-2.0)](https://github.com/simular-ai/Agent-S)
 * [Simular Website (simular.ai)](https://www.simular.ai)
+* [simular-ai/Agent-S Releases](https://github.com/simular-ai/Agent-S/releases)
+* [simular-ai/Agent-S README](https://github.com/simular-ai/Agent-S/blob/main/README.md)
 
 ---
 

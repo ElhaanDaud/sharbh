@@ -35,9 +35,18 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Real-OS multimodal benchmark:** Grounded in [the NeurIPS 2024 OSWorld paper](https://arxiv.org/abs/2404.07972), evaluating agents on open-ended tasks across real desktop applications and OS shells.
-* **`OSWorld-Verified` (`2025-07-28`):** Fixed community-reported task issues, improved evaluation signals, and added AWS parallelization cutting full evaluation time under 1 hour.
-* **Clean `Interop` boundary:** Sharbh uses OSWorld strictly as an external benchmark target for future `srx-computer` automation without bundling Python or hypervisors into `srx`.
+* **Real-OS multimodal benchmark:** Evaluates open-ended tasks across live desktop applications and OS shells as defined in [the NeurIPS 2024 OSWorld paper](https://arxiv.org/abs/2404.07972).
+* **`OSWorld-Verified` task suite:** Repairs community-reported task definitions in `evaluation_examples/` and refines state signals for reliable `desktop-env` evaluation.
+* **CLI entrypoints and monitors:** Executes benchmark runs through `run.py`, `quickstart.py`, `show_result.py`, and runtime trace logs inside `monitor/`.
+* **Multi-hypervisor VM backends:** Hosts isolated guest OS snapshots across `VMware`, `VirtualBox`, `Docker+KVM`, `AWS`, and `Azure` runners.
+* **Multimodal agent adapters:** Isolates baseline model adapters inside `mm_agents/` and uses `gemini_action_parser.py` to parse GUI actions.
+* **VM driver package (`desktop_env/`):** Exposes observation screenshots, accessibility state, and mouse-keyboard primitives through the PyPI `desktop-env` interface.
+* **Pre-downloaded init-state caches:** Caches VM snapshot images ahead of execution to cut cold-boot setup latency across benchmark workers.
+* **Parallel cloud evaluation:** Distributes `OSWorld-Verified` task shards across `AWS` workers to complete full runs under one hour.
+* **Deterministic Python packaging:** Pins dependencies and developer toolchains via `pyproject.toml`, `uv.lock`, `requirements.txt`, `setup.py`, `.envrc`, and `.mise.toml`.
+* **Distribution and explorer UI:** Publishes `packaging/` release artifacts alongside the interactive task viewer `explorer.html` at `os-world.github.io`.
+* **Isolated grading and egress control:** Blocks `169.254.169.254` metadata and host-LAN traffic inside eval VMs while Sharbh records `srx-audit.db` traces via `ADR-0007`.
+* **Clean `Interop` boundary:** Evaluates future `srx-computer` automation via external `Interop` runs and does not bundle Python, `Conda`, or hypervisors into `srx`.
 
 ```mermaid
 flowchart LR
