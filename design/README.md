@@ -51,7 +51,7 @@ This directory contains Sharbh architecture and technical design documents. Exte
 | [airgap.md](./airgap.md) | Zero-RF `AirgapLocal` verification (`srx doctor --airgap`), `.srx-depot/` offline transfer bundles, `StreamingSecretScrubber`, `G17.5` signing, three-lane quarantine, and `Shulni`/`Prangri` walls (`v0.2.0`, `ADR-0017`). |
 | [proximity.md](./proximity.md) | Orthogonal default-off desktop GATT-only BLE 5 sync (`srx-collab --bin srx-proximity`, `ForegroundManual`, `WanFrame`/`x25519` reuse, zero GPL `libdbus-1`, `Shulni`/`Prangri` walls, `v0.3.0+`, `ADR-0018`). |
 | [mesh.md](./mesh.md) | P2P compute and inference mesh (`srx-collab` `IrohBlobNode` single `iroh::Endpoint`, `FederatedDispatchRouter`, decoupled `v7` preemption, `Cedar` `inv-15a..inv-15e`, `Tier1MicroVm` Phase 2+ gate, `v0.4.0+`, proposed `adr/0022-mesh.md`). |
-| [sublime.md](./sublime.md) | Full v0.1.0 Sublime Text parity (`FF-175`–`FF-178`) across Desktop, TUI, Web, Mobile, CLI, and `srx-site` website inside the frozen `38` `v0.1.0` (`44` total) crates. |
+| [sublime.md](./sublime.md) | Full `v0.1.0` Sublime Text parity (`FF-175`–`FF-178`) across six native surfaces (`Desktop`, `TUI`, `Web`, `Mobile`, `CLI`, `--kiosk-tv`) and standalone `srx-site` inside `38` `v0.1.0` (`44` runtime total) crates. |
 
 ## Related Directories
 
