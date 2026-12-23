@@ -123,12 +123,13 @@ Each icon renders on a `24×24` viewBox grid with `round` caps and `round` joins
 
 * **Desktop GPU (`srx-ui`):** Tessellates IR bytecode into cached `Path` geometry inside `IconPathCache` (`MAX_CACHED_ICONS = 512`) under `#[cfg(feature = "gpui-native")]`.
 * **Web (`srx-web`):** Serves `GET /assets/icons.svg` containing all `313` semantic `<symbol id="srx-i-...">` entries. Each sprite passes `validate_repo_icon` within `256 KiB` and `4,096` elements.
-* **Static Portal (`srx-site`):** Compiles `ir.rs` and `ui_icons.rs` directly via `#[path]` and caches inline `<svg>` strings at zero added dependencies.
+* **Static Portal (`srx-site`):** Compiles `ir.rs`, `trinity_vectors.rs`, `ui_icons.rs`, and `file_icons.rs` via `#[path]` for inline `<svg>` icons and the `/brand/` showcase at zero added dependencies.
 * **Terminal (`srx-tui` and `srx`):** Uses BMP Unicode symbols by default. Forces ASCII through `--ascii-icons`, `TERM=dumb`, or `NO_COLOR`. Enables PUA glyphs only via user opt-in `IconMode::NerdFontOptIn`.
 * **Fonts (`srx-font`):** Compiles all `55` Trinity icons and `421` Nerd v3 glyphs directly from the shared IR into `14` deterministic `Apache-2.0` `.ttf` variants.
-* **Mobile (`srx-font` export):** Generates Android VectorDrawable XML (`android/ic_srx_<snake>.xml`) and Apple SVG templates (`apple/<id>.svg`) at build time. The frozen `8`-symbol `srx-mobile` C-ABI stays unchanged.
+* **Mobile (`srx-font` export):** Generates Android VectorDrawable XML (`android/ic_srx_<snake>.xml`) and Apple SVG templates (`apple/<id>.svg`) at build time. `cargo xtask package --target mobile` bundles them as `sharbh-mobile-icons-v<VERSION>.tar.gz` while the frozen `8`-symbol `srx-mobile` C-ABI stays unchanged.
+* **Standalone package (`cargo xtask package --target icons`):** Validates all `734` icons and emits `sharbh-icons-v<VERSION>.tar.gz` (plus `.zip` when `zip` is available) containing `svg/`, `mobile/`, `preview.html`, `LICENSE`, `NOTICE`, and `README.md`.
 * **Validation CLI (`cargo xtask icons`):** Runs `check`, `preview` (`dist/icons/preview.html`), and `export --set trinity|ui|file|all --target svg|mobile`.
-* **Freshness tracking (`srx-xtask`):** `prebuilt_is_fresh` watches five shared files for `srx-font` and two (`ir.rs`, `ui_icons.rs`) for `srx-site`.
+* **Freshness tracking (`srx-xtask`):** `prebuilt_is_fresh` watches five shared files for `srx-font` and four (`ir.rs`, `trinity_vectors.rs`, `ui_icons.rs`, `file_icons.rs`) for `srx-site`.
 
 ---
 
@@ -186,6 +187,7 @@ Each icon renders on a `24×24` viewBox grid with `round` caps and `round` joins
 
 * **Zero-config inclusion:** Every `srx`, `srx-tui`, `srx-ui`, and `srx-web` build ships the complete clean-room icon system automatically with zero downloads.
 * **Standalone developer proof:** `cargo xtask icons preview` generates `dist/icons/preview.html`, an offline interactive contact sheet covering all `734` entries across four optical sizes and both themes.
+* **Standalone distribution:** `cargo xtask package --target icons` emits `sharbh-icons-v<VERSION>.tar.gz` (plus `.zip` when available) for external icon-pack consumers.
 * **Migration close-out:** All surfaces, including `srx-site`, compile from the shared `Apache-2.0` vector IR. `NOTICE` carries zero third-party UI icon attributions.
 
 ---
