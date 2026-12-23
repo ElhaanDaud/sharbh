@@ -346,9 +346,23 @@ pub enum SettingsSection {
     Agent,
     Plugins,
     Keybindings,
+    ProfilesTrust,
+    ImportVsCode,
     Pairing,
     Diagnostics,
     Report,
+}
+
+/// Summary produced by passive VS Code configuration import inside the Settings UI.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct VsCodeImportUiSummary {
+    pub settings_imported: usize,
+    pub settings_ignored: usize,
+    pub blocked_security_keys: Vec<String>,
+    pub keybindings_imported: usize,
+    pub tasks_detected: usize,
+    pub workspace_files_detected: usize,
+    pub notes: Vec<String>,
 }
 
 /// Root GPUI view wrapping [`DesktopShell`] and live `srxd` orchestration actions.
@@ -390,6 +404,11 @@ pub struct SharbhDesktopView {
     pub settings_open: bool,
     pub settings_section: SettingsSection,
     pub morph_popover_open: bool,
+    pub settings_scope: srx_kit::SettingScope,
+    pub settings_modified_only: bool,
+    pub settings_raw_view: bool,
+    pub keybindings_query: String,
+    pub vscode_import_summary: Option<VsCodeImportUiSummary>,
     pub approval_capsule_open: bool,
     pub approval_esc_hint_visible: bool,
     pub ime_state: crate::gpui::input::TextInputImeState,
@@ -551,6 +570,88 @@ impl SharbhDesktopView {
             _ => BottomDrawerTab::Terminal,
         };
         let ag = crate::antigravity::AntigravityDeskState::default().with_aux_pane(false);
+        shell.ide_mut().settings_search = srx_kit::SettingsSearchModel::new(vec![
+            srx_kit::SettingSchemaItem {
+                key: "editor.minimap.enabled".to_owned(),
+                title: "Minimap Enabled".to_owned(),
+                description: "Show compact minimap overview strip in the code pane.".to_owned(),
+                default_value: srx_kit::SettingValue::Bool(true),
+                security_sensitive: false,
+            },
+            srx_kit::SettingSchemaItem {
+                key: "breadcrumbs.enabled".to_owned(),
+                title: "Breadcrumbs Enabled".to_owned(),
+                description: "Show file path breadcrumb navigation bar.".to_owned(),
+                default_value: srx_kit::SettingValue::Bool(true),
+                security_sensitive: false,
+            },
+            srx_kit::SettingSchemaItem {
+                key: "editor.stickyScroll.enabled".to_owned(),
+                title: "Sticky Scroll Enabled".to_owned(),
+                description: "Pin enclosing scope headers at top of viewport.".to_owned(),
+                default_value: srx_kit::SettingValue::Bool(true),
+                security_sensitive: false,
+            },
+            srx_kit::SettingSchemaItem {
+                key: "editor.wordWrap".to_owned(),
+                title: "Word Wrap".to_owned(),
+                description: "Wrap long editor lines to fit viewport width.".to_owned(),
+                default_value: srx_kit::SettingValue::Bool(false),
+                security_sensitive: false,
+            },
+            srx_kit::SettingSchemaItem {
+                key: "security.workspace.trust.enabled".to_owned(),
+                title: "Workspace Trust".to_owned(),
+                description: "Fail-closed trust gate (cannot be weakened by workspace settings)."
+                    .to_owned(),
+                default_value: srx_kit::SettingValue::Bool(true),
+                security_sensitive: true,
+            },
+        ]);
+        shell.ide_mut().keybindings_editor = srx_kit::KeybindingEditorModel::new(vec![
+            srx_kit::KeybindingEditorRow {
+                command_id: "workbench.action.showCommands".to_owned(),
+                key_chord: "Cmd+K".to_owned(),
+                when_clause: None,
+                source: "default".to_owned(),
+                is_removal: false,
+            },
+            srx_kit::KeybindingEditorRow {
+                command_id: "workbench.action.toggleSidebarVisibility".to_owned(),
+                key_chord: "Cmd+B".to_owned(),
+                when_clause: None,
+                source: "default".to_owned(),
+                is_removal: false,
+            },
+            srx_kit::KeybindingEditorRow {
+                command_id: "workbench.action.togglePanel".to_owned(),
+                key_chord: "Cmd+J".to_owned(),
+                when_clause: None,
+                source: "default".to_owned(),
+                is_removal: false,
+            },
+            srx_kit::KeybindingEditorRow {
+                command_id: "workbench.action.openSettings".to_owned(),
+                key_chord: "Cmd+,".to_owned(),
+                when_clause: None,
+                source: "default".to_owned(),
+                is_removal: false,
+            },
+            srx_kit::KeybindingEditorRow {
+                command_id: "workbench.action.splitEditor".to_owned(),
+                key_chord: "Cmd+\\".to_owned(),
+                when_clause: None,
+                source: "default".to_owned(),
+                is_removal: false,
+            },
+            srx_kit::KeybindingEditorRow {
+                command_id: "sharbh.approval.toggleCapsule".to_owned(),
+                key_chord: "Alt+A".to_owned(),
+                when_clause: None,
+                source: "default".to_owned(),
+                is_removal: false,
+            },
+        ]);
 
         Self {
             shell,
@@ -590,6 +691,11 @@ impl SharbhDesktopView {
             settings_open: false,
             settings_section: SettingsSection::Appearance,
             morph_popover_open: false,
+            settings_scope: srx_kit::SettingScope::UserGlobal,
+            settings_modified_only: false,
+            settings_raw_view: false,
+            keybindings_query: String::new(),
+            vscode_import_summary: None,
             approval_capsule_open: false,
             approval_esc_hint_visible: false,
             ime_state: crate::gpui::input::TextInputImeState::default(),
@@ -2001,6 +2107,10 @@ impl SharbhDesktopView {
             ("Open WASI Plugins Panel", "Extensions", "layers"),
             ("Open Plugin Settings", "Settings", "package"),
             ("Open Keybindings & DX", "Settings", "command"),
+            ("Settings: Open Profiles & Trust", "Settings", "shield"),
+            ("Settings: Import VS Code Config", "Settings", "refresh"),
+            ("Settings: Toggle Modified Only", "Settings", "list"),
+            ("Settings: Toggle Raw View", "Settings", "code"),
             ("Marketplace: Browse Verified Hub Catalog", "Hub", "layers"),
             ("Open Settings (Themes, Fonts, CVD)", "Cmd+,", "settings"),
             ("Toggle Approval Capsule", "Alt+A", "shield"),
@@ -2340,6 +2450,23 @@ impl SharbhDesktopView {
             "Open Report Composer" => self.open_settings_section(SettingsSection::Report),
             "Open Plugin Settings" => self.open_settings_section(SettingsSection::Plugins),
             "Open Keybindings & DX" => self.open_settings_section(SettingsSection::Keybindings),
+            "Settings: Open Profiles & Trust" => {
+                self.open_settings_section(SettingsSection::ProfilesTrust)
+            }
+            "Settings: Import VS Code Config" => {
+                self.open_settings_section(SettingsSection::ImportVsCode)
+            }
+            "Settings: Toggle Modified Only" => {
+                let on = self.toggle_settings_modified_only();
+                self.status_message = format!(
+                    "Settings filter: {}.",
+                    if on { "modified only" } else { "all" }
+                );
+            }
+            "Settings: Toggle Raw View" => {
+                let on = self.toggle_settings_raw_view();
+                self.status_message = format!("Settings view: {}.", if on { "raw" } else { "GUI" });
+            }
             "Cycle Color Theme" => {
                 self.cycle_theme();
             }
@@ -3352,6 +3479,15 @@ impl SharbhDesktopView {
                     "Closed embedded Delta preview.".to_owned()
                 };
             }
+            "settings: import vscode" => {
+                let summary = self.run_passive_vscode_import()?;
+                self.status_message = format!(
+                    "VS Code passive import: {} settings, {} keybindings ({} blocked).",
+                    summary.settings_imported,
+                    summary.keybindings_imported,
+                    summary.blocked_security_keys.len()
+                );
+            }
             _ => {
                 return Err(SurfaceError::Platform(format!(
                     "unknown palette action: {action_id}"
@@ -3359,6 +3495,138 @@ impl SharbhDesktopView {
             }
         }
         Ok(())
+    }
+
+    /// Sets the active configuration scope (`UserGlobal` or `Workspace`).
+    pub fn set_settings_scope(&mut self, scope: srx_kit::SettingScope) {
+        self.settings_scope = scope;
+        self.status_message = format!("Settings scope: {scope:?}.");
+    }
+
+    /// Toggles modified-only filtering inside the Editor Settings view.
+    pub fn toggle_settings_modified_only(&mut self) -> bool {
+        self.settings_modified_only = !self.settings_modified_only;
+        self.settings_modified_only
+    }
+
+    /// Toggles raw key/value display inside the Editor Settings view.
+    pub fn toggle_settings_raw_view(&mut self) -> bool {
+        self.settings_raw_view = !self.settings_raw_view;
+        self.settings_raw_view
+    }
+
+    /// Applies a typed boolean setting override under the active scope and syncs UI toggles.
+    pub fn set_ide_setting_bool(&mut self, key: &str, value: bool) -> Result<(), SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        self.shell.ide_mut().settings_search.apply_override(
+            self.settings_scope,
+            key.to_owned(),
+            srx_kit::SettingValue::Bool(value),
+        )?;
+        match key {
+            "editor.minimap.enabled" => self.minimap_visible = value,
+            "breadcrumbs.enabled" => self.breadcrumbs_visible = value,
+            "editor.stickyScroll.enabled" => self.sticky_scroll_visible = value,
+            _ => {}
+        }
+        self.status_message = format!("{key} = {value} ({:?}).", self.settings_scope);
+        Ok(())
+    }
+
+    /// Switches the active UI locale tag via `srx_kit::I18nCatalog`.
+    pub fn set_ui_locale(&mut self, tag: &str) -> Result<(), SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let parsed = srx_kit::LocaleTag::parse(tag)?;
+        let normalized = parsed.as_str().to_owned();
+        self.shell.ide_mut().i18n.set_active_locale(parsed);
+        self.status_message = format!("UI locale: {normalized}.");
+        Ok(())
+    }
+
+    /// Passively scans `.vscode/*` and `*.code-workspace` without executing scripts or tasks.
+    pub fn run_passive_vscode_import(&mut self) -> Result<VsCodeImportUiSummary, SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let Some(root) = self.workspace.root.clone() else {
+            return Err(SurfaceError::Platform(
+                "no workspace root open for VS Code import".to_owned(),
+            ));
+        };
+        let mut summary = VsCodeImportUiSummary::default();
+        let settings_path = root.join(".vscode").join("settings.json");
+        if settings_path.is_file()
+            && let Ok(raw) = std::fs::read_to_string(&settings_path)
+        {
+            let imported = srx_kit::import_vscode_settings_jsonc(&raw)?;
+            summary.settings_imported = imported.imported_keys.len();
+            summary.settings_ignored = imported.skipped_keys.len();
+            summary.blocked_security_keys = imported.blocked_security_keys;
+            if let Some(enabled) = imported.minimap_enabled {
+                self.minimap_visible = enabled;
+                let _ = self.shell.ide_mut().settings_search.apply_override(
+                    srx_kit::SettingScope::Workspace,
+                    "editor.minimap.enabled",
+                    srx_kit::SettingValue::Bool(enabled),
+                );
+            }
+            if let Some(enabled) = imported.sticky_scroll_enabled {
+                self.sticky_scroll_visible = enabled;
+                let _ = self.shell.ide_mut().settings_search.apply_override(
+                    srx_kit::SettingScope::Workspace,
+                    "editor.stickyScroll.enabled",
+                    srx_kit::SettingValue::Bool(enabled),
+                );
+            }
+            summary
+                .notes
+                .push("Parsed .vscode/settings.json passively (zero script execution).".to_owned());
+        }
+        let kb_path = root.join(".vscode").join("keybindings.json");
+        if kb_path.is_file()
+            && let Ok(raw) = std::fs::read_to_string(&kb_path)
+        {
+            let imported = srx_kit::import_vscode_keybindings_jsonc(&raw)?;
+            summary.keybindings_imported = imported.len();
+            for item in imported {
+                if !item.is_removal {
+                    self.shell.ide_mut().keybindings_editor.set_override(
+                        item.command,
+                        item.key,
+                        item.when,
+                    );
+                }
+            }
+            summary
+                .notes
+                .push("Parsed .vscode/keybindings.json passively.".to_owned());
+        }
+        if root.join(".vscode").join("tasks.json").is_file() {
+            summary.tasks_detected = 1;
+            summary.notes.push(
+                "Detected .vscode/tasks.json (auto-run denied; use srx ide import-vscode)."
+                    .to_owned(),
+            );
+        }
+        if let Ok(entries) = std::fs::read_dir(&root) {
+            for ent in entries.flatten() {
+                if ent.path().extension().and_then(|e| e.to_str()) == Some("code-workspace") {
+                    summary.workspace_files_detected += 1;
+                }
+            }
+        }
+        self.vscode_import_summary = Some(summary.clone());
+        self.status_message = format!(
+            "Imported {} settings and {} keybindings ({} blocked).",
+            summary.settings_imported,
+            summary.keybindings_imported,
+            summary.blocked_security_keys.len()
+        );
+        Ok(summary)
     }
 
     /// Returns `true` when the active terminal needs a `SIGWINCH` resize RPC.
@@ -14308,5 +14576,90 @@ diff --git a/src/net.rs b/src/net.rs
 
         assert!(view.handle_key_input_full("escape", None, false, false, false, false));
         assert!(view.approval_capsule_open);
+    }
+
+    #[test]
+    fn rscode_settings_scope_keybindings_locale_and_vscode_import() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        assert_eq!(view.settings_scope, srx_kit::SettingScope::UserGlobal);
+        view.set_settings_scope(srx_kit::SettingScope::Workspace);
+        assert!(
+            view.set_ide_setting_bool("security.workspace.trust.enabled", false)
+                .is_err()
+        );
+        view.set_ide_setting_bool("editor.minimap.enabled", false)
+            .unwrap_or_else(|e| panic!("set minimap: {e}"));
+        assert!(!view.minimap_visible);
+        assert!(view.toggle_settings_modified_only());
+        assert!(view.toggle_settings_raw_view());
+
+        view.shell
+            .ide_mut()
+            .keybindings_editor
+            .set_override("custom.action", "Cmd+K", None);
+        assert!(
+            view.shell
+                .ide()
+                .keybindings_editor
+                .detect_conflicts("Cmd+K", None)
+                .len()
+                >= 2
+        );
+        assert!(
+            view.shell
+                .ide_mut()
+                .keybindings_editor
+                .reset_override("custom.action")
+        );
+
+        view.set_ui_locale("de-DE")
+            .unwrap_or_else(|e| panic!("locale: {e}"));
+        assert_eq!(view.shell.ide().i18n.active_locale().as_str(), "de-DE");
+
+        let tmp = std::env::temp_dir().join(format!("srx-vscode-imp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(tmp.join(".vscode")).unwrap_or_else(|e| panic!("mkdir: {e}"));
+        std::fs::write(
+            tmp.join(".vscode").join("settings.json"),
+            "// comment\n{ \"editor.minimap.enabled\": false, \"editor.stickyScroll.enabled\": false, \"telemetry.enableTelemetry\": true }\n",
+        )
+        .unwrap_or_else(|e| panic!("write settings: {e}"));
+        std::fs::write(
+            tmp.join(".vscode").join("keybindings.json"),
+            "[{ \"key\": \"ctrl+alt+p\", \"command\": \"editor.action.formatDocument\" }]\n",
+        )
+        .unwrap_or_else(|e| panic!("write keybindings: {e}"));
+        std::fs::write(
+            tmp.join(".vscode").join("tasks.json"),
+            "{ \"tasks\": [] }\n",
+        )
+        .unwrap_or_else(|e| panic!("write tasks: {e}"));
+        view.workspace = WorkspaceWorkbenchState::new(Some(tmp.clone()));
+        let summary = view
+            .run_passive_vscode_import()
+            .unwrap_or_else(|e| panic!("import: {e}"));
+        let _ = std::fs::remove_dir_all(&tmp);
+        assert_eq!(summary.settings_imported, 2);
+        assert_eq!(
+            summary.blocked_security_keys,
+            vec!["telemetry.enableTelemetry"]
+        );
+        assert_eq!(summary.keybindings_imported, 1);
+        assert_eq!(summary.tasks_detected, 1);
+        assert!(!view.sticky_scroll_visible);
+
+        let mut kiosk = SharbhDesktopView::new(None, true, ThemeId::SharbhDark, false);
+        assert_eq!(
+            kiosk.set_ide_setting_bool("editor.minimap.enabled", false),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(
+            kiosk.set_ui_locale("fr-FR"),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(
+            kiosk.run_passive_vscode_import(),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
     }
 }

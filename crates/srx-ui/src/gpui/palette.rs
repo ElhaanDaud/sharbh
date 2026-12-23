@@ -157,12 +157,14 @@ pub fn render_settings(
     let border = chrome_border(theme_id, chrome);
     let shadows_allowed = allows_elevation_shadow(theme_id);
     let hc = theme_id.is_high_contrast();
-    let sections: [(SettingsSection, &str); 8] = [
+    let sections: [(SettingsSection, &str); 10] = [
         (SettingsSection::Appearance, "Appearance"),
         (SettingsSection::Editor, "Editor"),
         (SettingsSection::Agent, "Agent"),
         (SettingsSection::Plugins, "Plugins"),
         (SettingsSection::Keybindings, "Keybindings"),
+        (SettingsSection::ProfilesTrust, "Profiles & Trust"),
+        (SettingsSection::ImportVsCode, "Import VS Code"),
         (SettingsSection::Pairing, "Pairing"),
         (SettingsSection::Diagnostics, "Diagnostics"),
         (SettingsSection::Report, "Report"),
@@ -273,6 +275,153 @@ pub fn render_settings(
                     );
                 }
                 let kiosk = view.shell.is_kiosk_tv();
+                let scope_row = div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .id("set-scope-user")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(
+                                if view.settings_scope == srx_kit::SettingScope::UserGlobal {
+                                    chrome.bg_selection
+                                } else {
+                                    chrome.bg_elevated
+                                },
+                            ))
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.set_settings_scope(srx_kit::SettingScope::UserGlobal);
+                                cx.notify();
+                            }))
+                            .child("User"),
+                    )
+                    .child(
+                        div()
+                            .id("set-scope-workspace")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(
+                                if view.settings_scope == srx_kit::SettingScope::Workspace {
+                                    chrome.bg_selection
+                                } else {
+                                    chrome.bg_elevated
+                                },
+                            ))
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.set_settings_scope(srx_kit::SettingScope::Workspace);
+                                cx.notify();
+                            }))
+                            .child("Workspace"),
+                    )
+                    .child(
+                        div()
+                            .id("set-toggle-modified")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(if view.settings_modified_only {
+                                chrome.bg_selection
+                            } else {
+                                chrome.bg_elevated
+                            }))
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_secondary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let _ = this.toggle_settings_modified_only();
+                                cx.notify();
+                            }))
+                            .child("Modified Only"),
+                    )
+                    .child(
+                        div()
+                            .id("set-toggle-raw")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(if view.settings_raw_view {
+                                chrome.bg_selection
+                            } else {
+                                chrome.bg_elevated
+                            }))
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_secondary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let _ = this.toggle_settings_raw_view();
+                                cx.notify();
+                            }))
+                            .child("Raw View"),
+                    );
+                let mut schema_rows = div().flex().flex_col().gap_1();
+                for item in view.shell.ide().settings_search.search("") {
+                    let eff = view.shell.ide().settings_search.effective(&item.key);
+                    let is_modified = eff.is_some_and(|v| v != &item.default_value);
+                    if view.settings_modified_only && !is_modified {
+                        continue;
+                    }
+                    let key_owned = item.key.clone();
+                    let cur_bool = match eff {
+                        Some(srx_kit::SettingValue::Bool(b)) => *b,
+                        _ => false,
+                    };
+                    let val_label = if view.settings_raw_view {
+                        format!("{key_owned}: {cur_bool}")
+                    } else if item.security_sensitive {
+                        format!("{} (locked)", if cur_bool { "ON" } else { "OFF" })
+                    } else if cur_bool {
+                        "ON".to_owned()
+                    } else {
+                        "OFF".to_owned()
+                    };
+                    schema_rows = schema_rows.child(
+                        div()
+                            .id(SharedString::from(format!("set-item-{}", item.key)))
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .p_2()
+                            .rounded_sm()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8(border))
+                            .text_xs()
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let res = this.set_ide_setting_bool(&key_owned, !cur_bool);
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child(div().text_color(rgba8(chrome.fg_primary)).child(
+                                if view.settings_raw_view {
+                                    item.key.clone()
+                                } else {
+                                    item.title.clone()
+                                },
+                            ))
+                            .child(
+                                div()
+                                    .text_color(rgba8(if item.security_sensitive {
+                                        chrome.status_warn
+                                    } else {
+                                        chrome.accent_primary
+                                    }))
+                                    .child(val_label),
+                            ),
+                    );
+                }
                 div()
                     .flex()
                     .flex_col()
@@ -285,6 +434,8 @@ pub fn render_settings(
                             .child("EDITOR & KEYMAP"),
                     )
                     .child(keymap_row)
+                    .child(scope_row)
+                    .child(schema_rows)
                     .child(
                         div()
                             .flex()
@@ -1301,47 +1452,241 @@ pub fn render_settings(
                     .into_any_element()
             }
             SettingsSection::Keybindings => {
-                let shortcuts: [(&str, &str); 7] = [
-                    ("Cmd+K", "Command Palette"),
-                    ("Cmd+\\", "Toggle Right Inspector / Split"),
-                    ("Cmd+B", "Toggle Left Rail"),
-                    ("Cmd+J", "Toggle Terminal Drawer"),
-                    ("Cmd+,", "Open Settings"),
-                    ("Alt+A", "Toggle Approval Capsule"),
-                    ("Cmd+1..8", "Switch Inspector Tabs"),
-                ];
+                let kb = &view.shell.ide().keybindings_editor;
                 let mut list = div().flex().flex_col().gap_2().child(
                     div()
                         .text_xs()
                         .text_color(rgba8(chrome.fg_muted))
                         .child(format!(
-                            "KEYBINDINGS & DX  ·  Active Keymap: {:?}",
-                            view.shell.keymap_mode
+                            "KEYBINDINGS & DX  ·  Active Keymap: {:?}  ·  {} bindings",
+                            view.shell.keymap_mode,
+                            kb.rows().len()
                         )),
                 );
-                for (keys, desc) in shortcuts {
+                for (idx, row) in kb.rows().iter().enumerate().take(18) {
+                    let conflicts = kb.detect_conflicts(&row.key_chord, row.when_clause.as_deref());
+                    let has_conflict = conflicts.len() > 1;
+                    let is_user = row.source == "user";
+                    let cmd_reset = row.command_id.clone();
                     list = list.child(
                         div()
+                            .id(SharedString::from(format!("kb-row-{idx}")))
                             .flex()
                             .flex_row()
                             .items_center()
                             .justify_between()
+                            .gap_2()
+                            .p_2()
+                            .rounded_sm()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8(if has_conflict {
+                                chrome.status_warn
+                            } else {
+                                border
+                            }))
+                            .text_xs()
+                            .child(div().text_color(rgba8(chrome.fg_secondary)).child(format!(
+                                "{}{}",
+                                row.command_id,
+                                if has_conflict { " [CONFLICT]" } else { "" }
+                            )))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(rgba8(chrome.accent_primary))
+                                            .child(row.key_chord.clone()),
+                                    )
+                                    .when(is_user, |el| {
+                                        el.child(
+                                            div()
+                                                .id(SharedString::from(format!("kb-reset-{idx}")))
+                                                .px_1()
+                                                .rounded_sm()
+                                                .text_color(rgba8(chrome.fg_muted))
+                                                .cursor_pointer()
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    let _ = this
+                                                        .shell
+                                                        .ide_mut()
+                                                        .keybindings_editor
+                                                        .reset_override(&cmd_reset);
+                                                    cx.notify();
+                                                }))
+                                                .child("Reset"),
+                                        )
+                                    }),
+                            ),
+                    );
+                }
+                list.into_any_element()
+            }
+            SettingsSection::ProfilesTrust => {
+                let trust = &view.shell.subsystems().workspace_trust;
+                let active_locale = view.shell.ide().i18n.active_locale().as_str().to_owned();
+                let mut locales = div().flex().flex_row().gap_2();
+                for tag in ["en", "de-DE", "fr-FR", "ja-JP"] {
+                    let active = active_locale == tag;
+                    locales = locales.child(
+                        div()
+                            .id(SharedString::from(format!("set-locale-{tag}")))
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(if active {
+                                chrome.bg_selection
+                            } else {
+                                chrome.bg_elevated
+                            }))
+                            .border_1()
+                            .border_color(rgba8(border))
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let res = this.set_ui_locale(tag);
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child(tag),
+                    );
+                }
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgba8(chrome.fg_muted))
+                            .child("PROFILES, LOCALE & WORKSPACE TRUST"),
+                    )
+                    .child(
+                        div()
+                            .id("set-profile-cycle")
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8(border))
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let res = this.execute_palette_action("profile: cycle");
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child(format!(
+                                "Active Profile: {} (click to cycle)",
+                                trust.active_profile
+                            )),
+                    )
+                    .child(
+                        div()
+                            .id("set-trust-toggle")
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8(if trust.trusted {
+                                chrome.status_pass
+                            } else {
+                                chrome.status_warn
+                            }))
+                            .text_xs()
+                            .text_color(rgba8(if trust.trusted {
+                                chrome.status_pass
+                            } else {
+                                chrome.status_warn
+                            }))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let res = this.execute_palette_action("workspace: toggle trust");
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child(if trust.trusted {
+                                "Workspace Trust: Trusted (click for Restricted)"
+                            } else {
+                                "Workspace Trust: Restricted Mode (fail-closed)"
+                            }),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_muted))
+                            .child(format!("UI Locale: {active_locale}")),
+                    )
+                    .child(locales)
+                    .into_any_element()
+            }
+            SettingsSection::ImportVsCode => {
+                let mut col = div()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgba8(chrome.fg_muted))
+                            .child("PASSIVE VS CODE IMPORT"),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_secondary))
+                            .child("Reads .vscode/settings.json and keybindings.json passively. Blocks telemetry/security keys and denies task auto-run."),
+                    )
+                    .child(
+                        div()
+                            .id("set-import-vscode-run")
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgba8(chrome.accent_primary))
+                            .text_xs()
+                            .text_color(rgba8(chrome.accent_on_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let res = this.execute_palette_action("settings: import vscode");
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child("Scan & Import .vscode/"),
+                    );
+                if let Some(sum) = &view.vscode_import_summary {
+                    col = col.child(
+                        div()
                             .p_2()
                             .rounded_sm()
                             .bg(rgba8(chrome.bg_elevated))
                             .border_1()
                             .border_color(rgba8(border))
                             .text_xs()
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgba8(chrome.accent_primary))
-                                    .child(keys),
-                            )
-                            .child(div().text_color(rgba8(chrome.fg_secondary)).child(desc)),
+                            .text_color(rgba8(chrome.fg_primary))
+                            .child(format!(
+                                "Settings: {} imported / {} ignored · Blocked: {} · Keybindings: {} · Tasks: {} · Workspaces: {}",
+                                sum.settings_imported,
+                                sum.settings_ignored,
+                                sum.blocked_security_keys.len(),
+                                sum.keybindings_imported,
+                                sum.tasks_detected,
+                                sum.workspace_files_detected
+                            )),
                     );
                 }
-                list.into_any_element()
+                col.into_any_element()
             }
             SettingsSection::Diagnostics => {
                 let mesh = &view.shell.mesh_banner;
