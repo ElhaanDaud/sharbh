@@ -9,6 +9,8 @@ mod memory;
 pub mod pqc;
 mod probe;
 mod process;
+#[cfg(feature = "proximity-os")]
+pub mod proximity;
 mod sbpl;
 
 pub use env::{is_blocked_env_key, scrub_child_env};

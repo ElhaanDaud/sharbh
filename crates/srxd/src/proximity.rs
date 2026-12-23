@@ -78,6 +78,27 @@ pub struct ProximityPairResp {
     pub disclosure: String,
 }
 
+/// Aggregated counter rollup posted by `srx-proximity` over `CMD_PROXIMITY_WORKER_SYNC` (`0x0A0E`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProximityWorkerSyncReq {
+    pub session_id: String,
+    pub frames_sent: u64,
+    pub frames_received: u64,
+    pub bytes_synced: u64,
+    pub leaves_verified: u64,
+    pub peer_errors: u64,
+}
+
+/// Supervisor response returned to `srx-proximity` over `CMD_PROXIMITY_WORKER_SYNC` (`0x0A0E`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProximityWorkerSyncResp {
+    pub accepted: bool,
+    pub remaining_ttl_secs: u64,
+    pub should_stop: bool,
+}
+
 /// Resolves `srx-proximity` from validated `SRX_PROXIMITY_BIN` override or `srx_sys::resolve_helper_bin`.
 pub fn resolve_proximity_worker_bin() -> Result<PathBuf, String> {
     if let Some(raw) = std::env::var_os("SRX_PROXIMITY_BIN").filter(|v| !v.is_empty()) {
@@ -386,6 +407,57 @@ impl ProximitySupervisor {
             foreground_manual_only: true,
             disclosure: PROXIMITY_DISCLOSURE.to_owned(),
         })
+    }
+
+    /// Records one aggregated worker sync rollup (`CMD_PROXIMITY_WORKER_SYNC`, `0x0A0E`).
+    pub fn record_worker_sync(
+        &mut self,
+        egress_tier: EgressTier,
+        req: &ProximityWorkerSyncReq,
+        now_mono: Instant,
+        now_wall_ns: i64,
+        audit: Option<&AuditStore>,
+    ) -> ProximityWorkerSyncResp {
+        let _ = self.on_egress_tier_change(egress_tier, now_wall_ns, audit);
+        let _ = self.poll_ttl(now_mono, now_wall_ns, audit);
+        let Some(sess) = self.active.as_ref() else {
+            return ProximityWorkerSyncResp {
+                accepted: false,
+                remaining_ttl_secs: 0,
+                should_stop: true,
+            };
+        };
+        if sess.session_id != req.session_id {
+            return ProximityWorkerSyncResp {
+                accepted: false,
+                remaining_ttl_secs: 0,
+                should_stop: true,
+            };
+        }
+        let rem = remaining_ttl_secs(sess, now_mono, now_wall_ns);
+        if rem == 0 {
+            let _ = self.disable(now_wall_ns, "ttl_expired", audit);
+            return ProximityWorkerSyncResp {
+                accepted: false,
+                remaining_ttl_secs: 0,
+                should_stop: true,
+            };
+        }
+        let session_id = sess.session_id.clone();
+        let ttl_secs = sess.ttl_secs;
+        emit_rollup_audit(
+            audit,
+            "worker_sync_rollup",
+            &session_id,
+            ttl_secs,
+            req.bytes_synced,
+            now_wall_ns,
+        );
+        ProximityWorkerSyncResp {
+            accepted: true,
+            remaining_ttl_secs: rem,
+            should_stop: false,
+        }
     }
 
     /// Returns the privacy-safe status snapshot without emitting MAC addresses or payloads.

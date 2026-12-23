@@ -9,7 +9,8 @@ use srx_store::AuditStore;
 use srxd::{
     DaemonConfig, DaemonError, DaemonRuntime, PROXIMITY_HARD_PAYLOAD_BYTES,
     PROXIMITY_SOFT_PAYLOAD_BYTES, ProximityDisableReq, ProximityEnableReq, ProximityEnqueueReq,
-    ProximityPairReq, ProximityPairResp, ProximityStatusDto,
+    ProximityPairReq, ProximityPairResp, ProximityStatusDto, ProximityWorkerSyncReq,
+    ProximityWorkerSyncResp,
 };
 use std::fs;
 use std::path::PathBuf;
@@ -205,6 +206,58 @@ fn proximity_rpc_enforces_airgap_plane_gates_payload_caps_and_audit()
         other => return Err(format!("expected oversize BadRequest, got {other:?}").into()),
     }
 
+    // CMD_PROXIMITY_WORKER_SYNC is restricted strictly to SocketPlane::Worker.
+    let active_sid = enabled
+        .session_id
+        .clone()
+        .ok_or_else(|| "expected active session_id".to_owned())?;
+    let worker_req = ProximityWorkerSyncReq {
+        session_id: active_sid,
+        frames_sent: 4,
+        frames_received: 3,
+        bytes_synced: 2_500,
+        leaves_verified: 3,
+        peer_errors: 0,
+    };
+    let worker_body = serde_json::to_vec(&worker_req)?;
+    assert!(matches!(
+        lan_rt.handle_rpc(
+            SocketPlane::Client,
+            &rpc_env(rpc_kind::CMD_PROXIMITY_WORKER_SYNC, worker_body.clone()),
+        ),
+        Err(DaemonError::UnauthorizedPlane(op)) if op == rpc_kind::CMD_PROXIMITY_WORKER_SYNC
+    ));
+    assert!(matches!(
+        lan_rt.handle_rpc(
+            SocketPlane::Admin,
+            &rpc_env(rpc_kind::CMD_PROXIMITY_WORKER_SYNC, worker_body.clone()),
+        ),
+        Err(DaemonError::UnauthorizedPlane(op)) if op == rpc_kind::CMD_PROXIMITY_WORKER_SYNC
+    ));
+
+    let (sync_ok_bytes, _) = lan_rt.handle_rpc(
+        SocketPlane::Worker,
+        &rpc_env(rpc_kind::CMD_PROXIMITY_WORKER_SYNC, worker_body.clone()),
+    )?;
+    let sync_ok: ProximityWorkerSyncResp = serde_json::from_slice(&sync_ok_bytes)?;
+    assert!(sync_ok.accepted);
+    assert!(!sync_ok.should_stop);
+    assert!(sync_ok.remaining_ttl_secs > 0);
+
+    let (sync_mismatch_bytes, _) = lan_rt.handle_rpc(
+        SocketPlane::Worker,
+        &rpc_env(
+            rpc_kind::CMD_PROXIMITY_WORKER_SYNC,
+            serde_json::to_vec(&ProximityWorkerSyncReq {
+                session_id: "wrong-session-id".to_owned(),
+                ..worker_req
+            })?,
+        ),
+    )?;
+    let sync_mismatch: ProximityWorkerSyncResp = serde_json::from_slice(&sync_mismatch_bytes)?;
+    assert!(!sync_mismatch.accepted);
+    assert!(sync_mismatch.should_stop);
+
     // Disable clears active session and badge.
     let (disabled_bytes, _) = lan_rt.handle_rpc(
         SocketPlane::Client,
@@ -219,6 +272,15 @@ fn proximity_rpc_enforces_airgap_plane_gates_payload_caps_and_audit()
     assert!(!disabled.active);
     assert_eq!(disabled.posture, ProximityPosture::Disabled);
     assert!(disabled.badge.is_none());
+
+    // After disable, worker sync reports should_stop = true.
+    let (sync_after_bytes, _) = lan_rt.handle_rpc(
+        SocketPlane::Worker,
+        &rpc_env(rpc_kind::CMD_PROXIMITY_WORKER_SYNC, worker_body),
+    )?;
+    let sync_after: ProximityWorkerSyncResp = serde_json::from_slice(&sync_after_bytes)?;
+    assert!(!sync_after.accepted);
+    assert!(sync_after.should_stop);
 
     drop(lan_rt);
 

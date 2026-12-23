@@ -307,6 +307,87 @@ fn hash_regular_file_nofollow(path: &Path) -> Result<(u64, String), String> {
     Ok((total, hasher.finalize().to_hex().to_string()))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+struct DaemonStatusDto {
+    active: bool,
+    posture: ProximityPosture,
+    session_id: Option<String>,
+    remaining_ttl_secs: u64,
+    queued_payloads: usize,
+    queued_bytes: u64,
+    badge: Option<String>,
+    disclosure: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+struct DaemonPairRespDto {
+    paired: bool,
+    session_id: String,
+    #[allow(dead_code)]
+    peer_short_fingerprint: String,
+    remaining_ttl_secs: u64,
+    #[allow(dead_code)]
+    foreground_manual_only: bool,
+    disclosure: String,
+}
+
+impl From<DaemonStatusDto> for StatusView {
+    fn from(dto: DaemonStatusDto) -> Self {
+        Self {
+            active: dto.active,
+            posture: dto.posture,
+            session_id: dto.session_id,
+            remaining_ttl_secs: dto.remaining_ttl_secs,
+            paired_peers: 0,
+            queued_payloads: dto.queued_payloads,
+            queued_bytes: dto.queued_bytes,
+            badge: dto.badge,
+            disclosure: dto.disclosure,
+        }
+    }
+}
+
+#[cfg(unix)]
+fn try_daemon_rpc<Req: Serialize, Resp: serde::de::DeserializeOwned>(
+    state_dir: &Path,
+    kind: u16,
+    req: Option<&Req>,
+) -> Option<Result<Resp, String>> {
+    let sock = state_dir.join("client.sock");
+    if !sock.exists() {
+        return None;
+    }
+    let body = match req {
+        Some(value) => match serde_json::to_vec(value) {
+            Ok(b) => b,
+            Err(e) => return Some(Err(format!("encode daemon request: {e}"))),
+        },
+        None => Vec::new(),
+    };
+    let mut client = match srx_proto::LocalRpcClient::connect(&sock, srx_proto::SocketPlane::Client)
+    {
+        Ok(c) => c,
+        Err(e) => return Some(Err(format!("connect srxd client.sock: {e}"))),
+    };
+    let resp_bytes = match client.call_raw(kind, body) {
+        Ok(b) => b,
+        Err(e) => return Some(Err(format!("srxd RPC failed: {e}"))),
+    };
+    match serde_json::from_slice::<Resp>(&resp_bytes) {
+        Ok(parsed) => Some(Ok(parsed)),
+        Err(e) => Some(Err(format!("decode srxd response: {e}"))),
+    }
+}
+
+#[cfg(not(unix))]
+fn try_daemon_rpc<Req: Serialize, Resp: serde::de::DeserializeOwned>(
+    _state_dir: &Path,
+    _kind: u16,
+    _req: Option<&Req>,
+) -> Option<Result<Resp, String>> {
+    None
+}
+
 fn print_view(view: &StatusView, json: bool) -> ExitCode {
     if json {
         match serde_json::to_string_pretty(view) {
@@ -420,6 +501,26 @@ pub fn cmd_proximity(cmd: ProximityCommand) -> ExitCode {
                 return ExitCode::FAILURE;
             }
 
+            #[derive(Serialize)]
+            struct EnableBody {
+                ttl_secs: Option<u64>,
+            }
+            if let Some(res) = try_daemon_rpc::<EnableBody, DaemonStatusDto>(
+                &state_path,
+                srx_proto::rpc_kind::CMD_PROXIMITY_ENABLE,
+                Some(&EnableBody {
+                    ttl_secs: Some(ttl_secs),
+                }),
+            ) {
+                return match res {
+                    Ok(dto) => print_view(&dto.into(), json),
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        ExitCode::FAILURE
+                    }
+                };
+            }
+
             let mut state = match load_state(&state_path) {
                 Ok(s) => s,
                 Err(e) => {
@@ -440,6 +541,25 @@ pub fn cmd_proximity(cmd: ProximityCommand) -> ExitCode {
         }
         ProximityCommand::Disable { state_dir, json } => {
             let state_path = state_dir.unwrap_or_else(crate::default_state_dir);
+            #[derive(Serialize)]
+            struct DisableBody<'a> {
+                reason: Option<&'a str>,
+            }
+            if let Some(res) = try_daemon_rpc::<DisableBody<'_>, DaemonStatusDto>(
+                &state_path,
+                srx_proto::rpc_kind::CMD_PROXIMITY_DISABLE,
+                Some(&DisableBody {
+                    reason: Some("cli_disable"),
+                }),
+            ) {
+                return match res {
+                    Ok(dto) => print_view(&dto.into(), json),
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        ExitCode::FAILURE
+                    }
+                };
+            }
             let now = now_ns();
             let mut state = match load_state(&state_path) {
                 Ok(s) => s,
@@ -465,6 +585,21 @@ pub fn cmd_proximity(cmd: ProximityCommand) -> ExitCode {
             json,
         } => {
             let state_path = state_dir.unwrap_or_else(crate::default_state_dir);
+            if now_unix_ns.is_none()
+                && let Some(res) = try_daemon_rpc::<serde_json::Value, DaemonStatusDto>(
+                    &state_path,
+                    srx_proto::rpc_kind::CMD_PROXIMITY_STATUS,
+                    None,
+                )
+            {
+                return match res {
+                    Ok(dto) => print_view(&dto.into(), json),
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        ExitCode::FAILURE
+                    }
+                };
+            }
             let now = now_unix_ns.unwrap_or_else(now_ns);
             let mut state = match load_state(&state_path) {
                 Ok(s) => s,
@@ -499,6 +634,45 @@ pub fn cmd_proximity(cmd: ProximityCommand) -> ExitCode {
             }
             let state_path = state_dir.unwrap_or_else(crate::default_state_dir);
             let now = now_ns();
+            let normalized = peer_id.to_ascii_lowercase();
+            #[derive(Serialize)]
+            struct PairBody<'a> {
+                peer_short_fingerprint: &'a str,
+                foreground_manual: bool,
+            }
+            if let Some(res) = try_daemon_rpc::<PairBody<'_>, DaemonPairRespDto>(
+                &state_path,
+                srx_proto::rpc_kind::CMD_PROXIMITY_PAIR,
+                Some(&PairBody {
+                    peer_short_fingerprint: &normalized[..16],
+                    foreground_manual: true,
+                }),
+            ) {
+                return match res {
+                    Ok(resp) => print_view(
+                        &StatusView {
+                            active: resp.paired,
+                            posture: if resp.paired {
+                                ProximityPosture::PairedTeamDtn
+                            } else {
+                                ProximityPosture::Disabled
+                            },
+                            session_id: Some(resp.session_id),
+                            remaining_ttl_secs: resp.remaining_ttl_secs,
+                            paired_peers: usize::from(resp.paired),
+                            queued_payloads: 0,
+                            queued_bytes: 0,
+                            badge: resp.paired.then(|| "BLE:ACTIVE".to_owned()),
+                            disclosure: resp.disclosure,
+                        },
+                        json,
+                    ),
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        ExitCode::FAILURE
+                    }
+                };
+            }
             let mut state = match load_state(&state_path) {
                 Ok(s) => s,
                 Err(e) => {
@@ -506,7 +680,6 @@ pub fn cmd_proximity(cmd: ProximityCommand) -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             };
-            let normalized = peer_id.to_ascii_lowercase();
             state.paired_peers.retain(|p| p.node_id_hex != normalized);
             state.paired_peers.push(PairedPeerRecord {
                 node_id_hex: normalized,
@@ -528,6 +701,38 @@ pub fn cmd_proximity(cmd: ProximityCommand) -> ExitCode {
         } => {
             let state_path = state_dir.unwrap_or_else(crate::default_state_dir);
             let now = now_ns();
+            if state_path.join("client.sock").exists() {
+                let (byte_len, _) = match hash_regular_file_nofollow(&path) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                };
+                #[derive(Serialize)]
+                struct EnqueueBody<'a> {
+                    byte_len: u64,
+                    confirm_large: bool,
+                    change_id: Option<&'a str>,
+                }
+                if let Some(res) = try_daemon_rpc::<EnqueueBody<'_>, DaemonStatusDto>(
+                    &state_path,
+                    srx_proto::rpc_kind::CMD_PROXIMITY_ENQUEUE,
+                    Some(&EnqueueBody {
+                        byte_len,
+                        confirm_large,
+                        change_id: Some(&change),
+                    }),
+                ) {
+                    return match res {
+                        Ok(dto) => print_view(&dto.into(), json),
+                        Err(e) => {
+                            eprintln!("error: {e}");
+                            ExitCode::FAILURE
+                        }
+                    };
+                }
+            }
             let mut state = match load_state(&state_path) {
                 Ok(s) => s,
                 Err(e) => {
@@ -570,5 +775,127 @@ pub fn cmd_proximity(cmd: ProximityCommand) -> ExitCode {
             append_audit(&state_path, "proximity_payload_queued", byte_len, now);
             print_view(&make_view(&state, now), json)
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod daemon_rpc_tests {
+    use super::*;
+    use srx_proto::{
+        FrameFlags, KIND_CLIENT_HELLO, KIND_SERVER_HELLO, ProtoVersion, RpcEnvelope, SocketPlane,
+        StreamSeqTracker, read_wire_frame, rpc_kind, write_wire_frame,
+    };
+    use std::os::unix::net::UnixListener;
+    use std::thread;
+
+    #[test]
+    fn try_daemon_rpc_returns_none_without_socket_and_decodes_live_status()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+        let dir = PathBuf::from(format!(
+            "/tmp/sp-{}-{}",
+            std::process::id(),
+            nanos % 1_000_000
+        ));
+        fs::create_dir_all(&dir)?;
+
+        let absent: Option<Result<DaemonStatusDto, String>> =
+            try_daemon_rpc::<serde_json::Value, DaemonStatusDto>(
+                &dir,
+                rpc_kind::CMD_PROXIMITY_STATUS,
+                None,
+            );
+        assert!(absent.is_none());
+
+        let sock = dir.join("client.sock");
+        let listener = UnixListener::bind(&sock)?;
+        let handle = thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let mut rx = StreamSeqTracker::new();
+            let Ok((_h, hello)) = read_wire_frame(&mut stream, true, &mut rx) else {
+                return;
+            };
+            if hello.kind != KIND_CLIENT_HELLO {
+                return;
+            }
+            let mut sh_bytes = Vec::with_capacity(36);
+            sh_bytes.extend_from_slice(&[1u8, 0u8]);
+            sh_bytes.extend_from_slice(&[7u8; 32]);
+            sh_bytes.extend_from_slice(&[0u8, 0u8]);
+            let sh = RpcEnvelope {
+                proto_version: ProtoVersion::CURRENT,
+                kind: KIND_SERVER_HELLO,
+                body_bytes: sh_bytes,
+                ext_bytes: Vec::new(),
+            };
+            if write_wire_frame(
+                &mut stream,
+                SocketPlane::Client,
+                FrameFlags::empty(),
+                0,
+                &sh,
+                true,
+            )
+            .is_err()
+            {
+                return;
+            }
+            if read_wire_frame(&mut stream, true, &mut rx).is_err() {
+                return;
+            }
+            let Ok((_hdr, req)) = read_wire_frame(&mut stream, false, &mut rx) else {
+                return;
+            };
+            if req.kind != rpc_kind::CMD_PROXIMITY_STATUS {
+                return;
+            }
+            let body = serde_json::json!({
+                "active": true,
+                "posture": 1,
+                "session_id": "sess-live-1",
+                "remaining_ttl_secs": 300,
+                "queued_payloads": 2,
+                "queued_bytes": 4096,
+                "badge": "BLE:ACTIVE",
+                "disclosure": PROXIMITY_DISCLOSURE,
+            });
+            let Ok(body_bytes) = serde_json::to_vec(&body) else {
+                return;
+            };
+            let resp = RpcEnvelope {
+                proto_version: ProtoVersion::CURRENT,
+                kind: rpc_kind::CMD_PROXIMITY_STATUS,
+                body_bytes,
+                ext_bytes: Vec::new(),
+            };
+            let _ = write_wire_frame(
+                &mut stream,
+                SocketPlane::Client,
+                FrameFlags::empty(),
+                1,
+                &resp,
+                false,
+            );
+        });
+
+        let live = try_daemon_rpc::<serde_json::Value, DaemonStatusDto>(
+            &dir,
+            rpc_kind::CMD_PROXIMITY_STATUS,
+            None,
+        );
+        let _ = handle.join();
+        let _ = fs::remove_dir_all(&dir);
+
+        let dto = live
+            .ok_or_else(|| "expected Some(Ok(...)) from live socket".to_owned())?
+            .map_err(|e| format!("rpc failed: {e}"))?;
+        assert!(dto.active);
+        assert_eq!(dto.posture, ProximityPosture::PairedTeamDtn);
+        assert_eq!(dto.session_id.as_deref(), Some("sess-live-1"));
+        assert_eq!(dto.remaining_ttl_secs, 300);
+        assert_eq!(dto.badge.as_deref(), Some("BLE:ACTIVE"));
+        Ok(())
     }
 }

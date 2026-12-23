@@ -554,3 +554,55 @@ fn hardening_seal_open_sack_ttl_radio_and_cli_bounds() -> Result<(), Box<dyn std
 
     Ok(())
 }
+
+#[test]
+fn proximity_worker_probe_and_self_test_json_contract() -> Result<(), Box<dyn std::error::Error>> {
+    let probe_bin = env!("CARGO_BIN_EXE_srx-proximity");
+    let probe_out = Command::new(probe_bin)
+        .args(["--probe", "--json"])
+        .output()?;
+    assert!(
+        probe_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&probe_out.stderr)
+    );
+    let probe_json: serde_json::Value = serde_json::from_slice(&probe_out.stdout)?;
+    assert_eq!(probe_json["max_att_bytes"], 512);
+    assert_eq!(probe_json["controller_stays_powered_on_stop"], true);
+    assert_eq!(probe_json["live_session_ready"], false);
+    assert_eq!(
+        probe_json["requires_tcc_usage_description"],
+        cfg!(target_os = "macos")
+    );
+    assert!(
+        probe_json["disclosure"]
+            .as_str()
+            .is_some_and(|s| s.contains("0x2A00"))
+    );
+
+    // Combining --probe and --self-test must fail closed.
+    assert!(
+        !Command::new(probe_bin)
+            .args(["--probe", "--self-test"])
+            .output()?
+            .status
+            .success()
+    );
+
+    let selftest_out = Command::new(probe_bin)
+        .args(["--self-test", "--json"])
+        .output()?;
+    assert!(
+        selftest_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&selftest_out.stderr)
+    );
+    let selftest_json: serde_json::Value = serde_json::from_slice(&selftest_out.stdout)?;
+    assert_eq!(selftest_json["status"], "ok");
+    assert!(
+        selftest_json["disclosure"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty())
+    );
+    Ok(())
+}

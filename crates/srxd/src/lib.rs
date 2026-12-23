@@ -18,7 +18,8 @@ pub use proximity::{
     PROXIMITY_DEFAULT_TTL_SECS, PROXIMITY_DISCLOSURE, PROXIMITY_HARD_PAYLOAD_BYTES,
     PROXIMITY_MAX_TTL_SECS, PROXIMITY_OVERSIZE_HINT, PROXIMITY_SOFT_PAYLOAD_BYTES,
     ProximityDisableReq, ProximityEnableReq, ProximityEnqueueReq, ProximityPairReq,
-    ProximityPairResp, ProximityStatusDto, ProximitySupervisor,
+    ProximityPairResp, ProximityStatusDto, ProximitySupervisor, ProximityWorkerSyncReq,
+    ProximityWorkerSyncResp,
 };
 
 use orchestration::OrchestrationStore;
@@ -1403,6 +1404,27 @@ impl DaemonRuntime {
                 let resp = sup
                     .pair(self.axes.egress, &req, now_mono, now_ns, Some(&audit))
                     .map_err(DaemonError::BadRequest)?;
+                encode_json(&resp)
+            }
+            rpc_kind::CMD_PROXIMITY_WORKER_SYNC => {
+                if plane != SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(
+                        rpc_kind::CMD_PROXIMITY_WORKER_SYNC,
+                    ));
+                }
+                let req: ProximityWorkerSyncReq = decode_json(&env.body_bytes)?;
+                let now_mono = Instant::now();
+                let now_ns = SystemClock.now_ns();
+                let mut sup = self
+                    .proximity
+                    .lock()
+                    .map_err(|_| DaemonError::Io("proximity lock poisoned".to_owned()))?;
+                let audit = self
+                    .audit_db
+                    .lock()
+                    .map_err(|_| DaemonError::Io("audit_db lock poisoned".to_owned()))?;
+                let resp =
+                    sup.record_worker_sync(self.axes.egress, &req, now_mono, now_ns, Some(&audit));
                 encode_json(&resp)
             }
             CMD_AUDIT_EXPORT => {

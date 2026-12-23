@@ -53,6 +53,7 @@ fn print_help() {
     println!(
         "  srx-proximity [--ttl <secs>] [--adapter <mock|bluez|os-leaf>] [--self-test] [--json]"
     );
+    println!("  srx-proximity --probe [--json]");
     println!("  srx-proximity --help");
     println!("  srx-proximity --version");
 }
@@ -196,6 +197,7 @@ fn main() -> ExitCode {
     let mut adapter = "mock".to_owned();
     let mut adapter_seen = false;
     let mut self_test = false;
+    let mut probe = false;
     let mut json = false;
 
     let mut i = 0usize;
@@ -245,6 +247,10 @@ fn main() -> ExitCode {
                 self_test = true;
                 i += 1;
             }
+            "--probe" => {
+                probe = true;
+                i += 1;
+            }
             "--json" => {
                 json = true;
                 i += 1;
@@ -254,6 +260,45 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
+    }
+
+    if probe && self_test {
+        eprintln!("error: --probe and --self-test cannot be combined");
+        return ExitCode::FAILURE;
+    }
+
+    if probe {
+        let info = srx_sandbox_sys::proximity::probe_proximity_os_leaf();
+        if json {
+            let report = serde_json::json!({
+                "backend": info.backend,
+                "max_att_bytes": info.max_att_bytes,
+                "requires_tcc_usage_description": info.requires_tcc_usage_description,
+                "controller_stays_powered_on_stop": info.controller_stays_powered_on_stop,
+                "live_session_ready": info.live_session_ready,
+                "disclosure": DISCLOSURE,
+            });
+            return match serde_json::to_string_pretty(&report) {
+                Ok(text) => {
+                    println!("{text}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("error: {}", sanitize_for_stderr(&e.to_string()));
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        println!(
+            "backend={:?} max_att_bytes={} requires_tcc_usage_description={} controller_stays_powered_on_stop={} live_session_ready={}",
+            info.backend,
+            info.max_att_bytes,
+            info.requires_tcc_usage_description,
+            info.controller_stays_powered_on_stop,
+            info.live_session_ready
+        );
+        println!("{DISCLOSURE}");
+        return ExitCode::SUCCESS;
     }
 
     if self_test {
