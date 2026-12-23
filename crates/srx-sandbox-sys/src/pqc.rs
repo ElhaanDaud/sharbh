@@ -33,6 +33,7 @@ pub const fn is_pqc_archive_linked() -> bool {
 
 #[cfg(srx_pqc_sys_linked)]
 #[allow(unsafe_code)]
+// SAFETY: These C-ABI symbols are exported by the excluded srx-pqc-sys static archive with matching signatures when srx_pqc_sys_linked is enabled.
 unsafe extern "C" {
     fn srx_pqc_compsig_keypair(seed64: *const u8, vk_out: *mut u8, sk_out: *mut u8) -> u8;
     fn srx_pqc_compsig_sign(
