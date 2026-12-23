@@ -77,6 +77,7 @@ pub enum InputTarget {
     BrowserUrl,
     SettingsSearch,
     SchedulePrompt,
+    ScheduleCron,
 }
 
 /// Active center workspace tab inside [`SharbhDesktopView`].
@@ -2478,6 +2479,7 @@ impl SharbhDesktopView {
                     | InputTarget::ChatComposer
                     | InputTarget::InlineCommand
                     | InputTarget::SchedulePrompt
+                    | InputTarget::ScheduleCron
             )
         {
             return Err(SurfaceError::TvKioskReadOnly);
@@ -2688,6 +2690,7 @@ impl SharbhDesktopView {
             InputTarget::BrowserUrl => Some(&mut self.ag.browser_url),
             InputTarget::SettingsSearch => Some(&mut self.ag.settings_search),
             InputTarget::SchedulePrompt => Some(&mut self.ag.schedule_prompt),
+            InputTarget::ScheduleCron => Some(&mut self.ag.schedule_cron),
         }
     }
 
@@ -2827,6 +2830,7 @@ impl SharbhDesktopView {
         };
         match session.accept(&mut doc.buffer) {
             Ok(rev) => {
+                self.ag.last_inline_checkpoint = session.undo_checkpoint.take();
                 doc.dirty = true;
                 self.refresh_active_code_lenses();
                 self.status_message = format!("Cmd+I applied (rev {}).", rev.0);
@@ -2834,6 +2838,62 @@ impl SharbhDesktopView {
             Err(err) => {
                 self.ag.inline_command = Some(session);
                 self.status_message = format!("Cmd+I accept failed: {err}");
+            }
+        }
+    }
+
+    pub(crate) fn ide_undo_inline_command(&mut self) {
+        if self.shell.is_kiosk_tv() {
+            self.status_message = "Action failed: TV kiosk is read-only.".to_owned();
+            return;
+        }
+        let Some(cp) = self.ag.last_inline_checkpoint.take() else {
+            return;
+        };
+        let Some(doc) = self.workspace.active_doc.as_mut() else {
+            self.ag.last_inline_checkpoint = Some(cp);
+            return;
+        };
+        match doc.buffer.restore_checkpoint(&cp) {
+            Ok(rev) => {
+                doc.dirty = true;
+                self.refresh_active_code_lenses();
+                self.status_message = format!("Cmd+I undone (rev {}).", rev.0);
+            }
+            Err(err) => {
+                self.ag.last_inline_checkpoint = Some(cp);
+                self.status_message = format!("Cmd+I undo failed: {err}");
+            }
+        }
+    }
+
+    pub(crate) fn ide_apply_inline_diff(&mut self) {
+        if self.shell.is_kiosk_tv() {
+            self.status_message = "Action failed: TV kiosk is read-only.".to_owned();
+            return;
+        }
+        let Some(overlay) = self.ag.inline_diff.take() else {
+            return;
+        };
+        let Some(doc) = self.workspace.active_doc.as_mut() else {
+            self.ag.inline_diff = Some(overlay);
+            return;
+        };
+        let replacement = overlay.materialize_text();
+        let rev = doc.buffer.rev();
+        let edit = srx_editor::TextEdit {
+            range: srx_proto::ByteOffset(0)..doc.buffer.len_bytes(),
+            replacement,
+        };
+        match doc.buffer.apply_batch(rev, &[edit]) {
+            Ok(new_rev) => {
+                doc.dirty = true;
+                self.refresh_active_code_lenses();
+                self.status_message = format!("Applied inline diff hunks (rev {}).", new_rev.0);
+            }
+            Err(err) => {
+                self.ag.inline_diff = Some(overlay);
+                self.status_message = format!("Apply inline diff failed: {err}");
             }
         }
     }
@@ -3105,6 +3165,7 @@ impl SharbhDesktopView {
                     | InputTarget::ChatComposer
                     | InputTarget::InlineCommand
                     | InputTarget::SchedulePrompt
+                    | InputTarget::ScheduleCron
             )
         {
             self.active_input = InputTarget::None;
@@ -3117,7 +3178,21 @@ impl SharbhDesktopView {
                 self.active_input = InputTarget::None;
                 return true;
             }
-            "tab" => return false,
+            "tab" => {
+                if self.active_input == InputTarget::ChatComposer {
+                    let files: Vec<String> = self
+                        .workspace
+                        .files
+                        .iter()
+                        .take(128)
+                        .map(|f| f.rel_path.clone())
+                        .collect();
+                    if self.ag.apply_chat_typeahead_top(&files) {
+                        return true;
+                    }
+                }
+                return false;
+            }
             "backspace" => {
                 if let Some(buf) = self.active_input_buf_mut() {
                     buf.pop();
@@ -3150,6 +3225,10 @@ impl SharbhDesktopView {
                     }
                     InputTarget::SchedulePrompt => {
                         self.create_schedule_from_input();
+                        self.active_input = InputTarget::None;
+                        return true;
+                    }
+                    InputTarget::ScheduleCron => {
                         self.active_input = InputTarget::None;
                         return true;
                     }
@@ -8863,6 +8942,25 @@ diff --git a/src/main.rs b/src/main.rs
         );
         view.ide_accept_inline_command();
         assert!(view.ag.inline_command.is_none());
+        assert!(view.ag.last_inline_checkpoint.is_some());
+        view.ide_undo_inline_command();
+        assert!(view.ag.last_inline_checkpoint.is_none());
+
+        view.ag.inline_diff = Some(srx_editor::InlineDiffOverlay::from_texts(
+            "pub fn greet() {}\n",
+            "pub fn greet_all() {}\n",
+        ));
+        if let Some(ref mut ov) = view.ag.inline_diff {
+            let _ = ov.accept_hunk(0);
+        }
+        view.ide_apply_inline_diff();
+        assert!(view.ag.inline_diff.is_none());
+
+        assert!(view.focus_input(InputTarget::ChatComposer).is_ok());
+        view.ag.chat_composer.input = "/pl".to_owned();
+        assert!(view.handle_key_input_with_modifiers("tab", None, false, false, false));
+        assert_eq!(view.ag.chat_composer.input, "/plan ");
+
         let _ = std::fs::remove_dir_all(&tmp);
 
         let mut kiosk = SharbhDesktopView::new(None, true, ThemeId::SharbhDark, false);

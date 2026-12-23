@@ -2,7 +2,7 @@
 //! views, and native IDE overlay integrations for `srx-ui` (zero `libwebkit`/`WebView2` linkage).
 
 use srx_editor::{
-    CodeLensItem, DiagnosticAutoFixPlan, EditorDiagnostic, IdeCompletionState,
+    CodeLensItem, DiagnosticAutoFixPlan, EditorDiagnostic, FileTurnCheckpoint, IdeCompletionState,
     InlineCommandSession, InlineDiffOverlay, build_diagnostic_autofix, extract_code_lenses,
 };
 use srx_kit::{
@@ -40,6 +40,7 @@ pub struct AntigravityDeskState {
     pub ide_completion: IdeCompletionState,
     pub inline_command: Option<InlineCommandSession>,
     pub inline_cmd_prompt: String,
+    pub last_inline_checkpoint: Option<FileTurnCheckpoint>,
     pub inline_diff: Option<InlineDiffOverlay>,
     pub diagnostics: Vec<EditorDiagnostic>,
     pub code_lenses: Vec<CodeLensItem>,
@@ -73,6 +74,7 @@ impl Default for AntigravityDeskState {
             ide_completion: IdeCompletionState::new(),
             inline_command: None,
             inline_cmd_prompt: String::new(),
+            last_inline_checkpoint: None,
             inline_diff: None,
             diagnostics: Vec::new(),
             code_lenses: Vec::new(),
@@ -258,6 +260,66 @@ impl AntigravityDeskState {
             AccessPolicyMode::Ask => AccessPolicyMode::Allow,
             AccessPolicyMode::Allow => AccessPolicyMode::Deny,
         }
+    }
+
+    /// Computes live `/` slash and `@` file mention completions for the chat composer.
+    pub fn chat_typeahead(&self, workspace_files: &[String]) -> Vec<String> {
+        const SLASH: &[&str] = &[
+            "/plan", "/fast", "/agent", "/btw", "/compact", "/clear", "/new", "/help",
+            "/schedule", "/usage", "/browser",
+        ];
+        let input = &self.chat_composer.input;
+        if input.starts_with('/') && !input.contains(' ') {
+            let needle = input.to_ascii_lowercase();
+            return SLASH
+                .iter()
+                .filter(|cmd| cmd.starts_with(&needle))
+                .take(6)
+                .map(|cmd| (*cmd).to_owned())
+                .collect();
+        }
+        if let Some(at_pos) = input.rfind('@')
+            && !input[at_pos..].contains(' ')
+        {
+            let needle = input[at_pos + 1..].to_ascii_lowercase();
+            return workspace_files
+                .iter()
+                .filter(|f| needle.is_empty() || f.to_ascii_lowercase().contains(&needle))
+                .take(6)
+                .map(|f| format!("@{f}"))
+                .collect();
+        }
+        Vec::new()
+    }
+
+    /// Applies the top live `/` or `@` typeahead candidate into `chat_composer.input`.
+    pub fn apply_chat_typeahead_top(&mut self, workspace_files: &[String]) -> bool {
+        let candidates = self.chat_typeahead(workspace_files);
+        let Some(top) = candidates.into_iter().next() else {
+            return false;
+        };
+        if top.starts_with('/') {
+            self.chat_composer.input = format!("{top} ");
+            return true;
+        }
+        if let Some(at_pos) = self.chat_composer.input.rfind('@') {
+            let prefix = &self.chat_composer.input[..at_pos];
+            self.chat_composer.input = format!("{prefix}{top} ");
+            return true;
+        }
+        false
+    }
+
+    /// Parses `self.schedule_cron` into `(cron_expr, one_shot_delay_secs)` for `ScheduleCreateReq`.
+    pub fn parse_schedule_expr(&self) -> (Option<String>, Option<u64>) {
+        let trimmed = self.schedule_cron.trim();
+        if let Some(raw_secs) = trimmed.strip_prefix("@once:")
+            && let Ok(secs) = raw_secs.parse::<u64>()
+            && secs > 0
+        {
+            return (None, Some(secs));
+        }
+        (Some(trimmed.to_owned()), None)
     }
 }
 
@@ -471,6 +533,46 @@ mod gpui_views {
                 col = col.child(btw_list);
             }
 
+            let ws_files: Vec<String> = self
+                .workspace
+                .files
+                .iter()
+                .take(128)
+                .map(|f| f.rel_path.clone())
+                .collect();
+            let typeahead = self.ag.chat_typeahead(&ws_files);
+            if !typeahead.is_empty() {
+                let mut ta_row = div().flex().flex_row().flex_wrap().gap_1();
+                for cand in typeahead {
+                    let chosen = cand.clone();
+                    ta_row = ta_row.child(
+                        div()
+                            .id(SharedString::from(format!("chat-ta-{cand}")))
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_selection))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.accent_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if chosen.starts_with('/') {
+                                    this.ag.chat_composer.input = format!("{chosen} ");
+                                } else if let Some(at_pos) =
+                                    this.ag.chat_composer.input.rfind('@')
+                                {
+                                    let prefix = this.ag.chat_composer.input[..at_pos].to_owned();
+                                    this.ag.chat_composer.input = format!("{prefix}{chosen} ");
+                                }
+                                let _ = this.focus_input(InputTarget::ChatComposer);
+                                cx.notify();
+                            }))
+                            .child(cand),
+                    );
+                }
+                col = col.child(ta_row);
+            }
+
             let composer_row = div()
                 .flex()
                 .flex_row()
@@ -680,6 +782,33 @@ mod gpui_views {
                     );
                 }
             }
+            let cron_active = self.active_input == InputTarget::ScheduleCron;
+            let mut cadence_row = div().flex().flex_row().gap_1().items_center();
+            for preset in ["*/15 * * * *", "0 * * * *", "@once:60"] {
+                let p_val = preset.to_owned();
+                cadence_row = cadence_row.child(
+                    div()
+                        .id(SharedString::from(format!("sched-preset-{preset}")))
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(if self.ag.schedule_cron == preset {
+                            chrome.bg_selection
+                        } else {
+                            chrome.bg_elevated
+                        }))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.ag.schedule_cron = p_val.clone();
+                            cx.notify();
+                        }))
+                        .child(preset),
+                );
+            }
             div()
                 .flex()
                 .flex_col()
@@ -716,6 +845,7 @@ mod gpui_views {
                                 .child("Refresh"),
                         ),
                 )
+                .child(cadence_row)
                 .child(
                     div()
                         .flex()
@@ -724,15 +854,29 @@ mod gpui_views {
                         .items_center()
                         .child(
                             div()
+                                .id("input-sched-cron")
                                 .px_2()
                                 .py_1()
                                 .rounded_sm()
-                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .bg(rgba8_to_gpui(chrome.bg_recessed))
                                 .border_1()
-                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .border_color(rgba8_to_gpui(if cron_active {
+                                    chrome.accent_primary
+                                } else {
+                                    chrome.border_subtle
+                                }))
                                 .text_xs()
-                                .text_color(rgba8_to_gpui(chrome.fg_secondary))
-                                .child(self.ag.schedule_cron.clone()),
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let _ = this.focus_input(InputTarget::ScheduleCron);
+                                    cx.notify();
+                                }))
+                                .child(if cron_active {
+                                    format!("{}|", self.ag.schedule_cron)
+                                } else {
+                                    self.ag.schedule_cron.clone()
+                                }),
                         )
                         .child(
                             div()
@@ -922,12 +1066,14 @@ mod gpui_views {
                 );
             } else {
                 for (idx, r) in self.ag.browser_refs.iter().enumerate() {
+                    let target_click = r.clone();
                     refs = refs.child(
                         div()
                             .flex()
                             .flex_row()
                             .justify_between()
                             .items_center()
+                            .gap_2()
                             .p_2()
                             .rounded_sm()
                             .bg(rgba8_to_gpui(chrome.bg_elevated))
@@ -944,22 +1090,68 @@ mod gpui_views {
                             )
                             .child(
                                 div()
-                                    .id(SharedString::from(format!("browser-add-chat-{idx}")))
-                                    .px_2()
-                                    .py_1()
-                                    .rounded_sm()
-                                    .bg(rgba8_to_gpui(chrome.bg_selection))
-                                    .text_xs()
-                                    .text_color(rgba8_to_gpui(chrome.accent_primary))
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        if this.ag.add_browser_ref_to_chat(idx).is_some() {
-                                            this.status_message =
-                                                "Added browser element to Chat.".to_owned();
-                                        }
-                                        cx.notify();
-                                    }))
-                                    .child("Add to Chat"),
+                                    .flex()
+                                    .flex_row()
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .id(SharedString::from(format!("browser-click-{idx}")))
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_sm()
+                                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                            .border_1()
+                                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                            .text_xs()
+                                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                match this.shell.dispatch_live_action(
+                                                    DesktopLiveAction::BrowserAct(
+                                                        srx_proto::BrowserActReq {
+                                                            profile: "default".to_owned(),
+                                                            target: target_click.clone(),
+                                                            action_json: r#"{"kind":"Click"}"#
+                                                                .to_owned(),
+                                                        },
+                                                    ),
+                                                ) {
+                                                    Ok(_) => {
+                                                        this.status_message = format!(
+                                                            "Clicked {}.",
+                                                            target_click.handle
+                                                        );
+                                                    }
+                                                    Err(e) => {
+                                                        this.status_message =
+                                                            format!("Browser click failed: {e}");
+                                                    }
+                                                }
+                                                cx.notify();
+                                            }))
+                                            .child("Click"),
+                                    )
+                                    .child(
+                                        div()
+                                            .id(SharedString::from(format!(
+                                                "browser-add-chat-{idx}"
+                                            )))
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_sm()
+                                            .bg(rgba8_to_gpui(chrome.bg_selection))
+                                            .text_xs()
+                                            .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                if this.ag.add_browser_ref_to_chat(idx).is_some() {
+                                                    this.status_message =
+                                                        "Added browser element to Chat.".to_owned();
+                                                }
+                                                cx.notify();
+                                            }))
+                                            .child("Add to Chat"),
+                                    ),
                             ),
                     );
                 }
@@ -1374,28 +1566,84 @@ mod gpui_views {
                         .child(tab.label()),
                 );
             }
-            let content = match self.ag.aux_tab {
-                AuxPaneTab::Subagents => "Subagents active: 0 (cap 16)".to_owned(),
-                AuxPaneTab::BackgroundTasks => format!("Schedules: {}", self.ag.schedules.len()),
-                AuxPaneTab::Artifacts => format!("Active tab: {}", self.active_tab.label()),
-                AuxPaneTab::FilesChanged => format!(
-                    "Inline diff hunks: {}",
-                    self.ag.inline_diff.as_ref().map_or(0, |d| d.hunks.len())
+            let (content, detail_rows): (String, Vec<String>) = match self.ag.aux_tab {
+                AuxPaneTab::Subagents => ("Subagents active: 0 (cap 16)".to_owned(), Vec::new()),
+                AuxPaneTab::BackgroundTasks => (
+                    format!("Schedules: {}", self.ag.schedules.len()),
+                    self.ag
+                        .schedules
+                        .iter()
+                        .take(6)
+                        .map(|s| format!("{} [{}]", s.cron_expr, s.prompt_text))
+                        .collect(),
                 ),
-                AuxPaneTab::Terminals => {
-                    format!("PTY sessions: {}", self.shell.live_state().sessions.len())
-                }
-                AuxPaneTab::McpApps => {
-                    format!("MCP servers: {}", self.ag.customizations.mcp_servers.len())
-                }
-                AuxPaneTab::Browser => {
+                AuxPaneTab::Artifacts => (format!("Active tab: {}", self.active_tab.label()), Vec::new()),
+                AuxPaneTab::FilesChanged => (
                     format!(
-                        "{} ({} refs)",
-                        self.ag.browser_url,
-                        self.ag.browser_refs.len()
-                    )
-                }
+                        "Inline diff hunks: {}",
+                        self.ag.inline_diff.as_ref().map_or(0, |d| d.hunks.len())
+                    ),
+                    self.ag
+                        .inline_diff
+                        .as_ref()
+                        .map(|d| {
+                            d.hunks
+                                .iter()
+                                .take(6)
+                                .enumerate()
+                                .map(|(i, h)| format!("H{i}: {:?}", h.state))
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                ),
+                AuxPaneTab::Terminals => (
+                    format!("PTY sessions: {}", self.shell.live_state().sessions.len()),
+                    self.shell
+                        .live_state()
+                        .sessions
+                        .iter()
+                        .take(6)
+                        .map(|s| format!("{} ({})", s.session_id, s.program))
+                        .collect(),
+                ),
+                AuxPaneTab::McpApps => (
+                    format!("MCP servers: {}", self.ag.customizations.mcp_servers.len()),
+                    self.ag
+                        .customizations
+                        .mcp_servers
+                        .iter()
+                        .take(6)
+                        .map(|m| format!("{} ({})", m.name, m.scope))
+                        .collect(),
+                ),
+                AuxPaneTab::Browser => (
+                    format!("{} ({} refs)", self.ag.browser_url, self.ag.browser_refs.len()),
+                    self.ag
+                        .browser_refs
+                        .iter()
+                        .take(6)
+                        .map(|r| format!("{} [{}] {}", r.handle, r.role, r.accessible_name))
+                        .collect(),
+                ),
             };
+            let mut body_box = div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .p_2()
+                .rounded_sm()
+                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                .text_xs()
+                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                .child(content);
+            for line in detail_rows {
+                body_box = body_box.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                        .child(line),
+                );
+            }
             div()
                 .flex()
                 .flex_col()
@@ -1406,15 +1654,7 @@ mod gpui_views {
                 .border_l_1()
                 .border_color(rgba8_to_gpui(chrome.border_subtle))
                 .child(tabs)
-                .child(
-                    div()
-                        .p_2()
-                        .rounded_sm()
-                        .bg(rgba8_to_gpui(chrome.bg_elevated))
-                        .text_xs()
-                        .text_color(rgba8_to_gpui(chrome.fg_primary))
-                        .child(content),
-                )
+                .child(body_box)
                 .child(
                     div()
                         .id("aux-open-chat")
@@ -1589,6 +1829,27 @@ mod gpui_views {
                 );
             }
 
+            if self.ag.last_inline_checkpoint.is_some() {
+                row = row.child(
+                    div()
+                        .id("btn-ide-cmd-undo")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.accent_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.ide_undo_inline_command();
+                            cx.notify();
+                        }))
+                        .child("Undo Cmd+I"),
+                );
+            }
+
             for (idx, lens) in self.ag.code_lenses.iter().take(4).enumerate() {
                 let prompt = format!(
                     "{} `{}` at line {}",
@@ -1658,6 +1919,22 @@ mod gpui_views {
                                 .child(format!("H{hidx}-")),
                         );
                 }
+                row = row.child(
+                    div()
+                        .id("btn-ide-diff-apply")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.accent_primary))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.accent_on_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.ide_apply_inline_diff();
+                            cx.notify();
+                        }))
+                        .child("Apply Hunks"),
+                );
             }
 
             if !self.ag.diagnostics.is_empty() {
@@ -1736,13 +2013,14 @@ mod gpui_views {
                 .as_ref()
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
+            let (cron_expr, one_shot_delay_secs) = self.ag.parse_schedule_expr();
             match self
                 .shell
                 .dispatch_live_action(DesktopLiveAction::ScheduleCreate(
                     srx_proto::ScheduleCreateReq {
                         repo_root,
-                        cron_expr: Some(self.ag.schedule_cron.clone()),
-                        one_shot_delay_secs: None,
+                        cron_expr,
+                        one_shot_delay_secs,
                         prompt_text: prompt,
                         autonomy_mode: Some(0),
                         egress_tier: Some(0),
@@ -1961,5 +2239,28 @@ mod tests {
                 .is_some()
         );
         assert!(state.chat_composer.input.contains("E0425"));
+    }
+
+    #[test]
+    fn chat_typeahead_and_schedule_oneshot_parsing() {
+        let mut state = AntigravityDeskState::default();
+        let files = vec!["src/main.rs".to_owned(), "src/router.rs".to_owned()];
+
+        state.chat_composer.input = "/pl".to_owned();
+        assert_eq!(state.chat_typeahead(&files), vec!["/plan"]);
+        assert!(state.apply_chat_typeahead_top(&files));
+        assert_eq!(state.chat_composer.input, "/plan ");
+
+        state.chat_composer.input = "inspect @rou".to_owned();
+        assert_eq!(state.chat_typeahead(&files), vec!["@src/router.rs"]);
+        assert!(state.apply_chat_typeahead_top(&files));
+        assert_eq!(state.chat_composer.input, "inspect @src/router.rs ");
+
+        assert_eq!(
+            state.parse_schedule_expr(),
+            (Some("0 * * * *".to_owned()), None)
+        );
+        state.schedule_cron = "@once:60".to_owned();
+        assert_eq!(state.parse_schedule_expr(), (None, Some(60)));
     }
 }
