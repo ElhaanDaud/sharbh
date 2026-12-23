@@ -20,6 +20,8 @@ pub enum WireProtocol {
     OpenAiChat,
     /// Anthropic Messages JSON and SSE protocol (`/v1/messages`).
     AnthropicMessages,
+    /// OpenAI Responses JSON and SSE protocol (`/v1/responses`, used by OpenCode Zen).
+    OpenAiResponses,
 }
 
 impl WireProtocol {
@@ -29,6 +31,7 @@ impl WireProtocol {
             Self::SrxLoopback => "/v1/complete",
             Self::OpenAiChat => "/v1/chat/completions",
             Self::AnthropicMessages => "/v1/messages",
+            Self::OpenAiResponses => "/v1/responses",
         }
     }
 
@@ -38,6 +41,9 @@ impl WireProtocol {
             "srx" | "loopback" | "srx-loopback" => Some(Self::SrxLoopback),
             "openai" | "openai-chat" | "chat" => Some(Self::OpenAiChat),
             "anthropic" | "anthropic-messages" | "messages" => Some(Self::AnthropicMessages),
+            "responses" | "openai-responses" | "opencode-zen-responses" => {
+                Some(Self::OpenAiResponses)
+            }
             _ => None,
         }
     }
@@ -462,6 +468,54 @@ pub fn build_provider_request_body(
                 }
             })
         }
+        WireProtocol::OpenAiResponses => {
+            validate_provider_model_id(&req.model_id)?;
+            let raw_messages = parse_messages_value(&req.messages_json);
+            let mut instructions: Vec<String> = Vec::new();
+            let mut input: Vec<serde_json::Value> = Vec::new();
+            if let serde_json::Value::Array(items) = raw_messages {
+                for item in items {
+                    let is_system = item
+                        .get("role")
+                        .and_then(serde_json::Value::as_str)
+                        .is_some_and(|r| r == "system");
+                    if is_system {
+                        if let Some(s) = item.get("content").and_then(serde_json::Value::as_str)
+                            && !s.is_empty()
+                        {
+                            instructions.push(s.to_owned());
+                        }
+                    } else {
+                        input.push(item);
+                    }
+                }
+            }
+            let mut body = serde_json::Map::new();
+            body.insert("model".to_owned(), serde_json::json!(req.model_id));
+            if !instructions.is_empty() {
+                body.insert(
+                    "instructions".to_owned(),
+                    serde_json::Value::String(instructions.join("\n\n")),
+                );
+            }
+            body.insert("input".to_owned(), serde_json::Value::Array(input));
+            body.insert(
+                "max_output_tokens".to_owned(),
+                serde_json::json!(req.max_output_tokens),
+            );
+            body.insert("stream".to_owned(), serde_json::json!(stream));
+            if use_cache && req.prefix_hash.0.0 != [0u8; 32] {
+                body.insert(
+                    "prompt_cache_key".to_owned(),
+                    serde_json::Value::String(hex_32(&req.prefix_hash.0.0)),
+                );
+            }
+            serde_json::to_string(&serde_json::Value::Object(body)).map_err(|e| {
+                LlmError::TransportFailed {
+                    detail: e.to_string(),
+                }
+            })
+        }
     }
 }
 
@@ -621,6 +675,50 @@ pub fn parse_sse_event(
             }
             Ok(delta)
         }
+        WireProtocol::OpenAiResponses => {
+            let mut delta = ParsedSseDelta::default();
+            let ev_type = event_name
+                .or_else(|| val.get("type").and_then(serde_json::Value::as_str))
+                .unwrap_or_default();
+            match ev_type {
+                "response.output_text.delta" => {
+                    if let Some(text) = val.get("delta").and_then(serde_json::Value::as_str) {
+                        delta.text_delta.push_str(text);
+                    }
+                }
+                "response.completed" | "response.incomplete" => {
+                    delta.done = true;
+                    if let Some(u) = val
+                        .get("response")
+                        .and_then(|r| r.get("usage"))
+                        .filter(|v| !v.is_null())
+                    {
+                        delta.usage = Some(parse_responses_usage(u));
+                    }
+                }
+                "response.failed" => {
+                    return Err(LlmError::TransportFailed {
+                        detail: "OpenAI Responses stream failed".to_owned(),
+                    });
+                }
+                _ => {}
+            }
+            Ok(delta)
+        }
+    }
+}
+
+fn parse_responses_usage(u: &serde_json::Value) -> LlmUsage {
+    LlmUsage {
+        input_tokens: json_u32(u, "input_tokens"),
+        cached_input_tokens: u
+            .get("input_tokens_details")
+            .map(|d| json_u32(d, "cached_tokens"))
+            .unwrap_or(0),
+        cache_creation_input_tokens: 0,
+        output_tokens: json_u32(u, "output_tokens"),
+        cache_miss_reason: None,
+        estimated_usd_micros: 0,
     }
 }
 
@@ -692,6 +790,40 @@ pub fn parse_non_stream_response(
                 cache_miss_reason: None,
                 estimated_usd_micros: 0,
             });
+            Ok((text, usage))
+        }
+        WireProtocol::OpenAiResponses => {
+            let mut text = val
+                .get("output_text")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            if text.is_empty()
+                && let Some(items) = val.get("output").and_then(serde_json::Value::as_array)
+            {
+                for item in items {
+                    if let Some(contents) =
+                        item.get("content").and_then(serde_json::Value::as_array)
+                    {
+                        for part in contents {
+                            let kind = part
+                                .get("type")
+                                .and_then(serde_json::Value::as_str)
+                                .unwrap_or_default();
+                            if (kind == "output_text" || kind == "text")
+                                && let Some(t) =
+                                    part.get("text").and_then(serde_json::Value::as_str)
+                            {
+                                text.push_str(t);
+                            }
+                        }
+                    }
+                }
+            }
+            let usage = val
+                .get("usage")
+                .filter(|v| !v.is_null())
+                .map(parse_responses_usage);
             Ok((text, usage))
         }
     }

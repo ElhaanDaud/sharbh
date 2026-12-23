@@ -319,6 +319,8 @@ async fn v_llm_11_and_13_stream_cancel_and_local_probe() {
         declassification_receipt_b64: None,
         upstream_host: None,
         upstream_scheme: None,
+        upstream_path: None,
+        wire_protocol: None,
     };
     let cancel = CancelToken::new();
     assert!(matches!(
@@ -386,6 +388,8 @@ async fn loopback_http_hardening_grammar_and_pool_safety() {
         declassification_receipt_b64: None,
         upstream_host: None,
         upstream_scheme: None,
+        upstream_path: None,
+        wire_protocol: None,
     };
 
     let bad_acct = AccountHandle("a\r\nX-Injected: 1".to_owned());
@@ -554,6 +558,8 @@ fn make_req(
         declassification_receipt_b64: None,
         upstream_host: None,
         upstream_scheme: None,
+        upstream_path: None,
+        wire_protocol: None,
     }
 }
 
@@ -2344,4 +2350,171 @@ async fn adr_0014_platforms_family_normalization_quota_window_and_spillover_guar
         .await
         .unwrap_or_else(|e| panic!("expected paid spillover when opted in: {e}"));
     assert_eq!(out_paid.provider, "opencode-zen");
+}
+
+#[tokio::test]
+async fn phase1_responses_api_custom_path_headers_and_rolling_429_mapping() {
+    use srx_llm::{
+        QuotaWindowKind, WireProtocol, build_provider_request_body, parse_non_stream_response,
+        parse_sse_event,
+    };
+    use std::sync::Mutex;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    // 1. OpenAI Responses API request body, non-stream parse, and SSE events.
+    let mut req = make_req(
+        5,
+        0x1a,
+        0xcc,
+        ModelIntent::Standard,
+        CacheRetention::Default,
+        GrammarConstraint::None,
+    );
+    req.model_id = "gpt-5".to_owned();
+    req.messages_json = serde_json::json!([
+        { "role": "system", "content": "Be concise." },
+        { "role": "user", "content": "Ping" }
+    ])
+    .to_string();
+    let body_str = build_provider_request_body(WireProtocol::OpenAiResponses, &req, true)
+        .unwrap_or_else(|e| panic!("responses body: {e}"));
+    let body_val: serde_json::Value =
+        serde_json::from_str(&body_str).unwrap_or_else(|e| panic!("parse: {e}"));
+    assert_eq!(body_val["instructions"], "Be concise.");
+    assert_eq!(body_val["max_output_tokens"], 128);
+    assert_eq!(body_val["prompt_cache_key"], "cc".repeat(32));
+    assert_eq!(body_val["input"][0]["role"], "user");
+
+    let mut no_cache = req.clone();
+    no_cache.cache_retention = CacheRetention::None;
+    let nc_val: serde_json::Value = serde_json::from_str(
+        &build_provider_request_body(WireProtocol::OpenAiResponses, &no_cache, false)
+            .unwrap_or_else(|e| panic!("responses none: {e}")),
+    )
+    .unwrap_or_else(|e| panic!("parse nc: {e}"));
+    assert!(nc_val.get("prompt_cache_key").is_none());
+
+    let (ns_text, ns_usage) = parse_non_stream_response(
+        WireProtocol::OpenAiResponses,
+        r#"{"output":[{"content":[{"type":"output_text","text":"Pong"}]}],"usage":{"input_tokens":12,"output_tokens":3,"input_tokens_details":{"cached_tokens":8}}}"#,
+    )
+    .unwrap_or_else(|e| panic!("responses ns: {e}"));
+    assert_eq!(ns_text, "Pong");
+    let u = ns_usage.unwrap_or_else(|| panic!("expected usage"));
+    assert_eq!(u.input_tokens, 12);
+    assert_eq!(u.output_tokens, 3);
+    assert_eq!(u.cached_input_tokens, 8);
+
+    let d1 = parse_sse_event(
+        WireProtocol::OpenAiResponses,
+        Some("response.output_text.delta"),
+        r#"{"type":"response.output_text.delta","delta":"He"}"#,
+    )
+    .unwrap_or_else(|e| panic!("delta1: {e}"));
+    assert_eq!(d1.text_delta, "He");
+    assert!(!d1.done);
+
+    let d2 = parse_sse_event(
+        WireProtocol::OpenAiResponses,
+        Some("response.completed"),
+        r#"{"type":"response.completed","response":{"usage":{"input_tokens":20,"output_tokens":5,"input_tokens_details":{"cached_tokens":10}}}}"#,
+    )
+    .unwrap_or_else(|e| panic!("delta2: {e}"));
+    assert!(d2.done);
+    assert_eq!(d2.usage.as_ref().map(|x| x.cached_input_tokens), Some(10));
+    assert!(
+        parse_sse_event(
+            WireProtocol::OpenAiResponses,
+            Some("response.failed"),
+            r#"{"type":"response.failed"}"#,
+        )
+        .is_err()
+    );
+
+    // 2. Proxy HyperLocalClient honors custom upstream_path, rejects traversal,
+    // sends honest User-Agent + 32-hex X-Request-Id, and maps rolling 429 headers.
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind: {e}"));
+    let port = listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("addr: {e}"))
+        .port();
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let seen_bg = Arc::clone(&seen);
+    let srv = tokio::spawn(async move {
+        let ok_body = r#"{"output_text":"ok","usage":{"input_tokens":5,"output_tokens":2,"input_tokens_details":{}}}"#;
+        let ok_resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{ok_body}",
+            ok_body.len()
+        );
+        let responses = [
+            ok_resp.as_str(),
+            "HTTP/1.1 429 Too Many Requests\r\nX-Srx-Limit-Kind: rolling_5h\r\nX-Srx-Quota-Reset-Ms: 18000000\r\nContent-Length: 0\r\n\r\n",
+            "HTTP/1.1 429 Too Many Requests\r\nX-Srx-Limit-Kind: rolling_7d\r\nX-Srx-Quota-Reset-Ms: 604800000\r\nContent-Length: 0\r\n\r\n",
+        ];
+        for resp in responses {
+            if let Ok((mut s, _)) = listener.accept().await {
+                let mut buf = [0u8; 4096];
+                let n = s.read(&mut buf).await.unwrap_or(0);
+                seen_bg
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(String::from_utf8_lossy(&buf[..n]).to_string());
+                let _ = s.write_all(resp.as_bytes()).await;
+            }
+        }
+    });
+
+    let client = HyperLocalClient::new(
+        format!("http://127.0.0.1:{port}"),
+        EngineKind::Proxy,
+        None,
+        None,
+        None,
+        0,
+    )
+    .unwrap_or_else(|e| panic!("client: {e}"));
+    let acct = AccountHandle("zen".to_owned());
+
+    let mut bad_path_req = req.clone();
+    bad_path_req.declassification_receipt_b64 = Some("cmVjZWlwdA==".to_owned());
+    bad_path_req.upstream_host = Some("opencode.ai".to_owned());
+    bad_path_req.upstream_path = Some("/zen/../evil".to_owned());
+    assert!(client.complete(&acct, bad_path_req).await.is_err());
+
+    let mut zen_req = req.clone();
+    zen_req.declassification_receipt_b64 = Some("cmVjZWlwdA==".to_owned());
+    zen_req.upstream_host = Some("opencode.ai".to_owned());
+    zen_req.upstream_path = Some("/zen/v1/responses".to_owned());
+    let (txt, _) = client
+        .complete(&acct, zen_req.clone())
+        .await
+        .unwrap_or_else(|e| panic!("zen complete: {e}"));
+    assert_eq!(txt, "ok");
+
+    let err_complete = client.complete(&acct, zen_req.clone()).await;
+    assert!(matches!(
+        err_complete,
+        Err(LlmError::QuotaWindowExhausted {
+            window: QuotaWindowKind::Rolling5h,
+            ..
+        })
+    ));
+
+    let err_stream = client.stream(&acct, zen_req, CancelToken::new()).await;
+    assert!(matches!(
+        err_stream,
+        Err(LlmError::QuotaWindowExhausted {
+            window: QuotaWindowKind::Rolling7d,
+            ..
+        })
+    ));
+
+    let _ = srv.await;
+    let reqs = seen.lock().unwrap_or_else(|e| e.into_inner());
+    let first = reqs[0].to_ascii_lowercase();
+    assert!(first.starts_with("post /zen/v1/responses "));
+    assert!(first.contains("user-agent: sharbh-srx/"));
+    assert!(first.contains(&format!("x-request-id: {}", "1a".repeat(16))));
 }

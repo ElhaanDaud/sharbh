@@ -2,12 +2,12 @@
 
 use crate::{
     AccountHandle, CancelToken, GrammarConstraint, LlmError, LlmRequest, LlmTransport, LlmUsage,
-    MAX_HTTP_RESPONSE_BYTES, StreamChunk,
+    MAX_HTTP_RESPONSE_BYTES, MAX_RETRY_WALL_MS, QuotaWindowKind, RateLimitHeaders, StreamChunk,
 };
 use async_trait::async_trait;
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
-use hyper::header::{AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, HOST};
+use hyper::header::{AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, HOST, USER_AGENT};
 use hyper::{Method, Request};
 use hyper_util::rt::TokioIo;
 use serde::{Deserialize, Serialize};
@@ -138,6 +138,35 @@ impl std::fmt::Debug for HyperLocalClient {
     }
 }
 
+const MAX_UPSTREAM_PATH_BYTES: usize = 512;
+
+fn validate_upstream_path(path: &str) -> Result<&str, LlmError> {
+    if path.is_empty()
+        || path.len() > MAX_UPSTREAM_PATH_BYTES
+        || !path.starts_with('/')
+        || path.contains("..")
+        || path.contains(['?', '#', '\\'])
+        || path
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || is_bidi_override(c))
+    {
+        return Err(LlmError::TransportFailed {
+            detail: "invalid upstream_path".to_owned(),
+        });
+    }
+    Ok(path)
+}
+
+fn format_hex_16(bytes: &[u8; 16]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(32);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
 impl HyperLocalClient {
     /// Creates a strictly loopback or UDS HTTP/1.1 client.
     pub fn new(
@@ -248,12 +277,34 @@ impl HyperLocalClient {
             || normalized.ends_with(".anthropic.com")
     }
 
-    fn request_path_for(&self, req: &LlmRequest) -> &'static str {
-        if self.is_anthropic_proxy(req) {
-            "/v1/messages"
-        } else {
-            self.endpoint_path()
+    fn effective_wire_protocol(&self, req: &LlmRequest) -> crate::sse::WireProtocol {
+        if let Some(proto) = req.wire_protocol {
+            return proto;
         }
+        if self.kind == EngineKind::Proxy {
+            if let Some(path) = req.upstream_path.as_deref() {
+                if path.ends_with("/messages") {
+                    return crate::sse::WireProtocol::AnthropicMessages;
+                }
+                if path.ends_with("/responses") {
+                    return crate::sse::WireProtocol::OpenAiResponses;
+                }
+            }
+            if self.is_anthropic_proxy(req) {
+                return crate::sse::WireProtocol::AnthropicMessages;
+            }
+        }
+        crate::sse::WireProtocol::OpenAiChat
+    }
+
+    fn request_path_for<'a>(&'a self, req: &'a LlmRequest) -> Result<&'a str, LlmError> {
+        if self.kind == EngineKind::Proxy {
+            if let Some(ref custom) = req.upstream_path {
+                return validate_upstream_path(custom);
+            }
+            return Ok(self.effective_wire_protocol(req).default_path());
+        }
+        Ok(self.endpoint_path())
     }
 
     async fn send_request(
@@ -263,6 +314,19 @@ impl HyperLocalClient {
         body: Vec<u8>,
         host_override: Option<&str>,
         receipt_hdr: Option<&str>,
+    ) -> Result<hyper::Response<hyper::body::Incoming>, LlmError> {
+        self.send_request_with_id(method, path, body, host_override, receipt_hdr, None)
+            .await
+    }
+
+    async fn send_request_with_id(
+        &self,
+        method: Method,
+        path: &str,
+        body: Vec<u8>,
+        host_override: Option<&str>,
+        receipt_hdr: Option<&str>,
+        request_id: Option<&str>,
     ) -> Result<hyper::Response<hyper::body::Incoming>, LlmError> {
         reject_control_chars(path, "request path")?;
         if !path.starts_with('/') || path.chars().any(char::is_whitespace) {
@@ -295,6 +359,15 @@ impl HyperLocalClient {
             .header(HOST, host_val)
             .header(CONTENT_TYPE, "application/json")
             .header(CONTENT_LENGTH, body.len());
+        if self.kind == EngineKind::Proxy {
+            builder = builder.header(
+                USER_AGENT,
+                format!("sharbh-srx/{}", env!("CARGO_PKG_VERSION")),
+            );
+            if let Some(req_id) = request_id {
+                builder = builder.header("x-request-id", req_id);
+            }
+        }
         if let Some(ref key) = self.api_key {
             builder = builder.header(AUTHORIZATION, format!("Bearer {}", key.as_str()));
         }
@@ -381,13 +454,13 @@ impl HyperLocalClient {
     }
 
     fn build_chat_body(&self, req: &LlmRequest, stream: bool) -> Result<Vec<u8>, LlmError> {
-        if self.is_anthropic_proxy(req) {
-            return crate::sse::build_provider_request_body(
-                crate::sse::WireProtocol::AnthropicMessages,
-                req,
-                stream,
-            )
-            .map(String::into_bytes);
+        let proto = self.effective_wire_protocol(req);
+        if matches!(
+            proto,
+            crate::sse::WireProtocol::AnthropicMessages | crate::sse::WireProtocol::OpenAiResponses
+        ) {
+            return crate::sse::build_provider_request_body(proto, req, stream)
+                .map(String::into_bytes);
         }
         let messages: serde_json::Value =
             serde_json::from_str(&req.messages_json).map_err(|e| LlmError::TransportFailed {
@@ -564,20 +637,24 @@ impl LlmTransport for HyperLocalClient {
     ) -> Result<(String, LlmUsage), LlmError> {
         reject_control_chars(&account.0, "account")?;
         let (host_ov, receipt_hdr) = self.proxy_headers(&req)?;
+        let req_path = self.request_path_for(&req)?.to_owned();
+        let req_proto = self.effective_wire_protocol(&req);
         let payload = self.build_chat_body(&req, false)?;
+        let req_id_hex =
+            (self.kind == EngineKind::Proxy).then(|| format_hex_16(&req.idempotency_key.0));
         let resp = self
-            .send_request(
+            .send_request_with_id(
                 Method::POST,
-                self.request_path_for(&req),
+                &req_path,
                 payload,
                 host_ov,
                 receipt_hdr,
+                req_id_hex.as_deref(),
             )
             .await?;
         let status = resp.status().as_u16();
-        let retry_after = parse_retry_after_header(resp.headers());
         if !(200..300).contains(&status) {
-            return Err(map_http_status(status, retry_after));
+            return Err(map_http_response_error(status, resp.headers()));
         }
         let body_bytes = tokio::time::timeout(
             Duration::from_millis(DEFAULT_HTTP_TIMEOUT_MS),
@@ -587,15 +664,15 @@ impl LlmTransport for HyperLocalClient {
         .map_err(|_| LlmError::TransportFailed {
             detail: "http response body timed out".to_owned(),
         })??;
-        if self.is_anthropic_proxy(&req) {
+        if matches!(
+            req_proto,
+            crate::sse::WireProtocol::AnthropicMessages | crate::sse::WireProtocol::OpenAiResponses
+        ) {
             let raw_str =
                 std::str::from_utf8(&body_bytes).map_err(|e| LlmError::TransportFailed {
                     detail: format!("invalid UTF-8 response: {e}"),
                 })?;
-            let (text, usage_opt) = crate::sse::parse_non_stream_response(
-                crate::sse::WireProtocol::AnthropicMessages,
-                raw_str,
-            )?;
+            let (text, usage_opt) = crate::sse::parse_non_stream_response(req_proto, raw_str)?;
             return Ok((text, usage_opt.unwrap_or_else(zero_usage)));
         }
         let val: serde_json::Value =
@@ -635,27 +712,33 @@ impl LlmTransport for HyperLocalClient {
             return Err(LlmError::StreamCancelled);
         }
         let (host_ov, receipt_hdr) = self.proxy_headers(&req)?;
+        let req_path = self.request_path_for(&req)?.to_owned();
+        let req_proto = self.effective_wire_protocol(&req);
         let payload = self.build_chat_body(&req, true)?;
+        let req_id_hex =
+            (self.kind == EngineKind::Proxy).then(|| format_hex_16(&req.idempotency_key.0));
         let resp = self
-            .send_request(
+            .send_request_with_id(
                 Method::POST,
-                self.request_path_for(&req),
+                &req_path,
                 payload,
                 host_ov,
                 receipt_hdr,
+                req_id_hex.as_deref(),
             )
             .await?;
         let status = resp.status().as_u16();
-        let retry_after = parse_retry_after_header(resp.headers());
         if !(200..300).contains(&status) {
-            return Err(map_http_status(status, retry_after));
+            return Err(map_http_response_error(status, resp.headers()));
         }
 
         let (tx, rx) = mpsc::channel::<Result<StreamChunk, LlmError>>(64);
         let dialect = if self.kind == EngineKind::Ollama {
             StreamDialect::Ollama
-        } else if self.is_anthropic_proxy(&req) {
+        } else if req_proto == crate::sse::WireProtocol::AnthropicMessages {
             StreamDialect::Anthropic
+        } else if req_proto == crate::sse::WireProtocol::OpenAiResponses {
+            StreamDialect::OpenAiResponses
         } else {
             StreamDialect::OpenAi
         };
@@ -869,6 +952,7 @@ enum StreamDialect {
     Ollama,
     OpenAi,
     Anthropic,
+    OpenAiResponses,
 }
 
 const fn zero_usage() -> LlmUsage {
@@ -923,20 +1007,31 @@ async fn process_stream_line(
         return true;
     }
 
-    if dialect == StreamDialect::Anthropic {
+    if dialect == StreamDialect::Anthropic || dialect == StreamDialect::OpenAiResponses {
+        let proto = if dialect == StreamDialect::Anthropic {
+            crate::sse::WireProtocol::AnthropicMessages
+        } else {
+            crate::sse::WireProtocol::OpenAiResponses
+        };
         if let Some(ev) = trimmed.strip_prefix("event:") {
             *pending_event = Some(ev.trim().to_owned());
             return true;
         }
         if let Some(payload_str) = trimmed.strip_prefix("data:") {
             let ev_name = pending_event.take();
-            let Ok(delta) = crate::sse::parse_sse_event(
-                crate::sse::WireProtocol::AnthropicMessages,
-                ev_name.as_deref(),
-                payload_str.trim(),
-            ) else {
-                return true;
-            };
+            let delta =
+                match crate::sse::parse_sse_event(proto, ev_name.as_deref(), payload_str.trim()) {
+                    Ok(d) => d,
+                    Err(err) => {
+                        if proto == crate::sse::WireProtocol::OpenAiResponses
+                            && ev_name.as_deref() == Some("response.failed")
+                        {
+                            let _ = tx.send(Err(err)).await;
+                            return false;
+                        }
+                        return true;
+                    }
+                };
             if let Some(u) = delta.usage {
                 let acc = last_usage.get_or_insert_with(zero_usage);
                 crate::sse::merge_stream_usage(acc, &u);
@@ -1033,6 +1128,44 @@ fn reject_control_chars(raw: &str, field: &str) -> Result<(), LlmError> {
         });
     }
     Ok(())
+}
+
+fn map_http_response_error(status: u16, headers: &hyper::HeaderMap) -> LlmError {
+    if status == 429 {
+        let now_ns = crate::quota::system_now_ns();
+        let pairs: Vec<(&str, &str)> = headers
+            .iter()
+            .filter_map(|(k, v)| v.to_str().ok().map(|s| (k.as_str(), s)))
+            .collect();
+        let rl = RateLimitHeaders::from_headers(
+            &pairs
+                .into_iter()
+                .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                .collect::<Vec<_>>(),
+            now_ns,
+        );
+        let reset_ms_opt = rl.quota_reset_ms.or(rl.retry_after_ms);
+        let is_rolling = matches!(
+            rl.limit_kind,
+            Some(
+                QuotaWindowKind::Rolling5h
+                    | QuotaWindowKind::Rolling7d
+                    | QuotaWindowKind::Rolling30d
+            )
+        );
+        if is_rolling || reset_ms_opt.is_some_and(|ms| ms > MAX_RETRY_WALL_MS) {
+            let reset_ms = reset_ms_opt.unwrap_or(MAX_RETRY_WALL_MS);
+            let window = rl.limit_kind.unwrap_or(QuotaWindowKind::Rolling5h);
+            let delta_ns = i64::try_from(reset_ms)
+                .unwrap_or(i64::MAX)
+                .saturating_mul(1_000_000);
+            return LlmError::QuotaWindowExhausted {
+                window,
+                reset_at_ns: now_ns.saturating_add(delta_ns),
+            };
+        }
+    }
+    map_http_status(status, parse_retry_after_header(headers))
 }
 
 fn map_http_status(status: u16, retry_after_ms: Option<u64>) -> LlmError {

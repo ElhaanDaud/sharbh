@@ -180,6 +180,8 @@ async fn run_chat(args: &[String]) -> Result<(), String> {
         declassification_receipt_b64: None,
         upstream_host: None,
         upstream_scheme: None,
+        upstream_path: None,
+        wire_protocol: None,
     };
     let acct = AccountHandle("local".to_owned());
 
@@ -2236,6 +2238,8 @@ mod serve_impl {
                     declassification_receipt_b64: req.declassification_receipt_b64,
                     upstream_host: req.upstream_host,
                     upstream_scheme: req.upstream_scheme,
+                    upstream_path: None,
+                    wire_protocol: None,
                 };
                 let mut rx = match transport_client
                     .stream(

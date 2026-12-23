@@ -223,6 +223,10 @@ pub struct LlmRequest {
     pub upstream_host: Option<String>,
     #[serde(default)]
     pub upstream_scheme: Option<String>,
+    #[serde(default)]
+    pub upstream_path: Option<String>,
+    #[serde(default)]
+    pub wire_protocol: Option<crate::sse::WireProtocol>,
 }
 
 /// Typed errors emitted by `srx-llm`.

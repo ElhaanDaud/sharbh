@@ -21,6 +21,8 @@ fn sample_req(model: &str) -> LlmRequest {
         declassification_receipt_b64: None,
         upstream_host: None,
         upstream_scheme: None,
+        upstream_path: None,
+        wire_protocol: None,
     }
 }
 
