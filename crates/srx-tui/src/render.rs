@@ -156,7 +156,7 @@ fn render_header(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         .constraints([Constraint::Min(20), Constraint::Length(24)])
         .split(area);
 
-    let status = if cols[0].width < 68 {
+    let status = if cols[0].width < 68 || app.has_pending_approval() {
         format!(
             "Sharbh | {} | {}",
             app.active_pane.title(),
@@ -458,7 +458,7 @@ fn render_mcp_app(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
 
 fn render_footer(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     let text = format!(
-        "[{}] Prompt> {}  [Enter=Queue Tab=Complete/Pane Alt+Enter=Steer Ctrl+K=Leader]",
+        "[{}] Prompt> {}  [Enter=Queue Alt+Enter=Steer Ctrl+K=Leader /settings /keybinds /models]",
         app.active_mode,
         app.scrub_text(&app.composer.buffer)
     );

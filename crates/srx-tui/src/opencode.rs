@@ -3,7 +3,8 @@
 
 use crate::theme::builtin_json_theme_slugs;
 
-/// Interactive picker modal kind (`Ctrl+P` command palette, models, agents, themes, sessions).
+/// Interactive picker modal kind (`Ctrl+P` command palette, models, agents, themes, sessions,
+/// settings, and machines).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PickerKind {
     CommandPalette,
@@ -11,16 +12,20 @@ pub enum PickerKind {
     AgentPicker,
     ThemePicker,
     SessionPicker,
+    SettingsPicker,
+    MachinePicker,
 }
 
 impl PickerKind {
     pub const fn title(self) -> &'static str {
         match self {
             Self::CommandPalette => "Command Palette (Ctrl+P)",
-            Self::ModelPicker => "Select Model",
+            Self::ModelPicker => "Select Model (42 Providers)",
             Self::AgentPicker => "Select Agent Mode",
             Self::ThemePicker => "Select Theme (36 JSON themes)",
             Self::SessionPicker => "Switch Session",
+            Self::SettingsPicker => "Settings (14 Categories)",
+            Self::MachinePicker => "Switch Machine (Local/SSH/WSL/Iroh)",
         }
     }
 }
@@ -62,7 +67,7 @@ impl PickerModal {
                     "Compact Context",
                     "Summarize older turns (20% buffer)",
                 ),
-                item("/models", "Switch Model", "Pick from 39 offline providers"),
+                item("/models", "Switch Model", "Pick from 42 offline providers"),
                 item(
                     "/agents",
                     "Switch Agent Mode",
@@ -73,6 +78,22 @@ impl PickerModal {
                     "/sessions",
                     "Switch Session",
                     "Resume or pin a chat session",
+                ),
+                item(
+                    "/settings",
+                    "Settings Hub",
+                    "14 categories: models, rules, keys, secrets",
+                ),
+                item(
+                    "/machines",
+                    "Machines",
+                    "Switch Local, SSH, WSL, or Iroh host",
+                ),
+                item("/keybinds", "Keybinds", "View CUA / Vim / Helix shortcuts"),
+                item(
+                    "/diff-comments",
+                    "Diff Comments",
+                    "List hash-anchored review comments",
                 ),
                 item(
                     "/report",
@@ -99,6 +120,21 @@ impl PickerModal {
                     "qwen · 262k · tools/reason",
                 ),
                 item(
+                    "zen-auto",
+                    "OpenCode Zen Auto",
+                    "opencode-zen · router · tools/vision/reason",
+                ),
+                item(
+                    "go-fast",
+                    "OpenCode Go Fast",
+                    "opencode-go · router · tools/reason",
+                ),
+                item(
+                    "gateway-default",
+                    "Policy Gateway",
+                    "gateway · enterprise · Cedar-gated",
+                ),
+                item(
                     "qwen2.5-coder:7b",
                     "Qwen2.5 Coder 7B",
                     "ollama · local · 32k",
@@ -119,6 +155,36 @@ impl PickerModal {
                 .iter()
                 .map(|s| item(s, s, "Resume session"))
                 .collect(),
+            PickerKind::SettingsPicker => vec![
+                item("general", "General", "Locale and startup defaults"),
+                item("appearance", "Appearance", "36 JSON + 10 Sharbh themes"),
+                item("providers", "Providers", "42 offline providers"),
+                item("models", "Models", "Effort, favorites, 20% buffer"),
+                item("agents", "Agents", "Build / Plan / General / Explore"),
+                item("permissions", "Permissions", "Ordered rules + Cedar policy"),
+                item("timeline", "Timeline", "Two-phase revert and thinking"),
+                item("shortcuts", "Shortcuts", "CUA / Vim / Helix bindings"),
+                item("servers", "Servers", "Local, SSH, WSL, Iroh hosts"),
+                item("worktrees", "Worktrees", "2 MiB shadow-Git snapshot cap"),
+                item("mcp", "MCP", "StreamableHTTP, stdio, WASI 0.3"),
+                item("notifications", "Notifications", "E2EE push and voice gate"),
+                item("secrets", "Secrets", "OS keyring only (zero plaintext)"),
+                item("about", "About", "Version and offline diagnostics"),
+            ],
+            PickerKind::MachinePicker => {
+                if sessions.is_empty() {
+                    vec![item(
+                        "local",
+                        "Local srxd",
+                        "Owner-only Unix socket (default)",
+                    )]
+                } else {
+                    sessions
+                        .iter()
+                        .map(|m| item(m, m, "Configured remote machine"))
+                        .collect()
+                }
+            }
         };
         Self {
             kind,
@@ -320,6 +386,50 @@ impl ScrollableDiffState {
     }
 }
 
+/// TUI runtime preferences matching Desktop and Web settings defaults.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TuiSettingsState {
+    pub delivery_mode: String,
+    pub reasoning_effort: String,
+    pub compaction_buffer_pct: u8,
+    pub diff_mode: String,
+    pub show_thinking: bool,
+    pub keymap_mode: String,
+}
+
+impl Default for TuiSettingsState {
+    fn default() -> Self {
+        Self {
+            delivery_mode: "steer".to_owned(),
+            reasoning_effort: "medium".to_owned(),
+            compaction_buffer_pct: 20,
+            diff_mode: "unified".to_owned(),
+            show_thinking: false,
+            keymap_mode: "cua".to_owned(),
+        }
+    }
+}
+
+/// Canonical slash-command help rows shared across TUI help and `/keybinds`.
+pub const TUI_SLASH_HELP_ROWS: &[(&str, &str)] = &[
+    ("/settings", "List 14 OpenCode settings categories"),
+    ("/keybinds", "Show CUA, Vim, Helix, and palette shortcuts"),
+    ("/models", "List 42 offline providers"),
+    ("/sessions", "List durable chat sessions"),
+    ("/pins", "Get or replace cross-surface pinned order"),
+    ("/machines", "List Local, SSH, WSL, and Iroh hosts"),
+    ("/delivery <steer|queue>", "Set inbox delivery mode"),
+    ("/effort <low|medium|high|max>", "Set reasoning effort"),
+    ("/stage-revert", "Stage shadow-Git rollback preview"),
+    ("/clear-revert", "Clear staged rollback preview"),
+    ("/commit-revert", "Commit staged rollback truncation"),
+    ("/undo / /redo", "Undo or redo the last turn"),
+    ("/compact", "Compact history (20% buffer)"),
+    ("/btw <question>", "Ask a read-only side question"),
+    ("/diff-comments", "Show hash-anchored review comments"),
+    ("/export", "Export secret-sanitized session JSON"),
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -331,6 +441,22 @@ mod tests {
         p.query = "sharbh".to_owned();
         assert!(!p.filtered().is_empty());
         assert!(p.confirm().is_some());
+    }
+
+    #[test]
+    fn settings_and_machine_pickers_and_defaults() {
+        let s = PickerModal::open(PickerKind::SettingsPicker, &[]);
+        assert_eq!(s.items.len(), 14);
+        let m = PickerModal::open(PickerKind::MachinePicker, &[]);
+        assert_eq!(m.items.len(), 1);
+        let models = PickerModal::open(PickerKind::ModelPicker, &[]);
+        assert!(models.items.iter().any(|it| it.id == "zen-auto"));
+        assert!(models.items.iter().any(|it| it.id == "go-fast"));
+        assert!(models.items.iter().any(|it| it.id == "gateway-default"));
+        let st = TuiSettingsState::default();
+        assert_eq!(st.compaction_buffer_pct, 20);
+        assert_eq!(st.delivery_mode, "steer");
+        assert_eq!(TUI_SLASH_HELP_ROWS.len(), 16);
     }
 
     #[test]

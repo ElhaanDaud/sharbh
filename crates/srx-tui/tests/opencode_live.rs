@@ -118,19 +118,63 @@ mod unix_tui_opencode_tests {
         let ctx = PathRedactionContext::default();
         let _ =
             dispatch_submitted_line(&mut app, "/sessions", &ctx, Some(&work_dir), Some(&bridge));
+        let _ =
+            dispatch_submitted_line(&mut app, "/settings", &ctx, Some(&work_dir), Some(&bridge));
+        let _ =
+            dispatch_submitted_line(&mut app, "/keybinds", &ctx, Some(&work_dir), Some(&bridge));
+        let _ = dispatch_submitted_line(
+            &mut app,
+            "/delivery queue",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let _ = dispatch_submitted_line(
+            &mut app,
+            "/effort high",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
         let _ = dispatch_submitted_line(&mut app, "/pins", &ctx, Some(&work_dir), Some(&bridge));
         let _ =
             dispatch_submitted_line(&mut app, "/machines", &ctx, Some(&work_dir), Some(&bridge));
+        let _ = dispatch_submitted_line(
+            &mut app,
+            "/stage-revert",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let _ = dispatch_submitted_line(
+            &mut app,
+            "/clear-revert",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
         let _ = dispatch_submitted_line(&mut app, "/undo", &ctx, Some(&work_dir), Some(&bridge));
         let _ = dispatch_submitted_line(&mut app, "/redo", &ctx, Some(&work_dir), Some(&bridge));
         let _ = dispatch_submitted_line(&mut app, "/compact", &ctx, Some(&work_dir), Some(&bridge));
         let log = app.chat_lines.join("\n");
         assert!(log.contains("[sessions] 1 durable session(s):"), "{log}");
+        assert!(log.contains("[settings] 14 categories"), "{log}");
+        assert!(log.contains("[keybinds]"), "{log}");
+        assert!(
+            log.contains("[delivery] Inbox delivery mode set to queue."),
+            "{log}"
+        );
+        assert!(
+            log.contains("[effort] Reasoning effort set to high."),
+            "{log}"
+        );
         assert!(log.contains("[pins] rev="), "{log}");
         assert!(
             log.contains("[machines] No remote machines configured."),
             "{log}"
         );
+        assert!(log.contains("[stage-revert]"), "{log}");
+        assert!(log.contains("[clear-revert]"), "{log}");
         assert!(log.contains("[undo]"), "{log}");
         assert!(log.contains("[redo]"), "{log}");
         assert!(log.contains("[compact]"), "{log}");

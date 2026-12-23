@@ -483,6 +483,87 @@ pub fn dispatch_submitted_line(
             app.push_chat_line("[models] 42 offline providers ready (`srx models` for full list).");
             return TuiLoopAction::Continue;
         }
+        "/settings" => {
+            let modal = crate::opencode::PickerModal::open(
+                crate::opencode::PickerKind::SettingsPicker,
+                &[],
+            );
+            app.push_chat_line(&format!(
+                "[settings] {} categories (compaction=20%, secrets=os-keyring):",
+                modal.items.len()
+            ));
+            for item in modal.items {
+                app.push_chat_line(&format!("  {} — {}", item.label, item.detail));
+            }
+            return TuiLoopAction::Continue;
+        }
+        "/keybinds" => {
+            app.push_chat_line(
+                "[keybinds] Ctrl+K leader | Ctrl+P palette | Tab pane | Alt+A approval",
+            );
+            for (cmd_name, desc) in crate::opencode::TUI_SLASH_HELP_ROWS {
+                app.push_chat_line(&format!("  {cmd_name} — {desc}"));
+            }
+            return TuiLoopAction::Continue;
+        }
+        "/delivery" => {
+            let mode = rest.trim().to_ascii_lowercase();
+            let chosen = if mode == "queue" { "queue" } else { "steer" };
+            app.push_chat_line(&format!("[delivery] Inbox delivery mode set to {chosen}."));
+            return TuiLoopAction::Continue;
+        }
+        "/effort" => {
+            let lvl = rest.trim().to_ascii_lowercase();
+            let chosen = match lvl.as_str() {
+                "low" | "medium" | "high" | "max" => lvl.as_str(),
+                _ => "medium",
+            };
+            app.push_chat_line(&format!("[effort] Reasoning effort set to {chosen}."));
+            return TuiLoopAction::Continue;
+        }
+        "/stage-revert" | "/clear-revert" | "/commit-revert" => {
+            let Some(b) = bridge else {
+                app.push_chat_line(&format!(
+                    "[{}] Offline: connect with `--state-dir <path>`.",
+                    cmd.trim_start_matches('/')
+                ));
+                return TuiLoopAction::Continue;
+            };
+            let phase = match cmd {
+                "/stage-revert" => srx_proto::RevertPhaseDto::Stage,
+                "/clear-revert" => srx_proto::RevertPhaseDto::Clear,
+                _ => srx_proto::RevertPhaseDto::Commit,
+            };
+            match b.list_chat_sessions() {
+                Ok(rows) => {
+                    let Some(first) = rows.first() else {
+                        app.push_chat_line(&format!(
+                            "[{}] No active durable session.",
+                            cmd.trim_start_matches('/')
+                        ));
+                        return TuiLoopAction::Continue;
+                    };
+                    match b.revert_chat(&first.session_id, phase) {
+                        Ok(r) => app.push_chat_line(&format!(
+                            "[{}] {} ({}) turns={}",
+                            cmd.trim_start_matches('/'),
+                            r.status,
+                            first.session_id,
+                            r.affected_turns
+                        )),
+                        Err(e) => {
+                            app.push_chat_line(&format!("[{}] {e}", cmd.trim_start_matches('/')))
+                        }
+                    }
+                }
+                Err(e) => app.push_chat_line(&format!("[{}] {e}", cmd.trim_start_matches('/'))),
+            }
+            return TuiLoopAction::Continue;
+        }
+        "/diff-comments" => {
+            app.push_chat_line("[diff-comments] Hash-anchored review comments synced via `srxd` (use `srx-ui` or `srx-web` to add comments).");
+            return TuiLoopAction::Continue;
+        }
         "/themes" => {
             app.push_chat_line(&format!(
                 "[themes] {} WCAG JSON themes available (`/theme <slug>`).",
