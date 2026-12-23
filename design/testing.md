@@ -3,524 +3,521 @@
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
 * **Status:** Proposed
-* **Date:** 2026-12-23
+* **Date:** 2026-12-24
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 
---------------------------------------------------------------------------------
+---
 
 ## Overview
 
-This document defines a unified test-driven development (TDD) and real-surface UI testing standard across `sharbh` (Track A ADE), `prangri` (Track B GUI toolkit), and `shulni` (Track B language compiler and runtime). It pairs a stateless CI differential Red-First gate with real-surface test oracles and an always-on structural frame auditor so UI, terminal, web, arcade, and compiler bugs fail before merge.
+This document specifies a lean, three-phase test-driven development (TDD) and UI test plan across `sharbh`, `prangri`, and `shulni`.
+The plan has three parts:
 
-The standard spans three repositories without adding a shared runtime crate dependency. `sharbh` (`MIT`) owns the cross-repo TDD and gate contract. `prangri` (`Apache-2.0`) and `shulni` (`MIT`) own thin local adoption ADRs and domain-specific test oracles.
+1. Isolate a `gpui-headless` feature in `crates/srx-ui` and fix four live desktop UI bugs Red-First.
+2. Add real-surface test oracles for `srx-tui`, `prangri`, `shulni` (`sn_diff.rs`), and one `srx-xtask` browser smoke runner for `srx-web` and all three arcades.
+3. Add one minimal stateless CI Red-First gate scoped to `tests/*.rs` diffs.
+
+All three repositories (`sharbh`, `prangri`, `shulni`) and all three `xtask` crates (`srx-xtask`, `pn-xtask`, `sn-xtask`) use sole `Apache-2.0` per accepted `ADR-0019` (`sn-base` adds `LLVM-exception`).
+Each repository keeps a separate `std`-only `xtask` crate for independent submodule builds and zero external dependencies.
+Do not add a shared cross-repo runtime crate.
 
 ### Glossary
 
-* **`.agents/doors/*`:** Short Markdown workflow commands (such as `fix.md`, `ship.md`, `land.md`) projected across 6 agent runtimes. `srx-flow/src/doors.rs` caps each file at `3,500` bytes.
-* **`CiTier 1`:** Fast, deterministic pull-request gate (`< 5 min` p95) using path-scoped parallel jobs. Named to avoid collision with `SandboxTier`, `VerifyLane`, `Research Trust Tier`, and `Backend Tier`.
-* **`CiTier 2`:** Live OS window, GPU swapchain, multi-DPI, and hardware verification split between hosted nightly software-GPU runners and signed maintainer pre-release hardware runs.
-* **`Structural Frame Auditor`:** An `O(N)` post-layout and post-display-list verifier enabled in debug and test builds that rejects blank frames, accidental overlaps, occluded safety dialogs, dead click targets, dropped focus, and low contrast.
-* **`real-PTY TUI grids`:** Parsed virtual terminal cell matrices produced by feeding live PTY bytes into `AlacrittyVtBackend`, rather than matching raw ANSI byte streams.
-* **`Shulni differential tests`:** Running the same `.sn` program on the typed SSA IR reference interpreter and on emitted strict ISO C11 (`-std=c11 -pedantic-errors -Werror`), then asserting equal outputs and diagnostics.
+* **`.agents/doors/*`:** Short Markdown agent commands (such as `fix.md`, `ship.md`, `land.md`) capped at `3,500` bytes by `crates/srx-flow/src/doors.rs`.
+* **`.srx/gates.yaml` / `tasks.yaml`:** Submodule adoption-gate and task manifests (`prangri` `20 + 8`, `shulni` `18 + 7`, `tasks.yaml` `30`).
+* **`ADE`:** Agentic Development Environment built by Sharbh.
+* **`AirgapLocal`:** Offline execution profile with zero network access.
+* **`AlacrittyVtBackend`:** Virtual terminal cell parser in `srx-pty` that converts raw PTY bytes into cell grids.
+* **`arcades`:** Three WASM/WebGL2 browser demos (`srx-arcade`, `pn-arcade`, `sn-arcade`).
+* **`CiTier 1`:** Path-scoped Linux-first pull-request checks that target `<= 4 min` per shard and `< 5 min` total wall-clock time across 20 consecutive runs.
+* **`CiTier 2`:** Deferred post-PR live-window, GPU swapchain, and hardware verification described in Future Improvements.
+* **`K-INV-15`:** Surface crate dependency wall enforced by `crates/srx-xtask/src/gui.rs`.
+* **`OverlayDispatcher`:** Event router for modal and overlay layers in `prangri`.
+* **`Refinery`:** Parallel worktree merge queue defined in [workflows.md](./workflows.md).
+* **`SafetyCapsuleCard`:** Top-layer desktop approval dialog in `srx-ui`.
+* **`srx-docgen`:** Pure-Rust documentation sync and verification tool in Sharbh.
+* **`srx-drive`:** Software-rendered Track A UI smoke driver.
+* **`srx-flow`:** Sharbh parallel workflow CLI.
+* **`SrxDisplayList`:** Render primitive list emitted by `prangri`.
+* **`Track A`:** Primary pure-Rust `sharbh` ADE workspace.
+* **`Track B`:** Excluded `prangri` GUI toolkit and `shulni` language submodules.
 
 ## The Problem
 
-Current builds across `sharbh`, `prangri`, and `shulni` ship broken real UI behavior even though existing automated tests pass. Audits across all three repositories identified four concrete root causes:
+Current builds across `sharbh`, `prangri`, and `shulni` ship broken real UI behavior even though current tests pass.
+Four concrete root causes appear in repository audits:
 
-1. **Desktop tests run against a flat rectangle stub, not the real GPUI view.** `HeadlessDesktopBackend::render_frame` (`crates/srx-ui/src/backend.rs:212-357`) draws 4 solid `160x96` color bands and 1 moving pixel. `GpuiSurfaceBackend::render_frame` (`backend.rs:396-409`) delegates to that stub. As a result, `srx-drive smoke`, `srx-drive workloads`, and `srx-ui --smoke-render` never execute `SharbhDesktopView::render` (`crates/srx-ui/src/gpui_app.rs`, `10,434` lines). Existing tests call struct methods directly without a `gpui::TestAppContext` or `gpui::Window`.
-2. **Real UI bugs already exist in `crates/srx-ui` and pass every current test.**
-   * `SharbhDesktopView` implements `gpui::EntityInputHandler` (`crates/srx-ui/src/gpui/input.rs:116-288`), but `SharbhDesktopView::render` (`gpui_app.rs:8998-9291`) never calls `window.handle_input(...)`. In `input.rs`, `active_text_slice` and `active_text_slice_mut` omit 7 of 13 `InputTarget` variants (`WorkspaceSearch`, `EditorCanvas`, `SessionCommand`, `TerminalLive`, `BrowserUrl`, `SchedulePrompt`, `ScheduleCron`). `bounds_for_range` ignores `_range_utf16`, and `character_index_for_point` ignores `_point`.
-   * `palette-card` (`crates/srx-ui/src/gpui/palette.rs:77-94`) attaches `.on_click(|_, _, _| {})` without `cx.stop_propagation()` inside `palette-scrim`, so clicks bubble and close the modal.
-   * `code-tab-close-{rel}` (`crates/srx-ui/src/gpui/code.rs:86-96`) attaches `.on_click(close_editor_tab)` without `cx.stop_propagation()` inside `code-tab-{rel}`, so a close click bubbles and reopens the tab.
-3. **Terminal, web, arcade, and Prangri surfaces skip real execution.**
-   * `crates/srx-tui/src/render.rs:647-672` renders into `ratatui::backend::TestBackend` and returns `"srx-tui smoke render OK"` without checking cell contents, clipping, or live PTY startup.
-   * `crates/srx-web/tests/e2e_live_daemon.rs` checks raw `TcpStream` HTTP strings without a browser engine. `srx-arcade`, `pn-arcade`, and `sn-arcade` only verify `.wasm` compilation and byte budgets; WebGL2 shaders and `boot.js` never run in a browser.
-   * `prangri/crates/pn-shell/src/workbench.rs` checks key chords on 4 fixed panes without pointer hit-test integration across `OverlayDispatcher` or native OS window checks.
-4. **TDD is prose only, and existing verification primitives are unwired.** `.agents/doors/fix.md` asks agents to write a failing test first, but nothing enforces it. `srx-verify::evaluate_bug_refutation` (`crates/srx-verify/src/lanes.rs:842`) and `srx-verify::evaluate_assertion_balance` (`crates/srx-verify/src/gates.rs:180`) exist as unused library functions. Local hash-only receipt files are easy to spoof and break under `git rebase`, `cargo fmt`, `srx-docgen sync`, and parallel Refinery worktrees.
+1. **Desktop tests run against a flat rectangle stub.**
+   `HeadlessDesktopBackend::render_frame` (`crates/srx-ui/src/backend.rs:212-357`) draws four solid `160x96` color bands and one pixel.
+   `GpuiSurfaceBackend::render_frame` (`crates/srx-ui/src/backend.rs:382-395`) delegates to that stub.
+   `srx-drive smoke`, `srx-drive workloads`, and `srx-ui --smoke-render` never execute `SharbhDesktopView::render` (`crates/srx-ui/src/gpui_app.rs`, `10,795` lines).
+   Current unit tests call struct methods directly without a `gpui::TestAppContext` or `gpui::Window`.
 
-The solution removes the stub-only illusion, makes Red-First verification stateless in CI, runs real-surface oracles in path-scoped `CiTier 1` jobs, and separates honest software-GPU nightlies from hardware pre-release sign-off in `CiTier 2`.
+2. **Four live bugs exist in `crates/srx-ui` and pass every current test.**
+   * `SharbhDesktopView` implements `gpui::EntityInputHandler` (`crates/srx-ui/src/gpui/input.rs:116-288`), but `SharbhDesktopView::render` (`gpui_app.rs:8998-9291`) never calls `window.handle_input(...)`.
+     `enum InputTarget` (`gpui_app.rs:76-92`) defines `None` plus 13 active variants, yet `input.rs:81-118` omits seven (`WorkspaceSearch`, `EditorCanvas`, `SessionCommand`, `TerminalLive`, `BrowserUrl`, `SchedulePrompt`, `ScheduleCron`).
+     `active_text_slice` and `active_text_slice_mut` return `Option<&str>` and `Option<&mut String>`, which cannot back `EditorCanvas` (`TextBuffer` rope) or `TerminalLive` (live PTY).
+     `bounds_for_range` and `character_index_for_point` ignore their inputs because `SharbhDesktopView` stores no cached shaped line metrics.
+   * `palette-card` (`crates/srx-ui/src/gpui/palette.rs:95-108`, `on_click` at line `108`) omits `cx.stop_propagation()` inside `palette-scrim`.
+   * `settings-card` (`crates/srx-ui/src/gpui/palette.rs:614`) omits `cx.stop_propagation()` inside `settings-scrim`.
+   * `code-tab-close-{rel}` (`crates/srx-ui/src/gpui/code.rs:90-99`) omits `cx.stop_propagation()` inside `code-tab-{rel}`.
+
+3. **Terminal, web, arcade, `prangri`, and `shulni` gaps remain.**
+   * `crates/srx-tui/src/render.rs:695-724` (`smoke_render_summary`) renders into `ratatui::backend::TestBackend` without cell, clipping, or PTY checks.
+   * `crates/srx-web/tests/e2e_live_daemon.rs` inspects raw `TcpStream` HTTP text without a browser.
+     `crates/srx-web/src/security.rs:41` sets `DOCUMENT_CSP` with `script-src 'self' 'wasm-unsafe-eval'`, whereas static `0 B` JavaScript routes enforce `script-src 'none'`.
+     `srx-arcade`, `pn-arcade`, and `sn-arcade` check only `.wasm` builds and byte limits without browser WebGL2 execution.
+   * `prangri/crates/pn-shell/src/workbench.rs` tests key chords on four fixed panes without pointer hit-tests across `OverlayDispatcher`.
+   * `shulni/crates/sn-xtask/src/sn_diff.rs` (`2,658` lines) already runs C11 differential checks (`cargo xtask sn-diff`).
+     However, `sharbh/.github/workflows/ci.yml:415-416` sets `continue-on-error: true` on `track-b-sn`, and `prangri/.github/workflows/ci.yml:75` hardcodes `SHULNI_SHA` with a duplicate cache key at line `69`.
+
+4. **TDD rules exist in prose only.**
+   `.agents/doors/fix.md` instructs agents to write a failing test first.
+   No CI gate checks whether new integration tests fail on `BASE_SHA`.
 
 ## Goals
 
-* **Eliminate silent real-UI defects before merge:** Catch blank frames, accidental overlaps, occluded safety dialogs, dead click targets, click-propagation bugs, focus traps, and broken IME via real view/layout/input execution and the `Structural Frame Auditor`.
-* **Enforce unspoofable Red-First TDD mechanically:** Run stateless CI differential replay (`BASE_SHA + ΔT` fails with a runtime assertion error or explicit compile-fail marker; `HEAD` passes; `srx-verify::evaluate_assertion_balance` blocks assertion drops). Provide a fast (`< 10 s`) worktree-local `cargo xtask tdd` DX helper. Isolate unverified visual exploration on `spike/*` branches and draft PRs.
-* **Cover all Trinity surfaces with sharp native oracles:**
-  * `srx-ui`: Execute real `SharbhDesktopView::render` layout, hit-tests, click propagation, focus, and IME via headless `VisualTestContext`.
-  * `srx-tui`: Assert cell grids, clipping, and focus via `TestBackend` (95%) plus 2–3 Unix real-PTY `AlacrittyVtBackend` smoke tests.
-  * `srx-web` and 3 arcades (`srx-arcade`, `pn-arcade`, `sn-arcade`): Execute in path-filtered headless Chromium via a pure-Rust loopback CDP client that preserves `srx-web`'s `0 B` JS and `script-src 'none'` CSP.
-  * `prangri`: Test pointer hit-tests across `OverlayDispatcher`, scroll viewports, focus, and IME on pure-Rust `pn-*` crates.
-  * `shulni`: Normalize failure identities, run toolchain-tagged differential C11 vs. SSA IR interpreter checks, and verify `sn-arcade` via CDP.
-* **Keep PR CI fast and policy-compliant:** Hold `CiTier 1` wall-clock runtime under `5 min` p95 via path-scoped Linux-first parallel jobs. Keep `srx-xtask`, `pn-xtask`, and `sn-xtask` strictly zero-dependency (`std`-only). Preserve `K-INV-15` walls, `deny.toml` license rules, and existing `.srx/gates.yaml` counts (`prangri` `20 + 8`, `shulni` `18 + 7`, `tasks.yaml` `30`).
-* **Produce fast, actionable failure output:** Emit stable `[T1:*]`/`[T2:*]` prefixes, `< 20`-line causal counterexamples, self-contained `target/ui-artifacts/<surface>/<test-id>/` bundles, and one copy-pasteable repro command.
-* **Establish honest `CiTier 2` and safe rollout:** Run hosted nightly software-GPU checks with automated `git bisect`, require signed maintainer hardware pre-release attestation (`cargo xtask gui verify-live --hardware`), store visual baselines outside Git, and roll out in 4 grandfathered phases with a 1-line `mode: warn` rollback.
+* Detect blank desktop frames, sibling control overlaps, occluded `SafetyCapsuleCard` dialogs, click-propagation bugs, focus loss, and broken IME before merge.
+* Keep `gpui-native` free of `gpui/test-support` in every production `srx-ui` build.
+* Replace stub checks with native oracles:
+  * `srx-ui`: Execute `SharbhDesktopView::render` with `VisualTestContext` direct assertions and `proptest` sweeps.
+  * `srx-tui`: Assert cell grids, clipping, and focus with `TestBackend`, plus 2–3 Unix real-PTY `AlacrittyVtBackend` smoke tests.
+  * `srx-web` and arcades: Run one `std`-only headless-browser smoke runner in `crates/srx-xtask/src/cdp.rs` that checks exact per-route CSP headers and WebGL2 state.
+  * `prangri`: Test pointer hit-tests across `OverlayDispatcher`, scroll viewports, focus, and IME in `pn-shell`.
+  * `shulni`: Extend `sn-xtask/src/sn_diff.rs` with SSA IR comparison, OS-gated sanitizers, target-triple tags, and `10 s` timeouts.
+* Enforce stateless CI Red-First checks on `tests/*.rs` diffs inside `pull_request` workflows without local receipt databases.
+* Keep each `CiTier 1` shard at `<= 4 min` p95 and total PR wall-clock time under `5 min` across 20 consecutive runs.
+* Emit `< 20`-line `[T1:*]` counterexamples, self-contained bundles under `target/ui-artifacts/<surface>/<test-id>/`, and one reproduction command per failure.
+* Preserve sole `Apache-2.0` (`ADR-0019`), `K-INV-15`, `deny.toml`, zero-dependency `xtask` crates, and `.srx/gates.yaml` / `tasks.yaml` counts.
 
 ## Non-Goals
 
-* Committing whole-app golden screenshot PNG files into Git history.
-* Adding Node.js, Playwright, `chromiumoxide`, `tokio`, `reqwest`, `hyper`, or shell scripts to `xtask` crates or `K-INV-15` surface crates.
-* Allowing unattended agents to self-exempt UI bugs onto `main` with a `--visual-spike` flag.
-* Running full 3-OS + Chromium + GPUI matrices unconditionally on every pull request.
-* Attaching self-hosted GPU GUI runners to untrusted public pull requests.
-* Changing existing hardcoded `.srx/gates.yaml` adoption-gate counts or `tasks.yaml` counts.
-* Adding a shared cross-repo Rust crate dependency between `sharbh`, `prangri`, and `shulni`.
+* Do not commit whole-app reference screenshot PNG files into Git history.
+* Do not build a local `session.yaml` receipt database, `tdd <red|green|status|amend>` commands, or `Srx-Tdd-Receipt` commit trailers.
+* Do not duplicate the 6-field Verdict Envelope or link `srx-verify` from `std`-only `srx-xtask`.
+* Do not duplicate browser CDP clients inside `pn-xtask` or `sn-xtask`.
+* Do not add Node.js, Playwright, `chromiumoxide`, `tokio`, `reqwest`, `hyper`, or shell scripts to `xtask` or `K-INV-15` crates.
+* Do not ship `CiTier 2` nightly software-GPU runners, automated `git bisect`, off-Git baseline storage, or hardware attestation in this plan.
+* Do not allow unverified visual-spike exemptions onto `main`.
+* Do not run full 3-OS matrices on every pull request.
+* Do not attach self-hosted GPU runners to untrusted public pull requests.
+* Do not modify hardcoded `.srx/gates.yaml` counts (`prangri` `20 + 8`, `shulni` `18 + 7`) or `tasks.yaml` (`30`).
+* Do not share a cross-repo Rust crate dependency between `sharbh`, `prangri`, and `shulni`.
 
 ## Open Questions
 
-* **Question 1:** Does `gpui` with `test-support` compile cleanly on `ubuntu-latest` without `gpui_platform` (Wayland/X11/Metal dependencies), and do all transitive crates pass `cargo deny check --config deny.toml`?
-* **Question 2:** Verified: `crates/srx-ui/Cargo.toml` gates `gpui` and `gpui_platform` behind optional `gpui-native`, and `crates/srx-xtask/src/gui.rs` checks `cargo tree --no-default-features -p srx-ui`. Adding a non-default feature `gpui-headless = ["dep:gpui", "gpui/test-support"]` (not in `[dev-dependencies]`) preserves `K-INV-15`; the remaining check is Question 1 (`cargo deny check --config deny.toml --features srx-ui/gpui-headless` and Linux headless build without `gpui_platform`, with an excluded `crates/srx-ui-harness` crate as fallback).
-* **Question 3:** Which off-Git content-addressed store should hold `CiTier 2` visual baseline PNGs keyed by SHA-256 manifest (GitHub Release assets or Cloudflare R2)?
-* **Question 4:** For cross-submodule PRs (`sharbh` bumping `prangri` or `shulni`), should CI replay the test against the old submodule SHA automatically or require a companion commit trailer?
+* **Question 1 (Phase 0 Step 1 gate):** Does `crates/srx-ui` with `--features gpui-headless` compile on `ubuntu-latest` without `gpui_platform` (Wayland, X11, or Metal libraries), and do all transitive crates pass `cargo deny check --config deny.toml --features srx-ui/gpui-headless`?
+  If either check fails, fall back to an excluded `crates/srx-ui-harness` crate.
 
 ## Critical User Journeys (CUJs)
 
-### CUJ 1: Fix a Real Desktop UI Bug with Red-First TDD
+### CUJ 1: Fix a Live `srx-ui` Bug Red-First
 
-* **Given:** A developer or agent fixes the `code-tab-close-{rel}` click-bubbling bug or the unwired IME handler in `crates/srx-ui`.
-* **When:** They write a `VisualTestContext` test, run `cargo xtask tdd red --crate srx-ui --test <name>`, observe a structured `[T1:HITTEST]` or `[T1:IME]` failure, apply the fix, run `cargo xtask tdd green`, and open a PR.
-* **Then:** CI checks out `BASE_SHA`, applies only the test patch `ΔT`, confirms the test fails with a runtime assertion error, runs `HEAD`, confirms it passes with no assertion drops, and merges green within `5 min`.
+* **Given:** A developer or agent fixes `palette-card`, `settings-card`, `code-tab-close-{rel}`, or IME input in `crates/srx-ui`.
+* **When:** They add a `VisualTestContext` test in `crates/srx-ui/tests/gpui_headless_e2e.rs`, run `cargo test -p srx-ui --features gpui-headless`, confirm failure, fix the bug, and open a PR.
+* **Then:** CI checks out `BASE_SHA`, applies only `tests/*.rs` diffs, confirms failure, runs `HEAD`, confirms pass with zero assertion drops, and completes within `5 min`.
 
-### CUJ 2: Block a Tautological or Mock-Only UI Fix
+### CUJ 2: Block a Tautological or Weakened Test PR
 
-* **Given:** An autonomous agent writes a production UI change `ΔP` and adds a test `ΔT` that either passes on `BASE_SHA`, only asserts a stub band, or drops existing assertions.
-* **When:** The PR triggers `CiTier 1` differential replay.
-* **Then:** CI rejects the PR with a `< 20`-line diagnostic stating that `B + ΔT` already passed (or that assertion count dropped) and blocks merge until a real failing-on-base invariant test exists.
+* **Given:** A PR changes both `src/` and `tests/*.rs`, yet the new test passes on `BASE_SHA`, deletes `assert*!` calls, or adds `#[ignore]`.
+* **When:** The PR triggers `tdd-replay` in `CiTier 1`.
+* **Then:** CI fails with `[T1:TDD]` and a `< 20`-line message that names the exact defect and blocks merge.
 
-### CUJ 3: Graduate an Exploratory Visual Spike to `main`
+### CUJ 3: Graduate Visual Exploration from a Spike Branch
 
-* **Given:** A developer experiments with layout spacing, theme tokens, or WGSL shaders on a `spike/*` branch or draft PR.
-* **When:** They iterate freely without a Red-First failure receipt, then prepare to merge the final design into `main`.
-* **Then:** `main` rejects unverified visual-spike flags; the PR merges only after at least one deterministic `CiTier 1` structural, layout, accessibility, or CDP invariant test covers the change.
+* **Given:** A developer tests layout spacing, theme tokens, or WGSL shaders on a `spike/*` branch or draft PR.
+* **When:** They prepare to merge into `main`.
+* **Then:** `main` accepts the merge only after at least one deterministic `CiTier 1` test covers the change.
 
-### CUJ 4: Triage a Web, Arcade, or TUI Regression Under 2 Minutes
+### CUJ 4: Triage a Surface Regression Under 2 Minutes
 
-* **Given:** A PR modifies `srx-web`, `srx-arcade`, or `srx-tui` and breaks CSP compliance, WebGL2 shader compilation, or terminal alternate-screen cleanup.
-* **When:** Only the matching path-scoped `CiTier 1` shard (`ui-web-cdp` or `ui-tui-pty`) runs on Linux.
-* **Then:** The job fails with `[T1:CDP]` or `[T1:PTY]`, prints a `< 20`-line counterexample plus one copy-pasteable repro command, and writes a self-contained bundle under `target/ui-artifacts/<surface>/<test-id>/` (DOM + console/CSP JSONL + PNG, or raw `.ansi` + parsed cell grid).
-
-### CUJ 5: Catch Live Window and GPU Swapchain Regressions Before Release (`CiTier 2`)
-
-* **Given:** A change triggers a Metal/Vulkan/DX12 swapchain defect or mixed-DPI scaling glitch that headless `CiTier 1` tests cannot observe.
-* **When:** The hosted nightly software-GPU suite (Lavapipe/Wayland, WARP, macOS offscreen) executes, or a maintainer runs `cargo xtask gui verify-live --hardware` before a release.
-* **Then:** Nightly failure automatically opens a blocking issue with `git bisect` culprit output and off-Git diff images, and `cargo xtask release readiness` requires a signed hardware attestation before release promotion.
+* **Given:** A PR breaks `srx-tui`, `srx-web`, an arcade, `prangri`, or `shulni`.
+* **When:** Only the affected `CiTier 1` shard runs on Linux.
+* **Then:** The job prints a `< 20`-line `[T1:*]` counterexample, writes a bundle under `target/ui-artifacts/<surface>/<test-id>/`, and prints one reproduction command.
 
 ## Technical Plan (Architecture)
 
-### 1. System Architecture Overview (Three Planes)
-
-The architecture separates three orthogonal planes so CI scheduling changes never alter TDD semantics or test oracles:
-
-* **Plane A (TDD Process and Verdict Envelope):** `cargo xtask tdd` contracts, stateless CI differential replay, and a versioned 6-field Verdict Envelope.
-* **Plane B (Surface Oracles):** Real view, layout, hit-test, focus, IME, terminal grid, browser CDP, and compiler differential verifiers.
-* **Plane C (Execution Cadence):** Path-scoped `CiTier 1` PR shards (`< 5 min` p95) and split `CiTier 2` nightly/hardware verification.
-
 ```mermaid
 flowchart LR
-    A["Developer or Agent"] --> B["xtask tdd DX Helper"]
-    B --> C["Pull Request"]
-    C --> D["CI Differential Replay"]
-    D --> E["Path-Scoped CiTier 1 Shards"]
-    E --> F["Merge to main"]
-    F --> G["CiTier 2 Nightly Software-GPU"]
-    F --> H["Maintainer Hardware Sign-Off"]
+    A["Real-Surface Oracles"] --> B["Stateless tests/*.rs Replay"]
+    B --> C["Path-Scoped CiTier 1 Shards"]
+    C -->|"Pass"| D["Merge to main"]
+    C -->|"Fail"| E["Counterexample and Artifact Bundle"]
 ```
 
-All three repositories emit the same **6-field Verdict Envelope (`schema_version = 1`)** in YAML/JSONL so `.agents/doors/*` and `srx-flow` stay decoupled from per-repo runners:
+### 1. Desktop (`srx-ui`) `gpui-headless` Split and Four Live Bug Fixes
 
-| Field | Type | Meaning |
+* **Feature isolation:**
+  Keep `gpui-native = ["dep:gpui", "dep:gpui_platform"]` untouched in `crates/srx-ui/Cargo.toml`.
+  Add `gpui-headless = ["dep:gpui", "gpui/test-support"]` as a separate non-default feature.
+  Never add `gpui-headless` as a dependency of `gpui-native`.
+  Add a check in `crates/srx-xtask/src/gui.rs` and CI that fails if `test-support` appears in `cargo tree --prefix none -p srx-ui --features gpui-native`.
+  `crates/srx-xtask/src/gui.rs:195-204` checks `cargo tree --prefix none -p srx-ui` (default features), so `K-INV-15` stays clean.
+  Update `crates/srx-ui/src/lib.rs:10-13` to gate `pub mod gpui;` and `pub mod gpui_app;` on `#[cfg(any(feature = "gpui-native", feature = "gpui-headless"))]`.
+  Update the doc comment at `crates/srx-ui/src/gpui/mod.rs:1`.
+  Gate `gpui_platform`-specific `run_native_window_with_fonts` in `crates/srx-ui/src/gpui_app.rs` on `#[cfg(feature = "gpui-native")]`.
+  Add `proptest.workspace = true` to `crates/srx-ui/Cargo.toml` `[dev-dependencies]`.
+
+* **Pixel boundary:**
+  GPUI `VisualTestContext` executes a stub renderer with zero RGBA pixels.
+  Use it for `SharbhDesktopView::render` layout bounds, hitboxes, click propagation, focus traversal, and IME assertions directly inside `srx-ui`.
+  Do not write `.ppm` files from `VisualTestContext`.
+  Do not reuse `prangri` WCAG or CVD code across repositories.
+  Restrict `.ppm` bundles to pixel backends (`srx-drive` and `pn-render::SoftwareCompositor`).
+  Defer generalized cross-surface `StructuralFrameAuditor` extraction until `srx-ui` invariants run with zero false positives.
+
+* **IME and `InputTarget` adapter design:**
+  Call `window.handle_input(...)` inside `SharbhDesktopView::render` (`crates/srx-ui/src/gpui_app.rs`).
+  Replace `active_text_slice` (`Option<&str>`) and `active_text_slice_mut` (`Option<&mut String>`) in `crates/srx-ui/src/gpui/input.rs` with adapter methods on `SharbhDesktopView`.
+  Keep modal precedence: `approval_capsule_open` blocks edits; `palette_open` maps to `palette_query`; `settings_open` maps to `ag.settings_search`.
+  Map all 13 non-`None` `InputTarget` variants:
+
+| `InputTarget` Variant | Backing Target | Adapter Operation |
 | :--- | :--- | :--- |
-| `lane` | string | Gate lane identifier (`ci_tier_1`, `ci_tier_2`, or `verify_lane_2`). |
-| `red_proof_status` | enum | `verified`, `compile_fail_opt_in`, `not_required_refactor`, `not_required_test_only`, `exempt_docs`, or `failed`. |
-| `green_proof_status` | enum | `pass`, `fail`, or `blocked_missing_prereq`. |
-| `invariants_passed` | array | Passed auditor and oracle rule IDs (for example `no_blank_frame`, `hit_test_a11y_parity`). |
-| `budget_delta` | map | Wall-clock milliseconds per surface and memory or binary-size deltas where applicable. |
-| `counterexamples` | array | Compact (`< 20`-line) causal failures with artifact bundle paths and repro commands. |
+| `QuickOpen` | `workspace.quick_open_query` | `String` read and replace |
+| `WorkspaceSearch` | `workspace.workspace_search_query` | `String` read and replace |
+| `EditorFind` | `editor_find_buf` | `String` read and replace |
+| `EditorLine` | `editor_line_buf` | `String` read and replace |
+| `SessionCommand` | `session_input_buf` | `String` read and replace |
+| `ChatComposer` | `ag.chat_composer.input` | `String` read and replace |
+| `InlineCommand` | `ag.inline_cmd_prompt` | `String` read and replace |
+| `BrowserUrl` | `ag.browser_url` | `String` read and replace |
+| `SettingsSearch` | `ag.settings_search` | `String` read and replace |
+| `SchedulePrompt` | `ag.schedule_prompt` | `String` read and replace |
+| `ScheduleCron` | `ag.schedule_cron` | `String` read and replace |
+| `EditorCanvas` | Active tab `srx_editor::TextBuffer` rope | UTF-16 range read and edit |
+| `TerminalLive` | Active terminal PTY stream | Preedit in `ime_state`; commit writes to PTY |
 
-### 2. Red-First TDD Engine: Stateless CI Replay and Local DX Helper
+  Cache the active input element's `gpui::ShapedLine` and origin bounds during paint.
+  Use that cache inside `bounds_for_range` and `character_index_for_point` to compute glyph rectangles and UTF-16 indices.
 
-#### Authoritative CI Differential Replay (`cargo xtask tdd verify-range --base <sha>`)
+* **Click-propagation fixes:**
+  Call `cx.stop_propagation()` inside `palette-card` (`crates/srx-ui/src/gpui/palette.rs:108`).
+  Call `cx.stop_propagation()` inside `settings-card` (`crates/srx-ui/src/gpui/palette.rs:614`).
+  Call `cx.stop_propagation()` inside `code-tab-close-{rel}` (`crates/srx-ui/src/gpui/code.rs:90-99`).
 
-CI acts as the sole authoritative Red-First boundary. It does not trust mutable local receipt files.
+* **Direct `srx-ui` invariants and `proptest` sweeps:**
+  Assert non-empty layout bounds, zero overlap between sibling controls, `SafetyCapsuleCard` top-band non-occlusion, click isolation, focus reachability, and IME round-trips.
+  Run `proptest` sweeps across viewports (`320x240` to `3840x2160`), DPI (`1x` to `3x`), font scales (`0.8x` to `2.0x`), 0/1/10k rows, and RTL/CJK/IME preedit strings.
 
-* Partition `BASE_SHA..HEAD` into production paths (`ΔP`) and test paths (`ΔT`). Auto-exempt doc, `plan/`, `CHANGELOG.d/`, and dossier-only diffs.
-* When `ΔP != ∅` and `ΔT != ∅`: create an ephemeral Git worktree at `BASE_SHA` with an isolated `CARGO_TARGET_DIR`, apply only `ΔT`, and execute only affected crate test targets. Require `red_kind` to be a runtime assertion failure (`test_fail`), or an explicit missing-symbol compile failure when the PR declares `--red-compile` for net-new public APIs.
-* Run the same targets on `HEAD` (`B + ΔT + ΔP`) and require exit `0`. Call `srx-verify::evaluate_bug_refutation` (`crates/srx-verify/src/lanes.rs:842`) and `srx-verify::evaluate_assertion_balance` (`crates/srx-verify/src/gates.rs:180`) to block assertion drops and newly ignored tests.
-* If `ΔP != ∅` and `BASE_SHA + ΔT` passes, fail with: `"New tests pass without production diff ΔP — either ΔP is untested or ΔT is tautological."`
-* When `ΔT == ∅` (pure refactor), allow with zero Red ceremony if existing tests pass at both `BASE_SHA` and `HEAD`.
-* When `ΔP == ∅` (test-only cleanup), allow if `BASE_SHA + ΔT` passes.
-* For cross-submodule PRs (`sharbh` updating a `prangri` or `shulni` pointer), replay the new `sharbh` test against the previous submodule SHA (red) and the updated submodule SHA (green).
+### 2. Real-Surface Oracles: `srx-tui`, Browser Runner, `prangri`, and `shulni`
 
-#### Worktree-Local DX Helper (`cargo xtask tdd <red|green|status|amend>`)
+* **TUI (`srx-tui`):**
+  Add `srx-pty` and `srx-pty-sys` to `crates/srx-tui/Cargo.toml` `[dev-dependencies]`.
+  Verify `cargo xtask gui wall` against `FORBIDDEN_TUI_CRATES` (`crates/srx-xtask/src/gui.rs:75`).
+  Assert cell grids, clipping, overlays, and keystrokes with `ratatui::backend::TestBackend`.
+  Add 2–3 Unix real-PTY smoke tests that feed live bytes into `AlacrittyVtBackend` (`TERM=xterm-256color`, `80x24` and `120x40`).
+  Use predicate waits with bounded timeouts, zero fixed `sleep` calls, and process-group cleanup.
 
-* Provide fast inner-loop feedback (`< 10 s`) with `--crate <name> --test <filter>`.
-* Store session state at `git rev-parse --git-path srx-tdd/session.yaml` so linked worktrees and submodules never collide or dirty `git status`.
-* Hash normalized structured failure identity (`crate`, `test_binary`, `test_name`, `failure_kind`, normalized message or diagnostic code with paths, addresses, and line numbers stripped) plus sorted code/test blob hashes (excluding auto-synced docs, `plan/`, and `CHANGELOG.d/`).
-* Stamp compact `Srx-Tdd-Receipt: v1:<red_hash>:<green_hash>:<tier>` or `Srx-Tdd-Test: <crate>::<test>` trailers on commits. Do not block intermediate local WIP commits in `pre-commit`; validate in `pre-push`, `xtask flow enqueue`, and CI.
-* Recover from flawed red-first tests with `cargo xtask tdd red --amend --reason "<cause>"`, which re-runs the revised test against the pre-fix baseline. On hash mismatch, `tdd green` prints the changed symbol and recovery command.
-* **Branch-boundary cushioning:** Allow unverified visual exploration on `spike/*` branches and draft PRs. Reject visual-spike exemptions on merge into `main` until at least one deterministic `CiTier 1` structural, layout, accessibility, or CDP invariant covers the change.
+* **Single headless-browser smoke runner (`crates/srx-xtask/src/cdp.rs`):**
+  Keep one `std`-only browser runner (`~500–700` lines, zero external crates) in `crates/srx-xtask/src/cdp.rs`.
+  Do not add `cdp.rs` to `pn-xtask` or `sn-xtask`.
+  Do not add `crates/srx-web/tests/cdp_smoke.rs`, because excluded `srx-xtask` cannot be imported by workspace crates.
+  Run `cdp.rs` from outside against `srx-web`, `srx-arcade`, `pn-arcade`, and `sn-arcade`.
+  Use `--headless=new --dump-dom` or `--screenshot` for static checks that need no input events.
+  For interactive checks, use `--remote-debugging-pipe` on Unix or ephemeral `127.0.0.1:0` loopback WebSocket on non-Unix.
+  Use per-run temporary profiles and RAII kill-on-drop process groups (no warm browser pools).
+  Send interactive inputs with `Input.dispatchMouseEvent` and `Input.dispatchKeyEvent`.
+  Assert exact per-route CSP headers:
+  * `srx-web` document routes enforce `DOCUMENT_CSP` (`script-src 'self' 'wasm-unsafe-eval'`, `crates/srx-web/src/security.rs:41`).
+  * Static `0 B` JavaScript routes enforce `script-src 'none'`.
+  Launch `srx-arcade`, `pn-arcade`, and `sn-arcade` with `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`.
+  Assert zero console, page, or CSP errors, a non-null WebGL2 context, a non-monochrome framebuffer sample, and one input state transition.
+  Resolve the browser binary in order: `SRX_CHROMIUM_BIN`, pinned Chrome-for-Testing cache (SHA-256 check with OS tools or `crates/srx-xtask/src/sha256.rs`), or system Chromium.
+  Fail closed in CI; report `blocked_missing_prereq` locally under `AirgapLocal`.
 
-### 3. Desktop (`srx-ui`) `gpui-headless` Split and Always-On Structural Frame Auditor
+* **Prangri (`pn-*`):**
+  Add pointer hit-tests across `OverlayDispatcher`, scroll viewports, focus traversal, and IME checks in `prangri/crates/pn-shell/tests/hittest_and_overlay.rs`.
+  Run them against pure-Rust `pn-*` crates (`pn-render::SoftwareCompositor`, `pn-diff`).
+  Replace hardcoded `SHULNI_SHA` at `prangri/.github/workflows/ci.yml:75` with `prangri/.srx/shulni.lock` (single-line `sha=<40-hex-sha>` format).
+  Remove the duplicate cache key at `prangri/.github/workflows/ci.yml:69`.
+  Keep `prangri/.srx/gates.yaml` (`20 + 8`) unchanged.
 
-* **Feature split preserving `K-INV-15`:**
-  * Add `gpui-headless = ["dep:gpui", "gpui/test-support"]` to `crates/srx-ui/Cargo.toml` without `gpui_platform` (no Wayland, X11, or Metal dependencies).
-  * Change `gpui-native` to `["gpui-headless", "dep:gpui_platform"]`.
-  * Keep `srx-ui --no-default-features` free of `gpui` so `crates/srx-xtask/src/gui.rs` (`K-INV-15`) stays green. If `cargo deny check --config deny.toml --features srx-ui/gpui-headless` flags any transitive crate in `gpui/test-support`, fall back to an excluded `crates/srx-ui-harness` crate.
-* **Explicit pixel boundary:**
-  * GPUI `VisualTestContext` runs a stub renderer (no RGBA pixels). Use it strictly for real `SharbhDesktopView::render` layout, hitboxes, click propagation, focus, and IME.
-  * Use `HeadlessDesktopBackend` (`srx-drive`) for Track A software-pixel swatches and workloads.
-  * Use `prangri` (`pn-render::SoftwareCompositor` + `pn-diff`) for Track B software-pixel, layout, and widget invariants.
+* **Shulni (`srx-sn`):**
+  Extend `shulni/crates/sn-xtask/src/sn_diff.rs` (`2,658` lines, `cargo xtask sn-diff`) instead of a new differential harness.
+  Add SSA IR interpreter comparison where absent.
+  Tag diagnostics with target triple and compiler family (`gcc`, `clang`, or `msvc`).
+  Enable `-fsanitize=undefined,address` only on supported Clang and GCC targets; omit it on MSVC.
+  Set `ASAN_OPTIONS=detect_leaks=0` where leak detection is unsupported.
+  Enforce a `10 s` per-test timeout plus output and memory limits.
+  Keep `shulni` `hook pre-tool` intact.
+  Keep `shulni/.srx/gates.yaml` (`18 + 7`) and `tasks.yaml` (`30`) unchanged.
 
-```mermaid
-flowchart TD
-    A["Real View or Widget Render"] --> B["Scene, Layout, and Hitbox Tree"]
-    B --> C["Structural Frame Auditor"]
-    C --> D["Five-Law Check"]
-    D -->|Pass| E["Verdict Envelope pass"]
-    D -->|Fail| F["Compact Counterexample and Artifact Bundle"]
-```
+### 3. Stateless CI Red-First Gate, Submodule Order, and Shards
 
-* **Always-On Structural Frame Auditor (`O(N)` debug/test hook):**
-  Enabled on every test frame across `srx-ui`, `pn-core`/`pn-render`/`pn-widgets`, `srx-tui`, and `srx-web`:
-  1. *No Blank Frame:* Non-empty viewport emits visible draw primitives with non-zero foreground/background contrast delta.
-  2. *No Accidental Overlap or Clip:* Non-overlay sibling layout rects have zero intersection area; interactive controls stay inside viewport or scroll bounds. Intentional overlaps (tooltips, badges, shadows) declare `Overlay` or `Decorative` roles.
-  3. *Safety Capsule Non-Occlusion:* `SafetyCapsuleCard` and security modals occupy the top z-band with zero overlap from lower bands.
-  4. *Zero Dead Controls (Hit-Test and `AccessKit`/ARIA Parity):* Interactive nodes meet minimum target size, resolve to themselves at their center hit-test point, stop click propagation where nested, and stay reachable via keyboard focus without traps or loss to `None`.
-  5. *Dynamic Contrast Law:* Verify WCAG/APCA contrast directly against resolved foreground and background tokens (reusing Prangri's 44-state WCAG/CVD math).
-* **Property fuzzing:** Run `proptest` sweeps across viewports (`320x240` to `3840x2160`), DPI (`1x`, `1.5x`, `2x`, `3x`), font scales (`0.8x`–`2.0x`), 0/1/10k rows, and RTL/CJK/IME preedit strings. Ban whole-app screen golden PNGs from `CiTier 1`; restrict exact PPM goldens to deterministic low-level primitives (`pn-diff`, `srx-drive` swatches).
-* **Phase 0 proof-of-concept fixes (Red-First):**
-  * Wire `window.handle_input(...)` in `SharbhDesktopView::render` (`crates/srx-ui/src/gpui_app.rs`), cover the remaining 7 `InputTarget` variants in `crates/srx-ui/src/gpui/input.rs`, and implement real range/point math in `bounds_for_range` and `character_index_for_point`.
-  * Add `cx.stop_propagation()` to `palette-card` (`crates/srx-ui/src/gpui/palette.rs:77-94`) and `code-tab-close-{rel}` (`crates/srx-ui/src/gpui/code.rs:86-96`).
+* **Local loop:**
+  Developers and agents run plain `cargo test` locally.
+  No `session.yaml`, `Srx-Tdd-Receipt` trailer, `.srx/tdd.yaml` database, or `pre-push` receipt check is used.
 
-### 4. Surface Oracles: TUI, Pure-Rust Loopback CDP, Prangri, and Shulni
+* **Stateless CI command (`cargo xtask tdd verify-range --base <sha>`):**
+  Implement `crates/srx-xtask/src/tdd.rs` (`std`-only, zero `srx-verify` linkage) and wire it in `crates/srx-xtask/src/main.rs` and `crates/srx-xtask/src/lib.rs`.
+  Emit plain exit codes and `< 20`-line `[T1:TDD]` text output.
+  If JSONL output is later required, reuse `VerificationEnvelope` field names from `specs/verify.md`.
+  Scope differential replay to integration tests under `tests/*.rs`:
+  1. Auto-exempt doc-only, `plan/`, `CHANGELOG.d/`, and `dossiers/` diffs.
+  2. When both `src/` files (`ΔP`) and `tests/*.rs` files (`ΔT`) change, create a temporary Git worktree at `BASE_SHA` with an isolated `CARGO_TARGET_DIR`.
+  3. Apply only `ΔT` in that worktree, run affected crate integration tests, and require failure.
+     Accept compile failure only when the PR body sets `Red-Compile: true` for new public APIs.
+  4. Run the same integration tests on `HEAD` and require exit `0`.
+  5. Check every changed `tests/*.rs` diff (including `ΔP == ∅`): net `assert*!` macro calls must not decrease, and `#[ignore]` count must not increase.
+  6. When `ΔP != ∅` and `ΔT == ∅`, run affected tests at `HEAD` and emit a warning unless the PR body sets `Refactor-Only: true`.
 
-* **TUI (`srx-tui`):** Use `ratatui::backend::TestBackend` for 95% of deterministic cell-grid, clipping, overlay, and keystroke assertions. Add 2–3 Unix real-PTY smoke tests reusing `srx-pty-sys` and `AlacrittyVtBackend` (`TERM=xterm-256color`, `80x24` and `120x40`, predicate waits with bounded timeouts, zero fixed `sleep`, strict process-group cleanup). Keep Windows ConPTY in `CiTier 2` until parity is proven.
-* **Web and Arcades (`srx-web`, `srx-arcade`, `pn-arcade`, `sn-arcade`):**
-  * Implement a ~350-LOC zero-dependency pure-Rust loopback CDP client inside `xtask` (`std::net::TcpStream`, HTTP `/json/version`, RFC 6455 loopback WebSocket with inline SHA-1/Base64, minimal JSON-RPC). No Node.js, Playwright, `tokio`, `reqwest`, or `hyper`.
-  * Run checks via CDP `Runtime.evaluate` in an isolated inspector world so `srx-web`'s `0 B` JS and `script-src 'none'` CSP remain intact.
-  * Pin a Chrome-for-Testing revision with SHA-256 verification. Launch WebGL2 arcades with `--headless=new --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`. Use ephemeral `127.0.0.1:0` ports, per-run temp profile directories, and RAII kill-on-drop process groups.
-  * Resolve binary via `SRX_CHROMIUM_BIN` -> pinned cache -> system Chrome/Chromium. Fail closed in CI; report `Blocked_MissingPrereq` locally under `AirgapLocal`.
-  * Verify zero console/page/CSP errors, non-null WebGL2 context, non-monochrome framebuffer sample, ARIA/bounds non-overlap, and 1 real input state transition.
-* **Prangri (`pn-*`):** Add pointer hit-testing across `OverlayDispatcher`, scroll viewports, focus/IME invariants, and the `Structural Frame Auditor` on pure-Rust `pn-*` crates (`pn-render::SoftwareCompositor`, `pn-diff`, `pn-widgets`). Keep `pn-ffi --features link-wave2` parity in a separate CI job. Do not change hardcoded `.srx/gates.yaml` counts (`20 + 8`).
-* **Shulni (`srx-sn`):** Run negative and diagnostic compiler tests through `cargo test` assertions (never raw `srx-sn` exit codes). Tag C11 differential receipts with target triple and compiler family (`gcc`/`clang`/`msvc`). Compare the SSA IR reference interpreter against strict ISO C11 (`-std=c11 -pedantic-errors -Werror -fsanitize=undefined,address`). Add `sn-arcade` CDP smoke. Do not change hardcoded `.srx/gates.yaml` (`18 + 7`) or `tasks.yaml` (`30`) counts.
+* **Submodule order:**
+  Land cross-repo changes inside-out (`shulni`, then `prangri`, then `sharbh`).
+  Do not replay old submodule SHAs in shallow PR clones.
 
-### 5. Observability, Diagnostics, and Artifact Bundle Contract
+* **ADR slots and governance:**
+  Target `sharbh/adr/0023-tdd.md` (next free slot after `design/morph.md` proposed `adr/0021-morph.md` and `design/mesh.md` proposed `adr/0022-mesh.md` in `design/README.md`).
+  Register it in `adr/README.md`.
+  Target `prangri/adr/0008-testing.md` and `shulni/adr/0007-testing.md` (`shulni/adr/0006-airgap-proximity.md` is already accepted).
+  Keep `.agents/doors/{fix,ship,land}.md` below `MAX_DOOR_BYTES = 3500` (`crates/srx-flow/src/doors.rs`).
+  Re-render agent files with `cargo xtask flow agents render` and verify with `cargo xtask flow agents check`.
+  Keep all `xtask` crates compliant with `unsafe_code = "forbid"` and `unwrap_used` / `expect_used` = `"deny"`.
 
-* **Stable prefixes:** `[T1:LAYOUT]`, `[T1:HITTEST]`, `[T1:IME]`, `[T1:PTY]`, `[T1:CDP]`, `[T1:SHULNI]`, `[T2:GPU]`, and `[T2:VISUAL]`, explicitly naming PR-blocking (`CiTier 1`) vs. nightly/pre-release (`CiTier 2`) status.
-* **Compact `< 20`-line causal counterexamples** for local `7B`–`14B` and cloud agent repair loops:
-  * UI: `OVERLAP(node=#save_btn [120..180,40..64], node=#cancel_btn [170..230,40..64], viewport=800x600@2x)` or `DEAD_CONTROL(target=#submit, actual_hit=#toast_backdrop, point=150,52)`.
-  * TUI: minimal `(row, col, expected_cell, actual_cell)` diff plus keystroke sequence.
-  * Shulni: minimal shrunk `.sn` reproducer, IR-vs-C11 divergence, and source-map span.
-* **Self-contained artifact bundle under `target/ui-artifacts/<surface>/<test-id>/`:**
-  * GPUI/Prangri: layout bounds JSON, hitbox z-stack, focus/IME snapshot, `before.ppm`/`after.ppm`/`heatmap.ppm`.
-  * TUI: raw `.ansi` capture, parsed `AlacrittyVtBackend` cell grid (`.txt`), dimensions.
-  * Web/Arcade: DOM `outerHTML`, console/`pageerror`/CSP JSONL log, PNG screenshot.
-  * Print one copy-pasteable repro command (`cargo xtask test ui --tier 1 --case <id> --artifacts <dir>`) and a `--json` per-surface wall-clock duration summary.
-* **Triage states:** Emit `Pass`, `Fail`, or `Blocked_MissingPrereq` explicitly (never silently pass on missing prerequisites).
+* **Path-scoped `CiTier 1` shards:**
+  * `tdd-replay`: Runs `cargo xtask tdd verify-range --base <base>` on `pull_request` (never `pull_request_target`).
+  * `ui-headless-desktop`: Runs on `srx-ui`, `srx-kit`, `srx-drive`, and `gpui` paths.
+  * `ui-tui-pty`: Runs on `srx-tui`, `srx-pty`, `srx-pty-sys`, and `srxd` paths.
+  * `ui-web-cdp`: Runs on `srx-web`, `srx-webview`, `*-arcade*`, and `*-site*` paths.
+  * `pn-surface`: Runs `prangri` `pn-shell` hit-tests and software compositor checks.
+  * `sharbh-sn-differential`: Runs `sn-diff` inside `sharbh` CI (distinct from `sn-differential` inside `shulni` CI).
+  Keep macOS and Windows matrices (`sharbh/.github/workflows/ci.yml:29`) on merge queues, release builds, and platform-specific paths.
+  Remove `continue-on-error: true` from `track-b-sn` (`sharbh/.github/workflows/ci.yml:415-416`) after 14 consecutive passing runs.
 
-### 6. Trinity Governance, `CiTier 1` Shards, and `CiTier 2` Split
+### 4. Diagnostics and Artifact Bundles
 
-* **Normative routing (single owner, next free ADR slot on landing):**
-  * `SharbhDev/sharbh`: `adr/0021-tdd.md` (targeting the next free ADR slot on landing; `design/morph.md` also proposes `adr/0021-morph.md`), `specs/verify.md`, `specs/surfaces.md`, update `principles/determinism.md` (`P-04`) and `principles/toolkit.md` (`P-12`) gate tables (no `P-16`).
-  * `SharbhDev/prangri`: `adr/0008-testing.md` (next after `0007-airgap-proximity.md`), `specs/renderer.md`, port std-only `sha256.rs` into `pn-xtask` (`MIT OR Apache-2.0`).
-  * `SharbhDev/shulni`: `adr/0006-testing.md` (next after `0005-trinity-authority.md`), `specs/sn.md`, port std-only `sha256.rs` into `sn-xtask`.
-  * Keep `.agents/doors/{fix,ship,land}.md` updates under `MAX_DOOR_BYTES = 3500` (`crates/srx-flow/src/doors.rs`) and ASD-STE100 compliant; re-render and verify across all 3 repos (`docs check`, `agents check`).
-* **Path-scoped parallel `CiTier 1` shards (`<= 4 min` p95 Linux-first fast path):**
-  * `ui-headless-desktop`: `srx-ui`, `srx-kit`, `srx-drive`, `gpui` changes.
-  * `ui-tui-pty`: `srx-tui`, `srx-pty`, `srx-pty-sys`, `srxd` changes.
-  * `ui-web-cdp`: `srx-web`, `srx-webview`, `*-arcade*`, `*-site*` changes (warm pooled Chromium with disposable incognito contexts).
-  * `sn-differential`: `shulni` compiler and runtime changes.
-  * Run macOS and Windows matrices on merge-queue, release, and platform-specific paths (`vendor/gpui_platform_apple`, `pn-platform`, `srx-*-sys`, WGSL shaders).
-* **Path-triggered `CiTier 2` escalation and honest infrastructure split:**
-  * Run targeted `CiTier 2` smoke checks on PRs touching platform windowing, GPU swapchains, IME, or shaders.
-  * Split `CiTier 2` into (a) hosted nightly software-GPU runners (Lavapipe + headless Wayland/Xvfb, Windows WARP, macOS offscreen) with automatic `git bisect` and blocking issue creation, and (b) signed maintainer hardware pre-release verification (`cargo xtask gui verify-live --hardware`) wired into `cargo xtask release readiness`.
-  * Store `CiTier 2` visual baselines outside Git in content-addressed artifact storage keyed by SHA-256 manifest. Never attach self-hosted GPU runners to untrusted PRs.
-* **Submodule CI hygiene:** Replace hardcoded `SHULNI_SHA` in `prangri/.github/workflows/ci.yml:62` with a checked-in lockfile, and remove `continue-on-error: true` on `track-b-sn` (`sharbh/.github/workflows/ci.yml:471`) once stabilized.
+* **Prefixes:** `[T1:LAYOUT]`, `[T1:HITTEST]`, `[T1:IME]`, `[T1:PTY]`, `[T1:CDP]`, `[T1:SHULNI]`, `[T1:TDD]`.
+* **Counterexample format:** Cap inline failure text at `< 20` lines and print one reproduction command (`cargo xtask test ui --tier 1 --case <id> --artifacts <dir>`).
+* **Bundle path:** `target/ui-artifacts/<surface>/<test-id>/`:
+  * `gpui`: layout bounds JSON, hitbox z-stack, focus snapshot, and IME snapshot (zero `.ppm` files).
+  * `prangri` and `srx-drive`: layout bounds JSON plus `before.ppm`, `after.ppm`, and `heatmap.ppm` (pixel backends only).
+  * `tui`: raw `.ansi` capture, parsed `AlacrittyVtBackend` `.txt` grid, and dimensions.
+  * `cdp`: DOM `outerHTML`, console/page/CSP JSONL log, and PNG screenshot.
+* **Status values:** `pass`, `fail`, `blocked_missing_prereq`.
+
+## Risks and Mitigations
+
+| Risk | Mitigation |
+| :--- | :--- |
+| Untrusted PR code executes inside `tdd-replay` | Run only on `pull_request` (never `pull_request_target`) with `permissions: contents: read`, zero secrets, `persist-credentials: false`, and isolated worktree and target directories. |
+| `gpui/test-support` leaks into production `srx-ui` | Keep `gpui-headless` separate from `gpui-native`; fail CI if `test-support` appears in `cargo tree --prefix none -p srx-ui --features gpui-native`. |
+| `gpui/test-support` fails Linux build or `deny.toml` | Execute Phase 0 Step 1 spike first; fall back to an excluded `crates/srx-ui-harness` crate. |
+| Inline `#[cfg(test)]` edits bypass `tests/*.rs` replay | Pair `tests/*.rs` replay with assertion-deletion checks and PR review until real gaps justify AST tools. |
+| Headless Chromium flake or SwiftShader timeout | Use `--dump-dom` for static checks, per-run temporary profiles, RAII process-group cleanup, pinned SHA-256 Chrome-for-Testing, and bounded per-case timeouts. |
+| Sanitizer flags fail on macOS, Windows, or MSVC | Gate `-fsanitize=undefined,address` by OS and compiler family inside `sn_diff.rs`; set `ASAN_OPTIONS=detect_leaks=0` where leak detection is unsupported. |
 
 ## Alternatives Considered
 
-### Alternative A: Local Hash-Bound `xtask tdd red`/`green` Receipt as Sole Enforcement Authority
+### Alternative A: Local Hash-Bound `session.yaml` Receipt Database
 
-* **Pros:** Gives immediate local feedback without cloning a base worktree in CI.
-* **Cons:** Autonomous agents can spoof local receipts with throwaway assertions, helper-file edits, or `git stash` backdating. Raw `stderr` hashes flake across paths, addresses, and compilers. Local receipts break on `git rebase`, `cargo fmt`, `srx-docgen sync`, and parallel Refinery worktrees.
-* **Reason for Rejection:** Rejected by author: local receipts cannot serve as an unspoofable enforcement boundary. Demoted to a worktree-local DX helper; CI stateless differential replay holds enforcement authority.
+* **Pros:** Gives local feedback without a base worktree in CI.
+* **Cons:** Autonomous agents can spoof local receipts with weak assertions or `git stash` tricks. Local hashes break under `git rebase`, `cargo fmt`, `srx-docgen sync`, and Refinery worktrees.
+* **Reason for Rejection:** High maintenance and spoof risk; replaced by plain local `cargo test` plus stateless CI replay on `tests/*.rs`.
 
-### Alternative B: Prose-Only TDD Rules in `.agents/doors/*` Without Mechanical Gating
+### Alternative B: Prose-Only TDD Rules in `.agents/doors/*`
 
-* **Pros:** Zero implementation cost and zero CI runtime overhead.
-* **Cons:** `.agents/doors/fix.md` already instructs agents to write a failing test first, yet mocked desktop stubs and 3 live `srx-ui` bugs still pass every gate.
-* **Reason for Rejection:** Rejected by author: prose rules without mechanical checks fail under autonomous agents and hurried edits.
+* **Pros:** Zero code and zero CI runtime cost.
+* **Cons:** `.agents/doors/fix.md` already requests failing tests first, yet stubbed desktop checks and four live `srx-ui` bugs pass every gate.
+* **Reason for Rejection:** Prose alone does not catch tautological or skipped tests under automated edits.
 
-### Alternative C: Mergeable `--visual-spike` Exemption Flag on `main`
+### Alternative C: Mergeable `--visual-spike` Exemption on `main`
 
-* **Pros:** Allows quick iteration on layout and shader experiments directly in pull requests.
-* **Cons:** Autonomous agents optimize for green checks and drain self-applied exemption flags whenever writing a failing UI test is hard.
-* **Reason for Rejection:** Rejected by author: unverified UI spikes must not bypass `main` gates. Replaced by `spike/*` branch and draft PR isolation requiring at least one `CiTier 1` invariant before merge.
+* **Pros:** Speeds up visual exploration inside pull requests.
+* **Cons:** Automated agents pick exemption flags whenever a failing UI test is hard to write.
+* **Reason for Rejection:** Breaks PR verification integrity; replaced by `spike/*` branches and draft PRs.
 
-### Alternative D: Whole-Screen Golden PNG Diffs in `CiTier 1`
+### Alternative D: Whole-Screen Reference PNG Diffs in `CiTier 1`
 
-* **Pros:** Detects arbitrary visual changes across an entire rendered window.
-* **Cons:** Font hinting, anti-aliasing, and GPU driver updates cause chronic false failures across OSes. Agents learn to update golden files blindly, and committed PNGs bloat Git history.
-* **Reason for Rejection:** Rejected by author: high churn and low signal in PR gates. Replaced by the always-on `Structural Frame Auditor` and primitive-only deterministic PPM goldens.
+* **Pros:** Detects pixel changes across a full window.
+* **Cons:** Font hinting, anti-aliasing, and driver updates cause chronic false failures across operating systems and inflate Git history.
+* **Reason for Rejection:** Low signal and high churn in PR gates; replaced by structural invariants and primitive-only `.ppm` diffs.
 
-### Alternative E: Playwright, Node.js, or `chromiumoxide` Inside `xtask` or Workspace
+### Alternative E: Node.js, Playwright, or `chromiumoxide` in `xtask`
 
-* **Pros:** Reuses mature third-party browser automation libraries.
-* **Cons:** Violates zero-dependency pure-Rust `xtask` rules, breaks `K-INV-15` bans on `tokio`, `hyper`, `reqwest`, and `native-tls`, and adds a Node.js runtime dependency.
-* **Reason for Rejection:** Rejected by author: violates clean-room pure-Rust and `K-INV-15` constraints. Replaced by a ~350-LOC zero-dependency pure-Rust loopback CDP client.
+* **Pros:** Reuses third-party browser automation packages.
+* **Cons:** Violates zero-dependency `xtask` rules and `K-INV-15` bans on `tokio`, `hyper`, `reqwest`, and `native-tls`.
+* **Reason for Rejection:** Incompatible with workspace dependency walls; replaced by one `std`-only runner in `crates/srx-xtask/src/cdp.rs`.
 
-### Alternative F: Broad Real-PTY Suite for All TUI Tests and Windows ConPTY in `CiTier 1`
+### Alternative F: Separate CDP Clients in `srx-xtask`, `pn-xtask`, and `sn-xtask`
 
-* **Pros:** Exercises OS PTY behavior on every terminal test case.
-* **Cons:** Slow under CI contention and flaky under Windows ConPTY escape normalization and EOF races.
-* **Reason for Rejection:** Rejected by author: high latency and flake risk for grid logic that `TestBackend` tests in microseconds. Replaced by `TestBackend` for 95% of tests plus 2–3 Unix real-PTY `AlacrittyVtBackend` smoke tests in `CiTier 1`, with Windows ConPTY in `CiTier 2`.
+* **Pros:** Keeps browser code inside each submodule.
+* **Cons:** Triples maintenance cost (~1,500–2,100 lines total) for identical protocol logic.
+* **Reason for Rejection:** Unnecessary duplication; one runner in `srx-xtask` drives `srx-web` and all three arcades.
 
-### Alternative G: Unconditional 3-OS + Chromium + GPUI Matrix on Every Pull Request
+### Alternative G: Full Real-PTY TUI Suite and Windows ConPTY in `CiTier 1`
 
-* **Pros:** Runs every surface check on every OS before every merge.
-* **Cons:** Exceeds the `< 5 min` PR budget and multiplies macOS runner costs (`10x` Linux minutes). `sharbh/.github/workflows/ci.yml:27` already limits private PRs to `ubuntu-latest`.
-* **Reason for Rejection:** Rejected by author: breaks PR latency and runner budget limits. Replaced by path-scoped Linux-first `CiTier 1` shards plus path-triggered `CiTier 2` escalation.
+* **Pros:** Exercises OS PTY behavior for every terminal test.
+* **Cons:** Slow under CI contention and sensitive to Windows ConPTY EOF races.
+* **Reason for Rejection:** High latency for grid logic covered by `TestBackend`; replaced by `TestBackend` plus 2–3 Unix PTY smoke tests.
 
-### Alternative H: Shared Cross-Repo Rust Crate for the Trinity TDD Runner
+### Alternative H: Unconditional 3-OS Matrix on Every Pull Request
 
-* **Pros:** Keeps TDD receipt logic in a single Rust crate.
-* **Cons:** `sharbh`, `prangri`, and `shulni` are separate Git repositories with `MIT` vs. `Apache-2.0` licensing and zero-dependency `std`-only `xtask` crates.
-* **Reason for Rejection:** Rejected by author: breaks independent submodule builds and zero-dependency `xtask` invariants. Replaced by a versioned 6-field Verdict Envelope with golden conformance vectors.
-
-### Alternative I: Defer All `CiTier 2` Live-Window Verification Until Post-`0.1.0`
-
-* **Pros:** Defers GPU runner setup and maintenance until native windows ship broadly.
-* **Cons:** Leaves real swapchain, OS IME, and mixed-DPI defects silent until release candidates.
-* **Reason for Rejection:** Rejected by author: swapchain and IME regressions must surface before release. Scoped down to hosted nightly software-GPU runners plus signed maintainer hardware pre-release sign-off.
-
---------------------------------------------------------------------------------
+* **Pros:** Runs every surface check on Linux, macOS, and Windows per PR.
+* **Cons:** Exceeds the `< 5 min` PR budget and multiplies macOS runner cost. `sharbh/.github/workflows/ci.yml:29` already scopes private PRs to `ubuntu-latest`.
+* **Reason for Rejection:** Exceeds PR time and cost limits; path-scoped Linux-first shards handle PRs.
 
 ## Non-Functional Requirements
 
 * **Security and Privacy:**
-  * Do not attach self-hosted GPU GUI runners to untrusted public pull requests.
-  * Bind headless Chromium CDP strictly to `127.0.0.1:0` with per-run temporary profile directories and RAII kill-on-drop cleanup.
-  * Keep `srx-web` at `0 B` JavaScript and `script-src 'none'` CSP; execute CDP checks in an isolated inspector world.
-  * Preserve `K-INV-15` walls, `deny.toml` license allowlists, zero-dependency `xtask` crates, and `MIT`/`Apache-2.0` boundaries.
-  * Fail closed in CI when Chromium or a required oracle is absent; emit `Blocked_MissingPrereq` locally under `AirgapLocal`.
+  * Run `tdd-replay` only on `pull_request` with `permissions: contents: read`, zero secrets, and `persist-credentials: false`.
+  * Preserve `srx-web` `DOCUMENT_CSP` (`script-src 'self' 'wasm-unsafe-eval'`) and static `0 B` JavaScript `script-src 'none'`.
+  * Use `--remote-debugging-pipe` on Unix or `127.0.0.1:0` loopback on non-Unix, temporary profiles, and RAII kill-on-drop cleanup.
+  * Preserve sole `Apache-2.0` (`ADR-0019`), `deny.toml`, `K-INV-15`, and zero-dependency `xtask` lint rules (`unsafe_code = "forbid"`, `unwrap_used` / `expect_used` = `"deny"`).
 * **Performance and Latency:**
-  * Local `cargo xtask tdd` inner loop completes in `< 10 s` for targeted crate and test filters.
-  * Each path-scoped `CiTier 1` shard completes in `<= 4 min` p95 (`< 5 min` total PR wall-clock budget).
-  * Keep the `O(N)` `Structural Frame Auditor` within `1–3 ms` per test frame and compile it out of release and frame-pacing benchmarks.
-  * Cap inline causal counterexamples at `< 20` lines so local `7B`–`14B` models fix defects without blowing context budgets.
-  * Store `CiTier 2` visual baseline PNGs outside Git, keyed by SHA-256 manifest, to prevent repository clone bloat.
+  * Target `<= 4 min` p95 per `CiTier 1` shard and `< 5 min` total PR wall-clock time across 20 consecutive runs.
+  * Cap inline counterexamples at `< 20` lines.
 * **Rollout and Rollback:**
-  * Execute a 4-phase grandfathered rollout:
-    1. **Phase 0:** Freeze ADRs/specs and land `srx-ui` `gpui-headless` PoC fixing `input.rs`, `palette.rs`, and `code.rs`.
-    2. **Phase 1:** Add `sn-xtask tdd` / `shulni` differential checks and `pn-xtask tdd` / `prangri` hit-test invariants in `mode: warn`.
-    3. **Phase 2:** Add `srx-xtask tdd`, `srx-tui` PTY smoke, loopback CDP, CI replay job, and concise `.agents/doors/*` updates in `mode: warn`.
-    4. **Phase 3:** Drain active worktrees and set `enforce_since: <cutover-sha>` and `mode: enforce` (`shulni` -> `prangri` -> `sharbh`).
-    5. **Phase 4:** Promote `CiTier 2` into `cargo xtask release readiness` after 7 consecutive clean nightly runs.
-  * Rollback is a 1-line config revert (`mode: warn`) in `.srx/tdd.yaml` with zero schema or code rollback.
+  * Execute three phases:
+    1. **Phase 0:** Confirm `gpui-headless` Linux build and `deny.toml`, freeze ADRs and specs, and fix the four live `srx-ui` bugs Red-First.
+    2. **Phase 1:** Land surface oracles inside-out (`shulni` `sn_diff.rs`, then `prangri` hit-tests and `shulni.lock`, then `sharbh` `srx-tui` PTY smoke and `srx-xtask` browser runner).
+    3. **Phase 2:** Enable `tdd-replay` with `TDD_GATE_MODE=warn`, update `.agents/doors/*`, and switch to `enforce` after 14 consecutive clean PR runs.
+  * Rollback sets `TDD_GATE_MODE=warn` in workflow environment settings with zero code or schema revert.
 
---------------------------------------------------------------------------------
+---
 
-### Additional Resources
+## Additional Resources
 
 * [Design Index](./README.md) — Sharbh technical design document index.
 * [Parallel Workflows](./workflows.md) — Worktree and Refinery parallel execution rules.
-* [Verification Specification](../specs/verify.md) — Risk-tiered verification lanes and anti-cheat gates.
+* [Morph Design](./morph.md) — Adaptive fidelity design (`adr/0021-morph.md`).
+* [Mesh Design](./mesh.md) — P2P compute and inference mesh design (`adr/0022-mesh.md`).
+* [Verification Specification](../specs/verify.md) — Risk-tiered verification lanes and `VerificationEnvelope`.
 * [Surfaces Specification](../specs/surfaces.md) — Surface contracts across desktop, TUI, web, and mobile.
 * [Research Index](../research/README.md) — Verified academic literature catalog and 12 domain briefs.
-* `crates/srx-ui/src/backend.rs` (`HeadlessDesktopBackend` flat-band stub) and `crates/srx-ui/src/gpui_app.rs` (`SharbhDesktopView::render`).
-* `crates/srx-ui/src/gpui/input.rs`, `crates/srx-ui/src/gpui/palette.rs`, and `crates/srx-ui/src/gpui/code.rs` (Phase 0 live bug targets).
-* `crates/srx-verify/src/lanes.rs:842` (`evaluate_bug_refutation`), `crates/srx-verify/src/gates.rs:180` (`evaluate_assertion_balance`), and `crates/srx-xtask/src/gui.rs` (`K-INV-15` wall).
-* `prangri/crates/pn-shell/src/workbench.rs`, `prangri/crates/pn-render/src/compositor.rs`, and `prangri/crates/pn-diff/src/lib.rs`.
-* `shulni/crates/srx-sn/tests/conformance.rs` and `crates/srx-xtask/src/sn.rs`.
+* `crates/srx-ui/src/backend.rs:212-357,382-395`, `crates/srx-ui/src/gpui_app.rs`, `crates/srx-ui/src/gpui/input.rs`, `crates/srx-ui/src/gpui/palette.rs:95-108,614`, `crates/srx-ui/src/gpui/code.rs:90-99`.
+* `crates/srx-tui/src/render.rs:695-724`, `crates/srx-web/src/security.rs:41`, `crates/srx-xtask/src/gui.rs:75,195-204`, `crates/srx-verify/src/lanes.rs:952-954`.
+* `prangri/crates/pn-shell/src/workbench.rs`, `prangri/.github/workflows/ci.yml:69,75`, `shulni/crates/sn-xtask/src/sn_diff.rs`.
 
-### Future Improvements
+## Future Improvements
 
-* **Nightly Mutation Audits:** Wire `srx-verify::DeterministicMutationRunner` (`crates/srx-verify/src/lanes.rs:949`) into periodic nightly runs to detect surviving tautological UI assertions.
-* **Windows ConPTY Promotion:** Move Windows ConPTY real-PTY smoke tests from `CiTier 2` into `CiTier 1` after ConPTY sequence parity stabilizes.
-* **Prangri Live OS-Leaf Suite:** Add live OS window and swapchain tests for `prangri/probes/os-leaf` once `pn-platform` graduates from Objective-C prototype spikes.
+* **Deferred `CiTier 2` suite:** Hosted nightly software-GPU runners (Lavapipe, WARP, macOS offscreen), off-Git SHA-256 visual baseline storage, and signed maintainer hardware pre-release attestation in `crates/srx-xtask/src/release.rs`.
+* **Cross-surface frame auditor:** Extract shared layout and focus checks only after `srx-ui` invariants run with zero false positives.
+* **Replay build cache:** Evaluate `sccache` or copy-on-write `target/` seeding only if measured `CiTier 1` timings exceed budget.
+* **Nightly mutation audits:** Wire `srx-verify::DeterministicMutationRunner` (`crates/srx-verify/src/lanes.rs:952-954`) into nightly runs.
+* **Windows ConPTY and Prangri OS-leaf tests:** Add ConPTY smoke tests and live OS-window checks once `pn-platform` stabilizes.
 
---------------------------------------------------------------------------------
+---
 
 ## Detailed Implementation Plan
 
-### Target Files to Create/Modify
+### Target Files to Create or Modify
 
-#### Phase 0 — Spec Freeze and `srx-ui` Headless Proof of Concept (`sharbh`)
+#### Phase 0 — Spec Freeze, `gpui-headless` Split, and Four `srx-ui` Fixes (`sharbh`)
 
-##### 1. `adr/0021-tdd.md` (Create)
+##### 1. `adr/0023-tdd.md` (Create) and `adr/README.md` (Modify)
 
-* **Type / Scope:** Architecture Decision Record (ASD-STE100 Issue 9)
-* **Proposed Changes:** Freeze the `schema_version = 1` 6-field Verdict Envelope, stateless CI differential replay (`BASE_SHA + ΔT` red, `HEAD` green), `spike/*` branch isolation, `CiTier 1`/`CiTier 2` definitions, and `Interop` CDP boundaries. Targets the next free ADR slot on landing (`design/morph.md` also proposes `adr/0021-morph.md`).
+* **Scope:** Architecture Decision Record (ASD-STE100 Issue 9).
+* **Changes:** Record the `gpui-headless` split, single `srx-xtask` browser runner, `sn_diff.rs` reuse, and stateless `tests/*.rs` CI Red-First gate. Note `design/morph.md` proposes `adr/0021-morph.md` and `design/mesh.md` proposes `adr/0022-mesh.md`. Register the ADR in `adr/README.md`.
 
-##### 2. `specs/verify.md` (Modify)
+##### 2. `specs/verify.md`, `specs/surfaces.md`, `principles/determinism.md`, `principles/toolkit.md`, `.srx/ste-glossary.toml` (Modify)
 
-* **Type / Scope:** Normative Specification
-* **Proposed Changes:** Add the TDD Red-First replay contract, `srx-verify::evaluate_bug_refutation` and `evaluate_assertion_balance` integration rules, normalized failure identity format, and `CiTier 1`/`CiTier 2` runtime budgets.
+* **Scope:** Specifications, core principles (`P-04`, `P-12`), and glossary.
+* **Changes:** Document stateless `tests/*.rs` Red-First rules, exact `srx-web` CSP expectations, `gpui-headless` vs. pixel backend boundaries, and register `CiTier`, `CdpOracle`, and `TddReplay`. Do not create `P-16`.
 
-##### 3. `specs/surfaces.md` (Modify)
+##### 3. `crates/srx-ui/Cargo.toml`, `crates/srx-ui/src/lib.rs`, `crates/srx-ui/src/gpui/mod.rs` (Modify)
 
-* **Type / Scope:** Normative Specification
-* **Proposed Changes:** Specify the 5-law `Structural Frame Auditor`, the `gpui-headless` vs. `HeadlessDesktopBackend` boundary, the `srx-tui` `TestBackend`/Unix-PTY oracle, and the isolated-world CDP oracle preserving `0 B` JS and `script-src 'none'`.
+* **Scope:** Crate manifest and feature gates.
+* **Changes:** Add `gpui-headless = ["dep:gpui", "gpui/test-support"]`. Keep `gpui-native = ["dep:gpui", "dep:gpui_platform"]` unchanged. Gate `pub mod gpui;` and `pub mod gpui_app;` (`lib.rs:10-13`) on `#[cfg(any(feature = "gpui-native", feature = "gpui-headless"))]`. Update `gpui/mod.rs:1` doc comment. Add `proptest.workspace = true` to `[dev-dependencies]`. Fallback: excluded `crates/srx-ui-harness` crate if `deny.toml` flags `gpui/test-support`.
 
-##### 4. `principles/determinism.md` and `principles/toolkit.md` (Modify)
+##### 4. `crates/srx-ui/src/gpui_app.rs` and `crates/srx-ui/src/gpui/input.rs` (Modify)
 
-* **Type / Scope:** Core Principles (`P-04`, `P-12`)
-* **Proposed Changes:** Update gate tables to reference `adr/0021-tdd.md` and the `Structural Frame Auditor`. Do not create `P-16`.
+* **Scope:** Desktop view root and IME handler.
+* **Changes:** Gate `gpui_platform` window runners (`run_native_window_with_fonts`) on `#[cfg(feature = "gpui-native")]`. Call `window.handle_input(...)` inside `SharbhDesktopView::render`. Replace `active_text_slice` / `active_text_slice_mut` with adapter methods for all 13 non-`None` `InputTarget` variants (`TextBuffer` rope for `EditorCanvas`, PTY write for `TerminalLive`). Cache `gpui::ShapedLine` and origin bounds during paint for `bounds_for_range` and `character_index_for_point`.
 
-##### 5. `.srx/ste-glossary.toml` (Modify)
+##### 5. `crates/srx-ui/src/gpui/palette.rs` and `crates/srx-ui/src/gpui/code.rs` (Modify)
 
-* **Type / Scope:** Controlled Vocabulary Configuration
-* **Proposed Changes:** Register Technical Names `TddReceipt`, `CdpOracle`, `CiTier`, and `StructuralFrameAuditor` so `srx-docgen` accepts them cleanly.
+* **Scope:** Modal and tab click handlers.
+* **Changes:** Add `cx.stop_propagation()` inside `palette-card` (`palette.rs:108`), `settings-card` (`palette.rs:614`), and `code-tab-close-{rel}` (`code.rs:90-99`).
 
-##### 6. `.srx/tdd.yaml` (Create)
+##### 6. `crates/srx-ui/tests/gpui_headless_e2e.rs` (Create)
 
-* **Type / Scope:** Repository TDD Policy Config
-* **Proposed Changes:** Declare `schema_version: 1`, `mode: warn`, `enforce_since: null`, auto-exempt path globs (`plan/**`, `CHANGELOG.d/**`, `dossiers/**`, `*.md`), and the pinned Chrome-for-Testing revision with SHA-256 checksum.
+* **Scope:** Headless GPUI integration and property tests.
+* **Changes:** Add Red-First `VisualTestContext` tests for all four bugs, layout bounds, sibling overlap, `SafetyCapsuleCard` top-band non-occlusion, keyboard focus reachability, and `proptest` sweeps across viewports, DPI, font scales, 0/1/10k rows, and RTL/CJK/IME text.
 
-##### 7. `crates/srx-ui/Cargo.toml` (Modify)
+#### Phase 1 — Surface Oracles Inside-Out (`shulni`, `prangri`, `sharbh`)
 
-* **Type / Scope:** Crate Manifest
-* **Proposed Changes:** Add `gpui-headless = ["dep:gpui", "gpui/test-support"]` without `gpui_platform`, and update `gpui-native` to `["gpui-headless", "dep:gpui_platform"]`. Keep `srx-ui --no-default-features` free of `gpui` to preserve `K-INV-15`. Fallback: create an excluded `crates/srx-ui-harness` crate if `deny.toml` flags any transitive crate under `gpui/test-support`.
+##### 7. `shulni/adr/0007-testing.md` (Create), `shulni/adr/README.md`, `shulni/specs/sn.md`, `shulni/.srx/ste-glossary.toml` (Modify)
 
-##### 8. `crates/srx-ui/src/gpui/auditor.rs` (Create) and `crates/srx-ui/src/gpui/mod.rs` (Modify)
+* **Scope:** `SharbhDev/shulni` governance (`shulni/adr/0006-airgap-proximity.md` is already accepted).
+* **Changes:** Add thin adoption ADR linked to `sharbh/adr/0023-tdd.md`, specify differential checks, and register terms. Keep `shulni/.srx/gates.yaml` (`18 + 7`) and `tasks.yaml` (`30`) unchanged.
 
-* **Type / Scope:** Rust Debug/Test UI Auditor Module
-* **Proposed Changes:** Define `StructuralFrameAuditor` (`O(N)` pass over scene, layout, hitbox, focus, and `AccessKit` nodes), `RoleTag` (`Overlay`, `Decorative`), and the 5 law checks. Emit `< 20`-line counterexamples prefixed `[T1:LAYOUT]`, `[T1:HITTEST]`, or `[T1:IME]` and write failure bundles to `target/ui-artifacts/gpui/<test-id>/`. Compile out of release and frame-pacing benchmark builds.
+##### 8. `shulni/crates/sn-xtask/src/sn_diff.rs` and `shulni/.github/workflows/ci.yml` (Modify)
 
-##### 9. `crates/srx-ui/src/gpui_app.rs` (Modify)
+* **Scope:** Existing differential runner (`2,658` lines) and `shulni` CI.
+* **Changes:** Add SSA IR interpreter comparison where absent, target-triple and compiler tags, OS-gated `-fsanitize=undefined,address` (`ASAN_OPTIONS=detect_leaks=0` where unsupported; omitted on MSVC), `10 s` timeouts, and minimal `.sn` reproducers (`[T1:SHULNI]`). Keep `hook pre-tool` unchanged. Keep `sn-differential` job name inside `shulni` CI.
 
-* **Type / Scope:** Desktop View Root
-* **Proposed Changes:** Register `window.handle_input(...)` inside `SharbhDesktopView::render` so OS and headless IME events reach `EntityInputHandler`.
+##### 9. `prangri/adr/0008-testing.md` (Create), `prangri/adr/README.md`, `prangri/specs/renderer.md`, `prangri/.srx/shulni.lock` (Create), `prangri/.srx/ste-glossary.toml` (Modify)
 
-##### 10. `crates/srx-ui/src/gpui/input.rs` (Modify)
+* **Scope:** `SharbhDev/prangri` governance and submodule pin.
+* **Changes:** Add thin adoption ADR linked to `sharbh/adr/0023-tdd.md`, specify `OverlayDispatcher` hit-test invariants, create `shulni.lock` (`sha=<40-hex-sha>`), and register terms. Keep `prangri/.srx/gates.yaml` (`20 + 8`) unchanged.
 
-* **Type / Scope:** GPUI IME Input Handler
-* **Proposed Changes:** Complete `active_text_slice` and `active_text_slice_mut` for all 13 `InputTarget` variants (adding `WorkspaceSearch`, `EditorCanvas`, `SessionCommand`, `TerminalLive`, `BrowserUrl`, `SchedulePrompt`, `ScheduleCron`). Implement UTF-16 range and point coordinate math in `bounds_for_range` and `character_index_for_point`.
+##### 10. `prangri/crates/pn-shell/tests/hittest_and_overlay.rs` (Create) and `prangri/.github/workflows/ci.yml` (Modify)
 
-##### 11. `crates/srx-ui/src/gpui/palette.rs` and `crates/srx-ui/src/gpui/code.rs` (Modify)
+* **Scope:** Pure-Rust `pn-*` hit-test suite and `prangri` CI.
+* **Changes:** Add pointer hit-tests across `OverlayDispatcher`, scroll viewports, focus traversal, and IME checks (`pn-render::SoftwareCompositor`, `pn-diff`). Read `prangri/.srx/shulni.lock` instead of hardcoded `SHULNI_SHA` (`ci.yml:75`) and remove duplicate cache key (`ci.yml:69`).
 
-* **Type / Scope:** GPUI Modal and Tab Presenters
-* **Proposed Changes:** Call `cx.stop_propagation()` inside `palette-card` and `code-tab-close-{rel}` click handlers so clicks do not bubble to `palette-scrim` or `code-tab-{rel}`.
+##### 11. `crates/srx-tui/Cargo.toml` (Modify) and `crates/srx-tui/tests/grid_and_pty.rs` (Create)
 
-##### 12. `crates/srx-ui/tests/gpui_headless_e2e.rs` (Create)
+* **Scope:** Terminal test dependencies and grid/PTY tests.
+* **Changes:** Add `srx-pty` and `srx-pty-sys` to `[dev-dependencies]` (checked against `FORBIDDEN_TUI_CRATES` in `gui.rs:75`). Add `TestBackend` cell-grid assertions plus 2–3 Unix real-PTY `AlacrittyVtBackend` smoke tests with predicate waits, bounded timeouts, and process-group cleanup.
 
-* **Type / Scope:** Integration and Property Test Suite
-* **Proposed Changes:** Add Red-First `VisualTestContext` tests verifying IME delivery, `palette-card` and `code-tab-close` click isolation, `SafetyCapsuleCard` top-band non-occlusion, keyboard focus reachability, and `proptest` sweeps across viewports (`320x240` to `3840x2160`), DPI (`1x`–`3x`), font scales (`0.8x`–`2.0x`), 0/1/10k rows, and RTL/CJK/IME strings.
+##### 12. `crates/srx-xtask/src/cdp.rs` (Create) and `crates/srx-xtask/src/{gui.rs,main.rs,lib.rs}` (Modify)
 
-#### Phase 1 — Leaf Repos (`shulni` and `prangri`, Advisory `mode: warn`)
+* **Scope:** Single `std`-only headless-browser smoke runner (`~500–700` lines) and `K-INV-15` check.
+* **Changes:** Implement browser smoke checks for `srx-web` (`DOCUMENT_CSP` and static `0 B` JavaScript routes), `srx-arcade`, `pn-arcade`, and `sn-arcade`. Use `--dump-dom` or `--screenshot` for static routes, `--remote-debugging-pipe` on Unix or `127.0.0.1:0` on non-Unix, temporary profiles, RAII kill-on-drop, and `Input.dispatchMouseEvent` / `Input.dispatchKeyEvent`. Extend `gui.rs` to reject `test-support` in `cargo tree --prefix none -p srx-ui --features gpui-native`.
 
-##### 13. `shulni/adr/0006-testing.md` (Create), `shulni/specs/sn.md` (Modify), `shulni/.srx/tdd.yaml` (Create), `shulni/.srx/ste-glossary.toml` (Modify)
+#### Phase 2 — Stateless CI Red-First Gate and Agent Doors (`sharbh`)
 
-* **Type / Scope:** Submodule Governance and Config (`SharbhDev/shulni`)
-* **Proposed Changes:** Add thin adoption ADR linking `sharbh/adr/0021-tdd.md`, specify normalized failure identity and toolchain-tagged differential C11 rules, add advisory `tdd.yaml`, and register glossary terms. Do not modify `shulni/.srx/gates.yaml` (`18 + 7`) or `tasks.yaml` (`30`).
+##### 13. `crates/srx-xtask/src/tdd.rs` (Create) and `crates/srx-xtask/src/{main.rs,lib.rs}` (Modify)
 
-##### 14. `shulni/crates/sn-xtask/src/{sha256.rs,tdd.rs,cdp.rs}` (Create) and `main.rs`, `hook.rs` (Modify)
+* **Scope:** Zero-dependency stateless CI Red-First checker (`std`-only, zero `srx-verify` linkage).
+* **Changes:** Implement `cargo xtask tdd verify-range --base <sha>` scoped to `tests/*.rs`: doc exemptions, temporary `BASE_SHA + ΔT` worktree check, `Red-Compile: true` opt-in, `HEAD` pass check, net `assert*!` and `#[ignore]` checks, and `Refactor-Only: true` warning handling.
 
-* **Type / Scope:** Zero-Dependency Automation Runner (`std`-only)
-* **Proposed Changes:** Port `std`-only SHA-256, implement `cargo xtask tdd <red|green|status|amend|verify-range>` emitting the 6-field Verdict Envelope with golden conformance unit tests, add the ~350-LOC loopback CDP driver for `sn-arcade`, and replace the no-op `hook pre-tool` stub with `pre-push` validation.
+##### 14. `.agents/doors/{fix.md,ship.md,land.md}` (Modify)
 
-##### 15. `shulni/crates/srx-sn/tests/differential.rs` (Create) and `shulni/crates/sn-arcade/tests/smoke.rs` (Create)
+* **Scope:** Canonical agent doors (`< MAX_DOOR_BYTES = 3500`).
+* **Changes:** Add short imperative instructions for plain local `cargo test` Red-First workflow and PR `tdd-replay` compliance. Re-render with `cargo xtask flow agents render`.
 
-* **Type / Scope:** Compiler Differential and Arcade Smoke Tests
-* **Proposed Changes:** Compare the SSA IR reference interpreter against strict ISO C11 (`-std=c11 -pedantic-errors -Werror -fsanitize=undefined,address`) with target-triple/compiler tags and minimal shrunk `.sn` counterexamples (`[T1:SHULNI]`). Add `sn-arcade` shader and WASM instantiation smoke tests.
+##### 15. `.github/workflows/ci.yml` (Modify)
 
-##### 16. `shulni/.agents/doors/{fix.md,ship.md,land.md}` (Modify) and `shulni/.github/workflows/ci.yml` (Modify)
-
-* **Type / Scope:** Agent Doors and CI Workflow
-* **Proposed Changes:** Add concise `cargo xtask tdd` steps (re-render with `cargo xtask agents render`). Add `tdd-replay`, `sn-differential`, and path-filtered `sn-arcade` CDP jobs.
-
-##### 17. `prangri/adr/0008-testing.md` (Create), `prangri/specs/renderer.md` (Modify), `prangri/.srx/{tdd.yaml,shulni.lock}` (Create), `prangri/.srx/ste-glossary.toml` (Modify)
-
-* **Type / Scope:** Submodule Governance and Config (`SharbhDev/prangri`)
-* **Proposed Changes:** Add thin adoption ADR linking `sharbh/adr/0021-tdd.md`, specify `OverlayDispatcher` hit-test and auditor invariants, add advisory `tdd.yaml`, register glossary terms, and replace hardcoded `SHULNI_SHA` with `shulni.lock`. Do not modify `prangri/.srx/gates.yaml` (`20 + 8`).
-
-##### 18. `prangri/crates/pn-xtask/src/{sha256.rs,tdd.rs,cdp.rs}` (Create) and `main.rs`, `hook.rs` (Modify)
-
-* **Type / Scope:** Zero-Dependency Automation Runner (`std`-only, `MIT OR Apache-2.0`)
-* **Proposed Changes:** Port `std`-only SHA-256, implement `cargo xtask tdd` with golden conformance unit tests, add the ~350-LOC loopback CDP driver for `pn-arcade`, and wire active hook checks.
-
-##### 19. `prangri/crates/pn-core/src/auditor.rs` (Create) and `prangri/crates/pn-shell/tests/hittest_and_overlay.rs` (Create)
-
-* **Type / Scope:** Toolkit Auditor and Integration Test Suite
-* **Proposed Changes:** Implement the 5-law `StructuralFrameAuditor` over `SrxDisplayList` and `AccessKit`. Add pointer hit-testing across `OverlayDispatcher`, scroll viewports, focus traversal, and IME invariants on pure-Rust `pn-*` crates.
-
-##### 20. `prangri/.agents/doors/{fix.md,ship.md,land.md}` (Modify) and `prangri/.github/workflows/ci.yml` (Modify)
-
-* **Type / Scope:** Agent Doors and CI Workflow
-* **Proposed Changes:** Add concise `cargo xtask tdd` pointers (re-render with `cargo xtask agents render`), read `prangri/.srx/shulni.lock`, and add `tdd-replay` plus path-filtered `pn-arcade` CDP jobs.
-
-#### Phase 2 — `sharbh` TDD Engine, TUI/CDP Harnesses, Doors, and Parallel `CiTier 1` (Advisory `mode: warn`)
-
-##### 21. `crates/srx-xtask/src/tdd.rs` (Create)
-
-* **Type / Scope:** Zero-Dependency Automation Runner (`std`-only)
-* **Proposed Changes:** Implement `cargo xtask tdd <red|green|status|amend|verify-range>`: store worktree-local state via `git rev-parse --git-path srx-tdd/session.yaml`, hash normalized failure identity and code-only blob hashes using `sha256.rs`, emit `Srx-Tdd-*` trailers, execute ephemeral `BASE_SHA + ΔT` and cross-submodule replay with isolated `CARGO_TARGET_DIR`, call `srx-verify::evaluate_bug_refutation` and `evaluate_assertion_balance`, and output the 6-field Verdict Envelope with golden conformance unit tests.
-
-##### 22. `crates/srx-xtask/src/cdp.rs` (Create)
-
-* **Type / Scope:** Zero-Dependency Pure-Rust Loopback CDP Client (~350 LOC)
-* **Proposed Changes:** Implement `std::net::TcpStream` HTTP `/json/version` discovery, RFC 6455 loopback WebSocket framing with inline SHA-1/Base64, minimal JSON-RPC, isolated `Runtime.evaluate`, SwiftShader WebGL2 flags, ephemeral `127.0.0.1:0` ports, per-run temp profiles, RAII kill-on-drop, `Blocked_MissingPrereq` offline reporting, and `target/ui-artifacts/cdp/` bundle export.
-
-##### 23. `crates/srx-xtask/src/{gui.rs,hook.rs,dispatch.rs,lib.rs}` (Modify) and `.githooks/pre-push` (Modify)
-
-* **Type / Scope:** CLI Dispatch, Hooks, and Dependency Wall
-* **Proposed Changes:** Extend `gui wall` to verify `gpui-headless` against `K-INV-15`, wire `tdd` and `test ui --tier 1|2 --json` subcommands, validate receipts in `pre-push` without blocking WIP commits in `pre-commit`, and add `gui verify-live --hardware` signed attestation output.
-
-##### 24. `crates/srx-tui/tests/grid_and_pty.rs` (Create)
-
-* **Type / Scope:** TUI Integration Test Suite
-* **Proposed Changes:** Add deterministic `TestBackend` cell-grid, clipping, overlay, and keystroke assertions (95%) plus 2–3 Unix real-PTY smoke tests reusing `srx-pty-sys` and `AlacrittyVtBackend` (predicate waits, zero fixed `sleep`, process-group cleanup, `.ansi` and `.txt` grid artifact bundle).
-
-##### 25. `crates/srx-web/tests/cdp_smoke.rs` (Create)
-
-* **Type / Scope:** Web and Arcade Loopback CDP Test Suite
-* **Proposed Changes:** Test `srx-web` (CSS `:has(#mode-day:checked)`, zero CSP violations under `script-src 'none'`, SVG icons) and `srx-arcade` (WASM boot, non-null WebGL2 context, non-monochrome framebuffer sample, 1 real input state transition) via `srx-xtask/src/cdp.rs`.
-
-##### 26. `.agents/doors/{fix.md,ship.md,land.md}` (Modify)
-
-* **Type / Scope:** Canonical Agent Doors
-* **Proposed Changes:** Add concise imperative `cargo xtask tdd` instructions staying strictly below `MAX_DOOR_BYTES = 3500` and passing ASD-STE100 lint. Re-render across all 6 runtimes with `cargo xtask flow agents render`.
-
-##### 27. `.github/workflows/ci.yml` (Modify)
-
-* **Type / Scope:** CI Workflow
-* **Proposed Changes:** Add path-scoped parallel `CiTier 1` jobs (`tdd-replay`, `ui-headless-desktop`, `ui-tui-pty`, `ui-web-cdp`, `sn-differential`) targeting `<= 4 min` p95 on Linux PRs, macOS/Windows on platform paths and merge queues, and path-triggered `CiTier 2` smoke escalation. Remove `continue-on-error: true` from `track-b-sn` once stabilized.
-
-#### Phase 3 — Grandfathered Enforcement Cutover (`shulni` -> `prangri` -> `sharbh`)
-
-##### 28. `shulni/.srx/tdd.yaml`, `prangri/.srx/tdd.yaml`, and `.srx/tdd.yaml` (Modify)
-
-* **Type / Scope:** Policy Cutover Config
-* **Proposed Changes:** After draining active worktrees and observing clean advisory runs, switch `mode: enforce` and set `enforce_since: <cutover-sha>` in order (`shulni`, then `prangri`, then `sharbh` plus submodule pin updates). Rollback changes `mode` back to `warn`.
-
-#### Phase 4 — `CiTier 2` Nightly Software-GPU and Release Readiness Promotion
-
-##### 29. `.github/workflows/ui-nightly.yml` (Create)
-
-* **Type / Scope:** Scheduled Nightly CI Workflow
-* **Proposed Changes:** Run hosted software-GPU checks on `schedule` and `workflow_dispatch` (Linux Lavapipe + headless Wayland/Xvfb, Windows WARP, macOS offscreen), compare against off-Git SHA-256 baseline manifests, and run automated `git bisect` plus blocking issue creation on failure.
-
-##### 30. `crates/srx-xtask/src/release.rs` (Modify)
-
-* **Type / Scope:** Release Readiness Gate
-* **Proposed Changes:** Require 7 consecutive clean `ui-nightly.yml` runs and a valid signed maintainer `cargo xtask gui verify-live --hardware` attestation inside `cargo xtask release readiness`.
+* **Scope:** Path-scoped `CiTier 1` shards and `pull_request` Red-First gate.
+* **Changes:** Add `tdd-replay` (`pull_request` only, `permissions: contents: read`, zero secrets, `persist-credentials: false`, `TDD_GATE_MODE=warn` initially), `ui-headless-desktop`, `ui-tui-pty`, `ui-web-cdp`, `pn-surface`, and `sharbh-sn-differential`. Remove `continue-on-error: true` from `track-b-sn` (`ci.yml:415-416`) after 14 consecutive passing runs. Switch `TDD_GATE_MODE=enforce` after 14 clean PR runs.
 
 ### Verification Plan
 
-* **Compilation and Build:** Run `cargo check --workspace --offline`, `cargo check -p srx-ui --features gpui-headless --offline`, `cargo build --manifest-path prangri/Cargo.toml --offline`, and `cargo build --manifest-path shulni/Cargo.toml --offline`.
-* **Unit, Property, and Conformance Tests:** Run `cargo test -p srx-ui --features gpui-headless --offline`, `cargo test -p srx-tui -p srx-web -p srx-verify -p srx-xtask --offline`, plus `cargo test` in `prangri` (`pn-core`, `pn-render`, `pn-shell`, `pn-xtask`) and `shulni` (`srx-sn`, `sn-arcade`, `sn-xtask`). Confirm golden 6-field Verdict Envelope conformance tests pass in all three `xtask` crates.
-* **Static Analysis, Linting, and Dependency Walls:** Run `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings`, `cargo deny check --config deny.toml --features srx-ui/gpui-headless`, `cargo xtask gui wall` (`K-INV-15`), `cargo xtask docs check`, and `cargo xtask flow agents check`. Run `cargo xtask docs check`, `agents check`, and `gates check` inside `prangri` and `shulni`, verifying zero changes to `.srx/gates.yaml` counts.
-* **E2E, Differential, and Performance Gates:**
-  * Run `cargo xtask tdd verify-range --base origin/main` against one intentionally tautological PR (must fail) and one real Red-First fix from Phase 0 (must pass).
-  * Run `cargo xtask test ui --tier 1 --json` and verify `< 5 min` p95 total wall-clock runtime across all shards with `0%` flake.
-  * Verify `target/ui-artifacts/` bundles and `< 20`-line `[T1:*]` counterexamples on an induced failure.
-  * Require 7 consecutive clean `ui-nightly.yml` runs and one signed `cargo xtask gui verify-live --hardware` attestation before enabling Phase 4 release blocking.
+* **Compilation and Dependency Isolation:**
+  * Run `cargo check --workspace --offline`.
+  * Run `cargo check -p srx-ui --features gpui-headless --offline`.
+  * Confirm `test-support` is absent from `cargo tree --prefix none -p srx-ui --features gpui-native`.
+  * Run `cargo build --manifest-path prangri/Cargo.toml --offline` and `cargo build --manifest-path shulni/Cargo.toml --offline`.
+* **Unit, Integration, and Standalone Crate Tests:**
+  * Run `cargo test -p srx-ui --features gpui-headless --offline`.
+  * Run `cargo test -p srx-tui -p srx-web -p srx-verify --offline`.
+  * Run `--manifest-path` tests for every excluded standalone crate:
+    * `cargo test --manifest-path crates/srx-xtask/Cargo.toml --offline`
+    * `cargo test --manifest-path crates/srx-arcade/Cargo.toml --offline`
+    * `cargo test --manifest-path prangri/crates/pn-xtask/Cargo.toml --offline`
+    * `cargo test --manifest-path prangri/crates/pn-arcade/Cargo.toml --offline`
+    * `cargo test --manifest-path shulni/crates/sn-xtask/Cargo.toml --offline`
+    * `cargo test --manifest-path shulni/crates/sn-arcade/Cargo.toml --offline`
+  * Run `cargo test --manifest-path prangri/Cargo.toml -p pn-shell --offline` and `cargo test --manifest-path shulni/Cargo.toml -p srx-sn --offline`.
+* **Static Analysis, License, and Policy Gates:**
+  * Run `cargo fmt --check` and `cargo clippy --all-targets --offline -- -D warnings`.
+  * Run `cargo deny check --config deny.toml --features srx-ui/gpui-headless`.
+  * Run `cargo xtask gui wall`, `cargo xtask docs check`, `cargo xtask research check`, `cargo xtask backlog check`, and `cargo xtask flow agents check`.
+  * Run `docs check`, `agents check`, and `gates check` inside `prangri` and `shulni`.
+* **End-to-End Smoke and Replay Gates:**
+  * Run the `srx-xtask` browser smoke runner against `srx-web`, `srx-arcade`, `pn-arcade`, and `sn-arcade`.
+  * Run `cargo xtask tdd verify-range --base origin/main` on one tautological test PR (must fail) and one real Phase 0 fix PR (must pass).
+  * Confirm `CiTier 1` shards finish in `<= 4 min` p95 and `< 5 min` total across 20 consecutive runs.
 
 ## Research Evidence Base
 
 | Paper | Relation | Domain | Grounding in This Document |
 | :--- | :--- | :--- | :--- |
-| [`2511.16858v3`](https://arxiv.org/abs/2511.16858v3) | `threat` | [agents](../research/agents.md) | Test overfitting motivates stateless CI differential replay and assertion-balance checks. |
-| [`2612.06013v1`](https://arxiv.org/abs/2612.06013v1) | `threat` | [verification](../research/verification.md) | Hardened oracle testing highlights why test harnesses need checks against false greens. |
-| [`10.1145/1538788.1538814`](https://doi.org/10.1145/1538788.1538814) | `adopt` | [verification](../research/verification.md) | Compiler verification grounds Shulni differential SSA IR vs. strict ISO C11 testing. |
-| [`10.1145/344949.344959`](https://doi.org/10.1145/344949.344959) | `counterpoint` | [editor](../research/editor.md) | UI toolkit survey informs the `gpui-headless` and `prangri` structural-auditor split. |
-| [`2612.11350v1`](https://arxiv.org/abs/2612.11350v1) | `baseline` | [fuzzing](../research/fuzzing.md) | Autonomous fuzzing informs `proptest` sweeps across viewports, DPI, font scales, and IME inputs. |
-| [`2412.06090v1`](https://arxiv.org/abs/2412.06090v1) | `threat` | [terminal](../research/terminal.md) | Terminal injection risks motivate real-PTY `AlacrittyVtBackend` grid smoke tests. |
+| [`2511.16858v3`](https://arxiv.org/abs/2511.16858v3) (*Investigating Test Overfitting on SWE-bench*) | `threat` | [agents](../research/agents.md) | Test overfitting motivates stateless CI Red-First replay (`BASE_SHA + ΔT` fails, `HEAD` passes) and assertion-deletion checks. |
+| [`2612.06013v1`](https://arxiv.org/abs/2612.06013v1) (*Who Checks the Model Checkers: Hardened Testing of TLA+ Tools*) | `adopt` | [verification](../research/verification.md) | Differential oracle checks across independent implementations ground `sn_diff.rs` SSA IR vs. strict ISO C11 tests. |
+| [`10.1145/351240.351266`](https://doi.org/10.1145/351240.351266) (*QuickCheck*) | `adopt` | [fuzzing](../research/fuzzing.md) | Property-based testing grounds `proptest` sweeps across viewports, DPI, font scales, and RTL/CJK/IME text. |
+| [`2612.11350v1`](https://arxiv.org/abs/2612.11350v1) (*SWE-Fuzz: Coding Agents Are Autonomous Software Fuzzers*) | `baseline` | [fuzzing](../research/fuzzing.md) | Automated fuzz workflows inform structured counterexample reports for agent repair loops. |
+| [`2612.00173v1`](https://arxiv.org/abs/2612.00173v1) (*TerminalWorld Multimodal: Agentic Terminal Use Is Visual*) | `baseline` | [terminal](../research/terminal.md) | Visual terminal layout motivates parsed cell-grid assertions (`TestBackend` and `AlacrittyVtBackend`) over empty smoke strings. |
+| [`2608.03743v1`](https://arxiv.org/abs/2608.03743v1) (*Can LLMs Test Terminal User Interfaces?*) | `adopt` | [terminal](../research/terminal.md) | TUI test findings motivate `(row, col)` cell-grid counterexamples and live Unix PTY smoke tests. |
