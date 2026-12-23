@@ -617,14 +617,14 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         assert!(web_home.contains(needle), "web home missing '{needle}'");
     }
     assert!(
-        !web_home.contains("href=\"https://app.sharbh.dev/\""),
-        "web home must not link to Access-Gated app.sharbh.dev before v0.3.0"
+        web_home.contains("href=\"https://app.sharbh.dev/\""),
+        "web home Trinity footer must cross-link app.sharbh.dev"
     );
     let web_surfaces = fs::read_to_string(web_out.join("surfaces/index.html"))
         .unwrap_or_else(|e| panic!("read web surfaces failed: {e}"));
     assert!(
-        !web_surfaces.contains("href=\"https://app.sharbh.dev/\""),
-        "surfaces page must not link to Access-Gated app.sharbh.dev before v0.3.0"
+        web_surfaces.contains("href=\"https://app.sharbh.dev/\""),
+        "surfaces page Trinity footer must cross-link app.sharbh.dev"
     );
     assert!(
         web_surfaces.contains("Access-Gated"),

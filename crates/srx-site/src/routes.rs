@@ -355,6 +355,7 @@ fn page_shell_compact_with_meta(
     mobile_links.push_str(
         "<a href=\"https://hub.sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh Hub</a>\
 <a href=\"https://market.sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh Marketplace</a>\
+<a href=\"https://app.sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh App</a>\
 <a href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">Prangri (GUI)</a>\
 <a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni (.sn)</a>",
     );
@@ -463,7 +464,7 @@ fn page_shell_compact_with_meta(
 <main id=\"content\"><div class=\"container\">\n{body_html}\n</div></main>\n\
 <footer class=\"site-footer\"><div class=\"footer-bottom\"><div class=\"footer-inner\">\
 <span><strong>SHARBH</strong> v{} &middot; <code>{}</code> &middot; Apache-2.0 License</span>\
-<span class=\"nowrap\"><a href=\"{}\">{}</a> &middot; <a href=\"{}\">Docs</a> &middot; <a href=\"https://sharbh.dev/\">sharbh.dev</a> &middot; <a href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">Prangri</a> &middot; <a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni</a> &middot; <a href=\"https://hub.sharbh.dev/\" rel=\"noopener noreferrer\">Hub</a> &middot; <a href=\"https://market.sharbh.dev/\" rel=\"noopener noreferrer\">Market</a></span>\
+<span class=\"nowrap\"><a href=\"{}\">{}</a> &middot; <a href=\"{}\">Docs</a> &middot; <a href=\"https://sharbh.dev/\">sharbh.dev</a> &middot; <a href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">Prangri</a> &middot; <a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni</a> &middot; <a href=\"https://hub.sharbh.dev/\" rel=\"noopener noreferrer\">Hub</a> &middot; <a href=\"https://market.sharbh.dev/\" rel=\"noopener noreferrer\">Market</a> &middot; <a href=\"https://app.sharbh.dev/\" rel=\"noopener noreferrer\">App</a></span>\
 </div></div></footer>\n</body>\n</html>\n",
         html_escape(&page_title),
         html_escape(description),
@@ -579,6 +580,7 @@ fn page_shell_with_meta(
     mobile_links.push_str(
         "<a href=\"https://hub.sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh Hub</a>\
 <a href=\"https://market.sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh Marketplace</a>\
+<a href=\"https://app.sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh App</a>\
 <a href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">Prangri (GUI)</a>\
 <a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni (.sn)</a>",
     );
@@ -748,6 +750,7 @@ fn page_shell_with_meta(
 <li><a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni (.sn)</a></li>\
 <li><a href=\"https://hub.sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh Hub</a></li>\
 <li><a href=\"https://market.sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh Marketplace</a></li>\
+<li><a href=\"https://app.sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh App</a></li>\
 <li><a href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\">GitHub Source</a></li>\
 <li><a href=\"{}\">llms.txt</a></li>\
 <li><a href=\"{}\">RSS Changelog</a></li>\
@@ -1333,7 +1336,7 @@ fn build_llms_txt(data: &SiteData, p: &DocPrefix, resolver: &UrlResolver) -> Str
     ] {
         llms.push_str(&format!("- [{label}]({})\n", resolver.canonical(route)));
     }
-    llms.push_str("\n## Sharbh Trinity Websites\n- [Sharbh (sharbh.dev)](https://sharbh.dev/)\n- [Prangri (prangri.dev)](https://prangri.dev/)\n- [Shulni (shulni.dev)](https://shulni.dev/)\n- [Sharbh Hub (hub.sharbh.dev)](https://hub.sharbh.dev/)\n- [Sharbh Marketplace (market.sharbh.dev)](https://market.sharbh.dev/)\n- [Shulni Hub (hub.shulni.dev)](https://hub.shulni.dev/)\n- [Shulni Marketplace (market.shulni.dev)](https://market.shulni.dev/)\n- [Prangri Hub (hub.prangri.dev)](https://hub.prangri.dev/)\n- [Prangri Marketplace (market.prangri.dev)](https://market.prangri.dev/)\n");
+    llms.push_str("\n## Sharbh Trinity Websites\n- [Sharbh (sharbh.dev)](https://sharbh.dev/)\n- [Prangri (prangri.dev)](https://prangri.dev/)\n- [Shulni (shulni.dev)](https://shulni.dev/)\n- [Sharbh Hub (hub.sharbh.dev)](https://hub.sharbh.dev/)\n- [Sharbh Marketplace (market.sharbh.dev)](https://market.sharbh.dev/)\n- [Sharbh App (app.sharbh.dev)](https://app.sharbh.dev/)\n- [Shulni Hub (hub.shulni.dev)](https://hub.shulni.dev/)\n- [Shulni Marketplace (market.shulni.dev)](https://market.shulni.dev/)\n- [Shulni App (app.shulni.dev)](https://app.shulni.dev/)\n- [Prangri Hub (hub.prangri.dev)](https://hub.prangri.dev/)\n- [Prangri Marketplace (market.prangri.dev)](https://market.prangri.dev/)\n- [Prangri App (app.prangri.dev)](https://app.prangri.dev/)\n");
     llms
 }
 
