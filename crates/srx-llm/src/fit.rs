@@ -135,6 +135,54 @@ pub enum FitVerdict {
     TooLarge,
 }
 
+/// KV-cache quantization mode used for memory-fit and recommendation sizing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum KvQuantMode {
+    /// Uncompressed 16-bit floating-point KV cache (`2` bytes/element; Metal default).
+    #[default]
+    F16,
+    /// Symmetric per-head-token 8-bit KV cache (`U8` + `F16` scale; `SRX_LLM_LOCAL_KV_QUANT=q8_0`).
+    Q8_0,
+    /// 4-bit compressed KV cache (`4` bits/element + `F16` scale; external TurboQuant/`llama-server`).
+    Q4_0,
+}
+
+impl KvQuantMode {
+    /// Parses a KV-cache quantization flag (`f16`, `q8_0`, or `q4_0`).
+    pub fn parse(raw: &str) -> Result<Self, LlmError> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "f16" | "fp16" | "bf16" => Ok(Self::F16),
+            "q8_0" | "q8" => Ok(Self::Q8_0),
+            "q4_0" | "q4" | "turbo4" => Ok(Self::Q4_0),
+            _ => Err(LlmError::TransportFailed {
+                detail: format!("invalid kv_quant '{raw}' (expected f16, q8_0, or q4_0)"),
+            }),
+        }
+    }
+
+    /// Returns the canonical uppercase label (`"F16"`, `"Q8_0"`, or `"Q4_0"`).
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::F16 => "F16",
+            Self::Q8_0 => "Q8_0",
+            Self::Q4_0 => "Q4_0",
+        }
+    }
+
+    /// Returns K+V cache bytes per token across `layers`, `kv_heads`, and `head_dim`.
+    pub fn kv_bytes_per_token(self, layers: u32, kv_heads: u32, head_dim: u32) -> u128 {
+        let per_vec_bytes = match self {
+            Self::F16 => u128::from(head_dim).saturating_mul(2),
+            Self::Q8_0 => u128::from(head_dim).saturating_add(2),
+            Self::Q4_0 => u128::from(head_dim.div_ceil(2)).saturating_add(2),
+        };
+        2u128
+            .saturating_mul(u128::from(layers))
+            .saturating_mul(u128::from(kv_heads))
+            .saturating_mul(per_vec_bytes)
+    }
+}
+
 /// Memory footprint estimate produced from a GGUF header (or conservative fallback).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FitEstimate {
@@ -156,6 +204,8 @@ pub struct FitEstimate {
     pub calibrated_rss_mib: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calibrated_device: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kv_quant: Option<String>,
 }
 
 /// One observed peak-RSS and throughput sample persisted in `llm-calibration.json`.
@@ -941,6 +991,56 @@ impl CalibrationStore {
             .filter(|r| r.model_key == model_key)
             .max_by_key(|r| r.updated_unix_s)
     }
+
+    /// Finds the best matching record for `(model_key, device, ctx_tokens, kv_quant)`.
+    ///
+    /// Only records explicitly tagged with matching `kv_quant` match non-default modes.
+    pub fn find_for_kv_quant(
+        &self,
+        model_key: &str,
+        device: Option<&str>,
+        ctx_tokens: u32,
+        kv_quant: KvQuantMode,
+    ) -> Option<&CalibrationRecord> {
+        if kv_quant == KvQuantMode::F16 {
+            return self.find(model_key, device, ctx_tokens);
+        }
+        let want = kv_quant.as_str();
+        let quant_ok = |r: &&CalibrationRecord| {
+            r.kv_quant
+                .as_deref()
+                .is_some_and(|got| got.eq_ignore_ascii_case(want))
+        };
+        if let Some(dev) = device {
+            if let Some(exact) =
+                self.records.iter().filter(quant_ok).find(|r| {
+                    r.model_key == model_key && r.device == dev && r.ctx_tokens == ctx_tokens
+                })
+            {
+                return Some(exact);
+            }
+            return self
+                .records
+                .iter()
+                .filter(quant_ok)
+                .filter(|r| r.model_key == model_key && r.device == dev)
+                .max_by_key(|r| r.updated_unix_s);
+        }
+        if let Some(exact) = self
+            .records
+            .iter()
+            .filter(quant_ok)
+            .filter(|r| r.model_key == model_key && r.ctx_tokens == ctx_tokens)
+            .max_by_key(|r| r.updated_unix_s)
+        {
+            return Some(exact);
+        }
+        self.records
+            .iter()
+            .filter(quant_ok)
+            .filter(|r| r.model_key == model_key)
+            .max_by_key(|r| r.updated_unix_s)
+    }
 }
 
 /// Returns the default OS cache path for `llm-calibration.json`.
@@ -1450,19 +1550,17 @@ fn classify_recommend_verdict(total_mib: u32, budget_mib: u32) -> FitVerdict {
     }
 }
 
-fn spec_footprint_mib(
+fn spec_footprint_mib_with_kv_quant(
     spec: &LocalModelSpec,
     quant: QuantLevel,
     ctx_tokens: u32,
+    kv_quant: KvQuantMode,
 ) -> (u32, u32, u32, u32) {
     let weight_bytes = (spec.total_params_b * 1_000_000_000.0 * quant.bytes_per_param()).max(0.0);
     let weights_mib = (weight_bytes / (ONE_MIB_U128 as f64)).ceil() as u32;
-    let kv_bytes = 2u128
-        .saturating_mul(u128::from(spec.layers))
-        .saturating_mul(u128::from(spec.kv_heads))
-        .saturating_mul(u128::from(spec.head_dim))
-        .saturating_mul(u128::from(ctx_tokens))
-        .saturating_mul(2);
+    let kv_bytes = kv_quant
+        .kv_bytes_per_token(spec.layers, spec.kv_heads, spec.head_dim)
+        .saturating_mul(u128::from(ctx_tokens));
     let kv_mib = u32::try_from(kv_bytes.div_ceil(ONE_MIB_U128)).unwrap_or(u32::MAX);
     let overhead_mib = if spec.is_moe {
         MOE_OVERHEAD_MIB
@@ -1488,6 +1586,27 @@ pub fn recommend_models(
     idle: bool,
     limit: usize,
 ) -> Vec<ModelRecommendation> {
+    recommend_models_with_kv_quant(
+        hw,
+        use_case,
+        ctx_tokens,
+        budget_override_mib,
+        idle,
+        limit,
+        KvQuantMode::F16,
+    )
+}
+
+/// Scores and ranks [`LOCAL_MODEL_CATALOG`] entries using an explicit [`KvQuantMode`].
+pub fn recommend_models_with_kv_quant(
+    hw: &HardwareProfile,
+    use_case: UseCase,
+    ctx_tokens: u32,
+    budget_override_mib: Option<u32>,
+    idle: bool,
+    limit: usize,
+    kv_quant: KvQuantMode,
+) -> Vec<ModelRecommendation> {
     let budget_mib = budget_override_mib.unwrap_or(if idle {
         hw.idle_budget_mib
     } else {
@@ -1507,7 +1626,8 @@ pub fn recommend_models(
         let mut preferred_comfort = None;
         let mut fallback_fit = None;
         for &quant in QUANT_LADDER {
-            let (w, kv, oh, total) = spec_footprint_mib(spec, quant, effective_ctx);
+            let (w, kv, oh, total) =
+                spec_footprint_mib_with_kv_quant(spec, quant, effective_ctx, kv_quant);
             let verdict = classify_recommend_verdict(total, budget_mib);
             if preferred_comfort.is_none()
                 && matches!(
@@ -1906,15 +2026,26 @@ pub fn predict_fit_from_summary(
     ctx_tokens: u32,
     budget_mib: u32,
 ) -> FitEstimate {
+    predict_fit_from_summary_with_kv_quant(summary, ctx_tokens, budget_mib, KvQuantMode::F16)
+}
+
+/// Computes a [`FitEstimate`] from `summary` using an explicit [`KvQuantMode`].
+pub fn predict_fit_from_summary_with_kv_quant(
+    summary: &GgufHeaderSummary,
+    ctx_tokens: u32,
+    budget_mib: u32,
+    kv_quant: KvQuantMode,
+) -> FitEstimate {
     let (weights_mib, kv_cache_mib, overhead_mib, total_mib, used_header_kv_formula) =
-        compute_footprint(summary, ctx_tokens);
+        compute_footprint_with_kv_quant(summary, ctx_tokens, kv_quant);
     let verdict = classify_verdict(total_mib, budget_mib);
 
     let max_ctx_cap = summary.context_length.filter(|&c| c > 0);
     let mut recommended_max_ctx = None;
     for &candidate in CTX_LADDER {
         let effective = max_ctx_cap.map_or(candidate, |cap| candidate.min(cap));
-        let (_, _, _, cand_total, _) = compute_footprint(summary, effective);
+        let (_, _, _, cand_total, _) =
+            compute_footprint_with_kv_quant(summary, effective, kv_quant);
         if cand_total <= budget_mib {
             recommended_max_ctx = Some(match recommended_max_ctx {
                 Some(prev) if prev >= effective => prev,
@@ -1939,6 +2070,7 @@ pub fn predict_fit_from_summary(
         estimated_tok_per_s: estimate_tok_per_s(summary.file_size_bytes, DEFAULT_BANDWIDTH_GB_S),
         calibrated_rss_mib: None,
         calibrated_device: None,
+        kv_quant: (kv_quant != KvQuantMode::F16).then(|| kv_quant.as_str().to_owned()),
     }
 }
 
@@ -1957,12 +2089,34 @@ pub fn predict_fit_calibrated(
     device: Option<&str>,
     store: Option<&CalibrationStore>,
 ) -> Result<FitEstimate, LlmError> {
+    predict_fit_calibrated_with_kv_quant(
+        path,
+        ctx_tokens,
+        budget_mib,
+        bandwidth_gb_s,
+        device,
+        KvQuantMode::F16,
+        store,
+    )
+}
+
+/// Parses `path` and applies [`KvQuantMode`], memory bandwidth, and matching calibration records.
+pub fn predict_fit_calibrated_with_kv_quant(
+    path: &Path,
+    ctx_tokens: u32,
+    budget_mib: u32,
+    bandwidth_gb_s: f64,
+    device: Option<&str>,
+    kv_quant: KvQuantMode,
+    store: Option<&CalibrationStore>,
+) -> Result<FitEstimate, LlmError> {
     let summary = parse_gguf_header(path)?;
-    let mut est = predict_fit_from_summary(&summary, ctx_tokens, budget_mib);
+    let mut est =
+        predict_fit_from_summary_with_kv_quant(&summary, ctx_tokens, budget_mib, kv_quant);
     est.estimated_tok_per_s = estimate_tok_per_s(summary.file_size_bytes, bandwidth_gb_s);
     if let Some(cal) = store {
         let key = model_key(path, summary.file_size_bytes);
-        if let Some(rec) = cal.find(&key, device, ctx_tokens) {
+        if let Some(rec) = cal.find_for_kv_quant(&key, device, ctx_tokens, kv_quant) {
             est.calibrated_rss_mib = Some(rec.observed_peak_rss_mib);
             est.calibrated_device = Some(rec.device.clone());
             // Fail-safe upper bound: never under-report observed peak RSS.
@@ -1974,7 +2128,11 @@ pub fn predict_fit_calibrated(
     Ok(est)
 }
 
-fn compute_footprint(summary: &GgufHeaderSummary, ctx_tokens: u32) -> (u32, u32, u32, u32, bool) {
+fn compute_footprint_with_kv_quant(
+    summary: &GgufHeaderSummary,
+    ctx_tokens: u32,
+    kv_quant: KvQuantMode,
+) -> (u32, u32, u32, u32, bool) {
     if let (Some(blocks), Some(emb), Some(heads)) = (
         summary.block_count.filter(|&v| v > 0),
         summary.embedding_length.filter(|&v| v > 0),
@@ -1985,13 +2143,9 @@ fn compute_footprint(summary: &GgufHeaderSummary, ctx_tokens: u32) -> (u32, u32,
         .or_else(|| (emb / heads > 0).then_some(emb / heads))
     {
         let kv_heads = summary.head_count_kv.filter(|&k| k > 0).unwrap_or(heads);
-        // FP16 K + V cache: 2 (K,V) * blocks * kv_heads * head_dim * ctx_tokens * 2 bytes/elem.
-        let kv_bytes = 2u128
-            .saturating_mul(u128::from(blocks))
-            .saturating_mul(u128::from(kv_heads))
-            .saturating_mul(u128::from(head_dim))
-            .saturating_mul(u128::from(ctx_tokens))
-            .saturating_mul(2);
+        let kv_bytes = kv_quant
+            .kv_bytes_per_token(blocks, kv_heads, head_dim)
+            .saturating_mul(u128::from(ctx_tokens));
         let kv_mib = u32::try_from(kv_bytes.div_ceil(ONE_MIB_U128)).unwrap_or(u32::MAX);
         let weights_mib = u32::try_from(u128::from(summary.file_size_bytes).div_ceil(ONE_MIB_U128))
             .unwrap_or(u32::MAX);
@@ -2184,11 +2338,12 @@ fn skip_value<R: Read + Seek>(r: &mut R, vtype: u32, depth: u8) -> Result<(), Ll
 #[cfg(test)]
 mod tests {
     use super::{
-        AcceleratorKind, CalibrationRecord, CalibrationStore, FitVerdict, HardwareProfile,
-        MAX_CALIBRATION_RECORDS, UseCase, compute_hardware_budgets, detect_hardware,
-        estimate_tok_per_s, infer_apple_silicon_bandwidth_gb_s, model_key, parse_gguf_header,
-        parse_nvidia_smi_csv, parse_proc_meminfo_total_mib, predict_fit_calibrated,
-        predict_fit_from_summary, quant_label, recommend_models,
+        AcceleratorKind, CalibrationRecord, CalibrationStore, FitVerdict, GgufHeaderSummary,
+        HardwareProfile, KvQuantMode, MAX_CALIBRATION_RECORDS, UseCase, compute_hardware_budgets,
+        detect_hardware, estimate_tok_per_s, infer_apple_silicon_bandwidth_gb_s, model_key,
+        parse_gguf_header, parse_nvidia_smi_csv, parse_proc_meminfo_total_mib,
+        predict_fit_calibrated, predict_fit_from_summary, predict_fit_from_summary_with_kv_quant,
+        quant_label, recommend_models, recommend_models_with_kv_quant,
     };
     use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -2734,5 +2889,98 @@ mod tests {
         assert!(hw.bandwidth_gb_s > 0.0);
         assert!(hw.active_build_budget_mib > 0);
         assert!(hw.idle_budget_mib >= hw.active_build_budget_mib);
+    }
+
+    #[test]
+    fn kv_quant_mode_parse_and_kv_bytes_compression() {
+        assert_eq!(KvQuantMode::parse("f16").ok(), Some(KvQuantMode::F16));
+        assert_eq!(KvQuantMode::parse("FP16").ok(), Some(KvQuantMode::F16));
+        assert_eq!(KvQuantMode::parse("q8_0").ok(), Some(KvQuantMode::Q8_0));
+        assert_eq!(KvQuantMode::parse("q8").ok(), Some(KvQuantMode::Q8_0));
+        assert_eq!(KvQuantMode::parse("q4_0").ok(), Some(KvQuantMode::Q4_0));
+        assert_eq!(KvQuantMode::parse("turbo4").ok(), Some(KvQuantMode::Q4_0));
+        assert!(KvQuantMode::parse("q2_invalid").is_err());
+
+        let f16 = KvQuantMode::F16.kv_bytes_per_token(36, 8, 128);
+        let q8 = KvQuantMode::Q8_0.kv_bytes_per_token(36, 8, 128);
+        let q4 = KvQuantMode::Q4_0.kv_bytes_per_token(36, 8, 128);
+        assert!(q8 * 100 < f16 * 52, "q8={q8} f16={f16}");
+        assert!(q4 * 100 < f16 * 27, "q4={q4} f16={f16}");
+    }
+
+    #[test]
+    fn predict_fit_q8_0_reduces_kv_and_unlocks_higher_ctx() {
+        let summary = GgufHeaderSummary {
+            version: 3,
+            tensor_count: 0,
+            file_size_bytes: 2_450 * 1024 * 1024,
+            architecture: "qwen3".to_owned(),
+            name: None,
+            file_type: None,
+            quant_label: "Q4_K_M".to_owned(),
+            block_count: Some(36),
+            embedding_length: Some(2_560),
+            head_count: Some(32),
+            head_count_kv: Some(8),
+            key_length: Some(128),
+            context_length: Some(32_768),
+            expert_count: None,
+            expert_used_count: None,
+        };
+        let f16 = predict_fit_from_summary_with_kv_quant(&summary, 16_384, 4_500, KvQuantMode::F16);
+        let q8 = predict_fit_from_summary_with_kv_quant(&summary, 16_384, 4_500, KvQuantMode::Q8_0);
+        assert_eq!(f16.kv_quant, None);
+        assert_eq!(q8.kv_quant.as_deref(), Some("Q8_0"));
+        assert!(
+            q8.kv_cache_mib * 2 < f16.kv_cache_mib + 100,
+            "q8={} f16={}",
+            q8.kv_cache_mib,
+            f16.kv_cache_mib
+        );
+        assert!(q8.recommended_max_ctx > f16.recommended_max_ctx);
+    }
+
+    #[test]
+    fn recommend_models_q8_0_reduces_kv_cache_mib() {
+        let hw = HardwareProfile {
+            chip_name: "Apple M4".to_owned(),
+            accelerator: AcceleratorKind::AppleSilicon,
+            unified_memory: true,
+            total_ram_mib: 16_384,
+            vram_mib: Some(16_384),
+            cpu_cores: 10,
+            bandwidth_gb_s: 120.0,
+            active_build_budget_mib: 4_608,
+            idle_budget_mib: 6_656,
+        };
+        let f16 = recommend_models_with_kv_quant(
+            &hw,
+            UseCase::Coding,
+            16_384,
+            None,
+            false,
+            10,
+            KvQuantMode::F16,
+        );
+        let q8 = recommend_models_with_kv_quant(
+            &hw,
+            UseCase::Coding,
+            16_384,
+            None,
+            false,
+            10,
+            KvQuantMode::Q8_0,
+        );
+        let mut compared = 0usize;
+        for r_f16 in &f16 {
+            if let Some(r_q8) = q8
+                .iter()
+                .find(|r| r.model_id == r_f16.model_id && r.selected_quant == r_f16.selected_quant)
+            {
+                assert!(r_q8.kv_cache_mib < r_f16.kv_cache_mib);
+                compared += 1;
+            }
+        }
+        assert!(compared >= 1, "expected at least one comparable model");
     }
 }

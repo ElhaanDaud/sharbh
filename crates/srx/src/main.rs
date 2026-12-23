@@ -494,6 +494,8 @@ enum LlmAction {
         #[arg(long)]
         calibration_file: Option<PathBuf>,
         #[arg(long)]
+        kv_quant: Option<String>,
+        #[arg(long)]
         json: bool,
     },
     /// Rank permissive local models for detected host hardware (`srx-llm recommend`).
@@ -510,6 +512,8 @@ enum LlmAction {
         idle: bool,
         #[arg(long, default_value_t = 5)]
         limit: usize,
+        #[arg(long)]
+        kv_quant: Option<String>,
         #[arg(long)]
         json: bool,
     },
@@ -3759,6 +3763,7 @@ fn cmd_llm(action: LlmAction) -> ExitCode {
             bandwidth_gbs,
             device,
             calibration_file,
+            kv_quant,
             json,
         } => {
             let bin = srx_sys::resolve_helper_bin("srx-llm")
@@ -3776,6 +3781,9 @@ fn cmd_llm(action: LlmAction) -> ExitCode {
             }
             if let Some(ref cal) = calibration_file {
                 cmd.arg("--calibration-file").arg(cal);
+            }
+            if let Some(ref kvq) = kv_quant {
+                cmd.args(["--kv-quant", kvq]);
             }
             if json {
                 cmd.arg("--json");
@@ -3799,6 +3807,7 @@ fn cmd_llm(action: LlmAction) -> ExitCode {
             bandwidth_gbs,
             idle,
             limit,
+            kv_quant,
             json,
         } => {
             let bin = srx_sys::resolve_helper_bin("srx-llm")
@@ -3818,6 +3827,9 @@ fn cmd_llm(action: LlmAction) -> ExitCode {
             }
             if idle {
                 cmd.arg("--idle");
+            }
+            if let Some(ref kvq) = kv_quant {
+                cmd.args(["--kv-quant", kvq]);
             }
             if json {
                 cmd.arg("--json");

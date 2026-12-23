@@ -37,12 +37,13 @@ pub use catalog::{
 #[cfg(unix)]
 pub use client::{SrxdWorkerClient, WorkerFrame, encode_req_id, extract_req_id};
 pub use fit::{
-    AcceleratorKind, FitEstimate, FitVerdict, GgufHeaderSummary, HardwareProfile,
+    AcceleratorKind, FitEstimate, FitVerdict, GgufHeaderSummary, HardwareProfile, KvQuantMode,
     LOCAL_MODEL_CATALOG, LocalModelSpec, ModelRecommendation, QUANT_LADDER, QuantLevel,
     ScoreBreakdown, UseCase, compute_hardware_budgets, detect_hardware, infer_amd_bandwidth_gb_s,
     infer_apple_silicon_bandwidth_gb_s, infer_nvidia_bandwidth_gb_s, parse_gguf_header,
-    parse_nvidia_smi_csv, parse_proc_meminfo_total_mib, predict_fit, predict_fit_from_summary,
-    recommend_models,
+    parse_nvidia_smi_csv, parse_proc_meminfo_total_mib, predict_fit,
+    predict_fit_calibrated_with_kv_quant, predict_fit_from_summary,
+    predict_fit_from_summary_with_kv_quant, recommend_models, recommend_models_with_kv_quant,
 };
 pub use gateway::{
     AmberBackpressureController, CanaryProbeSpec, check_pack_bulk_admission,

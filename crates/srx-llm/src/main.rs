@@ -287,6 +287,7 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
     let mut peak_rss_mib: Option<u32> = None;
     let mut decode_tps: Option<f64> = None;
     let mut ttft_ms: Option<f64> = None;
+    let mut kv_quant = srx_llm::fit::KvQuantMode::F16;
     let mut i = 0;
     while i < args.len() {
         let arg = args[i].as_str();
@@ -341,6 +342,13 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
                 calibration_file = Some(PathBuf::from(raw));
                 i += 2;
             }
+            "--kv-quant" => {
+                let raw = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value for --kv-quant".to_owned())?;
+                kv_quant = srx_llm::fit::KvQuantMode::parse(raw).map_err(|e| e.to_string())?;
+                i += 2;
+            }
             "--peak-rss-mib" => {
                 let raw = args
                     .get(i + 1)
@@ -390,6 +398,8 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
                     device = Some(v.to_ascii_lowercase());
                 } else if let Some(v) = other.strip_prefix("--calibration-file=") {
                     calibration_file = Some(PathBuf::from(v));
+                } else if let Some(v) = other.strip_prefix("--kv-quant=") {
+                    kv_quant = srx_llm::fit::KvQuantMode::parse(v).map_err(|e| e.to_string())?;
                 } else if let Some(v) = other.strip_prefix("--peak-rss-mib=") {
                     peak_rss_mib = Some(
                         v.parse::<u32>()
@@ -490,12 +500,13 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
         srx_llm::fit::default_calibration_path()
             .and_then(|cp| srx_llm::fit::CalibrationStore::load(&cp).ok())
     };
-    let est = srx_llm::fit::predict_fit_calibrated(
+    let est = srx_llm::fit::predict_fit_calibrated_with_kv_quant(
         &model_path,
         ctx_tokens,
         budget_mib,
         bandwidth_gbs,
         device.as_deref(),
+        kv_quant,
         loaded_store.as_ref(),
     )
     .map_err(|e| e.to_string())?;
@@ -527,6 +538,9 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
         if let Some(ref cal_dev) = est.calibrated_device {
             line.push_str(&format!(" cal_device={cal_dev}"));
         }
+        if let Some(ref kvq) = est.kv_quant {
+            line.push_str(&format!(" kv_quant={kvq}"));
+        }
         println!("{line}");
     }
     Ok(())
@@ -539,6 +553,7 @@ fn run_recommend(args: &[String], as_json: bool) -> Result<(), String> {
     let mut bandwidth_override: Option<f64> = None;
     let mut idle = false;
     let mut limit: usize = 5;
+    let mut kv_quant = srx_llm::fit::KvQuantMode::F16;
     let mut i = 0;
     while i < args.len() {
         let arg = args[i].as_str();
@@ -596,6 +611,13 @@ fn run_recommend(args: &[String], as_json: bool) -> Result<(), String> {
                     .map_err(|_| format!("invalid --limit '{raw}'"))?;
                 i += 2;
             }
+            "--kv-quant" => {
+                let raw = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value for --kv-quant".to_owned())?;
+                kv_quant = srx_llm::fit::KvQuantMode::parse(raw).map_err(|e| e.to_string())?;
+                i += 2;
+            }
             other => {
                 if let Some(v) = other.strip_prefix("--use-case=") {
                     use_case = srx_llm::fit::UseCase::parse(v).map_err(|e| e.to_string())?;
@@ -618,6 +640,8 @@ fn run_recommend(args: &[String], as_json: bool) -> Result<(), String> {
                     limit = v
                         .parse::<usize>()
                         .map_err(|_| format!("invalid --limit '{v}'"))?;
+                } else if let Some(v) = other.strip_prefix("--kv-quant=") {
+                    kv_quant = srx_llm::fit::KvQuantMode::parse(v).map_err(|e| e.to_string())?;
                 } else {
                     return Err(format!("unknown flag '{other}'"));
                 }
@@ -644,28 +668,42 @@ fn run_recommend(args: &[String], as_json: bool) -> Result<(), String> {
     } else {
         hw.active_build_budget_mib
     });
-    let recs =
-        srx_llm::fit::recommend_models(&hw, use_case, ctx_tokens, budget_override, idle, limit);
+    let recs = srx_llm::fit::recommend_models_with_kv_quant(
+        &hw,
+        use_case,
+        ctx_tokens,
+        budget_override,
+        idle,
+        limit,
+        kv_quant,
+    );
     if as_json {
         let payload = serde_json::json!({
             "hardware": hw,
             "use_case": use_case.as_str(),
             "budget_mib": budget_mib,
             "ctx_tokens": ctx_tokens,
+            "kv_quant": kv_quant.as_str(),
             "recommendations": recs,
         });
         let s = serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?;
         println!("{s}");
     } else {
+        let kvq_suffix = if kv_quant != srx_llm::fit::KvQuantMode::F16 {
+            format!(" kv_quant={}", kv_quant.as_str())
+        } else {
+            String::new()
+        };
         println!(
-            "hardware={} accelerator={:?} ram_mib={} bw_gbs={:.1} budget_mib={} use_case={} ctx={}",
+            "hardware={} accelerator={:?} ram_mib={} bw_gbs={:.1} budget_mib={} use_case={} ctx={}{}",
             hw.chip_name,
             hw.accelerator,
             hw.total_ram_mib,
             hw.bandwidth_gb_s,
             budget_mib,
             use_case.as_str(),
-            ctx_tokens
+            ctx_tokens,
+            kvq_suffix
         );
         for (idx, r) in recs.iter().enumerate() {
             println!(
