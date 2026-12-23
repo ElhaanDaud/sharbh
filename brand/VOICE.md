@@ -3,7 +3,7 @@
 * **Author:** Sarvex Jatasra
 * **Date:** 2026-12-23
 * **Version:** `0.0.1`
-* **Status:** Draft
+* **Status:** Active
 * **Standard:** ASD-STE100 Issue 9
 * **References:** [Design System](./DESIGN.md) | [Iconography](./ICONOGRAPHY.md) | [Social Kit](./social/README.md) | [Trademark Policy](../TRADEMARKS.md) | [Voice Spec](../design/voice.md) | [Narrative Playbook](../design/narrative.md)
 

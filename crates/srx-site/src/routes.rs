@@ -462,7 +462,7 @@ fn page_shell_compact_with_meta(
         html_escape(&format!(
             "{}{}",
             resolver.origin,
-            resolver.asset(meta.og_image.unwrap_or("brand/og-sharbh-1200x630.jpg"))
+            resolver.asset(meta.og_image.unwrap_or("brand/social-banner.jpg"))
         )),
         html_escape(&resolver.asset("brand/mark.svg")),
         html_escape(&resolver.asset("site.css")),
@@ -838,7 +838,7 @@ fn page_shell_with_meta(
         html_escape(&format!(
             "{}{}",
             resolver.origin,
-            resolver.asset(meta.og_image.unwrap_or("brand/og-sharbh-1200x630.jpg"))
+            resolver.asset(meta.og_image.unwrap_or("brand/social-banner.jpg"))
         )),
         html_escape(&resolver.asset("brand/mark.svg")),
         html_escape(&resolver.asset("site.css")),

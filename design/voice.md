@@ -50,7 +50,7 @@ Four defects triggered this verbal identity work across the three repositories (
 
 * **Trademark clearance:** Follow `OQ-S3(b)` in [Sovereignty](./sovereignty.md) for `srx` prefix clearance and counsel review under India Trade Marks Act §9(2)(b).
 
-*(Resolved: `OQ-V2` added `brand/VOICE.md` to `STYLE_STRICT_DOCS` in `crates/srx-docgen/src/check.rs`; `OQ-V3` allowlisted `og-prangri-1200x630.jpg` in `prangri/crates/pn-site`.)*
+*(Resolved: `OQ-V2` added `brand/VOICE.md` to `STYLE_STRICT_DOCS` in `crates/srx-docgen/src/check.rs`; `OQ-V3` restored Register A `brand/assets/social-banner.jpg` as default `og:image` across `sn-site`, `pn-site`, and `srx-site` per `design/narrative.md` §5.)*
 
 ---
 
