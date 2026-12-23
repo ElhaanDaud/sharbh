@@ -2403,13 +2403,30 @@ fn smoke_extract_archive(archive: &Path, extract_dir: &Path) -> Result<(), Strin
         }
         #[cfg(windows)]
         {
-            let src = archive.to_string_lossy().replace('\'', "''");
-            let dst = extract_dir.to_string_lossy().replace('\'', "''");
-            let script =
-                format!("Expand-Archive -LiteralPath '{src}' -DestinationPath '{dst}' -Force");
-            let mut ps = Command::new("powershell");
-            ps.args(["-NoProfile", "-Command", &script]);
-            package::run_cmd(ps, "Expand-Archive")?;
+            let tar_bin = env::var_os("SystemRoot")
+                .map(PathBuf::from)
+                .map(|sr| sr.join("System32").join("tar.exe"))
+                .filter(|p| p.is_file())
+                .unwrap_or_else(|| PathBuf::from("tar"));
+            let listed = Command::new(&tar_bin).arg("-tf").arg(archive).output();
+            match listed {
+                Ok(list) if list.status.success() => {
+                    package::macos::validate_tar_listing(&String::from_utf8_lossy(&list.stdout))?;
+                    let mut extract = Command::new(&tar_bin);
+                    extract.arg("-xf").arg(archive).arg("-C").arg(extract_dir);
+                    package::run_cmd(extract, "tar -xf")?;
+                }
+                _ => {
+                    let src = archive.to_string_lossy().replace('\'', "''");
+                    let dst = extract_dir.to_string_lossy().replace('\'', "''");
+                    let script = format!(
+                        "$ErrorActionPreference = 'Stop'; Expand-Archive -LiteralPath '{src}' -DestinationPath '{dst}' -Force"
+                    );
+                    let mut ps = Command::new("pwsh");
+                    ps.args(["-NoProfile", "-Command", &script]);
+                    package::run_cmd(ps, "pwsh Expand-Archive")?;
+                }
+            }
         }
         Ok(())
     } else {

@@ -41,6 +41,12 @@ pub fn validate_tar_listing(listing: &str) -> Result<(), String> {
         if entry.starts_with('/') || entry.starts_with('\\') {
             return Err(format!("Tar archive entry uses absolute path: '{entry}'."));
         }
+        let bytes = entry.as_bytes();
+        if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+            return Err(format!(
+                "Tar archive entry uses drive-prefixed path: '{entry}'."
+            ));
+        }
         if entry.chars().any(|c| c == '\0' || c.is_ascii_control()) {
             return Err("Tar archive entry contains control characters.".to_owned());
         }

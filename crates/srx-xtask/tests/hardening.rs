@@ -543,7 +543,16 @@ fn package_linux_macos_tv_web_hardening() {
     assert!(!has_forbidden_ldd_libs("libc.so.6 => /lib/libc.so.6"));
 
     assert!(validate_tar_listing("srx\nshare/doc/NOTICE\n").is_ok());
-    for bad_tar in ["/etc/passwd\n", "../evil\n", "a/../../b\n", "ok\x00evil\n"] {
+    assert!(validate_tar_listing("srxd.exe\nbin/srx.exe\n./srx.exe\n").is_ok());
+    for bad_tar in [
+        "/etc/passwd\n",
+        "../evil\n",
+        "a/../../b\n",
+        "ok\x00evil\n",
+        "C:\\evil.exe\n",
+        "c:/evil.exe\n",
+        "D:rel.exe\n",
+    ] {
         assert!(
             validate_tar_listing(bad_tar).is_err(),
             "expected tar rejection for {bad_tar:?}"
