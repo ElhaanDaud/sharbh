@@ -19,7 +19,7 @@ Core invariants govern this icon system:
 * **Shared via `#[path]`:** Both `srx-icons` and excluded `srx-font` compile the same IR, catalog, and file-icon modules directly.
 * **Zero external font deps:** `crates/srx-font/Cargo.lock` holds `0` external crates, and the workspace stays at the frozen `44`-crate cap.
 * **GUI wall (`K-INV-15`):** `srx-icons` links zero `gpui`, windowing, or network crates. `srx-ui` caches tessellated paths separately.
-* **Feature hygiene:** `srx-kit` depends on `srx-icons` with `default-features = false`, so `srx-tui`, `srx-web`, and `srx` pull zero `svg-assets`.
+* **Feature hygiene:** `srx-icons` embeds `0 B` of static SVG strings and renders SVGs on demand from the `14.8 KiB` vector IR. `svg-assets` stays an empty compatibility feature while `srx-kit`, `srx-tui`, `srx-web`, and `srx` keep `default-features = false`.
 * **Zero embedded fonts:** Core runtime crates carry `0 B` of embedded `.ttf`, `.otf`, `.woff`, or `.woff2` files.
 * **Security isolation (`INV-SURF-02`):** `FileIconResolver` returns a disjoint type and demotes BiDi, NUL, control, and overlong paths.
 * **Non-alarm file tinting (`INV-SURF-13`):** File icons map onto `SyntaxTokens` roles and never borrow `CrimsonFury` or `MoltenAmber` alarm colors.
@@ -149,7 +149,7 @@ Each icon renders on a `24×24` viewBox grid with `round` caps and `round` joins
 | **Spoofing** | BiDi control characters disguise an executable file icon as a doc. | `ir::is_bidi_control` demotes spoofing names and flags `suspicious_name = true` (`INV-SURF-02`). |
 | **Tampering** | Malformed bytecode causes panics or infinite loops in renderers. | `validate_bytecode` rejects unknown opcodes, truncation, invalid flags, and out-of-bounds values. |
 | **Repudiation** | Unverified icons enter builds without license or provenance checks. | All `734` entries live in audited Rust source under `Apache-2.0`, checked by `cargo xtask icons check`. |
-| **Information Disclosure** | Embedded SVG strings bloat `srx-tui` or leak internal paths. | Keep `svg-assets` behind optional feature (`default-features = false` in `srx-kit`); emit zero raw host paths. |
+| **Information Disclosure** | Static SVG copies bloat `srx-tui` or leak internal paths. | Embed `0 B` of static SVG strings, keep `default-features = false` in `srx-kit`, and emit zero raw host paths. |
 | **Denial of Service** | Unbounded path strings or huge SVG sprites stall UI frames. | Enforce `MAX_FILE_ICON_PATH_BYTES = 1,024`, `MAX_CACHED_ICONS = 512`, `256 KiB` sprite cap, and `4,096` element cap. |
 | **Elevation of Privilege** | File icon lookup accidentally displays a verified-trust shield badge. | Return `ResolvedFileIcon` as a type structurally disjoint from trust and `VerificationEnvelope` enums. |
 
@@ -177,7 +177,7 @@ Each icon renders on a `24×24` viewBox grid with `round` caps and `round` joins
 | Duplicate semantic ID across Trinity, UI, and File sets | High | `cargo xtask icons check` & unit test | Enforce globally unique strings across all `313` semantic IDs. |
 | Astral Unicode slips into TUI fallback | Medium | `srx-icons` BMP test & `icons check` | Reject codepoints above `U+FFFF` in `tui_unicode` fields. |
 | Stale prebuilt `srx-font` hides new IR edits | High | `srx-xtask` `prebuilt_is_fresh` check | Watch all five shared `srx-icons/src/*.rs` files by mtime. |
-| `svg-assets` leaks into `srx-tui` or `srx-web` | Medium | `cargo tree -e features -i srx-icons` | Keep `default-features = false` in `srx-kit` `Cargo.toml`. |
+| `svg-assets` feature drifts from IR-only design | Low | `cargo xtask icons check` & `srx-icons` tests | Keep `svg-assets` empty and keep `default-features = false` in `srx-kit`. |
 | Android VectorDrawable emits invalid hex or XML | Medium | `srx-icons` VD test & `icons export` | Validate `<vector`, `android:pathData=`, and hex color strings in tests. |
 | File icon mimics security error alarm color | Medium | `FileTint` enum + `resolve_file_tint` | Restrict file tints strictly to non-alarm `SyntaxTokens` fields. |
 

@@ -1,5 +1,5 @@
-//! Pure-Rust color token palette, static theme tables, `ThemeResolver`, embedded
-//! SVG registry, TUI fallbacks, and `AccessKit` labels for Sharbh
+//! Pure-Rust color token palette, static theme tables, `ThemeResolver`, packed
+//! `0.25 px` vector IR registry, TUI fallbacks, and `AccessKit` labels for Sharbh
 //! (`brand/tokens.toml`, `brand/DESIGN.md`, `brand/ICONOGRAPHY.md`, `specs/surfaces.md` §2.7).
 //!
 //! Contains zero network calls, zero filesystem I/O, zero runtime font fetches, and compiles cleanly on `wasm32`.

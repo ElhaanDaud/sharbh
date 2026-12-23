@@ -3,11 +3,10 @@
 //! Hardening integration tests for `srx-icons`.
 
 use srx_icons::theme::{AnsiColor, OutputCapability, Rgba8, format_safety_capsule_line};
-#[cfg(feature = "svg-assets")]
-use srx_icons::{DefaultIconRegistry, IconRegistry};
 use srx_icons::{
-    MAX_JPEG_SEGMENTS, MAX_REPO_ICON_SVG_DEPTH, MAX_REPO_ICON_SVG_ELEMENTS, RepoIconError,
-    RepoIconFormat, validate_repo_icon,
+    DefaultIconRegistry, FILE_ICON_SPECS, IconRegistry, IconStyle, MAX_JPEG_SEGMENTS,
+    MAX_REPO_ICON_SVG_DEPTH, MAX_REPO_ICON_SVG_ELEMENTS, OpticalSize, RepoIconError,
+    RepoIconFormat, UI_ICON_SPECS, validate_repo_icon,
 };
 
 fn make_png(width: u32, height: u32, ihdr_len: u32) -> Vec<u8> {
@@ -113,17 +112,43 @@ fn svg_hardening_rejects_namespace_cdata_pi_entities_schemes_urls_and_bombs() {
     ));
 }
 
-#[cfg(feature = "svg-assets")]
 #[test]
-fn all_embedded_glyph_svgs_pass_repo_icon_validator() {
+fn all_ir_rendered_svgs_pass_repo_icon_validator() {
     let reg = DefaultIconRegistry::new();
     let specs = reg.all_specs();
     assert_eq!(specs.len(), 55);
-    for spec in specs {
-        let name = format!("{}.svg", spec.id);
-        let res = validate_repo_icon(&name, spec.svg_bytes);
-        assert!(res.is_ok(), "embedded glyph {name} rejected: {res:?}");
+    assert_eq!(UI_ICON_SPECS.len(), 158);
+    assert_eq!(FILE_ICON_SPECS.len(), 100);
+
+    let mut checked = 0usize;
+    for style in [IconStyle::Outline, IconStyle::Filled] {
+        let style_tag = match style {
+            IconStyle::Outline => "outline",
+            IconStyle::Filled => "filled",
+        };
+        for spec in specs {
+            let name = format!("{}-{style_tag}.svg", spec.id);
+            let svg = spec.render_svg(OpticalSize::Size24, style);
+            let res = validate_repo_icon(&name, svg.as_bytes());
+            assert!(res.is_ok(), "Trinity IR SVG {name} rejected: {res:?}");
+            checked += 1;
+        }
+        for spec in UI_ICON_SPECS {
+            let name = format!("ui-{}-{style_tag}.svg", spec.id);
+            let svg = spec.render_svg(OpticalSize::Size24, style);
+            let res = validate_repo_icon(&name, svg.as_bytes());
+            assert!(res.is_ok(), "UI IR SVG {name} rejected: {res:?}");
+            checked += 1;
+        }
+        for spec in FILE_ICON_SPECS {
+            let name = format!("{}-{style_tag}.svg", spec.id);
+            let svg = spec.render_svg(OpticalSize::Size24, style);
+            let res = validate_repo_icon(&name, svg.as_bytes());
+            assert!(res.is_ok(), "File IR SVG {name} rejected: {res:?}");
+            checked += 1;
+        }
     }
+    assert_eq!(checked, 626);
 }
 
 #[test]

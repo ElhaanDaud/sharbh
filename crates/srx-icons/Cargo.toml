@@ -6,13 +6,14 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
-description = "Canonical color tokens, embedded SVGs, TUI fallbacks, and AccessKit labels for Sharbh."
+description = "Canonical color tokens, packed 0.25 px vector IR icons, TUI fallbacks, and AccessKit labels for Sharbh."
 
 [lints]
 workspace = true
 
 [features]
 default = ["svg-assets"]
+# Compatibility feature; all SVGs render on demand from the packed 0.25 px vector IR (0 B embedded SVG strings).
 svg-assets = []
 
 [dependencies]

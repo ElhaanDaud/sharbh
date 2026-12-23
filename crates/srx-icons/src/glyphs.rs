@@ -1,4 +1,4 @@
-//! Embedded SVG marks, semantic glyph specs, and terminal fallback modes (`brand/ICONOGRAPHY.md`).
+//! Semantic glyph specs, packed vector IR references, and terminal fallback modes (`brand/ICONOGRAPHY.md`).
 
 use crate::palette::ColorToken;
 use serde::{Deserialize, Serialize};
@@ -53,7 +53,6 @@ pub use crate::trinity_vectors::{SHARBH_PUA_END, SHARBH_PUA_START, TRINITY_VECTO
 pub struct GlyphSpec {
     pub id: &'static str,
     pub vector: &'static [u8],
-    pub svg_bytes: &'static [u8],
     pub tui_unicode: &'static str,
     pub tui_ascii: &'static str,
     pub tui_nerd_font: &'static str,
@@ -76,35 +75,6 @@ pub(crate) struct GlyphEntry {
     pub spec: GlyphSpec,
 }
 
-#[cfg(feature = "svg-assets")]
-const BRAND_MARK_SVG: &[u8] = include_bytes!("../../../brand/assets/mark.svg");
-#[cfg(not(feature = "svg-assets"))]
-const BRAND_MARK_SVG: &[u8] = b"";
-
-#[cfg(feature = "svg-assets")]
-const BRAND_MONO_SVG: &[u8] = include_bytes!("../../../brand/assets/mono.svg");
-#[cfg(not(feature = "svg-assets"))]
-const BRAND_MONO_SVG: &[u8] = b"";
-
-#[cfg(feature = "svg-assets")]
-macro_rules! srx_svg {
-    ($body:expr) => {
-        concat!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">"#,
-            $body,
-            "</svg>"
-        )
-        .as_bytes()
-    };
-}
-
-#[cfg(not(feature = "svg-assets"))]
-macro_rules! srx_svg {
-    ($body:expr) => {
-        b"".as_slice()
-    };
-}
-
 /// Complete static catalog of Sharbh semantic glyphs (`55` entries).
 pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
     // 1. Brand marks (2)
@@ -114,7 +84,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "sharbh-mark",
             vector: TRINITY_VECTORS[0].2,
-            svg_bytes: BRAND_MARK_SVG,
             tui_unicode: "Ψ",
             tui_ascii: "SR",
             tui_nerd_font: "\u{E900}",
@@ -129,7 +98,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "sharbh-mono",
             vector: TRINITY_VECTORS[1].2,
-            svg_bytes: BRAND_MONO_SVG,
             tui_unicode: "ψ",
             tui_ascii: "sr",
             tui_nerd_font: "\u{E901}",
@@ -145,9 +113,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "sharbh-trishula",
             vector: TRINITY_VECTORS[2].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M12 3v18"/><path d="M7 5c0 4 2 6 5 6s5-2 5-6"/><path d="M9 17h6"/>"#
-            ),
             tui_unicode: "ψ",
             tui_ascii: "DAEMON",
             tui_nerd_font: "\u{E902}",
@@ -162,7 +127,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "sharbh-change-id",
             vector: TRINITY_VECTORS[3].2,
-            svg_bytes: srx_svg!(r#"<circle cx="12" cy="12" r="4"/><path d="M12 3v5M12 16v5"/>"#),
             tui_unicode: "⊙",
             tui_ascii: "CHG",
             tui_nerd_font: "\u{E903}",
@@ -177,9 +141,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "sharbh-checkpoint",
             vector: TRINITY_VECTORS[4].2,
-            svg_bytes: srx_svg!(
-                r#"<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M9 14l2 2 4-4"/>"#
-            ),
             tui_unicode: "◫",
             tui_ascii: "CHK",
             tui_nerd_font: "\u{E904}",
@@ -194,9 +155,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "sharbh-oracle",
             vector: TRINITY_VECTORS[5].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/><path d="M4 4l16 16"/>"#
-            ),
             tui_unicode: "◉",
             tui_ascii: "ORC",
             tui_nerd_font: "\u{E905}",
@@ -211,9 +169,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "sharbh-egress-lattice",
             vector: TRINITY_VECTORS[6].2,
-            svg_bytes: srx_svg!(
-                r#"<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>"#
-            ),
             tui_unicode: "⊞",
             tui_ascii: "EGL",
             tui_nerd_font: "\u{E906}",
@@ -228,9 +183,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "sharbh-ste-lint",
             vector: TRINITY_VECTORS[7].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M6 4h9l3 3v13H6z"/><path d="M9 12h6M9 16l1.5 1.5L14 14"/>"#
-            ),
             tui_unicode: "§",
             tui_ascii: "STE",
             tui_nerd_font: "\u{E907}",
@@ -245,9 +197,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "sharbh-lease",
             vector: TRINITY_VECTORS[8].2,
-            svg_bytes: srx_svg!(
-                r#"<circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/>"#
-            ),
             tui_unicode: "⚷",
             tui_ascii: "LSE",
             tui_nerd_font: "\u{E908}",
@@ -263,7 +212,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "agent-idle",
             vector: TRINITY_VECTORS[9].2,
-            svg_bytes: srx_svg!(r#"<circle cx="12" cy="12" r="8"/>"#),
             tui_unicode: "○",
             tui_ascii: "o",
             tui_nerd_font: "\u{E909}",
@@ -278,9 +226,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "agent-thinking",
             vector: TRINITY_VECTORS[10].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/>"#
-            ),
             tui_unicode: "◐",
             tui_ascii: "~",
             tui_nerd_font: "\u{E90A}",
@@ -295,7 +240,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "agent-running-tool",
             vector: TRINITY_VECTORS[11].2,
-            svg_bytes: srx_svg!(r#"<path d="M21 12a9 9 0 1 1-6.2-8.56"/>"#),
             tui_unicode: "⟳",
             tui_ascii: "*",
             tui_nerd_font: "\u{E90B}",
@@ -310,9 +254,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "agent-awaiting-approval",
             vector: TRINITY_VECTORS[12].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M8 13V6a1.5 1.5 0 0 1 3 0v5m0-6a1.5 1.5 0 0 1 3 0v6m0-4a1.5 1.5 0 0 1 3 0v7a6 6 0 0 1-12 0v-3"/>"#
-            ),
             tui_unicode: "◈",
             tui_ascii: "?",
             tui_nerd_font: "\u{E90C}",
@@ -327,9 +268,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "agent-blocked",
             vector: TRINITY_VECTORS[13].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M9 9l6 6M15 9l-6 6"/>"#
-            ),
             tui_unicode: "✖",
             tui_ascii: "!",
             tui_nerd_font: "\u{E90D}",
@@ -344,9 +282,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "agent-completed",
             vector: TRINITY_VECTORS[14].2,
-            svg_bytes: srx_svg!(
-                r#"<circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>"#
-            ),
             tui_unicode: "●",
             tui_ascii: "+",
             tui_nerd_font: "\u{E90E}",
@@ -361,9 +296,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "agent-crashed",
             vector: TRINITY_VECTORS[15].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M9 17v3h6v-3M6 12a6 6 0 1 1 12 0c0 2.5-1.5 4-3 5H9c-1.5-1-3-2.5-3-5z"/><circle cx="9.5" cy="11.5" r="1"/><circle cx="14.5" cy="11.5" r="1"/>"#
-            ),
             tui_unicode: "◆",
             tui_ascii: "X",
             tui_nerd_font: "\u{E90F}",
@@ -379,9 +311,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "autonomy-manual",
             vector: TRINITY_VECTORS[16].2,
-            svg_bytes: srx_svg!(
-                r#"<circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/>"#
-            ),
             tui_unicode: "M",
             tui_ascii: "M",
             tui_nerd_font: "\u{E910}",
@@ -396,9 +325,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "autonomy-pair",
             vector: TRINITY_VECTORS[17].2,
-            svg_bytes: srx_svg!(
-                r#"<circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14a5 5 0 0 1 5 5"/>"#
-            ),
             tui_unicode: "P",
             tui_ascii: "P",
             tui_nerd_font: "\u{E911}",
@@ -413,9 +339,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "autonomy-wave",
             vector: TRINITY_VECTORS[18].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5M3 17l9 5 9-5"/>"#
-            ),
             tui_unicode: "W",
             tui_ascii: "W",
             tui_nerd_font: "\u{E912}",
@@ -430,7 +353,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "autonomy-dark-factory",
             vector: TRINITY_VECTORS[19].2,
-            svg_bytes: srx_svg!(r#"<path d="M3 20V10l6 4v-4l6 4V6h6v14z"/>"#),
             tui_unicode: "D",
             tui_ascii: "D",
             tui_nerd_font: "\u{E913}",
@@ -445,9 +367,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "sandbox-tier1",
             vector: TRINITY_VECTORS[20].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-4.5"/>"#
-            ),
             tui_unicode: "1",
             tui_ascii: "S1",
             tui_nerd_font: "\u{E914}",
@@ -462,7 +381,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "sandbox-tier2",
             vector: TRINITY_VECTORS[21].2,
-            svg_bytes: srx_svg!(r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>"#),
             tui_unicode: "2",
             tui_ascii: "S2",
             tui_nerd_font: "\u{E915}",
@@ -477,9 +395,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "sandbox-tier3",
             vector: TRINITY_VECTORS[22].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 8v5M12 16h.01"/>"#
-            ),
             tui_unicode: "3",
             tui_ascii: "S3",
             tui_nerd_font: "\u{E916}",
@@ -494,9 +409,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "egress-airgap",
             vector: TRINITY_VECTORS[23].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M3 3l18 18"/><path d="M5 12a10 10 0 0 1 6-3M15.5 9.8a10 10 0 0 1 3.5 2.2M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r=".8"/>"#
-            ),
             tui_unicode: "⊘",
             tui_ascii: "AG",
             tui_nerd_font: "\u{E917}",
@@ -511,9 +423,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "egress-lan",
             vector: TRINITY_VECTORS[24].2,
-            svg_bytes: srx_svg!(
-                r#"<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>"#
-            ),
             tui_unicode: "◇",
             tui_ascii: "LN",
             tui_nerd_font: "\u{E918}",
@@ -528,9 +437,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "egress-internet",
             vector: TRINITY_VECTORS[25].2,
-            svg_bytes: srx_svg!(
-                r#"<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>"#
-            ),
             tui_unicode: "◎",
             tui_ascii: "IN",
             tui_nerd_font: "\u{E919}",
@@ -545,7 +451,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "context-tainted",
             vector: TRINITY_VECTORS[26].2,
-            svg_bytes: srx_svg!(r#"<path d="M12 3l10 18H2z"/><path d="M12 9v5M12 17h.01"/>"#),
             tui_unicode: "⚠",
             tui_ascii: "TN",
             tui_nerd_font: "\u{E91A}",
@@ -561,7 +466,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "verify-pass",
             vector: TRINITY_VECTORS[27].2,
-            svg_bytes: srx_svg!(r#"<path d="M4 12l5 5 11-11"/>"#),
             tui_unicode: "✓",
             tui_ascii: "OK",
             tui_nerd_font: "\u{E91B}",
@@ -576,7 +480,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "verify-fail",
             vector: TRINITY_VECTORS[28].2,
-            svg_bytes: srx_svg!(r#"<path d="M6 6l12 12M18 6L6 18"/>"#),
             tui_unicode: "✗",
             tui_ascii: "FL",
             tui_nerd_font: "\u{E91C}",
@@ -591,9 +494,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "verify-unknown",
             vector: TRINITY_VECTORS[29].2,
-            svg_bytes: srx_svg!(
-                r#"<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 5 .5c0 2-2.5 2.5-2.5 4M12 17h.01"/>"#
-            ),
             tui_unicode: "?",
             tui_ascii: "UN",
             tui_nerd_font: "\u{E91D}",
@@ -608,9 +508,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "verify-timeout",
             vector: TRINITY_VECTORS[30].2,
-            svg_bytes: srx_svg!(
-                r#"<circle cx="11" cy="12" r="8"/><path d="M11 8v4l3 2M20 8v5M20 16h.01"/>"#
-            ),
             tui_unicode: "◷",
             tui_ascii: "TO",
             tui_nerd_font: "\u{E91E}",
@@ -625,7 +522,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "verify-resource-exhausted",
             vector: TRINITY_VECTORS[31].2,
-            svg_bytes: srx_svg!(r#"<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 14l4-4"/>"#),
             tui_unicode: "⊞",
             tui_ascii: "RE",
             tui_nerd_font: "\u{E91F}",
@@ -640,7 +536,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "verify-cancelled",
             vector: TRINITY_VECTORS[32].2,
-            svg_bytes: srx_svg!(r#"<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>"#),
             tui_unicode: "⊗",
             tui_ascii: "CN",
             tui_nerd_font: "\u{E920}",
@@ -655,7 +550,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "verify-skipped",
             vector: TRINITY_VECTORS[33].2,
-            svg_bytes: srx_svg!(r#"<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>"#),
             tui_unicode: "–",
             tui_ascii: "SK",
             tui_nerd_font: "\u{E921}",
@@ -670,7 +564,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "verify-not-applicable",
             vector: TRINITY_VECTORS[34].2,
-            svg_bytes: srx_svg!(r#"<path d="M18 5L6 19"/>"#),
             tui_unicode: "·",
             tui_ascii: "NA",
             tui_nerd_font: "\u{E922}",
@@ -686,7 +579,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "breaker-open",
             vector: TRINITY_VECTORS[35].2,
-            svg_bytes: srx_svg!(r#"<path d="M3 3l18 18"/><path d="M13 3l-4 7h4l-2 11 5-8h-3"/>"#),
             tui_unicode: "⚡",
             tui_ascii: "CB",
             tui_nerd_font: "\u{E923}",
@@ -701,9 +593,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "non-reversible",
             vector: TRINITY_VECTORS[36].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M12 3c2 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-7 0 2 1 3 2 3 0-3 1-5 1-7z"/>"#
-            ),
             tui_unicode: "▲",
             tui_ascii: "NR",
             tui_nerd_font: "\u{E924}",
@@ -718,9 +607,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "voice-off",
             vector: TRINITY_VECTORS[37].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M3 3l18 18"/><rect x="9" y="3" width="6" height="10" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/>"#
-            ),
             tui_unicode: "◌",
             tui_ascii: "OFF",
             tui_nerd_font: "\u{E925}",
@@ -735,9 +621,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "voice-vad-standby",
             vector: TRINITY_VECTORS[38].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M6 10a6 6 0 0 1 12 0c0 5-4 6-4 9a2 2 0 0 1-4 0"/><path d="M10 10a2 2 0 0 1 4 0"/>"#
-            ),
             tui_unicode: "◎",
             tui_ascii: "VAD",
             tui_nerd_font: "\u{E926}",
@@ -752,7 +635,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "voice-waking-model",
             vector: TRINITY_VECTORS[39].2,
-            svg_bytes: srx_svg!(r#"<path d="M21 12a9 9 0 1 1-6.2-8.56"/>"#),
             tui_unicode: "⟳",
             tui_ascii: "WK",
             tui_nerd_font: "\u{E927}",
@@ -767,9 +649,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "voice-mic-live",
             vector: TRINITY_VECTORS[40].2,
-            svg_bytes: srx_svg!(
-                r#"<rect x="9" y="3" width="6" height="10" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/>"#
-            ),
             tui_unicode: "◉",
             tui_ascii: "MIC",
             tui_nerd_font: "\u{E928}",
@@ -784,9 +663,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "live-av-collab",
             vector: TRINITY_VECTORS[41].2,
-            svg_bytes: srx_svg!(
-                r#"<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>"#
-            ),
             tui_unicode: "▶",
             tui_ascii: "AV",
             tui_nerd_font: "\u{E929}",
@@ -801,9 +677,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "cluster-burst",
             vector: TRINITY_VECTORS[42].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M7 18a4 4 0 0 1-.5-8A5.5 5.5 0 0 1 17 8.5 3.5 3.5 0 0 1 17.5 16"/><path d="M12 12v8M9 15l3-3 3 3"/>"#
-            ),
             tui_unicode: "↑",
             tui_ascii: "CL",
             tui_nerd_font: "\u{E92A}",
@@ -818,9 +691,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "degraded-queued",
             vector: TRINITY_VECTORS[43].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M3 3l18 18"/><path d="M7 18a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 9-2.8"/>"#
-            ),
             tui_unicode: "◴",
             tui_ascii: "DQ",
             tui_nerd_font: "\u{E92B}",
@@ -835,9 +705,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "local-full",
             vector: TRINITY_VECTORS[44].2,
-            svg_bytes: srx_svg!(
-                r#"<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13l2-8h10l2 8M7 16.5h.01M11 16.5h.01"/>"#
-            ),
             tui_unicode: "▣",
             tui_ascii: "LF",
             tui_nerd_font: "\u{E92C}",
@@ -853,9 +720,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "task-backlog",
             vector: TRINITY_VECTORS[45].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M4 13l2-8h12l2 8v6H4z"/><path d="M4 13h5l1.5 2h3L15 13h5"/>"#
-            ),
             tui_unicode: "☐",
             tui_ascii: "BKLG",
             tui_nerd_font: "\u{E92D}",
@@ -870,7 +734,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "task-todo",
             vector: TRINITY_VECTORS[46].2,
-            svg_bytes: srx_svg!(r#"<circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/>"#),
             tui_unicode: "□",
             tui_ascii: "TODO",
             tui_nerd_font: "\u{E92E}",
@@ -885,9 +748,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "task-in-progress",
             vector: TRINITY_VECTORS[47].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>"#
-            ),
             tui_unicode: "◔",
             tui_ascii: "WIP",
             tui_nerd_font: "\u{E92F}",
@@ -902,9 +762,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "task-in-review",
             vector: TRINITY_VECTORS[48].2,
-            svg_bytes: srx_svg!(
-                r#"<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M13 6h3a2 2 0 0 1 2 2v7.5"/>"#
-            ),
             tui_unicode: "◩",
             tui_ascii: "REV",
             tui_nerd_font: "\u{E930}",
@@ -919,9 +776,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "task-blocked",
             vector: TRINITY_VECTORS[49].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M12 8v5M12 16h.01"/>"#
-            ),
             tui_unicode: "⊠",
             tui_ascii: "BLK",
             tui_nerd_font: "\u{E931}",
@@ -936,9 +790,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "task-done",
             vector: TRINITY_VECTORS[50].2,
-            svg_bytes: srx_svg!(
-                r#"<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8.5 12l2.5 2.5 4.5-5"/>"#
-            ),
             tui_unicode: "☑",
             tui_ascii: "DONE",
             tui_nerd_font: "\u{E932}",
@@ -953,9 +804,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "task-cancelled",
             vector: TRINITY_VECTORS[51].2,
-            svg_bytes: srx_svg!(
-                r#"<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9l6 6M15 9l-6 6"/>"#
-            ),
             tui_unicode: "☒",
             tui_ascii: "CANC",
             tui_nerd_font: "\u{E933}",
@@ -971,7 +819,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "reduced-motion-wait",
             vector: TRINITY_VECTORS[52].2,
-            svg_bytes: srx_svg!(r#"<path d="M6 3h12M6 21h12M7 3v4l5 5-5 5v4M17 3v4l-5 5 5 5v4"/>"#),
             tui_unicode: "⌛",
             tui_ascii: "..",
             tui_nerd_font: "\u{E934}",
@@ -987,9 +834,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "shulni-lang",
             vector: TRINITY_VECTORS[53].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M14 3v18"/><path d="M14 11c3 0 5-2 5-6"/><path d="M11 10C8 8.8 5.8 6.8 4 4"/><path d="M11 13.8C8.5 13 6.8 11.7 5.5 10"/><path d="M11 17h6"/>"#
-            ),
             tui_unicode: "λ",
             tui_ascii: "SN",
             tui_nerd_font: "\u{E935}",
@@ -1004,9 +848,6 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
         spec: GlyphSpec {
             id: "prangri-gui",
             vector: TRINITY_VECTORS[54].2,
-            svg_bytes: srx_svg!(
-                r#"<path d="M10 3v18"/><path d="M10 3L5 7v4c0 2 2 3 5 3"/><path d="M13 10C16 8.8 18.2 6.8 20 4"/><path d="M13 13.8C15.5 13 17.2 11.7 18.5 10"/><path d="M7 17h6"/>"#
-            ),
             tui_unicode: "Φ",
             tui_ascii: "PN",
             tui_nerd_font: "\u{E936}",
@@ -1100,7 +941,7 @@ pub fn group_specs(group: GlyphGroup) -> Vec<&'static GlyphSpec> {
         .collect()
 }
 
-/// Total size in bytes of all embedded SVG payloads.
+/// Total size in bytes of all embedded packed vector IR payloads in `ALL_GLYPH_SPECS` (`0 B` static SVG strings).
 pub fn total_embedded_bytes() -> usize {
-    ALL_GLYPH_SPECS.iter().map(|s| s.svg_bytes.len()).sum()
+    ALL_GLYPH_SPECS.iter().map(|s| s.vector.len()).sum()
 }

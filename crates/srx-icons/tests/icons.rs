@@ -62,9 +62,10 @@ fn inv_surf_13_registry_integrity_unique_ids_and_embedded_cap() {
     let reg = DefaultIconRegistry::new();
     let specs = reg.all_specs();
     assert_eq!(specs.len(), 55);
+    assert_eq!(total_embedded_bytes(), total_trinity_vector_bytes());
     assert!(
         total_embedded_bytes() < 1_048_576,
-        "embedded SVGs exceeded 1 MiB: {}",
+        "embedded vector IR exceeded 1 MiB: {}",
         total_embedded_bytes()
     );
 
@@ -101,25 +102,14 @@ fn inv_surf_13_registry_integrity_unique_ids_and_embedded_cap() {
             spec.tui_ascii
         );
 
-        #[cfg(feature = "svg-assets")]
-        {
-            let svg = std::str::from_utf8(spec.svg_bytes).unwrap_or("");
-            assert!(
-                svg.starts_with("<svg") && svg.trim_end().ends_with("</svg>"),
-                "invalid SVG wrapper on {}",
-                spec.id
-            );
-        }
-        #[cfg(not(feature = "svg-assets"))]
+        let svg = spec.render_svg(OpticalSize::Size24, IconStyle::Outline);
         assert!(
-            spec.svg_bytes.is_empty(),
-            "expected empty SVG bytes without svg-assets on {}",
+            svg.starts_with("<svg") && svg.trim_end().ends_with("</svg>"),
+            "invalid IR-rendered SVG wrapper on {}",
             spec.id
         );
         assert_eq!(reg.lookup(spec.id), Some(spec));
     }
-    #[cfg(not(feature = "svg-assets"))]
-    assert_eq!(total_embedded_bytes(), 0);
 
     // Group-internal uniqueness for semantic status tables.
     for group in [

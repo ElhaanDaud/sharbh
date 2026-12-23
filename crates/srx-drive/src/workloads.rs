@@ -1580,7 +1580,7 @@ impl DriveRunner {
             if spec.tui_ascii.is_empty() || !spec.tui_ascii.is_ascii() {
                 registry_ok = false;
             }
-            if !matches!(spec.license_tag, "Apache-2.0" | "ISC" | "MIT") {
+            if spec.license_tag != "Apache-2.0" {
                 registry_ok = false;
             }
         }

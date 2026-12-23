@@ -887,9 +887,10 @@ pub enum ColorToken {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GlyphSpec {
     pub id: &'static str,
-    pub svg_bytes: &'static [u8],
+    pub vector: &'static [u8],
     pub tui_unicode: &'static str,
     pub tui_ascii: &'static str,
+    pub tui_nerd_font: &'static str,
     pub color: ColorToken,
     pub a11y_label: &'static str, // ASD-STE100 phrase
     pub license_tag: &'static str, // "Apache-2.0"
