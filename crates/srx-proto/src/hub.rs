@@ -15,6 +15,16 @@ pub const HUB_MAX_SNAPSHOT_BYTES: usize = 2 * 1024 * 1024;
 pub const HUB_WEIGHT_CHUNK_BYTES: u32 = 4 * 1024 * 1024;
 /// Maximum chunk digest entries allowed inside one weight manifest (`64 GiB` at `4 MiB`/chunk).
 pub const HUB_MAX_WEIGHT_CHUNKS: usize = 16_384;
+/// Maximum capabilities permitted inside one `WASI 0.3` Hub plugin manifest.
+pub const HUB_WASI_MAX_CAPABILITIES: usize = 64;
+/// Hard maximum fuel budget permitted for a `WASI 0.3` Hub plugin manifest.
+pub const HUB_WASI_HARD_MAX_FUEL_BUDGET: u64 = 100_000_000;
+/// Hard maximum linear memory ceiling (`256 MiB`) for a `WASI 0.3` Hub plugin manifest.
+pub const HUB_WASI_HARD_MAX_LINEAR_MEMORY_BYTES: u64 = 256 * 1024 * 1024;
+/// Hard maximum wall timeout (`5 min`) for a `WASI 0.3` Hub plugin manifest.
+pub const HUB_WASI_HARD_MAX_WALL_TIMEOUT_MS: u64 = 300_000;
+/// Hard maximum table elements for a `WASI 0.3` Hub plugin manifest.
+pub const HUB_WASI_HARD_MAX_TABLE_ELEMENTS: u32 = 65_536;
 /// Default canonical `chat_template` override applied to external GGUF mirrors.
 pub const CANONICAL_CHAT_TEMPLATE_OVERRIDE: &str = "canonical-sharbh";
 
@@ -202,6 +212,19 @@ pub struct MirrorLocator {
     pub provider: String,
 }
 
+/// Capability proof and resource bounds required for `WASI 0.3` Hub plugin manifests (Phase 4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WasiCapabilityProof {
+    pub wit_world: String,
+    pub declared_capabilities: Vec<String>,
+    pub cedar_policy_sha256: String,
+    pub max_fuel_budget: u64,
+    pub max_linear_memory_bytes: u64,
+    pub max_wall_timeout_ms: u64,
+    pub max_table_elements: u32,
+}
+
 /// Signed Sharbh Hub artifact manifest carrying mirror URLs and chunk digests.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -218,6 +241,8 @@ pub struct HubManifest {
     pub mirrors: Vec<MirrorLocator>,
     pub canonical_chat_template: Option<String>,
     pub is_blind_holdout: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wasi_capability_proof: Option<WasiCapabilityProof>,
 }
 
 /// Static signed Sharbh Hub catalog snapshot (`< 2 MiB` serialized JSON).

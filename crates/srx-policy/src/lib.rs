@@ -58,8 +58,8 @@ pub use hub::{
     HubSnapshotSigningKeys, HubSnapshotVersions, HubTrustError, HubVerifyOptions,
     VerifiedHubSnapshot, VerifiedManifestEntry, authorize_user_pinned_weight,
     build_signed_hub_snapshot, decode_base64_bounded, dsse_pae, encode_base64, is_allowed_hub_spdx,
-    mirror_locator, sha256_hex_lower, sign_dsse_envelope, verify_dsse_threshold,
-    verify_static_hub_snapshot,
+    mirror_locator, sha256_hex_lower, sign_dsse_envelope, validate_wasi_capability_proof,
+    verify_dsse_threshold, verify_static_hub_snapshot, verify_wasi_plugin_capability_proof,
 };
 pub use paths::is_protected_path;
 pub use report::{ReportPolicyError, authorize_report_submission, validate_report_draft};

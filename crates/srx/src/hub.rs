@@ -35,6 +35,9 @@ pub enum HubAction {
         /// Optional Unix epoch seconds override for deterministic verification.
         #[arg(long)]
         now_utc: Option<i64>,
+        /// Enable Phase 4 WASI 0.3 plugin manifests (enforces WasiCapabilityProof).
+        #[arg(long)]
+        allow_wasi_plugins: bool,
         /// Emit machine-readable JSON output.
         #[arg(long)]
         json: bool,
@@ -47,12 +50,15 @@ pub enum HubAction {
         /// Path to the pinned TufRootMetadata JSON file.
         #[arg(long)]
         root: PathBuf,
-        /// Optional artifact class filter (model_weight, skill, cedar_policy_pack, theme, eval_smoke_suite).
+        /// Optional artifact class filter (model_weight, skill, cedar_policy_pack, theme, eval_smoke_suite, wasi_plugin).
         #[arg(long)]
         class: Option<String>,
         /// Optional Unix epoch seconds override for deterministic verification.
         #[arg(long)]
         now_utc: Option<i64>,
+        /// Enable Phase 4 WASI 0.3 plugin manifests (enforces WasiCapabilityProof).
+        #[arg(long)]
+        allow_wasi_plugins: bool,
         /// Emit machine-readable JSON output.
         #[arg(long)]
         json: bool,
@@ -228,6 +234,7 @@ fn verify_from_files(
     root_path: &Path,
     state_path: Option<&Path>,
     now_utc: Option<i64>,
+    allow_wasi_plugins: bool,
 ) -> Result<srx_policy::hub::VerifiedHubSnapshot, String> {
     let snap_bytes = read_regular_bounded(snapshot_path, HUB_MAX_SNAPSHOT_BYTES, "snapshot")?;
     let root_bytes = read_regular_bounded(root_path, MAX_ROOT_BYTES, "root")?;
@@ -235,8 +242,14 @@ fn verify_from_files(
         serde_json::from_slice(&root_bytes).map_err(|e| format!("invalid TUF root JSON: {e}"))?;
     let state = load_client_state(state_path)?;
     let now = now_utc.unwrap_or_else(current_utc_secs);
-    verify_static_hub_snapshot(&snap_bytes, &root, &state, now, HubVerifyOptions::default())
-        .map_err(|e| e.to_string())
+    verify_static_hub_snapshot(
+        &snap_bytes,
+        &root,
+        &state,
+        now,
+        HubVerifyOptions { allow_wasi_plugins },
+    )
+    .map_err(|e| e.to_string())
 }
 
 fn print_json<T: Serialize>(value: &T) -> ExitCode {
@@ -260,9 +273,16 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
             root,
             state,
             now_utc,
+            allow_wasi_plugins,
             json,
         } => {
-            let verified = match verify_from_files(&snapshot, &root, state.as_deref(), now_utc) {
+            let verified = match verify_from_files(
+                &snapshot,
+                &root,
+                state.as_deref(),
+                now_utc,
+                allow_wasi_plugins,
+            ) {
                 Ok(v) => v,
                 Err(err) => {
                     eprintln!("error: hub snapshot rejected: {err}");
@@ -307,6 +327,7 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
             root,
             class,
             now_utc,
+            allow_wasi_plugins,
             json,
         } => {
             let filter = match class.as_deref() {
@@ -319,13 +340,14 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
                 },
                 None => None,
             };
-            let verified = match verify_from_files(&snapshot, &root, None, now_utc) {
-                Ok(v) => v,
-                Err(err) => {
-                    eprintln!("error: hub snapshot rejected: {err}");
-                    return ExitCode::FAILURE;
-                }
-            };
+            let verified =
+                match verify_from_files(&snapshot, &root, None, now_utc, allow_wasi_plugins) {
+                    Ok(v) => v,
+                    Err(err) => {
+                        eprintln!("error: hub snapshot rejected: {err}");
+                        return ExitCode::FAILURE;
+                    }
+                };
             let rows: Vec<ManifestRow> = verified
                 .manifests
                 .values()

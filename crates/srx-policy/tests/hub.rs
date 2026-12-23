@@ -171,6 +171,7 @@ fn sample_weight_manifest() -> HubManifest {
         )],
         canonical_chat_template: Some("canonical-sharbh".to_owned()),
         is_blind_holdout: false,
+        wasi_capability_proof: None,
     }
 }
 
@@ -192,6 +193,7 @@ fn sample_cedar_manifest() -> HubManifest {
         )],
         canonical_chat_template: None,
         is_blind_holdout: false,
+        wasi_capability_proof: None,
     }
 }
 
@@ -444,6 +446,7 @@ fn hub_rejects_cross_class_revocation_spdx_holdout_wasi_and_size_violations() {
         )],
         canonical_chat_template: None,
         is_blind_holdout: false,
+        wasi_capability_proof: None,
     };
     let wasi_snap = build_signed_hub_snapshot(
         &root,
@@ -545,5 +548,145 @@ fn hub_user_pinned_weight_trust_lattice() {
     assert!(matches!(
         authorize_user_pinned_weight(HubArtifactClass::ModelWeight, &pickle, false),
         Err(HubTrustError::UnsafeArtifactFormat { .. })
+    ));
+}
+
+#[test]
+fn hub_phase4_wasi_plugin_manifests_and_cedar_capability_proofs() {
+    use srx_policy::hub::verify_wasi_plugin_capability_proof;
+    use srx_proto::WasiCapabilityProof;
+    use std::collections::BTreeSet;
+
+    let pki = TestPki::new();
+    let root = pki.root(1, 2_000_000_000);
+    let rev = TufRevocationMetadata {
+        epoch: 1,
+        expires_utc_secs: 2_000_000_000,
+        revoked_key_ids: vec![],
+        revoked_manifest_sha256s: vec![],
+    };
+    let cedar_src = "permit(principal, action, resource);";
+    let valid_wasi = HubManifest {
+        schema_version: HUB_SNAPSHOT_SCHEMA_VERSION,
+        id: "plugins-wasi/fmt-check".to_owned(),
+        class: HubArtifactClass::WasiPlugin,
+        version: "0.4.0".to_owned(),
+        license_spdx: "Apache-2.0".to_owned(),
+        sha256: sha256_hex_lower(b"wasi-module"),
+        byte_size: 4096,
+        chunk_size: 0,
+        chunk_sha256s: vec![],
+        mirrors: vec![mirror_locator(
+            "https://hub.sharbh.dev/objects/plugins-wasi/fmt-check.wasm",
+            None,
+            "r2",
+        )],
+        canonical_chat_template: None,
+        is_blind_holdout: false,
+        wasi_capability_proof: Some(WasiCapabilityProof {
+            wit_world: "sharbh:core/tool-host@1.0.0".to_owned(),
+            declared_capabilities: vec!["blob_read".to_owned(), "tool_invoke:fmt.check".to_owned()],
+            cedar_policy_sha256: sha256_hex_lower(cedar_src.as_bytes()),
+            max_fuel_budget: 250_000,
+            max_linear_memory_bytes: 32 * 1024 * 1024,
+            max_wall_timeout_ms: 10_000,
+            max_table_elements: 1_024,
+        }),
+    };
+
+    // 1. Snapshot verifies when allow_wasi_plugins = true and proof is valid.
+    let snap = build_signed_hub_snapshot(
+        &root,
+        &rev,
+        std::slice::from_ref(&valid_wasi),
+        &versions(1, 1, 2_000_000_000),
+        &pki.signing_keys(),
+    )
+    .unwrap_or_else(|e| panic!("build wasi: {e}"));
+    let json = serde_json::to_vec(&snap).unwrap_or_else(|e| panic!("json: {e}"));
+    assert!(matches!(
+        verify_static_hub_snapshot(
+            &json,
+            &root,
+            &TufClientState::default(),
+            1_800_000_000,
+            HubVerifyOptions::default(),
+        ),
+        Err(HubTrustError::WasiPluginNotYetEnabled { .. })
+    ));
+    let verified = verify_static_hub_snapshot(
+        &json,
+        &root,
+        &TufClientState::default(),
+        1_800_000_000,
+        HubVerifyOptions {
+            allow_wasi_plugins: true,
+        },
+    )
+    .unwrap_or_else(|e| panic!("verify wasi ok: {e}"));
+    assert_eq!(verified.manifests.len(), 1);
+
+    // 2. Cedar capability proof check passes with exact hash + allowed capability subset.
+    let allowed: BTreeSet<String> = ["blob_read", "tool_invoke:fmt.check"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert!(verify_wasi_plugin_capability_proof(&valid_wasi, cedar_src, &allowed).is_ok());
+    assert!(matches!(
+        verify_wasi_plugin_capability_proof(&valid_wasi, "permit(principal, action);", &allowed),
+        Err(HubTrustError::DigestMismatch { .. })
+    ));
+    let narrow: BTreeSet<String> = ["blob_read"].into_iter().map(str::to_owned).collect();
+    assert!(matches!(
+        verify_wasi_plugin_capability_proof(&valid_wasi, cedar_src, &narrow),
+        Err(HubTrustError::InvalidWasiCapabilityProof { .. })
+    ));
+
+    // 3. Invalid Cedar syntax rejected even when SHA-256 matches.
+    let bad_cedar = "not valid cedar {{{";
+    let mut bad_cedar_wasi = valid_wasi.clone();
+    if let Some(ref mut p) = bad_cedar_wasi.wasi_capability_proof {
+        p.cedar_policy_sha256 = sha256_hex_lower(bad_cedar.as_bytes());
+    }
+    assert!(matches!(
+        verify_wasi_plugin_capability_proof(&bad_cedar_wasi, bad_cedar, &allowed),
+        Err(HubTrustError::InvalidWasiCapabilityProof { .. })
+    ));
+
+    // 4. Missing proof, wildcard capability, non-.wasm URL, and oversized fuel rejected.
+    let mut no_proof = valid_wasi.clone();
+    no_proof.wasi_capability_proof = None;
+    assert!(matches!(
+        verify_wasi_plugin_capability_proof(&no_proof, cedar_src, &allowed),
+        Err(HubTrustError::InvalidWasiCapabilityProof { .. })
+    ));
+
+    let mut wildcard = valid_wasi.clone();
+    if let Some(ref mut p) = wildcard.wasi_capability_proof {
+        p.declared_capabilities = vec!["tool_invoke:*".to_owned()];
+    }
+    assert!(matches!(
+        verify_wasi_plugin_capability_proof(&wildcard, cedar_src, &allowed),
+        Err(HubTrustError::InvalidWasiCapabilityProof { .. })
+    ));
+
+    let mut bad_ext = valid_wasi.clone();
+    bad_ext.mirrors = vec![mirror_locator(
+        "https://hub.sharbh.dev/objects/plugins-wasi/fmt-check.tar",
+        None,
+        "r2",
+    )];
+    assert!(matches!(
+        verify_wasi_plugin_capability_proof(&bad_ext, cedar_src, &allowed),
+        Err(HubTrustError::InvalidWasiCapabilityProof { .. })
+    ));
+
+    let mut huge_fuel = valid_wasi;
+    if let Some(ref mut p) = huge_fuel.wasi_capability_proof {
+        p.max_fuel_budget = u64::MAX;
+    }
+    assert!(matches!(
+        verify_wasi_plugin_capability_proof(&huge_fuel, cedar_src, &allowed),
+        Err(HubTrustError::InvalidWasiCapabilityProof { .. })
     ));
 }

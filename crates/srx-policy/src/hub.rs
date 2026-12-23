@@ -7,6 +7,8 @@ use srx_proto::{
     HUB_DSSE_MANIFEST_PAYLOAD_TYPE, HUB_DSSE_REVOCATION_PAYLOAD_TYPE, HUB_DSSE_ROOT_PAYLOAD_TYPE,
     HUB_DSSE_SNAPSHOT_PAYLOAD_TYPE, HUB_DSSE_TARGETS_PAYLOAD_TYPE, HUB_DSSE_TIMESTAMP_PAYLOAD_TYPE,
     HUB_MAX_SNAPSHOT_BYTES, HUB_MAX_WEIGHT_CHUNKS, HUB_SNAPSHOT_SCHEMA_VERSION,
+    HUB_WASI_HARD_MAX_FUEL_BUDGET, HUB_WASI_HARD_MAX_LINEAR_MEMORY_BYTES,
+    HUB_WASI_HARD_MAX_TABLE_ELEMENTS, HUB_WASI_HARD_MAX_WALL_TIMEOUT_MS, HUB_WASI_MAX_CAPABILITIES,
     HUB_WEIGHT_CHUNK_BYTES, HubArtifactClass, HubDsseEnvelope, HubDsseSignature, HubManifest,
     HubTargetDigest, HubTrustTier, MirrorLocator, StaticHubSnapshot, TufClientState,
     TufRevocationMetadata, TufRoleDelegation, TufRootMetadata, TufSnapshotMetadata,
@@ -78,6 +80,8 @@ pub enum HubTrustError {
     BlindHoldoutForbidden { id: String },
     #[error("WASI 0.3 plugin artifact '{id}' is not yet enabled before v0.4.0")]
     WasiPluginNotYetEnabled { id: String },
+    #[error("invalid WASI 0.3 capability proof for '{id}': {detail}")]
+    InvalidWasiCapabilityProof { id: String, detail: String },
     #[error("unsafe weight artifact format in URL '{url}'")]
     UnsafeArtifactFormat { url: String },
     #[error("invalid mirror URL '{url}': {detail}")]
@@ -662,6 +666,192 @@ fn validate_artifact_id(id: &str, class: HubArtifactClass) -> Result<(), HubTrus
     Ok(())
 }
 
+fn is_valid_kebab_segment(s: &str) -> bool {
+    !s.is_empty()
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        && !s.starts_with('-')
+        && !s.ends_with('-')
+}
+
+fn is_valid_wit_world(raw: &str) -> bool {
+    if has_unsafe_text(raw) {
+        return false;
+    }
+    let Some((left, version)) = raw.split_once('@') else {
+        return false;
+    };
+    let mut parts = version.split('.');
+    let (Some(maj), Some(min), Some(pat), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return false;
+    };
+    if ![maj, min, pat]
+        .iter()
+        .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return false;
+    }
+    let Some((ns_pkg, iface)) = left.split_once('/') else {
+        return false;
+    };
+    let Some((ns, pkg)) = ns_pkg.split_once(':') else {
+        return false;
+    };
+    is_valid_kebab_segment(ns) && is_valid_kebab_segment(pkg) && is_valid_kebab_segment(iface)
+}
+
+fn is_valid_wasi_capability(cap: &str) -> bool {
+    if has_unsafe_text(cap) || cap.contains('*') {
+        return false;
+    }
+    if matches!(
+        cap,
+        "blob_read" | "blob_write" | "event_emit" | "clock_read"
+    ) {
+        return true;
+    }
+    if let Some(tool) = cap.strip_prefix("tool_invoke:") {
+        return !tool.is_empty()
+            && tool.len() <= 64
+            && !tool.contains("..")
+            && tool
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'.');
+    }
+    if let Some(wit) = cap.strip_prefix("custom:") {
+        return is_valid_wit_world(wit);
+    }
+    false
+}
+
+/// Validates a `WASI 0.3` Hub plugin manifest's `WasiCapabilityProof` and `.wasm` mirrors.
+pub fn validate_wasi_capability_proof(manifest: &HubManifest) -> Result<(), HubTrustError> {
+    let Some(proof) = &manifest.wasi_capability_proof else {
+        return Err(HubTrustError::InvalidWasiCapabilityProof {
+            id: manifest.id.clone(),
+            detail: "missing wasi_capability_proof".to_owned(),
+        });
+    };
+    if !is_valid_wit_world(&proof.wit_world) {
+        return Err(HubTrustError::InvalidWasiCapabilityProof {
+            id: manifest.id.clone(),
+            detail: format!("invalid wit_world '{}'", proof.wit_world),
+        });
+    }
+    if proof.declared_capabilities.is_empty()
+        || proof.declared_capabilities.len() > HUB_WASI_MAX_CAPABILITIES
+    {
+        return Err(HubTrustError::InvalidWasiCapabilityProof {
+            id: manifest.id.clone(),
+            detail: format!("capability count must be 1..={HUB_WASI_MAX_CAPABILITIES}"),
+        });
+    }
+    let mut seen = BTreeSet::new();
+    for cap in &proof.declared_capabilities {
+        if !is_valid_wasi_capability(cap) || !seen.insert(cap.as_str()) {
+            return Err(HubTrustError::InvalidWasiCapabilityProof {
+                id: manifest.id.clone(),
+                detail: format!("invalid or duplicate capability '{cap}'"),
+            });
+        }
+    }
+    if !is_valid_sha256_lower(&proof.cedar_policy_sha256) {
+        return Err(HubTrustError::InvalidWasiCapabilityProof {
+            id: manifest.id.clone(),
+            detail: "invalid cedar_policy_sha256".to_owned(),
+        });
+    }
+    if proof.max_fuel_budget == 0 || proof.max_fuel_budget > HUB_WASI_HARD_MAX_FUEL_BUDGET {
+        return Err(HubTrustError::InvalidWasiCapabilityProof {
+            id: manifest.id.clone(),
+            detail: "max_fuel_budget out of bounds".to_owned(),
+        });
+    }
+    if proof.max_linear_memory_bytes == 0
+        || proof.max_linear_memory_bytes > HUB_WASI_HARD_MAX_LINEAR_MEMORY_BYTES
+    {
+        return Err(HubTrustError::InvalidWasiCapabilityProof {
+            id: manifest.id.clone(),
+            detail: "max_linear_memory_bytes out of bounds".to_owned(),
+        });
+    }
+    if proof.max_wall_timeout_ms == 0
+        || proof.max_wall_timeout_ms > HUB_WASI_HARD_MAX_WALL_TIMEOUT_MS
+    {
+        return Err(HubTrustError::InvalidWasiCapabilityProof {
+            id: manifest.id.clone(),
+            detail: "max_wall_timeout_ms out of bounds".to_owned(),
+        });
+    }
+    if proof.max_table_elements > HUB_WASI_HARD_MAX_TABLE_ELEMENTS {
+        return Err(HubTrustError::InvalidWasiCapabilityProof {
+            id: manifest.id.clone(),
+            detail: "max_table_elements out of bounds".to_owned(),
+        });
+    }
+    for mirror in &manifest.mirrors {
+        let path_only = mirror
+            .url
+            .strip_prefix("https://")
+            .and_then(|rest| rest.find('/').map(|idx| &rest[idx..]))
+            .unwrap_or("")
+            .split(['?', '#'])
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if !path_only.ends_with(".wasm") {
+            return Err(HubTrustError::InvalidWasiCapabilityProof {
+                id: manifest.id.clone(),
+                detail: format!("WASI plugin mirror '{}' must end with .wasm", mirror.url),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Verifies a `WASI 0.3` Hub plugin's `Cedar` policy digest, syntax, and capability subset.
+pub fn verify_wasi_plugin_capability_proof(
+    manifest: &HubManifest,
+    cedar_policy_src: &str,
+    allowed_capabilities: &BTreeSet<String>,
+) -> Result<(), HubTrustError> {
+    if manifest.class != HubArtifactClass::WasiPlugin {
+        return Err(HubTrustError::InvalidWasiCapabilityProof {
+            id: manifest.id.clone(),
+            detail: "manifest class must be wasi_plugin".to_owned(),
+        });
+    }
+    validate_wasi_capability_proof(manifest)?;
+    let Some(proof) = &manifest.wasi_capability_proof else {
+        return Err(HubTrustError::InvalidWasiCapabilityProof {
+            id: manifest.id.clone(),
+            detail: "missing wasi_capability_proof".to_owned(),
+        });
+    };
+    ct_eq_hex_digest(
+        cedar_policy_src.as_bytes(),
+        &proof.cedar_policy_sha256,
+        "wasi cedar policy",
+    )?;
+    let _ = crate::inspect_cedar_policies(cedar_policy_src).map_err(|e| {
+        HubTrustError::InvalidWasiCapabilityProof {
+            id: manifest.id.clone(),
+            detail: format!("invalid Cedar policy: {e}"),
+        }
+    })?;
+    for cap in &proof.declared_capabilities {
+        if !allowed_capabilities.contains(cap) {
+            return Err(HubTrustError::InvalidWasiCapabilityProof {
+                id: manifest.id.clone(),
+                detail: format!("capability '{cap}' is not permitted by operator allowlist"),
+            });
+        }
+    }
+    Ok(())
+}
+
 fn validate_manifest_contents(
     id: &str,
     class: HubArtifactClass,
@@ -688,10 +878,13 @@ fn validate_manifest_contents(
             id: manifest.id.clone(),
         });
     }
-    if manifest.class == HubArtifactClass::WasiPlugin && !opts.allow_wasi_plugins {
-        return Err(HubTrustError::WasiPluginNotYetEnabled {
-            id: manifest.id.clone(),
-        });
+    if manifest.class == HubArtifactClass::WasiPlugin {
+        if !opts.allow_wasi_plugins {
+            return Err(HubTrustError::WasiPluginNotYetEnabled {
+                id: manifest.id.clone(),
+            });
+        }
+        validate_wasi_capability_proof(manifest)?;
     }
     if has_unsafe_text(&manifest.version) {
         return Err(HubTrustError::InvalidEncoding {
