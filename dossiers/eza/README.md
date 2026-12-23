@@ -41,7 +41,7 @@
 * **Rust Edition `2024` baseline:** `Cargo.toml` sets `edition = "2024"`, `rust-version = "1.90"`, `version = "0.23.5"`.
 * **Maintained successor to `exa`:** Community fork formed after original `exa` stopped receiving updates, retaining `EUPL-1.2` heritage.
 * **Extended metadata display:** Surfaces symlinks, octal permissions, timestamps, inode/block counts, and Git state in column/grid/tree layouts.
-* **Clean-room `MIT` alternative in Sharbh:** Build directory listing directly on `ignore`/`globset` (`Unlicense OR MIT`), `gix` (`MIT OR Apache-2.0`), and Sharbh's own `brand/ICONOGRAPHY.md` icons with zero `EUPL-1.2` code.
+* **Clean-room `MIT` alternative in Sharbh:** Build directory listing directly on `ignore`/`globset` (`Unlicense OR MIT`), `gix` (permissive upstream crate), and Sharbh's own `brand/ICONOGRAPHY.md` icons with zero `EUPL-1.2` code.
 
 ```mermaid
 flowchart LR
