@@ -621,6 +621,61 @@ pub fn blend_srgb(fg: Rgb8, alpha: f64, bg: Rgb8) -> Rgb8 {
     }
 }
 
+/// Composites `fg` over `bg` at opacity `alpha` in linear-light sRGB space.
+pub fn blend_linear_srgb(fg: Rgb8, alpha: f64, bg: Rgb8) -> Rgb8 {
+    let a = alpha.clamp(0.0, 1.0);
+    let blend = |f: u8, b: u8| -> u8 {
+        let fl = srgb_to_linear_wcag(f64::from(f) / 255.0);
+        let bl = srgb_to_linear_wcag(f64::from(b) / 255.0);
+        let lin = (fl * a + bl * (1.0 - a)).clamp(0.0, 1.0);
+        round_half_away_u8(linear_to_srgb_iec(lin))
+    };
+    Rgb8 {
+        r: blend(fg.r, bg.r),
+        g: blend(fg.g, bg.g),
+        b: blend(fg.b, bg.b),
+    }
+}
+
+/// Zone-1 scrim minimum alpha threshold above which values snap to opaque `1.0`.
+pub const ZONE1_SCRIM_OPAQUE_SNAP: f64 = 0.92;
+
+/// Solves the minimum linear-light scrim opacity `alpha` against `#000000` and `#FFFFFF`.
+pub fn solve_scrim_alpha_min(fg: Rgb8, scrim: Rgb8, contrast_floor: f64) -> f64 {
+    const BLACK: Rgb8 = Rgb8 { r: 0, g: 0, b: 0 };
+    const WHITE: Rgb8 = Rgb8 {
+        r: 255,
+        g: 255,
+        b: 255,
+    };
+    let passes = |a: f64| -> bool {
+        contrast_ratio(fg, blend_linear_srgb(scrim, a, BLACK)) >= contrast_floor
+            && contrast_ratio(fg, blend_linear_srgb(scrim, a, WHITE)) >= contrast_floor
+    };
+    if !passes(1.0) {
+        return 1.0;
+    }
+    if passes(0.0) {
+        return 0.0;
+    }
+    let mut lo = 0.0_f64;
+    let mut hi = 1.0_f64;
+    for _ in 0..24 {
+        let mid = 0.5 * (lo + hi);
+        if passes(mid) {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    let rounded = (hi * 100.0).ceil().clamp(0.0, 100.0) / 100.0;
+    if rounded >= ZONE1_SCRIM_OPAQUE_SNAP {
+        1.0
+    } else {
+        rounded
+    }
+}
+
 pub fn relative_luminance(rgb: Rgb8) -> f64 {
     let r = srgb_to_linear_wcag(f64::from(rgb.r) / 255.0);
     let g = srgb_to_linear_wcag(f64::from(rgb.g) / 255.0);

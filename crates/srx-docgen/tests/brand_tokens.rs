@@ -1,9 +1,10 @@
 use srx_docgen::sha256::{sha256_hex, sha256_lf_normalized_hex, sha256_manifest_files_hex};
 use srx_docgen::tokens::{
     C8_LUT_MAX_ENTRIES, CvdKind, FAMILY_COUNT, ResolvedColor, Rgb8, THEME_COUNT,
-    audit_sbc_quantized_tokens, blend_srgb, build_c8_theme_lut, clamp_chroma_to_srgb,
-    contrast_ratio, cvd_delta_e_ok, pack_rgb565, parse_brand_tokens, parse_tokens_toml,
-    quantize_ansi256, quantize_rgb565_with_ink_cap, rgb8_to_oklch, unpack_rgb565,
+    audit_sbc_quantized_tokens, blend_linear_srgb, blend_srgb, build_c8_theme_lut,
+    clamp_chroma_to_srgb, contrast_ratio, cvd_delta_e_ok, pack_rgb565, parse_brand_tokens,
+    parse_tokens_toml, quantize_ansi256, quantize_rgb565_with_ink_cap, rgb8_to_oklch,
+    solve_scrim_alpha_min, unpack_rgb565,
 };
 use srx_docgen::{check_all, sync_repo};
 use std::fs;
@@ -133,6 +134,48 @@ fn wcag_contrast_and_srgb_alpha_blend_match_reference() {
             r: 128,
             g: 128,
             b: 128
+        }
+    );
+}
+
+#[test]
+fn linear_light_scrim_compositing_catches_gamma_srgb_overestimate() {
+    let pane = Rgb8 {
+        r: 0x0A,
+        g: 0x0C,
+        b: 0x10,
+    };
+    let white = Rgb8 {
+        r: 255,
+        g: 255,
+        b: 255,
+    };
+    let black = Rgb8 { r: 0, g: 0, b: 0 };
+
+    // Gamma-encoded sRGB falsely reports > 8.5:1 while linear-light reports ~3.47:1.
+    assert!(contrast_ratio(white, blend_srgb(pane, 0.75, white)) > 8.5);
+    assert!((contrast_ratio(white, blend_linear_srgb(pane, 0.75, white)) - 3.47).abs() < 0.05);
+
+    let a45 = solve_scrim_alpha_min(white, pane, 4.5);
+    assert!(contrast_ratio(white, blend_linear_srgb(pane, a45, black)) >= 4.5);
+    assert!(contrast_ratio(white, blend_linear_srgb(pane, a45, white)) >= 4.5);
+    if a45 >= 0.92 {
+        assert_eq!(a45, 1.0);
+    }
+
+    let a70 = solve_scrim_alpha_min(white, pane, 7.0);
+    assert!(contrast_ratio(white, blend_linear_srgb(pane, a70, black)) >= 7.0);
+    assert!(contrast_ratio(white, blend_linear_srgb(pane, a70, white)) >= 7.0);
+    assert_eq!(a70, 0.91);
+
+    // Above ZONE1_SCRIM_OPAQUE_SNAP (0.92), values snap to opaque 1.0.
+    assert_eq!(solve_scrim_alpha_min(white, pane, 8.0), 1.0);
+    assert_eq!(
+        blend_linear_srgb(white, 0.5, black),
+        Rgb8 {
+            r: 188,
+            g: 188,
+            b: 188
         }
     );
 }
