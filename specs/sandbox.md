@@ -25,7 +25,7 @@ Three workspace crates own policy evaluation, OS confinement, egress mediation, 
 | :--- | :--- | :--- | :--- | :--- |
 | `srx-policy` | Linked inside `srxd` | Part of `<50 MB` `srxd` | Three control axes, `Cedar` schema, `@advice` middleware, `TrustRank × ActionRisk`, declassification receipts, compile-time schema validation (`OPA` and in-process `Z3` cut per [ADR-0007](../adr/0007-sandbox.md)). | `cedar-policy` (`Apache-2.0`). Formal checks run in `srx-verify` (`cvc5`, `BSD-3-Clause` `Interop`). |
 | `srx-sandbox` | Supervisor inside `srxd`; confinement, proxy, and KDF in disposable children | `<15 MB` proxy per active session; `0 MB` KDF when idle | `SandboxProvider` backends (`SandboxTier 1`–`SandboxTier 3`), scoped credential-injecting reverse proxy (plus opt-in local-CA MITM mode), SSRF guard, credential injector, zeroized `Argon2id` helper, `srx doctor` probes. | `landlock` (`MIT OR Apache-2.0`), `seccompiler` (`Apache-2.0 OR BSD-3-Clause`), `rustls` (`Apache-2.0 OR ISC OR MIT`), `argon2` (`MIT OR Apache-2.0`), `zeroize` (`Apache-2.0 OR MIT`). |
-| `srx-wasm` | Lazy standalone worker binary (`v0.4.0`, `Stateless/Fast`) | `0 MB` idle; `<25 MB` active base | `WASI 0.3` AOT extension and PTC host, `sigstore` offline check, immutable CAS FD loader, fuel and memory caps (`psychoscript` cut). | `wasmtime 48.0.x` LTS (`Apache-2.0 WITH LLVM-exception`). |
+| `srx-wasm` | Lazy standalone worker binary (`0G` pure-Rust; `v0.4.0` `wasmtime` AOT) | `0 MiB` idle; `<25 MiB` active base | `0G` ships pure-Rust `module.rs` (`sharbh:core@1.0.0`, zero `wasmtime` dependency); `v0.4.0` adds `WASI 0.3` AOT (`FF-172`, `ADR-0007`, `ADR-0015`), portable `.wasm` lockfile pins, opaque `cas-handle` grants, fuel and memory caps. | `v0.4.0`: `wasmtime >= 48.0.12` LTS (`Apache-2.0 WITH LLVM-exception`). |
 
 An internal Linux crate `srx-sandbox-sys` isolates all `unsafe CommandExt::pre_exec` code outside `srxd`. No other crate in this boundary contains `unsafe` syscall trampolines.
 
@@ -606,8 +606,14 @@ namespace Srx {
         sandboxTier: String,
     };
     entity Plugin = {
+        pluginId: String,
         casDigest: String,
         signed: Bool,
+        revoked: Bool,
+        quarantined: Bool,
+        trustOrigin: String,
+        repoId: String,
+        grantedCaps: Set<String>,
     };
     entity Peer = {
         peerId: String,
@@ -627,13 +633,16 @@ namespace Srx {
            EgressHttp, InjectSecret, PromoteTier, ConfirmDestructive,
            InvokeTool, CallMcp, CallA2a, ReadProvenance,
            SuppressFinding, IngestInbox, MountWidget, ReadWallboard,
-           MutatePlan, DispatchPlanTask appliesTo {
+           MutatePlan, DispatchPlanTask, PqcKem, PqcSign, Entropy,
+           ApproveRepoPlugin, RunPluginHook, MountPluginSlot appliesTo {
         principal: [User, Agent, Worker, Plugin, Peer],
         resource: [File, Repo, Tool, Endpoint, SecretSlot, Plugin],
         context: SecurityContext
     };
 }
 ```
+
+> **`ADR-0015` alignment:** Add `crlState: String` (`"Fresh" | "Stale" | "UnboundLocal"`) to `SecurityContext`. Restrict `TvKiosk` strictly via `Peer` with `surfaceKind == "TvKiosk"` (no `Srx::TvKiosk` entity exists). Fix `crates/srx-policy/src/engine.rs` `"Plugin" =>` principal arm (`lines 328–339`, `peer_verified` on line `336`) and `Srx::Plugin` resource arm (`line 385`, hardcoded `false` on line `391`). Guard root `plugin.toml` in `crates/srx-policy/src/paths.rs` with `segments.len() == 1 && last == "plugin.toml"`. Reuse `srx-policy::hub` (`DSSE`/`TUF`/`ALLOWED_BASE_SPDX`) and highest-assurance witness precedence (`Rekor` > official pinned `Tap` > local first-seen, exempting direct `UserGlobal` local installs). Foreign shell hooks remain `Quarantined` (`SandboxTier 1` microVM or audited override under strict `AirgapLocal` on macOS/Windows). At `0G`, `srx-wasm` runs pure-Rust `module.rs` (`sharbh:core@1.0.0`); `wasmtime >= 48.0.12` AOT ships in `v0.4.0` (`FF-172`).
 
 ### 3.2 Mandatory Baseline `Cedar` Policies
 

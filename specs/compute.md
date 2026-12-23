@@ -24,6 +24,7 @@ Sharbh runs local-first on a 16 GB laptop without Docker, Kubernetes, `NATS`, or
 | `srx-remote` | `srx compute` library and worker | `0 MB` idle (lazy) | Operator command or routed DAG step | Route workloads across 5 target kinds, manage pools, stream artifacts, and emit receipts. |
 | `srx-cluster` | Optional lazy worker binary | Under `50 MB` idle (never spawned offline) | Explicit `k8s` target or cluster burst | Implement 9 local-default traits over CNCF backends and export read-only `kagent` CRDs. |
 | `srx-telemetry` | Adapter library and query worker | Under `20 MB` query worker | Span emit or `srx diag` query | Write rotating local JSONL, run embedded `duckdb` queries, and send opt-in `OTLP`. |
+| `srx-mcp` | Lazy plugin and MCP worker (`ADR-0015`) | `0 MiB` idle (Rank `0`) | Tool call, skill install, or `srx plugin` | Parse `plugin.toml` (`schema_version = 1`), bridge legacy `plugin.json` (`customizations.rs`), emit RFC 8785 `JCS`, compute `BLAKE3` Merkle roots, manage `[plugins.mirrors]`, and run `v0.2.0` declarative importers. |
 
 ### 1.2 Three-Tier Compute and Telemetry Topology
 
@@ -413,6 +414,15 @@ pub trait DbIntrospect: Send + Sync {
     ) -> Result<DbSchemaSnapshot, DbIntrospectError>;
 }
 ```
+
+### 2.7 `srx-mcp` Unified Plugin Bundle, Lockfile, and Mirror Contracts (`ADR-0015`)
+
+`srx-mcp` owns plugin authoring, manifest normalization, regular-file `BLAKE3` Merkle hashing (zero `0C -> 0F` dependency on `srx-verify`), and `v0.2.0` declarative foreign importers:
+
+* **Convergence:** Extend `crates/srx-mcp/src/customizations.rs` to parse canonical `plugin.toml` (`schema_version = 1`, `[ext.<feature>]` namespace, zero YAML crates, no TOML floats or datetimes) and bridge legacy `plugin.json` during `v0.1.0` with a `srx doctor` deprecation warning.
+* **Lockfile pins (`plugins.lock`):** Pin algorithm-prefixed digests (`blake3:<hex>` for bundle Merkle root; `sha256:<hex>` for `manifest_jcs_sha256` and `DSSE`/Sigstore interop). Reject symlinks, hardlinks, `.gitmodules`, LFS pointers, `.gitattributes` filters, special files, APFS NFC/NFD and case collisions, and tar escapes (`FF-164`). Neutralize `core.fsmonitor=false`, `core.hooksPath=/dev/null`, and Git filters during pinned fetches.
+* **Reuse:** Reuse `srx-policy::hub` for `DSSE v1 PAE` (`Ed25519`), `TUF`, `ALLOWED_BASE_SPDX`, and `mirror_locator` (`[plugins.mirrors]` is `UserGlobal`/`OrgMdm` only).
+* **Foreign importers (`v0.2.0`, `FF-171`):** Two-phase no-execution fetch plus offline extraction for `claude`, `cursor`, `antigravity`, and `codex` declarative assets. Clamp imported assets to `TrustRank::UntrustedExternal`, strip Bidi/ANSI, block `npx`/`uvx`/`${ENV}` until pinned to local binaries and `SecretSlot`s, and mark all foreign shell hooks `Quarantined` (zero automatic shell-hook lifting).
 
 ---
 

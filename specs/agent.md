@@ -928,7 +928,7 @@ block_promotion_with_probes = true
 
 ### 3.6 Swarm Role Profiles, `SkillStub.manual_only`, and `/map` Seam (`design/swarm.md`)
 
-* **`SkillStub.manual_only`:** Filter `!manual_only` before computing both `inline_skills` and `overflow_skill_count` inside `PromptAssembler::assemble` so `Zone 0` stays at `<= 8` inline stubs (`< 1,000` startup tokens).
+* **`SkillStub.manual_only`:** Filter `!manual_only` before computing both `inline_skills` and `overflow_skill_count` inside `PromptAssembler::assemble` so `Zone 0` stays at `<= 8` inline stubs (`<= 600` tokens total across inline stubs; individual stub caps must fit `600`). Per [ADR-0015](../adr/0015-plugin.md), third-party plugin `SKILL.md` stubs default to `manual_only: true` (reconciled with `RuleTrigger::ManualOnly` in `customizations.rs`). Imported foreign rules, skills, and `MCP` descriptions clamp strictly to `TrustRank::UntrustedExternal` (`Transpile != Endorse`).
 * **`6+2` functional roles (`FF-134`, `FF-136`):** Built-in roles cover `Session Root / Conductor`, `Planner`, `Scout` (Local and Lane-C External), `Auditor`, `Builder` (`Quick` and `Deep`), and `Advisory Sidecar`. Opt-in `Observer` and `v0.2.0` `Council` seats stay off by default (`0` `Zone 0` tokens).
 * **`MapProvider` IPC seam:** `srx-agent` never links `srx-index` or `tree-sitter`. `/map` crosses IPC (`0x0800..=0x08FF`) to Checkpoint `0F` `srx-index` (`GraphCompleteness::Partial` until `FF-017` `v0.2.0`).
 * **Two-stage `/hyperplan` and durable guards:** Default `/hyperplan` to Stage 1 parallel scouts and Stage 2 blind cold audit (opt-in `--council` firewall in `v0.2.0`). Persist `GoalLoopGuard` and `LoopThrashGuard` (`V01_GOAL_MAX_STALLS = 3`) across restarts.

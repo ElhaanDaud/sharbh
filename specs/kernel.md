@@ -379,6 +379,7 @@ pub enum AuditCategory {
     ConfigDrift,
     Attestation,
     Tombstone,
+    PluginEvent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1601,7 +1602,7 @@ Worker crash backoff and quarantine rules:
 
 #### Swarm Lifecycle and `UserGlobal` Config Reconciliation (`design/swarm.md`)
 
-* **Table counts and revert safety:** Keep `srx-kernel.db` at `46` `v0.1.0` tables (`54` cumulative through `user_version = 4`) and `srx-audit.db` frozen at `7` tables (`14` triggers). `spend_reservations` lives in `srx-kernel.db` and survives checkpoint reverts.
+* **Table counts and revert safety:** Keep `srx-kernel.db` at `46` `v0.1.0` tables (`57` cumulative through `user_version = 4`, matching `crates/srx-store/src/ddl.rs`: `46 + 6 + 1 + 4 = 57`, adding `file_edit_intents`, `unified_loop_runs`, `local_usage_events`; `62` at `user_version = 5` with `ADR-0015` plugin tables) and `srx-audit.db` frozen at `7` tables (`14` triggers). `spend_reservations` lives in `srx-kernel.db` and survives checkpoint reverts.
 * **`DagNode.generation` vs `attempt`:** Map `/loop` iterations onto `DagNode.generation` (`max_generations = 10..50`) and inner retries onto `attempt` (`AttemptCap = 3` per `(TaskId, Generation)`). Record only terminal `/loop` outcomes in `rolling_clean_window`. Create a synthetic `NodeKind::Plan` `dag_nodes` row for standalone `/hyperplan` runs.
 * **`cas_pins` lifecycle:** Unpin `hyperplan_run` payloads on batch settle or discard, and sweep stale pins after `7 d` inside `run_orphan_gc`.
 * **`UserGlobal` config validation (`K-INV-13`):** Validate `[aliases]`, `[presets.<name>]`, and `[roles]` inside `crates/srx-kernel/src/config.rs` with `#[serde(deny_unknown_fields)]`. Reject repo-scoped definitions in `.srx/config.toml` with `ConfigWeakenDenied`. Expand aliases before `Cedar`, forbid `--autonomy`, `--sandbox`, `--egress`, and `--tier3-override` flags inside alias values, and obey `OrgMdm` tighten-only locks.
@@ -1629,9 +1630,9 @@ flowchart TD
 * **Nested slot donation:** When `srx-agent` spawns `srx-llm` or `srx-verify`, set `parent_grant_id` to donate parent quota. Attach a finite `ttl_ns` (default `60 s`) so a crashed child releases the slot back to its parent.
 * **Soft unload and `GrantState`:** Use `GrantState::{Active, Revoking, Released}` (`500 ms` `Critical`, `5 s` `Nominal`). A worker exit due to `WorkerExitReason::BrokerEvicted` records zero crash strikes.
 * **Topology accounting:** Track `Unified` (Apple Silicon / AMD APU) vs `Discrete` VRAM pools separately.
-* **Eviction order:** Evict in order: (1) idle `srx-index` and LSP, (2) idle `srx-voice` and `srx-collab`, (3) idle `srx-llm`, (4) `srx-verify`, (5) `srx-wasm`. `srxd` is never evicted.
-* **Dual-priority `srx-audit.db` writer:** Group-commit low-risk allow rows every `10 ms` or `64` rows for `>10,000` rows/s sustained. Flush forbids, mutations, receipts, and revocations with immediate `FULL` sync.
-* **Non-rewindable control-plane tables:** `HolisticCheckpoint` SQLite snapshots exclude `audit_outbox`, `workspace_threads`, `thread_pins`, `sync_queue`, `paired_devices`, `pairing_nonces`, `approval_nonces`, `project_groups`, `multi_repo_projects`, `workspace_env_refs`, `activity_events`, and `plan_exec_links`. `revert_to_checkpoint` marks only the reverted `campaign_id`'s `Active` rows in `plan_exec_links` as `Reverted` atomically.
+* **Eviction order:** Evict in order: (0) `Dormant`/idle third-party plugins (`ADR-0015`), (1) idle `srx-index` and LSP, (2) idle `srx-voice` and `srx-collab`, (3) idle `srx-llm`, (4) `srx-verify`, (5) `srx-wasm`. `srxd` is never evicted.
+* **Dual-priority `srx-audit.db` writer:** Group-commit low-risk allow rows every `10 ms` or `64` rows for `>10,000` rows/s sustained. Flush forbids, mutations, receipts, and revocations (`AuditCategory::PluginEvent`) with immediate `FULL` sync.
+* **Non-rewindable control-plane tables:** `HolisticCheckpoint` SQLite snapshots exclude `audit_outbox`, `workspace_threads`, `thread_pins`, `sync_queue`, `paired_devices`, `pairing_nonces`, `approval_nonces`, `project_groups`, `multi_repo_projects`, `workspace_env_refs`, `activity_events`, `plan_exec_links`, `plugin_revocations`, and `plugin_taps` (`ADR-0015`). After restore, reconcile `plugins_installed` and `plugin_repo_approvals` against restored `HEAD` `.srx/plugins.lock` (demoting mismatches to `Dormant`), and ensure `run_orphan_gc` protects every digest referenced by `plugins_installed` directly.
 * **Encrypted collaboration store (`srx-collab.db`):** Owned exclusively by `srx-collab` (`v0.4.0`) to persist OS-keyring-encrypted MLS ratchet trees, consumed watermarks, and `mailbox_pending`.
 
 ### 3.7 Proactive Always-On Inbox (`KAIROS`-Class)
@@ -1688,7 +1689,7 @@ On startup, `srxd` executes these steps in order:
 1. Acquire an exclusive advisory lock (`flock`) on `srx-kernel.lock`.
 2. Open `srx-kernel.db` and `srx-audit.db` with the Section 3.1 pragmas.
 3. Run `VACUUM INTO` backup copies before any schema change.
-4. Check `PRAGMA user_version`. Partition `srx-kernel.db` monotonically across `user_version = 1..4`. Version `1` (`v0.1.0`) holds `46` active tables (`refinery_queue`, `rule_rejection_counts`, `imported_transcript_manifests`, `memory_facts`, `project_groups`, `multi_repo_projects`, `workspace_env_refs`, `activity_events`, `plan_exec_links`). Version `2` (`v0.2.0`) adds `3` tables (`taste_diff_events`, `bot_triggers`, `bot_memory_index`). Version `3` (`v0.3.0`) adds `1` table (`sync_queue`). Version `4` (`v0.4.0`) adds `4` tables (`cache_ledger`, `cloud_leases`, `debug_hypotheses`, `debug_probes`, plus `srx-collab.db`). Total: `54` `srx-kernel.db` tables (plus `7` frozen `srx-audit.db` tables = `61` DDL tables total). Apply one transaction per bump and refuse `user_version > BINARY_MAX`. Restore backups on any error and fail closed.
+4. Check `PRAGMA user_version`. Partition `srx-kernel.db` monotonically across `user_version = 1..5`. Version `1` (`v0.1.0`) holds `46` active tables (`refinery_queue`, `rule_rejection_counts`, `imported_transcript_manifests`, `memory_facts`, `project_groups`, `multi_repo_projects`, `workspace_env_refs`, `activity_events`, `plan_exec_links`). Version `2` (`v0.2.0`) adds `6` tables (`taste_diff_events`, `bot_triggers`, `bot_memory_index`, `file_edit_intents`, `unified_loop_runs`, `local_usage_events`). Version `3` (`v0.3.0`) adds `1` table (`sync_queue`). Version `4` (`v0.4.0`) adds `4` tables (`cache_ledger`, `cloud_leases`, `debug_hypotheses`, `debug_probes`, plus `srx-collab.db`). Version `5` (`ADR-0015`, `FF-168`) adds `5` `STRICT` plugin tables (`plugins_installed`, `plugin_repo_approvals`, `plugin_revocations` with `target_kind CHECK (target_kind IN ('PluginId','BundleDigest','SignerKeyPin'))`, ephemeral `plugin_health`, `plugin_taps`). Total: `57` tables at `v4` and `62` at `v5` (plus `7` frozen `srx-audit.db` tables). Apply one transaction per bump and refuse `user_version > BINARY_MAX`. Restore backups on any error and fail closed.
 5. Verify the `srx-audit.db` hash chain tail incrementally (`verify_chain` from the last persisted checkpoint cursor). Run a full genesis-to-tip scan inside `srx doctor`. On mismatch, halt dispatch and emit an `admin.sock` alert.
 6. Run `run_orphan_gc` for `Preparing` and `RollingBack` checkpoints.
 7. Reclaim expired `task_leases`, orphaned `worktree_ports`, and donated `resource_grants`.
@@ -1786,7 +1787,7 @@ Every normative invariant maps to deterministic tests. Each detector obeys `two-
 
 ## 6. Feature-Freeze Parity Additions (`srx-sys`, `user_version = 1` DDL, MDM, `ProviderRelay`, and `PlanEngine`)
 
-These additions complete the `v0.1.0` kernel contracts mapped in [features/freeze.md](../features/freeze.md) and [features/plan.md](../features/plan.md). Total `srx-kernel.db` tables equal `54` (`46 + 3 + 1 + 4 = 54`), plus `7` frozen `srx-audit.db` tables (`61` DDL tables total).
+These additions complete the `v0.1.0` kernel contracts mapped in [features/freeze.md](../features/freeze.md) and [features/plan.md](../features/plan.md). Total `srx-kernel.db` tables equal `57` at `user_version = 4` (`46 + 6 + 1 + 4 = 57`) and `62` at `user_version = 5` (`ADR-0015` / `FF-168`), plus `7` frozen `srx-audit.db` tables.
 
 ### 6.1 Additional `STRICT` Tables (`user_version = 1`)
 

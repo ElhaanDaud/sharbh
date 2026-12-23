@@ -6,77 +6,72 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Date:** `2026-12-23`
 * **Amends:** [ADR-0007](./0007-sandbox.md), [ADR-0014](./0014-platforms.md)
-* **Scope:** Staged unified `Plugin` ecosystem (`v0.1.0` through `v0.4.0`), `plugin.toml` + RFC 8785 `JCS` + `BLAKE3` Merkle lockfile, 44-crate reuse, non-rewindable SQLite trust tables (`KERNEL_SCHEMA_VERSION = 5`), `O(1)` `Cedar` templates, unified `UiSlotTree`, and `ADR-0014` `DSSE`/`TUF`/`Sharbh Hub` alignment.
+* **Scope:** Staged unified `Plugin` ecosystem (`v0.1.0` through `v0.4.0`), `plugin.toml` convergence over `srx-mcp::customizations`, `srx-policy::hub` `DSSE`/`TUF` reuse, non-rewindable trust tables (`KERNEL_SCHEMA_VERSION = 5`), `O(1)` `Cedar` templates, and `UiSlotTree`.
 
 ## Context
 
-Sharbh splits extensibility across separate primitives (`SKILL.md`, `MCP` manifests, passive themes, and `srx-wasm`/`srx-wit`). Rival ecosystems rely on Node/Bun JavaScript extension hosts, native Rust or C `.dylib`/`.so` dynamic libraries, or mandatory SaaS marketplaces. Those models violate Sharbh's `<50 MiB` `srxd` idle-RSS budget, `AirgapLocal` default, clean-room `MIT` license boundary, and `Cedar` confinement invariants.
+Sharbh currently holds four overlapping plugin/manifest schemas (`srx-mcp::customizations::PluginBundleManifest` `plugin.json`, `srx-wit::manifest::PluginManifest`, `srx-proto::hub::HubManifest`/`HubDsseEnvelope`, and `srx-verify::dsse::DsseEnvelope`). Rival ecosystems depend on Node/Bun JavaScript extension hosts, native `.dylib`/`.so` dynamic libraries, or mandatory SaaS marketplaces that violate Sharbh's `<50 MiB` `srxd` idle-RSS budget, `AirgapLocal` default, clean-room `MIT` boundary, and `Cedar` confinement rules.
 
-Live checks on `origin/main` also expose four gaps:
+Live checks on `origin/main` also confirm four gaps:
 
-1. `crates/srx-store/src/ddl.rs` is at `KERNEL_SCHEMA_VERSION = 4` (`57` tables) with zero plugin trust tables excluded from `HolisticCheckpoint`.
-2. `crates/srx-policy/src/engine.rs` overloads `peer_verified` on `Srx::Plugin` principals (lines `332`–`343`) and hardcodes `signed = false` on `Srx::Plugin` resources (line `386`).
-3. `crates/srx-proto/src/version.rs` already allocates `CapFlags::PQC_ENVELOPE_V2 = 1 << 17`.
-4. [specs/proto.md](../specs/proto.md) drifts from [ADR-0007](./0007-sandbox.md) on `sharbh:core` version (`0.3.0` vs. `1.0.0`) and unscoped `cas-stream` digest reads.
+1. `crates/srx-store/src/ddl.rs` is at `KERNEL_SCHEMA_VERSION = 4` (`57` tables) with zero plugin trust tables and no `HolisticCheckpoint` reconciliation.
+2. `crates/srx-policy/src/engine.rs` overloads `peer_verified` on `Srx::Plugin` principals (lines `328`–`339`, line `336`) and hardcodes `signed = false` on `Srx::Plugin` resources (line `385`, line `391`).
+3. `crates/srx-proto/src/version.rs` allocates `CapFlags` bits `16` (`SWARM_V1`) and `17` (`PQC_ENVELOPE_V2`), both missing from [specs/proto.md](../specs/proto.md).
+4. `crates/srx-wit/wit/sharbh-core.wit` already declares `package sharbh:core@1.0.0;` (`world plugin`, `world codemode-runner`), while `crates/srx-wasm/Cargo.toml` has zero `wasmtime` dependency yet (pure-Rust `module.rs` interpreter).
 
-[ADR-0014](./0014-platforms.md) already locks **DSSE v1 PAE with Ed25519** and a **`TUF`-aligned delegated hierarchy** inside shared `srx-policy`/`srx-proto`, plus the static `< 2 MiB` `Sharbh Hub` (`SharbhDev/sharbh-hub`, Git sparse-index). This ADR reuses that trust contract for plugins rather than inventing a parallel index format.
+[ADR-0014](./0014-platforms.md) already locks **DSSE v1 PAE with Ed25519** and a **`TUF`-aligned delegated hierarchy** inside shared `srx-policy::hub` and `srx-proto::hub`, plus the static `< 2 MiB` `Sharbh Hub` (`SharbhDev/sharbh-hub`, Git sparse-index).
 
 ## Decision
 
 Sharbh adopts one staged, pure-Rust, decentralized plugin ecosystem across `v0.1.0` through `v0.4.0` inside the frozen `36 + 3 + 1 + 4 = 44`-crate Track A cap:
 
-1. **Manifest, canonical signing, and lockfile (`plugin.toml`, `plugins.lock`):** Use `plugin.toml` (`schema_version = 1`, `required_features`, `optional_features`) and `.srx/plugins.toml` (`v0.2.0`) with zero YAML parser dependencies (`FF-002`, `FF-126`). Compile normalized manifests to RFC 8785 `JCS` JSON before SHA-256 hashing, `DSSE`/`SSHSIG` signing, `Cedar` evaluation, or IPC to `srxd`. Pin regular-file-only `BLAKE3` Merkle tree roots in `plugins.lock` (reject symlinks, hardlinks, `.gitmodules`, LFS, `.gitattributes`, special files, case collisions, and OCI foreign URLs; block tar symlink escapes per `FF-164`), plus transpiler 3-tuples `(upstream_source_digest, transpiler_rule_version, resolved_capabilities_jcs_sha256)` for imports and portable `.wasm` digests only (never `.cwasm`).
-2. **Staged milestones and zero 45th crate:** Reuse `srx-mcp` (`skill.rs` + `manager.rs`), `srx-policy`, `srx-kernel`/`srx-store`, `srx-kit`, `srx-verify`, `srx-webview`, and `srx-wasm`/`srx-wit`.
-   * **`v0.1.0` (`0A`–`0F`):** Lean declarative kernel (`UserGlobal` bundles, `SKILL.md`, `MCP`, `UserGlobal` themes, `.scm` overlays plus bounded `syntect`/operator-approved `SandboxTier 2` LSP configs, unified `UiSlotTree`). `srx-webview` lands at `0F` for out-of-process `ui://` panels (`FF-154`).
-   * **`v0.1.0` (`0G`):** `srx-wasm` and `srx-wit` land for local signed `WASI 0.3` RSCode/Zed parity (`FF-154`, `FF-164`) using `sharbh:core@1.0.0`, `wasmtime >= 48.0.12` LTS, handle-scoped `cas-stream`, 4-state `gate-decision`, and OS-keyring HMAC-verified sealed `.cwasm` FDs.
-   * **`v0.2.0`:** Repo-scoped `.srx/plugins.toml` + `TrustedRepoHead` approval, `DSSE`/`TUF`/`SSHSIG` static Git `Tap` (reusing `Sharbh Hub` sparse-index from [ADR-0014](./0014-platforms.md) as default official `Tap`), witness-anchored `72 h` age-gates (`FF-037`), `[plugins.mirrors]`, CRL tombstones, and clean-room foreign importers (`FF-075`/`FF-101`) with shell-hook lifting and quarantine.
+1. **Manifest convergence and canonical lockfile (`plugin.toml`, `plugins.lock`):** Use `plugin.toml` (`schema_version = 1`, `[ext.<feature>]` for future stanzas, zero YAML crates per `FF-002`/`FF-126`) parsed in `crates/srx-mcp/src/customizations.rs`, bridging legacy `plugin.json` during `v0.1.0`. Compile normalized manifests (banning TOML floats/datetimes) to RFC 8785 `JCS` JSON via Sharbh's existing pure-Rust serializer. Compute regular-file `BLAKE3` Merkle roots inside `srx-mcp` (zero `0C -> 0F` dependency on `srx-verify`), pinning algorithm-prefixed digests (`blake3:<hex>` / `sha256:<hex>`), rejecting symlinks/hardlinks/LFS/case/NFC-NFD collisions and tar escapes (`FF-164`), reusing `srx-policy::hub::ALLOWED_BASE_SPDX`, and pinning portable `.wasm` only (never `.cwasm`).
+2. **Canonical staging (zero 45th crate):**
+   * **`v0.1.0` (`0A`–`0F`):** Lean declarative kernel (`UserGlobal` local and pinned Git bundles, `SKILL.md` `manual_only: true`, `MCP`, `UserGlobal`-only themes under `INV-SURF-02`, `.scm` + bounded `syntect` + operator-approved `SandboxTier 2` LSP, and `srx-kit::UiSlotTree` as the sole required `v0.1.0` plugin UI IR). `srx-webview` binary lands at `0F` for workbench/browser/PDF panels (`FF-144`, `FF-154`).
+   * **`v0.1.0` (`0G`):** Existing pure-Rust `srx-wasm` (`module.rs`) + live `sharbh:core@1.0.0` `srx-wit` (`FF-116`, `FF-154`, `FF-164`).
+   * **`v0.2.0`:** Repo `.srx/plugins.toml` (`TrustedRepoHead`, `PlainFolder`/unhashed `path:` banned), `DSSE`/`TUF`/`Ed25519` static Git `Tap` (`Sharbh Hub` via `srx-policy::hub` + custom private `Tap`s/`SSHSIG`), highest-assurance witness `72 h` age-gate (`FF-037`, exempting direct `UserGlobal` local installs), 3-state `crlState` (`Fresh | Stale | UnboundLocal`), `[plugins.mirrors]`, declarative-only foreign imports (`FF-101`, shell hooks marked `Quarantined` — zero automatic shell-hook lifting), and optional third-party plugin `ui://` frames in `srx-webview` (`FF-095`).
    * **`v0.3.0`:** `srx-web` sandboxed iframe `ui://` (`FF-106`) and read-only `TV` projection (`FF-080`).
-   * **`v0.4.0`:** `WASI 0.3` Hub plugin manifests ([ADR-0014](./0014-platforms.md) Phase 4), OCI artifact transport (`rustls` + `ring`), offline Sigstore/Rekor `TrustedRoot`, `iroh` CRL gossip, and `srx-cluster`/`wasmCloud` burst.
-3. **Non-rewindable trust state (`KERNEL_SCHEMA_VERSION = 5`):** Add five `STRICT` tables in `srx-kernel.db` (`plugins_installed`, `plugin_repo_approvals`, `plugin_revocations`, `plugin_health`, `plugin_taps`) via forward-only `v4 -> v5` migration (`57 + 5 = 62` tables). Exclude all five from `HolisticCheckpoint` snapshots so workspace restores cannot un-revoke compromised plugins. Keep `srx-audit.db` frozen at `7` tables and `14` triggers with immediate `FULL`-sync receipts.
-4. **Fail-closed repo trust, `Cedar`, and `INV-SURF-02`:** Read `.srx/plugins.toml` strictly from committed `HEAD` (`PlainFolder` and unhashed `path:` banned), keep repo plugins `Dormant` until lazy demand, allow monotonic subset renewal (`new_caps` subset of `approved_caps`) only for signed updates with `ActionRisk <= LocalReversible`, and forbid `theme`/`font`/`icon` activation from `TrustedRepoHead` (`SafetyCapsuleLock` immutable). Fix `crates/srx-policy/src/engine.rs:332-343` and `386`, expand `Srx::Plugin`, add `pluginCrlFresh: Bool` and `ApproveRepoPlugin`/`RunPluginHook`/`MountPluginSlot`, and evaluate `O(1)` static `Cedar` templates.
-5. **Alignment with `ADR-0014` (`Sharbh Hub` and `DSSE`/`TUF`):** Reuse `ADR-0014`'s single `DSSE v1 PAE` (`Ed25519`) + `TUF`-aligned delegated hierarchy (offline `M-of-N` Root, per-class Targets, Snapshot/Timestamp, Revocation Epoch) inside shared `srx-policy`/`srx-proto` and static `< 2 MiB` `Sharbh Hub` (`SharbhDev/sharbh-hub`) as the default official `Tap`. Allow custom private/`AirgapLocal` `Tap`s, `[plugins.mirrors]`, and `SSHSIG`/`Ed25519` without Rekor metadata leakage.
-6. **Cross-surface UI, wire flags, and resource bounds:** Extend `srx-kit::TuiFallbackNode` and `FF-077` into `srx_proto::UiSlotTree` (`CapFlags::PLUGIN_V1 = 1 << 18`, `rpc_kind` `0x0F00..=0x0FFF`, `PushEventKind::Plugin = 4`). Clamp foreign imports to `TrustRank::UntrustedExternal` (`Transpile != Endorse`), lift safe shell guards to `Cedar`/`ast-grep`/argv, and confine opaque scripts under `SandboxTier 1` microVM (strict `AirgapLocal` on macOS/Windows) or fail-closed override. Default plugin `SKILL.md` stubs to `manual_only: true` (`Zone 0 <= 8` / `<= 600` tokens), enforce `0 MB` idle lazy-start at `ResourceLeaseBroker` Eviction Rank 0, quarantine per `(plugin_id, bundle_digest)` (`5` faults in `60 s`), bypass `5 s` drain for `<= 1 s` CRL revocation kills (`INV-SURF-08`), and ship `srx --safe-mode`/`--no-plugins`.
+   * **`v0.4.0`:** `wasmtime >= 48.0.12` LTS AOT, `.cwasm` caching, `HubArtifactClass::WasiPlugin`, `sharbh:core@2.0.0` modular worlds (`cas-handle`, 4-state `policy-gate`), OCI transport (`rustls` + `ring`), offline Sigstore/Rekor `TrustedRoot`, `iroh` CRL gossip, and `srx-cluster`/`wasmCloud` burst.
+3. **Trust state (`KERNEL_SCHEMA_VERSION = 5`) and `HolisticCheckpoint`:** Reconcile `specs/kernel.md` (`54` -> `57` tables at `v4`), then add five `STRICT` tables in `v4 -> v5` (`62` total): `plugins_installed`, `plugin_repo_approvals`, `plugin_revocations` (with `target_kind CHECK` and non-expiring `BundleDigest` tombstones), ephemeral `plugin_health`, and `plugin_taps`. Keep `plugin_revocations` and `plugin_taps` strictly non-rewindable; reconcile `plugins_installed` and `plugin_repo_approvals` against restored `HEAD` `.srx/plugins.lock`; have `run_orphan_gc` protect digests in `plugins_installed` directly. Keep `srx-audit.db` frozen at `7` tables and `14` triggers (`AuditCategory::PluginEvent`).
+4. **Crate wall, `Cedar`, and `UiSlotTree`:** Keep `srxd` free of `srx-mcp`, `srx-kit`, and `srx-verify` dependencies (IPC over `srx-proto`). Fix `crates/srx-policy/src/engine.rs:328-339`/`336` and `385`/`391`, preserve `PqcKem`/`PqcSign`/`Entropy`, expand `Srx::Plugin`, add 3-state `crlState` and `ApproveRepoPlugin`/`RunPluginHook`/`MountPluginSlot`, guard root `plugin.toml` in `paths.rs` (`segments.len() == 1`), forbid `Peer` with `surfaceKind == "TvKiosk"` (no `Srx::TvKiosk` entity) from approvals, and allocate `CapFlags::PLUGIN_V1 = 1 << 18` + `0x0F00..=0x0FFF` (`PushEventKind::Plugin = 4` stays `<= 2,600 B` mobile push box).
+5. **Resource bounds and emergency kill:** Default plugin `SKILL.md` stubs to `manual_only: true` (`Zone 0 <= 8` / `<= 600` tokens), idle plugins to `0 MiB` RAM (Eviction Rank `0`), active stdio `MCP` to `128 MiB` (`512 MiB` aggregate plugin ceiling), quarantine per `(plugin_id, bundle_digest)` (`5`/`60 s`), emergency CRL kill via `CancellationToken` + `SIGKILL <= 1 s` (`INV-SURF-08`), and `srx --safe-mode`/`--no-plugins`.
 
 ## Consequences
 
 ### Positive
 
-* Eliminates format fragmentation between `v0.1.0` declarative bundles, `0G` local `WASI 0.3` plugins, and `v0.4.0` Hub `WASI 0.3` manifests.
-* Reuses `ADR-0014` `DSSE`/`TUF`/`Sharbh Hub` trust infrastructure with zero duplicate index format.
-* Preserves the frozen 44-crate cap, zero-YAML runtime wall, zero-SaaS `AirgapLocal` posture, and frozen `srx-audit.db` schema.
-* Prevents revocation resurrection under `HolisticCheckpoint`, theme spoofing under `INV-SURF-02`, and same-UID `.cwasm` cache poisoning.
-* Renders plugin UIs natively on all six surfaces without WebView memory overhead.
+* Eliminates schema fragmentation by converging `plugin.json`, `HubManifest`, and `srx-wit` contracts under one manifest and `srx-policy::hub` verifier.
+* Preserves the 44-crate cap, `srxd` crate wall, zero-YAML runtime wall, frozen `srx-audit.db`, and `AirgapLocal` default.
+* Fixes `min()` age-gate inversion, `cas_pins` rewind GC loss, and `engine.rs` `Srx::Plugin` attribute bugs.
+* Delivers native plugin UIs on six surfaces without WebView overhead.
 
 ### Trade-offs and Mitigations
 
-* No hosted marketplace discovery ships in `v0.1.0`. Mitigate with static `Sharbh Hub` Git sparse-index (`ADR-0014`) and custom `Tap` indexes (`v0.2.0`).
-* Strict `AirgapLocal` opaque shell hooks on macOS/Windows require `SandboxTier 1` microVM or audited override because `SandboxTier 2` cannot isolate Mach/XPC alone. Mitigate with install-time hook lifting to `Cedar`, `ast-grep`, or argv templates.
-* `0G` local `WASI 0.3` plugins add `wasmtime` compile cost early. Mitigate by pinning `wasmtime >= 48.0.12` LTS and compiling `.wasm -> .cwasm` inside a disposable `SandboxTier 2` child.
+* Automatic shell-hook lifting is cut in `v0.2.0` due to parser-differential risk (`ParseGap`). Foreign shell hooks stay `Quarantined` with clear manual migration guidance.
+* `wasmtime` AOT, `.cwasm` caching, and `sharbh:core@2.0.0` modular worlds wait until `v0.4.0`. Pure-Rust `srx-wasm` (`0G`) satisfies `v0.1.0` contract parity without pulling Cranelift into `v0.1.0`.
 
 ## First-Party Library and Fork Path
 
-Sharbh extends existing first-party modules (`srx-mcp::skill`, `srx-mcp::manager`, `srx-kit::mcp_host`, `srx-policy`, `srx-store`, `srx-verify`) and isolates optional fetch/crypto crates (`oci-client`, `sigstore`) behind `default-features = false` with `rustls` and `ring` inside disposable workers. Zero HTTP/TLS crates enter `srxd`, `srx-kernel`, `srx-store`, or `srx-vcs`.
+Sharbh extends `crates/srx-mcp/src/customizations.rs`, `skill.rs`, `manager.rs`, `crates/srx-policy/src/hub.rs`, `crates/srx-kit/src/mcp_host.rs`, and `crates/srx-store/src/ddl.rs`. Optional `v0.4.0` crates (`wasmtime`, `oci-client`, `sigstore`) stay isolated with `default-features = false`, `rustls`, and `ring` inside disposable workers.
 
 ## Future Enhancements
 
-* Author pure-Rust `srx-ptc` if `wasmtime` fails startup or CVE exit triggers ([ADR-0007](./0007-sandbox.md)).
-* Resume paused `WASI 0.3` hooks deterministically from `toBytes` snapshots after human approvals.
-* Burst `async-distributable` `srx-wit` components onto `srx-cluster` `wasmCloud` nodes.
-* Add `M-of-N` TUF threshold quorum signing for enterprise `OrgMdm` taps (aligning with `ADR-0014` Root).
+* Add `wasmtime >= 48.0.12` AOT, portable-`.wasm`-pinned local `.cwasm` caching, `sharbh:core@2.0.0` (`cas-handle`, 4-state `policy-gate`), and `wasmCloud` burst in `v0.4.0`.
+* Author pure-Rust `srx-ptc` if `wasmtime` hits CVE or startup exit triggers ([ADR-0007](./0007-sandbox.md)).
+* Add `M-of-N` enterprise `Tap` quorum signing aligned with `ADR-0014` Root.
 
 ## Alternatives Rejected
 
-* **45th `srx-plugin` crate:** Breaks the frozen 44-crate cap and duplicates `srx-mcp::skill`.
-* **Parallel Tap/TUF format separate from `ADR-0014`:** Duplicates `DSSE v1 PAE` + `TUF` verification and `Sharbh Hub` sparse-index tooling.
-* **Edge-parsed `plugin.yaml` / `.srx/plugins.yaml`:** Adds a YAML parser dependency and diverges from `FF-002`, `FF-126`, and `.srx/*.toml`.
-* **Mandatory hosted SaaS registry:** Conflicts with `AirgapLocal` default and solo-maintainer operating cost.
-* **Native Rust `cdylib` or Node/Bun JS `exthost`:** Breaks ABI/crash isolation, idle-RSS budgets, and `Cedar` confinement.
-* **Dynamic per-plugin generated `Cedar` policies:** Breaks `cvc5`/`cedar-policy-symcc` SMT proof scaling.
-* **Pinning `.cwasm` in shared lockfiles or Git commit dates for age-gates:** Unsafe cross-arch native code execution and forgeable timestamps.
+* **45th `srx-plugin` crate:** Breaks the frozen 44-crate cap and duplicates `srx-mcp::customizations`.
+* **Parallel `DSSE`/`TUF` stack in `srx-verify`:** Violates `ADR-0014` Decision 3 and duplicates `srx-policy::hub`.
+* **Mutating `sharbh:core@1.0.0` in place:** Breaks live `crates/srx-wit/src/capability.rs`.
+* **Edge-parsed `plugin.yaml`:** Adds a YAML parser dependency and diverges from `FF-002`/`FF-126`.
+* **Automatic shell-hook lifting:** Unsound parser-differential risk (`ParseGap`).
+* ** witness `min()` age-gate / `.cwasm` in lockfiles / dynamic `Cedar` rules:** Forgeable timestamps, cross-arch native execution hazard, and unbounded SMT policy sets.
 
 ## Exit Trigger
 
-Revisit this ADR if `wasmtime` LTS misses CVE or startup budgets (triggering `srx-ptc` per [ADR-0007](./0007-sandbox.md)), or if `KERNEL_SCHEMA_VERSION = 5` collides with another `v0.2.0` schema migration.
+Revisit if `wasmtime` LTS misses CVE or startup budgets (triggering `srx-ptc` per [ADR-0007](./0007-sandbox.md)), or if `KERNEL_SCHEMA_VERSION = 5` collides with another `v0.2.0` schema migration.
 
 ## Research Evidence Base
 
@@ -91,7 +86,5 @@ Revisit this ADR if `wasmtime` LTS misses CVE or startup budgets (triggering `sr
 * [ADR-0007: PTC and Extension Boundary](./0007-sandbox.md)
 * [ADR-0014: Dedicated Platforms, Signed Hub, and Aggregator Interop](./0014-platforms.md)
 * [Sharbh Plugin Ecosystem Design](../design/plugins.md)
-* [Normative Protocol Spec](../specs/proto.md)
-* [Normative Kernel Spec](../specs/kernel.md)
-* [Normative Sandbox Spec](../specs/sandbox.md)
+* [Normative Protocol Spec](../specs/proto.md) | [Kernel Spec](../specs/kernel.md) | [Sandbox Spec](../specs/sandbox.md) | [Compute Spec](../specs/compute.md) | [Agent Spec](../specs/agent.md) | [Surfaces Spec](../specs/surfaces.md)
 * [Feature Freeze Ledger](../features/freeze.md)

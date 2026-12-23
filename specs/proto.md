@@ -1693,6 +1693,9 @@ Capability bits in `client_caps` and `session_caps`:
 * Bit `13`: `CAP_PIN_ORDER_V1` (`srx:pins:v1` cross-surface pin sync)
 * Bit `14`: `CAP_WEB_TRANSPORT_V1` (HTTP/3 `WebTransport` with `WSS` fallback)
 * Bit `15`: `CAP_PLAN_V1` (Git-native `plan/` Markdown + Mermaid project management)
+* Bit `16`: `SWARM_V1` (multi-agent swarm coordination and `--council` firewall, live in `version.rs`)
+* Bit `17`: `PQC_ENVELOPE_V2` (Track A hybrid PQC envelope, [ADR-0010](../adr/0010-pqc.md), live in `version.rs`)
+* Bit `18`: `PLUGIN_V1` (unified `plugin.toml` ecosystem, `UiSlotTree`, and `0x0F00..=0x0FFF` RPCs, [ADR-0015](../adr/0015-plugin.md))
 
 `RpcEnvelope::ext_bytes` TLV layout:
 
@@ -1723,6 +1726,7 @@ Partitioned `RpcEnvelope::kind: u16` ranges:
 | `0x0C00..=0x0CFF` | `MCP Apps` and `srx-design` | `ui://` bridge and preview |
 | `0x0D00..=0x0DFF` | Multi-surface pair, approval, TV, share, push | `0x0D01..03` `PAIR_*`; `0x0D10..12` `APPROVAL_*`; `0x0D20..22` `HANDOFF_*`; `0x0D30..31` `STYLUS_*`; `0x0D40..43` `WEB_SHARE_*`; `0x0D50..53` `TV_*`; `0x0D60..63` `PUSH_*` |
 | `0x0E00..=0x0EFF` | `srx-drive` headless test control | `--drive-sock` only; `srxd` rejects this range |
+| `0x0F00..=0x0FFF` | Unified plugin ecosystem (`ADR-0015`) | Plugin lifecycle, approval, `UiSlotTree`, and local state push (separate from `PushEventKind::Plugin = 4`, which stays strictly `<= 2,600 B` E2E mobile push box) |
 
 Split version skew contract:
 
@@ -1743,7 +1747,13 @@ Payloads larger than `64 KiB` (PTY byte streams, large diffs, AST snapshots, WAS
 
 ### 3.5 `WASI 0.3` WIT Contract (`srx-wit`)
 
-`srx-wit` targets `WASI 0.3` (native async `future<T>` and `stream<T>`). `srx-wasm` hosts these components on `wasmtime 48.0.x` LTS (see [ADR-0007](../adr/0007-sandbox.md)).
+At `v0.1.0` `0G`, live `crates/srx-wit/wit/sharbh-core.wit` declares `package sharbh:core@1.0.0;` with `blob-store`, `tool-host`, `event-stream`, `codemode`, `world plugin`, and `world codemode-runner` (hosted by pure-Rust `srx-wasm` `module.rs`). Do not mutate `1.0.0` in place.
+
+In `v0.4.0` ([ADR-0007](../adr/0007-sandbox.md), [ADR-0015](../adr/0015-plugin.md)), `wasmtime >= 48.0.12` LTS hosts `sharbh:core@2.0.0` with opaque invocation-scoped `cas-handle` grants (`16 MiB` `put-blob` cap), four-state `gate-decision` (`allow`, `require-approval`, `require-declassification`, `deny`), and modular worlds.
+
+`srx-kit::TuiFallbackNode`, `FF-077`, and the three existing `McpAppManifest` copies (`srx-proto/src/surfaces.rs`, `srx-mcp/src/policy.rs`, `srx-kit/src/mcp_host.rs`) converge into `srx_proto::UiSlotTree` as the sole required `v0.1.0` plugin UI IR.
+
+`srx-wit` reference snapshot (`0.3.0` historical sketch below; normative `1.0.0` lives in `crates/srx-wit/wit/sharbh-core.wit`):
 
 ```wit
 package sharbh:core@0.3.0;

@@ -19,7 +19,7 @@ These fifteen records lock Sharbh's foundation crates and runtime boundaries. Ea
 | [ADR-0004](./0004-buffer.md) | Text Buffer Line | **Accepted** | `srx-editor` text storage and offset conversions |
 | [ADR-0005](./0005-vt.md) | VT Parser Backend | **Accepted** | `srx-pty` `VtBackend` trait and terminal escape parsing |
 | [ADR-0006](./0006-transport.md) | Agent Runtime and LLM Transport | **Accepted** | `srx-agent` loop and `srx-llm` `LlmTransport` |
-| [ADR-0007](./0007-sandbox.md) | PTC and Extension Boundary | **Accepted** | Deferred `v0.4.0` `srx-wasm` (`WASI 0.3` AOT) and `srx-policy` (`Cedar`, zero `OPA`/`Z3`). |
+| [ADR-0007](./0007-sandbox.md) | PTC and Extension Boundary | **Accepted** | `v0.1.0` `0G` pure-Rust `srx-wasm`/`srx-wit` (`sharbh:core@1.0.0`), deferred `v0.4.0` `wasmtime >= 48.0.12` LTS AOT (`sharbh:core@2.0.0`), and `srx-policy` (`Cedar`, zero `OPA`/`Z3`). |
 | [ADR-0008](./0008-microvm.md) | Cross-Platform MicroVM Sandbox Interop | **Accepted** | Optional out-of-process `Tier1MicroVm` `SandboxProvider` using `microsoft/nvx` (`MIT`, `Interop`) on Windows WHP and Linux KVM. |
 | [ADR-0009](./0009-shulini.md) | Two-Track Architecture (Track A Baseline and Track B Shulini) | **Accepted** | Track A Rust baseline isolation and excluded Track B (`srx-sn`, `srx-sbc`, `Shulini`, `Pratyangira`) |
 | [ADR-0010](./0010-pqc.md) | Track A Post-Quantum Cryptography Trust Plane | **Accepted** | Track A hybrid PQC TLS 1.3 (`X25519MLKEM768`), external non-LTO `srx-pqc-sys` archive, `srx-policy`/`srx-relay`/`srx-sandbox` trust-plane boundaries, and `G17.1`–`G17.7` |
@@ -27,7 +27,7 @@ These fifteen records lock Sharbh's foundation crates and runtime boundaries. Ea
 | [ADR-0012](./0012-font.md) | First-Party Clean-Room MIT Nerd Font Suite | **Accepted** | Zero-dependency `crates/srx-font`, `Normal` and `Mono` `MIT` Nerd Font `.ttf` generation, pure-Rust `.ttf` patcher, and `U+E900..=U+E936` `PUA` allocation |
 | [ADR-0013](./0013-arcade.md) | Procedural 3D Developer Arcade (`srx-arcade`) | **Accepted** | — |
 | [ADR-0014](./0014-platforms.md) | Dedicated Platforms, Signed Hub, and Aggregator Interop | **Accepted** | `Sharbh Hub`, `Sharbh Gateway`, sibling-repo topology, `DSSE`/`TUF` manifest trust, `ZdrAssurance`, and Hugging Face / OpenCode Zen & Go `Interop` |
-| [ADR-0015](./0015-plugin.md) | Unified Plugin Ecosystem and Supply-Chain Boundary | **Accepted** | Staged unified `Plugin` ecosystem (`v0.1.0` through `v0.4.0`), `plugin.toml` + RFC 8785 `JCS` + `BLAKE3` Merkle lockfile, 44-crate reuse, non-rewindable SQLite trust tables (`KERNEL_SCHEMA_VERSION = 5`), `O(1)` `Cedar` templates, unified `UiSlotTree`, and `ADR-0014` `DSSE`/`TUF`/`Sharbh Hub` alignment. |
+| [ADR-0015](./0015-plugin.md) | Unified Plugin Ecosystem and Supply-Chain Boundary | **Accepted** | Staged unified `Plugin` ecosystem (`v0.1.0` through `v0.4.0`), `plugin.toml` convergence over `srx-mcp::customizations`, `srx-policy::hub` `DSSE`/`TUF` reuse, non-rewindable trust tables (`KERNEL_SCHEMA_VERSION = 5`), `O(1)` `Cedar` templates, and `UiSlotTree`. |
 <!-- srx:sync:end:adr_index_summary -->
 
 ## First-Party Library and Fork Policy

@@ -5,20 +5,21 @@
 * **Status:** Accepted
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Date:** 2026-12-19
-* **Scope:** Deferred `v0.4.0` `srx-wasm` (`WASI 0.3` AOT) and `srx-policy` (`Cedar`, zero `OPA`/`Z3`).
+* **Scope:** `v0.1.0` `0G` pure-Rust `srx-wasm`/`srx-wit` (`sharbh:core@1.0.0`), deferred `v0.4.0` `wasmtime >= 48.0.12` LTS AOT (`sharbh:core@2.0.0`), and `srx-policy` (`Cedar`, zero `OPA`/`Z3`).
 
 ## Context
 
-Sharbh isolates durable user-installed extensions from host OS access without duplicating policy engines. This ADR defers `WASI 0.3` (`wasmtime 48.0.x` LTS) to `v0.4.0` and keeps formal policy checks in `srx-verify`.
+Sharbh isolates user-installed extensions from host OS access without duplicating policy engines. At `v0.1.0` `0G`, `crates/srx-wit/wit/sharbh-core.wit` (`package sharbh:core@1.0.0;`) and pure-Rust `crates/srx-wasm` (`module.rs`, zero `wasmtime` dependency) satisfy contract parity (`FF-116`, `FF-154`, `FF-164`). Sharbh defers `wasmtime >= 48.0.12` LTS AOT and `sharbh:core@2.0.0` modular worlds to `v0.4.0` and keeps formal policy checks in `srx-verify`.
 
 Sharbh keeps one typed extension runtime and `AgentPolicyGate` to avoid a second untyped script VM.
 
 ## Decision
 
-Sharbh defers `srx-wasm` and `srx-wit` to `v0.4.0` and removes `OPA`/`Z3` from `srx-policy`:
+Sharbh splits `srx-wasm`/`srx-wit` cleanly between `0G` pure-Rust contract parity and `v0.4.0` `wasmtime` AOT, and removes `OPA`/`Z3` from `srx-policy`:
 
-1. **Durable extensions (`srx-wasm`, `v0.4.0`):** Run on **`WASI 0.3` (`wasmtime >= 48.0.12` LTS)** with AOT `.cwasm` and `sharbh:core@1.0.0`. Enforce `fuel` caps, `16 MiB` `put-blob` caps, and immutable CAS FD loads.
-2. **Formal policy checks (`srx-verify`):** Run `cedar-policy-symcc 0.8+` against external `cvc5` (`BSD-3-Clause`, `Interop`) inside `VerifyLane::Lane1`, not inside `srx-policy`.
+1. **`v0.1.0` `0G` pure-Rust contract (`srx-wasm`, `srx-wit`):** Keep live `package sharbh:core@1.0.0;` (`blob-store`, `tool-host`, `event-stream`, `codemode`, `world plugin`, `world codemode-runner`) intact inside pure-Rust `crates/srx-wasm` (`module.rs`, zero `wasmtime` dependency) for `FF-116`, `FF-154`, and `FF-164`.
+2. **`v0.4.0` `wasmtime` AOT host (`sharbh:core@2.0.0`):** Run polyglot extensions on **`WASI 0.3` (`wasmtime >= 48.0.12` LTS)** with portable `.wasm` digests in lockfiles (never `.cwasm`), `fuel` caps, `16 MiB` `put-blob` caps, and opaque invocation-scoped `cas-handle` grants.
+3. **Formal policy checks (`srx-verify`):** Run `cedar-policy-symcc 0.8+` against external `cvc5` (`BSD-3-Clause`, `Interop`) inside `VerifyLane::Lane1`, not inside `srx-policy`.
 
 Neither runtime acts as a sole security boundary. Every host tool call crosses Sharbh's single **`AgentPolicyGate`** (`Cedar` with uniform `SecurityContext` and Step 0 receipt verification).
 
@@ -57,14 +58,11 @@ Sharbh may author a first-party pure-Rust typed `srx-ptc` bytecode interpreter b
 
 ## Addendum (`2026-12-23`, `ADR-0015` / `design/plugins.md`)
 
-[ADR-0015](./0015-plugin.md) reconciles `srx-wit` and `srx-wasm` (`0G` local RSCode/Zed parity; `v0.4.0` Hub/cluster burst) with the unified plugin ecosystem and [ADR-0014](./0014-platforms.md):
+[ADR-0015](./0015-plugin.md) aligns `srx-wit` and `srx-wasm` with the unified plugin ecosystem and [ADR-0014](./0014-platforms.md):
 
-* Pin `sharbh:core@1.0.0` (updating `specs/proto.md` from `0.3.0`) and `wasmtime >= 48.0.12` LTS.
-* Align `gate-decision` to four-state `PolicyVerdict` (`allow`, `require-approval`, `require-declassification`, `deny`).
-* Replace unscoped `cas-stream.read-span(digest, ...)` with opaque invocation-scoped `cas-handle` grants (`<= 4` open handles, `16 MiB` `put-blob` cap).
-* Export five modular `WASI 0.3` worlds (`verifier-plugin`, `tool-plugin`, `hook-plugin`, `ui-slot-plugin`, and optional async `syntax-plugin`).
-* Keep portable `.wasm` digests only in lockfiles (never `.cwasm`), compile `.wasm -> .cwasm` inside a disposable `SandboxTier 2` child, and verify an OS-keyring HMAC-SHA256 over the sealed immutable opened FD before `unsafe` `Component::deserialize_file`.
-* Pair `fuel` (`10M`) with `epoch_interruption` (`5 s` wall timeout), `StoreLimits` (`64 MiB` RAM), and `<= 8` concurrent async host calls.
+* Keep live `crates/srx-wit/wit/sharbh-core.wit` (`package sharbh:core@1.0.0;`) intact for `v0.1.0` `0G` pure-Rust `srx-wasm` (`module.rs`, zero `wasmtime` dependency).
+* Defer `wasmtime >= 48.0.12` LTS AOT, local `.cwasm` caching (lockfiles pin portable `.wasm` only), `HubArtifactClass::WasiPlugin`, and `sharbh:core@2.0.0` modular worlds to `v0.4.0`.
+* In `sharbh:core@2.0.0`, align `gate-decision` to four-state `PolicyVerdict` (`allow`, `require-approval`, `require-declassification`, `deny`), replace unscoped `cas-stream.read-span(digest)` with opaque invocation-scoped `cas-handle` grants (`16 MiB` `put-blob` cap), and cancel suspended async host calls on emergency CRL revoke (`<= 1 s`).
 
 ## Exit Trigger
 
