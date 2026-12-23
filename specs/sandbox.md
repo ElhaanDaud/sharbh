@@ -426,11 +426,11 @@ pub enum SandboxError {
 | Tier | Platform | Backend | `can_enforce_airgap_alone` | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | `SandboxTier 1` | Linux (`x86_64`, `aarch64`) with `/dev/kvm` | `Firecracker` + `jailer` (`Interop`) | `true` | Separate guest kernel; host proxy over `virtio-vsock` or TAP. |
-| `SandboxTier 1` | macOS 26+ Apple Silicon | `apple/containerization` (`Interop`) | `true` | Linux guest microVM; incompatible with native Xcode/Metal builds. |
+| `SandboxTier 1` | macOS 26+ Apple Silicon | `apple/containerization` (`Interop`) | `true` | Linux guest microVM; fixed `/usr/local/bin/container` or `/usr/bin/container` path only; incompatible with native Xcode/Metal builds. |
 | `SandboxTier 1` | Windows `10/11` WHP / Linux KVM | `microsoft/nvx` (`MIT`, `Interop`, [ADR-0008](../adr/0008-microvm.md)) | `true` | Optional out-of-process microVM; external SHA-256 guest kernel; zero `GPL-2.0` bundle. |
 | `SandboxTier 2` | Linux `>=6.7` | `Landlock` `ABI::V4` + `seccompiler` + `netns` | `true` (with `netns` + proxy) | BPF syscall filter plus TCP bind/connect limits. |
 | `SandboxTier 2` | Linux `5.13–6.6` | `Landlock` `ABI::V1` + `seccompiler` | `false` | Lacks Landlock TCP rules; requires `netns` + proxy or `SandboxTier 1`. |
-| `SandboxTier 2` | Linux (unprivileged userns) | `bubblewrap` (`bwrap`) | `true` (with `--unshare-net` + proxy) | Mount, PID, IPC, and network namespace isolation. |
+| `SandboxTier 2` | Linux (unprivileged userns) | `bubblewrap` (`bwrap`) | `false` (bare binary) | Fixed `/usr/bin/bwrap` path only; presence alone does not set `can_enforce_airgap_alone = true` without verified `netns` isolation. |
 | `SandboxTier 2` | macOS (`<=15`, Intel, native Xcode/Metal) | `/usr/bin/sandbox-exec` (Seatbelt, `Interop`) | `false` | Mach/XPC indirect IPC bypasses SBPL; deprecated by Apple. |
 | `SandboxTier 2` | Windows `10/11` | Windows Job Objects + AppContainer/restricted token + Credential Manager | `false` | Kills full child tree on exit; enforces CPU, RAM, and UI limits; one-time `UserGlobal` `BestEffort` ack. |
 | `SandboxTier 3` | All OS | Worktree-only process wrapper | `false` | Zero inherited sockets or tokens; logs residual risk in `srx-audit.db`. |
@@ -458,6 +458,9 @@ When `can_enforce_airgap_alone == false` without a verified `netns` or proxy wra
 * Windows: verifies Job Object creation with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` and restricted-token support.
 * Policy and crypto: validates the bundled `Cedar` schema, checks the `wasmtime 48.0.x` patch floor, and confirms the KDF helper checksum.
 * Output: prints machine-readable JSON (`--json`) and human status rows that mark backends incapable of strict `AirgapLocal` enforcement.
+* Zero-RF air-gap mode (`srx doctor --airgap`, [ADR-0017](../adr/0017-airgap.md)): composes with `--sarif`, `--json`, and `--advisory`. It checks `HostRadioProbe` via `probe_host_radio_advisory()` (Linux `/sys/class/rfkill`, `Partial` fallback elsewhere, zero `CoreBluetooth`), Linux `operstate` `"up"` and `"unknown"` interfaces, and IPv4/IPv6 default routes (`has_active_network_route_or_iface()`). Exit precedence is `13 > 10 > 12 > 11 > 0` (`--advisory` downgrades `10` to SARIF `warning`).
+* Offline `G17.5` signing seam (`crates/srx-sandbox-sys/src/pqc.rs`): non-default `--features pqc-compsig` wraps excluded `srx-pqc-sys` (`3,405`-byte `id-MLDSA65-Ed25519-SHA512`, domain `b"SRX-BUNDLE-MANIFEST-V1\0"`) and fails closed when the `.a` archive is absent.
+* `Cedar` air-gap rules (`inv-13a`–`inv-13d`, `AirgapEvalAttrs`): block `MatchedSecret`, require single-use `AirgapExportReceipt` for tainted exports, require `OrgMdm` plus receipt for `OpaqueUnscannable` exports, restrict non-human `BundlePromote` to Lane A pins, and block proximity sync in `AirgapLocal`.
 
 ### 2.5 Dual Extension and PTC Runtime Traits (`srx-wasm`)
 
@@ -1061,6 +1064,7 @@ CI enforces every row below before merging changes to `srx-policy`, `srx-sandbox
 | `V-28` | `srx policy explain --suggest` and `PolicyMode::Observe` | Security + negative test | Run `--suggest` on pinned registry, metadata IP, and `.srx/config.toml` denials; test `Observe` on baseline Invariant 1–8. | Excludes metadata IP and protected paths; `Observe` rejected on baseline invariants; `SuggestedDraft` denied in `DarkFactory`. |
 | `V-29` | `Invariant 3c` instruction-file guard and Windows `AppContainer` | Security test | Attempt tainted `WriteFile` to `AGENTS.md`, `DESIGN.md`, `SKILL.md`, and `.mcp.json`; test AppContainer `AirgapLocal` socket. | All tainted writes return `Forbid`; AppContainer blocks outbound sockets unprivileged; `nvx` `Interop` tested per [ADR-0008](../adr/0008-microvm.md). |
 | `V-30` | `plan/**`, `MutatePlan`, and `DispatchPlanTask` (`Invariants 3c, 3e, 4, 8, 9`) | Security test | Attempt tainted `MutatePlan`, non-human `DispatchPlanTask`, bare `humanApproved` dispatch, voice-only dispatch, non-biometric `Peer` dispatch, `AgentMode::Plan` dispatch, missing `plan/tasks/t-new.md` ancestor check, and BYO write to `plan/**`. | All unauthorized requests return `Forbid`; ancestor-walk canonicalization fails closed to `protectedPath = true`; OS sandbox keeps `plan/**` read-only for BYO agents. |
+| `V-31` | Zero-RF air-gap probes, `inv-13a`–`inv-13d`, and `G17.5` seam ([ADR-0017](../adr/0017-airgap.md)) | Unit + CLI test | Test fixed-path `bwrap`/`container` probes, `StreamingSecretScrubber` encoded tokens, `OpaqueUnscannable` + `OrgMdm` receipt gate, unlinked `srx-pqc-sys` archive refusal, and `srx doctor --airgap` precedence `13 > 10 > 12 > 11 > 0` (`--advisory`). | Bare `bwrap` stays `false`; encoded secrets and unlinked PQC fail closed; exit codes and SARIF levels match precedence exactly. |
 | `WASM-01` | Deferred `srx-wasm` (`v0.4.0`) | Security test | Attempt unscoped `cas-stream` read, `100 MiB` `put-blob`, Cranelift compile bomb, forged `VerificationEnvelope`. | All blocked; host overwrites verifier fields; disposable worker exits cleanly. |
 
 ---

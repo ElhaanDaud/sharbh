@@ -14,7 +14,7 @@ The repository stays at the current `VERSION` until Checkpoint `0A` starts.
 
 ```mermaid
 flowchart LR
-    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-194)"]
+    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-199)"]
     R["RSCode (Apache-2.0, 1.151.0.4)"] --> F
     C["OpenCode v2.6.4 (MIT)"] --> F
     Z["Zed (Clean-Room Apache-2.0 Spec)"] --> F
@@ -323,6 +323,18 @@ All rows below use clean-room `Apache-2.0` pure Rust with zero Electron, Node.js
 | `FF-192` | Worktree Git commit, policy-gated branch push, and offline PR draft hub (`0x0027..=0x0029`) | T3 Code worktree actions | `srx-proto`, `srxd`, `srx-vcs`, `srx-agent`, `srx`, `srx-web`, `srx-ui` | `v0.1.0` | Supersede. Require explicit `approval_actor` for push; block push in `AirgapLocal` mode; forbid `--force`. |
 | `FF-193` | Fail-closed one-way `t3.json` importer and trust-gated worktree lifecycle hooks (`runOnWorktreeCreate`, `runOnSettle`, `stopOnSettle`, `previewUrl`) | T3 Code `t3.json` | `srx-kernel`, `srx-policy`, `srx`, `srx-ui` | `v0.1.0` | Supersede. Neutralize auto-hooks until `WorkspaceTrustDecision::Trusted`; restrict `previewUrl` to loopback HTTP. |
 | `FF-194` | Default-on new-device approval gate (`CMD_PAIR_APPROVE`, `0x0055`) and BYO-subscription quota/cost telemetry | T3 Code device approval & BYOS telemetry | `srx-proto`, `srxd`, `srx-relay`, `srx-web`, `srx-ui`, `srx-mobile` | `v0.1.0` | Supersede. New remote pair tickets start unapproved (`approved = false`); require explicit approval action. |
+
+### 10.7 Zero-RF Air-Gap Operation and Offline Transfer Bundles (`ADR-0017`, `FF-195`–`FF-199`)
+
+All rows below land clean-room `Apache-2.0` pure Rust inside the frozen `44`-crate workspace. Rows `FF-175`–`FF-178` stay reserved for [design/sublime.md](../design/sublime.md), and `FF-179`–`FF-194` cover Checkpoints `0I` and `0J`.
+
+| ID | Capability | Source Lineage | Owner Crate(s) | Milestone | Reuse Posture & Security Rule |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `FF-195` | Decoupled `IpEgress`, `CapFlags::AIRGAP_BUNDLE_V1` (`1 << 21`), `EXT_TAG_OFFLINE_DEPOT_ID` (`0x0003`), `rpc_kind` `0x0A02..=0x0A08`, `SpanBucket::OfflineTransferIo`, and `Cedar` `inv-13a`–`inv-13d` | [ADR-0017](../adr/0017-airgap.md), [design/airgap.md](../design/airgap.md) | `srx-proto`, `srx-policy`, `srx-telemetry` | `v0.2.0` | Supersede. Keep `EgressTier` discriminants (`0`, `1`, `2`) unchanged; forbid wireless proximity in `AirgapLocal`. |
+| `FF-196` | Single `.srx-depot/` offline bundle format (`<= 3.5 GiB` slices, `<= 256 KiB` manifest), feature-gated `srx-sys/depot`, and fail-closed `G17.5` `id-MLDSA65-Ed25519-SHA512` seam (`srx-sandbox-sys/pqc-compsig`) | [ADR-0017](../adr/0017-airgap.md), [design/airgap.md](../design/airgap.md) | `srx-sys`, `srx-sandbox-sys`, `srx` | `v0.2.0` | Supersede. Keep `srxd` free of `depot` and `pqc-compsig`; fail closed when `libsrx_pqc_sys.a` is absent. |
+| `FF-197` | Pre-pack `StreamingSecretScrubber`, `ExportScanClass`, single-use `AirgapExportReceipt`, and `KERNEL_V6_USER_VERSION = 6` (`consumed_receipts`, `quarantine_imports`) | [ADR-0017](../adr/0017-airgap.md), [design/airgap.md](../design/airgap.md) | `srx-sandbox`, `srx-store`, `srx-kernel`, `srx` | `v0.2.0` | Supersede. Store zero secret prefix hashes; seal locally before committing receipts; keep `srx-audit.db` frozen at `user_version = 1`. |
+| `FF-198` | Fail-closed `srx doctor --airgap` (`--sarif`, `--json`, `--advisory`), fixed-path `bwrap`/`container` probes, Linux `"up"`/`"unknown"` and IPv4/IPv6 default route checks, and `HostRadioProbe` | [ADR-0017](../adr/0017-airgap.md), [design/airgap.md](../design/airgap.md) | `srx-sandbox-sys`, `srx-sandbox`, `srx` | `v0.2.0` | Supersede. Exit precedence `13 > 10 > 12 > 11 > 0`; zero `CoreBluetooth` linkage; never print proxy env values. |
+| `FF-199` | Manifest-first single-pass `0700` quarantine (`srx bundle {export,inspect,import,promote,discard}`, `srx depot sync`), Lane A local pre-import `Cargo.lock` pins, Lane B ANSI/BiDi stripping, and `HardenedGitRunner` | [ADR-0017](../adr/0017-airgap.md), [design/airgap.md](../design/airgap.md) | `srx-sys`, `srx-onnx`, `srx-vcs`, `srx` | `v0.2.0` | Supersede. Omit two-pass `srx bundle verify`; reuse `is_allowed_hub_spdx`; block multi-file ONNX external data from Lane A. |
 
 ---
 

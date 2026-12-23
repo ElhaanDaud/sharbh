@@ -1335,10 +1335,18 @@ pub trait ComputerControl: Send + Sync {
 | `SRX-WEB-E04` | `InnerE2eeHandshakeFailed` | `Noise IK/XX` handshake or `SAS` confirmation fails. | Close stream, drop ephemeral keys, and prompt new pairing ticket. |
 | `SRX-WEB-E05` | `CameraAccessAborted` | Camera permission is denied or stream initialization fails. | Stop all `MediaStreamTrack` handles and show manual paste input. |
 
+### 6.1 Offline Air-Gap Transfer CLI and `Prangri` Seam (`ADR-0017`, `FF-195`–`FF-199`)
+
+* **`srx doctor --airgap`:** Composes with `--sarif`, `--json`, and `--advisory`. Reports `HostRadioAdvisory` and enforces exit precedence `13 > 10 > 12 > 11 > 0` (never prints ambient proxy values).
+* **`srx bundle` and `srx depot sync`:** Exposes `export`, `inspect`, `import`, `promote`, and `discard` plus `srx depot sync` (feature-gated `srx-sys/depot` and `srx-sandbox-sys/pqc-compsig` inside `srx` only). Two-pass `srx bundle verify` is omitted to prevent BadUSB TOCTOU.
+* **Lane B terminal sanitization:** `strip_terminal_hazards` strips ANSI CSI/OSC escapes, BiDi override characters, invisible format characters, and unsafe ASCII control bytes before Lane B display or promotion.
+* **`Prangri` offline parity:** Air-gap status views cross `StranglerSeam` (`srx-kit` `ViewModel`/`UiIntent`, `G16` additive decoders). Both `gpui` and `srx-sbc` render offline with zero network calls, zero web fonts, and zero `depot` or `CoreBluetooth` linkage.
+
 | Verification ID | Crate | Fault / Test Case | Pass Criterion |
 | :--- | :--- | :--- | :--- |
 | `VER-SURF-67` | `srx-web`, `srx-relay` | Probe Document vs. Worker CSP headers, abort QR modal mid-scan, inject `SRX-WEB-E01..E05`, and check cross-origin storage isolation. | Top-level `index.html` locks `connect-src 'self'`; Worker scopes `connect-src` to pinned relays; `MediaStreamTrack.stop()` fires immediately; zero shared cookies or storage with `sharbh.dev`. |
 | `VER-SURF-68` | `srx-editor`, `srx-index`, `srx-kit`, `srx-ui`, `srx-debug`, `srx-webview`, `srx-wasm` | Run Checkpoint `0G` RSCode pure-Rust IDE parity checks across `FF-145`–`FF-154`. | Undo/redo, find/replace, folding, brackets, wrap, snippets, 3-way merge, JSON-RPC 2.0 LSP, `EditorGrid`, Quick Open, DAP, Test Explorer, Notebooks, out-of-process Webview, and `WASI 0.3` plugins pass with zero Bun/Node `exthost` or `libwebkit` in `srx-ui`. |
+| `VER-SURF-69` | `srx`, `srx-sys`, `srx-sandbox-sys`, `srxd` | Run `airgap_cli.rs` (`--help` omits `verify`, proxy redaction, `--advisory`, encoded secrets, opaque block, unlinked PQC refusal, `inspect` caps) and check `cargo tree -p srxd -e features`. | All CLI checks pass; `srxd` links zero `depot`, `pqc-compsig`, or `CoreBluetooth` dependencies. |
 
 ---
 

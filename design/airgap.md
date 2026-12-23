@@ -467,7 +467,7 @@ Per [ADR-0009](../adr/0009-shulini.md) and [ADR-0017](../adr/0017-airgap.md), Tr
     * `Modify` [design/airgap.md](./airgap.md) (this file) and [design/README.md](./README.md).
     * `Modify` [adr/0017-airgap.md](../adr/0017-airgap.md) (accepted and registered in [adr/README.md](../adr/README.md)).
     * `Modify` [specs/proto.md](../specs/proto.md), [specs/sandbox.md](../specs/sandbox.md), [specs/kernel.md](../specs/kernel.md), [specs/surfaces.md](../specs/surfaces.md), and [specs/verify.md](../specs/verify.md).
-    * `Modify` [features/freeze.md](../features/freeze.md): append `FF-175` through `FF-179` (`IpEgress`/`inv-13*`, `.srx-depot/` format, `StreamingSecretScrubber` + receipts, `srx doctor --airgap` + probe fix, three-lane `0700` quarantine).
+    * `Modify` [features/freeze.md](../features/freeze.md): append `FF-195` through `FF-199` (`IpEgress`/`inv-13*`, `.srx-depot/` format, `StreamingSecretScrubber` + receipts, `srx doctor --airgap` + probe fix, three-lane `0700` quarantine; `FF-175`–`FF-178` stay reserved for `design/sublime.md` and `FF-179`–`FF-194` cover Checkpoints `0I`/`0J`).
 
 ### Verification Plan
 

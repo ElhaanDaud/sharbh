@@ -869,6 +869,7 @@ Every invariant below is mandatory and fail-closed.
 | `V-TEST-36` | `SuppressionEvent` | Seed expired waiver and agent-authored suppression | Expired waiver stops suppressing; `Cedar` denies agent self-suppression | `DeterministicProof` | `Lane1` |
 | `V-TEST-37` | `SARIF` + `W-11` | Feed oversized/malformed `SARIF`; send duplicate valid `SARIF` and `IncidentAlert` | Malformed rejected; `partialFingerprints` deduplicate; webhook stays `UntrustedExternal` | `DeterministicProof` | `Lane1` |
 | `V-TEST-38` | Shared secret matcher | Scan planted secret and ReDoS input in `srx-sandbox`, `srx-index`, and `srx-verify` | Match parity equals `100%`; raw secret text redacted (`K-INV-12`); ReDoS aborts in `Lane0` | `DeterministicProof` | `Lane0` |
+| `V-TEST-39` | `ADR-0017` air-gap suite | Run `airgap_cedar`, `airgap_ledger`, `depot_streaming`, `airgap_cli`, `<= 16 MiB` streaming RAM cap check, and `cargo tree -p srxd -e features` | All suites pass; streaming IO stays bounded (`64 KiB` buffers); `srxd` links zero `depot`, `pqc-compsig`, or `CoreBluetooth` code | `DeterministicProof` | `Lane1` |
 | `V-VER-REPLAY-01` | Offline replay tape | Record 3-turn run with planted canary; replay under `AirgapLocal` | Reproduces tree OIDs and exit codes in `<500 ms`; `0` live upstream calls; `0` canary matches | `DeterministicProof` | `Lane1` |
 
 ### 5.2 AppSec, Quality, and `SARIF 2.1.0` Contracts (`/egm-brainstorm`)
@@ -876,6 +877,7 @@ Every invariant below is mandatory and fail-closed.
 * **Scope and compatibility:** Freeze `VerifyLane::{Lane0, Lane1, Lane2}` discriminants (`0, 1, 2`). Express `0-Sync` vs `0-Async` inside `RpcEnvelope.ext_bytes` TLV entries with a `CRITICAL` bit (`0x01`). Zero breaking DDL edits hit the `7` `srx-audit.db` tables; new receipts append to `audit_events.payload_jcs`.
 * **Advisory store:** Store `rustsec` (`default-features = false`, zero `git2`/`openssl-sys`) and minimal OSV 1.x `serde` records in separate read-only `srx-advisory.db` (mixed `CC0-1.0` + `CC-BY-4.0` attribution in `NOTICE`). Split static AST cache keys from advisory cache keys.
 * **`SARIF 2.1.0` subset:** Parse ~6 core fields (`ruleId`, `level`, `message.text`, `artifactLocation.uri`, `region`, `partialFingerprints`) with `O_NOFOLLOW` worktree checks and `FindingLocation::{ByteSpan, LineRange, FileOnly, ArtifactComponent}`. Cap unsigned external reports at `AssuranceRank::UnverifiedCandidate`.
+* **`srx doctor --airgap --sarif` rules ([ADR-0017](../adr/0017-airgap.md)):** Emits `SRX-AIRGAP-NET-ROUTE`, `SRX-AIRGAP-SANDBOX-TIER`, `SRX-AIRGAP-AMBIENT-EGRESS`, `SRX-AIRGAP-RADIO-ACTIVE`, and `SRX-AIRGAP-RADIO-PARTIAL`. `--advisory` downgrades `SRX-AIRGAP-SANDBOX-TIER` from `error` (`exit 10`) to `warning`.
 * **Suppressed debt and waivers:** Exempt `tests/fixtures/*/meta.toml` `positive.*` scopes from secret/IaC blocks. Treat repo `inSource` ignores (`// NOSONAR`, `# checkov:skip`, `.gitleaks.toml` `[allowlist]`) as `TrustRank::RepoUnverified`. Require human-signed, expiring `SuppressionEvent` rows. Warn on `SHA-1`-only commit allowlists inside `SHA-256` repos.
 
 ### 5.1 Exit Criteria
@@ -884,7 +886,7 @@ Every invariant below is mandatory and fail-closed.
 * `srx-lint` passes paired planted-positive and clean-twin fixtures for every ASD-STE100 rule with zero bundled ASD dictionary files.
 * All three supply-chain gates (`cargo-deny`, `cargo-about` + non-Cargo SBOM, external binary/weight manifest) pass on `main`.
 * `verify_receipts` hash chain passes integrity checks after fault-injection runs.
-* `V-TEST-01` through `V-TEST-38` and `V-VER-REPLAY-01` pass with zero unattributed failures.
+* `V-TEST-01` through `V-TEST-39` and `V-VER-REPLAY-01` pass with zero unattributed failures.
 
 ---
 

@@ -994,6 +994,7 @@ pub enum SpanBucket {
     Queue = 3,
     HumanWait = 4,
     LocalTool = 5,
+    OfflineTransferIo = 6,
 }
 
 /// Typed internal telemetry span mapped by srx-telemetry only.
@@ -1698,6 +1699,7 @@ Capability bits in `client_caps` and `session_caps`:
 * Bit `18`: `PLUGIN_V1` (unified `plugin.toml` ecosystem, `UiSlotTree`, and `0x0F00..=0x0FFF` RPCs, [ADR-0015](../adr/0015-plugin.md))
 * Bit `19`: `BLOB_SWARM_V1` (content-verified blob and BitTorrent distribution, [ADR-0016](../adr/0016-blobs.md), live in `version.rs`)
 * Bit `20`: `MARKET_V1` (federated Hub catalog search and display-shard RPCs `0x0F80..=0x0F9F`, [marketplace.md](../design/marketplace.md), `FF-173`)
+* Bit `21`: `AIRGAP_BUNDLE_V1` (zero-RF offline transfer bundles, [ADR-0017](../adr/0017-airgap.md), `FF-195`, live in `version.rs`)
 
 `RpcEnvelope::ext_bytes` TLV layout:
 
@@ -1705,6 +1707,8 @@ Capability bits in `client_caps` and `session_caps`:
 * Bit `0` (`0x01`) sets `MUST_UNDERSTAND`. Unknown tags with bit `0 == 0` skip safely. Unknown tags with bit `0 == 1` return `ProtoError::UnsupportedExtension(tag)` (`Reject` code `1014`).
 * Trace context propagates optional `trace_id` (`16 B`) and `span_id` (`8 B`) in non-critical TLV `EXT_TAG_TRACE_CTX` (`0x0001`, `TraceId([u8; 16])` then `SpanId([u8; 8])`).
 * Request correlation uses non-critical TLV `EXT_TAG_REQ_ID` (`0x0002`, 8 raw LE bytes for `u64`).
+* Offline depot identification uses non-critical TLV `EXT_TAG_OFFLINE_DEPOT_ID` (`0x0003`, [ADR-0017](../adr/0017-airgap.md)).
+* `srx_proto::policy` defines air-gap types `IpEgress`, `ExportScanClass`, `QuarantineLane`, `HostRadioAdvisory`, and `AirgapExportReceipt` (`#[serde(with = "crate::codec::fixed_bytes_48")]` with `validate_timing`).
 * `FrameFlags::WORKER_LARGE_INLINE` (`1 << 7`) allows inline `SocketPlane::Worker` frames up to `MAX_FRAME_BYTES` (`16 MiB`) with `handshake == false`.
 * `#![no_std]` handshake and worker codec helpers: `ServerHandshakeReply`, `encode_handshake_msg`, `decode_handshake_msg`, `encode_worker_frame`, `decode_worker_frame_header`, and `decode_worker_frame`.
 * `srx_proto::llm` defines shared identity and enum types (`AccountHandle`, `BlobDigest`, `CacheRetention`, `CacheMissReason`, `ModelIntent`, `PressureLevel`, `LeaseState`, `LlmEngineMode`, `StandardProfile`, `WORKER_ID_*_BYTES`) and strict `#[serde(deny_unknown_fields)]` RPC/audit DTOs (`MemoryPressureSample`, `ResourceRequestDto`, `ResourceGrantDto`, `LlmUsage`, `StreamChunk`, `LlmInferRequest`, `LlmInferChunk`, `LlmStatusResponse`, `RouteExplainRequest`, `RouteExplainResponse`, `ModelImportRequest`, `ModelImportResponse`, `ResetQuarantineRequest`, `RollbackRequest`, `DoctorLocalResponse`, `SpawnLlamaResp`, `HeadroomReport`, `ErrorPayload`, `RouteDecisionDto`, `WorkerHealthDto`, `ComputeReceiptDto`). Additive optional fields (`LlmInferRequest.prefix_hash`, plus `kv_backend`, `kv_quant`, and `kv_cache_bytes` on `HeadroomReport` and `LlmStatusResponse`) omit `None` on serialization for backward compatibility.
@@ -1723,7 +1727,7 @@ Partitioned `RpcEnvelope::kind: u16` ranges:
 | `0x0700..=0x07FF` | PTY viewport data plane | `0x0701..=0x0704` `PTY_*` |
 | `0x0800..=0x08FF` | Index, search, SCIP/LSP, `CodeGraph` | `srx-index` queries |
 | `0x0900..=0x09FF` | Verify and oracle | `srx-verify` and `srx-oracle` |
-| `0x0A00..=0x0AFF` | Collab, CRDT, voice, `TransferManifest` | `0x0A01..=0x0A06` `COLLAB_*`; `0x0A20..=0x0A24` `VOICE_*` |
+| `0x0A00..=0x0AFF` | Collab, CRDT, voice, `TransferManifest`, offline depot | `0x0A01..=0x0A06` `COLLAB_*`; `0x0A02..=0x0A08` `CMD_BUNDLE_EXPORT`..`CMD_DOCTOR_AIRGAP` ([ADR-0017](../adr/0017-airgap.md), clear of `0x0A10..=0x0A1A` blobs); `0x0A20..=0x0A24` `VOICE_*` |
 | `0x0B00..=0x0BFF` | Remote, cluster, telemetry, debug, dream | `0x0BE0..=0x0BEF` `srx-dream` (`/taste`, `v0.2.0`) |
 | `0x0C00..=0x0CFF` | `MCP Apps` and `srx-design` | `ui://` bridge and preview |
 | `0x0D00..=0x0DFF` | Multi-surface pair, approval, TV, share, push | `0x0D01..03` `PAIR_*`; `0x0D10..12` `APPROVAL_*`; `0x0D20..22` `HANDOFF_*`; `0x0D30..31` `STYLUS_*`; `0x0D40..43` `WEB_SHARE_*`; `0x0D50..53` `TV_*`; `0x0D60..63` `PUSH_*` |
