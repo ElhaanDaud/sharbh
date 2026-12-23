@@ -8,8 +8,9 @@ public enum SharbhTab: Int, CaseIterable, Identifiable {
     case diff = 3
     case roadmap = 4
     case approvals = 5
-    case pair = 6
-    case settings = 7
+    case ade = 6
+    case pair = 7
+    case settings = 8
 
     public var id: Int { rawValue }
 
@@ -21,6 +22,7 @@ public enum SharbhTab: Int, CaseIterable, Identifiable {
         case .diff: return "Diff"
         case .roadmap: return "Roadmap"
         case .approvals: return "Approvals"
+        case .ade: return "ADE"
         case .pair: return "Pair"
         case .settings: return "Settings"
         }
@@ -34,6 +36,7 @@ public enum SharbhTab: Int, CaseIterable, Identifiable {
         case .diff: return "doc.text.magnifyingglass"
         case .roadmap: return "point.3.connected.trianglepath.dotted"
         case .approvals: return "checkmark.shield"
+        case .ade: return "sparkles.rectangle.stack"
         case .pair: return "qrcode"
         case .settings: return "gearshape"
         }
@@ -134,6 +137,8 @@ public struct SharbhRootView: View {
             RoadmapScreen(store: store, palette: palette)
         case .approvals:
             ApprovalsScreen(store: store, palette: palette)
+        case .ade:
+            AdeScreen(store: store, palette: palette)
         case .pair:
             PairScreen(store: store, palette: palette)
         case .settings:

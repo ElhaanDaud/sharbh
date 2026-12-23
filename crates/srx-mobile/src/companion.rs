@@ -2237,3 +2237,234 @@ diff --git a/policies/main.cedar b/policies/main.cedar
         Ok(())
     }
 }
+
+/// All 12 built-in Antigravity workflows available across mobile companion clients.
+pub const ANTIGRAVITY_MOBILE_WORKFLOWS: &[&str] = &[
+    "/plan",
+    "/fast",
+    "/btw",
+    "/goal",
+    "/compact",
+    "/schedule",
+    "/browser",
+    "/grill-me",
+    "/teamwork",
+    "/learn",
+    "/boost",
+    "/ask",
+];
+
+/// Password-manager vault domains always denied by mobile browser preview controls.
+const MOBILE_BLOCKED_VAULT_DOMAINS: &[&str] = &[
+    "1password.com",
+    "my.1password.com",
+    "bitwarden.com",
+    "vault.bitwarden.com",
+    "lastpass.com",
+    "dashlane.com",
+    "keepersecurity.com",
+    "passwords.google.com",
+    "proton.me",
+];
+
+/// Fail-closed mobile browser URL validator blocking vault domains and non-HTTP(S) schemes.
+#[derive(Clone, Debug, Default)]
+pub struct MobileBrowserGuard;
+
+impl MobileBrowserGuard {
+    /// Checks whether `url` is safe to request from the isolated daemon browser worker.
+    pub fn validate_url(url: &str) -> Result<String, &'static str> {
+        let trimmed = url.trim();
+        if trimmed.is_empty() || trimmed.len() > 2048 || trimmed.chars().any(char::is_control) {
+            return Err("invalid browser url");
+        }
+        let lower = trimmed.to_ascii_lowercase();
+        let rest = lower
+            .strip_prefix("https://")
+            .or_else(|| lower.strip_prefix("http://"))
+            .ok_or("only http or https urls allowed")?;
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+        let host = authority
+            .rsplit('@')
+            .next()
+            .unwrap_or("")
+            .split(':')
+            .next()
+            .unwrap_or("")
+            .trim_end_matches('.');
+        if host.is_empty() {
+            return Err("missing browser host");
+        }
+        for blocked in MOBILE_BLOCKED_VAULT_DOMAINS {
+            if host == *blocked || host.ends_with(&format!(".{blocked}")) {
+                return Err("password manager vault domain blocked");
+            }
+        }
+        Ok(trimmed.to_owned())
+    }
+}
+
+/// Mobile-side Antigravity ADE settings with fail-closed untrusted tighten-only clamping.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AntigravityMobileSettings {
+    pub active_model: String,
+    pub thinking_level: String,
+    pub preset: String,
+    pub sandbox_enabled: bool,
+    pub non_workspace_file_access: String,
+    pub internet_access: String,
+    pub notifications_enabled: bool,
+    pub keep_awake: bool,
+    pub browser_allowlist: Vec<String>,
+}
+
+impl Default for AntigravityMobileSettings {
+    fn default() -> Self {
+        Self {
+            active_model: "local-default".to_owned(),
+            thinking_level: "high".to_owned(),
+            preset: "request_review".to_owned(),
+            sandbox_enabled: true,
+            non_workspace_file_access: "ask".to_owned(),
+            internet_access: "ask".to_owned(),
+            notifications_enabled: true,
+            keep_awake: false,
+            browser_allowlist: Vec::new(),
+        }
+    }
+}
+
+impl AntigravityMobileSettings {
+    fn preset_rank(p: &str) -> u8 {
+        match p {
+            "strict" => 3,
+            "request_review" => 2,
+            "proceed_in_sandbox" => 1,
+            _ => 0,
+        }
+    }
+
+    fn access_rank(a: &str) -> u8 {
+        match a {
+            "deny" => 2,
+            "ask" => 1,
+            _ => 0,
+        }
+    }
+
+    /// Applies an update while refusing to loosen security when `trusted_workspace` is false.
+    pub fn apply_clamped(&mut self, incoming: &Self, trusted_workspace: bool) {
+        self.active_model = incoming.active_model.clone();
+        self.thinking_level = incoming.thinking_level.clone();
+        self.notifications_enabled = incoming.notifications_enabled;
+        self.keep_awake = incoming.keep_awake;
+        if trusted_workspace {
+            self.preset = incoming.preset.clone();
+            self.sandbox_enabled = incoming.sandbox_enabled;
+            self.non_workspace_file_access = incoming.non_workspace_file_access.clone();
+            self.internet_access = incoming.internet_access.clone();
+            self.browser_allowlist = incoming.browser_allowlist.clone();
+        } else {
+            if Self::preset_rank(&incoming.preset) >= Self::preset_rank(&self.preset) {
+                self.preset = incoming.preset.clone();
+            }
+            if incoming.sandbox_enabled {
+                self.sandbox_enabled = true;
+            }
+            if Self::access_rank(&incoming.non_workspace_file_access)
+                >= Self::access_rank(&self.non_workspace_file_access)
+            {
+                self.non_workspace_file_access = incoming.non_workspace_file_access.clone();
+            }
+            if Self::access_rank(&incoming.internet_access)
+                >= Self::access_rank(&self.internet_access)
+            {
+                self.internet_access = incoming.internet_access.clone();
+            }
+        }
+    }
+}
+
+/// Mobile representation of a live `srxd` subagent card.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MobileSubagentCard {
+    pub conversation_id: String,
+    pub type_name: String,
+    pub role: String,
+    pub state: String,
+}
+
+/// Mobile representation of a scheduled cron or one-shot task.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MobileScheduleCard {
+    pub automation_id: String,
+    pub cron_expr: String,
+    pub prompt_text: String,
+    pub enabled: bool,
+}
+
+/// Mobile representation of a discovered `.agents/` customization entry.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MobileCustomizationCard {
+    pub name: String,
+    pub kind: String,
+    pub scope: String,
+    pub trigger: Option<String>,
+}
+
+/// Mobile representation of a digest-pinned `/learn` draft awaiting approval.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MobileLearnDraftCard {
+    pub kind: String,
+    pub slug: String,
+    pub target_rel_path: String,
+    pub confirmed_sha256_hex: String,
+}
+
+/// Mobile representation of an interactive single- or multi-select AskQuestion card.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MobileAskQuestionCard {
+    pub question: String,
+    pub options: Vec<String>,
+    pub multi_select: bool,
+}
+
+#[cfg(test)]
+mod antigravity_companion_tests {
+    use super::*;
+
+    #[test]
+    fn browser_guard_blocks_vault_and_non_http() {
+        assert!(MobileBrowserGuard::validate_url("https://example.com/docs").is_ok());
+        assert!(MobileBrowserGuard::validate_url("https://vault.bitwarden.com").is_err());
+        assert!(MobileBrowserGuard::validate_url("https://sub.1password.com/login").is_err());
+        assert!(MobileBrowserGuard::validate_url("javascript:alert(1)").is_err());
+    }
+
+    #[test]
+    fn mobile_settings_tighten_only_on_untrusted_workspace() {
+        let mut s = AntigravityMobileSettings::default();
+        let loosen = AntigravityMobileSettings {
+            preset: "auto".to_owned(),
+            sandbox_enabled: false,
+            non_workspace_file_access: "allow".to_owned(),
+            internet_access: "allow".to_owned(),
+            ..AntigravityMobileSettings::default()
+        };
+        s.apply_clamped(&loosen, false);
+        assert_eq!(s.preset, "request_review");
+        assert!(s.sandbox_enabled);
+        assert_eq!(s.non_workspace_file_access, "ask");
+        assert_eq!(s.internet_access, "ask");
+
+        let tighten = AntigravityMobileSettings {
+            preset: "strict".to_owned(),
+            non_workspace_file_access: "deny".to_owned(),
+            ..AntigravityMobileSettings::default()
+        };
+        s.apply_clamped(&tighten, false);
+        assert_eq!(s.preset, "strict");
+        assert_eq!(s.non_workspace_file_access, "deny");
+        assert_eq!(ANTIGRAVITY_MOBILE_WORKFLOWS.len(), 12);
+    }
+}

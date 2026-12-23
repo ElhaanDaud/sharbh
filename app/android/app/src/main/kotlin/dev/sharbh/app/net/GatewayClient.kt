@@ -742,6 +742,46 @@ class GatewayClient(
             ),
         )
 
+    fun getAntigravitySettings(): AntigravitySettings =
+        AntigravitySettings.fromJson(JSONObject(getRaw("/api/v1/settings/antigravity")))
+
+    fun updateAntigravitySettings(settings: AntigravitySettings, projectScoped: Boolean = false): AntigravitySettings =
+        AntigravitySettings.fromJson(
+            JSONObject(
+                postRaw(
+                    "/api/v1/settings/antigravity",
+                    JSONObject()
+                        .put("active_model", settings.activeModel)
+                        .put("thinking_level", settings.thinkingLevel)
+                        .put("preset", settings.preset)
+                        .put("sandbox_enabled", settings.sandboxEnabled)
+                        .put("non_workspace_file_access", settings.nonWorkspaceFileAccess)
+                        .put("internet_access", settings.internetAccess)
+                        .put("notifications_enabled", settings.notificationsEnabled)
+                        .put("keep_awake", settings.keepAwake)
+                        .put("project_scoped", projectScoped)
+                        .put("trusted_workspace", !projectScoped),
+                ),
+            ),
+        )
+
+    fun listSubagents(): List<SubagentItem> {
+        val arr = JSONArray(getRaw("/api/v1/subagents"))
+        return (0 until arr.length()).map { SubagentItem.fromJson(arr.getJSONObject(it)) }
+    }
+
+    fun listSchedules(): List<ScheduleItem> {
+        val arr = JSONArray(getRaw("/api/v1/schedules"))
+        return (0 until arr.length()).map { ScheduleItem.fromJson(arr.getJSONObject(it)) }
+    }
+
+    fun browserNavigate(url: String, profile: String = "default") {
+        postRaw(
+            "/api/v1/browser/navigate",
+            JSONObject().put("profile", profile).put("url", url).put("elements", JSONArray()),
+        )
+    }
+
     companion object {
         fun parseSseSnapshotBlock(block: String): GatewaySnapshot? {
             var eventName: String? = null

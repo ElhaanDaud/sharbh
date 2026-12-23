@@ -1023,3 +1023,104 @@ fun movePinDown(pins: List<String>, id: String): List<String> {
     next[idx] = tmp
     return next
 }
+
+val antigravityMobileWorkflows = listOf(
+    "/plan", "/fast", "/btw", "/goal", "/compact", "/schedule",
+    "/browser", "/grill-me", "/teamwork", "/learn", "/boost", "/ask",
+)
+
+data class AntigravitySettings(
+    val activeModel: String = "local-default",
+    val thinkingLevel: String = "high",
+    val preset: String = "request_review",
+    val sandboxEnabled: Boolean = true,
+    val nonWorkspaceFileAccess: String = "ask",
+    val internetAccess: String = "ask",
+    val notificationsEnabled: Boolean = true,
+    val keepAwake: Boolean = false,
+    val browserAllowlist: List<String> = emptyList(),
+) {
+    companion object {
+        private fun presetRank(p: String): Int = when (p) {
+            "strict" -> 3
+            "request_review" -> 2
+            "proceed_in_sandbox" -> 1
+            else -> 0
+        }
+
+        private fun accessRank(a: String): Int = when (a) {
+            "deny" -> 2
+            "ask" -> 1
+            else -> 0
+        }
+
+        fun fromJson(json: JSONObject): AntigravitySettings {
+            val allow = json.optJSONArray("browser_allowlist")?.let { arr ->
+                (0 until arr.length()).map { arr.optString(it) }
+            } ?: emptyList()
+            return AntigravitySettings(
+                activeModel = json.optString("active_model", "local-default"),
+                thinkingLevel = json.optString("thinking_level", "high"),
+                preset = json.optString("preset", "request_review"),
+                sandboxEnabled = json.optBoolean("sandbox_enabled", true),
+                nonWorkspaceFileAccess = json.optString("non_workspace_file_access", "ask"),
+                internetAccess = json.optString("internet_access", "ask"),
+                notificationsEnabled = json.optBoolean("notifications_enabled", true),
+                keepAwake = json.optBoolean("keep_awake", false),
+                browserAllowlist = allow,
+            )
+        }
+    }
+
+    fun applyClamped(incoming: AntigravitySettings, trustedWorkspace: Boolean): AntigravitySettings {
+        if (trustedWorkspace) return incoming
+        return copy(
+            activeModel = incoming.activeModel,
+            thinkingLevel = incoming.thinkingLevel,
+            preset = if (presetRank(incoming.preset) >= presetRank(preset)) incoming.preset else preset,
+            sandboxEnabled = sandboxEnabled || incoming.sandboxEnabled,
+            nonWorkspaceFileAccess = if (accessRank(incoming.nonWorkspaceFileAccess) >= accessRank(nonWorkspaceFileAccess)) incoming.nonWorkspaceFileAccess else nonWorkspaceFileAccess,
+            internetAccess = if (accessRank(incoming.internetAccess) >= accessRank(internetAccess)) incoming.internetAccess else internetAccess,
+            notificationsEnabled = incoming.notificationsEnabled,
+            keepAwake = incoming.keepAwake,
+        )
+    }
+}
+
+data class SubagentItem(
+    val conversationId: String,
+    val typeName: String,
+    val role: String,
+    val state: String,
+) {
+    companion object {
+        fun fromJson(json: JSONObject) = SubagentItem(
+            conversationId = json.optString("conversation_id"),
+            typeName = json.optString("type_name"),
+            role = json.optString("role"),
+            state = json.optString("state"),
+        )
+    }
+}
+
+data class ScheduleItem(
+    val automationId: String,
+    val cronExpr: String,
+    val promptText: String,
+    val enabled: Boolean,
+) {
+    companion object {
+        fun fromJson(json: JSONObject) = ScheduleItem(
+            automationId = json.optString("automation_id"),
+            cronExpr = json.optString("cron_expr"),
+            promptText = json.optString("prompt_text"),
+            enabled = json.optBoolean("enabled", true),
+        )
+    }
+}
+
+data class AskQuestionCard(
+    val question: String,
+    val options: List<String>,
+    val multiSelect: Boolean = false,
+)

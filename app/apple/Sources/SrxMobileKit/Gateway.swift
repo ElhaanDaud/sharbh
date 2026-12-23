@@ -896,4 +896,104 @@ public final class GatewayClient: @unchecked Sendable {
         let data = try await postData("/api/v1/pairs/approve", body: body)
         return try decoder.decode(PairedDeviceRecord.self, from: data)
     }
+
+    public func fetchUsageSummary() async throws -> UsageSummary {
+        let data = try await getData("/api/v1/usage")
+        return try decoder.decode(UsageSummary.self, from: data)
+    }
+
+    public func listSubagents() async throws -> [SubagentItem] {
+        let data = try await getData("/api/v1/subagents")
+        return try decoder.decode([SubagentItem].self, from: data)
+    }
+
+    public func spawnSubagent(typeName: String, role: String, prompt: String) async throws -> SubagentItem {
+        let data = try await postData("/api/v1/subagents/spawn", body: [
+            "type_name": typeName,
+            "role": role,
+            "prompt": prompt,
+            "workspace_mode": "inherit",
+        ])
+        return try decoder.decode(SubagentItem.self, from: data)
+    }
+
+    public func killSubagent(conversationId: String) async throws {
+        _ = try await postData("/api/v1/subagents/kill", body: [
+            "conversation_id": conversationId,
+            "kill_all": false,
+        ])
+    }
+
+    public func listSchedules() async throws -> [ScheduleItem] {
+        let data = try await getData("/api/v1/schedules")
+        return try decoder.decode([ScheduleItem].self, from: data)
+    }
+
+    public func createSchedule(cronExpr: String, promptText: String) async throws -> ScheduleItem {
+        let data = try await postData("/api/v1/schedules", body: [
+            "repo_root": ".",
+            "cron_expr": cronExpr,
+            "prompt_text": promptText,
+            "enabled": true,
+        ])
+        return try decoder.decode(ScheduleItem.self, from: data)
+    }
+
+    public func deleteSchedule(automationId: String) async throws {
+        _ = try await postData("/api/v1/schedules/delete", body: ["automation_id": automationId])
+    }
+
+    public func listCustomizations() async throws -> CustomizationList {
+        let data = try await getData("/api/v1/customizations")
+        return try decoder.decode(CustomizationList.self, from: data)
+    }
+
+    public func draftLearn(kind: String, slug: String, body: String) async throws -> LearnDraft {
+        let data = try await postData("/api/v1/learn/draft", body: [
+            "kind": kind,
+            "slug": slug,
+            "title": slug.replacingOccurrences(of: "-", with: " "),
+            "body": body,
+        ])
+        return try decoder.decode(LearnDraft.self, from: data)
+    }
+
+    public func getAntigravitySettings() async throws -> AntigravitySettings {
+        let data = try await getData("/api/v1/settings/antigravity")
+        return try decoder.decode(AntigravitySettings.self, from: data)
+    }
+
+    public func updateAntigravitySettings(_ settings: AntigravitySettings, projectScoped: Bool = false) async throws -> AntigravitySettings {
+        let body: [String: Any] = [
+            "active_model": settings.activeModel,
+            "thinking_level": settings.thinkingLevel,
+            "preset": settings.preset,
+            "sandbox_enabled": settings.sandboxEnabled,
+            "non_workspace_file_access": settings.nonWorkspaceFileAccess,
+            "internet_access": settings.internetAccess,
+            "notifications_enabled": settings.notificationsEnabled,
+            "keep_awake": settings.keepAwake,
+            "browser_allowlist": settings.browserAllowlist,
+            "project_scoped": projectScoped,
+            "trusted_workspace": !projectScoped,
+        ]
+        let data = try await postData("/api/v1/settings/antigravity", body: body)
+        return try decoder.decode(AntigravitySettings.self, from: data)
+    }
+
+    public func browserNavigate(url: String, profile: String = "default") async throws {
+        _ = try await postData("/api/v1/browser/navigate", body: [
+            "profile": profile,
+            "url": url,
+            "elements": [],
+        ])
+    }
+
+    public func browserSnapshot(profile: String = "default") async throws -> BrowserSnapshot {
+        let data = try await postData("/api/v1/browser/snapshot", body: [
+            "profile": profile,
+            "max_tokens": 1500,
+        ])
+        return try decoder.decode(BrowserSnapshot.self, from: data)
+    }
 }

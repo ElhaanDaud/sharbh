@@ -1262,6 +1262,29 @@ struct SettingsScreen: View {
                         .foregroundStyle(.secondary)
                 }
 
+                Section("Antigravity ADE Settings") {
+                    Picker("Preset", selection: $store.antigravitySettings.preset) {
+                        Text("strict").tag("strict")
+                        Text("request_review").tag("request_review")
+                        Text("proceed_in_sandbox").tag("proceed_in_sandbox")
+                        Text("auto").tag("auto")
+                    }
+                    Picker("Thinking Level", selection: $store.antigravitySettings.thinkingLevel) {
+                        Text("low").tag("low")
+                        Text("medium").tag("medium")
+                        Text("high").tag("high")
+                        Text("xhigh").tag("xhigh")
+                    }
+                    TextField("Active Model", text: $store.antigravitySettings.activeModel)
+                    Toggle("Terminal Sandbox", isOn: $store.antigravitySettings.sandboxEnabled)
+                    Toggle("Project-Scoped (tighten-only)", isOn: $store.antigravityProjectScoped)
+                    Toggle("Notifications", isOn: $store.antigravitySettings.notificationsEnabled)
+                    Toggle("Keep Awake", isOn: $store.antigravitySettings.keepAwake)
+                    Button("Save Antigravity Settings") {
+                        Task { await store.saveAntigravitySettings() }
+                    }
+                }
+
                 Section("Shortcuts & Diagnostics") {
                     Text("16 Slash Commands: /new /compact /undo /redo /btw /models /agent /themes /sessions /pins /review /machines /pair /voice /settings /export")
                         .font(.caption2.monospaced())
@@ -1271,6 +1294,131 @@ struct SettingsScreen: View {
                 }
             }
             .navigationTitle("Settings")
+        }
+    }
+}
+
+struct AdeScreen: View {
+    @ObservedObject var store: SharbhStore
+    let palette: SrxThemeColors
+    @State private var section = 0
+    @State private var navUrl = "https://example.com"
+    @State private var learnSlug = "team-note"
+    @State private var learnBody = "Keep checks green."
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Picker("Section", selection: $section) {
+                    Text("Subagents").tag(0)
+                    Text("Schedules").tag(1)
+                    Text("Custom").tag(2)
+                    Text("Browser").tag(3)
+                    Text("Usage").tag(4)
+                }
+                .pickerStyle(.segmented)
+
+                if section == 0 {
+                    Section("Subagents (\(store.subagents.count)/16)") {
+                        ForEach(store.subagents) { sa in
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(sa.role).font(.subheadline.bold())
+                                    Text("\(sa.typeName) · \(sa.state)").font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if !store.client.tvKiosk {
+                                    Button("Kill", role: .destructive) {
+                                        Task {
+                                            try? await store.client.killSubagent(conversationId: sa.conversationId)
+                                            await store.refreshAde()
+                                        }
+                                    }
+                                    .buttonStyle(.bordered)
+                                }
+                            }
+                        }
+                        if !store.client.tvKiosk {
+                            Button("Spawn Research Subagent") {
+                                Task {
+                                    _ = try? await store.client.spawnSubagent(
+                                        typeName: "research",
+                                        role: "Code Researcher",
+                                        prompt: "Inspect workspace context"
+                                    )
+                                    await store.refreshAde()
+                                }
+                            }
+                        }
+                    }
+                } else if section == 1 {
+                    Section("Scheduled Tasks (\(store.schedules.count))") {
+                        ForEach(store.schedules) { sc in
+                            VStack(alignment: .leading) {
+                                Text(sc.cronExpr).font(.caption.monospaced())
+                                Text(sc.promptText).font(.subheadline)
+                            }
+                        }
+                    }
+                } else if section == 2 {
+                    Section("Customizations") {
+                        Text("Rules: \(store.customizations.rules.count) · Skills: \(store.customizations.skills.count) · Plugins: \(store.customizations.plugins.count)")
+                        Text("Hooks: \(store.customizations.hooks.count) · Sidecars: \(store.customizations.sidecars.count) · MCP: \(store.customizations.mcpServers.count)")
+                    }
+                    if !store.client.tvKiosk {
+                        Section("/learn Draft") {
+                            TextField("Slug", text: $learnSlug)
+                            TextField("Body", text: $learnBody)
+                            Button("Draft Rule") {
+                                Task {
+                                    store.lastLearnDraft = try? await store.client.draftLearn(kind: "rule", slug: learnSlug, body: learnBody)
+                                }
+                            }
+                            if let draft = store.lastLearnDraft {
+                                Text("SHA-256: \(String(draft.contentSha256Hex.prefix(16)))…")
+                                    .font(.caption.monospaced())
+                            }
+                        }
+                    }
+                } else if section == 3 {
+                    Section("Isolated Browser Worker") {
+                        TextField("URL", text: $navUrl)
+                        if !store.client.tvKiosk {
+                            Button("Navigate (Vault-Blocked)") {
+                                Task { try? await store.client.browserNavigate(url: navUrl) }
+                            }
+                            Button("Snapshot @eN") {
+                                Task { store.browserSnapshot = try? await store.client.browserSnapshot() }
+                            }
+                        }
+                        if let snap = store.browserSnapshot {
+                            ForEach(snap.elements) { el in
+                                Text("\(el.handle) [\(el.role)] \(el.accessibleName)")
+                                    .font(.caption.monospaced())
+                            }
+                        }
+                    }
+                } else {
+                    Section("Models & Usage") {
+                        if let u = store.usageSummary {
+                            Text("Model: \(u.activeModel)")
+                            Text("Tokens: \(u.promptTokens) / \(u.completionTokens)")
+                            Text("Sessions: \(u.activeSessions) · Schedules: \(u.activeSchedules)")
+                            Text("Breaker: \(u.circuitBreakerState)")
+                        } else {
+                            Text("Refresh to load live usage summary.")
+                        }
+                    }
+                }
+
+                Section("12 Workflows") {
+                    Text(antigravityMobileWorkflows.joined(separator: " "))
+                        .font(.caption2.monospaced())
+                }
+            }
+            .navigationTitle("Antigravity ADE")
+            .task { await store.refreshAde() }
+            .refreshable { await store.refreshAde() }
         }
     }
 }

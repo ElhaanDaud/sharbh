@@ -623,5 +623,19 @@ final class SrxMobileKitTests: XCTestCase {
             SrxPushNotificationProcessor.prepareWakeSummary(sealedPayload: Data()),
             "Sharbh update available"
         )
+
+        XCTAssertEqual(antigravityMobileWorkflows.count, 12)
+        let agJson = """
+        {"active_model":"gemini-4-neon","thinking_level":"xhigh","preset":"strict","sandbox_enabled":true,"non_workspace_file_access":"deny","internet_access":"ask","notifications_enabled":true,"keep_awake":false,"browser_allowlist":["example.com"]}
+        """
+        let agSettings = try JSONDecoder().decode(AntigravitySettings.self, from: Data(agJson.utf8))
+        XCTAssertEqual(agSettings.activeModel, "gemini-4-neon")
+        XCTAssertEqual(agSettings.thinkingLevel, "xhigh")
+        XCTAssertEqual(agSettings.preset, "strict")
+        XCTAssertEqual(agSettings.browserAllowlist, ["example.com"])
+
+        let saJson = #"{"conversation_id":"sa-1","type_name":"research","role":"Scout","state":"running"}"#
+        let sa = try JSONDecoder().decode(SubagentItem.self, from: Data(saJson.utf8))
+        XCTAssertEqual(sa.conversationId, "sa-1")
     }
 }

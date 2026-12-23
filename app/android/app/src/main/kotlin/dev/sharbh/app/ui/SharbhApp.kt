@@ -107,7 +107,7 @@ fun SharbhApp(
     var cvdSafe by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(MobileSettingsState()) }
     var selectedTab by remember { mutableIntStateOf(0) }
-    val labels = listOf("Board", "Chat", "Terminal", "Diff", "Roadmap", "Approvals", "Pair", "Settings")
+    val labels = listOf("Board", "Chat", "Terminal", "Diff", "Roadmap", "Approvals", "ADE", "Pair", "Settings")
 
     MaterialTheme(colorScheme = SrxPalette.colorScheme(themeId, cvdSafe)) {
         if (client.tvKiosk) {
@@ -124,7 +124,8 @@ fun SharbhApp(
                     3 -> DiffScreen(mod, client, worktrees)
                     4 -> RoadmapScreen(mod, client, planItems, planMermaid, swarmEvents)
                     5 -> ApprovalsScreen(mod, client, approvals, runs, onApproveBiometric, onRefresh)
-                    6 -> PairScreen(
+                    6 -> AdeScreen(mod, client)
+                    7 -> PairScreen(
                         modifier = mod,
                         client = client,
                         daemonConnected = daemonConnected,
@@ -2031,6 +2032,69 @@ private fun SettingsScreen(
                         Switch(checked = settings.voiceSafetyGate, onCheckedChange = { onSettingsChange(settings.copy(voiceSafetyGate = it)) })
                     }
                     Text("Keystore only · Zero CT-log leaks · Frozen 8-symbol C-ABI", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Antigravity ADE Settings", style = MaterialTheme.typography.titleMedium)
+                    Text("Workflows: ${antigravityMobileWorkflows.joinToString(" ")}", style = MaterialTheme.typography.bodySmall)
+                    Text("Preset: request_review | Sandbox: enabled | Project-scoped tighten-only enforced", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdeScreen(
+    modifier: Modifier,
+    client: GatewayClient,
+) {
+    var status by remember { mutableStateOf("Tap Refresh ADE to sync subagents, schedules, and browser state.") }
+    var urlInput by remember { mutableStateOf("https://example.com") }
+    var subagents by remember { mutableStateOf(emptyList<SubagentItem>()) }
+    var schedules by remember { mutableStateOf(emptyList<ScheduleItem>()) }
+    LazyColumn(
+        modifier = modifier.fillMaxSize().padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Antigravity ADE", style = MaterialTheme.typography.titleMedium)
+                    Text(status, style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = {
+                        runCatching {
+                            subagents = client.listSubagents()
+                            schedules = client.listSchedules()
+                            "Loaded ${subagents.size} subagent(s), ${schedules.size} schedule(s)."
+                        }.onSuccess { status = it }.onFailure { status = it.message ?: "sync failed" }
+                    }) { Text("Refresh ADE") }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Isolated Browser Worker", style = MaterialTheme.typography.titleMedium)
+                    OutlinedTextField(value = urlInput, onValueChange = { urlInput = it }, label = { Text("URL") })
+                    Button(onClick = {
+                        runCatching { client.browserNavigate(urlInput) }
+                            .onSuccess { status = "Browser navigated." }
+                            .onFailure { status = it.message ?: "navigation blocked" }
+                    }) { Text("Navigate (Vault-Blocked)") }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Subagents (${subagents.size}/16)", style = MaterialTheme.typography.titleMedium)
+                    subagents.forEach { Text("${it.role} [${it.typeName}] (${it.state})", style = MaterialTheme.typography.bodySmall) }
+                    Text("Schedules (${schedules.size})", style = MaterialTheme.typography.titleMedium)
+                    schedules.forEach { Text("${it.cronExpr}: ${it.promptText}", style = MaterialTheme.typography.bodySmall) }
                 }
             }
         }

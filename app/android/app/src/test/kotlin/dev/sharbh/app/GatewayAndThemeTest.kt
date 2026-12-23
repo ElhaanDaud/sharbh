@@ -553,5 +553,16 @@ class GatewayAndThemeTest {
         assertThrows(IllegalStateException::class.java) { kiosk.approvePairDevice("d1") }
         assertThrows(IllegalStateException::class.java) { kiosk.commitWorktree("wt-1", "msg") }
         assertThrows(IllegalStateException::class.java) { kiosk.pushWorktree("wt-1", "origin") }
+        assertThrows(IllegalStateException::class.java) { kiosk.browserNavigate("https://example.com") }
+
+        assertEquals(12, antigravityMobileWorkflows.size)
+        val base = AntigravitySettings()
+        val loosened = base.applyClamped(
+            base.copy(preset = "auto", sandboxEnabled = false, nonWorkspaceFileAccess = "allow"),
+            trustedWorkspace = false,
+        )
+        assertEquals("request_review", loosened.preset)
+        assertTrue(loosened.sandboxEnabled)
+        assertEquals("ask", loosened.nonWorkspaceFileAccess)
     }
 }

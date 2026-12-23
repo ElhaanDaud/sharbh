@@ -1122,3 +1122,192 @@ public struct WorktreePrDraftResp: Codable, Equatable, Sendable {
         case filesChanged = "files_changed"
     }
 }
+
+/// Persisted Antigravity ADE settings mirrored from `GET`/`POST /api/v1/settings/antigravity`.
+public struct AntigravitySettings: Codable, Equatable, Sendable {
+    public var activeModel: String
+    public var thinkingLevel: String
+    public var preset: String
+    public var sandboxEnabled: Bool
+    public var nonWorkspaceFileAccess: String
+    public var internetAccess: String
+    public var notificationsEnabled: Bool
+    public var keepAwake: Bool
+    public var browserAllowlist: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case preset
+        case activeModel = "active_model"
+        case thinkingLevel = "thinking_level"
+        case sandboxEnabled = "sandbox_enabled"
+        case nonWorkspaceFileAccess = "non_workspace_file_access"
+        case internetAccess = "internet_access"
+        case notificationsEnabled = "notifications_enabled"
+        case keepAwake = "keep_awake"
+        case browserAllowlist = "browser_allowlist"
+    }
+
+    public init(
+        activeModel: String = "local-default",
+        thinkingLevel: String = "high",
+        preset: String = "request_review",
+        sandboxEnabled: Bool = true,
+        nonWorkspaceFileAccess: String = "ask",
+        internetAccess: String = "ask",
+        notificationsEnabled: Bool = true,
+        keepAwake: Bool = false,
+        browserAllowlist: [String] = []
+    ) {
+        self.activeModel = activeModel
+        self.thinkingLevel = thinkingLevel
+        self.preset = preset
+        self.sandboxEnabled = sandboxEnabled
+        self.nonWorkspaceFileAccess = nonWorkspaceFileAccess
+        self.internetAccess = internetAccess
+        self.notificationsEnabled = notificationsEnabled
+        self.keepAwake = keepAwake
+        self.browserAllowlist = browserAllowlist
+    }
+}
+
+/// Live `srxd` subagent entry returned by `GET /api/v1/subagents`.
+public struct SubagentItem: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { conversationId }
+    public let conversationId: String
+    public let typeName: String
+    public let role: String
+    public let state: String
+
+    enum CodingKeys: String, CodingKey {
+        case role, state
+        case conversationId = "conversation_id"
+        case typeName = "type_name"
+    }
+}
+
+/// Scheduled cron or one-shot task returned by `GET /api/v1/schedules`.
+public struct ScheduleItem: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { automationId }
+    public let automationId: String
+    public let cronExpr: String
+    public let promptText: String
+    public let enabled: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case enabled
+        case automationId = "automation_id"
+        case cronExpr = "cron_expr"
+        case promptText = "prompt_text"
+    }
+}
+
+/// Discovered `.agents/` customization entry.
+public struct CustomizationItem: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { "\(scope):\(path)" }
+    public let name: String
+    public let path: String
+    public let scope: String
+    public let trigger: String?
+    public let enabled: Bool
+}
+
+/// Grouped customization response from `GET /api/v1/customizations`.
+public struct CustomizationList: Codable, Equatable, Sendable {
+    public var rules: [CustomizationItem]
+    public var skills: [CustomizationItem]
+    public var plugins: [CustomizationItem]
+    public var hooks: [CustomizationItem]
+    public var sidecars: [CustomizationItem]
+    public var mcpServers: [CustomizationItem]
+
+    enum CodingKeys: String, CodingKey {
+        case rules, skills, plugins, hooks, sidecars
+        case mcpServers = "mcp_servers"
+    }
+
+    public init(
+        rules: [CustomizationItem] = [],
+        skills: [CustomizationItem] = [],
+        plugins: [CustomizationItem] = [],
+        hooks: [CustomizationItem] = [],
+        sidecars: [CustomizationItem] = [],
+        mcpServers: [CustomizationItem] = []
+    ) {
+        self.rules = rules
+        self.skills = skills
+        self.plugins = plugins
+        self.hooks = hooks
+        self.sidecars = sidecars
+        self.mcpServers = mcpServers
+    }
+}
+
+/// Digest-pinned `/learn` draft returned by `POST /api/v1/learn/draft`.
+public struct LearnDraft: Codable, Equatable, Sendable {
+    public let kind: String
+    public let slug: String
+    public let targetRelPath: String
+    public let markdown: String
+    public let contentSha256Hex: String
+
+    enum CodingKeys: String, CodingKey {
+        case kind, slug, markdown
+        case targetRelPath = "target_rel_path"
+        case contentSha256Hex = "content_sha256_hex"
+    }
+}
+
+/// Browser element ref snapshot item.
+public struct BrowserRefItem: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { handle }
+    public let handle: String
+    public let role: String
+    public let accessibleName: String
+
+    enum CodingKeys: String, CodingKey {
+        case handle, role
+        case accessibleName = "accessible_name"
+    }
+}
+
+/// Snapshot payload returned by `POST /api/v1/browser/snapshot`.
+public struct BrowserSnapshot: Codable, Equatable, Sendable {
+    public let elements: [BrowserRefItem]
+}
+
+/// Live usage telemetry summary returned by `GET /api/v1/usage`.
+public struct UsageSummary: Codable, Equatable, Sendable {
+    public let activeModel: String
+    public let promptTokens: Int64
+    public let completionTokens: Int64
+    public let activeSessions: Int
+    public let activeSchedules: Int
+    public let circuitBreakerState: String
+
+    enum CodingKeys: String, CodingKey {
+        case activeModel = "active_model"
+        case promptTokens = "prompt_tokens"
+        case completionTokens = "completion_tokens"
+        case activeSessions = "active_sessions"
+        case activeSchedules = "active_schedules"
+        case circuitBreakerState = "circuit_breaker_state"
+    }
+}
+
+/// Interactive single- or multi-select AskQuestion card.
+public struct AskQuestionCard: Equatable, Sendable {
+    public let question: String
+    public let options: [String]
+    public let multiSelect: Bool
+
+    public init(question: String, options: [String], multiSelect: Bool = false) {
+        self.question = question
+        self.options = options
+        self.multiSelect = multiSelect
+    }
+}
+
+public let antigravityMobileWorkflows: [String] = [
+    "/plan", "/fast", "/btw", "/goal", "/compact", "/schedule",
+    "/browser", "/grill-me", "/teamwork", "/learn", "/boost", "/ask",
+]

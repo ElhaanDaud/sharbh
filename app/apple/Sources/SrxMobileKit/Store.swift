@@ -43,6 +43,15 @@ public final class SharbhStore: ObservableObject {
     @Published public var threadCheckpoints: [ThreadCheckpointRecord] = []
     @Published public var threadQueue: [ThreadQueueItem] = []
     @Published public var lastPrDraft: WorktreePrDraftResp?
+    @Published public var antigravitySettings: AntigravitySettings = AntigravitySettings()
+    @Published public var antigravityProjectScoped: Bool = false
+    @Published public var subagents: [SubagentItem] = []
+    @Published public var schedules: [ScheduleItem] = []
+    @Published public var customizations: CustomizationList = CustomizationList()
+    @Published public var lastLearnDraft: LearnDraft?
+    @Published public var browserSnapshot: BrowserSnapshot?
+    @Published public var usageSummary: UsageSummary?
+    @Published public var pendingQuestion: AskQuestionCard?
 
     public var pendingDeviceApprovalCount: Int {
         pairs.filter { !$0.revoked && !$0.approved }.count
@@ -494,6 +503,25 @@ public final class SharbhStore: ObservableObject {
         do {
             _ = try await client.approvePairDevice(deviceId: deviceId)
             await refresh()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func refreshAde() async {
+        if let u = try? await client.fetchUsageSummary() { usageSummary = u }
+        if let sa = try? await client.listSubagents() { subagents = sa }
+        if let sc = try? await client.listSchedules() { schedules = sc }
+        if let c = try? await client.listCustomizations() { customizations = c }
+        if let s = try? await client.getAntigravitySettings() { antigravitySettings = s }
+    }
+
+    public func saveAntigravitySettings() async {
+        do {
+            antigravitySettings = try await client.updateAntigravitySettings(
+                antigravitySettings,
+                projectScoped: antigravityProjectScoped
+            )
         } catch {
             lastErrorMessage = error.localizedDescription
         }
