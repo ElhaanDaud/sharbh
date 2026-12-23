@@ -907,7 +907,31 @@ fn render_workspace_verify_panel() -> &'static str {
 <span class=\"tc-line tc-warn\">  !context.hasVerifiedTier3Override };</span>\
 <span class=\"tc-line tc-ok\">[VERIFIED] Static excerpt from main — clone and run locally.</span>\
 </div>\
-<div class=\"term-controls\"><span>Static policy &amp; workspace verification excerpt (not a live benchmark)</span><a href=\"https://github.com/SharbhDev/sharbh/blob/main/crates/srx-policy/policies/baseline.cedar\" rel=\"noopener noreferrer\">baseline.cedar</a></div>"
+<div class=\"term-controls\"><span>srx &middot; main &middot; 3 worktrees &middot; fail-closed</span><span class=\"btn-row\"><button type=\"button\" class=\"btn btn-sm\" popovertarget=\"pop-cedar-proof\">Inspect Policy Proof</button><a href=\"https://github.com/SharbhDev/sharbh/blob/main/crates/srx-policy/policies/baseline.cedar\" rel=\"noopener noreferrer\">baseline.cedar</a></span></div>\
+<div id=\"pop-cedar-proof\" class=\"proof-popover\" popover>\
+<div class=\"pop-head\"><strong>How Cedar Blocks Agent Mistakes</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"pop-cedar-proof\" popovertargetaction=\"hide\">Esc</button></div>\
+<p>Every shell command, file write, and network call passes through a default-deny policy gate before spawn. A single <code>forbid</code> rule overrides all <code>permit</code> rules, so autonomous runs cannot escalate outside their isolated worktree.</p>\
+</div>"
+}
+
+fn render_hero_diff_triage_panel() -> &'static str {
+    "<div class=\"diff-triage\">\
+<input class=\"diff-fold-input\" type=\"checkbox\" id=\"hero-diff-fold\" checked>\
+<div class=\"diff-triage-bar\"><span>3 files &middot; 1 high-risk &middot; 1 boilerplate</span><label class=\"diff-fold-btn\" for=\"hero-diff-fold\">Auto-Fold Boilerplate</label></div>\
+<div class=\"diff-card diff-card--high\">\
+<div class=\"diff-card-head\"><span>crates/srx-policy/src/eval.rs</span><span class=\"diff-risk diff-risk--high\">HIGH RISK</span></div>\
+<div class=\"diff-card-body\"><div class=\"diff-card-inner\"><pre><code><span class=\"syn-del\">- if ctx.allow_override { return Decision::Allow; }</span>\n<span class=\"syn-add\">+ if has_forbid(decision) { return Decision::Deny; }</span></code></pre></div></div>\
+</div>\
+<div class=\"diff-card\">\
+<div class=\"diff-card-head\"><span>crates/srx-tui/src/diff.rs</span><span class=\"diff-risk diff-risk--std\">STANDARD</span></div>\
+<div class=\"diff-card-body\"><div class=\"diff-card-inner\"><pre><code><span class=\"syn-add\">+ sections.sort_by_key(|s| s.risk.rank());</span></code></pre></div></div>\
+</div>\
+<div class=\"diff-card diff-card--boiler\">\
+<div class=\"diff-card-head\"><span>Cargo.lock</span><span class=\"diff-risk diff-risk--fold\">AUTO-FOLD</span></div>\
+<div class=\"diff-fold-note\">Collapsed &middot; Toggle Auto-Fold Boilerplate to inspect 184 lockfile lines.</div>\
+<div class=\"diff-card-body\"><div class=\"diff-card-inner\"><pre><code><span class=\"syn-dim\">@@ -412,6 +412,6 @@</span>\n<span class=\"syn-del\">- checksum = &quot;8f3a...1c02&quot;</span>\n<span class=\"syn-add\">+ checksum = &quot;9b2e...7d44&quot;</span></code></pre></div></div>\
+</div>\
+</div>"
 }
 
 fn doc_route(target: SiteTarget, base: &str, doc: &DocPage) -> String {
@@ -2024,17 +2048,20 @@ fn build_website(
 </div>\
 <div class=\"apple-hero-stage forge-beam\"><div class=\"ade-stage\">\
 <input class=\"wb-radio\" type=\"radio\" name=\"wb\" id=\"wb-1\" checked>\
+<input class=\"wb-radio\" type=\"radio\" name=\"wb\" id=\"wb-4\">\
 <input class=\"wb-radio\" type=\"radio\" name=\"wb\" id=\"wb-2\">\
 <input class=\"wb-radio\" type=\"radio\" name=\"wb\" id=\"wb-3\">\
 <div class=\"ade-topbar\">\
 <div class=\"ade-dots\"><span class=\"ade-dot ade-dot--r\"></span><span class=\"ade-dot ade-dot--y\"></span><span class=\"ade-dot ade-dot--g\"></span></div>\
 <div class=\"ade-tabs\">\
 <label class=\"ade-tab\" for=\"wb-1\">Workspace Verify</label>\
+<label class=\"ade-tab\" for=\"wb-4\">Risk-Sorted Diff</label>\
 <label class=\"ade-tab\" for=\"wb-2\">Topology</label>\
 <label class=\"ade-tab\" for=\"wb-3\">Design Budgets</label>\
 </div></div>\
 <div class=\"ade-panes\">\
 <div class=\"ade-pane ade-pane-1\">{}</div>\
+<div class=\"ade-pane ade-pane-4\">{}</div>\
 <div class=\"ade-pane ade-pane-2\">{}</div>\
 <div class=\"ade-pane ade-pane-3\">{}</div>\
 </div></div></div>\n\
@@ -2049,18 +2076,28 @@ fn build_website(
 </div></section>\n\
 {proof_strip_html}\
 <section class=\"stack-stage\">\n\
+<input class=\"plane-radio\" type=\"radio\" name=\"plane\" id=\"plane-1\">\
+<input class=\"plane-radio\" type=\"radio\" name=\"plane\" id=\"plane-2\" checked>\
+<input class=\"plane-radio\" type=\"radio\" name=\"plane\" id=\"plane-3\">\
+<input class=\"plane-radio\" type=\"radio\" name=\"plane\" id=\"plane-4\">\
 <div class=\"stack-sticky\">\
 <div class=\"px-slow\">\
 <div class=\"eyebrow\">FOUR-PLANE CONTAINMENT</div>\
 <h2>Four Isolated Planes, One Daemon</h2>\
-<p class=\"lead\">Sharbh separates untrusted tool execution from host credentials and workspace history. Scroll to inspect each plane from sandbox floor to native surface.</p>\
-<div class=\"stack-pills\"><span class=\"status-pill status-pill--accent\">Plane 4 &middot; 6 Surfaces</span><span class=\"status-pill status-pill--info\">Plane 3 &middot; Blind E2EE Relay</span><span class=\"status-pill status-pill--warn\">Plane 2 &middot; srxd + CAS</span><span class=\"status-pill status-pill--ok\">Plane 1 &middot; Tier 1–3 LSM</span></div>\
+<p class=\"lead\">Sharbh separates untrusted tool runs from host keys and workspace history. Scroll to expand the stack, or pick any plane to inspect what it guards.</p>\
+<div class=\"stack-pills\"><label class=\"status-pill status-pill--accent\" for=\"plane-4\">Plane 4 &middot; Six Surfaces</label><label class=\"status-pill status-pill--info\" for=\"plane-3\">Plane 3 &middot; Encrypted Relay</label><label class=\"status-pill status-pill--warn\" for=\"plane-2\">Plane 2 &middot; Policy Kernel</label><label class=\"status-pill status-pill--ok\" for=\"plane-1\">Plane 1 &middot; OS Sandbox</label></div>\
+<div class=\"plane-inspector\">\
+<div class=\"plane-detail plane-detail-1\"><strong>Plane 01 &middot; OS Sandbox</strong><p>Runs agent commands inside isolated worktrees with Linux Landlock/seccomp or macOS Seatbelt so host keys stay unreachable.</p></div>\
+<div class=\"plane-detail plane-detail-2\"><strong>Plane 02 &middot; Policy Kernel (<code>srxd</code>)</strong><p>Checks every request with fail-closed Cedar rules and records atomic file checkpoints so <code>/undo</code> restores state without rewriting audit history.</p></div>\
+<div class=\"plane-detail plane-detail-3\"><strong>Plane 03 &middot; Encrypted Relay</strong><p>Carries typed RPC traffic over end-to-end encrypted channels so remote devices approve actions without exposing plaintext code.</p></div>\
+<div class=\"plane-detail plane-detail-4\"><strong>Plane 04 &middot; Six Surfaces</strong><p>Projects the same workspace across CLI, TUI, Desktop GUI, Web, Mobile, and TV with zero duplicate daemon logic.</p></div>\
+</div>\
 </div>\
 <div class=\"stack-scene\"><div class=\"stack-iso\">\
-<div class=\"stack-layer stack-l1\"><span class=\"stack-tag\">PLANE 01 &middot; SANDBOX</span><span class=\"stack-title\">MicroVM &middot; OS LSM &middot; CoW Worktree</span></div>\
-<div class=\"stack-layer stack-l2\"><span class=\"stack-tag\">PLANE 02 &middot; KERNEL</span><span class=\"stack-title\">srxd &middot; Cedar Gate &middot; CAS /undo</span></div>\
-<div class=\"stack-layer stack-l3\"><span class=\"stack-tag\">PLANE 03 &middot; TRANSPORT</span><span class=\"stack-title\">Typed IPC &middot; srx-relay (E2EE)</span></div>\
-<div class=\"stack-layer stack-l4\"><span class=\"stack-tag\">PLANE 04 &middot; SURFACES</span><span class=\"stack-title\">CLI &middot; TUI &middot; GUI &middot; Web &middot; Mobile &middot; TV</span></div>\
+<label class=\"stack-layer stack-l1\" for=\"plane-1\"><span class=\"stack-tag\">PLANE 01 &middot; SANDBOX</span><span class=\"stack-title\">OS Sandbox &middot; Isolated Worktree</span></label>\
+<label class=\"stack-layer stack-l2\" for=\"plane-2\"><span class=\"stack-tag\">PLANE 02 &middot; KERNEL</span><span class=\"stack-title\">Policy Kernel &middot; Atomic /undo</span></label>\
+<label class=\"stack-layer stack-l3\" for=\"plane-3\"><span class=\"stack-tag\">PLANE 03 &middot; TRANSPORT</span><span class=\"stack-title\">Typed IPC &middot; Encrypted Relay</span></label>\
+<label class=\"stack-layer stack-l4\" for=\"plane-4\"><span class=\"stack-tag\">PLANE 04 &middot; SURFACES</span><span class=\"stack-title\">CLI &middot; TUI &middot; GUI &middot; Web &middot; Mobile &middot; TV</span></label>\
 </div></div>\
 </div>\n\
 </section>\n\
@@ -2070,12 +2107,14 @@ fn build_website(
 <div class=\"card span-6\">\
 <div class=\"eyebrow\">v0.1.0 CI EXIT BUDGETS (PRE-BINARY TARGETS)</div>\
 <p class=\"muted\">Pre-binary targets from <code>README.md</code> compared against Electron ADE idle baselines (741–2,397 MiB).</p>\
+<div class=\"budget-split\">\
+<div class=\"ring-gauge\"><svg viewBox=\"0 0 100 100\" role=\"img\" aria-label=\"Target desktop memory under one quarter of Electron baseline\"><circle class=\"ring-track\" cx=\"50\" cy=\"50\" r=\"40\"/><circle class=\"ring-arc\" cx=\"50\" cy=\"50\" r=\"40\"/><text class=\"ring-val\" x=\"50\" y=\"49\" text-anchor=\"middle\">38x</text><text class=\"ring-sub\" x=\"50\" y=\"63\" text-anchor=\"middle\">floor target</text></svg></div>\
 <div class=\"bar-list\">\
 <div class=\"bar-row\"><span>srx-pty target (&lt;2%)</span><div class=\"bar-track\"><div class=\"bar-fill bar-fill--ok bar-w-3\"></div></div><span class=\"bar-num\">&lt;15 MiB</span></div>\
 <div class=\"bar-row\"><span>srxd daemon (&lt;7%)</span><div class=\"bar-track\"><div class=\"bar-fill bar-fill--gold bar-w-9\"></div></div><span class=\"bar-num\">&lt;50 MiB</span></div>\
 <div class=\"bar-row\"><span>srx-ui PSS (&le;24%)</span><div class=\"bar-track\"><div class=\"bar-fill bar-fill--info bar-w-24\"></div></div><span class=\"bar-num\">&le;180 MiB</span></div>\
 <div class=\"bar-row\"><span>Electron ADE baseline</span><div class=\"bar-track\"><div class=\"bar-fill bar-fill--danger bar-w-100\"></div></div><span class=\"bar-num\">741–2,397 MiB</span></div>\
-</div></div>\
+</div></div></div>\
 <div class=\"card span-6\">\
 <div class=\"eyebrow\">CLEAN-ROOM ECOSYSTEM AUDIT ({} TOOLS)</div>\
 {verdict_svg}\
@@ -2097,8 +2136,24 @@ fn build_website(
 <tr><td>Signed multi-OS binaries</td><td><span class=\"status-pill status-pill--warn\">Pre-GA</span></td><td><code>v0.1.0</code> signed installers with <code>SHA256SUMS.sig</code></td></tr>\
 <tr><td>Web workspace (<code>app.sharbh.dev</code>)</td><td><span class=\"status-pill status-pill--info\">Planned</span></td><td><code>v0.3.0</code> staged &mdash; Access-Gated (pure-Rust <code>srx-web</code> and blind E2EE relay)</td></tr>\
 </tbody></table></div>\n\
-<div class=\"section-head\"><div><div class=\"eyebrow\">{} SYMMETRIC IPC &amp; BLIND-RELAY BUS</div><h2>Hover Any Surface to Trace Its Conduit</h2></div><a class=\"btn\" href=\"{}\">Security Boundary {}</a></div>\
-<div class=\"topo-wrap reveal-item\">{}</div>\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">{} SYMMETRIC IPC &amp; BLIND-RELAY BUS</div><h2>Select or Hover Any Surface to Trace Its Conduit</h2></div><a class=\"btn\" href=\"{}\">Security Boundary {}</a></div>\
+<div class=\"topo-wrap reveal-item\">\
+<input class=\"topo-radio\" type=\"radio\" name=\"topo-focus\" id=\"topo-all\" checked>\
+<input class=\"topo-radio\" type=\"radio\" name=\"topo-focus\" id=\"topo-cli\">\
+<input class=\"topo-radio\" type=\"radio\" name=\"topo-focus\" id=\"topo-tui\">\
+<input class=\"topo-radio\" type=\"radio\" name=\"topo-focus\" id=\"topo-gui\">\
+<input class=\"topo-radio\" type=\"radio\" name=\"topo-focus\" id=\"topo-web\">\
+<input class=\"topo-radio\" type=\"radio\" name=\"topo-focus\" id=\"topo-mob\">\
+<input class=\"topo-radio\" type=\"radio\" name=\"topo-focus\" id=\"topo-tv\">\
+<div class=\"topo-controls\" role=\"group\" aria-label=\"Highlight surface conduit\">\
+<label class=\"topo-pill\" for=\"topo-all\">All</label>\
+<label class=\"topo-pill\" for=\"topo-cli\">CLI</label>\
+<label class=\"topo-pill\" for=\"topo-tui\">TUI</label>\
+<label class=\"topo-pill\" for=\"topo-gui\">Desktop</label>\
+<label class=\"topo-pill\" for=\"topo-web\">Web</label>\
+<label class=\"topo-pill\" for=\"topo-mob\">Mobile</label>\
+<label class=\"topo-pill\" for=\"topo-tv\">TV</label>\
+</div>{}</div>\n\
 </section>\n\
 <section id=\"live-playground\" class=\"reveal-card\">\n\
 <div class=\"reveal-item\">\
@@ -2143,6 +2198,7 @@ fn build_website(
         icon("book-open"),
         html_escape(&active_cta.tertiary_label),
         render_workspace_verify_panel(),
+        render_hero_diff_triage_panel(),
         themed_svg_pair(
             resolver,
             "topology",

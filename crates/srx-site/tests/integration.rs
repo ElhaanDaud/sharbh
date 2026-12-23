@@ -635,6 +635,12 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         "audit-rows",
         "stack-pills",
         "&lt;15 MiB",
+        "wb-4",
+        "hero-diff-fold",
+        "pop-cedar-proof",
+        "plane-inspector",
+        "topo-controls",
+        "ring-gauge",
     ] {
         assert!(web_home.contains(needle), "web home missing '{needle}'");
     }
