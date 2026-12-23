@@ -5,18 +5,22 @@ use srx_kernel::{AuditCategory, AuditLedger, BlobConfig, BreakerConfig};
 use srx_policy::CedarPolicyEngine;
 use srx_proto::{
     BLOB_POINTER_SCHEMA_VERSION, BlobArtifactKind, BlobAuditCounters, BlobDigestSet, BlobError,
-    BlobExplainRequest, BlobExportRequest, BlobHints, BlobImportRequest, BlobPointerManifest,
-    BlobStageState, BlobStatusRequest, BlobStopRequest, BlobSwarmSummary, BlobWorkerMode,
-    EgressTier, MIN_BLOB_PIECE_LENGTH, StagedBlobFile, StagedBlobReport, WORKER_ID_BLOB_BT_BYTES,
-    WORKER_ID_BLOB_IROH_BYTES,
+    BlobExplainRequest, BlobExportRequest, BlobFetchRequest, BlobHints, BlobImportRequest,
+    BlobPointerManifest, BlobSeedRequest, BlobStageState, BlobStatusRequest, BlobStopRequest,
+    BlobSwarmSummary, BlobWorkerMode, EXT_TAG_TRACE_CTX, EgressTier, ExtTlvEntry,
+    MIN_BLOB_PIECE_LENGTH, StagedBlobFile, StagedBlobReport, WORKER_ID_BLOB_BT_BYTES,
+    WORKER_ID_BLOB_IROH_BYTES, encode_ext_tlv,
 };
 use srx_sandbox_sys::{JailPlan, spawn_confined_process};
 use srx_store::AuditStore;
-use srxd::blob::{BlobRuntime, estimate_model_mib};
+use srxd::blob::{
+    BlobRuntime, build_worker_jail_plan, estimate_model_mib, resolve_blob_worker_bin,
+};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::Mutex;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 fn unique_temp_dir(label: &str) -> PathBuf {
     let nanos = SystemTime::now()
@@ -385,4 +389,203 @@ fn gc_dedup_stop_import_export_and_explain_round_trip() {
     assert!(!explained.target.contains("leak"));
 
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn build_worker_jail_plan_enforces_egress_and_writable_staging_only() {
+    let bin = Path::new("/opt/sharbh/bin/srx-blob");
+    let cas = Path::new("/var/sharbh/blobs/blake3");
+    let stage = Path::new("/var/sharbh/blobs/.staging/run-1");
+
+    let airgap = build_worker_jail_plan(
+        BlobWorkerMode::IrohPrivate,
+        bin,
+        cas,
+        stage,
+        EgressTier::AirgapLocal,
+        true,
+    );
+    assert!(airgap.deny_network);
+    assert!(!airgap.allow_network_bind);
+    assert!(!airgap.allow_network_inbound);
+    assert!(!airgap.allow_udp);
+    assert!(airgap.use_seatbelt_if_available);
+    assert_eq!(
+        airgap.writable_dirs,
+        vec![stage.to_string_lossy().into_owned()]
+    );
+    assert!(
+        airgap
+            .read_only_mounts
+            .contains(&cas.to_string_lossy().into_owned())
+    );
+    assert!(
+        airgap
+            .read_only_mounts
+            .contains(&"/opt/sharbh/bin".to_owned())
+    );
+
+    let mesh = build_worker_jail_plan(
+        BlobWorkerMode::IrohPrivate,
+        bin,
+        cas,
+        stage,
+        EgressTier::LanVpnMesh,
+        true,
+    );
+    assert!(!mesh.deny_network);
+    assert!(mesh.allow_network_bind);
+    assert!(mesh.allow_network_inbound);
+    assert!(mesh.allow_udp);
+    assert!(mesh.stdio_piped);
+}
+
+#[test]
+fn live_srxd_spawns_srx_blob_seed_and_fetch_with_trace_ctx_and_promotion() {
+    if resolve_blob_worker_bin().is_err() {
+        if std::env::var_os("SRX_BLOB_BIN").is_some() {
+            panic!("SRX_BLOB_BIN is set but invalid");
+        }
+        eprintln!("skipping live_srxd_spawns_srx_blob test (srx-blob not built)");
+        return;
+    }
+
+    let seed_dir = unique_temp_dir("live-seed");
+    let fetch_dir = unique_temp_dir("live-fetch");
+    let seeder_rt = match BlobRuntime::open(seed_dir.clone(), BlobConfig::default()) {
+        Ok(r) => r,
+        Err(e) => panic!("open seeder runtime: {e}"),
+    };
+    let fetcher_rt = match BlobRuntime::open(fetch_dir.clone(), BlobConfig::default()) {
+        Ok(r) => r,
+        Err(e) => panic!("open fetcher runtime: {e}"),
+    };
+
+    let src = seed_dir.join("model.gguf");
+    let mut payload = b"GGUF".to_vec();
+    payload.extend_from_slice(&[3u8, 0, 0, 0]);
+    payload.extend_from_slice(b"phase4b-live-srxd-worker-pipe-content");
+    assert!(fs::write(&src, &payload).is_ok());
+
+    let manifest = match seeder_rt.import_local_artifact(&BlobImportRequest {
+        source_path: src.to_string_lossy().into_owned(),
+        name: "model.gguf".to_owned(),
+        private: true,
+        artifact_kind: BlobArtifactKind::ModelGguf,
+        sign_sshsig: false,
+    }) {
+        Ok(m) => m,
+        Err(e) => panic!("import_local_artifact: {e}"),
+    };
+
+    let trace_val = [0x99u8; 24];
+    let trace_hex = hex_lower(&trace_val);
+    let ext_bytes = match encode_ext_tlv(&[ExtTlvEntry {
+        tag: EXT_TAG_TRACE_CTX,
+        flags: 0,
+        value: trace_val.to_vec(),
+    }]) {
+        Ok(b) => b,
+        Err(e) => panic!("encode_ext_tlv: {e}"),
+    };
+
+    // Pass use_seatbelt = false for single-host loopback QUIC transfer; production passes true.
+    let seed_resp = match seeder_rt.seed_via_worker(
+        &BlobSeedRequest {
+            name: manifest.digests.btmh_sha256.clone(),
+            oneshot: false,
+            idle_timeout_s: 60,
+        },
+        EgressTier::LanVpnMesh,
+        &ext_bytes,
+        1_000,
+        false,
+    ) {
+        Ok(r) => r,
+        Err(e) => panic!("seed_via_worker: {e:?}"),
+    };
+    assert_eq!(seed_resp.trace_ctx_hex.as_deref(), Some(trace_hex.as_str()));
+    assert_eq!(seed_resp.iroh_blake3, manifest.digests.iroh_blake3);
+
+    // 1. Standard CAS fetch with exit-before-verify, chmod 0400, and audit trail.
+    let audit_db = Mutex::new(match AuditStore::open_in_memory(BreakerConfig::default()) {
+        Ok(a) => a,
+        Err(e) => panic!("open audit: {e}"),
+    });
+    let fetch_resp = match fetcher_rt.fetch_via_worker(
+        &BlobFetchRequest {
+            target: manifest.name.clone(),
+            to_model: false,
+            seed_after: false,
+            approval_receipt_id: None,
+            peer_addr_json: Some(seed_resp.endpoint_addr_json.clone()),
+            manifest: Some(manifest.clone()),
+        },
+        EgressTier::LanVpnMesh,
+        &audit_db,
+        &ext_bytes,
+        2_000,
+        false,
+    ) {
+        Ok(r) => r,
+        Err(e) => panic!("fetch_via_worker (CAS): {e:?}"),
+    };
+    assert_eq!(
+        fetch_resp.trace_ctx_hex.as_deref(),
+        Some(trace_hex.as_str())
+    );
+    assert!(fetch_resp.staged_model_path.is_none());
+    assert_eq!(fetch_resp.files.len(), 1);
+    let cas_file = Path::new(&fetch_resp.cas_dir).join(&fetch_resp.files[0].cas_digest);
+    assert_eq!(fs::read(&cas_file).ok(), Some(payload.clone()));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(&cas_file)
+            .map(|m| m.permissions().mode() & 0o777)
+            .unwrap_or(0);
+        assert_eq!(mode, 0o400);
+    }
+    let audit_guard = audit_db.lock().unwrap_or_else(|_| panic!("audit lock"));
+    let events = audit_guard
+        .recent_events(10, Some(AuditCategory::BlobTransfer))
+        .unwrap_or_else(|e| panic!("recent_events: {e}"));
+    assert_eq!(events.len(), 1);
+    assert_eq!(audit_guard.verify_chain(1, None), Ok(1));
+    drop(audit_guard);
+
+    // 2. to_model fetch writes verified 0400 staged GGUF for WeightCasStore move_from_staging.
+    let model_resp = match fetcher_rt.fetch_via_worker(
+        &BlobFetchRequest {
+            target: manifest.name.clone(),
+            to_model: true,
+            seed_after: false,
+            approval_receipt_id: None,
+            peer_addr_json: Some(seed_resp.endpoint_addr_json),
+            manifest: Some(manifest.clone()),
+        },
+        EgressTier::LanVpnMesh,
+        &audit_db,
+        &ext_bytes,
+        3_000,
+        false,
+    ) {
+        Ok(r) => r,
+        Err(e) => panic!("fetch_via_worker (to_model): {e:?}"),
+    };
+    let staged_model = PathBuf::from(
+        model_resp
+            .staged_model_path
+            .unwrap_or_else(|| panic!("expected staged_model_path")),
+    );
+    assert!(staged_model.is_file());
+    assert_eq!(fs::read(&staged_model).ok(), Some(payload));
+
+    // 3. Soft unload seeder cleanly within <= 2 seconds.
+    let t0 = Instant::now();
+    assert!(seeder_rt.soft_unload_seeder(&manifest.digests.btmh_sha256, 2_000, &ext_bytes));
+    assert!(t0.elapsed() <= Duration::from_secs(2));
+
+    let _ = fs::remove_dir_all(&seed_dir);
+    let _ = fs::remove_dir_all(&fetch_dir);
 }

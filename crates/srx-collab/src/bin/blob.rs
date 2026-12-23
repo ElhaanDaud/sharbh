@@ -4,18 +4,26 @@
 //! Lazy, sandboxed `srx-blob` worker binary (`ADR-0016`, `required-features = ["blob-iroh"]`).
 //!
 //! Keeps `rustls` and `iroh` completely out of `srxd`. Supports `--mode iroh-private`
-//! (authenticated `iroh-blobs` transfers) and fails closed on `--mode bt-public` until
-//! Phase 5 `--features blob-bt` ships a compliant BitTorrent peer-wire engine.
+//! (authenticated `iroh-blobs` transfers over framed `WorkerPipe` IPC) and fails closed
+//! on `--mode bt-public` until Phase 5 `--features blob-bt` ships a compliant peer-wire engine.
 
+use iroh::EndpointAddr;
 use srx_collab::iroh::IrohBlobNode;
-use srx_proto::rpc_kind::{CMD_BLOB_WORKER_PROGRESS, CMD_BLOB_WORKER_SOFT_UNLOAD};
-use srx_proto::{
-    BlobError, BlobStageState, BlobWorkerProgress, FrameFlags, ProtoVersion, RpcEnvelope,
-    StreamSeqTracker, decode_worker_frame, encode_worker_frame,
+use srx_proto::rpc_kind::{
+    CMD_BLOB_WORKER_FETCH, CMD_BLOB_WORKER_PROGRESS, CMD_BLOB_WORKER_SEED,
+    CMD_BLOB_WORKER_SOFT_UNLOAD,
 };
-use std::io::{self, Read, Write};
+use srx_proto::{
+    BlobAuditCounters, BlobError, BlobSeedResponse, BlobStageState, BlobWorkerFetchRequest,
+    BlobWorkerProgress, BlobWorkerSeedRequest, EXT_TAG_TRACE_CTX, FRAME_HEADER_LEN, FrameFlags,
+    ProtoVersion, RpcEnvelope, SeedSessionStats, StagedBlobFile, StagedBlobReport,
+    StreamSeqTracker, decode_ext_tlv, decode_worker_frame, decode_worker_frame_header,
+    encode_worker_frame,
+};
+use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 const MAX_BLOB_WORKER_FRAME_BYTES: usize = 1_048_576;
 const MAX_IDLE_TIMEOUT_SECS: u64 = 86_400;
@@ -161,15 +169,55 @@ fn parse_args() -> Result<Option<BlobCli>, String> {
     }))
 }
 
-fn emit_frame(seq: u64, kind: u16, body: Vec<u8>) -> Result<(), String> {
+fn hex_lower(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+fn decode_hex_32(s: &str) -> Result<[u8; 32], String> {
+    if s.len() != 64 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("expected 64-hex digest".to_owned());
+    }
+    let mut out = [0u8; 32];
+    for (i, slot) in out.iter_mut().enumerate() {
+        *slot =
+            u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).map_err(|_| "invalid hex".to_owned())?;
+    }
+    Ok(out)
+}
+
+fn extract_trace_ctx_hex(ext_bytes: &[u8]) -> Option<String> {
+    if ext_bytes.is_empty() {
+        return None;
+    }
+    let entries = decode_ext_tlv(ext_bytes, &[EXT_TAG_TRACE_CTX]).ok()?;
+    entries
+        .into_iter()
+        .find(|e| e.tag == EXT_TAG_TRACE_CTX)
+        .map(|e| hex_lower(&e.value))
+}
+
+fn emit_frame(
+    next_tx_seq: &mut u64,
+    flags: FrameFlags,
+    kind: u16,
+    ext_bytes: &[u8],
+    body: Vec<u8>,
+) -> Result<(), String> {
+    let seq = *next_tx_seq;
+    *next_tx_seq = next_tx_seq.saturating_add(1);
     let env = RpcEnvelope {
         proto_version: ProtoVersion::CURRENT,
         kind,
-        ext_bytes: Vec::new(),
+        ext_bytes: ext_bytes.to_vec(),
         body_bytes: body,
     };
-    let wire = encode_worker_frame(FrameFlags::empty(), seq, &env)
-        .map_err(|e| format!("encode_worker_frame: {e}"))?;
+    let wire =
+        encode_worker_frame(flags, seq, &env).map_err(|e| format!("encode_worker_frame: {e}"))?;
     let mut stdout = io::stdout().lock();
     stdout
         .write_all(&wire)
@@ -177,36 +225,264 @@ fn emit_frame(seq: u64, kind: u16, body: Vec<u8>) -> Result<(), String> {
         .map_err(|e| format!("write stdout frame: {e}"))
 }
 
-fn run_worker_pipe_loop() -> Result<(), String> {
-    let mut buf = Vec::new();
-    let mut stdin = io::stdin()
-        .lock()
-        .take((MAX_BLOB_WORKER_FRAME_BYTES as u64).saturating_add(1));
-    stdin
-        .read_to_end(&mut buf)
-        .map_err(|e| format!("read stdin pipe: {e}"))?;
-    if buf.len() > MAX_BLOB_WORKER_FRAME_BYTES {
+fn read_worker_frame<R: Read>(
+    reader: &mut R,
+    tracker: &mut StreamSeqTracker,
+) -> Result<Option<RpcEnvelope>, String> {
+    let mut hdr_buf = [0u8; FRAME_HEADER_LEN];
+    let mut filled = 0usize;
+    while filled < FRAME_HEADER_LEN {
+        match reader.read(&mut hdr_buf[filled..]) {
+            Ok(0) if filled == 0 => return Ok(None),
+            Ok(0) => return Err("truncated WorkerPipe frame header".to_owned()),
+            Ok(n) => filled += n,
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e) => return Err(format!("read WorkerPipe header: {e}")),
+        }
+    }
+    let hdr = decode_worker_frame_header(&hdr_buf)
+        .map_err(|e| format!("decode_worker_frame_header: {e}"))?;
+    let total_len = FRAME_HEADER_LEN
+        .checked_add(hdr.payload_len as usize)
+        .ok_or("WorkerPipe frame length overflow")?;
+    if total_len > MAX_BLOB_WORKER_FRAME_BYTES {
         return Err("stdin worker frame exceeds 1 MiB limit".to_owned());
     }
-    if buf.is_empty() {
-        return Ok(());
+    let mut frame_buf = vec![0u8; total_len];
+    frame_buf[..FRAME_HEADER_LEN].copy_from_slice(&hdr_buf);
+    if hdr.payload_len > 0 {
+        reader
+            .read_exact(&mut frame_buf[FRAME_HEADER_LEN..])
+            .map_err(|e| format!("read WorkerPipe body: {e}"))?;
     }
-    let mut tracker = StreamSeqTracker::new();
-    let (_hdr, env) =
-        decode_worker_frame(&buf, &mut tracker).map_err(|e| format!("decode_worker_frame: {e}"))?;
-    if env.kind == CMD_BLOB_WORKER_SOFT_UNLOAD {
-        let progress = BlobWorkerProgress {
-            transfer_id: [0u8; 16],
-            state: BlobStageState::Stopped,
-            bytes_done: 0,
-            total_bytes: 0,
-            peers: 0,
-        };
-        let body = serde_json::to_vec(&progress).map_err(|e| format!("encode progress: {e}"))?;
-        emit_frame(1, CMD_BLOB_WORKER_PROGRESS, body)?;
-        return Ok(());
-    }
+    let (_hdr, env) = decode_worker_frame(&frame_buf, tracker)
+        .map_err(|e| format!("decode_worker_frame: {e}"))?;
+    Ok(Some(env))
+}
+
+async fn handle_worker_fetch(
+    req: BlobWorkerFetchRequest,
+    ext_bytes: &[u8],
+    next_tx_seq: &mut u64,
+) -> Result<(), String> {
+    let remote_addr: EndpointAddr = serde_json::from_str(&req.peer_addr_json)
+        .map_err(|e| format!("parse EndpointAddr JSON: {e}"))?;
+    let hash = decode_hex_32(&req.manifest.digests.iroh_blake3)?;
+    let staging_dir = PathBuf::from(&req.staging_dir);
+    let iroh_store_dir = staging_dir.join(".iroh-fetch");
+    let slot_path = staging_dir.join("0.part");
+
+    let node = IrohBlobNode::start(&iroh_store_dir)
+        .await
+        .map_err(|e| format!("start iroh fetch node: {e}"))?;
+    let fetch_res = node
+        .fetch_to_staging_slot(hash, remote_addr, &slot_path)
+        .await;
+    let _ = node.shutdown().await;
+    let _ = std::fs::remove_dir_all(&iroh_store_dir);
+
+    let bytes_written = fetch_res.map_err(|e| format!("iroh fetch failed: {e}"))?;
+
+    let progress = BlobWorkerProgress {
+        transfer_id: req.transfer_id,
+        state: BlobStageState::Staged,
+        bytes_done: bytes_written,
+        total_bytes: req.manifest.total_bytes,
+        peers: 1,
+    };
+    let progress_body =
+        serde_json::to_vec(&progress).map_err(|e| format!("encode progress: {e}"))?;
+    emit_frame(
+        next_tx_seq,
+        FrameFlags::empty(),
+        CMD_BLOB_WORKER_PROGRESS,
+        ext_bytes,
+        progress_body,
+    )?;
+
+    let report = StagedBlobReport {
+        transfer_id: req.transfer_id,
+        manifest: req.manifest,
+        staging_dir: req.staging_dir,
+        files: vec![StagedBlobFile {
+            file_idx: 0,
+            rel_path: req.rel_path,
+            byte_len: bytes_written,
+            staging_slot: slot_path.to_string_lossy().into_owned(),
+        }],
+        audit: BlobAuditCounters {
+            dht_packets_sent: 0,
+            pex_peers_exchanged: 0,
+            lsd_packets_sent: 0,
+            ssrf_tracker_blocks: 0,
+            byzantine_pieces_dropped: 0,
+            egress_enforcement: "iroh_minimal".to_owned(),
+            tracker_hosts_sanitized: Vec::new(),
+        },
+    };
+    let report_body = serde_json::to_vec(&report).map_err(|e| format!("encode report: {e}"))?;
+    emit_frame(
+        next_tx_seq,
+        FrameFlags::RESPONSE,
+        CMD_BLOB_WORKER_FETCH,
+        ext_bytes,
+        report_body,
+    )?;
     Ok(())
+}
+
+async fn handle_worker_seed(
+    req: BlobWorkerSeedRequest,
+    staging_dir: &Path,
+    ext_bytes: &[u8],
+    next_tx_seq: &mut u64,
+    mut rx_tracker: StreamSeqTracker,
+) -> Result<(), String> {
+    let started = Instant::now();
+    let iroh_store_dir = staging_dir.join(".iroh-seed");
+    let node = IrohBlobNode::start(&iroh_store_dir)
+        .await
+        .map_err(|e| format!("start iroh seed node: {e}"))?;
+    let imported = node
+        .import_file(Path::new(&req.cas_file_path))
+        .await
+        .map_err(|e| format!("iroh import CAS file: {e}"))?;
+    let imported_hex = hex_lower(&imported);
+    if imported_hex != req.iroh_blake3 {
+        let _ = node.shutdown().await;
+        let _ = std::fs::remove_dir_all(&iroh_store_dir);
+        return Err(format!(
+            "BLAKE3 mismatch on seed import: expected {}, got {imported_hex}",
+            req.iroh_blake3
+        ));
+    }
+
+    let endpoint_addr_json = serde_json::to_string(&node.endpoint_addr())
+        .map_err(|e| format!("serialize EndpointAddr: {e}"))?;
+    let trace_ctx_hex = extract_trace_ctx_hex(ext_bytes);
+    let reply = BlobSeedResponse {
+        root_digest: req.root_digest.clone(),
+        iroh_blake3: imported_hex,
+        endpoint_addr_json,
+        pid: std::process::id(),
+        trace_ctx_hex,
+        stats: None,
+    };
+    let reply_body = serde_json::to_vec(&reply).map_err(|e| format!("encode seed reply: {e}"))?;
+    emit_frame(
+        next_tx_seq,
+        FrameFlags::RESPONSE,
+        CMD_BLOB_WORKER_SEED,
+        ext_bytes,
+        reply_body,
+    )?;
+
+    let (unload_tx, unload_rx) = tokio::sync::oneshot::channel::<Vec<u8>>();
+    let _stdin_task = tokio::task::spawn_blocking(move || {
+        let mut stdin = io::stdin().lock();
+        loop {
+            match read_worker_frame(&mut stdin, &mut rx_tracker) {
+                Ok(Some(env)) if env.kind == CMD_BLOB_WORKER_SOFT_UNLOAD => {
+                    let _ = unload_tx.send(env.ext_bytes);
+                    break;
+                }
+                Ok(Some(_)) => {}
+                Ok(None) | Err(_) => {
+                    let _ = unload_tx.send(Vec::new());
+                    break;
+                }
+            }
+        }
+    });
+
+    let wait_secs = u64::from(req.idle_timeout_s.clamp(1, 3600));
+    let stop_ext = tokio::select! {
+        res = unload_rx => res.unwrap_or_default(),
+        _ = tokio::signal::ctrl_c() => ext_bytes.to_vec(),
+        _ = tokio::time::sleep(Duration::from_secs(wait_secs)) => ext_bytes.to_vec(),
+    };
+
+    let _ = node.shutdown().await;
+    let _ = std::fs::remove_dir_all(&iroh_store_dir);
+
+    let emit_ext = if stop_ext.is_empty() {
+        ext_bytes
+    } else {
+        &stop_ext
+    };
+    let _stats = SeedSessionStats {
+        root_digest: req.root_digest,
+        bytes_uploaded: 0,
+        peers_served: 0,
+        duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+    };
+    let progress = BlobWorkerProgress {
+        transfer_id: [0u8; 16],
+        state: BlobStageState::Stopped,
+        bytes_done: 0,
+        total_bytes: 0,
+        peers: 0,
+    };
+    let progress_body =
+        serde_json::to_vec(&progress).map_err(|e| format!("encode stop progress: {e}"))?;
+    emit_frame(
+        next_tx_seq,
+        FrameFlags::empty(),
+        CMD_BLOB_WORKER_PROGRESS,
+        emit_ext,
+        progress_body,
+    )?;
+    Ok(())
+}
+
+async fn run_worker_pipe_loop(staging_dir: &Path) -> Result<(), String> {
+    let mut rx_tracker = StreamSeqTracker::new();
+    let mut next_tx_seq = 0u64;
+    let env = {
+        let mut stdin = io::stdin().lock();
+        read_worker_frame(&mut stdin, &mut rx_tracker)?
+    };
+    let Some(env) = env else {
+        return Ok(());
+    };
+    match env.kind {
+        CMD_BLOB_WORKER_FETCH => {
+            let req: BlobWorkerFetchRequest = serde_json::from_slice(&env.body_bytes)
+                .map_err(|e| format!("decode BlobWorkerFetchRequest: {e}"))?;
+            handle_worker_fetch(req, &env.ext_bytes, &mut next_tx_seq).await
+        }
+        CMD_BLOB_WORKER_SEED => {
+            let req: BlobWorkerSeedRequest = serde_json::from_slice(&env.body_bytes)
+                .map_err(|e| format!("decode BlobWorkerSeedRequest: {e}"))?;
+            handle_worker_seed(
+                req,
+                staging_dir,
+                &env.ext_bytes,
+                &mut next_tx_seq,
+                rx_tracker,
+            )
+            .await
+        }
+        CMD_BLOB_WORKER_SOFT_UNLOAD => {
+            let progress = BlobWorkerProgress {
+                transfer_id: [0u8; 16],
+                state: BlobStageState::Stopped,
+                bytes_done: 0,
+                total_bytes: 0,
+                peers: 0,
+            };
+            let body =
+                serde_json::to_vec(&progress).map_err(|e| format!("encode progress: {e}"))?;
+            emit_frame(
+                &mut next_tx_seq,
+                FrameFlags::empty(),
+                CMD_BLOB_WORKER_PROGRESS,
+                &env.ext_bytes,
+                body,
+            )
+        }
+        other => Err(format!("unsupported WorkerPipe opcode {other:#06x}")),
+    }
 }
 
 #[tokio::main]
@@ -232,7 +508,6 @@ async fn main() -> ExitCode {
         return ExitCode::from(2);
     }
 
-    let _ = &cli.staging_dir;
     if let Some(_hex) = cli.seed_oneshot {
         let node = match IrohBlobNode::start(&cli.cas_dir).await {
             Ok(n) => n,
@@ -241,13 +516,13 @@ async fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
-        let wait = std::time::Duration::from_secs(cli.idle_timeout_s.min(300));
+        let wait = Duration::from_secs(cli.idle_timeout_s.min(300));
         let _ = tokio::time::timeout(wait, tokio::signal::ctrl_c()).await;
         let _ = node.shutdown().await;
         return ExitCode::SUCCESS;
     }
 
-    if let Err(err) = run_worker_pipe_loop() {
+    if let Err(err) = run_worker_pipe_loop(&cli.staging_dir).await {
         eprintln!("ERROR: {err}");
         return ExitCode::FAILURE;
     }

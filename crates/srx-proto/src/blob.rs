@@ -153,7 +153,7 @@ pub struct BlobExportResponse {
     pub btmh_sha256: String,
 }
 
-/// Request DTO for `CMD_BLOB_FETCH` (`ClientPlane`) and `CMD_BLOB_WORKER_FETCH` (`WorkerPipe`).
+/// Request DTO for `CMD_BLOB_FETCH` (`ClientPlane`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BlobFetchRequest {
@@ -162,13 +162,75 @@ pub struct BlobFetchRequest {
     pub seed_after: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval_receipt_id: Option<[u8; 16]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peer_addr_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manifest: Option<BlobPointerManifest>,
 }
 
-/// Request DTO for `CMD_BLOB_SEED` (`ClientPlane`) and `CMD_BLOB_WORKER_SEED` (`WorkerPipe`).
+/// One promoted CAS file entry returned by `CMD_BLOB_FETCH` for local checkout.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BlobCheckoutFile {
+    pub rel_path: String,
+    pub cas_digest: String,
+    pub byte_len: u64,
+}
+
+/// Response DTO for `CMD_BLOB_FETCH` (`ClientPlane`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BlobFetchResponse {
+    pub manifest: BlobPointerManifest,
+    pub cas_dir: String,
+    pub files: Vec<BlobCheckoutFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub staged_model_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trace_ctx_hex: Option<String>,
+}
+
+/// Request DTO for `CMD_BLOB_SEED` (`ClientPlane`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BlobSeedRequest {
     pub name: String,
+    pub oneshot: bool,
+    pub idle_timeout_s: u32,
+}
+
+/// Response DTO for `CMD_BLOB_SEED` (`ClientPlane` and `WorkerPipe`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BlobSeedResponse {
+    pub root_digest: String,
+    pub iroh_blake3: String,
+    pub endpoint_addr_json: String,
+    pub pid: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trace_ctx_hex: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stats: Option<SeedSessionStats>,
+}
+
+/// Request DTO for `CMD_BLOB_WORKER_FETCH` (`WorkerPipe`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BlobWorkerFetchRequest {
+    pub transfer_id: [u8; 16],
+    pub manifest: BlobPointerManifest,
+    pub peer_addr_json: String,
+    pub staging_dir: String,
+    pub rel_path: String,
+}
+
+/// Request DTO for `CMD_BLOB_WORKER_SEED` (`WorkerPipe`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BlobWorkerSeedRequest {
+    pub root_digest: String,
+    pub iroh_blake3: String,
+    pub cas_file_path: String,
     pub oneshot: bool,
     pub idle_timeout_s: u32,
 }
@@ -349,5 +411,98 @@ mod tests {
 
         let unknown = br#"{"schema_version":1,"name":"x","private":true,"total_bytes":1,"piece_length":16384,"file_count":1,"artifact_kind":"dataset","digests":{"btmh_sha256":"a","iroh_blake3":"b"},"evil":true}"#;
         assert!(serde_json::from_slice::<BlobPointerManifest>(unknown).is_err());
+    }
+
+    #[test]
+    fn phase4b_worker_and_client_dtos_round_trip_and_deny_unknown_fields() {
+        let manifest = BlobPointerManifest {
+            schema_version: BLOB_POINTER_SCHEMA_VERSION,
+            name: String::from("weights.gguf"),
+            private: true,
+            total_bytes: 128,
+            piece_length: MIN_BLOB_PIECE_LENGTH,
+            file_count: 1,
+            artifact_kind: BlobArtifactKind::ModelGguf,
+            digests: BlobDigestSet {
+                btmh_sha256: String::from("aa"),
+                iroh_blake3: String::from("bb"),
+                btih_sha1: None,
+                file_sha256: None,
+            },
+            torrent_meta_blake3: None,
+            hints: BlobHints::default(),
+            sshsig: None,
+        };
+        let fetch_req = BlobFetchRequest {
+            target: String::from("weights.gguf"),
+            to_model: true,
+            seed_after: false,
+            approval_receipt_id: None,
+            peer_addr_json: Some(String::from("{}")),
+            manifest: Some(manifest.clone()),
+        };
+        let raw = serde_json::to_vec(&fetch_req).unwrap_or_else(|e| panic!("enc fetch_req: {e}"));
+        let dec: BlobFetchRequest =
+            serde_json::from_slice(&raw).unwrap_or_else(|e| panic!("dec fetch_req: {e}"));
+        assert_eq!(dec, fetch_req);
+
+        let fetch_resp = BlobFetchResponse {
+            manifest: manifest.clone(),
+            cas_dir: String::from("/tmp/cas"),
+            files: vec![BlobCheckoutFile {
+                rel_path: String::from("weights.gguf"),
+                cas_digest: String::from("bb"),
+                byte_len: 128,
+            }],
+            staged_model_path: Some(String::from("/tmp/staged.gguf")),
+            trace_ctx_hex: Some(String::from("0102")),
+        };
+        let raw = serde_json::to_vec(&fetch_resp).unwrap_or_else(|e| panic!("enc fetch_resp: {e}"));
+        let dec: BlobFetchResponse =
+            serde_json::from_slice(&raw).unwrap_or_else(|e| panic!("dec fetch_resp: {e}"));
+        assert_eq!(dec, fetch_resp);
+        assert!(
+            serde_json::from_slice::<BlobFetchResponse>(br#"{"manifest":null,"extra":1}"#).is_err()
+        );
+
+        let seed_resp = BlobSeedResponse {
+            root_digest: String::from("aa"),
+            iroh_blake3: String::from("bb"),
+            endpoint_addr_json: String::from("{}"),
+            pid: 42,
+            trace_ctx_hex: Some(String::from("0304")),
+            stats: None,
+        };
+        let raw = serde_json::to_vec(&seed_resp).unwrap_or_else(|e| panic!("enc seed_resp: {e}"));
+        let dec: BlobSeedResponse =
+            serde_json::from_slice(&raw).unwrap_or_else(|e| panic!("dec seed_resp: {e}"));
+        assert_eq!(dec, seed_resp);
+        assert!(serde_json::from_slice::<BlobSeedResponse>(br#"{"root_digest":"a","iroh_blake3":"b","endpoint_addr_json":"{}","pid":1,"evil":true}"#).is_err());
+
+        let w_fetch = BlobWorkerFetchRequest {
+            transfer_id: [1u8; 16],
+            manifest,
+            peer_addr_json: String::from("{}"),
+            staging_dir: String::from("/tmp/stage"),
+            rel_path: String::from("weights.gguf"),
+        };
+        let raw = serde_json::to_vec(&w_fetch).unwrap_or_else(|e| panic!("enc w_fetch: {e}"));
+        let dec: BlobWorkerFetchRequest =
+            serde_json::from_slice(&raw).unwrap_or_else(|e| panic!("dec w_fetch: {e}"));
+        assert_eq!(dec, w_fetch);
+        assert!(serde_json::from_slice::<BlobWorkerFetchRequest>(br#"{"bad":true}"#).is_err());
+
+        let w_seed = BlobWorkerSeedRequest {
+            root_digest: String::from("aa"),
+            iroh_blake3: String::from("bb"),
+            cas_file_path: String::from("/tmp/cas/bb"),
+            oneshot: true,
+            idle_timeout_s: 30,
+        };
+        let raw = serde_json::to_vec(&w_seed).unwrap_or_else(|e| panic!("enc w_seed: {e}"));
+        let dec: BlobWorkerSeedRequest =
+            serde_json::from_slice(&raw).unwrap_or_else(|e| panic!("dec w_seed: {e}"));
+        assert_eq!(dec, w_seed);
+        assert!(serde_json::from_slice::<BlobWorkerSeedRequest>(br#"{"root_digest":"a","iroh_blake3":"b","cas_file_path":"/x","oneshot":false,"idle_timeout_s":10,"extra":1}"#).is_err());
     }
 }

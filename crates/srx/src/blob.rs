@@ -8,9 +8,10 @@ use srx_collab::sanitize_url_for_audit;
 use srx_policy::{CedarPolicyEngine, PolicyContext, PolicyRequest, PolicyVerdict};
 use srx_proto::{
     ActionRisk, AgentMode, AutonomyMode, BlobArtifactKind, BlobExplainRequest, BlobExplainResponse,
-    BlobExportRequest, BlobExportResponse, BlobFetchRequest, BlobImportRequest,
-    BlobPointerManifest, BlobSeedRequest, BlobStatusRequest, BlobStatusResponse, BlobStopRequest,
-    EgressTier, SandboxTier, SessionId, SocketPlane, SurfaceKind, TrustRank, rpc_kind,
+    BlobExportRequest, BlobExportResponse, BlobFetchRequest, BlobFetchResponse, BlobImportRequest,
+    BlobPointerManifest, BlobSeedRequest, BlobSeedResponse, BlobStatusRequest, BlobStatusResponse,
+    BlobStopRequest, EgressTier, ModelImportRequest, ModelImportResponse, SandboxTier, SessionId,
+    SocketPlane, SurfaceKind, TrustRank, rpc_kind,
 };
 use srx_sys::{CowClone, NativeCowClone, SysError};
 use std::fs;
@@ -88,6 +89,12 @@ pub enum BlobCommand {
         /// Seed verified content after fetch completes.
         #[arg(long)]
         seed_after: bool,
+        /// Check out verified CAS files into a local directory via NativeCowClone.
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Serialized `iroh::EndpointAddr` JSON for direct peer fetch.
+        #[arg(long)]
+        peer_addr_json: Option<String>,
         /// Override srxd state directory.
         #[arg(long)]
         state_dir: Option<PathBuf>,
@@ -247,7 +254,6 @@ pub fn explain_offline(target: &str) -> Result<BlobExplainResponse, String> {
 
 /// Checks out CAS-stored blob files into `dst_dir` via a symlink-rejecting `NativeCowClone::clone_tree`
 /// pass from a temporary materialization directory (`ADR-0016`).
-#[cfg_attr(not(test), expect(dead_code))]
 pub fn checkout_cas_files_cow(
     cas_dir: &Path,
     files: &[(String, String)],
@@ -410,6 +416,8 @@ pub fn cmd_blob(cmd: BlobCommand) -> ExitCode {
             target,
             to_model,
             seed_after,
+            out,
+            peer_addr_json,
             state_dir,
             json,
         } => {
@@ -418,20 +426,56 @@ pub fn cmd_blob(cmd: BlobCommand) -> ExitCode {
                 to_model,
                 seed_after,
                 approval_receipt_id: None,
+                peer_addr_json,
+                manifest: None,
             };
             let sdir = resolve_state_dir(state_dir);
-            match crate::client::rpc_call_structured::<_, serde_json::Value>(
+            let resp = match crate::client::rpc_call_structured::<_, BlobFetchResponse>(
                 &sdir,
                 SocketPlane::Client,
                 rpc_kind::CMD_BLOB_FETCH,
                 &req,
             ) {
-                Ok(val) => print_json_or_text(&val, json, || val.to_string()),
+                Ok(r) => r,
                 Err(e) => {
                     eprintln!("error: {e}");
-                    ExitCode::FAILURE
+                    return ExitCode::FAILURE;
+                }
+            };
+            if to_model && let Some(staged_path) = resp.staged_model_path.clone() {
+                let model_req = ModelImportRequest {
+                    source_path: staged_path.clone(),
+                    move_from_staging: Some(staged_path),
+                };
+                if let Err(e) = crate::client::rpc_call_structured::<_, ModelImportResponse>(
+                    &sdir,
+                    SocketPlane::Client,
+                    rpc_kind::CMD_LLM_MODEL_IMPORT,
+                    &model_req,
+                ) {
+                    eprintln!("error: failed to promote staged GGUF into WeightCasStore: {e}");
+                    return ExitCode::FAILURE;
                 }
             }
+            if let Some(dst_dir) = out {
+                let pairs: Vec<(String, String)> = resp
+                    .files
+                    .iter()
+                    .map(|f| (f.rel_path.clone(), f.cas_digest.clone()))
+                    .collect();
+                if let Err(e) = checkout_cas_files_cow(Path::new(&resp.cas_dir), &pairs, &dst_dir) {
+                    eprintln!("error: CoW checkout failed: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+            print_json_or_text(&resp, json, || {
+                format!(
+                    "fetched {} ({} files, btmh_sha256={})",
+                    resp.manifest.name,
+                    resp.files.len(),
+                    resp.manifest.digests.btmh_sha256
+                )
+            })
         }
         BlobCommand::Seed {
             name,
@@ -446,13 +490,18 @@ pub fn cmd_blob(cmd: BlobCommand) -> ExitCode {
                 idle_timeout_s,
             };
             let sdir = resolve_state_dir(state_dir);
-            match crate::client::rpc_call_structured::<_, serde_json::Value>(
+            match crate::client::rpc_call_structured::<_, BlobSeedResponse>(
                 &sdir,
                 SocketPlane::Client,
                 rpc_kind::CMD_BLOB_SEED,
                 &req,
             ) {
-                Ok(val) => print_json_or_text(&val, json, || val.to_string()),
+                Ok(resp) => print_json_or_text(&resp, json, || {
+                    format!(
+                        "seeding {} pid={} addr={}",
+                        resp.root_digest, resp.pid, resp.endpoint_addr_json
+                    )
+                }),
                 Err(e) => {
                     eprintln!("error: {e}");
                     ExitCode::FAILURE
@@ -590,6 +639,10 @@ mod tests {
             "eval-set",
             "--to-model",
             "--seed-after",
+            "--out",
+            "checkout-dir",
+            "--peer-addr-json",
+            "{}",
         ]);
         assert!(fetch.is_ok());
 

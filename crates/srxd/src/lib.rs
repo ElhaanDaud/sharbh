@@ -951,10 +951,18 @@ impl DaemonRuntime {
                 if !explain.allowed {
                     return Err(DaemonError::Policy(explain.reason));
                 }
-                Err(DaemonError::BadRequest(
-                    "remote swarm fetch requires active srx-blob --mode iroh-private worker"
-                        .to_owned(),
-                ))
+                let resp = self
+                    .blob
+                    .fetch_via_worker(
+                        &req,
+                        self.axes.egress,
+                        &self.audit_db,
+                        &env.ext_bytes,
+                        SystemClock.now_ns(),
+                        true,
+                    )
+                    .map_err(|e| DaemonError::BadRequest(format!("{e:?}")))?;
+                encode_json(&resp)
             }
             rpc_kind::CMD_BLOB_SEED => {
                 if plane == SocketPlane::Worker {
@@ -975,9 +983,17 @@ impl DaemonRuntime {
                 if !explain.allowed {
                     return Err(DaemonError::Policy(explain.reason));
                 }
-                Err(DaemonError::BadRequest(
-                    "seeding requires active srx-blob --mode iroh-private worker".to_owned(),
-                ))
+                let resp = self
+                    .blob
+                    .seed_via_worker(
+                        &req,
+                        self.axes.egress,
+                        &env.ext_bytes,
+                        SystemClock.now_ns(),
+                        true,
+                    )
+                    .map_err(|e| DaemonError::BadRequest(format!("{e:?}")))?;
+                encode_json(&resp)
             }
             rpc_kind::CMD_BLOB_STATUS => {
                 if plane == SocketPlane::Worker {
