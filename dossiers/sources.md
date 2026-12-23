@@ -160,6 +160,7 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `kubernetes/helm` | [helm](./helm/README.md) | Transferred to `helm/helm` (verified 2026-12-23) |
 | `windmilleng/tilt` | [tilt](./tilt/README.md) | Transferred to `tilt-dev/tilt` (verified 2026-12-23) |
 | `rancher/k3s` | [k3s](./k3s/README.md) | Transferred to `k3s-io/k3s` (verified 2026-12-23) |
+| `jetstack/cert-manager` | [cert-manager](./cert-manager/README.md) | Transferred to `cert-manager/cert-manager` (verified 2026-12-23) |
 
 ---
 
