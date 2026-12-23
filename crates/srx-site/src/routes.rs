@@ -1001,6 +1001,7 @@ fn render_docs_hub(
                 ("Guide", "workbench") => "Guide &middot; Desktop Workbench",
                 ("Guide", "diligence") => "Guide &middot; Diligence Brief",
                 ("Guide", "proof") => "Guide &middot; Containment Proof",
+                ("Guide", "faq") => "Guide &middot; Enterprise FAQ",
                 ("Guide", "mesh") => "Guide &middot; Compute Mesh",
                 ("Guide", "narrative") => "Guide &middot; Narrative Playbook",
                 ("Guide", "pitch") => "Guide &middot; Pitch Deck",
@@ -1008,6 +1009,8 @@ fn render_docs_hub(
                 ("Guide", "morph") => "Guide &middot; Morphing UI",
                 ("Guide", "voice") => "Guide &middot; Verbal Identity",
                 ("Guide", "t3code") => "Guide &middot; T3 Code Parity",
+                ("Guide", "showcase") => "Guide &middot; Live Showcase",
+                ("Guide", "testing") => "Guide &middot; Trinity TDD",
                 _ => badge,
             };
             s.push_str(&format!(

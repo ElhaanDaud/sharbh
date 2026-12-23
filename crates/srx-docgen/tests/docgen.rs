@@ -931,6 +931,49 @@ fn readme_and_support_sync_blocks_link_morph_and_voice_guides() {
 }
 
 #[test]
+fn readme_and_support_sync_blocks_link_faq_proof_showcase_testing_and_deduplicate_narrative() {
+    let dir = temp_repo("faq-proof-showcase-testing");
+    seed_minimal_repo(&dir);
+    let facts = scan_repo(&dir).unwrap_or_else(|e| panic!("scan failed: {e}"));
+
+    let readme_drawer = srx_docgen::render::render_block("readme_research_drawer", &facts)
+        .unwrap_or_else(|| panic!("missing readme_research_drawer"));
+    let support_docs = srx_docgen::render::render_block("support_docs", &facts)
+        .unwrap_or_else(|| panic!("missing support_docs"));
+
+    for doc in [
+        "design/faq.md",
+        "design/proof.md",
+        "design/showcase.md",
+        "design/testing.md",
+    ] {
+        let needle = format!("[{doc}](./{doc})");
+        assert!(
+            readme_drawer.contains(&needle),
+            "readme_research_drawer missing {needle}: {readme_drawer}"
+        );
+        assert!(
+            support_docs.contains(&needle),
+            "support_docs missing {needle}: {support_docs}"
+        );
+    }
+
+    let narrative = "[design/narrative.md](./design/narrative.md)";
+    assert_eq!(
+        readme_drawer.matches(narrative).count(),
+        1,
+        "expected exactly one narrative link in readme_research_drawer: {readme_drawer}"
+    );
+    assert_eq!(
+        support_docs.matches(narrative).count(),
+        1,
+        "expected exactly one narrative link in support_docs: {support_docs}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn check_catches_unindexed_design_doc() {
     let dir = temp_repo("design-index");
     seed_minimal_repo(&dir);

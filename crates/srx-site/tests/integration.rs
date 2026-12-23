@@ -86,6 +86,7 @@ fn opencode_parity_website_routes_and_schemas_stay_zero_js() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -2101,7 +2102,7 @@ fn dual_targets_emit_latest_five_design_guides() {
         (
             "sublime",
             "Guide &middot; Sublime Parity",
-            "Sharbh 0.1.0 Sublime Text Full Multi-Surface Parity",
+            "Sharbh v0.1.0 Sublime Text Full Multi-Surface Parity",
         ),
         (
             "t3code",
@@ -2477,5 +2478,94 @@ fn dual_targets_emit_morph_and_voice_guides_and_deduplicate_icons() {
         1,
         "expected exactly one /docs/guides/icons/ link in web guides"
     );
+    let _ = fs::remove_dir_all(&web_out);
+}
+
+#[test]
+fn dual_targets_emit_proof_showcase_testing_and_faq_guides() {
+    let root = repo_root();
+    let expected = [
+        (
+            "faq",
+            "Guide &middot; Enterprise FAQ",
+            "Sharbh Enterprise Security and Pilot FAQ",
+        ),
+        (
+            "proof",
+            "Guide &middot; Containment Proof",
+            "Sharbh 4-Layer Offline Security Containment Proof",
+        ),
+        ("showcase", "Guide &middot; Live Showcase", "Live Showcase"),
+        (
+            "testing",
+            "Guide &middot; Trinity TDD",
+            "Trinity TDD and Real-Surface UI Testing",
+        ),
+    ];
+
+    let gh_out = temp_dir("pst-faq-gh-pages");
+    build_site(&BuildOptions {
+        target: SiteTarget::GhPages,
+        repo: root.clone(),
+        out: gh_out.clone(),
+        origin: "https://sharbhdev.github.io".to_owned(),
+        base_path: "/sharbh/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        attack_proof: None,
+        arcade_dir: None,
+        pitch_media_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
+    let gh_docs = fs::read_to_string(gh_out.join("docs/index.html"))
+        .unwrap_or_else(|e| panic!("read gh-pages docs/index.html failed: {e}"));
+    for (slug, eyebrow, needle) in expected {
+        let html = fs::read_to_string(gh_out.join(format!("guides/{slug}/index.html")))
+            .unwrap_or_else(|e| panic!("read guides/{slug}/index.html failed: {e}"));
+        assert!(html.contains("<article class=\"doc-article\">"));
+        assert!(
+            html.contains(needle),
+            "guides/{slug}/index.html missing '{needle}'"
+        );
+        assert!(gh_docs.contains(eyebrow), "gh docs missing '{eyebrow}'");
+        assert!(
+            gh_docs.contains(&format!("/sharbh/guides/{slug}/")),
+            "gh docs missing /sharbh/guides/{slug}/"
+        );
+    }
+    let _ = fs::remove_dir_all(&gh_out);
+
+    let web_out = temp_dir("pst-faq-website");
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root,
+        out: web_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        attack_proof: None,
+        arcade_dir: None,
+        pitch_media_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
+    let web_docs = fs::read_to_string(web_out.join("docs/index.html"))
+        .unwrap_or_else(|e| panic!("read website docs/index.html failed: {e}"));
+    for (slug, eyebrow, needle) in expected {
+        let html = fs::read_to_string(web_out.join(format!("docs/guides/{slug}/index.html")))
+            .unwrap_or_else(|e| panic!("read docs/guides/{slug}/index.html failed: {e}"));
+        assert!(html.contains("<article class=\"doc-article\">"));
+        assert!(
+            html.contains(needle),
+            "docs/guides/{slug}/index.html missing '{needle}'"
+        );
+        assert!(web_docs.contains(eyebrow), "web docs missing '{eyebrow}'");
+        assert!(
+            web_docs.contains(&format!("/docs/guides/{slug}/")),
+            "web docs missing /docs/guides/{slug}/"
+        );
+    }
     let _ = fs::remove_dir_all(&web_out);
 }

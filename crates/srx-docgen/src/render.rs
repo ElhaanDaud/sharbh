@@ -96,12 +96,13 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [design/faq.md](./design/faq.md) — Enterprise security, zero-custody, licensing, and Design Partner pilot FAQ.\n\
              * [design/proof.md](./design/proof.md) — Offline 4-layer security containment proof (`srx verify drill`, `sharbh.attack-proof/v1`).\n\
              * [design/mesh.md](./design/mesh.md) — Decentralized distributed compute and inference mesh architecture.\n\
-             * [design/narrative.md](./design/narrative.md) — Trinity canonical narrative playbook.\n\
              * [design/pitch.md](./design/pitch.md) — Trinity pitch deck and `/investors/` structure.\n\
              * [design/sublime.md](./design/sublime.md) — `0.1.0` Sublime Text core editing parity specification.\n\
              * [design/morph.md](./design/morph.md) — Core auto-detected Morphing UI (`F0`–`F4`), uncapped VRR refresh, and dual `UiCore`/`UiGlamour` leases.\n\
              * [design/voice.md](./design/voice.md) — Trinity verbal identity kit (`brand/VOICE.md`), locked taglines, phonetics, and `Apache-2.0` copy rules.\n\
              * [design/t3code.md](./design/t3code.md) — `0.1.0` T3 Code full parity specification.\n\
+             * [design/showcase.md](./design/showcase.md) — \"Attack vs. Contain\" live showcase (`sharbh.dev/showcase/` and `srx demo`).\n\
+             * [design/testing.md](./design/testing.md) — Trinity TDD and real-surface UI testing standard across `sharbh`, `prangri`, and `shulni`.\n\
              * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.\n\
              * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, first-party `Apache-2.0` vector IR icons, and TUI glyph fallbacks.\n\
              * [brand/fonts/README.md](./brand/fonts/README.md) — Clean-room `Apache-2.0` Sharbh Nerd Font suite (14 Normal, Mono, and Symbols variants).\n\
@@ -161,12 +162,13 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * **Enterprise security and pilot FAQ:** [design/faq.md](./design/faq.md)\n\
              * **Offline 4-layer containment proof:** [design/proof.md](./design/proof.md)\n\
              * **Distributed compute and inference mesh:** [design/mesh.md](./design/mesh.md)\n\
-             * **Trinity canonical narrative playbook:** [design/narrative.md](./design/narrative.md)\n\
              * **Trinity pitch deck specification:** [design/pitch.md](./design/pitch.md)\n\
              * **Sublime Text core editing parity:** [design/sublime.md](./design/sublime.md)\n\
              * **Auto-detected Morphing UI (`F0`–`F4`):** [design/morph.md](./design/morph.md)\n\
              * **Trinity verbal identity kit (`brand/VOICE.md`):** [design/voice.md](./design/voice.md)\n\
              * **T3 Code full parity:** [design/t3code.md](./design/t3code.md)\n\
+             * **\"Attack vs. Contain\" live showcase:** [design/showcase.md](./design/showcase.md)\n\
+             * **Trinity TDD and real-surface UI testing:** [design/testing.md](./design/testing.md)\n\
              * **Visual design system:** [brand/DESIGN.md](./brand/DESIGN.md)\n\
              * **Brand and UI iconography:** [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md)\n\
              * **Dossier catalog ({total_d} tools):** [dossiers/README.md](./dossiers/README.md)\n\

@@ -47,7 +47,7 @@ Five gaps block a clear, shareable 10-second web demonstration today:
 2. **Route collision risk with Morph Design:** [Morph Design](./morph.md) owns `/showcase/*` and `crates/srx-site/src/showcase.rs` with JavaScript WebGL2 rules that forbid `'wasm-unsafe-eval'`. Attack vs. Contain needs a disjoint top-level route prefix (`/contain/`).
 3. **Policy drift risk:** Hand-written browser regex checks drift from `policies/baseline.cedar`. Closed structured inputs checked against `CedarPolicyEngine` remove that drift.
 4. **Undo causality confusion:** If a page shows Block and Undo together, readers ask *"if blocked, why undo?"*. The page must separate the Beat 1 checkpoint from the Beat 2 block.
-5. **Evidence honesty (`P-06`) and CSP bounds:** A browser tab cannot run OS sandboxes or signed host receipts. `crates/srx-site/src/verify.rs` forbids `data:text/html`, inline `style="` attributes, and `blob:` or `data:` in arcade CSP rules in Cloudflare `_headers`.
+5. **Evidence honesty (`P-06`) and CSP bounds:** A browser tab cannot run OS sandboxes or signed host receipts. `crates/srx-site/src/verify.rs` forbids `data:` HTML URIs, inline `style` attributes, and `blob:` or `data:` in arcade CSP rules in Cloudflare `_headers`.
 
 Status in the current repository differs from earlier drafts: `crates/srx-kit/src/morph.rs` and `crates/srx/src/drill.rs` already exist on `main`. [Proof Design](./proof.md) lists three open seams (`srx-proxy` stdin broker and scrubber, `srx-kernel::config::repo_config_toml_to_jcs` with `OrgMdm` floor, and `export_dsse_bundle_with_mdm_override` in `crates/srx/src/audit.rs`) and reuses `srx_sandbox::types::EgressEnforcement` (`Strict`, `BestEffort`, `None`).
 
