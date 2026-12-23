@@ -430,6 +430,8 @@ pub struct SrxCapRing {
     ring_bytes: usize,
     max_ring_bytes: usize,
     last_non_pinned_sec: Option<u64>,
+    morph_startup_verdict: Option<crate::morph::MorphTransitionRecord>,
+    morph_transitions: VecDeque<crate::morph::MorphTransitionRecord>,
     secrets: LinearSecretMatcher,
 }
 
@@ -448,8 +450,35 @@ impl SrxCapRing {
             ring_bytes: 0,
             max_ring_bytes: max_ring_bytes.min(MAX_SRXCAP_RING_BYTES),
             last_non_pinned_sec: None,
+            morph_startup_verdict: None,
+            morph_transitions: VecDeque::new(),
             secrets: LinearSecretMatcher::new(),
         }
+    }
+
+    /// Pins the startup adaptive-fidelity probe verdict (never evicted).
+    pub fn record_morph_startup(&mut self, rec: crate::morph::MorphTransitionRecord) {
+        if self.morph_startup_verdict.is_none() {
+            self.morph_startup_verdict = Some(rec);
+        }
+    }
+
+    /// Appends a [`crate::morph::MorphTransitionRecord`], bypassing the `1/s` limiter for bursts.
+    pub fn record_morph_transition(&mut self, rec: crate::morph::MorphTransitionRecord) {
+        if self.morph_transitions.len() >= crate::morph::MAX_MORPH_TRANSITION_RECORDS {
+            self.morph_transitions.pop_front();
+        }
+        self.morph_transitions.push_back(rec);
+    }
+
+    /// Returns the pinned startup adaptive-fidelity verdict, if recorded.
+    pub const fn morph_startup_verdict(&self) -> Option<&crate::morph::MorphTransitionRecord> {
+        self.morph_startup_verdict.as_ref()
+    }
+
+    /// Returns the bounded ring of recent adaptive-fidelity transitions (up to 10).
+    pub fn morph_transitions(&self) -> &VecDeque<crate::morph::MorphTransitionRecord> {
+        &self.morph_transitions
     }
 
     /// Exports metadata lines after failing closed on any secret canary (`INV-GUI-11`, `VER-SURF-33`).

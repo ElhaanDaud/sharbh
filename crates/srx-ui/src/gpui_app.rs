@@ -759,7 +759,7 @@ impl SharbhDesktopView {
         self.shell.tv_focus
     }
 
-    /// Resolves the active 4-tier [`PacingTier`] (`Dormant0Hz`, `TvWallboard2Hz`, `BackgroundStream15Hz`, `Interactive120Hz`).
+    /// Resolves the active 4-tier [`PacingTier`] (`Dormant0Hz`, `TvWallboard2Hz`, `BackgroundStream15Hz`, `InteractiveNative`).
     pub fn active_pacing_tier(&self) -> PacingTier {
         let dormant =
             self.window_dormant || !self.streaming_enabled || !self.shell.live_state().connected;
@@ -1216,7 +1216,7 @@ impl SharbhDesktopView {
         match self.active_pacing_tier() {
             PacingTier::Dormant0Hz => None,
             PacingTier::TvWallboard2Hz => Some(crate::gpui::kiosk::TV_KIOSK_POLL_MS),
-            PacingTier::Interactive120Hz => Some(50),
+            PacingTier::InteractiveNative { .. } => Some(50),
             PacingTier::BackgroundStream15Hz => Some(500),
         }
     }

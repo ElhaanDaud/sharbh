@@ -1,0 +1,952 @@
+//! Pure-data, domain-free adaptive fidelity policy engine (`design/morph.md`).
+//!
+//! All state transitions use deterministic integer arithmetic (`u16` basis points and
+//! microsecond durations) with zero `#[repr(C)]`, zero GPU dependencies, and zero ADE
+//! domain imports so the module can migrate to `SharbhDev/prangri` in Stage 2.
+
+use serde::{Deserialize, Serialize};
+pub use srx_proto::FidelityProfile;
+use std::collections::VecDeque;
+
+/// Default display refresh rate in millihertz (`60 Hz`) used when probing reports `0`.
+pub const DEFAULT_REFRESH_MHZ: u32 = 60_000;
+/// Maximum refresh rate (Hz) at which `BackdropMode::Auto` enables compositor vibrancy.
+pub const BACKDROP_VIBRANCY_MAX_HZ: u32 = 144;
+/// Full effect mix in fixed-point basis points (`10_000 bps = 100%`).
+pub const EFFECT_MIX_FULL_BPS: u16 = 10_000;
+/// Integer EWMA weight (`0.25 = 2_500 bps`) applied to active-render P95 frame times.
+pub const EWMA_WEIGHT_BPS: u64 = 2_500;
+/// Active-render sliding window duration in milliseconds.
+pub const WINDOW_MS: u64 = 750;
+/// Sustained active-render frame-miss duration before soft demotion (ms).
+pub const SUSTAINED_MISS_MS: u64 = 250;
+/// Minimum active-render stability duration before automatic step-up (ms).
+pub const STABILITY_STEP_UP_MS: u64 = 5_000;
+/// Base step-up cooldown duration after a frame-miss demotion (ms).
+pub const BASE_COOLDOWN_MS: u64 = 30_000;
+/// Sliding window for counting repeated demotions to escalate backoff (ms).
+pub const BACKOFF_WINDOW_MS: u64 = 120_000;
+/// Soft cross-fade duration for non-critical fidelity changes (ms, `<= 300 ms`).
+pub const SOFT_FADE_MS: u16 = 250;
+/// Maximum finite settle horizon for active visual transitions (ms).
+pub const MAX_MOTION_HORIZON_MS: u16 = 300;
+/// Minimum interval between non-critical visual transitions (`<= 3 Hz`, WCAG 2.3.1).
+pub const NON_CRITICAL_RATE_LIMIT_MS: u64 = 350;
+/// Maximum RAM pressure threshold (`< 1,536 MiB`) triggering immediate drop.
+pub const CRITICAL_AVAILABLE_RAM_BYTES: u64 = 1_536 * 1024 * 1024;
+/// Elevated RAM pressure threshold (`< 3,072 MiB`) triggering soft drop.
+pub const ELEVATED_AVAILABLE_RAM_BYTES: u64 = 3_072 * 1024 * 1024;
+/// Critical Linux PSI threshold (`25% = 2_500 bps`).
+pub const CRITICAL_PSI_BPS: u16 = 2_500;
+/// Elevated Linux PSI threshold (`5% = 500 bps`).
+pub const ELEVATED_PSI_BPS: u16 = 500;
+/// Maximum retained `MorphTransitionRecord` entries drained into `SrxCapRing`.
+pub const MAX_MORPH_TRANSITION_RECORDS: usize = 10;
+
+/// Immutable `{ min, max }` [`FidelityProfile`] span declared by a host binary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TierRange {
+    pub min: FidelityProfile,
+    pub max: FidelityProfile,
+}
+
+impl TierRange {
+    /// Creates a bounded range; clamps `max` upward to `min` when inverted.
+    pub const fn new(min: FidelityProfile, max: FidelityProfile) -> Self {
+        let hi = if (max as u8) < (min as u8) { min } else { max };
+        Self { min, max: hi }
+    }
+
+    /// Clamps `profile` strictly inside `[self.min, self.max]`.
+    pub const fn clamp(self, profile: FidelityProfile) -> FidelityProfile {
+        if (profile as u8) < (self.min as u8) {
+            self.min
+        } else if (profile as u8) > (self.max as u8) {
+            self.max
+        } else {
+            profile
+        }
+    }
+}
+
+/// Window-creation-latched backdrop appearance policy.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BackdropMode {
+    #[default]
+    Auto,
+    Vibrancy,
+    Opaque,
+}
+
+impl BackdropMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Vibrancy => "vibrancy",
+            Self::Opaque => "opaque",
+        }
+    }
+}
+
+/// Per-signal probe health status.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ProbeHealth {
+    Live,
+    Degraded,
+    #[default]
+    Unsupported,
+}
+
+/// Classified GPU adapter kind.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GpuAdapterKind {
+    Discrete,
+    Integrated,
+    Unified,
+    Virtual,
+    Software,
+    #[default]
+    Unknown,
+}
+
+/// Host power delivery state.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PowerSource {
+    Ac,
+    Battery,
+    LowPower,
+    #[default]
+    Unknown,
+}
+
+/// Host thermal throttle level.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ThermalLevel {
+    Nominal,
+    Fair,
+    Serious,
+    Critical,
+    #[default]
+    Unknown,
+}
+
+/// Classified session locality.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RemoteKind {
+    Local,
+    Ssh,
+    Rdp,
+    VirtualDisplay,
+    #[default]
+    Unknown,
+}
+
+/// Closed audited shader pass catalog (`None` in Phase A `v0.1.0`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ShaderPassId {
+    #[default]
+    None,
+}
+
+/// Reason a fidelity profile was capped below `TierRange::max`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ClampReason {
+    MemoryCritical,
+    ThermalSerious,
+    BatterySaver,
+    LlmYield,
+    FrameDeadlineMiss,
+    SoftwareRasterizer,
+    RemoteSession,
+    ReducedMotion,
+    ReducedTransparency,
+    HighContrast,
+    TrueBlackOled,
+    UnverifiedCompositor,
+    OrgMdmCap,
+    UserPin,
+}
+
+/// Per-signal probe health map carried in [`HostCapabilitySnapshot`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProbeHealthMap {
+    pub display: ProbeHealth,
+    pub gpu: ProbeHealth,
+    pub memory: ProbeHealth,
+    pub power: ProbeHealth,
+    pub thermal: ProbeHealth,
+    pub remote: ProbeHealth,
+    pub accessibility: ProbeHealth,
+}
+
+impl ProbeHealthMap {
+    /// Returns a map where every signal reports [`ProbeHealth::Live`].
+    pub const fn all_live() -> Self {
+        Self {
+            display: ProbeHealth::Live,
+            gpu: ProbeHealth::Live,
+            memory: ProbeHealth::Live,
+            power: ProbeHealth::Live,
+            thermal: ProbeHealth::Live,
+            remote: ProbeHealth::Live,
+            accessibility: ProbeHealth::Live,
+        }
+    }
+}
+
+/// Generic pressure event consumed by [`MorphPolicyEngine`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExternalPressureEvent {
+    pub seq: u64,
+    pub psi_some_avg10_bps: u16,
+    pub available_bytes: u64,
+    pub llm_active: bool,
+}
+
+/// Generic Phase-B yield signal consumed by future reclaimable effect targets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct YieldSignal {
+    pub seq: u64,
+    pub deadline_ms: u32,
+    pub target_ceiling: FidelityProfile,
+}
+
+/// Pure-data host capability snapshot for adaptive fidelity policy evaluation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HostCapabilitySnapshot {
+    pub display_refresh_mhz: u32,
+    pub vrr_capable: Option<bool>,
+    pub oled_panel_hint: Option<bool>,
+    pub gpu_kind: GpuAdapterKind,
+    pub supports_verified_backdrop_blur: bool,
+    pub total_ram_bytes: Option<u64>,
+    pub available_ram_bytes: Option<u64>,
+    pub vram_budget_bytes: Option<u64>,
+    pub vram_usage_bytes: Option<u64>,
+    pub power_source: PowerSource,
+    pub thermal_state: ThermalLevel,
+    pub psi_some_avg10_bps: u16,
+    pub remote_session: RemoteKind,
+    pub os_reduced_motion: bool,
+    pub os_reduced_transparency: bool,
+    pub high_contrast: bool,
+    pub true_black_oled: bool,
+    pub backdrop_mode: BackdropMode,
+    pub max_refresh_hz: Option<u32>,
+    pub org_mdm_max_fidelity: Option<FidelityProfile>,
+    pub health: ProbeHealthMap,
+}
+
+impl Default for HostCapabilitySnapshot {
+    fn default() -> Self {
+        Self {
+            display_refresh_mhz: DEFAULT_REFRESH_MHZ,
+            vrr_capable: None,
+            oled_panel_hint: None,
+            gpu_kind: GpuAdapterKind::Unknown,
+            supports_verified_backdrop_blur: false,
+            total_ram_bytes: None,
+            available_ram_bytes: None,
+            vram_budget_bytes: None,
+            vram_usage_bytes: None,
+            power_source: PowerSource::Unknown,
+            thermal_state: ThermalLevel::Unknown,
+            psi_some_avg10_bps: 0,
+            remote_session: RemoteKind::Unknown,
+            os_reduced_motion: false,
+            os_reduced_transparency: false,
+            high_contrast: false,
+            true_black_oled: false,
+            backdrop_mode: BackdropMode::Auto,
+            max_refresh_hz: None,
+            org_mdm_max_fidelity: None,
+            health: ProbeHealthMap::default(),
+        }
+    }
+}
+
+/// Pure-data slider model shared across desktop, TUI, and website controls.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MorphSliderState {
+    pub auto: bool,
+    pub level_pct: u8,
+    pub preferred_profile: Option<FidelityProfile>,
+    pub active_profile: FidelityProfile,
+    pub clamped_ceiling: Option<FidelityProfile>,
+    pub clamp_reason: Option<ClampReason>,
+}
+
+impl Default for MorphSliderState {
+    fn default() -> Self {
+        Self {
+            auto: true,
+            level_pct: 100,
+            preferred_profile: None,
+            active_profile: FidelityProfile::Balanced,
+            clamped_ceiling: None,
+            clamp_reason: None,
+        }
+    }
+}
+
+impl MorphSliderState {
+    /// Resolves the user soft ceiling from `preferred_profile` or desktop `level_pct` detents.
+    pub const fn user_ceiling(&self) -> Option<FidelityProfile> {
+        if self.auto {
+            return None;
+        }
+        if let Some(p) = self.preferred_profile {
+            return Some(p);
+        }
+        if self.level_pct < 25 {
+            Some(FidelityProfile::Flat)
+        } else if self.level_pct < 75 {
+            Some(FidelityProfile::Balanced)
+        } else {
+            Some(FidelityProfile::Full)
+        }
+    }
+}
+
+/// Output intent computed by [`MorphPolicyEngine::evaluate`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EffectIntent {
+    pub profile: FidelityProfile,
+    pub effect_mix_bps: u16,
+    pub blur_enabled: bool,
+    pub shadow_enabled: bool,
+    pub motion_horizon_ms: u16,
+    pub shader_pass: ShaderPassId,
+}
+
+/// Bounded transition record pinned inside `SrxCapRing` without rate-limit loss.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MorphTransitionRecord {
+    pub from: FidelityProfile,
+    pub to: FidelityProfile,
+    pub reason: Option<ClampReason>,
+    pub cooldown_ms: u64,
+    pub reported_display_hz: u32,
+    pub active_pacing_hz: u32,
+    pub p99_frame_us: u64,
+    pub frames_missed_deadline: u32,
+    pub timestamp_ms: u64,
+}
+
+/// Computes the VRR smoothness-floor target frame budget in microseconds.
+pub fn target_budget_us(refresh_mhz: u32) -> u64 {
+    let effective = if refresh_mhz == 0 {
+        DEFAULT_REFRESH_MHZ
+    } else {
+        refresh_mhz
+    };
+    (1_000_000_000u64 / u64::from(effective)).clamp(4_170, 16_670)
+}
+
+/// Resolves whether compositor vibrancy should be latched at window creation.
+pub fn resolve_backdrop_vibrancy(
+    mode: BackdropMode,
+    display_refresh_mhz: u32,
+    max_refresh_hz: Option<u32>,
+    profile: FidelityProfile,
+    supports_verified_backdrop_blur: bool,
+) -> bool {
+    if profile != FidelityProfile::Full || !supports_verified_backdrop_blur {
+        return false;
+    }
+    match mode {
+        BackdropMode::Opaque => false,
+        BackdropMode::Vibrancy => true,
+        BackdropMode::Auto => {
+            let eff_mhz = if display_refresh_mhz == 0 {
+                DEFAULT_REFRESH_MHZ
+            } else {
+                display_refresh_mhz
+            };
+            let display_hz = (eff_mhz / 1_000).max(1);
+            let capped_hz = max_refresh_hz.map_or(display_hz, |cap| display_hz.min(cap.max(1)));
+            capped_hz <= BACKDROP_VIBRANCY_MAX_HZ
+        }
+    }
+}
+
+/// Deterministic, integer-only adaptive fidelity state machine.
+#[derive(Debug, Clone)]
+pub struct MorphPolicyEngine {
+    tier_range: TierRange,
+    current_profile: FidelityProfile,
+    samples: VecDeque<(u64, u64)>,
+    ewma_p95_us: u64,
+    miss_started_ms: Option<u64>,
+    stable_started_ms: Option<u64>,
+    demotion_timestamps_ms: VecDeque<u64>,
+    backoff_step: u8,
+    cooldown_until_ms: u64,
+    session_latched: bool,
+    last_transition_ms: Option<u64>,
+    frames_missed_deadline: u32,
+    pending_transitions: Vec<MorphTransitionRecord>,
+}
+
+impl MorphPolicyEngine {
+    /// Creates a policy engine starting conservatively inside `tier_range`.
+    pub fn new(tier_range: TierRange) -> Self {
+        let initial = tier_range.clamp(FidelityProfile::Balanced);
+        Self {
+            tier_range,
+            current_profile: initial,
+            samples: VecDeque::new(),
+            ewma_p95_us: 0,
+            miss_started_ms: None,
+            stable_started_ms: None,
+            demotion_timestamps_ms: VecDeque::new(),
+            backoff_step: 0,
+            cooldown_until_ms: 0,
+            session_latched: false,
+            last_transition_ms: None,
+            frames_missed_deadline: 0,
+            pending_transitions: Vec::new(),
+        }
+    }
+
+    /// Returns the active [`FidelityProfile`].
+    pub const fn active_profile(&self) -> FidelityProfile {
+        self.current_profile
+    }
+
+    /// Returns the smoothed integer EWMA P95 frame time in microseconds.
+    pub const fn ewma_p95_us(&self) -> u64 {
+        self.ewma_p95_us
+    }
+
+    /// Returns whether repeated frame-miss demotions latched automatic step-up off.
+    pub const fn is_session_latched(&self) -> bool {
+        self.session_latched
+    }
+
+    /// Resets session latch and backoff (e.g., on display/power topology change or slider edit).
+    pub fn reset_backoff(&mut self) {
+        self.session_latched = false;
+        self.backoff_step = 0;
+        self.cooldown_until_ms = 0;
+        self.demotion_timestamps_ms.clear();
+        self.miss_started_ms = None;
+        self.stable_started_ms = None;
+        self.frames_missed_deadline = 0;
+    }
+
+    /// Drains newly recorded [`MorphTransitionRecord`] entries for `SrxCapRing`.
+    pub fn drain_transitions(&mut self) -> Vec<MorphTransitionRecord> {
+        std::mem::take(&mut self.pending_transitions)
+    }
+
+    /// Records one active rendered frame duration in microseconds (ignore idle gaps).
+    pub fn record_frame_time_us(&mut self, frame_us: u64, now_ms: u64) {
+        self.samples.push_back((now_ms, frame_us));
+        let cutoff = now_ms.saturating_sub(WINDOW_MS);
+        while self.samples.front().is_some_and(|(t, _)| *t < cutoff) {
+            self.samples.pop_front();
+        }
+        let p95 = self.compute_percentile(95);
+        if self.ewma_p95_us == 0 {
+            self.ewma_p95_us = (EWMA_WEIGHT_BPS * p95) / 10_000;
+        } else {
+            self.ewma_p95_us =
+                (EWMA_WEIGHT_BPS * p95 + (10_000 - EWMA_WEIGHT_BPS) * self.ewma_p95_us) / 10_000;
+        }
+    }
+
+    fn compute_percentile(&self, pct: usize) -> u64 {
+        if self.samples.is_empty() {
+            return 0;
+        }
+        let mut vals: Vec<u64> = self.samples.iter().map(|(_, v)| *v).collect();
+        vals.sort_unstable();
+        let idx = ((vals.len().saturating_sub(1)) * pct) / 100;
+        vals[idx]
+    }
+
+    fn cooldown_for_step(step: u8) -> (u64, bool) {
+        match step {
+            0 => (BASE_COOLDOWN_MS, false),
+            1 => (120_000, false),
+            2 => (600_000, false),
+            _ => (u64::MAX, true),
+        }
+    }
+
+    fn push_transition(
+        &mut self,
+        from: FidelityProfile,
+        to: FidelityProfile,
+        reason: Option<ClampReason>,
+        cooldown_ms: u64,
+        snapshot: &HostCapabilitySnapshot,
+        now_ms: u64,
+    ) {
+        if from == to {
+            return;
+        }
+        let eff_mhz = if snapshot.display_refresh_mhz == 0 {
+            DEFAULT_REFRESH_MHZ
+        } else {
+            snapshot.display_refresh_mhz
+        };
+        let display_hz = (eff_mhz / 1_000).max(1);
+        let active_hz = snapshot
+            .max_refresh_hz
+            .map_or(display_hz, |cap| display_hz.min(cap.max(1)));
+        let rec = MorphTransitionRecord {
+            from,
+            to,
+            reason,
+            cooldown_ms,
+            reported_display_hz: display_hz,
+            active_pacing_hz: active_hz,
+            p99_frame_us: self.compute_percentile(99),
+            frames_missed_deadline: self.frames_missed_deadline,
+            timestamp_ms: now_ms,
+        };
+        if self.pending_transitions.len() >= MAX_MORPH_TRANSITION_RECORDS {
+            self.pending_transitions.remove(0);
+        }
+        self.pending_transitions.push(rec);
+        self.last_transition_ms = Some(now_ms);
+    }
+
+    /// Evaluates the next [`EffectIntent`] deterministically from host state and pressure events.
+    pub fn evaluate(
+        &mut self,
+        snapshot: &HostCapabilitySnapshot,
+        slider: &MorphSliderState,
+        pressure: &[ExternalPressureEvent],
+        now_ms: u64,
+    ) -> EffectIntent {
+        let latest_pressure = pressure.last().copied();
+        let avail_bytes = latest_pressure
+            .map(|p| p.available_bytes)
+            .or(snapshot.available_ram_bytes);
+        let psi_bps = latest_pressure
+            .map(|p| p.psi_some_avg10_bps)
+            .unwrap_or(snapshot.psi_some_avg10_bps);
+        let llm_active = latest_pressure.is_some_and(|p| p.llm_active);
+
+        let mut ceiling = self.tier_range.max;
+        let mut reason: Option<ClampReason> = None;
+        let mut immediate = false;
+
+        let mut apply_cap = |cap: FidelityProfile, r: ClampReason, is_imm: bool| {
+            let clamped = self.tier_range.clamp(cap);
+            if (clamped as u8) < (ceiling as u8)
+                || (clamped == ceiling
+                    && reason.is_none()
+                    && (clamped as u8) < (self.tier_range.max as u8))
+            {
+                ceiling = clamped;
+                reason = Some(r);
+                immediate = immediate || is_imm;
+            }
+        };
+
+        // Fail closed to <= Balanced when critical probes are missing or degraded.
+        if !matches!(snapshot.health.gpu, ProbeHealth::Live)
+            || !matches!(snapshot.health.memory, ProbeHealth::Live)
+            || snapshot.gpu_kind == GpuAdapterKind::Unknown
+        {
+            apply_cap(
+                FidelityProfile::Balanced,
+                ClampReason::UnverifiedCompositor,
+                false,
+            );
+        }
+
+        if snapshot.gpu_kind == GpuAdapterKind::Software {
+            apply_cap(FidelityProfile::Flat, ClampReason::SoftwareRasterizer, true);
+        } else if snapshot.gpu_kind == GpuAdapterKind::Virtual {
+            apply_cap(FidelityProfile::Flat, ClampReason::RemoteSession, false);
+        }
+
+        if matches!(
+            snapshot.remote_session,
+            RemoteKind::Ssh | RemoteKind::Rdp | RemoteKind::VirtualDisplay
+        ) {
+            apply_cap(FidelityProfile::Flat, ClampReason::RemoteSession, true);
+        }
+
+        if avail_bytes.is_some_and(|b| b < CRITICAL_AVAILABLE_RAM_BYTES)
+            || psi_bps >= CRITICAL_PSI_BPS
+        {
+            apply_cap(FidelityProfile::Flat, ClampReason::MemoryCritical, true);
+        } else if avail_bytes.is_some_and(|b| b < ELEVATED_AVAILABLE_RAM_BYTES)
+            || psi_bps >= ELEVATED_PSI_BPS
+        {
+            apply_cap(
+                FidelityProfile::Balanced,
+                ClampReason::MemoryCritical,
+                false,
+            );
+        }
+
+        if matches!(
+            snapshot.thermal_state,
+            ThermalLevel::Serious | ThermalLevel::Critical
+        ) {
+            apply_cap(FidelityProfile::Flat, ClampReason::ThermalSerious, true);
+        }
+
+        if matches!(
+            snapshot.power_source,
+            PowerSource::Battery | PowerSource::LowPower
+        ) {
+            apply_cap(FidelityProfile::Balanced, ClampReason::BatterySaver, false);
+        }
+
+        if llm_active {
+            apply_cap(FidelityProfile::Balanced, ClampReason::LlmYield, false);
+        }
+
+        if snapshot.os_reduced_motion {
+            apply_cap(FidelityProfile::Balanced, ClampReason::ReducedMotion, true);
+        }
+        if snapshot.os_reduced_transparency {
+            apply_cap(
+                FidelityProfile::Balanced,
+                ClampReason::ReducedTransparency,
+                true,
+            );
+        }
+        if snapshot.high_contrast {
+            apply_cap(FidelityProfile::Flat, ClampReason::HighContrast, true);
+        }
+        if snapshot.true_black_oled {
+            apply_cap(FidelityProfile::Balanced, ClampReason::TrueBlackOled, true);
+        }
+        if let Some(mdm) = snapshot.org_mdm_max_fidelity {
+            apply_cap(mdm, ClampReason::OrgMdmCap, true);
+        }
+        if let Some(user_cap) = slider.user_ceiling() {
+            apply_cap(user_cap, ClampReason::UserPin, false);
+        }
+
+        // Frame-time hysteresis (active frames only).
+        let budget_us = target_budget_us(snapshot.display_refresh_mhz);
+        let miss_threshold = (9_000 * budget_us) / 10_000;
+        let step_up_threshold = (5_500 * budget_us) / 10_000;
+        let has_samples = !self.samples.is_empty();
+
+        let prev = self.current_profile;
+        let mut next = prev;
+        let mut next_reason = reason;
+        let mut transition_cooldown_ms = 0;
+
+        if (ceiling as u8) < (prev as u8) {
+            let rate_ok = immediate
+                || self
+                    .last_transition_ms
+                    .is_none_or(|t| now_ms.saturating_sub(t) >= NON_CRITICAL_RATE_LIMIT_MS);
+            if rate_ok {
+                next = ceiling;
+                self.stable_started_ms = None;
+                self.miss_started_ms = None;
+            }
+        } else if has_samples && self.ewma_p95_us > miss_threshold {
+            self.stable_started_ms = None;
+            let start = *self.miss_started_ms.get_or_insert(now_ms);
+            if now_ms.saturating_sub(start) >= SUSTAINED_MISS_MS
+                && (prev as u8) > (self.tier_range.min as u8)
+            {
+                next = match prev {
+                    FidelityProfile::Full => FidelityProfile::Balanced,
+                    FidelityProfile::Balanced => FidelityProfile::Flat,
+                    other => other,
+                };
+                next = self.tier_range.clamp(next);
+                next_reason = Some(ClampReason::FrameDeadlineMiss);
+                self.frames_missed_deadline = self.frames_missed_deadline.saturating_add(1);
+                self.miss_started_ms = None;
+
+                let cutoff = now_ms.saturating_sub(BACKOFF_WINDOW_MS);
+                while self
+                    .demotion_timestamps_ms
+                    .front()
+                    .is_some_and(|t| *t < cutoff)
+                {
+                    self.demotion_timestamps_ms.pop_front();
+                }
+                self.demotion_timestamps_ms.push_back(now_ms);
+                if self.demotion_timestamps_ms.len() >= 2 {
+                    self.backoff_step = self.backoff_step.saturating_add(1);
+                    self.demotion_timestamps_ms.clear();
+                }
+                let (cd, latched) = Self::cooldown_for_step(self.backoff_step);
+                self.session_latched = latched;
+                self.cooldown_until_ms = if latched {
+                    u64::MAX
+                } else {
+                    now_ms.saturating_add(cd)
+                };
+                transition_cooldown_ms = cd;
+            }
+        } else {
+            self.miss_started_ms = None;
+            let eligible_target = ceiling;
+            let power_ok_for_full = snapshot.power_source == PowerSource::Ac
+                || (eligible_target as u8) < (FidelityProfile::Full as u8);
+            let env_ok = !llm_active
+                && snapshot.thermal_state == ThermalLevel::Nominal
+                && !avail_bytes.is_some_and(|b| b < ELEVATED_AVAILABLE_RAM_BYTES)
+                && psi_bps < ELEVATED_PSI_BPS
+                && power_ok_for_full;
+            let perf_ok = !has_samples || self.ewma_p95_us < step_up_threshold;
+
+            if (eligible_target as u8) > (prev as u8)
+                && !self.session_latched
+                && now_ms >= self.cooldown_until_ms
+                && env_ok
+                && perf_ok
+            {
+                let start = *self.stable_started_ms.get_or_insert(now_ms);
+                if now_ms.saturating_sub(start) >= STABILITY_STEP_UP_MS
+                    && self
+                        .last_transition_ms
+                        .is_none_or(|t| now_ms.saturating_sub(t) >= NON_CRITICAL_RATE_LIMIT_MS)
+                {
+                    next = match prev {
+                        FidelityProfile::Flat => FidelityProfile::Balanced,
+                        FidelityProfile::Balanced => FidelityProfile::Full,
+                        other => other,
+                    };
+                    next = self.tier_range.clamp(next.min(eligible_target));
+                    self.stable_started_ms = None;
+                }
+            } else {
+                self.stable_started_ms = None;
+            }
+        }
+
+        if next != prev {
+            self.current_profile = next;
+            self.push_transition(
+                prev,
+                next,
+                next_reason,
+                transition_cooldown_ms,
+                snapshot,
+                now_ms,
+            );
+        }
+
+        let effect_mix_bps = match self.current_profile {
+            FidelityProfile::Full => EFFECT_MIX_FULL_BPS,
+            FidelityProfile::Balanced => 5_000,
+            FidelityProfile::Terminal | FidelityProfile::Embedded | FidelityProfile::Flat => 0,
+        };
+        let blur_enabled = resolve_backdrop_vibrancy(
+            snapshot.backdrop_mode,
+            snapshot.display_refresh_mhz,
+            snapshot.max_refresh_hz,
+            self.current_profile,
+            snapshot.supports_verified_backdrop_blur,
+        ) && !snapshot.os_reduced_transparency
+            && !snapshot.high_contrast
+            && !snapshot.true_black_oled;
+        let shadow_enabled = matches!(
+            self.current_profile,
+            FidelityProfile::Balanced | FidelityProfile::Full
+        ) && !snapshot.high_contrast
+            && !snapshot.true_black_oled;
+        let motion_horizon_ms = if snapshot.os_reduced_motion
+            || matches!(
+                self.current_profile,
+                FidelityProfile::Terminal | FidelityProfile::Embedded | FidelityProfile::Flat
+            ) {
+            0
+        } else {
+            SOFT_FADE_MS.min(MAX_MOTION_HORIZON_MS)
+        };
+
+        EffectIntent {
+            profile: self.current_profile,
+            effect_mix_bps,
+            blur_enabled,
+            shadow_enabled,
+            motion_horizon_ms,
+            shader_pass: ShaderPassId::None,
+        }
+    }
+}
+
+/// Formats deterministic YAML conformance vectors for Stage-2 `Prangri` parity checks.
+pub fn format_golden_vectors_yaml(
+    cases: &[(
+        &str,
+        &HostCapabilitySnapshot,
+        &MorphSliderState,
+        &[ExternalPressureEvent],
+        u64,
+    )],
+) -> String {
+    let mut out = String::from("vectors:\n");
+    for (name, snapshot, slider, pressure, now_ms) in cases {
+        let mut engine =
+            MorphPolicyEngine::new(TierRange::new(FidelityProfile::Flat, FidelityProfile::Full));
+        let intent = engine.evaluate(snapshot, slider, pressure, *now_ms);
+        let pacing_us = target_budget_us(snapshot.display_refresh_mhz);
+        out.push_str(&format!(
+            "  - name: {name}\n\
+             \x20   profile: {}\n\
+             \x20   effect_mix_bps: {}\n\
+             \x20   blur_enabled: {}\n\
+             \x20   shadow_enabled: {}\n\
+             \x20   motion_horizon_ms: {}\n\
+             \x20   pacing_us: {pacing_us}\n",
+            intent.profile.as_str(),
+            intent.effect_mix_bps,
+            intent.blur_enabled,
+            intent.shadow_enabled,
+            intent.motion_horizon_ms
+        ));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    fn live_workstation() -> HostCapabilitySnapshot {
+        HostCapabilitySnapshot {
+            display_refresh_mhz: 144_000,
+            vrr_capable: Some(true),
+            oled_panel_hint: Some(true),
+            gpu_kind: GpuAdapterKind::Discrete,
+            supports_verified_backdrop_blur: true,
+            total_ram_bytes: Some(32 * 1024 * 1024 * 1024),
+            available_ram_bytes: Some(24 * 1024 * 1024 * 1024),
+            vram_budget_bytes: Some(12 * 1024 * 1024 * 1024),
+            vram_usage_bytes: Some(1024 * 1024 * 1024),
+            power_source: PowerSource::Ac,
+            thermal_state: ThermalLevel::Nominal,
+            psi_some_avg10_bps: 0,
+            remote_session: RemoteKind::Local,
+            os_reduced_motion: false,
+            os_reduced_transparency: false,
+            high_contrast: false,
+            true_black_oled: false,
+            backdrop_mode: BackdropMode::Auto,
+            max_refresh_hz: None,
+            org_mdm_max_fidelity: None,
+            health: ProbeHealthMap::all_live(),
+        }
+    }
+
+    #[test]
+    fn backdrop_auto_closes_gap_above_144hz() {
+        assert!(resolve_backdrop_vibrancy(
+            BackdropMode::Auto,
+            144_000,
+            None,
+            FidelityProfile::Full,
+            true
+        ));
+        assert!(!resolve_backdrop_vibrancy(
+            BackdropMode::Auto,
+            145_000,
+            None,
+            FidelityProfile::Full,
+            true
+        ));
+        assert!(!resolve_backdrop_vibrancy(
+            BackdropMode::Auto,
+            480_000,
+            None,
+            FidelityProfile::Full,
+            true
+        ));
+        assert!(resolve_backdrop_vibrancy(
+            BackdropMode::Auto,
+            240_000,
+            Some(120),
+            FidelityProfile::Full,
+            true
+        ));
+    }
+
+    #[test]
+    fn unknown_probe_fails_closed_to_balanced_and_backoff_latches() {
+        let mut engine =
+            MorphPolicyEngine::new(TierRange::new(FidelityProfile::Flat, FidelityProfile::Full));
+        let mut snap = live_workstation();
+        snap.health.gpu = ProbeHealth::Unsupported;
+        let slider = MorphSliderState::default();
+        let intent = engine.evaluate(&snap, &slider, &[], 1_000);
+        assert_eq!(intent.profile, FidelityProfile::Balanced);
+        assert_eq!(intent.shader_pass, ShaderPassId::None);
+
+        // Live AC workstation steps up to Full after 5 s stability.
+        snap.health.gpu = ProbeHealth::Live;
+        let _ = engine.evaluate(&snap, &slider, &[], 2_000);
+        let up = engine.evaluate(&snap, &slider, &[], 7_500);
+        assert_eq!(up.profile, FidelityProfile::Full);
+
+        // Repeated sustained misses escalate cooldown to session-latched.
+        for cycle in 0..8u64 {
+            let t0 = 10_000 + cycle * 1_000;
+            engine.record_frame_time_us(12_000, t0);
+            engine.record_frame_time_us(12_000, t0 + 300);
+            let _ = engine.evaluate(&snap, &slider, &[], t0);
+            let _ = engine.evaluate(&snap, &slider, &[], t0 + 300);
+            if engine.active_profile() != FidelityProfile::Full {
+                // Force back up to test escalation only if not latched.
+                if !engine.is_session_latched() {
+                    engine.current_profile = FidelityProfile::Full;
+                }
+            }
+        }
+        assert!(engine.is_session_latched());
+        assert!(!engine.drain_transitions().is_empty());
+    }
+
+    #[test]
+    fn golden_vectors_yaml_is_deterministic() {
+        let snap = live_workstation();
+        let slider = MorphSliderState {
+            auto: false,
+            level_pct: 50,
+            ..MorphSliderState::default()
+        };
+        let yaml = format_golden_vectors_yaml(&[("desktop_balanced", &snap, &slider, &[], 1_000)]);
+        assert!(yaml.contains("name: desktop_balanced"));
+        assert!(yaml.contains("profile: balanced"));
+        assert!(yaml.contains("effect_mix_bps: 5000"));
+        assert!(yaml.contains("motion_horizon_ms: 250"));
+    }
+
+    proptest! {
+        #[test]
+        fn proptest_no_unbounded_oscillation_under_bursty_load(
+            frames in prop::collection::vec(500u64..20_000u64, 1..64)
+        ) {
+            let mut engine = MorphPolicyEngine::new(TierRange::new(
+                FidelityProfile::Flat,
+                FidelityProfile::Full,
+            ));
+            let snap = live_workstation();
+            let slider = MorphSliderState::default();
+            let mut transitions = 0usize;
+            let mut prev = engine.active_profile();
+            for (i, f) in frames.into_iter().enumerate() {
+                let now_ms = (i as u64) * 100;
+                engine.record_frame_time_us(f, now_ms);
+                let intent = engine.evaluate(&snap, &slider, &[], now_ms);
+                if intent.profile != prev {
+                    transitions += 1;
+                    prev = intent.profile;
+                }
+            }
+            // Rate limits and cooldowns cap transitions strictly below burst count.
+            prop_assert!(transitions <= 4);
+        }
+    }
+}

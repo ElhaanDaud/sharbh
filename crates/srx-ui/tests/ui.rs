@@ -737,7 +737,9 @@ fn desktop_shell_pacer_and_auto_telemetry_flush() {
     );
     assert_eq!(
         desktop.pacing_tier(false, true, true),
-        PacingTier::Interactive120Hz
+        PacingTier::InteractiveNative {
+            refresh_mhz: 120_000
+        }
     );
     assert_eq!(
         desktop.pacing_tier(false, false, true),

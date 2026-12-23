@@ -7,6 +7,7 @@ pub mod breakpoints;
 pub mod fonts;
 pub mod i18n;
 pub mod mcp_host;
+pub mod morph;
 pub mod overlay;
 pub mod palette;
 pub mod part;
@@ -37,6 +38,17 @@ pub use mcp_host::{
     TuiFallbackNode, UiTelemetryEvent, UiTelemetrySink, plan_plugin_approval_for_surface,
     render_ui_slot_tree_html, render_ui_slot_tree_plain, tui_fallback_to_ui_slot_tree,
     validate_ui_slot_tree,
+};
+pub use morph::{
+    BACKDROP_VIBRANCY_MAX_HZ, BACKOFF_WINDOW_MS, BASE_COOLDOWN_MS, BackdropMode,
+    CRITICAL_AVAILABLE_RAM_BYTES, CRITICAL_PSI_BPS, ClampReason, DEFAULT_REFRESH_MHZ,
+    EFFECT_MIX_FULL_BPS, ELEVATED_AVAILABLE_RAM_BYTES, ELEVATED_PSI_BPS, EWMA_WEIGHT_BPS,
+    EffectIntent, ExternalPressureEvent, FidelityProfile, GpuAdapterKind, HostCapabilitySnapshot,
+    MAX_MORPH_TRANSITION_RECORDS, MAX_MOTION_HORIZON_MS, MorphPolicyEngine, MorphSliderState,
+    MorphTransitionRecord, NON_CRITICAL_RATE_LIMIT_MS, PowerSource, ProbeHealth, ProbeHealthMap,
+    RemoteKind, SOFT_FADE_MS, STABILITY_STEP_UP_MS, SUSTAINED_MISS_MS, ShaderPassId, ThermalLevel,
+    TierRange, WINDOW_MS, YieldSignal, format_golden_vectors_yaml, resolve_backdrop_vibrancy,
+    target_budget_us,
 };
 pub use overlay::{
     A11Y_MAX_INTERACTIVE_FLUSH_US, A11Y_MAX_INTERVAL_MS, A11Y_MAX_STREAM_HZ, A11Y_MIN_INTERVAL_MS,

@@ -230,6 +230,10 @@ fn ver_surf_15_19_21_23_33_49_50_60_tv_diff_dag_and_srxcap() {
         SurfaceChoice::Tui
     );
     assert_eq!(
+        SurfaceSelector::select_with_term_dumb(None, true, false, true, false, true),
+        SurfaceChoice::Tui
+    );
+    assert_eq!(
         BreakpointClass::from_width_px(500),
         BreakpointClass::Compact
     );
@@ -808,7 +812,9 @@ fn adaptive_frame_pacer_enforces_four_tiers_and_zero_hz_dormant() {
     );
     assert_eq!(
         AdaptiveFramePacer::resolve_tier(false, false, true, true),
-        PacingTier::Interactive120Hz
+        PacingTier::InteractiveNative {
+            refresh_mhz: 120_000
+        }
     );
     assert_eq!(
         AdaptiveFramePacer::resolve_tier(false, false, false, true),
@@ -819,7 +825,37 @@ fn adaptive_frame_pacer_enforces_four_tiers_and_zero_hz_dormant() {
         PacingTier::Dormant0Hz
     );
 
-    assert_eq!(PacingTier::Interactive120Hz.target_hz(), 120);
+    assert_eq!(
+        PacingTier::InteractiveNative {
+            refresh_mhz: 120_000
+        }
+        .target_hz(),
+        120
+    );
+    assert_eq!(
+        PacingTier::InteractiveNative {
+            refresh_mhz: 540_000
+        }
+        .frame_interval_us(),
+        Some(1_851)
+    );
+    assert_eq!(
+        PacingTier::InteractiveNative { refresh_mhz: 0 }.frame_interval_us(),
+        Some(16_666)
+    );
+    for (mhz, expected_hz) in [
+        (60_000, 60),
+        (144_000, 144),
+        (240_000, 240),
+        (360_000, 360),
+        (480_000, 480),
+        (540_000, 540),
+    ] {
+        assert_eq!(
+            AdaptiveFramePacer::resolve_tier_native(false, false, true, true, mhz).target_hz(),
+            expected_hz
+        );
+    }
     assert_eq!(PacingTier::BackgroundStream15Hz.target_hz(), 15);
     assert_eq!(PacingTier::TvWallboard2Hz.target_hz(), 2);
     assert_eq!(PacingTier::Dormant0Hz.target_hz(), 0);
@@ -828,9 +864,12 @@ fn adaptive_frame_pacer_enforces_four_tiers_and_zero_hz_dormant() {
     assert!(!pacer.should_wake(0, PacingTier::Dormant0Hz));
     assert_eq!(pacer.wake_count, 0);
 
-    assert!(pacer.should_wake(100, PacingTier::Interactive120Hz));
-    assert!(!pacer.should_wake(5_000, PacingTier::Interactive120Hz));
-    assert!(pacer.should_wake(8_500, PacingTier::Interactive120Hz));
+    let tier120 = PacingTier::InteractiveNative {
+        refresh_mhz: 120_000,
+    };
+    assert!(pacer.should_wake(100, tier120));
+    assert!(!pacer.should_wake(5_000, tier120));
+    assert!(pacer.should_wake(8_500, tier120));
     assert_eq!(pacer.wake_count, 2);
 
     pacer.reset();

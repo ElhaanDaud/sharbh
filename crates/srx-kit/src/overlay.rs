@@ -41,6 +41,7 @@ pub enum OverlayKind {
     Palette,
     Search,
     Modal,
+    MorphPopover,
     ApprovalCard,
     UndoToast,
     WebViewHost,
@@ -824,10 +825,10 @@ impl A11yAdapter for ThrottledA11yAdapter {
     }
 }
 
-/// Demand-driven 4-tier frame pacing clock (`prangri/design/renderer.md` Section 4).
+/// Demand-driven 4-tier frame pacing clock (`design/morph.md`, `prangri/design/renderer.md`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PacingTier {
-    Interactive120Hz,
+    InteractiveNative { refresh_mhz: u32 },
     BackgroundStream15Hz,
     TvWallboard2Hz,
     Dormant0Hz,
@@ -837,7 +838,15 @@ impl PacingTier {
     /// Returns the nominal refresh rate in Hz for this pacing tier.
     pub const fn target_hz(self) -> u32 {
         match self {
-            Self::Interactive120Hz => 120,
+            Self::InteractiveNative { refresh_mhz } => {
+                let eff = if refresh_mhz == 0 {
+                    60_000
+                } else {
+                    refresh_mhz
+                };
+                let hz = eff / 1_000;
+                if hz == 0 { 1 } else { hz }
+            }
             Self::BackgroundStream15Hz => 15,
             Self::TvWallboard2Hz => 2,
             Self::Dormant0Hz => 0,
@@ -847,7 +856,14 @@ impl PacingTier {
     /// Returns the minimum interval between frames in microseconds (`None` when dormant).
     pub const fn frame_interval_us(self) -> Option<u64> {
         match self {
-            Self::Interactive120Hz => Some(8_333),
+            Self::InteractiveNative { refresh_mhz } => {
+                let eff = if refresh_mhz == 0 {
+                    60_000
+                } else {
+                    refresh_mhz
+                };
+                Some(1_000_000_000u64 / (eff as u64))
+            }
             Self::BackgroundStream15Hz => Some(66_667),
             Self::TvWallboard2Hz => Some(500_000),
             Self::Dormant0Hz => None,
@@ -855,7 +871,7 @@ impl PacingTier {
     }
 }
 
-/// Event-driven adaptive frame pacer enforcing `120 Hz` / `15 Hz` / `2 Hz` / `0 Hz` tiers.
+/// Event-driven adaptive frame pacer enforcing native interactive / `15 Hz` / `2 Hz` / `0 Hz` tiers.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AdaptiveFramePacer {
     last_wake_us: Option<u64>,
@@ -871,19 +887,30 @@ impl AdaptiveFramePacer {
         }
     }
 
-    /// Resolves the active [`PacingTier`] with dormant override and `2 Hz` TV kiosk ceiling.
+    /// Resolves the active [`PacingTier`] using `120_000 mHz` as default interactive rate.
     pub const fn resolve_tier(
         dormant: bool,
         kiosk_tv: bool,
         interactive: bool,
         background_stream: bool,
     ) -> PacingTier {
+        Self::resolve_tier_native(dormant, kiosk_tv, interactive, background_stream, 120_000)
+    }
+
+    /// Resolves the active [`PacingTier`] with display-native `refresh_mhz` (millihertz).
+    pub const fn resolve_tier_native(
+        dormant: bool,
+        kiosk_tv: bool,
+        interactive: bool,
+        background_stream: bool,
+        refresh_mhz: u32,
+    ) -> PacingTier {
         if dormant {
             PacingTier::Dormant0Hz
         } else if kiosk_tv {
             PacingTier::TvWallboard2Hz
         } else if interactive {
-            PacingTier::Interactive120Hz
+            PacingTier::InteractiveNative { refresh_mhz }
         } else if background_stream {
             PacingTier::BackgroundStream15Hz
         } else {

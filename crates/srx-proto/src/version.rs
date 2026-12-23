@@ -201,6 +201,7 @@ bitflags! {
         const MARKET_V1             = 1 << 20;
         const AIRGAP_BUNDLE_V1      = 1 << 21;
         const PROXIMITY_V1          = 1 << 22;
+        const MORPH_FIDELITY_V1     = 1 << 23;
     }
 }
 
@@ -282,6 +283,9 @@ pub mod rpc_kind {
     pub const CMD_SUP_VERIFY_PORT: u16 = 0x0326;
     pub const CMD_SUP_SPAWN_LOCAL: u16 = 0x0327;
     pub const CMD_LLM_CANCEL: u16 = 0x0328;
+    // UI adaptive fidelity pressure push (`0x0329..=0x032A`; Phase B reserves `0x032B`).
+    pub const CMD_UI_PRESSURE_SUBSCRIBE: u16 = 0x0329;
+    pub const CMD_UI_PRESSURE_PUSH: u16 = 0x032A;
     pub const CMD_MCP_STATUS: u16 = crate::daemon_rpc::CMD_MCP_STATUS;
     pub const CMD_MCP_PROBE: u16 = crate::daemon_rpc::CMD_MCP_PROBE;
     pub const CMD_MCP_GRANT: u16 = crate::daemon_rpc::CMD_MCP_GRANT;

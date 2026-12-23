@@ -726,13 +726,25 @@ impl SurfaceSelector {
         has_display: bool,
         is_tv_os: bool,
     ) -> SurfaceChoice {
+        Self::select_with_term_dumb(explicit, is_tty, has_ssh, has_display, is_tv_os, false)
+    }
+
+    /// Selects the startup surface with explicit `TERM=dumb` detection (`design/morph.md`).
+    pub fn select_with_term_dumb(
+        explicit: Option<SurfaceChoice>,
+        is_tty: bool,
+        has_ssh: bool,
+        has_display: bool,
+        is_tv_os: bool,
+        term_dumb: bool,
+    ) -> SurfaceChoice {
         if let Some(choice) = explicit {
             return choice;
         }
         if !is_tty {
             return SurfaceChoice::Cli;
         }
-        if has_ssh || !has_display {
+        if has_ssh || !has_display || term_dumb {
             return SurfaceChoice::Tui;
         }
         if is_tv_os {

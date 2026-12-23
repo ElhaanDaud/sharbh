@@ -192,6 +192,58 @@ pub struct ApprovalReceipt {
     pub signature: HardwareSig,
 }
 
+/// Deterministic lease holder ID for preemptible `UiEffects` (`Batch = 1`, `design/morph.md`).
+/// Leaves `0006` reserved for `design/mesh.md`.
+pub const WORKER_ID_UI_EFFECTS_BYTES: [u8; 16] =
+    0x0194_0000_0000_7000_8000_0000_0000_0007u128.to_be_bytes();
+
+/// Five-step adaptive fidelity ladder (`F0`–`F4`), orthogonal to `WorkspaceMode`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum FidelityProfile {
+    Terminal = 0,
+    Embedded = 1,
+    Flat = 2,
+    Balanced = 3,
+    Full = 4,
+}
+
+impl FidelityProfile {
+    /// Returns the canonical lowercase configuration string for this profile.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Terminal => "terminal",
+            Self::Embedded => "embedded",
+            Self::Flat => "flat",
+            Self::Balanced => "balanced",
+            Self::Full => "full",
+        }
+    }
+
+    /// Parses a lowercase canonical profile name into [`FidelityProfile`].
+    pub fn parse_str(s: &str) -> Option<Self> {
+        match s {
+            "terminal" | "f0" => Some(Self::Terminal),
+            "embedded" | "f1" => Some(Self::Embedded),
+            "flat" | "f2" => Some(Self::Flat),
+            "balanced" | "f3" => Some(Self::Balanced),
+            "full" | "f4" => Some(Self::Full),
+            _ => None,
+        }
+    }
+}
+
+/// Advisory pressure push frame sent from `srxd` to `srx-ui` (`CMD_UI_PRESSURE_PUSH = 0x032A`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UiPressurePush {
+    pub seq: u64,
+    pub pressure: crate::llm::PressureLevel,
+    pub psi_some_avg10_bps: u16,
+    pub available_bytes: u64,
+    pub llm_active: bool,
+}
+
 /// Unified signed handoff and teleport manifest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
