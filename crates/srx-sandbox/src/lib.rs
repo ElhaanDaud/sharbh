@@ -33,8 +33,8 @@ pub use hub_download::{
 
 #[cfg(feature = "oci-fetch")]
 pub use oci::{
-    MAX_OCI_ARTIFACT_BYTES, MAX_OCI_MANIFEST_BYTES, MAX_OCI_REF_BYTES, OciFetchPolicy,
-    OciPinnedReference, OciPulledBlob, ensure_ring_rustls_provider,
+    MAX_OCI_ARTIFACT_BYTES, MAX_OCI_MANIFEST_BYTES, MAX_OCI_REDIRECTS, MAX_OCI_REF_BYTES,
+    OciFetchPolicy, OciPinnedReference, OciPulledBlob, ensure_ring_rustls_provider,
     parse_digest_pinned_oci_reference, pull_verified_oci_blob,
 };
 pub use preview::{LoopbackPreviewProxy, MAX_PREVIEW_ROUTES, PREVIEW_COOKIE_NAME};

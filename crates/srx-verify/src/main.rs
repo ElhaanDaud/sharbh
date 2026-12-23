@@ -1619,8 +1619,11 @@ fn run_cedar_smt_self_test() -> Result<(), String> {
     let engine = CedarPolicyEngine::new([0u8; 32]).map_err(|e| format!("cedar engine: {e}"))?;
     let witnesses =
         run_cedar_invariant_witness_checks(&engine).map_err(|e| format!("cedar witnesses: {e}"))?;
-    if witnesses != 23 {
-        return Err(format!("expected 23 cedar witnesses, got {witnesses}"));
+    let expected_witnesses = srx_verify::BASELINE_FORBID_INVARIANT_IDS.len() + 2;
+    if witnesses != expected_witnesses {
+        return Err(format!(
+            "expected {expected_witnesses} cedar witnesses, got {witnesses}"
+        ));
     }
     let outcome = run_cvc5_formal_proof(
         &Cvc5RunnerConfig::default(),

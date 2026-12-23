@@ -121,6 +121,49 @@ fn run_self_test() -> Result<(), String> {
         other => return Err(format!("expected Completed(2), got {other:?}")),
     }
 
+    #[cfg(feature = "aot-wasmtime")]
+    {
+        let host = srx_wasm::WasmtimeAotHost::new().map_err(|e| e.to_string())?;
+        let add_res = host
+            .execute_i32_export(&add_wasm, "add", &[20, 22], &ExtensionLimits::default())
+            .map_err(|e| e.to_string())?;
+        if add_res.values != vec![42] || add_res.fuel_used == 0 {
+            return Err(format!("unexpected wasmtime add result: {add_res:?}"));
+        }
+        let spin_aot_limits = ExtensionLimits {
+            fuel_budget: 200,
+            ..ExtensionLimits::default()
+        };
+        if host.execute_i32_export(
+            &asm_fixture::infinite_loop_module(),
+            "spin",
+            &[],
+            &spin_aot_limits,
+        ) != Err(WasmError::FuelExhausted)
+        {
+            return Err("expected wasmtime FuelExhausted on spin".to_owned());
+        }
+        let grow_res = host
+            .execute_i32_export(
+                &asm_fixture::memory_grow_module(1),
+                "grow",
+                &[4],
+                &mem_limits,
+            )
+            .map_err(|e| e.to_string())?;
+        if grow_res.values != vec![-1] {
+            return Err(format!(
+                "expected wasmtime memory.grow -1, got {grow_res:?}"
+            ));
+        }
+        if host
+            .compile_portable_wasm_to_cwasm_bytes(b"\x7fELF\x02\x01\x01\x00")
+            .is_ok()
+        {
+            return Err("expected wasmtime to reject native ELF header".to_owned());
+        }
+    }
+
     println!("OK: srx-wasm self-test passed");
     Ok(())
 }
@@ -138,8 +181,11 @@ fn main() {
         ["--wit"] => {
             print!("{SHARBH_CORE_WIT}");
         }
+        ["--wit-v2"] => {
+            print!("{}", srx_wit::SHARBH_CORE_V2_WIT);
+        }
         _ => {
-            eprintln!("Usage: srx-wasm <--self-test|--wit>");
+            eprintln!("Usage: srx-wasm <--self-test|--wit|--wit-v2>");
             std::process::exit(2);
         }
     }

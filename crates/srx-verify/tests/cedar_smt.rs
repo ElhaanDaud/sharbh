@@ -147,7 +147,7 @@ fn live_cedar_engine_witnesses_cover_invariants_1_to_10() -> Result<(), Box<dyn 
 {
     let engine = CedarPolicyEngine::new([0u8; 32])?;
     let passed = run_cedar_invariant_witness_checks(&engine)?;
-    assert_eq!(passed, 23);
+    assert_eq!(passed, BASELINE_FORBID_INVARIANT_IDS.len() + 2);
     Ok(())
 }
 
@@ -506,5 +506,36 @@ fn cvc5_runner_enforces_exec_bit_arg_cap_and_clean_env() -> Result<(), Box<dyn s
     assert!(out.solver_used);
 
     let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+#[test]
+fn weakening_plugin_inv_11a_or_11b_fails_closed() -> Result<(), Box<dyn std::error::Error>> {
+    let baseline = emit_cedar_invariants_smt2(CEDAR_BASELINE_POLICIES_SRC)?;
+    for sym in [
+        "inv_11a_plugin_revoked_or_quarantined_forbid",
+        "inv_11b_plugin_approve_human_only",
+        "inv_11c_plugin_voice_approve_forbid",
+        "inv_11d_plugin_stale_crl_privileged_forbid",
+    ] {
+        assert!(
+            baseline.script.contains(sym),
+            "missing SMT-LIB2 definition for {sym}"
+        );
+    }
+    let engine = CedarPolicyEngine::new([0u8; 32])?;
+    let witness_count = run_cedar_invariant_witness_checks(&engine)?;
+    assert_eq!(witness_count, BASELINE_FORBID_INVARIANT_IDS.len() + 2);
+
+    let weakened = CEDAR_BASELINE_POLICIES_SRC.replace(
+        "@id(\"inv-11b-plugin-approve-human-only\")",
+        "@id(\"removed-inv-11b\")",
+    );
+    let art = emit_cedar_invariants_smt2(&weakened)?;
+    assert!(
+        art.missing_invariants
+            .iter()
+            .any(|id| id == "inv-11b-plugin-approve-human-only")
+    );
     Ok(())
 }

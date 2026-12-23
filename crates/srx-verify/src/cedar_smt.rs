@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use srx_policy::{
     ActionRisk, AgentMode, AutonomyMode, CEDAR_SCHEMA_SRC, CedarPolicyEngine, EgressTier,
-    PolicyContext, PolicyEngine, PolicyRequest, PolicyVerdict, SandboxTier, SessionId, SurfaceKind,
-    TrustRank, inspect_cedar_policies,
+    PluginCrlState, PluginEntityAttrs, PolicyContext, PolicyEngine, PolicyRequest, PolicyVerdict,
+    SandboxTier, SessionId, SurfaceKind, TrustRank, inspect_cedar_policies,
 };
 use srx_proto::{
     AssuranceRank, Bucket, BufferRev, ByteOffset, ByteSpan, ChangeId, ContentDigest, Disposition,
@@ -96,7 +96,7 @@ fn is_disallowed_cvc5_extra_arg(arg: &str) -> bool {
 /// Required baseline advice invariant identifier.
 pub const BASELINE_ADVICE_INVARIANT_ID: &str = "inv-5-egress-require-approval";
 
-/// Canonical list of all 21 baseline `forbid` invariant identifiers.
+/// Canonical list of all 25 baseline `forbid` invariant identifiers.
 pub const BASELINE_FORBID_INVARIANT_IDS: &[&str] = &[
     "inv-1-force-push-non-human",
     "inv-2-dark-factory-tier3",
@@ -119,6 +119,10 @@ pub const BASELINE_FORBID_INVARIANT_IDS: &[&str] = &[
     "inv-9b-plan-explore-secret",
     "inv-10-pqc-tainted-sign-or-kem",
     "inv-10a-pqc-voice-only-sign",
+    "inv-11a-plugin-revoked-or-quarantined-forbid",
+    "inv-11b-plugin-approve-human-only",
+    "inv-11c-plugin-voice-approve-forbid",
+    "inv-11d-plugin-stale-crl-privileged-forbid",
 ];
 
 /// Errors returned by `Q4` `cvc5` binary checks and runner setup.
@@ -441,6 +445,18 @@ fn invariant_smt_body(id: &str) -> &'static str {
         "inv-10a-pqc-voice-only-sign" => {
             "(and (= action_kind 20) voice_confirmed (not human_approved))"
         }
+        "inv-11a-plugin-revoked-or-quarantined-forbid" => {
+            "(and (or (= principal_kind 3) resource_is_plugin) (or plugin_revoked plugin_quarantined))"
+        }
+        "inv-11b-plugin-approve-human-only" => {
+            "(and (= action_kind 22) (or (= principal_kind 1) (= principal_kind 2) (= principal_kind 3) (and (= principal_kind 4) (= surface_kind 6))))"
+        }
+        "inv-11c-plugin-voice-approve-forbid" => {
+            "(and (= action_kind 22) voice_confirmed (not human_approved))"
+        }
+        "inv-11d-plugin-stale-crl-privileged-forbid" => {
+            "(and (= principal_kind 3) plugin_crl_stale (>= action_risk 2) (not human_approved))"
+        }
         _ => "false",
     }
 }
@@ -501,12 +517,16 @@ pub fn emit_cedar_invariants_smt2(
         "scrubbed_clean",
         "peer_verified",
         "peer_revoked",
+        "plugin_revoked",
+        "plugin_quarantined",
+        "resource_is_plugin",
+        "plugin_crl_stale",
     ] {
         let _ = writeln!(&mut script, "(declare-const {flag} Bool)");
     }
 
     script.push_str("(assert (and (<= 0 principal_kind) (<= principal_kind 4)))\n");
-    script.push_str("(assert (and (<= 0 action_kind) (<= action_kind 21)))\n");
+    script.push_str("(assert (and (<= 0 action_kind) (<= action_kind 22)))\n");
     script.push_str("(assert (and (<= 0 autonomy_mode) (<= autonomy_mode 3)))\n");
     script.push_str("(assert (and (<= 0 sandbox_tier) (<= sandbox_tier 2)))\n");
     script.push_str("(assert (and (<= 0 egress_tier) (<= egress_tier 2)))\n");
@@ -901,6 +921,84 @@ pub fn run_cedar_invariant_witness_checks(
         "inv-10a",
         make_req("User", "PqcSign", "Repo", "main", c),
         "inv-10a-pqc-voice-only-sign",
+    )?;
+    count += 1;
+
+    let base_plugin_attrs = PluginEntityAttrs {
+        plugin_id: "acme/witness".to_owned(),
+        cas_digest: format!("blake3:{}", "aa".repeat(32)),
+        signed: true,
+        revoked: false,
+        quarantined: false,
+        trust_origin: "TrustedRepoHead".to_owned(),
+        repo_id: "11".repeat(32),
+        granted_caps: BTreeSet::new(),
+    };
+    let expect_plugin_forbid = |label: &str,
+                                req: PolicyRequest,
+                                attrs: &PluginEntityAttrs,
+                                crl: PluginCrlState,
+                                expected_rule: &str|
+     -> Result<(), VerifyError> {
+        let dec = engine
+            .evaluate_with_plugin_attrs(&req, Some(attrs), crl, 100)
+            .map_err(|e| VerifyError::InvalidInput(format!("witness {label} error: {e}")))?;
+        match dec.verdict {
+            PolicyVerdict::Forbid { ref rule_id } if rule_id == expected_rule => Ok(()),
+            other => Err(VerifyError::InvalidInput(format!(
+                "witness {label} expected Forbid({expected_rule}), got {other:?}"
+            ))),
+        }
+    };
+
+    // inv-11a: revoked plugin principal hard-denied.
+    let mut revoked_attrs = base_plugin_attrs.clone();
+    revoked_attrs.revoked = true;
+    expect_plugin_forbid(
+        "inv-11a",
+        make_req("Plugin", "ReadFile", "File", "README.md", default_ctx()),
+        &revoked_attrs,
+        PluginCrlState::Fresh,
+        "inv-11a-plugin-revoked-or-quarantined-forbid",
+    )?;
+    count += 1;
+
+    // inv-11b: Peer(TvKiosk) cannot approve repo plugins.
+    let mut c = default_ctx();
+    c.surface_kind = SurfaceKind::TvKiosk;
+    c.peer_verified = true;
+    expect_plugin_forbid(
+        "inv-11b",
+        make_req("Peer", "ApproveRepoPlugin", "Plugin", "acme/witness", c),
+        &base_plugin_attrs,
+        PluginCrlState::Fresh,
+        "inv-11b-plugin-approve-human-only",
+    )?;
+    count += 1;
+
+    // inv-11c: voice-only confirmation cannot approve repo plugins.
+    let mut c = default_ctx();
+    c.voice_confirmed = true;
+    c.human_approved = false;
+    expect_plugin_forbid(
+        "inv-11c",
+        make_req("User", "ApproveRepoPlugin", "Plugin", "acme/witness", c),
+        &base_plugin_attrs,
+        PluginCrlState::Fresh,
+        "inv-11c-plugin-voice-approve-forbid",
+    )?;
+    count += 1;
+
+    // inv-11d: stale CRL denies privileged plugin actions without human approval.
+    let mut c = default_ctx();
+    c.action_risk = ActionRisk::LocalStateWrite;
+    c.human_approved = false;
+    expect_plugin_forbid(
+        "inv-11d",
+        make_req("Plugin", "WriteFile", "File", "src/lib.rs", c),
+        &base_plugin_attrs,
+        PluginCrlState::Stale,
+        "inv-11d-plugin-stale-crl-privileged-forbid",
     )?;
     count += 1;
 

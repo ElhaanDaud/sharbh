@@ -14,7 +14,7 @@ use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
 use hyper::Request;
 use hyper::StatusCode;
-use hyper::header::{ACCEPT, CONNECTION, CONTENT_LENGTH, HOST, USER_AGENT};
+use hyper::header::{ACCEPT, CONNECTION, CONTENT_LENGTH, HOST, LOCATION, USER_AGENT};
 use hyper_util::rt::TokioIo;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -30,6 +30,8 @@ pub const MAX_OCI_ARTIFACT_BYTES: u64 = 100 * 1024 * 1024;
 pub const MAX_OCI_MANIFEST_BYTES: u64 = 1024 * 1024;
 /// Hard maximum OCI reference URI byte length.
 pub const MAX_OCI_REF_BYTES: usize = 512;
+/// Hard maximum HTTPS redirects followed for OCI blob CDN fetches.
+pub const MAX_OCI_REDIRECTS: u8 = 5;
 
 const MAX_OCI_RESPONSE_HEADER_BYTES: usize = 32 * 1024;
 const OCI_USER_AGENT: &str = "sharbh-srx-oci/0.0.1";
@@ -53,6 +55,9 @@ pub struct OciFetchPolicy {
     pub allow_lan_rfc1918: bool,
     pub max_artifact_bytes: u64,
     pub allowed_registries: Vec<String>,
+    /// Additional HTTPS CDN hosts allowed exclusively for OCI blob redirects.
+    pub allowed_redirect_hosts: Vec<String>,
+    pub max_redirects: u8,
     pub timeout_secs: u64,
     pub tls_config: Option<Arc<rustls::ClientConfig>>,
     /// Test-only address override preserving real `tokio-rustls` SNI and SSRF checks.
@@ -208,119 +213,236 @@ pub fn parse_digest_pinned_oci_reference(raw: &str) -> Result<OciPinnedReference
     })
 }
 
+fn parse_redirect_https_target(raw: &str) -> Result<(String, String, u16, String), SandboxError> {
+    if raw.is_empty()
+        || raw.len() > MAX_OCI_REF_BYTES * 4
+        || raw
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || is_bidi_or_invisible_control(c))
+    {
+        return Err(SandboxError::RedirectBlocked {
+            location: "<invalid-redirect-chars>".to_owned(),
+        });
+    }
+    let Some(rest) = raw.strip_prefix("https://") else {
+        return Err(SandboxError::RedirectBlocked {
+            location: raw.to_owned(),
+        });
+    };
+    let (authority, path_and_query) = match rest.find(['/', '?']) {
+        Some(idx) => {
+            let (a, tail) = rest.split_at(idx);
+            let p = if tail.starts_with('/') {
+                tail.to_owned()
+            } else {
+                format!("/{tail}")
+            };
+            (a, p)
+        }
+        None => (rest, "/".to_owned()),
+    };
+    if authority.contains('@')
+        || authority.contains('\\')
+        || rest.contains('#')
+        || path_and_query.contains('\\')
+    {
+        return Err(SandboxError::RedirectBlocked {
+            location: raw.to_owned(),
+        });
+    }
+    let (host_raw, port_opt) =
+        split_authority_host_port(authority).map_err(|_| SandboxError::RedirectBlocked {
+            location: raw.to_owned(),
+        })?;
+    let port = port_opt.unwrap_or(443);
+    Ok((
+        authority.to_ascii_lowercase(),
+        host_raw.to_ascii_lowercase(),
+        port,
+        path_and_query,
+    ))
+}
+
 async fn https_get_bounded(
     parsed: &OciPinnedReference,
     path: &str,
     accept: &str,
     max_bytes: u64,
+    allow_redirects: bool,
     policy: &OciFetchPolicy,
     tls_cfg: &Arc<rustls::ClientConfig>,
 ) -> Result<Vec<u8>, SandboxError> {
     let io_timeout = Duration::from_secs(policy.timeout_secs.clamp(1, 120));
-    let tls_stream = if let Some(override_addr) = policy.tls_addr_override {
-        connect_pinned_tls_to_addr(override_addr, &parsed.host, Arc::clone(tls_cfg)).await?
-    } else {
-        dial_pinned_outbound_tls(
-            &parsed.host,
-            parsed.port,
-            policy.egress_tier,
-            policy.allow_lan_rfc1918,
-            Arc::clone(tls_cfg),
-        )
-        .await?
-    };
+    let max_hops = policy.max_redirects.min(MAX_OCI_REDIRECTS);
+    let mut cur_registry = parsed.registry.clone();
+    let mut cur_host = parsed.host.clone();
+    let mut cur_port = parsed.port;
+    let mut cur_path = path.to_owned();
+    let mut redirects_followed = 0u8;
 
-    let io = TokioIo::new(tls_stream);
-    let (mut sender, conn) =
-        tokio::time::timeout(io_timeout, hyper::client::conn::http1::handshake(io))
-            .await
-            .map_err(|_| SandboxError::HelperSpawnFailed("OCI HTTP handshake timed out".into()))?
+    loop {
+        let tls_stream = if let Some(override_addr) = policy.tls_addr_override {
+            connect_pinned_tls_to_addr(override_addr, &cur_host, Arc::clone(tls_cfg)).await?
+        } else {
+            dial_pinned_outbound_tls(
+                &cur_host,
+                cur_port,
+                policy.egress_tier,
+                policy.allow_lan_rfc1918,
+                Arc::clone(tls_cfg),
+            )
+            .await?
+        };
+
+        let io = TokioIo::new(tls_stream);
+        let (mut sender, conn) =
+            tokio::time::timeout(io_timeout, hyper::client::conn::http1::handshake(io))
+                .await
+                .map_err(|_| {
+                    SandboxError::HelperSpawnFailed("OCI HTTP handshake timed out".into())
+                })?
+                .map_err(|e| {
+                    SandboxError::HelperSpawnFailed(format!("OCI HTTP handshake failed: {e}"))
+                })?;
+        tokio::spawn(async move {
+            let _ = conn.await;
+        });
+
+        let req = Request::builder()
+            .method("GET")
+            .uri(&cur_path)
+            .header(HOST, &cur_registry)
+            .header(ACCEPT, accept)
+            .header(USER_AGENT, OCI_USER_AGENT)
+            .header(CONNECTION, "close")
+            .body(Full::new(Bytes::new()))
             .map_err(|e| {
-                SandboxError::HelperSpawnFailed(format!("OCI HTTP handshake failed: {e}"))
+                SandboxError::PolicyDenied(format!("build OCI GET request failed: {e}"))
             })?;
-    tokio::spawn(async move {
-        let _ = conn.await;
-    });
 
-    let req = Request::builder()
-        .method("GET")
-        .uri(path)
-        .header(HOST, &parsed.registry)
-        .header(ACCEPT, accept)
-        .header(USER_AGENT, OCI_USER_AGENT)
-        .header(CONNECTION, "close")
-        .body(Full::new(Bytes::new()))
-        .map_err(|e| SandboxError::PolicyDenied(format!("build OCI GET request failed: {e}")))?;
+        let mut resp = tokio::time::timeout(io_timeout, sender.send_request(req))
+            .await
+            .map_err(|_| SandboxError::HelperSpawnFailed("OCI response timed out".into()))?
+            .map_err(|e| SandboxError::HelperSpawnFailed(format!("OCI request failed: {e}")))?;
 
-    let mut resp = tokio::time::timeout(io_timeout, sender.send_request(req))
-        .await
-        .map_err(|_| SandboxError::HelperSpawnFailed("OCI response timed out".into()))?
-        .map_err(|e| SandboxError::HelperSpawnFailed(format!("OCI request failed: {e}")))?;
-
-    let header_bytes: usize = resp
-        .headers()
-        .iter()
-        .map(|(k, v)| k.as_str().len() + v.as_bytes().len() + 4)
-        .sum();
-    if header_bytes > MAX_OCI_RESPONSE_HEADER_BYTES {
-        return Err(SandboxError::PolicyDenied(
-            "OCI response headers exceed limit".into(),
-        ));
-    }
-
-    let status = resp.status();
-    if status != StatusCode::OK {
-        return Err(SandboxError::HelperSpawnFailed(format!(
-            "unexpected OCI HTTP status {status}"
-        )));
-    }
-
-    let mut cl_headers = resp.headers().get_all(CONTENT_LENGTH).iter();
-    if let Some(cl_val) = cl_headers.next() {
-        if cl_headers.next().is_some() {
+        let header_bytes: usize = resp
+            .headers()
+            .iter()
+            .map(|(k, v)| k.as_str().len() + v.as_bytes().len() + 4)
+            .sum();
+        if header_bytes > MAX_OCI_RESPONSE_HEADER_BYTES {
             return Err(SandboxError::PolicyDenied(
-                "duplicate Content-Length header rejected".into(),
+                "OCI response headers exceed limit".into(),
             ));
         }
-        let cl_str = cl_val
-            .to_str()
-            .map_err(|_| SandboxError::PolicyDenied("non-UTF-8 Content-Length header".into()))?;
-        if !is_ascii_digits_nonempty(cl_str) {
-            return Err(SandboxError::PolicyDenied(
-                "invalid Content-Length header".into(),
-            ));
-        }
-        let cl: u64 = cl_str
-            .parse()
-            .map_err(|_| SandboxError::PolicyDenied("invalid Content-Length header".into()))?;
-        if cl > max_bytes {
-            return Err(SandboxError::BodyTooLarge {
-                actual: cl,
-                limit: max_bytes,
+
+        let status = resp.status();
+        if allow_redirects
+            && matches!(
+                status,
+                StatusCode::MOVED_PERMANENTLY
+                    | StatusCode::FOUND
+                    | StatusCode::SEE_OTHER
+                    | StatusCode::TEMPORARY_REDIRECT
+                    | StatusCode::PERMANENT_REDIRECT
+            )
+        {
+            if redirects_followed >= max_hops {
+                return Err(SandboxError::RedirectBlocked {
+                    location: "<max-redirects-exceeded>".to_owned(),
+                });
+            }
+            let mut locs = resp.headers().get_all(LOCATION).iter();
+            let Some(loc_val) = locs.next() else {
+                return Err(SandboxError::RedirectBlocked {
+                    location: "<missing-location>".to_owned(),
+                });
+            };
+            if locs.next().is_some() {
+                return Err(SandboxError::RedirectBlocked {
+                    location: "<duplicate-location>".to_owned(),
+                });
+            }
+            let loc = loc_val
+                .to_str()
+                .map_err(|_| SandboxError::RedirectBlocked {
+                    location: "<non-utf8-location>".to_owned(),
+                })?;
+            let (next_registry, next_host, next_port, next_path) =
+                parse_redirect_https_target(loc)?;
+            parse_and_check_host_ip(&next_host, policy.egress_tier, policy.allow_lan_rfc1918)?;
+            let allowed_reg = policy.allowed_registries.iter().any(|r| {
+                r.eq_ignore_ascii_case(&next_registry) || r.eq_ignore_ascii_case(&next_host)
             });
+            let allowed_cdn = policy.allowed_redirect_hosts.iter().any(|h| {
+                h.eq_ignore_ascii_case(&next_registry) || h.eq_ignore_ascii_case(&next_host)
+            });
+            if !allowed_reg && !allowed_cdn {
+                return Err(SandboxError::RedirectBlocked {
+                    location: loc.to_owned(),
+                });
+            }
+            cur_registry = next_registry;
+            cur_host = next_host;
+            cur_port = next_port;
+            cur_path = next_path;
+            redirects_followed = redirects_followed.saturating_add(1);
+            continue;
         }
-    }
 
-    let mut buf = Vec::new();
-    let body = resp.body_mut();
-    while let Some(frame_res) = tokio::time::timeout(io_timeout, body.frame())
-        .await
-        .map_err(|_| SandboxError::HelperSpawnFailed("OCI body read timed out".into()))?
-    {
-        let frame = frame_res
-            .map_err(|e| SandboxError::HelperSpawnFailed(format!("OCI body error: {e}")))?;
-        if let Ok(data) = frame.into_data() {
-            let next_len = (buf.len() as u64).saturating_add(data.len() as u64);
-            if next_len > max_bytes {
+        if status != StatusCode::OK {
+            return Err(SandboxError::HelperSpawnFailed(format!(
+                "unexpected OCI HTTP status {status}"
+            )));
+        }
+
+        let mut cl_headers = resp.headers().get_all(CONTENT_LENGTH).iter();
+        if let Some(cl_val) = cl_headers.next() {
+            if cl_headers.next().is_some() {
+                return Err(SandboxError::PolicyDenied(
+                    "duplicate Content-Length header rejected".into(),
+                ));
+            }
+            let cl_str = cl_val.to_str().map_err(|_| {
+                SandboxError::PolicyDenied("non-UTF-8 Content-Length header".into())
+            })?;
+            if !is_ascii_digits_nonempty(cl_str) {
+                return Err(SandboxError::PolicyDenied(
+                    "invalid Content-Length header".into(),
+                ));
+            }
+            let cl: u64 = cl_str
+                .parse()
+                .map_err(|_| SandboxError::PolicyDenied("invalid Content-Length header".into()))?;
+            if cl > max_bytes {
                 return Err(SandboxError::BodyTooLarge {
-                    actual: next_len,
+                    actual: cl,
                     limit: max_bytes,
                 });
             }
-            buf.extend_from_slice(&data);
         }
+
+        let mut buf = Vec::new();
+        let body = resp.body_mut();
+        while let Some(frame_res) = tokio::time::timeout(io_timeout, body.frame())
+            .await
+            .map_err(|_| SandboxError::HelperSpawnFailed("OCI body read timed out".into()))?
+        {
+            let frame = frame_res
+                .map_err(|e| SandboxError::HelperSpawnFailed(format!("OCI body error: {e}")))?;
+            if let Ok(data) = frame.into_data() {
+                let next_len = (buf.len() as u64).saturating_add(data.len() as u64);
+                if next_len > max_bytes {
+                    return Err(SandboxError::BodyTooLarge {
+                        actual: next_len,
+                        limit: max_bytes,
+                    });
+                }
+                buf.extend_from_slice(&data);
+            }
+        }
+        return Ok(buf);
     }
-    Ok(buf)
 }
 
 /// Pulls a single-layer digest-pinned OCI v1.1 artifact over HTTPS (`rustls` + `ring`)
@@ -367,6 +489,7 @@ pub async fn pull_verified_oci_blob(
         &manifest_path,
         OCI_MANIFEST_ACCEPT,
         MAX_OCI_MANIFEST_BYTES,
+        false,
         policy,
         &tls_cfg,
     )
@@ -418,6 +541,7 @@ pub async fn pull_verified_oci_blob(
         &blob_path,
         OCI_BLOB_ACCEPT,
         policy.max_artifact_bytes,
+        true,
         policy,
         &tls_cfg,
     )
@@ -596,6 +720,8 @@ mod tests {
             allow_lan_rfc1918: false,
             max_artifact_bytes: 1024 * 1024,
             allowed_registries: vec!["ghcr.io".to_owned()],
+            allowed_redirect_hosts: Vec::new(),
+            max_redirects: MAX_OCI_REDIRECTS,
             timeout_secs: 5,
             tls_config: None,
             tls_addr_override: None,
@@ -608,6 +734,8 @@ mod tests {
             allow_lan_rfc1918: false,
             max_artifact_bytes: 1024 * 1024,
             allowed_registries: vec!["mirror.corp.example".to_owned()],
+            allowed_redirect_hosts: Vec::new(),
+            max_redirects: MAX_OCI_REDIRECTS,
             timeout_secs: 5,
             tls_config: None,
             tls_addr_override: None,
@@ -657,6 +785,8 @@ mod tests {
                 allow_lan_rfc1918: false,
                 max_artifact_bytes: 1024 * 1024,
                 allowed_registries: vec!["ghcr.io".to_owned()],
+                allowed_redirect_hosts: Vec::new(),
+                max_redirects: MAX_OCI_REDIRECTS,
                 timeout_secs: 5,
                 tls_config: Some(Arc::clone(&client_cfg)),
                 tls_addr_override: Some(addr),
@@ -724,6 +854,143 @@ mod tests {
                 ),
                 "expected BodyTooLarge on oversized layer, got {size_err:?}"
             );
+        });
+    }
+
+    #[test]
+    fn pull_verified_oci_blob_follows_allowlisted_https_redirect_and_blocks_unlisted_or_http() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap_or_else(|e| panic!("tokio runtime build failed: {e}"));
+
+        rt.block_on(async {
+            let blob = b"sharbh-cdn-redirected-wasm".to_vec();
+            let blob_sha = hex_encode_32(&Sha256::digest(&blob).into());
+            let manifest_json = format!(
+                r#"{{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","layers":[{{"mediaType":"application/vnd.wasm.content.layer.v1+wasm","digest":"sha256:{blob_sha}","size":{}}}]}}"#,
+                blob.len()
+            );
+            let manifest_bytes = manifest_json.into_bytes();
+            let manifest_sha = hex_encode_32(&Sha256::digest(&manifest_bytes).into());
+            let manifest_path = format!(
+                "/v2/sharbhdev/plugins/lint/manifests/sha256:{manifest_sha}"
+            );
+            let blob_path = format!("/v2/sharbhdev/plugins/lint/blobs/sha256:{blob_sha}");
+            let cdn_path = format!("/blobs/sha256:{blob_sha}");
+            let uri = format!(
+                "oci://ghcr.io/sharbhdev/plugins/lint@sha256:{manifest_sha}"
+            );
+
+            let run_server = |acceptor: tokio_rustls::TlsAcceptor,
+                              location: String,
+                              max_conns: usize| {
+                let m_path = manifest_path.clone();
+                let m_bytes = manifest_bytes.clone();
+                let b_path = blob_path.clone();
+                let c_path = cdn_path.clone();
+                let b_bytes = blob.clone();
+                async move {
+                    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                        .await
+                        .unwrap_or_else(|e| panic!("bind: {e}"));
+                    let addr = listener
+                        .local_addr()
+                        .unwrap_or_else(|e| panic!("addr: {e}"));
+                    let handle = tokio::spawn(async move {
+                        for _ in 0..max_conns {
+                            let Ok((tcp, _)) = listener.accept().await else {
+                                break;
+                            };
+                            let Ok(mut tls) = acceptor.accept(tcp).await else {
+                                continue;
+                            };
+                            let mut buf = vec![0u8; 4096];
+                            let n = tls.read(&mut buf).await.unwrap_or(0);
+                            let req = String::from_utf8_lossy(&buf[..n]);
+                            let target = req
+                                .lines()
+                                .next()
+                                .unwrap_or("")
+                                .split_whitespace()
+                                .nth(1)
+                                .unwrap_or("");
+                            let resp = if target == m_path {
+                                let head = format!(
+                                    "HTTP/1.1 200 OK\r\nContent-Type: {OCI_MANIFEST_ACCEPT}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                                    m_bytes.len()
+                                );
+                                let _ = tls.write_all(head.as_bytes()).await;
+                                let _ = tls.write_all(&m_bytes).await;
+                                continue;
+                            } else if target == b_path {
+                                format!(
+                                    "HTTP/1.1 307 Temporary Redirect\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                                )
+                            } else if target == c_path {
+                                let head = format!(
+                                    "HTTP/1.1 200 OK\r\nContent-Type: {OCI_BLOB_ACCEPT}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                                    b_bytes.len()
+                                );
+                                let _ = tls.write_all(head.as_bytes()).await;
+                                let _ = tls.write_all(&b_bytes).await;
+                                continue;
+                            } else {
+                                "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                                    .to_owned()
+                            };
+                            let _ = tls.write_all(resp.as_bytes()).await;
+                        }
+                    });
+                    (addr, handle)
+                }
+            };
+
+            let https_loc = format!("https://cdn.ghcr.test{cdn_path}");
+            let (acc1, cli1) = make_tls_pair(vec!["ghcr.io".to_owned(), "cdn.ghcr.test".to_owned()]);
+            let (addr1, srv1) = run_server(acc1, https_loc.clone(), 3).await;
+            let ok_policy = OciFetchPolicy {
+                egress_tier: EgressTier::InternetRelay,
+                allow_lan_rfc1918: false,
+                max_artifact_bytes: 1024 * 1024,
+                allowed_registries: vec!["ghcr.io".to_owned()],
+                allowed_redirect_hosts: vec!["cdn.ghcr.test".to_owned()],
+                max_redirects: MAX_OCI_REDIRECTS,
+                timeout_secs: 5,
+                tls_config: Some(cli1),
+                tls_addr_override: Some(addr1),
+            };
+            let pulled = pull_verified_oci_blob(&uri, &ok_policy)
+                .await
+                .unwrap_or_else(|e| panic!("expected allowlisted redirect pull: {e}"));
+            let _ = srv1.await;
+            assert_eq!(pulled.bytes, blob);
+
+            // Unlisted CDN host fails closed.
+            let (acc2, cli2) = make_tls_pair(vec!["ghcr.io".to_owned(), "cdn.ghcr.test".to_owned()]);
+            let (addr2, srv2) = run_server(acc2, https_loc, 2).await;
+            let unlisted_policy = OciFetchPolicy {
+                allowed_redirect_hosts: Vec::new(),
+                tls_config: Some(cli2),
+                tls_addr_override: Some(addr2),
+                ..ok_policy.clone()
+            };
+            let unlisted_err = pull_verified_oci_blob(&uri, &unlisted_policy).await;
+            let _ = srv2.await;
+            assert!(matches!(unlisted_err, Err(SandboxError::RedirectBlocked { .. })));
+
+            // HTTP downgrade redirect fails closed.
+            let http_loc = format!("http://cdn.ghcr.test{cdn_path}");
+            let (acc3, cli3) = make_tls_pair(vec!["ghcr.io".to_owned(), "cdn.ghcr.test".to_owned()]);
+            let (addr3, srv3) = run_server(acc3, http_loc, 2).await;
+            let downgrade_policy = OciFetchPolicy {
+                tls_config: Some(cli3),
+                tls_addr_override: Some(addr3),
+                ..ok_policy
+            };
+            let downgrade_err = pull_verified_oci_blob(&uri, &downgrade_policy).await;
+            let _ = srv3.await;
+            assert!(matches!(downgrade_err, Err(SandboxError::RedirectBlocked { .. })));
         });
     }
 }
