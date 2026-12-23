@@ -26,16 +26,21 @@ pub fn render_inspector(
         .pending_approval_count
         .saturating_add(live.open_gate_count);
 
-    let tabs: [(InspectorTab, &str, &str); 4] = [
+    let tabs: [(InspectorTab, &str, &str); 8] = [
         (InspectorTab::Approvals, "shield", "Approvals"),
         (InspectorTab::Diff, "diff", "Diff"),
         (InspectorTab::Plan, "layers", "Plan"),
         (InspectorTab::Agents, "play", "Agents"),
+        (InspectorTab::Debug, "alert", "Debug"),
+        (InspectorTab::Tests, "check", "Tests"),
+        (InspectorTab::Notebooks, "code", "Notebooks"),
+        (InspectorTab::Plugins, "layers", "Plugins"),
     ];
 
     let mut seg = div()
         .flex()
         .flex_row()
+        .flex_wrap()
         .items_center()
         .gap_1()
         .p_2()
@@ -102,6 +107,10 @@ pub fn render_inspector(
         InspectorTab::Diff => render_diff_body(view, cx).into_any_element(),
         InspectorTab::Plan => render_plan_body(view, cx).into_any_element(),
         InspectorTab::Agents => render_agents_body(view, cx).into_any_element(),
+        InspectorTab::Debug => render_debug_body(view, cx).into_any_element(),
+        InspectorTab::Tests => render_tests_body(view, cx).into_any_element(),
+        InspectorTab::Notebooks => render_notebooks_body(view, cx).into_any_element(),
+        InspectorTab::Plugins => render_plugins_body(view, cx).into_any_element(),
     };
 
     div()
@@ -774,5 +783,437 @@ fn render_agents_body(
                     ),
             ),
     );
+    col
+}
+
+fn render_debug_body(
+    view: &SharbhDesktopView,
+    cx: &mut Context<'_, SharbhDesktopView>,
+) -> impl IntoElement {
+    let chrome = view.shell.active_theme().chrome();
+    let kiosk = view.shell.is_kiosk_tv();
+    let dbg = &view.shell.subsystems().debug;
+    let mut col = div().flex().flex_col().gap_2();
+
+    col = col.child(
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .text_xs()
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgba8(chrome.fg_primary))
+                    .child(format!("DAP Status: {:?}", dbg.status)),
+            )
+            .when(!kiosk, |el| {
+                el.child(
+                    div()
+                        .id("insp-debug-add-bp")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8(chrome.bg_elevated))
+                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                        .text_xs()
+                        .text_color(rgba8(chrome.accent_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let res = this.execute_palette_action("debug: toggle breakpoint");
+                            this.apply_action_status(res);
+                            cx.notify();
+                        }))
+                        .child("+ Breakpoint"),
+                )
+            }),
+    );
+
+    col = col.child(
+        div()
+            .text_xs()
+            .text_color(rgba8(chrome.fg_muted))
+            .child(format!(
+                "Breakpoints: {}  ·  Variables: {}  ·  Stack: {}",
+                dbg.breakpoints.len(),
+                dbg.variables.len(),
+                dbg.call_stack.len()
+            )),
+    );
+
+    for bp in dbg.breakpoints.iter().take(12) {
+        let bp_id = bp.id;
+        let state = if bp.enabled { "ON" } else { "OFF" };
+        col = col.child(
+            div()
+                .id(SharedString::from(format!("insp-bp-{bp_id}")))
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .px_2()
+                .py_1()
+                .rounded_sm()
+                .bg(rgba8(chrome.bg_elevated))
+                .text_xs()
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if !this.shell.is_kiosk_tv() {
+                        let _ = this.shell.subsystems_mut().debug.toggle_breakpoint(bp_id);
+                        cx.notify();
+                    }
+                }))
+                .child(
+                    div()
+                        .text_color(rgba8(chrome.fg_primary))
+                        .child(format!("{}:{}", bp.path, bp.line)),
+                )
+                .child(
+                    div()
+                        .text_color(rgba8(if bp.enabled {
+                            chrome.status_pass
+                        } else {
+                            chrome.fg_muted
+                        }))
+                        .child(state),
+                ),
+        );
+    }
+
+    if !dbg.console_lines.is_empty() {
+        col = col.child(
+            div()
+                .text_xs()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgba8(chrome.fg_secondary))
+                .child("Console (Scrubbed)"),
+        );
+        for line in dbg.console_lines.iter().rev().take(6) {
+            col = col.child(
+                div()
+                    .px_2()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8(chrome.bg_canvas))
+                    .text_xs()
+                    .text_color(rgba8(chrome.fg_secondary))
+                    .child(line.clone()),
+            );
+        }
+    }
+    col
+}
+
+fn render_tests_body(
+    view: &SharbhDesktopView,
+    cx: &mut Context<'_, SharbhDesktopView>,
+) -> impl IntoElement {
+    let chrome = view.shell.active_theme().chrome();
+    let kiosk = view.shell.is_kiosk_tv();
+    let tests = &view.shell.subsystems().tests;
+    let visible = tests.visible_cases();
+    let cov_bps = tests.model.coverage.coverage_pct_bps("").unwrap_or(0);
+    let mut col = div().flex().flex_col().gap_2();
+
+    col = col.child(
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .text_xs()
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgba8(chrome.fg_primary))
+                    .child(format!(
+                        "Tests: {}  ·  Cov: {}.{:02}%",
+                        visible.len(),
+                        cov_bps / 100,
+                        cov_bps % 100
+                    )),
+            )
+            .when(!kiosk, |el| {
+                el.child(
+                    div()
+                        .id("insp-tests-watch")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8(if tests.continuous_watch {
+                            chrome.bg_selection
+                        } else {
+                            chrome.bg_elevated
+                        }))
+                        .text_xs()
+                        .text_color(rgba8(chrome.accent_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let res = this
+                                .shell
+                                .dispatch_subsystem_action(
+                                    crate::subsystems::SubsystemAction::TestToggleWatch,
+                                )
+                                .map(|_| ());
+                            this.apply_action_status(res);
+                            cx.notify();
+                        }))
+                        .child(if tests.continuous_watch {
+                            "Watch: ON"
+                        } else {
+                            "Watch: OFF"
+                        }),
+                )
+            }),
+    );
+
+    if let Some(peek) = &tests.active_peek {
+        col = col.child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .p_2()
+                .rounded_sm()
+                .bg(rgba8(chrome.bg_elevated))
+                .border_1()
+                .border_color(rgba8(chrome.status_fail))
+                .text_xs()
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgba8(chrome.status_fail))
+                        .child(format!("Failure: {}", peek.test_id)),
+                )
+                .child(
+                    div()
+                        .text_color(rgba8(chrome.fg_secondary))
+                        .child(peek.message.clone()),
+                ),
+        );
+    }
+
+    for case in visible.into_iter().take(16) {
+        let color = match case.status {
+            srx_editor::TestCaseStatus::Passed => chrome.status_pass,
+            srx_editor::TestCaseStatus::Failed => chrome.status_fail,
+            srx_editor::TestCaseStatus::Skipped => chrome.status_warn,
+            srx_editor::TestCaseStatus::Unknown => chrome.fg_muted,
+        };
+        col = col.child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .px_2()
+                .py_1()
+                .rounded_sm()
+                .bg(rgba8(chrome.bg_elevated))
+                .text_xs()
+                .child(
+                    div()
+                        .text_color(rgba8(chrome.fg_primary))
+                        .child(format!("{}::{}", case.suite, case.name)),
+                )
+                .child(
+                    div()
+                        .text_color(rgba8(color))
+                        .child(format!("{:?}", case.status)),
+                ),
+        );
+    }
+    col
+}
+
+fn render_notebooks_body(
+    view: &SharbhDesktopView,
+    _cx: &mut Context<'_, SharbhDesktopView>,
+) -> impl IntoElement {
+    let chrome = view.shell.active_theme().chrome();
+    let nb = &view.shell.subsystems().notebook;
+    let mut col = div().flex().flex_col().gap_2();
+
+    match &nb.document {
+        Some(doc) => {
+            col = col.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .p_2()
+                    .rounded_sm()
+                    .bg(rgba8(chrome.bg_elevated))
+                    .text_xs()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgba8(chrome.fg_primary))
+                            .child(format!(
+                                "Kernel: {}  ·  {} cells",
+                                doc.kernel_name,
+                                doc.cells.len()
+                            )),
+                    )
+                    .child(
+                        div()
+                            .text_color(rgba8(chrome.status_warn))
+                            .child("Read-only (BLAKE3 trust grant required to execute)"),
+                    ),
+            );
+            for item in nb.outline.iter().take(16) {
+                col = col.child(
+                    div()
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8(chrome.bg_canvas))
+                        .text_xs()
+                        .text_color(rgba8(chrome.fg_secondary))
+                        .child(format!("{}. {}", item.cell_index + 1, item.title)),
+                );
+            }
+            if !nb.variables.is_empty() {
+                col = col.child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgba8(chrome.fg_secondary))
+                        .child("Variables"),
+                );
+                for var in nb.variables.iter().take(8) {
+                    col = col.child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_muted))
+                            .child(format!("{}: {} = {}", var.name, var.type_name, var.summary)),
+                    );
+                }
+            }
+        }
+        None => {
+            col = col.child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8(chrome.fg_muted))
+                    .child("No notebook open. Open an .ipynb file read-only to inspect cells."),
+            );
+        }
+    }
+    col
+}
+
+fn render_plugins_body(
+    view: &SharbhDesktopView,
+    cx: &mut Context<'_, SharbhDesktopView>,
+) -> impl IntoElement {
+    let chrome = view.shell.active_theme().chrome();
+    let kiosk = view.shell.is_kiosk_tv();
+    let plugins = view.shell.subsystems().plugins.visible_plugins();
+    let mut col = div().flex().flex_col().gap_2();
+
+    col = col.child(
+        div()
+            .text_xs()
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgba8(chrome.fg_primary))
+            .child(format!("WASI 0.3 Plugins ({})", plugins.len())),
+    );
+
+    if plugins.is_empty() {
+        col = col.child(
+            div()
+                .text_xs()
+                .text_color(rgba8(chrome.fg_muted))
+                .child("No plugins listed. Signed manifests required before install."),
+        );
+        return col;
+    }
+
+    for entry in plugins.into_iter().take(16) {
+        let pid = entry.plugin_id.clone();
+        let installed = entry.installed;
+        let enabled = entry.enabled;
+        let verified = entry.signature_verified;
+        let caps = if entry.capabilities.is_empty() {
+            "none".to_owned()
+        } else {
+            entry.capabilities.join(", ")
+        };
+        col = col.child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .p_2()
+                .rounded_sm()
+                .bg(rgba8(chrome.bg_elevated))
+                .text_xs()
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgba8(chrome.fg_primary))
+                                .child(format!("{} v{}", entry.display_name, entry.version)),
+                        )
+                        .child(
+                            div()
+                                .text_color(rgba8(if verified {
+                                    chrome.status_pass
+                                } else {
+                                    chrome.status_fail
+                                }))
+                                .child(if verified { "Signed" } else { "Unsigned" }),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_color(rgba8(chrome.fg_muted))
+                        .child(format!("caps: {caps} · fuel: {}", entry.max_fuel)),
+                )
+                .when(!kiosk, |el| {
+                    let btn_label = if !installed {
+                        "Install"
+                    } else if enabled {
+                        "Disable"
+                    } else {
+                        "Enable"
+                    };
+                    el.child(
+                        div()
+                            .id(SharedString::from(format!("insp-plugin-{pid}")))
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(chrome.bg_canvas))
+                            .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                            .text_color(rgba8(chrome.accent_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let action = if !installed {
+                                    crate::subsystems::SubsystemAction::PluginInstall {
+                                        plugin_id: pid.clone(),
+                                    }
+                                } else {
+                                    crate::subsystems::SubsystemAction::PluginSetEnabled {
+                                        plugin_id: pid.clone(),
+                                        enabled: !enabled,
+                                    }
+                                };
+                                let res = this.shell.dispatch_subsystem_action(action).map(|_| ());
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child(btn_label),
+                    )
+                }),
+        );
+    }
     col
 }

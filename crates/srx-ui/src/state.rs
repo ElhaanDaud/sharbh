@@ -518,7 +518,8 @@ impl WorkbenchLayoutV1 {
             DEFAULT_SPLIT_RATIO,
         );
         self.inspector_tab = match self.inspector_tab.as_str() {
-            "approvals" | "diff" | "plan" | "agents" => self.inspector_tab,
+            "approvals" | "diff" | "plan" | "agents" | "debug" | "tests" | "notebooks"
+            | "plugins" => self.inspector_tab,
             _ => "approvals".to_owned(),
         };
         self.center_split = match self.center_split.as_str() {

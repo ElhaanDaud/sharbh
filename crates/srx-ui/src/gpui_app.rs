@@ -312,6 +312,10 @@ pub enum InspectorTab {
     Diff,
     Plan,
     Agents,
+    Debug,
+    Tests,
+    Notebooks,
+    Plugins,
 }
 
 /// Active section inside the `Settings` modal overlay.
@@ -421,6 +425,7 @@ pub struct SharbhDesktopView {
     worktree_counter: u32,
     run_counter: u32,
     plan_task_counter: u32,
+    zen_saved_sidebar_collapsed: Option<bool>,
 }
 
 impl SharbhDesktopView {
@@ -499,6 +504,10 @@ impl SharbhDesktopView {
             "diff" => InspectorTab::Diff,
             "plan" => InspectorTab::Plan,
             "agents" => InspectorTab::Agents,
+            "debug" => InspectorTab::Debug,
+            "tests" => InspectorTab::Tests,
+            "notebooks" => InspectorTab::Notebooks,
+            "plugins" => InspectorTab::Plugins,
             _ => InspectorTab::Approvals,
         };
         let ag = crate::antigravity::AntigravityDeskState::default().with_aux_pane(false);
@@ -597,6 +606,7 @@ impl SharbhDesktopView {
             worktree_counter: 1,
             run_counter: 1,
             plan_task_counter: 1,
+            zen_saved_sidebar_collapsed: None,
         }
     }
 
@@ -1259,6 +1269,10 @@ impl SharbhDesktopView {
             InspectorTab::Diff => "diff",
             InspectorTab::Plan => "plan",
             InspectorTab::Agents => "agents",
+            InspectorTab::Debug => "debug",
+            InspectorTab::Tests => "tests",
+            InspectorTab::Notebooks => "notebooks",
+            InspectorTab::Plugins => "plugins",
         };
         let center_split = match self.center_split {
             CenterSplitMode::SideBySide => "side_by_side",
@@ -1539,9 +1553,38 @@ impl SharbhDesktopView {
         }
     }
 
+    /// Toggles Zen Mode through `IdeWorkbenchController` and syncs/restores chrome visibility.
+    pub fn toggle_zen_mode(&mut self) -> Result<bool, SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let entering = !self.shell.ide().zen_mode.active;
+        if entering {
+            self.zen_saved_sidebar_collapsed = Some(self.sidebar_collapsed);
+            self.shell.ide_mut().secondary_sidebar.visible = self.inspector_open;
+            self.shell.ide_mut().bottom_panel.visible = self.terminal_drawer_open;
+        }
+        self.shell
+            .dispatch_ide_action(crate::ide::IdeAction::ToggleZenMode)?;
+        let active = self.shell.ide().zen_mode.active;
+        if active {
+            self.sidebar_collapsed = true;
+            self.inspector_open = false;
+            self.terminal_drawer_open = false;
+            self.status_message = "Entered Zen Mode.".to_owned();
+        } else {
+            self.sidebar_collapsed = self.zen_saved_sidebar_collapsed.take().unwrap_or(false);
+            self.inspector_open = self.shell.ide().secondary_sidebar.visible;
+            self.terminal_drawer_open = self.shell.ide().bottom_panel.visible;
+            self.status_message = "Exited Zen Mode.".to_owned();
+        }
+        Ok(active)
+    }
+
     /// Returns filtered `(label, shortcut_or_hint, icon_name)` rows for the `Cmd+K` palette.
     pub fn filtered_palette_entries(&self) -> Vec<(String, String, &'static str)> {
-        let q = self.palette_query.trim().to_ascii_lowercase();
+        let (prefix, rest) = srx_kit::parse_quick_access_query(&self.palette_query);
+        let q = rest.trim().to_ascii_lowercase();
         let commands: &[(&str, &str, &str)] = &[
             ("New Interactive Terminal", "Cmd+T", "terminal"),
             ("Toggle Terminal Split", "Cmd+\\", "split-h"),
@@ -1551,6 +1594,10 @@ impl SharbhDesktopView {
             ("Open Diff Review", "Inspector", "diff"),
             ("Open Plan & Board", "Inspector", "layers"),
             ("Open Agent Runs", "Inspector", "play"),
+            ("Open Debug Panel", "Debug", "play"),
+            ("Open Test Explorer", "Tests", "check"),
+            ("Open Notebooks Panel", "Notebooks", "code"),
+            ("Open WASI Plugins Panel", "Extensions", "layers"),
             ("Open Settings (Themes, Fonts, CVD)", "Cmd+,", "settings"),
             ("Toggle Approval Capsule", "Alt+A", "shield"),
             ("Switch to ThreadFirst Mode", "Mode", "chat"),
@@ -1559,6 +1606,10 @@ impl SharbhDesktopView {
             ("Open Pairing Console", "Settings", "shield"),
             ("Open Diagnostics & Report", "Settings", "alert"),
             ("Open Report Composer", "Settings", "alert"),
+            ("View: Toggle Zen Mode", "Zen", "maximize"),
+            ("Diff: Toggle Multi-File Diff", "Diff", "diff"),
+            ("Editor: Pin / Unpin Active Tab", "Tab", "layers"),
+            ("Editor: Split Group Vertical", "Split", "split-v"),
             ("Cycle Color Theme", "Appearance", "refresh"),
             ("Toggle CVD-Safe Palette", "Accessibility", "shield"),
             ("Sync Daemon State", "srxd", "refresh"),
@@ -1600,14 +1651,34 @@ impl SharbhDesktopView {
         ];
         let mut out = Vec::new();
         for &(label, hint, glyph) in commands {
-            if q.is_empty()
-                || label.to_ascii_lowercase().contains(&q)
-                || hint.to_ascii_lowercase().contains(&q)
-            {
+            let lbl_lower = label.to_ascii_lowercase();
+            let hint_lower = hint.to_ascii_lowercase();
+            let prefix_ok = match prefix {
+                srx_kit::QuickAccessPrefix::Debug => {
+                    lbl_lower.contains("debug") || hint_lower.contains("debug")
+                }
+                srx_kit::QuickAccessPrefix::Extensions => {
+                    lbl_lower.contains("extension")
+                        || lbl_lower.contains("plugin")
+                        || hint_lower.contains("ext")
+                        || hint_lower.contains("wasi")
+                }
+                srx_kit::QuickAccessPrefix::Terminal => {
+                    lbl_lower.contains("terminal") || hint_lower.contains("term")
+                }
+                srx_kit::QuickAccessPrefix::View => {
+                    lbl_lower.contains("view")
+                        || lbl_lower.contains("open ")
+                        || lbl_lower.contains("toggle ")
+                        || hint_lower.contains("view")
+                }
+                _ => true,
+            };
+            if prefix_ok && (q.is_empty() || lbl_lower.contains(&q) || hint_lower.contains(&q)) {
                 out.push((label.to_owned(), hint.to_owned(), glyph));
             }
         }
-        if !q.is_empty() {
+        if prefix == srx_kit::QuickAccessPrefix::File && !q.is_empty() {
             for entry in &self.workspace.files {
                 if entry.rel_path.to_ascii_lowercase().contains(&q) {
                     out.push((entry.rel_path.clone(), "Open File".to_owned(), "file"));
@@ -1658,6 +1729,49 @@ impl SharbhDesktopView {
             "Open Agent Runs" => {
                 self.inspector_tab = InspectorTab::Agents;
                 self.inspector_open = true;
+            }
+            "Open Debug Panel" => {
+                self.inspector_tab = InspectorTab::Debug;
+                self.inspector_open = true;
+            }
+            "Open Test Explorer" => {
+                self.inspector_tab = InspectorTab::Tests;
+                self.inspector_open = true;
+            }
+            "Open Notebooks Panel" => {
+                self.inspector_tab = InspectorTab::Notebooks;
+                self.inspector_open = true;
+            }
+            "Open WASI Plugins Panel" => {
+                self.inspector_tab = InspectorTab::Plugins;
+                self.inspector_open = true;
+            }
+            "View: Toggle Zen Mode" => {
+                let res = self.toggle_zen_mode().map(|_| ());
+                self.apply_action_status(res);
+            }
+            "Diff: Toggle Multi-File Diff" => {
+                let res = self
+                    .shell
+                    .dispatch_ide_action(crate::ide::IdeAction::ToggleMultiDiff)
+                    .map(|_| ());
+                self.apply_action_status(res);
+            }
+            "Editor: Pin / Unpin Active Tab" => {
+                let res = self
+                    .shell
+                    .dispatch_ide_action(crate::ide::IdeAction::TogglePinActiveTab)
+                    .map(|_| ());
+                self.apply_action_status(res);
+            }
+            "Editor: Split Group Vertical" => {
+                let res = self
+                    .shell
+                    .dispatch_ide_action(crate::ide::IdeAction::SplitGroup {
+                        axis: srx_kit::SplitAxis::Vertical,
+                    })
+                    .map(|_| ());
+                self.apply_action_status(res);
             }
             "Open Settings (Themes, Fonts, CVD)" => self.open_settings(),
             "Toggle Approval Capsule" => self.toggle_approval_capsule(),
@@ -2007,7 +2121,26 @@ impl SharbhDesktopView {
                         "no active editor document".to_owned(),
                     ));
                 };
-                let _ = self.toggle_breakpoint_at_line(&rel_path, line_1based)?;
+                let enabled = self.toggle_breakpoint_at_line(&rel_path, line_1based)?;
+                let line_u32 = u32::try_from(line_1based).unwrap_or(u32::MAX);
+                if let Some(bp) = self
+                    .shell
+                    .subsystems_mut()
+                    .debug
+                    .breakpoints
+                    .iter_mut()
+                    .find(|bp| bp.path == rel_path && bp.line == line_u32)
+                {
+                    bp.enabled = enabled;
+                } else {
+                    let _ = self.shell.dispatch_subsystem_action(
+                        crate::subsystems::SubsystemAction::DebugAddBreakpoint {
+                            path: rel_path,
+                            line: line_u32,
+                            kind: crate::subsystems::BreakpointKind::Line,
+                        },
+                    );
+                }
             }
             "repl: run cell" => {
                 if kiosk {
@@ -4408,6 +4541,22 @@ impl SharbhDesktopView {
                 .next()
                 .map(|(_, text)| text)
                 .unwrap_or_default();
+            if !self.shell.is_kiosk_tv() {
+                let title = rel_path.rsplit('/').next().unwrap_or(rel_path).to_owned();
+                let content = doc
+                    .buffer
+                    .slice_utf8(srx_editor::ByteOffset(0)..doc.buffer.len_bytes())
+                    .unwrap_or_default();
+                let _ = self
+                    .shell
+                    .dispatch_ide_action(crate::ide::IdeAction::OpenFile {
+                        group_id: srx_kit::EditorGroupId(1),
+                        path: rel_path.to_owned(),
+                        title,
+                        content,
+                        preview: false,
+                    });
+            }
         }
         self.active_tab = match kind {
             FilePreviewKind::Image | FilePreviewKind::Pdf | FilePreviewKind::Binary => {
@@ -10791,5 +10940,135 @@ diff --git a/src/net.rs b/src/net.rs
                 (0, srx_kit::DiffHunkRisk::Boilerplate),
             ]
         );
+    }
+
+    #[test]
+    fn rscode_gpui_inspector_tabs_layout_roundtrip_and_quick_access() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        for (tab, expected) in [
+            (InspectorTab::Debug, "debug"),
+            (InspectorTab::Tests, "tests"),
+            (InspectorTab::Notebooks, "notebooks"),
+            (InspectorTab::Plugins, "plugins"),
+        ] {
+            view.toggle_inspector(Some(tab));
+            let snap = view.workbench_layout_snapshot();
+            assert_eq!(snap.inspector_tab, expected);
+        }
+
+        // QuickAccessPrefix filtering across `>`, `debug `, `ext `, `view `, `term `.
+        view.palette_query = "debug ".to_owned();
+        let dbg_items = view.filtered_palette_entries();
+        assert!(!dbg_items.is_empty());
+        assert!(dbg_items.iter().all(|(l, h, _)| {
+            l.to_ascii_lowercase().contains("debug") || h.to_ascii_lowercase().contains("debug")
+        }));
+
+        view.palette_query = "ext ".to_owned();
+        let ext_items = view.filtered_palette_entries();
+        assert!(
+            ext_items
+                .iter()
+                .any(|(l, _, _)| l == "Open WASI Plugins Panel")
+        );
+
+        view.palette_query = "view zen".to_owned();
+        let zen_items = view.filtered_palette_entries();
+        assert!(
+            zen_items
+                .iter()
+                .any(|(l, _, _)| l == "View: Toggle Zen Mode")
+        );
+
+        view.palette_query = ">split".to_owned();
+        let cmd_items = view.filtered_palette_entries();
+        assert!(cmd_items.iter().all(|(_, h, _)| h != "Open File"));
+        assert!(
+            cmd_items
+                .iter()
+                .any(|(l, _, _)| l == "Editor: Split Group Vertical")
+        );
+    }
+
+    #[test]
+    fn rscode_gpui_zen_mode_file_sync_pin_and_subsystem_actions() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        view.sidebar_collapsed = false;
+        view.inspector_open = true;
+        view.terminal_drawer_open = true;
+
+        assert!(
+            view.toggle_zen_mode()
+                .unwrap_or_else(|e| panic!("enter zen: {e}"))
+        );
+        assert!(view.sidebar_collapsed);
+        assert!(!view.inspector_open);
+        assert!(!view.terminal_drawer_open);
+        assert!(view.shell.ide().zen_mode.active);
+
+        assert!(
+            !view
+                .toggle_zen_mode()
+                .unwrap_or_else(|e| panic!("exit zen: {e}"))
+        );
+        assert!(!view.sidebar_collapsed);
+        assert!(view.inspector_open);
+        assert!(view.terminal_drawer_open);
+        assert!(!view.shell.ide().zen_mode.active);
+
+        let mut kiosk = SharbhDesktopView::new(None, true, ThemeId::SharbhDark, false);
+        assert!(matches!(
+            kiosk.toggle_zen_mode(),
+            Err(SurfaceError::TvKioskReadOnly)
+        ));
+
+        // Open a temporary workspace file and confirm IDE buffer sync + tab pinning.
+        let tmp = std::env::temp_dir().join(format!("srx-rscode-gpui-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap_or_else(|e| panic!("mkdir: {e}"));
+        std::fs::write(tmp.join("demo.rs"), "pub fn demo() -> i32 { 42 }\n")
+            .unwrap_or_else(|e| panic!("write: {e}"));
+        view.workspace = WorkspaceWorkbenchState::new(Some(tmp.clone()));
+        let _ = view.workspace.rescan();
+        view.open_workspace_file("demo.rs")
+            .unwrap_or_else(|e| panic!("open_workspace_file: {e}"));
+        assert!(view.shell.ide().buffers.contains_key("demo.rs"));
+        view.shell
+            .dispatch_ide_action(crate::ide::IdeAction::TogglePinActiveTab)
+            .unwrap_or_else(|e| panic!("pin tab: {e}"));
+        assert!(view.shell.ide().grid.active_tab().is_some_and(|t| t.pinned));
+        let _ = std::fs::remove_dir_all(&tmp);
+
+        // Subsystem actions update Debug, Tests, and Plugins panels.
+        view.execute_palette_action("debug: toggle breakpoint")
+            .unwrap_or_else(|e| panic!("bp: {e}"));
+        assert_eq!(view.shell.subsystems().debug.breakpoints.len(), 1);
+
+        view.shell
+            .dispatch_subsystem_action(crate::subsystems::SubsystemAction::TestToggleWatch)
+            .unwrap_or_else(|e| panic!("watch: {e}"));
+        assert!(view.shell.subsystems().tests.continuous_watch);
+
+        view.shell
+            .subsystems_mut()
+            .plugins
+            .register(crate::subsystems::PluginListEntry {
+                plugin_id: "signed.test".to_owned(),
+                display_name: "Signed Test".to_owned(),
+                version: "0.1.0".to_owned(),
+                signature_verified: true,
+                installed: false,
+                enabled: false,
+                capabilities: vec!["read_scoped".to_owned()],
+                max_fuel: 50_000,
+                max_memory_bytes: 65_536,
+            })
+            .unwrap_or_else(|e| panic!("register plugin: {e}"));
+        view.shell
+            .dispatch_subsystem_action(crate::subsystems::SubsystemAction::PluginInstall {
+                plugin_id: "signed.test".to_owned(),
+            })
+            .unwrap_or_else(|e| panic!("install plugin: {e}"));
+        assert!(view.shell.subsystems().plugins.visible_plugins()[0].installed);
     }
 }

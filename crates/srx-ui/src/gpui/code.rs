@@ -121,6 +121,20 @@ pub fn render_code_pane(
                 KeymapMode::Helix => "editor: keymap standard",
             };
             let pane_count = view.workspace.splits.root.pane_count();
+            let lsp_diag_count = view.shell.ide().lsp_overlay.diagnostics.len();
+            let ide_tab_pinned = view.shell.ide().grid.active_tab().is_some_and(|t| t.pinned);
+            let zen_active = view.shell.ide().zen_mode.active;
+            let (quick_diff_count, conflict_count) = view
+                .shell
+                .ide()
+                .buffers
+                .get(&doc.rel_path)
+                .map(|b| {
+                    let qd = b.quick_diff.marks().len();
+                    let cf = b.merge_doc.as_ref().map_or(0, |m| m.unresolved_count());
+                    (qd, cf)
+                })
+                .unwrap_or((0, 0));
 
             let toolbar = div()
                 .flex()
@@ -135,9 +149,34 @@ pub fn render_code_pane(
                 .border_color(rgba8(border))
                 .child(
                     div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
                         .text_xs()
                         .text_color(rgba8(chrome.fg_muted))
-                        .child(format!("{breadcrumbs}  ·  {line_count} lines")),
+                        .child(format!("{breadcrumbs}  ·  {line_count} lines"))
+                        .when(lsp_diag_count > 0, |el| {
+                            el.child(
+                                div()
+                                    .text_color(rgba8(chrome.status_warn))
+                                    .child(format!("LSP: {lsp_diag_count}")),
+                            )
+                        })
+                        .when(quick_diff_count > 0, |el| {
+                            el.child(
+                                div()
+                                    .text_color(rgba8(chrome.accent_primary))
+                                    .child(format!("±{quick_diff_count}")),
+                            )
+                        })
+                        .when(conflict_count > 0, |el| {
+                            el.child(
+                                div()
+                                    .text_color(rgba8(chrome.status_fail))
+                                    .child(format!("Conflicts: {conflict_count}")),
+                            )
+                        }),
                 )
                 .child(
                     div()
@@ -145,6 +184,55 @@ pub fn render_code_pane(
                         .flex_row()
                         .items_center()
                         .gap_1()
+                        .when(!kiosk, |el| {
+                            el.child(
+                                div()
+                                    .id("code-btn-pin")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                    .text_xs()
+                                    .text_color(rgba8(if ide_tab_pinned {
+                                        chrome.accent_primary
+                                    } else {
+                                        chrome.fg_secondary
+                                    }))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let res = this
+                                            .shell
+                                            .dispatch_ide_action(
+                                                crate::ide::IdeAction::TogglePinActiveTab,
+                                            )
+                                            .map(|_| ());
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child(if ide_tab_pinned { "Pinned" } else { "Pin" }),
+                            )
+                            .child(
+                                div()
+                                    .id("code-btn-zen")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                    .text_xs()
+                                    .text_color(rgba8(if zen_active {
+                                        chrome.accent_primary
+                                    } else {
+                                        chrome.fg_secondary
+                                    }))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let res = this.toggle_zen_mode().map(|_| ());
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child(if zen_active { "Exit Zen" } else { "Zen" }),
+                            )
+                        })
                         .child(
                             div()
                                 .id("code-btn-keymap")
