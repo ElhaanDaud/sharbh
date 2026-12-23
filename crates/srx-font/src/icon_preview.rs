@@ -84,7 +84,14 @@ section {{ background: #161D29; border: 1px solid #30363D; border-radius: 10px; 
         "shulni-lang",
         "prangri-gui",
     ];
-    let sample_ui = ["git-branch", "terminal", "search", "lock", "bug", "settings"];
+    let sample_ui = [
+        "git-branch",
+        "terminal",
+        "search",
+        "lock",
+        "bug",
+        "settings",
+    ];
     for (cls, label) in [
         ("t-dark", "Dark (#0D1117)"),
         ("t-light", "Light (#F8FAFC)"),

@@ -2884,7 +2884,12 @@ fn ver_surf_67_icons_svg_sprite_route_csp_hygiene_and_use_sanitizer() {
     let css = send_http(addr, "GET", "/assets/app.css", &[], "");
     let _ = h.join();
     assert_eq!(css.status, 200);
-    for needle in [".srx-icon", ".srx-icon-16", ".srx-icon-24", ".srx-icon-sprite"] {
+    for needle in [
+        ".srx-icon",
+        ".srx-icon-16",
+        ".srx-icon-24",
+        ".srx-icon-sprite",
+    ] {
         assert!(css.body.contains(needle), "app.css missing '{needle}'");
     }
 }

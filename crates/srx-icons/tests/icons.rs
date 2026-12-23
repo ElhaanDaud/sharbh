@@ -320,26 +320,26 @@ fn vector_ir_parity_validation_and_optical_svg_rendering() {
         }
     }
 
-    assert!(
-        reg.lookup("task-todo")
-            .is_some_and(|s| s.render_svg(OpticalSize::Size24, IconStyle::Outline).contains("stroke-dasharray=\"3 3\""))
-    );
-    assert!(
-        reg.lookup("sharbh-checkpoint")
-            .is_some_and(|s| s.render_svg(OpticalSize::Size24, IconStyle::Outline).contains("rx=\"2\""))
-    );
-    assert!(
-        reg.lookup("context-tainted")
-            .is_some_and(|s| s.render_svg(OpticalSize::Size24, IconStyle::Outline).contains("fill=\"currentColor\" stroke=\"none\""))
-    );
-    assert!(
-        reg.lookup("verify-pass")
-            .is_some_and(|s| !s.render_svg(OpticalSize::Size24, IconStyle::Filled).contains("fill-opacity=\"0.22\""))
-    );
-    assert!(
-        reg.lookup("agent-idle")
-            .is_some_and(|s| s.render_svg(OpticalSize::Size24, IconStyle::Filled).contains("fill-opacity=\"0.22\""))
-    );
+    assert!(reg.lookup("task-todo").is_some_and(|s| {
+        s.render_svg(OpticalSize::Size24, IconStyle::Outline)
+            .contains("stroke-dasharray=\"3 3\"")
+    }));
+    assert!(reg.lookup("sharbh-checkpoint").is_some_and(|s| {
+        s.render_svg(OpticalSize::Size24, IconStyle::Outline)
+            .contains("rx=\"2\"")
+    }));
+    assert!(reg.lookup("context-tainted").is_some_and(|s| {
+        s.render_svg(OpticalSize::Size24, IconStyle::Outline)
+            .contains("fill=\"currentColor\" stroke=\"none\"")
+    }));
+    assert!(reg.lookup("verify-pass").is_some_and(|s| {
+        !s.render_svg(OpticalSize::Size24, IconStyle::Filled)
+            .contains("fill-opacity=\"0.22\"")
+    }));
+    assert!(reg.lookup("agent-idle").is_some_and(|s| {
+        s.render_svg(OpticalSize::Size24, IconStyle::Filled)
+            .contains("fill-opacity=\"0.22\"")
+    }));
 }
 
 #[test]
@@ -369,11 +369,7 @@ fn phase2_ui_icons_nerd_vectors_sprite_and_tessellator() {
     let mut ui_ids = HashSet::new();
     for (idx, spec) in UI_ICON_SPECS.iter().enumerate() {
         assert_eq!(spec.icon, UiIcon::ALL[idx]);
-        assert!(
-            ui_ids.insert(spec.id),
-            "duplicate UI icon id: {}",
-            spec.id
-        );
+        assert!(ui_ids.insert(spec.id), "duplicate UI icon id: {}", spec.id);
         assert!(
             !trinity_ids.contains(spec.id),
             "UI icon collides with Trinity id: {}",
@@ -446,7 +442,11 @@ fn phase2_ui_icons_nerd_vectors_sprite_and_tessellator() {
 
     let id = IconId::Ui(UiIcon::GitBranch);
     assert_eq!(id.id(), "git-branch");
-    assert!(!id.tessellate(OpticalSize::Size16, IconStyle::Outline).strokes.is_empty());
+    assert!(
+        !id.tessellate(OpticalSize::Size16, IconStyle::Outline)
+            .strokes
+            .is_empty()
+    );
 
     // Combined 205-symbol SVG sprite sheet passes validate_repo_icon with zero style=/URLs.
     let mut owned_ids: Vec<(String, &'static [u8])> = Vec::with_capacity(205);
@@ -517,7 +517,9 @@ fn phase3_file_icons_uniqueness_resolver_bidi_tinting_and_mobile_vd() {
         );
         let vd = spec.render_android_vd(OpticalSize::Size24, IconStyle::Outline);
         assert!(
-            vd.starts_with("<vector") && vd.ends_with("</vector>") && vd.contains("android:pathData=\""),
+            vd.starts_with("<vector")
+                && vd.ends_with("</vector>")
+                && vd.contains("android:pathData=\""),
             "invalid Android VectorDrawable for {}: {vd}",
             spec.id
         );
@@ -607,5 +609,9 @@ fn phase3_file_icons_uniqueness_resolver_bidi_tinting_and_mobile_vd() {
 
     let id = IconId::File(FileIcon::Rust);
     assert_eq!(id.id(), "file-rust");
-    assert!(!id.tessellate(OpticalSize::Size16, IconStyle::Outline).strokes.is_empty());
+    assert!(
+        !id.tessellate(OpticalSize::Size16, IconStyle::Outline)
+            .strokes
+            .is_empty()
+    );
 }

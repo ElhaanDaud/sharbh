@@ -265,8 +265,17 @@ impl AntigravityDeskState {
     /// Computes live `/` slash and `@` file mention completions for the chat composer.
     pub fn chat_typeahead(&self, workspace_files: &[String]) -> Vec<String> {
         const SLASH: &[&str] = &[
-            "/plan", "/fast", "/agent", "/btw", "/compact", "/clear", "/new", "/help",
-            "/schedule", "/usage", "/browser",
+            "/plan",
+            "/fast",
+            "/agent",
+            "/btw",
+            "/compact",
+            "/clear",
+            "/new",
+            "/help",
+            "/schedule",
+            "/usage",
+            "/browser",
         ];
         let input = &self.chat_composer.input;
         if input.starts_with('/') && !input.contains(' ') {
@@ -558,8 +567,7 @@ mod gpui_views {
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if chosen.starts_with('/') {
                                     this.ag.chat_composer.input = format!("{chosen} ");
-                                } else if let Some(at_pos) =
-                                    this.ag.chat_composer.input.rfind('@')
+                                } else if let Some(at_pos) = this.ag.chat_composer.input.rfind('@')
                                 {
                                     let prefix = this.ag.chat_composer.input[..at_pos].to_owned();
                                     this.ag.chat_composer.input = format!("{prefix}{chosen} ");
@@ -1577,7 +1585,10 @@ mod gpui_views {
                         .map(|s| format!("{} [{}]", s.cron_expr, s.prompt_text))
                         .collect(),
                 ),
-                AuxPaneTab::Artifacts => (format!("Active tab: {}", self.active_tab.label()), Vec::new()),
+                AuxPaneTab::Artifacts => (
+                    format!("Active tab: {}", self.active_tab.label()),
+                    Vec::new(),
+                ),
                 AuxPaneTab::FilesChanged => (
                     format!(
                         "Inline diff hunks: {}",
@@ -1617,7 +1628,11 @@ mod gpui_views {
                         .collect(),
                 ),
                 AuxPaneTab::Browser => (
-                    format!("{} ({} refs)", self.ag.browser_url, self.ag.browser_refs.len()),
+                    format!(
+                        "{} ({} refs)",
+                        self.ag.browser_url,
+                        self.ag.browser_refs.len()
+                    ),
                     self.ag
                         .browser_refs
                         .iter()

@@ -2,8 +2,7 @@
 
 use crate::ir::{PaintMode, VectorCmd, VectorIter, decode_len};
 use crate::outline::{
-    ASCENDER, Contour, DESCENDER, GlyphOutline, MONO_ADVANCE, NORMAL_ICON_ADVANCE, Point,
-    round_i16,
+    ASCENDER, Contour, DESCENDER, GlyphOutline, MONO_ADVANCE, NORMAL_ICON_ADVANCE, Point, round_i16,
 };
 use std::f64::consts::PI;
 
@@ -127,37 +126,35 @@ pub fn compile_ir_icon(bytecode: &[u8], mode: IconWidthMode, stroke_px: f64) -> 
     let mut sx = 0.0_f64;
     let mut sy = 0.0_f64;
 
-    let flush = |pts: &mut Vec<(f64, f64)>,
-                 closed: bool,
-                 paint_mode: PaintMode,
-                 out: &mut GlyphOutline| {
-        if pts.is_empty() {
-            return;
-        }
-        let mapped: Vec<(f64, f64)> = pts.iter().map(|&(x, y)| map(x, y)).collect();
-        match paint_mode {
-            PaintMode::Stroke => {
-                out.add_stroke_polyline(&mapped, stroke_w, closed);
+    let flush =
+        |pts: &mut Vec<(f64, f64)>, closed: bool, paint_mode: PaintMode, out: &mut GlyphOutline| {
+            if pts.is_empty() {
+                return;
             }
-            PaintMode::StrokeDashed { dash_q, gap_q } => {
-                let dash = f64::from(decode_len(dash_q)) * scale;
-                let gap = f64::from(decode_len(gap_q)) * scale;
-                stroke_dashed_polyline(&mapped, stroke_w, dash, gap, closed, out);
-            }
-            PaintMode::FillCw | PaintMode::FillCcw => {
-                if mapped.len() >= 3 {
-                    let contour = Contour(
-                        mapped
-                            .iter()
-                            .map(|&(x, y)| Point::on(round_i16(x), round_i16(y)))
-                            .collect(),
-                    );
-                    out.push_contour(contour, matches!(paint_mode, PaintMode::FillCw));
+            let mapped: Vec<(f64, f64)> = pts.iter().map(|&(x, y)| map(x, y)).collect();
+            match paint_mode {
+                PaintMode::Stroke => {
+                    out.add_stroke_polyline(&mapped, stroke_w, closed);
+                }
+                PaintMode::StrokeDashed { dash_q, gap_q } => {
+                    let dash = f64::from(decode_len(dash_q)) * scale;
+                    let gap = f64::from(decode_len(gap_q)) * scale;
+                    stroke_dashed_polyline(&mapped, stroke_w, dash, gap, closed, out);
+                }
+                PaintMode::FillCw | PaintMode::FillCcw => {
+                    if mapped.len() >= 3 {
+                        let contour = Contour(
+                            mapped
+                                .iter()
+                                .map(|&(x, y)| Point::on(round_i16(x), round_i16(y)))
+                                .collect(),
+                        );
+                        out.push_contour(contour, matches!(paint_mode, PaintMode::FillCw));
+                    }
                 }
             }
-        }
-        pts.clear();
-    };
+            pts.clear();
+        };
 
     for item in VectorIter::new(bytecode) {
         let Ok(cmd) = item else {
@@ -200,7 +197,16 @@ pub fn compile_ir_icon(bytecode: &[u8], mode: IconWidthMode, stroke_px: f64) -> 
                 y,
             } => {
                 let (ax2, ay2) = (f64::from(x), f64::from(y));
-                sample_quad(cx, cy, f64::from(qcx), f64::from(qcy), ax2, ay2, 8, &mut cur);
+                sample_quad(
+                    cx,
+                    cy,
+                    f64::from(qcx),
+                    f64::from(qcy),
+                    ax2,
+                    ay2,
+                    8,
+                    &mut cur,
+                );
                 cx = ax2;
                 cy = ay2;
             }
@@ -257,7 +263,11 @@ pub fn compile_ir_icon(bytecode: &[u8], mode: IconWidthMode, stroke_px: f64) -> 
                 cx = sx;
                 cy = sy;
             }
-            VectorCmd::Circle { cx: ccx, cy: ccy, r } => {
+            VectorCmd::Circle {
+                cx: ccx,
+                cy: ccy,
+                r,
+            } => {
                 flush(&mut cur, false, paint, &mut outline);
                 let (mcx, mcy) = map(f64::from(ccx), f64::from(ccy));
                 let mr = f64::from(r) * scale;
@@ -326,7 +336,14 @@ pub fn compile_ir_icon(bytecode: &[u8], mode: IconWidthMode, stroke_px: f64) -> 
                         if let PaintMode::StrokeDashed { dash_q, gap_q } = paint {
                             let dash = f64::from(decode_len(dash_q)) * scale;
                             let gap = f64::from(decode_len(gap_q)) * scale;
-                            stroke_dashed_polyline(&mapped, stroke_w, dash, gap, true, &mut outline);
+                            stroke_dashed_polyline(
+                                &mapped,
+                                stroke_w,
+                                dash,
+                                gap,
+                                true,
+                                &mut outline,
+                            );
                         } else {
                             outline.add_stroke_polyline(&mapped, stroke_w, true);
                         }

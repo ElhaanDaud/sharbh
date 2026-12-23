@@ -564,7 +564,10 @@ mod tests {
                 .any(|v| v["id"] == 6 && v["error"]["code"] == JSONRPC_METHOD_NOT_FOUND)
         );
         assert!(lines.iter().any(|v| {
-            v["id"] == 7 && v["result"]["sessions"].as_array().is_some_and(|a| a.len() == 2)
+            v["id"] == 7
+                && v["result"]["sessions"]
+                    .as_array()
+                    .is_some_and(|a| a.len() == 2)
         }));
         assert!(
             lines

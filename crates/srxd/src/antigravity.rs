@@ -5,8 +5,8 @@
 use crate::{DaemonError, DaemonRuntime};
 use srx_kernel::{AuditCategory, AuditOutboxEntry, OutboxSeq};
 use srx_proto::{
-    BrowserActReq, BrowserAddToChatReq, BrowserConsoleLogDto, BrowserElementRefDto, BrowserLogsPayload,
-    BrowserLogsReq, BrowserNavigateReq, BrowserNetworkEventDto, BrowserOpenReq,
+    BrowserActReq, BrowserAddToChatReq, BrowserConsoleLogDto, BrowserElementRefDto,
+    BrowserLogsPayload, BrowserLogsReq, BrowserNavigateReq, BrowserNetworkEventDto, BrowserOpenReq,
     BrowserSelectionPayload, BrowserSnapshotPayload, BrowserSnapshotReq, CustomizationEntryDto,
     CustomizationListResp, LlmEngineMode, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord,
     ScheduleToggleReq, SessionForkReq, SessionForkResp, TrustRank, UsageSummaryResp,
@@ -1222,7 +1222,10 @@ mod tests {
         let base = std::env::temp_dir().join(format!("srxd-tick-test-{}", uuid::Uuid::now_v7()));
         let ws_dir = base.join("ws");
         std::fs::create_dir_all(&ws_dir)?;
-        let runtime = DaemonRuntime::open(DaemonConfig::zero_config(base.join("state"), ws_dir.clone()))?;
+        let runtime = DaemonRuntime::open(DaemonConfig::zero_config(
+            base.join("state"),
+            ws_dir.clone(),
+        ))?;
         let created = runtime.handle_schedule_create(&ScheduleCreateReq {
             repo_root: ws_dir.to_string_lossy().into_owned(),
             cron_expr: None,
@@ -1233,9 +1236,15 @@ mod tests {
             enabled: true,
         })?;
         // Before delay expires: 0 fired.
-        assert_eq!(runtime.tick_due_schedules(created.created_ns + 5_000_000_000)?, 0);
+        assert_eq!(
+            runtime.tick_due_schedules(created.created_ns + 5_000_000_000)?,
+            0
+        );
         // After delay expires: 1 fired and auto-disabled.
-        assert_eq!(runtime.tick_due_schedules(created.created_ns + 15_000_000_000)?, 1);
+        assert_eq!(
+            runtime.tick_due_schedules(created.created_ns + 15_000_000_000)?,
+            1
+        );
         let rows = runtime.handle_schedule_list()?;
         assert_eq!(rows.len(), 1);
         assert!(!rows[0].enabled);

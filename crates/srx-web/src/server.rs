@@ -5837,7 +5837,14 @@ fn dispatch(
                 ));
             };
             if session.role != "Operator" {
-                record_audit(auth, now_ns, "schedule_create", &session.role, "api", "DENY");
+                record_audit(
+                    auth,
+                    now_ns,
+                    "schedule_create",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
                 return HttpResponse::err_json(&WebError::Forbidden(
                     "Only Operator sessions can create schedules.".to_owned(),
                 ));
@@ -5863,7 +5870,14 @@ fn dispatch(
                     HttpResponse::json(200, json!(rec))
                 }
                 Err(err) => {
-                    record_audit(auth, now_ns, "schedule_create", &session.role, "api", "DENY");
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "schedule_create",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
                     HttpResponse::err_json(&err)
                 }
             }
@@ -5884,7 +5898,14 @@ fn dispatch(
                 ));
             };
             if session.role != "Operator" {
-                record_audit(auth, now_ns, "schedule_delete", &session.role, "api", "DENY");
+                record_audit(
+                    auth,
+                    now_ns,
+                    "schedule_delete",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
                 return HttpResponse::err_json(&WebError::Forbidden(
                     "Only Operator sessions can delete schedules.".to_owned(),
                 ));
@@ -5905,7 +5926,14 @@ fn dispatch(
                     HttpResponse::json(200, json!({ "deleted": deleted, "automation_id": id }))
                 }
                 Err(err) => {
-                    record_audit(auth, now_ns, "schedule_delete", &session.role, "api", "DENY");
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "schedule_delete",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
                     HttpResponse::err_json(&err)
                 }
             }
@@ -5926,7 +5954,14 @@ fn dispatch(
                 ));
             };
             if session.role != "Operator" {
-                record_audit(auth, now_ns, "schedule_toggle", &session.role, "api", "DENY");
+                record_audit(
+                    auth,
+                    now_ns,
+                    "schedule_toggle",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
                 return HttpResponse::err_json(&WebError::Forbidden(
                     "Only Operator sessions can toggle schedules.".to_owned(),
                 ));
@@ -5952,7 +5987,14 @@ fn dispatch(
                     HttpResponse::json(200, json!(rec))
                 }
                 Err(err) => {
-                    record_audit(auth, now_ns, "schedule_toggle", &session.role, "api", "DENY");
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "schedule_toggle",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
                     HttpResponse::err_json(&err)
                 }
             }
@@ -5973,7 +6015,14 @@ fn dispatch(
                 ));
             };
             if session.role != "Operator" {
-                record_audit(auth, now_ns, "schedule_run_now", &session.role, "api", "DENY");
+                record_audit(
+                    auth,
+                    now_ns,
+                    "schedule_run_now",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
                 return HttpResponse::err_json(&WebError::Forbidden(
                     "Only Operator sessions can run schedules.".to_owned(),
                 ));
@@ -5999,7 +6048,14 @@ fn dispatch(
                     HttpResponse::json(200, json!(rec))
                 }
                 Err(err) => {
-                    record_audit(auth, now_ns, "schedule_run_now", &session.role, "api", "DENY");
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "schedule_run_now",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
                     HttpResponse::err_json(&err)
                 }
             }
@@ -6133,7 +6189,14 @@ fn dispatch(
                 ));
             };
             if session.role != "Operator" {
-                record_audit(auth, now_ns, "browser_navigate", &session.role, "api", "DENY");
+                record_audit(
+                    auth,
+                    now_ns,
+                    "browser_navigate",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
                 return HttpResponse::err_json(&WebError::Forbidden(
                     "Only Operator sessions can navigate the browser.".to_owned(),
                 ));
@@ -6148,11 +6211,25 @@ fn dispatch(
                 browser_daemon_navigate(sd, &req_body)
             }) {
                 Ok(val) => {
-                    record_audit(auth, now_ns, "browser_navigate", &session.role, "browser", "OK");
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "browser_navigate",
+                        &session.role,
+                        "browser",
+                        "OK",
+                    );
                     HttpResponse::json(200, val)
                 }
                 Err(err) => {
-                    record_audit(auth, now_ns, "browser_navigate", &session.role, "api", "DENY");
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "browser_navigate",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
                     HttpResponse::err_json(&err)
                 }
             }

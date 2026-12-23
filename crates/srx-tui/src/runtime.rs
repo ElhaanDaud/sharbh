@@ -524,7 +524,8 @@ pub fn dispatch_submitted_line(
             SlashCommandResult::RequestedExit => {
                 return TuiLoopAction::Quit;
             }
-            SlashCommandResult::UsageCmd => {
+            SlashCommandResult::UsageCmd =>
+            {
                 #[cfg(unix)]
                 if let Some(b) = bridge {
                     match b.usage_summary() {
@@ -543,7 +544,8 @@ pub fn dispatch_submitted_line(
                     app.push_chat_line("[usage] Standalone mode (no --state-dir configured).");
                 }
             }
-            SlashCommandResult::ScheduleCmd(arg) => {
+            SlashCommandResult::ScheduleCmd(arg) =>
+            {
                 #[cfg(unix)]
                 if let Some(b) = bridge {
                     if let Some(rest) = arg.strip_prefix("create ") {

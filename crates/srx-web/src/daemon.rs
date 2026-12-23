@@ -16,10 +16,10 @@ use srx_proto::{
     PlanMutationOp, PlanMutationResponse, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord,
     RunUpdateReq, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq,
     SessionForkReq, SessionForkResp, SessionKillReq, SessionReadReq, SessionReadResp,
-    SessionSpawnReq, SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent,
-    UsageSummaryResp, VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest,
-    WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
-    WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
+    SessionSpawnReq, SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent, UsageSummaryResp,
+    VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse,
+    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
+    WorktreeRemoveReq,
 };
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -1674,8 +1674,7 @@ mod unix {
 
     pub fn list_customizations(state_dir: &Path) -> Result<CustomizationListResp, WebError> {
         let mut client = connect(state_dir)?;
-        let mut resp: CustomizationListResp =
-            call_json(&mut client, CMD_CUSTOMIZATION_LIST, &[])?;
+        let mut resp: CustomizationListResp = call_json(&mut client, CMD_CUSTOMIZATION_LIST, &[])?;
         sanitize_customization_list(&mut resp);
         Ok(resp)
     }

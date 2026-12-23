@@ -210,12 +210,18 @@ fn print_usage() {
         "  install [--dir <path>]                        Build and install all 14 TTFs locally"
     );
     println!("  specimen [--out <path.html>]                  Generate offline HTML specimen page");
-    println!("  icons check                                   Validate all 726 Trinity, UI, File, and Nerd v3 IR icons");
-    println!("  icons preview [--out <path.html>]             Generate offline HTML icon contact sheet");
+    println!(
+        "  icons check                                   Validate all 726 Trinity, UI, File, and Nerd v3 IR icons"
+    );
+    println!(
+        "  icons preview [--out <path.html>]             Generate offline HTML icon contact sheet"
+    );
     println!(
         "  icons export [--out-dir <dir>] [--target svg|mobile] [--set trinity|ui|file|all] [--size 16|20|24|48] [--style outline|filled]"
     );
-    println!("                                                Export semantic SVGs or mobile VectorDrawables");
+    println!(
+        "                                                Export semantic SVGs or mobile VectorDrawables"
+    );
 }
 
 fn find_arg_value(args: &[String], flag: &str) -> Result<Option<String>, String> {
@@ -588,8 +594,7 @@ fn cmd_icons(args: &[String]) -> Result<(), String> {
         }
         "export" => {
             let out_dir = PathBuf::from(
-                find_arg_value(rest, "--out-dir")?
-                    .unwrap_or_else(|| "dist/icons/svg".to_owned()),
+                find_arg_value(rest, "--out-dir")?.unwrap_or_else(|| "dist/icons/svg".to_owned()),
             );
             let size = match find_arg_value(rest, "--size")?.as_deref() {
                 None | Some("24") => OpticalSize::Size24,
@@ -696,7 +701,8 @@ fn cmd_icons_check() -> Result<(), String> {
                 ));
             }
         }
-        let vd = render_android_vector_drawable(spec.vector, OpticalSize::Size24, IconStyle::Outline);
+        let vd =
+            render_android_vector_drawable(spec.vector, OpticalSize::Size24, IconStyle::Outline);
         if !vd.starts_with("<vector") || !vd.ends_with("</vector>") {
             return Err(format!("Invalid VectorDrawable for UI icon `{}`.", spec.id));
         }
@@ -725,9 +731,13 @@ fn cmd_icons_check() -> Result<(), String> {
                 ));
             }
         }
-        let vd = render_android_vector_drawable(spec.vector, OpticalSize::Size24, IconStyle::Outline);
+        let vd =
+            render_android_vector_drawable(spec.vector, OpticalSize::Size24, IconStyle::Outline);
         if !vd.starts_with("<vector") || !vd.ends_with("</vector>") {
-            return Err(format!("Invalid VectorDrawable for File icon `{}`.", spec.id));
+            return Err(format!(
+                "Invalid VectorDrawable for File icon `{}`.",
+                spec.id
+            ));
         }
     }
 

@@ -40,6 +40,7 @@ pub use ir::{
 };
 pub use latin::{FontStyle, FontWeight, GeneratedGlyph, GlyphMetricMode};
 pub use nerd::{NERD_V3_COMPAT_SPECS, SHARBH_PUA_END, SHARBH_PUA_SPECS, SHARBH_PUA_START};
+pub use nerd_vectors::{NERD_V3_COMPAT_VECTORS, total_nerd_vector_bytes, unique_nerd_vector_bytes};
 pub use outline::{
     ASCENDER, CAP_HEIGHT, DESCENDER, ITALIC_SLANT_TAN, MONO_ADVANCE, NORMAL_ICON_ADVANCE, UPEM,
 };
@@ -55,7 +56,6 @@ pub use sfnt::{
 pub use specimen::render_specimen_html;
 pub use svg::{IconWidthMode, compile_ir_icon};
 pub use trinity_vectors::{TRINITY_VECTORS, total_trinity_vector_bytes};
-pub use nerd_vectors::{NERD_V3_COMPAT_VECTORS, total_nerd_vector_bytes, unique_nerd_vector_bytes};
 pub use ui_icons::{UI_ICON_SPECS, UiIcon, UiIconSpec, total_ui_vector_bytes};
 pub use variants::{
     BuiltVariant, FONT_VARIANTS, FontVariantSpec, build_all_variants, build_variant,

@@ -385,8 +385,11 @@ fn render_typeahead_popup(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         height: 2,
     };
     frame.render_widget(Clear, popup_area);
-    let widget = Paragraph::new(app.scrub_text(&label))
-        .block(Block::default().title("Tab to complete").borders(Borders::TOP));
+    let widget = Paragraph::new(app.scrub_text(&label)).block(
+        Block::default()
+            .title("Tab to complete")
+            .borders(Borders::TOP),
+    );
     frame.render_widget(widget, popup_area);
 }
 

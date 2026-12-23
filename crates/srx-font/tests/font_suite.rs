@@ -950,8 +950,8 @@ fn trinity_vectors_compile_and_render_offline_contact_sheet() {
 
     for &(cp, name, bytecode) in TRINITY_VECTORS {
         assert!((SHARBH_PUA_START..=SHARBH_PUA_END).contains(&cp));
-        let cmds = validate_bytecode(bytecode)
-            .unwrap_or_else(|e| panic!("invalid IR for {name}: {e}"));
+        let cmds =
+            validate_bytecode(bytecode).unwrap_or_else(|e| panic!("invalid IR for {name}: {e}"));
         assert!(cmds >= 1, "empty IR for {name}");
         for mode in [IconWidthMode::Normal, IconWidthMode::Mono] {
             let outline = compile_ir_icon(bytecode, mode, 1.5);
@@ -988,7 +988,8 @@ fn trinity_vectors_compile_and_render_offline_contact_sheet() {
                 spec.id
             );
         }
-        let vd = render_android_vector_drawable(spec.vector, OpticalSize::Size24, IconStyle::Outline);
+        let vd =
+            render_android_vector_drawable(spec.vector, OpticalSize::Size24, IconStyle::Outline);
         assert!(vd.starts_with("<vector") && vd.ends_with("</vector>"));
     }
 

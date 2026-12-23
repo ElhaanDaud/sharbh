@@ -3,12 +3,12 @@
 //! Every glyph is original first-party Sharbh geometric vector art on a 24x24 grid.
 //! Zero code, outlines, or templates are copied from proprietary or copyleft icon sets.
 
-use crate::latin::{FontWeight, GeneratedGlyph};
-use crate::outline::{ASCENDER, DESCENDER, GlyphOutline, MONO_ADVANCE};
 use crate::ir::{
     ARC_SWEEP, OP_ARC_TO, OP_CIRCLE, OP_CUBIC_TO, OP_LINE_TO, OP_MOVE_TO, OP_ROUNDED_RECT, q, q4,
     ql,
 };
+use crate::latin::{FontWeight, GeneratedGlyph};
+use crate::outline::{ASCENDER, DESCENDER, GlyphOutline, MONO_ADVANCE};
 use crate::svg::{IconWidthMode, compile_ir_icon};
 
 pub use crate::trinity_vectors::{SHARBH_PUA_END, SHARBH_PUA_START};
@@ -82,36 +82,118 @@ fn build_powerline_glyph(
         // Branch, LN, Lock, CN
         0xE0A0 => {
             const PL_BRANCH: &[u8] = &[
-                OP_CIRCLE, q(7), q(6), ql(2, 1),
-                OP_CIRCLE, q(7), q(18), ql(2, 1),
-                OP_CIRCLE, q(17), q(8), ql(2, 1),
-                OP_MOVE_TO, q(7), q4(8, 1),
-                OP_LINE_TO, q(7), q4(15, 3),
-                OP_MOVE_TO, q(7), q(15),
-                OP_CUBIC_TO, q(7), q(11), q(17), q(13), q(17), q4(10, 1),
+                OP_CIRCLE,
+                q(7),
+                q(6),
+                ql(2, 1),
+                OP_CIRCLE,
+                q(7),
+                q(18),
+                ql(2, 1),
+                OP_CIRCLE,
+                q(17),
+                q(8),
+                ql(2, 1),
+                OP_MOVE_TO,
+                q(7),
+                q4(8, 1),
+                OP_LINE_TO,
+                q(7),
+                q4(15, 3),
+                OP_MOVE_TO,
+                q(7),
+                q(15),
+                OP_CUBIC_TO,
+                q(7),
+                q(11),
+                q(17),
+                q(13),
+                q(17),
+                q4(10, 1),
             ];
-            return (mode.icon_advance(), compile_ir_icon(PL_BRANCH, mode, stroke));
+            return (
+                mode.icon_advance(),
+                compile_ir_icon(PL_BRANCH, mode, stroke),
+            );
         }
         0xE0A1 => {
             const PL_LN: &[u8] = &[
-                OP_MOVE_TO, q(4), q(6), OP_LINE_TO, q(4), q(18), OP_LINE_TO, q(10), q(18),
-                OP_MOVE_TO, q(13), q(18), OP_LINE_TO, q(13), q(6), OP_LINE_TO, q(20), q(18), OP_LINE_TO, q(20), q(6),
+                OP_MOVE_TO,
+                q(4),
+                q(6),
+                OP_LINE_TO,
+                q(4),
+                q(18),
+                OP_LINE_TO,
+                q(10),
+                q(18),
+                OP_MOVE_TO,
+                q(13),
+                q(18),
+                OP_LINE_TO,
+                q(13),
+                q(6),
+                OP_LINE_TO,
+                q(20),
+                q(18),
+                OP_LINE_TO,
+                q(20),
+                q(6),
             ];
             return (mode.icon_advance(), compile_ir_icon(PL_LN, mode, stroke));
         }
         0xE0A2 => {
             const PL_LOCK: &[u8] = &[
-                OP_ROUNDED_RECT, q(5), q(11), ql(14, 0), ql(9, 0), ql(0, 0),
-                OP_MOVE_TO, q(8), q(11), OP_LINE_TO, q(8), q(7),
-                OP_ARC_TO, ql(4, 0), ql(4, 0), ARC_SWEEP, q(16), q(7),
-                OP_LINE_TO, q(16), q(11),
+                OP_ROUNDED_RECT,
+                q(5),
+                q(11),
+                ql(14, 0),
+                ql(9, 0),
+                ql(0, 0),
+                OP_MOVE_TO,
+                q(8),
+                q(11),
+                OP_LINE_TO,
+                q(8),
+                q(7),
+                OP_ARC_TO,
+                ql(4, 0),
+                ql(4, 0),
+                ARC_SWEEP,
+                q(16),
+                q(7),
+                OP_LINE_TO,
+                q(16),
+                q(11),
             ];
             return (mode.icon_advance(), compile_ir_icon(PL_LOCK, mode, stroke));
         }
         0xE0A3 => {
             const PL_CN: &[u8] = &[
-                OP_MOVE_TO, q(11), q(6), OP_LINE_TO, q(5), q(6), OP_LINE_TO, q(5), q(18), OP_LINE_TO, q(11), q(18),
-                OP_MOVE_TO, q(13), q(18), OP_LINE_TO, q(13), q(6), OP_LINE_TO, q(20), q(18), OP_LINE_TO, q(20), q(6),
+                OP_MOVE_TO,
+                q(11),
+                q(6),
+                OP_LINE_TO,
+                q(5),
+                q(6),
+                OP_LINE_TO,
+                q(5),
+                q(18),
+                OP_LINE_TO,
+                q(11),
+                q(18),
+                OP_MOVE_TO,
+                q(13),
+                q(18),
+                OP_LINE_TO,
+                q(13),
+                q(6),
+                OP_LINE_TO,
+                q(20),
+                q(18),
+                OP_LINE_TO,
+                q(20),
+                q(6),
             ];
             return (mode.icon_advance(), compile_ir_icon(PL_CN, mode, stroke));
         }
@@ -230,5 +312,4 @@ fn build_powerline_glyph(
 /// Core Nerd Font v3 PUA compatibility glyphs (original clean-room MIT vectors).
 /// Spans Seti-UI, Devicons, Codicons, Font Awesome, Octicons, and Plane-15 Material Design Icons.
 /// Canonical clean-room Nerd Font v3 compatibility icon definitions sourced from shared packed IR.
-pub const NERD_V3_COMPAT_SPECS: &[(u32, &str, &[u8])] =
-    crate::nerd_vectors::NERD_V3_COMPAT_VECTORS;
+pub const NERD_V3_COMPAT_SPECS: &[(u32, &str, &[u8])] = crate::nerd_vectors::NERD_V3_COMPAT_VECTORS;

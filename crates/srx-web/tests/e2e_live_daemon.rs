@@ -1562,7 +1562,11 @@ done\n",
             r#"{"profile":"default","url":"https://passwords.google.com/"}"#,
         );
         let _ = h.join();
-        assert_ne!(vault.status, 200, "vault domain should be blocked: {}", vault.body);
+        assert_ne!(
+            vault.status, 200,
+            "vault domain should be blocked: {}",
+            vault.body
+        );
 
         drop(_srxd);
         let _ = fs::remove_dir_all(&state_dir);

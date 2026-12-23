@@ -256,7 +256,9 @@ impl std::fmt::Display for IrError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match *self {
             Self::UnknownOpcode(op) => write!(f, "unknown vector IR opcode 0x{op:02X}"),
-            Self::Truncated { op } => write!(f, "truncated vector IR payload for opcode 0x{op:02X}"),
+            Self::Truncated { op } => {
+                write!(f, "truncated vector IR payload for opcode 0x{op:02X}")
+            }
             Self::EmptyIcon => write!(f, "vector IR stream contains no drawable primitives"),
             Self::OutOfBounds { coord } => write!(f, "vector IR coordinate {coord} out of bounds"),
             Self::InvalidRadius => write!(f, "vector IR radius, width, or height must be positive"),
@@ -493,9 +495,7 @@ pub fn validate_bytecode(bytecode: &[u8]) -> Result<usize, IrError> {
         let cmd = item?;
         count += 1;
         match cmd {
-            VectorCmd::StyleStroke
-            | VectorCmd::StyleFillCw
-            | VectorCmd::StyleFillCcw => {}
+            VectorCmd::StyleStroke | VectorCmd::StyleFillCw | VectorCmd::StyleFillCcw => {}
             VectorCmd::StyleStrokeDashed { dash_q, gap_q } => {
                 if dash_q == 0 || gap_q == 0 {
                     return Err(IrError::InvalidRadius);
@@ -895,11 +895,7 @@ pub fn render_svg_symbol(
 
 /// Renders a zero-JS, zero-inline-style `<svg><defs><symbol .../></defs></svg>` sprite sheet.
 #[must_use]
-pub fn render_svg_sprite(
-    entries: &[(&str, &[u8])],
-    size: OpticalSize,
-    style: IconStyle,
-) -> String {
+pub fn render_svg_sprite(entries: &[(&str, &[u8])], size: OpticalSize, style: IconStyle) -> String {
     let mut out = String::with_capacity(entries.len() * 240 + 128);
     out.push_str(
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" class="srx-icon-sprite"><defs>"#,
@@ -1118,7 +1114,11 @@ pub fn tessellate_icon(bytecode: &[u8], size: OpticalSize, style: IconStyle) -> 
                 cx = sx;
                 cy = sy;
             }
-            VectorCmd::Circle { cx: ccx, cy: ccy, r } => {
+            VectorCmd::Circle {
+                cx: ccx,
+                cy: ccy,
+                r,
+            } => {
                 flush(&mut cur, false, paint, &mut strokes, &mut fills);
                 let pts = tess_sample_ellipse(
                     f64::from(ccx),
@@ -1198,7 +1198,12 @@ fn tess_sample_rounded_rect(x: f64, y: f64, w: f64, h: f64, r: f64) -> Vec<(f64,
         (x + w - r, y + r, -frac, 0.0),
         (x + w - r, y + h - r, 0.0, frac),
         (x + r, y + h - r, frac, core::f64::consts::PI),
-        (x + r, y + r, core::f64::consts::PI, core::f64::consts::PI + frac),
+        (
+            x + r,
+            y + r,
+            core::f64::consts::PI,
+            core::f64::consts::PI + frac,
+        ),
     ];
     for (ccx, ccy, a0, a1) in corners {
         for s in 0..=4usize {
