@@ -24,12 +24,28 @@ const WEBSITE_HEADERS_BASE: &str = "/*\n  Content-Security-Policy: default-src '
 const WEBSITE_HEADERS_ARCADE: &str = "/*\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n\n/investors/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/cedar/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/undo/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/tokens/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/lattice/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/swarm/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/voice/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/assets/*\n  Cache-Control: public, max-age=300, must-revalidate\n\n/assets/pitch/media/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n  Access-Control-Allow-Origin: *\n\n/assets/islands/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n\n/build-manifest.json\n  Cache-Control: no-cache, must-revalidate\n";
 const WEBSITE_REDIRECTS: &str = "/audit/* /tools/:splat 301\n/games /learn/play/ 301\n/games/* /learn/play/:splat 301\n/docs/features/matrix/ /matrix/ 301\n/docs/features/matrix /matrix/ 301\n/docs/guides/roadmap/ /roadmap/ 301\n/docs/guides/roadmap /roadmap/ 301\n";
 
+const WEBSITE_HEADERS_REPLAY_BLOCK: &str = "\n/contain/replay/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'none'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n";
+
+fn render_website_headers(allow_arcade: bool, allow_replay: bool) -> String {
+    let base = if allow_arcade {
+        WEBSITE_HEADERS_ARCADE
+    } else {
+        WEBSITE_HEADERS_BASE
+    };
+    if allow_replay {
+        format!("{base}{WEBSITE_HEADERS_REPLAY_BLOCK}")
+    } else {
+        base.to_owned()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct UrlResolver {
     pub origin: String,
     pub base_path: String,
     pub asset_versions: BTreeMap<String, String>,
     pub arcade_integrity: Option<ArcadeIntegrity>,
+    pub replay_sri: Option<String>,
 }
 
 impl UrlResolver {
@@ -46,6 +62,7 @@ impl UrlResolver {
             base_path: clean_base,
             asset_versions: BTreeMap::new(),
             arcade_integrity: None,
+            replay_sri: None,
         }
     }
 
@@ -56,6 +73,11 @@ impl UrlResolver {
 
     pub fn with_arcade_integrity(mut self, integrity: Option<ArcadeIntegrity>) -> Self {
         self.arcade_integrity = integrity;
+        self
+    }
+
+    pub fn with_replay_sri(mut self, sri: Option<String>) -> Self {
+        self.replay_sri = sri;
         self
     }
 
@@ -188,12 +210,11 @@ pub fn emit_site(
             build_gh_pages(data, mode, resolver, git_sha, &mut pages, &mut static_files)?;
         }
         SiteTarget::Website => {
-            let headers = if resolver.arcade_integrity.is_some() {
-                WEBSITE_HEADERS_ARCADE
-            } else {
-                WEBSITE_HEADERS_BASE
-            };
-            static_files.insert("_headers".to_owned(), headers.to_owned());
+            let headers = render_website_headers(
+                resolver.arcade_integrity.is_some(),
+                resolver.replay_sri.is_some(),
+            );
+            static_files.insert("_headers".to_owned(), headers);
             static_files.insert("_redirects".to_owned(), WEBSITE_REDIRECTS.to_owned());
             build_website(data, mode, resolver, git_sha, &mut pages, &mut static_files)?;
         }
@@ -1448,11 +1469,19 @@ fn emit_contain_routes(
     let morph_href = ctx.resolver.href(&format!("{}/morph/", p.guides));
     let diligence_href = ctx.resolver.href(&format!("{}/diligence/", p.guides));
     let pilot_href = ctx.resolver.href(&format!("{}/pilot/", p.guides));
+    let replay_rfc_href = ctx.resolver.href(&format!("{}/replay/", p.guides));
+    let replay_route_href =
+        if ctx.target == SiteTarget::Website && ctx.resolver.replay_sri.is_some() {
+            Some(ctx.resolver.href("/contain/replay/"))
+        } else {
+            None
+        };
     let links = crate::contain::ContainLinks {
         proof: &proof_href,
         morph: &morph_href,
         diligence: &diligence_href,
         pilot: &pilot_href,
+        replay: replay_route_href.as_deref(),
     };
     let cat = &data.contain_catalog;
 
@@ -1475,6 +1504,35 @@ fn emit_contain_routes(
             },
         ),
     );
+
+    if ctx.target == SiteTarget::Website
+        && let Some(ref replay_sri) = ctx.resolver.replay_sri
+    {
+        let script_src = ctx.resolver.asset("replay/verify.js");
+        let replay_body = crate::replay::render_replay_page(
+            &href_fn,
+            &proof_href,
+            &replay_rfc_href,
+            &script_src,
+            replay_sri,
+        );
+        let replay_desc = "Verify signed audit.dsse.json bundles and containment receipts offline in browser memory.";
+        pages.insert(
+            "/contain/replay/".to_owned(),
+            page_shell_with_meta(
+                ctx,
+                "/contain/replay/",
+                "Offline Receipt Verifier — Attack vs. Contain",
+                replay_desc,
+                &replay_body,
+                ShellMeta {
+                    og_title: Some("Offline Receipt Verifier — Sharbh"),
+                    og_description: Some(replay_desc),
+                    og_image: Some(idx_card_rel),
+                },
+            ),
+        );
+    }
 
     for sc in &cat.scenarios {
         let route = format!("/contain/{}/", sc.slug);

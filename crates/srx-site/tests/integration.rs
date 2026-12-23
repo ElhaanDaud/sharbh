@@ -3325,3 +3325,111 @@ fn angel_investor_funnel_cross_links_on_website_and_docs() {
     }
     let _ = fs::remove_dir_all(&gh_out);
 }
+
+#[test]
+fn contain_replay_opt_in_csp_sri_and_zero_js_isolation() {
+    let root = repo_root();
+
+    // 1. Default website build emits zero replay assets or JS.
+    let def_out = temp_dir("replay-default");
+    let def_m = build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root.clone(),
+        out: def_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        attack_proof: None,
+        arcade_dir: None,
+        pitch_media_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("default website build failed: {e}"));
+    assert_eq!(def_m.js_file_count, 0);
+    assert!(!def_out.join("contain/replay/index.html").exists());
+    assert!(!def_out.join("assets/replay/verify.js").exists());
+    let def_headers = fs::read_to_string(def_out.join("_headers"))
+        .unwrap_or_else(|e| panic!("read _headers: {e}"));
+    assert!(!def_headers.contains("/contain/replay/*"));
+    let _ = fs::remove_dir_all(&def_out);
+
+    // 2. gh-pages ignores enable_replay and stays strictly 0 B JS / 0 B WASM.
+    let gh_out = temp_dir("replay-gh");
+    let gh_m = srx_site::build_site_with_replay(
+        &BuildOptions {
+            target: SiteTarget::GhPages,
+            repo: root.clone(),
+            out: gh_out.clone(),
+            origin: "https://sharbhdev.github.io".to_owned(),
+            base_path: "/sharbh/".to_owned(),
+            mode: BuildMode::Slim,
+            release_manifest: None,
+            bench_receipt: None,
+            attack_proof: None,
+            arcade_dir: None,
+            pitch_media_dir: None,
+        },
+        true,
+    )
+    .unwrap_or_else(|e| panic!("gh-pages replay build failed: {e}"));
+    assert_eq!(gh_m.js_file_count, 0);
+    assert_eq!(gh_m.wasm_file_count, 0);
+    assert!(!gh_out.join("contain/replay/index.html").exists());
+    assert!(!gh_out.join("assets/replay/verify.js").exists());
+    let _ = fs::remove_dir_all(&gh_out);
+
+    // 3. Opt-in website build emits isolated /contain/replay/ with SRI + connect-src 'none'.
+    let rep_out = temp_dir("replay-on");
+    let rep_m = srx_site::build_site_with_replay(
+        &BuildOptions {
+            target: SiteTarget::Website,
+            repo: root.clone(),
+            out: rep_out.clone(),
+            origin: "https://sharbh.dev".to_owned(),
+            base_path: "/".to_owned(),
+            mode: BuildMode::Slim,
+            release_manifest: None,
+            bench_receipt: None,
+            attack_proof: None,
+            arcade_dir: None,
+            pitch_media_dir: None,
+        },
+        true,
+    )
+    .unwrap_or_else(|e| panic!("opt-in replay build failed: {e}"));
+    assert_eq!(rep_m.js_file_count, 1);
+    assert_eq!(rep_m.wasm_file_count, 0);
+    let js_bytes = fs::read(rep_out.join("assets/replay/verify.js"))
+        .unwrap_or_else(|e| panic!("read verify.js: {e}"));
+    let js_gz = srx_site::verify::deterministic_gzip_len(&js_bytes)
+        .unwrap_or_else(|e| panic!("gzip verify.js: {e}"));
+    assert!(js_gz <= srx_site::verify::REPLAY_JS_GZIP_HARD_CAP);
+
+    let replay_html = fs::read_to_string(rep_out.join("contain/replay/index.html"))
+        .unwrap_or_else(|e| panic!("read replay html: {e}"));
+    assert!(replay_html.contains("type=\"module\""));
+    assert!(replay_html.contains("integrity=\"sha256-"));
+    assert!(replay_html.contains("crossorigin=\"anonymous\""));
+    assert!(replay_html.contains("UNVERIFIED SHARED SUMMARY"));
+
+    let headers = fs::read_to_string(rep_out.join("_headers"))
+        .unwrap_or_else(|e| panic!("read replay _headers: {e}"));
+    assert!(headers.contains("/contain/replay/*"));
+    assert!(headers.contains("connect-src 'none'"));
+    assert!(!headers.contains("'wasm-unsafe-eval'"));
+
+    // All Phase 1 /contain/* routes remain 0 B JS.
+    for rel in [
+        "contain/index.html",
+        "contain/exfil/index.html",
+        "contain/shell/index.html",
+        "contain/poison/index.html",
+        "contain/force-push/index.html",
+    ] {
+        let html =
+            fs::read_to_string(rep_out.join(rel)).unwrap_or_else(|e| panic!("read {rel}: {e}"));
+        assert!(!html.contains("<script"), "{rel} must stay 0 B JS");
+    }
+    let _ = fs::remove_dir_all(&rep_out);
+}

@@ -14,6 +14,7 @@ pub const PAGE_GZIP_HARD_CAP: usize = 153_600;
 pub const SITE_CSS_GZIP_HARD_CAP: usize = 32_768;
 pub const ARCADE_WASM_GZIP_HARD_CAP: usize = 512_000;
 pub const ARCADE_BOOT_JS_GZIP_HARD_CAP: usize = 4_096;
+pub const REPLAY_JS_GZIP_HARD_CAP: usize = 8_192;
 pub const GH_PAGES_MAX_BYTES: u64 = 25 * 1024 * 1024;
 pub const GH_PAGES_FULL_MAX_BYTES: u64 = 48 * 1024 * 1024;
 
@@ -50,6 +51,26 @@ pub fn verify_site(
     base_path: &str,
     arcade_enabled: bool,
 ) -> Result<VerifyStats, SiteError> {
+    verify_site_with_replay(
+        repo_root,
+        out_dir,
+        target,
+        mode,
+        base_path,
+        arcade_enabled,
+        false,
+    )
+}
+
+pub fn verify_site_with_replay(
+    repo_root: &Path,
+    out_dir: &Path,
+    target: SiteTarget,
+    mode: BuildMode,
+    base_path: &str,
+    arcade_enabled: bool,
+    replay_enabled: bool,
+) -> Result<VerifyStats, SiteError> {
     let repo_js = count_repo_js_files(repo_root)?;
     if repo_js > 0 {
         return Err(SiteError::SecurityViolation(format!(
@@ -64,6 +85,7 @@ pub fn verify_site(
         non_arcade_wasm,
         arcade_js,
         arcade_wasm,
+        replay_js,
         total_bytes,
         html_files,
     } = acc;
@@ -80,6 +102,32 @@ pub fn verify_site(
             "Target '{}' must not contain arcade assets (found {arcade_js} .js, {arcade_wasm} .wasm).",
             target.as_str()
         )));
+    }
+
+    let allow_replay = target == SiteTarget::Website && replay_enabled;
+    if !allow_replay && replay_js > 0 {
+        return Err(SiteError::SecurityViolation(format!(
+            "Target '{}' must not contain replay JS assets (found {replay_js}).",
+            target.as_str()
+        )));
+    }
+
+    let mut expected_replay_sri: Option<String> = None;
+    if allow_replay {
+        let replay_path = out_dir.join(crate::replay::REPLAY_JS_REL);
+        if !replay_path.is_file() {
+            return Err(SiteError::SecurityViolation(
+                "Replay enabled but assets/replay/verify.js is missing.".to_owned(),
+            ));
+        }
+        let bytes = fs::read(&replay_path)?;
+        let gz = deterministic_gzip_len(&bytes)?;
+        if gz > REPLAY_JS_GZIP_HARD_CAP {
+            return Err(SiteError::BudgetExceeded(format!(
+                "assets/replay/verify.js gzip {gz} B exceeds {REPLAY_JS_GZIP_HARD_CAP} B cap."
+            )));
+        }
+        expected_replay_sri = Some(sha256_sri(&bytes));
     }
 
     let mut expected_boot_sri: Option<String> = None;
@@ -136,7 +184,7 @@ pub fn verify_site(
                 ));
             }
             let headers = fs::read_to_string(&headers_path)?;
-            verify_website_headers(&headers, allow_arcade)?;
+            verify_website_headers(&headers, allow_arcade, allow_replay)?;
         }
     }
 
@@ -210,6 +258,8 @@ pub fn verify_site(
                 expected_boot_sri.as_deref(),
                 expected_wasm_sri.as_deref(),
             )?;
+        } else if allow_replay && rel_out == "contain/replay/index.html" {
+            verify_replay_script_tag(&rel_out, &html, expected_replay_sri.as_deref())?;
         } else if lower.contains("<script") {
             return Err(SiteError::SecurityViolation(format!(
                 "{}: forbidden token '<script' detected.",
@@ -355,7 +405,7 @@ pub fn verify_site(
     };
 
     Ok(VerifyStats {
-        js_file_count: repo_js + non_arcade_js + arcade_js,
+        js_file_count: repo_js + non_arcade_js + arcade_js + replay_js,
         wasm_file_count: non_arcade_wasm + arcade_wasm,
         non_arcade_js_file_count: repo_js + non_arcade_js,
         non_arcade_wasm_file_count: non_arcade_wasm,
@@ -381,7 +431,11 @@ fn is_arcade_route(rel_out: &str) -> bool {
     )
 }
 
-fn verify_website_headers(headers: &str, allow_arcade: bool) -> Result<(), SiteError> {
+fn verify_website_headers(
+    headers: &str,
+    allow_arcade: bool,
+    allow_replay: bool,
+) -> Result<(), SiteError> {
     let mut sections: HashMap<String, String> = HashMap::new();
     let mut current_key = String::new();
     for raw in headers.lines() {
@@ -484,6 +538,90 @@ fn verify_website_headers(headers: &str, allow_arcade: bool) -> Result<(), SiteE
             "_headers '/assets/islands/*' must detach Cache-Control and set immutable.".to_owned(),
         ));
     }
+    if allow_replay {
+        let rep = sections.get("/contain/replay/*").ok_or_else(|| {
+            SiteError::SecurityViolation("_headers missing '/contain/replay/*' section.".to_owned())
+        })?;
+        for req in [
+            "! Content-Security-Policy",
+            "default-src 'none'",
+            "script-src 'self'",
+            "img-src 'self' blob:",
+            "connect-src 'none'",
+            "frame-ancestors 'none'",
+            "form-action 'none'",
+            "base-uri 'none'",
+        ] {
+            if !rep.contains(req) {
+                return Err(SiteError::SecurityViolation(format!(
+                    "_headers '/contain/replay/*' missing '{req}'."
+                )));
+            }
+        }
+        for forbidden in [
+            "'wasm-unsafe-eval'",
+            "'unsafe-inline'",
+            "connect-src 'self'",
+            "data:",
+            "X-Frame-Options:",
+        ] {
+            if rep.contains(forbidden) {
+                return Err(SiteError::SecurityViolation(format!(
+                    "_headers '/contain/replay/*' must not contain '{forbidden}'."
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn verify_replay_script_tag(
+    rel_out: &str,
+    html: &str,
+    replay_sri: Option<&str>,
+) -> Result<(), SiteError> {
+    let lower = html.to_ascii_lowercase();
+    let count = lower.matches("<script").count();
+    if count != 1 {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: expected exactly 1 <script> tag, found {count}."
+        )));
+    }
+    let Some(start) = lower.find("<script") else {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: missing <script> tag."
+        )));
+    };
+    let Some(open_end_rel) = html[start..].find('>') else {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: unclosed <script> tag."
+        )));
+    };
+    let tag = &html[start..start + open_end_rel + 1];
+    let after = &html[start + open_end_rel + 1..];
+    let Some(close_rel) = after.to_ascii_lowercase().find("</script>") else {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: missing </script> tag."
+        )));
+    };
+    if !after[..close_rel].trim().is_empty() {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: inline script body is forbidden."
+        )));
+    }
+    if !tag.contains("type=\"module\"") || !tag.contains("crossorigin=\"anonymous\"") {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: replay script tag must use type=\"module\" and crossorigin=\"anonymous\"."
+        )));
+    }
+    if let Some(expected) = replay_sri {
+        let needle = format!("integrity=\"{expected}\"");
+        if !tag.contains(&needle) {
+            return Err(SiteError::SecurityViolation(format!(
+                "{rel_out}: verify.js SRI mismatch or missing."
+            )));
+        }
+    }
     Ok(())
 }
 
@@ -578,6 +716,7 @@ struct WalkAcc {
     non_arcade_wasm: usize,
     arcade_js: usize,
     arcade_wasm: usize,
+    replay_js: usize,
     total_bytes: u64,
     html_files: Vec<std::path::PathBuf>,
 }
@@ -605,10 +744,13 @@ fn walk_out(root: &Path, dir: &Path, acc: &mut WalkAcc) -> Result<(), SiteError>
                 .to_string_lossy()
                 .replace('\\', "/");
             let in_arcade = rel.starts_with("assets/arcade/");
+            let is_replay_js = rel == crate::replay::REPLAY_JS_REL;
             match path.extension().and_then(|e| e.to_str()) {
                 Some("js") | Some("mjs") => {
                     if in_arcade {
                         acc.arcade_js += 1;
+                    } else if is_replay_js {
+                        acc.replay_js += 1;
                     } else {
                         acc.non_arcade_js += 1;
                     }
@@ -1081,13 +1223,19 @@ mod tests {
     #[test]
     fn website_headers_require_investors_csp_and_immutable_pitch_media() {
         let missing = "/*\n  script-src 'none'\n  frame-ancestors 'none'\n  form-action 'none'\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=()\n";
-        assert!(verify_website_headers(missing, false).is_err());
+        assert!(verify_website_headers(missing, false, false).is_err());
 
         let missing_islands = "/*\n  script-src 'none'\n  frame-ancestors 'none'\n  form-action 'none'\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=()\n\n/investors/*\n  ! Content-Security-Policy\n  Content-Security-Policy: script-src 'none'; media-src 'self'\n\n/assets/pitch/media/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n  Access-Control-Allow-Origin: *\n";
-        assert!(verify_website_headers(missing_islands, false).is_err());
+        assert!(verify_website_headers(missing_islands, false, false).is_err());
 
         let valid = "/*\n  script-src 'none'\n  frame-ancestors 'none'\n  form-action 'none'\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=()\n\n/investors/*\n  ! Content-Security-Policy\n  Content-Security-Policy: script-src 'none'; media-src 'self'\n\n/assets/pitch/media/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n  Access-Control-Allow-Origin: *\n\n/assets/islands/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n";
-        assert!(verify_website_headers(valid, false).is_ok());
+        assert!(verify_website_headers(valid, false, false).is_ok());
+        assert!(verify_website_headers(valid, false, true).is_err());
+
+        let valid_replay = format!(
+            "{valid}\n/contain/replay/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'none'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n"
+        );
+        assert!(verify_website_headers(&valid_replay, false, true).is_ok());
     }
 
     #[test]

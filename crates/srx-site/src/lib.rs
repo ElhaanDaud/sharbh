@@ -15,6 +15,7 @@ pub mod learn;
 pub mod manifest;
 pub mod markdown;
 pub mod pages_deploy;
+pub mod replay;
 pub mod routes;
 pub mod showcase;
 pub mod theme;
@@ -33,7 +34,6 @@ use crate::learn::validate_tracks_and_scenarios;
 use crate::manifest::{BuildManifest, resolve_git_sha};
 use crate::routes::{UrlResolver, emit_site};
 use crate::theme::{prune_unreferenced_brand_assets, write_theme_and_assets};
-use crate::verify::verify_site;
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::Read;
@@ -229,6 +229,13 @@ pub fn validate_build_out_dir(repo: &Path, out: &Path) -> Result<(), SiteError> 
 }
 
 pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
+    build_site_with_replay(opts, false)
+}
+
+pub fn build_site_with_replay(
+    opts: &BuildOptions,
+    enable_replay: bool,
+) -> Result<BuildManifest, SiteError> {
     crate::cli::validate_origin(&opts.origin)?;
     crate::cli::validate_base_path(&opts.base_path)?;
     crate::cli::validate_cli_path("--repo", &opts.repo)?;
@@ -272,10 +279,16 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
         opts.pitch_media_dir.as_deref(),
     )?;
     crate::contain_og::write_contain_og_cards(&data.contain_catalog, &opts.out)?;
+    let replay_sri = if enable_replay && opts.target == crate::cli::SiteTarget::Website {
+        Some(crate::replay::write_replay_asset(&opts.out)?)
+    } else {
+        None
+    };
     let asset_versions = compute_asset_versions(&opts.out.join("assets"))?;
     let resolver = UrlResolver::new(&opts.origin, &opts.base_path)
         .with_asset_versions(asset_versions)
-        .with_arcade_integrity(arcade_integrity.clone());
+        .with_arcade_integrity(arcade_integrity.clone())
+        .with_replay_sri(replay_sri.clone());
     let git_sha = resolve_git_sha(&opts.repo);
     let route_count = emit_site(
         &data,
@@ -286,13 +299,14 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
         &opts.out,
     )?;
     prune_unreferenced_brand_assets(&opts.out)?;
-    let stats = verify_site(
+    let stats = crate::verify::verify_site_with_replay(
         &opts.repo,
         &opts.out,
         opts.target,
         opts.mode,
         &resolver.base_path,
         arcade_integrity.is_some(),
+        replay_sri.is_some(),
     )?;
 
     let scenario_round_count: usize = data.scenarios.iter().map(|s| s.rounds.len()).sum();
@@ -375,6 +389,13 @@ fn collect_asset_hashes(
 }
 
 pub fn check_site(opts: &CheckOptions) -> Result<CheckReport, SiteError> {
+    check_site_with_replay(opts, false)
+}
+
+pub fn check_site_with_replay(
+    opts: &CheckOptions,
+    enable_replay: bool,
+) -> Result<CheckReport, SiteError> {
     static TEMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let mut manifests = Vec::new();
     let nanos = SystemTime::now()
@@ -408,7 +429,7 @@ pub fn check_site(opts: &CheckOptions) -> Result<CheckReport, SiteError> {
             arcade_dir: opts.arcade_dir.clone(),
             pitch_media_dir: opts.pitch_media_dir.clone(),
         };
-        let manifest = build_site(&build_opts)?;
+        let manifest = build_site_with_replay(&build_opts, enable_replay)?;
         if opts.out.is_none() {
             let _ = fs::remove_dir_all(&out_dir);
         }

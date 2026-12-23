@@ -1,5 +1,5 @@
 use srx_site::cli::{Command, parse_args, usage_text};
-use srx_site::{build_site, check_site, deploy_site};
+use srx_site::{build_site_with_replay, check_site_with_replay, deploy_site};
 use std::env;
 use std::process::ExitCode;
 
@@ -22,7 +22,10 @@ fn main() -> ExitCode {
             println!("srx-site {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
-        Command::Build(opts) => match build_site(&opts) {
+        Command::Build {
+            opts,
+            enable_replay,
+        } => match build_site_with_replay(&opts, enable_replay) {
             Ok(m) => {
                 println!(
                     "OK: built target={} routes={} dossiers={} papers={} js={} wasm={} tools_gz={}B total={}B",
@@ -42,7 +45,10 @@ fn main() -> ExitCode {
                 ExitCode::from(err.exit_code())
             }
         },
-        Command::Check(opts) => match check_site(&opts) {
+        Command::Check {
+            opts,
+            enable_replay,
+        } => match check_site_with_replay(&opts, enable_replay) {
             Ok(report) => {
                 for m in &report.manifests {
                     println!(

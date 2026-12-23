@@ -96,8 +96,14 @@ pub struct CheckOptions {
 
 #[derive(Debug, Clone)]
 pub enum Command {
-    Build(BuildOptions),
-    Check(CheckOptions),
+    Build {
+        opts: BuildOptions,
+        enable_replay: bool,
+    },
+    Check {
+        opts: CheckOptions,
+        enable_replay: bool,
+    },
     Deploy(DeployOptions),
     Help,
     Version,
@@ -105,8 +111,8 @@ pub enum Command {
 
 pub fn usage_text() -> &'static str {
     "Usage:
-  srx-site build --target gh-pages|website --repo <dir> --out <dir> --origin <url> --base-path <path> [--mode slim|full] [--release-manifest <file>] [--bench-receipt <file>] [--attack-proof <file>] [--arcade-dir <dir>] [--pitch-media-dir <dir>]
-  srx-site check --repo <dir> [--verify-target gh-pages|website ...] [--mode slim|full] [--out <dir>] [--release-manifest <file>] [--bench-receipt <file>] [--attack-proof <file>] [--arcade-dir <dir>] [--pitch-media-dir <dir>]
+  srx-site build --target gh-pages|website --repo <dir> --out <dir> --origin <url> --base-path <path> [--mode slim|full] [--release-manifest <file>] [--bench-receipt <file>] [--attack-proof <file>] [--arcade-dir <dir>] [--pitch-media-dir <dir>] [--enable-replay]
+  srx-site check --repo <dir> [--verify-target gh-pages|website ...] [--mode slim|full] [--out <dir>] [--release-manifest <file>] [--bench-receipt <file>] [--attack-proof <file>] [--arcade-dir <dir>] [--pitch-media-dir <dir>] [--enable-replay]
   srx-site deploy --dir <dir> --project <name> [--branch <name>] [--account-id <id>] [--commit-hash <sha>] [--dry-run]
   srx-site --help | --version"
 }
@@ -267,6 +273,7 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
     let mut attack_proof: Option<PathBuf> = None;
     let mut arcade_dir: Option<PathBuf> = None;
     let mut pitch_media_dir: Option<PathBuf> = None;
+    let mut enable_replay = false;
 
     let mut i = 0;
     while i < args.len() {
@@ -294,6 +301,7 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
             "--pitch-media-dir" => {
                 pitch_media_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?));
             }
+            "--enable-replay" => enable_replay = true,
             other => {
                 return Err(SiteError::CliUsage(format!(
                     "Unknown flag '{other}' for build."
@@ -331,19 +339,22 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
         validate_cli_path("--pitch-media-dir", p)?;
     }
 
-    Ok(Command::Build(BuildOptions {
-        target: resolved_target,
-        repo,
-        out: resolved_out,
-        origin: resolved_origin,
-        base_path: resolved_base_path,
-        mode,
-        release_manifest,
-        bench_receipt,
-        attack_proof,
-        arcade_dir,
-        pitch_media_dir,
-    }))
+    Ok(Command::Build {
+        opts: BuildOptions {
+            target: resolved_target,
+            repo,
+            out: resolved_out,
+            origin: resolved_origin,
+            base_path: resolved_base_path,
+            mode,
+            release_manifest,
+            bench_receipt,
+            attack_proof,
+            arcade_dir,
+            pitch_media_dir,
+        },
+        enable_replay,
+    })
 }
 
 fn parse_check(args: &[String]) -> Result<Command, SiteError> {
@@ -356,6 +367,7 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
     let mut attack_proof: Option<PathBuf> = None;
     let mut arcade_dir: Option<PathBuf> = None;
     let mut pitch_media_dir: Option<PathBuf> = None;
+    let mut enable_replay = false;
 
     let mut i = 0;
     while i < args.len() {
@@ -383,6 +395,7 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
             "--pitch-media-dir" => {
                 pitch_media_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?));
             }
+            "--enable-replay" => enable_replay = true,
             other => {
                 return Err(SiteError::CliUsage(format!(
                     "Unknown flag '{other}' for check."
@@ -415,17 +428,20 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
         validate_cli_path("--pitch-media-dir", p)?;
     }
 
-    Ok(Command::Check(CheckOptions {
-        repo,
-        verify_targets,
-        mode,
-        out,
-        release_manifest,
-        bench_receipt,
-        attack_proof,
-        arcade_dir,
-        pitch_media_dir,
-    }))
+    Ok(Command::Check {
+        opts: CheckOptions {
+            repo,
+            verify_targets,
+            mode,
+            out,
+            release_manifest,
+            bench_receipt,
+            attack_proof,
+            arcade_dir,
+            pitch_media_dir,
+        },
+        enable_replay,
+    })
 }
 
 fn parse_deploy(args: &[String]) -> Result<Command, SiteError> {

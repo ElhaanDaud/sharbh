@@ -129,6 +129,7 @@ pub struct ContainLinks<'a> {
     pub morph: &'a str,
     pub diligence: &'a str,
     pub pilot: &'a str,
+    pub replay: Option<&'a str>,
 }
 
 fn render_xray_and_card(
@@ -258,12 +259,22 @@ pub fn render_contain_index(
         )
     });
 
+    let replay_cta = links
+        .replay
+        .map(|u| {
+            format!(
+                " <a class=\"btn\" href=\"{}\">Open Offline Receipt Verifier</a>",
+                html_escape(u)
+            )
+        })
+        .unwrap_or_default();
+
     format!(
         "<section class=\"contain-hero\">\n\
 <div class=\"eyebrow\"><span class=\"status-pill status-pill--info\">Simulated Policy Trace</span> &middot; 0 B JS &middot; 0 B WASM</div>\n\
 <h1>Attack vs. Contain</h1>\n\
 <p class=\"lead\">Compare an unprotected AI agent (<code>Normal AI Agent</code>) beside Sharbh (<code>Inside Sharbh</code>). Every verdict matches <code>baseline.cedar</code> at build time.</p>\n\
-{nav}\
+{nav}{replay_cta}\n\
 </section>\n\
 {cards}\
 {}\

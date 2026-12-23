@@ -1664,6 +1664,15 @@ table code { overflow-wrap: normal; white-space: nowrap; }
   .contain-nav, .contain-tabs, .contain-xray { display: none; }
   .contain-result-card { border: 2px solid #0F172A; break-inside: avoid; }
 }
+.replay-panel { margin: 1.25rem 0; border: 1px solid var(--srx-border-strong); border-radius: var(--srx-r-md); padding: 1.1rem; background: var(--srx-panel); }
+.replay-status-row { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.9rem; font-weight: 650; }
+.replay-grid { display: grid; grid-template-columns: repeat(1, minmax(0, 1fr)); gap: 0.85rem; }
+@media (min-width: 720px) { .replay-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.replay-field { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.86rem; font-weight: 600; color: var(--srx-prose); }
+.replay-field input { padding: 0.5rem 0.65rem; border-radius: var(--srx-r-sm); border: 1px solid var(--srx-border); background: var(--srx-band); color: var(--srx-ink); font-family: var(--srx-font-mono); font-size: 0.82rem; }
+.replay-actions { display: flex; flex-wrap: wrap; gap: 0.55rem; margin: 1rem 0 0.85rem; }
+.replay-output { margin: 0; padding: 0.9rem; border-radius: var(--srx-r-sm); border: 1px solid var(--srx-border); background: var(--srx-band); overflow-x: auto; font-size: 0.82rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.replay-link-out { margin: 0.65rem 0 0; font-size: 0.8rem; word-break: break-all; }
 
 /* --- Layer A Pure-CSS Adaptive Fidelity & Compact FX Popover Morph Slider --- */
 .morph-trigger {
