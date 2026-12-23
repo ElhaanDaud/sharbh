@@ -829,6 +829,19 @@ impl DaemonBridge {
         self.call_json(srx_proto::CMD_PAIR_APPROVE, req)
     }
 
+    #[cfg(unix)]
+    pub fn settings_get(&self) -> Result<srx_proto::AntigravitySettingsDto, String> {
+        self.call_json_empty(srx_proto::CMD_SETTINGS_GET)
+    }
+
+    #[cfg(unix)]
+    pub fn settings_update(
+        &self,
+        req: &srx_proto::AntigravitySettingsUpdateReq,
+    ) -> Result<srx_proto::AntigravitySettingsDto, String> {
+        self.call_json(srx_proto::CMD_SETTINGS_UPDATE, req)
+    }
+
     #[cfg(not(unix))]
     pub fn plan_graph(&self) -> Result<String, String> {
         Err("live UDS TUI client requires Unix".to_owned())

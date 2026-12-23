@@ -3,16 +3,17 @@
 use crate::client;
 use clap::Subcommand;
 use srx_proto::{
-    BrowserActReq, BrowserAddToChatReq, BrowserElementRefDto, BrowserLogsPayload, BrowserLogsReq,
-    BrowserNavigateReq, BrowserOpenReq, BrowserSelectionPayload, BrowserSnapshotPayload,
-    BrowserSnapshotReq, CMD_BROWSER_ACT, CMD_BROWSER_ADD_TO_CHAT, CMD_BROWSER_LOGS,
-    CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN, CMD_BROWSER_SNAPSHOT, CMD_CUSTOMIZATION_LIST,
-    CMD_LEARN_APPLY, CMD_LEARN_DRAFT, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST,
-    CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_SUBAGENT_KILL,
-    CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN, CMD_USAGE_SUMMARY,
-    CustomizationListResp, LearnApplyReq, LearnApplyResp, LearnDraftReq, LearnDraftResp,
-    ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq, SessionForkReq,
-    SessionForkResp, SocketPlane, SubagentDto, SubagentKillReq, SubagentKillResp,
+    AntigravitySettingsDto, AntigravitySettingsUpdateReq, BrowserActReq, BrowserAddToChatReq,
+    BrowserElementRefDto, BrowserLogsPayload, BrowserLogsReq, BrowserNavigateReq, BrowserOpenReq,
+    BrowserSelectionPayload, BrowserSnapshotPayload, BrowserSnapshotReq, CMD_BROWSER_ACT,
+    CMD_BROWSER_ADD_TO_CHAT, CMD_BROWSER_LOGS, CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN,
+    CMD_BROWSER_SNAPSHOT, CMD_CUSTOMIZATION_LIST, CMD_LEARN_APPLY, CMD_LEARN_DRAFT,
+    CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW,
+    CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_SETTINGS_GET, CMD_SETTINGS_UPDATE,
+    CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN,
+    CMD_USAGE_SUMMARY, CustomizationListResp, LearnApplyReq, LearnApplyResp, LearnDraftReq,
+    LearnDraftResp, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq,
+    SessionForkReq, SessionForkResp, SocketPlane, SubagentDto, SubagentKillReq, SubagentKillResp,
     SubagentMessageReq, SubagentMessageResp, SubagentSpawnReq, UsageSummaryResp,
 };
 use std::path::PathBuf;
@@ -705,6 +706,115 @@ pub fn cmd_learn(action: LearnAction) -> Result<(), String> {
                 println!(
                     "Applied {} ({} B, sha256={})",
                     resp.target_rel_path, resp.bytes_written, resp.content_sha256_hex
+                );
+            }
+            Ok(())
+        }
+    }
+}
+
+/// Subcommands for `srx settings`.
+#[derive(Debug, Subcommand)]
+pub enum SettingsAction {
+    /// Show persisted Antigravity ADE settings from srxd.
+    Show {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Update persisted Antigravity ADE settings in srxd.
+    Set {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        preset: Option<String>,
+        #[arg(long)]
+        sandbox: Option<bool>,
+        #[arg(long)]
+        file_access: Option<String>,
+        #[arg(long)]
+        internet_access: Option<String>,
+        #[arg(long)]
+        model: Option<String>,
+        #[arg(long)]
+        thinking: Option<String>,
+        #[arg(long = "browser-allow")]
+        browser_allow: Vec<String>,
+        #[arg(long)]
+        project_scoped: bool,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+/// Handles `srx settings <action>`.
+pub fn cmd_settings(action: SettingsAction) -> Result<(), String> {
+    match action {
+        SettingsAction::Show { state_dir, json } => {
+            let dir = resolve_state_dir(state_dir);
+            let s: AntigravitySettingsDto =
+                client::rpc_call_empty(&dir, SocketPlane::Client, CMD_SETTINGS_GET)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!(
+                    "model={} thinking={} preset={} sandbox={} files={} internet={} browser_allow={}",
+                    s.active_model,
+                    s.thinking_level,
+                    s.preset,
+                    s.sandbox_enabled,
+                    s.non_workspace_file_access,
+                    s.internet_access,
+                    s.browser_allowlist.len()
+                );
+            }
+            Ok(())
+        }
+        SettingsAction::Set {
+            state_dir,
+            preset,
+            sandbox,
+            file_access,
+            internet_access,
+            model,
+            thinking,
+            browser_allow,
+            project_scoped,
+            json,
+        } => {
+            let dir = resolve_state_dir(state_dir);
+            let req = AntigravitySettingsUpdateReq {
+                active_model: model,
+                thinking_level: thinking,
+                preset,
+                sandbox_enabled: sandbox,
+                non_workspace_file_access: file_access,
+                internet_access,
+                browser_allowlist: (!browser_allow.is_empty()).then_some(browser_allow),
+                project_scoped,
+                trusted_workspace: !project_scoped,
+                ..AntigravitySettingsUpdateReq::default()
+            };
+            let s: AntigravitySettingsDto =
+                client::rpc_call(&dir, SocketPlane::Client, CMD_SETTINGS_UPDATE, &req)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!(
+                    "Updated settings: model={} thinking={} preset={} sandbox={} files={} internet={}",
+                    s.active_model,
+                    s.thinking_level,
+                    s.preset,
+                    s.sandbox_enabled,
+                    s.non_workspace_file_access,
+                    s.internet_access
                 );
             }
             Ok(())

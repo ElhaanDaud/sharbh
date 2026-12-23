@@ -101,6 +101,9 @@ struct Cli {
     /// Attach an extra workspace directory (repeatable).
     #[arg(long = "add-dir", global = true)]
     add_dirs: Vec<PathBuf>,
+    /// Override interaction mode (plan, fast, agent) for headless prompts.
+    #[arg(long, global = true)]
+    mode: Option<String>,
     /// Run a non-interactive one-shot prompt and exit.
     #[arg(short = 'p', long = "prompt")]
     prompt: Option<String>,
@@ -549,6 +552,11 @@ enum AgentCommands {
     Learn {
         #[command(subcommand)]
         action: Box<antigravity_cli::LearnAction>,
+    },
+    /// Inspect or update persisted Antigravity ADE settings via srxd.
+    Settings {
+        #[command(subcommand)]
+        action: Box<antigravity_cli::SettingsAction>,
     },
     /// Check for or apply SSHSIG-verified Sharbh updates (origin-aware, explicit-only).
     Update(update::UpdateArgs),
@@ -1355,13 +1363,53 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 antigravity_cli::cmd_fork(target_sid, None, None, cli.state_dir, use_json)?;
                 return Ok(ExitCode::SUCCESS);
             }
-            let mode = if trimmed.starts_with("/plan") {
+            if trimmed == "/settings" {
+                let use_json = cli.output_format.eq_ignore_ascii_case("json");
+                antigravity_cli::cmd_settings(antigravity_cli::SettingsAction::Show {
+                    state_dir: cli.state_dir,
+                    json: use_json,
+                })?;
+                return Ok(ExitCode::SUCCESS);
+            }
+            if trimmed == "/agents" || trimmed == "/agents list" {
+                let use_json = cli.output_format.eq_ignore_ascii_case("json");
+                antigravity_cli::cmd_agents(antigravity_cli::AgentsAction::List {
+                    state_dir: cli.state_dir,
+                    json: use_json,
+                })?;
+                return Ok(ExitCode::SUCCESS);
+            }
+            if let Some(rest) = trimmed.strip_prefix("/learn ") {
+                let mut parts = rest.trim().splitn(3, ' ');
+                if let (Some(kind), Some(slug), Some(body)) =
+                    (parts.next(), parts.next(), parts.next())
+                {
+                    let use_json = cli.output_format.eq_ignore_ascii_case("json");
+                    antigravity_cli::cmd_learn(antigravity_cli::LearnAction::Draft {
+                        kind: kind.to_owned(),
+                        slug: slug.to_owned(),
+                        title: slug.replace('-', " "),
+                        body: body.to_owned(),
+                        state_dir: cli.state_dir,
+                        json: use_json,
+                    })?;
+                    return Ok(ExitCode::SUCCESS);
+                }
+            }
+            let mode = if let Some(ref explicit) = cli.mode {
+                match explicit.trim().to_ascii_lowercase().as_str() {
+                    "plan" => "Plan",
+                    "fast" => "Fast",
+                    _ => "Agent",
+                }
+            } else if trimmed.starts_with("/plan") {
                 "Plan"
             } else if trimmed.starts_with("/btw") {
                 "BtwReadOnly"
             } else {
                 "Build"
             };
+            let model = cli.model.as_deref().unwrap_or("local-default");
             let fmt = cli.output_format.to_ascii_lowercase();
             match fmt.as_str() {
                 "json" => {
@@ -1370,6 +1418,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                         serde_json::json!({
                             "prompt": prompt_text,
                             "mode": mode,
+                            "model": model,
                             "sandbox": cli.sandbox,
                             "add_dirs": cli.add_dirs,
                             "status": "accepted"
@@ -1382,6 +1431,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                         serde_json::json!({
                             "event": "prompt_accepted",
                             "mode": mode,
+                            "model": model,
                             "sandbox": cli.sandbox,
                             "chars": prompt_text.len()
                         })
@@ -1389,7 +1439,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 }
                 _ => {
                     println!(
-                        "Accepted prompt (mode={mode}, chars={}, sandbox={}, extra_dirs={}).",
+                        "Accepted prompt (mode={mode}, model={model}, chars={}, sandbox={}, extra_dirs={}).",
                         prompt_text.len(),
                         cli.sandbox,
                         cli.add_dirs.len()
@@ -1730,6 +1780,10 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             }
             AgentCommands::Learn { action } => {
                 antigravity_cli::cmd_learn(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            AgentCommands::Settings { action } => {
+                antigravity_cli::cmd_settings(*action)?;
                 Ok(ExitCode::SUCCESS)
             }
             AgentCommands::Update(args) => update::cmd_update(args),

@@ -64,6 +64,10 @@ pub const SLASH_COMMAND_CATALOG: &[SlashCommandSpec] = &[
         summary: "Attach workspace context directory",
     },
     SlashCommandSpec {
+        command: "/attach",
+        summary: "Attach workspace file or media context",
+    },
+    SlashCommandSpec {
         command: "/usage",
         summary: "Show quota, spend, and breaker state",
     },
@@ -212,6 +216,52 @@ pub fn mention_completions(
     push_group(MentionKind::Rule, "rule:", rules);
     push_group(MentionKind::McpServer, "mcp:", mcp_servers);
     out
+}
+
+/// Maximum attachment byte size accepted by `/attach` (`10 MiB`).
+pub const MAX_TUI_ATTACHMENT_BYTES: u64 = 10 * 1024 * 1024;
+
+/// Validates a workspace-confined file attachment path, rejecting `..`, symlinks, and > 10 MiB.
+pub fn validate_workspace_attachment(
+    workspace_root: &std::path::Path,
+    rel_path: &str,
+) -> Result<String, String> {
+    use std::path::{Component, Path};
+    let clean = rel_path.trim();
+    if clean.is_empty() || clean.len() > 256 || clean.chars().any(char::is_control) {
+        return Err("Attachment path must be 1..=256 printable bytes.".to_owned());
+    }
+    let rel = Path::new(clean);
+    if rel.is_absolute()
+        || rel
+            .components()
+            .any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_)))
+    {
+        return Err("Attachment path must stay inside the workspace.".to_owned());
+    }
+    let mut cursor = workspace_root.to_path_buf();
+    for comp in rel.components() {
+        let Component::Normal(seg) = comp else {
+            return Err("Invalid attachment path component.".to_owned());
+        };
+        cursor.push(seg);
+        let meta = std::fs::symlink_metadata(&cursor)
+            .map_err(|e| format!("Attachment not accessible: {e}"))?;
+        if meta.file_type().is_symlink() {
+            return Err("Symlink attachments are blocked.".to_owned());
+        }
+    }
+    let meta = std::fs::symlink_metadata(&cursor)
+        .map_err(|e| format!("Attachment metadata failed: {e}"))?;
+    if !meta.is_file() {
+        return Err("Attachment must be a regular file.".to_owned());
+    }
+    if meta.len() > MAX_TUI_ATTACHMENT_BYTES {
+        return Err(format!(
+            "Attachment exceeds {MAX_TUI_ATTACHMENT_BYTES} bytes."
+        ));
+    }
+    Ok(clean.to_owned())
 }
 
 #[cfg(test)]
@@ -411,5 +461,40 @@ mod tests {
                 .last()
                 .is_some_and(|l| l.contains("[marketplace] daemon bridge disconnected"))
         );
+    }
+
+    #[test]
+    fn settings_and_attach_validation() -> Result<(), Box<dyn std::error::Error>> {
+        use crate::app::{SlashCommandResult, TuiApp};
+        use srx_kernel::PathRedactionContext;
+
+        assert!(slash_completions("/at").iter().any(|s| s.command == "/attach"));
+
+        let mut app = TuiApp::new();
+        let ctx = PathRedactionContext::default();
+        assert_eq!(
+            app.handle_slash_command("/settings set preset strict", ctx.clone()),
+            SlashCommandResult::SettingsSetCmd("preset strict".to_owned())
+        );
+        assert_eq!(
+            app.handle_slash_command("/attach notes.md", ctx),
+            SlashCommandResult::AttachCmd("notes.md".to_owned())
+        );
+
+        let base = std::env::temp_dir().join(format!("srx-tui-att-{}", std::process::id()));
+        std::fs::create_dir_all(&base)?;
+        std::fs::write(base.join("notes.md"), "hello")?;
+        assert_eq!(
+            validate_workspace_attachment(&base, "notes.md")?,
+            "notes.md"
+        );
+        assert!(validate_workspace_attachment(&base, "../etc/passwd").is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(base.join("notes.md"), base.join("link.md"))?;
+            assert!(validate_workspace_attachment(&base, "link.md").is_err());
+        }
+        let _ = std::fs::remove_dir_all(&base);
+        Ok(())
     }
 }

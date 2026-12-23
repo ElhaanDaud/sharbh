@@ -889,7 +889,6 @@ pub fn dispatch_submitted_line(
             | SlashCommandResult::TriggeredCompaction
             | SlashCommandResult::OpenedDiff
             | SlashCommandResult::OpenedAgents
-            | SlashCommandResult::OpenedSettings
             | SlashCommandResult::AddedDir(_)
             | SlashCommandResult::ClearedTranscript
             | SlashCommandResult::ShowHelp => {}
@@ -1076,6 +1075,88 @@ pub fn dispatch_submitted_line(
                     match b.send_chat_prompt(&q, srx_proto::InboxDeliveryMode::Steer, true) {
                         Ok(resp) => app.btw_lines.push(resp.assistant_text),
                         Err(err) => app.btw_lines.push(format!("[btw error] {err}")),
+                    }
+                }
+            }
+            SlashCommandResult::OpenedSettings => {
+                #[cfg(unix)]
+                if let Some(b) = bridge {
+                    match b.settings_get() {
+                        Ok(s) => app.push_chat_line(&format!(
+                            "[settings] model={} thinking={} preset={} sandbox={} files={} internet={}",
+                            s.active_model,
+                            s.thinking_level,
+                            s.preset,
+                            s.sandbox_enabled,
+                            s.non_workspace_file_access,
+                            s.internet_access
+                        )),
+                        Err(e) => app.push_chat_line(&format!("[settings] {e}")),
+                    }
+                }
+            }
+            SlashCommandResult::SettingsSetCmd(arg) => {
+                let mut parts = arg.splitn(2, ' ');
+                let (Some(key), Some(val)) = (parts.next(), parts.next().map(str::trim)) else {
+                    app.push_chat_line(
+                        "[settings] usage: /settings set <preset|sandbox|files|internet|model|thinking> <value>",
+                    );
+                    return TuiLoopAction::Continue;
+                };
+                let mut req = srx_proto::AntigravitySettingsUpdateReq::default();
+                match key {
+                    "preset" => req.preset = Some(val.to_owned()),
+                    "sandbox" => match val.parse::<bool>() {
+                        Ok(b) => req.sandbox_enabled = Some(b),
+                        Err(_) => {
+                            app.push_chat_line("[settings] sandbox must be true or false.");
+                            return TuiLoopAction::Continue;
+                        }
+                    },
+                    "files" => req.non_workspace_file_access = Some(val.to_owned()),
+                    "internet" => req.internet_access = Some(val.to_owned()),
+                    "model" => req.active_model = Some(val.to_owned()),
+                    "thinking" => req.thinking_level = Some(val.to_owned()),
+                    other => {
+                        app.push_chat_line(&format!("[settings] unknown key '{other}'."));
+                        return TuiLoopAction::Continue;
+                    }
+                }
+                #[cfg(unix)]
+                if let Some(b) = bridge {
+                    match b.settings_update(&req) {
+                        Ok(s) => app.push_chat_line(&format!(
+                            "[settings] saved model={} thinking={} preset={} sandbox={}",
+                            s.active_model, s.thinking_level, s.preset, s.sandbox_enabled
+                        )),
+                        Err(e) => app.push_chat_line(&format!("[settings] {e}")),
+                    }
+                } else {
+                    app.push_chat_line("[settings] Standalone mode (no --state-dir configured).");
+                }
+            }
+            SlashCommandResult::AttachCmd(arg) => {
+                let trimmed = arg.trim();
+                if trimmed == "clear" {
+                    app.attachments.clear();
+                    app.push_chat_line("[attach] Cleared attachments.");
+                } else if trimmed.is_empty() {
+                    app.push_chat_line(&format!(
+                        "[attach] {} file(s) attached.",
+                        app.attachments.len()
+                    ));
+                } else {
+                    let root = workspace_root
+                        .map(std::path::PathBuf::from)
+                        .unwrap_or_else(|| std::path::PathBuf::from("."));
+                    match crate::antigravity::validate_workspace_attachment(&root, trimmed) {
+                        Ok(rel) => {
+                            if !app.attachments.contains(&rel) {
+                                app.attachments.push(rel.clone());
+                            }
+                            app.push_chat_line(&format!("[attach] Attached {rel}."));
+                        }
+                        Err(e) => app.push_chat_line(&format!("[attach] {e}")),
                     }
                 }
             }

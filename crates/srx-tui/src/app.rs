@@ -214,6 +214,8 @@ pub enum SlashCommandResult {
     OpenedDiff,
     OpenedAgents,
     OpenedSettings,
+    SettingsSetCmd(String),
+    AttachCmd(String),
     OpenedPlugins(Option<String>),
     MarketplaceCmd(String),
     AddedDir(String),
@@ -697,6 +699,7 @@ pub struct TuiApp {
     pub extra_dirs: Vec<String>,
     pub btw_lines: Vec<String>,
     pub subagents: Vec<srx_proto::SubagentDto>,
+    pub attachments: Vec<String>,
     pub sessions: Vec<String>,
     pub chat_lines: Vec<String>,
     pub dag_lines: Vec<String>,
@@ -753,6 +756,7 @@ impl TuiApp {
             extra_dirs: Vec::new(),
             btw_lines: Vec::new(),
             subagents: Vec::new(),
+            attachments: Vec::new(),
             sessions: vec!["session-main (PairXp)".to_owned()],
             chat_lines: vec!["Sharbh ready. Press Tab to switch panes.".to_owned()],
             dag_lines: vec!["[done] 0A  [done] 0B  [active] 0C".to_owned()],
@@ -1098,9 +1102,14 @@ impl TuiApp {
                 SlashCommandResult::OpenedAgents
             }
             "/config" | "/settings" => {
-                self.overlay = TuiOverlay::Settings;
-                SlashCommandResult::OpenedSettings
+                if let Some(sub) = rest.strip_prefix("set ") {
+                    SlashCommandResult::SettingsSetCmd(sub.trim().to_owned())
+                } else {
+                    self.overlay = TuiOverlay::Settings;
+                    SlashCommandResult::OpenedSettings
+                }
             }
+            "/attach" => SlashCommandResult::AttachCmd(rest.to_owned()),
             "/plugin" => {
                 let q = (!rest.is_empty()).then(|| rest.to_owned());
                 self.overlay = TuiOverlay::Plugins;

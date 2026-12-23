@@ -35,6 +35,8 @@ pub struct AcpSessionState {
     pub session_id: String,
     pub cwd: String,
     pub mode: String,
+    pub model: String,
+    pub thinking_level: String,
     pub sandbox: bool,
     pub add_dirs: Vec<String>,
     pub cancelled: bool,
@@ -131,6 +133,10 @@ impl AcpServer {
                         "mcp": true,
                         "browser": true,
                         "sandbox": true,
+                        "settings": true,
+                        "subagents": true,
+                        "learn": true,
+                        "schedules": true,
                         "modes": ["Build", "Plan", "General", "Explore"],
                     }
                 }),
@@ -167,6 +173,8 @@ impl AcpServer {
                         session_id: sid.clone(),
                         cwd,
                         mode: "Build".to_owned(),
+                        model: "local-default".to_owned(),
+                        thinking_level: "high".to_owned(),
                         sandbox,
                         add_dirs,
                         cancelled: false,
@@ -331,6 +339,275 @@ impl AcpServer {
                     }),
                     Self::ok_response(id, json!({ "sessionId": sid, "mode": mode })),
                 ]
+            }
+            "session/set_model" => {
+                let Some(sid) = req.params.get("sessionId").and_then(Value::as_str) else {
+                    return vec![Self::err_response(
+                        id,
+                        JSONRPC_INVALID_PARAMS,
+                        "Missing sessionId",
+                    )];
+                };
+                let Some(model) = req.params.get("model").and_then(Value::as_str) else {
+                    return vec![Self::err_response(
+                        id,
+                        JSONRPC_INVALID_PARAMS,
+                        "Missing model",
+                    )];
+                };
+                let thinking = req
+                    .params
+                    .get("thinkingLevel")
+                    .and_then(Value::as_str)
+                    .unwrap_or("high");
+                if model.trim().is_empty() || model.len() > 96 || model.chars().any(char::is_control)
+                {
+                    return vec![Self::err_response(
+                        id,
+                        JSONRPC_INVALID_PARAMS,
+                        "Invalid model identifier",
+                    )];
+                }
+                let Some(sess) = self.sessions.get_mut(sid) else {
+                    return vec![Self::err_response(
+                        id,
+                        JSONRPC_INVALID_PARAMS,
+                        format!("Unknown sessionId '{sid}'"),
+                    )];
+                };
+                sess.model = model.trim().to_owned();
+                sess.thinking_level = thinking.trim().to_ascii_lowercase();
+                vec![Self::ok_response(
+                    id,
+                    json!({
+                        "sessionId": sid,
+                        "model": sess.model,
+                        "thinkingLevel": sess.thinking_level,
+                    }),
+                )]
+            }
+            "settings/get" => {
+                let val = if let Some(ref dir) = self.config.state_dir {
+                    crate::client::rpc_call_empty::<srx_proto::AntigravitySettingsDto>(
+                        dir,
+                        srx_proto::SocketPlane::Client,
+                        srx_proto::CMD_SETTINGS_GET,
+                    )
+                    .ok()
+                    .and_then(|s| serde_json::to_value(s).ok())
+                } else {
+                    None
+                }
+                .unwrap_or_else(|| {
+                    serde_json::to_value(srx_proto::AntigravitySettingsDto::default())
+                        .unwrap_or_else(|_| json!({ "preset": "request_review", "sandbox_enabled": true }))
+                });
+                vec![Self::ok_response(id, val)]
+            }
+            "settings/update" => {
+                let update_req: srx_proto::AntigravitySettingsUpdateReq =
+                    match serde_json::from_value(req.params.clone()) {
+                        Ok(r) => r,
+                        Err(e) => {
+                            return vec![Self::err_response(
+                                id,
+                                JSONRPC_INVALID_PARAMS,
+                                format!("Invalid settings update params: {e}"),
+                            )];
+                        }
+                    };
+                let val = if let Some(ref dir) = self.config.state_dir {
+                    crate::client::rpc_call::<_, srx_proto::AntigravitySettingsDto>(
+                        dir,
+                        srx_proto::SocketPlane::Client,
+                        srx_proto::CMD_SETTINGS_UPDATE,
+                        &update_req,
+                    )
+                    .ok()
+                    .and_then(|s| serde_json::to_value(s).ok())
+                } else {
+                    None
+                }
+                .unwrap_or_else(|| {
+                    let mut dto = srx_proto::AntigravitySettingsDto::default();
+                    if let Some(m) = update_req.active_model {
+                        dto.active_model = m;
+                    }
+                    if let Some(t) = update_req.thinking_level {
+                        dto.thinking_level = t;
+                    }
+                    if let Some(p) = update_req.preset {
+                        dto.preset = p;
+                    }
+                    if let Some(sb) = update_req.sandbox_enabled {
+                        dto.sandbox_enabled = sb;
+                    }
+                    serde_json::to_value(dto).unwrap_or_else(|_| json!({}))
+                });
+                vec![Self::ok_response(id, val)]
+            }
+            "subagent/message" => {
+                let msg_req: srx_proto::SubagentMessageReq =
+                    match serde_json::from_value(req.params.clone()) {
+                        Ok(r) => r,
+                        Err(e) => {
+                            return vec![Self::err_response(
+                                id,
+                                JSONRPC_INVALID_PARAMS,
+                                format!("Invalid subagent/message params: {e}"),
+                            )];
+                        }
+                    };
+                let val = if let Some(ref dir) = self.config.state_dir {
+                    crate::client::rpc_call::<_, srx_proto::SubagentMessageResp>(
+                        dir,
+                        srx_proto::SocketPlane::Client,
+                        srx_proto::CMD_SUBAGENT_MESSAGE,
+                        &msg_req,
+                    )
+                    .ok()
+                    .and_then(|r| serde_json::to_value(r).ok())
+                } else {
+                    None
+                }
+                .unwrap_or_else(|| {
+                    json!({
+                        "conversation_id": msg_req.conversation_id,
+                        "inbox_len": 1,
+                    })
+                });
+                vec![Self::ok_response(id, val)]
+            }
+            "learn/apply" => {
+                let apply_req: srx_proto::LearnApplyReq =
+                    match serde_json::from_value(req.params.clone()) {
+                        Ok(r) => r,
+                        Err(e) => {
+                            return vec![Self::err_response(
+                                id,
+                                JSONRPC_INVALID_PARAMS,
+                                format!("Invalid learn/apply params: {e}"),
+                            )];
+                        }
+                    };
+                let val = if let Some(ref dir) = self.config.state_dir {
+                    match crate::client::rpc_call::<_, srx_proto::LearnApplyResp>(
+                        dir,
+                        srx_proto::SocketPlane::Client,
+                        srx_proto::CMD_LEARN_APPLY,
+                        &apply_req,
+                    ) {
+                        Ok(r) => serde_json::to_value(r).unwrap_or_else(|_| json!({})),
+                        Err(e) => {
+                            return vec![Self::err_response(id, JSONRPC_INVALID_PARAMS, e)];
+                        }
+                    }
+                } else {
+                    json!({
+                        "target_rel_path": format!(".agents/rules/{}.md", apply_req.slug),
+                        "bytes_written": 0,
+                        "content_sha256_hex": apply_req.confirmed_sha256_hex,
+                        "offline": true,
+                    })
+                };
+                vec![Self::ok_response(id, val)]
+            }
+            "schedule/create" => {
+                let sched_req: srx_proto::ScheduleCreateReq =
+                    match serde_json::from_value(req.params.clone()) {
+                        Ok(r) => r,
+                        Err(e) => {
+                            return vec![Self::err_response(
+                                id,
+                                JSONRPC_INVALID_PARAMS,
+                                format!("Invalid schedule/create params: {e}"),
+                            )];
+                        }
+                    };
+                let val = if let Some(ref dir) = self.config.state_dir {
+                    match crate::client::rpc_call::<_, srx_proto::ScheduleRecord>(
+                        dir,
+                        srx_proto::SocketPlane::Client,
+                        srx_proto::CMD_SCHEDULE_CREATE,
+                        &sched_req,
+                    ) {
+                        Ok(r) => serde_json::to_value(r).unwrap_or_else(|_| json!({})),
+                        Err(e) => {
+                            return vec![Self::err_response(id, JSONRPC_INVALID_PARAMS, e)];
+                        }
+                    }
+                } else {
+                    json!({
+                        "automation_id": "offline",
+                        "cron_expr": sched_req.cron_expr.unwrap_or_default(),
+                        "prompt_text": sched_req.prompt_text,
+                        "enabled": sched_req.enabled,
+                        "offline": true,
+                    })
+                };
+                vec![Self::ok_response(id, val)]
+            }
+            "browser/navigate" => {
+                let nav_req: srx_proto::BrowserNavigateReq =
+                    match serde_json::from_value(req.params.clone()) {
+                        Ok(r) => r,
+                        Err(e) => {
+                            return vec![Self::err_response(
+                                id,
+                                JSONRPC_INVALID_PARAMS,
+                                format!("Invalid browser/navigate params: {e}"),
+                            )];
+                        }
+                    };
+                let val = if let Some(ref dir) = self.config.state_dir {
+                    match crate::client::rpc_call::<_, Value>(
+                        dir,
+                        srx_proto::SocketPlane::Client,
+                        srx_proto::CMD_BROWSER_NAVIGATE,
+                        &nav_req,
+                    ) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            return vec![Self::err_response(id, JSONRPC_INVALID_PARAMS, e)];
+                        }
+                    }
+                } else {
+                    json!({
+                        "frame_epoch": 1,
+                        "url": nav_req.url,
+                        "offline": true,
+                    })
+                };
+                vec![Self::ok_response(id, val)]
+            }
+            "browser/act" => {
+                let act_req: srx_proto::BrowserActReq =
+                    match serde_json::from_value(req.params.clone()) {
+                        Ok(r) => r,
+                        Err(e) => {
+                            return vec![Self::err_response(
+                                id,
+                                JSONRPC_INVALID_PARAMS,
+                                format!("Invalid browser/act params: {e}"),
+                            )];
+                        }
+                    };
+                let val = if let Some(ref dir) = self.config.state_dir {
+                    match crate::client::rpc_call::<_, Value>(
+                        dir,
+                        srx_proto::SocketPlane::Client,
+                        srx_proto::CMD_BROWSER_ACT,
+                        &act_req,
+                    ) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            return vec![Self::err_response(id, JSONRPC_INVALID_PARAMS, e)];
+                        }
+                    }
+                } else {
+                    json!({ "ok": true, "offline": true })
+                };
+                vec![Self::ok_response(id, val)]
             }
             "session/list" => {
                 let list: Vec<&AcpSessionState> = self.sessions.values().collect();
@@ -694,6 +971,13 @@ mod tests {
             r#"{"jsonrpc":"2.0","id":12,"method":"subagent/list","params":{}}"#,
             r#"{"jsonrpc":"2.0","id":13,"method":"customization/list","params":{}}"#,
             r#"{"jsonrpc":"2.0","id":14,"method":"learn/draft","params":{"kind":"rule","slug":"demo","title":"Demo","body":"Keep tests fast."}}"#,
+            r#"{"jsonrpc":"2.0","id":15,"method":"session/set_model","params":{"sessionId":"acp-1","model":"gemini-4-neon","thinkingLevel":"xhigh"}}"#,
+            r#"{"jsonrpc":"2.0","id":16,"method":"settings/get","params":{}}"#,
+            r#"{"jsonrpc":"2.0","id":17,"method":"settings/update","params":{"preset":"strict","sandbox_enabled":true}}"#,
+            r#"{"jsonrpc":"2.0","id":18,"method":"subagent/message","params":{"conversation_id":"sa-1","message":"status check"}}"#,
+            r##"{"jsonrpc":"2.0","id":19,"method":"learn/apply","params":{"kind":"rule","slug":"demo","markdown":"# Demo\n","confirmed_sha256_hex":"0000000000000000000000000000000000000000000000000000000000000000"}}"##,
+            r#"{"jsonrpc":"2.0","id":20,"method":"schedule/create","params":{"repo_root":"/repo","cron_expr":"0 * * * *","prompt_text":"check","enabled":true}}"#,
+            r#"{"jsonrpc":"2.0","id":21,"method":"browser/navigate","params":{"profile":"default","url":"https://example.com"}}"#,
             r#"not-json"#,
         ]
         .join("\n")
@@ -779,6 +1063,41 @@ mod tests {
         assert!(lines.iter().any(|v| {
             v["id"] == 14 && v["result"]["target_rel_path"] == ".agents/rules/demo.md"
         }));
+        assert!(
+            lines
+                .iter()
+                .any(|v| v["id"] == 15 && v["result"]["model"] == "gemini-4-neon")
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|v| v["id"] == 16 && v["result"]["sandbox_enabled"] == true)
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|v| v["id"] == 17 && v["result"]["preset"] == "strict")
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|v| v["id"] == 18 && v["result"]["conversation_id"] == "sa-1")
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|v| v["id"] == 19 && v["result"]["target_rel_path"] == ".agents/rules/demo.md")
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|v| v["id"] == 20 && v["result"]["prompt_text"] == "check")
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|v| v["id"] == 21 && v["result"]["url"] == "https://example.com")
+        );
         assert!(
             lines
                 .iter()
