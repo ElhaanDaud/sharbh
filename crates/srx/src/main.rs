@@ -15,6 +15,7 @@ mod mcp;
 mod open_cli;
 mod orca_cli;
 mod report;
+mod update;
 mod workers;
 
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
@@ -460,6 +461,8 @@ enum Commands {
         #[command(subcommand)]
         action: antigravity_cli::LearnAction,
     },
+    /// Check for or apply SSHSIG-verified Sharbh updates (origin-aware, explicit-only).
+    Update(update::UpdateArgs),
 }
 
 #[derive(Debug, Subcommand)]
@@ -1508,6 +1511,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             antigravity_cli::cmd_learn(action)?;
             Ok(ExitCode::SUCCESS)
         }
+        Commands::Update(args) => update::cmd_update(args),
     }
 }
 

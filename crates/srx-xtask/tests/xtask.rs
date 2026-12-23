@@ -7,10 +7,10 @@ use srx_xtask::package::web::has_forbidden_web_deps;
 use srx_xtask::package::{self, parse_opts};
 use srx_xtask::release::{
     BumpKind, ReleasePhase, USABLE_ADE_CORE_CRATES, USABLE_ADE_CORE_TASKS,
-    USABLE_ADE_GA_EXTRA_CRATES, USABLE_ADE_GA_EXTRA_TASKS, bump_semver, check_usable_ade_gate, check_version_consistency,
-    cut_changelog_release, parse_semver, release_phase, update_c_version_macro,
-    update_gradle_version_name, update_plist_short_version, update_root_cargo_toml,
-    update_standalone_cargo_toml,
+    USABLE_ADE_GA_EXTRA_CRATES, USABLE_ADE_GA_EXTRA_TASKS, bump_semver, check_usable_ade_gate,
+    check_version_consistency, cut_changelog_release, parse_semver, release_phase,
+    update_c_version_macro, update_gradle_version_name, update_plist_short_version,
+    update_root_cargo_toml, update_standalone_cargo_toml,
 };
 use srx_xtask::sha256::sha256_hex;
 use srx_xtask::validate;
@@ -2450,4 +2450,35 @@ fn release_smoke_verifies_unix_libexec_and_symlink_layout() {
     );
 
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn srx_update_default_allowed_signers_matches_repo_allowed_signers() {
+    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|p| p.parent())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| panic!("resolve repo root"));
+    let allowed = fs::read_to_string(repo_root.join(".srx/allowed_signers"))
+        .unwrap_or_else(|e| panic!("read .srx/allowed_signers: {e}"));
+    let update_src = fs::read_to_string(repo_root.join("crates/srx/src/update.rs"))
+        .unwrap_or_else(|e| panic!("read crates/srx/src/update.rs: {e}"));
+
+    let mut checked = 0usize;
+    for raw in allowed.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let escaped = line.replace('"', "\\\"");
+        assert!(
+            update_src.contains(&escaped),
+            "crates/srx/src/update.rs DEFAULT_ALLOWED_SIGNERS drifted from .srx/allowed_signers line: {line}"
+        );
+        checked += 1;
+    }
+    assert!(
+        checked > 0,
+        "expected at least one key in .srx/allowed_signers"
+    );
 }

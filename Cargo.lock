@@ -7552,6 +7552,7 @@ name = "srx"
 version = "0.0.1"
 dependencies = [
  "clap",
+ "ed25519-dalek",
  "serde",
  "serde_json",
  "sha2 0.10.9",
