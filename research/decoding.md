@@ -84,6 +84,7 @@ This domain covers grammar-constrained decoding speed, parser bias correction, d
 * **Summary:** Flexible and Efficient Grammar-Constrained Decoding compiles CFG masks with low per-token CPU latency.
 * **Claim C1:** Efficient incremental parsing avoids stalling GPU decode loops on complex code and JSON grammars. **Evidence:** Throughput benchmarks across general context-free grammars and large vocabularies. **Sharbh Implication:** Run pure-Rust `llguidance` incremental mask compilation inside `srx-llm`. ([`specs/agent.md`](../specs/agent.md))
 * **Limitations:** Strict syntactic validity does not guarantee semantic correctness of generated payloads.
+* **Local Cache Verification:** PDF SHA-256 `f9bd337c5ac576cc` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`10.1145/3714983.3714987`](https://doi.org/10.1145/3714983.3714987) — AWQ: Activation-aware Weight Quantization for On-Device LLM Compression and Acceleration
 

@@ -107,6 +107,7 @@ This domain covers command-line agent benchmarks, general terminal computer use,
 * **Summary:** This paper systematizes security vulnerabilities and trust boundaries across autonomous computer-use agents that operate shells, browsers, and virtual machines.
 * **Claim C1:** Autonomous computer-use agents cross trust boundaries that classic application threat models fail to capture. **Evidence:** Systematic threat analysis of attack surfaces across browser, shell, and VM agent runtimes. **Sharbh Implication:** Enforce OS-level isolation and explicit approval gates around every `srx-pty` and browser tool action. ([`specs/sandbox.md`](../specs/sandbox.md))
 * **Limitations:** Preprint covers broad computer-use agent surfaces rather than terminal escape parsers alone.
+* **Local Cache Verification:** PDF SHA-256 `f60837d69b65fcd5` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2412.06090v1`](https://arxiv.org/abs/2412.06090v1) — Trust No AI: Prompt Injection Along The CIA Security Triad
 
@@ -114,6 +115,7 @@ This domain covers command-line agent benchmarks, general terminal computer use,
 * **Summary:** Rehberger catalogs real-world prompt injection exploits across production LLM tools, showing concrete Confidentiality, Integrity, and Availability failures.
 * **Claim C1:** Real-world prompt injection chains compromise data exfiltration, action integrity, and tool availability. **Evidence:** Compiled proof-of-concept exploits documented across production LLM systems in [`2412.06090v1`](https://arxiv.org/abs/2412.06090v1). **Sharbh Implication:** Sanitize terminal output, URL rendering, and clipboard sequences in srx-pty before agent re-ingestion. ([`specs/pty.md`](../specs/pty.md))
 * **Limitations:** Catalog reflects documented vendor incidents rather than randomized controlled benchmark scores.
+* **Local Cache Verification:** PDF SHA-256 `7d973bae79f92965` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`10.52202/075280-1035`](https://doi.org/10.52202/075280-1035) — InterCode: Standardizing and Benchmarking Interactive Coding with Execution Feedback
 

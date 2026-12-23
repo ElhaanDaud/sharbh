@@ -116,6 +116,7 @@ This domain covers linear-complexity conformer encoders, token-and-duration tran
 * **Claim C1:** Frame skipping accelerates streaming transducer decoding markedly without losing word accuracy. **Evidence:** ICML 2023 evaluation across speech recognition and translation tasks. **Sharbh Implication:** Use TDT decoding (`Parakeet TDT 0.6B ONNX`) for responsive local dictation in `srx-voice`. ([`specs/collab.md`](../specs/collab.md))
 * **Claim C2:** Joint token and duration prediction skips redundant audio frames to lower CPU decode latency. **Evidence:** ICML 2023 evaluation demonstrates accelerated transducer decoding without accuracy loss. **Sharbh Implication:** Prefer TDT decoders inside `srx-voice` to meet interactive push-to-talk latency goals. ([`features/voice.md`](../features/voice.md))
 * **Limitations:** Streaming chunk sizing trades partial-transcript latency against final WER.
+* **Local Cache Verification:** PDF SHA-256 `a29e637f2f977a44` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2306.07691`](https://arxiv.org/abs/2306.07691) — StyleTTS 2: Towards Human-Level Text-to-Speech through Style Diffusion and Adversarial Training with Large Speech Language Models
 

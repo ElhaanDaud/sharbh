@@ -47,7 +47,7 @@
 flowchart LR
     SBOM["Syft SPDX / CycloneDX SBOM"] --> Sbx["srx-sandbox (Non-Root)"]
     Sbx -.->|"Optional Interop (Apache-2.0)"| Grype["grype v0.124.0"]
-    Grype --> Out["SARIF / JSON Findings -> srx-audit.db"]
+    Grype --> Out["SARIF / JSON Findings to srx-audit.db"]
 ```
 
 ---

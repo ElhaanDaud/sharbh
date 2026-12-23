@@ -178,7 +178,7 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Optional GitOps `Interop`:** Executes offline `flux build` and `flux diff` inside `srx-sandbox` prior to PR review.
+* **Optional GitOps `Interop`:** Executes offline `flux build` and `flux diff` inside `srx-sandbox` before PR review.
 * **Signed commit provenance:** Pairs Flux's pull model with Sharbh's SSH-signed commits (`%G?=G`) and `srx-audit.db` receipts.
 * **Zero ambient cluster creds:** Keeps `KUBECONFIG` off coding-agent hosts entirely.
 

@@ -55,7 +55,7 @@ flowchart LR
 | File | Purpose |
 | :--- | :--- |
 | [protocol.md](./protocol.md) | Research protocol, Trust Ladder, GRADE rubric, stopping rule, and query packs |
-| [catalog.yaml](./catalog.yaml) | Single authoritative catalog (211 admitted, 251 claims, 21 cached PDFs, 29 rejected, 16 swept windows) |
+| [catalog.yaml](./catalog.yaml) | Single authoritative catalog (211 admitted, 251 claims, 36 cached PDFs, 29 rejected, 16 swept windows) |
 | [receipts.jsonl](./receipts.jsonl) | Append-only PRISMA-S discovery receipt ledger |
 | [papers.yaml](./papers.yaml) | Flat machine-readable paper export (211 entries) |
 | [references.bib](./references.bib) | Deterministic BibTeX bibliography (211 entries) |

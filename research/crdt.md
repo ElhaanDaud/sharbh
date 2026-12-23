@@ -70,6 +70,7 @@ This domain covers sequence CRDTs, Eg-walker, undo semantics, OT-vs-CRDT trade-o
 * **Claim C1:** Replaying a compact causal event graph achieves CRDT decentralization without permanent tombstone RAM bloat. **Evidence:** Benchmark evaluation comparing load time, merge speed, and RAM against state-of-the-art CRDTs and OT. **Sharbh Implication:** Adopt `loro` (`MIT`, Eg-walker engine) behind a Sharbh trait per `ADR-0002`. ([`adr/0002-crdt.md`](../adr/0002-crdt.md))
 * **Claim C2:** Transient replay state keeps collaborative edit history compact across long multi-user sessions. **Evidence:** Eg-walker benchmarks separate compact event-graph storage from temporary merge state in memory. **Sharbh Implication:** Bound hot collaborative document caches inside `srx-collab` with lazy replay on demand. ([`features/collaboration.md`](../features/collaboration.md))
 * **Limitations:** Wire format differs from Yjs and requires an edge bridge for external interop.
+* **Local Cache Verification:** PDF SHA-256 `6512c455be24dce0` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2305.00583v3`](https://arxiv.org/abs/2305.00583v3) — The Art of the Fugue: Minimizing Interleaving in Collaborative Text Editing
 

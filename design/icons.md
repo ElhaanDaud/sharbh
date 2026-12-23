@@ -185,3 +185,13 @@ Each icon renders on a `24×24` viewBox grid with `round` caps and `round` joins
 * **Zero-config inclusion:** Every `srx`, `srx-tui`, `srx-ui`, and `srx-web` build ships the complete clean-room icon system automatically with zero downloads.
 * **Standalone developer proof:** `cargo xtask icons preview` generates `dist/icons/preview.html`, an offline interactive contact sheet covering all `726` entries across four optical sizes and both themes.
 * **Migration close-out:** Keep `Lucide` `v0.511.0` in `NOTICE` strictly until `crates/srx-site` moves to `/assets/icons.svg`, then remove the final third-party UI icon dependency.
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Design |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/1073204.1073303`](https://doi.org/10.1145/1073204.1073303) | `adopt` | [editor](../research/editor.md) | Resolution-independent GPU curve rendering guides clean vector icon IR playback across display densities. |
+| [`10.1109/tvcg.2009.113`](https://doi.org/10.1109/tvcg.2009.113) | `adopt` | [editor](../research/editor.md) | Machado CVD matrices verify icon tint separation so file icons never mimic security alarm states. |
+| [`10.1145/1476589.1476628`](https://doi.org/10.1145/1476589.1476628) | `baseline` | [editor](../research/editor.md) | Interactive response-time budgets keep static icon lookup and fallback rendering latency bounded. |

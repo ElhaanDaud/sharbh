@@ -2284,7 +2284,7 @@ papers:
         sharbh_implication: Keep deterministic lease invariants inside safe Rust modules ready for static verification.
         target_artifact: principles/determinism.md
     limitations: Proof engineering still demands manual ghost annotations and solver tuning.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 05aa2097cf5740f2d1119426fbc1066277a010b7e8e1239095684c7931b14849
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:2610.29755
@@ -2412,7 +2412,7 @@ papers:
         sharbh_implication: Cross-check critical protocol invariants across independent solvers or deterministic runtime tests.
         target_artifact: specs/verify.md
     limitations: Targets TLA+ tooling; analogous testing is needed for Rust verification frontends.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 049343bceb0e50b7d07db8abc035acf71430a2a35ade6e50ee3d84049b4098c1
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:2612.24169
@@ -2593,7 +2593,7 @@ papers:
         sharbh_implication: Support multi-hop `SCIP` and FTS5 context expansion during `srx-agent` planning turns.
         target_artifact: adr/0003-search.md
     limitations: Iterative passes increase token latency unless bounded by a strict budget.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: cab2bb7f8f90f10a469ed7eb8b2b414f3b4daa80300d90e4a7838699e1270c62
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:2310.08560
@@ -3034,7 +3034,7 @@ papers:
         sharbh_implication: Run pure-Rust `llguidance` incremental mask compilation inside `srx-llm`.
         target_artifact: specs/agent.md
     limitations: Strict syntactic validity does not guarantee semantic correctness of generated payloads.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: f9bd337c5ac576cc1f01ae607f6db7f76ba71f5666e5682906433b2856e59341
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:2601.04426
@@ -3635,7 +3635,7 @@ papers:
         sharbh_implication: Bound hot collaborative document caches inside `srx-collab` with lazy replay on demand.
         target_artifact: features/collaboration.md
     limitations: Wire format differs from Yjs and requires an edge bridge for external interop.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 6512c455be24dce0f86e276f4967e6d0fbf10b712315753425bba17b57703b79
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:2607.28101
@@ -4406,7 +4406,7 @@ papers:
     peer_reviewed: true
     primary_category: standards
     abs_url: https://www.rfc-editor.org/rfc/rfc9000
-    pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc9000.txt.pdf
+    pdf_url: https://www.rfc-editor.org/rfc/rfc9000.pdf
     doi: 10.17487/RFC9000
     code_url: null
     domain: transport
@@ -4439,7 +4439,7 @@ papers:
         sharbh_implication: Keep remote srx-pty and srx-collab sessions alive when mobile or laptop clients roam between Wi-Fi and cellular networks.
         target_artifact: adr/0006-transport.md
     limitations: UDP throttling on restrictive enterprise firewalls requires relay fallback.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 24f411581702fea968f554264a629a80aa5a03a2a959733063391575256edcc7
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: rfc:9114
@@ -4453,7 +4453,7 @@ papers:
     peer_reviewed: true
     primary_category: standards
     abs_url: https://www.rfc-editor.org/rfc/rfc9114
-    pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc9114.txt.pdf
+    pdf_url: https://www.rfc-editor.org/rfc/rfc9114.pdf
     doi: 10.17487/RFC9114
     code_url: null
     domain: transport
@@ -4504,7 +4504,7 @@ papers:
     peer_reviewed: true
     primary_category: standards
     abs_url: https://www.rfc-editor.org/rfc/rfc9420
-    pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc9420.txt.pdf
+    pdf_url: https://www.rfc-editor.org/rfc/rfc9420.pdf
     doi: 10.17487/RFC9420
     code_url: null
     domain: transport
@@ -4749,7 +4749,7 @@ papers:
         sharbh_implication: Prefer TDT decoders inside `srx-voice` to meet interactive push-to-talk latency goals.
         target_artifact: features/voice.md
     limitations: Streaming chunk sizing trades partial-transcript latency against final WER.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: a29e637f2f977a44bece33863aeb01b45b0fc73a9bb723aea2960986e41c5bba
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:2306.07691
@@ -5205,7 +5205,7 @@ papers:
     peer_reviewed: true
     primary_category: standards
     abs_url: https://www.rfc-editor.org/rfc/rfc8445
-    pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc8445.txt.pdf
+    pdf_url: null
     doi: 10.17487/RFC8445
     code_url: null
     domain: transport
@@ -5250,7 +5250,7 @@ papers:
     peer_reviewed: true
     primary_category: standards
     abs_url: https://www.rfc-editor.org/rfc/rfc9220
-    pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc9220.txt.pdf
+    pdf_url: https://www.rfc-editor.org/rfc/rfc9220.pdf
     doi: 10.17487/RFC9220
     code_url: null
     domain: transport
@@ -5298,7 +5298,7 @@ papers:
     peer_reviewed: true
     primary_category: standards
     abs_url: https://www.rfc-editor.org/rfc/rfc9162
-    pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc9162.txt.pdf
+    pdf_url: https://www.rfc-editor.org/rfc/rfc9162.pdf
     doi: 10.17487/RFC9162
     code_url: null
     domain: security
@@ -5329,7 +5329,7 @@ papers:
         sharbh_implication: Reject unsigned or unchained policy overrides inside Sharbh audit replay.
         target_artifact: adr/0007-sandbox.md
     limitations: Targets TLS certificate ecosystems; Sharbh adapts the append-only proof structure to local agent audit logs.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: f0fafb9ef6f0555fc9ea5a65fb3552dea5957999aeb04162b2e8d0a748b1a89d
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: doi:10.1145/3600006.3613165
@@ -5596,7 +5596,7 @@ papers:
         sharbh_implication: "Sanitize terminal output, URL rendering, and clipboard sequences in srx-pty before agent re-ingestion."
         target_artifact: specs/pty.md
     limitations: Catalog reflects documented vendor incidents rather than randomized controlled benchmark scores.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 7d973bae79f929658436d557edfdb8f3b7a06a1b95b089a2db5e1d57fd92da02
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:2603.05344
@@ -7084,7 +7084,7 @@ papers:
         sharbh_implication: Enforce OS-level isolation and explicit approval gates around every `srx-pty` and browser tool action.
         target_artifact: specs/sandbox.md
     limitations: Preprint covers broad computer-use agent surfaces rather than terminal escape parsers alone.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: f60837d69b65fcd524f6faf0d7c0f05d573854ff349de5dda0ff5555f636ed36
     cache_text_sha256: null
     admitted_on: 2026-12-21
   - canonical_id: arxiv:2612.00693
@@ -7822,7 +7822,7 @@ papers:
     peer_reviewed: true
     primary_category: standards
     abs_url: https://www.rfc-editor.org/rfc/rfc9001
-    pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc9001.txt.pdf
+    pdf_url: https://www.rfc-editor.org/rfc/rfc9001.pdf
     doi: 10.17487/RFC9001
     code_url: null
     domain: transport
@@ -7866,7 +7866,7 @@ papers:
     peer_reviewed: true
     primary_category: standards
     abs_url: https://www.rfc-editor.org/rfc/rfc9221
-    pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc9221.txt.pdf
+    pdf_url: https://www.rfc-editor.org/rfc/rfc9221.pdf
     doi: 10.17487/RFC9221
     code_url: null
     domain: transport
@@ -7909,7 +7909,7 @@ papers:
     peer_reviewed: true
     primary_category: standards
     abs_url: https://www.rfc-editor.org/rfc/rfc9297
-    pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc9297.txt.pdf
+    pdf_url: https://www.rfc-editor.org/rfc/rfc9297.pdf
     doi: 10.17487/RFC9297
     code_url: null
     domain: transport
@@ -8260,7 +8260,7 @@ papers:
         sharbh_implication: Design `srx-editor` next-edit prediction around one cache-friendly session prompt with strict latency caps.
         target_artifact: specs/surfaces.md
     limitations: Production system report omits full reproducible open weights and third-party blind replication.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 2d3d5e46b4478edc2b743f1ac117b92ff851e735a3bd84ea5272701901ea2643
     cache_text_sha256: null
     admitted_on: 2026-12-21
   - canonical_id: arxiv:2305.00583
@@ -8819,7 +8819,7 @@ papers:
         sharbh_implication: Fuzz chat-template renderers and enforce strict role delimiters inside `srx-llm` and `srx-verify`.
         target_artifact: specs/verify.md
     limitations: Measures general jailbreak ASR rather than OS-sandboxed coding-agent policy gates.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 21ca552eb3646b0c41cf36114c426a12a1463b11e42a4d540eaf35cccd6f59ed
     cache_text_sha256: null
     admitted_on: 2026-12-21
   - canonical_id: doi:10.1109/sp54263.2024.00137
@@ -8867,7 +8867,7 @@ papers:
         sharbh_implication: "Enforce repeated trials, fixed corpora, and statistical checks inside `srx-verify` fuzz benchmarks."
         target_artifact: specs/verify.md
     limitations: Focuses on classical binary fuzzing studies rather than LLM-driven property testing.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 9d51d87a7c85b626d5bb020461bc344ae33c9f4d1cc55d3807c1b3582d3da020
     cache_text_sha256: null
     admitted_on: 2026-12-21
   - canonical_id: arxiv:2309.16395
@@ -9049,7 +9049,7 @@ papers:
         sharbh_implication: Expose AST and symbol search from `srx-index` before letting `srx-agent` scan raw files.
         target_artifact: specs/agent.md
     limitations: Spectrum-based fault localization requires an executable test suite to rank candidate locations.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: b1f6a5942947276b4f1f9cdc2cb43ff3d383223cab7e779a498b9def9593f60a
     cache_text_sha256: null
     admitted_on: 2026-12-22
   - canonical_id: arxiv:2407.01489
@@ -9759,7 +9759,7 @@ papers:
         sharbh_implication: Validate syntax and line bounds on every agent file edit inside `srx-editor`.
         target_artifact: features/editor.md
     limitations: Evaluates Python-heavy SWE-bench tasks without measuring multi-worktree parallel merge contention.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: d171e0693060b910ceb2cddd0fd4bc7cae302005d42d0d8059bfdbe056c3adba
     cache_text_sha256: null
     admitted_on: 2026-12-23
   - canonical_id: arxiv:2402.01030

@@ -48,6 +48,7 @@ This domain covers rope buffers, versioned text structures, incremental GLR pars
 * **Summary:** Describes a unified inline code editing model replacing separate completion, nearby-edit, and long-distance-edit models with one session-aware predictor.
 * **Claim C1:** A single unified inline editing model avoids sequential multi-model calls across cursor and distant edits. **Evidence:** Production architecture description comparing unified prediction against split-model pipelines. **Sharbh Implication:** Design `srx-editor` next-edit prediction around one cache-friendly session prompt with strict latency caps. ([`specs/surfaces.md`](../specs/surfaces.md))
 * **Limitations:** Production system report omits full reproducible open weights and third-party blind replication.
+* **Local Cache Verification:** PDF SHA-256 `2d3d5e46b4478edc` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2607.25130v3`](https://arxiv.org/abs/2607.25130v3) — How Do Developers Edit AI-Generated Code, and How Well Do LLMs Infer Their Edits? Insights from 53.6K Developer Edits
 

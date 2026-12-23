@@ -115,6 +115,7 @@ This domain covers hierarchical agent memory, temporal knowledge graphs, hybrid 
 * **Summary:** RepoCoder improves repository-level code completion using iterative retrieval-generation cycles across files.
 * **Claim C1:** Single-shot retrieval misses cross-file helper definitions revealed only after an initial draft pass. **Evidence:** Evaluation on repository-level completion tasks comparing iterative against single-pass retrieval. **Sharbh Implication:** Support multi-hop `SCIP` and FTS5 context expansion during `srx-agent` planning turns. ([`adr/0003-search.md`](../adr/0003-search.md))
 * **Limitations:** Iterative passes increase token latency unless bounded by a strict budget.
+* **Local Cache Verification:** PDF SHA-256 `cab2bb7f8f90f10a` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`10.1145/3534678.3539081`](https://doi.org/10.1145/3534678.3539081) — A Stochastic Shortest Path Algorithm for Optimizing Spaced Repetition Scheduling
 

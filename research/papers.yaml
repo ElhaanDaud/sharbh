@@ -1680,7 +1680,7 @@
   peer_reviewed: true
   primary_category: standards
   abs_url: https://www.rfc-editor.org/rfc/rfc9162
-  pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc9162.txt.pdf
+  pdf_url: https://www.rfc-editor.org/rfc/rfc9162.pdf
   doi: 10.17487/RFC9162
   domain: security
   subdomain: tamper-evident-logs
@@ -4653,7 +4653,7 @@
   peer_reviewed: true
   primary_category: standards
   abs_url: https://www.rfc-editor.org/rfc/rfc9420
-  pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc9420.txt.pdf
+  pdf_url: https://www.rfc-editor.org/rfc/rfc9420.pdf
   doi: 10.17487/RFC9420
   domain: transport
   subdomain: e2ee-messaging
@@ -4674,7 +4674,7 @@
   peer_reviewed: true
   primary_category: standards
   abs_url: https://www.rfc-editor.org/rfc/rfc9297
-  pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc9297.txt.pdf
+  pdf_url: https://www.rfc-editor.org/rfc/rfc9297.pdf
   doi: 10.17487/RFC9297
   domain: transport
   subdomain: http3-datagrams
@@ -4694,7 +4694,7 @@
   peer_reviewed: true
   primary_category: standards
   abs_url: https://www.rfc-editor.org/rfc/rfc9114
-  pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc9114.txt.pdf
+  pdf_url: https://www.rfc-editor.org/rfc/rfc9114.pdf
   doi: 10.17487/RFC9114
   domain: transport
   subdomain: http3
@@ -4714,7 +4714,7 @@
   peer_reviewed: true
   primary_category: standards
   abs_url: https://www.rfc-editor.org/rfc/rfc9220
-  pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc9220.txt.pdf
+  pdf_url: https://www.rfc-editor.org/rfc/rfc9220.pdf
   doi: 10.17487/RFC9220
   domain: transport
   subdomain: http3-websocket
@@ -4736,7 +4736,7 @@
   peer_reviewed: true
   primary_category: standards
   abs_url: https://www.rfc-editor.org/rfc/rfc9221
-  pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc9221.txt.pdf
+  pdf_url: https://www.rfc-editor.org/rfc/rfc9221.pdf
   doi: 10.17487/RFC9221
   domain: transport
   subdomain: quic-datagrams
@@ -4781,7 +4781,7 @@
   peer_reviewed: true
   primary_category: standards
   abs_url: https://www.rfc-editor.org/rfc/rfc9000
-  pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc9000.txt.pdf
+  pdf_url: https://www.rfc-editor.org/rfc/rfc9000.pdf
   doi: 10.17487/RFC9000
   domain: transport
   subdomain: quic
@@ -4802,7 +4802,7 @@
   peer_reviewed: true
   primary_category: standards
   abs_url: https://www.rfc-editor.org/rfc/rfc9001
-  pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc9001.txt.pdf
+  pdf_url: https://www.rfc-editor.org/rfc/rfc9001.pdf
   doi: 10.17487/RFC9001
   domain: transport
   subdomain: quic-tls
@@ -4824,7 +4824,7 @@
   peer_reviewed: true
   primary_category: standards
   abs_url: https://www.rfc-editor.org/rfc/rfc8445
-  pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc8445.txt.pdf
+  pdf_url: null
   doi: 10.17487/RFC8445
   domain: transport
   subdomain: nat-traversal

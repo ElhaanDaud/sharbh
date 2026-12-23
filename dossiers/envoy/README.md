@@ -36,12 +36,12 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **xDS dynamic control-plane API:** Standardizes Listener, Route, Cluster, and Endpoint discovery across Kubernetes Gateway API, Istio, Cilium, and custom proxies.
-* **Extensible L4/L7 filter chain:** Terminates TLS/mTLS, HTTP/1.1, HTTP/2, HTTP/3, gRPC, rate limiting, ext_authz, and optional Wasm/Lua filters on a single event loop.
-* **First-class observability:** Exports rich Prometheus stats, OpenTelemetry traces, and structured access logs natively.
-* **High C++ & Bazel build footprint:** Compiles large C++ network/TLS/filter stacks via Bazel (`MODULE.bazel`), strictly external to Sharbh's pure-Rust workspace.
-* **Supply-chain CA hygiene (`v1.40.2`):** Demonstrates that container base-image trust stores (`ca-certificates`) are as critical as proxy code patches.
-* **Why Sharbh uses it as Interop:** Sharbh uses pure-Rust `rustls`/`quinn` for its own `srxd` HTTP/3 and WebTransport edge and invokes external `envoy` (`Apache-2.0`) strictly as optional `Interop` for offline config validation and service-mesh repos.
+* **`xDS` dynamic control-plane API:** Standardizes `Listener`, `Route`, `Cluster`, and `Endpoint` discovery across Kubernetes Gateway API, Istio, Cilium, and custom proxies.
+* **Extensible `L4`/`L7` filter chain:** Terminates `TLS`/`mTLS`, `HTTP/1.1`, `HTTP/2`, `HTTP/3`, `gRPC`, rate limiting, `ext_authz`, and optional `Wasm`/`Lua` filters on a single event loop.
+* **First-class observability:** Exports rich `Prometheus` stats, OpenTelemetry (`OTLP`) traces, and structured access logs natively.
+* **High C++ & Bazel build footprint:** Compiles large C++ network/`TLS`/filter stacks via Bazel (`MODULE.bazel`), strictly external to Sharbh's pure-Rust workspace.
+* **Supply-chain CA hygiene (`v1.40.2`):** Demonstrates that container base-image trust stores (`ca-certificates`, `distroless`) are as critical as proxy code patches.
+* **Why Sharbh uses it as Interop:** Sharbh uses pure-Rust `rustls`/`quinn` for its own `srxd` `HTTP/3` and WebTransport edge and invokes external `envoy` (`Apache-2.0`) strictly as optional `Interop` for offline `envoy.yaml` validation inside `srx-sandbox` and service-mesh repos.
 
 ```mermaid
 flowchart LR

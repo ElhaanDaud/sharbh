@@ -97,6 +97,7 @@ This domain covers automated penetration testing, coverage-guided property-based
 * **Summary:** TEMPLATEFUZZ fuzzes LLM chat templates with element-level mutations and heuristic search, achieving high jailbreak rates across twelve open-source and five commercial models.
 * **Claim C1:** Chat template serialization boundaries act as a high-success jailbreak and prompt-injection attack surface. **Evidence:** Evaluated across twelve open-source LLMs (98.2% average ASR) and five commercial LLMs (90% ASR via template injection). **Sharbh Implication:** Fuzz chat-template renderers and enforce strict role delimiters inside `srx-llm` and `srx-verify`. ([`specs/verify.md`](../specs/verify.md))
 * **Limitations:** Measures general jailbreak ASR rather than OS-sandboxed coding-agent policy gates.
+* **Local Cache Verification:** PDF SHA-256 `21ca552eb3646b0c` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`10.1109/sp54263.2024.00137`](https://doi.org/10.1109/sp54263.2024.00137) — SoK: Prudent Evaluation Practices for Fuzzing
 
@@ -104,6 +105,7 @@ This domain covers automated penetration testing, coverage-guided property-based
 * **Summary:** IEEE S&P 2024 SoK systematizing statistical, benchmark, and configuration pitfalls that distort reported fuzzing gains across security evaluations.
 * **Claim C1:** Weak baselines, missing variance checks, and inconsistent targets invalidate fuzzing speedup claims. **Evidence:** Peer-reviewed IEEE S&P 2024 systematization synthesizing prudent statistical and experimental fuzzing rules. **Sharbh Implication:** Enforce repeated trials, fixed corpora, and statistical checks inside `srx-verify` fuzz benchmarks. ([`specs/verify.md`](../specs/verify.md))
 * **Limitations:** Focuses on classical binary fuzzing studies rather than LLM-driven property testing.
+* **Local Cache Verification:** PDF SHA-256 `9d51d87a7c85b626` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2308.04748v3`](https://arxiv.org/abs/2308.04748v3) — Fuzz4All: Universal Fuzzing with Large Language Models
 

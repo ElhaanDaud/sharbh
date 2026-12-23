@@ -201,6 +201,7 @@ This domain covers repository-level coding agents, benchmark reliability, test o
 * **Claim C1:** Purpose-built agent-computer interfaces raise real-world issue repair rates far above raw shell prompts. **Evidence:** SWE-agent reaches 12.5 percent pass@1 on SWE-bench and 87.7 percent on HumanEvalFix with custom editor and search views. **Sharbh Implication:** Ship compact, structured file-view, AST-skeleton, and edit-feedback tools inside `srx-agent` and `srx-pty`. ([`specs/agent.md`](../specs/agent.md))
 * **Claim C2:** Bounded file-view windows and syntax checks reduce malformed patches during multi-turn code edits. **Evidence:** SWE-agent ablations show syntax-gated editors outperform raw unrestricted shell write loops. **Sharbh Implication:** Validate syntax and line bounds on every agent file edit inside `srx-editor`. ([`features/editor.md`](../features/editor.md))
 * **Limitations:** Evaluates Python-heavy SWE-bench tasks without measuring multi-worktree parallel merge contention.
+* **Local Cache Verification:** PDF SHA-256 `d171e0693060b910` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2404.05427v3`](https://arxiv.org/abs/2404.05427v3) — AutoCodeRover: Autonomous Program Improvement
 
@@ -208,6 +209,7 @@ This domain covers repository-level coding agents, benchmark reliability, test o
 * **Summary:** AutoCodeRover combines AST-aware code search and spectrum-based fault localization to resolve repository issues at low cost.
 * **Claim C1:** Program-structure retrieval and fault localization solve GitHub issues with fewer tokens than flat file browsing. **Evidence:** AutoCodeRover solves 19% of SWE-bench Lite (300 issues) at $0.43 average cost per task (ISSTA 2024). **Sharbh Implication:** Expose AST and symbol search from `srx-index` before letting `srx-agent` scan raw files. ([`specs/agent.md`](../specs/agent.md))
 * **Limitations:** Spectrum-based fault localization requires an executable test suite to rank candidate locations.
+* **Local Cache Verification:** PDF SHA-256 `b1f6a5942947276b` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`10.1109/TSE.2023.3267446`](https://doi.org/10.1109/tse.2023.3267446) — MultiPL-E: A Scalable and Polyglot Approach to Benchmarking Neural Code Generation
 

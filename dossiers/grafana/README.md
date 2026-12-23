@@ -37,11 +37,11 @@
 ## Core Concepts and Technical Mechanisms
 
 * **Why Sharbh disqualifies Grafana:** Strong network copyleft **`AGPL-3.0`** forbids copying source, schemas, templates, or runtime linkage inside Sharbh's `MIT` core (`AGENTS.md`).
-* **Unified multi-backend visualization:** Queries Prometheus, ClickHouse, Loki, Tempo, SQL, and dozens of data-source plugins through one browser dashboard canvas.
+* **Unified multi-backend visualization:** Queries `Prometheus`, `ClickHouse`, `Loki`, `Tempo`, `SQL`, and dozens of data-source plugins through one browser dashboard canvas.
 * **Alerting & annotation engine:** Evaluates alert rules across heterogeneous sources with notification routing and incident annotations.
-* **Plugin ecosystem surface:** Dynamic backend/frontend plugins expand capabilities rapidly while introducing substantial supply-chain and CVE surface.
-* **Heavy Go + React monorepo:** Combines `go 1.27.5` microservices/modules with a massive TypeScript/Node frontend, far beyond local ADE budgets.
-* **Clean-room `MIT` alternative in Sharbh:** Build native pure-Rust observability panes inside `srx-ui`/`srx-tui` (`srx diag top`) fed by open OTLP and Prometheus wire standards — zero `AGPL-3.0` code.
+* **Plugin ecosystem surface:** Dynamic backend/frontend plugins expand capabilities rapidly while introducing substantial supply-chain and CVE surface (such as `CVE-2026-110329`).
+* **Heavy `Go` + `React` monorepo:** Combines `go 1.27.5` microservices/modules with a massive `TypeScript`/`Node` frontend, far beyond local ADE budgets.
+* **Clean-room `MIT` alternative in Sharbh:** Build native pure-Rust observability panes inside `srx-ui`/`srx-tui` (`srx diag top`) driven by `srxd` over open `OTLP` and `Prometheus` wire standards — zero `AGPL-3.0` code.
 
 ```mermaid
 flowchart LR

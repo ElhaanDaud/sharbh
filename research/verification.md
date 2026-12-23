@@ -66,6 +66,7 @@ This domain covers Rust verification harnesses, aliasing semantics, SMT solvers,
 * **Summary:** This paper applies hardened differential testing to TLA+ model checkers (TLC, Apalache, TLAPS) relied upon by AI agents.
 * **Claim C1:** Formal verification tool bugs silently corrupt verdicts when automated agents trust checker output blindly. **Evidence:** Hardened testing campaign uncovering soundness and completeness issues across TLA+ tools. **Sharbh Implication:** Cross-check critical protocol invariants across independent solvers or deterministic runtime tests. ([`specs/verify.md`](../specs/verify.md))
 * **Limitations:** Targets TLA+ tooling; analogous testing is needed for Rust verification frontends.
+* **Local Cache Verification:** PDF SHA-256 `049343bceb0e50b7` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`10.4204/eptcs.459.16`](https://doi.org/10.4204/eptcs.459.16) — Verifying RustCrypto's Fixsliced AES-128 in ACL2: An Aeneas Backend and an Executable MIR Semantics
 
@@ -122,6 +123,7 @@ This domain covers Rust verification harnesses, aliasing semantics, SMT solvers,
 * **Claim C1:** Encoding ownership and ghost state inside Rust types yields low-overhead automated SMT proofs. **Evidence:** Extended paper backing Verus systems-verification case studies (OOPSLA 2023). **Sharbh Implication:** Target `Verus` in `VerifyLane 2` for critical `srx-kernel` lease and invariant modules. ([`specs/verify.md`](../specs/verify.md))
 * **Claim C2:** Linear ghost types erase at compile time so formal Rust proofs add zero runtime overhead. **Evidence:** OOPSLA 2023 Verus case studies prove concurrent systems invariants statically before execution. **Sharbh Implication:** Keep deterministic lease invariants inside safe Rust modules ready for static verification. ([`principles/determinism.md`](../principles/determinism.md))
 * **Limitations:** Proof engineering still demands manual ghost annotations and solver tuning.
+* **Local Cache Verification:** PDF SHA-256 `05aa2097cf5740f2` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`10.1007/978-3-030-99524-9_24`](https://doi.org/10.1007/978-3-030-99524-9_24) — cvc5: A Versatile and Industrial-Strength SMT Solver
 
