@@ -16,6 +16,38 @@ fn sidecar_path(base: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(os)
 }
 
+fn validate_db_path(path: &Path) -> Result<(), CollabError> {
+    if path.as_os_str().is_empty()
+        || path
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+        || path
+            .to_string_lossy()
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+    {
+        return Err(CollabError::Storage(
+            "collab db path must be non-empty without traversal, control, or BiDi chars".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+fn reject_sidecars(base: &Path) -> Result<(), CollabError> {
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let sidecar = sidecar_path(base, suffix);
+        if let Ok(meta) = std::fs::symlink_metadata(&sidecar)
+            && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+        {
+            return Err(CollabError::Storage(format!(
+                "collab db sidecar '{}' must be a regular non-symlink file",
+                sidecar.display()
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Canonicalizes an existing parent directory (so OS symlinks like macOS `/var -> /private/var`
 /// work under `SQLITE_OPEN_NOFOLLOW`) while keeping the leaf filename untouched.
 fn resolve_nofollow_db_path(path: &Path) -> PathBuf {
@@ -89,40 +121,32 @@ impl CollabDb {
 
     /// Opens a symlink-safe `srx-collab.db` file (`0600` on Unix).
     pub fn open(path: &Path) -> Result<Self, CollabError> {
-        let mut existed = false;
+        validate_db_path(path)?;
+        let mut pre_meta: Option<std::fs::Metadata> = None;
         match std::fs::symlink_metadata(path) {
             Ok(meta) => {
                 if meta.file_type().is_symlink() || !meta.file_type().is_file() {
                     return Err(CollabError::Storage(format!(
-                        "collab db path '{}' must not be a symlink",
+                        "collab db path '{}' must be a regular non-symlink file",
                         path.display()
                     )));
                 }
-                existed = true;
+                pre_meta = Some(meta);
             }
             Err(e) if e.kind() == ErrorKind::NotFound => {}
             Err(e) => return Err(CollabError::Storage(format!("stat collab db: {e}"))),
         }
-        for suffix in ["-wal", "-shm"] {
-            let sidecar = sidecar_path(path, suffix);
-            if let Ok(meta) = std::fs::symlink_metadata(&sidecar)
-                && (meta.file_type().is_symlink() || !meta.file_type().is_file())
-            {
-                return Err(CollabError::Storage(format!(
-                    "collab db sidecar '{}' must not be a symlink",
-                    sidecar.display()
-                )));
-            }
-        }
+        reject_sidecars(path)?;
         let resolved = resolve_nofollow_db_path(path);
+        reject_sidecars(&resolved)?;
         #[cfg(unix)]
         {
             use std::fs::OpenOptions;
-            use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+            use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
             let open_existing_regular = |target: &Path| -> Result<std::fs::File, CollabError> {
                 let file = OpenOptions::new()
                     .read(true)
-                    .custom_flags(libc::O_NOFOLLOW)
+                    .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
                     .open(target)
                     .map_err(|e| CollabError::Storage(format!("open collab db nofollow: {e}")))?;
                 let meta = file
@@ -134,14 +158,22 @@ impl CollabDb {
                         path.display()
                     )));
                 }
+                if let Some(prev) = &pre_meta
+                    && (meta.dev() != prev.dev() || meta.ino() != prev.ino())
+                {
+                    return Err(CollabError::Storage(format!(
+                        "collab db path '{}' changed during open (TOCTOU detected)",
+                        path.display()
+                    )));
+                }
                 Ok(file)
             };
-            let file = if !existed {
+            let file = if pre_meta.is_none() {
                 match OpenOptions::new()
                     .write(true)
                     .create_new(true)
                     .mode(0o600)
-                    .custom_flags(libc::O_NOFOLLOW)
+                    .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
                     .open(&resolved)
                 {
                     Ok(file) => file,
@@ -157,7 +189,7 @@ impl CollabDb {
                 .map_err(|e| CollabError::Storage(format!("chmod 0600 collab db: {e}")))?;
         }
         #[cfg(not(unix))]
-        let _ = existed;
+        let _ = pre_meta;
         let conn = Connection::open_with_flags(
             &resolved,
             OpenFlags::SQLITE_OPEN_READ_WRITE
@@ -169,20 +201,43 @@ impl CollabDb {
         let db = Self::init(conn, false)?;
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
-            let resolved_wal = sidecar_path(&resolved, "-wal");
-            let resolved_shm = sidecar_path(&resolved, "-shm");
-            for sidecar in [&resolved_wal, &resolved_shm] {
-                if let Ok(meta) = std::fs::symlink_metadata(sidecar)
-                    && meta.file_type().is_file()
+            use std::fs::OpenOptions;
+            use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+            for suffix in ["-wal", "-shm", "-journal"] {
+                let sidecar = sidecar_path(&resolved, suffix);
+                match OpenOptions::new()
+                    .read(true)
+                    .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                    .open(&sidecar)
                 {
-                    std::fs::set_permissions(sidecar, std::fs::Permissions::from_mode(0o600))
-                        .map_err(|e| {
+                    Ok(file) => {
+                        let meta = file.metadata().map_err(|e| {
                             CollabError::Storage(format!(
-                                "chmod 0600 collab sidecar '{}': {e}",
+                                "stat collab sidecar '{}': {e}",
                                 sidecar.display()
                             ))
                         })?;
+                        if !meta.file_type().is_file() {
+                            return Err(CollabError::Storage(format!(
+                                "collab sidecar '{}' is not a regular file",
+                                sidecar.display()
+                            )));
+                        }
+                        file.set_permissions(std::fs::Permissions::from_mode(0o600))
+                            .map_err(|e| {
+                                CollabError::Storage(format!(
+                                    "chmod 0600 collab sidecar '{}': {e}",
+                                    sidecar.display()
+                                ))
+                            })?;
+                    }
+                    Err(e) if e.kind() == ErrorKind::NotFound => {}
+                    Err(e) => {
+                        return Err(CollabError::Storage(format!(
+                            "open collab sidecar '{}' nofollow: {e}",
+                            sidecar.display()
+                        )));
+                    }
                 }
             }
         }
@@ -223,9 +278,11 @@ impl CollabDb {
         bytes: &[u8],
         updated_ns: i64,
     ) -> Result<(), CollabError> {
-        if doc_id.trim().is_empty()
+        if doc_id
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+            || doc_id.trim().is_empty()
             || doc_id.len() > MAX_DB_DOC_ID_BYTES
-            || doc_id.chars().any(char::is_control)
         {
             return Err(CollabError::Storage("invalid snapshot doc_id".to_owned()));
         }
@@ -278,10 +335,20 @@ impl CollabDb {
         revoked: bool,
         updated_ns: i64,
     ) -> Result<(), CollabError> {
-        if device_label.trim().is_empty() || device_label.chars().any(char::is_control) {
+        if device_label
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+            || device_label.trim().is_empty()
+            || device_label.len() > 256
+        {
             return Err(CollabError::Storage("invalid device_label".to_owned()));
         }
-        if surface.trim().is_empty() || surface.chars().any(char::is_control) {
+        if surface
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+            || surface.trim().is_empty()
+            || surface.len() > 64
+        {
             return Err(CollabError::Storage("invalid surface".to_owned()));
         }
         let conn = self.lock()?;

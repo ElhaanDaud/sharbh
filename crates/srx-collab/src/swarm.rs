@@ -23,11 +23,15 @@ pub const MAX_SWARM_CAS_ENTRIES: usize = 256;
 const MAX_POINTER_SOURCE_BYTES: u64 = 64 * 1024 * 1024;
 
 fn validate_blob_name(name: &str) -> Result<(), CollabError> {
-    if name.trim().is_empty()
+    if name
+        .chars()
+        .any(|c| c.is_control() || crate::is_invisible_format(c))
+        || name.trim().is_empty()
         || name.len() > 255
         || matches!(name, "." | "..")
+        || name.ends_with('.')
+        || name.ends_with(' ')
         || name.contains(['/', '\\', '\0'])
-        || name.chars().any(char::is_control)
     {
         return Err(CollabError::Transport(format!(
             "invalid blob name '{name}'"
@@ -37,23 +41,34 @@ fn validate_blob_name(name: &str) -> Result<(), CollabError> {
 }
 
 fn open_regular_nofollow(file_path: &Path) -> Result<File, CollabError> {
+    if file_path.as_os_str().is_empty()
+        || file_path
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+        || file_path
+            .to_string_lossy()
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+    {
+        return Err(CollabError::Io(format!(
+            "invalid pointer source path '{}'",
+            file_path.display()
+        )));
+    }
+    let pre_meta = std::fs::symlink_metadata(file_path)
+        .map_err(|e| CollabError::Io(format!("stat {}: {e}", file_path.display())))?;
+    if pre_meta.file_type().is_symlink() || !pre_meta.file_type().is_file() {
+        return Err(CollabError::Io(format!(
+            "pointer source '{}' must be a regular non-symlink file",
+            file_path.display()
+        )));
+    }
     let mut opts = OpenOptions::new();
     opts.read(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(libc::O_NOFOLLOW);
-    }
-    #[cfg(not(unix))]
-    {
-        let meta = std::fs::symlink_metadata(file_path)
-            .map_err(|e| CollabError::Io(format!("stat {}: {e}", file_path.display())))?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-            return Err(CollabError::Io(format!(
-                "pointer source '{}' must be a regular non-symlink file",
-                file_path.display()
-            )));
-        }
+        opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
     let file = opts
         .open(file_path)
@@ -66,6 +81,16 @@ fn open_regular_nofollow(file_path: &Path) -> Result<File, CollabError> {
             "pointer source '{}' must be a regular non-symlink file",
             file_path.display()
         )));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if meta.dev() != pre_meta.dev() || meta.ino() != pre_meta.ino() {
+            return Err(CollabError::Io(format!(
+                "pointer source '{}' changed during open (TOCTOU detected)",
+                file_path.display()
+            )));
+        }
     }
     if meta.len() > MAX_POINTER_SOURCE_BYTES {
         return Err(CollabError::PointerTooLarge {

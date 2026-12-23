@@ -5,14 +5,15 @@
 
 use ed25519_dalek::SigningKey;
 use srx_collab::{
-    BlobPointer, BlobSwarm, ChangeId, CobKind, CobStore, CollabDb, CollabError, CollabSurfaceKind,
-    ContentDigest, CrdtDeltaFrame, CrdtOp, CrdtStore, DEFAULT_TRANSFER_TTL_NS, EgressTier,
-    LocalBlobSwarm, LocalCrdtStore, LocalMeshTransport, MAX_COB_PAYLOAD_BYTES,
-    MAX_COLLAB_SNAPSHOT_BYTES, MAX_PINS, MAX_PLAN_SHARD_BYTES, MAX_SWARM_CAS_ENTRIES,
-    MAX_TRANSFER_TTL_NS, MAX_WAN_FRAME_BYTES, MailboxEntry, MeshTransport, PeerIdentity,
-    PeerRegistry, PlanShardIndex, SessionId, SignedCobStore, TransferDirection, TransferManifest,
-    compute_bep52_merkle_root, sign_cob_op, sign_transfer_manifest, validate_proxy_url,
-    verify_transfer_manifest,
+    AvRoomTransport, BlobPointer, BlobSwarm, ChangeId, CobKind, CobStore, CollabDb, CollabError,
+    CollabSurfaceKind, ContentDigest, CrdtDeltaFrame, CrdtOp, CrdtStore, DEFAULT_TRANSFER_TTL_NS,
+    EgressTier, LocalAvRoomTransport, LocalBlobSwarm, LocalCrdtStore, LocalMeshTransport,
+    MAX_COB_PAYLOAD_BYTES, MAX_COLLAB_SNAPSHOT_BYTES, MAX_PINS, MAX_PLAN_SHARD_BYTES,
+    MAX_SWARM_CAS_ENTRIES, MAX_TRANSFER_TTL_NS, MAX_WAN_FRAME_BYTES, MailboxEntry, MeshTransport,
+    PeerIdentity, PeerRegistry, PlanShardIndex, SessionId, SignedCobStore, TransferDirection,
+    TransferManifest, compute_bep52_merkle_root, crdt::MAX_CRDT_DOCS, mesh::MAX_AV_ROOMS,
+    mesh::MAX_SDP_BYTES, sign_cob_op, sign_sdp_offer, sign_transfer_manifest, validate_proxy_url,
+    verify_cob_op, verify_sdp_offer, verify_transfer_manifest,
 };
 use srx_policy::LinearSecretMatcher;
 use srx_proto::{
@@ -494,5 +495,312 @@ fn swarm_guards_piece_length_bencode_consistency_total_bytes_and_name_traversal(
     ));
 
     let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+#[test]
+fn collab_db_rejects_traversal_bidi_journal_symlink_and_fifo()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = temp_dir("db-deep");
+    assert!(CollabDb::open(&dir.join("..").join("escape.db")).is_err());
+    assert!(CollabDb::open(&dir.join("bad\u{202E}.db")).is_err());
+    assert!(CollabDb::open(&dir.join("bad\u{200B}.db")).is_err());
+
+    let db = CollabDb::open(&dir.join("ok.db"))?;
+    assert!(db.save_snapshot("doc\u{202E}", b"ok", 1).is_err());
+    assert!(db.save_snapshot("doc\u{2028}", b"ok", 1).is_err());
+    assert!(
+        db.upsert_peer(&[1; 32], "dev\u{202E}", "DesktopGui", false, 1)
+            .is_err()
+    );
+    assert!(
+        db.upsert_peer(&[1; 32], &"d".repeat(257), "DesktopGui", false, 1)
+            .is_err()
+    );
+    assert!(
+        db.upsert_peer(&[1; 32], "dev", "DesktopGui\u{200B}", false, 1)
+            .is_err()
+    );
+    assert!(
+        db.upsert_peer(&[1; 32], "dev", &"s".repeat(65), false, 1)
+            .is_err()
+    );
+    drop(db);
+
+    #[cfg(unix)]
+    {
+        let victim = dir.join("victim.txt");
+        fs::write(&victim, b"keep")?;
+        let jrn_db = dir.join("jrn.db");
+        std::os::unix::fs::symlink(&victim, format!("{}-journal", jrn_db.display()))?;
+        assert!(CollabDb::open(&jrn_db).is_err());
+
+        let fifo_db = dir.join("fifo.db");
+        let st = std::process::Command::new("mkfifo").arg(&fifo_db).status();
+        if matches!(st, Ok(s) if s.success()) {
+            assert!(CollabDb::open(&fifo_db).is_err());
+        }
+        let wal_fifo_db = dir.join("wal-fifo.db");
+        let wal_fifo = dir.join("wal-fifo.db-wal");
+        let st_wal = std::process::Command::new("mkfifo").arg(&wal_fifo).status();
+        if matches!(st_wal, Ok(s) if s.success()) {
+            assert!(CollabDb::open(&wal_fifo_db).is_err());
+        }
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+#[test]
+fn swarm_pointer_rejects_traversal_bidi_trailing_dot_and_fifo()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = temp_dir("swarm-deep");
+    let swarm = LocalBlobSwarm::new();
+    let ok_path = dir.join("ok.bin");
+    fs::write(&ok_path, b"payload")?;
+    let ptr = swarm.create_pointer(&ok_path, false)?;
+
+    assert!(
+        swarm
+            .create_pointer(&dir.join("..").join("ok.bin"), false)
+            .is_err()
+    );
+    assert!(
+        swarm
+            .create_pointer(&dir.join("bad\u{202E}.bin"), false)
+            .is_err()
+    );
+
+    for bad_name in [
+        "file.bin.",
+        "file.bin ",
+        "bad\u{202E}.bin",
+        "bad\u{200B}.bin",
+    ] {
+        let bad = BlobPointer {
+            name: bad_name.to_owned(),
+            ..ptr.clone()
+        };
+        assert!(
+            swarm
+                .validate_pointer(&bad, EgressTier::AirgapLocal)
+                .is_err(),
+            "expected validate_pointer to reject {bad_name:?}"
+        );
+    }
+
+    #[cfg(unix)]
+    {
+        let fifo = dir.join("fifo.bin");
+        let st = std::process::Command::new("mkfifo").arg(&fifo).status();
+        if matches!(st, Ok(s) if s.success()) {
+            assert!(swarm.create_pointer(&fifo, false).is_err());
+        }
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+#[test]
+fn cob_rejects_bidi_duplicate_parents_weak_key_and_padded_armor() {
+    let sk = SigningKey::from_bytes(&[0x55; 32]);
+    let mut peers = PeerRegistry::new();
+    peers.register(peer_from_key(&sk, "dev", false));
+
+    let bidi_op = sign_cob_op(
+        &sk,
+        CobKind::Doc,
+        "obj\u{202E}",
+        [0x10; 32],
+        Vec::new(),
+        None,
+        b"hi".to_vec(),
+        1,
+    );
+    assert!(verify_cob_op(&bidi_op, &peers).is_err());
+
+    let dup_parent_op = sign_cob_op(
+        &sk,
+        CobKind::Doc,
+        "obj",
+        [0x11; 32],
+        vec![[0xaa; 32], [0xaa; 32]],
+        None,
+        b"hi".to_vec(),
+        1,
+    );
+    assert!(matches!(
+        verify_cob_op(&dup_parent_op, &peers),
+        Err(CollabError::SignatureInvalid { .. })
+    ));
+
+    let mut padded_op = sign_cob_op(
+        &sk,
+        CobKind::Doc,
+        "obj",
+        [0x12; 32],
+        Vec::new(),
+        None,
+        b"hi".to_vec(),
+        1,
+    );
+    padded_op.sshsig_armor = padded_op.sshsig_armor.replace("ed25519:", "ed25519: ");
+    assert!(matches!(
+        verify_cob_op(&padded_op, &peers),
+        Err(CollabError::SignatureInvalid { .. })
+    ));
+
+    let mut identity_pt = [0u8; 32];
+    identity_pt[0] = 1;
+    let mut weak_peers = PeerRegistry::new();
+    weak_peers.register(PeerIdentity {
+        node_id: identity_pt,
+        device_label: "weak".to_owned(),
+        surface: CollabSurfaceKind::CliTui,
+        revoked: false,
+    });
+    let mut weak_op = padded_op;
+    weak_op.author_pubkey = identity_pt;
+    assert!(matches!(
+        verify_cob_op(&weak_op, &weak_peers),
+        Err(CollabError::SignatureInvalid { .. })
+    ));
+}
+
+#[test]
+fn crdt_rejects_bidi_doc_id_and_enforces_doc_cap() -> Result<(), Box<dyn std::error::Error>> {
+    let store = LocalCrdtStore::new();
+    assert!(store.doc_open("doc\u{202E}").is_err());
+    assert!(store.doc_open("doc\u{2028}").is_err());
+    assert!(store.compact("doc\u{200B}", 1024).is_err());
+
+    for i in 0..MAX_CRDT_DOCS {
+        store.doc_open(&format!("doc-{i}"))?;
+    }
+    assert!(store.doc_open("doc-overflow").is_err());
+    Ok(())
+}
+
+#[test]
+fn mesh_guards_proxy_weak_keys_manifest_sdp_and_av_room_caps()
+-> Result<(), Box<dyn std::error::Error>> {
+    for bad_proxy in [
+        "http://proxy\u{202E}:8080",
+        "http://proxy:8080?x=1",
+        "http://proxy:8080#frag",
+        "http://proxy\\evil:8080",
+        "http://bad host:8080",
+    ] {
+        assert!(
+            validate_proxy_url(bad_proxy).is_err(),
+            "expected validate_proxy_url to reject {bad_proxy:?}"
+        );
+    }
+    let long_proxy = format!("http://example.com/{}", "a".repeat(2_048));
+    assert!(validate_proxy_url(&long_proxy).is_err());
+
+    let sk = SigningKey::from_bytes(&[0x66; 32]);
+    let peer = peer_from_key(&sk, "dev", false);
+    let bidi_manifest = sign_transfer_manifest(
+        &sk,
+        TransferManifest {
+            session_id: SessionId([1; 16]),
+            source_surface: CollabSurfaceKind::CliTui,
+            target_surface: CollabSurfaceKind::DesktopGui,
+            change_id: ChangeId([2; 16]),
+            crdt_version_hex: "00".to_owned(),
+            pty_last_seq_id: 1,
+            active_doc_id: Some("doc\u{202E}".to_owned()),
+            call_room_id: None,
+            direction: TransferDirection::Teleport,
+            issued_ns: 100,
+            expires_ns: 200,
+            sshsig_armor: String::new(),
+        },
+    );
+    assert!(verify_transfer_manifest(&bidi_manifest, &peer, 150).is_err());
+
+    let mut identity_pt = [0u8; 32];
+    identity_pt[0] = 1;
+    let weak_peer = PeerIdentity {
+        node_id: identity_pt,
+        device_label: "weak".to_owned(),
+        surface: CollabSurfaceKind::CliTui,
+        revoked: false,
+    };
+    let clean_manifest = TransferManifest {
+        active_doc_id: Some("doc-ok".to_owned()),
+        ..bidi_manifest
+    };
+    assert!(matches!(
+        verify_transfer_manifest(&clean_manifest, &weak_peer, 150),
+        Err(CollabError::SignatureInvalid { .. })
+    ));
+
+    let fp = [0x33; 32];
+    let mut offer = sign_sdp_offer(&sk, "room-1", fp, "v=0");
+    offer.signature_hex = format!(" {} ", offer.signature_hex);
+    assert!(matches!(
+        verify_sdp_offer(&offer, &fp),
+        Err(CollabError::SignatureInvalid { .. })
+    ));
+    let huge_offer = sign_sdp_offer(&sk, "room-1", fp, &"x".repeat(MAX_SDP_BYTES + 1));
+    assert!(matches!(
+        verify_sdp_offer(&huge_offer, &fp),
+        Err(CollabError::CrdtRssBudgetExceeded { .. })
+    ));
+
+    let av = LocalAvRoomTransport::new();
+    assert!(av.join_room("room\u{202E}", &peer).is_err());
+    assert!(
+        av.send_data_channel("room-1", "lbl\u{200B}", b"hi")
+            .is_err()
+    );
+    for i in 0..MAX_AV_ROOMS {
+        av.join_room(&format!("r-{i}"), &peer)?;
+    }
+    assert!(av.join_room("r-overflow", &peer).is_err());
+    Ok(())
+}
+
+#[test]
+fn plan_shards_block_bidi_sensitive_paths_and_zwsp_split_secrets()
+-> Result<(), Box<dyn std::error::Error>> {
+    let sk = SigningKey::from_bytes(&[0x77; 32]);
+    let mut peers = PeerRegistry::new();
+    peers.register(peer_from_key(&sk, "planner", false));
+    let matcher = LinearSecretMatcher::new();
+    let genesis = [0x88; 32];
+    let mut commits = BTreeSet::new();
+    commits.insert(genesis);
+
+    let mut idx = PlanShardIndex::new_pinned(genesis, &commits)?;
+    assert!(
+        idx.write_signed_shard(&sk, "s\u{202E}", "plan/a.md", "ok")
+            .is_err()
+    );
+    for bad_path in [
+        "plan/a\u{202E}.md",
+        ".env/secret.md",
+        ".ssh/config",
+        ".gemini/oauth.json",
+        ".kube/config",
+        "plan/bad./a.md",
+    ] {
+        assert!(
+            idx.write_signed_shard(&sk, "s1", bad_path, "ok").is_err(),
+            "expected write_signed_shard to reject {bad_path}"
+        );
+    }
+
+    idx.write_signed_shard(
+        &sk,
+        "s-secret",
+        "plan/leaked.md",
+        "token ghp_\u{200B}abcdefghijklmnopqrstuvwxyz1234567890",
+    )?;
+    assert!(idx.export_materialize(&peers, &matcher).is_err());
     Ok(())
 }

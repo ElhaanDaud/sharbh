@@ -23,13 +23,26 @@ pub const MAX_DOC_ID_BYTES: usize = 256;
 pub const MAX_PIN_ID_BYTES: usize = 256;
 /// Maximum permitted ordered pins inside `srx:pins:v1`.
 pub const MAX_PINS: usize = 256;
+/// Maximum distinct documents tracked inside [`LocalCrdtStore`].
+pub const MAX_CRDT_DOCS: usize = 256;
 
 fn validate_doc_id(doc_id: &str) -> Result<(), CollabError> {
-    if doc_id.trim().is_empty()
+    if doc_id
+        .chars()
+        .any(|c| c.is_control() || crate::is_invisible_format(c))
+        || doc_id.trim().is_empty()
         || doc_id.len() > MAX_DOC_ID_BYTES
-        || doc_id.chars().any(char::is_control)
     {
         return Err(CollabError::Transport("invalid doc_id".to_owned()));
+    }
+    Ok(())
+}
+
+fn ensure_doc_capacity(docs: &BTreeMap<String, DocState>, doc_id: &str) -> Result<(), CollabError> {
+    if !docs.contains_key(doc_id) && docs.len() >= MAX_CRDT_DOCS {
+        return Err(CollabError::Transport(format!(
+            "CRDT document count exceeds {MAX_CRDT_DOCS}"
+        )));
     }
     Ok(())
 }
@@ -238,6 +251,7 @@ impl LocalCrdtStore {
             ));
         }
         let mut docs = self.lock_docs()?;
+        ensure_doc_capacity(&docs, doc_id)?;
         let state = docs.entry(doc_id.to_owned()).or_default();
         state.apply_op(op);
         Ok(())
@@ -321,6 +335,7 @@ impl CrdtStore for LocalCrdtStore {
     fn doc_open(&self, doc_id: &str) -> Result<(), CollabError> {
         validate_doc_id(doc_id)?;
         let mut docs = self.lock_docs()?;
+        ensure_doc_capacity(&docs, doc_id)?;
         docs.entry(doc_id.to_owned()).or_default();
         Ok(())
     }
@@ -338,6 +353,7 @@ impl CrdtStore for LocalCrdtStore {
         frame.validate(bytes.len())?;
 
         let mut docs = self.lock_docs()?;
+        ensure_doc_capacity(&docs, doc_id)?;
         let state = docs.entry(doc_id.to_owned()).or_default();
         for op in frame.ops {
             state.apply_op(op);
@@ -412,6 +428,7 @@ impl CrdtStore for LocalCrdtStore {
     }
 
     fn compact(&self, doc_id: &str, target_rss_bytes: usize) -> Result<usize, CollabError> {
+        validate_doc_id(doc_id)?;
         let mut docs = self.lock_docs()?;
         let Some(state) = docs.get_mut(doc_id) else {
             return Ok(0);

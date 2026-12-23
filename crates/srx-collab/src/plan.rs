@@ -71,10 +71,12 @@ fn shard_signing_bytes(rel_path: &str, body: &str, author: &[u8; 32]) -> Vec<u8>
 }
 
 fn validate_rel_plan_path(rel_path: &str) -> Result<(), CollabError> {
-    if rel_path.trim().is_empty()
+    if rel_path
+        .chars()
+        .any(|c| c.is_control() || crate::is_invisible_format(c))
+        || rel_path.trim().is_empty()
         || rel_path.contains('\0')
         || rel_path.contains('\\')
-        || rel_path.chars().any(char::is_control)
     {
         return Err(CollabError::Transport("invalid plan shard path".to_owned()));
     }
@@ -82,6 +84,32 @@ fn validate_rel_plan_path(rel_path: &str) -> Result<(), CollabError> {
         return Err(CollabError::Transport(
             "plan shard path must be relative".to_owned(),
         ));
+    }
+    if rel_path.split('/').any(|seg| {
+        let lower = seg.to_ascii_lowercase();
+        seg.is_empty()
+            || seg == "."
+            || seg == ".."
+            || seg.ends_with('.')
+            || seg.ends_with(' ')
+            || matches!(
+                lower.as_str(),
+                ".git"
+                    | ".srx"
+                    | ".ssh"
+                    | ".aws"
+                    | ".gnupg"
+                    | ".gemini"
+                    | ".kube"
+                    | ".docker"
+                    | ".azure"
+                    | ".env"
+            )
+            || lower.starts_with(".env.")
+    }) {
+        return Err(CollabError::Transport(format!(
+            "unsafe plan shard path rejected: '{rel_path}'"
+        )));
     }
     let path = std::path::Path::new(rel_path);
     if path.components().any(|c| {
@@ -163,9 +191,11 @@ impl PlanShardIndex {
         rel_path: &str,
         body: &str,
     ) -> Result<(), CollabError> {
-        if shard_id.trim().is_empty()
+        if shard_id
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+            || shard_id.trim().is_empty()
             || shard_id.len() > MAX_SHARD_ID_BYTES
-            || shard_id.chars().any(char::is_control)
         {
             return Err(CollabError::Transport("invalid shard_id".to_owned()));
         }
@@ -344,6 +374,11 @@ impl PlanShardIndex {
                     op_id_hex: shard_id.clone(),
                 }
             })?;
+            if vk.is_weak() {
+                return Err(CollabError::SignatureInvalid {
+                    op_id_hex: shard_id.clone(),
+                });
+            }
             let sig_bytes = decode_sshsig_armor(&shard.sshsig_armor, shard_id)?;
             let sig = Signature::from_bytes(&sig_bytes);
             vk.verify_strict(
@@ -353,8 +388,16 @@ impl PlanShardIndex {
             .map_err(|_| CollabError::SignatureInvalid {
                 op_id_hex: shard_id.clone(),
             })?;
+            let stripped: String = shard
+                .body
+                .chars()
+                .filter(|c| !crate::is_invisible_format(*c))
+                .collect();
             if matches!(
                 matcher.scan(shard.body.as_bytes()),
+                ScrubStatus::SecretFound { .. }
+            ) || matches!(
+                matcher.scan(stripped.as_bytes()),
                 ScrubStatus::SecretFound { .. }
             ) {
                 return Err(CollabError::Transport(format!(

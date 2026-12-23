@@ -362,8 +362,29 @@ pub(crate) fn encode_sshsig_armor(sig: &[u8; 64]) -> String {
     format!("{SSHSIG_BEGIN}ed25519:{}{SSHSIG_END}", hex_encode(sig))
 }
 
+pub(crate) const fn is_invisible_format(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{2029}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
 /// Decodes a 64-byte Ed25519 signature from `SSHSIG` armor framing.
 pub(crate) fn decode_sshsig_armor(armor: &str, op_id_hex: &str) -> Result<[u8; 64], CollabError> {
+    if armor
+        .chars()
+        .any(|c| (c.is_control() && c != '\n') || is_invisible_format(c))
+    {
+        return Err(CollabError::SignatureInvalid {
+            op_id_hex: op_id_hex.to_owned(),
+        });
+    }
     let trimmed = armor.trim();
     let body = trimmed
         .strip_prefix(SSHSIG_BEGIN)
@@ -376,6 +397,11 @@ pub(crate) fn decode_sshsig_armor(armor: &str, op_id_hex: &str) -> Result<[u8; 6
         .ok_or_else(|| CollabError::SignatureInvalid {
             op_id_hex: op_id_hex.to_owned(),
         })?;
+    if hex_part.len() != 128 || !hex_part.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(CollabError::SignatureInvalid {
+            op_id_hex: op_id_hex.to_owned(),
+        });
+    }
     let raw = hex_decode(hex_part).map_err(|_| CollabError::SignatureInvalid {
         op_id_hex: op_id_hex.to_owned(),
     })?;

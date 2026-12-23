@@ -37,6 +37,14 @@ pub const MAX_SENT_FRAMES_LOG: usize = 4_096;
 pub const MAX_TRANSFERS_LOG: usize = 1_024;
 /// Maximum A/V data-channel messages retained in `LocalAvRoomTransport`.
 pub const MAX_AV_MESSAGES_LOG: usize = 4_096;
+/// Maximum permitted proxy URL length.
+pub const MAX_PROXY_URL_BYTES: usize = 2_048;
+/// Maximum permitted SDP offer body size (`64 KiB`).
+pub const MAX_SDP_BYTES: usize = 64 * 1024;
+/// Maximum active rooms tracked in [`LocalAvRoomTransport`].
+pub const MAX_AV_ROOMS: usize = 256;
+/// Maximum members tracked per room in [`LocalAvRoomTransport`].
+pub const MAX_AV_MEMBERS_PER_ROOM: usize = 128;
 const MAX_ROOM_OR_LABEL_BYTES: usize = 128;
 
 const TRANSFER_SIGN_DOMAIN: &[u8] = b"SRX-TRANSFER-V1\0";
@@ -116,6 +124,15 @@ impl WanFrame {
 /// Validates outbound proxy URLs, allowing only `http://`, `https://`, and `socks5://`
 /// without userinfo, whitespace, control characters, empty host, or invalid port.
 pub fn validate_proxy_url(url: &str) -> Result<(), CollabError> {
+    if url.len() > MAX_PROXY_URL_BYTES
+        || url
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+    {
+        return Err(CollabError::ProxySchemeRejected {
+            scheme: "invalid-proxy-url".to_owned(),
+        });
+    }
     let trimmed = url.trim();
     let Some((scheme, rest)) = trimmed.split_once("://") else {
         return Err(CollabError::ProxySchemeRejected {
@@ -126,10 +143,13 @@ pub fn validate_proxy_url(url: &str) -> Result<(), CollabError> {
     if !matches!(lower.as_str(), "http" | "https" | "socks5") {
         return Err(CollabError::ProxySchemeRejected { scheme: lower });
     }
-    if rest.is_empty() || trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
+    if rest.is_empty()
+        || rest.contains(['\\', '?', '#'])
+        || trimmed.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
         return Err(CollabError::ProxySchemeRejected { scheme: lower });
     }
-    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority_end = rest.find('/').unwrap_or(rest.len());
     let authority = &rest[..authority_end];
     if authority.is_empty() || authority.contains('@') {
         return Err(CollabError::ProxySchemeRejected { scheme: lower });
@@ -156,7 +176,11 @@ pub fn validate_proxy_url(url: &str) -> Result<(), CollabError> {
     } else {
         (authority, None)
     };
-    if host.is_empty() {
+    if host.is_empty()
+        || host
+            .bytes()
+            .any(|b| !b.is_ascii_alphanumeric() && !matches!(b, b'-' | b'.' | b':'))
+    {
         return Err(CollabError::ProxySchemeRejected { scheme: lower });
     }
     if let Some(port_str) = port_opt {
@@ -229,10 +253,31 @@ pub fn verify_transfer_manifest(
         return Err(CollabError::ManifestExpired);
     }
     let sid_hex = hex_encode(&manifest.session_id.0);
+    for field in [
+        Some(manifest.crdt_version_hex.as_str()),
+        manifest.active_doc_id.as_deref(),
+        manifest.call_room_id.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if field.len() > 256
+            || field
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
+        {
+            return Err(CollabError::Transport(
+                "invalid control, BiDi, or oversized transfer manifest field".to_owned(),
+            ));
+        }
+    }
     let vk =
         VerifyingKey::from_bytes(&peer.node_id).map_err(|_| CollabError::SignatureInvalid {
             op_id_hex: sid_hex.clone(),
         })?;
+    if vk.is_weak() {
+        return Err(CollabError::SignatureInvalid { op_id_hex: sid_hex });
+    }
     let sig_bytes = decode_sshsig_armor(&manifest.sshsig_armor, &sid_hex)?;
     let sig = Signature::from_bytes(&sig_bytes);
     vk.verify_strict(&transfer_signing_bytes(manifest), &sig)
@@ -461,6 +506,12 @@ pub fn verify_sdp_offer(
     offer: &SignedSdpOffer,
     expected_dtls_fp: &[u8; 32],
 ) -> Result<(), CollabError> {
+    if offer.sdp.len() > MAX_SDP_BYTES {
+        return Err(CollabError::CrdtRssBudgetExceeded {
+            rss_bytes: offer.sdp.len(),
+            limit_bytes: MAX_SDP_BYTES,
+        });
+    }
     let hex_id = hex_encode(&offer.sender_node_id);
     if !bool::from(offer.dtls_fingerprint_sha256.ct_eq(expected_dtls_fp)) {
         return Err(CollabError::SignatureInvalid { op_id_hex: hex_id });
@@ -470,6 +521,14 @@ pub fn verify_sdp_offer(
             op_id_hex: hex_id.clone(),
         }
     })?;
+    if vk.is_weak() {
+        return Err(CollabError::SignatureInvalid { op_id_hex: hex_id });
+    }
+    if offer.signature_hex.len() != 128
+        || !offer.signature_hex.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err(CollabError::SignatureInvalid { op_id_hex: hex_id });
+    }
     let sig_bytes = crate::hex_decode(&offer.signature_hex)?;
     let sig_arr: [u8; 64] = sig_bytes
         .try_into()
@@ -482,9 +541,11 @@ pub fn verify_sdp_offer(
 }
 
 fn validate_room_or_label(value: &str, field: &str) -> Result<(), CollabError> {
-    if value.trim().is_empty()
+    if value
+        .chars()
+        .any(|c| c.is_control() || crate::is_invisible_format(c))
+        || value.trim().is_empty()
         || value.len() > MAX_ROOM_OR_LABEL_BYTES
-        || value.chars().any(char::is_control)
     {
         return Err(CollabError::Transport(format!("invalid {field}")));
     }
@@ -524,8 +585,18 @@ impl AvRoomTransport for LocalAvRoomTransport {
             .rooms
             .lock()
             .map_err(|_| CollabError::Storage("av rooms mutex poisoned".to_owned()))?;
+        if !rooms.contains_key(room_id) && rooms.len() >= MAX_AV_ROOMS {
+            return Err(CollabError::Transport(format!(
+                "A/V room count exceeds {MAX_AV_ROOMS}"
+            )));
+        }
         let members = rooms.entry(room_id.to_owned()).or_default();
         if !members.contains(&peer.node_id) {
+            if members.len() >= MAX_AV_MEMBERS_PER_ROOM {
+                return Err(CollabError::Transport(format!(
+                    "A/V room member count exceeds {MAX_AV_MEMBERS_PER_ROOM}"
+                )));
+            }
             members.push(peer.node_id);
         }
         Ok(())
