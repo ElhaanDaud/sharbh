@@ -5,9 +5,10 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use srx_kit::{PluginApprovalBuckets, PluginApprovalPrompt, plan_plugin_approval_for_surface};
 use srx_mcp::{
-    DEFAULT_AGE_GATE_SECS, ForeignImportReport, ForeignVendor, WitnessAgeGateInput,
-    compute_bundle_merkle_blake3, evaluate_witness_age_gate, import_foreign_bundle,
-    parse_plugin_toml, parse_repo_plugins_toml, validate_plugin_id,
+    DEFAULT_AGE_GATE_SECS, ForeignImportReport, ForeignVendor, PluginLockfile, WitnessAgeGateInput,
+    build_plugin_lock_entry, compute_bundle_merkle_blake3, evaluate_witness_age_gate,
+    import_foreign_bundle, parse_plugin_toml, parse_plugins_lock, parse_repo_plugins_toml,
+    serialize_plugins_lock, validate_plugin_id,
 };
 use srx_policy::{
     CedarPolicyEngine, PluginEntityAttrs, PolicyContext, PolicyRequest, PolicyVerdict,
@@ -313,6 +314,28 @@ pub enum PluginAction {
         path: PathBuf,
         #[arg(long)]
         dry_run: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Generate or update a canonical plugins.lock entry for a verified bundle (FF-167).
+    Lock {
+        /// Path to the plugin bundle directory.
+        path: PathBuf,
+        /// Optional plugins.lock output file path to create or update.
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Resolve an upstream HTTPS URL through [plugins.mirrors] longest-prefix rules (FF-170).
+    Mirror {
+        /// Upstream HTTPS plugin or tap URL.
+        url: String,
+        /// Path to a TOML config file containing `[plugins.mirrors]`.
+        #[arg(long)]
+        config: PathBuf,
+        /// Emit machine-readable JSON output.
         #[arg(long)]
         json: bool,
     },
@@ -1461,6 +1484,106 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                     report.quarantined_shell_hook_count
                 );
                 println!("  Unsupported:          {}", report.unsupported_count);
+            }
+            Ok(())
+        }
+        PluginAction::Lock { path, out, json } => {
+            let (parsed, merkle) = load_and_verify_bundle(&path)?;
+            let entry = build_plugin_lock_entry(&parsed, &merkle).map_err(|e| format!("{e}"))?;
+            let mut lock = if let Some(out_path) = out.as_deref() {
+                match fs::symlink_metadata(out_path) {
+                    Ok(meta) => {
+                        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                            return Err(format!(
+                                "plugins.lock target {} must be a regular non-symlink file",
+                                out_path.display()
+                            ));
+                        }
+                        let raw_bytes = crate::hub::read_regular_bounded(
+                            out_path,
+                            srx_mcp::MAX_PLUGIN_MANIFEST_BYTES,
+                            "plugins.lock",
+                        )?;
+                        let raw = String::from_utf8(raw_bytes)
+                            .map_err(|e| format!("plugins.lock is not valid UTF-8: {e}"))?;
+                        parse_plugins_lock(&raw).map_err(|e| format!("{e}"))?
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => PluginLockfile {
+                        schema_version: srx_mcp::PLUGIN_MANIFEST_SCHEMA_VERSION,
+                        plugins: BTreeMap::new(),
+                    },
+                    Err(e) => return Err(format!("stat plugins.lock failed: {e}")),
+                }
+            } else {
+                PluginLockfile {
+                    schema_version: srx_mcp::PLUGIN_MANIFEST_SCHEMA_VERSION,
+                    plugins: BTreeMap::new(),
+                }
+            };
+            let plugin_id = entry.id.clone();
+            lock.plugins.insert(plugin_id.clone(), entry.clone());
+            let rendered = serialize_plugins_lock(&lock).map_err(|e| format!("{e}"))?;
+            if let Some(out_path) = out.as_deref() {
+                if let Some(parent) = out_path.parent()
+                    && !parent.as_os_str().is_empty()
+                {
+                    fs::create_dir_all(parent)
+                        .map_err(|e| format!("create plugins.lock parent failed: {e}"))?;
+                }
+                fs::write(out_path, rendered.as_bytes())
+                    .map_err(|e| format!("write plugins.lock failed: {e}"))?;
+            }
+            if json {
+                emit_json(&serde_json::json!({
+                    "plugin_id": plugin_id,
+                    "bundle_merkle_blake3": entry.bundle_merkle_blake3,
+                    "manifest_jcs_sha256": entry.manifest_jcs_sha256,
+                    "out": out.map(|p| p.display().to_string()),
+                }))?;
+            } else if out.is_some() {
+                println!("Locked {plugin_id} ({})", entry.bundle_merkle_blake3);
+            } else {
+                print!("{rendered}");
+            }
+            Ok(())
+        }
+        PluginAction::Mirror { url, config, json } => {
+            let raw_bytes = crate::hub::read_regular_bounded(
+                &config,
+                srx_mcp::MAX_PLUGIN_MANIFEST_BYTES,
+                "mirrors.toml",
+            )?;
+            let raw = String::from_utf8(raw_bytes)
+                .map_err(|e| format!("mirrors.toml is not valid UTF-8: {e}"))?;
+            let val: toml::Value =
+                toml::from_str(&raw).map_err(|e| format!("invalid mirrors.toml: {e}"))?;
+            let mut mirrors = BTreeMap::new();
+            if let Some(table) = val
+                .get("plugins")
+                .and_then(toml::Value::as_table)
+                .and_then(|t| t.get("mirrors"))
+                .and_then(toml::Value::as_table)
+            {
+                for (k, v) in table {
+                    let Some(target) = v.as_str() else {
+                        return Err(format!(
+                            "mirror entry `{k}` in [plugins.mirrors] must be a string"
+                        ));
+                    };
+                    mirrors.insert(k.clone(), target.to_owned());
+                }
+            } else {
+                return Err("mirrors.toml must define a [plugins.mirrors] table".to_owned());
+            }
+            let resolved =
+                srx_kernel::resolve_plugin_mirror_url(&url, &mirrors).map_err(|e| e.to_string())?;
+            if json {
+                emit_json(&serde_json::json!({
+                    "original": url,
+                    "resolved": resolved,
+                }))?;
+            } else {
+                println!("{resolved}");
             }
             Ok(())
         }

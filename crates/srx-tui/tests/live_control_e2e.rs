@@ -694,6 +694,28 @@ done\n",
         let joined = approval_lines.join("\n");
         assert!(joined.contains("Alt+A"), "approval_lines={joined}");
 
+        let mut app = TuiApp::new();
+        let ctx = PathRedactionContext::default();
+        dispatch_submitted_line(&mut app, "/plugin", &ctx, Some(&work_dir), Some(&bridge));
+        let chat_after_list = app.chat_lines.join("\n");
+        assert!(
+            chat_after_list.contains("[plugins] safe_mode=false count=1")
+                && chat_after_list.contains("acme/tui-live"),
+            "chat_after_list={chat_after_list}"
+        );
+        dispatch_submitted_line(
+            &mut app,
+            "/plugin explain acme/tui-live",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let chat_after_exp = app.chat_lines.join("\n");
+        assert!(
+            chat_after_exp.contains("cedar="),
+            "chat_after_exp={chat_after_exp}"
+        );
+
         drop(_srxd);
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);

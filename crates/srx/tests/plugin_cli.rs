@@ -855,3 +855,90 @@ fn live_srxd_via_daemon_plugin_lifecycle() -> Result<(), Box<dyn std::error::Err
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn plugin_cli_lock_and_mirror_rewrite() -> Result<(), Box<dyn std::error::Error>> {
+    let base = temp_dir("lock-mirror");
+    let bundle = base.join("lock-demo");
+    let lock_path = base.join("plugins.lock");
+    let mirror_cfg = base.join("mirrors.toml");
+
+    let init = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "init",
+            "acme/lock-demo",
+            "--dir",
+            bundle.to_str().unwrap_or(""),
+        ])
+        .output()?;
+    assert!(init.status.success());
+
+    let locked = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "lock",
+            bundle.to_str().unwrap_or(""),
+            "--out",
+            lock_path.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        locked.status.success(),
+        "lock failed: {}",
+        String::from_utf8_lossy(&locked.stderr)
+    );
+    let lock_json: serde_json::Value = serde_json::from_slice(&locked.stdout)?;
+    assert_eq!(lock_json["plugin_id"], "acme/lock-demo");
+    let lock_toml = std::fs::read_to_string(&lock_path)?;
+    assert!(lock_toml.contains("schema_version = 1"));
+    assert!(lock_toml.contains("blake3:"));
+
+    // Adding a .cwasm artifact must cause lock to fail closed.
+    std::fs::write(bundle.join("bad.cwasm"), b"precompiled")?;
+    let bad_lock = Command::new(srx_bin())
+        .args(["plugin", "lock", bundle.to_str().unwrap_or("")])
+        .output()?;
+    assert!(!bad_lock.status.success());
+
+    // Longest-prefix HTTPS mirror rewrite succeeds; HTTP fails closed.
+    std::fs::write(
+        &mirror_cfg,
+        "[plugins.mirrors]\n\"https://github.com/\" = \"https://mirror.corp/gh/\"\n\"https://github.com/SharbhDev/\" = \"https://mirror.corp/sharbh/\"\n",
+    )?;
+    let mirror_ok = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "mirror",
+            "https://github.com/SharbhDev/hub.git",
+            "--config",
+            mirror_cfg.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        mirror_ok.status.success(),
+        "mirror failed: {}",
+        String::from_utf8_lossy(&mirror_ok.stderr)
+    );
+    let mirror_json: serde_json::Value = serde_json::from_slice(&mirror_ok.stdout)?;
+    assert_eq!(
+        mirror_json["resolved"],
+        "https://mirror.corp/sharbh/hub.git"
+    );
+
+    let mirror_http = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "mirror",
+            "http://insecure.example/x",
+            "--config",
+            mirror_cfg.to_str().unwrap_or(""),
+        ])
+        .output()?;
+    assert!(!mirror_http.status.success());
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}

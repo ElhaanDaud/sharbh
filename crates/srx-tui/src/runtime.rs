@@ -636,10 +636,66 @@ pub fn dispatch_submitted_line(
             | SlashCommandResult::OpenedDiff
             | SlashCommandResult::OpenedAgents
             | SlashCommandResult::OpenedSettings
-            | SlashCommandResult::OpenedPlugins(_)
             | SlashCommandResult::AddedDir(_)
             | SlashCommandResult::ClearedTranscript
             | SlashCommandResult::ShowHelp => {}
+            SlashCommandResult::OpenedPlugins(arg) =>
+            {
+                #[cfg(unix)]
+                if let Some(b) = bridge {
+                    if let Some(id) = arg
+                        .as_deref()
+                        .and_then(|s| s.strip_prefix("explain "))
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
+                        match b.explain_plugin(id) {
+                            Ok(exp) => {
+                                let pid = app.scrub_text(&exp.plugin.plugin_id);
+                                let dec = app.scrub_text(&exp.cedar_decision);
+                                let pols = app.scrub_text(&exp.policy_ids.join(","));
+                                app.push_chat_line(&format!(
+                                    "[plugin] id={pid} state={} crl={} cedar={dec} policies=[{pols}]",
+                                    exp.plugin.state.as_str(),
+                                    exp.plugin.crl_state.as_cedar_str(),
+                                ));
+                            }
+                            Err(e) => {
+                                app.push_chat_line(&format!("[plugin] {}", app.scrub_text(&e)))
+                            }
+                        }
+                    } else {
+                        match b.list_plugins() {
+                            Ok(resp) => {
+                                let filter =
+                                    arg.as_deref().map(str::trim).filter(|s| !s.is_empty());
+                                let matched: Vec<_> = resp
+                                    .plugins
+                                    .iter()
+                                    .filter(|p| filter.is_none_or(|q| p.plugin_id.contains(q)))
+                                    .collect();
+                                app.push_chat_line(&format!(
+                                    "[plugins] safe_mode={} count={}",
+                                    resp.safe_mode,
+                                    matched.len()
+                                ));
+                                for p in matched.into_iter().take(16) {
+                                    let pid = app.scrub_text(&p.plugin_id);
+                                    let spdx = app.scrub_text(&p.license_spdx);
+                                    app.push_chat_line(&format!(
+                                        "[plugin] {pid} state={} crl={} license={spdx}",
+                                        p.state.as_str(),
+                                        p.crl_state.as_cedar_str(),
+                                    ));
+                                }
+                            }
+                            Err(e) => {
+                                app.push_chat_line(&format!("[plugins] {}", app.scrub_text(&e)))
+                            }
+                        }
+                    }
+                }
+            }
             SlashCommandResult::SideQuestion(q) => {
                 if let Some(b) = bridge {
                     match b.send_chat_prompt(&q, srx_proto::InboxDeliveryMode::Steer, true) {

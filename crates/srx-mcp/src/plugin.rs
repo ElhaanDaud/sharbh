@@ -552,6 +552,41 @@ fn plugin_o_nonblock_flag() -> i32 {
     }
 }
 
+fn canonical_path_collision_key(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for ch in path.chars() {
+        // Strip Unicode combining marks so NFC/NFD variants fold to the same collision key.
+        if matches!(
+            ch,
+            '\u{0300}'..='\u{036F}'
+                | '\u{1AB0}'..='\u{1AFF}'
+                | '\u{1DC0}'..='\u{1DFF}'
+                | '\u{20D0}'..='\u{20FF}'
+                | '\u{FE20}'..='\u{FE2F}'
+        ) {
+            continue;
+        }
+        let folded = match ch {
+            'À'..='Å' | 'à'..='å' => 'a',
+            'Ç' | 'ç' => 'c',
+            'È'..='Ë' | 'è'..='ë' => 'e',
+            'Ì'..='Ï' | 'ì'..='ï' => 'i',
+            'Ñ' | 'ñ' => 'n',
+            'Ò'..='Ö' | 'Ø' | 'ò'..='ö' | 'ø' => 'o',
+            'Ù'..='Ü' | 'ù'..='ü' => 'u',
+            'Ý' | 'ý' | 'ÿ' => 'y',
+            other => {
+                for lower in other.to_lowercase() {
+                    out.push(lower);
+                }
+                continue;
+            }
+        };
+        out.push(folded);
+    }
+    out
+}
+
 fn collect_bundle_files(
     root: &Path,
     rel: &str,
@@ -605,9 +640,9 @@ fn collect_bundle_files(
         } else {
             format!("{rel}/{name_str}")
         };
-        if !seen_lower.insert(child_rel.to_ascii_lowercase()) {
+        if !seen_lower.insert(canonical_path_collision_key(&child_rel)) {
             return Err(deny(format!(
-                "plugin bundle contains case-colliding path '{child_rel}'"
+                "plugin bundle contains case- or normalization-colliding path '{child_rel}'"
             )));
         }
 
@@ -1254,6 +1289,176 @@ pub fn parse_repo_plugins_toml(raw: &str) -> Result<RepoPluginsConfig, McpError>
     Ok(cfg)
 }
 
+/// Builds a canonical [`PluginLockEntry`] from a verified manifest and regular-file Merkle root.
+pub fn build_plugin_lock_entry(
+    parsed: &ParsedPluginManifest,
+    bundle_merkle_blake3: &str,
+) -> Result<PluginLockEntry, McpError> {
+    if !bundle_merkle_blake3.starts_with("blake3:")
+        || bundle_merkle_blake3.len() > 256
+        || has_unsafe_str(bundle_merkle_blake3)
+    {
+        return Err(deny(
+            "bundle_merkle_blake3 must be a clean blake3:-prefixed digest",
+        ));
+    }
+    let entry = PluginLockEntry {
+        id: parsed.manifest.id.clone(),
+        version: parsed.manifest.version.clone(),
+        manifest_jcs_sha256: parsed.manifest_jcs_sha256.clone(),
+        bundle_merkle_blake3: bundle_merkle_blake3.to_owned(),
+        spdx_license: parsed.manifest.spdx_license.clone(),
+        origin_ecosystem: None,
+        wasm_portable_blake3: None,
+        transpiler_tuple: None,
+        witness_first_seen_ns: None,
+    };
+    let mut single = BTreeMap::new();
+    single.insert(entry.id.clone(), entry.clone());
+    validate_plugins_lock(&PluginLockfile {
+        schema_version: PLUGIN_MANIFEST_SCHEMA_VERSION,
+        plugins: single,
+    })?;
+    Ok(entry)
+}
+
+/// Validates a [`PluginLockfile`] (`schema_version = 1`, key alignment, digests, zero `.cwasm`).
+pub fn validate_plugins_lock(lock: &PluginLockfile) -> Result<(), McpError> {
+    if lock.schema_version != PLUGIN_MANIFEST_SCHEMA_VERSION {
+        return Err(deny(format!(
+            "unsupported plugins.lock schema_version {}",
+            lock.schema_version
+        )));
+    }
+    if lock.plugins.len() > 512 {
+        return Err(deny("plugins.lock exceeds 512 entries"));
+    }
+    for (key, entry) in &lock.plugins {
+        if key != &entry.id {
+            return Err(deny(format!(
+                "plugins.lock key '{key}' does not match entry id '{}'",
+                entry.id
+            )));
+        }
+        validate_plugin_id(&entry.id, true)?;
+        if entry.version.trim().is_empty()
+            || entry.version.len() > 64
+            || has_unsafe_str(&entry.version)
+            || entry.spdx_license.trim().is_empty()
+            || entry.spdx_license.len() > 128
+            || has_unsafe_str(&entry.spdx_license)
+        {
+            return Err(deny(format!(
+                "plugins.lock entry '{}' has invalid version or spdx_license",
+                entry.id
+            )));
+        }
+        if !entry.manifest_jcs_sha256.starts_with("sha256:")
+            || entry.manifest_jcs_sha256.len() > 256
+            || has_unsafe_str(&entry.manifest_jcs_sha256)
+            || !entry.bundle_merkle_blake3.starts_with("blake3:")
+            || entry.bundle_merkle_blake3.len() > 256
+            || has_unsafe_str(&entry.bundle_merkle_blake3)
+        {
+            return Err(deny(format!(
+                "plugins.lock entry '{}' requires clean sha256:/blake3: digests",
+                entry.id
+            )));
+        }
+        if let Some(wasm_digest) = entry.wasm_portable_blake3.as_deref()
+            && (!wasm_digest.starts_with("blake3:")
+                || wasm_digest.len() > 256
+                || has_unsafe_str(wasm_digest)
+                || wasm_digest.to_ascii_lowercase().contains(".cwasm"))
+        {
+            return Err(deny(format!(
+                "plugins.lock entry '{}' has invalid wasm_portable_blake3 digest",
+                entry.id
+            )));
+        }
+        if let Some(eco) = entry.origin_ecosystem.as_deref()
+            && (eco.trim().is_empty() || eco.len() > 64 || has_unsafe_str(eco))
+        {
+            return Err(deny(format!(
+                "plugins.lock entry '{}' has invalid origin_ecosystem",
+                entry.id
+            )));
+        }
+        if let Some(tuple) = &entry.transpiler_tuple
+            && (tuple.upstream_source_digest.trim().is_empty()
+                || tuple.upstream_source_digest.len() > 256
+                || has_unsafe_str(&tuple.upstream_source_digest)
+                || tuple.transpiler_rule_version.trim().is_empty()
+                || tuple.transpiler_rule_version.len() > 256
+                || has_unsafe_str(&tuple.transpiler_rule_version)
+                || tuple.resolved_capabilities_jcs_sha256.trim().is_empty()
+                || tuple.resolved_capabilities_jcs_sha256.len() > 256
+                || has_unsafe_str(&tuple.resolved_capabilities_jcs_sha256))
+        {
+            return Err(deny(format!(
+                "plugins.lock entry '{}' has invalid transpiler_tuple",
+                entry.id
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Parses and validates a canonical `plugins.lock` TOML document (no floats or datetimes).
+pub fn parse_plugins_lock(raw: &str) -> Result<PluginLockfile, McpError> {
+    if raw.len() > MAX_PLUGIN_MANIFEST_BYTES {
+        return Err(deny("plugins.lock exceeds 256 KiB cap"));
+    }
+    if has_unsafe_str_multiline(raw) {
+        return Err(deny("plugins.lock contains control or Bidi characters"));
+    }
+    let toml_val: toml::Value =
+        toml::from_str(raw).map_err(|e| deny(format!("invalid plugins.lock: {e}")))?;
+    let json_val = toml_to_json_no_floats_or_dates(&toml_val, 0)?;
+    let lock: PluginLockfile = serde_json::from_value(json_val)
+        .map_err(|e| deny(format!("plugins.lock schema error: {e}")))?;
+    validate_plugins_lock(&lock)?;
+    Ok(lock)
+}
+
+/// Validates and serializes a canonical `plugins.lock` TOML document.
+pub fn serialize_plugins_lock(lock: &PluginLockfile) -> Result<String, McpError> {
+    validate_plugins_lock(lock)?;
+    toml::to_string_pretty(lock).map_err(|e| deny(format!("failed to serialize plugins.lock: {e}")))
+}
+
+/// Enforces the `INV-SURF-02` passive theme-plugin data wall (`FF-169`).
+///
+/// Theme plugins may ship passive `.toml`/`.json` token files only — zero code, hooks, MCP, or UI slots.
+pub fn validate_theme_plugin_manifest(parsed: &ParsedPluginManifest) -> Result<(), McpError> {
+    let m = &parsed.manifest;
+    if m.themes.is_empty() {
+        return Err(deny("theme plugin must declare at least one theme file"));
+    }
+    if !m.hooks.is_empty()
+        || !m.mcp_servers.is_empty()
+        || !m.wasm_components.is_empty()
+        || !m.subagents.is_empty()
+        || !m.rules.is_empty()
+        || !m.skills.is_empty()
+        || !m.languages.is_empty()
+        || !m.ui_slots.is_empty()
+    {
+        return Err(deny(
+            "theme plugin violates INV-SURF-02: passive theme tokens cannot declare code, hooks, MCP servers, or UI slots",
+        ));
+    }
+    for theme in &m.themes {
+        let lower = theme.to_ascii_lowercase();
+        if !lower.ends_with(".toml") && !lower.ends_with(".json") {
+            return Err(deny(format!(
+                "theme plugin file '{theme}' must be .toml or .json"
+            )));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1613,5 +1818,125 @@ wasm_components = ["bin/plugin.cwasm"]
         let err = compute_bundle_merkle_blake3(&base);
         assert!(err.is_err());
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn merkle_rejects_nfc_nfd_normalization_collision() {
+        let nfc = "caf\u{00E9}.md";
+        let nfd = "cafe\u{0301}.md";
+        assert_ne!(nfc, nfd);
+        assert_eq!(
+            canonical_path_collision_key(nfc),
+            canonical_path_collision_key(nfd)
+        );
+        assert_eq!(
+            canonical_path_collision_key("Docs/README.md"),
+            canonical_path_collision_key("docs/readme.md")
+        );
+    }
+
+    #[test]
+    fn plugins_lock_roundtrip_and_rejects_key_mismatch_and_floats() {
+        let raw = r#"
+schema_version = 1
+id = "acme/lock"
+name = "Lock"
+version = "0.1.0"
+spdx_license = "MIT"
+"#;
+        let parsed = match parse_plugin_toml(raw, &known(), false) {
+            Ok(p) => p,
+            Err(e) => panic!("parse_plugin_toml failed: {e}"),
+        };
+        let merkle = format!("blake3:{}", "ab".repeat(32));
+        let entry = match build_plugin_lock_entry(&parsed, &merkle) {
+            Ok(e) => e,
+            Err(e) => panic!("build_plugin_lock_entry failed: {e}"),
+        };
+        let mut plugins = BTreeMap::new();
+        plugins.insert(entry.id.clone(), entry);
+        let lock = PluginLockfile {
+            schema_version: 1,
+            plugins,
+        };
+        let encoded = match serialize_plugins_lock(&lock) {
+            Ok(s) => s,
+            Err(e) => panic!("serialize_plugins_lock failed: {e}"),
+        };
+        let decoded = match parse_plugins_lock(&encoded) {
+            Ok(l) => l,
+            Err(e) => panic!("parse_plugins_lock failed: {e}"),
+        };
+        assert_eq!(decoded, lock);
+
+        let mismatch = format!(
+            "schema_version = 1\n[plugins.\"other/id\"]\nid = \"acme/lock\"\nversion = \"0.1.0\"\nmanifest_jcs_sha256 = \"{}\"\nbundle_merkle_blake3 = \"{merkle}\"\nspdx_license = \"MIT\"\n",
+            parsed.manifest_jcs_sha256
+        );
+        assert!(parse_plugins_lock(&mismatch).is_err());
+
+        let with_float = format!("{encoded}\nratio = 1.5\n");
+        assert!(parse_plugins_lock(&with_float).is_err());
+    }
+
+    #[test]
+    fn theme_plugin_manifest_enforces_inv_surf_02_passive_wall() {
+        let clean_toml = r#"
+schema_version = 1
+id = "acme/theme-ok"
+name = "Theme OK"
+version = "0.1.0"
+spdx_license = "MIT"
+themes = ["colors.toml", "palette.json"]
+"#;
+        let clean = match parse_plugin_toml(clean_toml, &known(), false) {
+            Ok(p) => p,
+            Err(e) => panic!("clean theme failed: {e}"),
+        };
+        assert!(validate_theme_plugin_manifest(&clean).is_ok());
+
+        let with_hook = r#"
+schema_version = 1
+id = "acme/theme-hook"
+name = "Theme Hook"
+version = "0.1.0"
+spdx_license = "MIT"
+themes = ["colors.toml"]
+hooks = ["hooks/pre.sh"]
+"#;
+        let bad_hook = match parse_plugin_toml(with_hook, &known(), false) {
+            Ok(p) => p,
+            Err(e) => panic!("parse with_hook failed: {e}"),
+        };
+        assert!(validate_theme_plugin_manifest(&bad_hook).is_err());
+
+        let with_wasm = r#"
+schema_version = 1
+id = "acme/theme-wasm"
+name = "Theme Wasm"
+version = "0.1.0"
+spdx_license = "MIT"
+themes = ["colors.toml"]
+wasm_components = ["bad.wasm"]
+"#;
+        let bad_wasm = match parse_plugin_toml(with_wasm, &known(), false) {
+            Ok(p) => p,
+            Err(e) => panic!("parse with_wasm failed: {e}"),
+        };
+        assert!(validate_theme_plugin_manifest(&bad_wasm).is_err());
+
+        let bad_ext = r#"
+schema_version = 1
+id = "acme/theme-js"
+name = "Theme JS"
+version = "0.1.0"
+spdx_license = "MIT"
+themes = ["evil.js"]
+"#;
+        let bad_file = match parse_plugin_toml(bad_ext, &known(), false) {
+            Ok(p) => p,
+            Err(e) => panic!("parse bad_ext failed: {e}"),
+        };
+        assert!(validate_theme_plugin_manifest(&bad_file).is_err());
     }
 }
