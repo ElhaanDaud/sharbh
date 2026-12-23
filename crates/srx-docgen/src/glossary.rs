@@ -24,10 +24,15 @@ impl Default for SteGlossary {
 
 pub fn load_glossary(root: &Path) -> Result<SteGlossary, String> {
     let path = root.join(".srx/ste-glossary.toml");
-    if !path.is_file() {
-        return Ok(SteGlossary::default());
+    match fs::symlink_metadata(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(SteGlossary::default()),
+        Err(e) => return Err(format!("failed to stat .srx/ste-glossary.toml: {e}")),
+        Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_file() => {
+            return Err("refusing symlink or non-regular .srx/ste-glossary.toml".to_owned());
+        }
+        Ok(_) => {}
     }
-    let text = fs::read_to_string(&path)
+    let text = crate::read_regular_utf8_capped(&path, crate::MAX_DOC_FILE_BYTES)
         .map_err(|e| format!("failed to read .srx/ste-glossary.toml: {e}"))?;
     parse_glossary_toml(&text)
 }

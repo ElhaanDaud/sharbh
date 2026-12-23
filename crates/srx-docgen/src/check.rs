@@ -6,7 +6,7 @@ use crate::scan::RepoFacts;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Severity {
@@ -39,6 +39,8 @@ const SKIP_DIRS: &[&str] = &[
     ".git", "target", "dist", "opencode", "orca", "rscode", "mycelium", "trinity", "yantra",
     "shulni", "prangri", "plan",
 ];
+
+const MAX_WALK_DEPTH: usize = 64;
 
 const PUBLIC_DOCS: &[&str] = &[
     "README.md",
@@ -135,7 +137,7 @@ pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> 
     let all_md = collect_markdown_files(root)?;
     for path in all_md {
         let rel = rel_path(root, &path);
-        let text = fs::read_to_string(&path)?;
+        let text = crate::read_regular_utf8_capped(&path, crate::MAX_DOC_FILE_BYTES)?;
 
         check_sync_blocks(&rel, &text, facts, &mut violations);
 
@@ -216,7 +218,7 @@ fn check_brand_tokens(root: &Path, facts: &RepoFacts, out: &mut Vec<Violation>) 
     // Check brand/generated/tokens.rs parity.
     let gen_rs_path = root.join("brand/generated/tokens.rs");
     let expected_rs = tokens.render_tokens_rs();
-    match fs::read_to_string(&gen_rs_path) {
+    match crate::read_regular_utf8_capped(&gen_rs_path, crate::MAX_DOC_FILE_BYTES) {
         Ok(actual) if actual == expected_rs => {}
         _ => out.push(Violation::error(
             "brand/generated/tokens.rs".to_owned(),
@@ -229,18 +231,22 @@ fn check_brand_tokens(root: &Path, facts: &RepoFacts, out: &mut Vec<Violation>) 
 
     // Check brand/DESIGN.md front matter parity.
     let design_md_path = root.join("brand/DESIGN.md");
-    if design_md_path.is_file() {
-        let text = fs::read_to_string(&design_md_path)?;
-        let (_updated, drifted) = crate::render::sync_design_frontmatter(&text, facts);
-        if drifted {
-            out.push(Violation::error(
-                "brand/DESIGN.md".to_owned(),
-                1,
-                "DESIGN_FRONTMATTER_DRIFT",
-                "brand/DESIGN.md YAML front matter is stale or missing. Run `cargo xtask docs sync`."
-                    .to_owned(),
-            ));
+    match fs::symlink_metadata(&design_md_path) {
+        Ok(_) => {
+            let text = crate::read_regular_utf8_capped(&design_md_path, crate::MAX_DOC_FILE_BYTES)?;
+            let (_updated, drifted) = crate::render::sync_design_frontmatter(&text, facts);
+            if drifted {
+                out.push(Violation::error(
+                    "brand/DESIGN.md".to_owned(),
+                    1,
+                    "DESIGN_FRONTMATTER_DRIFT",
+                    "brand/DESIGN.md YAML front matter is stale or missing. Run `cargo xtask docs sync`."
+                        .to_owned(),
+                ));
+            }
         }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
     }
 
     // Scan brand/*.md (non-fenced, excluding YAML front matter) and brand/assets/*.svg for unknown #RRGGBB hexes.
@@ -249,15 +255,20 @@ fn check_brand_tokens(root: &Path, facts: &RepoFacts, out: &mut Vec<Violation>) 
     if brand_dir.is_dir() {
         let mut md_files = Vec::new();
         for entry in fs::read_dir(&brand_dir)? {
-            let path = entry?.path();
-            if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("md") {
+            let entry = entry?;
+            let ft = entry.file_type()?;
+            if ft.is_symlink() || !ft.is_file() {
+                continue;
+            }
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) == Some("md") {
                 md_files.push(path);
             }
         }
         md_files.sort();
         for md_path in md_files {
             let rel = rel_path(root, &md_path);
-            let text = fs::read_to_string(&md_path)?;
+            let text = crate::read_regular_utf8_capped(&md_path, crate::MAX_DOC_FILE_BYTES)?;
             let (skipped, body) = strip_frontmatter(&text);
             let mut in_fence = false;
             let mut fence_marker = String::new();
@@ -274,15 +285,20 @@ fn check_brand_tokens(root: &Path, facts: &RepoFacts, out: &mut Vec<Violation>) 
     if assets_dir.is_dir() {
         let mut svgs = Vec::new();
         for entry in fs::read_dir(&assets_dir)? {
-            let path = entry?.path();
-            if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("svg") {
+            let entry = entry?;
+            let ft = entry.file_type()?;
+            if ft.is_symlink() || !ft.is_file() {
+                continue;
+            }
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) == Some("svg") {
                 svgs.push(path);
             }
         }
         svgs.sort();
         for svg_path in svgs {
             let rel = rel_path(root, &svg_path);
-            let text = fs::read_to_string(&svg_path)?;
+            let text = crate::read_regular_utf8_capped(&svg_path, crate::MAX_DOC_FILE_BYTES)?;
             let (_updated, svg_drifted) = tokens.sync_svg_palette_blocks(&text);
             if svg_drifted {
                 out.push(Violation::error(
@@ -343,10 +359,11 @@ fn check_no_shell_scripts(root: &Path, out: &mut Vec<Violation>) -> io::Result<(
     let mut forbidden = Vec::new();
     for entry in fs::read_dir(&dir)? {
         let entry = entry?;
-        let path = entry.path();
-        if !path.is_file() {
+        let ft = entry.file_type()?;
+        if ft.is_symlink() || !ft.is_file() {
             continue;
         }
+        let path = entry.path();
         let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
         if name.ends_with(".sh") || name.ends_with(".bash") || name.ends_with(".ps1") {
             forbidden.push(format!("scripts/{name}"));
@@ -589,23 +606,28 @@ fn check_principles_structure(
 
     let deferred_path = root.join("DEFERRED.md");
     let (valid_defs, open_defs): (Option<HashSet<String>>, Option<HashSet<String>>) =
-        if deferred_path.is_file() {
-            let text = fs::read_to_string(&deferred_path)?;
-            let all = extract_deferred_table_ids(&text);
-            let (rep, _issues) = crate::deferred::parse_deferred_md(&text);
-            let open: HashSet<String> = rep.open_ids.into_iter().collect();
-            (Some(all), Some(open))
-        } else {
-            (None, None)
+        match fs::symlink_metadata(&deferred_path) {
+            Ok(_) => {
+                let text =
+                    crate::read_regular_utf8_capped(&deferred_path, crate::MAX_DOC_FILE_BYTES)?;
+                let all = extract_deferred_table_ids(&text);
+                let (rep, _issues) = crate::deferred::parse_deferred_md(&text);
+                let open: HashSet<String> = rep.open_ids.into_iter().collect();
+                (Some(all), Some(open))
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => (None, None),
+            Err(e) => return Err(e),
         };
 
     for principle in &facts.principles {
         let rel = format!("principles/{}", principle.filename);
         let path = root.join(&rel);
-        if !path.is_file() {
-            continue;
+        match fs::symlink_metadata(&path) {
+            Ok(_) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e),
         }
-        let text = fs::read_to_string(&path)?;
+        let text = crate::read_regular_utf8_capped(&path, crate::MAX_DOC_FILE_BYTES)?;
 
         let mut in_fence = false;
         let mut fence_marker = String::new();
@@ -866,8 +888,13 @@ fn is_valid_semver(version: &str) -> bool {
 
 fn check_crate_versions(root: &Path, version: &str, out: &mut Vec<Violation>) -> io::Result<()> {
     let root_manifest = root.join("Cargo.toml");
-    if root_manifest.is_file() {
-        let text = fs::read_to_string(&root_manifest)?;
+    let root_manifest_present = match fs::symlink_metadata(&root_manifest) {
+        Ok(_) => true,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => false,
+        Err(e) => return Err(e),
+    };
+    if root_manifest_present {
+        let text = crate::read_regular_utf8_capped(&root_manifest, crate::MAX_DOC_FILE_BYTES)?;
         let mut section = "";
         for (idx, line) in text.lines().enumerate() {
             let trimmed = line.trim();
@@ -921,16 +948,22 @@ fn check_crate_versions(root: &Path, version: &str, out: &mut Vec<Violation>) ->
     let mut manifests = Vec::new();
     for entry in fs::read_dir(&crates_dir)? {
         let entry = entry?;
+        let ft = entry.file_type()?;
+        if ft.is_symlink() || !ft.is_dir() {
+            continue;
+        }
         let manifest = entry.path().join("Cargo.toml");
-        if manifest.is_file() {
-            manifests.push(manifest);
+        match fs::symlink_metadata(&manifest) {
+            Ok(_) => manifests.push(manifest),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
         }
     }
     manifests.sort();
 
     for manifest in manifests {
         let rel = rel_path(root, &manifest);
-        let text = fs::read_to_string(&manifest)?;
+        let text = crate::read_regular_utf8_capped(&manifest, crate::MAX_DOC_FILE_BYTES)?;
         let mut in_package = false;
         for (idx, line) in text.lines().enumerate() {
             let trimmed = line.trim();
@@ -965,23 +998,36 @@ fn check_crate_versions(root: &Path, version: &str, out: &mut Vec<Violation>) ->
 
 pub fn collect_markdown_files(root: &Path) -> io::Result<Vec<PathBuf>> {
     let mut out = Vec::new();
-    walk_dir(root, root, &mut out)?;
+    walk_dir(root, root, 0, &mut out)?;
     out.sort();
     Ok(out)
 }
 
-fn walk_dir(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
+fn walk_dir(root: &Path, dir: &Path, depth: usize, out: &mut Vec<PathBuf>) -> io::Result<()> {
+    if depth > MAX_WALK_DEPTH {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "directory recursion depth exceeded {MAX_WALK_DEPTH} at '{}'",
+                dir.display()
+            ),
+        ));
+    }
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
+        let ft = entry.file_type()?;
+        if ft.is_symlink() {
+            continue;
+        }
         let path = entry.path();
         let name = entry.file_name();
         let name_str = name.to_string_lossy();
-        if path.is_dir() {
+        if ft.is_dir() {
             if SKIP_DIRS.contains(&name_str.as_ref()) {
                 continue;
             }
-            walk_dir(root, &path, out)?;
-        } else if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("md") {
+            walk_dir(root, &path, depth + 1, out)?;
+        } else if ft.is_file() && path.extension().and_then(|e| e.to_str()) == Some("md") {
             let _ = root;
             out.push(path);
         }
@@ -1136,6 +1182,42 @@ fn check_header(rel: &str, text: &str, version: &str, out: &mut Vec<Violation>) 
     }
 }
 
+fn lexical_normalize(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for comp in path.components() {
+        match comp {
+            Component::Prefix(p) => out.push(p.as_os_str()),
+            Component::RootDir => out.push(comp.as_os_str()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(out.components().next_back(), Some(Component::Normal(_))) {
+                    out.pop();
+                } else if !out.is_absolute() {
+                    out.push(comp.as_os_str());
+                }
+            }
+            Component::Normal(c) => out.push(c),
+        }
+    }
+    out
+}
+
+fn is_within_root(root: &Path, candidate: &Path) -> bool {
+    let norm_root = lexical_normalize(root);
+    let norm_candidate = lexical_normalize(candidate);
+    if !norm_candidate.starts_with(&norm_root) {
+        return false;
+    }
+    if fs::symlink_metadata(candidate).is_ok()
+        && let (Ok(canon_root), Ok(canon_dest)) =
+            (fs::canonicalize(root), fs::canonicalize(candidate))
+        && !canon_dest.starts_with(&canon_root)
+    {
+        return false;
+    }
+    true
+}
+
 fn check_links_and_anchors(
     root: &Path,
     file: &Path,
@@ -1178,6 +1260,15 @@ fn check_links_and_anchors(
             } else {
                 parent.join(path_part)
             };
+            if !path_part.is_empty() && !is_within_root(root, &dest) {
+                out.push(Violation::error(
+                    rel.to_owned(),
+                    skipped + idx + 1,
+                    "BROKEN_LINK",
+                    format!("Relative link escapes repository root: `{t}`"),
+                ));
+                continue;
+            }
             if !path_part.is_empty() && !dest.exists() {
                 out.push(Violation::error(
                     rel.to_owned(),
@@ -1189,7 +1280,8 @@ fn check_links_and_anchors(
             }
             if let Some(anchor) = anchor_part
                 && !anchor.is_empty()
-                && dest.is_file()
+                && fs::symlink_metadata(&dest)
+                    .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
                 && dest.extension().and_then(|e| e.to_str()) == Some("md")
             {
                 let slugs = get_or_load_headings(&dest, heading_cache);
@@ -1213,7 +1305,7 @@ fn get_or_load_headings<'a>(
     let key = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     cache.entry(key).or_insert_with(|| {
         let mut slugs = HashSet::new();
-        let Ok(text) = fs::read_to_string(path) else {
+        let Ok(text) = crate::read_regular_utf8_capped(path, crate::MAX_DOC_FILE_BYTES) else {
             return slugs;
         };
         let mut in_fence = false;
