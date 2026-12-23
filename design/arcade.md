@@ -51,7 +51,7 @@ M3 to M9 add these visual and gameplay upgrades:
 Game artifacts follow Trinity repository boundaries:
 
 * **`sharbh`:** Owns `crates/srx-arcade`, `crates/srx-arcade-sys`, and Sharbh ADE games (`cedar`, `undo`, `tokens`, `lattice`) under `sharbh.dev/learn/play/*`.
-* **Active Pointer — Shulni:** [SharbhDev/shulni](https://github.com/SharbhDev/shulni) owns `crates/sn-arcade`, `crates/sn-arcade-sys`, and four compiler games (`effects`, `arena`, `secrets`, `cas`) under `shulni.sharbh.dev/learn/*` (`shulni/design/arcade.md`).
+* **Active Pointer — Shulni:** [SharbhDev/shulni](https://github.com/SharbhDev/shulni) owns `crates/sn-arcade`, `crates/sn-arcade-sys`, and four compiler games (`effects`, `arena`, `secrets`, `cas`) under `shulni.dev/learn/*` (`shulni/design/arcade.md`).
 * **Active Pointer — Prangri:** [SharbhDev/prangri](https://github.com/SharbhDev/prangri) owns `crates/pn-arcade`, `crates/pn-arcade-sys`, the zero-JS `/play/` hub, and four toolkit games (`capsule`, `tile`, `contrast`, `seam`) under `prangri.sharbh.dev/play/*` (`prangri/design/arcade.md`).
 
 Track A core runtime crates hold zero build or runtime dependencies on `./shulni` or `./prangri`.

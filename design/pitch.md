@@ -103,9 +103,9 @@ Five gaps block a clear, accurate investor entry point today:
   * Zero `display: none` carousels hide text from `Cmd+F` or printing.
   * `investors@sharbh.dev` stays wrapped in `<!--email_off-->` with `0 B` JS loaded.
 
-### CUJ 2: Visitor on `shulni.sharbh.dev` or `prangri.sharbh.dev` Follows Footer Link (Wave 1)
+### CUJ 2: Visitor on `shulni.dev` or `prangri.sharbh.dev` Follows Footer Link (Wave 1)
 
-* **Given:** A visitor reads `https://shulni.sharbh.dev/` or `https://prangri.sharbh.dev/`.
+* **Given:** A visitor reads `https://shulni.dev/` or `https://prangri.sharbh.dev/`.
 * **When:** The visitor clicks `Investors` in the footer.
 * **Then:**
   * The browser opens `https://sharbh.dev/investors/#labs`, which explains the `10%` gated R&D role of `Prangri` and `Shulni`, stop-loss rules, and zero Track A Cargo edges.
