@@ -987,3 +987,5 @@ Desktop v1 hosts the lazy `srx-proximity` worker binary inside `crates/srx-colla
 | [`10.1109/icassp.2019.8682336`](https://doi.org/10.1109/icassp.2019.8682336) | `adopt` | [voice](../research/voice.md) | Quantized on-device transducer ASR grounds local `srx-speech` workers without cloud audio egress. |
 | [`2608.23740v2`](https://arxiv.org/abs/2608.23740v2) | `validate` | [crdt](../research/crdt.md) | AgentRoom validates file-claim and status coordination events over `CrdtStore` beyond raw file merge. |
 | [`2612.12600v1`](https://arxiv.org/abs/2612.12600v1) | `baseline` | [transport](../research/transport.md) | Benchmarks `srx-relay` TLS 1.3 and `iroh` QUIC handshakes under post-quantum certificate sizes. |
+| [`10.1109/tpds.2017.2697382`](https://doi.org/10.1109/tpds.2017.2697382) | `adopt` | [crdt](../research/crdt.md) | Nested JSON CRDT semantics ground `LoroMap`, `LoroList`, and `LoroText` schemas inside `CrdtStore`. |
+| [`10.1109/mmsp.2018.8547084`](https://doi.org/10.1109/mmsp.2018.8547084) | `adopt` | [voice](../research/voice.md) | Hybrid DSP/RNN noise suppression informs lightweight pre-`Silero VAD` filtering in `srx-voice`. |

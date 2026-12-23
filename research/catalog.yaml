@@ -459,6 +459,21 @@ swept:
     admitted: 3
     rejected: 0
     notes: Targeted 2026 sweep raising all 12 domains to >=5 recent papers and >=2 baseline papers.
+  - from: 2002-01-01
+    to: 2026-12-23
+    run: 2026-12-23
+    battery: targeted
+    domains:
+      - crdt
+      - decoding
+      - editor
+      - memory
+      - orchestration
+      - voice
+    hits_evaluated: 6
+    admitted: 6
+    rejected: 0
+    notes: Targeted peer-reviewed DOI sweep raising all 12 domains to >=17 papers and >=7 peer-reviewed works.
 papers:
   - canonical_id: arxiv:2310.06770
     pinned_id: "2310.06770"
@@ -10850,6 +10865,255 @@ papers:
         sharbh_implication: Grade `srx verify drill` layers (`A1` to `A4`) with deterministic state and trace assertions instead of LLM judges.
         target_artifact: specs/sandbox.md
     limitations: "Covers only two released prompt-injection simulators, and several native checks test less than the attacker goal demands."
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1109/tpds.2017.2697382
+    pinned_id: 10.1109/tpds.2017.2697382
+    channel: doi
+    title: A Conflict-Free Replicated JSON Datatype
+    authors:
+      - Martin Kleppmann
+      - Alastair R. Beresford
+    published: 2017-10-01
+    venue: IEEE Transactions on Parallel and Distributed Systems
+    peer_reviewed: true
+    primary_category: ""
+    abs_url: https://doi.org/10.1109/tpds.2017.2697382
+    pdf_url: null
+    doi: 10.1109/tpds.2017.2697382
+    code_url: null
+    domain: crdt
+    subdomain: json-crdt
+    sharbh_components:
+      - srx-collab
+    target_artifacts:
+      - specs/collab.md
+      - adr/0002-crdt.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "Defines a Conflict-Free Replicated JSON Datatype that merges concurrent nested map, list, and text edits without a central server."
+    claims:
+      - id: C1
+        claim: "Nested JSON CRDT rules resolve concurrent map, list, and delete conflicts automatically while replicas keep eventual convergence."
+        evidence: Formalizes operational semantics for nested JSON trees with causal history and proves strong eventual consistency across concurrent replicas.
+        sharbh_implication: "Ground nested `LoroMap`, `LoroList`, and `LoroText` document schemas in `srx-collab` `CrdtStore` on conflict-free JSON merge rules."
+        target_artifact: specs/collab.md
+    limitations: Metadata history grows with edit count; `CrdtStore` must compact state via shallow `loro` snapshots to stay below 40 MB RSS.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1109/isca59077.2024.00019
+    pinned_id: 10.1109/isca59077.2024.00019
+    channel: doi
+    title: "Splitwise: Efficient Generative LLM Inference Using Phase Splitting"
+    authors:
+      - Pratyush Patel
+      - Esha Choukse
+      - Chaojie Zhang
+      - Aashaka Shah
+      - Íñigo Goiri
+      - Saeed Maleki
+      - Ricardo Bianchini
+    published: 2024-06-01
+    venue: 2024 ACM/IEEE 51st Annual International Symposium on Computer Architecture (ISCA)
+    peer_reviewed: true
+    primary_category: ""
+    abs_url: https://doi.org/10.1109/isca59077.2024.00019
+    pdf_url: null
+    doi: 10.1109/isca59077.2024.00019
+    code_url: null
+    domain: decoding
+    subdomain: phase-split-inference
+    sharbh_components:
+      - srx-llm
+    target_artifacts:
+      - specs/agent.md
+      - principles/inference.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Splits generative LLM prompt prefill and token decode into separate compute phases to match compute-bound and memory-bound hardware demand.
+    claims:
+      - id: C1
+        claim: Separate prompt prefill and token decode phases improve throughput and cut tail latency under shared GPU serving budgets.
+        evidence: Evaluates phase-split LLM serving clusters across heterogeneous GPUs and compares throughput-per-cost and latency against monolithic scheduling.
+        sharbh_implication: Model prefill and decode phases separately inside `srx-llm` local residency sizing and future disaggregated `srx-cluster` workers.
+        target_artifact: specs/agent.md
+    limitations: Multi-host splits need fast KV-cache transfer between nodes; single-laptop sessions benefit mainly from phase-aware batching.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1109/tpami.2018.2889473
+    pinned_id: 10.1109/tpami.2018.2889473
+    channel: doi
+    title: Efficient and Robust Approximate Nearest Neighbor Search Using Hierarchical Navigable Small World Graphs
+    authors:
+      - Yu A. Malkov
+      - D. A. Yashunin
+    published: 2020-04-01
+    venue: IEEE Transactions on Pattern Analysis and Machine Intelligence
+    peer_reviewed: true
+    primary_category: ""
+    abs_url: https://doi.org/10.1109/tpami.2018.2889473
+    pdf_url: null
+    doi: 10.1109/tpami.2018.2889473
+    code_url: null
+    domain: memory
+    subdomain: vector-ann
+    sharbh_components:
+      - srx-index
+    target_artifacts:
+      - specs/agent.md
+      - adr/0003-search.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Defines Hierarchical Navigable Small World graphs for fast approximate nearest-neighbor search in high-dimensional vector spaces.
+    claims:
+      - id: C1
+        claim: Multi-layer navigable small-world graphs achieve logarithmic search cost with high recall across large dense-vector datasets.
+        evidence: Benchmarks HNSW against tree and graph baselines across standard vector datasets and measures recall versus latency trade-offs.
+        sharbh_implication: Keep HNSW-class ANN indexing as a scale option beside `sqlite-vec` when `srx-index` stores large repository embedding sets.
+        target_artifact: specs/agent.md
+    limitations: Graph construction consumes extra RAM and build time; keep zero-ONNX `FTS5` lexical search as the default fallback.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1145/3183519.3183525
+    pinned_id: 10.1145/3183519.3183525
+    channel: doi
+    title: Modern code review
+    authors:
+      - Caitlin Sadowski
+      - Emma Söderberg
+      - Luke Church
+      - Michal Sipko
+      - Alberto Bacchelli
+    published: 2018-05-27
+    venue: "Proceedings of the 40th International Conference on Software Engineering: Software Engineering in Practice"
+    peer_reviewed: true
+    primary_category: ""
+    abs_url: https://doi.org/10.1145/3183519.3183525
+    pdf_url: null
+    doi: 10.1145/3183519.3183525
+    code_url: null
+    domain: orchestration
+    subdomain: code-review
+    sharbh_components:
+      - srx-vcs
+      - srxd
+    target_artifacts:
+      - specs/kernel.md
+      - design/journeys.md
+    relation: validate
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "Studies modern code review at Google across millions of changes to measure change size, review latency, and developer goals."
+    claims:
+      - id: C1
+        claim: "Small, focused code changes finish review quickly and support readability and knowledge transfer beyond defect detection."
+        evidence: "Analyzes empirical Google review logs and developer surveys, reporting median change sizes and review turnaround times."
+        sharbh_implication: Keep Sharbh `Refinery` batches small and preserve atomic human-readable diffs across parallel agent worktrees.
+        target_artifact: specs/kernel.md
+    limitations: Reflects one monorepo enterprise workflow with mature tooling; open-source multi-repo teams differ in contributor turnover.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1145/586088.586092
+    pinned_id: 10.1145/586088.586092
+    channel: doi
+    title: Repairing syntax errors in LR parsers
+    authors:
+      - Rafael Corchuelo
+      - "José A. Pérez,"
+      - Antonio Ruiz
+      - Miguel Toro
+    published: 2002-11-01
+    venue: ACM Transactions on Programming Languages and Systems
+    peer_reviewed: true
+    primary_category: ""
+    abs_url: https://doi.org/10.1145/586088.586092
+    pdf_url: null
+    doi: 10.1145/586088.586092
+    code_url: null
+    domain: editor
+    subdomain: error-recovery
+    sharbh_components:
+      - srx-editor
+    target_artifacts:
+      - specs/surfaces.md
+      - adr/0004-buffer.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "Presents a general repair algorithm that selects minimum-cost token insertions, deletions, and replacements for LR syntax errors."
+    claims:
+      - id: C1
+        claim: Bounded breadth-first search finds minimal syntax error repairs in LR parsers without hand-written recovery rules.
+        evidence: Evaluates automated error repair across real language grammars and compares recovery quality and latency against heuristic schemes.
+        sharbh_implication: Keep incremental syntax-error recovery bounded in `srx-editor` and `tree-sitter` queries so edits stay below the 16 ms frame budget.
+        target_artifact: specs/surfaces.md
+    limitations: Unbounded search can stall on severe syntax errors; cap repair lookahead and token-edit cost on live buffers.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1109/mmsp.2018.8547084
+    pinned_id: 10.1109/mmsp.2018.8547084
+    channel: doi
+    title: A Hybrid DSP/Deep Learning Approach to Real-Time Full-Band Speech Enhancement
+    authors:
+      - Jean-Marc Valin
+    published: 2018-08-01
+    venue: 2018 IEEE 20th International Workshop on Multimedia Signal Processing (MMSP)
+    peer_reviewed: true
+    primary_category: ""
+    abs_url: https://doi.org/10.1109/mmsp.2018.8547084
+    pdf_url: null
+    doi: 10.1109/mmsp.2018.8547084
+    code_url: null
+    domain: voice
+    subdomain: speech-enhancement
+    sharbh_components:
+      - srx-voice
+    target_artifacts:
+      - specs/collab.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Combines classic signal processing with a compact recurrent neural network (RNNoise) for real-time full-band 48 kHz speech noise suppression.
+    claims:
+      - id: C1
+        claim: A compact Bark-band recurrent model paired with DSP filters suppresses noise in real time on low-power CPUs.
+        evidence: Evaluates RNNoise on noisy 48 kHz full-band speech corpora with low CPU cost and zero GPU dependency.
+        sharbh_implication: Pair lightweight DSP noise suppression ahead of `Silero VAD` in `srx-voice` to lower false wake events within a 10–15 MB standby cap.
+        target_artifact: specs/collab.md
+    limitations: Targets stationary and common background noise; severe overlapping speech still requires multi-speaker turn-taking checks.
     cache_pdf_sha256: null
     cache_text_sha256: null
     admitted_on: 2026-12-23

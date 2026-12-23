@@ -1380,3 +1380,4 @@ pub trait ComputerControl: Send + Sync {
 | [`2111.00169v2`](https://arxiv.org/abs/2111.00169v2) | `threat` | [editor](../research/editor.md) | Flags invisible bidi controls inside `srx-editor`, diff views, and `srx-verify` checks. |
 | [`2611.33314v1`](https://arxiv.org/abs/2611.33314v1) | `validate` | [editor](../research/editor.md) | Guides cache-friendly next-edit prediction prompts with strict latency budgets. |
 | [`2611.24216v1`](https://arxiv.org/abs/2611.24216v1) | `counterpoint` | [editor](../research/editor.md) | Comprehension drops on generated code; keep diff previews and walkthroughs prominent in `srx-ui`. |
+| [`10.1145/586088.586092`](https://doi.org/10.1145/586088.586092) | `adopt` | [editor](../research/editor.md) | Bounded LR syntax-error repair keeps incremental `srx-editor` recovery below the 16 ms frame budget. |

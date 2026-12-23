@@ -1194,3 +1194,5 @@ pub trait ForgeProvider: Send + Sync + 'static {
 | [`2408.02442v3`](https://arxiv.org/abs/2408.02442v3) | `counterpoint` | [decoding](../research/decoding.md) | Hard JSON/XML masks hurt reasoning; allow free-form scratchpads before tool-call grammar decode. |
 | [`10.1145/3626772.3657834`](https://doi.org/10.1145/3626772.3657834) | `counterpoint` | [memory](../research/memory.md) | Noisy RAG passages hurt answer accuracy; drop low-score distractors via RRF before prompt packing. |
 | [`10.1145/3620666.3651335`](https://doi.org/10.1145/3620666.3651335) | `adopt` | [decoding](../research/decoding.md) | SpecInfer tree-based speculative checks accelerate local `srx-llm` decode while outputs stay exact. |
+| [`10.1109/isca59077.2024.00019`](https://doi.org/10.1109/isca59077.2024.00019) | `adopt` | [decoding](../research/decoding.md) | Splitwise phase separation models prompt prefill and token decode inside `srx-llm` residency sizing. |
+| [`10.1109/tpami.2018.2889473`](https://doi.org/10.1109/tpami.2018.2889473) | `adopt` | [memory](../research/memory.md) | HNSW navigable small-world graphs define an ANN scale path beside `sqlite-vec` in `srx-index`. |

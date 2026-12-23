@@ -1037,6 +1037,30 @@
   relation: baseline
   sharbh_components: "srx-kernel, EGM"
   summary: MetaGPT encodes standard operating procedures across specialized LLM agent roles to curb cascading hallucinations.
+- id: 10.1145/3183519.3183525
+  canonical_id: doi:10.1145/3183519.3183525
+  channel: doi
+  title: Modern code review
+  authors:
+    - Caitlin Sadowski
+    - Emma Söderberg
+    - Luke Church
+    - Michal Sipko
+    - Alberto Bacchelli
+  published: 2018-05-27
+  venue: "Proceedings of the 40th International Conference on Software Engineering: Software Engineering in Practice"
+  peer_reviewed: true
+  primary_category: ""
+  abs_url: https://doi.org/10.1145/3183519.3183525
+  pdf_url: null
+  doi: 10.1145/3183519.3183525
+  domain: orchestration
+  subdomain: code-review
+  trust_tier: T1
+  grade_confidence: high
+  relation: validate
+  sharbh_components: "srx-vcs, srxd"
+  summary: "Studies modern code review at Google across millions of changes to measure change size, review latency, and developer goals."
 - id: 10.1109/icse.2015.76
   canonical_id: doi:10.1109/icse.2015.76
   channel: doi
@@ -2648,6 +2672,27 @@
   relation: baseline
   sharbh_components: "srx-dream, srx-index"
   summary: "SSP-MMC formulates spaced-repetition scheduling as a stochastic shortest path problem, underpinning modern memory-stability decay models."
+- id: 10.1109/tpami.2018.2889473
+  canonical_id: doi:10.1109/tpami.2018.2889473
+  channel: doi
+  title: Efficient and Robust Approximate Nearest Neighbor Search Using Hierarchical Navigable Small World Graphs
+  authors:
+    - Yu A. Malkov
+    - D. A. Yashunin
+  published: 2020-04-01
+  venue: IEEE Transactions on Pattern Analysis and Machine Intelligence
+  peer_reviewed: true
+  primary_category: ""
+  abs_url: https://doi.org/10.1109/tpami.2018.2889473
+  pdf_url: null
+  doi: 10.1109/tpami.2018.2889473
+  domain: memory
+  subdomain: vector-ann
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: srx-index
+  summary: Defines Hierarchical Navigable Small World graphs for fast approximate nearest-neighbor search in high-dimensional vector spaces.
 - id: 10.1561/1500000019
   canonical_id: doi:10.1561/1500000019
   channel: doi
@@ -3004,6 +3049,32 @@
   relation: adopt
   sharbh_components: srx-llm
   summary: RouteLLM routes easy prompts to smaller low-cost models and reserves frontier models for hard requests.
+- id: 10.1109/isca59077.2024.00019
+  canonical_id: doi:10.1109/isca59077.2024.00019
+  channel: doi
+  title: "Splitwise: Efficient Generative LLM Inference Using Phase Splitting"
+  authors:
+    - Pratyush Patel
+    - Esha Choukse
+    - Chaojie Zhang
+    - Aashaka Shah
+    - Íñigo Goiri
+    - Saeed Maleki
+    - Ricardo Bianchini
+  published: 2024-06-01
+  venue: 2024 ACM/IEEE 51st Annual International Symposium on Computer Architecture (ISCA)
+  peer_reviewed: true
+  primary_category: ""
+  abs_url: https://doi.org/10.1109/isca59077.2024.00019
+  pdf_url: null
+  doi: 10.1109/isca59077.2024.00019
+  domain: decoding
+  subdomain: phase-split-inference
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: srx-llm
+  summary: Splits generative LLM prompt prefill and token decode into separate compute phases to match compute-bound and memory-bound hardware demand.
 - id: 10.1145/3620666.3651335
   canonical_id: doi:10.1145/3620666.3651335
   channel: doi
@@ -3463,6 +3534,27 @@
   relation: adopt
   sharbh_components: "srx-collab, DeltaDB, loro"
   summary: This JPDC 2018 article introduces delta-state CRDTs that ship compact incremental mutations while keeping state-based convergence guarantees.
+- id: 10.1109/tpds.2017.2697382
+  canonical_id: doi:10.1109/tpds.2017.2697382
+  channel: doi
+  title: A Conflict-Free Replicated JSON Datatype
+  authors:
+    - Martin Kleppmann
+    - Alastair R. Beresford
+  published: 2017-10-01
+  venue: IEEE Transactions on Parallel and Distributed Systems
+  peer_reviewed: true
+  primary_category: ""
+  abs_url: https://doi.org/10.1109/tpds.2017.2697382
+  pdf_url: null
+  doi: 10.1109/tpds.2017.2697382
+  domain: crdt
+  subdomain: json-crdt
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: srx-collab
+  summary: "Defines a Conflict-Free Replicated JSON Datatype that merges concurrent nested map, list, and text edits without a central server."
 - id: 1708.04754v4
   canonical_id: arxiv:1708.04754
   channel: arxiv
@@ -4236,6 +4328,29 @@
   relation: baseline
   sharbh_components: "srx-ui, srx-editor"
   summary: Loop and Blinn evaluate quadratic and cubic spline outlines directly in GPU fragment shaders for crisp resolution-independent glyphs.
+- id: 10.1145/586088.586092
+  canonical_id: doi:10.1145/586088.586092
+  channel: doi
+  title: Repairing syntax errors in LR parsers
+  authors:
+    - Rafael Corchuelo
+    - "José A. Pérez,"
+    - Antonio Ruiz
+    - Miguel Toro
+  published: 2002-11-01
+  venue: ACM Transactions on Programming Languages and Systems
+  peer_reviewed: true
+  primary_category: ""
+  abs_url: https://doi.org/10.1145/586088.586092
+  pdf_url: null
+  doi: 10.1145/586088.586092
+  domain: editor
+  subdomain: error-recovery
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: srx-editor
+  summary: "Presents a general repair algorithm that selects minimum-cost token insertions, deletions, and replacements for LR syntax errors."
 - id: 10.1145/344949.344959
   canonical_id: doi:10.1145/344949.344959
   channel: doi
@@ -5645,6 +5760,26 @@
   relation: adopt
   sharbh_components: "srx-voice, srx-speech"
   summary: Quantized on-device RNN-transducer models deliver low-latency streaming speech recognition within mobile memory and compute budgets.
+- id: 10.1109/mmsp.2018.8547084
+  canonical_id: doi:10.1109/mmsp.2018.8547084
+  channel: doi
+  title: A Hybrid DSP/Deep Learning Approach to Real-Time Full-Band Speech Enhancement
+  authors:
+    - Jean-Marc Valin
+  published: 2018-08-01
+  venue: 2018 IEEE 20th International Workshop on Multimedia Signal Processing (MMSP)
+  peer_reviewed: true
+  primary_category: ""
+  abs_url: https://doi.org/10.1109/mmsp.2018.8547084
+  pdf_url: null
+  doi: 10.1109/mmsp.2018.8547084
+  domain: voice
+  subdomain: speech-enhancement
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: srx-voice
+  summary: Combines classic signal processing with a compact recurrent neural network (RNNoise) for real-time full-band 48 kHz speech noise suppression.
 - id: 10.1109/vlhcc.2006.9
   canonical_id: doi:10.1109/vlhcc.2006.9
   channel: doi
