@@ -99,6 +99,11 @@ pub struct AntigravityDeskState {
     pub settings_model: WorkspaceSettingsModel,
     pub settings_section: SettingsSection,
     pub settings_search: String,
+    pub settings_project_scoped: bool,
+    pub settings_workspace_trusted: bool,
+    pub settings_compact_width: bool,
+    pub settings_run_in_background: bool,
+    pub settings_auto_check_updates: bool,
     pub usage: Option<UsageSummaryResp>,
     pub schedules: Vec<ScheduleRecord>,
     pub schedule_cron: String,
@@ -154,6 +159,11 @@ impl Default for AntigravityDeskState {
             settings_model: WorkspaceSettingsModel::default(),
             settings_section: SettingsSection::Preferences,
             settings_search: String::new(),
+            settings_project_scoped: false,
+            settings_workspace_trusted: true,
+            settings_compact_width: false,
+            settings_run_in_background: false,
+            settings_auto_check_updates: false,
             usage: None,
             schedules: Vec::new(),
             schedule_cron: "0 * * * *".to_owned(),
@@ -542,6 +552,36 @@ impl AntigravityDeskState {
             }
             return "Usage: /ask <question> | <option 1> | <option 2>".to_owned();
         }
+        for (cmd, label, card_kind) in [
+            ("/goal", "Goal Loop", ThreadCardKind::CommandBlock),
+            ("/grill-me", "Requirements Interview", ThreadCardKind::Handoff),
+            ("/teamwork", "Parallel Subagents", ThreadCardKind::Handoff),
+            ("/boost", "Deep Reasoning", ThreadCardKind::CommandBlock),
+            ("/learn", "Learn Draft", ThreadCardKind::ToolCall),
+            ("/schedule", "Schedule Task", ThreadCardKind::CommandBlock),
+            ("/browser", "Browser Action", ThreadCardKind::CommandBlock),
+            ("/usage", "Models & Usage", ThreadCardKind::ToolCall),
+            ("/plugin", "Plugins & Customizations", ThreadCardKind::ToolCall),
+            ("/settings", "Settings", ThreadCardKind::CommandBlock),
+            ("/agents", "Subagents", ThreadCardKind::Handoff),
+            ("/fork", "Session Fork", ThreadCardKind::Handoff),
+        ] {
+            if trimmed == cmd
+                || trimmed
+                    .strip_prefix(cmd)
+                    .is_some_and(|r| r.starts_with(char::is_whitespace))
+            {
+                let rest = trimmed.strip_prefix(cmd).unwrap_or("").trim();
+                let body = if rest.is_empty() {
+                    format!("Dispatched {cmd} workflow.")
+                } else {
+                    rest.to_owned()
+                };
+                self.push_chat(format!("[{cmd}] {body}"));
+                let _ = self.push_thread_card(card_kind, label, body, None, Vec::new());
+                return format!("Workflow {cmd} queued.");
+            }
+        }
         let mode = self.chat_composer.active_mode;
         self.push_chat(format!("[{mode:?}] {trimmed}"));
         let _ = self.push_thread_card(
@@ -745,8 +785,8 @@ impl AntigravityDeskState {
             command_allowlist: Some(self.settings_model.command_allowlist.clone()),
             command_denylist: Some(self.settings_model.command_denylist.clone()),
             browser_allowlist: Some(self.settings_model.browser_allowlist.clone()),
-            project_scoped: false,
-            trusted_workspace: true,
+            project_scoped: self.settings_project_scoped,
+            trusted_workspace: self.settings_workspace_trusted,
         }
     }
 
@@ -822,22 +862,31 @@ impl AntigravityDeskState {
         Ok(att)
     }
 
-    /// Computes live `/` slash and `@` file mention completions for the chat composer.
+    /// Computes live `/` slash and 5-category `@` mention completions for the chat composer.
     pub fn chat_typeahead(&self, workspace_files: &[String]) -> Vec<String> {
         const SLASH: &[&str] = &[
             "/plan",
             "/fast",
             "/agent",
             "/btw",
-            "/ask",
-            "/attach",
+            "/goal",
             "/compact",
+            "/grill-me",
+            "/teamwork",
+            "/boost",
+            "/browser",
+            "/learn",
+            "/settings",
+            "/agents",
+            "/attach",
+            "/ask",
+            "/schedule",
+            "/fork",
+            "/usage",
+            "/plugin",
             "/clear",
             "/new",
             "/help",
-            "/schedule",
-            "/usage",
-            "/browser",
         ];
         let input = &self.chat_composer.input;
         if input.starts_with('/') && !input.contains(' ') {
@@ -845,20 +894,85 @@ impl AntigravityDeskState {
             return SLASH
                 .iter()
                 .filter(|cmd| cmd.starts_with(&needle))
-                .take(6)
+                .take(8)
                 .map(|cmd| (*cmd).to_owned())
                 .collect();
         }
         if let Some(at_pos) = input.rfind('@')
             && !input[at_pos..].contains(' ')
         {
-            let needle = input[at_pos + 1..].to_ascii_lowercase();
-            return workspace_files
-                .iter()
-                .filter(|f| needle.is_empty() || f.to_ascii_lowercase().contains(&needle))
-                .take(6)
-                .map(|f| format!("@{f}"))
-                .collect();
+            let raw_q = input[at_pos + 1..].to_ascii_lowercase();
+            let mut out = Vec::new();
+            let push_capped = |dst: &mut Vec<String>, val: String| {
+                if dst.len() < 12 && !dst.contains(&val) {
+                    dst.push(val);
+                }
+            };
+            if let Some(q) = raw_q.strip_prefix("conv:") {
+                for t in &self.threads {
+                    if q.is_empty() || t.title.to_ascii_lowercase().contains(q) {
+                        push_capped(&mut out, format!("@conv:{}", t.title));
+                    }
+                }
+                for f in &self.thread_forks {
+                    let fid = format!("fork-{}", f.fork_id);
+                    if q.is_empty() || fid.contains(q) {
+                        push_capped(&mut out, format!("@conv:{fid}"));
+                    }
+                }
+                return out;
+            }
+            if let Some(q) = raw_q.strip_prefix("term:") {
+                for sa in &self.subagents {
+                    if q.is_empty() || sa.conversation_id.to_ascii_lowercase().contains(q) {
+                        push_capped(&mut out, format!("@term:{}", sa.conversation_id));
+                    }
+                }
+                return out;
+            }
+            if let Some(q) = raw_q.strip_prefix("rule:") {
+                for entry in self
+                    .customizations
+                    .rules
+                    .iter()
+                    .chain(self.customizations.skills.iter())
+                    .chain(self.customizations.hooks.iter())
+                {
+                    if q.is_empty() || entry.name.to_ascii_lowercase().contains(q) {
+                        push_capped(&mut out, format!("@rule:{}", entry.name));
+                    }
+                }
+                return out;
+            }
+            if let Some(q) = raw_q.strip_prefix("mcp:") {
+                for srv in &self.customizations.mcp_servers {
+                    if q.is_empty() || srv.name.to_ascii_lowercase().contains(q) {
+                        push_capped(&mut out, format!("@mcp:{}", srv.name));
+                    }
+                }
+                return out;
+            }
+            for f in workspace_files {
+                if raw_q.is_empty() || f.to_ascii_lowercase().contains(&raw_q) {
+                    push_capped(&mut out, format!("@{f}"));
+                }
+            }
+            for t in &self.threads {
+                if raw_q.is_empty() || t.title.to_ascii_lowercase().contains(&raw_q) {
+                    push_capped(&mut out, format!("@conv:{}", t.title));
+                }
+            }
+            for r in &self.customizations.rules {
+                if raw_q.is_empty() || r.name.to_ascii_lowercase().contains(&raw_q) {
+                    push_capped(&mut out, format!("@rule:{}", r.name));
+                }
+            }
+            for m in &self.customizations.mcp_servers {
+                if raw_q.is_empty() || m.name.to_ascii_lowercase().contains(&raw_q) {
+                    push_capped(&mut out, format!("@mcp:{}", m.name));
+                }
+            }
+            return out;
         }
         Vec::new()
     }
@@ -2159,7 +2273,10 @@ mod gpui_views {
                         items
                             .iter()
                             .take(6)
-                            .map(|i| i.name.as_str())
+                            .map(|i| match &i.trigger {
+                                Some(t) => format!("{} [{t}]", i.name),
+                                None => i.name.clone(),
+                            })
                             .collect::<Vec<_>>()
                             .join(", ")
                     };
@@ -2625,6 +2742,127 @@ mod gpui_views {
                             cx.notify();
                         }))
                         .child(format!("Keep Awake: {}", self.ag.settings_model.keep_awake)),
+                )
+                .child(
+                    div()
+                        .id("btn-set-scope")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(if self.ag.settings_project_scoped {
+                            chrome.bg_selection
+                        } else {
+                            chrome.bg_elevated
+                        }))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.ag.settings_project_scoped = !this.ag.settings_project_scoped;
+                            cx.notify();
+                        }))
+                        .child(if self.ag.settings_project_scoped {
+                            if self.ag.settings_workspace_trusted {
+                                "Scope: Project"
+                            } else {
+                                "Scope: Project (tighten-only)"
+                            }
+                        } else {
+                            "Scope: Global"
+                        }),
+                )
+                .child(
+                    div()
+                        .id("btn-set-width")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.ag.settings_compact_width = !this.ag.settings_compact_width;
+                            cx.notify();
+                        }))
+                        .child(if self.ag.settings_compact_width {
+                            "Width: Compact"
+                        } else {
+                            "Width: Wide"
+                        }),
+                )
+                .child(
+                    div()
+                        .id("btn-set-bg")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.ag.settings_run_in_background =
+                                !this.ag.settings_run_in_background;
+                            cx.notify();
+                        }))
+                        .child(format!(
+                            "Background: {}",
+                            self.ag.settings_run_in_background
+                        )),
+                )
+                .child(
+                    div()
+                        .id("btn-set-updates")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.ag.settings_auto_check_updates =
+                                !this.ag.settings_auto_check_updates;
+                            cx.notify();
+                        }))
+                        .child(format!(
+                            "Auto-Check Updates: {}",
+                            self.ag.settings_auto_check_updates
+                        )),
+                )
+                .child(
+                    div()
+                        .id("btn-set-clear-allow")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.ag.settings_model.command_allowlist.clear();
+                            this.ag.settings_model.browser_allowlist.clear();
+                            this.status_message = "Cleared command and browser allowlists.".to_owned();
+                            cx.notify();
+                        }))
+                        .child(format!(
+                            "Allowlists (cmd:{} deny:{} web:{}) [Clear]",
+                            self.ag.settings_model.command_allowlist.len(),
+                            self.ag.settings_model.command_denylist.len(),
+                            self.ag.settings_model.browser_allowlist.len()
+                        )),
                 )
                 .child(
                     div()
@@ -3826,7 +4064,7 @@ mod tests {
         let files = vec!["src/main.rs".to_owned(), "src/router.rs".to_owned()];
 
         state.chat_composer.input = "/pl".to_owned();
-        assert_eq!(state.chat_typeahead(&files), vec!["/plan"]);
+        assert_eq!(state.chat_typeahead(&files), vec!["/plan", "/plugin"]);
         assert!(state.apply_chat_typeahead_top(&files));
         assert_eq!(state.chat_composer.input, "/plan ");
 
@@ -3939,5 +4177,70 @@ mod tests {
         assert_eq!(req.non_workspace_file_access.as_deref(), Some("deny"));
         assert_eq!(req.browser_allowlist, Some(vec!["example.com".to_owned()]));
         Ok(())
+    }
+
+    #[test]
+    fn phase6_workflows_five_mentions_and_settings_scope() {
+        let mut state = AntigravityDeskState::default();
+        for cmd in ["/goal", "/grill-me", "/teamwork", "/boost", "/learn"] {
+            state.chat_composer.input = format!("{cmd} test task");
+            let msg = state.submit_chat_composer();
+            assert!(msg.contains(cmd), "unexpected status: {msg}");
+        }
+        state.threads.push(ThreadRecord {
+            id: "t1".to_owned(),
+            title: "auth-fix".to_owned(),
+            provider: "local".to_owned(),
+            model: "local-default".to_owned(),
+            env_mode: srx_proto::ThreadEnvMode::Local,
+            worktree_id: None,
+            session_id: None,
+            status: srx_proto::ThreadStatus::Active,
+            turn_count: 0,
+            queued_count: 0,
+            created_ns: 0,
+            updated_ns: 0,
+        });
+        state.customizations.rules.push(srx_proto::CustomizationEntryDto {
+            name: "always".to_owned(),
+            path: ".agents/rules/always.md".to_owned(),
+            scope: "workspace".to_owned(),
+            trigger: Some("always_on".to_owned()),
+            enabled: true,
+        });
+        state.customizations.mcp_servers.push(srx_proto::CustomizationEntryDto {
+            name: "docs".to_owned(),
+            path: ".agents/mcp_config.json".to_owned(),
+            scope: "workspace".to_owned(),
+            trigger: None,
+            enabled: true,
+        });
+        state.subagents.push(SubagentDto {
+            conversation_id: "sa-1".to_owned(),
+            type_name: "research".to_owned(),
+            role: "Scout".to_owned(),
+            state: "running".to_owned(),
+            workspace_mode: "inherit".to_owned(),
+            inbox_len: 0,
+            created_ns: 0,
+        });
+
+        let files = vec!["src/main.rs".to_owned()];
+        state.chat_composer.input = "@main".to_owned();
+        assert!(state.chat_typeahead(&files).iter().any(|x| x == "@src/main.rs"));
+        state.chat_composer.input = "@conv:auth".to_owned();
+        assert!(state.chat_typeahead(&files).iter().any(|x| x == "@conv:auth-fix"));
+        state.chat_composer.input = "@term:sa".to_owned();
+        assert!(state.chat_typeahead(&files).iter().any(|x| x == "@term:sa-1"));
+        state.chat_composer.input = "@rule:alw".to_owned();
+        assert!(state.chat_typeahead(&files).iter().any(|x| x == "@rule:always"));
+        state.chat_composer.input = "@mcp:doc".to_owned();
+        assert!(state.chat_typeahead(&files).iter().any(|x| x == "@mcp:docs"));
+
+        state.settings_project_scoped = true;
+        state.settings_workspace_trusted = false;
+        let req = state.to_settings_update_req();
+        assert!(req.project_scoped);
+        assert!(!req.trusted_workspace);
     }
 }
