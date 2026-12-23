@@ -1114,6 +1114,196 @@ impl DesktopDaemonClient {
         let mut client = self.connect()?;
         call_empty(&mut client, srx_proto::CMD_MACHINE_LIST)
     }
+
+    /// Creates a durable OpenCode chat session (`CMD_CHAT_SESSION_CREATE`).
+    #[cfg(unix)]
+    pub fn create_chat_session(
+        &self,
+        req: &srx_proto::ChatSessionCreateReq,
+    ) -> Result<srx_proto::ChatSessionRecord, SurfaceError> {
+        let mut client = self.connect()?;
+        call_json(&mut client, srx_proto::CMD_CHAT_SESSION_CREATE, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn create_chat_session(
+        &self,
+        _req: &srx_proto::ChatSessionCreateReq,
+    ) -> Result<srx_proto::ChatSessionRecord, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
+    /// Fetches one durable chat session with nodes and inbox (`CMD_CHAT_SESSION_GET`).
+    #[cfg(unix)]
+    pub fn get_chat_session(
+        &self,
+        session_id: &str,
+    ) -> Result<srx_proto::ChatSessionDetailResp, SurfaceError> {
+        let mut client = self.connect()?;
+        call_json(
+            &mut client,
+            srx_proto::CMD_CHAT_SESSION_GET,
+            &srx_proto::ChatSessionIdReq {
+                session_id: session_id.to_owned(),
+            },
+        )
+    }
+
+    #[cfg(not(unix))]
+    pub fn get_chat_session(
+        &self,
+        _session_id: &str,
+    ) -> Result<srx_proto::ChatSessionDetailResp, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
+    /// Executes two-phase chat revert (`CMD_CHAT_REVERT`).
+    #[cfg(unix)]
+    pub fn revert_chat(
+        &self,
+        req: &srx_proto::ChatRevertReq,
+    ) -> Result<srx_proto::ChatRevertResp, SurfaceError> {
+        let mut client = self.connect()?;
+        call_json(&mut client, srx_proto::CMD_CHAT_REVERT, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn revert_chat(
+        &self,
+        _req: &srx_proto::ChatRevertReq,
+    ) -> Result<srx_proto::ChatRevertResp, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
+    /// Compacts older turns in a chat session (`CMD_CHAT_COMPACT`).
+    #[cfg(unix)]
+    pub fn compact_chat(
+        &self,
+        req: &srx_proto::ChatCompactReq,
+    ) -> Result<srx_proto::ChatCompactResp, SurfaceError> {
+        let mut client = self.connect()?;
+        call_json(&mut client, srx_proto::CMD_CHAT_COMPACT, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn compact_chat(
+        &self,
+        _req: &srx_proto::ChatCompactReq,
+    ) -> Result<srx_proto::ChatCompactResp, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
+    /// Adds, updates, or removes a remote SSH/WSL/relay machine (`CMD_MACHINE_MANAGE`).
+    #[cfg(unix)]
+    pub fn manage_machine(
+        &self,
+        req: &srx_proto::MachineManageReq,
+    ) -> Result<Vec<srx_proto::MachineRecord>, SurfaceError> {
+        let mut client = self.connect()?;
+        call_json(&mut client, srx_proto::CMD_MACHINE_MANAGE, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn manage_machine(
+        &self,
+        _req: &srx_proto::MachineManageReq,
+    ) -> Result<Vec<srx_proto::MachineRecord>, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
+    /// Manages OS-keychain provider account references (refuses raw secrets) (`CMD_AUTH_PROVIDER`).
+    #[cfg(unix)]
+    pub fn auth_provider(
+        &self,
+        req: &srx_proto::AuthProviderReq,
+    ) -> Result<srx_proto::AuthProviderResp, SurfaceError> {
+        let mut client = self.connect()?;
+        call_json(&mut client, srx_proto::CMD_AUTH_PROVIDER, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn auth_provider(
+        &self,
+        _req: &srx_proto::AuthProviderReq,
+    ) -> Result<srx_proto::AuthProviderResp, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
+    #[cfg(not(unix))]
+    pub fn list_chat_sessions(&self) -> Result<Vec<srx_proto::ChatSessionRecord>, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
+    #[cfg(not(unix))]
+    pub fn send_chat_prompt(
+        &self,
+        _req: &srx_proto::ChatPromptReq,
+    ) -> Result<srx_proto::ChatPromptResp, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
+    #[cfg(not(unix))]
+    pub fn sync_pins(
+        &self,
+        _req: &srx_proto::PinSyncReq,
+    ) -> Result<srx_proto::PinSyncResp, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
+    #[cfg(not(unix))]
+    pub fn add_diff_comment(
+        &self,
+        _req: &srx_proto::DiffCommentAddReq,
+    ) -> Result<srx_proto::DiffCommentRecord, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
+    #[cfg(not(unix))]
+    pub fn list_diff_comments(
+        &self,
+        _file_path: Option<String>,
+    ) -> Result<Vec<srx_proto::DiffCommentRecord>, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
+    #[cfg(not(unix))]
+    pub fn voice_session(
+        &self,
+        _req: &srx_proto::VoiceSessionReq,
+    ) -> Result<srx_proto::VoiceSessionResp, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
+    #[cfg(not(unix))]
+    pub fn list_machines(&self) -> Result<Vec<srx_proto::MachineRecord>, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
 }
 
 #[cfg(unix)]

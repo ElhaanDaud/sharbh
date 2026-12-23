@@ -1,0 +1,224 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Live `srxd` OpenCode Desktop parity integration tests for `srx-ui`.
+
+#[cfg(unix)]
+mod unix_ui_opencode_tests {
+    use srx_proto::{
+        AuthProviderReq, ChatCompactReq, ChatPromptReq, ChatRevertReq, ChatSessionCreateReq,
+        DiffCommentAddReq, InboxDeliveryMode, MachineManageReq, PinSyncAction, PinSyncReq,
+        RevertPhaseDto, VoiceSessionReq,
+    };
+    use srx_ui::{DesktopDaemonClient, OpenCodeDeskState};
+    use std::fs;
+    use std::path::PathBuf;
+    use std::process::{Child, Command};
+    use std::thread;
+    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+    struct ChildGuard(Child);
+
+    impl Drop for ChildGuard {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("srx-{tag}-{nanos}"));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir {tag}: {e}"));
+        dir
+    }
+
+    fn find_srxd() -> PathBuf {
+        if let Ok(exe) = std::env::current_exe() {
+            for ancestor in exe.ancestors() {
+                let candidate = ancestor.join("srxd");
+                if candidate.is_file() {
+                    return candidate;
+                }
+            }
+        }
+        panic!("missing sibling srxd binary (run `cargo build -p srxd --no-default-features`)");
+    }
+
+    #[test]
+    fn live_srxd_desktop_opencode_client_and_desk_state() {
+        let srxd_bin = find_srxd();
+        let state_dir = temp_dir("ui-oc-s");
+        let work_dir = temp_dir("ui-oc-w");
+
+        let _srxd = ChildGuard(
+            Command::new(&srxd_bin)
+                .args(["--state-dir"])
+                .arg(&state_dir)
+                .args(["--workspace"])
+                .arg(&work_dir)
+                .spawn()
+                .unwrap_or_else(|e| panic!("spawn srxd: {e}")),
+        );
+
+        let sock = state_dir.join("client.sock");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !sock.exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(25));
+        }
+        assert!(sock.exists(), "srxd client.sock did not appear");
+
+        let client = DesktopDaemonClient::new(state_dir.clone());
+        let created = client
+            .create_chat_session(&ChatSessionCreateReq::default())
+            .unwrap_or_else(|e| panic!("create_chat_session: {e}"));
+        let sid = created.session_id.clone();
+
+        let p = client
+            .send_chat_prompt(&ChatPromptReq {
+                session_id: sid.clone(),
+                prompt: "hello desktop".to_owned(),
+                delivery: InboxDeliveryMode::Steer,
+                agent_mode: "Build".to_owned(),
+                model_id: None,
+                attachments: Vec::new(),
+                btw: false,
+            })
+            .unwrap_or_else(|e| panic!("send_chat_prompt: {e}"));
+        assert!(!p.btw);
+
+        let detail_before_btw = client
+            .get_chat_session(&sid)
+            .unwrap_or_else(|e| panic!("get_chat_session: {e}"));
+        let nodes_before = detail_before_btw.nodes.len();
+
+        let btw = client
+            .send_chat_prompt(&ChatPromptReq {
+                session_id: sid.clone(),
+                prompt: "read-only note".to_owned(),
+                delivery: InboxDeliveryMode::Steer,
+                agent_mode: "Build".to_owned(),
+                model_id: None,
+                attachments: Vec::new(),
+                btw: true,
+            })
+            .unwrap_or_else(|e| panic!("send btw: {e}"));
+        assert!(btw.btw);
+
+        let detail_after_btw = client
+            .get_chat_session(&sid)
+            .unwrap_or_else(|e| panic!("get_chat_session after btw: {e}"));
+        assert_eq!(detail_after_btw.nodes.len(), nodes_before);
+
+        let compacted = client
+            .compact_chat(&ChatCompactReq {
+                session_id: sid.clone(),
+                target_ratio_pct: None,
+            })
+            .unwrap_or_else(|e| panic!("compact_chat: {e}"));
+        assert_eq!(compacted.session_id, sid);
+
+        let undone = client
+            .revert_chat(&ChatRevertReq {
+                session_id: sid.clone(),
+                phase: RevertPhaseDto::Undo,
+                target_node_id: None,
+            })
+            .unwrap_or_else(|e| panic!("revert_chat undo: {e}"));
+        assert_eq!(undone.phase, "undo");
+
+        let pins = client
+            .sync_pins(&PinSyncReq {
+                action: PinSyncAction::Replace,
+                session_ids: vec![sid.clone()],
+            })
+            .unwrap_or_else(|e| panic!("sync_pins: {e}"));
+        assert_eq!(pins.pinned_ids, vec![sid.clone()]);
+
+        let comment = client
+            .add_diff_comment(&DiffCommentAddReq {
+                worktree_id: None,
+                file_path: "src/lib.rs".to_owned(),
+                content_hash: "a".repeat(64),
+                line_start: 10,
+                line_end: 12,
+                author: "reviewer".to_owned(),
+                body: "Check error bound.".to_owned(),
+            })
+            .unwrap_or_else(|e| panic!("add_diff_comment: {e}"));
+        let comments = client
+            .list_diff_comments(Some("src/lib.rs".to_owned()))
+            .unwrap_or_else(|e| panic!("list_diff_comments: {e}"));
+        assert_eq!(comments.len(), 1);
+        assert_eq!(comments[0].annotation_id, comment.annotation_id);
+
+        // Voice safety gate blocks destructive voice confirmation.
+        let voice = client
+            .voice_session(&VoiceSessionReq {
+                session_id: Some(sid.clone()),
+                action: "confirm".to_owned(),
+                transcript_utf8: Some("rm -rf / approve".to_owned()),
+                audio_digest_hex: None,
+                confidence_bps: 9900,
+            })
+            .unwrap_or_else(|e| panic!("voice_session: {e}"));
+        assert!(voice.requires_confirmation);
+        assert!(voice.blocked_reason.is_some());
+
+        // Remote machine add/list/remove.
+        let added = client
+            .manage_machine(&MachineManageReq {
+                action: "add".to_owned(),
+                machine_id: None,
+                label: "buildbox".to_owned(),
+                transport: "ssh".to_owned(),
+                host: "buildbox.internal".to_owned(),
+                user: Some("dev".to_owned()),
+            })
+            .unwrap_or_else(|e| panic!("manage_machine add: {e}"));
+        assert_eq!(added.len(), 1);
+        assert_eq!(client.list_machines().unwrap_or_default().len(), 1);
+
+        // Auth provider refuses raw API keys and accepts OS-keychain references.
+        assert!(
+            client
+                .auth_provider(&AuthProviderReq {
+                    action: "login".to_owned(),
+                    provider_id: Some("openai".to_owned()),
+                    account_label: Some("work".to_owned()),
+                    keyring_ref: Some("sk-1234567890abcdefghijklmnop".to_owned()),
+                })
+                .is_err()
+        );
+        let stored = client
+            .auth_provider(&AuthProviderReq {
+                action: "login".to_owned(),
+                provider_id: Some("openai".to_owned()),
+                account_label: Some("work".to_owned()),
+                keyring_ref: Some("keychain://openai/work".to_owned()),
+            })
+            .unwrap_or_else(|e| panic!("auth_provider keychain ref: {e}"));
+        assert_eq!(stored.accounts.len(), 1);
+
+        // Project into OpenCodeDeskState.
+        let mut desk = OpenCodeDeskState {
+            sessions: client.list_chat_sessions().unwrap_or_default(),
+            pinned_ids: pins.pinned_ids,
+            diff_comments: comments,
+            machines: added,
+            ..OpenCodeDeskState::default()
+        };
+        desk.update_viewport_width(640);
+        assert_eq!(desk.sessions.len(), 1);
+        assert_eq!(desk.pinned_ids.len(), 1);
+        assert_eq!(desk.diff_comments.len(), 1);
+        assert_eq!(desk.machines.len(), 1);
+
+        let _ = fs::remove_dir_all(&state_dir);
+        let _ = fs::remove_dir_all(&work_dir);
+    }
+}

@@ -876,6 +876,22 @@ impl SharbhDesktopView {
                     state.pending_approval_count,
                     state.open_gate_count
                 );
+                #[cfg(unix)]
+                if let Some(sd) = self.shell.daemon_state_dir() {
+                    let client = DesktopDaemonClient::new(sd);
+                    if let Ok(sessions) = client.list_chat_sessions() {
+                        self.oc.sessions = sessions;
+                    }
+                    if let Ok(pins) = client.sync_pins(&srx_proto::PinSyncReq::default()) {
+                        self.oc.pinned_ids = pins.pinned_ids;
+                    }
+                    if let Ok(comments) = client.list_diff_comments(None) {
+                        self.oc.diff_comments = comments;
+                    }
+                    if let Ok(machines) = client.list_machines() {
+                        self.oc.machines = machines;
+                    }
+                }
             }
             Err(err) => {
                 self.status_message = format!("Sync failed: {err}");
@@ -6471,12 +6487,60 @@ impl SharbhDesktopView {
             }
         }
 
+        let mut oc_panel = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .p_2()
+            .rounded_sm()
+            .bg(rgba8_to_gpui(chrome.bg_elevated))
+            .border_1()
+            .border_color(rgba8_to_gpui(chrome.border_subtle))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                    .child(format!(
+                        "Durable Chat Sessions (OpenCode) — {} | voice: {}",
+                        self.oc.sessions.len(),
+                        self.oc.voice_status
+                    )),
+            );
+        if self.oc.sessions.is_empty() {
+            oc_panel = oc_panel.child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                    .child("No durable chat sessions yet."),
+            );
+        } else {
+            for s in self.oc.sessions.iter().take(12) {
+                let pinned = self.oc.pinned_ids.iter().any(|p| p == &s.session_id);
+                let pin_tag = if pinned { " [pin]" } else { "" };
+                oc_panel = oc_panel.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .child(format!("{}{} ({})", s.session_id, pin_tag, s.agent_mode)),
+                );
+            }
+        }
+        if let Some(btw) = &self.oc.btw_answer {
+            oc_panel = oc_panel.child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                    .child(format!("btw (read-only): {btw}")),
+            );
+        }
+
         div()
             .flex()
             .flex_col()
             .flex_1()
             .gap_3()
             .child(list)
+            .child(oc_panel)
             .child(self.render_terminal_canvas(None, cx))
     }
 
@@ -8047,6 +8111,38 @@ impl SharbhDesktopView {
                     .child(hunk_list)
                     .child(viewer),
             )
+            .when(!self.oc.diff_comments.is_empty(), |el| {
+                let mut panel = div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .p_2()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .child(format!(
+                                "Hash-Anchored Diff Comments ({})",
+                                self.oc.diff_comments.len()
+                            )),
+                    );
+                for c in self.oc.diff_comments.iter().take(12) {
+                    panel = panel.child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_muted))
+                            .child(format!(
+                                "{}:{}-{} [{}]: {}",
+                                c.file_path, c.line_start, c.line_end, c.author, c.body
+                            )),
+                    );
+                }
+                el.child(panel)
+            })
     }
 
     fn render_approvals_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
@@ -8312,6 +8408,13 @@ impl SharbhDesktopView {
             }
         }
 
+        let qr_uri = self.oc.last_pair_qr_uri.clone().or_else(|| {
+            devices
+                .iter()
+                .find(|d| !d.revoked)
+                .map(|d| format!("sharbh://pair?code={}", d.ticket_code))
+        });
+
         div()
             .flex()
             .flex_col()
@@ -8337,6 +8440,32 @@ impl SharbhDesktopView {
                             .child("New Pair Ticket"),
                     ),
                 )
+            })
+            .when(!kiosk && qr_uri.is_some(), |el| {
+                let uri = qr_uri.unwrap_or_default();
+                let mut qr_box = div()
+                    .flex()
+                    .flex_col()
+                    .p_2()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_muted))
+                            .child(format!("Pairing QR preview: {uri}")),
+                    );
+                for row in crate::opencode_desk::OpenCodeDeskState::pairing_qr_rows(&uri) {
+                    qr_box = qr_box.child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .child(row),
+                    );
+                }
+                el.child(qr_box)
             })
             .child(list)
     }
