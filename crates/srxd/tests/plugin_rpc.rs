@@ -306,3 +306,144 @@ fn plugin_rpc_rejects_malformed_ids_scopes_digests_and_bidi()
     let _ = std::fs::remove_dir_all(&workspace);
     Ok(())
 }
+
+#[test]
+fn plugin_rpc_ui_slot_patch_list_and_five_fault_quarantine_eviction()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_proto::{
+        PluginFaultPushReq, PluginFaultPushResp, PluginUiSlotListResp, PluginUiSlotPatchReq,
+        UiSlotNode, UiSlotTree,
+    };
+
+    let state_dir = temp_dir("slot-fault-state");
+    let workspace = temp_dir("slot-fault-ws");
+    let rt = DaemonRuntime::open(DaemonConfig::zero_config(
+        state_dir.clone(),
+        workspace.clone(),
+    ))?;
+    let digest = format!("blake3:{}", "ef".repeat(32));
+
+    let install_req = PluginInstallReq {
+        plugin_id: "acme/slot-demo".to_owned(),
+        bundle_cas_digest: digest.clone(),
+        manifest_jcs_sha256: format!("sha256:{}", "cd".repeat(32)),
+        scope: "UserGlobal".to_owned(),
+        trust_rank: TrustRank::VerifiedArtifact,
+        license_spdx: "MIT".to_owned(),
+        source_uri: "file:///tmp/acme-slot-demo".to_owned(),
+        tap_id: None,
+        activate: true,
+    };
+    rt.handle_rpc(
+        SocketPlane::Client,
+        &make_env(rpc_kind::PLUGIN_INSTALL, &install_req)?,
+    )?;
+
+    let slot = UiSlotTree {
+        schema_version: 1,
+        plugin_id: "acme/slot-demo".to_owned(),
+        slot_id: "status".to_owned(),
+        title: "Slot Demo".to_owned(),
+        nodes: vec![UiSlotNode::Text("Healthy".to_owned())],
+    };
+
+    // Mismatched plugin_id and BiDi title must fail closed.
+    assert!(
+        rt.handle_rpc(
+            SocketPlane::Client,
+            &make_env(
+                rpc_kind::PLUGIN_UI_SLOT_PATCH,
+                &PluginUiSlotPatchReq {
+                    plugin_id: "acme/other".to_owned(),
+                    slot: slot.clone(),
+                },
+            )?
+        )
+        .is_err()
+    );
+    let mut bidi_slot = slot.clone();
+    bidi_slot.title = "bad\u{202E}title".to_owned();
+    assert!(
+        rt.handle_rpc(
+            SocketPlane::Client,
+            &make_env(
+                rpc_kind::PLUGIN_UI_SLOT_PATCH,
+                &PluginUiSlotPatchReq {
+                    plugin_id: "acme/slot-demo".to_owned(),
+                    slot: bidi_slot,
+                },
+            )?
+        )
+        .is_err()
+    );
+
+    // Valid slot publishes and is visible via PLUGIN_UI_SLOT_LIST (0x0F0B).
+    rt.handle_rpc(
+        SocketPlane::Client,
+        &make_env(
+            rpc_kind::PLUGIN_UI_SLOT_PATCH,
+            &PluginUiSlotPatchReq {
+                plugin_id: "acme/slot-demo".to_owned(),
+                slot,
+            },
+        )?,
+    )?;
+    let (list_bytes, _) = rt.handle_rpc(
+        SocketPlane::Client,
+        &RpcEnvelope {
+            proto_version: ProtoVersion { major: 1, minor: 0 },
+            kind: rpc_kind::PLUGIN_UI_SLOT_LIST,
+            ext_bytes: Vec::new(),
+            body_bytes: Vec::new(),
+        },
+    )?;
+    let listed: PluginUiSlotListResp = serde_json::from_slice(&list_bytes)?;
+    assert!(!listed.safe_mode);
+    assert_eq!(listed.slots.len(), 1);
+    assert_eq!(listed.slots[0].plugin_id, "acme/slot-demo");
+
+    // 5 faults via PLUGIN_STATE_PUSH (0x0F09) quarantine, cancel, and evict UI slots.
+    let fault = PluginFaultPushReq {
+        plugin_id: "acme/slot-demo".to_owned(),
+        bundle_cas_digest: digest,
+        reason: "oom".to_owned(),
+    };
+    for idx in 1..=4 {
+        let (b, _) = rt.handle_rpc(
+            SocketPlane::Worker,
+            &make_env(rpc_kind::PLUGIN_STATE_PUSH, &fault)?,
+        )?;
+        let resp: PluginFaultPushResp = serde_json::from_slice(&b)?;
+        assert_eq!(resp.crash_count, idx);
+        assert!(!resp.quarantined);
+    }
+    let (b5, _) = rt.handle_rpc(
+        SocketPlane::Worker,
+        &make_env(rpc_kind::PLUGIN_STATE_PUSH, &fault)?,
+    )?;
+    let r5: PluginFaultPushResp = serde_json::from_slice(&b5)?;
+    assert_eq!(r5.crash_count, 5);
+    assert!(r5.quarantined);
+    assert_eq!(r5.state, PluginLifecycleState::Quarantined);
+    assert!(rt.is_plugin_cancelled("acme/slot-demo"));
+
+    let (after_bytes, _) = rt.handle_rpc(
+        SocketPlane::Client,
+        &RpcEnvelope {
+            proto_version: ProtoVersion { major: 1, minor: 0 },
+            kind: rpc_kind::PLUGIN_UI_SLOT_LIST,
+            ext_bytes: Vec::new(),
+            body_bytes: Vec::new(),
+        },
+    )?;
+    let after: PluginUiSlotListResp = serde_json::from_slice(&after_bytes)?;
+    assert!(
+        after.slots.is_empty(),
+        "quarantined plugin slots must be evicted"
+    );
+
+    drop(rt);
+    let _ = std::fs::remove_dir_all(&state_dir);
+    let _ = std::fs::remove_dir_all(&workspace);
+    Ok(())
+}

@@ -716,6 +716,27 @@ done\n",
             "chat_after_exp={chat_after_exp}"
         );
 
+        let slot_body = serde_json::to_vec(&srx_proto::PluginUiSlotPatchReq {
+            plugin_id: "acme/tui-live".to_owned(),
+            slot: clean_tree,
+        })
+        .unwrap_or_default();
+        rpc.call_raw(srx_proto::rpc_kind::PLUGIN_UI_SLOT_PATCH, slot_body)
+            .unwrap_or_else(|e| panic!("PLUGIN_UI_SLOT_PATCH: {e}"));
+        dispatch_submitted_line(
+            &mut app,
+            "/plugin slots",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let chat_after_slots = app.chat_lines.join("\n");
+        assert!(
+            chat_after_slots.contains("[plugin-slots] safe_mode=false count=1")
+                && chat_after_slots.contains("TUI Live Slot"),
+            "chat_after_slots={chat_after_slots}"
+        );
+
         drop(_srxd);
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);

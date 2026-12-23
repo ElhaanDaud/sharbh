@@ -384,6 +384,7 @@ pub struct DaemonSnapshot {
     pub customization_count: usize,
     pub plugins_safe_mode: bool,
     pub plugins: Vec<srx_proto::PluginSummaryDto>,
+    pub plugin_slots: Vec<srx_proto::UiSlotTree>,
     pub threads: Vec<ThreadRecord>,
     pub pending_device_approvals: usize,
 }
@@ -1176,6 +1177,13 @@ mod unix {
                 }
                 Err(_) => (false, Vec::new()),
             };
+        let plugin_slots = call_json::<srx_proto::PluginUiSlotListResp>(
+            &mut client,
+            rpc_kind::PLUGIN_UI_SLOT_LIST,
+            &[],
+        )
+        .map(|r| r.slots)
+        .unwrap_or_default();
         let mut threads: Vec<ThreadRecord> =
             call_json(&mut client, CMD_THREAD_LIST, &[]).unwrap_or_default();
         threads.truncate(MAX_DAEMON_ITEMS);
@@ -1210,6 +1218,7 @@ mod unix {
             customization_count,
             plugins_safe_mode,
             plugins,
+            plugin_slots,
             threads,
             pending_device_approvals,
         }
@@ -1245,6 +1254,13 @@ mod unix {
         resp.plugin.source_uri = sanitize_terminal_output(&resp.plugin.source_uri);
         resp.cedar_decision = sanitize_terminal_output(&resp.cedar_decision);
         Ok(resp)
+    }
+
+    pub fn list_plugin_slots(
+        state_dir: &Path,
+    ) -> Result<srx_proto::PluginUiSlotListResp, WebError> {
+        let mut client = connect(state_dir)?;
+        call_json(&mut client, rpc_kind::PLUGIN_UI_SLOT_LIST, &[])
     }
 
     pub fn search_marketplace(
@@ -3100,6 +3116,23 @@ pub fn list_daemon_plugins(state_dir: &Path) -> Result<srx_proto::PluginListResp
     #[cfg(unix)]
     {
         unix::list_plugins(state_dir)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = state_dir;
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Lists active validated plugin `UiSlotTree` entries read-only over `srxd` IPC (`0x0F0B`, `FF-174`).
+pub fn list_daemon_plugin_slots(
+    state_dir: &Path,
+) -> Result<srx_proto::PluginUiSlotListResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::list_plugin_slots(state_dir)
     }
     #[cfg(not(unix))]
     {

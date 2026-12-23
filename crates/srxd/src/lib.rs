@@ -262,6 +262,7 @@ pub struct DaemonRuntime {
     org_mdm_sha256: Option<String>,
     policy_bundle_sha256: String,
     active_plugin_cancels: Mutex<BTreeMap<String, Arc<AtomicBool>>>,
+    active_plugin_slots: Mutex<BTreeMap<(String, String), srx_proto::UiSlotTree>>,
     pub(crate) subagents: Mutex<Vec<antigravity::SubagentEntry>>,
     pub blob: blob::BlobRuntime,
 }
@@ -459,6 +460,7 @@ impl DaemonRuntime {
             org_mdm_sha256,
             policy_bundle_sha256,
             active_plugin_cancels: Mutex::new(BTreeMap::new()),
+            active_plugin_slots: Mutex::new(BTreeMap::new()),
             subagents: Mutex::new(Vec::new()),
             blob,
         })
@@ -1074,6 +1076,15 @@ impl DaemonRuntime {
                 let req: srx_proto::PluginActionReq = decode_json(&env.body_bytes)?;
                 encode_json(&self.handle_plugin_explain(&req)?)
             }
+            rpc_kind::PLUGIN_STATE_PUSH => {
+                let req: srx_proto::PluginFaultPushReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_plugin_state_push(&req)?)
+            }
+            rpc_kind::PLUGIN_UI_SLOT_PATCH => {
+                let req: srx_proto::PluginUiSlotPatchReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_plugin_ui_slot_patch(&req)?)
+            }
+            rpc_kind::PLUGIN_UI_SLOT_LIST => encode_json(&self.handle_plugin_ui_slot_list()?),
             rpc_kind::MARKET_SEARCH => {
                 if plane == SocketPlane::Worker {
                     return Err(DaemonError::UnauthorizedPlane(rpc_kind::MARKET_SEARCH));
@@ -3716,6 +3727,90 @@ impl DaemonRuntime {
         }
     }
 
+    fn evict_plugin_slots(&self, plugin_id: &str) {
+        if let Ok(mut slots) = self.active_plugin_slots.lock() {
+            slots.retain(|(pid, _), _| pid != plugin_id);
+        }
+    }
+
+    fn validate_ui_slot_tree_rpc(tree: &srx_proto::UiSlotTree) -> Result<(), DaemonError> {
+        let check_text = |field: &str, s: &str| -> Result<(), DaemonError> {
+            if s.len() > srx_proto::MAX_UI_SLOT_TEXT_BYTES || Self::has_unsafe_plugin_chars(s) {
+                return Err(DaemonError::BadRequest(format!(
+                    "invalid UiSlotTree field `{field}`"
+                )));
+            }
+            Ok(())
+        };
+        if tree.schema_version != 1 {
+            return Err(DaemonError::BadRequest(
+                "UiSlotTree schema_version must equal 1".to_owned(),
+            ));
+        }
+        Self::validate_rpc_plugin_id(&tree.plugin_id)?;
+        Self::validate_rpc_plugin_text("slot_id", &tree.slot_id, 64)?;
+        Self::validate_rpc_plugin_text("title", &tree.title, 256)?;
+        if tree.nodes.len() > srx_proto::MAX_UI_SLOT_NODES {
+            return Err(DaemonError::BadRequest(
+                "UiSlotTree exceeds MAX_UI_SLOT_NODES".to_owned(),
+            ));
+        }
+        for node in &tree.nodes {
+            match node {
+                srx_proto::UiSlotNode::Heading(s) | srx_proto::UiSlotNode::Text(s) => {
+                    check_text("text", s)?;
+                }
+                srx_proto::UiSlotNode::StatusRow {
+                    icon_id,
+                    label,
+                    value,
+                } => {
+                    check_text("icon_id", icon_id)?;
+                    check_text("label", label)?;
+                    check_text("value", value)?;
+                }
+                srx_proto::UiSlotNode::KeyValue { key, value } => {
+                    check_text("key", key)?;
+                    check_text("value", value)?;
+                }
+                srx_proto::UiSlotNode::Table { headers, rows } => {
+                    for h in headers {
+                        check_text("table_header", h)?;
+                    }
+                    for row in rows {
+                        for cell in row {
+                            check_text("table_cell", cell)?;
+                        }
+                    }
+                }
+                srx_proto::UiSlotNode::Diagnostic {
+                    severity,
+                    code,
+                    message,
+                } => {
+                    check_text("severity", severity)?;
+                    check_text("code", code)?;
+                    check_text("message", message)?;
+                }
+                srx_proto::UiSlotNode::ActionButton {
+                    action_id, label, ..
+                } => {
+                    check_text("action_id", action_id)?;
+                    check_text("label", label)?;
+                }
+            }
+        }
+        let encoded_len = serde_json::to_vec(tree)
+            .map_err(|e| DaemonError::BadRequest(format!("serialize UiSlotTree: {e}")))?
+            .len();
+        if encoded_len > srx_proto::MAX_UI_SLOT_PAYLOAD_BYTES {
+            return Err(DaemonError::BadRequest(
+                "UiSlotTree exceeds MAX_UI_SLOT_PAYLOAD_BYTES".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
     fn has_unsafe_plugin_chars(s: &str) -> bool {
         s.chars().any(|ch| {
             ch.is_control()
@@ -3957,6 +4052,7 @@ impl DaemonRuntime {
         Self::validate_rpc_plugin_id(&req.plugin_id)?;
         let now_ns = SystemClock.now_ns();
         self.signal_plugin_cancel(&req.plugin_id);
+        self.evict_plugin_slots(&req.plugin_id);
         let kernel = self
             .kernel_db
             .lock()
@@ -4010,6 +4106,7 @@ impl DaemonRuntime {
         Self::validate_rpc_plugin_id(&req.plugin_id)?;
         let now_ns = SystemClock.now_ns();
         self.signal_plugin_cancel(&req.plugin_id);
+        self.evict_plugin_slots(&req.plugin_id);
         let kernel = self
             .kernel_db
             .lock()
@@ -4246,6 +4343,7 @@ impl DaemonRuntime {
         let now_ns = SystemClock.now_ns();
         if req.target_kind == srx_proto::PluginRevocationTargetKind::PluginId {
             self.signal_plugin_cancel(&req.target_value);
+            self.evict_plugin_slots(&req.target_value);
         } else {
             let matching_ids: Vec<String> = {
                 let kernel = self
@@ -4270,6 +4368,7 @@ impl DaemonRuntime {
             };
             for pid in matching_ids {
                 self.signal_plugin_cancel(&pid);
+                self.evict_plugin_slots(&pid);
             }
         }
         let kernel = self
@@ -4395,6 +4494,143 @@ impl DaemonRuntime {
             cedar_decision: format!("{:?}", decision.verdict),
             policy_ids: decision.determining_policy_ids,
             quarantined_reason,
+        })
+    }
+
+    fn handle_plugin_state_push(
+        &self,
+        req: &srx_proto::PluginFaultPushReq,
+    ) -> Result<srx_proto::PluginFaultPushResp, DaemonError> {
+        Self::validate_rpc_plugin_id(&req.plugin_id)?;
+        Self::validate_rpc_plugin_text("bundle_cas_digest", &req.bundle_cas_digest, 256)?;
+        if !req.bundle_cas_digest.starts_with("blake3:")
+            && !req.bundle_cas_digest.starts_with("sha256:")
+        {
+            return Err(DaemonError::BadRequest(
+                "bundle_cas_digest must start with blake3: or sha256:".to_owned(),
+            ));
+        }
+        Self::validate_rpc_plugin_text("reason", &req.reason, 512)?;
+        let now_ns = SystemClock.now_ns();
+        let (health, quarantined, state) = {
+            let kernel = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel lock poisoned".to_owned()))?;
+            let _ = kernel
+                .get_plugin_installed(&req.plugin_id)
+                .map_err(|e| DaemonError::Store(e.to_string()))?
+                .ok_or_else(|| {
+                    DaemonError::BadRequest(format!("plugin `{}` not found", req.plugin_id))
+                })?;
+            let (health, quarantined) = kernel
+                .record_plugin_fault(&req.plugin_id, &req.bundle_cas_digest, &req.reason, now_ns)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            let state = kernel
+                .get_plugin_installed(&req.plugin_id)
+                .map_err(|e| DaemonError::Store(e.to_string()))?
+                .map_or(srx_proto::PluginLifecycleState::Quarantined, |r| r.state);
+            (health, quarantined, state)
+        };
+        if quarantined {
+            self.signal_plugin_cancel(&req.plugin_id);
+            self.evict_plugin_slots(&req.plugin_id);
+        }
+        Ok(srx_proto::PluginFaultPushResp {
+            plugin_id: req.plugin_id.clone(),
+            crash_count: health.crash_count,
+            quarantined,
+            state,
+        })
+    }
+
+    fn handle_plugin_ui_slot_patch(
+        &self,
+        req: &srx_proto::PluginUiSlotPatchReq,
+    ) -> Result<srx_proto::UiSlotTree, DaemonError> {
+        const MAX_ACTIVE_PLUGIN_UI_SLOTS: usize = 128;
+        if self.plugins_disabled() {
+            return Err(DaemonError::Policy(
+                "cannot mount plugin UI slot while --safe-mode or --no-plugins is set".to_owned(),
+            ));
+        }
+        Self::validate_rpc_plugin_id(&req.plugin_id)?;
+        if req.slot.plugin_id != req.plugin_id {
+            return Err(DaemonError::BadRequest(
+                "UiSlotTree plugin_id does not match request plugin_id".to_owned(),
+            ));
+        }
+        Self::validate_ui_slot_tree_rpc(&req.slot)?;
+        let now_ns = SystemClock.now_ns();
+        {
+            let kernel = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel lock poisoned".to_owned()))?;
+            let rec = kernel
+                .get_plugin_installed(&req.plugin_id)
+                .map_err(|e| DaemonError::Store(e.to_string()))?
+                .ok_or_else(|| {
+                    DaemonError::BadRequest(format!("plugin `{}` not found", req.plugin_id))
+                })?;
+            if rec.state != srx_proto::PluginLifecycleState::Active {
+                return Err(DaemonError::Policy(format!(
+                    "plugin `{}` must be Active to publish UI slots",
+                    req.plugin_id
+                )));
+            }
+            if kernel
+                .is_plugin_revoked(
+                    &rec.plugin_id,
+                    &rec.bundle_cas_digest,
+                    rec.signer_key_pin.as_deref(),
+                    now_ns,
+                )
+                .map_err(|e| DaemonError::Store(e.to_string()))?
+            {
+                return Err(DaemonError::Policy(format!(
+                    "plugin `{}` is revoked",
+                    req.plugin_id
+                )));
+            }
+        }
+        if self.is_plugin_cancelled(&req.plugin_id) {
+            return Err(DaemonError::Policy(format!(
+                "plugin `{}` is cancelled",
+                req.plugin_id
+            )));
+        }
+        let mut slots = self
+            .active_plugin_slots
+            .lock()
+            .map_err(|_| DaemonError::Store("plugin slots lock poisoned".to_owned()))?;
+        let key = (req.plugin_id.clone(), req.slot.slot_id.clone());
+        if !slots.contains_key(&key) && slots.len() >= MAX_ACTIVE_PLUGIN_UI_SLOTS {
+            return Err(DaemonError::BadRequest(
+                "active plugin UI slot cap reached".to_owned(),
+            ));
+        }
+        slots.insert(key, req.slot.clone());
+        Ok(req.slot.clone())
+    }
+
+    fn handle_plugin_ui_slot_list(&self) -> Result<srx_proto::PluginUiSlotListResp, DaemonError> {
+        if self.plugins_disabled() {
+            return Ok(srx_proto::PluginUiSlotListResp {
+                safe_mode: true,
+                slots: Vec::new(),
+            });
+        }
+        let slots = self
+            .active_plugin_slots
+            .lock()
+            .map_err(|_| DaemonError::Store("plugin slots lock poisoned".to_owned()))?
+            .values()
+            .cloned()
+            .collect();
+        Ok(srx_proto::PluginUiSlotListResp {
+            safe_mode: false,
+            slots,
         })
     }
 

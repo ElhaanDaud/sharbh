@@ -1784,6 +1784,24 @@ impl DaemonBridge {
     pub fn explain_plugin(&self, _plugin_id: &str) -> Result<srx_proto::PluginExplainResp, String> {
         Err("daemon IPC unavailable on this platform".to_owned())
     }
+
+    /// Lists active validated plugin `UiSlotTree` entries over `srxd` IPC (`0x0F0B`, `FF-169`).
+    #[cfg(unix)]
+    pub fn list_plugin_slots(&self) -> Result<srx_proto::PluginUiSlotListResp, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| format!("cannot connect to srxd: {e}"))?;
+        let bytes = client
+            .call_raw(rpc_kind::PLUGIN_UI_SLOT_LIST, Vec::new())
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&bytes).map_err(|e| format!("invalid PLUGIN_UI_SLOT_LIST JSON: {e}"))
+    }
+
+    /// Returns an explicit error when Unix IPC is unavailable.
+    #[cfg(not(unix))]
+    pub fn list_plugin_slots(&self) -> Result<srx_proto::PluginUiSlotListResp, String> {
+        Err("daemon IPC unavailable on this platform".to_owned())
+    }
 }
 
 fn parse_action_risk(raw: &str) -> Result<ActionRisk, String> {

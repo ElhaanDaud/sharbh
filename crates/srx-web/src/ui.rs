@@ -2077,7 +2077,11 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
     );
     let plugins_panel_html = format!(
         "<div class=\"card-spacer\">{}</div>",
-        render_plugin_catalog_html(view.daemon.plugins_safe_mode, &view.daemon.plugins, &[])
+        render_plugin_catalog_html(
+            view.daemon.plugins_safe_mode,
+            &view.daemon.plugins,
+            &view.daemon.plugin_slots
+        )
     );
     let worker_summary_html = format!(
         "<div class=\"card-spacer\"><h3>{ic_cpu}Workers</h3>{worker_actions_html}\

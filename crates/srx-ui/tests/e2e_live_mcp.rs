@@ -655,10 +655,38 @@ done\n",
             .unwrap_or_else(|e| panic!("PLUGIN_INSTALL: {e}"));
 
         let bridge = srx_ui::UiDaemonBridge::new(state_dir.clone());
+        let slot_body = serde_json::to_vec(&srx_proto::PluginUiSlotPatchReq {
+            plugin_id: "acme/ui-live".to_owned(),
+            slot: srx_proto::UiSlotTree {
+                schema_version: 1,
+                plugin_id: "acme/ui-live".to_owned(),
+                slot_id: "status".to_owned(),
+                title: "UI Live Slot".to_owned(),
+                nodes: vec![srx_proto::UiSlotNode::Text("OK".to_owned())],
+            },
+        })
+        .unwrap_or_default();
+        rpc.call_raw(srx_proto::rpc_kind::PLUGIN_UI_SLOT_PATCH, slot_body)
+            .unwrap_or_else(|e| panic!("PLUGIN_UI_SLOT_PATCH: {e}"));
+
         let snap = bridge.poll();
         assert!(snap.connected);
         assert!(!snap.plugins_safe_mode);
         assert!(snap.plugins.iter().any(|p| p.plugin_id == "acme/ui-live"));
+        assert!(
+            snap.plugin_slots
+                .iter()
+                .any(|s| s.plugin_id == "acme/ui-live" && s.title == "UI Live Slot")
+        );
+        let slots_resp = bridge
+            .list_plugin_slots()
+            .unwrap_or_else(|e| panic!("list_plugin_slots: {e}"));
+        assert!(
+            slots_resp
+                .slots
+                .iter()
+                .any(|s| s.plugin_id == "acme/ui-live")
+        );
 
         let list = bridge
             .list_plugins()

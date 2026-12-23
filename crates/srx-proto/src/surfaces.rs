@@ -854,6 +854,41 @@ pub struct PluginActionResp {
     pub revoked_count: u64,
 }
 
+/// Request payload for `PLUGIN_STATE_PUSH` (`0x0F09`): report a plugin runtime fault.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginFaultPushReq {
+    pub plugin_id: String,
+    pub bundle_cas_digest: String,
+    pub reason: String,
+}
+
+/// Response payload for `PLUGIN_STATE_PUSH` (`0x0F09`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginFaultPushResp {
+    pub plugin_id: String,
+    pub crash_count: u32,
+    pub quarantined: bool,
+    pub state: PluginLifecycleState,
+}
+
+/// Request payload for `PLUGIN_UI_SLOT_PATCH` (`0x0F0A`): publish or update a validated `UiSlotTree`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginUiSlotPatchReq {
+    pub plugin_id: String,
+    pub slot: UiSlotTree,
+}
+
+/// Response payload for `PLUGIN_UI_SLOT_LIST` (`0x0F0B`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginUiSlotListResp {
+    pub safe_mode: bool,
+    pub slots: Vec<UiSlotTree>,
+}
+
 /// Maximum encoded plaintext byte length for `PushEventKind::Plugin` (`4`) inside a `2,600 B` box.
 pub const MAX_PLUGIN_PUSH_PAYLOAD_BYTES: usize = 2_048;
 /// Maximum capability summary buckets carried inside [`PluginPushApprovalCard`].

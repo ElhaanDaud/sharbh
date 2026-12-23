@@ -53,6 +53,7 @@ pub struct DaemonSnapshot {
     pub pending_approvals: usize,
     pub plugins_safe_mode: bool,
     pub plugins: Vec<srx_proto::PluginSummaryDto>,
+    pub plugin_slots: Vec<srx_proto::UiSlotTree>,
 }
 
 /// Polls a local `srxd` daemon's `client.sock` for worktrees, sessions, and approvals.
@@ -105,6 +106,11 @@ impl UiDaemonBridge {
             snapshot.plugins_safe_mode = list.safe_mode;
             snapshot.plugins = list.plugins;
         }
+        if let Ok(bytes) = client.call_raw(rpc_kind::PLUGIN_UI_SLOT_LIST, Vec::new())
+            && let Ok(slots) = serde_json::from_slice::<srx_proto::PluginUiSlotListResp>(&bytes)
+        {
+            snapshot.plugin_slots = slots.slots;
+        }
         snapshot
     }
 
@@ -155,6 +161,27 @@ impl UiDaemonBridge {
         &self,
         _plugin_id: &str,
     ) -> Result<srx_proto::PluginExplainResp, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "daemon IPC unavailable on this platform".to_owned(),
+        ))
+    }
+
+    /// Lists active validated plugin `UiSlotTree` entries over `srxd` IPC (`0x0F0B`, `FF-169`).
+    #[cfg(unix)]
+    pub fn list_plugin_slots(&self) -> Result<srx_proto::PluginUiSlotListResp, SurfaceError> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| SurfaceError::Platform(format!("connect srxd failed: {e}")))?;
+        let bytes = client
+            .call_raw(rpc_kind::PLUGIN_UI_SLOT_LIST, Vec::new())
+            .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        serde_json::from_slice(&bytes)
+            .map_err(|e| SurfaceError::Platform(format!("invalid PLUGIN_UI_SLOT_LIST JSON: {e}")))
+    }
+
+    /// Returns a platform error when Unix IPC is unavailable.
+    #[cfg(not(unix))]
+    pub fn list_plugin_slots(&self) -> Result<srx_proto::PluginUiSlotListResp, SurfaceError> {
         Err(SurfaceError::Platform(
             "daemon IPC unavailable on this platform".to_owned(),
         ))
@@ -217,6 +244,7 @@ impl DesktopLiveState {
             pending_approvals: self.pending_approval_count,
             plugins_safe_mode: false,
             plugins: Vec::new(),
+            plugin_slots: Vec::new(),
         }
     }
 }

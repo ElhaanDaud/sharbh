@@ -1840,6 +1840,35 @@ done\n",
         rpc.call_raw(rpc_kind::PLUGIN_APPROVE, approve_body)
             .unwrap_or_else(|e| panic!("PLUGIN_APPROVE: {e}"));
 
+        // 3b. Publish a live UiSlotTree containing HTML-special text (escaped on web).
+        let slot_body = serde_json::to_vec(&srx_proto::PluginUiSlotPatchReq {
+            plugin_id: "demo/web-e2e".to_owned(),
+            slot: srx_proto::UiSlotTree {
+                schema_version: 1,
+                plugin_id: "demo/web-e2e".to_owned(),
+                slot_id: "status".to_owned(),
+                title: "Live Web Slot".to_owned(),
+                nodes: vec![srx_proto::UiSlotNode::Text(
+                    "Status <script>x</script>".to_owned(),
+                )],
+            },
+        })
+        .unwrap_or_default();
+        rpc.call_raw(rpc_kind::PLUGIN_UI_SLOT_PATCH, slot_body)
+            .unwrap_or_else(|e| panic!("PLUGIN_UI_SLOT_PATCH: {e}"));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let slots_resp = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/plugins/slots",
+            &[("Authorization", &obs_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(slots_resp.status, 200, "{}", slots_resp.body);
+        assert!(slots_resp.body.contains("Live Web Slot"));
+
         // 4. Both Operator and Observer can list and explain read-only.
         for bearer in [&op_bearer, &obs_bearer] {
             let h = spawn_one_shot(Arc::clone(&server));
@@ -1893,6 +1922,7 @@ done\n",
         assert_eq!(panel.status, 200, "{}", panel.body);
         let lower = panel.body.to_ascii_lowercase();
         assert!(panel.body.contains("demo/web-e2e"), "{}", panel.body);
+        assert!(panel.body.contains("&lt;script&gt;x&lt;/script&gt;"));
         assert!(!lower.contains("<script"));
         assert!(!lower.contains("style=\""));
         assert!(!lower.contains("<button"));
@@ -1904,14 +1934,20 @@ done\n",
         assert_eq!(ws_after.status, 200);
         assert!(ws_after.body.contains("data-panel=\"plugins\""));
         assert!(ws_after.body.contains("demo/web-e2e"));
+        assert!(ws_after.body.contains("&lt;script&gt;x&lt;/script&gt;"));
         assert!(!ws_after.body.to_ascii_lowercase().contains("<script"));
         assert!(!ws_after.body.to_ascii_lowercase().contains("style=\""));
 
         // 7. query_daemon_snapshot exposes installed plugin.
         let snap = srx_web::query_daemon_snapshot(Some(&state_dir));
         assert!(snap.plugins.iter().any(|p| p.plugin_id == "demo/web-e2e"));
+        assert!(
+            snap.plugin_slots
+                .iter()
+                .any(|s| s.plugin_id == "demo/web-e2e")
+        );
 
-        // 8. Revoking via UDS surfaces Revoked state on HTTP GET.
+        // 8. Revoking via UDS surfaces Revoked state on HTTP GET and evicts live slots.
         let revoke_body = serde_json::to_vec(&PluginRevokeReq {
             target_kind: PluginRevocationTargetKind::PluginId,
             target_value: "demo/web-e2e".to_owned(),
@@ -1939,6 +1975,19 @@ done\n",
             "{}",
             after_rev.body
         );
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let slots_after_rev = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/plugins/slots",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(slots_after_rev.status, 200, "{}", slots_after_rev.body);
+        let srj: Value = serde_json::from_str(&slots_after_rev.body).unwrap_or_default();
+        assert_eq!(srj["slots"].as_array().map(Vec::len), Some(0));
 
         drop(_srxd);
         let _ = fs::remove_dir_all(&state_dir);

@@ -643,7 +643,27 @@ pub fn dispatch_submitted_line(
             {
                 #[cfg(unix)]
                 if let Some(b) = bridge {
-                    if let Some(id) = arg
+                    if arg.as_deref().map(str::trim) == Some("slots") {
+                        match b.list_plugin_slots() {
+                            Ok(resp) => {
+                                app.push_chat_line(&format!(
+                                    "[plugin-slots] safe_mode={} count={}",
+                                    resp.safe_mode,
+                                    resp.slots.len()
+                                ));
+                                for slot in &resp.slots {
+                                    if let Ok(lines) = crate::render::render_plugin_slot_lines(slot)
+                                    {
+                                        for line in lines {
+                                            app.push_chat_line(&line);
+                                        }
+                                    }
+                                }
+                            }
+                            Err(e) => app
+                                .push_chat_line(&format!("[plugin-slots] {}", app.scrub_text(&e))),
+                        }
+                    } else if let Some(id) = arg
                         .as_deref()
                         .and_then(|s| s.strip_prefix("explain "))
                         .map(str::trim)
