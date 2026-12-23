@@ -52,7 +52,7 @@ fn print_help() {
     println!();
     println!("USAGE:");
     println!(
-        "  srx-proximity [--ttl <secs>] [--adapter <mock|bluez|os-leaf>] [--self-test] [--probe] [--worker-sock <path> --session-id <id> [--sync-once]] [--json]"
+        "  srx-proximity [--ttl <secs>] [--adapter <mock|bluez|corebluetooth|winrt|os-leaf>] [--self-test] [--probe] [--worker-sock <path> --session-id <id> [--sync-once]] [--json]"
     );
     println!("  srx-proximity --probe [--json]");
     println!("  srx-proximity --help");
@@ -281,7 +281,10 @@ fn main() -> ExitCode {
                     eprintln!("error: missing value for --adapter");
                     return ExitCode::FAILURE;
                 };
-                if !matches!(raw.as_str(), "mock" | "bluez" | "os-leaf") {
+                if !matches!(
+                    raw.as_str(),
+                    "mock" | "bluez" | "corebluetooth" | "winrt" | "os-leaf"
+                ) {
                     eprintln!("error: unsupported adapter `{}`", sanitize_for_stderr(raw));
                     return ExitCode::FAILURE;
                 }
@@ -383,6 +386,8 @@ fn main() -> ExitCode {
                 "requires_tcc_usage_description": info.requires_tcc_usage_description,
                 "controller_stays_powered_on_stop": info.controller_stays_powered_on_stop,
                 "live_session_ready": info.live_session_ready,
+                "framework_available": info.framework_available,
+                "authorization": info.authorization,
                 "disclosure": DISCLOSURE,
             });
             return match serde_json::to_string_pretty(&report) {
@@ -397,18 +402,54 @@ fn main() -> ExitCode {
             };
         }
         println!(
-            "backend={:?} max_att_bytes={} requires_tcc_usage_description={} controller_stays_powered_on_stop={} live_session_ready={}",
+            "backend={:?} max_att_bytes={} requires_tcc_usage_description={} controller_stays_powered_on_stop={} live_session_ready={} framework_available={} authorization={:?}",
             info.backend,
             info.max_att_bytes,
             info.requires_tcc_usage_description,
             info.controller_stays_powered_on_stop,
-            info.live_session_ready
+            info.live_session_ready,
+            info.framework_available,
+            info.authorization
         );
         println!("{DISCLOSURE}");
         return ExitCode::SUCCESS;
     }
 
     if self_test {
+        if adapter == "corebluetooth" {
+            let (available, auth) = srx_sandbox_sys::proximity::probe_macos_corebluetooth();
+            if !available {
+                eprintln!(
+                    "error: CoreBluetooth framework unavailable on this host (fail closed; no silent fallback)"
+                );
+            } else if matches!(
+                auth,
+                srx_sandbox_sys::proximity::ProximityOsAuthorization::Denied
+                    | srx_sandbox_sys::proximity::ProximityOsAuthorization::Restricted
+            ) {
+                eprintln!(
+                    "error: CoreBluetooth TCC authorization is {auth:?} (fail closed; no silent fallback)"
+                );
+            } else {
+                eprintln!(
+                    "error: live CoreBluetooth adapter requires foreground session stream binding (auth={auth:?}; fail closed)"
+                );
+            }
+            return ExitCode::FAILURE;
+        }
+        if adapter == "winrt" {
+            let (available, auth) = srx_sandbox_sys::proximity::probe_windows_winrt_gatt();
+            if !available {
+                eprintln!(
+                    "error: Windows WinRT GATT runtime unavailable on this host (fail closed; no silent fallback)"
+                );
+            } else {
+                eprintln!(
+                    "error: live WinRT GATT adapter requires foreground session stream binding (auth={auth:?}; fail closed)"
+                );
+            }
+            return ExitCode::FAILURE;
+        }
         if adapter != "mock" {
             eprintln!("error: --self-test is permitted only with --adapter mock");
             return ExitCode::FAILURE;
@@ -442,6 +483,40 @@ fn main() -> ExitCode {
                     ExitCode::FAILURE
                 }
             };
+        }
+        if adapter == "corebluetooth" {
+            let (available, auth) = srx_sandbox_sys::proximity::probe_macos_corebluetooth();
+            if !available {
+                eprintln!(
+                    "error: CoreBluetooth framework unavailable on this host (fail closed; no silent fallback)"
+                );
+            } else if matches!(
+                auth,
+                srx_sandbox_sys::proximity::ProximityOsAuthorization::Denied
+                    | srx_sandbox_sys::proximity::ProximityOsAuthorization::Restricted
+            ) {
+                eprintln!(
+                    "error: CoreBluetooth TCC authorization is {auth:?} (fail closed; no silent fallback)"
+                );
+            } else {
+                eprintln!(
+                    "error: live CoreBluetooth adapter requires foreground session stream binding (auth={auth:?}; fail closed)"
+                );
+            }
+            return ExitCode::FAILURE;
+        }
+        if adapter == "winrt" {
+            let (available, auth) = srx_sandbox_sys::proximity::probe_windows_winrt_gatt();
+            if !available {
+                eprintln!(
+                    "error: Windows WinRT GATT runtime unavailable on this host (fail closed; no silent fallback)"
+                );
+            } else {
+                eprintln!(
+                    "error: live WinRT GATT adapter requires foreground session stream binding (auth={auth:?}; fail closed)"
+                );
+            }
+            return ExitCode::FAILURE;
         }
         if adapter != "mock" {
             eprintln!(
@@ -508,6 +583,40 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        "corebluetooth" => {
+            let (available, auth) = srx_sandbox_sys::proximity::probe_macos_corebluetooth();
+            if !available {
+                eprintln!(
+                    "error: CoreBluetooth framework unavailable on this host (fail closed; no silent fallback)"
+                );
+            } else if matches!(
+                auth,
+                srx_sandbox_sys::proximity::ProximityOsAuthorization::Denied
+                    | srx_sandbox_sys::proximity::ProximityOsAuthorization::Restricted
+            ) {
+                eprintln!(
+                    "error: CoreBluetooth TCC authorization is {auth:?} (fail closed; no silent fallback)"
+                );
+            } else {
+                eprintln!(
+                    "error: live CoreBluetooth adapter requires --worker-sock and --session-id with foreground session binding (auth={auth:?}; fail closed)"
+                );
+            }
+            ExitCode::FAILURE
+        }
+        "winrt" => {
+            let (available, auth) = srx_sandbox_sys::proximity::probe_windows_winrt_gatt();
+            if !available {
+                eprintln!(
+                    "error: Windows WinRT GATT runtime unavailable on this host (fail closed; no silent fallback)"
+                );
+            } else {
+                eprintln!(
+                    "error: live WinRT GATT adapter requires --worker-sock and --session-id with foreground session binding (auth={auth:?}; fail closed)"
+                );
+            }
+            ExitCode::FAILURE
+        }
         "os-leaf" => {
             eprintln!(
                 "error: live `{adapter}` adapter requires configured host BLE session socket (fail closed; no silent fallback)"

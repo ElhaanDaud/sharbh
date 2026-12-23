@@ -21,6 +21,8 @@ pub mod dtn;
 pub mod iroh;
 pub mod live;
 pub mod mesh;
+#[cfg(feature = "proximity-ble")]
+pub mod os_leaf;
 pub mod plan;
 pub mod soak;
 pub mod store;
