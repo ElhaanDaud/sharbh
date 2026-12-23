@@ -177,6 +177,8 @@ pub struct SkillFrontmatter {
     pub triggers: Vec<String>,
     pub allowed_tools: Vec<String>,
     pub cas_scripts: Vec<String>,
+    #[serde(default)]
+    pub manual_only: bool,
 }
 
 impl SkillFrontmatter {
@@ -371,6 +373,18 @@ fn contains_dangerous_control(text: &str) -> bool {
 
 /// Parses passive `SKILL.md` frontmatter (`---` YAML subset or `+++` flat format) with zero YAML crates.
 pub fn parse_skill_frontmatter(raw: &str) -> Result<SkillFrontmatter, SkillError> {
+    parse_skill_frontmatter_with_default(raw, false)
+}
+
+/// Parses a plugin-bundled `SKILL.md` frontmatter defaulting `manual_only` to `true` (`ADR-0015`).
+pub fn parse_plugin_skill_frontmatter(raw: &str) -> Result<SkillFrontmatter, SkillError> {
+    parse_skill_frontmatter_with_default(raw, true)
+}
+
+fn parse_skill_frontmatter_with_default(
+    raw: &str,
+    default_manual_only: bool,
+) -> Result<SkillFrontmatter, SkillError> {
     if raw.len() > MAX_SKILL_DOC_BYTES {
         return Err(SkillError::BundleTooLarge {
             max_bytes: MAX_SKILL_DOC_BYTES as u64,
@@ -441,6 +455,7 @@ pub fn parse_skill_frontmatter(raw: &str) -> Result<SkillFrontmatter, SkillError
                 | "triggers"
                 | "allowed_tools"
                 | "cas_scripts"
+                | "manual_only"
         ) {
             return Err(SkillError::InvalidFrontmatter(format!(
                 "unknown frontmatter key: {k}"
@@ -493,6 +508,19 @@ pub fn parse_skill_frontmatter(raw: &str) -> Result<SkillFrontmatter, SkillError
         ));
     }
 
+    let manual_only = match scalars.remove("manual_only") {
+        None => default_manual_only,
+        Some(raw_val) => match raw_val.trim() {
+            "true" => true,
+            "false" => false,
+            other => {
+                return Err(SkillError::InvalidFrontmatter(format!(
+                    "manual_only must be true or false, got: {other}"
+                )));
+            }
+        },
+    };
+
     let fm = SkillFrontmatter {
         name,
         description,
@@ -501,6 +529,7 @@ pub fn parse_skill_frontmatter(raw: &str) -> Result<SkillFrontmatter, SkillError
         triggers,
         allowed_tools,
         cas_scripts,
+        manual_only,
     };
     let actual_tokens = compute_stub_tokens(&fm.name, fm.effective_summary(), &fm.triggers);
     if actual_tokens > MAX_SINGLE_SKILL_STUB_TOKENS {
@@ -1933,4 +1962,46 @@ fn decode_hex_32(hex: &str) -> Option<[u8; 32]> {
         *slot = u8::from_str_radix(pair, 16).ok()?;
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod manual_only_tests {
+    use super::*;
+
+    #[test]
+    fn plugin_skills_default_manual_only_true_and_validate_bool() {
+        let omitted = "---\nname: demo-skill\ndescription: Clean helper\n---\nBody\n";
+        assert_eq!(
+            parse_skill_frontmatter(omitted).map(|f| f.manual_only).ok(),
+            Some(false)
+        );
+        assert_eq!(
+            parse_plugin_skill_frontmatter(omitted)
+                .map(|f| f.manual_only)
+                .ok(),
+            Some(true)
+        );
+
+        let explicit_false =
+            "---\nname: demo-skill\ndescription: Clean helper\nmanual_only: false\n---\nBody\n";
+        assert_eq!(
+            parse_plugin_skill_frontmatter(explicit_false)
+                .map(|f| f.manual_only)
+                .ok(),
+            Some(false)
+        );
+
+        let explicit_true =
+            "---\nname: demo-skill\ndescription: Clean helper\nmanual_only: true\n---\nBody\n";
+        assert_eq!(
+            parse_skill_frontmatter(explicit_true)
+                .map(|f| f.manual_only)
+                .ok(),
+            Some(true)
+        );
+
+        let invalid =
+            "---\nname: demo-skill\ndescription: Clean helper\nmanual_only: maybe\n---\nBody\n";
+        assert!(parse_plugin_skill_frontmatter(invalid).is_err());
+    }
 }

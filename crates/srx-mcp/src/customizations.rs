@@ -393,6 +393,24 @@ fn collect_root(
         if !is_non_symlink_dir(&dir_path) {
             continue;
         }
+        let toml_path = dir_path.join("plugin.toml");
+        if let Some((text, digest)) = read_bounded_utf8(&toml_path)
+            && let Ok(parsed) = crate::plugin::parse_plugin_toml(&text, &BTreeSet::new(), false)
+        {
+            push_unique(
+                &mut out.plugins,
+                DiscoveredCustomization {
+                    kind: CustomizationKind::Plugin,
+                    name: parsed.manifest.name,
+                    description: parsed.manifest.description,
+                    path: toml_path,
+                    layer,
+                    trigger: None,
+                    sha256_hex: digest,
+                },
+            );
+            continue;
+        }
         let p = dir_path.join("plugin.json");
         if let Some((text, digest)) = read_bounded_utf8(&p)
             && let Ok(manifest) = serde_json::from_str::<PluginBundleManifest>(&text)
@@ -1069,6 +1087,40 @@ mod tests {
         assert!(reg.enable("cf"));
         let hits = reg.search_marketplace(&["workers".to_owned()], Some("plugin"), 5);
         assert_eq!(hits.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn discover_prefers_plugin_toml_over_legacy_plugin_json() -> Result<(), McpError> {
+        let base = std::env::temp_dir().join(format!(
+            "srx-plugin-toml-disc-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos())
+        ));
+        let p_toml = base.join(".agents/plugins/demo-toml");
+        let p_json = base.join(".agents/plugins/demo-json");
+        let _ = fs::create_dir_all(&p_toml);
+        let _ = fs::create_dir_all(&p_json);
+        let _ = fs::write(
+            p_toml.join("plugin.toml"),
+            "schema_version = 1\nid = \"acme/toml\"\nname = \"TomlWins\"\nversion = \"0.1.0\"\nspdx_license = \"MIT\"\ndescription = \"Modern\"\n",
+        );
+        let _ = fs::write(
+            p_toml.join("plugin.json"),
+            r#"{"id":"acme-old","name":"JsonLegacy","version":"0.1.0","description":"Old"}"#,
+        );
+        let _ = fs::write(
+            p_json.join("plugin.json"),
+            r#"{"id":"acme-json","name":"JsonOnly","version":"0.1.0","description":"Fallback"}"#,
+        );
+        let snap = discover_customizations(&base, &base, &[]);
+        let names: Vec<&str> = snap.plugins.iter().map(|p| p.name.as_str()).collect();
+        assert!(names.contains(&"TomlWins"));
+        assert!(!names.contains(&"JsonLegacy"));
+        assert!(names.contains(&"JsonOnly"));
+        let _ = fs::remove_dir_all(&base);
         Ok(())
     }
 }

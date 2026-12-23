@@ -159,7 +159,11 @@ fn validate_hub_path(path: &Path, label: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn read_regular_bounded(path: &Path, max_bytes: usize, label: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn read_regular_bounded(
+    path: &Path,
+    max_bytes: usize,
+    label: &str,
+) -> Result<Vec<u8>, String> {
     validate_hub_path(path, label)?;
     let meta = std::fs::symlink_metadata(path)
         .map_err(|e| format!("cannot stat {label} {}: {e}", path.display()))?;
@@ -271,7 +275,7 @@ fn write_client_state_atomic(path: &Path, state: &TufClientState) -> Result<(), 
     Ok(())
 }
 
-fn verify_from_files(
+pub(crate) fn verify_from_files(
     snapshot_path: &Path,
     root_path: &Path,
     state_path: Option<&Path>,

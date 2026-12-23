@@ -33,8 +33,10 @@ pub use i18n::{
 pub use mcp_host::{
     DefaultMcpAppHost, MAX_ACTIVE_WIDGET_MOUNTS, MAX_SRXCAP_DIR_BYTES, MAX_SRXCAP_RING_BYTES,
     MAX_WIDGET_FRAME_BYTES, MAX_WIDGET_MSGS_PER_SEC, McpAppCapability, McpAppHost, McpAppManifest,
-    McpAppUri, SrxCapRing, TuiFallbackNode, UiTelemetryEvent, UiTelemetrySink,
-    tui_fallback_to_ui_slot_tree, validate_ui_slot_tree,
+    McpAppUri, PluginApprovalBuckets, PluginApprovalPrompt, PluginApprovalSurfacePlan, SrxCapRing,
+    TuiFallbackNode, UiTelemetryEvent, UiTelemetrySink, plan_plugin_approval_for_surface,
+    render_ui_slot_tree_html, render_ui_slot_tree_plain, tui_fallback_to_ui_slot_tree,
+    validate_ui_slot_tree,
 };
 pub use overlay::{
     A11Y_MAX_INTERACTIVE_FLUSH_US, A11Y_MAX_INTERVAL_MS, A11Y_MAX_STREAM_HZ, A11Y_MIN_INTERVAL_MS,

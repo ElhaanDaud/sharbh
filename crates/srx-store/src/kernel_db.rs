@@ -5570,4 +5570,202 @@ impl KernelStore {
             demoted_dormant_count,
         })
     }
+
+    /// Atomically persists a verified static Sharbh Hub snapshot and its revocations (`FF-170`).
+    ///
+    /// Rejects any version regression across `root`, `snapshot`, `timestamp`, or `crl_epoch`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn sync_verified_hub_tap(
+        &self,
+        tap_id: &str,
+        trust_root_sha256: &str,
+        root: &srx_proto::TufRootMetadata,
+        timestamp: &srx_proto::TufTimestampMetadata,
+        snapshot: &srx_proto::TufSnapshotMetadata,
+        revocation: &srx_proto::TufRevocationMetadata,
+        actor: &str,
+        now_ns: i64,
+    ) -> Result<HubTapSyncReport, KernelError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin tap sync tx: {e}")))?;
+        let existing: Option<(i64, i64, i64, i64)> = tx
+            .query_row(
+                "SELECT root_version, snapshot_version, timestamp_version, crl_epoch
+                 FROM plugin_taps WHERE tap_id = ?1",
+                params![tap_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("read existing tap: {e}")))?;
+        if let Some((prev_root, prev_snap, prev_ts, prev_epoch)) = existing
+            && (i64::try_from(root.version).unwrap_or(i64::MAX) < prev_root
+                || i64::try_from(snapshot.version).unwrap_or(i64::MAX) < prev_snap
+                || i64::try_from(timestamp.version).unwrap_or(i64::MAX) < prev_ts
+                || i64::try_from(revocation.epoch).unwrap_or(i64::MAX) < prev_epoch)
+        {
+            return Err(KernelError::PolicyDenied(format!(
+                "tap `{tap_id}` rollback denied (root={} snap={} ts={} epoch={} < prev=({prev_root},{prev_snap},{prev_ts},{prev_epoch}))",
+                root.version, snapshot.version, timestamp.version, revocation.epoch
+            )));
+        }
+        let crl_expires_ns = revocation.expires_utc_secs.saturating_mul(1_000_000_000);
+        tx.execute(
+            "INSERT INTO plugin_taps (
+                tap_id, root_version, snapshot_version, timestamp_version,
+                crl_epoch, last_verified_ns, crl_expires_ns, trust_root_sha256
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(tap_id) DO UPDATE SET
+                root_version = excluded.root_version,
+                snapshot_version = excluded.snapshot_version,
+                timestamp_version = excluded.timestamp_version,
+                crl_epoch = excluded.crl_epoch,
+                last_verified_ns = excluded.last_verified_ns,
+                crl_expires_ns = excluded.crl_expires_ns,
+                trust_root_sha256 = excluded.trust_root_sha256",
+            params![
+                tap_id,
+                i64::try_from(root.version).unwrap_or(i64::MAX),
+                i64::try_from(snapshot.version).unwrap_or(i64::MAX),
+                i64::try_from(timestamp.version).unwrap_or(i64::MAX),
+                i64::try_from(revocation.epoch).unwrap_or(i64::MAX),
+                now_ns,
+                crl_expires_ns,
+                trust_root_sha256,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("upsert plugin_taps sync: {e}")))?;
+
+        let epoch_i64 = i64::try_from(revocation.epoch)
+            .map_err(|_| KernelError::Storage("revocation epoch overflows i64".to_owned()))?;
+        let mut revocations_applied = 0u64;
+        let mut plugins_revoked = 0u64;
+
+        for key_id in &revocation.revoked_key_ids {
+            let prev_epoch: Option<i64> = tx
+                .query_row(
+                    "SELECT epoch FROM plugin_revocations
+                     WHERE target_kind = 'SignerKeyPin' AND target_value = ?1",
+                    params![key_id],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(|e| KernelError::Storage(format!("read signer rev epoch: {e}")))?;
+            if let Some(prev) = prev_epoch
+                && epoch_i64 < prev
+            {
+                return Err(KernelError::PolicyDenied(format!(
+                    "signer revocation epoch rollback denied for `{key_id}`"
+                )));
+            }
+            tx.execute(
+                "INSERT INTO plugin_revocations (
+                    target_kind, target_value, epoch, reason, tap_id, revoked_at_ns, expires_ns
+                 ) VALUES ('SignerKeyPin', ?1, ?2, 'tap_revoked_key', ?3, ?4, ?5)
+                 ON CONFLICT(target_kind, target_value) DO UPDATE SET
+                    epoch = excluded.epoch,
+                    tap_id = excluded.tap_id,
+                    revoked_at_ns = excluded.revoked_at_ns,
+                    expires_ns = excluded.expires_ns",
+                params![key_id, epoch_i64, tap_id, now_ns, crl_expires_ns],
+            )
+            .map_err(|e| KernelError::Storage(format!("upsert signer revocation: {e}")))?;
+            revocations_applied += 1;
+            let n = tx
+                .execute(
+                    "UPDATE plugins_installed SET state = 'Revoked', updated_ns = ?1
+                     WHERE signer_key_pin = ?2 AND state NOT IN ('Revoked', 'Uninstalling', 'Purged')",
+                    params![now_ns, key_id],
+                )
+                .map_err(|e| KernelError::Storage(format!("revoke plugins by signer: {e}")))?;
+            plugins_revoked += n as u64;
+        }
+
+        for raw_sha in &revocation.revoked_manifest_sha256s {
+            let target = if raw_sha.starts_with("sha256:") || raw_sha.starts_with("blake3:") {
+                raw_sha.clone()
+            } else {
+                format!("sha256:{raw_sha}")
+            };
+            let prev_epoch: Option<i64> = tx
+                .query_row(
+                    "SELECT epoch FROM plugin_revocations
+                     WHERE target_kind = 'BundleDigest' AND target_value = ?1",
+                    params![target],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(|e| KernelError::Storage(format!("read digest rev epoch: {e}")))?;
+            if let Some(prev) = prev_epoch
+                && epoch_i64 < prev
+            {
+                return Err(KernelError::PolicyDenied(format!(
+                    "digest revocation epoch rollback denied for `{target}`"
+                )));
+            }
+            tx.execute(
+                "INSERT INTO plugin_revocations (
+                    target_kind, target_value, epoch, reason, tap_id, revoked_at_ns, expires_ns
+                 ) VALUES ('BundleDigest', ?1, ?2, 'tap_revoked_manifest', ?3, ?4, NULL)
+                 ON CONFLICT(target_kind, target_value) DO UPDATE SET
+                    epoch = excluded.epoch,
+                    tap_id = excluded.tap_id,
+                    revoked_at_ns = excluded.revoked_at_ns,
+                    expires_ns = NULL",
+                params![target, epoch_i64, tap_id, now_ns],
+            )
+            .map_err(|e| KernelError::Storage(format!("upsert digest revocation: {e}")))?;
+            revocations_applied += 1;
+            let n = tx
+                .execute(
+                    "UPDATE plugins_installed SET state = 'Revoked', updated_ns = ?1
+                     WHERE (bundle_cas_digest = ?2 OR manifest_jcs_sha256 = ?2)
+                       AND state NOT IN ('Revoked', 'Uninstalling', 'Purged')",
+                    params![now_ns, target],
+                )
+                .map_err(|e| KernelError::Storage(format!("revoke plugins by digest: {e}")))?;
+            plugins_revoked += n as u64;
+        }
+
+        Self::enqueue_outbox_tx(
+            &tx,
+            "PluginEvent",
+            actor,
+            json!({
+                "event": "tap_sync",
+                "tap_id": tap_id,
+                "root_version": root.version,
+                "snapshot_version": snapshot.version,
+                "timestamp_version": timestamp.version,
+                "crl_epoch": revocation.epoch,
+                "revocations_applied": revocations_applied,
+                "plugins_revoked": plugins_revoked,
+            }),
+            now_ns,
+        )?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit tap sync tx: {e}")))?;
+        Ok(HubTapSyncReport {
+            tap_id: tap_id.to_owned(),
+            root_version: root.version,
+            snapshot_version: snapshot.version,
+            timestamp_version: timestamp.version,
+            crl_epoch: revocation.epoch,
+            revocations_applied,
+            plugins_revoked,
+        })
+    }
+}
+
+/// Summary of an atomic verified static Hub `Tap` sync into `srx-kernel.db` (`FF-170`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HubTapSyncReport {
+    pub tap_id: String,
+    pub root_version: u64,
+    pub snapshot_version: u64,
+    pub timestamp_version: u64,
+    pub crl_epoch: u64,
+    pub revocations_applied: u64,
+    pub plugins_revoked: u64,
 }

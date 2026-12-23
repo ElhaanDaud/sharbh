@@ -3,9 +3,11 @@
 use clap::{Subcommand, ValueEnum};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use srx_kit::{PluginApprovalBuckets, PluginApprovalPrompt, plan_plugin_approval_for_surface};
 use srx_mcp::{
-    ForeignImportReport, ForeignVendor, compute_bundle_merkle_blake3, import_foreign_bundle,
-    parse_plugin_toml, validate_plugin_id,
+    DEFAULT_AGE_GATE_SECS, ForeignImportReport, ForeignVendor, WitnessAgeGateInput,
+    compute_bundle_merkle_blake3, evaluate_witness_age_gate, import_foreign_bundle,
+    parse_plugin_toml, parse_repo_plugins_toml, validate_plugin_id,
 };
 use srx_policy::{
     CedarPolicyEngine, PluginEntityAttrs, PolicyContext, PolicyRequest, PolicyVerdict,
@@ -17,7 +19,7 @@ use srx_proto::{
 use srx_store::{
     KernelStore, PluginInstalledRecord, PluginRepoApprovalRecord, PluginRevocationRecord,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -81,6 +83,35 @@ impl From<RevokeKindArg> for PluginRevocationTargetKind {
     }
 }
 
+/// Subcommands under `srx plugin tap` (`FF-170`).
+#[derive(Debug, Subcommand)]
+pub enum TapAction {
+    /// Verify a signed static Sharbh Hub snapshot and persist monotonic tap state.
+    Sync {
+        #[arg(long)]
+        tap_id: String,
+        #[arg(long)]
+        snapshot: PathBuf,
+        #[arg(long)]
+        root: PathBuf,
+        #[arg(long)]
+        now_utc: Option<i64>,
+        #[arg(long)]
+        allow_wasi_plugins: bool,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// List synced static Git taps and live CRL freshness.
+    List {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
 /// Subcommands under `srx plugin`.
 #[derive(Debug, Subcommand)]
 pub enum PluginAction {
@@ -138,10 +169,36 @@ pub enum PluginAction {
         /// Optional bound Tap identifier.
         #[arg(long)]
         tap_id: Option<String>,
+        /// Official tap witness timestamp in Unix epoch seconds for 72 h age-gate.
+        #[arg(long)]
+        tap_first_seen_secs: Option<i64>,
+        /// Bypass the 72 h witness age-gate with an audited reason.
+        #[arg(long)]
+        bypass_age_gate: bool,
+        /// Audited reason recorded when --bypass-age-gate is set.
+        #[arg(long)]
+        reason: Option<String>,
         /// Activate immediately for UserGlobal installs.
         #[arg(long)]
         activate: bool,
         /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Manage signed static Git Taps (Sharbh Hub and custom private taps).
+    Tap {
+        #[command(subcommand)]
+        action: TapAction,
+    },
+    /// Validate repository .srx/plugins.toml pins against approvals and revocations.
+    VerifyRepo {
+        /// Path to the repository root containing .srx/plugins.toml.
+        repo: PathBuf,
+        /// Demote mismatched or unapproved TrustedRepoHead plugins to Dormant.
+        #[arg(long)]
+        reconcile: bool,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
         #[arg(long)]
         json: bool,
     },
@@ -407,34 +464,46 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
         }
         PluginAction::Preview { path, json } => {
             let (parsed, merkle) = load_and_verify_bundle(&path)?;
-            let preview = serde_json::json!({
-                "plugin_id": parsed.manifest.id,
-                "bundle_cas_digest": merkle,
-                "buckets": {
-                    "files": [],
-                    "network_egress": [],
-                    "commands_hooks": [],
-                    "tools_mcp": [],
-                    "ui_surfaces": ["UiSlotTree"],
+            let prompt = PluginApprovalPrompt {
+                plugin_id: parsed.manifest.id.clone(),
+                bundle_cas_digest: merkle.clone(),
+                license_spdx: parsed.manifest.spdx_license.clone(),
+                trust_rank: TrustRank::VerifiedArtifact,
+                crl_state: PluginCrlState::UnboundLocal,
+                publisher_age_summary: "UserGlobalLocal (age-gate exempt)".to_owned(),
+                buckets: PluginApprovalBuckets {
+                    files: Vec::new(),
+                    network_egress: Vec::new(),
+                    commands_hooks: parsed.manifest.hooks.clone(),
+                    tools_mcp: parsed.manifest.mcp_servers.clone(),
+                    ui_surfaces: if parsed.manifest.ui_slots.is_empty() {
+                        vec!["UiSlotTree".to_owned()]
+                    } else {
+                        parsed.manifest.ui_slots.clone()
+                    },
                 },
-                "publisher_age": {
-                    "license_spdx": parsed.manifest.spdx_license,
-                    "origin": "UserGlobalLocal",
-                }
-            });
+            };
+            let plan = plan_plugin_approval_for_surface(&prompt, SurfaceKind::Cli, false);
             if json {
-                emit_json(&preview)?;
+                emit_json(&serde_json::json!({
+                    "prompt": prompt,
+                    "surface_plan": plan,
+                }))?;
             } else {
                 println!("Preview for {} ({merkle})", parsed.manifest.id);
-                println!("  Files:          none declared");
-                println!("  Network/Egress: none declared");
-                println!("  Commands/Hooks: none declared");
-                println!("  Tools/MCP:      none declared");
-                println!("  UI Surfaces:    UiSlotTree");
+                println!("  Files:          {}", prompt.buckets.files.len());
+                println!("  Network/Egress: {}", prompt.buckets.network_egress.len());
+                println!("  Commands/Hooks: {}", prompt.buckets.commands_hooks.len());
+                println!("  Tools/MCP:      {}", prompt.buckets.tools_mcp.len());
                 println!(
-                    "  Publisher/Age:  {} (UserGlobalLocal)",
-                    parsed.manifest.spdx_license
+                    "  UI Surfaces:    {}",
+                    prompt.buckets.ui_surfaces.join(", ")
                 );
+                println!(
+                    "  Publisher/Age:  {} ({})",
+                    prompt.license_spdx, prompt.publisher_age_summary
+                );
+                println!("  Approve hint:   {}", plan.action_hint);
             }
             Ok(())
         }
@@ -491,6 +560,9 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
             path,
             state_dir,
             tap_id,
+            tap_first_seen_secs,
+            bypass_age_gate,
+            reason,
             activate,
             json,
         } => {
@@ -500,8 +572,26 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                 );
             }
             let (parsed, merkle) = load_and_verify_bundle(&path)?;
-            let store = open_kernel_store(state_dir)?;
             let now_ns = now_unix_ns();
+            if tap_id.is_some() {
+                let outcome = evaluate_witness_age_gate(&WitnessAgeGateInput {
+                    is_direct_user_local: false,
+                    now_ns,
+                    min_age_secs: DEFAULT_AGE_GATE_SECS,
+                    rekor_integrated_ns: None,
+                    official_tap_first_seen_ns: tap_first_seen_secs
+                        .map(|s| s.saturating_mul(1_000_000_000)),
+                    local_first_seen_ns: None,
+                    bypass_reason: if bypass_age_gate { reason } else { None },
+                });
+                if !outcome.allowed {
+                    return Err(format!(
+                        "witness age-gate blocked install: {}",
+                        outcome.reason
+                    ));
+                }
+            }
+            let store = open_kernel_store(state_dir)?;
             if store
                 .is_plugin_revoked(&parsed.manifest.id, &merkle, None, now_ns)
                 .map_err(|e| e.to_string())?
@@ -549,6 +639,175 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                     parsed.manifest.id,
                     state.as_str()
                 );
+            }
+            Ok(())
+        }
+        PluginAction::Tap { action } => match action {
+            TapAction::Sync {
+                tap_id,
+                snapshot,
+                root,
+                now_utc,
+                allow_wasi_plugins,
+                state_dir,
+                json,
+            } => {
+                let verified = crate::hub::verify_from_files(
+                    &snapshot,
+                    &root,
+                    None,
+                    now_utc,
+                    allow_wasi_plugins,
+                )?;
+                let root_bytes = crate::hub::read_regular_bounded(&root, 256 * 1024, "root")?;
+                let trust_root_sha256 = format!("sha256:{}", sha256_hex(&root_bytes));
+                let store = open_kernel_store(state_dir)?;
+                let now_ns = now_utc
+                    .map(|s| s.saturating_mul(1_000_000_000))
+                    .unwrap_or_else(now_unix_ns);
+                let report = store
+                    .sync_verified_hub_tap(
+                        &tap_id,
+                        &trust_root_sha256,
+                        &verified.root,
+                        &verified.timestamp,
+                        &verified.snapshot,
+                        &verified.revocation,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| e.to_string())?;
+                if json {
+                    emit_json(&serde_json::json!({
+                        "tap_id": report.tap_id,
+                        "root_version": report.root_version,
+                        "snapshot_version": report.snapshot_version,
+                        "timestamp_version": report.timestamp_version,
+                        "crl_epoch": report.crl_epoch,
+                        "revocations_applied": report.revocations_applied,
+                        "plugins_revoked": report.plugins_revoked,
+                    }))?;
+                } else {
+                    println!(
+                        "Synced tap {} (epoch={}, revocations={}, plugins_revoked={})",
+                        report.tap_id,
+                        report.crl_epoch,
+                        report.revocations_applied,
+                        report.plugins_revoked
+                    );
+                }
+                Ok(())
+            }
+            TapAction::List { state_dir, json } => {
+                let store = open_kernel_store(state_dir)?;
+                let now_ns = now_unix_ns();
+                let taps = store.list_plugin_taps().map_err(|e| e.to_string())?;
+                let rows: Vec<serde_json::Value> = taps
+                    .into_iter()
+                    .map(|t| {
+                        let crl = if now_ns <= t.crl_expires_ns {
+                            PluginCrlState::Fresh
+                        } else {
+                            PluginCrlState::Stale
+                        };
+                        serde_json::json!({
+                            "tap_id": t.tap_id,
+                            "root_version": t.root_version,
+                            "snapshot_version": t.snapshot_version,
+                            "timestamp_version": t.timestamp_version,
+                            "crl_epoch": t.crl_epoch,
+                            "crl_state": crl.as_cedar_str(),
+                        })
+                    })
+                    .collect();
+                if json {
+                    emit_json(&serde_json::json!({ "taps": rows }))?;
+                } else {
+                    println!("Taps (count={}):", rows.len());
+                    for row in rows {
+                        println!(
+                            "  {} epoch={} crl={}",
+                            row["tap_id"].as_str().unwrap_or(""),
+                            row["crl_epoch"].as_u64().unwrap_or(0),
+                            row["crl_state"].as_str().unwrap_or("")
+                        );
+                    }
+                }
+                Ok(())
+            }
+        },
+        PluginAction::VerifyRepo {
+            repo,
+            reconcile,
+            state_dir,
+            json,
+        } => {
+            let cfg_path = repo.join(".srx").join("plugins.toml");
+            let raw = fs::read_to_string(&cfg_path)
+                .map_err(|e| format!("read {} failed: {e}", cfg_path.display()))?;
+            let cfg =
+                parse_repo_plugins_toml(&raw).map_err(|e| format!("invalid plugins.toml: {e}"))?;
+            let store = open_kernel_store(state_dir)?;
+            let now_ns = now_unix_ns();
+            let repo_hash = sha256_bytes(repo.to_string_lossy().as_bytes());
+            let mut lock_digests = BTreeMap::new();
+            let mut unapproved = Vec::new();
+            let mut revoked = Vec::new();
+            for pin in &cfg.plugins {
+                lock_digests.insert(pin.id.clone(), pin.digest.clone());
+                if store
+                    .is_plugin_revoked(&pin.id, &pin.digest, None, now_ns)
+                    .map_err(|e| e.to_string())?
+                {
+                    revoked.push(pin.id.clone());
+                    continue;
+                }
+                let ok = store
+                    .get_plugin_repo_approval(repo_hash, &pin.id)
+                    .map_err(|e| e.to_string())?
+                    .is_some_and(|a| a.bundle_cas_digest == pin.digest);
+                if !ok {
+                    unapproved.push(pin.id.clone());
+                }
+            }
+            let reconcile_report = if reconcile {
+                Some(
+                    store
+                        .reconcile_plugins_after_checkpoint_restore(
+                            repo_hash,
+                            &lock_digests,
+                            now_ns,
+                        )
+                        .map_err(|e| e.to_string())?,
+                )
+            } else {
+                None
+            };
+            let ok = revoked.is_empty() && unapproved.is_empty();
+            if json {
+                emit_json(&serde_json::json!({
+                    "ok": ok,
+                    "plugin_count": cfg.plugins.len(),
+                    "unapproved": unapproved,
+                    "revoked": revoked,
+                    "reconciled": reconcile_report.as_ref().map(|r| serde_json::json!({
+                        "revoked_count": r.revoked_count,
+                        "demoted_dormant_count": r.demoted_dormant_count,
+                    })),
+                }))?;
+            } else {
+                println!(
+                    "Repo plugins check: ok={ok} count={} unapproved={} revoked={}",
+                    cfg.plugins.len(),
+                    unapproved.len(),
+                    revoked.len()
+                );
+            }
+            if !ok && !reconcile {
+                return Err(format!(
+                    "repo plugins check failed (unapproved={:?}, revoked={:?})",
+                    unapproved, revoked
+                ));
             }
             Ok(())
         }

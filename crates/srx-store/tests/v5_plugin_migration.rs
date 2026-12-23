@@ -287,3 +287,142 @@ fn v5_plugin_lifecycle_revocation_quarantine_gc_and_audit_relay()
     let _ = std::fs::remove_dir_all(&dir);
     Ok(())
 }
+
+#[test]
+fn sync_verified_hub_tap_revokes_matching_plugins_and_blocks_rollback()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_proto::{
+        TufRevocationMetadata, TufRoleDelegation, TufRootMetadata, TufSnapshotMetadata,
+        TufTimestampMetadata,
+    };
+
+    let dir = temp_dir("tap-sync")?;
+    let store = KernelStore::open(&dir.join("srx-kernel.db"))?;
+    let t0 = 1_800_000_000_000_000_000i64;
+    let rev_digest = "ab".repeat(32);
+
+    store.upsert_plugin_installed(
+        &PluginInstalledRecord {
+            plugin_id: "acme/by-signer".to_owned(),
+            bundle_cas_digest: format!("blake3:{}", "11".repeat(32)),
+            manifest_jcs_sha256: format!("sha256:{}", "22".repeat(32)),
+            scope: "UserGlobal".to_owned(),
+            state: PluginLifecycleState::Active,
+            trust_rank: TrustRank::VerifiedArtifact,
+            license_spdx: "MIT".to_owned(),
+            source_uri: "https://hub.sharbh.dev/p1".to_owned(),
+            tap_id: Some("sharbh-hub".to_owned()),
+            signer_key_pin: Some("bad-key-1".to_owned()),
+            transpiler_meta_jcs: None,
+            installed_ns: t0,
+            updated_ns: t0,
+        },
+        "operator",
+        t0,
+    )?;
+    store.upsert_plugin_installed(
+        &PluginInstalledRecord {
+            plugin_id: "acme/by-digest".to_owned(),
+            bundle_cas_digest: format!("blake3:{}", "33".repeat(32)),
+            manifest_jcs_sha256: format!("sha256:{rev_digest}"),
+            scope: "UserGlobal".to_owned(),
+            state: PluginLifecycleState::Active,
+            trust_rank: TrustRank::VerifiedArtifact,
+            license_spdx: "MIT".to_owned(),
+            source_uri: "https://hub.sharbh.dev/p2".to_owned(),
+            tap_id: Some("sharbh-hub".to_owned()),
+            signer_key_pin: None,
+            transpiler_meta_jcs: None,
+            installed_ns: t0,
+            updated_ns: t0,
+        },
+        "operator",
+        t0,
+    )?;
+
+    let role = TufRoleDelegation {
+        threshold: 1,
+        key_ids: vec!["k1".to_owned()],
+    };
+    let root = TufRootMetadata {
+        schema_version: 1,
+        version: 2,
+        expires_utc_secs: 2_000_000_000,
+        keys: BTreeMap::new(),
+        root: role.clone(),
+        timestamp: role.clone(),
+        snapshot: role.clone(),
+        revocation: role,
+        targets: BTreeMap::new(),
+    };
+    let ts = TufTimestampMetadata {
+        version: 3,
+        expires_utc_secs: 2_000_000_000,
+        snapshot_version: 4,
+        snapshot_sha256: "cc".repeat(32),
+        revocation_epoch: 5,
+    };
+    let snap = TufSnapshotMetadata {
+        version: 4,
+        expires_utc_secs: 2_000_000_000,
+        targets_versions: BTreeMap::new(),
+        revocation_epoch: 5,
+        revocation_sha256: "dd".repeat(32),
+    };
+    let rev = TufRevocationMetadata {
+        epoch: 5,
+        expires_utc_secs: 2_000_000_000,
+        revoked_key_ids: vec!["bad-key-1".to_owned()],
+        revoked_manifest_sha256s: vec![rev_digest],
+    };
+
+    let report = store.sync_verified_hub_tap(
+        "sharbh-hub",
+        "sha256:root",
+        &root,
+        &ts,
+        &snap,
+        &rev,
+        "operator",
+        t0,
+    )?;
+    assert_eq!(report.revocations_applied, 2);
+    assert_eq!(report.plugins_revoked, 2);
+    assert_eq!(
+        store.evaluate_plugin_crl_state(Some("sharbh-hub"), t0)?,
+        PluginCrlState::Fresh
+    );
+    assert_eq!(
+        store
+            .get_plugin_installed("acme/by-signer")?
+            .map(|r| r.state),
+        Some(PluginLifecycleState::Revoked)
+    );
+    assert_eq!(
+        store
+            .get_plugin_installed("acme/by-digest")?
+            .map(|r| r.state),
+        Some(PluginLifecycleState::Revoked)
+    );
+
+    // Lower crl_epoch must fail closed.
+    let mut older_rev = rev;
+    older_rev.epoch = 4;
+    assert!(
+        store
+            .sync_verified_hub_tap(
+                "sharbh-hub",
+                "sha256:root",
+                &root,
+                &ts,
+                &snap,
+                &older_rev,
+                "operator",
+                t0 + 1,
+            )
+            .is_err()
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}

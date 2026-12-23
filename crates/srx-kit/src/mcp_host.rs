@@ -3,7 +3,8 @@
 use crate::SurfaceError;
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use srx_proto::{
-    MAX_UI_SLOT_NODES, MAX_UI_SLOT_PAYLOAD_BYTES, MAX_UI_SLOT_TEXT_BYTES, UiSlotNode, UiSlotTree,
+    MAX_UI_SLOT_NODES, MAX_UI_SLOT_PAYLOAD_BYTES, MAX_UI_SLOT_TEXT_BYTES, PluginCrlState,
+    SurfaceKind, TrustRank, UiSlotNode, UiSlotTree,
 };
 use std::collections::{BTreeMap, VecDeque};
 
@@ -636,6 +637,237 @@ pub fn tui_fallback_to_ui_slot_tree(
     Ok(tree)
 }
 
+/// Five plain-English capability buckets presented during plugin approval (`ADR-0015`, `FF-169`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginApprovalBuckets {
+    pub files: Vec<String>,
+    pub network_egress: Vec<String>,
+    pub commands_hooks: Vec<String>,
+    pub tools_mcp: Vec<String>,
+    pub ui_surfaces: Vec<String>,
+}
+
+/// Canonical approval prompt payload shared across all six Sharbh surfaces (`FF-169`).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginApprovalPrompt {
+    pub plugin_id: String,
+    pub bundle_cas_digest: String,
+    pub license_spdx: String,
+    pub trust_rank: TrustRank,
+    pub crl_state: PluginCrlState,
+    pub publisher_age_summary: String,
+    pub buckets: PluginApprovalBuckets,
+}
+
+/// Surface-specific approval plan produced by [`plan_plugin_approval_for_surface`].
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginApprovalSurfacePlan {
+    pub can_approve: bool,
+    pub prompt_mode: String,
+    pub action_hint: String,
+    pub requires_biometric: bool,
+    pub requires_non_voice_confirm: bool,
+    pub read_only_tv_chip: Option<String>,
+}
+
+/// Computes the canonical six-surface approval UX plan enforcing `TvKiosk` and voice invariants.
+pub fn plan_plugin_approval_for_surface(
+    prompt: &PluginApprovalPrompt,
+    surface: SurfaceKind,
+    voice_origin: bool,
+) -> PluginApprovalSurfacePlan {
+    let (can_approve, prompt_mode, action_hint, requires_biometric, read_only_tv_chip) =
+        match surface {
+            SurfaceKind::Cli => (
+                true,
+                "cli_command",
+                format!(
+                    "srx plugin approve {} --digest {}",
+                    prompt.plugin_id, prompt.bundle_cas_digest
+                ),
+                false,
+                None,
+            ),
+            SurfaceKind::Tui | SurfaceKind::DesktopGui => (
+                true,
+                "modal_alt_a",
+                "Press Alt+A to approve plugin capabilities".to_owned(),
+                false,
+                None,
+            ),
+            SurfaceKind::Web => (
+                true,
+                "web_approval_card",
+                "Approve in paired desktop or CLI session".to_owned(),
+                false,
+                None,
+            ),
+            SurfaceKind::Mobile | SurfaceKind::Tablet => (
+                true,
+                "biometric_card",
+                "Confirm with OS biometric assertion".to_owned(),
+                true,
+                None,
+            ),
+            SurfaceKind::TvKiosk => (
+                false,
+                "tv_readonly_chip",
+                "Use paired mobile or CLI to approve".to_owned(),
+                false,
+                Some(format!(
+                    "Approval required on phone/CLI for {}",
+                    prompt.plugin_id
+                )),
+            ),
+        };
+    PluginApprovalSurfacePlan {
+        can_approve,
+        prompt_mode: prompt_mode.to_owned(),
+        action_hint,
+        requires_biometric,
+        requires_non_voice_confirm: voice_origin,
+        read_only_tv_chip,
+    }
+}
+
+/// Renders a validated [`UiSlotTree`] to safe plain-text lines for CLI, TUI, and screen readers.
+pub fn render_ui_slot_tree_plain(tree: &UiSlotTree) -> Result<Vec<String>, SurfaceError> {
+    validate_ui_slot_tree(tree)?;
+    let mut lines = Vec::new();
+    lines.push(format!("[{}] {}", tree.plugin_id, tree.title));
+    for node in &tree.nodes {
+        match node {
+            UiSlotNode::Heading(text) => lines.push(format!("## {text}")),
+            UiSlotNode::Text(text) => lines.push(text.clone()),
+            UiSlotNode::StatusRow {
+                icon_id,
+                label,
+                value,
+            } => lines.push(format!("[{icon_id}] {label}: {value}")),
+            UiSlotNode::KeyValue { key, value } => lines.push(format!("{key}: {value}")),
+            UiSlotNode::Table { headers, rows } => {
+                lines.push(headers.join(" | "));
+                for row in rows {
+                    lines.push(row.join(" | "));
+                }
+            }
+            UiSlotNode::Diagnostic {
+                severity,
+                code,
+                message,
+            } => lines.push(format!("[{severity}:{code}] {message}")),
+            UiSlotNode::ActionButton {
+                action_id,
+                label,
+                destructive,
+            } => {
+                let tag = if *destructive { "!" } else { "*" };
+                lines.push(format!("{tag} [{label}] ({action_id})"));
+            }
+        }
+    }
+    Ok(lines)
+}
+
+fn escape_html_text(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#x27;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// Renders a validated [`UiSlotTree`] to escaped semantic HTML with zero scripts or event handlers.
+pub fn render_ui_slot_tree_html(tree: &UiSlotTree) -> Result<String, SurfaceError> {
+    validate_ui_slot_tree(tree)?;
+    let mut html = format!(
+        "<section data-plugin-id=\"{}\" data-slot-id=\"{}\"><h2>{}</h2>",
+        escape_html_text(&tree.plugin_id),
+        escape_html_text(&tree.slot_id),
+        escape_html_text(&tree.title),
+    );
+    for node in &tree.nodes {
+        match node {
+            UiSlotNode::Heading(text) => {
+                html.push_str(&format!("<h3>{}</h3>", escape_html_text(text)));
+            }
+            UiSlotNode::Text(text) => {
+                html.push_str(&format!("<p>{}</p>", escape_html_text(text)));
+            }
+            UiSlotNode::StatusRow {
+                icon_id,
+                label,
+                value,
+            } => {
+                html.push_str(&format!(
+                    "<div data-icon=\"{}\"><span>{}</span><strong>{}</strong></div>",
+                    escape_html_text(icon_id),
+                    escape_html_text(label),
+                    escape_html_text(value),
+                ));
+            }
+            UiSlotNode::KeyValue { key, value } => {
+                html.push_str(&format!(
+                    "<dl><dt>{}</dt><dd>{}</dd></dl>",
+                    escape_html_text(key),
+                    escape_html_text(value),
+                ));
+            }
+            UiSlotNode::Table { headers, rows } => {
+                html.push_str("<table><thead><tr>");
+                for h in headers {
+                    html.push_str(&format!("<th>{}</th>", escape_html_text(h)));
+                }
+                html.push_str("</tr></thead><tbody>");
+                for row in rows {
+                    html.push_str("<tr>");
+                    for cell in row {
+                        html.push_str(&format!("<td>{}</td>", escape_html_text(cell)));
+                    }
+                    html.push_str("</tr>");
+                }
+                html.push_str("</tbody></table>");
+            }
+            UiSlotNode::Diagnostic {
+                severity,
+                code,
+                message,
+            } => {
+                html.push_str(&format!(
+                    "<div data-severity=\"{}\" data-code=\"{}\">{}</div>",
+                    escape_html_text(severity),
+                    escape_html_text(code),
+                    escape_html_text(message),
+                ));
+            }
+            UiSlotNode::ActionButton {
+                action_id,
+                label,
+                destructive,
+            } => {
+                html.push_str(&format!(
+                    "<button type=\"button\" data-action-id=\"{}\" data-destructive=\"{}\">{}</button>",
+                    escape_html_text(action_id),
+                    if *destructive { "true" } else { "false" },
+                    escape_html_text(label),
+                ));
+            }
+        }
+    }
+    html.push_str("</section>");
+    Ok(html)
+}
+
 #[cfg(test)]
 mod ui_slot_tests {
     use super::*;
@@ -673,8 +905,46 @@ mod ui_slot_tests {
         bad.title = "bad\u{202E}title".to_owned();
         assert!(validate_ui_slot_tree(&bad).is_err());
 
-        let mut bad_ver = tree;
+        let mut bad_ver = tree.clone();
         bad_ver.schema_version = 2;
         assert!(validate_ui_slot_tree(&bad_ver).is_err());
+
+        let plain = match render_ui_slot_tree_plain(&tree) {
+            Ok(lines) => lines,
+            Err(e) => panic!("expected plain render: {e}"),
+        };
+        assert!(plain.iter().any(|l| l.contains("Health: OK")));
+
+        let mut xss = tree;
+        xss.nodes
+            .push(UiSlotNode::Text("<script>alert(1)</script>".to_owned()));
+        let html = match render_ui_slot_tree_html(&xss) {
+            Ok(h) => h,
+            Err(e) => panic!("expected html render: {e}"),
+        };
+        assert!(!html.contains("<script>"));
+        assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+
+        let prompt = PluginApprovalPrompt {
+            plugin_id: "acme/status".to_owned(),
+            bundle_cas_digest: "blake3:aa".to_owned(),
+            license_spdx: "MIT".to_owned(),
+            trust_rank: TrustRank::VerifiedArtifact,
+            crl_state: PluginCrlState::Fresh,
+            publisher_age_summary: "72h+".to_owned(),
+            buckets: PluginApprovalBuckets::default(),
+        };
+        assert!(plan_plugin_approval_for_surface(&prompt, SurfaceKind::Cli, false).can_approve);
+        assert!(plan_plugin_approval_for_surface(&prompt, SurfaceKind::Tui, false).can_approve);
+        assert!(
+            plan_plugin_approval_for_surface(&prompt, SurfaceKind::DesktopGui, false).can_approve
+        );
+        assert!(plan_plugin_approval_for_surface(&prompt, SurfaceKind::Web, false).can_approve);
+        let mob = plan_plugin_approval_for_surface(&prompt, SurfaceKind::Mobile, true);
+        assert!(mob.can_approve && mob.requires_biometric && mob.requires_non_voice_confirm);
+        let tab = plan_plugin_approval_for_surface(&prompt, SurfaceKind::Tablet, false);
+        assert!(tab.can_approve && tab.requires_biometric && !tab.requires_non_voice_confirm);
+        let tv = plan_plugin_approval_for_surface(&prompt, SurfaceKind::TvKiosk, false);
+        assert!(!tv.can_approve && tv.read_only_tv_chip.is_some());
     }
 }

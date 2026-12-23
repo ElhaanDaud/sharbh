@@ -57,7 +57,8 @@ pub use skill::{
     SkillActivePointer, SkillBundleFileEntry, SkillBundleManifest, SkillError, SkillFrontmatter,
     SkillInstallActor, SkillInstallRequest, SkillInstaller, SkillRegistry, SkillSourceTrust,
     SkillStubEntry, VerifiedCasFile, VerifiedSkillBody, Zone0SkillSlice,
-    compute_bundle_manifest_digest, parse_skill_frontmatter, validate_skill_id,
+    compute_bundle_manifest_digest, parse_plugin_skill_frontmatter, parse_skill_frontmatter,
+    validate_skill_id,
 };
 pub use stdio::{
     MCP_PROTOCOL_VERSION, StdioMcpClient, StdioMcpTransport, check_outbound_json_secrets,
