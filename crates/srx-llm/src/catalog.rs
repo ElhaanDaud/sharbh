@@ -66,7 +66,7 @@ pub const STATIC_PROVIDERS: &[&str] = &[
     "vllm",
     "opencode-zen",
     "opencode-go",
-    "sharbh-gateway",
+    "gateway",
 ];
 
 const STATIC_MODELS: &[CatalogEntry] = &[
@@ -176,8 +176,8 @@ const STATIC_MODELS: &[CatalogEntry] = &[
         output_micros_per_mtok: 0,
     },
     CatalogEntry {
-        provider: "sharbh-gateway",
-        model_id: "sharbh-gateway/qwen3-coder",
+        provider: "gateway",
+        model_id: "gateway/qwen3-coder",
         context_window: 131_072,
         input_micros_per_mtok: 0,
         output_micros_per_mtok: 0,
@@ -249,8 +249,8 @@ impl StaticModelCatalog {
                 default_billing: BillingClass::QuotaPack,
                 default_zdr: ZdrAssurance::Unverified,
             },
-            "sharbh-gateway" => ProviderProfile {
-                provider: "sharbh-gateway",
+            "gateway" => ProviderProfile {
+                provider: "gateway",
                 is_aggregator: true,
                 default_billing: BillingClass::MeteredPayg,
                 default_zdr: ZdrAssurance::ContractualDpaPinned,

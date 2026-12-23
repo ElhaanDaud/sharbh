@@ -1130,6 +1130,21 @@ fn reject_control_chars(raw: &str, field: &str) -> Result<(), LlmError> {
     Ok(())
 }
 
+/// Parses canonical `X-Srx-*` Gateway metadata from a `hyper::HeaderMap`.
+pub fn parse_gateway_headers_from_map(
+    headers: &hyper::HeaderMap,
+) -> srx_proto::GatewayResponseMeta {
+    let pairs: Vec<(String, String)> = headers
+        .iter()
+        .filter_map(|(k, v)| {
+            v.to_str()
+                .ok()
+                .map(|s| (k.as_str().to_owned(), s.to_owned()))
+        })
+        .collect();
+    crate::gateway::parse_gateway_response_headers(&pairs)
+}
+
 fn map_http_response_error(status: u16, headers: &hyper::HeaderMap) -> LlmError {
     if status == 429 {
         let now_ns = crate::quota::system_now_ns();

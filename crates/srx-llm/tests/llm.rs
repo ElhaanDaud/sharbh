@@ -274,7 +274,7 @@ fn v_llm_07_08_grammar_and_airgap_gate() {
     assert!(catalog.providers().contains(&"huggingface"));
     assert!(catalog.providers().contains(&"opencode-zen"));
     assert!(catalog.providers().contains(&"opencode-go"));
-    assert!(catalog.providers().contains(&"sharbh-gateway"));
+    assert!(catalog.providers().contains(&"gateway"));
     assert_eq!(
         catalog.catalog_digest(),
         StaticModelCatalog::new().catalog_digest()
@@ -2637,4 +2637,118 @@ fn phase2_cas_sibling_provenance_preserves_sidecar_and_rejects_tamper() {
         assert!(read_weight_provenance(&store.model_path(&sha_hex)).is_err());
     }
     let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn phase3_gateway_headers_amber_backpressure_pack_bulk_guard_and_canary_probe() {
+    use sha2::{Digest, Sha256};
+    use srx_llm::{
+        AmberBackpressureController, BillingClass, CanaryProbeSpec, ModelIntent,
+        check_pack_bulk_admission, evaluate_canary_response, parse_gateway_headers_from_map,
+        parse_gateway_response_headers,
+    };
+    use srx_proto::{CanaryProbeVerdict, QuotaBackpressureState, QuotaWindowKind, ZdrAssurance};
+
+    let headers = vec![
+        ("X-Srx-Upstream-Provider".to_owned(), "together".to_owned()),
+        ("X-Srx-Sticky-Hit".to_owned(), "true".to_owned()),
+        (
+            "X-Srx-Zdr-Assurance".to_owned(),
+            "contractual_dpa_pinned".to_owned(),
+        ),
+        ("X-Srx-Cost-Micros".to_owned(), "1850".to_owned()),
+        (
+            "X-Srx-Quota-Remaining-Micros".to_owned(),
+            "250000".to_owned(),
+        ),
+        ("X-Srx-Quota-Reset-At".to_owned(), "1800005000".to_owned()),
+        ("X-Srx-Quota-State".to_owned(), "amber".to_owned()),
+        ("X-Srx-Limit-Kind".to_owned(), "rolling_5h".to_owned()),
+        (
+            "X-Srx-Route-Attestation".to_owned(),
+            "eyJ0ZXN0IjoxfQ==".to_owned(),
+        ),
+    ];
+    let meta = parse_gateway_response_headers(&headers);
+    assert_eq!(meta.upstream_provider.as_deref(), Some("together"));
+    assert_eq!(meta.sticky_hit, Some(true));
+    assert_eq!(meta.zdr_assurance, Some(ZdrAssurance::ContractualDpaPinned));
+    assert_eq!(meta.cost_micros, Some(1850));
+    assert_eq!(meta.quota_remaining_micros, Some(250_000));
+    assert_eq!(meta.quota_reset_at_secs, Some(1_800_005_000));
+    assert_eq!(meta.quota_state, Some(QuotaBackpressureState::Amber));
+    assert_eq!(meta.limit_kind, Some(QuotaWindowKind::Rolling5h));
+    assert_eq!(
+        meta.route_attestation_raw.as_deref(),
+        Some("eyJ0ZXN0IjoxfQ==")
+    );
+
+    // BiDi / oversized values rejected safely.
+    let bad = vec![
+        (
+            "x-srx-upstream-provider".to_owned(),
+            "together\u{202E}evil".to_owned(),
+        ),
+        ("x-srx-route-attestation".to_owned(), "A".repeat(9000)),
+    ];
+    let bad_meta = parse_gateway_response_headers(&bad);
+    assert!(bad_meta.upstream_provider.is_none());
+    assert!(bad_meta.route_attestation_raw.is_none());
+
+    // HeaderMap wrapper round-trip.
+    let mut hmap = hyper::HeaderMap::new();
+    hmap.insert(
+        "x-srx-quota-state",
+        hyper::header::HeaderValue::from_static("amber"),
+    );
+    assert_eq!(
+        parse_gateway_headers_from_map(&hmap).quota_state,
+        Some(QuotaBackpressureState::Amber)
+    );
+
+    // Amber backpressure throttles fan-out to <= 2 and shifts Quick/EditPredict locally.
+    let bp = AmberBackpressureController::new();
+    assert_eq!(bp.effective_fanout_slots("gateway", 8), 8);
+    assert!(!bp.should_route_intent_locally("gateway", ModelIntent::Quick));
+    bp.record_state("gateway", QuotaBackpressureState::Amber);
+    assert_eq!(bp.effective_fanout_slots("gateway", 8), 2);
+    assert!(bp.should_route_intent_locally("gateway", ModelIntent::Quick));
+    assert!(bp.should_route_intent_locally("gateway", ModelIntent::EditPredict));
+    assert!(!bp.should_route_intent_locally("gateway", ModelIntent::Standard));
+    bp.record_state("gateway", QuotaBackpressureState::Red);
+    assert_eq!(bp.effective_fanout_slots("gateway", 8), 0);
+
+    // Pack bulk wave denied (403); MeteredPayg and non-bulk Pack allowed.
+    assert!(check_pack_bulk_admission(BillingClass::MeteredPayg, true).is_ok());
+    assert!(check_pack_bulk_admission(BillingClass::QuotaPack, false).is_ok());
+    assert!(matches!(
+        check_pack_bulk_admission(BillingClass::QuotaPack, true),
+        Err(LlmError::PermissionDenied { status: 403 })
+    ));
+
+    // Canary probe evaluator.
+    let canonical = r#"{"ok":true,"v":1}"#;
+    let expected_sha: String = Sha256::digest(canonical.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let spec = CanaryProbeSpec {
+        probe_id: "json-v1".to_owned(),
+        upstream_provider: "gateway".to_owned(),
+        model_id: "gateway/qwen3-coder".to_owned(),
+        required_json_keys: vec!["ok".to_owned(), "v".to_owned()],
+        expected_canonical_sha256: expected_sha,
+    };
+    assert_eq!(
+        evaluate_canary_response(&spec, canonical, 10).verdict,
+        CanaryProbeVerdict::Healthy
+    );
+    assert_eq!(
+        evaluate_canary_response(&spec, r#"{"ok":true,"v":2}"#, 11).verdict,
+        CanaryProbeVerdict::QuantizationDegraded
+    );
+    assert_eq!(
+        evaluate_canary_response(&spec, "not-json", 12).verdict,
+        CanaryProbeVerdict::FormatCorrupted
+    );
 }

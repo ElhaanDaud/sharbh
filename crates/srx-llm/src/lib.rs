@@ -8,6 +8,7 @@ pub mod catalog;
 #[cfg(unix)]
 pub mod client;
 pub mod fit;
+pub mod gateway;
 #[cfg(feature = "local-infer")]
 pub mod gguf_engine;
 #[cfg(feature = "local-infer")]
@@ -43,12 +44,17 @@ pub use fit::{
     parse_nvidia_smi_csv, parse_proc_meminfo_total_mib, predict_fit, predict_fit_from_summary,
     recommend_models,
 };
+pub use gateway::{
+    AmberBackpressureController, CanaryProbeSpec, check_pack_bulk_admission,
+    evaluate_canary_response, parse_gateway_response_headers,
+};
 pub use guard::{
     AirgapLlmGate, DEFAULT_SOFT_UNLOAD_MS, GrammarValidator, ModelResidencyRequest,
     SPIKE_RESERVE_MIB, TWO_TIER_HYSTERESIS_MS, UNIFIED_16GB_MB, VramLeaseGuard,
 };
 pub use http::{
     DEFAULT_HTTP_TIMEOUT_MS, DEFAULT_STREAM_IDLE_TIMEOUT_MS, EngineKind, HyperLocalClient,
+    parse_gateway_headers_from_map,
 };
 pub use ipc::{
     MAX_WORKER_MODEL_PATH_BYTES, WorkerEvent, WorkerPipeClient, WorkerRequest, decode_worker_event,
