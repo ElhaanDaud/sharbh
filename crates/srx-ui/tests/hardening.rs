@@ -312,6 +312,7 @@ fn workbench_layout_persistence_enforces_0600_clamps_rotates_corrupt_and_rejects
         inspector_tab: "bogus".to_owned(),
         center_split: "unknown".to_owned(),
         split_ratio: 0.01,
+        bottom_drawer_tab: "invalid".to_owned(),
     };
     assert!(save_workbench_layout_file(&path, &raw).is_ok());
 

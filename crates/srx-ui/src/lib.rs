@@ -86,12 +86,15 @@ pub use state::{
 pub use subsystems::{
     BreakpointKind, DebugPanelState, DebugSessionStatus, DebugStackFrame, DebugVariableEntry,
     DisasmLine, IdeSubsystemsState, InlineDebugValue, MAX_BREAKPOINTS, MAX_MARKETPLACE_ROWS,
-    MAX_PDF_ZOOM_PCT, MAX_PLUGINS_LISTED, MAX_SUBSYSTEM_DEBUG_CONSOLE_LINES, MAX_WATCH_EXPRESSIONS,
+    MAX_OUTPUT_PANEL_LINE_BYTES, MAX_OUTPUT_PANEL_LINES, MAX_PDF_ZOOM_PCT, MAX_PLUGINS_LISTED,
+    MAX_SUBSYSTEM_DEBUG_CONSOLE_LINES, MAX_UI_PROCESSES, MAX_UI_TASKS, MAX_WATCH_EXPRESSIONS,
     MIN_PDF_ZOOM_PCT, MarkdownScrollSyncState, MarketplaceCatalogEntry, MarketplacePanelState,
     MediaCarouselItem, MediaCarouselState, NotebookOutlineEntry, NotebookPanel,
-    NotebookVariableEntry, PluginListEntry, PluginsPanelState, SimpleBrowserState, SubsystemAction,
-    TestExplorerPanel, TestPeekFailure, UiBreakpoint, VisualPdfViewerState, WebviewIpcEnvelope,
-    WebviewPanelBridge,
+    NotebookVariableEntry, OutputLogLevel, OutputPanelLine, OutputPanelState, PluginListEntry,
+    PluginsPanelState, PreviewSurfaceMode, ProcessExplorerPanelState, SimpleBrowserState,
+    SubsystemAction, TasksPanelState, TestExplorerPanel, TestPeekFailure, UiBreakpoint,
+    UiProcessEntry, UiTaskEntry, VisualPdfViewerState, WebviewIpcEnvelope, WebviewPanelBridge,
+    WorkspaceTrustUiState,
 };
 pub use syntax::{MAX_SYNTAX_LINE_BYTES, SyntaxRole, tokenize_line};
 pub use terminal::{

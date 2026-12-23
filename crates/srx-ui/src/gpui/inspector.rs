@@ -496,6 +496,35 @@ fn render_diff_body(
                 .when(!collapsed, |el| el.child(lines)),
         );
     }
+    let scm_commits = view.shell.ide().scm_graph.visible_commits();
+    let timeline_entries = view.shell.ide().timeline.entries();
+    if !scm_commits.is_empty() || !timeline_entries.is_empty() {
+        col = col.child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .p_2()
+                .rounded_sm()
+                .bg(rgba8(chrome.bg_elevated))
+                .text_xs()
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgba8(chrome.fg_secondary))
+                        .child(format!(
+                            "SCM Graph: {}  ·  Timeline: {}",
+                            scm_commits.len(),
+                            timeline_entries.len()
+                        )),
+                )
+                .children(scm_commits.into_iter().take(4).map(|c| {
+                    div()
+                        .text_color(rgba8(chrome.fg_muted))
+                        .child(format!("* [lane {}] {} {}", c.lane, c.oid, c.short_message))
+                })),
+        );
+    }
     col
 }
 
@@ -982,21 +1011,47 @@ fn render_debug_body(
             .when(!kiosk, |el| {
                 el.child(
                     div()
-                        .id("insp-debug-add-bp")
-                        .px_2()
-                        .py_1()
-                        .rounded_sm()
-                        .bg(rgba8(chrome.bg_elevated))
-                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
-                        .text_xs()
-                        .text_color(rgba8(chrome.accent_primary))
-                        .cursor_pointer()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            let res = this.execute_palette_action("debug: toggle breakpoint");
-                            this.apply_action_status(res);
-                            cx.notify();
-                        }))
-                        .child("+ Breakpoint"),
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .child(
+                            div()
+                                .id("insp-debug-step-over")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8(chrome.bg_elevated))
+                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                .text_xs()
+                                .text_color(rgba8(chrome.fg_secondary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.execute_palette_action("debug: step over");
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Step Over"),
+                        )
+                        .child(
+                            div()
+                                .id("insp-debug-add-bp")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8(chrome.bg_elevated))
+                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                .text_xs()
+                                .text_color(rgba8(chrome.accent_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res =
+                                        this.execute_palette_action("debug: toggle breakpoint");
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("+ Breakpoint"),
+                        ),
                 )
             }),
     );

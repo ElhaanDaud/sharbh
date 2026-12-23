@@ -5,7 +5,7 @@ use crate::gpui::tokens::{
     TERM_CELL_W_APPROX, TERM_FONT_PX, TERM_LINE_H, chrome_border, hsla8, pane_border,
     resolve_mono_font, rgba8,
 };
-use crate::gpui_app::{InputTarget, SharbhDesktopView};
+use crate::gpui_app::{BottomDrawerTab, InputTarget, SharbhDesktopView};
 use crate::terminal::{MAX_TERM_COLS, MAX_TERM_ROWS, MIN_TERM_COLS, MIN_TERM_ROWS, TerminalScreen};
 use gpui::{
     ClipboardItem, Context, FontStyle, FontWeight, HighlightStyle, InteractiveElement, IntoElement,
@@ -467,6 +467,206 @@ pub fn render_terminal_pane(
             )
         });
 
+    let drawer_tabs: [(BottomDrawerTab, &str); 6] = [
+        (BottomDrawerTab::Terminal, "Terminal"),
+        (BottomDrawerTab::Problems, "Problems"),
+        (BottomDrawerTab::Output, "Output"),
+        (BottomDrawerTab::DebugConsole, "Debug Console"),
+        (BottomDrawerTab::Tasks, "Tasks"),
+        (BottomDrawerTab::Processes, "Processes"),
+    ];
+    let mut drawer_bar = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .h(px(26.0))
+        .px_2()
+        .bg(rgba8(chrome.bg_recessed))
+        .border_b_1()
+        .border_color(rgba8(border));
+    for (tab, label) in drawer_tabs {
+        let active = view.bottom_drawer_tab == tab;
+        drawer_bar = drawer_bar.child(
+            div()
+                .id(SharedString::from(format!("bottom-tab-{label}")))
+                .px_2()
+                .py_1()
+                .rounded_sm()
+                .text_xs()
+                .when(active, |el| {
+                    el.font_weight(FontWeight::SEMIBOLD)
+                        .bg(rgba8(chrome.bg_selection))
+                })
+                .text_color(rgba8(if active {
+                    chrome.accent_primary
+                } else {
+                    chrome.fg_muted
+                }))
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.bottom_drawer_tab = tab;
+                    cx.notify();
+                }))
+                .child(label),
+        );
+    }
+
+    if view.bottom_drawer_tab != BottomDrawerTab::Terminal {
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .p_3()
+            .gap_1()
+            .bg(rgba8(chrome.bg_canvas))
+            .text_xs();
+        match view.bottom_drawer_tab {
+            BottomDrawerTab::Problems => {
+                let diags = &view.shell.ide().lsp_overlay.diagnostics;
+                if diags.is_empty() {
+                    body = body.child(
+                        div()
+                            .text_color(rgba8(chrome.fg_muted))
+                            .child("No LSP problems reported."),
+                    );
+                } else {
+                    for d in diags.iter().take(24) {
+                        body = body.child(
+                            div()
+                                .text_color(rgba8(if d.severity <= 1 {
+                                    chrome.status_fail
+                                } else {
+                                    chrome.status_warn
+                                }))
+                                .child(format!(
+                                    "{}:{}:{} {}",
+                                    d.path,
+                                    d.line + 1,
+                                    d.character + 1,
+                                    d.message
+                                )),
+                        );
+                    }
+                }
+            }
+            BottomDrawerTab::Output => {
+                let out = &view.shell.subsystems().output;
+                body = body.child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgba8(chrome.fg_secondary))
+                        .child(format!("Channel: {}", out.active_channel)),
+                );
+                let lines = out.visible_lines();
+                if lines.is_empty() {
+                    body = body.child(
+                        div()
+                            .text_color(rgba8(chrome.fg_muted))
+                            .child("No output lines recorded."),
+                    );
+                } else {
+                    for line in lines.into_iter().rev().take(24) {
+                        body = body.child(
+                            div()
+                                .text_color(rgba8(chrome.fg_primary))
+                                .child(format!("[{:?}] {}", line.level, line.text)),
+                        );
+                    }
+                }
+            }
+            BottomDrawerTab::DebugConsole => {
+                let lines = &view.shell.subsystems().debug.console_lines;
+                if lines.is_empty() {
+                    body = body.child(
+                        div()
+                            .text_color(rgba8(chrome.fg_muted))
+                            .child("Debug console empty (outputs are secret-scrubbed)."),
+                    );
+                } else {
+                    for line in lines.iter().rev().take(24) {
+                        body = body.child(
+                            div()
+                                .text_color(rgba8(chrome.fg_primary))
+                                .child(line.clone()),
+                        );
+                    }
+                }
+            }
+            BottomDrawerTab::Tasks => {
+                let tasks = &view.shell.subsystems().tasks;
+                body = body.child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgba8(if tasks.workspace_trusted {
+                            chrome.status_pass
+                        } else {
+                            chrome.status_warn
+                        }))
+                        .child(if tasks.workspace_trusted {
+                            "Tasks (Workspace Trusted)"
+                        } else {
+                            "Tasks (Restricted Mode — execution blocked)"
+                        }),
+                );
+                for task in tasks.tasks.iter().take(24) {
+                    body = body.child(div().text_color(rgba8(chrome.fg_primary)).child(format!(
+                        "{} [{}] · {}{}",
+                        task.label,
+                        task.group,
+                        task.source,
+                        if task.auto_run_denied {
+                            " · review required"
+                        } else {
+                            ""
+                        }
+                    )));
+                }
+            }
+            BottomDrawerTab::Processes => {
+                let procs = &view.shell.subsystems().processes.processes;
+                if procs.is_empty() {
+                    body = body.child(
+                        div()
+                            .text_color(rgba8(chrome.fg_muted))
+                            .child("No managed worker processes registered."),
+                    );
+                } else {
+                    for proc_entry in procs.iter().take(24) {
+                        body =
+                            body.child(div().text_color(rgba8(chrome.fg_primary)).child(format!(
+                                "PID {} · {} ({}) · {} KiB{}",
+                                proc_entry.pid,
+                                proc_entry.name,
+                                proc_entry.kind,
+                                proc_entry.rss_kib,
+                                if proc_entry.protected_daemon {
+                                    " · protected"
+                                } else {
+                                    ""
+                                }
+                            )));
+                    }
+                }
+            }
+            BottomDrawerTab::Terminal => {}
+        }
+        return div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .rounded_md()
+            .bg(rgba8(chrome.bg_canvas))
+            .border_1()
+            .border_color(rgba8(pane_border(is_focused, theme_id, chrome)))
+            .overflow_hidden()
+            .child(drawer_bar)
+            .child(body);
+    }
+
     div()
         .flex()
         .flex_col()
@@ -478,6 +678,7 @@ pub fn render_terminal_pane(
         .border_1()
         .border_color(rgba8(pane_border(is_focused, theme_id, chrome)))
         .overflow_hidden()
+        .child(drawer_bar)
         .child(header)
         .child(viewport)
 }

@@ -31,6 +31,14 @@ pub const MAX_WATCH_EXPRESSIONS: usize = 128;
 pub const MAX_PLUGINS_LISTED: usize = 256;
 /// Maximum marketplace rows or shards retained in [`MarketplacePanelState`].
 pub const MAX_MARKETPLACE_ROWS: usize = srx_proto::HUB_MAX_DISPLAY_SHARD_ROWS;
+/// Maximum lines retained per output channel in [`OutputPanelState`].
+pub const MAX_OUTPUT_PANEL_LINES: usize = 4_096;
+/// Maximum UTF-8 bytes retained per output channel line.
+pub const MAX_OUTPUT_PANEL_LINE_BYTES: usize = 4_096;
+/// Maximum tasks retained in [`TasksPanelState`].
+pub const MAX_UI_TASKS: usize = 256;
+/// Maximum process entries retained in [`ProcessExplorerPanelState`].
+pub const MAX_UI_PROCESSES: usize = 512;
 const MAX_MARKETPLACE_QUERY_BYTES: usize = 256;
 const MAX_MARKETPLACE_ID_BYTES: usize = 128;
 const MAX_MARKETPLACE_SUMMARY_BYTES: usize = 512;
@@ -753,6 +761,208 @@ impl PluginsPanelState {
     }
 }
 
+/// Severity level for [`OutputPanelLine`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum OutputLogLevel {
+    Trace,
+    #[default]
+    Info,
+    Warn,
+    Error,
+}
+
+/// Sanitized single line inside an [`OutputPanelState`] channel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OutputPanelLine {
+    pub level: OutputLogLevel,
+    pub text: String,
+}
+
+/// Bounded, secret-redacted multi-channel Output panel state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutputPanelState {
+    pub channels: BTreeMap<String, Vec<OutputPanelLine>>,
+    pub active_channel: String,
+    pub min_level: OutputLogLevel,
+}
+
+impl Default for OutputPanelState {
+    fn default() -> Self {
+        let mut channels = BTreeMap::new();
+        channels.insert("Sharbh".to_owned(), Vec::new());
+        Self {
+            channels,
+            active_channel: "Sharbh".to_owned(),
+            min_level: OutputLogLevel::Trace,
+        }
+    }
+}
+
+impl OutputPanelState {
+    /// Appends one sanitized, secret-redacted line capped at [`MAX_OUTPUT_PANEL_LINES`].
+    pub fn append(&mut self, channel: &str, level: OutputLogLevel, message: &str) {
+        let chan = sanitize_market_text(channel.trim(), 64);
+        let key = if chan.is_empty() {
+            "Sharbh".to_owned()
+        } else {
+            chan
+        };
+        let text = sanitize_market_text(message, MAX_OUTPUT_PANEL_LINE_BYTES);
+        let buf = self.channels.entry(key.clone()).or_default();
+        if buf.len() >= MAX_OUTPUT_PANEL_LINES {
+            buf.remove(0);
+        }
+        buf.push(OutputPanelLine { level, text });
+        if self.active_channel.is_empty() {
+            self.active_channel = key;
+        }
+    }
+
+    /// Returns visible lines for the active channel filtered by `min_level`.
+    pub fn visible_lines(&self) -> Vec<&OutputPanelLine> {
+        self.channels
+            .get(&self.active_channel)
+            .map(|lines| lines.iter().filter(|l| l.level >= self.min_level).collect())
+            .unwrap_or_default()
+    }
+}
+
+/// Declarative task row rendered inside the Tasks bottom drawer tab.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UiTaskEntry {
+    pub label: String,
+    pub group: String,
+    pub depends_on: Vec<String>,
+    pub source: String,
+    pub auto_run_denied: bool,
+}
+
+/// Fail-closed Tasks panel state respecting workspace trust.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TasksPanelState {
+    pub tasks: Vec<UiTaskEntry>,
+    pub workspace_trusted: bool,
+}
+
+impl TasksPanelState {
+    /// Registers a task entry capped at [`MAX_UI_TASKS`].
+    pub fn register(&mut self, mut entry: UiTaskEntry) -> Result<(), SurfaceError> {
+        if self.tasks.len() >= MAX_UI_TASKS {
+            return Err(SurfaceError::PlanCapExceeded {
+                detail: format!("task list cap reached ({MAX_UI_TASKS})"),
+            });
+        }
+        entry.label = sanitize_market_text(&entry.label, 128);
+        entry.group = sanitize_market_text(&entry.group, 64);
+        entry.source = sanitize_market_text(&entry.source, 64);
+        if let Some(pos) = self.tasks.iter().position(|t| t.label == entry.label) {
+            self.tasks[pos] = entry;
+        } else {
+            self.tasks.push(entry);
+        }
+        Ok(())
+    }
+
+    /// Checks whether `label` is allowed to execute under current trust rules.
+    pub fn can_run(&self, label: &str) -> Result<(), SurfaceError> {
+        let Some(task) = self.tasks.iter().find(|t| t.label == label) else {
+            return Err(SurfaceError::Platform(format!("task not found: {label}")));
+        };
+        if !self.workspace_trusted {
+            return Err(SurfaceError::Platform(
+                "workspace trust required to run tasks".to_owned(),
+            ));
+        }
+        if task.auto_run_denied {
+            return Err(SurfaceError::Platform(format!(
+                "task '{label}' requires explicit review (imported auto-run denied)"
+            )));
+        }
+        Ok(())
+    }
+}
+
+/// Process row shown inside the Processes bottom drawer tab.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UiProcessEntry {
+    pub pid: u32,
+    pub name: String,
+    pub kind: String,
+    pub protected_daemon: bool,
+    pub rss_kib: u64,
+}
+
+/// Process explorer state blocking termination of protected daemon processes.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ProcessExplorerPanelState {
+    pub processes: Vec<UiProcessEntry>,
+}
+
+impl ProcessExplorerPanelState {
+    /// Registers or updates a process row capped at [`MAX_UI_PROCESSES`].
+    pub fn upsert(&mut self, entry: UiProcessEntry) -> Result<(), SurfaceError> {
+        if let Some(pos) = self.processes.iter().position(|p| p.pid == entry.pid) {
+            self.processes[pos] = entry;
+            return Ok(());
+        }
+        if self.processes.len() >= MAX_UI_PROCESSES {
+            return Err(SurfaceError::PlanCapExceeded {
+                detail: format!("process list cap reached ({MAX_UI_PROCESSES})"),
+            });
+        }
+        self.processes.push(entry);
+        Ok(())
+    }
+
+    /// Terminates a non-protected process entry; rejects protected daemon PIDs.
+    pub fn terminate(&mut self, pid: u32) -> Result<(), SurfaceError> {
+        let Some(pos) = self.processes.iter().position(|p| p.pid == pid) else {
+            return Err(SurfaceError::Platform(format!("process not found: {pid}")));
+        };
+        if self.processes[pos].protected_daemon {
+            return Err(SurfaceError::Platform(format!(
+                "refusing to terminate protected daemon process {pid}"
+            )));
+        }
+        self.processes.remove(pos);
+        Ok(())
+    }
+}
+
+/// Multi-root workspace, active profile, and fail-closed Workspace Trust UI state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkspaceTrustUiState {
+    pub trusted: bool,
+    pub roots: Vec<String>,
+    pub active_profile: String,
+    pub profiles: Vec<String>,
+}
+
+impl Default for WorkspaceTrustUiState {
+    fn default() -> Self {
+        Self {
+            trusted: false,
+            roots: Vec::new(),
+            active_profile: "Default".to_owned(),
+            profiles: vec![
+                "Default".to_owned(),
+                "Minimal".to_owned(),
+                "Review".to_owned(),
+            ],
+        }
+    }
+}
+
+/// Active out-of-process preview surface mode inside the code pane.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PreviewSurfaceMode {
+    #[default]
+    Markdown,
+    Pdf,
+    Media,
+    Browser,
+}
+
 /// High-level action dispatched against [`IdeSubsystemsState`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SubsystemAction {
@@ -797,6 +1007,16 @@ pub enum SubsystemAction {
     MarketplaceSelectShard {
         shard_id: Option<String>,
     },
+    OutputAppend {
+        channel: String,
+        level: OutputLogLevel,
+        message: String,
+    },
+    TaskRegister(UiTaskEntry),
+    WorkspaceSetTrusted(bool),
+    WorkspaceAddRoot(String),
+    ProfileSwitch(String),
+    PreviewSetMode(PreviewSurfaceMode),
 }
 
 impl SubsystemAction {
@@ -815,17 +1035,23 @@ impl SubsystemAction {
         match self {
             Self::DebugAddBreakpoint { .. }
             | Self::DebugAddWatch { .. }
-            | Self::DebugAppendConsole { .. } => PartRegion::TerminalDock,
+            | Self::DebugAppendConsole { .. }
+            | Self::OutputAppend { .. }
+            | Self::TaskRegister(_) => PartRegion::TerminalDock,
             Self::TestUpsertCase { .. }
             | Self::TestToggleWatch
             | Self::PluginInstall { .. }
             | Self::PluginSetEnabled { .. }
             | Self::MarketplaceSetQuery { .. }
-            | Self::MarketplaceSelectShard { .. } => PartRegion::WorkspaceRail,
+            | Self::MarketplaceSelectShard { .. }
+            | Self::WorkspaceSetTrusted(_)
+            | Self::WorkspaceAddRoot(_)
+            | Self::ProfileSwitch(_) => PartRegion::WorkspaceRail,
             Self::NotebookOpenIpynb { .. }
             | Self::WebviewSendJson { .. }
             | Self::BrowserNavigate { .. }
-            | Self::PdfGotoPage { .. } => PartRegion::MainStage,
+            | Self::PdfGotoPage { .. }
+            | Self::PreviewSetMode(_) => PartRegion::MainStage,
         }
     }
 }
@@ -843,6 +1069,11 @@ pub struct IdeSubsystemsState {
     pub media_carousel: MediaCarouselState,
     pub plugins: PluginsPanelState,
     pub marketplace: MarketplacePanelState,
+    pub output: OutputPanelState,
+    pub tasks: TasksPanelState,
+    pub processes: ProcessExplorerPanelState,
+    pub workspace_trust: WorkspaceTrustUiState,
+    pub preview_mode: PreviewSurfaceMode,
 }
 
 impl IdeSubsystemsState {
@@ -898,6 +1129,38 @@ impl IdeSubsystemsState {
                     let clean = sanitize_market_text(raw.trim(), MAX_MARKETPLACE_ID_BYTES);
                     (!clean.is_empty()).then_some(clean)
                 });
+            }
+            SubsystemAction::OutputAppend {
+                channel,
+                level,
+                message,
+            } => {
+                self.output.append(&channel, level, &message);
+            }
+            SubsystemAction::TaskRegister(entry) => {
+                self.tasks.register(entry)?;
+            }
+            SubsystemAction::WorkspaceSetTrusted(trusted) => {
+                self.workspace_trust.trusted = trusted;
+                self.tasks.workspace_trusted = trusted;
+            }
+            SubsystemAction::WorkspaceAddRoot(root) => {
+                let clean = sanitize_market_text(root.trim(), 256);
+                if !clean.is_empty() && !self.workspace_trust.roots.contains(&clean) {
+                    self.workspace_trust.roots.push(clean);
+                }
+            }
+            SubsystemAction::ProfileSwitch(name) => {
+                let clean = sanitize_market_text(name.trim(), 64);
+                if !clean.is_empty() {
+                    if !self.workspace_trust.profiles.contains(&clean) {
+                        self.workspace_trust.profiles.push(clean.clone());
+                    }
+                    self.workspace_trust.active_profile = clean;
+                }
+            }
+            SubsystemAction::PreviewSetMode(mode) => {
+                self.preview_mode = mode;
             }
         }
         Ok(())

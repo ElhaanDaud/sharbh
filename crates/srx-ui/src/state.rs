@@ -457,6 +457,10 @@ pub const MAX_SPLIT_RATIO: f32 = 0.75;
 /// Default center split ratio assigned to the code pane.
 pub const DEFAULT_SPLIT_RATIO: f32 = 0.50;
 
+fn default_bottom_drawer_tab() -> String {
+    "terminal".to_owned()
+}
+
 /// Additive persisted workbench layout stored separately from `ui-state.v1.json`.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -469,6 +473,8 @@ pub struct WorkbenchLayoutV1 {
     pub inspector_tab: String,
     pub center_split: String,
     pub split_ratio: f32,
+    #[serde(default = "default_bottom_drawer_tab")]
+    pub bottom_drawer_tab: String,
 }
 
 impl Default for WorkbenchLayoutV1 {
@@ -482,6 +488,7 @@ impl Default for WorkbenchLayoutV1 {
             inspector_tab: "approvals".to_owned(),
             center_split: "side_by_side".to_owned(),
             split_ratio: DEFAULT_SPLIT_RATIO,
+            bottom_drawer_tab: default_bottom_drawer_tab(),
         }
     }
 }
@@ -525,6 +532,12 @@ impl WorkbenchLayoutV1 {
         self.center_split = match self.center_split.as_str() {
             "side_by_side" | "stacked" | "terminal_only" | "code_only" => self.center_split,
             _ => "side_by_side".to_owned(),
+        };
+        self.bottom_drawer_tab = match self.bottom_drawer_tab.as_str() {
+            "terminal" | "problems" | "output" | "debug_console" | "tasks" | "processes" => {
+                self.bottom_drawer_tab
+            }
+            _ => "terminal".to_owned(),
         };
         self
     }

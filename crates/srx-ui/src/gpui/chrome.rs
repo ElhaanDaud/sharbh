@@ -428,6 +428,37 @@ pub fn render_status_bar(
         .pending_approval_count
         .saturating_add(live.open_gate_count);
     let valid_slot_count = crate::gpui::plugins::validated_plugin_slots(&live.plugin_slots).len();
+    let trust_trusted = view.shell.subsystems().workspace_trust.trusted;
+    let active_profile = view
+        .shell
+        .subsystems()
+        .workspace_trust
+        .active_profile
+        .clone();
+    let diag_err_count = view
+        .shell
+        .ide()
+        .lsp_overlay
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity <= 1)
+        .count();
+    let diag_warn_count = view
+        .shell
+        .ide()
+        .lsp_overlay
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == 2)
+        .count();
+    let cursor_meta = view
+        .workspace
+        .active_doc
+        .as_ref()
+        .map(|d| format!("Ln {}, Col 1", d.cursor_line + 1))
+        .unwrap_or_else(|| "Ln 1, Col 1".to_owned());
+    let locale_tag = view.shell.ide().i18n.active_locale().as_str().to_owned();
+    let zen_active = view.shell.ide().zen_mode.active;
     let usage_chip = view.ag.usage.as_ref().map(|u| {
         srx_kit::format_ambient_usage_badge(
             u.prompt_tokens,
@@ -474,7 +505,53 @@ pub fn render_status_bar(
                 .items_center()
                 .gap_3()
                 .child(native_backend_label())
-                .child(shell_meta),
+                .child(shell_meta)
+                .child(
+                    div()
+                        .id("status-trust-badge")
+                        .px_1()
+                        .rounded_sm()
+                        .text_color(rgba8(if trust_trusted {
+                            chrome.status_pass
+                        } else {
+                            chrome.status_warn
+                        }))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let res = this.execute_palette_action("workspace: toggle trust");
+                            this.apply_action_status(res);
+                            cx.notify();
+                        }))
+                        .child(if trust_trusted {
+                            "Trusted"
+                        } else {
+                            "Restricted"
+                        }),
+                )
+                .child(
+                    div()
+                        .id("status-problems-count")
+                        .px_1()
+                        .rounded_sm()
+                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                        .text_color(rgba8(if diag_err_count > 0 {
+                            chrome.status_fail
+                        } else if diag_warn_count > 0 {
+                            chrome.status_warn
+                        } else {
+                            chrome.fg_muted
+                        }))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let res = this.execute_palette_action("panel: problems");
+                            this.apply_action_status(res);
+                            cx.notify();
+                        }))
+                        .child(format!("{diag_err_count}E {diag_warn_count}W")),
+                )
+                .when(zen_active, |el| {
+                    el.child(div().text_color(rgba8(chrome.accent_primary)).child("ZEN"))
+                }),
         )
         .child(
             div()
@@ -582,6 +659,23 @@ pub fn render_status_bar(
                             .child(label),
                     )
                 })
+                .child(
+                    div()
+                        .id("status-profile-badge")
+                        .px_1()
+                        .rounded_sm()
+                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let res = this.execute_palette_action("profile: cycle");
+                            this.apply_action_status(res);
+                            cx.notify();
+                        }))
+                        .child(active_profile),
+                )
+                .child(cursor_meta)
+                .child("UTF-8 · LF · 4")
+                .child(locale_tag)
                 .child(view.shell.theme_id().slug())
                 .child("Cmd+K  Cmd+\\"),
         )

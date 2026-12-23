@@ -508,6 +508,19 @@ pub fn render_code_pane(
                             None => (" ", chrome.fg_muted),
                         };
                         let rel_bp = rel_path.clone();
+                        let qd_mark = this.shell.ide().buffers.get(&rel_path).and_then(|b| {
+                            u32::try_from(line_no)
+                                .ok()
+                                .and_then(|ln| b.quick_diff.mark_at(ln))
+                        });
+                        let (qd_glyph, qd_color) = match qd_mark {
+                            Some(crate::ide::QuickDiffMark::Added) => ("+", chrome.status_pass),
+                            Some(crate::ide::QuickDiffMark::Modified) => {
+                                ("~", chrome.accent_primary)
+                            }
+                            Some(crate::ide::QuickDiffMark::Deleted) => ("-", chrome.status_fail),
+                            None => (" ", chrome.fg_muted),
+                        };
                         let fold_glyph = if is_fold_start {
                             if is_collapsed { "▸" } else { "▾" }
                         } else {
@@ -584,6 +597,12 @@ pub fn render_code_pane(
                                 )
                                 .child(
                                     div()
+                                        .w(px(10.0))
+                                        .text_color(rgba8(qd_color))
+                                        .child(qd_glyph),
+                                )
+                                .child(
+                                    div()
                                         .w(px(40.0))
                                         .pr_3()
                                         .text_color(rgba8(if is_cursor {
@@ -632,6 +651,155 @@ pub fn render_code_pane(
                 || view.ag.inline_command.is_some()
                 || view.ag.inline_diff.is_some()
                 || !view.ag.code_lenses.is_empty();
+            let sticky_items: Vec<String> = if view.sticky_scroll_visible {
+                view.shell
+                    .ide()
+                    .buffers
+                    .get(&doc.rel_path)
+                    .map(|b| {
+                        b.sticky_headers(u32::try_from(cursor_line).unwrap_or(0))
+                            .into_iter()
+                            .map(|h| h.preview)
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            let ide_symbols = view.shell.ide().lsp_overlay.doc_symbols.clone();
+            let preview_mode = view.preview_mode;
+            let preview_strip = div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .h(px(24.0))
+                .px_3()
+                .bg(rgba8(chrome.bg_recessed))
+                .border_b_1()
+                .border_color(rgba8(border))
+                .child(
+                    div().flex().flex_row().items_center().gap_1().children(
+                        [
+                            (
+                                "Markdown",
+                                crate::subsystems::PreviewSurfaceMode::Markdown,
+                                "preview: markdown sync",
+                            ),
+                            (
+                                "PDF",
+                                crate::subsystems::PreviewSurfaceMode::Pdf,
+                                "preview: visual pdf",
+                            ),
+                            (
+                                "Media",
+                                crate::subsystems::PreviewSurfaceMode::Media,
+                                "preview: media carousel",
+                            ),
+                            (
+                                "Browser",
+                                crate::subsystems::PreviewSurfaceMode::Browser,
+                                "preview: simple browser",
+                            ),
+                        ]
+                        .into_iter()
+                        .map(|(lbl, mode, action)| {
+                            let active = preview_mode == mode;
+                            div()
+                                .id(SharedString::from(format!("code-preview-{lbl}")))
+                                .px_2()
+                                .rounded_sm()
+                                .text_xs()
+                                .text_color(rgba8(if active {
+                                    chrome.accent_primary
+                                } else {
+                                    chrome.fg_muted
+                                }))
+                                .when(active, |el| el.font_weight(FontWeight::SEMIBOLD))
+                                .when(!kiosk, |el| {
+                                    el.cursor_pointer().on_click(cx.listener(
+                                        move |this, _, _, cx| {
+                                            let res = this.execute_palette_action(action);
+                                            this.apply_action_status(res);
+                                            cx.notify();
+                                        },
+                                    ))
+                                })
+                                .child(lbl)
+                        }),
+                    ),
+                )
+                .child(div().text_xs().text_color(rgba8(chrome.fg_muted)).child(
+                    match preview_mode {
+                        crate::subsystems::PreviewSurfaceMode::Markdown => {
+                            let sync = &view.shell.subsystems().markdown_sync;
+                            format!(
+                                "MD Sync {} · L{}",
+                                if sync.enabled { "ON" } else { "OFF" },
+                                sync.active_source_line
+                            )
+                        }
+                        crate::subsystems::PreviewSurfaceMode::Pdf => {
+                            let pdf = &view.shell.subsystems().pdf_viewer;
+                            format!(
+                                "PDF p.{}/{} · {}%",
+                                pdf.current_page, pdf.total_pages, pdf.zoom_pct
+                            )
+                        }
+                        crate::subsystems::PreviewSurfaceMode::Media => {
+                            let mc = &view.shell.subsystems().media_carousel;
+                            format!("Media ({} items)", mc.len())
+                        }
+                        crate::subsystems::PreviewSurfaceMode::Browser => {
+                            let br = &view.shell.subsystems().simple_browser;
+                            br.current_url
+                                .clone()
+                                .unwrap_or_else(|| "PreviewUrlGuard ready".to_owned())
+                        }
+                    },
+                ));
+
+            let side_strip = if view.minimap_visible || view.outline_visible {
+                let mut strip = div()
+                    .flex()
+                    .flex_col()
+                    .w(px(140.0))
+                    .flex_shrink_0()
+                    .p_2()
+                    .gap_1()
+                    .bg(rgba8(chrome.bg_recessed))
+                    .border_l_1()
+                    .border_color(rgba8(border));
+                if view.outline_visible {
+                    strip = strip.child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgba8(chrome.fg_secondary))
+                            .child(format!("Outline ({})", ide_symbols.len())),
+                    );
+                    for sym in ide_symbols.iter().take(10) {
+                        strip = strip.child(
+                            div()
+                                .text_xs()
+                                .text_color(rgba8(chrome.fg_muted))
+                                .child(format!("L{} {}", sym.line + 1, sym.name)),
+                        );
+                    }
+                }
+                if view.minimap_visible {
+                    strip = strip.child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_muted))
+                            .child(format!("Minimap · {line_count}L")),
+                    );
+                }
+                Some(strip)
+            } else {
+                None
+            };
 
             div()
                 .flex()
@@ -639,12 +807,52 @@ pub fn render_code_pane(
                 .flex_1()
                 .min_h_0()
                 .child(toolbar)
+                .when(view.breadcrumbs_visible, |el| {
+                    el.child(
+                        div()
+                            .px_3()
+                            .py_1()
+                            .bg(rgba8(chrome.bg_canvas))
+                            .border_b_1()
+                            .border_color(rgba8(border))
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_muted))
+                            .child(breadcrumbs.clone()),
+                    )
+                })
+                .when(!sticky_items.is_empty(), |el| {
+                    el.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .px_3()
+                            .py_1()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .border_b_1()
+                            .border_color(rgba8(border))
+                            .children(sticky_items.into_iter().map(|t| {
+                                div()
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_secondary))
+                                    .child(t)
+                            })),
+                    )
+                })
+                .child(preview_strip)
                 .child(find_bar)
                 .child(edit_bar)
                 .when(show_ide_overlay, |el| {
                     el.child(view.render_ide_overlay_bar(cx))
                 })
-                .child(lines_el)
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .flex_1()
+                        .min_h_0()
+                        .child(lines_el)
+                        .when_some(side_strip, |el, s| el.child(s)),
+                )
         }
         None => div()
             .flex()

@@ -319,6 +319,18 @@ pub enum InspectorTab {
     Plugins,
 }
 
+/// Active tab inside the bottom workbench drawer (`Terminal`, `Problems`, `Output`, `Debug Console`, `Tasks`, `Processes`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BottomDrawerTab {
+    #[default]
+    Terminal,
+    Problems,
+    Output,
+    DebugConsole,
+    Tasks,
+    Processes,
+}
+
 /// Active section inside the `Settings` modal overlay.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SettingsSection {
@@ -358,6 +370,13 @@ pub struct SharbhDesktopView {
     center_stage_size_px: (f32, f32),
     pub inspector_open: bool,
     pub inspector_tab: InspectorTab,
+    pub bottom_drawer_tab: BottomDrawerTab,
+    pub minimap_visible: bool,
+    pub breadcrumbs_visible: bool,
+    pub sticky_scroll_visible: bool,
+    pub outline_visible: bool,
+    pub multi_diff_visible: bool,
+    pub preview_mode: crate::subsystems::PreviewSurfaceMode,
     pub show_boilerplate_hunks: bool,
     pub palette_open: bool,
     pub palette_query: String,
@@ -513,6 +532,14 @@ impl SharbhDesktopView {
             "plugins" => InspectorTab::Plugins,
             _ => InspectorTab::Approvals,
         };
+        let bottom_drawer_tab = match layout.bottom_drawer_tab.as_str() {
+            "problems" => BottomDrawerTab::Problems,
+            "output" => BottomDrawerTab::Output,
+            "debug_console" => BottomDrawerTab::DebugConsole,
+            "tasks" => BottomDrawerTab::Tasks,
+            "processes" => BottomDrawerTab::Processes,
+            _ => BottomDrawerTab::Terminal,
+        };
         let ag = crate::antigravity::AntigravityDeskState::default().with_aux_pane(false);
 
         Self {
@@ -539,6 +566,13 @@ impl SharbhDesktopView {
             center_stage_size_px: (900.0, 600.0),
             inspector_open: layout.inspector_open,
             inspector_tab,
+            bottom_drawer_tab,
+            minimap_visible: true,
+            breadcrumbs_visible: true,
+            sticky_scroll_visible: true,
+            outline_visible: false,
+            multi_diff_visible: false,
+            preview_mode: crate::subsystems::PreviewSurfaceMode::Markdown,
             show_boilerplate_hunks: false,
             palette_open: false,
             palette_query: String::new(),
@@ -1538,6 +1572,14 @@ impl SharbhDesktopView {
             CenterSplitMode::TerminalOnly => "terminal_only",
             CenterSplitMode::CodeOnly => "code_only",
         };
+        let bottom_drawer_tab = match self.bottom_drawer_tab {
+            BottomDrawerTab::Terminal => "terminal",
+            BottomDrawerTab::Problems => "problems",
+            BottomDrawerTab::Output => "output",
+            BottomDrawerTab::DebugConsole => "debug_console",
+            BottomDrawerTab::Tasks => "tasks",
+            BottomDrawerTab::Processes => "processes",
+        };
         WorkbenchLayoutV1 {
             schema_ver: crate::state::WORKBENCH_LAYOUT_SCHEMA_VER,
             rail_width_px: self.rail_width_px,
@@ -1547,6 +1589,7 @@ impl SharbhDesktopView {
             inspector_tab: inspector_tab.to_owned(),
             center_split: center_split.to_owned(),
             split_ratio: self.split_ratio,
+            bottom_drawer_tab: bottom_drawer_tab.to_owned(),
         }
         .sanitized()
     }
@@ -1868,7 +1911,23 @@ impl SharbhDesktopView {
             ("Open Diagnostics & Report", "Settings", "alert"),
             ("Open Report Composer", "Settings", "alert"),
             ("View: Toggle Zen Mode", "Zen", "maximize"),
+            ("View: Toggle Minimap", "View", "list"),
+            ("View: Toggle Breadcrumbs", "View", "list"),
+            ("View: Toggle Sticky Scroll", "View", "list"),
+            ("View: Toggle Outline", "View", "list"),
             ("Diff: Toggle Multi-File Diff", "Diff", "diff"),
+            ("Panel: Terminal", "Terminal", "terminal"),
+            ("Panel: Problems", "Problems", "alert"),
+            ("Panel: Output", "Output", "list"),
+            ("Panel: Debug Console", "Debug", "terminal"),
+            ("Panel: Tasks", "Tasks", "play"),
+            ("Panel: Processes", "Processes", "layers"),
+            ("Preview: Markdown Sync", "Preview", "code"),
+            ("Preview: Visual PDF", "Preview", "file"),
+            ("Preview: Media Carousel", "Preview", "file"),
+            ("Preview: Simple Browser", "Preview", "globe"),
+            ("Workspace: Toggle Trust", "Trust", "shield"),
+            ("Profile: Cycle Active Profile", "Profile", "layers"),
             ("Editor: Pin / Unpin Active Tab", "Tab", "layers"),
             ("Editor: Split Group Vertical", "Split", "split-v"),
             ("Cycle Color Theme", "Appearance", "refresh"),
@@ -2038,11 +2097,72 @@ impl SharbhDesktopView {
                 let res = self.toggle_zen_mode().map(|_| ());
                 self.apply_action_status(res);
             }
+            "View: Toggle Minimap" => {
+                let res = self.execute_palette_action("view: toggle minimap");
+                self.apply_action_status(res);
+            }
+            "View: Toggle Breadcrumbs" => {
+                let res = self.execute_palette_action("view: toggle breadcrumbs");
+                self.apply_action_status(res);
+            }
+            "View: Toggle Sticky Scroll" => {
+                let res = self.execute_palette_action("view: toggle sticky scroll");
+                self.apply_action_status(res);
+            }
+            "View: Toggle Outline" => {
+                let res = self.execute_palette_action("view: toggle outline");
+                self.apply_action_status(res);
+            }
             "Diff: Toggle Multi-File Diff" => {
-                let res = self
-                    .shell
-                    .dispatch_ide_action(crate::ide::IdeAction::ToggleMultiDiff)
-                    .map(|_| ());
+                let res = self.execute_palette_action("view: toggle multi-file diff");
+                self.apply_action_status(res);
+            }
+            "Panel: Terminal" => {
+                let res = self.execute_palette_action("panel: terminal");
+                self.apply_action_status(res);
+            }
+            "Panel: Problems" => {
+                let res = self.execute_palette_action("panel: problems");
+                self.apply_action_status(res);
+            }
+            "Panel: Output" => {
+                let res = self.execute_palette_action("panel: output");
+                self.apply_action_status(res);
+            }
+            "Panel: Debug Console" => {
+                let res = self.execute_palette_action("panel: debug console");
+                self.apply_action_status(res);
+            }
+            "Panel: Tasks" => {
+                let res = self.execute_palette_action("panel: tasks");
+                self.apply_action_status(res);
+            }
+            "Panel: Processes" => {
+                let res = self.execute_palette_action("panel: processes");
+                self.apply_action_status(res);
+            }
+            "Preview: Markdown Sync" => {
+                let res = self.execute_palette_action("preview: markdown sync");
+                self.apply_action_status(res);
+            }
+            "Preview: Visual PDF" => {
+                let res = self.execute_palette_action("preview: visual pdf");
+                self.apply_action_status(res);
+            }
+            "Preview: Media Carousel" => {
+                let res = self.execute_palette_action("preview: media carousel");
+                self.apply_action_status(res);
+            }
+            "Preview: Simple Browser" => {
+                let res = self.execute_palette_action("preview: simple browser");
+                self.apply_action_status(res);
+            }
+            "Workspace: Toggle Trust" => {
+                let res = self.execute_palette_action("workspace: toggle trust");
+                self.apply_action_status(res);
+            }
+            "Profile: Cycle Active Profile" => {
+                let res = self.execute_palette_action("profile: cycle");
                 self.apply_action_status(res);
             }
             "Editor: Pin / Unpin Active Tab" => {
@@ -2603,6 +2723,157 @@ impl SharbhDesktopView {
                 } else {
                     "P2P call unmuted.".to_owned()
                 };
+            }
+            "view: toggle minimap" => {
+                self.minimap_visible = !self.minimap_visible;
+                self.status_message = format!(
+                    "Minimap {}.",
+                    if self.minimap_visible {
+                        "shown"
+                    } else {
+                        "hidden"
+                    }
+                );
+            }
+            "view: toggle breadcrumbs" => {
+                self.breadcrumbs_visible = !self.breadcrumbs_visible;
+                self.status_message = format!(
+                    "Breadcrumbs {}.",
+                    if self.breadcrumbs_visible {
+                        "shown"
+                    } else {
+                        "hidden"
+                    }
+                );
+            }
+            "view: toggle sticky scroll" => {
+                self.sticky_scroll_visible = !self.sticky_scroll_visible;
+                self.status_message = format!(
+                    "Sticky scroll {}.",
+                    if self.sticky_scroll_visible {
+                        "shown"
+                    } else {
+                        "hidden"
+                    }
+                );
+            }
+            "view: toggle outline" => {
+                self.outline_visible = !self.outline_visible;
+                self.status_message = format!(
+                    "Outline {}.",
+                    if self.outline_visible {
+                        "shown"
+                    } else {
+                        "hidden"
+                    }
+                );
+            }
+            "view: toggle multi-file diff" => {
+                self.shell
+                    .dispatch_ide_action(crate::ide::IdeAction::ToggleMultiDiff)?;
+                self.multi_diff_visible = !self.multi_diff_visible;
+                self.status_message = format!(
+                    "Multi-file diff {}.",
+                    if self.multi_diff_visible {
+                        "enabled"
+                    } else {
+                        "disabled"
+                    }
+                );
+            }
+            "panel: terminal" => {
+                self.bottom_drawer_tab = BottomDrawerTab::Terminal;
+                self.terminal_drawer_open = true;
+                self.status_message = "Bottom panel: Terminal.".to_owned();
+            }
+            "panel: problems" => {
+                self.bottom_drawer_tab = BottomDrawerTab::Problems;
+                self.terminal_drawer_open = true;
+                self.status_message = "Bottom panel: Problems.".to_owned();
+            }
+            "panel: output" => {
+                self.bottom_drawer_tab = BottomDrawerTab::Output;
+                self.terminal_drawer_open = true;
+                self.status_message = "Bottom panel: Output.".to_owned();
+            }
+            "panel: debug console" => {
+                self.bottom_drawer_tab = BottomDrawerTab::DebugConsole;
+                self.terminal_drawer_open = true;
+                self.status_message = "Bottom panel: Debug Console.".to_owned();
+            }
+            "panel: tasks" => {
+                self.bottom_drawer_tab = BottomDrawerTab::Tasks;
+                self.terminal_drawer_open = true;
+                self.status_message = "Bottom panel: Tasks.".to_owned();
+            }
+            "panel: processes" => {
+                self.bottom_drawer_tab = BottomDrawerTab::Processes;
+                self.terminal_drawer_open = true;
+                self.status_message = "Bottom panel: Processes.".to_owned();
+            }
+            "preview: markdown sync" => {
+                self.shell.dispatch_subsystem_action(
+                    crate::subsystems::SubsystemAction::PreviewSetMode(
+                        crate::subsystems::PreviewSurfaceMode::Markdown,
+                    ),
+                )?;
+                self.preview_mode = crate::subsystems::PreviewSurfaceMode::Markdown;
+                self.status_message = "Preview mode: Markdown Sync.".to_owned();
+            }
+            "preview: visual pdf" => {
+                self.shell.dispatch_subsystem_action(
+                    crate::subsystems::SubsystemAction::PreviewSetMode(
+                        crate::subsystems::PreviewSurfaceMode::Pdf,
+                    ),
+                )?;
+                self.preview_mode = crate::subsystems::PreviewSurfaceMode::Pdf;
+                self.status_message = "Preview mode: Visual PDF.".to_owned();
+            }
+            "preview: media carousel" => {
+                self.shell.dispatch_subsystem_action(
+                    crate::subsystems::SubsystemAction::PreviewSetMode(
+                        crate::subsystems::PreviewSurfaceMode::Media,
+                    ),
+                )?;
+                self.preview_mode = crate::subsystems::PreviewSurfaceMode::Media;
+                self.status_message = "Preview mode: Media Carousel.".to_owned();
+            }
+            "preview: simple browser" => {
+                self.shell.dispatch_subsystem_action(
+                    crate::subsystems::SubsystemAction::PreviewSetMode(
+                        crate::subsystems::PreviewSurfaceMode::Browser,
+                    ),
+                )?;
+                self.preview_mode = crate::subsystems::PreviewSurfaceMode::Browser;
+                self.status_message = "Preview mode: Simple Browser.".to_owned();
+            }
+            "workspace: toggle trust" => {
+                let next = !self.shell.subsystems().workspace_trust.trusted;
+                self.shell.dispatch_subsystem_action(
+                    crate::subsystems::SubsystemAction::WorkspaceSetTrusted(next),
+                )?;
+                self.status_message = if next {
+                    "Workspace marked Trusted.".to_owned()
+                } else {
+                    "Workspace switched to Restricted Mode.".to_owned()
+                };
+            }
+            "profile: cycle" => {
+                let trust = &self.shell.subsystems().workspace_trust;
+                let idx = trust
+                    .profiles
+                    .iter()
+                    .position(|p| p == &trust.active_profile)
+                    .unwrap_or(0);
+                let next = trust
+                    .profiles
+                    .get((idx + 1) % trust.profiles.len().max(1))
+                    .cloned()
+                    .unwrap_or_else(|| "Default".to_owned());
+                self.shell.dispatch_subsystem_action(
+                    crate::subsystems::SubsystemAction::ProfileSwitch(next.clone()),
+                )?;
+                self.status_message = format!("Active profile: {next}.");
             }
             _ => {
                 return Err(SurfaceError::Platform(format!(
@@ -12968,5 +13239,134 @@ diff --git a/src/net.rs b/src/net.rs
         let filtered = crate::gpui::plugins::validated_plugin_slots(&slots);
         assert_eq!(filtered.len(), 1);
         assert_eq!(filtered[0].plugin_id, "acme/lint");
+    }
+
+    #[test]
+    fn rscode_desktop_ux_bottom_tabs_chrome_toggles_preview_and_trust() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        for (action, expected_tab, expected_slug) in [
+            ("panel: problems", BottomDrawerTab::Problems, "problems"),
+            ("panel: output", BottomDrawerTab::Output, "output"),
+            (
+                "panel: debug console",
+                BottomDrawerTab::DebugConsole,
+                "debug_console",
+            ),
+            ("panel: tasks", BottomDrawerTab::Tasks, "tasks"),
+            ("panel: processes", BottomDrawerTab::Processes, "processes"),
+            ("panel: terminal", BottomDrawerTab::Terminal, "terminal"),
+        ] {
+            view.execute_palette_action(action)
+                .unwrap_or_else(|e| panic!("{action}: {e}"));
+            assert_eq!(view.bottom_drawer_tab, expected_tab);
+            assert!(view.terminal_drawer_open);
+            assert_eq!(
+                view.workbench_layout_snapshot().bottom_drawer_tab,
+                expected_slug
+            );
+        }
+
+        assert!(view.minimap_visible);
+        assert!(view.breadcrumbs_visible);
+        assert!(view.sticky_scroll_visible);
+        assert!(!view.outline_visible);
+        assert!(view.execute_palette_action("view: toggle minimap").is_ok());
+        assert!(!view.minimap_visible);
+        assert!(
+            view.execute_palette_action("view: toggle breadcrumbs")
+                .is_ok()
+        );
+        assert!(!view.breadcrumbs_visible);
+        assert!(
+            view.execute_palette_action("view: toggle sticky scroll")
+                .is_ok()
+        );
+        assert!(!view.sticky_scroll_visible);
+        assert!(view.execute_palette_action("view: toggle outline").is_ok());
+        assert!(view.outline_visible);
+        assert!(
+            view.execute_palette_action("view: toggle multi-file diff")
+                .is_ok()
+        );
+        assert!(view.multi_diff_visible);
+
+        // Preview mode switcher + Workspace Trust + Profiles + Output redaction + Tasks + Processes.
+        view.execute_palette_action("preview: visual pdf")
+            .unwrap_or_else(|e| panic!("pdf preview: {e}"));
+        assert_eq!(
+            view.preview_mode,
+            crate::subsystems::PreviewSurfaceMode::Pdf
+        );
+        assert!(!view.shell.subsystems().workspace_trust.trusted);
+        view.shell
+            .dispatch_subsystem_action(crate::subsystems::SubsystemAction::TaskRegister(
+                crate::subsystems::UiTaskEntry {
+                    label: "build".to_owned(),
+                    group: "build".to_owned(),
+                    depends_on: Vec::new(),
+                    source: ".srx/tasks.toml".to_owned(),
+                    auto_run_denied: false,
+                },
+            ))
+            .unwrap_or_else(|e| panic!("register task: {e}"));
+        assert!(view.shell.subsystems().tasks.can_run("build").is_err());
+        view.execute_palette_action("workspace: toggle trust")
+            .unwrap_or_else(|e| panic!("toggle trust: {e}"));
+        assert!(view.shell.subsystems().workspace_trust.trusted);
+        assert!(view.shell.subsystems().tasks.can_run("build").is_ok());
+        view.execute_palette_action("profile: cycle")
+            .unwrap_or_else(|e| panic!("profile cycle: {e}"));
+        assert_eq!(
+            view.shell.subsystems().workspace_trust.active_profile,
+            "Minimal"
+        );
+        view.shell
+            .dispatch_subsystem_action(crate::subsystems::SubsystemAction::OutputAppend {
+                channel: "LSP".to_owned(),
+                level: crate::subsystems::OutputLogLevel::Warn,
+                message: "token=sk-1234567890abcdef1234567890abcdef\u{202E}".to_owned(),
+            })
+            .unwrap_or_else(|e| panic!("output append: {e}"));
+        let out_lines = view
+            .shell
+            .subsystems()
+            .output
+            .channels
+            .get("LSP")
+            .cloned()
+            .unwrap_or_default();
+        assert_eq!(out_lines.len(), 1);
+        assert!(!out_lines[0].text.contains('\u{202E}'));
+
+        let mut procs = crate::subsystems::ProcessExplorerPanelState::default();
+        procs
+            .upsert(crate::subsystems::UiProcessEntry {
+                pid: 42,
+                name: "srxd".to_owned(),
+                kind: "daemon".to_owned(),
+                protected_daemon: true,
+                rss_kib: 18_432,
+            })
+            .unwrap_or_else(|e| panic!("upsert daemon: {e}"));
+        assert!(procs.terminate(42).is_err());
+
+        // TV kiosk blocks mutating trust/profile/preview actions while allowing read-only diff toggle.
+        let mut kiosk = SharbhDesktopView::new(None, true, ThemeId::SharbhDark, false);
+        for action in [
+            "workspace: toggle trust",
+            "profile: cycle",
+            "preview: simple browser",
+        ] {
+            assert_eq!(
+                kiosk.execute_palette_action(action),
+                Err(SurfaceError::TvKioskReadOnly),
+                "expected TvKioskReadOnly for {action}"
+            );
+        }
+        assert!(
+            kiosk
+                .execute_palette_action("view: toggle multi-file diff")
+                .is_ok()
+        );
     }
 }

@@ -428,21 +428,68 @@ pub fn render_rail(
                                 .text_xs()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgba8(chrome.fg_muted))
-                                .child("EXPLORER"),
+                                .child({
+                                    let root_cnt =
+                                        view.shell.subsystems().workspace_trust.roots.len();
+                                    if root_cnt > 1 {
+                                        format!("EXPLORER ({root_cnt})")
+                                    } else {
+                                        "EXPLORER".to_owned()
+                                    }
+                                }),
                         )
                         .child(
                             div()
-                                .id("rail-rescan")
-                                .p_1()
-                                .rounded_sm()
-                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
-                                .cursor_pointer()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    let res = this.rescan_workspace().map(|_| ());
-                                    this.apply_action_status(res);
-                                    cx.notify();
-                                }))
-                                .child(icon("refresh", 12.0, chrome.fg_muted)),
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .id("rail-trust-badge")
+                                        .px_1()
+                                        .rounded_sm()
+                                        .text_xs()
+                                        .text_color(rgba8(
+                                            if view.shell.subsystems().workspace_trust.trusted {
+                                                chrome.status_pass
+                                            } else {
+                                                chrome.status_warn
+                                            },
+                                        ))
+                                        .when(!kiosk, |el| {
+                                            el.cursor_pointer().on_click(cx.listener(
+                                                |this, _, _, cx| {
+                                                    let res = this.execute_palette_action(
+                                                        "workspace: toggle trust",
+                                                    );
+                                                    this.apply_action_status(res);
+                                                    cx.notify();
+                                                },
+                                            ))
+                                        })
+                                        .child(
+                                            if view.shell.subsystems().workspace_trust.trusted {
+                                                "Trusted"
+                                            } else {
+                                                "Restricted"
+                                            },
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .id("rail-rescan")
+                                        .p_1()
+                                        .rounded_sm()
+                                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            let res = this.rescan_workspace().map(|_| ());
+                                            this.apply_action_status(res);
+                                            cx.notify();
+                                        }))
+                                        .child(icon("refresh", 12.0, chrome.fg_muted)),
+                                ),
                         ),
                 )
                 .child(filters)
