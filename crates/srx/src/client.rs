@@ -271,6 +271,7 @@ pub fn ensure_daemon_running(state_dir: &Path, workspace_root: &Path) -> Result<
     }
 
     let srxd_bin = find_srxd_binary();
+    #[cfg(unix)]
     let created = !state_dir.exists();
     std::fs::create_dir_all(state_dir).map_err(|e| e.to_string())?;
     #[cfg(unix)]
