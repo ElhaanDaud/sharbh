@@ -45,7 +45,7 @@ Sharbh ships with zero mandatory accounts, zero default telemetry, and `AirgapLo
 
 Sharbh delivers provably confined, zero-telemetry, multi-surface agentic development inside one pure-Rust `Apache-2.0` workspace without Electron bloat or SaaS seat lock-in.
 
-For the `90/10` Trinity arc, Eight Flight Rules, cultural airlock, and Register A/B rules, see [Narrative Playbook](./narrative.md). For locked taglines, `SHAHRB` phonetics, and bounded copy slots, see `design/voice.md` (`brand/VOICE.md`).
+For the `90/10` Trinity arc, Eight Flight Rules, cultural airlock, and Register A/B rules, see [Narrative Playbook](./narrative.md). For locked taglines, `SHAHRB` phonetics, and bounded copy slots, see [design/voice.md](./voice.md) ([brand/VOICE.md](../brand/VOICE.md)).
 
 ### Four-Verdict Public Communication Rules
 

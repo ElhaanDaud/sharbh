@@ -30,7 +30,7 @@ The operating entity forms at `Pilot #1 LOI` (the first enterprise pilot Letter 
 
 ### Strategic Document Ownership
 
-See [design/README.md](./README.md) for the full design index. Verbal identity rules, locked taglines, and phonetics live in `design/voice.md` (`brand/VOICE.md`).
+See [design/README.md](./README.md) for the full design index. Verbal identity rules, locked taglines, and phonetics live in [design/voice.md](./voice.md) ([brand/VOICE.md](../brand/VOICE.md)).
 
 | Document | Single-Source Scope |
 | :--- | :--- |

@@ -6,7 +6,7 @@
 * **Status:** Active
 * **Snapshot:** `origin/main` at `2955f994`
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Design Index](./README.md) | [Concept Brief](./sharbh.md) | [GTM Strategy](./gtm.md) | [Business Model](./business.md) | [Venture Readiness](./venture.md) | [Pitch Deck](./pitch.md) | [Dedicated Platforms](./platforms.md) | [Web Platform](./portal.md) | [Sovereignty](./sovereignty.md) | [Two-Track Pointer](./shulini.md) | [GUI Pointer](./gui.md) | [Brand System](../brand/DESIGN.md) | [Iconography](../brand/ICONOGRAPHY.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0019](../adr/0019-licensing.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Design Index](./README.md) | [Concept Brief](./sharbh.md) | [GTM Strategy](./gtm.md) | [Business Model](./business.md) | [Venture Readiness](./venture.md) | [Pitch Deck](./pitch.md) | [Verbal Identity Kit](./voice.md) | [Dedicated Platforms](./platforms.md) | [Web Platform](./portal.md) | [Sovereignty](./sovereignty.md) | [Two-Track Pointer](./shulini.md) | [GUI Pointer](./gui.md) | [Brand System](../brand/DESIGN.md) | [Brand Voice](../brand/VOICE.md) | [Iconography](../brand/ICONOGRAPHY.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0019](../adr/0019-licensing.md) | [Workspace Rules](../AGENTS.md)
 
 <!-- srx:sync:start:design_index_stats -->
 * **Total Tool Dossiers:** 656 (7 manual source-level audits + 649 track dossiers)
@@ -22,9 +22,9 @@
 
 ## Overview
 
-This document defines narrative architecture for the Sharbh Trinity: **Sharbh** (`sr` / `srx`), **Shulni** (`sn` / `.sn`), and **Prangri** (`pn`). It owns four areas that do not overlap with `design/voice.md`: the `90/10` Trinity stop-loss arc, Eight Flight Rules, four-audience `/learn/` ladder, and visual register rules.
+This document defines narrative architecture for the Sharbh Trinity: **Sharbh** (`sr` / `srx`), **Shulni** (`sn` / `.sn`), and **Prangri** (`pn`). It owns four areas that do not overlap with [design/voice.md](./voice.md): the `90/10` Trinity stop-loss arc, Eight Flight Rules, four-audience `/learn/` ladder, and visual register rules.
 
-Locked taglines, phonetics (`SHAHRB`, `SHOOL-nee`, `PRAHN-gree`), `Apache-2.0` license text, social character limits, and copy atoms live in `design/voice.md` (`brand/VOICE.md`). All three Trinity repositories use sole `Apache-2.0` per [ADR-0019](../adr/0019-licensing.md). Shulni's core runtime library (`sn-base`) adds `LLVM-exception`.
+Locked taglines, phonetics (`SHAHRB`, `SHOOL-nee`, `PRAHN-gree`), `Apache-2.0` license text, social character limits, and copy atoms live in [design/voice.md](./voice.md) ([brand/VOICE.md](../brand/VOICE.md)). All three Trinity repositories use sole `Apache-2.0` per [ADR-0019](../adr/0019-licensing.md). Shulni's core runtime library (`sn-base`) adds `LLVM-exception`.
 
 ### Strategic Document Ownership
 
@@ -38,7 +38,7 @@ Locked taglines, phonetics (`SHAHRB`, `SHOOL-nee`, `PRAHN-gree`), `Apache-2.0` l
 | [business.md](./business.md) | `Apache-2.0` versus paid boundary, pricing hypothesis, pilot credit, and legal setup. |
 | [venture.md](./venture.md) | Trinity `90/10` priority, `M0`–`M4` proof gates, and bus-factor controls. |
 | [pitch.md](./pitch.md) | Investor-deck schema, media pipeline, signed release lane, and `/investors/` view. |
-| `design/voice.md` | Locked taglines, phonetics, `Apache-2.0` copy atoms, and `brand/VOICE.md` layout. |
+| [voice.md](./voice.md) | Locked taglines, phonetics, `Apache-2.0` copy atoms, and [brand/VOICE.md](../brand/VOICE.md) layout. |
 | [sovereignty.md](./sovereignty.md) | Clean-room rules, `SRX` trademark review, and custody controls. |
 | `brand/{DESIGN,ICONOGRAPHY}.md` | Visual tokens, themes, typography profiles, and artwork catalog. |
 | `narrative.md` (this doc) | `90/10` stop-loss arc, Flight Rules, audience ladder, origin rules, and visual registers. |
@@ -51,7 +51,7 @@ This specification obeys [Venture Readiness](./venture.md) `M0` rules. It holds 
 
 Snapshot `2955f994` exhibits five remaining narrative and front-screen defects:
 
-1. **Duplicate copy ownership:** Prior drafts duplicated taglines, phonetics, and stale `MIT` license text. Those items now delegate to `design/voice.md` and [ADR-0019](../adr/0019-licensing.md).
+1. **Duplicate copy ownership:** Prior drafts duplicated taglines, phonetics, and stale `MIT` license text. Those items now delegate to [design/voice.md](./voice.md) and [ADR-0019](../adr/0019-licensing.md).
 2. **Visual register bleed:** Default social kits mix volcanic oil art with neutral geometric marks. Regulated enterprise links require neutral marks.
 3. **Zone-1 prohibited words in sibling READMEs:** `shulni/README.md` and `prangri/README.md` print Zone-1 denylist terms listed in [Iconography](../brand/ICONOGRAPHY.md) §1 and lack phonetic guides.
 4. **Equal web cards and live `app.sharbh.dev` buttons:** `sharbh.dev` (`crates/srx-site/src/routes.rs`, `build_website`) renders three equal `grid-3` Trinity cards instead of `90/10`. Both `README.md` and `routes.rs` expose clickable `app.sharbh.dev` links to a Cloudflare Zero Trust wall. This contradicts [Web Platform](./portal.md) CUJ 1.
@@ -61,7 +61,7 @@ Snapshot `2955f994` exhibits five remaining narrative and front-screen defects:
 
 ## Goals
 
-* **Single verbal source:** Delegate locked headlines, phonetics, `Apache-2.0` text, and bounded copy atoms to `design/voice.md`.
+* **Single verbal source:** Delegate locked headlines, phonetics, `Apache-2.0` text, and bounded copy atoms to [design/voice.md](./voice.md).
 * **Four concentric audiences:** Route everyday developers, builders/students, general readers/press, and security leaders through a 3-Rung Zoom Ladder.
 * **`90/10` stop-loss arc:** Keep Sharbh as the `90%` Act-1 core. Keep Shulni and Prangri optional under [ADR-0009](../adr/0009-shulini.md).
 * **Cultural airlock:** Keep front screens free of Sanskrit and deity words; place the short origin story in one optional section.
@@ -71,7 +71,7 @@ Snapshot `2955f994` exhibits five remaining narrative and front-screen defects:
 
 ## Non-Goals
 
-* Do not define taglines, phonetics, or social bios owned by `design/voice.md` (`brand/VOICE.md`).
+* Do not define taglines, phonetics, or social bios owned by [design/voice.md](./voice.md) ([brand/VOICE.md](../brand/VOICE.md)).
 * Do not duplicate price bands ([business.md](./business.md)), growth channels ([gtm.md](./gtm.md)), proof thresholds ([venture.md](./venture.md)), or color tokens ([DESIGN.md](../brand/DESIGN.md)).
 * Do not add promotional campaigns, active securities offerings, or `POST` forms during `M0`. Informational deck packages live solely under [pitch.md](./pitch.md).
 * Do not build a custom `srx-docgen` denylist parser, copy-atom scraper, or SPDX generator during `M0`.
@@ -90,7 +90,7 @@ Snapshot `2955f994` exhibits five remaining narrative and front-screen defects:
 
 * **Given:** A VS Code, Cursor, or terminal developer opens `README.md` or `sharbh.dev`.
 * **When:** The developer reads the first screen for 30 seconds.
-* **Then:** The developer sees the `design/voice.md` headline, `Apache-2.0`, verifiable `0.0.1` outputs, and explicit `Target Budget (Unmeasured)` labels.
+* **Then:** The developer sees the [design/voice.md](./voice.md) headline, `Apache-2.0`, verifiable `0.0.1` outputs, and explicit `Target Budget (Unmeasured)` labels.
 
 ### CUJ 2: Student or Edge Builder Checks Today and Act 2
 
@@ -101,7 +101,7 @@ Snapshot `2955f994` exhibits five remaining narrative and front-screen defects:
 ### CUJ 3: Journalist or General Reader Verifies Origin and License
 
 * **Given:** A writer researches local AI containment and encounters Sharbh.
-* **When:** The writer opens `design/voice.md` and the Stage-2 origin story.
+* **When:** The writer opens [design/voice.md](./voice.md) and the Stage-2 origin story.
 * **Then:** The writer finds `SHAHRB` phonetics, a one-paragraph universal origin story, Register A geometric marks, and sole `Apache-2.0` license terms.
 
 ### CUJ 4: CISO or Lead Audits Brand Safety and Limits
@@ -116,7 +116,7 @@ Snapshot `2955f994` exhibits five remaining narrative and front-screen defects:
 
 ### 1. Narrative Ownership, Cultural Airlock, and Terminology Boundary
 
-All locked taglines, phonetics (`SHAHRB`, `SHOOL-nee`, `PRAHN-gree`), and bounded copy atoms delegate to `design/voice.md`. A **3-Stage Cultural Airlock** protects clarity while it retains heritage:
+All locked taglines, phonetics (`SHAHRB`, `SHOOL-nee`, `PRAHN-gree`), and bounded copy atoms delegate to [design/voice.md](./voice.md). A **3-Stage Cultural Airlock** protects clarity while it retains heritage:
 
 * **Stage 1 (first screen):** Show plain-English role, pronunciation, and `Apache-2.0`. Include zero Sanskrit or deity terms.
 * **Stage 2 (one paragraph — origin section):** Tell the universal *Linga Purana* origin story. *One ancient story tells of a winged form called Sharabha. It gave calm counsel first and restrained unchecked fury only to stop harm. Sharbh applies that rule to AI code agents: fast parallel workers under one predictable kernel.*
@@ -146,7 +146,7 @@ flowchart LR
 | :--- | :--- | :--- | :--- | :--- |
 | `A1` Everyday developers | `/learn/developer/` | Solo Staff Engineer | Rung 1 | `README.md`, `budgets-dark.svg` (target labels), feature matrix |
 | `A2` Self-hosters, students, prompt-first builders, edge tinkerers | `/learn/intern/` | Fleet Operator / Edge | Rung 0 to 1 | Six `/learn/play/*` drills and `srx-font` source build |
-| `A3` General tech readers and press | `/learn/intern/` (origin anchor) | Non-buyer reader | Rung 0 | `design/voice.md` boilerplate and Register A marks |
+| `A3` General tech readers and press | `/learn/intern/` (origin anchor) | Non-buyer reader | Rung 0 | [design/voice.md](./voice.md) boilerplate and Register A marks |
 | `A4` CISOs, leads, and Rust contributors | `/learn/architect/`, `/learn/manager/` | Enterprise / Maintainer | Rung 2 | Tool audit catalog, verified papers, `cargo xtask validate` |
 
 ### 3. The 90/10 Trinity Arc and Stop-Loss Copy Rules
@@ -160,7 +160,7 @@ flowchart LR
 | Both active (gated R&D) | Show `90/10` Sharbh core plus Act-2 horizon. | Solo `mark.svg` on defaults; `trinity-banner.jpg` in origin/Labs only. |
 | `G14` failed (Prangri archived) | Note `srx-sbc` stopped at its stop-loss gate; keep `srx-tui`. | Remove Prangri card; keep Sharbh plus Shulni Labs note. |
 | `G0` or `G2` failed (Shulni paused) | Note Shulni paused and cite Prangri `ADR-0003` coupling. | Remove dual Act-2 cards until Prangri selects a new host. |
-| Two missed quarterly cycles | Publish archival note per [Venture Readiness](./venture.md) `M4`. | Revert `og-trinity-1200x630.jpg` to `og-sharbh-1200x630.jpg`. |
+| Two missed quarterly cycles | Publish archival note per [Venture Readiness](./venture.md) `M4`. | Use Register A `social-banner.jpg` until a Register A solo OG card ships. |
 | Full Track B archived | Present Track A as the complete product. | Keep Register A solo Sharbh marks everywhere. |
 
 ### 4. Two-Ledger Evidence Model and Milestone Promotion
@@ -178,7 +178,7 @@ Use present tense strictly for verifiable outputs today; mark future targets exp
 
 ### 5. Dual-Register Voice, Flight Rules, Visual Contract, and Translations
 
-* **Dual-Register Voice:** In-repo docs, CLI text, and UI labels obey `ASD-STE100 Issue 9`. Pair public mentions with a benefit: *"controlled plain English for aviation manuals."* Off-repo talks use plain speech and `design/voice.md` phonetics.
+* **Dual-Register Voice:** In-repo docs, CLI text, and UI labels obey `ASD-STE100 Issue 9`. Pair public mentions with a benefit: *"controlled plain English for aviation manuals."* Off-repo talks use plain speech and [design/voice.md](./voice.md) phonetics.
 * **Eight Sharbh Flight Rules** (`<= 12` words each):
   1. An agent never holds a key it does not need.
   2. Hidden tests stay outside every agent workspace.
@@ -271,7 +271,7 @@ flowchart TD
 
 * **Pros:** Avoids one extra file in `design/`.
 * **Cons:** Overloads `gtm.md` with stop-loss copy tables, origin airlock rules, and visual registers used outside growth funnels.
-* **Reason for Rejection:** Keep a slim companion doc dedicated strictly to narrative architecture alongside `design/voice.md`.
+* **Reason for Rejection:** Keep a slim companion doc dedicated strictly to narrative architecture alongside [design/voice.md](./voice.md).
 
 ### Alternative C: Build Custom Copy-Atom and SPDX Scrapers in `M0`
 
@@ -282,7 +282,7 @@ flowchart TD
 ### Alternative D: Keep `"Calm Power, Owned Locally"` and `SHAR-buh` in `narrative.md`
 
 * **Pros:** Retains earlier brainstorm text.
-* **Cons:** Contradicts landed `design/voice.md` (`"Run agents locally. Keep secrets contained."` and `SHAHRB`).
+* **Cons:** Contradicts landed [design/voice.md](./voice.md) (`"Run agents locally. Keep secrets contained."` and `SHAHRB`).
 * **Reason for Rejection:** One canonical verbal owner prevents duplicate headlines across repositories.
 
 ### Alternative E: Keep Mythic Oil Art on Default Front Screens and OG Cards
@@ -345,7 +345,7 @@ This specification holds zero implementation code. Make all edits inside a dedic
 * **Change:** Verify the existing `[narrative.md](./narrative.md)` row matches the revised scope; update its description text if stale.
 
 #### 3. `design/business.md`, `design/venture.md`, `design/pitch.md`, and `design/gtm.md` (Modify)
-* **Change:** Rename `### Five-Document Scope Split` (`business.md`), `### Five-Document Strategic Split` (`venture.md`), and `### Six-Document Strategic Scope Split` (`pitch.md`) to `### Strategic Document Ownership`. Link each table to `design/README.md`. Add a delegation note in `gtm.md` §3 for `design/voice.md` and `design/narrative.md`.
+* **Change:** Rename `### Five-Document Scope Split` (`business.md`), `### Five-Document Strategic Split` (`venture.md`), and `### Six-Document Strategic Scope Split` (`pitch.md`) to `### Strategic Document Ownership`. Link each table to `design/README.md`. Add a delegation note in `gtm.md` §3 for [design/voice.md](./voice.md) and `design/narrative.md`.
 
 #### 4. `brand/tokens.toml` and `crates/srx-docgen/src/render.rs` (Modify)
 * **Change:** Replace stale `MIT` font entries in `brand/tokens.toml` (`383`, `391`) with `Apache-2.0`. Update stale `MIT` text for `icons.md` in `render.rs` (`readme_research_drawer`, `support_docs`). Do **not** delete `design/venture.md` (no duplicate exists in `render.rs`). Run `cargo xtask docs sync` (updates `brand/DESIGN.md`, `README.md`, and `SUPPORT.md`).
@@ -361,19 +361,19 @@ This specification holds zero implementation code. Make all edits inside a dedic
 * **Change:** Reuse existing `check_public_jargon_text` and `contains_banned_prx_token` in `verify.rs` to check rendered front-door HTML (do **not** add a new parser in `crates/srx-docgen/src/check.rs`). Note that `("narrative", "design/narrative.md")` is already surfaced in `ingest.rs` (`59041012`), where `guides/` sets `is_raw_corpus_page` in `verify.rs`. Flag consumer `SRX` only when uppercase `SRX` stands alone outside technical prefixes (`srx`, `srxd`, `srx-*`, `.srx/`). In `tokens.css` (embedded into `site.css`), add `.trinity-90-10` (full-width Sharbh card above a compact 2-column Act-2 row on desktop; stacked on mobile).
 
 #### 7. `crates/srx-site/src/routes.rs` and `crates/srx-site/src/ingest.rs` (Modify)
-* **Change:** In `routes.rs`, replace `grid grid-3` in `build_website` with `.trinity-90-10`. Remove clickable `app.sharbh.dev` launch links in `doc_shell`, `page_shell`, `build_website`, and `surfaces_body`; keep plain text `v0.3.0 staged — Access-Gated` on `/roadmap/` and `/surfaces/`. Confirm both `doc_shell` and `page_shell` point `og:image` to `brand/assets/social-banner.jpg` (minimalist triad icon per `ICONOGRAPHY.md`). Note the pre-existing duplicate `("icons", "design/icons.md")` in `ingest.rs` (`load_guide_docs`) for cleanup in a separate PR.
+* **Change:** In `routes.rs`, replace `grid grid-3` in `build_website` with `.trinity-90-10`. Remove clickable `app.sharbh.dev` launch links in `doc_shell`, `page_shell`, `build_website`, and `surfaces_body`; keep plain text `v0.3.0 staged — Access-Gated` on `/roadmap/` and `/surfaces/`. Confirm both `doc_shell` and `page_shell` point `og:image` to `brand/assets/social-banner.jpg` (minimalist triad icon per `ICONOGRAPHY.md`). Duplicate `("icons", "design/icons.md")` in `ingest.rs` (`load_guide_docs`) is resolved.
 
 * **Phase 2 Checkpoint:** Run `cargo test --manifest-path crates/srx-site/Cargo.toml` and `cargo xtask site check --verify-target gh-pages --verify-target website`.
 
 ### Phase 3 — `README.md` and `brand/` Visual Register Tags
 
 #### 8. `README.md` (Modify)
-* **Change:** Apply `design/voice.md` headline and `SHAHRB` pronunciation. Rename `## Explore Today and Quick Start` to `## Verify Locally` and update `#explore-today-and-quick-start` to `#verify-locally`. Remove clickable `app.sharbh.dev` links (`Live App`, `Open live web preview`, table row) per [portal.md](./portal.md) CUJ 1. Replace `Narasimha` inside `## Why the Name Sharbh?` with the Stage-2 universal origin story. Note `srx-font` generates local `.ttf` files in `dist/fonts/`. Keep `Apache-2.0` text and existing `ADR-0003` Prangri copy intact.
+* **Change:** Apply [design/voice.md](./voice.md) headline and `SHAHRB` pronunciation. Rename `## Explore Today and Quick Start` to `## Verify Locally` and update `#explore-today-and-quick-start` to `#verify-locally`. Remove clickable `app.sharbh.dev` links (`Live App`, `Open live web preview`, table row) per [portal.md](./portal.md) CUJ 1. Replace `Narasimha` inside `## Why the Name Sharbh?` with the Stage-2 universal origin story. Note `srx-font` generates local `.ttf` files in `dist/fonts/`. Keep `Apache-2.0` text and existing `ADR-0003` Prangri copy intact.
 
 #### 9. `brand/ICONOGRAPHY.md` and `brand/social/README.md` (Modify)
 * **Change:** Fix `pg` to `pn` in `brand/ICONOGRAPHY.md` line 42. Add a `Register` column (`A` or `B`) to both tables:
-  * **Register A:** `mark.svg`, `mono.svg`, `social-banner.jpg`, `social-preview.png`, `terminal-{dark,light}.svg`, `budgets-{dark,light}.svg`, `topology-{dark,light}.svg`, `typography-{dark,light}.svg`, `og-sharbh-1200x630.jpg`.
-  * **Register B:** `hero.jpg`, `face.jpg`, `trinity-banner.jpg`, `emblem.jpg`, `icon.jpg`, `og-trinity-1200x630.jpg`, and all hero/emblem-derived `brand/social/` files. Reconcile `icon.jpg` role (`macOS/Linux app icon`, not `README primary mark`).
+  * **Register A:** `mark.svg`, `mono.svg`, `social-banner.jpg`, `social-preview.png`, `terminal-{dark,light}.svg`, `budgets-{dark,light}.svg`, `topology-{dark,light}.svg`, `typography-{dark,light}.svg`.
+  * **Register B:** `hero.jpg`, `face.jpg`, `trinity-banner.jpg`, `emblem.jpg`, `icon.jpg`, `og-trinity-1200x630.jpg`, `og-sharbh-1200x630.jpg` (pending Register A export), and all hero/emblem-derived `brand/social/` files. Reconcile `icon.jpg` role (`macOS/Linux app icon`, not `README primary mark`).
 
 * **Phase 3 Checkpoint:** Run `cargo xtask docs check && cargo xtask track check && cargo xtask validate`.
 

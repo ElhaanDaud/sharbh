@@ -33,7 +33,7 @@ This document owns angel-readiness sequencing, 90/10 repository priority, stop-l
 | [pitch.md](./pitch.md) | Canonical `pitch/deck.yaml`, zero-JS `sharbh.dev/investors/` deck, `16:9` PDF export, and Wave 2 trigger rules. |
 | [sovereignty.md](./sovereignty.md) | IP walls, trademark clearance (`OQ-S3(b)`), and `Apache-2.0` license defense. |
 
-Verbal identity rules, locked taglines, phonetics, and bounded copy slots live in `design/voice.md` (`brand/VOICE.md`).
+Verbal identity rules, locked taglines, phonetics, and bounded copy slots live in [design/voice.md](./voice.md) ([brand/VOICE.md](../brand/VOICE.md)).
 
 For exact crate counts across releases, see [roadmap.md](./roadmap.md). Root [Cargo.toml](../Cargo.toml) excludes `9` standalone tool crates (including `srx-font` and `srx-pitch`) plus `3` non-tool packages (`srx-pqc-sys`, `srx-arcade`, `srx-arcade-sys`).
 

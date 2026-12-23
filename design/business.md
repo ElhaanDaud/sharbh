@@ -41,7 +41,7 @@ This document owns commercial strategy and keeps architecture, product-led growt
 | [Narrative Playbook](./narrative.md) | Trinity `90/10` stop-loss arc, Eight Flight Rules, 3-Rung ladder, cultural airlock, and visual registers. |
 | [Pitch Deck](./pitch.md) | Canonical `pitch/deck.yaml`, zero-JS `sharbh.dev/investors/` deck, `16:9` PDF export, and Wave 2 trigger rules. |
 
-Verbal identity rules, locked taglines, phonetics, and bounded copy slots live in `design/voice.md` (`brand/VOICE.md`).
+Verbal identity rules, locked taglines, phonetics, and bounded copy slots live in [design/voice.md](./voice.md) ([brand/VOICE.md](../brand/VOICE.md)).
 
 ### Buyer-Facing Value Translation Table
 
