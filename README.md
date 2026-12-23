@@ -5,8 +5,8 @@
 <h1 align="center">Sharbh</h1>
 
 <p align="center">
-  <strong>Local-first pure-Rust runtime for isolated code agents.</strong><br />
-  One immutable kernel governs six native surfaces, eight lazy worker domains, and fail-closed Cedar policies.<br />
+  <strong>Run agents locally. Keep secrets contained.</strong><br />
+  Pronounced <strong><code>SHAHRB</code></strong> (<code>/ʃɑːrb/</code>). One immutable pure-Rust kernel governs six native surfaces, eight lazy worker domains, and fail-closed Cedar policies.<br />
   Zero Docker · Zero leaked secrets · Zero telemetry by default.
 </p>
 
@@ -20,20 +20,19 @@
 
 <p align="center">
   <a href="https://sharbh.dev/"><strong>Website</strong></a> &nbsp;·&nbsp;
-  <a href="https://app.sharbh.dev/">Live App</a> &nbsp;·&nbsp;
   <a href="#see-it-in-action">Preview</a> &nbsp;·&nbsp;
   <a href="#problem-statement">Problem</a> &nbsp;·&nbsp;
   <a href="#six-native-surfaces">Surfaces</a> &nbsp;·&nbsp;
   <a href="#architecture">Architecture</a> &nbsp;·&nbsp;
   <a href="#security-model">Security</a> &nbsp;·&nbsp;
-  <a href="#explore-today-and-quick-start">Quick Start</a> &nbsp;·&nbsp;
+  <a href="#verify-locally">Verify Locally</a> &nbsp;·&nbsp;
   <a href="#roadmap">Roadmap</a>
 </p>
 
 <p align="center">
   <img src="./brand/assets/demo.gif" alt="Animated Sharbh demo showing live workspace validation (VERSION 0.0.1) and planned v0.1.0 srx doctor, Cedar firewall, srx-oracle holdout checks, and /context rollback workflow" width="100%" />
 </p>
-<p align="center"><sub>Live workspace verification (<code>VERSION 0.0.1</code>) and planned <code>v0.1.0</code> runtime workflow · <a href="https://app.sharbh.dev/">Open live web preview</a></sub></p>
+<p align="center"><sub>Live workspace verification (<code>VERSION 0.0.1</code>) and planned <code>v0.1.0</code> runtime workflow</sub></p>
 
 > **In one line:** One local-first pure-Rust runtime to run, isolate, and verify code agents across six native surfaces with zero Docker and zero leaked secrets.
 
@@ -62,7 +61,7 @@ Inspect sandbox status with `srx doctor`, check hidden holdouts with `srx-oracle
   </picture>
 </p>
 
-<p align="center"><sub>Planned <code>v0.1.0</code> workflow preview — active scaffold (<code>VERSION 0.0.1</code>). Live web workspace preview runs at <a href="https://app.sharbh.dev/">app.sharbh.dev</a>.</sub></p>
+<p align="center"><sub>Planned <code>v0.1.0</code> workflow preview — active scaffold (<code>VERSION 0.0.1</code>). Web workspace (<code>app.sharbh.dev</code>) is <code>v0.3.0</code> staged — Access-Gated.</sub></p>
 
 ---
 
@@ -107,7 +106,7 @@ Every surface connects to the same resident `srxd` kernel over authenticated IPC
 | **Terminal** | `ratatui` over `srx-pty` | `v0.1.0` | Low-RSS client for local shells, tmux replacement, and SSH hosts. |
 | **Mobile & Tablet** | `libsrx_mobile` + `srx-relay` | `v0.1.0` | Encrypted iOS and Android companion approvals and session handoff. |
 | **CLI & Daemon** | `srx` + `srxd` | `v0.1.0` | Scriptable automation, policy checks, audit export, and headless CI. |
-| **Web** | `wasm32` DOM + Canvas2D PTY | `v0.3.0` | Thin browser client (`<= 2.0 MiB` gzip core; preview at [app.sharbh.dev](https://app.sharbh.dev/)). |
+| **Web** | `wasm32` DOM + Canvas2D PTY | `v0.3.0` | Thin browser client (`<= 2.0 MiB` gzip core; `app.sharbh.dev` — `v0.3.0` staged — Access-Gated). |
 | **TV Kiosk** | `srx-kit::tv` (10-foot read-only UI) | `v0.3.0` | D-pad wallboard (`<= 2 Hz` redraw) with phone step-up approvals. |
 
 <details>
@@ -278,21 +277,20 @@ Five security invariants govern every session:
 
 ---
 
-## Explore Today and Quick Start
+## Verify Locally
 
 Clone the repository and use the live research catalog, normative specs, fonts, documentation portal, and pure-Rust validators right now:
 
 | Resource | What You Get Today |
 | :--- | :--- |
 | [sharbh.dev](https://sharbh.dev/) | Dedicated pure-Rust documentation portal, architecture guides, and verified literature browser. |
-| [app.sharbh.dev](https://app.sharbh.dev/) | Live web workspace preview running behind Cloudflare Zero Trust Access. |
 | [ADE Tool Audit](./dossiers/README.md) | Verdict-classified dossiers across terminals, IDEs, agents, sandboxes, and orchestrators. |
 | [Feature & Token Matrix](./features/matrix.md) | Side-by-side capability, prompt-overhead, and auth-flow comparisons across tools. |
 | [Verified Academic Papers](./research/README.md) | `catalog.yaml`, PRISMA-S receipts, BibTeX, and Sharbh domain briefs. |
 | [Normative Crate Specs](./specs/README.md) | Rust trait contracts, IPC frames, SQLite schemas, Cedar rules, and test gates. |
 | [Core Principles](./principles/README.md) | Normative Rank 1–4 design rules with conflict precedence and literature backing. |
 | [Accepted ADRs](./adr/README.md) | Locked foundation choices, trade-offs, fork paths, and exit triggers. |
-| [Sharbh Apache-2.0 Nerd Fonts](./brand/fonts/README.md) | Zero-dependency `srx-font` suite (`Normal`, `Mono`, `Symbols`) with TrueType hinting, Extended Latin, Greek/Math, and Devanagari. |
+| [Sharbh Apache-2.0 Nerd Fonts](./brand/fonts/README.md) | Zero-dependency `srx-font` suite (`Normal`, `Mono`, `Symbols`) with TrueType hinting, Extended Latin, Greek/Math, and Devanagari; generates local `.ttf` files in `dist/fonts/`. |
 | [CEDAR: BREACH Arcade](https://sharbh.dev/learn/play/cedar/) | Procedural WebGL2 containment trainer (`srx-arcade`) behind a route-scoped CSP airlock ([ADR-0013](./adr/0013-arcade.md)). |
 
 ```bash
@@ -333,7 +331,7 @@ Full exit gates and per-crate milestones live in [design/roadmap.md](./design/ro
   <img src="./brand/assets/face.jpg" alt="Sharbh close-up dark-oil face card portrait in marbled emerald-green and cosmic sapphire-blue with centered silver crescent moon and fiery solar-eclipse halo" width="360" />
 </p>
 
-In classical Indian mythology, **Sharabha** (Sharabheshwara) is Shiva's eight-armed, eight-legged winged form that restrained Narasimha's unchecked fury. Sharbh applies that same discipline to autonomous code agents: fast parallel workers governed by one calm, immutable kernel.
+In classical Indian iconography, **Sharabha** is an eight-armed winged guardian that calms unchecked force. **Sharbh** (`SHAHRB`) applies that discipline to autonomous code agents: fast parallel workers governed by one calm, immutable kernel.
 
 <p align="center">
   <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trinity panoramic banner showing emerald-green winged Shulni on the viewer-left, marbled emerald-sapphire Sharbh at the center apex, and cosmic sapphire-blue winged Prangri on the viewer-right" width="100%" />

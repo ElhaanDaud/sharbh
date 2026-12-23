@@ -39,7 +39,7 @@ Sharbh derives its visual identity from **Sharabheshwara** (Sharabha), the mytho
 
 | Pillar & Wing | Tantric Path | Visual Identity & Vestment Rule | Engineering Mapping |
 | :--- | :--- | :--- | :--- |
-| **`Prangri`** (`pg`, Left Wing; viewer-right) | Left-Hand Path (`Vamacara` / `Aghora`) | Airborne cosmic sapphire-blue living-human goddess with hooked midnight-sapphire raptor wings, viewer-right silver crescent moon, helmet-crown, bare-neck cobra, `8` radial arms, single-strand `Mundamala`, zero-side-cloth crimson V-flap, zero animals, burning coastal obsidian fortress and storm-ocean hellfire, `4` winged sapphire-blue companions. | Misery-first GUI toolkit that isolates untrusted OS, UI, clipboard, and webview inputs fail-closed. |
+| **`Prangri`** (`pn`, Left Wing; viewer-right) | Left-Hand Path (`Vamacara` / `Aghora`) | Airborne cosmic sapphire-blue living-human goddess with hooked midnight-sapphire raptor wings, viewer-right silver crescent moon, helmet-crown, bare-neck cobra, `8` radial arms, single-strand `Mundamala`, zero-side-cloth crimson V-flap, zero animals, burning coastal obsidian fortress and storm-ocean hellfire, `4` winged sapphire-blue companions. | Misery-first GUI toolkit that isolates untrusted OS, UI, clipboard, and webview inputs fail-closed. |
 | **`Shulni`** (`sn` / `.sn`, Right Wing; viewer-left) | Right-Hand Path (`Dakshinacara`) | Airborne emerald-green living-human goddess with emerald feathered eagle wings, viewer-left silver crescent moon, helmet-crown, hooded cobra, `8` radial arms, single-strand `Rudraksha`, zero-side-cloth crimson V-flap, zero animals, shattered sandstone temple canyon and `Jvala-Mala` hellfire, `4` winged emerald-green companions. | Static-discipline programming language that enforces types, effects, ownership boundaries, and proofs. |
 | **`Sharbh`** (`sr` / `srx`, Center) | Sovereign Synthesis (`Kampaharesvara`) | Marbled emerald-green (viewer-left) and cosmic sapphire-blue (viewer-right) winged lion-centaur with full slightly sideways lower body, centered silver crescent moon, helmet-crown, hooded cobra, zero skirt, `8` upper arms, `8` lion legs (`2` grounded hind + `6` raised front weapon-bearing), twin erupting Mount Mandara volcanoes, solar-eclipse halo, and winged lion-minotaur guardians. | Immutable `srxd` kernel that unites both wings under policy gates. |
 
@@ -91,25 +91,25 @@ Color tokens work in both dark-mode and light-mode shells. Contrast ratios meet 
 
 Store all `17` official Sharbh and shared Trinity assets in `brand/assets/`. Store Sharbh and Trinity iteration drafts in `brand/drafts/`. Store social media platform assets for X, YouTube, Instagram, Threads, and LinkedIn in `brand/social/` (see [brand/social/README.md](./social/README.md)). Store desktop, ultrawide, and mobile wallpapers in `brand/wallpapers/` (see [brand/wallpapers/README.md](./wallpapers/README.md)). Pillar-specific assets and drafts reside in `prangri/brand/` (`SharbhDev/prangri`) and `shulni/brand/` (`SharbhDev/shulni`). Do not link external image hosts for core brand marks.
 
-| Asset File | Format and Ratio | Role | Sizing and Clear-Space Rule |
-| :--- | :--- | :--- | :--- |
-| `./assets/hero.jpg` | JPEG, `16:9` | `Sharbh` hero banner (marbled emerald/sapphire `8×8` winged lion-centaur amid twin volcanoes). | Full container width (`100%`). Dark frame only. |
-| `./assets/face.jpg` | JPEG, `3:4` | `Sharbh` dark-oil close-up face card portrait. | Centered portrait card (`864×1152`). Dark frame only. |
-| `./assets/trinity-banner.jpg` | JPEG, `16:9` | Converging hellfire Trinity banner (`Shulni · Sharbh · Prangri`). | Full container width (`100%`). Dark frame only. |
-| `./assets/social-banner.jpg` | JPEG, `16:9` | Minimalist triad icon social and OpenGraph banner. | Social card width (`1200×630` safe crop). |
-| `./assets/social-preview.png` | PNG, `1280×640` | GitHub repository social preview card. | Upload in repository social settings. |
-| `./assets/emblem.jpg` | JPEG, `1:1` | Detailed `Sharbh` crest artwork and social cards. | Render at `96–160 px` with `20%` obsidian margin. |
-| `./assets/icon.jpg` | JPEG, `1:1` | Sculpted macOS/Linux app icon and README primary mark. | Render at `16`, `32`, `64`, `112`, `128`, and `512 px`. |
-| `./assets/mark.svg` | SVG, `256×256` | Minimalist `Sharbh` geometric vector mark (Trishula, crescent, emerald left and sapphire right wing blades). | Scale cleanly at `16`, `24`, `32`, `64`, `128`, and `512 px`. |
-| `./assets/mono.svg` | SVG, `256×256` | Monochrome `currentColor` `Sharbh` tray, menu-bar, and CLI badge mark. | Transparent background with `20%` clear-space padding. |
-| `./assets/terminal-dark.svg` | SVG, `880×410` | `README.md` dark-theme terminal workflow preview (`v0.1.0` design target). | Use inside `<picture>` with `prefers-color-scheme: dark`. |
-| `./assets/terminal-light.svg` | SVG, `880×410` | `README.md` light-theme terminal workflow preview (`v0.1.0` design target). | Use inside `<picture>` with `prefers-color-scheme: light`. |
-| `./assets/budgets-dark.svg` | SVG, `880×356` | `README.md` dark-theme resource and prompt budget bar chart. | Use inside `<picture>` with `prefers-color-scheme: dark`. |
-| `./assets/budgets-light.svg` | SVG, `880×356` | `README.md` light-theme resource and prompt budget bar chart. | Use inside `<picture>` with `prefers-color-scheme: light`. |
-| `./assets/topology-dark.svg` | SVG, `880×410` | `sharbh.dev` dark-theme three-surface web and native topology diagram. | Use inside `<picture>` with `prefers-color-scheme: dark`. |
-| `./assets/topology-light.svg` | SVG, `880×410` | `sharbh.dev` light-theme three-surface web and native topology diagram. | Use inside `<picture>` with `prefers-color-scheme: light`. |
-| `./assets/typography-dark.svg` | SVG, `880×410` | Dark-theme `Sharbh Nerd Font` specimen card (Normal, Mono, Symbols, PUA). | Use inside `<picture>` with `prefers-color-scheme: dark`. |
-| `./assets/typography-light.svg` | SVG, `880×410` | Light-theme `Sharbh Nerd Font` specimen card (Normal, Mono, Symbols, PUA). | Use inside `<picture>` with `prefers-color-scheme: light`. |
+| Asset File | Format and Ratio | Register | Role | Sizing and Clear-Space Rule |
+| :--- | :--- | :--- | :--- | :--- |
+| `./assets/hero.jpg` | JPEG, `16:9` | `Register B` | `Sharbh` hero banner (marbled emerald/sapphire `8×8` winged lion-centaur amid twin volcanoes). | Full container width (`100%`). Dark frame only. |
+| `./assets/face.jpg` | JPEG, `3:4` | `Register B` | `Sharbh` dark-oil close-up face card portrait. | Centered portrait card (`864×1152`). Dark frame only. |
+| `./assets/trinity-banner.jpg` | JPEG, `16:9` | `Register B` | Converging hellfire Trinity banner (`Shulni · Sharbh · Prangri`). | Full container width (`100%`). Dark frame only. |
+| `./assets/social-banner.jpg` | JPEG, `16:9` | `Register A` | Minimalist triad icon social and OpenGraph banner. | Social card width (`1200×630` safe crop). |
+| `./assets/social-preview.png` | PNG, `1280×640` | `Register A` | GitHub repository social preview card. | Upload in repository social settings. |
+| `./assets/emblem.jpg` | JPEG, `1:1` | `Register B` | Detailed `Sharbh` crest artwork and social cards. | Render at `96–160 px` with `20%` obsidian margin. |
+| `./assets/icon.jpg` | JPEG, `1:1` | `Register B` | Sculpted macOS/Linux app icon (`Register B`; README primary mark uses `mark.svg`). | Render at `16`, `32`, `64`, `112`, `128`, and `512 px`. |
+| `./assets/mark.svg` | SVG, `256×256` | `Register A` | Minimalist `Sharbh` geometric vector mark (Trishula, crescent, emerald left and sapphire right wing blades). | Scale cleanly at `16`, `24`, `32`, `64`, `128`, and `512 px`. |
+| `./assets/mono.svg` | SVG, `256×256` | `Register A` | Monochrome `currentColor` `Sharbh` tray, menu-bar, and CLI badge mark. | Transparent background with `20%` clear-space padding. |
+| `./assets/terminal-dark.svg` | SVG, `880×410` | `Register A` | `README.md` dark-theme terminal workflow preview (`v0.1.0` design target). | Use inside `<picture>` with `prefers-color-scheme: dark`. |
+| `./assets/terminal-light.svg` | SVG, `880×410` | `Register A` | `README.md` light-theme terminal workflow preview (`v0.1.0` design target). | Use inside `<picture>` with `prefers-color-scheme: light`. |
+| `./assets/budgets-dark.svg` | SVG, `880×356` | `Register A` | `README.md` dark-theme resource and prompt budget bar chart. | Use inside `<picture>` with `prefers-color-scheme: dark`. |
+| `./assets/budgets-light.svg` | SVG, `880×356` | `Register A` | `README.md` light-theme resource and prompt budget bar chart. | Use inside `<picture>` with `prefers-color-scheme: light`. |
+| `./assets/topology-dark.svg` | SVG, `880×410` | `Register A` | `sharbh.dev` dark-theme three-surface web and native topology diagram. | Use inside `<picture>` with `prefers-color-scheme: dark`. |
+| `./assets/topology-light.svg` | SVG, `880×410` | `Register A` | `sharbh.dev` light-theme three-surface web and native topology diagram. | Use inside `<picture>` with `prefers-color-scheme: light`. |
+| `./assets/typography-dark.svg` | SVG, `880×410` | `Register A` | Dark-theme `Sharbh Nerd Font` specimen card (Normal, Mono, Symbols, PUA). | Use inside `<picture>` with `prefers-color-scheme: dark`. |
+| `./assets/typography-light.svg` | SVG, `880×410` | `Register A` | Light-theme `Sharbh Nerd Font` specimen card (Normal, Mono, Symbols, PUA). | Use inside `<picture>` with `prefers-color-scheme: light`. |
 
 ### Monochrome Tray Variant
 
