@@ -2059,9 +2059,9 @@ async fn handle_reset_quarantine(
         }
     };
     let db_reset = worker_reset || account_reset;
-    if req.account_id.is_some()
-        && let Some(serve_tx) = relay.llm_serve_tx()
-    {
+    let should_forward =
+        req.account_id.is_some() || req.worker_id == Some(srx_proto::WORKER_ID_LLM_LOCAL_BYTES);
+    if should_forward && let Some(serve_tx) = relay.llm_serve_tx() {
         let relay_id = relay.alloc_relay_id();
         let inserted = relay.maps.lock().ok().is_some_and(|mut guard| {
             try_insert_forward(

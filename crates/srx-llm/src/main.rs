@@ -1886,14 +1886,17 @@ mod serve_impl {
                     .await;
                     return;
                 };
-                let reset = match req.account_id {
-                    Some(aid) => state.pool.reset_account_by_id(aid).await,
-                    None => state
+                let mut reset = false;
+                if let Some(aid) = req.account_id {
+                    reset |= state.pool.reset_account_by_id(aid).await;
+                }
+                if req.account_id.is_none() || req.worker_id == Some(WORKER_ID_LLM_LOCAL_BYTES) {
+                    reset |= state
                         .local_crash_breaker
                         .lock()
                         .ok()
-                        .is_some_and(|mut b| b.reset()),
-                };
+                        .is_some_and(|mut b| b.reset());
+                }
                 send_json_reply(
                     &state.client,
                     kind,

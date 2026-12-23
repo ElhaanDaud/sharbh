@@ -2575,18 +2575,18 @@ fn e2e_bench_pipe_reports_peak_kv_cache_mib_and_kv_quant_after_soft_unload() {
 async fn e2e_serve_local_crash_breaker_rolls_back_to_interop_and_route_explain_reflects_mode() {
     use srx_proto::rpc_kind::{
         CMD_LEASE_RELEASE, CMD_LEASE_REQUEST, CMD_LLM_INFER, CMD_LLM_MODEL_IMPORT,
-        CMD_LLM_REGISTER, CMD_LLM_ROLLBACK, CMD_LLM_ROUTE_EXPLAIN, CMD_LLM_STATUS,
-        CMD_SUP_SPAWN_LOCAL, CMD_SUP_STOP_WORKER, CMD_WORKER_HEADROOM, CMD_WORKER_INFER,
-        CMD_WORKER_LOAD,
+        CMD_LLM_REGISTER, CMD_LLM_RESET_QUARANTINE, CMD_LLM_ROLLBACK, CMD_LLM_ROUTE_EXPLAIN,
+        CMD_LLM_STATUS, CMD_SUP_SPAWN_LOCAL, CMD_SUP_STOP_WORKER, CMD_WORKER_HEADROOM,
+        CMD_WORKER_INFER, CMD_WORKER_LOAD,
     };
     use srx_proto::{
         ClientHello, EgressTier, ErrorPayload, FRAME_HEADER_LEN, FrameFlags, HeadroomReport,
         LeaseState, LlmEngineMode, LlmInferRequest, LlmStatusResponse, MAX_FRAME_BYTES,
         MAX_HANDSHAKE_FRAME_BYTES, ModelImportRequest, ModelImportResponse, ProtoVersion,
-        ResourceGrantDto, RollbackRequest, RouteExplainRequest, RouteExplainResponse, RpcEnvelope,
-        ServerHandshakeReply, ServerHello, SocketPlane, WORKER_ID_LLM_LOCAL_BYTES,
-        decode_handshake_msg, decode_worker_frame, decode_worker_frame_header,
-        encode_handshake_msg, encode_worker_frame,
+        ResetQuarantineRequest, ResourceGrantDto, RollbackRequest, RouteExplainRequest,
+        RouteExplainResponse, RpcEnvelope, ServerHandshakeReply, ServerHello, SocketPlane,
+        WORKER_ID_LLM_LOCAL_BYTES, decode_handshake_msg, decode_worker_frame,
+        decode_worker_frame_header, encode_handshake_msg, encode_worker_frame,
     };
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::UnixListener;
@@ -2942,6 +2942,66 @@ async fn e2e_serve_local_crash_breaker_rolls_back_to_interop_and_route_explain_r
     assert_eq!(st1.active_device, None);
     assert_eq!(st1.kv_quant, None);
     assert_eq!(st1.kv_cache_bytes, None);
+
+    // 3b. Reset local crash breaker clears the pending 1st crash idempotently.
+    let reset_body = serde_json::to_vec(&ResetQuarantineRequest {
+        worker_id: Some(WORKER_ID_LLM_LOCAL_BYTES),
+        account_id: None,
+    })
+    .unwrap_or_default();
+    let (rq1_flags, rq1_env) = call(
+        CMD_LLM_RESET_QUARANTINE,
+        11,
+        reset_body.clone(),
+        to_serve_tx.clone(),
+        &mut from_serve_rx,
+    )
+    .await;
+    assert!(!rq1_flags.contains(FrameFlags::ERROR));
+    let rq1: serde_json::Value =
+        serde_json::from_slice(&rq1_env.body_bytes).unwrap_or_else(|e| panic!("rq1: {e}"));
+    assert_eq!(rq1["reset"], true);
+
+    let (rq2_flags, rq2_env) = call(
+        CMD_LLM_RESET_QUARANTINE,
+        12,
+        reset_body,
+        to_serve_tx.clone(),
+        &mut from_serve_rx,
+    )
+    .await;
+    assert!(!rq2_flags.contains(FrameFlags::ERROR));
+    let rq2: serde_json::Value =
+        serde_json::from_slice(&rq2_env.body_bytes).unwrap_or_else(|e| panic!("rq2: {e}"));
+    assert_eq!(rq2["reset"], false);
+
+    // Crash after reset counts as a fresh 1st crash (does not trip yet).
+    let (inf_after_reset_flags, inf_after_reset_env) = call(
+        CMD_LLM_INFER,
+        13,
+        make_infer_body(13),
+        to_serve_tx.clone(),
+        &mut from_serve_rx,
+    )
+    .await;
+    assert!(inf_after_reset_flags.contains(FrameFlags::ERROR));
+    let inf_after_reset_err: ErrorPayload = serde_json::from_slice(&inf_after_reset_env.body_bytes)
+        .unwrap_or_else(|e| panic!("inf_after_reset err: {e}"));
+    assert_eq!(inf_after_reset_err.code, "worker_crashed");
+
+    let (st_mid_flags, st_mid_env) = call(
+        CMD_LLM_STATUS,
+        14,
+        b"{}".to_vec(),
+        to_serve_tx.clone(),
+        &mut from_serve_rx,
+    )
+    .await;
+    assert!(!st_mid_flags.contains(FrameFlags::ERROR));
+    let st_mid: LlmStatusResponse =
+        serde_json::from_slice(&st_mid_env.body_bytes).unwrap_or_else(|e| panic!("st_mid: {e}"));
+    assert_eq!(st_mid.mode, "local_infer");
+    assert!(st_mid.local_infer);
 
     // 4. Second crash within 60 s trips LocalCrashBreaker to interop.
     let (inf2_flags, inf2_env) = call(

@@ -798,21 +798,25 @@ enum LlmAction {
         #[arg(long)]
         json: bool,
     },
-    /// Roll the LLM engine mode back to Interop via admin.sock.
+    /// Switch the LLM engine mode between Interop and LocalInfer via admin.sock.
     Rollback {
         #[arg(long)]
         to_interop: bool,
+        #[arg(long, conflicts_with = "to_interop")]
+        to_local_infer: bool,
         #[arg(long)]
         state_dir: Option<PathBuf>,
         #[arg(long)]
         json: bool,
     },
-    /// Clear quarantine state for one worker or account UUID via admin.sock.
+    /// Clear quarantine or local crash-breaker state via admin.sock.
     ResetQuarantine {
         #[arg(long)]
         worker: Option<String>,
         #[arg(long)]
         account: Option<String>,
+        #[arg(long, conflicts_with = "worker")]
+        local_breaker: bool,
         #[arg(long)]
         state_dir: Option<PathBuf>,
         #[arg(long)]
@@ -5008,17 +5012,24 @@ fn cmd_llm(action: LlmAction) -> ExitCode {
         }
         LlmAction::Rollback {
             to_interop,
+            to_local_infer,
             state_dir,
             json,
         } => {
-            if !to_interop {
-                eprintln!("ERROR: pass --to-interop");
+            if !to_interop && !to_local_infer {
+                eprintln!("ERROR: pass --to-interop or --to-local-infer");
                 return ExitCode::from(1);
             }
-            let dir = state_dir.unwrap_or_else(default_state_dir);
-            let req = srx_proto::RollbackRequest {
-                target: srx_proto::LlmEngineMode::Interop,
+            let (target, human_msg) = if to_local_infer {
+                (
+                    srx_proto::LlmEngineMode::LocalInfer,
+                    "switched to local_infer",
+                )
+            } else {
+                (srx_proto::LlmEngineMode::Interop, "rolled back to interop")
             };
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let req = srx_proto::RollbackRequest { target };
             let resp: serde_json::Value = match client::rpc_call_structured(
                 &dir,
                 srx_proto::SocketPlane::Admin,
@@ -5028,28 +5039,33 @@ fn cmd_llm(action: LlmAction) -> ExitCode {
                 Ok(r) => r,
                 Err(err) => return emit_rpc_error(&err),
             };
-            let _ = print_or_json(&resp, json, "rolled back to interop");
+            let _ = print_or_json(&resp, json, human_msg);
             ExitCode::SUCCESS
         }
         LlmAction::ResetQuarantine {
             worker,
             account,
+            local_breaker,
             state_dir,
             json,
         } => {
-            if worker.is_none() && account.is_none() {
-                eprintln!("ERROR: specify --worker <uuid> or --account <uuid>");
+            if worker.is_none() && account.is_none() && !local_breaker {
+                eprintln!("ERROR: specify --worker <uuid>, --account <uuid>, or --local-breaker");
                 return ExitCode::from(1);
             }
-            let worker_id = match worker {
-                Some(ref raw) => match uuid::Uuid::parse_str(raw) {
-                    Ok(u) => Some(*u.as_bytes()),
-                    Err(e) => {
-                        eprintln!("ERROR: invalid --worker uuid '{raw}': {e}");
-                        return ExitCode::from(1);
-                    }
-                },
-                None => None,
+            let worker_id = if local_breaker {
+                Some(srx_proto::WORKER_ID_LLM_LOCAL_BYTES)
+            } else {
+                match worker {
+                    Some(ref raw) => match uuid::Uuid::parse_str(raw) {
+                        Ok(u) => Some(*u.as_bytes()),
+                        Err(e) => {
+                            eprintln!("ERROR: invalid --worker uuid '{raw}': {e}");
+                            return ExitCode::from(1);
+                        }
+                    },
+                    None => None,
+                }
             };
             let account_id = match account {
                 Some(ref raw) => match uuid::Uuid::parse_str(raw) {
@@ -5593,5 +5609,49 @@ mod tests {
 
         assert!(run_llm_kv_quant(Some("bogus"), &cfg_path).is_err());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn llm_rollback_and_reset_quarantine_parse_symmetric_and_local_breaker_flags() {
+        assert!(Cli::try_parse_from(["srx", "llm", "rollback", "--to-interop"]).is_ok());
+        assert!(
+            Cli::try_parse_from(["srx", "llm", "rollback", "--to-local-infer", "--json"]).is_ok()
+        );
+        assert!(
+            Cli::try_parse_from(["srx", "llm", "rollback", "--to-interop", "--to-local-infer"])
+                .is_err()
+        );
+        assert!(
+            Cli::try_parse_from([
+                "srx",
+                "llm",
+                "reset-quarantine",
+                "--local-breaker",
+                "--json"
+            ])
+            .is_ok()
+        );
+        assert!(
+            Cli::try_parse_from([
+                "srx",
+                "llm",
+                "reset-quarantine",
+                "--local-breaker",
+                "--account",
+                "00000000-0000-0000-0000-000000000001",
+            ])
+            .is_ok()
+        );
+        assert!(
+            Cli::try_parse_from([
+                "srx",
+                "llm",
+                "reset-quarantine",
+                "--local-breaker",
+                "--worker",
+                "00000000-0000-0000-0000-000000000001",
+            ])
+            .is_err()
+        );
     }
 }
