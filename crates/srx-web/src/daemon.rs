@@ -1263,6 +1263,25 @@ mod unix {
         call_json(&mut client, rpc_kind::PLUGIN_UI_SLOT_LIST, &[])
     }
 
+    fn map_market_rpc_err(err: WebError) -> WebError {
+        match err {
+            WebError::BadRequest(msg) => {
+                let lower = msg.to_ascii_lowercase();
+                if lower.contains("policy error")
+                    || lower.contains("verification failed")
+                    || lower.contains("not committed")
+                    || lower.contains("non-symlink")
+                    || lower.contains("unauthorized plane")
+                {
+                    WebError::Forbidden(msg)
+                } else {
+                    WebError::BadRequest(msg)
+                }
+            }
+            other => other,
+        }
+    }
+
     pub fn search_marketplace(
         state_dir: &Path,
         req: &srx_proto::MarketSearchReq,
@@ -1272,7 +1291,7 @@ mod unix {
             WebError::BadRequest(format!("Invalid marketplace search payload: {e}"))
         })?;
         let mut resp: srx_proto::MarketSearchResp =
-            call_json(&mut client, rpc_kind::MARKET_SEARCH, &body)?;
+            call_json(&mut client, rpc_kind::MARKET_SEARCH, &body).map_err(map_market_rpc_err)?;
         resp.tap = crate::market::sanitize_catalog_text(&resp.tap);
         resp.source = crate::market::sanitize_catalog_text(&resp.source);
         for row in &mut resp.rows {
@@ -1303,7 +1322,7 @@ mod unix {
     ) -> Result<srx_proto::MarketShardListResp, WebError> {
         let mut client = connect(state_dir)?;
         let mut resp: srx_proto::MarketShardListResp =
-            call_json(&mut client, rpc_kind::MARKET_SHARD_LIST, &[])?;
+            call_json(&mut client, rpc_kind::MARKET_SHARD_LIST, &[]).map_err(map_market_rpc_err)?;
         for shard in &mut resp.shards {
             shard.shard_id = crate::market::sanitize_catalog_text(&shard.shard_id);
             shard.facet = crate::market::sanitize_catalog_text(&shard.facet);

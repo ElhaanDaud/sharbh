@@ -1993,4 +1993,534 @@ done\n",
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);
     }
+
+    fn write_signed_marketplace_cache(state_dir: &std::path::Path, expires_utc_secs: i64) {
+        use ed25519_dalek::SigningKey;
+        use srx_policy::hub::{mirror_locator, sha256_hex_lower, sign_dsse_envelope};
+        use srx_proto::{
+            HUB_DISPLAY_SHARD_SCHEMA_VERSION, HUB_DSSE_MANIFEST_PAYLOAD_TYPE,
+            HUB_DSSE_REVOCATION_PAYLOAD_TYPE, HUB_DSSE_ROOT_PAYLOAD_TYPE,
+            HUB_DSSE_SNAPSHOT_PAYLOAD_TYPE, HUB_DSSE_TARGETS_PAYLOAD_TYPE,
+            HUB_DSSE_TIMESTAMP_PAYLOAD_TYPE, HUB_SNAPSHOT_SCHEMA_VERSION, HubArtifactClass,
+            HubDisplayRow, HubDisplayShard, HubDisplayShardDigest, HubListingStatus, HubManifest,
+            HubTargetDigest, HubTrustTier, StaticHubSnapshot, TufRevocationMetadata,
+            TufRoleDelegation, TufRootMetadata, TufSnapshotMetadata, TufTargetFileMeta,
+            TufTargetsMetadata, TufTimestampMetadata,
+        };
+        use std::collections::BTreeMap;
+
+        let key_hex = |sk: &SigningKey| -> String {
+            sk.verifying_key()
+                .to_bytes()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect()
+        };
+
+        let root_a = SigningKey::from_bytes(&[31u8; 32]);
+        let root_b = SigningKey::from_bytes(&[32u8; 32]);
+        let ts = SigningKey::from_bytes(&[33u8; 32]);
+        let snap = SigningKey::from_bytes(&[34u8; 32]);
+        let rev_key = SigningKey::from_bytes(&[35u8; 32]);
+        let skills = SigningKey::from_bytes(&[36u8; 32]);
+
+        let mut keys = BTreeMap::new();
+        keys.insert("root-a".to_owned(), key_hex(&root_a));
+        keys.insert("root-b".to_owned(), key_hex(&root_b));
+        keys.insert("ts-1".to_owned(), key_hex(&ts));
+        keys.insert("snap-1".to_owned(), key_hex(&snap));
+        keys.insert("rev-1".to_owned(), key_hex(&rev_key));
+        keys.insert("skills-1".to_owned(), key_hex(&skills));
+
+        let mut targets_deleg = BTreeMap::new();
+        targets_deleg.insert(
+            HubArtifactClass::Skill,
+            TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["skills-1".to_owned()],
+            },
+        );
+
+        let root = TufRootMetadata {
+            schema_version: HUB_SNAPSHOT_SCHEMA_VERSION,
+            version: 1,
+            expires_utc_secs,
+            keys,
+            root: TufRoleDelegation {
+                threshold: 2,
+                key_ids: vec!["root-a".to_owned(), "root-b".to_owned()],
+            },
+            timestamp: TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["ts-1".to_owned()],
+            },
+            snapshot: TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["snap-1".to_owned()],
+            },
+            revocation: TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["rev-1".to_owned()],
+            },
+            targets: targets_deleg,
+        };
+        let rev = TufRevocationMetadata {
+            epoch: 7,
+            expires_utc_secs,
+            revoked_key_ids: vec![],
+            revoked_manifest_sha256s: vec![],
+        };
+        let manifests = vec![
+            HubManifest {
+                schema_version: HUB_SNAPSHOT_SCHEMA_VERSION,
+                id: "skills/lint-fast".to_owned(),
+                class: HubArtifactClass::Skill,
+                version: "1.2.0".to_owned(),
+                license_spdx: "MIT".to_owned(),
+                sha256: sha256_hex_lower(b"lint-fast"),
+                byte_size: 1024,
+                chunk_size: 0,
+                chunk_sha256s: vec![],
+                mirrors: vec![mirror_locator(
+                    "https://hub.sharbh.dev/skills/lint-fast.tar",
+                    None,
+                    "r2",
+                )],
+                canonical_chat_template: None,
+                is_blind_holdout: false,
+                wasi_capability_proof: None,
+            },
+            HubManifest {
+                schema_version: HUB_SNAPSHOT_SCHEMA_VERSION,
+                id: "skills/alpha-lint".to_owned(),
+                class: HubArtifactClass::Skill,
+                version: "0.9.0".to_owned(),
+                license_spdx: "Apache-2.0".to_owned(),
+                sha256: sha256_hex_lower(b"alpha-lint"),
+                byte_size: 2048,
+                chunk_size: 0,
+                chunk_sha256s: vec![],
+                mirrors: vec![mirror_locator(
+                    "https://hub.sharbh.dev/skills/alpha-lint.tar",
+                    None,
+                    "r2",
+                )],
+                canonical_chat_template: None,
+                is_blind_holdout: false,
+                wasi_capability_proof: None,
+            },
+        ];
+
+        let hub_dir = state_dir.join("hub");
+        let shards_dir = hub_dir.join("shards");
+        fs::create_dir_all(&shards_dir).unwrap_or_else(|e| panic!("mkdir shards: {e}"));
+
+        let shard = HubDisplayShard {
+            schema_version: HUB_DISPLAY_SHARD_SCHEMA_VERSION,
+            shard_id: "skills-p0".to_owned(),
+            facet: "skill".to_owned(),
+            page: 0,
+            total_pages: 1,
+            rows: vec![
+                HubDisplayRow {
+                    coordinate: "hub/skills/lint-fast@1.2.0".to_owned(),
+                    id: "skills/lint-fast".to_owned(),
+                    class: HubArtifactClass::Skill,
+                    version: "1.2.0".to_owned(),
+                    summary: "Fast linter <script>alert(1)</script> safe".to_owned(),
+                    license_spdx: "MIT".to_owned(),
+                    trust_tier: HubTrustTier::SignedManifest,
+                    status: HubListingStatus::Active,
+                    byte_size: 1024,
+                    sha256: sha256_hex_lower(b"lint-fast"),
+                },
+                HubDisplayRow {
+                    coordinate: "hub/skills/old-lint@0.1.0".to_owned(),
+                    id: "skills/old-lint".to_owned(),
+                    class: HubArtifactClass::Skill,
+                    version: "0.1.0".to_owned(),
+                    summary: "Deprecated release".to_owned(),
+                    license_spdx: "MIT".to_owned(),
+                    trust_tier: HubTrustTier::SignedManifest,
+                    status: HubListingStatus::Yanked,
+                    byte_size: 256,
+                    sha256: sha256_hex_lower(b"old-lint"),
+                },
+                HubDisplayRow {
+                    coordinate: "hub/skills/blocked-lint@0.2.0".to_owned(),
+                    id: "skills/blocked-lint".to_owned(),
+                    class: HubArtifactClass::Skill,
+                    version: "0.2.0".to_owned(),
+                    summary: "Blocked listing".to_owned(),
+                    license_spdx: "MIT".to_owned(),
+                    trust_tier: HubTrustTier::Blocked,
+                    status: HubListingStatus::Active,
+                    byte_size: 128,
+                    sha256: sha256_hex_lower(b"blocked-lint"),
+                },
+                HubDisplayRow {
+                    coordinate: "hub/skills/gone-lint@0.3.0".to_owned(),
+                    id: "skills/gone-lint".to_owned(),
+                    class: HubArtifactClass::Skill,
+                    version: "0.3.0".to_owned(),
+                    summary: "Tombstoned takedown".to_owned(),
+                    license_spdx: "MIT".to_owned(),
+                    trust_tier: HubTrustTier::SignedManifest,
+                    status: HubListingStatus::Tombstone,
+                    byte_size: 64,
+                    sha256: sha256_hex_lower(b"gone-lint"),
+                },
+            ],
+        };
+        let shard_bytes = serde_json::to_vec(&shard).unwrap_or_else(|e| panic!("shard json: {e}"));
+        fs::write(shards_dir.join("skills-p0.json"), &shard_bytes)
+            .unwrap_or_else(|e| panic!("write shard: {e}"));
+
+        let shard_digest = HubDisplayShardDigest {
+            shard_id: shard.shard_id.clone(),
+            facet: shard.facet.clone(),
+            page: shard.page,
+            sha256: sha256_hex_lower(&shard_bytes),
+            gzip_bytes: 512,
+            row_count: u16::try_from(shard.rows.len()).unwrap_or(0),
+        };
+
+        let root_bytes = serde_json::to_vec(&root).unwrap_or_else(|e| panic!("root json: {e}"));
+        let root_envelope = sign_dsse_envelope(
+            HUB_DSSE_ROOT_PAYLOAD_TYPE,
+            &root_bytes,
+            &[("root-a", &root_a), ("root-b", &root_b)],
+        )
+        .unwrap_or_else(|e| panic!("sign root: {e}"));
+        let rev_bytes = serde_json::to_vec(&rev).unwrap_or_else(|e| panic!("rev json: {e}"));
+        let revocation_envelope = sign_dsse_envelope(
+            HUB_DSSE_REVOCATION_PAYLOAD_TYPE,
+            &rev_bytes,
+            &[("rev-1", &rev_key)],
+        )
+        .unwrap_or_else(|e| panic!("sign rev: {e}"));
+
+        let mut target_map = BTreeMap::new();
+        let mut manifest_envelopes = BTreeMap::new();
+        for m in &manifests {
+            let m_bytes = serde_json::to_vec(m).unwrap_or_else(|e| panic!("manifest json: {e}"));
+            target_map.insert(
+                m.id.clone(),
+                HubTargetDigest {
+                    sha256: sha256_hex_lower(&m_bytes),
+                    byte_size: m.byte_size,
+                    license_spdx: m.license_spdx.clone(),
+                },
+            );
+            manifest_envelopes.insert(
+                m.id.clone(),
+                sign_dsse_envelope(
+                    HUB_DSSE_MANIFEST_PAYLOAD_TYPE,
+                    &m_bytes,
+                    &[("skills-1", &skills)],
+                )
+                .unwrap_or_else(|e| panic!("sign manifest: {e}")),
+            );
+        }
+        let targets = TufTargetsMetadata {
+            class: HubArtifactClass::Skill,
+            version: 1,
+            expires_utc_secs,
+            manifests: target_map,
+        };
+        let t_bytes = serde_json::to_vec(&targets).unwrap_or_else(|e| panic!("targets json: {e}"));
+        let mut targets_envelopes = BTreeMap::new();
+        targets_envelopes.insert(
+            HubArtifactClass::Skill,
+            sign_dsse_envelope(
+                HUB_DSSE_TARGETS_PAYLOAD_TYPE,
+                &t_bytes,
+                &[("skills-1", &skills)],
+            )
+            .unwrap_or_else(|e| panic!("sign targets: {e}")),
+        );
+        let mut targets_versions = BTreeMap::new();
+        targets_versions.insert(
+            HubArtifactClass::Skill,
+            TufTargetFileMeta {
+                version: 1,
+                sha256: sha256_hex_lower(&t_bytes),
+                bytes: t_bytes.len() as u64,
+            },
+        );
+        let snapshot = TufSnapshotMetadata {
+            version: 4,
+            expires_utc_secs,
+            targets_versions,
+            revocation_epoch: rev.epoch,
+            revocation_sha256: sha256_hex_lower(&rev_bytes),
+            display_shards: vec![shard_digest],
+        };
+        let snap_bytes = serde_json::to_vec(&snapshot).unwrap_or_else(|e| panic!("snap json: {e}"));
+        let snapshot_envelope = sign_dsse_envelope(
+            HUB_DSSE_SNAPSHOT_PAYLOAD_TYPE,
+            &snap_bytes,
+            &[("snap-1", &snap)],
+        )
+        .unwrap_or_else(|e| panic!("sign snap: {e}"));
+        let timestamp = TufTimestampMetadata {
+            version: 2,
+            expires_utc_secs,
+            snapshot_version: snapshot.version,
+            snapshot_sha256: sha256_hex_lower(&snap_bytes),
+            revocation_epoch: rev.epoch,
+        };
+        let ts_bytes = serde_json::to_vec(&timestamp).unwrap_or_else(|e| panic!("ts json: {e}"));
+        let timestamp_envelope =
+            sign_dsse_envelope(HUB_DSSE_TIMESTAMP_PAYLOAD_TYPE, &ts_bytes, &[("ts-1", &ts)])
+                .unwrap_or_else(|e| panic!("sign ts: {e}"));
+        let now = i64::try_from(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0),
+        )
+        .unwrap_or(1_700_000_000);
+        let snap_pkg = StaticHubSnapshot {
+            schema_version: HUB_SNAPSHOT_SCHEMA_VERSION,
+            generated_utc_secs: now,
+            root_envelope,
+            timestamp_envelope,
+            snapshot_envelope,
+            revocation_envelope,
+            targets_envelopes,
+            manifest_envelopes,
+        };
+
+        fs::write(hub_dir.join("root.json"), root_bytes)
+            .unwrap_or_else(|e| panic!("write root: {e}"));
+        fs::write(
+            hub_dir.join("snapshot.json"),
+            serde_json::to_vec(&snap_pkg).unwrap_or_else(|e| panic!("snap pkg json: {e}")),
+        )
+        .unwrap_or_else(|e| panic!("write snapshot: {e}"));
+    }
+
+    #[test]
+    fn live_srxd_marketplace_ipc_search_shards_and_tamper_e2e() {
+        use srx_proto::MarketSearchReq;
+        use srx_web::WebError;
+
+        let srxd_bin = find_srxd();
+        let state_dir = temp_dir("mkt-state");
+        let work_dir = temp_dir("mkt-work");
+
+        let _srxd = ChildGuard(
+            Command::new(&srxd_bin)
+                .args([
+                    "--state-dir",
+                    &state_dir.to_string_lossy(),
+                    "--workspace",
+                    &work_dir.to_string_lossy(),
+                ])
+                .spawn()
+                .unwrap_or_else(|e| panic!("spawn srxd: {e}")),
+        );
+        let sock_path = state_dir.join("client.sock");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !sock_path.exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(50));
+        }
+        assert!(sock_path.exists(), "srxd client.sock did not appear");
+
+        let now = i64::try_from(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0),
+        )
+        .unwrap_or(1_700_000_000);
+        write_signed_marketplace_cache(&state_dir, now + 3600);
+
+        let server = Arc::new(
+            WebServer::bind(WebSecurityConfig {
+                bind: "127.0.0.1:0".to_owned(),
+                root_dir: None,
+                workspace_dir: Some(work_dir.clone()),
+                state_dir: Some(state_dir.clone()),
+                relay_urls: Vec::new(),
+                egress: EgressTier::AirgapLocal,
+                allow_remote: false,
+            })
+            .unwrap_or_else(|e| panic!("bind web server: {e}")),
+        );
+        let addr = server.local_addr();
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let op_page = send_http(addr, "POST", "/pair/local", &[], "");
+        let _ = h.join();
+        assert_eq!(op_page.status, 200);
+        let op_bearer = format!("Bearer {}", extract_form_token(&op_page.body));
+
+        // 1. Direct UDS RPC helpers succeed against live srxd.
+        let direct_shards = srx_web::list_daemon_marketplace_shards(&state_dir)
+            .unwrap_or_else(|e| panic!("list_daemon_marketplace_shards: {e}"));
+        assert_eq!(direct_shards.snapshot_version, 4);
+        assert_eq!(direct_shards.revocation_epoch, 7);
+        assert_eq!(direct_shards.shards.len(), 1);
+        assert_eq!(direct_shards.shards[0].shard_id, "skills-p0");
+
+        let direct_search = srx_web::search_daemon_marketplace(
+            &state_dir,
+            &MarketSearchReq {
+                query: "lint".to_owned(),
+                class: Some("skill".to_owned()),
+                ..MarketSearchReq::default()
+            },
+        )
+        .unwrap_or_else(|e| panic!("search_daemon_marketplace: {e}"));
+        assert_eq!(direct_search.source, "verified_snapshot");
+        assert_eq!(direct_search.total_matched, 2);
+        assert_eq!(direct_search.rows[0].id, "skills/alpha-lint");
+
+        // 2. HTTP JSON shards endpoint.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let shards_resp = send_http(
+            addr,
+            "GET",
+            "/api/v1/marketplace/shards",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(shards_resp.status, 200, "{}", shards_resp.body);
+        let shards_json: Value =
+            serde_json::from_str(&shards_resp.body).unwrap_or_else(|e| panic!("shards json: {e}"));
+        assert_eq!(shards_json["shards"][0]["shard_id"], "skills-p0");
+
+        // 3. HTTP JSON snapshot search endpoint.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let snap_resp = send_http(
+            addr,
+            "GET",
+            "/api/v1/marketplace/search?q=lint&class=skill",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(snap_resp.status, 200, "{}", snap_resp.body);
+        let snap_json: Value =
+            serde_json::from_str(&snap_resp.body).unwrap_or_else(|e| panic!("snap json: {e}"));
+        assert_eq!(snap_json["source"], "verified_snapshot");
+        assert_eq!(snap_json["total_matched"], 2);
+
+        // 4. HTTP JSON shard search (default hides Tombstone, keeps Yanked cmd, Blocked cmd null).
+        let h = spawn_one_shot(Arc::clone(&server));
+        let shard_resp = send_http(
+            addr,
+            "GET",
+            "/api/v1/marketplace/search?shard=skills-p0",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(shard_resp.status, 200, "{}", shard_resp.body);
+        let shard_json: Value =
+            serde_json::from_str(&shard_resp.body).unwrap_or_else(|e| panic!("shard json: {e}"));
+        assert_eq!(shard_json["source"], "verified_display_shard");
+        let rows = shard_json["rows"]
+            .as_array()
+            .unwrap_or_else(|| panic!("rows"));
+        assert_eq!(rows.len(), 3);
+        assert!(rows.iter().all(|r| r["status"] != "tombstone"));
+        assert!(
+            rows.iter()
+                .find(|r| r["id"] == "skills/old-lint")
+                .is_some_and(|r| r["status"] == "yanked" && r["install_command"].is_string())
+        );
+        assert!(
+            rows.iter()
+                .find(|r| r["id"] == "skills/blocked-lint")
+                .is_some_and(|r| r["install_command"].is_null())
+        );
+
+        // 5. HTTP JSON shard search with include_tombstone=1 keeps Tombstone with null install cmd.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let tomb_resp = send_http(
+            addr,
+            "GET",
+            "/api/v1/marketplace/search?shard=skills-p0&include_tombstone=1",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(tomb_resp.status, 200, "{}", tomb_resp.body);
+        let tomb_json: Value =
+            serde_json::from_str(&tomb_resp.body).unwrap_or_else(|e| panic!("tomb json: {e}"));
+        let tomb_rows = tomb_json["rows"]
+            .as_array()
+            .unwrap_or_else(|| panic!("rows"));
+        assert_eq!(tomb_rows.len(), 4);
+        assert!(
+            tomb_rows
+                .iter()
+                .find(|r| r["status"] == "tombstone")
+                .is_some_and(|r| r["install_command"].is_null())
+        );
+
+        // 6. HTTP HTML /marketplace enforces 0 B JS, escapes XSS, renders inline <details>, hides Blocked cmd.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let html_resp = send_http(addr, "GET", "/marketplace?shard=skills-p0", &[], "");
+        let _ = h.join();
+        assert_eq!(html_resp.status, 200, "{}", html_resp.body);
+        assert!(html_resp.body.contains("<details class=\"card\" id=\"pkg-"));
+        assert!(
+            html_resp
+                .body
+                .contains("&lt;script&gt;alert(1)&lt;/script&gt;")
+        );
+        assert!(!html_resp.body.to_ascii_lowercase().contains("<script"));
+        assert!(
+            !html_resp
+                .body
+                .contains("srx plugin add hub/skills/blocked-lint@0.2.0")
+        );
+        assert!(
+            html_resp
+                .body
+                .contains("srx plugin add hub/skills/lint-fast@1.2.0")
+        );
+
+        // 7. Tampering 1 byte of committed shard JSON returns 403 over HTTP and WebError::Forbidden directly.
+        let shard_path = state_dir.join("hub").join("shards").join("skills-p0.json");
+        let mut raw = fs::read(&shard_path).unwrap_or_else(|e| panic!("read shard: {e}"));
+        raw.push(b' ');
+        fs::write(&shard_path, &raw).unwrap_or_else(|e| panic!("write tampered shard: {e}"));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let tampered_http = send_http(
+            addr,
+            "GET",
+            "/api/v1/marketplace/search?shard=skills-p0",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(
+            tampered_http.status, 403,
+            "expected 403 for tampered shard, got {}: {}",
+            tampered_http.status, tampered_http.body
+        );
+
+        let tampered_direct = srx_web::search_daemon_marketplace(
+            &state_dir,
+            &MarketSearchReq {
+                shard_id: Some("skills-p0".to_owned()),
+                ..MarketSearchReq::default()
+            },
+        );
+        assert!(
+            matches!(tampered_direct, Err(WebError::Forbidden(_))),
+            "expected WebError::Forbidden, got {tampered_direct:?}"
+        );
+
+        drop(_srxd);
+        let _ = fs::remove_dir_all(&state_dir);
+        let _ = fs::remove_dir_all(&work_dir);
+    }
 }
