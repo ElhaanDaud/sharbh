@@ -23,6 +23,7 @@ pub enum AuditCategory {
     BlobTransfer,
     PluginEvent,
     OfflineTransfer,
+    ProximityDtn,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

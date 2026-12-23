@@ -819,6 +819,7 @@ pub fn run_bundle_export_with_signer(
                 export_scan_class: scan_class,
                 lane_a_pinned_match: false,
                 org_mdm_override: effective_org_mdm,
+                ..AirgapEvalAttrs::default()
             },
             req.now_ns,
         )
@@ -1059,6 +1060,7 @@ pub fn run_bundle_promote(
                 export_scan_class: ExportScanClass::Clean,
                 lane_a_pinned_match: lane_a,
                 org_mdm_override: false,
+                ..AirgapEvalAttrs::default()
             },
             now_ns,
         )

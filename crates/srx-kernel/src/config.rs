@@ -720,6 +720,7 @@ pub fn toml_to_jcs(raw_toml: &str) -> Result<String, KernelError> {
         for (k, v) in root {
             if k.starts_with("llm.")
                 || k.starts_with("collab.blob.")
+                || k.starts_with("collab.proximity.")
                 || k == "hub"
                 || k.starts_with("hub.")
             {
@@ -750,6 +751,27 @@ pub fn toml_to_jcs(raw_toml: &str) -> Result<String, KernelError> {
                         KernelError::ConfigWeakenDenied(format!("collab.blob.{key}: {e}"))
                     })?;
                     map.insert(format!("collab.blob.{key}"), json_v);
+                }
+            }
+        }
+        if let Some(prox_tbl) = root
+            .get("collab")
+            .and_then(toml::Value::as_table)
+            .and_then(|t| t.get("proximity"))
+            .and_then(toml::Value::as_table)
+        {
+            for key in [
+                "posture",
+                "default_ttl_secs",
+                "max_ttl_secs",
+                "max_payload_bytes",
+                "confirm_large_threshold_bytes",
+            ] {
+                if let Some(v) = prox_tbl.get(key) {
+                    let json_v = serde_json::to_value(v).map_err(|e| {
+                        KernelError::ConfigWeakenDenied(format!("collab.proximity.{key}: {e}"))
+                    })?;
+                    map.insert(format!("collab.proximity.{key}"), json_v);
                 }
             }
         }
@@ -862,6 +884,180 @@ pub trait ConfigResolver: Send + Sync {
         }
         Ok(cfg)
     }
+
+    /// Resolves `ProximityConfig` across fail-closed layer precedence (`ADR-0018`).
+    fn resolve_proximity(
+        &self,
+        org_mdm_jcs: Option<&str>,
+        cli_jcs: Option<&str>,
+        trusted_repo_head_jcs: Option<&str>,
+        user_global_jcs: Option<&str>,
+        repo_trusted: bool,
+    ) -> Result<ProximityConfig, KernelError> {
+        let mut cfg = ProximityConfig::default();
+        if let Some(raw) = user_global_jcs {
+            apply_proximity_layer(&mut cfg, raw, LayerMode::Unrestricted)?;
+        }
+        if repo_trusted && let Some(raw) = trusted_repo_head_jcs {
+            apply_proximity_layer(&mut cfg, raw, LayerMode::TrustedRepoTightenOnly)?;
+        }
+        if let Some(raw) = cli_jcs {
+            apply_proximity_layer(&mut cfg, raw, LayerMode::Unrestricted)?;
+        }
+        if let Some(raw) = org_mdm_jcs {
+            apply_proximity_layer(&mut cfg, raw, LayerMode::OrgMdmTightenOnly)?;
+        }
+        Ok(cfg)
+    }
+}
+
+/// Resolved `[collab.proximity]` configuration (`schema_version == 1`, `ADR-0018`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProximityConfig {
+    pub schema_version: u32,
+    pub posture: crate::ProximityPosture,
+    pub default_ttl_secs: u64,
+    pub max_ttl_secs: u64,
+    pub max_payload_bytes: u64,
+    pub confirm_large_threshold_bytes: u64,
+}
+
+impl Default for ProximityConfig {
+    fn default() -> Self {
+        Self {
+            schema_version: 1,
+            posture: crate::ProximityPosture::Disabled,
+            default_ttl_secs: 14_400,
+            max_ttl_secs: 86_400,
+            max_payload_bytes: 262_144,
+            confirm_large_threshold_bytes: 65_536,
+        }
+    }
+}
+
+#[derive(Default, Deserialize)]
+struct PartialProximityConfig {
+    schema_version: Option<u32>,
+    #[serde(rename = "collab.proximity.posture")]
+    posture: Option<String>,
+    #[serde(rename = "collab.proximity.default_ttl_secs")]
+    default_ttl_secs: Option<u64>,
+    #[serde(rename = "collab.proximity.max_ttl_secs")]
+    max_ttl_secs: Option<u64>,
+    #[serde(rename = "collab.proximity.max_payload_bytes")]
+    max_payload_bytes: Option<u64>,
+    #[serde(rename = "collab.proximity.confirm_large_threshold_bytes")]
+    confirm_large_threshold_bytes: Option<u64>,
+}
+
+fn parse_proximity_posture(raw: &str) -> Result<crate::ProximityPosture, KernelError> {
+    match raw.to_ascii_lowercase().as_str() {
+        "disabled" => Ok(crate::ProximityPosture::Disabled),
+        "pairedteamdtn" | "paired_team_dtn" => Ok(crate::ProximityPosture::PairedTeamDtn),
+        "carrierrelay" | "carrier_relay" => Err(KernelError::ConfigWeakenDenied(
+            "collab.proximity.posture=CarrierRelay is reserved and rejected in v1".into(),
+        )),
+        other => Err(KernelError::ConfigWeakenDenied(format!(
+            "invalid collab.proximity.posture `{other}`"
+        ))),
+    }
+}
+
+fn apply_proximity_layer(
+    cfg: &mut ProximityConfig,
+    raw_json: &str,
+    mode: LayerMode,
+) -> Result<(), KernelError> {
+    const HARD_MAX_TTL_SECS: u64 = 86_400;
+    const HARD_MAX_PAYLOAD_BYTES: u64 = 262_144;
+
+    let parsed: PartialProximityConfig = serde_json::from_str(raw_json).map_err(|e| {
+        KernelError::ConfigWeakenDenied(format!("malformed proximity config layer: {e}"))
+    })?;
+    let tighten_only = mode != LayerMode::Unrestricted;
+    if parsed.schema_version.unwrap_or(1) != 1 {
+        return Err(KernelError::ConfigWeakenDenied(
+            "unsupported schema_version".into(),
+        ));
+    }
+
+    if let Some(ref raw_posture) = parsed.posture {
+        let next = parse_proximity_posture(raw_posture)?;
+        if tighten_only
+            && cfg.posture == crate::ProximityPosture::Disabled
+            && next != crate::ProximityPosture::Disabled
+        {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.proximity.posture".into(),
+            ));
+        }
+        cfg.posture = next;
+    }
+
+    if let Some(v) = parsed.max_ttl_secs {
+        if v == 0 || v > HARD_MAX_TTL_SECS {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.proximity.max_ttl_secs out of bounds (1..=86400)".into(),
+            ));
+        }
+        if tighten_only && v > cfg.max_ttl_secs {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.proximity.max_ttl_secs".into(),
+            ));
+        }
+        cfg.max_ttl_secs = v;
+    }
+
+    if let Some(v) = parsed.default_ttl_secs {
+        if v == 0 || v > cfg.max_ttl_secs {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.proximity.default_ttl_secs exceeds max_ttl_secs".into(),
+            ));
+        }
+        if tighten_only && v > cfg.default_ttl_secs {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.proximity.default_ttl_secs".into(),
+            ));
+        }
+        cfg.default_ttl_secs = v;
+    }
+
+    if let Some(v) = parsed.max_payload_bytes {
+        if v == 0 || v > HARD_MAX_PAYLOAD_BYTES {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.proximity.max_payload_bytes out of bounds (1..=262144)".into(),
+            ));
+        }
+        if tighten_only && v > cfg.max_payload_bytes {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.proximity.max_payload_bytes".into(),
+            ));
+        }
+        cfg.max_payload_bytes = v;
+    }
+
+    if let Some(v) = parsed.confirm_large_threshold_bytes {
+        if v > cfg.max_payload_bytes {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.proximity.confirm_large_threshold_bytes exceeds max_payload_bytes".into(),
+            ));
+        }
+        if tighten_only && v > cfg.confirm_large_threshold_bytes {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.proximity.confirm_large_threshold_bytes".into(),
+            ));
+        }
+        cfg.confirm_large_threshold_bytes = v;
+    }
+
+    if cfg.default_ttl_secs > cfg.max_ttl_secs {
+        cfg.default_ttl_secs = cfg.max_ttl_secs;
+    }
+    if cfg.confirm_large_threshold_bytes > cfg.max_payload_bytes {
+        cfg.confirm_large_threshold_bytes = cfg.max_payload_bytes;
+    }
+    Ok(())
 }
 
 #[derive(Default, Deserialize)]
@@ -1593,6 +1789,69 @@ index_url = "https://hub.sharbh.dev/index.cbor.zst"
         assert!(
             resolver
                 .resolve_blob(None, None, None, Some(&bad_sv), false)
+                .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn proximity_config_defaults_bounds_and_tighten_only() -> Result<(), KernelError> {
+        let resolver = DefaultConfigResolver;
+        let def = resolver.resolve_proximity(None, None, None, None, false)?;
+        assert_eq!(def.posture, crate::ProximityPosture::Disabled);
+        assert_eq!(def.default_ttl_secs, 14_400);
+        assert_eq!(def.max_ttl_secs, 86_400);
+        assert_eq!(def.max_payload_bytes, 262_144);
+        assert_eq!(def.confirm_large_threshold_bytes, 65_536);
+
+        // Trusted repo cannot enable proximity when disabled.
+        let repo_enable = toml_to_jcs("[collab.proximity]\nposture = \"PairedTeamDtn\"\n")?;
+        assert!(
+            resolver
+                .resolve_proximity(None, None, Some(&repo_enable), None, true)
+                .is_err()
+        );
+
+        // User enables PairedTeamDtn, trusted repo tightens payload and TTL caps.
+        let user_on = toml_to_jcs(
+            "[collab.proximity]\nposture = \"PairedTeamDtn\"\ndefault_ttl_secs = 7200\n",
+        )?;
+        let repo_tight = toml_to_jcs(
+            "[collab.proximity]\nmax_ttl_secs = 3600\nmax_payload_bytes = 65536\nconfirm_large_threshold_bytes = 32768\n",
+        )?;
+        let resolved =
+            resolver.resolve_proximity(None, None, Some(&repo_tight), Some(&user_on), true)?;
+        assert_eq!(resolved.posture, crate::ProximityPosture::PairedTeamDtn);
+        assert_eq!(resolved.max_ttl_secs, 3600);
+        assert_eq!(resolved.default_ttl_secs, 3600);
+        assert_eq!(resolved.max_payload_bytes, 65_536);
+        assert_eq!(resolved.confirm_large_threshold_bytes, 32_768);
+
+        // Reserved CarrierRelay and out-of-bounds caps fail closed.
+        let carrier = toml_to_jcs("[collab.proximity]\nposture = \"CarrierRelay\"\n")?;
+        assert!(
+            resolver
+                .resolve_proximity(None, None, None, Some(&carrier), false)
+                .is_err()
+        );
+        let too_long = toml_to_jcs("[collab.proximity]\nmax_ttl_secs = 90000\n")?;
+        assert!(
+            resolver
+                .resolve_proximity(None, None, None, Some(&too_long), false)
+                .is_err()
+        );
+        let too_big = toml_to_jcs("[collab.proximity]\nmax_payload_bytes = 524288\n")?;
+        assert!(
+            resolver
+                .resolve_proximity(None, None, None, Some(&too_big), false)
+                .is_err()
+        );
+        let bad_thresh = toml_to_jcs(
+            "[collab.proximity]\nmax_payload_bytes = 32768\nconfirm_large_threshold_bytes = 65536\n",
+        )?;
+        assert!(
+            resolver
+                .resolve_proximity(None, None, None, Some(&bad_thresh), false)
                 .is_err()
         );
         Ok(())

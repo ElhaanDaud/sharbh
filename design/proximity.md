@@ -339,7 +339,7 @@ Per [ADR-0009](../adr/0009-shulini.md) and [ADR-0018](../adr/0018-proximity.md),
 1. **`deny.toml` and `Cargo.toml` (`Modify`):**
    * Add explicit `deny.toml` bans for `btleplug`, `bluer`, and `libdbus-sys`.
    * Confirm desktop `zbus` (`MIT`, Linux), `objc2-core-bluetooth` (`MIT` / `Apache-2.0`, macOS), and `windows-sys` (already in `Cargo.toml:154`, Windows) pass `cargo deny check --all-features`.
-   * Document the exact macOS/Windows `unsafe` isolation seam compatible with root `Cargo.toml:79-80` (`unsafe_code = "forbid"`) and the `44`-crate cap before writing adapter code.
+   * Phase 0 `unsafe` seam decision: keep `srx-collab` strictly `#![forbid(unsafe_code)]`; host Linux `BlueZ` via pure-safe `zbus` (`MIT`); isolate future macOS (`objc2-core-bluetooth`) and Windows (`windows-sys` WinRT GATT) `#[allow(unsafe_code)]` leaf adapters inside existing `unsafe_code = "deny"` `srx-sandbox-sys` behind non-default `--features proximity-os` (`44`-crate cap intact; zero BLE code in `srxd` or `srx-ui`).
 
 ### Phase 1: Wire Types, Policy, Config, and Audit Arms
 
@@ -383,7 +383,7 @@ Per [ADR-0009](../adr/0009-shulini.md) and [ADR-0018](../adr/0018-proximity.md),
    * `Modify` [design/proximity.md](./proximity.md) (this file) and [design/README.md](./README.md).
    * `Modify` [adr/0018-proximity.md](../adr/0018-proximity.md) (accepted and registered in [adr/README.md](../adr/README.md)).
    * `Modify` [specs/proto.md](../specs/proto.md), [specs/sandbox.md](../specs/sandbox.md), [specs/kernel.md](../specs/kernel.md), [specs/collab.md](../specs/collab.md) (add `ProximityPosture` isolation note), [specs/surfaces.md](../specs/surfaces.md), and [specs/verify.md](../specs/verify.md).
-   * `Modify` [features/freeze.md](../features/freeze.md): append `FF-180` through `FF-182` (desktop GATT-only `srx-proximity`, `ForegroundManual` session-TTL pairing, `WanFrame`/`x25519` + `bao-tree` `1–4 KiB` resume).
+   * `Modify` [features/freeze.md](../features/freeze.md): append `FF-200` through `FF-202` (following `ADR-0017` `FF-195`–`FF-199`: desktop GATT-only `srx-proximity`, `ForegroundManual` session-TTL pairing, `WanFrame`/`x25519` + `bao-tree` `1–4 KiB` resume).
 
 ### Verification Plan
 

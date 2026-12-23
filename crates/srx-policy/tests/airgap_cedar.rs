@@ -5,8 +5,8 @@ use sha2::{Digest, Sha256};
 use srx_policy::{
     ActionRisk, AgentMode, AirgapEvalAttrs, AutonomyMode, CEDAR_BASELINE_POLICIES_SRC,
     CedarPolicyEngine, ContentDigest, DeclassificationReceipt, EgressTier, ExportScanClass,
-    PolicyContext, PolicyEngine, PolicyError, PolicyRequest, PolicyVerdict, SandboxTier, SessionId,
-    SurfaceKind, TrustRank, inspect_cedar_policies,
+    PolicyContext, PolicyEngine, PolicyError, PolicyRequest, PolicyVerdict, ProximityPosture,
+    SandboxTier, SessionId, SurfaceKind, TrustRank, inspect_cedar_policies,
 };
 
 fn base_ctx(egress_tier: EgressTier) -> PolicyContext {
@@ -140,6 +140,7 @@ fn inv_13a_blocks_matched_secret_and_unreceipted_tainted_across_all_tiers()
                 export_scan_class: ExportScanClass::MatchedSecret,
                 lane_a_pinned_match: false,
                 org_mdm_override: true,
+                ..AirgapEvalAttrs::default()
             },
             now_ns,
         )?;
@@ -186,6 +187,7 @@ fn inv_13b_blocks_opaque_export_without_org_mdm_and_receipt() -> Result<(), Poli
         export_scan_class: ExportScanClass::OpaqueUnscannable,
         lane_a_pinned_match: false,
         org_mdm_override: true,
+        ..AirgapEvalAttrs::default()
     };
 
     // OrgMdm alone without receipt is denied.
@@ -224,6 +226,7 @@ fn inv_13b_blocks_opaque_export_without_org_mdm_and_receipt() -> Result<(), Poli
             export_scan_class: ExportScanClass::OpaqueUnscannable,
             lane_a_pinned_match: false,
             org_mdm_override: false,
+            ..AirgapEvalAttrs::default()
         },
         now_ns,
     )?;
@@ -270,6 +273,7 @@ fn inv_13c_restricts_non_human_bundle_promote_to_lane_a() -> Result<(), PolicyEr
                 export_scan_class: ExportScanClass::Clean,
                 lane_a_pinned_match: true,
                 org_mdm_override: false,
+                ..AirgapEvalAttrs::default()
             },
             now_ns,
         )?;
@@ -296,7 +300,7 @@ fn inv_13d_forbids_proximity_sync_only_under_airgap_local() -> Result<(), Policy
     let (engine, _) = make_engine()?;
     let now_ns = 1_000_000_000_000i64;
 
-    let blocked = engine.evaluate(
+    let blocked = engine.evaluate_with_proximity_attrs(
         &req(
             "User",
             "ProximitySync",
@@ -304,13 +308,15 @@ fn inv_13d_forbids_proximity_sync_only_under_airgap_local() -> Result<(), Policy
             "room-1",
             base_ctx(EgressTier::AirgapLocal),
         ),
+        ProximityPosture::PairedTeamDtn,
         now_ns,
     )?;
     assert!(matches!(blocked.verdict, PolicyVerdict::Forbid { .. }));
 
     for tier in [EgressTier::LanVpnMesh, EgressTier::InternetRelay] {
-        let allowed = engine.evaluate(
+        let allowed = engine.evaluate_with_proximity_attrs(
             &req("User", "ProximitySync", "Repo", "room-1", base_ctx(tier)),
+            ProximityPosture::PairedTeamDtn,
             now_ns,
         )?;
         assert_eq!(allowed.verdict, PolicyVerdict::Permit);

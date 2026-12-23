@@ -200,6 +200,7 @@ bitflags! {
         const BLOB_SWARM_V1         = 1 << 19;
         const MARKET_V1             = 1 << 20;
         const AIRGAP_BUNDLE_V1      = 1 << 21;
+        const PROXIMITY_V1          = 1 << 22;
     }
 }
 
@@ -211,6 +212,9 @@ pub const EXT_TAG_REQ_ID: u16 = 0x0002;
 
 /// Non-critical extension TLV tag identifying an offline `.srx-depot/` bundle session (`ADR-0017`).
 pub const EXT_TAG_OFFLINE_DEPOT_ID: u16 = 0x0003;
+
+/// Non-critical extension TLV tag identifying an orthogonal BLE 5 proximity session (`ADR-0018`).
+pub const EXT_TAG_PROXIMITY_SESSION: u16 = 0x0004;
 
 /// Maximum grammar constraint payload size in bytes (`4 KiB`).
 pub const MAX_GRAMMAR_BYTES: usize = 4096;
@@ -305,6 +309,13 @@ pub mod rpc_kind {
     pub const CMD_BUNDLE_DISCARD: u16 = 0x0A06;
     pub const CMD_DEPOT_SYNC: u16 = 0x0A07;
     pub const CMD_DOCTOR_AIRGAP: u16 = 0x0A08;
+    // Orthogonal BLE 5 proximity mesh operations (`ADR-0018`, `0x0A09..=0x0A0E`).
+    pub const CMD_PROXIMITY_ENABLE: u16 = 0x0A09;
+    pub const CMD_PROXIMITY_DISABLE: u16 = 0x0A0A;
+    pub const CMD_PROXIMITY_STATUS: u16 = 0x0A0B;
+    pub const CMD_PROXIMITY_ENQUEUE: u16 = 0x0A0C;
+    pub const CMD_PROXIMITY_PAIR: u16 = 0x0A0D;
+    pub const CMD_PROXIMITY_WORKER_SYNC: u16 = 0x0A0E;
     // Content-verified blob and torrent distribution (`ADR-0016`, `0x0A10..=0x0A1A`).
     pub const CMD_BLOB_IMPORT: u16 = 0x0A10;
     pub const CMD_BLOB_EXPORT: u16 = 0x0A11;

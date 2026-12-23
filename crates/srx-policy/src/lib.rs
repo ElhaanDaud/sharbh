@@ -40,9 +40,9 @@ pub use srx_proto::PluginCrlState;
 pub use srx_proto::{
     ActionRisk, AgentMode, AirgapExportReceipt, AutonomyMode, ChangeId, ConfigLayer, ContentDigest,
     DeclassificationReceipt, EgressTier, ExportScanClass, HostRadioAdvisory, IdempotencyKey,
-    IpEgress, QuarantineLane, ReportBoundsError, ReportDraft, ReportKind, ReportReceipt,
-    ReportSymptomKind, ReportValidationResult, SandboxTier, SessionId, SessionTierOverride,
-    Sha256Digest, SurfaceKind, TrustRank,
+    IpEgress, ProximityPosture, QuarantineLane, ReportBoundsError, ReportDraft, ReportKind,
+    ReportReceipt, ReportSymptomKind, ReportValidationResult, SandboxTier, SessionId,
+    SessionTierOverride, Sha256Digest, SurfaceKind, TrustRank,
 };
 
 pub use engine::{

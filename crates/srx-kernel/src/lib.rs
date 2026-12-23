@@ -55,7 +55,7 @@ pub use srx_policy::{
 pub use srx_proto::{
     ApprovalReceipt, AutonomyMode, ByteOffset, ChangeId, CharOffset, ConfigLayer, ConflictPolicy,
     ContentDigest, EgressTier, IdempotencyKey, IncidentAlert, OfflineMutationKind, Oid,
-    RepoHashAlgo, ReportDraft, ReportKind, ReportReceipt, ReportSymptomKind,
+    ProximityPosture, RepoHashAlgo, ReportDraft, ReportKind, ReportReceipt, ReportSymptomKind,
     ReportValidationResult, SandboxTier, SessionId, SessionTierOverride, Sha256Digest,
     Sha384Digest, SurfaceKind, TrustRank, Utf16UnitOffset,
 };

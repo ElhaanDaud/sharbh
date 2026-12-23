@@ -37,7 +37,8 @@ forbid (
         Srx::Action::"InjectSecret",
         Srx::Action::"FetchBlob",
         Srx::Action::"SeedBlob",
-        Srx::Action::"BundleExport"
+        Srx::Action::"BundleExport",
+        Srx::Action::"ProximitySync"
     ],
     resource
 ) when {
@@ -134,7 +135,8 @@ forbid (
         Srx::Action::"SeedBlob",
         Srx::Action::"BundleExport",
         Srx::Action::"BundleImport",
-        Srx::Action::"BundlePromote"
+        Srx::Action::"BundlePromote",
+        Srx::Action::"ProximitySync"
     ],
     resource
 ) when {
@@ -222,7 +224,8 @@ forbid (
         Srx::Action::"DispatchPlanTask",
         Srx::Action::"BundleExport",
         Srx::Action::"BundleImport",
-        Srx::Action::"BundlePromote"
+        Srx::Action::"BundlePromote",
+        Srx::Action::"ProximitySync"
     ],
     resource
 ) when {
@@ -245,7 +248,8 @@ forbid (
         Srx::Action::"SeedBlob",
         Srx::Action::"BundleExport",
         Srx::Action::"BundleImport",
-        Srx::Action::"BundlePromote"
+        Srx::Action::"BundlePromote",
+        Srx::Action::"ProximitySync"
     ],
     resource
 ) when {
@@ -454,6 +458,16 @@ forbid (
     resource
 ) when {
     context.axes.egressTier == "AirgapLocal"
+};
+
+// Invariant 14a (`ADR-0018`): Require explicit session-scoped PairedTeamDtn posture for ProximitySync.
+@id("inv-14a-proximity-requires-session-optin")
+forbid (
+    principal,
+    action == Srx::Action::"ProximitySync",
+    resource
+) when {
+    context.proximityPosture != "PairedTeamDtn"
 };
 
 // Baseline permit allowing safe operations unless a forbid invariant fires.

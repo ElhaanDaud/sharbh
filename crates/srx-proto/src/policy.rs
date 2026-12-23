@@ -382,6 +382,65 @@ pub enum HostRadioAdvisory {
     Partial = 2,
 }
 
+/// Orthogonal BLE 5 proximity mesh posture (`ADR-0018`).
+/// `CarrierRelay = 2` is reserved for future multi-hop relay and rejected in v1.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum ProximityPosture {
+    #[default]
+    Disabled = 0,
+    PairedTeamDtn = 1,
+    CarrierRelay = 2,
+}
+
+impl ProximityPosture {
+    /// Returns the canonical `Cedar` context string representation.
+    pub const fn as_cedar_str(self) -> &'static str {
+        match self {
+            Self::Disabled => "Disabled",
+            Self::PairedTeamDtn => "PairedTeamDtn",
+            Self::CarrierRelay => "CarrierRelay",
+        }
+    }
+}
+
+#[cfg(test)]
+mod proximity_tests {
+    use super::*;
+    use crate::{CapFlags, EXT_TAG_PROXIMITY_SESSION, SpanBucket, rpc_kind};
+
+    #[test]
+    fn proximity_wire_slots_and_discriminants_are_pinned() {
+        assert_eq!(CapFlags::PROXIMITY_V1.bits(), 1 << 22);
+        assert_eq!(EXT_TAG_PROXIMITY_SESSION, 0x0004);
+        assert_eq!(rpc_kind::CMD_PROXIMITY_ENABLE, 0x0A09);
+        assert_eq!(rpc_kind::CMD_PROXIMITY_DISABLE, 0x0A0A);
+        assert_eq!(rpc_kind::CMD_PROXIMITY_STATUS, 0x0A0B);
+        assert_eq!(rpc_kind::CMD_PROXIMITY_ENQUEUE, 0x0A0C);
+        assert_eq!(rpc_kind::CMD_PROXIMITY_PAIR, 0x0A0D);
+        assert_eq!(rpc_kind::CMD_PROXIMITY_WORKER_SYNC, 0x0A0E);
+        assert_eq!(SpanBucket::ProximityRadio as u8, 7);
+        assert_eq!(ProximityPosture::default(), ProximityPosture::Disabled);
+        assert_eq!(ProximityPosture::Disabled as u8, 0);
+        assert_eq!(ProximityPosture::PairedTeamDtn as u8, 1);
+        assert_eq!(ProximityPosture::CarrierRelay as u8, 2);
+        assert_eq!(
+            ProximityPosture::PairedTeamDtn.as_cedar_str(),
+            "PairedTeamDtn"
+        );
+    }
+}
+
 /// Single-use signed override receipt authorizing tainted or opaque bundle export (`ADR-0017`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

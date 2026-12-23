@@ -11,7 +11,8 @@ use sha2::{Digest, Sha256};
 use srx_proto::PluginCrlState;
 use srx_proto::{
     ActionRisk, AgentMode, AutonomyMode, ContentDigest, DeclassificationReceipt, EgressTier,
-    ExportScanClass, SandboxTier, SessionId, SessionTierOverride, SurfaceKind, TrustRank,
+    ExportScanClass, ProximityPosture, SandboxTier, SessionId, SessionTierOverride, SurfaceKind,
+    TrustRank,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::str::FromStr;
@@ -88,13 +89,14 @@ pub struct PluginEntityAttrs {
     pub granted_caps: BTreeSet<String>,
 }
 
-/// Typed air-gap offline bundle evaluation attributes (`ADR-0017`).
+/// Typed air-gap offline bundle and proximity evaluation attributes (`ADR-0017`, `ADR-0018`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AirgapEvalAttrs {
     pub export_scan_class: ExportScanClass,
     pub lane_a_pinned_match: bool,
     pub org_mdm_override: bool,
+    pub proximity_posture: ProximityPosture,
 }
 
 impl Default for AirgapEvalAttrs {
@@ -103,6 +105,7 @@ impl Default for AirgapEvalAttrs {
             export_scan_class: ExportScanClass::Clean,
             lane_a_pinned_match: false,
             org_mdm_override: false,
+            proximity_posture: ProximityPosture::Disabled,
         }
     }
 }
@@ -550,6 +553,12 @@ impl CedarPolicyEngine {
                 "orgMdmOverride".to_owned(),
                 RestrictedExpression::new_bool(airgap_attrs.org_mdm_override),
             ),
+            (
+                "proximityPosture".to_owned(),
+                RestrictedExpression::new_string(
+                    airgap_attrs.proximity_posture.as_cedar_str().into(),
+                ),
+            ),
         ]);
 
         Context::from_pairs(ctx_map).map_err(|e| PolicyError::EntityParse(e.to_string()))
@@ -605,6 +614,26 @@ impl CedarPolicyEngine {
             PluginCrlState::UnboundLocal,
             false,
             airgap_attrs,
+            now_ns,
+        )
+    }
+
+    /// Evaluates a policy request with orthogonal BLE 5 proximity posture (`ADR-0018`).
+    pub fn evaluate_with_proximity_attrs(
+        &self,
+        request: &PolicyRequest,
+        proximity_posture: ProximityPosture,
+        now_ns: i64,
+    ) -> Result<PolicyDecision, PolicyError> {
+        self.evaluate_internal(
+            request,
+            None,
+            PluginCrlState::UnboundLocal,
+            false,
+            AirgapEvalAttrs {
+                proximity_posture,
+                ..AirgapEvalAttrs::default()
+            },
             now_ns,
         )
     }

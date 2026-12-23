@@ -2779,6 +2779,7 @@ fn audit_category_name(cat: srx_kernel::AuditCategory) -> &'static str {
         AuditCategory::BlobTransfer => "BlobTransfer",
         AuditCategory::PluginEvent => "PluginEvent",
         AuditCategory::OfflineTransfer => "OfflineTransfer",
+        AuditCategory::ProximityDtn => "ProximityDtn",
     }
 }
 
@@ -2800,6 +2801,7 @@ fn parse_audit_category(s: &str) -> Result<srx_kernel::AuditCategory, KernelErro
         "BlobTransfer" => Ok(AuditCategory::BlobTransfer),
         "PluginEvent" => Ok(AuditCategory::PluginEvent),
         "OfflineTransfer" => Ok(AuditCategory::OfflineTransfer),
+        "ProximityDtn" => Ok(AuditCategory::ProximityDtn),
         other => Err(KernelError::Storage(format!(
             "unknown AuditCategory `{other}`"
         ))),

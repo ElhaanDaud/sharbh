@@ -30,6 +30,7 @@ namespace Srx {
         exportScanClass: String,
         laneAPinnedMatch: Bool,
         orgMdmOverride: Bool,
+        proximityPosture: String,
     };
 
     entity User;
