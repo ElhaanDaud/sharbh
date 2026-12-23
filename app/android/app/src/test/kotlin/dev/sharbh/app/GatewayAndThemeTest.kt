@@ -530,9 +530,28 @@ class GatewayAndThemeTest {
         assertEquals("feat/x", pr.headBranch)
         assertEquals(3, pr.filesChanged)
 
+        val push = WorktreePushResp.fromJson(
+            JSONObject("""{"worktree_id":"wt-1","remote":"origin","branch":"feat/x","pushed":true,"message":"ok"}"""),
+        )
+        assertEquals("origin", push.remote)
+        assertTrue(push.pushed)
+
+        val cp = ThreadCheckpointRecord.fromJson(
+            JSONObject("""{"id":"cp-1","thread_id":"thr-1","turn_index":2,"label":"pre-edit","tree_oid":"abc123","diff_summary":"1 file","created_ns":1,"reverted":false}"""),
+        )
+        assertEquals("pre-edit", cp.label)
+        assertEquals("abc123", cp.treeOid)
+
+        val qItem = ThreadQueueItem.fromJson(
+            JSONObject("""{"id":"q-1","thread_id":"thr-1","mode":"steer","prompt":"Keep APIs","delivered":false,"created_ns":2}"""),
+        )
+        assertEquals("steer", qItem.mode)
+        assertEquals("Keep APIs", qItem.prompt)
+
         val kiosk = GatewayClient(baseUrl = "http://127.0.0.1:7840", token = "tok", tvKiosk = true)
         assertThrows(IllegalStateException::class.java) { kiosk.createThread("Blocked") }
         assertThrows(IllegalStateException::class.java) { kiosk.approvePairDevice("d1") }
         assertThrows(IllegalStateException::class.java) { kiosk.commitWorktree("wt-1", "msg") }
+        assertThrows(IllegalStateException::class.java) { kiosk.pushWorktree("wt-1", "origin") }
     }
 }

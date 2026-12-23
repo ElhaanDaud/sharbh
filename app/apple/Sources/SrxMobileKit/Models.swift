@@ -1088,6 +1088,20 @@ public struct WorktreeCommitResp: Codable, Equatable, Sendable {
     }
 }
 
+/// Worktree push response returned by `POST /api/v1/worktrees/push`.
+public struct WorktreePushResp: Codable, Equatable, Sendable {
+    public let worktreeId: String
+    public let remote: String
+    public let branch: String
+    public let pushed: Bool
+    public let message: String
+
+    enum CodingKeys: String, CodingKey {
+        case remote, branch, pushed, message
+        case worktreeId = "worktree_id"
+    }
+}
+
 /// Offline PR draft response returned by `POST /api/v1/worktrees/pr-draft`.
 public struct WorktreePrDraftResp: Codable, Equatable, Sendable {
     public let worktreeId: String

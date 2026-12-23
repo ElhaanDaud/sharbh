@@ -962,6 +962,24 @@ data class WorktreeCommitResp(
     }
 }
 
+data class WorktreePushResp(
+    val worktreeId: String,
+    val remote: String,
+    val branch: String,
+    val pushed: Boolean,
+    val message: String,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): WorktreePushResp = WorktreePushResp(
+            worktreeId = json.optString("worktree_id"),
+            remote = json.optString("remote"),
+            branch = json.optString("branch"),
+            pushed = json.optBoolean("pushed", false),
+            message = json.optString("message"),
+        )
+    }
+}
+
 data class WorktreePrDraftResp(
     val worktreeId: String,
     val headBranch: String,

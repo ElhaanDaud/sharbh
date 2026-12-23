@@ -40,6 +40,8 @@ public final class SharbhStore: ObservableObject {
     @Published public var pairedDeviceId: String?
     @Published public var threads: [ThreadRecord] = []
     @Published public var activeThreadId: String?
+    @Published public var threadCheckpoints: [ThreadCheckpointRecord] = []
+    @Published public var threadQueue: [ThreadQueueItem] = []
     @Published public var lastPrDraft: WorktreePrDraftResp?
 
     public var pendingDeviceApprovalCount: Int {
@@ -366,6 +368,24 @@ public final class SharbhStore: ObservableObject {
             if activeThreadId == nil {
                 activeThreadId = threads.first?.id
             }
+            await refreshActiveThreadDetails()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func refreshActiveThreadDetails() async {
+        guard let tid = activeThreadId else {
+            threadCheckpoints = []
+            threadQueue = []
+            return
+        }
+        do {
+            async let cps = client.listThreadCheckpoints(threadId: tid)
+            async let q = client.listThreadQueue(threadId: tid)
+            let (cpRes, qRes) = try await (cps, q)
+            threadCheckpoints = cpRes
+            threadQueue = qRes
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -447,6 +467,15 @@ public final class SharbhStore: ObservableObject {
     public func commitWorktree(worktreeId: String, message: String) async {
         do {
             _ = try await client.commitWorktree(worktreeId: worktreeId, message: message)
+            await refresh()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func pushWorktree(worktreeId: String, remote: String = "origin") async {
+        do {
+            _ = try await client.pushWorktree(worktreeId: worktreeId, remote: remote)
             await refresh()
         } catch {
             lastErrorMessage = error.localizedDescription

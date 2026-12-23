@@ -1042,9 +1042,22 @@ struct ChatScreen: View {
                     if !store.client.tvKiosk, let wtId = store.worktrees.first?.id {
                         HStack {
                             Button("Commit") { Task { await store.commitWorktree(worktreeId: wtId, message: "feat: mobile commit") } }
+                            Button("Push") { Task { await store.pushWorktree(worktreeId: wtId) } }
                             Button("PR Draft") { Task { await store.draftWorktreePr(worktreeId: wtId) } }
                         }
                         .buttonStyle(.bordered)
+                    }
+                    if !store.threadCheckpoints.isEmpty {
+                        ForEach(store.threadCheckpoints.prefix(4)) { cp in
+                            Text("Checkpoint t\(cp.turnIndex) · \(cp.label) · \(cp.diffSummary)")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                    if !store.threadQueue.isEmpty {
+                        ForEach(store.threadQueue.prefix(4)) { item in
+                            Text("[\(item.mode)] \(item.prompt)")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
                     }
                     if let pr = store.lastPrDraft {
                         Text("PR Draft: \(pr.title) (\(pr.headBranch) -> \(pr.baseBranch))")

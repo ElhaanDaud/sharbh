@@ -708,6 +708,30 @@ class GatewayClient(
             ),
         )
 
+    fun listThreadCheckpoints(threadId: String): List<ThreadCheckpointRecord> {
+        val arr = JSONArray(getRaw("/api/v1/threads/checkpoints", mapOf("thread_id" to threadId)))
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(ThreadCheckpointRecord::fromJson) }
+    }
+
+    fun listThreadQueue(threadId: String): List<ThreadQueueItem> {
+        val arr = JSONArray(getRaw("/api/v1/threads/queue", mapOf("thread_id" to threadId)))
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(ThreadQueueItem::fromJson) }
+    }
+
+    fun pushWorktree(
+        worktreeId: String,
+        remote: String? = "origin",
+        setUpstream: Boolean = false,
+        approvalActor: String = "android-ui",
+    ): WorktreePushResp {
+        val body = JSONObject()
+            .put("worktree_id", worktreeId)
+            .put("set_upstream", setUpstream)
+            .put("approval_actor", approvalActor)
+        if (remote != null) body.put("remote", remote)
+        return WorktreePushResp.fromJson(JSONObject(postRaw("/api/v1/worktrees/push", body)))
+    }
+
     fun approvePairDevice(deviceId: String, approve: Boolean = true, actor: String = "android-ui"): PairedDeviceRecord =
         PairedDeviceRecord.fromJson(
             JSONObject(

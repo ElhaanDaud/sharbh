@@ -1131,12 +1131,14 @@ fn render_docs_hub(
 <a class=\"btn\" href=\"{}\">Multi-Surface Workflows</a>\
 <a class=\"btn\" href=\"{}\">Settings &amp; DX</a>\
 <a class=\"btn\" href=\"{}\">Migrate from OpenCode</a>\
+<a class=\"btn\" href=\"{}\">Migrate from T3 Code</a>\
 <a class=\"btn\" href=\"{}\">Enterprise Security</a>\
 </div></section>\n",
             resolver.href("/models/"),
             resolver.href("/workflows/"),
             resolver.href("/config/"),
             resolver.href("/migrate/opencode/"),
+            resolver.href("/migrate/t3code/"),
             resolver.href("/enterprise/"),
         ));
     }
@@ -2081,6 +2083,7 @@ fn build_website(
 <a class=\"btn\" href=\"{}\">Multi-Surface Workflows</a>\
 <a class=\"btn\" href=\"{}\">Settings &amp; DX</a>\
 <a class=\"btn\" href=\"{}\">Migrate from OpenCode</a>\
+<a class=\"btn\" href=\"{}\">Migrate from T3 Code</a>\
 <a class=\"btn\" href=\"{}\">Enterprise Security</a>\
 </div></div>\n\
 </section>\n\
@@ -2160,6 +2163,7 @@ fn build_website(
         resolver.href("/workflows/"),
         resolver.href("/config/"),
         resolver.href("/migrate/opencode/"),
+        resolver.href("/migrate/t3code/"),
         resolver.href("/enterprise/"),
         html_escape(&nar.trinity.section_heading),
         html_escape(&nar.trinity.decoupling_note),
@@ -2271,6 +2275,7 @@ fn build_website(
 <a class=\"btn\" href=\"{}\">Multi-Surface Workflows</a>\
 <a class=\"btn\" href=\"{}\">Settings &amp; DX</a>\
 <a class=\"btn\" href=\"{}\">Migrate from OpenCode</a>\
+<a class=\"btn\" href=\"{}\">Migrate from T3 Code</a>\
 <a class=\"btn\" href=\"{}\">Enterprise Security</a>\
 </div></section>\n",
         render_ipc_topology_svg(),
@@ -2284,6 +2289,7 @@ fn build_website(
         resolver.href("/workflows/"),
         resolver.href("/config/"),
         resolver.href("/migrate/opencode/"),
+        resolver.href("/migrate/t3code/"),
         resolver.href("/enterprise/"),
     );
     insert(
@@ -2405,6 +2411,7 @@ fn build_website(
 <tr><td><strong>Notifications</strong></td><td>Desktop alerts, E2EE push boxes, and local voice safety gate.</td></tr>\
 <tr><td><strong>Secrets</strong></td><td>OS keyring only; zero plaintext SQLite secrets or browser storage.</td></tr>\
 <tr><td><strong>About</strong></td><td>Version, automated test suites, and privacy-safe offline diagnostics.</td></tr>\
+<tr><td><strong>T3 Code Control Plane</strong></td><td>Loopback port <code>3773</code>, <code>SRX_PORT_OFFSET</code>, fail-closed <code>t3.json</code> hooks, <code>require_approval_for_new_devices</code>, <code>default_thread_provider</code>, and <code>default_prompt_delivery</code>.</td></tr>\
 </tbody></table></div>\n\
 <h2>16 Slash Commands &amp; T3 Code Thread Hub Commands</h2>\n\
 <p class=\"prose\"><code>/new</code> <code>/compact</code> <code>/undo</code> <code>/redo</code> <code>/btw</code> <code>/models</code> <code>/agent</code> <code>/themes</code> <code>/sessions</code> <code>/pins</code> <code>/review</code> <code>/machines</code> <code>/pair</code> <code>/voice</code> <code>/settings</code> <code>/export</code> <code>/thread</code> <code>/model</code> <code>/handoff</code> <code>/checkpoint</code> <code>/revert</code> <code>/commit</code> <code>/pr</code> <code>/connect</code></p>\n\

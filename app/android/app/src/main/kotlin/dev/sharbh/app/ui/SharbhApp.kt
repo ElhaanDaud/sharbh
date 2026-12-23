@@ -1517,6 +1517,8 @@ private fun ChatScreen(
     var status by remember { mutableStateOf("Ready") }
     var threads by remember { mutableStateOf<List<ThreadRecord>>(emptyList()) }
     var activeThreadId by remember { mutableStateOf<String?>(null) }
+    var threadCheckpoints by remember { mutableStateOf<List<ThreadCheckpointRecord>>(emptyList()) }
+    var threadQueue by remember { mutableStateOf<List<ThreadQueueItem>>(emptyList()) }
     var prDraft by remember { mutableStateOf<WorktreePrDraftResp?>(null) }
 
     fun loadDetail(sid: String) {
@@ -1531,10 +1533,15 @@ private fun ChatScreen(
             val s = runCatching { client.listChatSessions() }.getOrDefault(emptyList())
             val p = runCatching { client.getPins().pinnedIds }.getOrDefault(emptyList())
             val t = runCatching { client.listThreads() }.getOrDefault(emptyList())
+            val tid = activeThreadId ?: t.firstOrNull()?.id
+            val cps = if (tid != null) runCatching { client.listThreadCheckpoints(tid) }.getOrDefault(emptyList()) else emptyList()
+            val q = if (tid != null) runCatching { client.listThreadQueue(tid) }.getOrDefault(emptyList()) else emptyList()
             mainHandler.post {
                 sessions = s
                 pinnedIds = p
                 threads = t
+                threadCheckpoints = cps
+                threadQueue = q
                 val chosen = activeSessionId ?: s.firstOrNull()?.sessionId
                 activeSessionId = chosen
                 if (chosen != null) loadDetail(chosen)
@@ -1709,6 +1716,15 @@ private fun ChatScreen(
                                 }) { Text("Commit") }
                                 OutlinedButton(onClick = {
                                     Thread {
+                                        val res = runCatching { client.pushWorktree(wtId, "origin") }
+                                        mainHandler.post {
+                                            res.onSuccess { status = "Pushed ${it.branch} -> ${it.remote}" }
+                                                .onFailure { status = it.message ?: "Push failed" }
+                                        }
+                                    }.start()
+                                }) { Text("Push") }
+                                OutlinedButton(onClick = {
+                                    Thread {
                                         val res = runCatching { client.draftWorktreePr(wtId, "main") }
                                         mainHandler.post {
                                             res.onSuccess { prDraft = it }
@@ -1718,6 +1734,12 @@ private fun ChatScreen(
                                 }) { Text("PR Draft") }
                             }
                         }
+                    }
+                    threadCheckpoints.take(4).forEach { cp ->
+                        Text("Checkpoint t${cp.turnIndex} · ${cp.label} · ${cp.treeOid.take(10)}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    threadQueue.take(4).forEach { item ->
+                        Text("[${item.mode}] ${item.prompt}", style = MaterialTheme.typography.bodySmall)
                     }
                     prDraft?.let { draft ->
                         Text("PR: ${draft.title} (${draft.headBranch} -> ${draft.baseBranch})", style = MaterialTheme.typography.bodySmall)

@@ -181,6 +181,20 @@ fn t3code_parity_website_routes_and_schema_stay_zero_js() {
     assert!(schema.contains("require_approval_for_new_devices"));
     assert!(schema.contains("3773"));
 
+    for rel in ["index.html", "docs/index.html", "surfaces/index.html"] {
+        let html = fs::read_to_string(out.join(rel)).unwrap_or_else(|e| panic!("read {rel}: {e}"));
+        assert!(
+            html.contains("/migrate/t3code/"),
+            "{rel} missing /migrate/t3code/"
+        );
+        assert!(!html.to_ascii_lowercase().contains("<script"));
+    }
+    let cfg_html = fs::read_to_string(out.join("config/index.html"))
+        .unwrap_or_else(|e| panic!("read config/index.html: {e}"));
+    assert!(cfg_html.contains("T3 Code Control Plane"));
+    assert!(cfg_html.contains("SRX_PORT_OFFSET"));
+    assert!(cfg_html.contains("require_approval_for_new_devices"));
+
     let _ = fs::remove_dir_all(&out);
 }
 

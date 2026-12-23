@@ -861,6 +861,32 @@ public final class GatewayClient: @unchecked Sendable {
         return try decoder.decode(WorktreePrDraftResp.self, from: data)
     }
 
+    public func listThreadCheckpoints(threadId: String) async throws -> [ThreadCheckpointRecord] {
+        let data = try await getData("/api/v1/threads/checkpoints", query: ["thread_id": threadId])
+        return try decoder.decode([ThreadCheckpointRecord].self, from: data)
+    }
+
+    public func listThreadQueue(threadId: String) async throws -> [ThreadQueueItem] {
+        let data = try await getData("/api/v1/threads/queue", query: ["thread_id": threadId])
+        return try decoder.decode([ThreadQueueItem].self, from: data)
+    }
+
+    public func pushWorktree(
+        worktreeId: String,
+        remote: String? = "origin",
+        setUpstream: Bool = false,
+        approvalActor: String = "apple-ui"
+    ) async throws -> WorktreePushResp {
+        var body: [String: Any] = [
+            "worktree_id": worktreeId,
+            "set_upstream": setUpstream,
+            "approval_actor": approvalActor,
+        ]
+        if let remote { body["remote"] = remote }
+        let data = try await postData("/api/v1/worktrees/push", body: body)
+        return try decoder.decode(WorktreePushResp.self, from: data)
+    }
+
     public func approvePairDevice(deviceId: String, approve: Bool = true, actor: String = "apple-ui") async throws -> PairedDeviceRecord {
         let body: [String: Any] = [
             "device_id": deviceId,
