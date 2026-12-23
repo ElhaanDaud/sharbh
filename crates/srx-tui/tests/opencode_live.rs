@@ -1,0 +1,153 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Live `srxd` OpenCode parity integration tests for `srx-tui`.
+
+#[cfg(unix)]
+mod unix_tui_opencode_tests {
+    use srx_kernel::PathRedactionContext;
+    use srx_proto::{InboxDeliveryMode, PinSyncAction, PinSyncReq, RevertPhaseDto};
+    use srx_tui::{DaemonBridge, TuiApp, dispatch_submitted_line};
+    use std::fs;
+    use std::path::PathBuf;
+    use std::process::{Child, Command};
+    use std::thread;
+    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+    struct ChildGuard(Child);
+
+    impl Drop for ChildGuard {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("srx-{tag}-{nanos}"));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir {tag}: {e}"));
+        dir
+    }
+
+    fn find_srxd() -> PathBuf {
+        if let Ok(exe) = std::env::current_exe() {
+            for ancestor in exe.ancestors() {
+                let candidate = ancestor.join("srxd");
+                if candidate.is_file() {
+                    return candidate;
+                }
+            }
+        }
+        panic!("missing sibling srxd binary (run `cargo build -p srxd --no-default-features`)");
+    }
+
+    #[test]
+    fn live_srxd_tui_opencode_chat_sessions_pins_revert_compact_and_machines() {
+        let srxd_bin = find_srxd();
+        let state_dir = temp_dir("tui-oc-s");
+        let work_dir = temp_dir("tui-oc-w");
+
+        let _srxd = ChildGuard(
+            Command::new(&srxd_bin)
+                .args(["--state-dir"])
+                .arg(&state_dir)
+                .args(["--workspace"])
+                .arg(&work_dir)
+                .spawn()
+                .unwrap_or_else(|e| panic!("spawn srxd: {e}")),
+        );
+
+        let sock = state_dir.join("client.sock");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !sock.exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(25));
+        }
+        assert!(sock.exists(), "srxd client.sock did not appear");
+
+        let bridge = DaemonBridge::new(state_dir.clone());
+        let p1 = bridge
+            .send_chat_prompt("first live prompt", InboxDeliveryMode::Steer, false)
+            .unwrap_or_else(|e| panic!("send_chat_prompt: {e}"));
+        assert!(!p1.btw);
+
+        let btw = bridge
+            .send_chat_prompt("quick side note", InboxDeliveryMode::Steer, true)
+            .unwrap_or_else(|e| panic!("send btw: {e}"));
+        assert!(btw.btw);
+
+        let sessions = bridge
+            .list_chat_sessions()
+            .unwrap_or_else(|e| panic!("list_chat_sessions: {e}"));
+        assert_eq!(sessions.len(), 1);
+        let sid = &sessions[0].session_id;
+
+        let compact = bridge
+            .compact_chat(sid)
+            .unwrap_or_else(|e| panic!("compact_chat: {e}"));
+        assert_eq!(compact.session_id, *sid);
+
+        let undo = bridge
+            .revert_chat(sid, RevertPhaseDto::Undo)
+            .unwrap_or_else(|e| panic!("undo: {e}"));
+        assert_eq!(undo.phase, "undo");
+
+        let redo = bridge
+            .revert_chat(sid, RevertPhaseDto::Redo)
+            .unwrap_or_else(|e| panic!("redo: {e}"));
+        assert_eq!(redo.phase, "redo");
+
+        let pins = bridge
+            .sync_pins(&PinSyncReq {
+                action: PinSyncAction::Replace,
+                session_ids: vec![sid.clone()],
+            })
+            .unwrap_or_else(|e| panic!("sync_pins: {e}"));
+        assert_eq!(pins.pinned_ids, vec![sid.clone()]);
+
+        let machines = bridge
+            .list_machines()
+            .unwrap_or_else(|e| panic!("list_machines: {e}"));
+        assert!(machines.is_empty());
+
+        let mut app = TuiApp::default();
+        let ctx = PathRedactionContext::default();
+        let _ =
+            dispatch_submitted_line(&mut app, "/sessions", &ctx, Some(&work_dir), Some(&bridge));
+        let _ = dispatch_submitted_line(&mut app, "/pins", &ctx, Some(&work_dir), Some(&bridge));
+        let _ =
+            dispatch_submitted_line(&mut app, "/machines", &ctx, Some(&work_dir), Some(&bridge));
+        let _ = dispatch_submitted_line(&mut app, "/undo", &ctx, Some(&work_dir), Some(&bridge));
+        let _ = dispatch_submitted_line(&mut app, "/redo", &ctx, Some(&work_dir), Some(&bridge));
+        let _ = dispatch_submitted_line(&mut app, "/compact", &ctx, Some(&work_dir), Some(&bridge));
+        let log = app.chat_lines.join("\n");
+        assert!(log.contains("[sessions] 1 durable session(s):"), "{log}");
+        assert!(log.contains("[pins] rev="), "{log}");
+        assert!(
+            log.contains("[machines] No remote machines configured."),
+            "{log}"
+        );
+        assert!(log.contains("[undo]"), "{log}");
+        assert!(log.contains("[redo]"), "{log}");
+        assert!(log.contains("[compact]"), "{log}");
+
+        // `/btw` slash command stays strictly in the read-only drawer without mutating chat_lines.
+        let before_btw = app.chat_lines.len();
+        let _ = dispatch_submitted_line(
+            &mut app,
+            "/btw check scope",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        assert_eq!(app.chat_lines.len(), before_btw);
+        assert!(!app.btw_lines.is_empty());
+
+        let _ = fs::remove_dir_all(&state_dir);
+        let _ = fs::remove_dir_all(&work_dir);
+    }
+}

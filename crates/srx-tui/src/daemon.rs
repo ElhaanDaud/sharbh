@@ -129,6 +129,120 @@ impl DaemonBridge {
         Err("UDS daemon bridge is only available on Unix".to_owned())
     }
 
+    /// Lists durable OpenCode chat sessions (`CMD_CHAT_SESSION_LIST`).
+    #[cfg(unix)]
+    pub fn list_chat_sessions(&self) -> Result<Vec<srx_proto::ChatSessionRecord>, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client =
+            LocalRpcClient::connect(&sock, SocketPlane::Client).map_err(|e| e.to_string())?;
+        let raw = client
+            .call_raw(srx_proto::CMD_CHAT_SESSION_LIST, Vec::new())
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&raw).map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(unix))]
+    pub fn list_chat_sessions(&self) -> Result<Vec<srx_proto::ChatSessionRecord>, String> {
+        Err("UDS daemon bridge is only available on Unix".to_owned())
+    }
+
+    /// Executes two-phase chat revert (`CMD_CHAT_REVERT`).
+    #[cfg(unix)]
+    pub fn revert_chat(
+        &self,
+        session_id: &str,
+        phase: srx_proto::RevertPhaseDto,
+    ) -> Result<srx_proto::ChatRevertResp, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client =
+            LocalRpcClient::connect(&sock, SocketPlane::Client).map_err(|e| e.to_string())?;
+        let req = srx_proto::ChatRevertReq {
+            session_id: session_id.to_owned(),
+            phase,
+            target_node_id: None,
+        };
+        let raw = client
+            .call_raw(
+                srx_proto::CMD_CHAT_REVERT,
+                serde_json::to_vec(&req).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&raw).map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(unix))]
+    pub fn revert_chat(
+        &self,
+        _session_id: &str,
+        _phase: srx_proto::RevertPhaseDto,
+    ) -> Result<srx_proto::ChatRevertResp, String> {
+        Err("UDS daemon bridge is only available on Unix".to_owned())
+    }
+
+    /// Compacts older turns in a durable chat session (`CMD_CHAT_COMPACT`).
+    #[cfg(unix)]
+    pub fn compact_chat(&self, session_id: &str) -> Result<srx_proto::ChatCompactResp, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client =
+            LocalRpcClient::connect(&sock, SocketPlane::Client).map_err(|e| e.to_string())?;
+        let req = srx_proto::ChatCompactReq {
+            session_id: session_id.to_owned(),
+            target_ratio_pct: None,
+        };
+        let raw = client
+            .call_raw(
+                srx_proto::CMD_CHAT_COMPACT,
+                serde_json::to_vec(&req).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&raw).map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(unix))]
+    pub fn compact_chat(&self, _session_id: &str) -> Result<srx_proto::ChatCompactResp, String> {
+        Err("UDS daemon bridge is only available on Unix".to_owned())
+    }
+
+    /// Synchronizes pinned session order across desktop and mobile (`CMD_PIN_SYNC`).
+    #[cfg(unix)]
+    pub fn sync_pins(&self, req: &srx_proto::PinSyncReq) -> Result<srx_proto::PinSyncResp, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client =
+            LocalRpcClient::connect(&sock, SocketPlane::Client).map_err(|e| e.to_string())?;
+        let raw = client
+            .call_raw(
+                srx_proto::CMD_PIN_SYNC,
+                serde_json::to_vec(req).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&raw).map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(unix))]
+    pub fn sync_pins(
+        &self,
+        _req: &srx_proto::PinSyncReq,
+    ) -> Result<srx_proto::PinSyncResp, String> {
+        Err("UDS daemon bridge is only available on Unix".to_owned())
+    }
+
+    /// Lists configured remote SSH/WSL/relay machines (`CMD_MACHINE_LIST`).
+    #[cfg(unix)]
+    pub fn list_machines(&self) -> Result<Vec<srx_proto::MachineRecord>, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client =
+            LocalRpcClient::connect(&sock, SocketPlane::Client).map_err(|e| e.to_string())?;
+        let raw = client
+            .call_raw(srx_proto::CMD_MACHINE_LIST, Vec::new())
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&raw).map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(unix))]
+    pub fn list_machines(&self) -> Result<Vec<srx_proto::MachineRecord>, String> {
+        Err("UDS daemon bridge is only available on Unix".to_owned())
+    }
+
     /// Pulls live worktree, session, and approval state into `app` if `srxd` is reachable.
     #[cfg(unix)]
     pub fn sync_into(&mut self, app: &mut TuiApp) -> bool {

@@ -490,6 +490,135 @@ pub fn dispatch_submitted_line(
             ));
             return TuiLoopAction::Continue;
         }
+        "/sessions" => {
+            let Some(b) = bridge else {
+                app.push_chat_line("[sessions] Offline: connect with `--state-dir <path>`.");
+                return TuiLoopAction::Continue;
+            };
+            match b.list_chat_sessions() {
+                Ok(rows) if rows.is_empty() => {
+                    app.push_chat_line("[sessions] No durable chat sessions yet.");
+                }
+                Ok(rows) => {
+                    app.push_chat_line(&format!("[sessions] {} durable session(s):", rows.len()));
+                    for row in rows.iter().take(16) {
+                        app.push_chat_line(&format!(
+                            "  {} ({})",
+                            app.scrub_text(&row.session_id),
+                            app.scrub_text(&row.agent_mode)
+                        ));
+                    }
+                }
+                Err(e) => app.push_chat_line(&format!("[sessions] {e}")),
+            }
+            return TuiLoopAction::Continue;
+        }
+        "/undo" | "/redo" => {
+            let Some(b) = bridge else {
+                app.push_chat_line(&format!(
+                    "[{}] Offline: connect with `--state-dir <path>`.",
+                    cmd.trim_start_matches('/')
+                ));
+                return TuiLoopAction::Continue;
+            };
+            let phase = if cmd == "/undo" {
+                srx_proto::RevertPhaseDto::Undo
+            } else {
+                srx_proto::RevertPhaseDto::Redo
+            };
+            match b.list_chat_sessions() {
+                Ok(rows) => {
+                    let Some(first) = rows.first() else {
+                        app.push_chat_line(&format!(
+                            "[{}] No active durable session.",
+                            cmd.trim_start_matches('/')
+                        ));
+                        return TuiLoopAction::Continue;
+                    };
+                    match b.revert_chat(&first.session_id, phase) {
+                        Ok(r) => app.push_chat_line(&format!(
+                            "[{}] {} ({}) turns={}",
+                            r.phase, r.status, first.session_id, r.affected_turns
+                        )),
+                        Err(e) => {
+                            app.push_chat_line(&format!("[{}] {e}", cmd.trim_start_matches('/')))
+                        }
+                    }
+                }
+                Err(e) => app.push_chat_line(&format!("[{}] {e}", cmd.trim_start_matches('/'))),
+            }
+            return TuiLoopAction::Continue;
+        }
+        "/compact" => {
+            let Some(b) = bridge else {
+                app.push_chat_line("[compact] Offline: connect with `--state-dir <path>`.");
+                return TuiLoopAction::Continue;
+            };
+            match b.list_chat_sessions() {
+                Ok(rows) => {
+                    let Some(first) = rows.first() else {
+                        app.push_chat_line("[compact] No active durable session.");
+                        return TuiLoopAction::Continue;
+                    };
+                    match b.compact_chat(&first.session_id) {
+                        Ok(r) => app.push_chat_line(&format!(
+                            "[compact] compacted={} saved_tokens={}",
+                            r.compacted_nodes, r.saved_tokens
+                        )),
+                        Err(e) => app.push_chat_line(&format!("[compact] {e}")),
+                    }
+                }
+                Err(e) => app.push_chat_line(&format!("[compact] {e}")),
+            }
+            return TuiLoopAction::Continue;
+        }
+        "/pins" => {
+            let Some(b) = bridge else {
+                app.push_chat_line("[pins] Offline: connect with `--state-dir <path>`.");
+                return TuiLoopAction::Continue;
+            };
+            let req = if rest.is_empty() {
+                srx_proto::PinSyncReq::default()
+            } else {
+                srx_proto::PinSyncReq {
+                    action: srx_proto::PinSyncAction::Replace,
+                    session_ids: rest.split_whitespace().map(str::to_owned).collect(),
+                }
+            };
+            match b.sync_pins(&req) {
+                Ok(r) => app.push_chat_line(&format!(
+                    "[pins] rev={} count={}",
+                    r.revision,
+                    r.pinned_ids.len()
+                )),
+                Err(e) => app.push_chat_line(&format!("[pins] {e}")),
+            }
+            return TuiLoopAction::Continue;
+        }
+        "/machines" => {
+            let Some(b) = bridge else {
+                app.push_chat_line("[machines] Offline: connect with `--state-dir <path>`.");
+                return TuiLoopAction::Continue;
+            };
+            match b.list_machines() {
+                Ok(rows) if rows.is_empty() => {
+                    app.push_chat_line("[machines] No remote machines configured.");
+                }
+                Ok(rows) => {
+                    app.push_chat_line(&format!("[machines] {} configured:", rows.len()));
+                    for m in rows.iter().take(16) {
+                        app.push_chat_line(&format!(
+                            "  {} ({}) {}",
+                            app.scrub_text(&m.label),
+                            app.scrub_text(&m.transport),
+                            app.scrub_text(&m.host)
+                        ));
+                    }
+                }
+                Err(e) => app.push_chat_line(&format!("[machines] {e}")),
+            }
+            return TuiLoopAction::Continue;
+        }
         "/search" => {
             let Some(root) = workspace_root else {
                 app.push_chat_line("[search] No workspace directory configured.");
