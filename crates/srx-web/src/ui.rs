@@ -2329,24 +2329,14 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
     } else {
         view.daemon.settings_preset.as_str()
     };
-    let ade_summary_html = format!(
-        "<div class=\"card-spacer\"><h3>Antigravity ADE</h3>\
-<div class=\"audit-list\">\
-<div class=\"audit-row\"><span class=\"badge\">Model: {}</span>\
-<span class=\"badge\">Breaker: {}</span>\
-<span class=\"badge\">Preset: {}</span>\
-<span class=\"badge\">Sandbox: {}</span>\
-<span class=\"badge\">Schedules: {}</span>\
-<span class=\"badge\">Subagents: {}/16</span>\
-<span class=\"badge\">Customizations: {}</span></div>\
-</div></div>",
-        html_escape(ade_model),
-        html_escape(ade_breaker),
-        html_escape(ade_preset),
-        view.daemon.sandbox_enabled,
-        view.daemon.schedule_count,
-        view.daemon.subagent_count,
-        view.daemon.customization_count
+    let ade_summary_html = render_antigravity_workbench_html(
+        view.daemon,
+        &tok,
+        &cur_dir_esc,
+        is_operator,
+        ade_model,
+        ade_breaker,
+        ade_preset,
     );
     let plugins_panel_html = format!(
         "<div class=\"card-spacer\">{}</div>",
@@ -3260,6 +3250,225 @@ pub const OPENCODE_WEB_SLASH_COMMANDS: &[(&str, &str)] = &[
     ("/settings", "Open the 14-category Settings hub"),
     ("/export", "Export secret-sanitized session JSON"),
 ];
+
+/// Renders the zero-JS SSR Antigravity ADE Workbench covering all 5 parity panels.
+pub fn render_antigravity_workbench_html(
+    daemon: &crate::daemon::DaemonSnapshot,
+    tok: &str,
+    cur_dir_esc: &str,
+    is_operator: bool,
+    ade_model: &str,
+    ade_breaker: &str,
+    ade_preset: &str,
+) -> String {
+    let subagent_rows = if daemon.subagents.is_empty() {
+        "<div class=\"audit-row\"><span class=\"badge\">No active subagents.</span></div>"
+            .to_owned()
+    } else {
+        daemon
+            .subagents
+            .iter()
+            .take(16)
+            .map(|sa| {
+                let id_esc = html_escape(&sa.conversation_id);
+                let kill_btn = if is_operator {
+                    format!(
+                        "<form method=\"post\" action=\"/workspace/daemon/subagents/kill\" class=\"inline-form\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"conversation_id\" value=\"{id_esc}\">\
+<button class=\"btn btn-danger\" type=\"submit\">Kill</button></form>"
+                    )
+                } else {
+                    String::new()
+                };
+                format!(
+                    "<div class=\"audit-row\"><code>{id_esc}</code> \
+<span class=\"badge\">{}</span> <span class=\"badge\">{}</span> {} {kill_btn}</div>",
+                    html_escape(&sa.type_name),
+                    html_escape(&sa.state),
+                    html_escape(&sa.role),
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("")
+    };
+
+    let schedule_rows = if daemon.schedules.is_empty() {
+        "<div class=\"audit-row\"><span class=\"badge\">No scheduled tasks.</span></div>"
+            .to_owned()
+    } else {
+        daemon
+            .schedules
+            .iter()
+            .take(16)
+            .map(|sc| {
+                let id_esc = html_escape(&sc.automation_id);
+                let controls = if is_operator {
+                    format!(
+                        "<form method=\"post\" action=\"/workspace/daemon/schedules/run-now\" class=\"inline-form\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"id\" value=\"{id_esc}\">\
+<button class=\"btn\" type=\"submit\">Run</button></form>\
+<form method=\"post\" action=\"/workspace/daemon/schedules/delete\" class=\"inline-form\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"id\" value=\"{id_esc}\">\
+<button class=\"btn btn-danger\" type=\"submit\">Delete</button></form>"
+                    )
+                } else {
+                    String::new()
+                };
+                format!(
+                    "<div class=\"audit-row\"><code>{}</code> {} \
+<span class=\"badge\">enabled={}</span> {controls}</div>",
+                    html_escape(&sc.cron_expr),
+                    html_escape(&sc.prompt_text),
+                    sc.enabled,
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("")
+    };
+
+    let custom = &daemon.customizations;
+    let custom_summary = format!(
+        "<div class=\"audit-row\">\
+<span class=\"badge\">Rules: {}</span>\
+<span class=\"badge\">Skills: {}</span>\
+<span class=\"badge\">Plugins: {}</span>\
+<span class=\"badge\">Hooks: {}</span>\
+<span class=\"badge\">Sidecars: {}</span>\
+<span class=\"badge\">MCP: {}</span>\
+</div>",
+        custom.rules.len(),
+        custom.skills.len(),
+        custom.plugins.len(),
+        custom.hooks.len(),
+        custom.sidecars.len(),
+        custom.mcp_servers.len(),
+    );
+
+    let (files_mode, net_mode, thinking_mode, notif_on, keep_awake_on) = daemon
+        .antigravity_settings
+        .as_ref()
+        .map(|s| {
+            (
+                s.non_workspace_file_access.as_str(),
+                s.internet_access.as_str(),
+                s.thinking_level.as_str(),
+                s.notifications_enabled,
+                s.keep_awake,
+            )
+        })
+        .unwrap_or(("ask", "ask", "high", true, false));
+
+    let operator_forms = if is_operator {
+        format!(
+            "<div class=\"grid grid-2 card-spacer\">\
+<div><h4>Chat &amp; Workflows Canvas</h4>\
+<form method=\"post\" action=\"/workspace/daemon/fork\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"text\" name=\"session_id\" value=\"active\" placeholder=\"session_id\">\
+<input type=\"text\" name=\"workflow\" placeholder=\"/plan /fast /goal /grill-me /teamwork /boost /compact\">\
+<input type=\"text\" name=\"mention\" placeholder=\"@file @conv: @term: @rule: @mcp:\">\
+<button class=\"btn\" type=\"submit\">Fork / Launch</button></form>\
+<p class=\"badge\">AskQuestion: inline single/multi-select ready</p></div>\
+<div><h4>Isolated Browser Worker</h4>\
+<form method=\"post\" action=\"/workspace/daemon/browser/navigate\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"text\" name=\"url\" value=\"https://example.com\" placeholder=\"https://...\">\
+<button class=\"btn\" type=\"submit\">Navigate (Vault-Blocked)</button></form>\
+<form method=\"post\" action=\"/workspace/daemon/browser/snapshot\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<button class=\"btn\" type=\"submit\">Snapshot @eN</button></form></div>\
+</div>\
+<div class=\"grid grid-2 card-spacer\">\
+<div><h4>Spawn Subagent</h4>\
+<form method=\"post\" action=\"/workspace/daemon/subagents/spawn\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"text\" name=\"type_name\" value=\"research\" placeholder=\"type\">\
+<input type=\"text\" name=\"role\" value=\"Code Researcher\" placeholder=\"role\">\
+<input type=\"text\" name=\"prompt\" value=\"Inspect workspace\" placeholder=\"prompt\">\
+<button class=\"btn\" type=\"submit\">Spawn</button></form></div>\
+<div><h4>Schedule Task</h4>\
+<form method=\"post\" action=\"/workspace/daemon/schedules/create\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"text\" name=\"cron_expr\" value=\"0 * * * *\" placeholder=\"cron\">\
+<input type=\"text\" name=\"prompt_text\" value=\"Run checks\" placeholder=\"prompt\">\
+<button class=\"btn\" type=\"submit\">Create Schedule</button></form></div>\
+</div>\
+<div class=\"grid grid-2 card-spacer\">\
+<div><h4>/learn Studio</h4>\
+<form method=\"post\" action=\"/workspace/daemon/learn/draft\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<select name=\"kind\"><option value=\"rule\">rule</option><option value=\"skill\">skill</option></select>\
+<input type=\"text\" name=\"slug\" value=\"team-note\" placeholder=\"slug\">\
+<input type=\"text\" name=\"body\" value=\"Keep checks green.\" placeholder=\"rule or skill body\">\
+<button class=\"btn\" type=\"submit\">Draft /learn</button></form></div>\
+<div><h4>Antigravity Settings</h4>\
+<form method=\"post\" action=\"/workspace/daemon/settings\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<select name=\"preset\"><option value=\"request_review\">request_review</option><option value=\"strict\">strict</option><option value=\"proceed_in_sandbox\">proceed_in_sandbox</option><option value=\"auto\">auto</option></select>\
+<select name=\"thinking_level\"><option value=\"low\">low</option><option value=\"medium\">medium</option><option value=\"high\">high</option><option value=\"xhigh\">xhigh</option></select>\
+<input type=\"text\" name=\"active_model\" value=\"{}\" placeholder=\"model\">\
+<label><input type=\"checkbox\" name=\"sandbox_enabled\" value=\"1\"{}> Sandbox</label>\
+<label><input type=\"checkbox\" name=\"project_scoped\" value=\"1\"> Project-scoped</label>\
+<button class=\"btn btn-primary\" type=\"submit\">Save ADE Settings</button></form></div>\
+</div>",
+            html_escape(ade_model),
+            if daemon.sandbox_enabled { " checked" } else { "" },
+        )
+    } else {
+        "<p class=\"badge\">Observer mode: read-only Antigravity ADE view.</p>".to_owned()
+    };
+
+    format!(
+        "<section class=\"card card-spacer\" aria-label=\"Antigravity ADE Workbench\">\
+<h3>Antigravity ADE Workbench</h3>\
+<div class=\"audit-list\">\
+<div class=\"audit-row\">\
+<span class=\"badge\">Model: {}</span>\
+<span class=\"badge\">Thinking: {}</span>\
+<span class=\"badge\">Breaker: {}</span>\
+<span class=\"badge\">Preset: {}</span>\
+<span class=\"badge\">Sandbox: {}</span>\
+<span class=\"badge\">Files: {}</span>\
+<span class=\"badge\">Internet: {}</span>\
+<span class=\"badge\">Notif: {notif_on}</span>\
+<span class=\"badge\">KeepAwake: {keep_awake_on}</span>\
+<span class=\"badge\">Schedules: {}</span>\
+<span class=\"badge\">Subagents: {}/16</span>\
+<span class=\"badge\">Customizations: {}</span>\
+</div>\
+{custom_summary}\
+</div>\
+<div class=\"grid grid-2 card-spacer\">\
+<div><h4>Auxiliary Pane: Subagents</h4><div class=\"audit-list\">{subagent_rows}</div></div>\
+<div><h4>Auxiliary Pane: Scheduled Tasks</h4><div class=\"audit-list\">{schedule_rows}</div></div>\
+</div>\
+{operator_forms}\
+</section>",
+        html_escape(ade_model),
+        html_escape(thinking_mode),
+        html_escape(ade_breaker),
+        html_escape(ade_preset),
+        daemon.sandbox_enabled,
+        html_escape(files_mode),
+        html_escape(net_mode),
+        daemon.schedule_count,
+        daemon.subagent_count,
+        daemon.customization_count,
+    )
+}
 
 /// Renders the zero-JS, strict-CSP OpenCode Full-Parity Workbench (backwards-compatible wrapper).
 pub fn render_opencode_hub_html(tok: &str, cur_dir_esc: &str, is_operator: bool) -> String {

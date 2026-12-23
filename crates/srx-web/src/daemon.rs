@@ -388,6 +388,10 @@ pub struct DaemonSnapshot {
     pub schedule_count: usize,
     pub subagent_count: usize,
     pub customization_count: usize,
+    pub schedules: Vec<ScheduleRecord>,
+    pub subagents: Vec<SubagentDto>,
+    pub customizations: CustomizationListResp,
+    pub antigravity_settings: Option<AntigravitySettingsDto>,
     pub plugins_safe_mode: bool,
     pub plugins: Vec<srx_proto::PluginSummaryDto>,
     pub plugin_slots: Vec<srx_proto::UiSlotTree>,
@@ -1206,23 +1210,23 @@ mod unix {
             circuit_breaker_state = usage.circuit_breaker_state.clone();
             usage_summary = Some(usage);
         }
-        let schedule_count = call_json::<Vec<ScheduleRecord>>(&mut client, CMD_SCHEDULE_LIST, &[])
-            .map(|v| v.len())
-            .unwrap_or(0);
-        let subagent_count = call_json::<Vec<SubagentDto>>(&mut client, CMD_SUBAGENT_LIST, &[])
-            .map(|v| v.len())
-            .unwrap_or(0);
-        let customization_count =
+        let schedules = call_json::<Vec<ScheduleRecord>>(&mut client, CMD_SCHEDULE_LIST, &[])
+            .unwrap_or_default();
+        let schedule_count = schedules.len();
+        let subagents = call_json::<Vec<SubagentDto>>(&mut client, CMD_SUBAGENT_LIST, &[])
+            .unwrap_or_default();
+        let subagent_count = subagents.len();
+        let customizations =
             call_json::<CustomizationListResp>(&mut client, CMD_CUSTOMIZATION_LIST, &[])
-                .map(|c| {
-                    c.rules.len()
-                        + c.skills.len()
-                        + c.plugins.len()
-                        + c.mcp_servers.len()
-                        + c.hooks.len()
-                        + c.sidecars.len()
-                })
-                .unwrap_or(0);
+                .unwrap_or_default();
+        let customization_count = customizations.rules.len()
+            + customizations.skills.len()
+            + customizations.plugins.len()
+            + customizations.mcp_servers.len()
+            + customizations.hooks.len()
+            + customizations.sidecars.len();
+        let antigravity_settings =
+            call_json::<AntigravitySettingsDto>(&mut client, CMD_SETTINGS_GET, &[]).ok();
         let (plugins_safe_mode, plugins) =
             match call_json::<srx_proto::PluginListResp>(&mut client, rpc_kind::PLUGIN_LIST, &[]) {
                 Ok(mut resp) => {
@@ -1331,6 +1335,10 @@ mod unix {
             schedule_count,
             subagent_count,
             customization_count,
+            schedules,
+            subagents,
+            customizations,
+            antigravity_settings,
             plugins_safe_mode,
             plugins,
             plugin_slots,

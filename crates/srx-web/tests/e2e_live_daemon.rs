@@ -1771,6 +1771,52 @@ done\n",
         assert_eq!(sj["preset"], "request_review");
         assert_eq!(sj["sandbox_enabled"], true);
 
+        // 7. Full zero-JS SSR Antigravity ADE workbench HTML & RBAC checks.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let ws_page = send_http(
+            addr,
+            "POST",
+            "/workspace/browse",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!("session_token={op_token}&dir="),
+        );
+        let _ = h.join();
+        assert_eq!(ws_page.status, 200, "{}", ws_page.body);
+        assert!(ws_page.body.contains("Antigravity ADE Workbench"));
+        assert!(ws_page.body.contains("Auxiliary Pane: Subagents"));
+        assert!(ws_page.body.contains("Auxiliary Pane: Scheduled Tasks"));
+        assert!(ws_page.body.contains("/learn Studio"));
+        assert!(ws_page.body.contains("Isolated Browser Worker"));
+        assert!(ws_page.body.contains("Antigravity Settings"));
+        assert!(!ws_page.body.contains("<script"));
+        assert!(!ws_page.body.contains("localStorage"));
+
+        let obs_token = obs_bearer.trim_start_matches("Bearer ");
+        let h = spawn_one_shot(Arc::clone(&server));
+        let ssr_deny = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/settings",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!("session_token={obs_token}&dir=&preset=strict"),
+        );
+        let _ = h.join();
+        assert_eq!(ssr_deny.status, 403, "{}", ssr_deny.body);
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let ssr_set = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/settings",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!(
+                "session_token={op_token}&dir=&preset=strict&sandbox_enabled=1&active_model=gemini-4-carbon"
+            ),
+        );
+        let _ = h.join();
+        assert_eq!(ssr_set.status, 200, "{}", ssr_set.body);
+        assert!(ssr_set.body.contains("Saved ADE settings"));
+
         drop(_srxd);
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);

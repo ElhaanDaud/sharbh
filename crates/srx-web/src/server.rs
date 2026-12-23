@@ -8458,7 +8458,22 @@ fn dispatch(
         | ("POST", "/workspace/daemon/chat/compact")
         | ("POST", "/workspace/daemon/pins/sync")
         | ("POST", "/workspace/daemon/diff-comments/add")
-        | ("POST", "/workspace/daemon/machines/manage") => {
+        | ("POST", "/workspace/daemon/machines/manage")
+        | ("POST", "/workspace/daemon/subagents/spawn")
+        | ("POST", "/workspace/daemon/subagents/message")
+        | ("POST", "/workspace/daemon/subagents/kill")
+        | ("POST", "/workspace/daemon/schedules/create")
+        | ("POST", "/workspace/daemon/schedules/toggle")
+        | ("POST", "/workspace/daemon/schedules/run-now")
+        | ("POST", "/workspace/daemon/schedules/delete")
+        | ("POST", "/workspace/daemon/learn/draft")
+        | ("POST", "/workspace/daemon/learn/apply")
+        | ("POST", "/workspace/daemon/browser/open")
+        | ("POST", "/workspace/daemon/browser/navigate")
+        | ("POST", "/workspace/daemon/browser/snapshot")
+        | ("POST", "/workspace/daemon/browser/act")
+        | ("POST", "/workspace/daemon/fork")
+        | ("POST", "/workspace/daemon/settings") => {
             let form = parse_form(&req.body);
             let Some(token) = form.get("session_token").map(String::as_str) else {
                 return HttpResponse::html(
@@ -8633,6 +8648,315 @@ fn dispatch(
                             Ok(c) => (
                                 "alert-ok",
                                 format!("Added diff comment {}.", c.annotation_id),
+                            ),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/subagents/spawn" => {
+                        let type_name = form
+                            .get("type_name")
+                            .cloned()
+                            .unwrap_or_else(|| "research".to_owned());
+                        let role = form
+                            .get("role")
+                            .cloned()
+                            .unwrap_or_else(|| "Researcher".to_owned());
+                        let prompt = form.get("prompt").cloned().unwrap_or_default();
+                        match spawn_daemon_subagent(
+                            sd,
+                            &SubagentSpawnReq {
+                                type_name,
+                                role,
+                                prompt,
+                                workspace_mode: Some("inherit".to_owned()),
+                            },
+                        ) {
+                            Ok(sa) => (
+                                "alert-ok",
+                                format!("Spawned subagent {}.", sa.conversation_id),
+                            ),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/subagents/message" => {
+                        let conversation_id =
+                            form.get("conversation_id").cloned().unwrap_or_default();
+                        let message = form.get("message").cloned().unwrap_or_default();
+                        match message_daemon_subagent(
+                            sd,
+                            &SubagentMessageReq {
+                                conversation_id,
+                                message,
+                            },
+                        ) {
+                            Ok(r) => (
+                                "alert-ok",
+                                format!("Delivered to {} (inbox={}).", r.conversation_id, r.inbox_len),
+                            ),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/subagents/kill" => {
+                        let conversation_id = form
+                            .get("conversation_id")
+                            .filter(|s| !s.is_empty())
+                            .cloned();
+                        let kill_all = conversation_id.is_none();
+                        match kill_daemon_subagent(
+                            sd,
+                            &SubagentKillReq {
+                                conversation_id,
+                                kill_all,
+                            },
+                        ) {
+                            Ok(r) => ("alert-ok", format!("Killed {} subagent(s).", r.killed_count)),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/schedules/create" => {
+                        let cron_expr = form
+                            .get("cron_expr")
+                            .filter(|s| !s.trim().is_empty())
+                            .cloned();
+                        let prompt_text = form.get("prompt_text").cloned().unwrap_or_default();
+                        match create_daemon_schedule(
+                            sd,
+                            &ScheduleCreateReq {
+                                repo_root: form.get("repo_root").cloned().unwrap_or_else(|| ".".to_owned()),
+                                cron_expr,
+                                one_shot_delay_secs: None,
+                                prompt_text,
+                                autonomy_mode: None,
+                                egress_tier: None,
+                                enabled: true,
+                            },
+                        ) {
+                            Ok(s) => ("alert-ok", format!("Created schedule {}.", s.automation_id)),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/schedules/toggle" => {
+                        let automation_id = form.get("id").cloned().unwrap_or_default();
+                        let enabled = form.get("enabled").is_some_and(|v| v == "1" || v == "true");
+                        match toggle_daemon_schedule(
+                            sd,
+                            &ScheduleToggleReq {
+                                automation_id,
+                                enabled,
+                            },
+                        ) {
+                            Ok(s) => (
+                                "alert-ok",
+                                format!("Schedule {} enabled={}.", s.automation_id, s.enabled),
+                            ),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/schedules/run-now" => {
+                        let automation_id = form.get("id").cloned().unwrap_or_default();
+                        match run_daemon_schedule_now(sd, &ScheduleIdReq { automation_id }) {
+                            Ok(s) => ("alert-ok", format!("Triggered schedule {}.", s.automation_id)),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/schedules/delete" => {
+                        let automation_id = form.get("id").cloned().unwrap_or_default();
+                        match delete_daemon_schedule(sd, &ScheduleIdReq { automation_id }) {
+                            Ok(_) => ("alert-ok", "Deleted schedule.".to_owned()),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/learn/draft" => {
+                        let kind = form
+                            .get("kind")
+                            .cloned()
+                            .unwrap_or_else(|| "rule".to_owned());
+                        let slug = form.get("slug").cloned().unwrap_or_default();
+                        let title = slug.replace('-', " ");
+                        let body = form.get("body").cloned().unwrap_or_default();
+                        match draft_daemon_learn(
+                            sd,
+                            &LearnDraftReq {
+                                kind,
+                                slug,
+                                title,
+                                body,
+                            },
+                        ) {
+                            Ok(d) => (
+                                "alert-ok",
+                                format!(
+                                    "Drafted {} (sha256={}).",
+                                    d.target_rel_path,
+                                    &d.content_sha256_hex[..d.content_sha256_hex.len().min(12)]
+                                ),
+                            ),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/learn/apply" => {
+                        let kind = form
+                            .get("kind")
+                            .cloned()
+                            .unwrap_or_else(|| "rule".to_owned());
+                        let slug = form.get("slug").cloned().unwrap_or_default();
+                        let markdown = form.get("markdown").cloned().unwrap_or_default();
+                        let confirmed_sha256_hex =
+                            form.get("confirmed_sha256_hex").cloned().unwrap_or_default();
+                        match apply_daemon_learn(
+                            sd,
+                            &LearnApplyReq {
+                                kind,
+                                slug,
+                                markdown,
+                                confirmed_sha256_hex,
+                            },
+                        ) {
+                            Ok(r) => (
+                                "alert-ok",
+                                format!("Applied {} ({} B).", r.target_rel_path, r.bytes_written),
+                            ),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/browser/open" => {
+                        let profile = form
+                            .get("profile")
+                            .cloned()
+                            .unwrap_or_else(|| "default".to_owned());
+                        match browser_daemon_open(
+                            sd,
+                            &BrowserOpenReq {
+                                profile,
+                                user_agent_override: None,
+                                preview_proxy_only: true,
+                                allow_downloads: false,
+                            },
+                        ) {
+                            Ok(_) => ("alert-ok", "Opened isolated browser profile.".to_owned()),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/browser/navigate" => {
+                        let profile = form
+                            .get("profile")
+                            .cloned()
+                            .unwrap_or_else(|| "default".to_owned());
+                        let url = form.get("url").cloned().unwrap_or_default();
+                        match browser_daemon_navigate(
+                            sd,
+                            &BrowserNavigateReq {
+                                profile,
+                                url,
+                                elements: Vec::new(),
+                            },
+                        ) {
+                            Ok(_) => ("alert-ok", "Browser navigated.".to_owned()),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/browser/snapshot" => {
+                        let profile = form
+                            .get("profile")
+                            .cloned()
+                            .unwrap_or_else(|| "default".to_owned());
+                        match browser_daemon_snapshot(
+                            sd,
+                            &BrowserSnapshotReq {
+                                profile,
+                                max_tokens: 1500,
+                            },
+                        ) {
+                            Ok(s) => (
+                                "alert-ok",
+                                format!("Snapshot captured ({} refs).", s.elements.len()),
+                            ),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/browser/act" => {
+                        let profile = form
+                            .get("profile")
+                            .cloned()
+                            .unwrap_or_else(|| "default".to_owned());
+                        let handle = form.get("target").cloned().unwrap_or_default();
+                        let frame_epoch = form
+                            .get("frame_epoch")
+                            .and_then(|s| s.parse::<u64>().ok())
+                            .unwrap_or(0);
+                        let action_json = form
+                            .get("action_json")
+                            .cloned()
+                            .unwrap_or_else(|| r#"{"kind":"click"}"#.to_owned());
+                        match browser_daemon_act(
+                            sd,
+                            &BrowserActReq {
+                                profile,
+                                target: srx_proto::BrowserElementRefDto {
+                                    handle,
+                                    frame_epoch,
+                                    role: "button".to_owned(),
+                                    accessible_name: String::new(),
+                                },
+                                action_json,
+                            },
+                        ) {
+                            Ok(_) => ("alert-ok", "Browser action executed.".to_owned()),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/fork" => {
+                        let session_id = form
+                            .get("session_id")
+                            .cloned()
+                            .unwrap_or_else(|| "active".to_owned());
+                        match fork_daemon_session(
+                            sd,
+                            &SessionForkReq {
+                                session_id,
+                                turn_index: None,
+                                isolated_worktree: false,
+                                worktree_slug: None,
+                            },
+                        ) {
+                            Ok(f) => ("alert-ok", format!("Forked session {}.", f.new_session_id)),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/settings" => {
+                        let project_scoped = form
+                            .get("project_scoped")
+                            .is_some_and(|v| v == "1" || v == "true");
+                        let sandbox_enabled = form
+                            .get("sandbox_enabled")
+                            .is_some_and(|v| v == "1" || v == "true");
+                        let req = AntigravitySettingsUpdateReq {
+                            active_model: form.get("active_model").filter(|s| !s.is_empty()).cloned(),
+                            thinking_level: form
+                                .get("thinking_level")
+                                .filter(|s| !s.is_empty())
+                                .cloned(),
+                            preset: form.get("preset").filter(|s| !s.is_empty()).cloned(),
+                            sandbox_enabled: Some(sandbox_enabled),
+                            non_workspace_file_access: form
+                                .get("non_workspace_file_access")
+                                .filter(|s| !s.is_empty())
+                                .cloned(),
+                            internet_access: form
+                                .get("internet_access")
+                                .filter(|s| !s.is_empty())
+                                .cloned(),
+                            project_scoped,
+                            trusted_workspace: !project_scoped,
+                            ..AntigravitySettingsUpdateReq::default()
+                        };
+                        match update_daemon_settings(sd, &req) {
+                            Ok(s) => (
+                                "alert-ok",
+                                format!(
+                                    "Saved ADE settings (preset={}, sandbox={}).",
+                                    s.preset, s.sandbox_enabled
+                                ),
                             ),
                             Err(e) => ("alert-bad", e.to_string()),
                         }
