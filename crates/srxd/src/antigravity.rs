@@ -36,8 +36,150 @@ const MAX_SETTINGS_LIST_ENTRIES: usize = 64;
 const MAX_SETTINGS_ITEM_BYTES: usize = 128;
 /// Hard cap on declared customization JSON manifests (`rules.json`, `skills.json`, `plugins.json`).
 const MAX_CUSTOMIZATION_MANIFEST_BYTES: u64 = 64 * 1024;
+/// Hard cap on `srx-webview` IPC JSON response lines (`4 MiB`).
+#[cfg(unix)]
+const MAX_WEBVIEW_IPC_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 /// Filename for persisted Antigravity ADE settings under `state_dir`.
 const SETTINGS_FILENAME: &str = "antigravity_settings.yaml";
+
+#[cfg(unix)]
+const fn unix_o_nofollow() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    {
+        0x0100
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+    {
+        0o100000
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(target_arch = "aarch64", target_arch = "arm"))
+    ))]
+    {
+        0o400000
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+#[cfg(unix)]
+const fn unix_o_nonblock() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    {
+        0x0004
+    }
+    #[cfg(target_os = "linux")]
+    {
+        0x0800
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+fn is_regular_non_symlink_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+}
+
+fn is_regular_non_symlink_dir(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_dir())
+}
+
+fn read_regular_text_bounded(path: &Path, max_bytes: u64) -> Option<String> {
+    let mut opts = fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+    }
+    let file = opts.open(path).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.file_type().is_file() || meta.len() > max_bytes {
+        return None;
+    }
+    let mut buf = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .ok()?;
+    if (buf.len() as u64) > max_bytes {
+        return None;
+    }
+    String::from_utf8(buf).ok()
+}
+
+fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), DaemonError> {
+    use std::io::Write;
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .ok_or_else(|| DaemonError::Io("Missing parent directory for atomic write.".to_owned()))?;
+    let name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("srxd-file");
+    let tmp = parent.join(format!("{name}.tmp.{}", uuid::Uuid::now_v7().simple()));
+    let mut opts = fs::OpenOptions::new();
+    opts.create_new(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600)
+            .custom_flags(unix_o_nofollow() | unix_o_nonblock());
+    }
+    let mut file = opts
+        .open(&tmp)
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+    if let Err(err) = file
+        .write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .map_err(|e| DaemonError::Io(e.to_string()))
+    {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    drop(file);
+    if let Err(err) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(DaemonError::Io(err.to_string()));
+    }
+    Ok(())
+}
 
 fn settings_file_path(state_dir: &Path) -> PathBuf {
     state_dir.join(SETTINGS_FILENAME)
@@ -330,15 +472,9 @@ fn parse_settings_yaml(raw: &str) -> AntigravitySettingsDto {
 /// falling back to fail-closed defaults if missing or symlinked.
 pub(crate) fn load_persisted_settings(state_dir: &Path) -> AntigravitySettingsDto {
     let path = settings_file_path(state_dir);
-    let Ok(meta) = fs::symlink_metadata(&path) else {
-        return AntigravitySettingsDto::default();
-    };
-    if meta.file_type().is_symlink() || !meta.is_file() || meta.len() > 64 * 1024 {
-        return AntigravitySettingsDto::default();
-    }
-    match fs::read_to_string(&path) {
-        Ok(raw) => parse_settings_yaml(&raw),
-        Err(_) => AntigravitySettingsDto::default(),
+    match read_regular_text_bounded(&path, 64 * 1024) {
+        Some(raw) => parse_settings_yaml(&raw),
+        None => AntigravitySettingsDto::default(),
     }
 }
 
@@ -346,52 +482,124 @@ fn save_persisted_settings(
     state_dir: &Path,
     dto: &AntigravitySettingsDto,
 ) -> Result<(), DaemonError> {
-    fs::create_dir_all(state_dir).map_err(|e| DaemonError::Io(e.to_string()))?;
+    if let Ok(meta) = fs::symlink_metadata(state_dir) {
+        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+            return Err(DaemonError::Policy(
+                "Refusing to write settings into symlinked or non-directory state_dir.".to_owned(),
+            ));
+        }
+    } else {
+        fs::create_dir_all(state_dir).map_err(|e| DaemonError::Io(e.to_string()))?;
+    }
     let path = settings_file_path(state_dir);
     if let Ok(meta) = fs::symlink_metadata(&path)
-        && meta.file_type().is_symlink()
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
     {
         return Err(DaemonError::Policy(
             "Refusing to overwrite symlinked antigravity_settings.yaml.".to_owned(),
         ));
     }
-    let tmp = state_dir.join(format!("{SETTINGS_FILENAME}.tmp"));
     let body = serialize_settings_yaml(dto);
-    #[cfg(unix)]
+    write_atomic_nofollow(&path, body.as_bytes())
+}
+
+fn normalize_allowlist_host(raw: &str) -> Option<String> {
+    let entry = raw
+        .trim()
+        .trim_start_matches("*.")
+        .trim_start_matches('.')
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    if entry.is_empty()
+        || entry.chars().any(|c| {
+            c.is_control()
+                || c.is_ascii_whitespace()
+                || matches!(c, '*' | '/' | '\\' | '?' | '#' | '@')
+        })
     {
-        use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut file = fs::OpenOptions::new()
-            .create(true)
-            .truncate(true)
-            .write(true)
-            .mode(0o600)
-            .open(&tmp)
-            .map_err(|e| DaemonError::Io(e.to_string()))?;
-        file.write_all(body.as_bytes())
-            .map_err(|e| DaemonError::Io(e.to_string()))?;
-        file.sync_all()
-            .map_err(|e| DaemonError::Io(e.to_string()))?;
+        return None;
     }
-    #[cfg(not(unix))]
+    Some(entry)
+}
+
+fn validate_browser_url_host(url: &str) -> Result<String, DaemonError> {
+    let trimmed = url.trim();
+    if trimmed.is_empty()
+        || trimmed
+            .chars()
+            .any(|c| c.is_control() || c.is_ascii_whitespace())
     {
-        fs::write(&tmp, body.as_bytes()).map_err(|e| DaemonError::Io(e.to_string()))?;
+        return Err(DaemonError::BadRequest(
+            "Browser URL must be non-empty without control characters or whitespace.".to_owned(),
+        ));
     }
-    fs::rename(&tmp, &path).map_err(|e| DaemonError::Io(e.to_string()))?;
-    Ok(())
+    let Some((scheme, rest)) = trimmed.split_once("://") else {
+        return Err(DaemonError::BadRequest(
+            "Browser URL must include a scheme (http:// or https://).".to_owned(),
+        ));
+    };
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return Err(DaemonError::BadRequest(
+            "Browser URL scheme must be http:// or https://.".to_owned(),
+        ));
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.contains('\\') {
+        return Err(DaemonError::BadRequest(
+            "Browser URL authority must not contain backslashes.".to_owned(),
+        ));
+    }
+    let host_port = authority.rsplit('@').next().unwrap_or(authority);
+    let host = if let Some(after_open) = host_port.strip_prefix('[') {
+        let Some((h, tail)) = after_open.split_once(']') else {
+            return Err(DaemonError::BadRequest(
+                "Browser URL contains an unclosed IPv6 host literal.".to_owned(),
+            ));
+        };
+        if !tail.is_empty() {
+            let Some(port_raw) = tail.strip_prefix(':') else {
+                return Err(DaemonError::BadRequest(
+                    "Browser URL contains invalid characters after IPv6 host.".to_owned(),
+                ));
+            };
+            let port = port_raw.parse::<u16>().map_err(|_| {
+                DaemonError::BadRequest("Browser URL contains an invalid port.".to_owned())
+            })?;
+            if port == 0 {
+                return Err(DaemonError::BadRequest(
+                    "Browser URL port must be non-zero.".to_owned(),
+                ));
+            }
+        }
+        h
+    } else if let Some((h, port_raw)) = host_port.split_once(':') {
+        let port = port_raw.parse::<u16>().map_err(|_| {
+            DaemonError::BadRequest("Browser URL contains an invalid port.".to_owned())
+        })?;
+        if port == 0 {
+            return Err(DaemonError::BadRequest(
+                "Browser URL port must be non-zero.".to_owned(),
+            ));
+        }
+        h
+    } else {
+        host_port
+    };
+    let clean = host.trim_end_matches('.').to_ascii_lowercase();
+    if clean.is_empty()
+        || clean
+            .chars()
+            .any(|c| matches!(c, '/' | '\\' | '@' | '[' | ']') || c.is_ascii_whitespace())
+    {
+        return Err(DaemonError::BadRequest(
+            "Browser URL must contain a valid non-empty host.".to_owned(),
+        ));
+    }
+    Ok(clean)
 }
 
 fn extract_url_host(url: &str) -> Option<String> {
-    let (_, rest) = url.trim().split_once("://")?;
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
-    let host_port = authority.rsplit('@').next().unwrap_or(authority);
-    let host = if let Some(stripped) = host_port.strip_prefix('[') {
-        stripped.split(']').next()?
-    } else {
-        host_port.split(':').next()?
-    };
-    let clean = host.trim().trim_end_matches('.').to_ascii_lowercase();
-    if clean.is_empty() { None } else { Some(clean) }
+    validate_browser_url_host(url).ok()
 }
 
 fn is_host_allowlisted(host: &str, allowlist: &[String]) -> bool {
@@ -399,13 +607,8 @@ fn is_host_allowlisted(host: &str, allowlist: &[String]) -> bool {
         return true;
     }
     allowlist.iter().any(|raw| {
-        let entry = raw
-            .trim()
-            .trim_start_matches("*.")
-            .trim_start_matches('.')
-            .trim_end_matches('.')
-            .to_ascii_lowercase();
-        !entry.is_empty() && (host == entry || host.ends_with(&format!(".{entry}")))
+        normalize_allowlist_host(raw)
+            .is_some_and(|entry| host == entry || host.ends_with(&format!(".{entry}")))
     })
 }
 
@@ -544,25 +747,7 @@ fn parse_cron_num(raw: &str, lo: u32, hi: u32) -> Result<u32, DaemonError> {
 
 /// Checks if a URL resolves to a blocked password-manager vault domain before browser IPC.
 pub fn is_vault_url_blocked(url: &str) -> Result<bool, DaemonError> {
-    let trimmed = url.trim();
-    let Some((_, rest)) = trimmed.split_once("://") else {
-        return Err(DaemonError::BadRequest(
-            "Browser URL must include a scheme (http:// or https://).".to_owned(),
-        ));
-    };
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let host_port = authority.rsplit('@').next().unwrap_or(authority);
-    let host = if let Some(after_open) = host_port.strip_prefix('[') {
-        after_open.split(']').next().unwrap_or("")
-    } else {
-        host_port.split(':').next().unwrap_or("")
-    };
-    let lower = host.trim_end_matches('.').to_ascii_lowercase();
-    if lower.is_empty() {
-        return Err(DaemonError::BadRequest(
-            "Browser URL must contain a non-empty host.".to_owned(),
-        ));
-    }
+    let lower = validate_browser_url_host(url)?;
     Ok(VAULT_BLOCKED_DOMAINS.iter().any(|domain| {
         lower == *domain
             || lower
@@ -574,6 +759,9 @@ pub fn is_vault_url_blocked(url: &str) -> Result<bool, DaemonError> {
 fn resolve_browser_ips(url: &str) -> Vec<std::net::IpAddr> {
     use std::net::{IpAddr, ToSocketAddrs};
 
+    let Ok(clean) = validate_browser_url_host(url) else {
+        return Vec::new();
+    };
     let trimmed = url.trim();
     let Some((scheme, rest)) = trimmed.split_once("://") else {
         return Vec::new();
@@ -585,30 +773,22 @@ fn resolve_browser_ips(url: &str) -> Vec<std::net::IpAddr> {
     };
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
     let host_port = authority.rsplit('@').next().unwrap_or(authority);
-    let (host, port) = if let Some(after_open) = host_port.strip_prefix('[') {
-        let Some((h, tail)) = after_open.split_once(']') else {
-            return Vec::new();
-        };
-        let p = tail
-            .strip_prefix(':')
+    let port = if let Some(after_open) = host_port.strip_prefix('[') {
+        after_open
+            .split_once(']')
+            .and_then(|(_, tail)| tail.strip_prefix(':'))
             .and_then(|s| s.parse::<u16>().ok())
-            .unwrap_or(default_port);
-        (h, p)
-    } else if let Some((h, p_raw)) = host_port.rsplit_once(':') {
-        let p = p_raw.parse::<u16>().unwrap_or(default_port);
-        (h, p)
+            .unwrap_or(default_port)
+    } else if let Some((_, p_raw)) = host_port.split_once(':') {
+        p_raw.parse::<u16>().unwrap_or(default_port)
     } else {
-        (host_port, default_port)
+        default_port
     };
-    let clean = host.trim_end_matches('.');
-    if clean.is_empty() {
-        return Vec::new();
-    }
     if let Ok(ip) = clean.parse::<IpAddr>() {
         return vec![ip];
     }
     let mut out = Vec::new();
-    if let Ok(addrs) = (clean, port).to_socket_addrs() {
+    if let Ok(addrs) = (clean.as_str(), port).to_socket_addrs() {
         for addr in addrs {
             let ip = addr.ip();
             if !out.contains(&ip) {
@@ -858,16 +1038,17 @@ impl DaemonRuntime {
 
     #[cfg(unix)]
     fn ensure_webview_worker(&self) -> Option<PathBuf> {
+        use std::os::unix::fs::FileTypeExt;
         use std::process::{Command, Stdio};
         use std::time::Duration;
 
         let sock = self.webview_sock_path();
-        if sock.exists() {
+        if fs::symlink_metadata(&sock).is_ok_and(|m| m.file_type().is_socket()) {
             return Some(sock);
         }
         let exe = std::env::current_exe().ok()?;
         let sibling = exe.parent()?.join("srx-webview");
-        if !sibling.is_file() {
+        if !srx_sys::is_safe_helper_file(&sibling) {
             return None;
         }
         let _child = Command::new(sibling)
@@ -884,7 +1065,7 @@ impl DaemonRuntime {
             .spawn()
             .ok()?;
         for _ in 0..10 {
-            if sock.exists() {
+            if fs::symlink_metadata(&sock).is_ok_and(|m| m.file_type().is_socket()) {
                 return Some(sock);
             }
             std::thread::sleep(Duration::from_millis(50));
@@ -917,11 +1098,16 @@ impl DaemonRuntime {
         stream
             .flush()
             .map_err(|e| DaemonError::Io(format!("flush srx-webview socket failed: {e}")))?;
-        let mut reader = BufReader::new(stream);
+        let mut limited = BufReader::new(stream).take((MAX_WEBVIEW_IPC_RESPONSE_BYTES + 1) as u64);
         let mut resp_line = String::new();
-        let _ = reader
+        let _ = limited
             .read_line(&mut resp_line)
             .map_err(|e| DaemonError::Io(format!("read srx-webview response failed: {e}")))?;
+        if resp_line.len() > MAX_WEBVIEW_IPC_RESPONSE_BYTES {
+            return Err(DaemonError::Io(
+                "srx-webview response exceeded size cap.".to_owned(),
+            ));
+        }
         let resp: serde_json::Value = serde_json::from_str(resp_line.trim())
             .map_err(|e| DaemonError::Io(format!("invalid srx-webview JSON response: {e}")))?;
         if resp.get("ok").and_then(serde_json::Value::as_bool) != Some(true) {
@@ -1381,13 +1567,53 @@ impl DaemonRuntime {
             next.keep_awake = awake;
         }
         if let Some(ref allow) = req.command_allowlist {
-            next.command_allowlist = validate_settings_list(allow, "command_allowlist")?;
+            let validated = validate_settings_list(allow, "command_allowlist")?;
+            if tighten_only {
+                if !next.command_allowlist.is_empty() {
+                    next.command_allowlist
+                        .retain(|item| validated.contains(item));
+                }
+            } else {
+                next.command_allowlist = validated;
+            }
         }
         if let Some(ref deny) = req.command_denylist {
-            next.command_denylist = validate_settings_list(deny, "command_denylist")?;
+            let validated = validate_settings_list(deny, "command_denylist")?;
+            if tighten_only {
+                for item in validated {
+                    if next.command_denylist.len() >= MAX_SETTINGS_LIST_ENTRIES {
+                        break;
+                    }
+                    if !next.command_denylist.contains(&item) {
+                        next.command_denylist.push(item);
+                    }
+                }
+            } else {
+                next.command_denylist = validated;
+            }
         }
         if let Some(ref browser_allow) = req.browser_allowlist {
-            next.browser_allowlist = validate_settings_list(browser_allow, "browser_allowlist")?;
+            let validated = validate_settings_list(browser_allow, "browser_allowlist")?;
+            if tighten_only {
+                if next.browser_allowlist.is_empty() {
+                    if !validated.is_empty() {
+                        next.browser_allowlist = validated;
+                    }
+                } else {
+                    let narrowed: Vec<String> = validated
+                        .into_iter()
+                        .filter(|entry| {
+                            normalize_allowlist_host(entry)
+                                .is_some_and(|h| is_host_allowlisted(&h, &next.browser_allowlist))
+                        })
+                        .collect();
+                    if !narrowed.is_empty() {
+                        next.browser_allowlist = narrowed;
+                    }
+                }
+            } else {
+                next.browser_allowlist = validated;
+            }
         }
         if let Some(ref provider) = req.default_thread_provider {
             next.default_thread_provider =
@@ -1728,7 +1954,7 @@ impl DaemonRuntime {
         if let Some(parent) = cursor.parent() {
             fs::create_dir_all(parent).map_err(|e| DaemonError::Io(e.to_string()))?;
         }
-        fs::write(&cursor, req.markdown.as_bytes()).map_err(|e| DaemonError::Io(e.to_string()))?;
+        write_atomic_nofollow(&cursor, req.markdown.as_bytes())?;
         let bytes_written = u64::try_from(req.markdown.len()).unwrap_or(u64::MAX);
         self.append_ag_audit(
             "srxd:learn",
@@ -1824,17 +2050,9 @@ fn push_unique_entry(
 }
 
 fn parse_rule_trigger(path: &Path) -> String {
-    let Ok(meta) = fs::symlink_metadata(path) else {
+    let Some(buf) = read_regular_text_bounded(path, 4096) else {
         return "model_decision".to_owned();
     };
-    if meta.file_type().is_symlink() || !meta.is_file() {
-        return "model_decision".to_owned();
-    }
-    let Ok(file) = fs::File::open(path) else {
-        return "model_decision".to_owned();
-    };
-    let mut buf = String::new();
-    let _ = file.take(4096).read_to_string(&mut buf);
     let trimmed = buf.trim_start();
     let Some(rest) = trimmed.strip_prefix("---") else {
         return "model_decision".to_owned();
@@ -1861,6 +2079,27 @@ fn parse_rule_trigger(path: &Path) -> String {
     "model_decision".to_owned()
 }
 
+fn resolve_non_symlink_descendant(base_dir: &Path, rel: &Path) -> Option<PathBuf> {
+    if rel.as_os_str().is_empty() || rel.is_absolute() || !has_no_parent_traversal(rel) {
+        return None;
+    }
+    let mut cursor = base_dir.to_path_buf();
+    for comp in rel.components() {
+        match comp {
+            Component::CurDir => {}
+            Component::Normal(seg) => {
+                cursor.push(seg);
+                let meta = fs::symlink_metadata(&cursor).ok()?;
+                if meta.file_type().is_symlink() {
+                    return None;
+                }
+            }
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    Some(cursor)
+}
+
 fn scan_declared_json_manifest(
     manifest_path: &Path,
     base_dir: &Path,
@@ -1869,16 +2108,8 @@ fn scan_declared_json_manifest(
     seen: &mut BTreeSet<String>,
     out: &mut Vec<CustomizationEntryDto>,
 ) {
-    let Ok(meta) = fs::symlink_metadata(manifest_path) else {
-        return;
-    };
-    if meta.file_type().is_symlink()
-        || !meta.is_file()
-        || meta.len() > MAX_CUSTOMIZATION_MANIFEST_BYTES
-    {
-        return;
-    }
-    let Ok(raw) = fs::read_to_string(manifest_path) else {
+    let Some(raw) = read_regular_text_bounded(manifest_path, MAX_CUSTOMIZATION_MANIFEST_BYTES)
+    else {
         return;
     };
     let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
@@ -1898,17 +2129,9 @@ fn scan_declared_json_manifest(
         else {
             continue;
         };
-        let p = Path::new(rel);
-        if p.is_absolute() || !has_no_parent_traversal(p) {
-            continue;
-        }
-        let resolved = base_dir.join(p);
-        let Ok(rmeta) = fs::symlink_metadata(&resolved) else {
+        let Some(resolved) = resolve_non_symlink_descendant(base_dir, Path::new(rel)) else {
             continue;
         };
-        if rmeta.file_type().is_symlink() {
-            continue;
-        }
         let name = item
             .get("name")
             .and_then(serde_json::Value::as_str)
@@ -2064,7 +2287,7 @@ fn scan_sidecars_dir(
     seen: &mut BTreeSet<String>,
     out: &mut Vec<CustomizationEntryDto>,
 ) {
-    if !dir.is_dir() || !has_no_parent_traversal(dir) {
+    if !is_regular_non_symlink_dir(dir) || !has_no_parent_traversal(dir) {
         return;
     }
     let Ok(entries) = fs::read_dir(dir) else {
@@ -2072,12 +2295,7 @@ fn scan_sidecars_dir(
     };
     for entry in entries.flatten().take(128) {
         let p = entry.path();
-        if let Ok(meta) = fs::symlink_metadata(&p)
-            && meta.file_type().is_symlink()
-        {
-            continue;
-        }
-        if p.is_file() {
+        if is_regular_non_symlink_file(&p) {
             let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
             if matches!(ext, "toml" | "yaml" | "json") {
                 let name = p
@@ -2097,10 +2315,10 @@ fn scan_sidecars_dir(
                     },
                 );
             }
-        } else if p.is_dir() {
+        } else if is_regular_non_symlink_dir(&p) {
             for manifest_name in ["sidecar.yaml", "sidecar.json", "sidecar.toml"] {
                 let candidate = p.join(manifest_name);
-                if candidate.is_file() {
+                if is_regular_non_symlink_file(&candidate) {
                     let name = p
                         .file_name()
                         .and_then(|s| s.to_str())
@@ -2130,12 +2348,12 @@ fn scan_customizations_in_root(
     out: &mut CustomizationListResp,
     seen: &mut CustomizationSeen,
 ) {
-    if !root.is_dir() {
+    if !is_regular_non_symlink_dir(root) {
         return;
     }
     for rule_name in ["AGENTS.md", "GEMINI.md"] {
         let p = root.join(rule_name);
-        if p.is_file() {
+        if is_regular_non_symlink_file(&p) {
             push_unique_entry(
                 &mut seen.rules,
                 &mut out.rules,
@@ -2161,7 +2379,7 @@ fn scan_customizations_in_root(
             ]
         };
     for agents_dir in config_dirs {
-        if !agents_dir.is_dir() {
+        if !is_regular_non_symlink_dir(&agents_dir) {
             continue;
         }
         scan_md_dir(
@@ -2217,7 +2435,7 @@ fn scan_customizations_in_root(
             scan_hooks_file(&p, hooks_name, scope, &mut seen.hooks, &mut out.hooks);
         }
         let mcp_cfg = agents_dir.join("mcp_config.json");
-        if mcp_cfg.is_file() {
+        if is_regular_non_symlink_file(&mcp_cfg) {
             push_unique_entry(
                 &mut seen.mcp_servers,
                 &mut out.mcp_servers,
@@ -2243,7 +2461,7 @@ fn scan_md_dir(
     seen: &mut BTreeSet<String>,
     out: &mut Vec<CustomizationEntryDto>,
 ) {
-    if !dir.is_dir() || !has_no_parent_traversal(dir) {
+    if !is_regular_non_symlink_dir(dir) || !has_no_parent_traversal(dir) {
         return;
     }
     let Ok(entries) = fs::read_dir(dir) else {
@@ -2251,7 +2469,7 @@ fn scan_md_dir(
     };
     for entry in entries.flatten().take(128) {
         let p = entry.path();
-        if p.is_file() && p.extension().and_then(|s| s.to_str()) == Some("md") {
+        if is_regular_non_symlink_file(&p) && p.extension().and_then(|s| s.to_str()) == Some("md") {
             let name = p
                 .file_stem()
                 .and_then(|s| s.to_str())
@@ -2279,7 +2497,7 @@ fn scan_skill_dir(
     seen: &mut BTreeSet<String>,
     out: &mut Vec<CustomizationEntryDto>,
 ) {
-    if !dir.is_dir() || !has_no_parent_traversal(dir) {
+    if !is_regular_non_symlink_dir(dir) || !has_no_parent_traversal(dir) {
         return;
     }
     let Ok(entries) = fs::read_dir(dir) else {
@@ -2288,7 +2506,7 @@ fn scan_skill_dir(
     for entry in entries.flatten().take(128) {
         let p = entry.path();
         let skill_md = p.join("SKILL.md");
-        if p.is_dir() && skill_md.is_file() {
+        if is_regular_non_symlink_dir(&p) && is_regular_non_symlink_file(&skill_md) {
             let name = p
                 .file_name()
                 .and_then(|s| s.to_str())
@@ -2315,7 +2533,7 @@ fn scan_plugin_dir(
     seen: &mut BTreeSet<String>,
     out: &mut Vec<CustomizationEntryDto>,
 ) {
-    if !dir.is_dir() || !has_no_parent_traversal(dir) {
+    if !is_regular_non_symlink_dir(dir) || !has_no_parent_traversal(dir) {
         return;
     }
     let Ok(entries) = fs::read_dir(dir) else {
@@ -2324,7 +2542,7 @@ fn scan_plugin_dir(
     for entry in entries.flatten().take(128) {
         let p = entry.path();
         let manifest = p.join("plugin.json");
-        if p.is_dir() && manifest.is_file() {
+        if is_regular_non_symlink_dir(&p) && is_regular_non_symlink_file(&manifest) {
             let name = p
                 .file_name()
                 .and_then(|s| s.to_str())
@@ -3024,6 +3242,111 @@ mod tests {
         assert_eq!(
             reloaded.handle_usage_summary()?.active_model,
             "gemini-4-neon"
+        );
+
+        let _ = std::fs::remove_dir_all(&base);
+        Ok(())
+    }
+
+    #[test]
+    fn browser_url_and_allowlist_reject_bypasses() {
+        for bad in [
+            "file://localhost/etc/passwd",
+            "gopher://127.0.0.1:6379/",
+            "javascript://example.com/%0aalert(1)",
+            "https://1password.com\\evil.com",
+            "https://1password.com\\@example.com",
+            "https://example.com/\nfoo",
+            "https://example.com:0/page",
+            "https://[::1]:bad/page",
+            "https://example.com:abc/",
+        ] {
+            assert!(
+                is_vault_url_blocked(bad).is_err(),
+                "expected URL rejection for {bad}"
+            );
+            assert!(extract_url_host(bad).is_none());
+            assert!(resolve_browser_ips(bad).is_empty());
+        }
+        assert!(!is_host_allowlisted(
+            "evil.com",
+            &["*".to_owned(), ".".to_owned(), "*.".to_owned()]
+        ));
+        assert!(is_host_allowlisted(
+            "docs.example.com",
+            &["*.example.com".to_owned()]
+        ));
+    }
+
+    #[test]
+    fn untrusted_project_override_tightens_lists_and_ignores_symlinks()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let base = std::env::temp_dir().join(format!("srxd-ag-harden-{}", uuid::Uuid::now_v7()));
+        let state_dir = base.join("state");
+        let ws_dir = base.join("ws");
+        std::fs::create_dir_all(ws_dir.join(".agents/rules"))?;
+        std::fs::write(ws_dir.join(".agents/rules/safe.md"), "# Safe\n")?;
+
+        #[cfg(unix)]
+        {
+            let outside = base.join("outside");
+            std::fs::create_dir_all(&outside)?;
+            std::fs::write(outside.join("escape.md"), "# Escape\n")?;
+            std::os::unix::fs::symlink(
+                outside.join("escape.md"),
+                ws_dir.join(".agents/rules/escape.md"),
+            )?;
+            std::os::unix::fs::symlink(&outside, ws_dir.join(".agents/linkdir"))?;
+            std::fs::write(
+                ws_dir.join(".agents/rules.json"),
+                r#"[{"name":"escaped","path":".agents/linkdir/escape.md"}]"#,
+            )?;
+        }
+
+        let runtime = DaemonRuntime::open(DaemonConfig::zero_config(state_dir, ws_dir))?;
+        let custom = runtime.handle_customization_list()?;
+        assert!(custom.rules.iter().any(|r| r.name == "safe"));
+        #[cfg(unix)]
+        {
+            assert!(!custom.rules.iter().any(|r| r.name == "escape"));
+            assert!(!custom.rules.iter().any(|r| r.name == "escaped"));
+        }
+
+        let initial = runtime.handle_settings_update(&AntigravitySettingsUpdateReq {
+            command_allowlist: Some(vec!["cargo test".to_owned(), "cargo clippy".to_owned()]),
+            command_denylist: Some(vec!["rm -rf".to_owned()]),
+            browser_allowlist: Some(vec!["example.com".to_owned(), "docs.rs".to_owned()]),
+            ..AntigravitySettingsUpdateReq::default()
+        })?;
+        assert_eq!(initial.command_allowlist.len(), 2);
+
+        // Untrusted project override cannot add to allowlist, drop from denylist,
+        // clear non-empty browser_allowlist, or add non-allowlisted hosts.
+        let attempted = runtime.handle_settings_update(&AntigravitySettingsUpdateReq {
+            command_allowlist: Some(vec!["cargo test".to_owned(), "curl evil.sh".to_owned()]),
+            command_denylist: Some(vec!["sudo".to_owned()]),
+            browser_allowlist: Some(vec![]),
+            project_scoped: true,
+            trusted_workspace: false,
+            ..AntigravitySettingsUpdateReq::default()
+        })?;
+        assert_eq!(attempted.command_allowlist, vec!["cargo test".to_owned()]);
+        assert!(attempted.command_denylist.contains(&"rm -rf".to_owned()));
+        assert!(attempted.command_denylist.contains(&"sudo".to_owned()));
+        assert_eq!(
+            attempted.browser_allowlist,
+            vec!["example.com".to_owned(), "docs.rs".to_owned()]
+        );
+
+        let narrowed = runtime.handle_settings_update(&AntigravitySettingsUpdateReq {
+            browser_allowlist: Some(vec!["sub.example.com".to_owned(), "evil.com".to_owned()]),
+            project_scoped: true,
+            trusted_workspace: false,
+            ..AntigravitySettingsUpdateReq::default()
+        })?;
+        assert_eq!(
+            narrowed.browser_allowlist,
+            vec!["sub.example.com".to_owned()]
         );
 
         let _ = std::fs::remove_dir_all(&base);
