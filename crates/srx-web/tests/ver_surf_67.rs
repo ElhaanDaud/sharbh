@@ -2935,6 +2935,8 @@ fn ver_surf_67_ui_pages_reference_only_valid_icons_sprite_symbols() {
     let _ = fs::create_dir_all(ws.join("plan/tasks"));
     fs::write(ws.join("src/main.rs"), "fn main() {}\n")
         .unwrap_or_else(|e| panic!("write main.rs failed: {e}"));
+    fs::write(ws.join("README.md"), "# Demo\n")
+        .unwrap_or_else(|e| panic!("write README.md failed: {e}"));
     fs::write(ws.join("notes.txt"), "hello\n")
         .unwrap_or_else(|e| panic!("write notes.txt failed: {e}"));
     fs::write(
@@ -3000,6 +3002,52 @@ fn ver_surf_67_ui_pages_reference_only_valid_icons_sprite_symbols() {
     let _ = h.join();
     assert_eq!(ws_resp.status, 200);
     assert_page_icons("workspace", &ws_resp.body, &sprite, 12);
+    assert!(
+        ws_resp
+            .body
+            .contains(r#"href="/assets/icons.svg#srx-i-folder-src""#)
+    );
+    assert!(
+        ws_resp
+            .body
+            .contains(r#"href="/assets/icons.svg#srx-i-file-rust""#)
+    );
+    assert!(
+        ws_resp
+            .body
+            .contains(r#"href="/assets/icons.svg#srx-i-file-readme""#)
+    );
+
+    let css = srx_web::build_app_css();
+    for cls in [
+        ".srx-ft-kw",
+        ".srx-ft-fn",
+        ".srx-ft-ty",
+        ".srx-ft-str",
+        ".srx-ft-num",
+        ".srx-ft-cmt",
+        ".srx-ft-prop",
+        ".srx-ft-op",
+    ] {
+        assert!(css.contains(cls), "app.css missing '{cls}'");
+    }
 
     let _ = fs::remove_dir_all(&ws);
+}
+
+#[test]
+fn ver_surf_67_file_icon_resolver_uses_syntax_tints_and_demotes_bidi() {
+    use srx_icons::OpticalSize;
+
+    let rs = srx_web::render_file_icon_use("crates/srx-ui/src/lib.rs", false, OpticalSize::Size16);
+    assert!(rs.contains(r#"href="/assets/icons.svg#srx-i-file-rust""#));
+    assert!(rs.contains("srx-ft-"));
+
+    let dir = srx_web::render_file_icon_use("src", true, OpticalSize::Size16);
+    assert!(dir.contains(r#"href="/assets/icons.svg#srx-i-folder-src""#));
+
+    let bidi = srx_web::render_file_icon_use("main\u{202E}gpj.rs", false, OpticalSize::Size16);
+    assert!(bidi.contains(r#"href="/assets/icons.svg#srx-i-file-generic""#));
+    assert!(bidi.contains("srx-icon-muted"));
+    assert!(!bidi.contains("srx-ft-"));
 }

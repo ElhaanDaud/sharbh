@@ -41,7 +41,7 @@ pub use security::{
 pub use server::WebServer;
 pub use ui::{
     PolicyProbeInput, TRINITY_FAMILIES, TvWallboardView, WorkspaceView, build_app_css,
-    build_icons_sprite_svg, render_icon_use, render_tv_wallboard,
+    build_icons_sprite_svg, render_file_icon_use, render_icon_use, render_tv_wallboard,
 };
 pub use wasm_client::{
     Canvas2dDrawOp, FORBIDDEN_WASM_RUNTIME_TOKENS, GLYPH_FLAG_BOLD, GLYPH_FLAG_ITALIC,

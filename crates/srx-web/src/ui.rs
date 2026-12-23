@@ -10,8 +10,8 @@ use crate::workspace::{
     DiffLineKind, WorkspaceDiffView, WorkspaceEntry, WorkspaceFileView, WorkspacePlanBoard,
     WorkspaceSearchHit, parent_rel_dir,
 };
-use srx_icons::OpticalSize;
 use srx_icons::theme::{Rgba8, ThemeId, ThemePolarity, spec_for};
+use srx_icons::{FileTint, OpticalSize, resolve_file_icon};
 use srx_kit::tv::{TV_OVERSCAN_PERCENT, TvFocusProfile, TvSanitizedView, canonical_wallboard_grid};
 use srx_policy::PolicyDecision;
 use srx_proto::{EgressTier, GateStatus, SessionReadResp, WorktreeCardState, WorktreeDiffResp};
@@ -657,7 +657,15 @@ pub fn build_app_css() -> String {
 .srx-icon-warn { color: var(--warn); }\n\
 .srx-icon-bad { color: var(--bad); }\n\
 .file-label { display: inline-flex; align-items: center; gap: 0.42rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; }\n\
-.pair-meta summary { display: inline-flex; align-items: center; gap: 0.38rem; }\n",
+.pair-meta summary { display: inline-flex; align-items: center; gap: 0.38rem; }\n\
+.srx-ft-kw { color: var(--syn-kw); }\n\
+.srx-ft-fn { color: var(--syn-fn); }\n\
+.srx-ft-ty { color: var(--syn-ty); }\n\
+.srx-ft-str { color: var(--syn-str); }\n\
+.srx-ft-num { color: var(--syn-num); }\n\
+.srx-ft-cmt { color: var(--syn-cmt); }\n\
+.srx-ft-prop { color: var(--syn-prop); }\n\
+.srx-ft-op { color: var(--syn-op); }\n",
     );
     out
 }
@@ -709,6 +717,33 @@ pub fn render_icon_use(id: &str, size: srx_icons::OpticalSize, extra_class: &str
             r#"<svg class="srx-icon srx-icon-{px} {cls}" width="{px}" height="{px}" aria-hidden="true"><use href="/assets/icons.svg#srx-i-{safe_id}"/></svg>"#
         )
     }
+}
+
+fn file_tint_class(tint: FileTint) -> &'static str {
+    match tint {
+        FileTint::Keyword | FileTint::KeywordControl | FileTint::MacroCall | FileTint::Tag => {
+            "srx-ft-kw"
+        }
+        FileTint::Function => "srx-ft-fn",
+        FileTint::TypeName => "srx-ft-ty",
+        FileTint::String => "srx-ft-str",
+        FileTint::Number | FileTint::Constant => "srx-ft-num",
+        FileTint::Comment => "srx-ft-cmt",
+        FileTint::Property | FileTint::Attribute => "srx-ft-prop",
+        FileTint::Operator => "srx-ft-op",
+    }
+}
+
+/// Renders a BiDi-safe, syntax-tinted (`INV-SURF-13`) `<svg><use .../></svg>` file/folder icon.
+#[must_use]
+pub fn render_file_icon_use(path: &str, is_dir: bool, size: OpticalSize) -> String {
+    let resolved = resolve_file_icon(path, is_dir);
+    let tint_cls = if resolved.suspicious_name {
+        "srx-icon-muted"
+    } else {
+        file_tint_class(resolved.icon.tint())
+    };
+    render_icon_use(resolved.icon.id(), size, tint_cls)
 }
 
 /// Renders a zero-JS, zero-inline-style bounded inline SVG DAG and sanitized Mermaid source.
@@ -843,16 +878,6 @@ fn family_bar() -> String {
     out.push_str("<label class=\"cvd-pill\" for=\"cvd-safe\">CVD Safe</label>");
     out.push_str("</div>\n");
     out
-}
-
-fn is_code_file_name(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    [
-        ".rs", ".toml", ".yaml", ".yml", ".json", ".jsonl", ".md", ".ts", ".tsx", ".js", ".jsx",
-        ".py", ".go", ".swift", ".kt", ".cedar", ".sh", ".css", ".html",
-    ]
-    .iter()
-    .any(|ext| lower.ends_with(ext))
 }
 
 fn page_shell(title: &str, egress: EgressTier, body: &str) -> String {
@@ -1047,9 +1072,6 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
     };
 
     let ic_up = render_icon_use("arrow-up", OpticalSize::Size16, "srx-icon-muted");
-    let ic_folder = render_icon_use("folder", OpticalSize::Size16, "srx-icon-accent");
-    let ic_file_code_sm = render_icon_use("file-code", OpticalSize::Size16, "srx-icon-muted");
-    let ic_file_sm = render_icon_use("file", OpticalSize::Size16, "srx-icon-muted");
     let ic_file_code = render_icon_use("file-code", OpticalSize::Size20, "srx-icon-accent");
     let mut file_rows = String::new();
     if let Some(parent) = parent_rel_dir(view.current_dir) {
@@ -1064,21 +1086,18 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
     }
     for entry in view.entries {
         if entry.is_dir {
+            let d_ic = render_file_icon_use(&entry.rel_path, true, OpticalSize::Size16);
             file_rows.push_str(&format!(
                 "<form class=\"file-form\" method=\"post\" action=\"/workspace/browse\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{}\">\
-<button class=\"file-row file-row--dir\" type=\"submit\"><span class=\"file-label\">{ic_folder}{}/</span><span class=\"file-size\">DIR</span></button>\
+<button class=\"file-row file-row--dir\" type=\"submit\"><span class=\"file-label\">{d_ic}{}/</span><span class=\"file-size\">DIR</span></button>\
 </form>",
                 html_escape(&entry.rel_path),
                 html_escape(&entry.name)
             ));
         } else {
-            let f_ic = if is_code_file_name(&entry.name) {
-                &ic_file_code_sm
-            } else {
-                &ic_file_sm
-            };
+            let f_ic = render_file_icon_use(&entry.rel_path, false, OpticalSize::Size16);
             file_rows.push_str(&format!(
                 "<form class=\"file-form\" method=\"post\" action=\"/workspace/browse\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
@@ -1097,12 +1116,16 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
     }
 
     let code_panel = match view.open_file {
-        Some(fv) if fv.is_binary => format!(
-            "<h2>{ic_file_code}{}</h2><p class=\"badge badge-warn\">Binary file ({} B) — preview skipped</p>",
-            html_escape(&fv.rel_path),
-            fv.size_bytes
-        ),
+        Some(fv) if fv.is_binary => {
+            let open_ic = render_file_icon_use(&fv.rel_path, false, OpticalSize::Size20);
+            format!(
+                "<h2>{open_ic}{}</h2><p class=\"badge badge-warn\">Binary file ({} B) — preview skipped</p>",
+                html_escape(&fv.rel_path),
+                fv.size_bytes
+            )
+        }
         Some(fv) => {
+            let open_ic = render_file_icon_use(&fv.rel_path, false, OpticalSize::Size20);
             let mut rows = String::new();
             for (idx, line) in fv.lines.iter().enumerate() {
                 let ln = idx + 1;
@@ -1122,7 +1145,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
                 ""
             };
             format!(
-                "<h2>{ic_file_code}{} <span class=\"badge badge-ok\">Cedar ReadFile</span>{trunc_badge}</h2>\
+                "<h2>{open_ic}{} <span class=\"badge badge-ok\">Cedar ReadFile</span>{trunc_badge}</h2>\
 <div class=\"code-view\"><table class=\"code-table\"><tbody>{rows}</tbody></table></div>",
                 html_escape(&fv.rel_path)
             )
