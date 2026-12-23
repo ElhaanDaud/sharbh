@@ -4,6 +4,7 @@
 //! Hybrid SQLite FTS5 + vector RRF search index, `Codemap`, `CodeGraph`, and LRU LSP pool.
 
 pub mod lsp;
+pub mod lsp_client;
 pub mod overlay;
 pub mod scip;
 pub mod store;
@@ -11,6 +12,16 @@ pub mod types;
 pub mod vault;
 
 pub use lsp::DefaultLspPool;
+pub use lsp_client::{
+    InMemoryLspTransport, LspClient, LspCodeAction, LspCodeLens, LspColorInfo, LspCompletionItem,
+    LspDiagnostic, LspDiagnosticSeverity, LspDocumentSymbol, LspFoldingRange, LspHierarchyItem,
+    LspHover, LspInlayHint, LspLocation, LspMessage, LspPoolSessionTracker, LspPosition, LspRange,
+    LspRpcError, LspSemanticTokens, LspServerCapabilities, LspServerSpec, LspSignatureHelp,
+    LspSignatureInfo, LspTextEdit, LspTransport, LspWorkspaceEdit, LspWorkspaceSymbol,
+    MAX_LSP_COMPLETIONS, MAX_LSP_DIAGNOSTICS_PER_DOC, MAX_LSP_FRAME_BYTES,
+    MAX_LSP_HEADER_LINE_BYTES, MAX_LSP_HEADERS, MAX_LSP_SYMBOLS, StdioLspTransport,
+    classify_lsp_message, decode_lsp_frame, encode_lsp_frame,
+};
 pub use overlay::{
     GitignoreMatcher, MAX_ACTIVE_WORKTREES, MAX_GITIGNORE_BYTES, MAX_GITIGNORE_RULES,
     MAX_OVERLAY_FILES_PER_WORKTREE, WorktreeOverlayManager, is_excluded_index_path,
