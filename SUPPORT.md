@@ -35,6 +35,8 @@ Sharbh holds pre-code architecture specifications at version `0.0.1`. Read the d
 * **Trinity canonical narrative playbook:** [design/narrative.md](./design/narrative.md)
 * **Trinity pitch deck specification:** [design/pitch.md](./design/pitch.md)
 * **Sublime Text core editing parity:** [design/sublime.md](./design/sublime.md)
+* **Auto-detected Morphing UI (`F0`–`F4`):** [design/morph.md](./design/morph.md)
+* **Trinity verbal identity kit (`brand/VOICE.md`):** [design/voice.md](./design/voice.md)
 * **Visual design system:** [brand/DESIGN.md](./brand/DESIGN.md)
 * **Brand and UI iconography:** [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md)
 * **Dossier catalog (656 tools):** [dossiers/README.md](./dossiers/README.md)

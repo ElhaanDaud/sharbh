@@ -1049,6 +1049,8 @@ fn load_guide_docs(root: &Path) -> Result<Vec<DocPage>, SiteError> {
         ("narrative", "design/narrative.md"),
         ("pitch", "design/pitch.md"),
         ("sublime", "design/sublime.md"),
+        ("morph", "design/morph.md"),
+        ("voice", "design/voice.md"),
         ("architecture", "design/architecture.md"),
         ("renderer", "design/renderer.md"),
         ("workflows", "design/workflows.md"),

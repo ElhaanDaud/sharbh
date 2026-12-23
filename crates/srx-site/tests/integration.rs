@@ -1948,7 +1948,7 @@ fn dual_targets_emit_latest_five_design_guides() {
         (
             "sublime",
             "Guide &middot; Sublime Parity",
-            "Sublime Text Core Editing Parity",
+            "Sharbh 0.1.0 Sublime Text Full Multi-Surface Parity",
         ),
     ];
 
@@ -2205,4 +2205,109 @@ fn search_directory_covers_all_corpora_with_zero_js_and_fits_gzip_cap() {
 
     let _ = fs::remove_dir_all(&web_out);
     let _ = fs::remove_dir_all(&gh_out);
+}
+
+#[test]
+fn dual_targets_emit_morph_and_voice_guides_and_deduplicate_icons() {
+    let root = repo_root();
+    let expected = [
+        (
+            "morph",
+            "Guide &middot; Morphing UI",
+            "Core Auto-Detected Adaptive Fidelity for Sharbh",
+        ),
+        (
+            "voice",
+            "Guide &middot; Verbal Identity",
+            "Sharbh Trinity Verbal Identity Kit",
+        ),
+    ];
+
+    let gh_out = temp_dir("morph-voice-gh-pages");
+    build_site(&BuildOptions {
+        target: SiteTarget::GhPages,
+        repo: root.clone(),
+        out: gh_out.clone(),
+        origin: "https://sharbhdev.github.io".to_owned(),
+        base_path: "/sharbh/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        arcade_dir: None,
+        pitch_media_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
+    let gh_docs = fs::read_to_string(gh_out.join("docs/index.html"))
+        .unwrap_or_else(|e| panic!("read gh-pages docs/index.html failed: {e}"));
+    let gh_guides = fs::read_to_string(gh_out.join("guides/index.html"))
+        .unwrap_or_else(|e| panic!("read gh-pages guides/index.html failed: {e}"));
+    for (slug, eyebrow, needle) in expected {
+        let html = fs::read_to_string(gh_out.join(format!("guides/{slug}/index.html")))
+            .unwrap_or_else(|e| panic!("read guides/{slug}/index.html failed: {e}"));
+        assert!(html.contains("<article class=\"doc-article\">"));
+        assert!(
+            html.contains(needle),
+            "guides/{slug}/index.html missing '{needle}'"
+        );
+        assert!(gh_docs.contains(eyebrow), "gh docs missing '{eyebrow}'");
+        assert!(
+            gh_docs.contains(&format!("/sharbh/guides/{slug}/")),
+            "gh docs missing /sharbh/guides/{slug}/"
+        );
+    }
+    assert_eq!(
+        gh_docs.matches("/sharbh/guides/icons/").count(),
+        1,
+        "expected exactly one /sharbh/guides/icons/ link in gh docs"
+    );
+    assert_eq!(
+        gh_guides.matches("/sharbh/guides/icons/").count(),
+        1,
+        "expected exactly one /sharbh/guides/icons/ link in gh guides"
+    );
+    let _ = fs::remove_dir_all(&gh_out);
+
+    let web_out = temp_dir("morph-voice-website");
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root,
+        out: web_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        arcade_dir: None,
+        pitch_media_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
+    let web_docs = fs::read_to_string(web_out.join("docs/index.html"))
+        .unwrap_or_else(|e| panic!("read website docs/index.html failed: {e}"));
+    let web_guides = fs::read_to_string(web_out.join("docs/guides/index.html"))
+        .unwrap_or_else(|e| panic!("read website docs/guides/index.html failed: {e}"));
+    for (slug, eyebrow, needle) in expected {
+        let html = fs::read_to_string(web_out.join(format!("docs/guides/{slug}/index.html")))
+            .unwrap_or_else(|e| panic!("read docs/guides/{slug}/index.html failed: {e}"));
+        assert!(html.contains("<article class=\"doc-article\">"));
+        assert!(
+            html.contains(needle),
+            "docs/guides/{slug}/index.html missing '{needle}'"
+        );
+        assert!(web_docs.contains(eyebrow), "web docs missing '{eyebrow}'");
+        assert!(
+            web_docs.contains(&format!("/docs/guides/{slug}/")),
+            "web docs missing /docs/guides/{slug}/"
+        );
+    }
+    assert_eq!(
+        web_docs.matches("/docs/guides/icons/").count(),
+        1,
+        "expected exactly one /docs/guides/icons/ link in web docs"
+    );
+    assert_eq!(
+        web_guides.matches("/docs/guides/icons/").count(),
+        1,
+        "expected exactly one /docs/guides/icons/ link in web guides"
+    );
+    let _ = fs::remove_dir_all(&web_out);
 }

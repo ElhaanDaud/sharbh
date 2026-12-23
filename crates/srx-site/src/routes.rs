@@ -995,6 +995,8 @@ fn render_docs_hub(
                 ("Guide", "narrative") => "Guide &middot; Narrative Playbook",
                 ("Guide", "pitch") => "Guide &middot; Pitch Deck",
                 ("Guide", "sublime") => "Guide &middot; Sublime Parity",
+                ("Guide", "morph") => "Guide &middot; Morphing UI",
+                ("Guide", "voice") => "Guide &middot; Verbal Identity",
                 _ => badge,
             };
             s.push_str(&format!(
