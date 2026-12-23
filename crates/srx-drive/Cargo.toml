@@ -27,7 +27,7 @@ srx-policy = { workspace = true }
 srx-kernel = { workspace = true }
 srx-webview = { workspace = true }
 srx-wit = { workspace = true }
-srx-wasm = { path = "../srx-wasm" }
+srx-wasm = { workspace = true }
 ed25519-dalek = { workspace = true }
 serde = { workspace = true, features = ["std"] }
 serde_json = { workspace = true }
