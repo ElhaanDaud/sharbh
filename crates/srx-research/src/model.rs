@@ -658,6 +658,18 @@ impl Catalog {
                 paper.canonical_id
             ));
         }
+        let norm_title = normalize_title_key(&paper.title);
+        if !norm_title.is_empty()
+            && let Some(existing) = self
+                .papers
+                .iter()
+                .find(|p| normalize_title_key(&p.title) == norm_title)
+        {
+            return Err(format!(
+                "paper `{}` duplicates normalized title of `{}`",
+                paper.canonical_id, existing.canonical_id
+            ));
+        }
         if self
             .rejected
             .iter()
@@ -876,4 +888,14 @@ pub fn safe_slug(input: &str) -> String {
         }
     }
     out.trim_end_matches('-').to_owned()
+}
+
+/// Normalize a paper title for cross-channel duplicate detection.
+pub fn normalize_title_key(title: &str) -> String {
+    title
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|tok| !tok.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }

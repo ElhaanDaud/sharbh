@@ -3,7 +3,7 @@
 use crate::json::read_jsonl;
 use crate::model::{
     CATALOG_REL_PATH, CATALOG_SCHEMA, Catalog, PROTOCOL_REL_PATH, RECEIPT_SCHEMA,
-    RECEIPTS_REL_PATH, SharbhRelation, TrustTier,
+    RECEIPTS_REL_PATH, SharbhRelation, TrustTier, normalize_title_key,
 };
 use crate::policy::{find_shallow_prose_issue, find_ste_violation, validate_grade};
 use crate::query::strip_arxiv_version;
@@ -62,10 +62,10 @@ pub struct ResearchCheckOptions {
 impl ResearchCheckOptions {
     pub fn strict() -> Self {
         Self {
-            min_domain_papers: Some(15),
-            min_peer_reviewed_per_domain: Some(5),
+            min_domain_papers: Some(16),
+            min_peer_reviewed_per_domain: Some(6),
             min_recent_per_domain: Some(4),
-            min_adopt_per_domain: Some(3),
+            min_adopt_per_domain: Some(4),
             min_multi_claim_per_domain: Some(3),
             min_cached_pdf_per_domain: Some(3),
             min_threat_per_domain: Some(2),
@@ -137,6 +137,7 @@ pub fn check_repo_with_options(
 
     // Check admitted papers.
     let mut admitted_ids = HashSet::new();
+    let mut seen_titles: HashMap<String, String> = HashMap::new();
     for p in &catalog.papers {
         if !admitted_ids.insert(p.canonical_id.clone()) {
             violations.push(Violation {
@@ -144,6 +145,21 @@ pub fn check_repo_with_options(
                 file: CATALOG_REL_PATH.to_owned(),
                 message: format!("Duplicate admitted canonical_id `{}`.", p.canonical_id),
             });
+        }
+        let norm_title = normalize_title_key(&p.title);
+        if !norm_title.is_empty() {
+            if let Some(existing_id) = seen_titles.get(&norm_title) {
+                violations.push(Violation {
+                    code: "DUPLICATE_TITLE",
+                    file: CATALOG_REL_PATH.to_owned(),
+                    message: format!(
+                        "Paper `{}` duplicates normalized title of `{existing_id}`.",
+                        p.canonical_id
+                    ),
+                });
+            } else {
+                seen_titles.insert(norm_title, p.canonical_id.clone());
+            }
         }
         if !domain_slugs.contains(&p.domain) {
             violations.push(Violation {

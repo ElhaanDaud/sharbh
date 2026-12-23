@@ -436,6 +436,7 @@ fn admit_reject_and_record_sweep_enforce_invariants() {
     // Fresh valid paper admits cleanly.
     dup.canonical_id = "arxiv:2501.00001".to_owned();
     dup.pinned_id = "2501.00001v1".to_owned();
+    dup.title = "Fresh Capability Isolation Study".to_owned();
     assert!(catalog.admit_paper(&dir, dup).is_ok());
     assert_eq!(catalog.papers.len(), 2);
 
@@ -555,6 +556,7 @@ fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
     let mut threat_paper = updated.papers[0].clone();
     threat_paper.canonical_id = "arxiv:2501.00099".to_owned();
     threat_paper.pinned_id = "2501.00099v1".to_owned();
+    threat_paper.title = "Indirect Injection Threat Evaluation".to_owned();
     threat_paper.relation = srx_research::model::SharbhRelation::Threat;
     updated
         .admit_paper(&dir, threat_paper)
@@ -562,6 +564,7 @@ fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
     let mut cp_paper = updated.papers[0].clone();
     cp_paper.canonical_id = "arxiv:2501.00100".to_owned();
     cp_paper.pinned_id = "2501.00100v1".to_owned();
+    cp_paper.title = "Safe Rust Sandboxing Counterpoint".to_owned();
     cp_paper.relation = srx_research::model::SharbhRelation::Counterpoint;
     updated
         .admit_paper(&dir, cp_paper)
@@ -598,10 +601,10 @@ fn strict_options_enforce_15_paper_floor_threat_and_counterpoint() {
     assert_eq!(
         ResearchCheckOptions::strict(),
         ResearchCheckOptions {
-            min_domain_papers: Some(15),
-            min_peer_reviewed_per_domain: Some(5),
+            min_domain_papers: Some(16),
+            min_peer_reviewed_per_domain: Some(6),
             min_recent_per_domain: Some(4),
-            min_adopt_per_domain: Some(3),
+            min_adopt_per_domain: Some(4),
             min_multi_claim_per_domain: Some(3),
             min_cached_pdf_per_domain: Some(3),
             min_threat_per_domain: Some(2),
@@ -610,6 +613,40 @@ fn strict_options_enforce_15_paper_floor_threat_and_counterpoint() {
             require_counterpoint_per_domain: true,
         }
     );
+}
+
+#[test]
+fn duplicate_title_across_channels_is_rejected_by_admit_and_check() {
+    let dir = temp_repo("duplicate-title");
+    seed_minimal_repo(&dir, valid_catalog_json());
+    let mut catalog =
+        Catalog::load(&dir.join(CATALOG_REL_PATH)).unwrap_or_else(|e| panic!("load failed: {e}"));
+
+    let mut cross_channel = catalog.papers[0].clone();
+    cross_channel.canonical_id = "doi:10.1145/9999999".to_owned();
+    cross_channel.pinned_id = "10.1145/9999999".to_owned();
+    cross_channel.channel = srx_research::model::SourceChannel::Doi;
+    cross_channel.title = "  defeating prompt-injections, by design! ".to_owned();
+
+    let err = catalog
+        .admit_paper(&dir, cross_channel.clone())
+        .err()
+        .unwrap_or_default();
+    assert!(err.contains("duplicates normalized title"), "err={err}");
+
+    catalog.papers.push(cross_channel);
+    catalog
+        .save(&dir.join(CATALOG_REL_PATH))
+        .unwrap_or_else(|e| panic!("save failed: {e}"));
+    write_rendered_views(&dir, &catalog, "0.0.1").unwrap_or_else(|e| panic!("render failed: {e}"));
+
+    let (_, violations) = check_repo(&dir, true).unwrap_or_else(|e| panic!("check failed: {e}"));
+    assert!(
+        violations.iter().any(|v| v.code == "DUPLICATE_TITLE"),
+        "violations={violations:?}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]

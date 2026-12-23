@@ -56,7 +56,7 @@ Query scholarly literature across four channels instead of arXiv alone:
 3. **OpenAlex (`openalex`):** Run broad discovery queries and citation checks using `mailto=sarvex.jatasra@gmail.com`.
 4. **IETF RFC Editor (`ietf-rfc`):** Resolve normative wire-protocol specifications (`RFC9000`, `RFC9114`, `RFC9420`).
 
-Deduplicate all admitted records on `canonical_id` (`arxiv:YYMM.NNNNN`, `doi:10.xxxx/...`, or `rfc:NNNN`). Record rejected candidates inside `rejected[]` in `research/catalog.yaml` so future sweeps skip them.
+Deduplicate all admitted records on `canonical_id` (`arxiv:YYMM.NNNNN`, `doi:10.xxxx/...`, or `rfc:NNNN`). `srx-research` also rejects cross-channel normalized-title duplicates (`DUPLICATE_TITLE`). Record rejected candidates inside `rejected[]` in `research/catalog.yaml` so future sweeps skip them.
 
 ## 4. Two-Gate Admission Contract
 
@@ -138,7 +138,7 @@ cargo xtask docs check
 
 You can also invoke these commands through the `srx research` front-door.
 
-* `research check --strict` enforces nine-axis domain floors: `min_domain_papers = 15`, `min_peer_reviewed = 5`, `min_recent = 4` (`2025+`), `min_adopt = 3`, `min_multi_claim = 3`, `min_cached_pdf = 3`, `min_threat = 2`, `min_counterpoint = 2`, `require_threat`, and `require_counterpoint`.
+* `research check --strict` enforces nine-axis domain floors: `min_domain_papers = 16`, `min_peer_reviewed = 6`, `min_recent = 4` (`2025+`), `min_adopt = 4`, `min_multi_claim = 3`, `min_cached_pdf = 3`, `min_threat = 2`, `min_counterpoint = 2`, `require_threat`, and `require_counterpoint`.
 * `.githooks/pre-commit` enforces `research check --strict`, `audit-citations`, and `audit-coverage --strict` on every commit outside worker mode.
 * `research audit-coverage --strict` requires evidence sections on five normative families: `active_specs`, `subsystem_features`, `active_adrs`, `active_principles`, and `active_design`. It accepts `## 6. Evidence Base` or `## Research Evidence Base` on core principles. It also enforces an `85%` catalog citation floor and a `75%` per-domain citation floor.
 
