@@ -223,3 +223,86 @@ fn plugin_rpc_lifecycle_safe_mode_cedar_and_cancel_token() -> Result<(), Box<dyn
     let _ = std::fs::remove_dir_all(&safe_ws);
     Ok(())
 }
+
+#[test]
+fn plugin_rpc_rejects_malformed_ids_scopes_digests_and_bidi()
+-> Result<(), Box<dyn std::error::Error>> {
+    let state_dir = temp_dir("bad-input-state");
+    let workspace = temp_dir("bad-input-ws");
+    let rt = DaemonRuntime::open(DaemonConfig::zero_config(
+        state_dir.clone(),
+        workspace.clone(),
+    ))?;
+    let valid_digest = format!("blake3:{}", "ab".repeat(32));
+    let base_install = PluginInstallReq {
+        plugin_id: "acme/lint".to_owned(),
+        bundle_cas_digest: valid_digest,
+        manifest_jcs_sha256: format!("sha256:{}", "cd".repeat(32)),
+        scope: "UserGlobal".to_owned(),
+        trust_rank: TrustRank::VerifiedArtifact,
+        license_spdx: "MIT".to_owned(),
+        source_uri: "file:///tmp/acme-lint".to_owned(),
+        tap_id: None,
+        activate: false,
+    };
+
+    for bad_id in [
+        "../evil",
+        "Acme/lint",
+        "acme/a..b",
+        "acme/bad\u{202E}id",
+        "noslash",
+    ] {
+        let mut req = base_install.clone();
+        req.plugin_id = bad_id.to_owned();
+        assert!(
+            rt.handle_rpc(
+                SocketPlane::Client,
+                &make_env(rpc_kind::PLUGIN_INSTALL, &req)?
+            )
+            .is_err(),
+            "expected bad plugin_id {bad_id:?} to fail"
+        );
+    }
+
+    let mut bad_digest = base_install.clone();
+    bad_digest.bundle_cas_digest = "md5:deadbeef".to_owned();
+    assert!(
+        rt.handle_rpc(
+            SocketPlane::Client,
+            &make_env(rpc_kind::PLUGIN_INSTALL, &bad_digest)?
+        )
+        .is_err()
+    );
+
+    let mut bad_scope = base_install;
+    bad_scope.scope = "UntrustedRoot".to_owned();
+    assert!(
+        rt.handle_rpc(
+            SocketPlane::Client,
+            &make_env(rpc_kind::PLUGIN_INSTALL, &bad_scope)?
+        )
+        .is_err()
+    );
+
+    let bad_revoke = PluginRevokeReq {
+        target_kind: PluginRevocationTargetKind::PluginId,
+        target_value: "acme/lint".to_owned(),
+        epoch: 1,
+        reason: "spoof\u{202E}reason".to_owned(),
+        tap_id: "local".to_owned(),
+        expires_ns: None,
+    };
+    assert!(
+        rt.handle_rpc(
+            SocketPlane::Client,
+            &make_env(rpc_kind::PLUGIN_REVOKE, &bad_revoke)?
+        )
+        .is_err()
+    );
+
+    drop(rt);
+    let _ = std::fs::remove_dir_all(&state_dir);
+    let _ = std::fs::remove_dir_all(&workspace);
+    Ok(())
+}

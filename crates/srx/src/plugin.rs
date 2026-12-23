@@ -415,8 +415,13 @@ fn open_kernel_store(state_dir: Option<PathBuf>) -> Result<KernelStore, String> 
 
 fn load_and_verify_bundle(path: &Path) -> Result<(srx_mcp::ParsedPluginManifest, String), String> {
     let manifest_path = path.join("plugin.toml");
-    let raw = fs::read_to_string(&manifest_path)
-        .map_err(|e| format!("read {} failed: {e}", manifest_path.display()))?;
+    let raw_bytes = crate::hub::read_regular_bounded(
+        &manifest_path,
+        srx_mcp::MAX_PLUGIN_MANIFEST_BYTES,
+        "plugin.toml",
+    )?;
+    let raw =
+        String::from_utf8(raw_bytes).map_err(|e| format!("plugin.toml is not valid UTF-8: {e}"))?;
     let known = BTreeSet::new();
     let parsed =
         parse_plugin_toml(&raw, &known, false).map_err(|e| format!("invalid plugin.toml: {e}"))?;
@@ -831,8 +836,13 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
             json,
         } => {
             let cfg_path = repo.join(".srx").join("plugins.toml");
-            let raw = fs::read_to_string(&cfg_path)
-                .map_err(|e| format!("read {} failed: {e}", cfg_path.display()))?;
+            let raw_bytes = crate::hub::read_regular_bounded(
+                &cfg_path,
+                srx_mcp::MAX_PLUGIN_MANIFEST_BYTES,
+                "plugins.toml",
+            )?;
+            let raw = String::from_utf8(raw_bytes)
+                .map_err(|e| format!("plugins.toml is not valid UTF-8: {e}"))?;
             let cfg =
                 parse_repo_plugins_toml(&raw).map_err(|e| format!("invalid plugins.toml: {e}"))?;
             let store = open_kernel_store(state_dir)?;

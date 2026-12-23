@@ -368,6 +368,7 @@ fn sync_verified_hub_tap_revokes_matching_plugins_and_blocks_rollback()
         targets_versions: BTreeMap::new(),
         revocation_epoch: 5,
         revocation_sha256: "dd".repeat(32),
+        display_shards: Vec::new(),
     };
     let rev = TufRevocationMetadata {
         epoch: 5,
@@ -420,6 +421,76 @@ fn sync_verified_hub_tap_revokes_matching_plugins_and_blocks_rollback()
                 "operator",
                 t0 + 1,
             )
+            .is_err()
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+#[test]
+fn plugin_store_rejects_bidi_control_and_oversized_fields() -> Result<(), Box<dyn std::error::Error>>
+{
+    let dir = temp_dir("hardening")?;
+    let store = KernelStore::open(&dir.join("srx-kernel.db"))?;
+    let t0 = 1_800_000_000_000_000_000i64;
+    let base_rec = PluginInstalledRecord {
+        plugin_id: "acme/clean".to_owned(),
+        bundle_cas_digest: format!("blake3:{}", "aa".repeat(32)),
+        manifest_jcs_sha256: format!("sha256:{}", "bb".repeat(32)),
+        scope: "UserGlobal".to_owned(),
+        state: PluginLifecycleState::Dormant,
+        trust_rank: TrustRank::VerifiedArtifact,
+        license_spdx: "MIT".to_owned(),
+        source_uri: "https://hub.sharbh.dev/acme/clean".to_owned(),
+        tap_id: None,
+        signer_key_pin: None,
+        transpiler_meta_jcs: None,
+        installed_ns: t0,
+        updated_ns: t0,
+    };
+
+    for bad_id in ["acme/\u{202E}evil", "acme/bad\nname", "acme/bad\0null"] {
+        let mut r = base_rec.clone();
+        r.plugin_id = bad_id.to_owned();
+        assert!(store.upsert_plugin_installed(&r, "operator", t0).is_err());
+    }
+    let mut long_uri = base_rec;
+    long_uri.source_uri = format!("https://hub.sharbh.dev/{}", "a".repeat(2048));
+    assert!(
+        store
+            .upsert_plugin_installed(&long_uri, "operator", t0)
+            .is_err()
+    );
+
+    let bad_approval = PluginRepoApprovalRecord {
+        repo_root_hash: [7u8; 32],
+        plugin_id: "acme/clean".to_owned(),
+        bundle_cas_digest: format!("blake3:{}", "aa".repeat(32)),
+        capability_set_sha256: format!("sha256:{}", "cc".repeat(32)),
+        signer_key_pin: None,
+        approval_surface: "Cli\nSpoof".to_owned(),
+        approved_by: "operator".to_owned(),
+        approved_ns: t0,
+    };
+    assert!(
+        store
+            .upsert_plugin_repo_approval(&bad_approval, t0)
+            .is_err()
+    );
+
+    let bad_rev = PluginRevocationRecord {
+        target_kind: PluginRevocationTargetKind::PluginId,
+        target_value: "acme/clean".to_owned(),
+        epoch: 1,
+        reason: "bad\u{202E}reason".to_owned(),
+        tap_id: "sharbh-hub".to_owned(),
+        revoked_at_ns: t0,
+        expires_ns: None,
+    };
+    assert!(
+        store
+            .upsert_plugin_revocation(&bad_rev, "operator", t0)
             .is_err()
     );
 

@@ -5,16 +5,17 @@ use crate::daemon::{
     browser_daemon_add_to_chat, browser_daemon_logs, browser_daemon_navigate, browser_daemon_open,
     browser_daemon_snapshot, call_daemon_mcp_tool, create_daemon_pair, create_daemon_run,
     create_daemon_schedule, create_daemon_worktree, decide_daemon_approval, delete_daemon_schedule,
-    dispatch_daemon_work, draft_daemon_learn, fetch_daemon_usage, fetch_daemon_worktree_diff,
-    fork_daemon_session, get_daemon_plan_item, grant_daemon_mcp_tool, kill_daemon_session,
-    kill_daemon_subagent, list_daemon_customizations, list_daemon_gates, list_daemon_pairs,
-    list_daemon_plan_items, list_daemon_schedules, list_daemon_subagents, message_daemon_subagent,
-    mutate_daemon_plan, query_daemon_mcp_grants, query_daemon_mcp_status, query_daemon_snapshot,
-    query_daemon_swarm_events, read_daemon_session, remove_daemon_worktree, resolve_daemon_gate,
-    revoke_daemon_mcp_tool, revoke_daemon_pair, run_daemon_mcp_probe, run_daemon_relay_probe,
-    run_daemon_schedule_now, run_daemon_verify_self_test, sanitize_terminal_output,
-    spawn_daemon_session, spawn_daemon_subagent, start_daemon_loop, stream_daemon_swarm_events,
-    toggle_daemon_schedule, update_daemon_run, update_daemon_worktree_card, write_daemon_session,
+    dispatch_daemon_work, draft_daemon_learn, explain_daemon_plugin, fetch_daemon_usage,
+    fetch_daemon_worktree_diff, fork_daemon_session, get_daemon_plan_item, grant_daemon_mcp_tool,
+    kill_daemon_session, kill_daemon_subagent, list_daemon_customizations, list_daemon_gates,
+    list_daemon_pairs, list_daemon_plan_items, list_daemon_plugins, list_daemon_schedules,
+    list_daemon_subagents, message_daemon_subagent, mutate_daemon_plan, query_daemon_mcp_grants,
+    query_daemon_mcp_status, query_daemon_snapshot, query_daemon_swarm_events, read_daemon_session,
+    remove_daemon_worktree, resolve_daemon_gate, revoke_daemon_mcp_tool, revoke_daemon_pair,
+    run_daemon_mcp_probe, run_daemon_relay_probe, run_daemon_schedule_now,
+    run_daemon_verify_self_test, sanitize_terminal_output, spawn_daemon_session,
+    spawn_daemon_subagent, start_daemon_loop, stream_daemon_swarm_events, toggle_daemon_schedule,
+    update_daemon_run, update_daemon_worktree_card, write_daemon_session,
 };
 use crate::error::WebError;
 use crate::security::{
@@ -23,8 +24,8 @@ use crate::security::{
 };
 use crate::ui::{
     PolicyProbeInput, TvWallboardView, WorkspaceView, build_app_css, build_icons_sprite_svg,
-    render_error_page, render_pairing_page, render_slug_page, render_tv_wallboard,
-    render_workspace_page,
+    render_error_page, render_pairing_page, render_plugin_catalog_html, render_slug_page,
+    render_tv_wallboard, render_workspace_page,
 };
 use crate::workspace::{
     WorkspaceDiffView, WorkspaceEntry, WorkspacePlanBoard, WorkspaceSearchHit,
@@ -4871,6 +4872,104 @@ fn dispatch(
                     );
                     HttpResponse::err_json(&err)
                 }
+            }
+        }
+        ("GET", "/api/v1/daemon/plugins") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let active = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_some();
+            if !active {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            match &cfg.state_dir {
+                Some(sd) => match list_daemon_plugins(sd) {
+                    Ok(resp) => HttpResponse::json(200, json!(resp)),
+                    Err(err) => HttpResponse::err_json(&err),
+                },
+                None => HttpResponse::err_json(&WebError::BadRequest(
+                    "No --state-dir configured.".to_owned(),
+                )),
+            }
+        }
+        ("GET", "/api/v1/daemon/plugins/explain") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let active = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_some();
+            if !active {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            let Some(plugin_id) = req.query.get("id").map(|s| s.as_str()) else {
+                return HttpResponse::err_json(&WebError::BadRequest(
+                    "Missing required plugin id query parameter.".to_owned(),
+                ));
+            };
+            if plugin_id.is_empty()
+                || plugin_id.len() > 128
+                || !plugin_id.contains('/')
+                || plugin_id.contains("..")
+                || plugin_id
+                    .chars()
+                    .any(|c| c.is_control() || is_bidi_override(c))
+            {
+                return HttpResponse::err_json(&WebError::BadRequest(
+                    "Invalid plugin id query parameter.".to_owned(),
+                ));
+            }
+            match &cfg.state_dir {
+                Some(sd) => match explain_daemon_plugin(sd, plugin_id) {
+                    Ok(resp) => HttpResponse::json(200, json!(resp)),
+                    Err(err) => HttpResponse::err_json(&err),
+                },
+                None => HttpResponse::err_json(&WebError::BadRequest(
+                    "No --state-dir configured.".to_owned(),
+                )),
+            }
+        }
+        ("GET", "/api/v1/daemon/plugins/panel") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let active = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_some();
+            if !active {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            match &cfg.state_dir {
+                Some(sd) => match list_daemon_plugins(sd) {
+                    Ok(resp) => HttpResponse::html(
+                        200,
+                        render_plugin_catalog_html(resp.safe_mode, &resp.plugins, &[]),
+                    ),
+                    Err(err) => HttpResponse::err_json(&err),
+                },
+                None => HttpResponse::err_json(&WebError::BadRequest(
+                    "No --state-dir configured.".to_owned(),
+                )),
             }
         }
         ("GET", "/api/v1/daemon/mcp/status") => {

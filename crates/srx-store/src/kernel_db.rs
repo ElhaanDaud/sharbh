@@ -5899,6 +5899,19 @@ impl KernelStore {
         actor: &str,
         now_ns: i64,
     ) -> Result<(), KernelError> {
+        validate_clean_field("plugin_id", &rec.plugin_id, 128)?;
+        validate_clean_field("bundle_cas_digest", &rec.bundle_cas_digest, 256)?;
+        validate_clean_field("manifest_jcs_sha256", &rec.manifest_jcs_sha256, 256)?;
+        validate_clean_field("scope", &rec.scope, 64)?;
+        validate_clean_field("license_spdx", &rec.license_spdx, 128)?;
+        validate_clean_field("source_uri", &rec.source_uri, 2048)?;
+        if let Some(tap_id) = rec.tap_id.as_deref() {
+            validate_clean_field("tap_id", tap_id, 128)?;
+        }
+        if let Some(pin) = rec.signer_key_pin.as_deref() {
+            validate_clean_field("signer_key_pin", pin, 256)?;
+        }
+        validate_clean_field("actor", actor, 128)?;
         let mut conn = self.lock()?;
         let tx = conn
             .transaction()
@@ -6061,6 +6074,14 @@ impl KernelStore {
         rec: &PluginRepoApprovalRecord,
         now_ns: i64,
     ) -> Result<(), KernelError> {
+        validate_clean_field("plugin_id", &rec.plugin_id, 128)?;
+        validate_clean_field("bundle_cas_digest", &rec.bundle_cas_digest, 256)?;
+        validate_clean_field("capability_set_sha256", &rec.capability_set_sha256, 256)?;
+        validate_clean_field("approval_surface", &rec.approval_surface, 64)?;
+        validate_clean_field("approved_by", &rec.approved_by, 128)?;
+        if let Some(pin) = rec.signer_key_pin.as_deref() {
+            validate_clean_field("signer_key_pin", pin, 256)?;
+        }
         let mut conn = self.lock()?;
         let tx = conn
             .transaction()
@@ -6195,6 +6216,10 @@ impl KernelStore {
         actor: &str,
         now_ns: i64,
     ) -> Result<u64, KernelError> {
+        validate_clean_field("target_value", &rec.target_value, 256)?;
+        validate_clean_field("reason", &rec.reason, 1024)?;
+        validate_clean_field("tap_id", &rec.tap_id, 128)?;
+        validate_clean_field("actor", actor, 128)?;
         if rec.target_kind == PluginRevocationTargetKind::BundleDigest && rec.expires_ns.is_some() {
             return Err(KernelError::Storage(
                 "BundleDigest revocations never expire".to_owned(),
@@ -6522,6 +6547,8 @@ impl KernelStore {
 
     /// Inserts or updates a static Git `Tap` row in `plugin_taps`.
     pub fn upsert_plugin_tap(&self, rec: &PluginTapRecord) -> Result<(), KernelError> {
+        validate_clean_field("tap_id", &rec.tap_id, 128)?;
+        validate_clean_field("trust_root_sha256", &rec.trust_root_sha256, 256)?;
         let conn = self.lock()?;
         conn.execute(
             "INSERT INTO plugin_taps (
@@ -6727,6 +6754,9 @@ impl KernelStore {
         actor: &str,
         now_ns: i64,
     ) -> Result<HubTapSyncReport, KernelError> {
+        validate_clean_field("tap_id", tap_id, 128)?;
+        validate_clean_field("trust_root_sha256", trust_root_sha256, 256)?;
+        validate_clean_field("actor", actor, 128)?;
         let mut conn = self.lock()?;
         let tx = conn
             .transaction()

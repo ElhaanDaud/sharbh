@@ -588,3 +588,270 @@ fn plugin_cli_via_daemon_fails_closed_when_offline() -> Result<(), Box<dyn std::
     let _ = std::fs::remove_dir_all(&state_dir);
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn plugin_cli_rejects_symlink_manifests() -> Result<(), Box<dyn std::error::Error>> {
+    let base = temp_dir("symlink-reject");
+    let real_manifest = base.join("real-plugin.toml");
+    std::fs::write(
+        &real_manifest,
+        "schema_version = 1\nid = \"acme/sym\"\nname = \"sym\"\nversion = \"0.1.0\"\nspdx_license = \"MIT\"\ndescription = \"sym\"\n",
+    )?;
+    let bundle_dir = base.join("bundle");
+    std::fs::create_dir_all(&bundle_dir)?;
+    std::os::unix::fs::symlink(&real_manifest, bundle_dir.join("plugin.toml"))?;
+
+    let val = Command::new(srx_bin())
+        .args(["plugin", "validate", bundle_dir.to_str().unwrap_or("")])
+        .output()?;
+    assert!(
+        !val.status.success(),
+        "symlink plugin.toml must fail closed"
+    );
+
+    let repo_dir = base.join("repo");
+    std::fs::create_dir_all(repo_dir.join(".srx"))?;
+    let real_repo_cfg = base.join("real-plugins.toml");
+    std::fs::write(&real_repo_cfg, "schema_version = 1\nplugins = []\n")?;
+    std::os::unix::fs::symlink(&real_repo_cfg, repo_dir.join(".srx/plugins.toml"))?;
+    let state_dir = base.join("state");
+
+    let vr = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "verify-repo",
+            repo_dir.to_str().unwrap_or(""),
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+        ])
+        .output()?;
+    assert!(
+        !vr.status.success(),
+        "symlink .srx/plugins.toml must fail closed"
+    );
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn live_srxd_via_daemon_plugin_lifecycle() -> Result<(), Box<dyn std::error::Error>> {
+    use std::process::Child;
+    use std::time::{Duration, Instant};
+
+    struct ChildGuard(Child);
+    impl Drop for ChildGuard {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    let exe = std::env::current_exe()?;
+    let srxd_bin = exe
+        .ancestors()
+        .map(|a| a.join("srxd"))
+        .find(|c| c.is_file())
+        .unwrap_or_else(|| {
+            panic!(
+                "missing srxd binary near {} (run `cargo build -p srxd --no-default-features` first)",
+                exe.display()
+            )
+        });
+
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let base = std::env::temp_dir().join(format!("sp-{}-{nanos:x}", std::process::id()));
+    let state_dir = base.join("s");
+    let work_dir = base.join("w");
+    let plugin_dir = base.join("d");
+    std::fs::create_dir_all(&state_dir)?;
+    std::fs::create_dir_all(&work_dir)?;
+
+    let init_out = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "init",
+            "acme/live",
+            "--dir",
+            plugin_dir.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        init_out.status.success(),
+        "init failed: {}",
+        String::from_utf8_lossy(&init_out.stderr)
+    );
+
+    let _srxd = ChildGuard(
+        Command::new(&srxd_bin)
+            .args([
+                "--state-dir",
+                state_dir.to_str().unwrap_or(""),
+                "--workspace",
+                work_dir.to_str().unwrap_or(""),
+            ])
+            .spawn()?,
+    );
+    let sock_path = state_dir.join("client.sock");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !sock_path.exists() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(sock_path.exists(), "srxd client.sock did not appear");
+
+    // 1. Install via daemon.
+    let inst = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "install",
+            plugin_dir.to_str().unwrap_or(""),
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--via-daemon",
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        inst.status.success(),
+        "install --via-daemon failed: {}",
+        String::from_utf8_lossy(&inst.stderr)
+    );
+
+    // 2. List via daemon.
+    let list = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "list",
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--via-daemon",
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        list.status.success(),
+        "list --via-daemon failed: {}",
+        String::from_utf8_lossy(&list.stderr)
+    );
+    let list_json: serde_json::Value = serde_json::from_slice(&list.stdout)?;
+    assert_eq!(list_json["plugins"][0]["plugin_id"], "acme/live");
+    let digest = list_json["plugins"][0]["bundle_cas_digest"]
+        .as_str()
+        .unwrap_or("")
+        .to_owned();
+    assert!(digest.starts_with("blake3:"));
+
+    // 3. Approve via daemon.
+    let approve = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "approve",
+            "acme/live",
+            "--digest",
+            &digest,
+            "--repo",
+            work_dir.to_str().unwrap_or(""),
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--via-daemon",
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        approve.status.success(),
+        "approve --via-daemon failed: {}",
+        String::from_utf8_lossy(&approve.stderr)
+    );
+
+    // 4. Explain via daemon.
+    let explain = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "explain",
+            "acme/live",
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--via-daemon",
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        explain.status.success(),
+        "explain --via-daemon failed: {}",
+        String::from_utf8_lossy(&explain.stderr)
+    );
+    let exp_json: serde_json::Value = serde_json::from_slice(&explain.stdout)?;
+    assert_eq!(exp_json["plugin"]["plugin_id"], "acme/live");
+    assert!(exp_json.get("cedar_decision").is_some());
+
+    // 5. Revoke via daemon.
+    let revoke = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "revoke",
+            "--kind",
+            "plugin-id",
+            "--value",
+            "acme/live",
+            "--reason",
+            "incident",
+            "--epoch",
+            "1",
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--via-daemon",
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        revoke.status.success(),
+        "revoke --via-daemon failed: {}",
+        String::from_utf8_lossy(&revoke.stderr)
+    );
+
+    // 6. Enable on revoked plugin must fail closed.
+    let enable = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "enable",
+            "acme/live",
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--via-daemon",
+        ])
+        .output()?;
+    assert!(
+        !enable.status.success(),
+        "enable on revoked plugin must fail closed"
+    );
+
+    // 7. Remove via daemon -> Purged.
+    let remove = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "remove",
+            "acme/live",
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--via-daemon",
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        remove.status.success(),
+        "remove --via-daemon failed: {}",
+        String::from_utf8_lossy(&remove.stderr)
+    );
+    let rm_json: serde_json::Value = serde_json::from_slice(&remove.stdout)?;
+    assert_eq!(rm_json["state"], "Purged");
+
+    drop(_srxd);
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}

@@ -412,6 +412,15 @@ fn finalize_manifest(
     validate_bundle_rel_paths("themes", &manifest.themes)?;
     validate_bundle_rel_paths("languages", &manifest.languages)?;
     validate_bundle_rel_paths("wasm_components", &manifest.wasm_components)?;
+    if manifest
+        .wasm_components
+        .iter()
+        .any(|p| p.to_ascii_lowercase().ends_with(".cwasm"))
+    {
+        return Err(deny(
+            "plugin manifest forbids precompiled .cwasm artifact; pin portable .wasm only",
+        ));
+    }
 
     if manifest.ui_slots.len() > MAX_MANIFEST_LIST_ENTRIES {
         return Err(deny("plugin ui_slots exceeds entry cap"));
@@ -584,6 +593,11 @@ fn collect_bundle_files(
         ) {
             return Err(deny(format!(
                 "plugin bundle forbids metadata entry '{name_str}'"
+            )));
+        }
+        if lower_name.ends_with(".cwasm") {
+            return Err(deny(format!(
+                "plugin bundle forbids precompiled .cwasm artifact '{name_str}'"
             )));
         }
         let child_rel = if rel.is_empty() {
@@ -1575,5 +1589,29 @@ digest = "blake3:000000000000000000000000000000000000000000000000000000000000000
 source = "path:./local"
 "#;
         assert!(parse_repo_plugins_toml(path_src).is_err());
+    }
+
+    #[test]
+    fn parse_plugin_toml_rejects_cwasm_component() {
+        let toml = r#"
+schema_version = 1
+id = "acme/wasm-bad"
+name = "Wasm Bad"
+version = "0.1.0"
+spdx_license = "MIT"
+description = "Reject precompiled cwasm"
+wasm_components = ["bin/plugin.cwasm"]
+"#;
+        assert!(parse_plugin_toml(toml, &BTreeSet::new(), false).is_err());
+    }
+
+    #[test]
+    fn merkle_rejects_cwasm_artifact() {
+        let base = temp_dir("cwasm");
+        let _ = fs::write(base.join("plugin.toml"), b"schema_version = 1\n");
+        let _ = fs::write(base.join("compiled.CWASM"), b"precompiled");
+        let err = compute_bundle_merkle_blake3(&base);
+        assert!(err.is_err());
+        let _ = fs::remove_dir_all(&base);
     }
 }

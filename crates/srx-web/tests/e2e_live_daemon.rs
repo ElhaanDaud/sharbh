@@ -1711,4 +1711,224 @@ done\n",
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);
     }
+
+    #[test]
+    fn live_srxd_plugin_routes_and_snapshot() {
+        use srx_proto::{
+            PluginApproveReq, PluginInstallReq, PluginRevocationTargetKind, PluginRevokeReq,
+            SurfaceKind, TrustRank, rpc_kind,
+        };
+
+        let srxd_bin = find_srxd();
+        let state_dir = temp_dir("ls");
+        let work_dir = temp_dir("lw");
+
+        let _srxd = ChildGuard(
+            Command::new(&srxd_bin)
+                .args([
+                    "--state-dir",
+                    &state_dir.to_string_lossy(),
+                    "--workspace",
+                    &work_dir.to_string_lossy(),
+                ])
+                .spawn()
+                .unwrap_or_else(|e| panic!("spawn srxd: {e}")),
+        );
+        let sock_path = state_dir.join("client.sock");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !sock_path.exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(50));
+        }
+        assert!(sock_path.exists(), "srxd client.sock did not appear");
+
+        let server = Arc::new(
+            WebServer::bind(WebSecurityConfig {
+                bind: "127.0.0.1:0".to_owned(),
+                root_dir: None,
+                workspace_dir: Some(work_dir.clone()),
+                state_dir: Some(state_dir.clone()),
+                relay_urls: Vec::new(),
+                egress: EgressTier::AirgapLocal,
+                allow_remote: false,
+            })
+            .unwrap_or_else(|e| panic!("bind web server: {e}")),
+        );
+        let addr = server.local_addr();
+
+        // 1. Unauthenticated request is rejected (401).
+        let h = spawn_one_shot(Arc::clone(&server));
+        let unauth = send_http(addr, "GET", "/api/v1/daemon/plugins", &[], "");
+        let _ = h.join();
+        assert_eq!(unauth.status, 401);
+
+        // Pair Operator + Observer sessions.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let op_page = send_http(addr, "POST", "/pair/local", &[], "");
+        let _ = h.join();
+        assert_eq!(op_page.status, 200);
+        let op_bearer = format!("Bearer {}", extract_form_token(&op_page.body));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let inv = send_http(
+            addr,
+            "POST",
+            "/api/v1/workspace/invite",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"role":"Observer","ttl_secs":60}"#,
+        );
+        let _ = h.join();
+        assert_eq!(inv.status, 200);
+        let iv: Value = serde_json::from_str(&inv.body).unwrap_or_default();
+        let handoff = iv["handoff_path"].as_str().unwrap_or("").to_owned();
+        let h = spawn_one_shot(Arc::clone(&server));
+        let obs_page = send_http(addr, "POST", &handoff, &[], "");
+        let _ = h.join();
+        assert_eq!(obs_page.status, 200);
+        let obs_bearer = format!("Bearer {}", extract_form_token(&obs_page.body));
+
+        // 2. Initial empty list.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let empty = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/plugins",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(empty.status, 200, "{}", empty.body);
+        let ej: Value = serde_json::from_str(&empty.body).unwrap_or_default();
+        assert_eq!(ej["safe_mode"], false);
+        assert_eq!(ej["plugins"].as_array().map(Vec::len), Some(0));
+
+        // 3. Install and approve plugin directly over UDS client plane.
+        let digest = format!("blake3:{}", "aa".repeat(32));
+        let mut rpc = LocalRpcClient::connect(&sock_path, SocketPlane::Client)
+            .unwrap_or_else(|e| panic!("connect srxd client.sock: {e}"));
+        let install_body = serde_json::to_vec(&PluginInstallReq {
+            plugin_id: "demo/web-e2e".to_owned(),
+            bundle_cas_digest: digest.clone(),
+            manifest_jcs_sha256: format!("sha256:{}", "bb".repeat(32)),
+            scope: "UserGlobal".to_owned(),
+            trust_rank: TrustRank::VerifiedArtifact,
+            license_spdx: "MIT".to_owned(),
+            source_uri: "file:///tmp/demo-web-e2e".to_owned(),
+            tap_id: None,
+            activate: true,
+        })
+        .unwrap_or_default();
+        rpc.call_raw(rpc_kind::PLUGIN_INSTALL, install_body)
+            .unwrap_or_else(|e| panic!("PLUGIN_INSTALL: {e}"));
+
+        let approve_body = serde_json::to_vec(&PluginApproveReq {
+            repo_root_hash_hex: "11".repeat(32),
+            plugin_id: "demo/web-e2e".to_owned(),
+            bundle_cas_digest: digest,
+            capability_set_sha256: format!("sha256:{}", "22".repeat(32)),
+            signer_key_pin: None,
+            approval_surface: SurfaceKind::Cli,
+            approved_by: "sarvex".to_owned(),
+            principal_kind: "User".to_owned(),
+        })
+        .unwrap_or_default();
+        rpc.call_raw(rpc_kind::PLUGIN_APPROVE, approve_body)
+            .unwrap_or_else(|e| panic!("PLUGIN_APPROVE: {e}"));
+
+        // 4. Both Operator and Observer can list and explain read-only.
+        for bearer in [&op_bearer, &obs_bearer] {
+            let h = spawn_one_shot(Arc::clone(&server));
+            let list = send_http(
+                addr,
+                "GET",
+                "/api/v1/daemon/plugins",
+                &[("Authorization", bearer)],
+                "",
+            );
+            let _ = h.join();
+            assert_eq!(list.status, 200, "{}", list.body);
+            assert!(list.body.contains("demo/web-e2e"), "{}", list.body);
+
+            let h = spawn_one_shot(Arc::clone(&server));
+            let explain = send_http(
+                addr,
+                "GET",
+                "/api/v1/daemon/plugins/explain?id=demo/web-e2e",
+                &[("Authorization", bearer)],
+                "",
+            );
+            let _ = h.join();
+            assert_eq!(explain.status, 200, "{}", explain.body);
+            assert!(explain.body.contains("cedar_decision"), "{}", explain.body);
+            assert!(explain.body.contains("crl_state"), "{}", explain.body);
+        }
+
+        // 5. Missing/invalid plugin id returns 400.
+        for bad_path in [
+            "/api/v1/daemon/plugins/explain",
+            "/api/v1/daemon/plugins/explain?id=bad..id",
+            "/api/v1/daemon/plugins/explain?id=noslash",
+        ] {
+            let h = spawn_one_shot(Arc::clone(&server));
+            let bad = send_http(addr, "GET", bad_path, &[("Authorization", &op_bearer)], "");
+            let _ = h.join();
+            assert_eq!(bad.status, 400, "expected 400 for {bad_path}: {}", bad.body);
+        }
+
+        // 6. Read-only HTML panel emits escaped catalog with zero scripts/styles/buttons.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let panel = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/plugins/panel",
+            &[("Authorization", &obs_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(panel.status, 200, "{}", panel.body);
+        let lower = panel.body.to_ascii_lowercase();
+        assert!(panel.body.contains("demo/web-e2e"), "{}", panel.body);
+        assert!(!lower.contains("<script"));
+        assert!(!lower.contains("style=\""));
+        assert!(!lower.contains("<button"));
+
+        // 7. query_daemon_snapshot exposes installed plugin.
+        let snap = srx_web::query_daemon_snapshot(Some(&state_dir));
+        assert!(snap.plugins.iter().any(|p| p.plugin_id == "demo/web-e2e"));
+
+        // 8. Revoking via UDS surfaces Revoked state on HTTP GET.
+        let revoke_body = serde_json::to_vec(&PluginRevokeReq {
+            target_kind: PluginRevocationTargetKind::PluginId,
+            target_value: "demo/web-e2e".to_owned(),
+            epoch: 1,
+            reason: "web-e2e-revoke".to_owned(),
+            tap_id: "local".to_owned(),
+            expires_ns: None,
+        })
+        .unwrap_or_default();
+        rpc.call_raw(rpc_kind::PLUGIN_REVOKE, revoke_body)
+            .unwrap_or_else(|e| panic!("PLUGIN_REVOKE: {e}"));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let after_rev = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/plugins",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(after_rev.status, 200, "{}", after_rev.body);
+        assert!(
+            after_rev.body.contains("\"state\":\"Revoked\""),
+            "{}",
+            after_rev.body
+        );
+
+        drop(_srxd);
+        let _ = fs::remove_dir_all(&state_dir);
+        let _ = fs::remove_dir_all(&work_dir);
+    }
 }

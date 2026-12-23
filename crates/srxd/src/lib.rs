@@ -3393,6 +3393,62 @@ impl DaemonRuntime {
         }
     }
 
+    fn has_unsafe_plugin_chars(s: &str) -> bool {
+        s.chars().any(|ch| {
+            ch.is_control()
+                || matches!(
+                    ch,
+                    '\u{061C}'
+                        | '\u{200E}'
+                        | '\u{200F}'
+                        | '\u{202A}'..='\u{202E}'
+                        | '\u{2066}'..='\u{2069}'
+                        | '\u{FEFF}'
+                )
+        })
+    }
+
+    fn validate_rpc_plugin_id(id: &str) -> Result<(), DaemonError> {
+        let valid_seg = |seg: &str| {
+            !seg.is_empty()
+                && !seg.contains("..")
+                && seg
+                    .as_bytes()
+                    .first()
+                    .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+                && seg.bytes().all(|b| {
+                    b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_' | b'.')
+                })
+        };
+        if id.is_empty() || id.len() > 128 || Self::has_unsafe_plugin_chars(id) {
+            return Err(DaemonError::BadRequest(format!("invalid plugin_id `{id}`")));
+        }
+        let mut parts = id.split('/');
+        let (Some(ns), Some(name), None) = (parts.next(), parts.next(), parts.next()) else {
+            return Err(DaemonError::BadRequest(format!("invalid plugin_id `{id}`")));
+        };
+        if !valid_seg(ns) || !valid_seg(name) {
+            return Err(DaemonError::BadRequest(format!("invalid plugin_id `{id}`")));
+        }
+        Ok(())
+    }
+
+    fn validate_rpc_plugin_text(
+        field: &str,
+        value: &str,
+        max_bytes: usize,
+    ) -> Result<(), DaemonError> {
+        if value.trim().is_empty()
+            || value.len() > max_bytes
+            || Self::has_unsafe_plugin_chars(value)
+        {
+            return Err(DaemonError::BadRequest(format!(
+                "invalid plugin field `{field}`"
+            )));
+        }
+        Ok(())
+    }
+
     fn handle_plugin_list(&self) -> Result<srx_proto::PluginListResp, DaemonError> {
         let now_ns = SystemClock.now_ns();
         let kernel = self
@@ -3429,6 +3485,30 @@ impl DaemonRuntime {
         &self,
         req: &srx_proto::PluginInstallReq,
     ) -> Result<srx_proto::PluginActionResp, DaemonError> {
+        Self::validate_rpc_plugin_id(&req.plugin_id)?;
+        Self::validate_rpc_plugin_text("bundle_cas_digest", &req.bundle_cas_digest, 256)?;
+        if !req.bundle_cas_digest.starts_with("blake3:")
+            && !req.bundle_cas_digest.starts_with("sha256:")
+        {
+            return Err(DaemonError::BadRequest(
+                "bundle_cas_digest must start with blake3: or sha256:".to_owned(),
+            ));
+        }
+        Self::validate_rpc_plugin_text("manifest_jcs_sha256", &req.manifest_jcs_sha256, 256)?;
+        if !matches!(
+            req.scope.as_str(),
+            "UserGlobal" | "TrustedRepoHead" | "BuiltIn" | "OrgMdm"
+        ) {
+            return Err(DaemonError::BadRequest(format!(
+                "invalid plugin scope `{}`",
+                req.scope
+            )));
+        }
+        Self::validate_rpc_plugin_text("license_spdx", &req.license_spdx, 128)?;
+        Self::validate_rpc_plugin_text("source_uri", &req.source_uri, 2048)?;
+        if let Some(tap_id) = req.tap_id.as_deref() {
+            Self::validate_rpc_plugin_text("tap_id", tap_id, 128)?;
+        }
         if req.activate && self.plugins_disabled() {
             return Err(DaemonError::Policy(
                 "cannot activate plugin while --safe-mode or --no-plugins is set".to_owned(),
@@ -3489,6 +3569,7 @@ impl DaemonRuntime {
         &self,
         req: &srx_proto::PluginActionReq,
     ) -> Result<srx_proto::PluginActionResp, DaemonError> {
+        Self::validate_rpc_plugin_id(&req.plugin_id)?;
         if self.plugins_disabled() {
             return Err(DaemonError::Policy(
                 "cannot enable plugin while --safe-mode or --no-plugins is set".to_owned(),
@@ -3550,6 +3631,7 @@ impl DaemonRuntime {
         &self,
         req: &srx_proto::PluginActionReq,
     ) -> Result<srx_proto::PluginActionResp, DaemonError> {
+        Self::validate_rpc_plugin_id(&req.plugin_id)?;
         let now_ns = SystemClock.now_ns();
         self.signal_plugin_cancel(&req.plugin_id);
         let kernel = self
@@ -3602,6 +3684,7 @@ impl DaemonRuntime {
         &self,
         req: &srx_proto::PluginActionReq,
     ) -> Result<srx_proto::PluginActionResp, DaemonError> {
+        Self::validate_rpc_plugin_id(&req.plugin_id)?;
         let now_ns = SystemClock.now_ns();
         self.signal_plugin_cancel(&req.plugin_id);
         let kernel = self
@@ -3693,6 +3776,21 @@ impl DaemonRuntime {
         &self,
         req: &srx_proto::PluginApproveReq,
     ) -> Result<srx_proto::PluginActionResp, DaemonError> {
+        Self::validate_rpc_plugin_id(&req.plugin_id)?;
+        Self::validate_rpc_plugin_text("bundle_cas_digest", &req.bundle_cas_digest, 256)?;
+        if !req.bundle_cas_digest.starts_with("blake3:")
+            && !req.bundle_cas_digest.starts_with("sha256:")
+        {
+            return Err(DaemonError::BadRequest(
+                "bundle_cas_digest must start with blake3: or sha256:".to_owned(),
+            ));
+        }
+        Self::validate_rpc_plugin_text("capability_set_sha256", &req.capability_set_sha256, 256)?;
+        Self::validate_rpc_plugin_text("approved_by", &req.approved_by, 128)?;
+        Self::validate_rpc_plugin_text("principal_kind", &req.principal_kind, 64)?;
+        if let Some(pin) = req.signer_key_pin.as_deref() {
+            Self::validate_rpc_plugin_text("signer_key_pin", pin, 256)?;
+        }
         let now_ns = SystemClock.now_ns();
         let repo_hash = decode_hex_32(&req.repo_root_hash_hex)?;
         let (tap_id, trust_origin, revoked, quarantined, crl_state) = {
@@ -3815,6 +3913,13 @@ impl DaemonRuntime {
         &self,
         req: &srx_proto::PluginRevokeReq,
     ) -> Result<srx_proto::PluginActionResp, DaemonError> {
+        if req.target_kind == srx_proto::PluginRevocationTargetKind::PluginId {
+            Self::validate_rpc_plugin_id(&req.target_value)?;
+        } else {
+            Self::validate_rpc_plugin_text("target_value", &req.target_value, 256)?;
+        }
+        Self::validate_rpc_plugin_text("reason", &req.reason, 1024)?;
+        Self::validate_rpc_plugin_text("tap_id", &req.tap_id, 128)?;
         let now_ns = SystemClock.now_ns();
         if req.target_kind == srx_proto::PluginRevocationTargetKind::PluginId {
             self.signal_plugin_cancel(&req.target_value);
@@ -3874,6 +3979,7 @@ impl DaemonRuntime {
         &self,
         req: &srx_proto::PluginActionReq,
     ) -> Result<srx_proto::PluginExplainResp, DaemonError> {
+        Self::validate_rpc_plugin_id(&req.plugin_id)?;
         let now_ns = SystemClock.now_ns();
         let (rec, crl_state, quarantined_reason, revoked) = {
             let kernel = self
