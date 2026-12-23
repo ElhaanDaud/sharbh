@@ -17,6 +17,7 @@ on:
       - "brand/**"
       - "learn/**"
       - "pitch/**"
+      - "crates/srx-pitch/**"
       - ".srx/allowed_signers"
       - "crates/srx-site/**"
       - "crates/srx-arcade/**"
@@ -63,9 +64,15 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = "release" ]; then
+            if [[ "$RELEASE_TAG" == pitch-* ]]; then
+              echo "Ignoring pitch release tag ${RELEASE_TAG} in product-release lookup."
+              echo "manifest_path=" >> "$GITHUB_OUTPUT"
+              echo "bench_receipt_path=" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             TAG="$RELEASE_TAG"
           else
-            TAG="$(gh release view --json tagName --jq .tagName 2>/dev/null || true)"
+            TAG="$(gh release list --limit 25 --json tagName,isDraft --jq '[.[] | select(.isDraft == false and (.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+")))] | .[0].tagName // ""' 2>/dev/null || true)"
           fi
           if [ -z "$TAG" ]; then
             echo "No published release found; building pre-GA website."
@@ -98,6 +105,77 @@ jobs:
             echo "bench_receipt_path=" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Resolve and verify signed pitch media release
+        id: pitch_rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f pitch/release.yaml ]; then
+            echo "No pitch/release.yaml present; skipping pitch media download."
+            echo "pitch_media_dir=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          read_yaml_str() {
+            local key="$1"
+            awk -v k="$key" '
+              $1 == k ":" {
+                sub("^[^:]*:[[:space:]]*", "");
+                gsub(/^["'\'']|["'\'']$/, "");
+                print;
+                exit
+              }
+            ' pitch/release.yaml
+          }
+          PTAG="$(read_yaml_str tag)"
+          EXPECTED_DIGEST="$(read_yaml_str sha256sums_digest)"
+          if ! [[ "$PTAG" =~ ^pitch-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?-r[1-9][0-9]*$ ]]; then
+            echo "ERROR: Invalid pitch release tag: ${PTAG}"
+            exit 1
+          fi
+          if ! [[ "$EXPECTED_DIGEST" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "ERROR: Invalid sha256sums_digest in pitch/release.yaml"
+            exit 1
+          fi
+          rm -rf /tmp/srx-pitch-media
+          mkdir -p /tmp/srx-pitch-media
+          gh release download "$PTAG" -p SHA256SUMS -p SHA256SUMS.sig -D /tmp/srx-pitch-media
+          ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s /tmp/srx-pitch-media/SHA256SUMS.sig < /tmp/srx-pitch-media/SHA256SUMS
+          ACTUAL_DIGEST="$(sha256sum /tmp/srx-pitch-media/SHA256SUMS | awk '{print $1}')"
+          if [ "$ACTUAL_DIGEST" != "$EXPECTED_DIGEST" ]; then
+            echo "ERROR: SHA256SUMS digest mismatch (expected ${EXPECTED_DIGEST}, got ${ACTUAL_DIGEST})"
+            exit 1
+          fi
+          MEDIA_KEYS=(video_mp4 audio_m4a audio_opus captions_vtt poster_png)
+          DOWNLOADED=0
+          for k in "${MEDIA_KEYS[@]}"; do
+            fname="$(read_yaml_str "$k")"
+            if [ -z "$fname" ]; then
+              continue
+            fi
+            case "$fname" in
+              *.mp4|*.m4a|*.opus|*.vtt|*.png) ;;
+              *)
+                echo "ERROR: Disallowed Pages pitch media extension: ${fname}"
+                exit 1
+                ;;
+            esac
+            gh release download "$PTAG" -p "$fname" -D /tmp/srx-pitch-media
+            (cd /tmp/srx-pitch-media && awk -v f="$fname" '$2 == f' SHA256SUMS | sha256sum -c -)
+            size_bytes="$(wc -c < "/tmp/srx-pitch-media/${fname}")"
+            if [ "$size_bytes" -gt 8388608 ]; then
+              echo "ERROR: Pitch media ${fname} (${size_bytes} B) exceeds 8 MiB limit"
+              exit 1
+            fi
+            DOWNLOADED=1
+          done
+          if [ "$DOWNLOADED" -eq 1 ]; then
+            echo "pitch_media_dir=/tmp/srx-pitch-media" >> "$GITHUB_OUTPUT"
+          else
+            echo "pitch_media_dir=" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build and check srx-arcade WASM assets
         shell: bash
         run: |
@@ -109,6 +187,7 @@ jobs:
           SRX_GIT_SHA: ${{ github.sha }}
           REL_MANIFEST: ${{ steps.rel.outputs.manifest_path }}
           BENCH_RECEIPT: ${{ steps.rel.outputs.bench_receipt_path }}
+          PITCH_MEDIA_DIR: ${{ steps.pitch_rel.outputs.pitch_media_dir }}
         shell: bash
         run: |
           EXTRA=()
@@ -117,6 +196,9 @@ jobs:
           fi
           if [ -n "$BENCH_RECEIPT" ]; then
             EXTRA+=(--bench-receipt "$BENCH_RECEIPT")
+          fi
+          if [ -n "$PITCH_MEDIA_DIR" ]; then
+            EXTRA+=(--pitch-media-dir "$PITCH_MEDIA_DIR")
           fi
           SRX_NO_PREBUILT=1 cargo xtask site build \
             --target website \
@@ -255,4 +337,17 @@ jobs:
           if echo "$inv_html" | grep -qE 'cdn-cgi/l/email-protection|\[email protected\]|email-decode\.min\.js|data-cfemail'; then
             echo "ERROR: Cloudflare email obfuscation leaked into /investors/"
             exit 1
+          fi
+          inv_hdrs=$(curl -sSI "${base}/investors/")
+          echo "$inv_hdrs" | grep -qi "script-src 'none'"
+          echo "$inv_hdrs" | grep -qi "media-src 'self'"
+          if [ -f pitch/release.yaml ]; then
+            mp4=$(awk '$1 == "video_mp4:" { sub("^[^:]*:[[:space:]]*", ""); gsub(/^["'\'']|["'\'']$/, ""); print; exit }' pitch/release.yaml)
+            if [ -n "$mp4" ]; then
+              range_code=$(curl -sS -o /dev/null -w "%{http_code}" -H "Range: bytes=0-1" "${base}/assets/pitch/media/${mp4}")
+              echo "${base}/assets/pitch/media/${mp4} Range -> HTTP ${range_code}"
+              test "$range_code" -eq 206
+              media_hdrs=$(curl -sSI "${base}/assets/pitch/media/${mp4}")
+              echo "$media_hdrs" | grep -qi "immutable"
+            fi
           fi
