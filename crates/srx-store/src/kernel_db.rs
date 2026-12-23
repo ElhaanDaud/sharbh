@@ -3227,7 +3227,7 @@ impl ResourceLeaseBroker for KernelStore {
         match insert_res {
             Ok(_) => {}
             Err(rusqlite::Error::SqliteFailure(err, _))
-                if err.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE =>
+                if err.extended_code.get() == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE =>
             {
                 if origin == LeaseOrigin::Local {
                     let victims = query_preemptible_guest_grants(&tx, true)?;
