@@ -3,7 +3,7 @@
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-23
 * **Version:** `0.0.1`
-* **Status:** Revised after Review
+* **Status:** Active
 * **Snapshot:** `origin/main` at `2955f994`
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Design Index](./README.md) | [Concept Brief](./sharbh.md) | [GTM Strategy](./gtm.md) | [Business Model](./business.md) | [Venture Readiness](./venture.md) | [Pitch Deck](./pitch.md) | [Dedicated Platforms](./platforms.md) | [Web Platform](./portal.md) | [Sovereignty](./sovereignty.md) | [Two-Track Pointer](./shulini.md) | [GUI Pointer](./gui.md) | [Brand System](../brand/DESIGN.md) | [Iconography](../brand/ICONOGRAPHY.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0019](../adr/0019-licensing.md) | [Workspace Rules](../AGENTS.md)
@@ -357,8 +357,8 @@ This specification holds zero implementation code. Make all edits inside a dedic
 
 ### Phase 2 — `srx-site` Layout, `og:image`, and Rendered-Output Guard
 
-#### 6. `crates/srx-site/src/verify.rs` and `crates/srx-site/assets/site.css` (Modify)
-* **Change:** Reuse existing `check_public_jargon_text` and `contains_banned_prx_token` in `verify.rs` to check rendered front-door HTML (do **not** add a new parser in `crates/srx-docgen/src/check.rs`). Keep `design/narrative.md` out of `load_guide_docs` (`ingest.rs`) because `guides/` sets `is_raw_corpus_page` in `verify.rs`. Flag consumer `SRX` only when uppercase `SRX` stands alone outside technical prefixes (`srx`, `srxd`, `srx-*`, `.srx/`). In `site.css`, add `.trinity-90-10` (full-width Sharbh card above a compact 2-column Act-2 row on desktop; stacked on mobile).
+#### 6. `crates/srx-site/src/verify.rs` and `crates/srx-site/assets/tokens.css` (Modify)
+* **Change:** Reuse existing `check_public_jargon_text` and `contains_banned_prx_token` in `verify.rs` to check rendered front-door HTML (do **not** add a new parser in `crates/srx-docgen/src/check.rs`). Note that `("narrative", "design/narrative.md")` is already surfaced in `ingest.rs` (`59041012`), where `guides/` sets `is_raw_corpus_page` in `verify.rs`. Flag consumer `SRX` only when uppercase `SRX` stands alone outside technical prefixes (`srx`, `srxd`, `srx-*`, `.srx/`). In `tokens.css` (embedded into `site.css`), add `.trinity-90-10` (full-width Sharbh card above a compact 2-column Act-2 row on desktop; stacked on mobile).
 
 #### 7. `crates/srx-site/src/routes.rs` and `crates/srx-site/src/ingest.rs` (Modify)
 * **Change:** In `routes.rs`, replace `grid grid-3` in `build_website` with `.trinity-90-10`. Remove clickable `app.sharbh.dev` launch links in `doc_shell`, `page_shell`, `build_website`, and `surfaces_body`; keep plain text `v0.3.0 staged — Access-Gated` on `/roadmap/` and `/surfaces/`. Confirm both `doc_shell` and `page_shell` point `og:image` to `brand/assets/social-banner.jpg` (minimalist triad icon per `ICONOGRAPHY.md`). Note the pre-existing duplicate `("icons", "design/icons.md")` in `ingest.rs` (`load_guide_docs`) for cleanup in a separate PR.

@@ -4,6 +4,8 @@
 
 schema_version = 1
 
+# Zone-2 iconography terms (e.g., Aghora, Ashtabhuja, Dakshinacara, Pratyangira,
+# Sharabheshwara, Shulini, Ugra-Shulini, Vamacara) are scoped to brand/ICONOGRAPHY.md §1.
 technical_names = [
   "ADE",
   "ANSI-16",
@@ -52,6 +54,7 @@ technical_names = [
   "DisplayShard",
   "EvidenceTier",
   "FencedSessionPivot",
+  "Flight Rules",
   "FoundationBridge",
   "FrameArena",
   "GSUB",
@@ -85,6 +88,7 @@ technical_names = [
   "MutedAsh STALE",
   "NO_COLOR",
   "Naga",
+  "Narrative Kernel",
   "NerdFont",
   "NerdFontMono",
   "Nikumbhila",
@@ -113,7 +117,10 @@ technical_names = [
   "Precedence",
   "Primitive",
   "QuotaWindowExhausted",
+  "Raspberry Pi",
   "Refinery",
+  "Register A",
+  "Register B",
   "RenderBackend",
   "RenderGuard",
   "ReportDraft",
@@ -140,9 +147,11 @@ technical_names = [
   "Sharabheshwara",
   "Sharbh Gateway",
   "Sharbh Hub",
+  "Sharbh Labs",
   "Sharbh Mono Nerd Font",
   "Sharbh Nerd Font",
   "Sharbh Symbols Nerd Font",
+  "Sharbh Trinity",
   "Shulini",
   "Shulni",
   "SparseStrips",
@@ -173,6 +182,7 @@ technical_names = [
   "UiStateStore",
   "UiTelemetrySink",
   "Urumi",
+  "VS Code",
   "Vamacara",
   "Vasuki",
   "VerificationEnvelope",
@@ -189,6 +199,7 @@ technical_names = [
   "WorkspaceMode",
   "ZDR",
   "ZdrAssurance",
+  "Zone-1",
   "aranya",
   "cpu-boot",
   "crlState",

@@ -28,7 +28,9 @@ The operating entity forms at `Pilot #1 LOI` (the first enterprise pilot Letter 
 
 **Why Wave 1 narrows the `M0` ban:** [Venture Readiness](./venture.md) and [Narrative Playbook](./narrative.md) block pitch decks during `M0` (pre-code hygiene) to stop scope sprawl and hype. Wave 1 ships only a minimal, zero-JS informational thesis page from existing crates so angel conversations have one accurate URL before `M1` (`Checkpoint 0C`: runnable CLI/TUI plus `Cedar` proxy). Optional `.pptx`, audio, and video deliverables (**Wave 2**) stay deferred until `Checkpoint 0C` finishes and investors request them.
 
-### Seven-Document Strategic Scope Split
+### Strategic Document Ownership
+
+See [design/README.md](./README.md) for the full design index. Verbal identity rules, locked taglines, and phonetics live in `design/voice.md` (`brand/VOICE.md`).
 
 | Document | Single-Source Scope |
 | :--- | :--- |
@@ -37,10 +39,11 @@ The operating entity forms at `Pilot #1 LOI` (the first enterprise pilot Letter 
 | [Dedicated Platforms](./platforms.md) | Wire contracts, `TUF` and `DSSE` trust, and six-origin isolation. |
 | [Business Model](./business.md) | Commercial model, `Apache-2.0` vs. paid boundary, pricing hypothesis, and `Pilot #1 LOI` setup. |
 | [Venture Readiness](./venture.md) | Trinity `90/10` priority, `M0`–`M4` proof gates, angel economics, and maintainer continuity. |
-| [Narrative Playbook](./narrative.md) | Narrative spine, phonetics, visual registers (`Register A` vectors vs. `Register B` art), and copy rules. |
-| `pitch.md` (this doc) | Canonical `pitch/deck.yaml`, zero-JS `sharbh.dev/investors/` deck, `16:9` PDF printing, and Wave 2 trigger rules. |
+| [Narrative Playbook](./narrative.md) | Trinity `90/10` stop-loss arc, Eight Flight Rules, 3-Rung ladder, cultural airlock, and visual registers (`Register A` vs. `Register B`). |
+| [Sovereignty Defense](./sovereignty.md) | IP walls, trademark clearance (`OQ-S3(b)`), and `Apache-2.0` license defense. |
+| `pitch.md` (this doc) | Canonical `pitch/deck.yaml`, zero-JS `sharbh.dev/investors/` deck, `16:9` PDF export, and Wave 2 trigger rules. |
 
-Companion docs [Diligence Guide](./diligence.md) (`M0` interview rubric) and [Sovereignty Defense](./sovereignty.md) (IP, trademark, and license walls) stay separate.
+Companion doc [Diligence Guide](./diligence.md) (`M0` interview rubric) stays separate.
 
 ---
 

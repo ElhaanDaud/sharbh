@@ -18,9 +18,9 @@ This document defines milestone proof gates and angel-readiness framing for the 
 * **Optional Pillar 2** (`SharbhDev/hub` and `SharbhDev/gateway`): Opt-in `Apache-2.0` sibling repositories for post-`v0.1.0` GA catalog and prepaid routing. [platforms.md](./platforms.md) and [ADR-0014](../adr/0014-platforms.md) own their contracts.
 * **Sharbh Labs Submodules**: `Prangri` (`./prangri`, `SharbhDev/prangri`, edge UI for `512 MiB` boards) and `Shulni` (`./shulni`, `SharbhDev/shulni`, systems language) hold gated Act-2 R&D scope. Pointer files `shulini.md` and `adr/0009-shulini.md` keep the legacy `Shulini` spelling.
 
-### Seven-Document Strategic Split
+### Strategic Document Ownership
 
-This document owns angel-readiness sequencing, 90/10 repository priority, stop-loss links, and milestone metrics.
+This document owns angel-readiness sequencing, 90/10 repository priority, stop-loss links, and milestone metrics. See [design/README.md](./README.md) for the full design index.
 
 | Document | Single-Source Scope |
 | :--- | :--- |
@@ -29,8 +29,11 @@ This document owns angel-readiness sequencing, 90/10 repository priority, stop-l
 | [platforms.md](./platforms.md) | Wire contracts, `TUF` + `DSSE` trust, `ZdrAssurance`, and six-origin isolation ([ADR-0014](../adr/0014-platforms.md)). |
 | [business.md](./business.md) | `Apache-2.0` vs. commercial boundary, pricing bands, pilot credit, legal setup, and risk frameworks. |
 | `venture.md` (this doc) | Trinity 90/10 priority, `M0`–`M4` proof gates, angel economics, and bus-factor controls. |
-| [narrative.md](./narrative.md) | Spine, headline order, phonetics, cultural airlock, visual registers, and copy projection. |
-| [pitch.md](./pitch.md) | Canonical `pitch/deck.yaml`, zero-JS `sharbh.dev/investors/` deck, `16:9` print PDF, and Wave 2 trigger rules. |
+| [narrative.md](./narrative.md) | Trinity `90/10` stop-loss arc, Eight Flight Rules, 3-Rung ladder, cultural airlock, and visual registers. |
+| [pitch.md](./pitch.md) | Canonical `pitch/deck.yaml`, zero-JS `sharbh.dev/investors/` deck, `16:9` PDF export, and Wave 2 trigger rules. |
+| [sovereignty.md](./sovereignty.md) | IP walls, trademark clearance (`OQ-S3(b)`), and `Apache-2.0` license defense. |
+
+Verbal identity rules, locked taglines, phonetics, and bounded copy slots live in `design/voice.md` (`brand/VOICE.md`).
 
 For exact crate counts across releases, see [roadmap.md](./roadmap.md). Root [Cargo.toml](../Cargo.toml) excludes `8` standalone tool crates (including `srx-font`) plus `3` non-tool packages (`srx-pqc-sys`, `srx-arcade`, `srx-arcade-sys`).
 

@@ -27,9 +27,9 @@ Primary commercial revenue comes from a separate, self-hosted offering (`SharbhD
 
 An optional post-`v0.1.0` general availability (`GA`) convenience service, **Sharbh Gateway** (`SharbhDev/gateway`, [Dedicated Platforms](./platforms.md), [ADR-0014](../adr/0014-platforms.md)), stays outside this core enterprise model. It offers prepaid `metered` and quota-capped `pack` inference routing for teams that opt in. It never activates in `AirgapLocal` and never adds markup to Bring Your Own Key (`BYOK`) or local open-weight models. Launch of hosted Gateway operations requires a separate post-GA profit-and-loss brief.
 
-### Seven-Document Scope Split
+### Strategic Document Ownership
 
-This document owns commercial strategy and keeps architecture, product-led growth (`PLG`), and wire contracts in their dedicated docs.
+This document owns commercial strategy and keeps architecture, product-led growth (`PLG`), and wire contracts in their dedicated docs. See [design/README.md](./README.md) for the full design index.
 
 | Document | Single-Source Scope |
 | :--- | :--- |
@@ -38,8 +38,10 @@ This document owns commercial strategy and keeps architecture, product-led growt
 | [Dedicated Platforms](./platforms.md) | Wire contracts, `The Update Framework (TUF)` and `Dead Simple Signing Envelope (DSSE)` manifest trust, and six-origin isolation ([ADR-0014](../adr/0014-platforms.md)). |
 | `business.md` (this doc) | Commercial model, `Apache-2.0` vs. paid boundary, packaging, pricing hypothesis, unit economics, and commercial risk frameworks. |
 | [Venture Readiness](./venture.md) | Trinity 90/10 priority, `M0`–`M4` proof gates, angel-readiness economics, and bus-factor controls. |
-| [Narrative Playbook](./narrative.md) | Spine, headline order, phonetics, cultural airlock, visual registers, and copy projection. |
-| [Pitch Deck](./pitch.md) | Canonical `pitch/deck.yaml`, zero-JS `sharbh.dev/investors/` deck, `16:9` print PDF, and Wave 2 trigger rules. |
+| [Narrative Playbook](./narrative.md) | Trinity `90/10` stop-loss arc, Eight Flight Rules, 3-Rung ladder, cultural airlock, and visual registers. |
+| [Pitch Deck](./pitch.md) | Canonical `pitch/deck.yaml`, zero-JS `sharbh.dev/investors/` deck, `16:9` PDF export, and Wave 2 trigger rules. |
+
+Verbal identity rules, locked taglines, phonetics, and bounded copy slots live in `design/voice.md` (`brand/VOICE.md`).
 
 ### Buyer-Facing Value Translation Table
 
