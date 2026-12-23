@@ -17,6 +17,7 @@ This directory contains Sharbh architecture and technical design documents. Exte
 | [business.md](./business.md) | Business model, two-pillar revenue architecture, Apache-2.0 boundary, pricing, control plane, and commercial risk frameworks. |
 | [venture.md](./venture.md) | Organic angel-investor readiness, 90/10 Trinity (`Sharbh`, `Prangri`, `Shulni`) framing, signed `bench-hooks` receipts, and proof gates. |
 | [diligence.md](./diligence.md) | M0 CISO discovery interview guide, scoring rubric, and 90-second technical angel diligence checklist. |
+| [proof.md](./proof.md) | Deterministic 4-layer offline security containment proof (`srx verify drill`, `sharbh.attack-proof/v1`), runtime seam fixes, and signed multi-OS web receipts. |
 | [narrative.md](./narrative.md) | Canonical Trinity narrative architecture: 90/10 stop-loss arc, Eight Flight Rules, 3-Rung ladder, cultural airlock, and visual registers. |
 | [voice.md](./voice.md) | Operational Verbal Identity Kit spec for `brand/VOICE.md` across `sharbh`, `shulni`, and `prangri` (locked taglines, phonetics, social caps, `Apache-2.0` guardrails). |
 | [pitch.md](./pitch.md) | Sharbh Trinity pitch deck (`.pptx`, `.pdf`, audio, video), signed release lane, and `/investors/` web presentation. |
