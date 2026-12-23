@@ -559,6 +559,25 @@ fn package_linux_macos_tv_web_hardening() {
         );
     }
 
+    let bsdtar_root = temp_dir("windows-bsdtar-resolver");
+    assert_eq!(
+        srx_xtask::package::windows_bsdtar_path_from(None),
+        PathBuf::from("tar")
+    );
+    assert_eq!(
+        srx_xtask::package::windows_bsdtar_path_from(Some(bsdtar_root.as_os_str())),
+        PathBuf::from("tar")
+    );
+    let sys32 = bsdtar_root.join("System32");
+    fs::create_dir_all(&sys32).unwrap_or_else(|e| panic!("create System32: {e}"));
+    let fake_tar = sys32.join("tar.exe");
+    fs::write(&fake_tar, b"").unwrap_or_else(|e| panic!("write fake tar.exe: {e}"));
+    assert_eq!(
+        srx_xtask::package::windows_bsdtar_path_from(Some(bsdtar_root.as_os_str())),
+        fake_tar
+    );
+    let _ = fs::remove_dir_all(&bsdtar_root);
+
     assert!(rustc_meets_min_version(
         "rustc 1.95.0 (abcd 2026-01-01)",
         1,

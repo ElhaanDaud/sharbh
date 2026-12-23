@@ -2403,11 +2403,7 @@ fn smoke_extract_archive(archive: &Path, extract_dir: &Path) -> Result<(), Strin
         }
         #[cfg(windows)]
         {
-            let tar_bin = env::var_os("SystemRoot")
-                .map(PathBuf::from)
-                .map(|sr| sr.join("System32").join("tar.exe"))
-                .filter(|p| p.is_file())
-                .unwrap_or_else(|| PathBuf::from("tar"));
+            let tar_bin = package::windows_bsdtar_path();
             let listed = Command::new(&tar_bin).arg("-tf").arg(archive).output();
             match listed {
                 Ok(list) if list.status.success() => {

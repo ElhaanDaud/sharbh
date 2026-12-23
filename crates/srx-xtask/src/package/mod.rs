@@ -1040,6 +1040,18 @@ pub fn create_tar_zst(stage: &Path, out_archive: &Path) -> Result<(), String> {
     Ok(())
 }
 
+pub fn windows_bsdtar_path_from(system_root: Option<&std::ffi::OsStr>) -> PathBuf {
+    system_root
+        .map(PathBuf::from)
+        .map(|sr| sr.join("System32").join("tar.exe"))
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| PathBuf::from("tar"))
+}
+
+pub fn windows_bsdtar_path() -> PathBuf {
+    windows_bsdtar_path_from(env::var_os("SystemRoot").as_deref())
+}
+
 pub fn create_zip(stage: &Path, out_archive: &Path) -> Result<(), String> {
     let abs_out = resolve_abs_path(out_archive)?;
     let abs_stage = resolve_abs_path(stage)?;
@@ -1059,8 +1071,9 @@ pub fn create_zip(stage: &Path, out_archive: &Path) -> Result<(), String> {
         return run_cmd(cmd, "zip");
     }
     if cfg!(windows) {
-        if command_exists("tar") {
-            let mut cmd = Command::new("tar");
+        let tar_bin = windows_bsdtar_path();
+        if tar_bin.is_file() || command_exists("tar") {
+            let mut cmd = Command::new(&tar_bin);
             cmd.args(["-a", "-cf"])
                 .arg(&abs_out)
                 .arg("-C")
@@ -1069,17 +1082,23 @@ pub fn create_zip(stage: &Path, out_archive: &Path) -> Result<(), String> {
             if run_cmd(cmd, "tar").is_ok() {
                 return Ok(());
             }
+            let _ = fs::remove_file(&abs_out);
         }
         validate_cli_path(&abs_stage, "archive stage")?;
         validate_cli_path(&abs_out, "archive output")?;
         let stage_glob = abs_stage.join("*").to_string_lossy().replace('\'', "''");
         let out_escaped = abs_out.to_string_lossy().replace('\'', "''");
         let ps_cmd = format!(
-            "Compress-Archive -Path '{stage_glob}' -DestinationPath '{out_escaped}' -Force"
+            "$ErrorActionPreference = 'Stop'; Compress-Archive -Path '{stage_glob}' -DestinationPath '{out_escaped}' -Force"
         );
-        let mut cmd = Command::new("powershell");
+        let (shell, label) = if command_exists("pwsh") {
+            ("pwsh", "pwsh Compress-Archive")
+        } else {
+            ("powershell", "powershell Compress-Archive")
+        };
+        let mut cmd = Command::new(shell);
         cmd.args(["-NoProfile", "-Command", &ps_cmd]);
-        return run_cmd(cmd, "powershell Compress-Archive");
+        return run_cmd(cmd, label);
     }
     Err("zip not found.".to_owned())
 }
