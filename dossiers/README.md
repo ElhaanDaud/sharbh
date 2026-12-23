@@ -143,6 +143,7 @@
 | OpenRig | [openrig](./openrig/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | Kaku | [kaku](./kaku/README.md) | Open-source, **MIT** | **Supersede** |
 | Atuin | [atuin](./atuin/README.md) | Open-source, **MIT** | **Supersede** |
+| Nushell | [nushell](./nushell/README.md) | Open-source, **MIT** | **Interop** |
 
 ### 2. Multi-Agent Orchestrators & Worktree Control Planes
 
@@ -507,6 +508,8 @@
 | LM Evaluation Harness | [lm-eval-harness](./lm-eval-harness/README.md) | Open-source, **MIT** | **Interop** |
 | Marker | [marker](./marker/README.md) | Split: **Apache-2.0** code / modified **`OpenRAIL-M`** weights | **Supersede** |
 | OpenCompass | [opencompass](./opencompass/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Unstructured | [unstructured](./unstructured/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| LMMs-Eval | [lmms-eval](./lmms-eval/README.md) | Open-source, **MIT** | **Interop** |
 
 ### 8D. AI-Specific & LLM-Native Programming Languages
 
@@ -595,6 +598,7 @@
 | Convex Backend | [convex-backend](./convex-backend/README.md) | Source-available, **`FSL-1.1-Apache-2.0`** | **Disqualified** |
 | libSQL | [libsql](./libsql/README.md) | Open-source, **MIT** | **Interop** |
 | Vespa | [vespa](./vespa/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Dragonfly | [dragonfly](./dragonfly/README.md) | Source-available, **`DSAL`** *(`100`-vCPU Production Use cap)* | **Disqualified** |
 
 ### 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
 
@@ -655,6 +659,7 @@
 | just | [just](./just/README.md) | Open-source, **CC0-1.0** | **Interop** |
 | Typst | [typst](./typst/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Prefect | [prefect](./prefect/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Dagster | [dagster](./dagster/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 13. Voice-First Coding, Dictation & Accessibility (Domain E)
 
@@ -753,6 +758,9 @@
 | foremerge | [foremerge](./foremerge/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | Vercel Board | [vercel-board](./vercel-board/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | GitHub MCP Server | [github-mcp-server](./github-mcp-server/README.md) | Open-source, **MIT** | **Interop** |
+| Tantivy | [tantivy](./tantivy/README.md) | Open-source, **MIT** | **Foundation** |
+| ripgrep | [ripgrep](./ripgrep/README.md) | Open-source, **Dual `Unlicense OR MIT`** | **Foundation** |
+| Lazygit | [lazygit](./lazygit/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
 
