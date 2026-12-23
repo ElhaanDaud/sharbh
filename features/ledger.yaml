@@ -1812,6 +1812,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: crossplane
+    name: Crossplane
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/crossplane/README.md
+    local_checkout: null
+    upstream_repo: crossplane/crossplane
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: crush
     name: Crush (charmbracelet/crush)
     track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
@@ -2121,6 +2133,18 @@ sources:
     local_checkout: null
     upstream_repo: langgenius/dify
     poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: dive
+    name: dive
+    track: "Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)"
+    verdict: Supersede
+    license: "Open-source, MIT (LICENSE)"
+    dossier_path: dossiers/dive/README.md
+    local_checkout: null
+    upstream_repo: wagoodman/dive
+    poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -3468,6 +3492,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v0.0.11
     last_polled_at: 2026-12-20
+  - slug: istio
+    name: Istio
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/istio/README.md
+    local_checkout: null
+    upstream_repo: istio/istio
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: jac
     name: Jac (jaseci-labs/jac)
     track: Section 8D. AI-Specific & LLM-Native Programming Languages
@@ -6420,6 +6456,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: skaffold
+    name: Skaffold
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/skaffold/README.md
+    local_checkout: null
+    upstream_repo: GoogleContainerTools/skaffold
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: skill-catalogs
     name: Skill Catalogs and Domain Guideline Packs
     track: "Section 7. Agent Skills, Spec-Driven Methodologies, and Planning Harnesses"
@@ -6585,6 +6633,18 @@ sources:
     local_checkout: null
     upstream_repo: steel-dev/steel-browser
     poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: stern
+    name: Stern
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Supersede
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/stern/README.md
+    local_checkout: null
+    upstream_repo: stern/stern
+    poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -6792,6 +6852,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: task
+    name: Task
+    track: "Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)"
+    verdict: Supersede
+    license: "Open-source, MIT (LICENSE)"
+    dossier_path: dossiers/task/README.md
+    local_checkout: null
+    upstream_repo: go-task/task
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: taskmaster
     name: Taskmaster
     track: "Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses"
@@ -6840,6 +6912,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: tempo
+    name: Grafana Tempo
+    track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
+    verdict: Disqualified
+    license: "Strong network copyleft, AGPL-3.0 *(excluded from source, template, schema, and runtime linkage; LICENSE, LICENSING.md)"
+    dossier_path: dossiers/tempo/README.md
+    local_checkout: null
+    upstream_repo: grafana/tempo
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: temporal
     name: Temporal (temporalio/temporal)
     track: Section 8B. Rust Agent SDKs & Cross-Language Frameworks
@@ -6852,6 +6936,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v1.33.0
     last_polled_at: 2026-12-20
+  - slug: tetragon
+    name: Tetragon
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/tetragon/README.md
+    local_checkout: null
+    upstream_repo: cilium/tetragon
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: theia-ide
     name: Theia IDE / Theia AI
     track: Section 3. Code Editors & Full IDEs
@@ -60377,6 +60473,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: d029dd017662c7c0
+  - id: FEAT-CROSSPLANE-001
+    kind: feature
+    source_slug: crossplane
+    source_name: Crossplane
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Kubernetes as control-plane IaC
+    summary: "Turns Kubernetes into a continuous reconciliation engine for cloud databases, buckets, networks, and SaaS APIs (XRD, Composition, Provider)."
+    origin: dossier
+    origin_ref: dossiers/crossplane/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 65d815110d76f419
+  - id: FEAT-CROSSPLANE-002
+    kind: feature
+    source_slug: crossplane
+    source_name: Crossplane
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Offline Composition rendering
+    summary: crossplane render evaluates Composition pipelines locally without requiring live cloud provider credentials.
+    origin: dossier
+    origin_ref: dossiers/crossplane/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ffca62f727966aa0
+  - id: FEAT-CROSSPLANE-003
+    kind: feature
+    source_slug: crossplane
+    source_name: Crossplane
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Immutable OCI digest functions (v2.5.0)
+    summary: "Pins Function packages by cryptographic OCI digest, hardening supply-chain integrity inside pipelines."
+    origin: dossier
+    origin_ref: dossiers/crossplane/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a21b41aa5bc668d4
+  - id: FEAT-CROSSPLANE-004
+    kind: feature
+    source_slug: crossplane
+    source_name: Crossplane
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Function-controlled deletion (v2.5.0)
+    summary: Lets pipeline functions govern teardown sequencing safely alongside garbage collection of stale CompositionRevisions.
+    origin: dossier
+    origin_ref: dossiers/crossplane/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2056bd7e4962d17a
+  - id: FEAT-CROSSPLANE-005
+    kind: feature
+    source_slug: crossplane
+    source_name: Crossplane
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: High cloud-credential blast radius
+    summary: "Cluster ProviderConfig objects hold broad cloud IAM rights (AWS, GCP, Azure) creating or deleting real infrastructure continuously."
+    origin: dossier
+    origin_ref: dossiers/crossplane/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3045e5e489b1c9cd
+  - id: FEAT-CROSSPLANE-006
+    kind: feature
+    source_slug: crossplane
+    source_name: Crossplane
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh keeps local agent orchestration pure Rust (srxd, srx-sandbox) and invokes external crossplane render (Apache-2.0) strictly as optional offline Interop with stripped cloud..."
+    origin: dossier
+    origin_ref: dossiers/crossplane/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4791e08d4c862707
+  - id: FEAT-CROSSPLANE-007
+    kind: feature
+    source_slug: crossplane
+    source_name: Crossplane
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Leads Kubernetes-native control-plane IaC (12,329 stars, Apache-2.0, v2.5.0) with OCI d..."
+    summary: "Leads Kubernetes-native control-plane IaC (12,329 stars, Apache-2.0, v2.5.0) with OCI digest function pinning, offline render, revision GC, and CNCF graduated governance."
+    origin: dossier
+    origin_ref: dossiers/crossplane/README.md#L175
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ed1633db662e1dfb
   - id: FEAT-CRUSH-001
     kind: feature
     source_slug: crush
@@ -69917,6 +70153,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 6450b628e019f5da
+  - id: FEAT-DIVE-001
+    kind: feature
+    source_slug: dive
+    source_name: dive
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Per-layer filesystem diffing
+    summary: "Unpacks OCI/Docker image tar layers via stereoscope (v0.3.4) and highlights added, modified, and deleted paths inside each layer."
+    origin: dossier
+    origin_ref: dossiers/dive/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6e27bb33481fcfb3
+  - id: FEAT-DIVE-002
+    kind: feature
+    source_slug: dive
+    source_name: dive
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Image efficiency scoring
+    summary: "Calculates wasted bytes caused by files overwritten or removed across layers, exposing a single percentage score for CI budgets (--ci)."
+    origin: dossier
+    origin_ref: dossiers/dive/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 587589ec3ebe3e74
+  - id: FEAT-DIVE-003
+    kind: feature
+    source_slug: dive
+    source_name: dive
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Split-pane TUI workflow
+    summary: "Displays layer list, cumulative file tree, and metadata side by side inside a gocui (v1.1.0) terminal layout."
+    origin: dossier
+    origin_ref: dossiers/dive/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fb979fe5e56b43fc
+  - id: FEAT-DIVE-004
+    kind: feature
+    source_slug: dive
+    source_name: dive
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Static archive inspection
+    summary: Can analyze exported docker-archive / OCI tarballs without running untrusted container entrypoints.
+    origin: dossier
+    origin_ref: dossiers/dive/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 19c69cf74a6cdccb
+  - id: FEAT-DIVE-005
+    kind: feature
+    source_slug: dive
+    source_name: dive
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Host daemon risk
+    summary: "Default mode talks to the local Docker socket, exposing privileged daemon access if pointed at unverified images or run from untrusted scripts."
+    origin: dossier
+    origin_ref: dossiers/dive/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a8b0c8f6185ce7fe
+  - id: FEAT-DIVE-006
+    kind: feature
+    source_slug: dive
+    source_name: dive
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Why Sharbh supersedes it
+    summary: "Sharbh integrates read-only OCI layer/size budget inspection directly inside pure-Rust srx-tui / srx-ui (srx-verify, srx-sandbox), avoiding Go gocui TUIs, lagging 2025 release c..."
+    origin: dossier
+    origin_ref: dossiers/dive/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 872104181cff0d39
+  - id: FEAT-DIVE-007
+    kind: feature
+    source_slug: dive
+    source_name: dive
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Makes container bloat immediately visible (54,832 stars, MIT, v0.13.1) via clean per-la..."
+    summary: "Makes container bloat immediately visible (54,832 stars, MIT, v0.13.1) via clean per-layer file diffs and one simple efficiency score."
+    origin: dossier
+    origin_ref: dossiers/dive/README.md#L175
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: be24a5a3be964d24
   - id: FEAT-DMUX-001
     kind: feature
     source_slug: dmux
@@ -106357,6 +106733,146 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: 3823bf53e654ad6b
+  - id: FEAT-ISTIO-001
+    kind: feature
+    source_slug: istio
+    source_name: Istio
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Zero-trust mTLS & workload identity
+    summary: Issues short-lived SPIFFE X.509 certificates automatically from istiod (security/) for mutual TLS between Kubernetes pods.
+    origin: dossier
+    origin_ref: dossiers/istio/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 348576cbb2d3ee0c
+  - id: FEAT-ISTIO-002
+    kind: feature
+    source_slug: istio
+    source_name: Istio
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Dual data-plane architecture
+    summary: Offers classic Envoy sidecar injection plus sidecarless Ambient mode (ztunnel + waypoint proxies) to cut per-pod memory overhead.
+    origin: dossier
+    origin_ref: dossiers/istio/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 24c8e8ec107b8a4c
+  - id: FEAT-ISTIO-003
+    kind: feature
+    source_slug: istio
+    source_name: Istio
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Rich L7 traffic control
+    summary: "Routes, retries, mirrors, and rate-limits HTTP/gRPC traffic through Gateway API and VirtualService CRDs (pilot/)."
+    origin: dossier
+    origin_ref: dossiers/istio/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5e890f1f23720a62
+  - id: FEAT-ISTIO-004
+    kind: feature
+    source_slug: istio
+    source_name: Istio
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Offline static validation (istioctl analyze)
+    summary: "Detects broken routes, missing gateways, and misconfigured AuthorizationPolicy objects without mutating clusters."
+    origin: dossier
+    origin_ref: dossiers/istio/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 93ca819cfef869b4
+  - id: FEAT-ISTIO-005
+    kind: feature
+    source_slug: istio
+    source_name: Istio
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Large control-plane footprint
+    summary: "Combines 20.5 MB Go control plane, cni/, Envoy data planes, and operator/ machinery far outside local ADE budgets."
+    origin: dossier
+    origin_ref: dossiers/istio/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1e1b511198cc2a96
+  - id: FEAT-ISTIO-006
+    kind: feature
+    source_slug: istio
+    source_name: Istio
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: Sharbh uses pure-Rust rustls/quinn for its own srxd transport and invokes external istioctl analyze (Apache-2.0) strictly as optional read-only Interop inside srx-sandbox.
+    origin: dossier
+    origin_ref: dossiers/istio/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 530f9b8d16e8b89b
+  - id: FEAT-ISTIO-007
+    kind: feature
+    source_slug: istio
+    source_name: Istio
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Leads Kubernetes service meshes (38,636 stars, Apache-2.0, 1.32.2) with SPIFFE mTLS, si..."
+    summary: "Leads Kubernetes service meshes (38,636 stars, Apache-2.0, 1.32.2) with SPIFFE mTLS, sidecar + Ambient modes, Gateway API, and early agentgateway API support."
+    origin: dossier
+    origin_ref: dossiers/istio/README.md#L175
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8682e5a1351211b4
   - id: FEAT-JAC-001
     kind: feature
     source_slug: jac
@@ -191297,6 +191813,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 9a1a5c0d764a4b9e
+  - id: FEAT-SKAFFOLD-001
+    kind: feature
+    source_slug: skaffold
+    source_name: Skaffold
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Single skaffold.yaml pipeline
+    summary: "Unifies build (Docker, Buildpacks, Jib, Ko), test (structure-tests), render (Helm, Kustomize), and deploy (kubectl, Helm) into one config."
+    origin: dossier
+    origin_ref: dossiers/skaffold/README.md#L39
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cc107fbaec84377c
+  - id: FEAT-SKAFFOLD-002
+    kind: feature
+    source_slug: skaffold
+    source_name: Skaffold
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Continuous skaffold dev loop
+    summary: "Watches source trees, rebuilds changed images, syncs hot files into pods, and streams aggregated container logs."
+    origin: dossier
+    origin_ref: dossiers/skaffold/README.md#L40
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6aeb55830f0dfacd
+  - id: FEAT-SKAFFOLD-003
+    kind: feature
+    source_slug: skaffold
+    source_name: Skaffold
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Deterministic image tagging
+    summary: "Tags images by gitCommit, sha256, or inputDigest to avoid mutable :latest drift inside Kubernetes."
+    origin: dossier
+    origin_ref: dossiers/skaffold/README.md#L41
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d4acc5b9b29f2c09
+  - id: FEAT-SKAFFOLD-004
+    kind: feature
+    source_slug: skaffold
+    source_name: Skaffold
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Offline render & verify stages
+    summary: Generates final YAML manifests (skaffold render) cleanly before committing or running GitOps syncs.
+    origin: dossier
+    origin_ref: dossiers/skaffold/README.md#L42
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 07519325462cb48e
+  - id: FEAT-SKAFFOLD-005
+    kind: feature
+    source_slug: skaffold
+    source_name: Skaffold
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Hook & registry credential risk
+    summary: "custom builders, lifecycle hooks, and ambient DOCKER_CONFIG / KUBECONFIG carry host-execution and cluster-write blast radius."
+    origin: dossier
+    origin_ref: dossiers/skaffold/README.md#L43
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 473dde3a3ae04a4b
+  - id: FEAT-SKAFFOLD-006
+    kind: feature
+    source_slug: skaffold
+    source_name: Skaffold
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: Sharbh keeps local builds and checks fast in pure-Rust srx-xtask / srx-verify and invokes external skaffold (Apache-2.0) strictly as optional Interop inside srx-sandbox with loc...
+    origin: dossier
+    origin_ref: dossiers/skaffold/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fc5d198b271cdf87
+  - id: FEAT-SKAFFOLD-007
+    kind: feature
+    source_slug: skaffold
+    source_name: Skaffold
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Unifies Kubernetes build, digest tagging, render, and deploy (15,939 stars, Apache-2.0,..."
+    summary: "Unifies Kubernetes build, digest tagging, render, and deploy (15,939 stars, Apache-2.0, v2.26.0) across multiple builders (Docker, Jib, Ko, Buildpacks)."
+    origin: dossier
+    origin_ref: dossiers/skaffold/README.md#L175
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b09e29da47986179
   - id: FEAT-SKILL-CATALOGS-001
     kind: feature
     source_slug: skill-catalogs
@@ -196037,6 +196693,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 474643708d99120f
+  - id: FEAT-STERN-001
+    kind: feature
+    source_slug: stern
+    source_name: Stern
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Multi-pod regex log tailing
+    summary: "Watches Kubernetes pod lifecycles dynamically, automatically attaching to newly scheduled replicas and detaching from terminated pods."
+    origin: dossier
+    origin_ref: dossiers/stern/README.md#L39
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b702e96b2957b57e
+  - id: FEAT-STERN-002
+    kind: feature
+    source_slug: stern
+    source_name: Stern
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Color-coded stream interleaving
+    summary: Distinguishes concurrent Deployment pods and containers visually in one combined stdout stream (v1.35.0).
+    origin: dossier
+    origin_ref: dossiers/stern/README.md#L40
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e7f3b3faa3681dcd
+  - id: FEAT-STERN-003
+    kind: feature
+    source_slug: stern
+    source_name: Stern
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Clean --pager lifecycle
+    summary: Pipes colored logs into less or configured pagers without leaking orphan API watch streams after quit.
+    origin: dossier
+    origin_ref: dossiers/stern/README.md#L41
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 836ca6b27cacfef9
+  - id: FEAT-STERN-004
+    kind: feature
+    source_slug: stern
+    source_name: Stern
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Custom Go output templates
+    summary: Formats JSON or structured pod/namespace/timestamp lines for quick terminal filtering.
+    origin: dossier
+    origin_ref: dossiers/stern/README.md#L42
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 780ddd3a25758476
+  - id: FEAT-STERN-005
+    kind: feature
+    source_slug: stern
+    source_name: Stern
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Unredacted ambient log risk
+    summary: Streams raw container logs directly from ambient KUBECONFIG contexts with zero automatic secret masking or ANSI escape sanitization.
+    origin: dossier
+    origin_ref: dossiers/stern/README.md#L43
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fd4c57b2e3db7217
+  - id: FEAT-STERN-006
+    kind: feature
+    source_slug: stern
+    source_name: Stern
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Why Sharbh supersedes it
+    summary: "Sharbh unifies multi-stream log tailing directly inside pure-Rust srx-tui / srx-ui (srxd, srx-policy) with automatic token redaction, ANSI/BiDi sanitization, bounded scrollback,..."
+    origin: dossier
+    origin_ref: dossiers/stern/README.md#L44
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 835b3c1f4cbb6433
+  - id: FEAT-STERN-007
+    kind: feature
+    source_slug: stern
+    source_name: Stern
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Makes multi-replica Kubernetes log tailing effortless (4,947 stars, Apache-2.0, v1.35.0..."
+    summary: "Makes multi-replica Kubernetes log tailing effortless (4,947 stars, Apache-2.0, v1.35.0) with distinct workload colors and clean --pager exit handling."
+    origin: dossier
+    origin_ref: dossiers/stern/README.md#L175
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a992f3cc83e6ccf0
   - id: FEAT-STORYBOOK-MCP-001
     kind: feature
     source_slug: storybook-mcp
@@ -202117,6 +202913,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: df7918defaf80862
+  - id: FEAT-TASK-001
+    kind: feature
+    source_slug: task
+    source_name: Task
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Declarative Taskfile.yml runner
+    summary: "Replaces GNU make tab quirks with YAML task graphs supporting deps, sources, generates, status, and checksum caching."
+    origin: dossier
+    origin_ref: dossiers/task/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b7714a443bd64117
+  - id: FEAT-TASK-002
+    kind: feature
+    source_slug: task
+    source_name: Task
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Cross-platform built-in coreutils (v3.55.0)
+    summary: Bundles charm.land/turtle/shcoreutils (v0.3.0) so embedded sh recipes avoid missing Unix tools on Windows.
+    origin: dossier
+    origin_ref: dossiers/task/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c639d4155eda32bf
+  - id: FEAT-TASK-003
+    kind: feature
+    source_slug: task
+    source_name: Task
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Event-deduplicated --watch loop
+    summary: Adopts fsbroker (#3064) to re-run tasks cleanly when watched sources change.
+    origin: dossier
+    origin_ref: dossiers/task/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 26a76ccb3dffbfc9
+  - id: FEAT-TASK-004
+    kind: feature
+    source_slug: task
+    source_name: Task
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Interactive enum prompts
+    summary: "Uses bubbletea/v2 (v2.4.1), bubbles/v2 (v2.2.2), and lipgloss/v2 (v2.1.1) for scrollable CLI variable menus."
+    origin: dossier
+    origin_ref: dossiers/task/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fd59a6c1d755cab0
+  - id: FEAT-TASK-005
+    kind: feature
+    source_slug: task
+    source_name: Task
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Untrusted Taskfile.yml exec risk
+    summary: "Opening or running task inside an unreviewed repository executes arbitrary shell commands and remote includes: fetches."
+    origin: dossier
+    origin_ref: dossiers/task/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a6dd0ec946df1949
+  - id: FEAT-TASK-006
+    kind: feature
+    source_slug: task
+    source_name: Task
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Why Sharbh supersedes it
+    summary: "Sharbh keeps all build, docs, research, and release automation inside zero-shell pure-Rust crates/srx-xtask (srx-verify, srx-sandbox, srxd), eliminating Go YAML runners and arbi..."
+    origin: dossier
+    origin_ref: dossiers/task/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f5b58a91009848fc
+  - id: FEAT-TASK-007
+    kind: feature
+    source_slug: task
+    source_name: Task
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Makes task automation readable and cross-platform (16,491 stars, MIT, v3.55.0) with che..."
+    summary: "Makes task automation readable and cross-platform (16,491 stars, MIT, v3.55.0) with checksum caching, fsbroker watching, shcoreutils, and bubbletea/v2 prompts."
+    origin: dossier
+    origin_ref: dossiers/task/README.md#L175
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 16e497c4b84f531c
   - id: FEAT-TASKMASTER-001
     kind: feature
     source_slug: taskmaster
@@ -203617,6 +204553,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: e4b70a4a5e452e9d
+  - id: FEAT-TEMPO-001
+    kind: feature
+    source_slug: tempo
+    source_name: Grafana Tempo
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Why Sharbh disqualifies Tempo
+    summary: "Strong network copyleft AGPL-3.0 forbids copying source, schemas, templates, or runtime linkage inside Sharbh's MIT core (AGENTS.md)."
+    origin: dossier
+    origin_ref: dossiers/tempo/README.md#L39
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 16201d58b080870e
+  - id: FEAT-TEMPO-002
+    kind: feature
+    source_slug: tempo
+    source_name: Grafana Tempo
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Object-store trace persistence
+    summary: "Writes compressed trace blocks (Parquet/OTLP formats) to S3, GCS, or Azure Blob instead of heavy search clusters."
+    origin: dossier
+    origin_ref: dossiers/tempo/README.md#L40
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 164d9e89ca160566
+  - id: FEAT-TEMPO-003
+    kind: feature
+    source_slug: tempo
+    source_name: Grafana Tempo
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: No full-index requirement
+    summary: Looks up traces by traceID directly and evaluates TraceQL scans across object-store blocks via querier and compactor workers.
+    origin: dossier
+    origin_ref: dossiers/tempo/README.md#L41
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e05b7c87119f02f9
+  - id: FEAT-TEMPO-004
+    kind: feature
+    source_slug: tempo
+    source_name: Grafana Tempo
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Metrics-generator pipeline
+    summary: Derives RED span metrics and service graphs asynchronously for external Prometheus backends.
+    origin: dossier
+    origin_ref: dossiers/tempo/README.md#L42
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 19c1345076c9a984
+  - id: FEAT-TEMPO-005
+    kind: feature
+    source_slug: tempo
+    source_name: Grafana Tempo
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Recurring dependency CVE surface (v3.1.2)
+    summary: "Compression and JWT parsers (brotli, klauspost/compress, go-jose/v4) triggered five CVE fixes in one patch release."
+    origin: dossier
+    origin_ref: dossiers/tempo/README.md#L43
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4e0d5b536ab3d4dd
+  - id: FEAT-TEMPO-006
+    kind: feature
+    source_slug: tempo
+    source_name: Grafana Tempo
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Clean-room MIT alternative in Sharbh
+    summary: "Record local worker spans in pure-Rust SQLite (srx-audit.db, srxd) and emit optional open OTLP spans over HTTP/gRPC for external trace backends."
+    origin: dossier
+    origin_ref: dossiers/tempo/README.md#L44
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fabc254c783bbd70
+  - id: FEAT-TEMPO-007
+    kind: feature
+    source_slug: tempo
+    source_name: Grafana Tempo
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: "Proves that object-store trace persistence (5,633 stars, v3.1.2) cuts distributed traci..."
+    summary: "Proves that object-store trace persistence (5,633 stars, v3.1.2) cuts distributed tracing storage costs for Grafana/LGTM teams."
+    origin: dossier
+    origin_ref: dossiers/tempo/README.md#L174
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 03db5e3d7cfa471f
   - id: FEAT-TEMPORAL-001
     kind: feature
     source_slug: temporal
@@ -203957,6 +205033,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 4ca3163c508edae9
+  - id: FEAT-TETRAGON-001
+    kind: feature
+    source_slug: tetragon
+    source_name: Tetragon
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: In-kernel eBPF security sensors (bpf/)
+    summary: "Observes process_exec, kprobe, tracepoint, file opens, and network sockets directly in the Linux kernel (7.6 MB C) with low overhead."
+    origin: dossier
+    origin_ref: dossiers/tetragon/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d7793bdbd3c8a4c9
+  - id: FEAT-TETRAGON-002
+    kind: feature
+    source_slug: tetragon
+    source_name: Tetragon
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Synchronous TracingPolicy enforcement
+    summary: Applies CEL (cel-go v0.33.5) selectors to block or terminate unauthorized syscalls before execution completes.
+    origin: dossier
+    origin_ref: dossiers/tetragon/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f8e4de64cea2a628
+  - id: FEAT-TETRAGON-003
+    kind: feature
+    source_slug: tetragon
+    source_name: Tetragon
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Tamper-resistant telemetry
+    summary: "Captures process lineage and Kubernetes pod identity inside kernel space, resisting userspace log evasion."
+    origin: dossier
+    origin_ref: dossiers/tetragon/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6f3f230dfd014e14
+  - id: FEAT-TETRAGON-004
+    kind: feature
+    source_slug: tetragon
+    source_name: Tetragon
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Structured event export
+    summary: Emits JSON / gRPC event streams (tetra getevents) and Prometheus metrics compatible with external SIEM and OTLP pipelines.
+    origin: dossier
+    origin_ref: dossiers/tetragon/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 72bb122d3ad18f28
+  - id: FEAT-TETRAGON-005
+    kind: feature
+    source_slug: tetragon
+    source_name: Tetragon
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Linux-only kernel privilege boundary
+    summary: "Requires CAP_BPF/CAP_SYS_ADMIN on Linux hosts, placing Tetragon strictly outside cross-platform workstation ADE cores."
+    origin: dossier
+    origin_ref: dossiers/tetragon/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 20a6d95483bd2edd
+  - id: FEAT-TETRAGON-006
+    kind: feature
+    source_slug: tetragon
+    source_name: Tetragon
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh isolates local agent tasks natively with cross-platform pure-Rust srx-sandbox and srx-policy (Cedar), invoking external tetragon (Apache-2.0) strictly as optional Linux/K..."
+    origin: dossier
+    origin_ref: dossiers/tetragon/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: "0b3e7cb3f2a9db61"
+  - id: FEAT-TETRAGON-007
+    kind: feature
+    source_slug: tetragon
+    source_name: Tetragon
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Accelerates eBPF runtime security rapidly (5,333 stars, Apache-2.0, 566 PRs in v1.8.0) ..."
+    summary: "Accelerates eBPF runtime security rapidly (5,333 stars, Apache-2.0, 566 PRs in v1.8.0) with tamper-resistant kernel telemetry and synchronous TracingPolicy enforcement."
+    origin: dossier
+    origin_ref: dossiers/tetragon/README.md#L175
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c38a64e34b782b1c
   - id: FEAT-THEIA-IDE-001
     kind: feature
     source_slug: theia-ide
@@ -259317,6 +260533,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 8bc774256e3fa7a6
+  - id: PAIN-CROSSPLANE-001
+    kind: pain-point
+    source_slug: crossplane
+    source_name: Crossplane
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Granting autonomous coding agents live cloud-admin ProviderConfig credentials.
+    summary: Granting autonomous coding agents live cloud-admin ProviderConfig credentials.
+    origin: dossier
+    origin_ref: dossiers/crossplane/README.md#L185
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7d65f400d1048cab
+  - id: PAIN-CROSSPLANE-002
+    kind: pain-point
+    source_slug: crossplane
+    source_name: Crossplane
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Referencing mutable container tags for infrastructure-mutating pipeline functions.
+    summary: Referencing mutable container tags for infrastructure-mutating pipeline functions.
+    origin: dossier
+    origin_ref: dossiers/crossplane/README.md#L186
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 31764f635038a3d2
+  - id: PAIN-CROSSPLANE-003
+    kind: pain-point
+    source_slug: crossplane
+    source_name: Crossplane
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Bundling Go Kubernetes control-plane dependencies inside Sharbh's pure-Rust workspace."
+    summary: "Bundling Go Kubernetes control-plane dependencies inside Sharbh's pure-Rust workspace."
+    origin: dossier
+    origin_ref: dossiers/crossplane/README.md#L187
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 785b515d40d00b81
   - id: PAIN-CRUSH-001
     kind: pain-point
     source_slug: crush
@@ -264597,6 +265873,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 86d3bd7a81f80574
+  - id: PAIN-DIVE-001
+    kind: pain-point
+    source_slug: dive
+    source_name: dive
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Relying on a stalled release cadence and dual gocui/bubbletea Go UI dependencies.
+    summary: Relying on a stalled release cadence and dual gocui/bubbletea Go UI dependencies.
+    origin: dossier
+    origin_ref: dossiers/dive/README.md#L185
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 54ecc97ed468fd5c
+  - id: PAIN-DIVE-002
+    kind: pain-point
+    source_slug: dive
+    source_name: dive
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Defaulting to privileged host Docker socket access for static archive inspection.
+    summary: Defaulting to privileged host Docker socket access for static archive inspection.
+    origin: dossier
+    origin_ref: dossiers/dive/README.md#L186
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d91330ca4e4e059b
+  - id: PAIN-DIVE-003
+    kind: pain-point
+    source_slug: dive
+    source_name: dive
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Extracting untrusted container layer tarballs onto host disks without path confinement.
+    summary: Extracting untrusted container layer tarballs onto host disks without path confinement.
+    origin: dossier
+    origin_ref: dossiers/dive/README.md#L187
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 32cf4d789def5b3d
   - id: PAIN-DMUX-001
     kind: pain-point
     source_slug: dmux
@@ -285017,6 +286353,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: ad7f8c778acacec2
+  - id: PAIN-ISTIO-001
+    kind: pain-point
+    source_slug: istio
+    source_name: Istio
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Sidecar proxy memory/CPU overhead for simple local or workstation services.
+    summary: Sidecar proxy memory/CPU overhead for simple local or workstation services.
+    origin: dossier
+    origin_ref: dossiers/istio/README.md#L185
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ebf5e08dcffb636c
+  - id: PAIN-ISTIO-002
+    kind: pain-point
+    source_slug: istio
+    source_name: Istio
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Coupling agent workflows to live cluster-admin istioctl credentials.
+    summary: Coupling agent workflows to live cluster-admin istioctl credentials.
+    origin: dossier
+    origin_ref: dossiers/istio/README.md#L186
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b54d0c45f95f9c65
+  - id: PAIN-ISTIO-003
+    kind: pain-point
+    source_slug: istio
+    source_name: Istio
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Bundling 20.5 MB Go mesh controllers inside Sharbh's pure-Rust workspace."
+    summary: "Bundling 20.5 MB Go mesh controllers inside Sharbh's pure-Rust workspace."
+    origin: dossier
+    origin_ref: dossiers/istio/README.md#L187
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 66feb8cc27042b39
   - id: PAIN-JAC-001
     kind: pain-point
     source_slug: jac
@@ -332417,6 +333813,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 98b3198b0ca507d8
+  - id: PAIN-SKAFFOLD-001
+    kind: pain-point
+    source_slug: skaffold
+    source_name: Skaffold
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Executing unreviewed YAML custom build hooks with ambient developer credentials.
+    summary: Executing unreviewed YAML custom build hooks with ambient developer credentials.
+    origin: dossier
+    origin_ref: dossiers/skaffold/README.md#L185
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 375dbe9f2a22678c
+  - id: PAIN-SKAFFOLD-002
+    kind: pain-point
+    source_slug: skaffold
+    source_name: Skaffold
+    verdict: Interop
+    domain: Token Optimization
+    title: Combining registry push tokens and production cluster credentials in local loops.
+    summary: Combining registry push tokens and production cluster credentials in local loops.
+    origin: dossier
+    origin_ref: dossiers/skaffold/README.md#L186
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cf3ddb7fd062be7c
+  - id: PAIN-SKAFFOLD-003
+    kind: pain-point
+    source_slug: skaffold
+    source_name: Skaffold
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Recommending unverified curl + sudo mv binary installs without checksum checks.
+    summary: Recommending unverified curl + sudo mv binary installs without checksum checks.
+    origin: dossier
+    origin_ref: dossiers/skaffold/README.md#L187
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 89b64efa2cf6d522
   - id: PAIN-SKILL-CATALOGS-001
     kind: pain-point
     source_slug: skill-catalogs
@@ -335197,6 +336653,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 71c94a8923c622f0
+  - id: PAIN-STERN-001
+    kind: pain-point
+    source_slug: stern
+    source_name: Stern
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Passing raw unredacted container stdout with embedded terminal escape sequences directl...
+    summary: Passing raw unredacted container stdout with embedded terminal escape sequences directly to user terminals.
+    origin: dossier
+    origin_ref: dossiers/stern/README.md#L185
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5abaa14a3e06079e
+  - id: PAIN-STERN-002
+    kind: pain-point
+    source_slug: stern
+    source_name: Stern
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Spawning external pager subprocesses to manage colored log output.
+    summary: Spawning external pager subprocesses to manage colored log output.
+    origin: dossier
+    origin_ref: dossiers/stern/README.md#L186
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 369810409aea778b
+  - id: PAIN-STERN-003
+    kind: pain-point
+    source_slug: stern
+    source_name: Stern
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Requiring separate single-purpose Go binaries alongside an integrated ADE.
+    summary: Requiring separate single-purpose Go binaries alongside an integrated ADE.
+    origin: dossier
+    origin_ref: dossiers/stern/README.md#L187
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d9a46151582b98b8
   - id: PAIN-STORYBOOK-MCP-001
     kind: pain-point
     source_slug: storybook-mcp
@@ -339057,6 +340573,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: c12320083fa8baaa
+  - id: PAIN-TASK-001
+    kind: pain-point
+    source_slug: task
+    source_name: Task
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Evaluating Go templates and embedded shell scripts inside high-privilege developer envi...
+    summary: Evaluating Go templates and embedded shell scripts inside high-privilege developer environments.
+    origin: dossier
+    origin_ref: dossiers/task/README.md#L185
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b8795118d871db86
+  - id: PAIN-TASK-002
+    kind: pain-point
+    source_slug: task
+    source_name: Task
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Relying on third-party bundled coreutils emulation to hide cross-platform script fragil...
+    summary: Relying on third-party bundled coreutils emulation to hide cross-platform script fragility.
+    origin: dossier
+    origin_ref: dossiers/task/README.md#L186
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 256829580ce602af
+  - id: PAIN-TASK-003
+    kind: pain-point
+    source_slug: task
+    source_name: Task
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Auto-loading remote task definitions over HTTP or mutable Git branches.
+    summary: Auto-loading remote task definitions over HTTP or mutable Git branches.
+    origin: dossier
+    origin_ref: dossiers/task/README.md#L187
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6617fb2861ab22fc
   - id: PAIN-TASKMASTER-001
     kind: pain-point
     source_slug: taskmaster
@@ -339917,6 +341493,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: d8d7b498289df82a
+  - id: PAIN-TEMPO-001
+    kind: pain-point
+    source_slug: tempo
+    source_name: Grafana Tempo
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: AGPL-3.0 copyleft licensing inside a permissive MIT ADE core.
+    summary: AGPL-3.0 copyleft licensing inside a permissive MIT ADE core.
+    origin: dossier
+    origin_ref: dossiers/tempo/README.md#L184
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dc84efa837fef9f9
+  - id: PAIN-TEMPO-002
+    kind: pain-point
+    source_slug: tempo
+    source_name: Grafana Tempo
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: "Multi-CVE dependency batches across brotli, klauspost/compress, and go-jose/v4 (v3.1.2)."
+    summary: "Multi-CVE dependency batches across brotli, klauspost/compress, and go-jose/v4 (v3.1.2)."
+    origin: dossier
+    origin_ref: dossiers/tempo/README.md#L185
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 310e2816f962f086
+  - id: PAIN-TEMPO-003
+    kind: pain-point
+    source_slug: tempo
+    source_name: Grafana Tempo
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Requiring distributed object-store infrastructure for local developer trace debugging.
+    summary: Requiring distributed object-store infrastructure for local developer trace debugging.
+    origin: dossier
+    origin_ref: dossiers/tempo/README.md#L186
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c4f7e2ab65837e4a
   - id: PAIN-TEMPORAL-001
     kind: pain-point
     source_slug: temporal
@@ -340077,6 +341713,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 3069694eff689ae7
+  - id: PAIN-TETRAGON-001
+    kind: pain-point
+    source_slug: tetragon
+    source_name: Tetragon
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Requiring privileged Linux eBPF agents inside a cross-platform ADE binary.
+    summary: Requiring privileged Linux eBPF agents inside a cross-platform ADE binary.
+    origin: dossier
+    origin_ref: dossiers/tetragon/README.md#L185
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0fc653e39da9143b
+  - id: PAIN-TETRAGON-002
+    kind: pain-point
+    source_slug: tetragon
+    source_name: Tetragon
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Capturing raw unredacted process argv containing secrets into log sinks.
+    summary: Capturing raw unredacted process argv containing secrets into log sinks.
+    origin: dossier
+    origin_ref: dossiers/tetragon/README.md#L186
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e2acd4cb75e43a16
+  - id: PAIN-TETRAGON-003
+    kind: pain-point
+    source_slug: tetragon
+    source_name: Tetragon
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Applying unreviewed synchronous Sigkill enforcement policies directly to production.
+    summary: Applying unreviewed synchronous Sigkill enforcement policies directly to production.
+    origin: dossier
+    origin_ref: dossiers/tetragon/README.md#L187
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dcc24cdfa7200dc2
   - id: PAIN-THEIA-IDE-001
     kind: pain-point
     source_slug: theia-ide

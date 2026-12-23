@@ -7,8 +7,8 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Canonical Verdict Taxonomy (`AGENTS.md`):** `Supersede` | `Foundation` | `Interop` | `Disqualified`
 <!-- srx:sync:start:design_index_stats -->
-* **Total Tool Dossiers:** 652 (7 manual source-level audits + 645 track dossiers)
-* **Verdict Breakdown:** `Supersede`: 262 | `Foundation`: 65 | `Interop`: 252 | `Disqualified`: 73
+* **Total Tool Dossiers:** 656 (7 manual source-level audits + 649 track dossiers)
+* **Verdict Breakdown:** `Supersede`: 262 | `Foundation`: 65 | `Interop`: 256 | `Disqualified`: 73
 * **Roadmap Partition:** `38 + 3 + 0 + 3 = 44` crates (`v0.1.0` through `v1.0.0`)
 * **Core Artifacts:** 15 principles | 10 crate specs | 20 ADRs | 20 feature docs (16 subsystem) | 223 papers
 <!-- srx:sync:end:design_index_stats -->
@@ -599,6 +599,7 @@
 | Jaeger | [jaeger](./jaeger/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Fluent Bit | [fluent-bit](./fluent-bit/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | VictoriaMetrics | [victoriametrics](./victoriametrics/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Grafana Tempo | [tempo](./tempo/README.md) | Strong network copyleft, **`AGPL-3.0`** | **Disqualified** |
 
 ### 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
 
@@ -702,6 +703,8 @@
 | Bun | [bun](./bun/README.md) | Mixed **`MIT` core** + static **`LGPL-2` WebKit/JSC** & **`LGPL-2.1` `tinycc`** *(external CLI only)* | **Interop** |
 | GoReleaser | [goreleaser](./goreleaser/README.md) | Open-source, **MIT** *(Pro `EULA.md`)* | **Supersede** |
 | act | [act](./act/README.md) | Open-source, **MIT** | **Interop** |
+| Task | [task](./task/README.md) | Open-source, **MIT** | **Supersede** |
+| dive | [dive](./dive/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 13. Voice-First Coding, Dictation & Accessibility (Domain E)
 
@@ -847,3 +850,8 @@
 | kind | [kind](./kind/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Cilium | [cilium](./cilium/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | cert-manager | [cert-manager](./cert-manager/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Stern | [stern](./stern/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Tetragon | [tetragon](./tetragon/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Istio | [istio](./istio/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Skaffold | [skaffold](./skaffold/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Crossplane | [crossplane](./crossplane/README.md) | Open-source, **Apache-2.0** | **Interop** |

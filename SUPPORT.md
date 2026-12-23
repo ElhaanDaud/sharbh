@@ -37,7 +37,7 @@ Sharbh holds pre-code architecture specifications at version `0.0.1`. Read the d
 * **Sublime Text core editing parity:** [design/sublime.md](./design/sublime.md)
 * **Visual design system:** [brand/DESIGN.md](./brand/DESIGN.md)
 * **Brand and UI iconography:** [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md)
-* **Dossier catalog (652 tools):** [dossiers/README.md](./dossiers/README.md)
+* **Dossier catalog (656 tools):** [dossiers/README.md](./dossiers/README.md)
 * **Research literature (223 papers):** [research/README.md](./research/README.md)
 <!-- srx:sync:end:support_docs -->
 
