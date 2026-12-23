@@ -65,7 +65,11 @@ pub use hub::{
     validate_wasi_capability_proof, verify_dsse_threshold, verify_single_dsse_ed25519,
     verify_static_hub_snapshot, verify_wasi_plugin_capability_proof,
 };
-pub use paths::{is_blob_pointer_path, is_protected_path};
+pub use paths::{
+    ActorPrincipal, FileMeta, PathCheckFs, PathPolicyError, TRANSIENT_GIT_RELPATH_ALLOWLIST,
+    is_allowlisted_transient_git_relpath, is_blob_pointer_path, is_protected_path,
+    is_protected_write_path, is_sensitive_search_path, validate_linked_worktree_gitfile,
+};
 pub use report::{ReportPolicyError, authorize_report_submission, validate_report_draft};
 pub use secrets::{LinearSecretMatcher, PolicySecretBytes, ScrubStatus, SecretMatcher};
 pub use sigstore::{

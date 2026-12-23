@@ -1,7 +1,7 @@
 //! `MCP Apps` (`ui://`) host with frame/rate caps and `.srxcap` telemetry ring (`VER-SURF-07, 33`).
 
 use crate::SurfaceError;
-use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
+use crate::secret_compat::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use srx_proto::{
     MAX_UI_SLOT_NODES, MAX_UI_SLOT_PAYLOAD_BYTES, MAX_UI_SLOT_TEXT_BYTES, PluginCrlState,
     SurfaceKind, TrustRank, UiSlotNode, UiSlotTree,

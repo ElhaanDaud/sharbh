@@ -1,12 +1,12 @@
 //! `OverlayDispatcher`, `KeybindingResolver`, `RenderGuard`, and throttled `AccessKit` adapter.
 
+use crate::secret_compat::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use crate::{
     DiffScopeMode, DpadDir, PaneId, PaneKind, PartRegion, SurfaceError, WebRenderBackend,
     WorkspaceMode,
 };
 use serde::{Deserialize, Serialize};
 use srx_editor::KeymapMode;
-use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Duration;
 
@@ -226,6 +226,83 @@ pub const fn resolve_tab(
     }
 }
 
+/// Keymap preset layered over `Cua` (`FF-176`).
+///
+/// Mutually exclusive with `Vim`/`Helix` modal keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash, Serialize, Deserialize)]
+pub enum KeymapPreset {
+    #[default]
+    Cua,
+    Sublime,
+}
+
+/// Tombstone removing a colliding default binding under a preset or user override.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Unbind {
+    pub chord: String,
+    pub mode: Option<KeymapMode>,
+}
+
+/// Guard blocking overrides of reserved safety chords (`ApprovalCard` `Esc`, `Alt+A`, `Shift+Esc`).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SafetyCapsuleLock;
+
+impl SafetyCapsuleLock {
+    /// Returns `true` when `chord` matches a reserved safety chord that cannot be overridden.
+    pub fn is_reserved_safety_chord(chord: &str) -> bool {
+        let norm = chord.trim().to_ascii_lowercase().replace(' ', "");
+        matches!(
+            norm.as_str(),
+            "esc" | "escape" | "alt+a" | "shift+esc" | "shift+escape"
+        )
+    }
+}
+
+/// Bounded 2-stroke chord tracker for `Cua`/`Sublime` keybindings (e.g. `Primary+K Primary+D`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PendingChord {
+    pub first_stroke: Option<String>,
+    pub started_ms: u64,
+    pub timeout_ms: u64,
+}
+
+impl PendingChord {
+    /// Creates an empty 2-stroke chord tracker with `timeout_ms`.
+    pub const fn new(timeout_ms: u64) -> Self {
+        Self {
+            first_stroke: None,
+            started_ms: 0,
+            timeout_ms,
+        }
+    }
+
+    /// Returns `true` when a pending first stroke has expired.
+    pub const fn is_expired(&self, now_ms: u64) -> bool {
+        self.first_stroke.is_some() && now_ms.saturating_sub(self.started_ms) > self.timeout_ms
+    }
+
+    /// Clears the pending stroke.
+    pub fn clear(&mut self) {
+        self.first_stroke = None;
+    }
+
+    /// Feeds one key stroke; returns the combined 1- or 2-stroke chord string when resolved.
+    pub fn feed(&mut self, stroke: &str, now_ms: u64, is_prefix: bool) -> Option<String> {
+        if self.is_expired(now_ms) {
+            self.clear();
+        }
+        if let Some(first) = self.first_stroke.take() {
+            return Some(format!("{first} {stroke}"));
+        }
+        if is_prefix {
+            self.first_stroke = Some(stroke.to_owned());
+            self.started_ms = now_ms;
+            return None;
+        }
+        Some(stroke.to_owned())
+    }
+}
+
 /// Single root keystroke interceptor resolving `CUA`, `Vim`, and `Helix` chords.
 #[derive(Debug, Clone)]
 pub struct KeybindingResolver {
@@ -297,8 +374,73 @@ impl KeybindingResolver {
                     when: None,
                     command_id: "focus.prev_landmark".to_owned(),
                 },
+                KeybindingRule {
+                    chord: "Primary+D".to_owned(),
+                    mode: Some(KeymapMode::Cua),
+                    when: None,
+                    command_id: "editor.add_next_match".to_owned(),
+                },
+                KeybindingRule {
+                    chord: "Primary+K Primary+D".to_owned(),
+                    mode: Some(KeymapMode::Cua),
+                    when: None,
+                    command_id: "editor.skip_next_match".to_owned(),
+                },
+                KeybindingRule {
+                    chord: "Primary+U".to_owned(),
+                    mode: Some(KeymapMode::Cua),
+                    when: None,
+                    command_id: "editor.soft_undo".to_owned(),
+                },
             ],
         }
+    }
+
+    /// Loads default bindings layered with `preset` (`KeymapPreset::Sublime` unbinds colliding `Ctrl+K`).
+    pub fn with_preset(preset: KeymapPreset) -> Self {
+        let mut resolver = Self::with_defaults();
+        if preset == KeymapPreset::Sublime {
+            // Remove default Linux/Windows `Ctrl+K` `palette.open` collision for `Primary+K` chords.
+            resolver.apply_unbind(&Unbind {
+                chord: "Ctrl+K".to_owned(),
+                mode: Some(KeymapMode::Cua),
+            });
+            resolver.rules.push(KeybindingRule {
+                chord: "Primary+I".to_owned(),
+                mode: Some(KeymapMode::Cua),
+                when: None,
+                command_id: "editor.incremental_find".to_owned(),
+            });
+            resolver.rules.push(KeybindingRule {
+                chord: "Primary+Shift+I".to_owned(),
+                mode: Some(KeymapMode::Cua),
+                when: None,
+                command_id: "editor.inline_command".to_owned(),
+            });
+        }
+        resolver
+    }
+
+    /// Applies an [`Unbind`] tombstone unless protected by [`SafetyCapsuleLock`].
+    pub fn apply_unbind(&mut self, unbind: &Unbind) {
+        if SafetyCapsuleLock::is_reserved_safety_chord(&unbind.chord) {
+            return;
+        }
+        self.rules.retain(|r| {
+            !(r.chord == unbind.chord && (unbind.mode.is_none() || r.mode == unbind.mode))
+        });
+    }
+
+    /// Adds a user keybinding rule while rejecting reserved safety chord overrides.
+    pub fn add_user_rule(&mut self, rule: KeybindingRule) -> Result<(), SurfaceError> {
+        if SafetyCapsuleLock::is_reserved_safety_chord(&rule.chord) {
+            return Err(SurfaceError::Platform(format!(
+                "reserved safety chord cannot be overridden: {}",
+                rule.chord
+            )));
+        }
+        self.rules.push(rule);
+        Ok(())
     }
 
     /// Resolves one key chord inside `mode` and active context flags.
@@ -722,8 +864,8 @@ impl ThrottledA11yAdapter {
         let (redacted, _) = self.secret_matcher.redact(&stripped);
         let mut message = collapse_live_region_whitespace(&redacted);
         if matches!(
-            srx_policy::SecretMatcher::scan(&self.secret_matcher, message.as_bytes()),
-            srx_policy::ScrubStatus::SecretFound { .. }
+            self.secret_matcher.scan(message.as_bytes()),
+            ScrubStatus::SecretFound { .. }
         ) {
             message = self.secret_matcher.redact(&message).0;
         }
@@ -761,8 +903,8 @@ impl ThrottledA11yAdapter {
         let (redacted, _) = self.secret_matcher.redact(&stripped);
         let mut cleaned = collapse_live_region_whitespace(&redacted);
         if matches!(
-            srx_policy::SecretMatcher::scan(&self.secret_matcher, cleaned.as_bytes()),
-            srx_policy::ScrubStatus::SecretFound { .. }
+            self.secret_matcher.scan(cleaned.as_bytes()),
+            ScrubStatus::SecretFound { .. }
         ) {
             cleaned = self.secret_matcher.redact(&cleaned).0;
         }

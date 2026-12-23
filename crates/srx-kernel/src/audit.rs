@@ -25,6 +25,7 @@ pub enum AuditCategory {
     OfflineTransfer,
     ProximityDtn,
     MeshEvent,
+    ProtectedHumanSave,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

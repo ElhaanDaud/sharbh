@@ -9740,6 +9740,8 @@ dependencies = [
 name = "srx-kit"
 version = "0.0.1"
 dependencies = [
+ "blake3",
+ "postcard",
  "proptest",
  "serde",
  "serde_json",

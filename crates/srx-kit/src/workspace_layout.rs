@@ -584,4 +584,54 @@ impl WorkspaceSplitState {
             dock.open = !dock.open;
         }
     }
+
+    /// Builds a [`WorkspaceSplitState`] seeded from an existing [`crate::workbench::EditorGrid`].
+    pub fn from_editor_grid(grid: &crate::workbench::EditorGrid) -> Self {
+        let mut ws = Self::new();
+        let mut first = true;
+        for group in grid.groups() {
+            let pane_id = if first {
+                first = false;
+                ws.focused_pane_id
+            } else {
+                let axis = match group.split_axis {
+                    Some(crate::workbench::SplitAxis::Vertical) => PaneSplitAxis::Vertical,
+                    _ => PaneSplitAxis::Horizontal,
+                };
+                ws.split_pane(axis).unwrap_or(ws.focused_pane_id)
+            };
+            if let Some(pane) = ws.root.find_pane_mut(pane_id) {
+                pane.tabs.clear();
+                for tab in &group.tabs {
+                    pane.open_tab(
+                        &mut ws.next_tab_id,
+                        &tab.path,
+                        &tab.title,
+                        tab.preview,
+                        false,
+                    );
+                }
+            }
+        }
+        ws
+    }
+}
+
+/// Maximum tabs selected simultaneously in Desktop split view (`FF-176`).
+pub const MAX_MULTI_SELECT_TABS_DESKTOP: usize = 4;
+
+/// Maximum tabs selected simultaneously in SSH TUI split view (`>= 100` columns).
+pub const MAX_MULTI_SELECT_TABS_TUI: usize = 2;
+
+/// Toggles `tab_id` inside a bounded multi-select tab list. Returns `true` when selected.
+pub fn toggle_multi_select_tab(selected: &mut Vec<u64>, tab_id: u64, max_tabs: usize) -> bool {
+    if let Some(pos) = selected.iter().position(|&id| id == tab_id) {
+        selected.remove(pos);
+        return false;
+    }
+    if selected.len() >= max_tabs {
+        return false;
+    }
+    selected.push(tab_id);
+    true
 }

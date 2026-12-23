@@ -6,6 +6,8 @@
 pub mod airgap;
 pub mod breakpoints;
 pub mod fonts;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod hotexit;
 pub mod i18n;
 pub mod mcp_host;
 pub mod mesh;
@@ -14,6 +16,9 @@ pub mod overlay;
 pub mod palette;
 pub mod part;
 pub mod plan;
+mod secret_compat;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod sublime;
 pub mod term_import;
 pub mod tv;
 pub mod types;
@@ -34,6 +39,13 @@ pub use fonts::{
     default_sidecar_font_dirs, load_verified_sidecar_font_bytes, parse_manifest_hashes,
     read_user_global_font_profile, read_user_global_font_profile_from_text,
     resolve_desktop_font_profile, sha256_hex, user_font_install_dir,
+};
+#[cfg(not(target_arch = "wasm32"))]
+pub use hotexit::{
+    HOT_EXIT_MAX_BUFFER_COMPACT_BYTES, HOT_EXIT_MAX_BUFFER_DESKTOP_BYTES,
+    HOT_EXIT_MAX_QUARANTINE_FILES, HOT_EXIT_MAX_TOTAL_BYTES, HOT_EXIT_SCHEMA_VERSION,
+    HotExitDeltaEntry, HotExitError, HotExitManifest, decode_manifest, encode_manifest_checked,
+    profile_hash_8hex, read_manifest_or_quarantine, write_manifest_atomic,
 };
 pub use i18n::{
     I18nCatalog, LocaleTag, MAX_FORMATTED_I18N_BYTES, MAX_LOCALE_PACKS, MAX_LOCALE_TAG_BYTES,
@@ -63,11 +75,11 @@ pub use overlay::{
     A11Y_MAX_INTERACTIVE_FLUSH_US, A11Y_MAX_INTERVAL_MS, A11Y_MAX_STREAM_HZ, A11Y_MIN_INTERVAL_MS,
     A11Y_MIN_STREAM_HZ, A11yAdapter, A11yLatencyBudget, A11yLatencyReport, A11ySemanticBlock,
     APPROVAL_ESC_MICRO_HINT, AdaptiveFramePacer, ContextKeyExpr, DefaultRenderGuard, IntentEffect,
-    KeybindingResolver, KeybindingRule, LiveRegionAnnouncement, LiveRegionPoliteness,
+    KeybindingResolver, KeybindingRule, KeymapPreset, LiveRegionAnnouncement, LiveRegionPoliteness,
     MAX_LIVE_ANNOUNCEMENTS, MAX_LIVE_REGION_BYTES, MAX_LIVE_REGION_RAW_BYTES,
     MAX_OVERLAY_STACK_DEPTH, MAX_PENDING_A11Y_BLOCKS, OverlayDispatcher, OverlayKind, PacingTier,
-    RenderBudget, RenderGuard, TabArbitrationPolicy, TabOwner, ThrottledA11yAdapter, UiIntent,
-    resolve_tab,
+    PendingChord, RenderBudget, RenderGuard, SafetyCapsuleLock, TabArbitrationPolicy, TabOwner,
+    ThrottledA11yAdapter, UiIntent, Unbind, resolve_tab,
 };
 pub use palette::{ActionEntry, CommandPalette, DEFAULT_PALETTE_LIMIT, builtin_actions};
 pub use part::{
@@ -82,6 +94,12 @@ pub use plan::{
 };
 pub use srx_proto::{
     MAX_UI_SLOT_NODES, MAX_UI_SLOT_PAYLOAD_BYTES, MAX_UI_SLOT_TEXT_BYTES, UiSlotNode, UiSlotTree,
+};
+#[cfg(not(target_arch = "wasm32"))]
+pub use sublime::{
+    ImportReport, MAX_SUBLIME_ENTRIES, MAX_SUBLIME_IMPORT_BYTES, MAX_SUBLIME_JSON_DEPTH,
+    SublimeImportError, import_sublime_keymap_jsonc, import_sublime_macro_jsonc,
+    import_sublime_project_jsonc, render_imported_sublime_toml,
 };
 pub use term_import::{
     ImportedTerminalConfig, MAX_TERMINAL_CONFIG_BYTES, TerminalImportError, TerminalImportFormat,
@@ -123,6 +141,7 @@ pub use workbench::{
     ZenModeSnapshot, ZenModeState, parse_quick_access_query,
 };
 pub use workspace_layout::{
-    DockPanelKind, DockSide, DockState, EditorTabItem, MAX_PANES, MAX_SPLIT_DEPTH,
-    MAX_TABS_PER_PANE, PaneGroup, PaneSplitAxis, SplitNode, WorkspaceSplitState,
+    DockPanelKind, DockSide, DockState, EditorTabItem, MAX_MULTI_SELECT_TABS_DESKTOP,
+    MAX_MULTI_SELECT_TABS_TUI, MAX_PANES, MAX_SPLIT_DEPTH, MAX_TABS_PER_PANE, PaneGroup,
+    PaneSplitAxis, SplitNode, WorkspaceSplitState, toggle_multi_select_tab,
 };

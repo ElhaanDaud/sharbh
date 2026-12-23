@@ -1,7 +1,7 @@
 //! Zero-`taffy` TV kiosk tile grid, overscan safe area, OLED shift, and D-pad reachability (`VER-SURF-15, 49, 50`).
 
 use crate::SurfaceError;
-use srx_policy::{LinearSecretMatcher, SecretMatcher};
+use crate::secret_compat::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::StepUpChallenge;
 use std::collections::{BTreeMap, BTreeSet};
 

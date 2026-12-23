@@ -273,6 +273,20 @@ impl SettingsSearchModel {
                     .map(|s| &s.default_value)
             })
     }
+
+    /// Returns `(key, default_value, user_override)` triples for the Split Settings Editor.
+    pub fn split_view_rows(&self) -> Vec<(String, SettingValue, Option<SettingValue>)> {
+        self.schema
+            .iter()
+            .map(|item| {
+                (
+                    item.key.clone(),
+                    item.default_value.clone(),
+                    self.user_overrides.get(&item.key).cloned(),
+                )
+            })
+            .collect()
+    }
 }
 
 /// Safe subset of settings extracted passively from VS Code `settings.json` (JSONC).

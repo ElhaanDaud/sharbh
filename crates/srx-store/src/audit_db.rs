@@ -3131,6 +3131,7 @@ fn audit_category_name(cat: AuditCategory) -> &'static str {
         AuditCategory::OfflineTransfer => "OfflineTransfer",
         AuditCategory::ProximityDtn => "ProximityDtn",
         AuditCategory::MeshEvent => "MeshEvent",
+        AuditCategory::ProtectedHumanSave => "ProtectedHumanSave",
     }
 }
 
@@ -3153,6 +3154,7 @@ fn parse_audit_category(s: &str) -> Result<AuditCategory, KernelError> {
         "OfflineTransfer" => Ok(AuditCategory::OfflineTransfer),
         "ProximityDtn" => Ok(AuditCategory::ProximityDtn),
         "MeshEvent" => Ok(AuditCategory::MeshEvent),
+        "ProtectedHumanSave" => Ok(AuditCategory::ProtectedHumanSave),
         other => Err(KernelError::Storage(format!(
             "unknown AuditCategory `{other}`"
         ))),
