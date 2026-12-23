@@ -1,16 +1,19 @@
 //! Pure-Rust HTTP/1.1 loopback server implementing `specs/surfaces.md` §6.8 (`VER-SURF-67`).
 
 use crate::daemon::{
-    DaemonSnapshot, MAX_PTY_WRITE_BYTES, MAX_SWARM_EVENTS, call_daemon_mcp_tool,
-    create_daemon_pair, create_daemon_run, create_daemon_worktree, decide_daemon_approval,
-    dispatch_daemon_work, fetch_daemon_worktree_diff, get_daemon_plan_item, grant_daemon_mcp_tool,
-    kill_daemon_session, list_daemon_gates, list_daemon_pairs, list_daemon_plan_items,
+    DaemonSnapshot, MAX_PTY_WRITE_BYTES, MAX_SWARM_EVENTS, browser_daemon_act,
+    browser_daemon_add_to_chat, browser_daemon_logs, browser_daemon_navigate, browser_daemon_open,
+    browser_daemon_snapshot, call_daemon_mcp_tool, create_daemon_pair, create_daemon_run,
+    create_daemon_schedule, create_daemon_worktree, decide_daemon_approval, delete_daemon_schedule,
+    dispatch_daemon_work, fetch_daemon_usage, fetch_daemon_worktree_diff, fork_daemon_session,
+    get_daemon_plan_item, grant_daemon_mcp_tool, kill_daemon_session, list_daemon_customizations,
+    list_daemon_gates, list_daemon_pairs, list_daemon_plan_items, list_daemon_schedules,
     mutate_daemon_plan, query_daemon_mcp_grants, query_daemon_mcp_status, query_daemon_snapshot,
     query_daemon_swarm_events, read_daemon_session, remove_daemon_worktree, resolve_daemon_gate,
     revoke_daemon_mcp_tool, revoke_daemon_pair, run_daemon_mcp_probe, run_daemon_relay_probe,
-    run_daemon_verify_self_test, sanitize_terminal_output, spawn_daemon_session, start_daemon_loop,
-    stream_daemon_swarm_events, update_daemon_run, update_daemon_worktree_card,
-    write_daemon_session,
+    run_daemon_schedule_now, run_daemon_verify_self_test, sanitize_terminal_output,
+    spawn_daemon_session, start_daemon_loop, stream_daemon_swarm_events, toggle_daemon_schedule,
+    update_daemon_run, update_daemon_worktree_card, write_daemon_session,
 };
 use crate::error::WebError;
 use crate::security::{
@@ -35,12 +38,14 @@ use srx_policy::{
     PolicyRequest, SecretMatcher,
 };
 use srx_proto::{
-    ActionRisk, AgentMode, ApprovalDecideReq, AutonomyMode, EgressTier, GateResolveReq,
-    LoopConfigDto, LoopStartRequest, McpCallReq, McpGrantReq, McpGrantsListReq, McpProbeReq,
-    McpRevokeReq, PairCreateReq, PairRevokeReq, PairingTicket, PeerRole, PlanMutationOp,
-    RunCreateReq, RunUpdateReq, SandboxTier, SessionId, SessionKillReq, SessionReadReq,
-    SessionReadResp, SessionSpawnReq, SessionWriteReq, SurfaceKind, SwarmEventSubscribeRequest,
-    TrustRank, WorkDispatchManifest, WorkDispatchRequest, WorkTaskSpec, WorktreeCardState,
+    ActionRisk, AgentMode, ApprovalDecideReq, AutonomyMode, BrowserActReq, BrowserAddToChatReq,
+    BrowserLogsReq, BrowserNavigateReq, BrowserOpenReq, BrowserSnapshotReq, EgressTier,
+    GateResolveReq, LoopConfigDto, LoopStartRequest, McpCallReq, McpGrantReq, McpGrantsListReq,
+    McpProbeReq, McpRevokeReq, PairCreateReq, PairRevokeReq, PairingTicket, PeerRole,
+    PlanMutationOp, RunCreateReq, RunUpdateReq, SandboxTier, ScheduleCreateReq, ScheduleIdReq,
+    ScheduleToggleReq, SessionForkReq, SessionId, SessionKillReq, SessionReadReq, SessionReadResp,
+    SessionSpawnReq, SessionWriteReq, SurfaceKind, SwarmEventSubscribeRequest, TrustRank,
+    WorkDispatchManifest, WorkDispatchRequest, WorkTaskSpec, WorktreeCardState,
     WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRemoveReq,
 };
 use std::collections::BTreeMap;
@@ -5762,6 +5767,555 @@ fn dispatch(
                     record_audit(auth, now_ns, "pty_kill", &session.role, "api", "DENY");
                     HttpResponse::err_json(&err)
                 }
+            }
+        }
+        ("GET", "/api/v1/daemon/usage") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            if auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_none()
+            {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            let Some(sd) = cfg.state_dir.as_deref() else {
+                return HttpResponse::err_json(&WebError::BadRequest(
+                    "No --state-dir configured.".to_owned(),
+                ));
+            };
+            match fetch_daemon_usage(sd) {
+                Ok(usage) => HttpResponse::json(200, json!(usage)),
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("GET", "/api/v1/daemon/schedules") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            if auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_none()
+            {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            let Some(sd) = cfg.state_dir.as_deref() else {
+                return HttpResponse::err_json(&WebError::BadRequest(
+                    "No --state-dir configured.".to_owned(),
+                ));
+            };
+            match list_daemon_schedules(sd) {
+                Ok(rows) => HttpResponse::json(200, json!(rows)),
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("POST", "/api/v1/daemon/schedules") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "schedule_create", &session.role, "api", "DENY");
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can create schedules.".to_owned(),
+                ));
+            }
+            let parsed: Result<ScheduleCreateReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid schedule create JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                create_daemon_schedule(sd, &req_body)
+            }) {
+                Ok(rec) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "schedule_create",
+                        &session.role,
+                        &rec.automation_id,
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(rec))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "schedule_create", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/schedules/delete") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "schedule_delete", &session.role, "api", "DENY");
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can delete schedules.".to_owned(),
+                ));
+            }
+            let parsed: Result<ScheduleIdReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid schedule delete JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                let id = req_body.automation_id.clone();
+                let deleted = delete_daemon_schedule(sd, &req_body)?;
+                Ok((id, deleted))
+            }) {
+                Ok((id, deleted)) => {
+                    record_audit(auth, now_ns, "schedule_delete", &session.role, &id, "OK");
+                    HttpResponse::json(200, json!({ "deleted": deleted, "automation_id": id }))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "schedule_delete", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/schedules/toggle") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "schedule_toggle", &session.role, "api", "DENY");
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can toggle schedules.".to_owned(),
+                ));
+            }
+            let parsed: Result<ScheduleToggleReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid schedule toggle JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                toggle_daemon_schedule(sd, &req_body)
+            }) {
+                Ok(rec) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "schedule_toggle",
+                        &session.role,
+                        &rec.automation_id,
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(rec))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "schedule_toggle", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/schedules/run-now") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "schedule_run_now", &session.role, "api", "DENY");
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can run schedules.".to_owned(),
+                ));
+            }
+            let parsed: Result<ScheduleIdReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid schedule run JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                run_daemon_schedule_now(sd, &req_body)
+            }) {
+                Ok(rec) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "schedule_run_now",
+                        &session.role,
+                        &rec.automation_id,
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(rec))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "schedule_run_now", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("GET", "/api/v1/daemon/customizations") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            if auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_none()
+            {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            let Some(sd) = cfg.state_dir.as_deref() else {
+                return HttpResponse::err_json(&WebError::BadRequest(
+                    "No --state-dir configured.".to_owned(),
+                ));
+            };
+            match list_daemon_customizations(sd) {
+                Ok(resp) => HttpResponse::json(200, json!(resp)),
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("POST", "/api/v1/daemon/session/fork") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "session_fork", &session.role, "api", "DENY");
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can fork sessions.".to_owned(),
+                ));
+            }
+            let parsed: Result<SessionForkReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid session fork JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                fork_daemon_session(sd, &req_body)
+            }) {
+                Ok(resp) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "session_fork",
+                        &session.role,
+                        &resp.new_session_id,
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(resp))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "session_fork", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/browser/open") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "browser_open", &session.role, "api", "DENY");
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can open browser profiles.".to_owned(),
+                ));
+            }
+            let parsed: Result<BrowserOpenReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid browser open JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                browser_daemon_open(sd, &req_body)
+            }) {
+                Ok(val) => {
+                    record_audit(auth, now_ns, "browser_open", &session.role, "browser", "OK");
+                    HttpResponse::json(200, val)
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "browser_open", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/browser/navigate") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "browser_navigate", &session.role, "api", "DENY");
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can navigate the browser.".to_owned(),
+                ));
+            }
+            let parsed: Result<BrowserNavigateReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid browser navigate JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                browser_daemon_navigate(sd, &req_body)
+            }) {
+                Ok(val) => {
+                    record_audit(auth, now_ns, "browser_navigate", &session.role, "browser", "OK");
+                    HttpResponse::json(200, val)
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "browser_navigate", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/browser/snapshot") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            if auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_none()
+            {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            let parsed: Result<BrowserSnapshotReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid browser snapshot JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                browser_daemon_snapshot(sd, &req_body)
+            }) {
+                Ok(snap) => HttpResponse::json(200, json!(snap)),
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("POST", "/api/v1/daemon/browser/act") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "browser_act", &session.role, "api", "DENY");
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can invoke browser actions.".to_owned(),
+                ));
+            }
+            let parsed: Result<BrowserActReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid browser act JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                browser_daemon_act(sd, &req_body)
+            }) {
+                Ok(val) => {
+                    record_audit(auth, now_ns, "browser_act", &session.role, "browser", "OK");
+                    HttpResponse::json(200, val)
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "browser_act", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/browser/add-to-chat") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "browser_add_to_chat",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can attach browser elements.".to_owned(),
+                ));
+            }
+            let parsed: Result<BrowserAddToChatReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| {
+                    WebError::BadRequest(format!("Invalid browser add-to-chat JSON: {e}"))
+                });
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                browser_daemon_add_to_chat(sd, &req_body)
+            }) {
+                Ok(sel) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "browser_add_to_chat",
+                        &session.role,
+                        &sel.element_handle,
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(sel))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "browser_add_to_chat",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/browser/logs") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            if auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_none()
+            {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            let parsed: Result<BrowserLogsReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid browser logs JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                browser_daemon_logs(sd, &req_body)
+            }) {
+                Ok(logs) => HttpResponse::json(200, json!(logs)),
+                Err(err) => HttpResponse::err_json(&err),
             }
         }
         ("GET", "/api/v1/workspace/plan") => {

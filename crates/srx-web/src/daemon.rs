@@ -6,14 +6,18 @@ use crate::error::WebError;
 use serde::Serialize;
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::{
-    ApprovalDecideReq, GateRecord, GateResolveReq, GateResolveResp, IndexStatusResp,
-    LiveSessionInfo, LoopStartRequest, LoopStartResponse, McpCallReq, McpCallResp, McpGrantDto,
-    McpGrantReq, McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq,
-    McpRevokeResp, McpStatusResp, PairCreateReq, PairRevokeReq, PairedDeviceRecord,
-    PendingApprovalRecord, PlanGetResponse, PlanListResponse, PlanMutationOp, PlanMutationResponse,
-    RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq, SessionKillReq,
-    SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SwarmEventSubscribeRequest,
-    SwarmPushEvent, VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest,
+    ApprovalDecideReq, BrowserActReq, BrowserAddToChatReq, BrowserLogsPayload, BrowserLogsReq,
+    BrowserNavigateReq, BrowserOpenReq, BrowserSelectionPayload, BrowserSnapshotPayload,
+    BrowserSnapshotReq, CustomizationEntryDto, CustomizationListResp, GateRecord, GateResolveReq,
+    GateResolveResp, IndexStatusResp, LiveSessionInfo, LoopStartRequest, LoopStartResponse,
+    McpCallReq, McpCallResp, McpGrantDto, McpGrantReq, McpGrantsListReq, McpGrantsListResp,
+    McpProbeReq, McpProbeResp, McpRevokeReq, McpRevokeResp, McpStatusResp, PairCreateReq,
+    PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord, PlanGetResponse, PlanListResponse,
+    PlanMutationOp, PlanMutationResponse, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord,
+    RunUpdateReq, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq,
+    SessionForkReq, SessionForkResp, SessionKillReq, SessionReadReq, SessionReadResp,
+    SessionSpawnReq, SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent,
+    UsageSummaryResp, VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest,
     WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
     WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
 };
@@ -796,34 +800,133 @@ fn validate_plan_mutation_op(op: &PlanMutationOp) -> Result<(), WebError> {
 }
 
 #[cfg(unix)]
+fn sanitize_schedule_record(rec: &mut ScheduleRecord) {
+    rec.automation_id = sanitize_inline_label(&rec.automation_id, MAX_ID_BYTES);
+    rec.repo_root = sanitize_inline_label(&rec.repo_root, MAX_CWD_BYTES);
+    rec.cron_expr = sanitize_inline_label(&rec.cron_expr, MAX_ID_BYTES);
+    rec.prompt_text = sanitize_inline_label(&rec.prompt_text, MAX_WORKER_SUMMARY_BYTES);
+}
+
+#[cfg(unix)]
+fn sanitize_usage_summary(usage: &mut UsageSummaryResp) {
+    usage.active_model = sanitize_inline_label(&usage.active_model, MAX_ID_BYTES);
+    usage.circuit_breaker_state = sanitize_inline_label(&usage.circuit_breaker_state, 64);
+}
+
+#[cfg(unix)]
+fn sanitize_customization_entries(entries: &mut Vec<CustomizationEntryDto>) {
+    entries.truncate(MAX_DAEMON_ITEMS);
+    for entry in entries {
+        entry.name = sanitize_inline_label(&entry.name, MAX_ID_BYTES);
+        entry.path = sanitize_inline_label(&entry.path, MAX_CWD_BYTES);
+        entry.scope = sanitize_inline_label(&entry.scope, 32);
+        entry.trigger = entry
+            .trigger
+            .take()
+            .map(|t| sanitize_inline_label(&t, MAX_ID_BYTES));
+    }
+}
+
+#[cfg(unix)]
+fn sanitize_customization_list(resp: &mut CustomizationListResp) {
+    sanitize_customization_entries(&mut resp.rules);
+    sanitize_customization_entries(&mut resp.skills);
+    sanitize_customization_entries(&mut resp.plugins);
+    sanitize_customization_entries(&mut resp.mcp_servers);
+    sanitize_customization_entries(&mut resp.hooks);
+    sanitize_customization_entries(&mut resp.sidecars);
+}
+
+#[cfg(unix)]
+fn sanitize_browser_snapshot(snap: &mut BrowserSnapshotPayload) {
+    snap.profile = sanitize_inline_label(&snap.profile, MAX_ID_BYTES);
+    snap.elements.truncate(MAX_DAEMON_ITEMS);
+    for el in &mut snap.elements {
+        el.handle = sanitize_inline_label(&el.handle, 64);
+        el.role = sanitize_inline_label(&el.role, 64);
+        el.accessible_name = sanitize_inline_label(&el.accessible_name, MAX_NOTE_BYTES);
+    }
+}
+
+#[cfg(unix)]
+fn sanitize_browser_selection(sel: &mut BrowserSelectionPayload) {
+    sel.profile = sanitize_inline_label(&sel.profile, MAX_ID_BYTES);
+    sel.origin = sanitize_inline_label(&sel.origin, MAX_REF_BYTES);
+    sel.element_handle = sanitize_inline_label(&sel.element_handle, 64);
+    sel.role = sanitize_inline_label(&sel.role, 64);
+    sel.text_snippet = sanitize_inline_label(&sel.text_snippet, MAX_WORKER_SUMMARY_BYTES);
+    sel.screenshot_digest_hex = sel
+        .screenshot_digest_hex
+        .take()
+        .map(|d| sanitize_inline_label(&d, 64));
+}
+
+#[cfg(unix)]
+fn sanitize_browser_logs(logs: &mut BrowserLogsPayload) {
+    logs.profile = sanitize_inline_label(&logs.profile, MAX_ID_BYTES);
+    logs.console.truncate(MAX_DAEMON_ITEMS);
+    for c in &mut logs.console {
+        c.level = sanitize_inline_label(&c.level, 32);
+        c.message = sanitize_inline_label(&c.message, MAX_WORKER_SUMMARY_BYTES);
+    }
+    logs.network.truncate(MAX_DAEMON_ITEMS);
+    for n in &mut logs.network {
+        n.method = sanitize_inline_label(&n.method, 16);
+        n.url_origin = sanitize_inline_label(&n.url_origin, MAX_REF_BYTES);
+    }
+}
+
+#[cfg(unix)]
+fn sanitize_session_fork(resp: &mut SessionForkResp) {
+    resp.new_session_id = sanitize_inline_label(&resp.new_session_id, MAX_ID_BYTES);
+    resp.parent_session_id = sanitize_inline_label(&resp.parent_session_id, MAX_ID_BYTES);
+    resp.workspace_path = sanitize_inline_label(&resp.workspace_path, MAX_CWD_BYTES);
+    resp.worktree_slug = resp
+        .worktree_slug
+        .take()
+        .map(|s| sanitize_inline_label(&s, MAX_ID_BYTES));
+}
+
+#[cfg(unix)]
 mod unix {
     use super::{
         DaemonSnapshot, MAX_DAEMON_ITEMS, MAX_ID_BYTES, MAX_PLAN_BODY_BYTES, MAX_PLAN_LABEL_BYTES,
         MAX_PLAN_LIST_ITEMS, MAX_PTY_READ_BYTES, MAX_PTY_WRITE_BYTES, MAX_WORKER_SUMMARY_BYTES,
-        MAX_WORKTREE_DIFF_BYTES, sanitize_gate_record, sanitize_inline_label, sanitize_mcp_call,
-        sanitize_mcp_grant, sanitize_mcp_grants_list, sanitize_mcp_probe, sanitize_mcp_status,
-        sanitize_pair_record, sanitize_terminal_output, truncate_utf8_bytes,
+        MAX_WORKTREE_DIFF_BYTES, sanitize_browser_logs, sanitize_browser_selection,
+        sanitize_browser_snapshot, sanitize_customization_list, sanitize_gate_record,
+        sanitize_inline_label, sanitize_mcp_call, sanitize_mcp_grant, sanitize_mcp_grants_list,
+        sanitize_mcp_probe, sanitize_mcp_status, sanitize_pair_record, sanitize_schedule_record,
+        sanitize_session_fork, sanitize_terminal_output, sanitize_usage_summary,
+        truncate_utf8_bytes,
     };
     use crate::error::WebError;
     use serde::de::DeserializeOwned;
     use srx_policy::{LinearSecretMatcher, SecretMatcher};
     use srx_proto::{
-        ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_LIST, CMD_GATE_RESOLVE,
+        ApprovalDecideReq, BrowserActReq, BrowserAddToChatReq, BrowserLogsPayload, BrowserLogsReq,
+        BrowserNavigateReq, BrowserOpenReq, BrowserSelectionPayload, BrowserSnapshotPayload,
+        BrowserSnapshotReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_BROWSER_ACT,
+        CMD_BROWSER_ADD_TO_CHAT, CMD_BROWSER_LOGS, CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN,
+        CMD_BROWSER_SNAPSHOT, CMD_CUSTOMIZATION_LIST, CMD_GATE_LIST, CMD_GATE_RESOLVE,
         CMD_INDEX_STATUS, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE,
         CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING,
         CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE,
-        CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
+        CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW,
+        CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_SESSION_KILL, CMD_SESSION_LIST,
+        CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_USAGE_SUMMARY,
         CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF,
-        CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, GateListReq, GateRecord,
-        GateResolveReq, GateResolveResp, IndexStatusResp, LiveSessionInfo, LocalRpcClient,
-        McpCallReq, McpCallResp, McpGrantDto, McpGrantReq, McpGrantsListReq, McpGrantsListResp,
-        McpProbeReq, McpProbeResp, McpRevokeReq, McpRevokeResp, McpStatusResp, PairCreateReq,
-        PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord, PlanGetRequest, PlanGetResponse,
-        PlanListResponse, PlanMutationOp, PlanMutationResponse, RelayProbeResp, RelayStatusResp,
-        RunCreateReq, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp,
-        SessionSpawnReq, SessionWriteReq, SocketPlane, VerifySelfTestResp, VerifyStatusResp,
-        WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp,
-        WorktreeRecord, WorktreeRemoveReq, rpc_kind,
+        CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, CustomizationListResp,
+        GateListReq, GateRecord, GateResolveReq, GateResolveResp, IndexStatusResp, LiveSessionInfo,
+        LocalRpcClient, McpCallReq, McpCallResp, McpGrantDto, McpGrantReq, McpGrantsListReq,
+        McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq, McpRevokeResp, McpStatusResp,
+        PairCreateReq, PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord, PlanGetRequest,
+        PlanGetResponse, PlanListResponse, PlanMutationOp, PlanMutationResponse, RelayProbeResp,
+        RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq, ScheduleCreateReq, ScheduleIdReq,
+        ScheduleRecord, ScheduleToggleReq, SessionForkReq, SessionForkResp, SessionKillReq,
+        SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SocketPlane,
+        UsageSummaryResp, VerifySelfTestResp, VerifyStatusResp, WorktreeCardUpdateReq,
+        WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
+        rpc_kind,
     };
     use std::os::unix::fs::FileTypeExt;
     use std::path::{Component, Path};
@@ -1504,6 +1607,158 @@ mod unix {
         super::sanitize_loop_start_resp(&mut resp);
         Ok(resp)
     }
+
+    pub fn fetch_usage(state_dir: &Path) -> Result<UsageSummaryResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let mut resp: UsageSummaryResp = call_json(&mut client, CMD_USAGE_SUMMARY, &[])?;
+        sanitize_usage_summary(&mut resp);
+        Ok(resp)
+    }
+
+    pub fn list_schedules(state_dir: &Path) -> Result<Vec<ScheduleRecord>, WebError> {
+        let mut client = connect(state_dir)?;
+        let mut rows: Vec<ScheduleRecord> = call_json(&mut client, CMD_SCHEDULE_LIST, &[])?;
+        rows.truncate(MAX_DAEMON_ITEMS);
+        for rec in &mut rows {
+            sanitize_schedule_record(rec);
+        }
+        Ok(rows)
+    }
+
+    pub fn create_schedule(
+        state_dir: &Path,
+        req: &ScheduleCreateReq,
+    ) -> Result<ScheduleRecord, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid schedule create payload: {e}")))?;
+        let mut rec: ScheduleRecord = call_json(&mut client, CMD_SCHEDULE_CREATE, &body)?;
+        sanitize_schedule_record(&mut rec);
+        Ok(rec)
+    }
+
+    pub fn delete_schedule(state_dir: &Path, req: &ScheduleIdReq) -> Result<bool, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid schedule delete payload: {e}")))?;
+        let val: serde_json::Value = call_json(&mut client, CMD_SCHEDULE_DELETE, &body)?;
+        Ok(val
+            .get("deleted")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false))
+    }
+
+    pub fn toggle_schedule(
+        state_dir: &Path,
+        req: &ScheduleToggleReq,
+    ) -> Result<ScheduleRecord, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid schedule toggle payload: {e}")))?;
+        let mut rec: ScheduleRecord = call_json(&mut client, CMD_SCHEDULE_TOGGLE, &body)?;
+        sanitize_schedule_record(&mut rec);
+        Ok(rec)
+    }
+
+    pub fn run_schedule_now(
+        state_dir: &Path,
+        req: &ScheduleIdReq,
+    ) -> Result<ScheduleRecord, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid schedule run payload: {e}")))?;
+        let mut rec: ScheduleRecord = call_json(&mut client, CMD_SCHEDULE_RUN_NOW, &body)?;
+        sanitize_schedule_record(&mut rec);
+        Ok(rec)
+    }
+
+    pub fn list_customizations(state_dir: &Path) -> Result<CustomizationListResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let mut resp: CustomizationListResp =
+            call_json(&mut client, CMD_CUSTOMIZATION_LIST, &[])?;
+        sanitize_customization_list(&mut resp);
+        Ok(resp)
+    }
+
+    pub fn fork_session(
+        state_dir: &Path,
+        req: &SessionForkReq,
+    ) -> Result<SessionForkResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid session fork payload: {e}")))?;
+        let mut resp: SessionForkResp = call_json(&mut client, CMD_SESSION_FORK, &body)?;
+        sanitize_session_fork(&mut resp);
+        Ok(resp)
+    }
+
+    pub fn browser_open(
+        state_dir: &Path,
+        req: &BrowserOpenReq,
+    ) -> Result<serde_json::Value, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid browser open payload: {e}")))?;
+        call_json(&mut client, CMD_BROWSER_OPEN, &body)
+    }
+
+    pub fn browser_navigate(
+        state_dir: &Path,
+        req: &BrowserNavigateReq,
+    ) -> Result<serde_json::Value, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid browser navigate payload: {e}")))?;
+        call_json(&mut client, CMD_BROWSER_NAVIGATE, &body)
+    }
+
+    pub fn browser_snapshot(
+        state_dir: &Path,
+        req: &BrowserSnapshotReq,
+    ) -> Result<BrowserSnapshotPayload, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid browser snapshot payload: {e}")))?;
+        let mut snap: BrowserSnapshotPayload = call_json(&mut client, CMD_BROWSER_SNAPSHOT, &body)?;
+        sanitize_browser_snapshot(&mut snap);
+        Ok(snap)
+    }
+
+    pub fn browser_act(
+        state_dir: &Path,
+        req: &BrowserActReq,
+    ) -> Result<serde_json::Value, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid browser act payload: {e}")))?;
+        call_json(&mut client, CMD_BROWSER_ACT, &body)
+    }
+
+    pub fn browser_add_to_chat(
+        state_dir: &Path,
+        req: &BrowserAddToChatReq,
+    ) -> Result<BrowserSelectionPayload, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req).map_err(|e| {
+            WebError::BadRequest(format!("Invalid browser add-to-chat payload: {e}"))
+        })?;
+        let mut sel: BrowserSelectionPayload =
+            call_json(&mut client, CMD_BROWSER_ADD_TO_CHAT, &body)?;
+        sanitize_browser_selection(&mut sel);
+        Ok(sel)
+    }
+
+    pub fn browser_logs(
+        state_dir: &Path,
+        req: &BrowserLogsReq,
+    ) -> Result<BrowserLogsPayload, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid browser logs payload: {e}")))?;
+        let mut logs: BrowserLogsPayload = call_json(&mut client, CMD_BROWSER_LOGS, &body)?;
+        sanitize_browser_logs(&mut logs);
+        Ok(logs)
+    }
 }
 
 /// Fetches a live control-plane snapshot from `srxd`, degrading gracefully when standalone/offline.
@@ -2106,6 +2361,246 @@ pub fn start_daemon_loop(
     #[cfg(unix)]
     {
         unix::start_loop(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Fetches usage, quota, and circuit-breaker summary from `srxd` (`0x006D`).
+pub fn fetch_daemon_usage(state_dir: &Path) -> Result<UsageSummaryResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::fetch_usage(state_dir)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = state_dir;
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Lists persisted `/schedule` local automations from `srxd` (`0x0061`).
+pub fn list_daemon_schedules(state_dir: &Path) -> Result<Vec<ScheduleRecord>, WebError> {
+    #[cfg(unix)]
+    {
+        unix::list_schedules(state_dir)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = state_dir;
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Creates a persisted `/schedule` local automation (`0x0060`).
+pub fn create_daemon_schedule(
+    state_dir: &Path,
+    req: &ScheduleCreateReq,
+) -> Result<ScheduleRecord, WebError> {
+    #[cfg(unix)]
+    {
+        unix::create_schedule(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Deletes a persisted `/schedule` local automation (`0x0062`).
+pub fn delete_daemon_schedule(state_dir: &Path, req: &ScheduleIdReq) -> Result<bool, WebError> {
+    #[cfg(unix)]
+    {
+        unix::delete_schedule(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Enables or disables a `/schedule` local automation (`0x0063`).
+pub fn toggle_daemon_schedule(
+    state_dir: &Path,
+    req: &ScheduleToggleReq,
+) -> Result<ScheduleRecord, WebError> {
+    #[cfg(unix)]
+    {
+        unix::toggle_schedule(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Triggers a `/schedule` local automation immediately (`0x0064`).
+pub fn run_daemon_schedule_now(
+    state_dir: &Path,
+    req: &ScheduleIdReq,
+) -> Result<ScheduleRecord, WebError> {
+    #[cfg(unix)]
+    {
+        unix::run_schedule_now(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Lists installed rules, skills, plugins, hooks, and MCP configs (`0x006E`).
+pub fn list_daemon_customizations(state_dir: &Path) -> Result<CustomizationListResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::list_customizations(state_dir)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = state_dir;
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Forks an active session (`0x006F`).
+pub fn fork_daemon_session(
+    state_dir: &Path,
+    req: &SessionForkReq,
+) -> Result<SessionForkResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::fork_session(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Opens an isolated browser profile via `srxd` (`0x0068`).
+pub fn browser_daemon_open(
+    state_dir: &Path,
+    req: &BrowserOpenReq,
+) -> Result<serde_json::Value, WebError> {
+    #[cfg(unix)]
+    {
+        unix::browser_open(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Navigates an isolated browser profile via `srxd` (`0x0069`).
+pub fn browser_daemon_navigate(
+    state_dir: &Path,
+    req: &BrowserNavigateReq,
+) -> Result<serde_json::Value, WebError> {
+    #[cfg(unix)]
+    {
+        unix::browser_navigate(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Snapshots `@eN` accessibility refs via `srxd` (`0x006A`).
+pub fn browser_daemon_snapshot(
+    state_dir: &Path,
+    req: &BrowserSnapshotReq,
+) -> Result<BrowserSnapshotPayload, WebError> {
+    #[cfg(unix)]
+    {
+        unix::browser_snapshot(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Invokes a browser action on an `@eN` element via `srxd` (`0x006B`).
+pub fn browser_daemon_act(
+    state_dir: &Path,
+    req: &BrowserActReq,
+) -> Result<serde_json::Value, WebError> {
+    #[cfg(unix)]
+    {
+        unix::browser_act(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Selects a secret-scrubbed `@eN` element for chat context via `srxd` (`0x006C`).
+pub fn browser_daemon_add_to_chat(
+    state_dir: &Path,
+    req: &BrowserAddToChatReq,
+) -> Result<BrowserSelectionPayload, WebError> {
+    #[cfg(unix)]
+    {
+        unix::browser_add_to_chat(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Fetches sanitized browser console and network logs via `srxd` (`0x0067`).
+pub fn browser_daemon_logs(
+    state_dir: &Path,
+    req: &BrowserLogsReq,
+) -> Result<BrowserLogsPayload, WebError> {
+    #[cfg(unix)]
+    {
+        unix::browser_logs(state_dir, req)
     }
     #[cfg(not(unix))]
     {

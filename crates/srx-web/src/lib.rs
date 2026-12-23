@@ -13,15 +13,18 @@ pub mod wasm_client;
 pub mod workspace;
 
 pub use daemon::{
-    DaemonSnapshot, MAX_PTY_WRITE_BYTES, MAX_SWARM_EVENTS, call_daemon_mcp_tool,
-    create_daemon_pair, create_daemon_run, create_daemon_worktree, decide_daemon_approval,
-    dispatch_daemon_work, fetch_daemon_worktree_diff, get_daemon_plan_item, grant_daemon_mcp_tool,
-    kill_daemon_session, list_daemon_gates, list_daemon_pairs, query_daemon_mcp_grants,
+    DaemonSnapshot, MAX_PTY_WRITE_BYTES, MAX_SWARM_EVENTS, browser_daemon_act,
+    browser_daemon_add_to_chat, browser_daemon_logs, browser_daemon_navigate, browser_daemon_open,
+    browser_daemon_snapshot, call_daemon_mcp_tool, create_daemon_pair, create_daemon_run,
+    create_daemon_schedule, create_daemon_worktree, decide_daemon_approval, delete_daemon_schedule,
+    dispatch_daemon_work, fetch_daemon_usage, fetch_daemon_worktree_diff, fork_daemon_session,
+    get_daemon_plan_item, grant_daemon_mcp_tool, kill_daemon_session, list_daemon_customizations,
+    list_daemon_gates, list_daemon_pairs, list_daemon_schedules, query_daemon_mcp_grants,
     query_daemon_mcp_status, query_daemon_snapshot, query_daemon_swarm_events, read_daemon_session,
     remove_daemon_worktree, resolve_daemon_gate, revoke_daemon_mcp_tool, revoke_daemon_pair,
-    run_daemon_mcp_probe, run_daemon_relay_probe, run_daemon_verify_self_test,
-    sanitize_terminal_output, spawn_daemon_session, start_daemon_loop, update_daemon_run,
-    update_daemon_worktree_card, write_daemon_session,
+    run_daemon_mcp_probe, run_daemon_relay_probe, run_daemon_schedule_now,
+    run_daemon_verify_self_test, sanitize_terminal_output, spawn_daemon_session, start_daemon_loop,
+    toggle_daemon_schedule, update_daemon_run, update_daemon_worktree_card, write_daemon_session,
 };
 
 pub use error::WebError;

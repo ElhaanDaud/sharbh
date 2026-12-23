@@ -1334,4 +1334,238 @@ done\n",
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);
     }
+
+    #[test]
+    fn antigravity_web_routes_auth_rbac_schedules_and_vault_block() {
+        let srxd_bin = find_srxd();
+        let state_dir = temp_dir("ag-state");
+        let work_dir = temp_dir("ag-ws");
+        fs::create_dir_all(work_dir.join(".agents/skills/demo"))
+            .unwrap_or_else(|e| panic!("mkdir skills: {e}"));
+        fs::write(work_dir.join("AGENTS.md"), "# Rules\n")
+            .unwrap_or_else(|e| panic!("write AGENTS.md: {e}"));
+        fs::write(work_dir.join(".agents/skills/demo/SKILL.md"), "# Demo\n")
+            .unwrap_or_else(|e| panic!("write SKILL.md: {e}"));
+
+        let _srxd = ChildGuard(
+            Command::new(&srxd_bin)
+                .args([
+                    "--state-dir",
+                    &state_dir.to_string_lossy(),
+                    "--workspace",
+                    &work_dir.to_string_lossy(),
+                ])
+                .spawn()
+                .unwrap_or_else(|e| panic!("spawn srxd: {e}")),
+        );
+        let sock_path = state_dir.join("client.sock");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !sock_path.exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(50));
+        }
+        assert!(sock_path.exists(), "srxd client.sock did not appear");
+
+        let server = Arc::new(
+            WebServer::bind(WebSecurityConfig {
+                bind: "127.0.0.1:0".to_owned(),
+                root_dir: None,
+                workspace_dir: Some(work_dir.clone()),
+                state_dir: Some(state_dir.clone()),
+                relay_urls: Vec::new(),
+                egress: EgressTier::AirgapLocal,
+                allow_remote: false,
+            })
+            .unwrap_or_else(|e| panic!("bind web server: {e}")),
+        );
+        let addr = server.local_addr();
+
+        // 1. Unauthenticated requests return 401.
+        for path in ["/api/v1/daemon/usage", "/api/v1/daemon/schedules"] {
+            let h = spawn_one_shot(Arc::clone(&server));
+            let r = send_http(addr, "GET", path, &[], "");
+            let _ = h.join();
+            assert_eq!(r.status, 401, "{path}: {}", r.body);
+        }
+
+        // Pair Operator session and invite Viewer session.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let op_page = send_http(addr, "POST", "/pair/local", &[], "");
+        let _ = h.join();
+        assert_eq!(op_page.status, 200);
+        let op_token = extract_form_token(&op_page.body);
+        let op_bearer = format!("Bearer {op_token}");
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let inv = send_http(
+            addr,
+            "POST",
+            "/api/v1/workspace/invite",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"role":"Observer"}"#,
+        );
+        let _ = h.join();
+        assert_eq!(inv.status, 200, "{}", inv.body);
+        let inv_json: Value = serde_json::from_str(&inv.body).unwrap_or_default();
+        let handoff = inv_json["handoff_path"].as_str().unwrap_or("").to_owned();
+        let h = spawn_one_shot(Arc::clone(&server));
+        let obs_page = send_http(addr, "POST", &handoff, &[], "");
+        let _ = h.join();
+        assert_eq!(obs_page.status, 200);
+        let obs_bearer = format!("Bearer {}", extract_form_token(&obs_page.body));
+
+        // 2. Non-Operator (Observer) gets 403 on mutating routes.
+        for (path, body) in [
+            (
+                "/api/v1/daemon/schedules",
+                r#"{"repo_root":"","cron_expr":"*/15 * * * *","prompt_text":"check","enabled":true}"#,
+            ),
+            (
+                "/api/v1/daemon/browser/navigate",
+                r#"{"profile":"default","url":"https://example.com"}"#,
+            ),
+        ] {
+            let h = spawn_one_shot(Arc::clone(&server));
+            let r = send_http(
+                addr,
+                "POST",
+                path,
+                &[
+                    ("Content-Type", "application/json"),
+                    ("Authorization", &obs_bearer),
+                ],
+                body,
+            );
+            let _ = h.join();
+            assert_eq!(r.status, 403, "{path}: {}", r.body);
+        }
+
+        // 3. Operator usage + customizations + schedule CRUD + vault domain block.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let usage = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/usage",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(usage.status, 200, "{}", usage.body);
+        assert!(usage.body.contains("circuit_breaker_state"));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let custom = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/customizations",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(custom.status, 200, "{}", custom.body);
+        assert!(custom.body.contains("AGENTS.md"));
+        assert!(custom.body.contains("demo"));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let created = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/schedules",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            &json!({
+                "repo_root": work_dir.to_string_lossy(),
+                "cron_expr": "*/15 * * * *",
+                "prompt_text": "Health check",
+                "enabled": true
+            })
+            .to_string(),
+        );
+        let _ = h.join();
+        assert_eq!(created.status, 200, "{}", created.body);
+        let created_json: Value = serde_json::from_str(&created.body).unwrap_or_default();
+        let aid = created_json["automation_id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        assert!(!aid.is_empty());
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let listed = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/schedules",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(listed.status, 200, "{}", listed.body);
+        assert!(listed.body.contains(&aid));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let toggled = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/schedules/toggle",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            &json!({ "automation_id": aid, "enabled": false }).to_string(),
+        );
+        let _ = h.join();
+        assert_eq!(toggled.status, 200, "{}", toggled.body);
+        assert!(toggled.body.contains("\"enabled\":false"));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let ran = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/schedules/run-now",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            &json!({ "automation_id": aid }).to_string(),
+        );
+        let _ = h.join();
+        assert_eq!(ran.status, 200, "{}", ran.body);
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let del = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/schedules/delete",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            &json!({ "automation_id": aid }).to_string(),
+        );
+        let _ = h.join();
+        assert_eq!(del.status, 200, "{}", del.body);
+        assert!(del.body.contains("\"deleted\":true"));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let vault = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/browser/navigate",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"profile":"default","url":"https://passwords.google.com/"}"#,
+        );
+        let _ = h.join();
+        assert_ne!(vault.status, 200, "vault domain should be blocked: {}", vault.body);
+
+        drop(_srxd);
+        let _ = fs::remove_dir_all(&state_dir);
+        let _ = fs::remove_dir_all(&work_dir);
+    }
 }
