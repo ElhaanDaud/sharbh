@@ -37,7 +37,7 @@ fn print_help() {
     );
     println!("  srx-research render [--repo <path>]");
     println!(
-        "  srx-research check [--repo <path>] [--min-domain-papers <n>] [--min-peer-reviewed <n>] [--min-recent <n>] [--min-adopt <n>] [--min-multi-claim <n>] [--min-cached-pdf <n>] [--min-threat <n>] [--min-counterpoint <n>] [--require-threat-axis] [--require-counterpoint-axis] [--strict]"
+        "  srx-research check [--repo <path>] [--min-domain-papers <n>] [--min-peer-reviewed <n>] [--min-recent <n>] [--min-adopt <n>] [--min-validate <n>] [--min-baseline <n>] [--min-multi-claim <n>] [--min-cached-pdf <n>] [--min-threat <n>] [--min-counterpoint <n>] [--require-threat-axis] [--require-counterpoint-axis] [--strict]"
     );
     println!("  srx-research audit-citations [--repo <path>]");
     println!(
@@ -586,6 +586,20 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
                         .map_err(|_| format!("invalid --min-adopt: {raw}"))?,
                 );
             }
+            "--min-validate" => {
+                let raw = next_val(args, &mut i, "--min-validate")?;
+                opts.min_validate_per_domain = Some(
+                    raw.parse::<usize>()
+                        .map_err(|_| format!("invalid --min-validate: {raw}"))?,
+                );
+            }
+            "--min-baseline" => {
+                let raw = next_val(args, &mut i, "--min-baseline")?;
+                opts.min_baseline_per_domain = Some(
+                    raw.parse::<usize>()
+                        .map_err(|_| format!("invalid --min-baseline: {raw}"))?,
+                );
+            }
             "--min-multi-claim" => {
                 let raw = next_val(args, &mut i, "--min-multi-claim")?;
                 opts.min_multi_claim_per_domain = Some(
@@ -639,6 +653,14 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
             .min_adopt_per_domain
             .map(|n| format!(" min_adopt={n}"))
             .unwrap_or_default();
+        let validate_label = opts
+            .min_validate_per_domain
+            .map(|n| format!(" min_validate={n}"))
+            .unwrap_or_default();
+        let baseline_label = opts
+            .min_baseline_per_domain
+            .map(|n| format!(" min_baseline={n}"))
+            .unwrap_or_default();
         let mc_label = opts
             .min_multi_claim_per_domain
             .map(|n| format!(" min_multi_claim={n}"))
@@ -666,7 +688,7 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
             ""
         };
         println!(
-            "OK: domains={} papers={} rejected={} swept={}{min_label}{pr_label}{recent_label}{adopt_label}{mc_label}{pdf_label}{min_threat_label}{min_counterpoint_label}{threat_label}{counterpoint_label}",
+            "OK: domains={} papers={} rejected={} swept={}{min_label}{pr_label}{recent_label}{adopt_label}{validate_label}{baseline_label}{mc_label}{pdf_label}{min_threat_label}{min_counterpoint_label}{threat_label}{counterpoint_label}",
             catalog.domains.len(),
             catalog.papers.len(),
             catalog.rejected.len(),

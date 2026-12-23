@@ -529,6 +529,8 @@ fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
             min_peer_reviewed_per_domain: None,
             min_recent_per_domain: None,
             min_adopt_per_domain: None,
+            min_validate_per_domain: None,
+            min_baseline_per_domain: None,
             min_multi_claim_per_domain: None,
             min_cached_pdf_per_domain: None,
             min_threat_per_domain: None,
@@ -582,6 +584,8 @@ fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
             min_peer_reviewed_per_domain: None,
             min_recent_per_domain: None,
             min_adopt_per_domain: None,
+            min_validate_per_domain: None,
+            min_baseline_per_domain: None,
             min_multi_claim_per_domain: None,
             min_cached_pdf_per_domain: None,
             min_threat_per_domain: None,
@@ -603,8 +607,10 @@ fn strict_options_enforce_domain_quality_floors() {
         ResearchCheckOptions {
             min_domain_papers: Some(16),
             min_peer_reviewed_per_domain: Some(6),
-            min_recent_per_domain: Some(4),
+            min_recent_per_domain: Some(5),
             min_adopt_per_domain: Some(4),
+            min_validate_per_domain: Some(2),
+            min_baseline_per_domain: Some(2),
             min_multi_claim_per_domain: Some(4),
             min_cached_pdf_per_domain: Some(4),
             min_threat_per_domain: Some(2),
@@ -671,6 +677,8 @@ fn strict_check_enforces_peer_reviewed_and_recent_floors() {
             min_peer_reviewed_per_domain: Some(1),
             min_recent_per_domain: Some(1),
             min_adopt_per_domain: Some(1),
+            min_validate_per_domain: None,
+            min_baseline_per_domain: None,
             min_multi_claim_per_domain: Some(1),
             min_cached_pdf_per_domain: Some(1),
             min_threat_per_domain: None,
@@ -760,6 +768,36 @@ fn strict_check_enforces_peer_reviewed_and_recent_floors() {
             .any(|v| v.code == "DOMAIN_BELOW_MIN_COUNTERPOINT"),
         "cp_only={cp_only:?}"
     );
+    let (_, validate_only) = check_repo_with_options(
+        &dir,
+        true,
+        ResearchCheckOptions {
+            min_validate_per_domain: Some(1),
+            ..ResearchCheckOptions::default()
+        },
+    )
+    .unwrap_or_else(|e| panic!("standalone validate check failed: {e}"));
+    assert!(
+        validate_only
+            .iter()
+            .any(|v| v.code == "DOMAIN_BELOW_MIN_VALIDATE"),
+        "validate_only={validate_only:?}"
+    );
+    let (_, baseline_only) = check_repo_with_options(
+        &dir,
+        true,
+        ResearchCheckOptions {
+            min_baseline_per_domain: Some(2),
+            ..ResearchCheckOptions::default()
+        },
+    )
+    .unwrap_or_else(|e| panic!("standalone baseline check failed: {e}"));
+    assert!(
+        baseline_only
+            .iter()
+            .any(|v| v.code == "DOMAIN_BELOW_MIN_BASELINE"),
+        "baseline_only={baseline_only:?}"
+    );
 
     catalog.papers[0].peer_reviewed = true;
     catalog.papers[0].published = "2025-02-01".to_owned();
@@ -790,6 +828,8 @@ fn strict_check_enforces_peer_reviewed_and_recent_floors() {
             min_peer_reviewed_per_domain: Some(1),
             min_recent_per_domain: Some(1),
             min_adopt_per_domain: Some(1),
+            min_validate_per_domain: None,
+            min_baseline_per_domain: None,
             min_multi_claim_per_domain: Some(1),
             min_cached_pdf_per_domain: Some(1),
             min_threat_per_domain: None,
@@ -851,8 +891,8 @@ fn coverage_strict_options_enforce_features_and_pct_floors() {
             require_adr_evidence: true,
             require_principle_evidence: true,
             require_design_evidence: true,
-            min_cited_pct: Some(85),
-            min_domain_cited_pct: Some(75),
+            min_cited_pct: Some(95),
+            min_domain_cited_pct: Some(90),
         }
     );
 

@@ -51,6 +51,8 @@ pub struct ResearchCheckOptions {
     pub min_peer_reviewed_per_domain: Option<usize>,
     pub min_recent_per_domain: Option<usize>,
     pub min_adopt_per_domain: Option<usize>,
+    pub min_validate_per_domain: Option<usize>,
+    pub min_baseline_per_domain: Option<usize>,
     pub min_multi_claim_per_domain: Option<usize>,
     pub min_cached_pdf_per_domain: Option<usize>,
     pub min_threat_per_domain: Option<usize>,
@@ -64,8 +66,10 @@ impl ResearchCheckOptions {
         Self {
             min_domain_papers: Some(16),
             min_peer_reviewed_per_domain: Some(6),
-            min_recent_per_domain: Some(4),
+            min_recent_per_domain: Some(5),
             min_adopt_per_domain: Some(4),
+            min_validate_per_domain: Some(2),
+            min_baseline_per_domain: Some(2),
             min_multi_claim_per_domain: Some(4),
             min_cached_pdf_per_domain: Some(4),
             min_threat_per_domain: Some(2),
@@ -366,11 +370,13 @@ pub fn check_repo_with_options(
     // Check bare arXiv IDs in research/ Markdown files.
     check_bare_arxiv_in_research(root, &mut violations)?;
 
-    // Optional per-domain paper count, peer-reviewed, recency, adopt, multi-claim, cached-PDF, threat-axis, and counterpoint-axis regression gates.
+    // Optional per-domain paper count, peer-reviewed, recency, relation, multi-claim, and cached-PDF regression gates.
     if opts.min_domain_papers.is_some()
         || opts.min_peer_reviewed_per_domain.is_some()
         || opts.min_recent_per_domain.is_some()
         || opts.min_adopt_per_domain.is_some()
+        || opts.min_validate_per_domain.is_some()
+        || opts.min_baseline_per_domain.is_some()
         || opts.min_multi_claim_per_domain.is_some()
         || opts.min_cached_pdf_per_domain.is_some()
         || opts.min_threat_per_domain.is_some()
@@ -382,6 +388,8 @@ pub fn check_repo_with_options(
         let mut peer_reviewed_counts: HashMap<&str, usize> = HashMap::new();
         let mut recent_counts: HashMap<&str, usize> = HashMap::new();
         let mut adopt_counts: HashMap<&str, usize> = HashMap::new();
+        let mut validate_counts: HashMap<&str, usize> = HashMap::new();
+        let mut baseline_counts: HashMap<&str, usize> = HashMap::new();
         let mut multi_claim_counts: HashMap<&str, usize> = HashMap::new();
         let mut cached_pdf_counts: HashMap<&str, usize> = HashMap::new();
         let mut threat_counts: HashMap<&str, usize> = HashMap::new();
@@ -396,6 +404,12 @@ pub fn check_repo_with_options(
             }
             if p.relation == SharbhRelation::Adopt {
                 *adopt_counts.entry(p.domain.as_str()).or_insert(0) += 1;
+            }
+            if p.relation == SharbhRelation::Validate {
+                *validate_counts.entry(p.domain.as_str()).or_insert(0) += 1;
+            }
+            if p.relation == SharbhRelation::Baseline {
+                *baseline_counts.entry(p.domain.as_str()).or_insert(0) += 1;
             }
             if p.claims.len() >= 2 {
                 *multi_claim_counts.entry(p.domain.as_str()).or_insert(0) += 1;
@@ -461,6 +475,32 @@ pub fn check_repo_with_options(
                         file: CATALOG_REL_PATH.to_owned(),
                         message: format!(
                             "Domain `{}` has {adopt_count} adopt paper(s), below required minimum {min_adopt}.",
+                            d.slug
+                        ),
+                    });
+                }
+            }
+            if let Some(min_validate) = opts.min_validate_per_domain {
+                let validate_count = validate_counts.get(d.slug.as_str()).copied().unwrap_or(0);
+                if validate_count < min_validate {
+                    violations.push(Violation {
+                        code: "DOMAIN_BELOW_MIN_VALIDATE",
+                        file: CATALOG_REL_PATH.to_owned(),
+                        message: format!(
+                            "Domain `{}` has {validate_count} validate paper(s), below required minimum {min_validate}.",
+                            d.slug
+                        ),
+                    });
+                }
+            }
+            if let Some(min_baseline) = opts.min_baseline_per_domain {
+                let baseline_count = baseline_counts.get(d.slug.as_str()).copied().unwrap_or(0);
+                if baseline_count < min_baseline {
+                    violations.push(Violation {
+                        code: "DOMAIN_BELOW_MIN_BASELINE",
+                        file: CATALOG_REL_PATH.to_owned(),
+                        message: format!(
+                            "Domain `{}` has {baseline_count} baseline paper(s), below required minimum {min_baseline}.",
                             d.slug
                         ),
                     });
@@ -999,8 +1039,8 @@ impl CoverageCheckOptions {
             require_adr_evidence: true,
             require_principle_evidence: true,
             require_design_evidence: true,
-            min_cited_pct: Some(85),
-            min_domain_cited_pct: Some(75),
+            min_cited_pct: Some(95),
+            min_domain_cited_pct: Some(90),
         }
     }
 }
