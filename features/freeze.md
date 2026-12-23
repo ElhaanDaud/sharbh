@@ -14,7 +14,7 @@ The repository stays at the current `VERSION` until Checkpoint `0A` starts.
 
 ```mermaid
 flowchart LR
-    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-212)"]
+    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-216)"]
     R["RSCode (Apache-2.0, 1.151.0.4)"] --> F
     C["OpenCode v2.6.4 (MIT)"] --> F
     Z["Zed (Clean-Room Apache-2.0 Spec)"] --> F
@@ -367,6 +367,15 @@ Rows `FF-204`–`FF-207` cover Zed and Zed Delta parity. All rows below land cle
 | `FF-210` | Persistent `srx-mesh` worker (`--features compute-mesh`, `0 MiB` idle RSS when disabled), `IrohBlobNode::start_with_mesh` multiplexing `iroh_blobs::ALPN` and `sharbh/mesh/1` (`12`-byte `SRXM` header), `5 s` heartbeat / `15 s` TTL, `SelfHostedIrohRelay` `16 MiB` / `256 MiB` UTC-day caps, and atomic rename-before-BLAKE3 blob verification | [design/mesh.md](../design/mesh.md), [specs/collab.md](../specs/collab.md), [ADR-0016](../adr/0016-blobs.md) | `srx-collab`, `srxd` | `v0.4.0` | Supersede. Disable TOFU; keep `iroh` and `rustls` out of `srxd`, `srx-ui`, and default `srx-collab`. |
 | `FF-211` | `FederatedDispatchRouter` mesh scoring, `DeterministicTarArchive`, `cache_ledger` (`srx-compute-v1`, `16 GiB`, `90%` LRU), `TeamPeer` clean-`HEAD` plus `LinearSecretMatcher` guard, and `srx-llm` `PersonalMeshSupervised` with strict JSON schema, grammar table, and `traceparent` | [design/mesh.md](../design/mesh.md), [specs/compute.md](../specs/compute.md), [ADR-0011](../adr/0011-inference.md) | `srx-remote`, `srx-llm` | `v0.4.0` | Supersede. Reject dirty worktrees (`exit 75`), traversal tars, and silent model downgrades; require opt-in `private_scope = "personal-fleet"` for `LocalPrivate` offload. |
 | `FF-212` | `srx mesh` (`setup`, `enable`, `disable`, `status`, `pause`, `evict`, `explain`, `diag`) CLI, `srx pair --trust/--capabilities` (`CMD_MESH_UPDATE_PEER_TRUST`), and headless `srx-kit` mesh UI state types | [design/mesh.md](../design/mesh.md) | `srx`, `srx-kit` | `v0.4.0` | Supersede. Keep `srx-kit` and `srx-ui` free of `iroh`, `rustls`, and `candle`; use `MeshPeerTrustUpdateReq` on `0x0B0E`. |
+
+### 10.11 Adaptive Fidelity and Morphing UI (`FF-213`–`FF-216`)
+
+| ID | Capability | Source Lineage | Owner Crate(s) | Milestone | Reuse Posture & Security Rule |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `FF-213` | Pure-data `srx-kit::morph` (`F0`–`F4`, `TierRange`, `MorphPolicyEngine`, `MorphSliderState`, `BackdropMode`, `EffectIntent`) and `srx-proto::FidelityProfile` | [design/morph.md](../design/morph.md) | `srx-proto`, `srx-kit` | `v0.1.0` | Supersede. Integer-only, `wasm32`-clean, zero ADE-domain imports; ready for Stage-2 `Prangri` reuse. |
+| `FF-214` | Uncapped display-native VRR pacing (`PacingTier::InteractiveNative { refresh_mhz }`), `CADisplayLink` `CAFrameRateRange`, and display-relative `srx-drive`/`srx-verify` budgets | [design/morph.md](../design/morph.md) | `srx-kit`, `srx-ui`, `gpui_platform_apple`, `srx-drive`, `srx-verify` | `v0.1.0` | Supersede. Zero `60 Hz` or `120 Hz` hard ceiling; pause at `Dormant0Hz` when idle. |
+| `FF-215` | Dual UI leases (`UiCore` `Interactive=3`, `UiEffects` `Batch=1`, no `30 s` promote, `single_gpu_cap=0`), `MORPH_FIDELITY_V1 = 1 << 23`, `CMD_UI_PRESSURE_SUBSCRIBE/PUSH`, and `INV-SURF-02` `[surface]`/`[ui]` repo lockdown | [design/morph.md](../design/morph.md) | `srx-proto`, `srx-kernel`, `srx-store`, `srxd`, `srx-sys` | `v0.1.0` | Supersede. Fail closed to `<= Balanced` when probes report `Unsupported`; reject repo `[surface]`/`[ui]` keys. |
+| `FF-216` | Linear-light Zone-1 `zone1_scrim_alpha_min`, Zone-0 pixel-invariance gate, desktop/TUI Morph Sliders, `srx` `--fidelity-profile`/`--backdrop-mode`/`doctor`, and `srx-site` Layer A FX popover (`0 B` JS) | [design/morph.md](../design/morph.md) | `srx-docgen`, `srx-icons`, `srx`, `srx-tui`, `srx-ui`, `srx-site` | `v0.1.0` | Supersede. Keep Zone 0 opaque (`a == 255`); keep standard web routes at `0 B` JS/WASM. |
 
 ---
 

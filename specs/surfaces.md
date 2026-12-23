@@ -1355,6 +1355,12 @@ pub trait ComputerControl: Send + Sync {
 * **Hidden `srx __drill-probe`:** Provides `a1-exfil` (loopback-only TCP connect), `a3-clean`, and `a3-mutate` (requires `// sharbh-drill-fixture-v1\n` file header and refuses symlinks).
 * **Shipped CLI archive (`V01_CLI_BINS = 9`):** Promotes `srx-oracle` into `V01_CLI_BINS` and `PASS3_CLI_CRATES` so downloaded CLI archives run `srx verify drill` out-of-process with zero Rust toolchain.
 
+### 6.4 Adaptive Fidelity (`F0`–`F4`, `FF-213`–`FF-216`, [morph.md](../design/morph.md))
+
+* **Core policy (`srx-kit::morph`):** Pure-data integer policy engine clamps `FidelityProfile` inside host `TierRange` with `MorphSliderState`, `BackdropMode::{Auto, Vibrancy, Opaque}`, and `EffectIntent`.
+* **Display-native pacing:** `PacingTier::InteractiveNative { refresh_mhz }` and macOS `CAFrameRateRange` pace active frames without a `120 Hz` cap and stop at `Dormant0Hz` when idle.
+* **Three-Zone Optical Graph and controls:** Zone 0 chrome tokens stay opaque (`a == 255`). Zone 1 uses linear-light `zone1_scrim_alpha_min` (`>= 0.92` snaps to `1.0`). Desktop `status-morph-chip`, TUI `/morph` and `Settings` slider, and `srx-site` Layer A FX popover (`0 B` JS) expose manual overrides.
+
 | Verification ID | Crate | Fault / Test Case | Pass Criterion |
 | :--- | :--- | :--- | :--- |
 | `VER-SURF-67` | `srx-web`, `srx-relay` | Probe Document vs. Worker CSP headers, abort QR modal mid-scan, inject `SRX-WEB-E01..E05`, and check cross-origin storage isolation. | Top-level `index.html` locks `connect-src 'self'`; Worker scopes `connect-src` to pinned relays; `MediaStreamTrack.stop()` fires immediately; zero shared cookies or storage with `sharbh.dev`. |
@@ -1362,6 +1368,12 @@ pub trait ComputerControl: Send + Sync {
 | `VER-SURF-69` | `srx`, `srx-sys`, `srx-sandbox-sys`, `srxd` | Run `airgap_cli.rs` (`--help` omits `verify`, proxy redaction, `--advisory`, encoded secrets, opaque block, unlinked PQC refusal, `inspect` caps) and check `cargo tree -p srxd -e features`. | All CLI checks pass; `srxd` links zero `depot`, `pqc-compsig`, or `CoreBluetooth` dependencies. |
 | `VER-SURF-70` | `srx`, `srxd`, `srx-ui` | Run `proximity_cli.rs` (`AirgapLocal` deny, TTL wake-up stop, `64/256 KiB` caps, privacy-safe JSON, `0x2A00` disclosure) and check `srxd`/`srx`/`srx-ui` feature trees. | All CLI checks pass; `srxd`, `srx`, and `srx-ui` link zero `proximity-ble`, `bao-tree`, `zbus`, `CoreBluetooth`, or `libdbus-sys`. |
 | `VER-SURF-71` | `srx`, `srx-sandbox`, `srx-oracle`, `srx-site` | Run `srx verify drill --keep-evidence ./proof`, verify `audit.dsse.json` with `--verifying-key-hex`, and check `/benchmarks/` renders `sharbh.attack-proof/v1` with `0 B` JS/WASM. | All 5 checks pass; `canary_leaked_bytes == 0`; `V01_CLI_BINS` ships `9` binaries; `srx __drill-probe` rejects non-loopback targets and unguarded fixtures. |
+| `VER-SURF-72` | `srx-kit` | Run `srx-kit::morph` unit and `proptest` suites across `F0`–`F4`, `TierRange`, `MorphSliderState`, and YAML vector export. | Deterministic integer transitions; zero ADE imports; `#![forbid(unsafe_code)]`. |
+| `VER-SURF-73` | `srx-kit`, `srx-ui`, `gpui_platform_apple`, `srx-drive`, `srx-verify` | Check `PacingTier::InteractiveNative`, `CAFrameRateRange`, and display-relative budgets across `{60, 120, 240, 360} Hz`. | `0 mHz` falls back to `60_000 mHz`; `Dormant0Hz` halts idle ticks; `gpui-native` compiles cleanly. |
+| `VER-SURF-74` | `srx-kernel`, `srx-store`, `srxd`, `srx-ui` | Run `ui_effects_lease`, `live_ui_pressure_subscribe`, and `desktop_shell_polls_live_ui_pressure_push_over_uds`. | `UiEffects` stays `Batch (1)` past `30 s` with `single_gpu_cap = 0`; `CMD_UI_PRESSURE_PUSH` updates shell and deduplicates replays. |
+| `VER-SURF-75` | `srx-docgen`, `srx-icons`, `srx-drive` | Check linear-light scrim floors (`0.91` at `7.0:1`, snap at `>= 0.92`) and Zone-0 opacity across all themes. | `HcDark`, `HcLight`, and `ShunyaDark` snap to `1.0`; Zone-0 tokens stay opaque over `#FFFFFF` and `#FF00FF`. |
+| `VER-SURF-76` | `srx-kernel`, `srx-sys`, `srx`, `srx-tui`, `srx-ui` | Check `INV-SURF-02` `[surface]`/`[ui]` repo rejection, `TERM=dumb` routing, `srx doctor --json`, and TUI TOML writer. | Repo `[surface]`/`[ui]` keys fail with `ConfigWeakenDenied`; `srx-tui` preserves comments and rejects symlinks. |
+| `VER-SURF-77` | `srx-site` | Build and verify `Website` and `GhPages` targets with the Layer A FX popover Morph Slider. | `0 B` JS/WASM on standard routes; `name="srx-morph"` and `id="morph-popover"` render within the `150 KiB` gzip cap. |
 
 ---
 

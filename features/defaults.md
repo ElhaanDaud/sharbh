@@ -39,6 +39,7 @@ flowchart TD
 | **Collaboration and blobs** | Local Git refs (`refs/sharbh/*`), `loro` CRDT, LAN `iroh` P2P, `BEP 27` `private=1` ON | Zero SaaS accounts needed; blocks public DHT metadata leaks. | `srx collab relay`, `--public` |
 | **Verification and breakers** | Tier 0 (`<200 ms`: `cargo check`, `ast-grep-core`, `srx-lint`) ON; 5 SQLite breakers armed | Catches syntax, AST, and STE-100 errors before loops burn tokens. | `.srx/policy.cedar`, `--tier` |
 | **Iconography and a11y** | `Lucide` (`ISC`), monochrome mark, `AccessKit` `10–15 Hz`, auto `--ascii-icons` on dumb `TERM` | Clear across high-DPI, SSH, monochrome, and screen readers; never color-only. | `--ascii-icons`, `NO_COLOR`, `UserGlobal` theme |
+| **Adaptive fidelity (`[surface]`)** | `profile = "auto"`, `backdrop_mode = "auto"`, uncapped VRR pacing, `INV-SURF-02` repo lockdown | Scales from `F0` SSH to `> 120 Hz` desktop while failing closed under pressure. | `--fidelity-profile`, `--backdrop-mode`, Morph Slider |
 
 ---
 

@@ -1977,6 +1977,7 @@ pub trait PlanEngine: Send + Sync {
 | `KRN-FF-08` | `srx-store` | Attempt `HolisticCheckpoint` revert with new `activity_events` and concurrent `plan_exec_links` | All five Section 6.1 non-rewindable tables stay excluded from snapshot overwrite; only the reverted campaign's active `plan_exec_links` rows transition to `Reverted`. |
 | `KRN-FF-09` | `srx-sys`, `srx-kernel` | Feed `5,000` plan files, parent-dir symlink (`plan/tasks -> ~/.ssh`), FIFO, `con` key, `9 KiB` header, and `A -> B -> A` cycle | Rejects symlink, FIFO, and reserved key; caps header at `8 KiB`; quarantines cycle; keeps `srxd` RAM `< 2 MB`. |
 | `KRN-FF-10` | `srx-kernel`, `srx-vcs` | Merge two parallel branches; drift frontmatter or body while lease stays active; supply stale `expected_blake3` | `Refinery` outputs byte-identical `plan/README.md`; emits `PlanOverlayMismatch` on frontmatter or body drift; rejects stale write. |
+| `KRN-FF-11` | `srx-kernel`, `srx-store`, `srxd` | Hold `UiEffects` `Batch (1)` lease past `30 s`; stream `CMD_UI_PRESSURE_PUSH`; inject repo `[surface]`/`[ui]` keys | `UiEffects` stays `Batch (1)` with `single_gpu_cap = 0`; `client.sock` delivers `0x032A` push frames; repo `[surface]`/`[ui]` keys fail with `ConfigWeakenDenied`. |
 
 ---
 
