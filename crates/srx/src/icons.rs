@@ -281,10 +281,7 @@ fn cmd_check(as_json: bool) -> Result<ExitCode, String> {
             "OK: verified {total_icons} icons ({semantic_icons} semantic, {ir_commands} IR cmds, {unique_bytes} unique B)."
         );
     } else {
-        eprintln!(
-            "FAIL: icon verification found {} issue(s):",
-            issues.len()
-        );
+        eprintln!("FAIL: icon verification found {} issue(s):", issues.len());
         for issue in &issues {
             eprintln!("  - {issue}");
         }
@@ -516,10 +513,7 @@ fn ensure_safe_output_path(path: &Path) -> Result<(), String> {
             ));
         }
         if meta.file_type().is_dir() {
-            return Err(format!(
-                "Output path '{}' is a directory.",
-                path.display()
-            ));
+            return Err(format!("Output path '{}' is a directory.", path.display()));
         }
     }
 

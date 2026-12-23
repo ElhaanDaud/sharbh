@@ -360,7 +360,9 @@ impl AcpServer {
                     .get("thinkingLevel")
                     .and_then(Value::as_str)
                     .unwrap_or("high");
-                if model.trim().is_empty() || model.len() > 96 || model.chars().any(char::is_control)
+                if model.trim().is_empty()
+                    || model.len() > 96
+                    || model.chars().any(char::is_control)
                 {
                     return vec![Self::err_response(
                         id,
@@ -400,7 +402,9 @@ impl AcpServer {
                 }
                 .unwrap_or_else(|| {
                     serde_json::to_value(srx_proto::AntigravitySettingsDto::default())
-                        .unwrap_or_else(|_| json!({ "preset": "request_review", "sandbox_enabled": true }))
+                        .unwrap_or_else(
+                            |_| json!({ "preset": "request_review", "sandbox_enabled": true }),
+                        )
                 });
                 vec![Self::ok_response(id, val)]
             }
