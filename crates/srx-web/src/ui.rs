@@ -10,6 +10,7 @@ use crate::workspace::{
     DiffLineKind, WorkspaceDiffView, WorkspaceEntry, WorkspaceFileView, WorkspacePlanBoard,
     WorkspaceSearchHit, parent_rel_dir,
 };
+use srx_icons::OpticalSize;
 use srx_icons::theme::{Rgba8, ThemeId, ThemePolarity, spec_for};
 use srx_kit::tv::{TV_OVERSCAN_PERCENT, TvFocusProfile, TvSanitizedView, canonical_wallboard_grid};
 use srx_policy::PolicyDecision;
@@ -243,7 +244,7 @@ body {
 .ws-topbar-actions form { margin: 0; }
 h1 { font-size: clamp(1.65rem, 3.2vw, 2.25rem); letter-spacing: -0.03em; margin: 0.35rem 0 0.45rem; line-height: 1.12; }
 h2 { font-size: 1.02rem; margin: 0 0 0.5rem; letter-spacing: -0.015em; display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
-h3 { font-size: 0.88rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 0.45rem; }
+h3 { font-size: 0.88rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 0.45rem; display: flex; align-items: center; gap: 0.38rem; flex-wrap: wrap; }
 h4 { font-size: 0.84rem; margin: 0 0 0.4rem; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
 p { margin: 0 0 0.65rem; color: var(--prose); font-size: 0.9rem; }
 .grid { display: grid; gap: 0.9rem; grid-template-columns: 1fr; }
@@ -649,7 +650,14 @@ pub fn build_app_css() -> String {
 .srx-icon-20 { width: 20px; height: 20px; }\n\
 .srx-icon-24 { width: 24px; height: 24px; }\n\
 .srx-icon-48 { width: 48px; height: 48px; }\n\
-.srx-icon-sprite { display: none; }\n",
+.srx-icon-sprite { display: none; }\n\
+.srx-icon-accent { color: var(--accent-hi); }\n\
+.srx-icon-muted { color: var(--muted); }\n\
+.srx-icon-ok { color: var(--ok); }\n\
+.srx-icon-warn { color: var(--warn); }\n\
+.srx-icon-bad { color: var(--bad); }\n\
+.file-label { display: inline-flex; align-items: center; gap: 0.42rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; }\n\
+.pair-meta summary { display: inline-flex; align-items: center; gap: 0.38rem; }\n",
     );
     out
 }
@@ -837,9 +845,21 @@ fn family_bar() -> String {
     out
 }
 
+fn is_code_file_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    [
+        ".rs", ".toml", ".yaml", ".yml", ".json", ".jsonl", ".md", ".ts", ".tsx", ".js", ".jsx",
+        ".py", ".go", ".swift", ".kt", ".cedar", ".sh", ".css", ".html",
+    ]
+    .iter()
+    .any(|ext| lower.ends_with(ext))
+}
+
 fn page_shell(title: &str, egress: EgressTier, body: &str) -> String {
     let egress_label = format!("{egress:?}");
     let fams = family_radios();
+    let brand_icon = render_icon_use("sharbh-mark", OpticalSize::Size16, "");
+    let tv_icon = render_icon_use("tv", OpticalSize::Size16, "");
     format!(
         "<!doctype html>\n\
 <html lang=\"en\">\n\
@@ -856,9 +876,9 @@ fn page_shell(title: &str, egress: EgressTier, body: &str) -> String {
 <input class=\"sr-only\" type=\"checkbox\" id=\"cvd-safe\">\n\
 {fams}\n\
 <header class=\"site-header\"><div class=\"header-inner\">\n\
-<a class=\"brand\" href=\"/\"><span class=\"brand-mark\">SRX</span>SHARBH WEB <span class=\"badge badge-ok\">COOP/COEP</span><span class=\"badge badge-info\">{}</span></a>\n\
+<a class=\"brand\" href=\"/\"><span class=\"brand-mark\">{brand_icon}</span>SHARBH WEB <span class=\"badge badge-ok\">COOP/COEP</span><span class=\"badge badge-info\">{}</span></a>\n\
 <div class=\"pills\">\
-<a class=\"badge\" href=\"/?mode=tv\">TV Wallboard</a>\
+<a class=\"badge\" href=\"/?mode=tv\">{tv_icon}TV Wallboard</a>\
 <div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\
 <label class=\"mode-opt\" for=\"mode-day\">Day</label>\
 <label class=\"mode-opt\" for=\"mode-auto\">Auto</label>\
@@ -891,25 +911,36 @@ pub fn render_pairing_page(
         ),
         None => String::new(),
     };
+    let ic_shield_ok = render_icon_use("shield-check", OpticalSize::Size16, "srx-icon-ok");
+    let ic_shield_btn = render_icon_use("shield-check", OpticalSize::Size16, "");
+    let ic_zap = render_icon_use("zap", OpticalSize::Size20, "srx-icon-accent");
+    let ic_term = render_icon_use("terminal", OpticalSize::Size16, "");
+    let ic_globe = render_icon_use("globe", OpticalSize::Size20, "srx-icon-accent");
+    let ic_key = render_icon_use("key", OpticalSize::Size20, "srx-icon-accent");
+    let ic_settings = render_icon_use("settings", OpticalSize::Size16, "srx-icon-muted");
     let loopback_card = if is_loopback {
-        "<div class=\"card card-hi\">\
-<h2>Instant Loopback Session</h2>\
+        format!(
+            "<div class=\"card card-hi\">\
+<h2>{ic_zap}Instant Loopback Session</h2>\
 <p>Mint a single-use Ed25519 ticket (&lt;= 120 s TTL) and launch the isolated workspace and live PTY terminal deck.</p>\
 <div class=\"btn-row\"><form method=\"post\" action=\"/pair/local\">\
-<button class=\"btn btn-primary\" type=\"submit\">Open Local Workspace</button>\
+<button class=\"btn btn-primary\" type=\"submit\">{ic_term}Open Local Workspace</button>\
 </form></div>\
 <p class=\"badge card-spacer\">Loopback only &middot; Zero cookies &middot; In-memory key</p>\
 </div>\n"
+        )
     } else {
-        "<div class=\"card\">\
-<h2>Remote Host Mode</h2>\
+        format!(
+            "<div class=\"card\">\
+<h2>{ic_globe}Remote Host Mode</h2>\
 <p>One-click loopback pairing is disabled on non-loopback binds. Paste a signed PairingTicket JSON from <code>srx web pair-ticket</code>.</p>\
 </div>\n"
+        )
     };
 
     let body = format!(
         "<section class=\"hero-pair\">\
-<span class=\"badge badge-ok\">Zero-JS ADE &middot; Strict CSP</span>\
+<span class=\"badge badge-ok\">{ic_shield_ok}Zero-JS ADE &middot; Strict CSP</span>\
 <h1>Sharbh Web Console</h1>\
 <p>Inspect code, review diffs, orchestrate worktrees, and run live shell sessions from an origin-isolated browser workbench.</p>\
 <div class=\"pills\">\
@@ -924,19 +955,19 @@ pub fn render_pairing_page(
 <div class=\"grid grid-2\">\n\
 {loopback_card}\
 <div class=\"card\">\
-<h2>Manual PairingTicket</h2>\
+<h2>{ic_key}Manual PairingTicket</h2>\
 <p>Paste a signed ticket JSON if QR camera access is unavailable (<code>SRX-WEB-E05</code>).</p>\
 <form method=\"post\" action=\"/pair/claim\">\
 <label class=\"field-lbl\" for=\"ticket_json\">PairingTicket JSON</label>\
 <textarea id=\"ticket_json\" name=\"ticket_json\" placeholder=\"{{\"ticket_id\":...}}\" required></textarea>\
 <label class=\"field-lbl\" for=\"expected_sas\">Optional SAS Code (NNN-NNN)</label>\
 <input id=\"expected_sas\" type=\"text\" name=\"expected_sas\" placeholder=\"123-456\">\
-<div class=\"btn-row\"><button class=\"btn\" type=\"submit\">Verify Ticket &amp; Open</button></div>\
+<div class=\"btn-row\"><button class=\"btn\" type=\"submit\">{ic_shield_btn}Verify Ticket &amp; Open</button></div>\
 </form>\
 </div>\n\
 </div>\n\
 <details class=\"card pair-meta\">\
-<summary>Host Identity &amp; Theme Settings</summary>\
+<summary>{ic_settings}Host Identity &amp; Theme Settings</summary>\
 <dl class=\"kv\"><dt>host_node_id</dt><dd>{}</dd><dt>egress_tier</dt><dd>{:?}</dd><dt>document_csp</dt><dd>connect-src 'self'</dd></dl>\
 {fbar}\
 </details>\
@@ -950,16 +981,18 @@ pub fn render_pairing_page(
 
 /// Renders a single-use `/r/<slug>` handoff confirmation page.
 pub fn render_slug_page(egress: EgressTier, slug: &str) -> String {
+    let ic_link = render_icon_use("link", OpticalSize::Size20, "srx-icon-accent");
+    let ic_shield = render_icon_use("shield-check", OpticalSize::Size16, "");
     let body = format!(
         "<section class=\"hero\">\
 <span class=\"badge badge-warn\">Single-Use Handoff</span>\
-<h1>Claim Pairing Link</h1>\
+<h1>{ic_link} Claim Pairing Link</h1>\
 <p>This opaque link expires within 120 seconds and consumes once upon claim (<code>INV-SURF-07</code>).</p>\
 </section>\n\
 <div class=\"card card-hi\">\
 <dl class=\"kv\"><dt>slug</dt><dd>{}</dd></dl>\
 <form method=\"post\" action=\"/r/{}\">\
-<div class=\"btn-row\"><button class=\"btn btn-primary\" type=\"submit\">Claim &amp; Open Workspace</button><a class=\"btn\" href=\"/\">Cancel</a></div>\
+<div class=\"btn-row\"><button class=\"btn btn-primary\" type=\"submit\">{ic_shield}Claim &amp; Open Workspace</button><a class=\"btn\" href=\"/\">Cancel</a></div>\
 </form>\
 </div>\n",
         html_escape(slug),
@@ -1013,13 +1046,18 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         None => String::new(),
     };
 
+    let ic_up = render_icon_use("arrow-up", OpticalSize::Size16, "srx-icon-muted");
+    let ic_folder = render_icon_use("folder", OpticalSize::Size16, "srx-icon-accent");
+    let ic_file_code_sm = render_icon_use("file-code", OpticalSize::Size16, "srx-icon-muted");
+    let ic_file_sm = render_icon_use("file", OpticalSize::Size16, "srx-icon-muted");
+    let ic_file_code = render_icon_use("file-code", OpticalSize::Size20, "srx-icon-accent");
     let mut file_rows = String::new();
     if let Some(parent) = parent_rel_dir(view.current_dir) {
         file_rows.push_str(&format!(
             "<form class=\"file-form\" method=\"post\" action=\"/workspace/browse\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{}\">\
-<button class=\"file-row file-row--dir\" type=\"submit\"><span>.. (up)</span><span class=\"file-size\">DIR</span></button>\
+<button class=\"file-row file-row--dir\" type=\"submit\"><span class=\"file-label\">{ic_up}.. (up)</span><span class=\"file-size\">DIR</span></button>\
 </form>",
             html_escape(&parent)
         ));
@@ -1030,18 +1068,23 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
                 "<form class=\"file-form\" method=\"post\" action=\"/workspace/browse\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{}\">\
-<button class=\"file-row file-row--dir\" type=\"submit\"><span>{}/</span><span class=\"file-size\">DIR</span></button>\
+<button class=\"file-row file-row--dir\" type=\"submit\"><span class=\"file-label\">{ic_folder}{}/</span><span class=\"file-size\">DIR</span></button>\
 </form>",
                 html_escape(&entry.rel_path),
                 html_escape(&entry.name)
             ));
         } else {
+            let f_ic = if is_code_file_name(&entry.name) {
+                &ic_file_code_sm
+            } else {
+                &ic_file_sm
+            };
             file_rows.push_str(&format!(
                 "<form class=\"file-form\" method=\"post\" action=\"/workspace/browse\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
 <input type=\"hidden\" name=\"file\" value=\"{}\">\
-<button class=\"file-row\" type=\"submit\"><span>{}</span><span class=\"file-size\">{} B</span></button>\
+<button class=\"file-row\" type=\"submit\"><span class=\"file-label\">{f_ic}{}</span><span class=\"file-size\">{} B</span></button>\
 </form>",
                 html_escape(&entry.rel_path),
                 html_escape(&entry.name),
@@ -1055,7 +1098,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 
     let code_panel = match view.open_file {
         Some(fv) if fv.is_binary => format!(
-            "<h2>{}</h2><p class=\"badge badge-warn\">Binary file ({} B) — preview skipped</p>",
+            "<h2>{ic_file_code}{}</h2><p class=\"badge badge-warn\">Binary file ({} B) — preview skipped</p>",
             html_escape(&fv.rel_path),
             fv.size_bytes
         ),
@@ -1079,13 +1122,13 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
                 ""
             };
             format!(
-                "<h2>{} <span class=\"badge badge-ok\">Cedar ReadFile</span>{trunc_badge}</h2>\
+                "<h2>{ic_file_code}{} <span class=\"badge badge-ok\">Cedar ReadFile</span>{trunc_badge}</h2>\
 <div class=\"code-view\"><table class=\"code-table\"><tbody>{rows}</tbody></table></div>",
                 html_escape(&fv.rel_path)
             )
         }
         None => format!(
-            "<h2>Code Viewer</h2><p>Select any file from <code>{}</code> to inspect line-numbered source under Cedar <code>ReadFile</code> policy gating.</p>",
+            "<h2>{ic_file_code}Code Viewer</h2><p>Select any file from <code>{}</code> to inspect line-numbered source under Cedar <code>ReadFile</code> policy gating.</p>",
             html_escape(view.workspace_label)
         ),
     };
@@ -1235,13 +1278,14 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         } else {
             String::new()
         };
+        let ic_layers = render_icon_use("layers", OpticalSize::Size20, "srx-icon-accent");
         format!(
             "<div class=\"card card-spacer\">\
 <input class=\"sr-only\" type=\"radio\" name=\"plan-filter\" id=\"plan-all\" checked>\
 <input class=\"sr-only\" type=\"radio\" name=\"plan-filter\" id=\"plan-done\">\
 <input class=\"sr-only\" type=\"radio\" name=\"plan-filter\" id=\"plan-todo\">\
 <input class=\"sr-only\" type=\"radio\" name=\"plan-filter\" id=\"plan-backlog\">\
-<h2>Live <code>plan/</code> Backlog Board \
+<h2>{ic_layers}Live <code>plan/</code> Backlog Board \
 <span class=\"badge\">{} epics</span> \
 <span class=\"badge\">{} tasks</span> \
 <span class=\"badge badge-ok\">{done_count} done</span> \
@@ -1339,9 +1383,10 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         }
         None => String::new(),
     };
+    let ic_diff = render_icon_use("file-diff", OpticalSize::Size20, "srx-icon-accent");
     let diff_card = format!(
         "<div class=\"card card-spacer\">\
-<h2>Pure-Rust File Diff Comparator <span class=\"badge\">44-state DiffTokens</span></h2>\
+<h2>{ic_diff}Pure-Rust File Diff Comparator <span class=\"badge\">44-state DiffTokens</span></h2>\
 <p>Compare two confined workspace files via bounded LCS diff under Cedar <code>ReadFile</code> gating.</p>\
 <form method=\"post\" action=\"/workspace/diff\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
@@ -1722,10 +1767,11 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
             format!("<div class=\"term-empty\">{empty_msg}</div>")
         }
     };
+    let ic_term_sm = render_icon_use("terminal", OpticalSize::Size16, "srx-icon-accent");
     let terminal_deck_html = format!(
         "<section class=\"term-deck\" aria-label=\"Live PTY Terminal Console\">\
 <div class=\"term-bar\">\
-<div class=\"term-title\"><span class=\"term-dots\"><span class=\"term-dot term-dot--r\"></span><span class=\"term-dot term-dot--y\"></span><span class=\"term-dot term-dot--g\"></span></span>Live PTY Terminal Console {daemon_badge}</div>\
+<div class=\"term-title\"><span class=\"term-dots\"><span class=\"term-dot term-dot--r\"></span><span class=\"term-dot term-dot--y\"></span><span class=\"term-dot term-dot--g\"></span></span>{ic_term_sm}Live PTY Terminal Console {daemon_badge}</div>\
 <div class=\"pills\">{spawn_pty_form}</div>\
 </div>\
 <div class=\"term-body\">\
@@ -1929,8 +1975,9 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
     } else {
         String::new()
     };
+    let ic_cpu = render_icon_use("cpu", OpticalSize::Size16, "srx-icon-accent");
     let worker_summary_html = format!(
-        "<div class=\"card-spacer\"><h3>Workers</h3>{worker_actions_html}\
+        "<div class=\"card-spacer\"><h3>{ic_cpu}Workers</h3>{worker_actions_html}\
 <div class=\"audit-list\">{index_row}{verify_row}{relay_row}{mcp_row}</div></div>"
     );
     let swarm_rows = if view.daemon.swarm_events.is_empty() {
@@ -1982,13 +2029,24 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
     } else {
         String::new()
     };
+    let ic_workflow = render_icon_use("workflow", OpticalSize::Size16, "srx-icon-accent");
+    let ic_server = render_icon_use("server", OpticalSize::Size20, "srx-icon-accent");
+    let ic_shield_alert = render_icon_use("shield-alert", OpticalSize::Size16, "srx-icon-accent");
+    let ic_play = render_icon_use("play", OpticalSize::Size16, "srx-icon-accent");
+    let ic_shield_check = render_icon_use("shield-check", OpticalSize::Size16, "srx-icon-accent");
+    let ic_phone = render_icon_use("smartphone", OpticalSize::Size16, "srx-icon-accent");
+    let ic_worktree = render_icon_use("worktree", OpticalSize::Size16, "srx-icon-accent");
+    let ic_explorer = render_icon_use("folder-tree", OpticalSize::Size20, "srx-icon-accent");
+    let ic_history = render_icon_use("history", OpticalSize::Size20, "srx-icon-accent");
+    let ic_lock = render_icon_use("lock", OpticalSize::Size20, "srx-icon-accent");
+    let ic_link = render_icon_use("link", OpticalSize::Size20, "srx-icon-accent");
     let swarm_feed_html = format!(
-        "<div class=\"card-spacer\"><h3>Swarm Feed</h3>{swarm_forms_html}\
+        "<div class=\"card-spacer\"><h3>{ic_workflow}Swarm Feed</h3>{swarm_forms_html}\
 <div class=\"audit-list\">{swarm_rows}</div></div>"
     );
     let daemon_card = format!(
         "<div class=\"card card-spacer\">\
-<h2>Live <code>srxd</code> Control Plane {daemon_badge} <span class=\"badge\">SSE: /api/v1/daemon/events/sse</span></h2>\
+<h2>{ic_server}Live <code>srxd</code> Control Plane {daemon_badge} <span class=\"badge\">SSE: /api/v1/daemon/events/sse</span></h2>\
 <div class=\"btn-row\"><form class=\"file-form\" method=\"post\" action=\"/workspace/browse\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
@@ -1996,16 +2054,16 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 </form></div>\
 <p>{}</p>\
 <div class=\"grid grid-2\">\n\
-<div><h3>Approvals</h3><div class=\"audit-list\">{approval_rows}</div></div>\n\
-<div><h3>Runs</h3>{create_run_form}<div class=\"audit-list\">{run_rows}</div></div>\n\
+<div><h3>{ic_shield_alert}Approvals</h3><div class=\"audit-list\">{approval_rows}</div></div>\n\
+<div><h3>{ic_play}Runs</h3>{create_run_form}<div class=\"audit-list\">{run_rows}</div></div>\n\
 </div>\n\
 <div class=\"grid grid-2 card-spacer\">\n\
-<div><h3>Decision Gates</h3><div class=\"audit-list\">{gate_rows}</div></div>\n\
-<div><h3>Paired Devices</h3>{pair_tv_form}<div class=\"audit-list\">{pair_rows}</div></div>\n\
+<div><h3>{ic_shield_check}Decision Gates</h3><div class=\"audit-list\">{gate_rows}</div></div>\n\
+<div><h3>{ic_phone}Paired Devices</h3>{pair_tv_form}<div class=\"audit-list\">{pair_rows}</div></div>\n\
 </div>\n\
 {worker_summary_html}\
 {swarm_feed_html}\
-<div class=\"card-spacer\"><h3>Worktrees</h3>{create_wt_form}<div class=\"audit-list\">{wt_rows}</div>{worktree_diff_html}</div>\
+<div class=\"card-spacer\"><h3>{ic_worktree}Worktrees</h3>{create_wt_form}<div class=\"audit-list\">{wt_rows}</div>{worktree_diff_html}</div>\
 </div>\n",
         html_escape(&view.daemon.status_message),
     );
@@ -2032,7 +2090,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 {decision_html}\
 <div class=\"ws-grid\">\n\
 <div class=\"card\">\
-<h2>Explorer <span class=\"badge\">{}</span></h2>\
+<h2>{ic_explorer}Explorer <span class=\"badge\">{}</span></h2>\
 <form class=\"search-wrap\" method=\"post\" action=\"/workspace/search\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
@@ -2054,13 +2112,13 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 {daemon_card}\
 {diff_card}\
 <div class=\"card card-spacer\">\
-<h2>Live Audit &amp; Telemetry Ledger <span class=\"badge\">{} event(s)</span></h2>\
+<h2>{ic_history}Live Audit &amp; Telemetry Ledger <span class=\"badge\">{} event(s)</span></h2>\
 <p>Bounded in-memory ring scrubbed with <code>LinearSecretMatcher</code>; zero raw session tokens or secrets stored.</p>\
 {audit_html}\
 </div>\n\
 <div class=\"grid grid-2 card-spacer\">\n\
 <div class=\"card card-hi\">\
-<h2>Live Cedar Policy Evaluator</h2>\
+<h2>{ic_lock}Live Cedar Policy Evaluator</h2>\
 <p>Evaluate real <code>srx-policy::CedarPolicyEngine</code> rules; submitted inputs remain sticky.</p>\
 <form method=\"post\" action=\"/workspace/policy\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
@@ -2081,7 +2139,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 </form>\
 </div>\n\
 <div class=\"card\">\
-<h2>Peer Handoff &amp; Security Posture</h2>\
+<h2>{ic_link}Peer Handoff &amp; Security Posture</h2>\
 <dl class=\"kv\">\
 <dt>sas_code</dt><dd>{}</dd>\
 <dt>role</dt><dd>{}</dd>\
@@ -2327,10 +2385,10 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
 <div class=\"tv-kpi\"><div class=\"tv-stat\">{}</div><div class=\"tv-label\">Active Sessions</div></div>\n\
 </section>\n\
 <section class=\"tv-grid\">\n\
-<div {}><h2>Epics</h2>{epic_rows}</div>\n\
-<div {}><h2>Tasks</h2>{task_rows}</div>\n\
-<div {}><h2>Live Plan &amp; Swarm Events</h2>{event_rows}</div>\n\
-<div {}><h2>Workspace &amp; Daemon Status</h2>{status_rows}</div>\n\
+<div {}><h2>{}Epics</h2>{epic_rows}</div>\n\
+<div {}><h2>{}Tasks</h2>{task_rows}</div>\n\
+<div {}><h2>{}Live Plan &amp; Swarm Events</h2>{event_rows}</div>\n\
+<div {}><h2>{}Workspace &amp; Daemon Status</h2>{status_rows}</div>\n\
 </section>\n\
 <footer class=\"footer\">Read-Only Kiosk (INV-SURF-10) &middot; OLED Drift Active &middot; 0 Secrets &middot; 0 Cookies &middot; 0 B JS</footer>\n\
 </main>\n\
@@ -2349,17 +2407,22 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
         view.plan_board.tasks.len(),
         view.active_sessions,
         tile_attrs(1),
+        render_icon_use("layers", OpticalSize::Size20, "srx-icon-accent"),
         tile_attrs(2),
+        render_icon_use("list", OpticalSize::Size20, "srx-icon-accent"),
         tile_attrs(3),
+        render_icon_use("workflow", OpticalSize::Size20, "srx-icon-accent"),
         tile_attrs(4),
+        render_icon_use("server", OpticalSize::Size20, "srx-icon-accent"),
     )
 }
 
 /// Renders a fail-closed error page carrying the exact `SRX-WEB-E0*` code.
 pub fn render_error_page(egress: EgressTier, code: &str, message: &str) -> String {
+    let ic_warn = render_icon_use("warning", OpticalSize::Size20, "srx-icon-warn");
     let body = format!(
         "<div class=\"alert alert-bad\">\
-<h1>{}</h1>\
+<h1>{ic_warn} {}</h1>\
 <p>{}</p>\
 <div class=\"btn-row\"><a class=\"btn\" href=\"/\">Return to Pairing</a></div>\
 </div>\n",

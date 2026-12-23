@@ -2893,3 +2893,113 @@ fn ver_surf_67_icons_svg_sprite_route_csp_hygiene_and_use_sanitizer() {
         assert!(css.body.contains(needle), "app.css missing '{needle}'");
     }
 }
+
+#[test]
+fn ver_surf_67_ui_pages_reference_only_valid_icons_sprite_symbols() {
+    fn assert_page_icons(label: &str, html: &str, sprite: &str, min_refs: usize) {
+        let lower = html.to_ascii_lowercase();
+        assert!(!lower.contains("<script"), "{label} contains <script");
+        assert!(
+            !lower.contains("style=\""),
+            "{label} contains inline style="
+        );
+        let needle = "href=\"/assets/icons.svg#srx-i-";
+        let mut count = 0usize;
+        let mut rest = html;
+        while let Some(pos) = rest.find(needle) {
+            let after = &rest[pos + needle.len()..];
+            let end = after
+                .find('"')
+                .unwrap_or_else(|| panic!("{label}: unterminated icon href"));
+            let sym_id = &after[..end];
+            let expected = format!("id=\"srx-i-{sym_id}\"");
+            assert!(
+                sprite.contains(&expected),
+                "{label} references missing sprite symbol '{expected}'"
+            );
+            count += 1;
+            rest = &after[end..];
+        }
+        assert!(
+            count >= min_refs,
+            "{label} referenced only {count} icon(s), expected >= {min_refs}"
+        );
+    }
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let ws = std::env::temp_dir().join(format!("srx-web-icons-{nanos}"));
+    let _ = fs::create_dir_all(ws.join("src"));
+    let _ = fs::create_dir_all(ws.join("plan/tasks"));
+    fs::write(ws.join("src/main.rs"), "fn main() {}\n")
+        .unwrap_or_else(|e| panic!("write main.rs failed: {e}"));
+    fs::write(ws.join("notes.txt"), "hello\n")
+        .unwrap_or_else(|e| panic!("write notes.txt failed: {e}"));
+    fs::write(
+        ws.join("plan/tasks/t-ic.md"),
+        "<!-- srx:plan:meta -->\n```toml\nkey = \"t-ic\"\nkind = \"task\"\ntitle = \"Icon check\"\nstatus = \"done\"\npriority = \"p1\"\nepic = \"e-ic\"\n```\n# Icon check\n",
+    )
+    .unwrap_or_else(|e| panic!("write task failed: {e}"));
+
+    let sprite = srx_web::build_icons_sprite_svg();
+    let pairing_html =
+        srx_web::ui::render_pairing_page(EgressTier::AirgapLocal, true, "deadbeef", None, 0);
+    assert_page_icons("pairing", &pairing_html, &sprite, 6);
+
+    let slug_html = srx_web::ui::render_slug_page(EgressTier::AirgapLocal, "abc123");
+    assert_page_icons("slug", &slug_html, &sprite, 3);
+
+    let err_html =
+        srx_web::ui::render_error_page(EgressTier::AirgapLocal, "SRX-WEB-E01", "Test failure");
+    assert_page_icons("error", &err_html, &sprite, 2);
+
+    let server = std::sync::Arc::new(
+        WebServer::bind(WebSecurityConfig {
+            bind: "127.0.0.1:0".to_owned(),
+            workspace_dir: Some(ws.clone()),
+            ..WebSecurityConfig::default()
+        })
+        .unwrap_or_else(|e| panic!("bind failed: {e}")),
+    );
+    let addr = server.local_addr();
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let tv_resp = send_http(addr, "GET", "/?mode=tv", &[], "");
+    let _ = h.join();
+    assert_eq!(tv_resp.status, 200);
+    assert_page_icons("tv", &tv_resp.body, &sprite, 4);
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let minted = send_http(addr, "POST", "/api/v1/pair/mint", &[], "");
+    let _ = h.join();
+    let mv: Value = serde_json::from_str(&minted.body).unwrap_or_else(|e| panic!("{e}"));
+    let claim_body = serde_json::json!({ "ticket": mv["ticket"] }).to_string();
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let claimed = send_http(
+        addr,
+        "POST",
+        "/api/v1/pair/claim",
+        &[("Content-Type", "application/json")],
+        &claim_body,
+    );
+    let _ = h.join();
+    let cv: Value = serde_json::from_str(&claimed.body).unwrap_or_else(|e| panic!("{e}"));
+    let tok = cv["session_token"].as_str().unwrap_or("").to_owned();
+
+    let browse_body = format!("session_token={}&dir=&file=src%2Fmain.rs", url_encode(&tok));
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let ws_resp = send_http(
+        addr,
+        "POST",
+        "/workspace/browse",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        &browse_body,
+    );
+    let _ = h.join();
+    assert_eq!(ws_resp.status, 200);
+    assert_page_icons("workspace", &ws_resp.body, &sprite, 12);
+
+    let _ = fs::remove_dir_all(&ws);
+}
