@@ -1,9 +1,9 @@
 //! Deterministic pure-Rust USTAR tar writer rejecting symlinks and path traversal.
 
 use crate::{ConfinedDir, NativeFs, OsFs, SysError, TarArchive};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
 
 const MAX_USTAR_FILE_SIZE: u64 = 0o77_777_777_777;
@@ -15,6 +15,8 @@ pub const MAX_TAR_EXTRACT_BYTES: u64 = 256 * 1024 * 1024;
 pub const MAX_PAX_PATH_BYTES: usize = 4_096;
 /// Maximum byte length accepted for a single PAX extended header payload (`FF-010`).
 pub const MAX_PAX_PAYLOAD_BYTES: usize = 64 * 1024;
+/// Maximum expansion ratio permitted when reading tar streams (`100:1`, `FF-164`).
+pub const MAX_TAR_DECOMPRESS_RATIO: u64 = 100;
 
 /// Summary returned by safe tar extraction (`FF-010`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -639,6 +641,57 @@ impl DeterministicTarArchive {
         tar_bytes: &[u8],
         dst_dir: &Path,
     ) -> Result<TarExtractReport, SysError> {
+        Self::extract_bytes_inner(tar_bytes, dst_dir, false)
+    }
+
+    /// Extracts archive bytes while enforcing deterministic metadata (`uid=0`, `gid=0`, `mtime=0`, sorted paths).
+    pub fn extract_deterministic_bytes(
+        tar_bytes: &[u8],
+        dst_dir: &Path,
+    ) -> Result<TarExtractReport, SysError> {
+        Self::extract_bytes_inner(tar_bytes, dst_dir, true)
+    }
+
+    /// Reads an archive stream with a `100:1` expansion ratio cap before safe extraction (`FF-164`).
+    pub fn extract_safe_reader<R: Read>(
+        reader: &mut R,
+        compressed_len: u64,
+        dst_dir: &Path,
+    ) -> Result<TarExtractReport, SysError> {
+        if compressed_len == 0 {
+            return Err(SysError::Io(
+                "compressed archive length must be greater than zero".to_owned(),
+            ));
+        }
+        let byte_cap =
+            MAX_TAR_EXTRACT_BYTES.min(compressed_len.saturating_mul(MAX_TAR_DECOMPRESS_RATIO));
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 64 * 1024];
+        loop {
+            let n = reader
+                .read(&mut chunk)
+                .map_err(|e| SysError::Io(format!("read tar stream: {e}")))?;
+            if n == 0 {
+                break;
+            }
+            let next_len = (buf.len() as u64)
+                .checked_add(n as u64)
+                .ok_or_else(|| SysError::Io("tar stream byte count overflow".to_owned()))?;
+            if next_len > byte_cap {
+                return Err(SysError::Io(
+                    "tar decompression ratio or byte cap exceeded".to_owned(),
+                ));
+            }
+            buf.extend_from_slice(&chunk[..n]);
+        }
+        Self::extract_safe_bytes(&buf, dst_dir)
+    }
+
+    fn extract_bytes_inner(
+        tar_bytes: &[u8],
+        dst_dir: &Path,
+        require_deterministic: bool,
+    ) -> Result<TarExtractReport, SysError> {
         check_dst_ancestors_no_symlink(dst_dir)?;
         fs::create_dir_all(dst_dir)
             .map_err(|e| SysError::Io(format!("create extract dst dir failed: {e}")))?;
@@ -648,6 +701,9 @@ impl DeterministicTarArchive {
         let mut files_extracted = 0usize;
         let mut total_bytes = 0u64;
         let mut pending_pax_path: Option<String> = None;
+        let mut seen_paths: BTreeSet<String> = BTreeSet::new();
+        let mut seen_lower_paths: BTreeSet<String> = BTreeSet::new();
+        let mut prev_path: Option<String> = None;
 
         while pos + 512 <= tar_bytes.len() {
             let hdr = &tar_bytes[pos..pos + 512];
@@ -669,6 +725,15 @@ impl DeterministicTarArchive {
                 .sum();
             if stored_sum != u64::from(computed_sum) {
                 return Err(SysError::Io("tar header checksum mismatch".to_owned()));
+            }
+
+            let uid = parse_octal(&hdr[108..116])?;
+            let gid = parse_octal(&hdr[116..124])?;
+            let mtime = parse_octal(&hdr[136..148])?;
+            if require_deterministic && (uid != 0 || gid != 0 || mtime != 0) {
+                return Err(SysError::Io(format!(
+                    "non-deterministic tar metadata rejected (uid={uid}, gid={gid}, mtime={mtime})"
+                )));
             }
 
             let size = parse_octal(&hdr[124..136])?;
@@ -736,6 +801,25 @@ impl DeterministicTarArchive {
                         )));
                     }
                     let rel = validate_extract_rel_path(&raw_name)?;
+                    let lower = rel.to_ascii_lowercase();
+                    if !seen_paths.insert(rel.clone()) {
+                        return Err(SysError::PathTraversal(format!(
+                            "duplicate tar entry rejected: {rel}"
+                        )));
+                    }
+                    if !seen_lower_paths.insert(lower) {
+                        return Err(SysError::PathTraversal(format!(
+                            "case-insensitive tar entry collision rejected: {rel}"
+                        )));
+                    }
+                    if require_deterministic
+                        && prev_path
+                            .as_deref()
+                            .is_some_and(|prev| prev >= rel.as_str())
+                    {
+                        return Err(SysError::Io(format!("unsorted tar entry rejected: {rel}")));
+                    }
+                    prev_path = Some(rel.clone());
                     total_bytes = total_bytes
                         .checked_add(size)
                         .ok_or_else(|| SysError::Io("tar extracted bytes overflow".to_owned()))?;
@@ -757,12 +841,28 @@ impl DeterministicTarArchive {
                     files_extracted += 1;
                 }
                 b'5' => {
+                    if require_deterministic {
+                        return Err(SysError::PathTraversal(format!(
+                            "directory entry rejected in deterministic tar: {raw_name}"
+                        )));
+                    }
                     if size != 0 {
                         return Err(SysError::Io(
                             "tar directory entry must have zero payload size".to_owned(),
                         ));
                     }
                     let rel = validate_extract_rel_path(raw_name.trim_end_matches('/'))?;
+                    let lower = rel.to_ascii_lowercase();
+                    if !seen_paths.insert(rel.clone()) {
+                        return Err(SysError::PathTraversal(format!(
+                            "duplicate tar entry rejected: {rel}"
+                        )));
+                    }
+                    if !seen_lower_paths.insert(lower) {
+                        return Err(SysError::PathTraversal(format!(
+                            "case-insensitive tar entry collision rejected: {rel}"
+                        )));
+                    }
                     create_dir_under_confined(&confined, &rel)?;
                 }
                 b'2' | b'1' => {

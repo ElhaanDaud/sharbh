@@ -481,3 +481,107 @@ fn tar_extract_rejects_malformed_pax_deep_paths_and_dir_collisions() {
     let _ = fs::remove_dir_all(&out);
     let _ = fs::remove_dir_all(&dst);
 }
+
+fn raw_tar_entry_meta(
+    name: &str,
+    typeflag: u8,
+    uid: u64,
+    gid: u64,
+    mtime: u64,
+    payload: &[u8],
+) -> Vec<u8> {
+    let mut hdr = [0u8; 512];
+    hdr[0..name.len()].copy_from_slice(name.as_bytes());
+    hdr[100..108].copy_from_slice(b"0000644\0");
+    hdr[108..116].copy_from_slice(format!("{uid:07o}\0").as_bytes());
+    hdr[116..124].copy_from_slice(format!("{gid:07o}\0").as_bytes());
+    hdr[124..136].copy_from_slice(format!("{:011o}\0", payload.len()).as_bytes());
+    hdr[136..148].copy_from_slice(format!("{mtime:011o}\0").as_bytes());
+    hdr[148..156].fill(b' ');
+    hdr[156] = typeflag;
+    hdr[257..263].copy_from_slice(b"ustar\0");
+    hdr[263..265].copy_from_slice(b"00");
+    let sum: u32 = hdr.iter().map(|b| u32::from(*b)).sum();
+    hdr[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    let mut out = Vec::from(hdr);
+    out.extend_from_slice(payload);
+    let pad = (512 - (payload.len() % 512)) % 512;
+    out.resize(out.len() + pad, 0);
+    out
+}
+
+#[test]
+fn tar_extract_rejects_duplicates_nondeterminism_and_decompression_bombs() {
+    let _ = srx_sys::MAX_PAX_PAYLOAD_BYTES;
+    let _ = srx_sys::MAX_TAR_DECOMPRESS_RATIO;
+
+    let src = temp_dir("det-src");
+    let out = temp_dir("det-out");
+    let dst = temp_dir("det-dst");
+    fs::write(src.join("a.txt"), b"alpha").unwrap_or_else(|e| panic!("write a: {e}"));
+    fs::write(src.join("b.txt"), b"beta").unwrap_or_else(|e| panic!("write b: {e}"));
+    let archive = out.join("det.tar");
+    DeterministicTarArchive
+        .write_deterministic(&src.to_string_lossy(), &archive.to_string_lossy())
+        .unwrap_or_else(|e| panic!("write det: {e}"));
+    let det_bytes = fs::read(&archive).unwrap_or_else(|e| panic!("read det: {e}"));
+    let rep = DeterministicTarArchive::extract_deterministic_bytes(&det_bytes, &dst)
+        .unwrap_or_else(|e| panic!("extract det: {e}"));
+    assert_eq!(rep.files_extracted, 2);
+
+    // Duplicate exact entry rejected.
+    let mut dup = raw_tar_entry_no_eof("same.txt", b'0', b"1");
+    dup.extend_from_slice(&raw_tar_entry("same.txt", b'0', b"2"));
+    assert!(matches!(
+        DeterministicTarArchive::extract_safe_bytes(&dup, &dst),
+        Err(SysError::PathTraversal(_))
+    ));
+
+    // Case-insensitive duplicate rejected.
+    let mut ci_dup = raw_tar_entry_no_eof("Skill.md", b'0', b"1");
+    ci_dup.extend_from_slice(&raw_tar_entry("skill.md", b'0', b"2"));
+    assert!(matches!(
+        DeterministicTarArchive::extract_safe_bytes(&ci_dup, &dst),
+        Err(SysError::PathTraversal(_))
+    ));
+
+    // Duplicate PAX path= record rejected.
+    let mut dup_pax = raw_tar_entry_no_eof("PaxHeaders.0/dup", b'x', b"10 path=a\n10 path=b\n");
+    dup_pax.extend_from_slice(&raw_tar_entry("b", b'0', b"x"));
+    assert!(matches!(
+        DeterministicTarArchive::extract_safe_bytes(&dup_pax, &dst),
+        Err(SysError::PathTraversal(_))
+    ));
+
+    // Non-zero uid/gid/mtime rejected in deterministic mode.
+    for (uid, gid, mtime) in [(1, 0, 0), (0, 1, 0), (0, 0, 100)] {
+        let mut bad = raw_tar_entry_meta("meta.txt", b'0', uid, gid, mtime, b"x");
+        bad.resize(bad.len() + 1024, 0);
+        assert!(DeterministicTarArchive::extract_deterministic_bytes(&bad, &dst).is_err());
+    }
+
+    // Unsorted entries rejected in deterministic mode.
+    let mut unsorted = raw_tar_entry_meta("z.txt", b'0', 0, 0, 0, b"1");
+    unsorted.extend_from_slice(&raw_tar_entry_meta("a.txt", b'0', 0, 0, 0, b"2"));
+    unsorted.resize(unsorted.len() + 1024, 0);
+    assert!(DeterministicTarArchive::extract_deterministic_bytes(&unsorted, &dst).is_err());
+
+    // Streaming reader passes within 100:1 and rejects bomb above 100:1.
+    let stream_dst = temp_dir("stream-dst");
+    let mut cursor = std::io::Cursor::new(det_bytes.clone());
+    let ok = DeterministicTarArchive::extract_safe_reader(
+        &mut cursor,
+        det_bytes.len() as u64,
+        &stream_dst,
+    )
+    .unwrap_or_else(|e| panic!("stream ok: {e}"));
+    assert_eq!(ok.files_extracted, 2);
+
+    let mut bomb = std::io::Cursor::new(det_bytes);
+    assert!(DeterministicTarArchive::extract_safe_reader(&mut bomb, 1, &stream_dst).is_err());
+
+    let _ = fs::remove_dir_all(&src);
+    let _ = fs::remove_dir_all(&out);
+    let _ = fs::remove_dir_all(&dst);
+    let _ = fs::remove_dir_all(&stream_dst);
+}

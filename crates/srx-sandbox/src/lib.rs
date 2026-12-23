@@ -23,8 +23,9 @@ pub use broker::{
 };
 #[cfg(feature = "proxy")]
 pub use hub_download::{
-    HubDownloadPolicy, HubDownloadResult, HubDownloadTarget, MAX_MIRROR_CHUNK_BYTES,
-    MAX_MIRROR_REDIRECTS, MAX_MIRROR_RESPONSE_HEADER_BYTES, download_verified_weight,
+    HubDownloadPolicy, HubDownloadResult, HubDownloadTarget, HubFetchResult, HubFetchTarget,
+    MAX_MIRROR_CHUNK_BYTES, MAX_MIRROR_REDIRECTS, MAX_MIRROR_RESPONSE_HEADER_BYTES,
+    download_hub_artifact, download_verified_weight,
 };
 
 pub use preview::{LoopbackPreviewProxy, MAX_PREVIEW_ROUTES, PREVIEW_COOKIE_NAME};
@@ -39,8 +40,9 @@ pub use srx_sandbox_sys::{
 };
 pub use ssrf::{
     DEFAULT_MAX_BODY_BYTES, DEFAULT_MAX_REDIRECTS, IpCidr, RedirectDecision, SsrfPolicy,
-    check_ip_allowed, check_ip_with_policy, check_redirect, match_pinned_allowlist,
-    parse_and_check_host_ip, parse_and_check_host_with_policy, strip_anti_spoof_headers,
+    check_ip_allowed, check_ip_with_policy, check_redirect, check_redirect_with_targets,
+    match_pinned_allowlist, parse_and_check_host_ip, parse_and_check_host_with_policy,
+    strip_anti_spoof_headers,
 };
 pub use types::*;
 pub use updater::{

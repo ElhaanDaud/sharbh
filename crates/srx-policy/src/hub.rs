@@ -82,6 +82,8 @@ pub enum HubTrustError {
     BlindHoldoutForbidden { id: String },
     #[error("WASI 0.3 plugin artifact '{id}' is not yet enabled before v0.4.0")]
     WasiPluginNotYetEnabled { id: String },
+    #[error("unsupported Hub artifact class '{class}'")]
+    UnsupportedArtifactClass { class: String },
     #[error("invalid WASI 0.3 capability proof for '{id}': {detail}")]
     InvalidWasiCapabilityProof { id: String, detail: String },
     #[error("unsafe weight artifact format in URL '{url}'")]
@@ -332,9 +334,143 @@ fn has_unsafe_text(s: &str) -> bool {
             .any(|c| c == '\0' || c.is_control() || is_invisible_format(c))
 }
 
-/// Checks whether `spdx` is on the closed `P-13` allowlist for `class`.
+const MAX_SPDX_TOKENS: usize = 64;
+const MAX_SPDX_DEPTH: usize = 16;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum HubSpdxToken {
+    LParen,
+    RParen,
+    And,
+    Or,
+    Atom(String),
+}
+
+fn is_hub_spdx_ident_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '+' | ':')
+}
+
+fn tokenize_hub_spdx(expression: &str) -> Option<Vec<HubSpdxToken>> {
+    let mut raw: Vec<String> = Vec::new();
+    let mut chars = expression.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c.is_ascii_whitespace() {
+            continue;
+        }
+        if c == '(' {
+            raw.push("(".to_owned());
+        } else if c == ')' {
+            raw.push(")".to_owned());
+        } else if is_hub_spdx_ident_char(c) {
+            let mut ident = String::new();
+            ident.push(c);
+            while let Some(&next) = chars.peek() {
+                if is_hub_spdx_ident_char(next) {
+                    ident.push(next);
+                    let _ = chars.next();
+                } else {
+                    break;
+                }
+            }
+            raw.push(ident);
+        } else {
+            return None;
+        }
+    }
+    let mut tokens = Vec::with_capacity(raw.len());
+    let mut idx = 0usize;
+    while idx < raw.len() {
+        if tokens.len() >= MAX_SPDX_TOKENS {
+            return None;
+        }
+        match raw[idx].as_str() {
+            "(" => tokens.push(HubSpdxToken::LParen),
+            ")" => tokens.push(HubSpdxToken::RParen),
+            "AND" => tokens.push(HubSpdxToken::And),
+            "OR" => tokens.push(HubSpdxToken::Or),
+            "WITH" => return None,
+            id => {
+                if idx + 1 < raw.len() && raw[idx + 1] == "WITH" {
+                    let exc = raw.get(idx + 2)?;
+                    if matches!(exc.as_str(), "(" | ")" | "AND" | "OR" | "WITH") {
+                        return None;
+                    }
+                    tokens.push(HubSpdxToken::Atom(format!("{id} WITH {exc}")));
+                    idx += 2;
+                } else {
+                    tokens.push(HubSpdxToken::Atom(id.to_owned()));
+                }
+            }
+        }
+        idx += 1;
+    }
+    Some(tokens)
+}
+
+struct HubSpdxParser<'a> {
+    tokens: &'a [HubSpdxToken],
+    pos: usize,
+    depth: usize,
+    allow_cc_by_4: bool,
+}
+
+impl<'a> HubSpdxParser<'a> {
+    fn parse_or(&mut self) -> Option<bool> {
+        let mut allowed = self.parse_and()?;
+        while matches!(self.tokens.get(self.pos), Some(HubSpdxToken::Or)) {
+            self.pos += 1;
+            let rhs = self.parse_and()?;
+            allowed = allowed || rhs;
+        }
+        Some(allowed)
+    }
+
+    fn parse_and(&mut self) -> Option<bool> {
+        let mut allowed = self.parse_primary()?;
+        while matches!(self.tokens.get(self.pos), Some(HubSpdxToken::And)) {
+            self.pos += 1;
+            let rhs = self.parse_primary()?;
+            allowed = allowed && rhs;
+        }
+        Some(allowed)
+    }
+
+    fn parse_primary(&mut self) -> Option<bool> {
+        match self.tokens.get(self.pos) {
+            Some(HubSpdxToken::LParen) => {
+                if self.depth >= MAX_SPDX_DEPTH {
+                    return None;
+                }
+                self.depth += 1;
+                self.pos += 1;
+                let inner = self.parse_or()?;
+                if !matches!(self.tokens.get(self.pos), Some(HubSpdxToken::RParen)) {
+                    return None;
+                }
+                self.pos += 1;
+                self.depth -= 1;
+                Some(inner)
+            }
+            Some(HubSpdxToken::Atom(atom)) => {
+                self.pos += 1;
+                if atom == "CC-BY-4.0" {
+                    Some(self.allow_cc_by_4)
+                } else {
+                    Some(ALLOWED_BASE_SPDX.contains(&atom.as_str()))
+                }
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Checks whether `spdx` expression is allowed on the closed `P-13` allowlist for `class`.
+///
+/// Uses strict SPDX boolean algebra (`AND` requires both, `OR` accepts either) with zero
+/// crate-name exceptions and `CC-BY-4.0` scoped exclusively to `ModelWeight`.
 pub fn is_allowed_hub_spdx(spdx: &str, class: HubArtifactClass) -> bool {
-    if spdx.is_empty()
+    if !class.is_known()
+        || spdx.is_empty()
         || spdx.trim() != spdx
         || spdx
             .chars()
@@ -342,21 +478,26 @@ pub fn is_allowed_hub_spdx(spdx: &str, class: HubArtifactClass) -> bool {
     {
         return false;
     }
-    if ALLOWED_BASE_SPDX.contains(&spdx) {
-        return true;
+    let Some(tokens) = tokenize_hub_spdx(spdx) else {
+        return false;
+    };
+    if tokens.is_empty() {
+        return false;
     }
-    class == HubArtifactClass::ModelWeight && spdx == "CC-BY-4.0"
+    let mut parser = HubSpdxParser {
+        tokens: &tokens,
+        pos: 0,
+        depth: 0,
+        allow_cc_by_4: class == HubArtifactClass::ModelWeight,
+    };
+    match parser.parse_or() {
+        Some(allowed) => parser.pos == tokens.len() && allowed,
+        None => false,
+    }
 }
 
-fn class_name(class: HubArtifactClass) -> &'static str {
-    match class {
-        HubArtifactClass::ModelWeight => "model_weight",
-        HubArtifactClass::Skill => "skill",
-        HubArtifactClass::CedarPolicyPack => "cedar_policy_pack",
-        HubArtifactClass::Theme => "theme",
-        HubArtifactClass::EvalSmokeSuite => "eval_smoke_suite",
-        HubArtifactClass::WasiPlugin => "wasi_plugin",
-    }
+fn class_name(class: &HubArtifactClass) -> &str {
+    class.as_str()
 }
 
 /// Signs `payload` under `DSSE` v1.0 PAE with one or more Ed25519 keys.
@@ -464,7 +605,7 @@ fn validate_root_structure(root: &TufRootMetadata) -> Result<(), HubTrustError> 
     validate_delegation("snapshot", &root.snapshot, &root.keys)?;
     validate_delegation("revocation", &root.revocation, &root.keys)?;
     for (class, delegation) in &root.targets {
-        validate_delegation(class_name(*class), delegation, &root.keys)?;
+        validate_delegation(class_name(class), delegation, &root.keys)?;
     }
     Ok(())
 }
@@ -714,19 +855,39 @@ fn validate_weight_url_format(url: &str) -> Result<String, HubTrustError> {
     Ok(host)
 }
 
-fn validate_artifact_id(id: &str, class: HubArtifactClass) -> Result<(), HubTrustError> {
+fn validate_artifact_id(id: &str, class: &HubArtifactClass) -> Result<(), HubTrustError> {
     let prefix = class.delegation_prefix();
     if has_unsafe_text(id) || id.contains('\\') || id.contains(' ') {
         return Err(HubTrustError::DelegationPrefixViolation {
             id: id.to_owned(),
-            prefix: prefix.to_owned(),
+            prefix: prefix.unwrap_or("<unknown>/").to_owned(),
         });
     }
-    let Some(suffix) = id.strip_prefix(prefix) else {
-        return Err(HubTrustError::DelegationPrefixViolation {
-            id: id.to_owned(),
-            prefix: prefix.to_owned(),
-        });
+    let suffix = match prefix {
+        Some(expected_prefix) => {
+            let Some(rest) = id.strip_prefix(expected_prefix) else {
+                return Err(HubTrustError::DelegationPrefixViolation {
+                    id: id.to_owned(),
+                    prefix: expected_prefix.to_owned(),
+                });
+            };
+            rest
+        }
+        None => {
+            let Some((role_prefix, rest)) = id.split_once('/') else {
+                return Err(HubTrustError::DelegationPrefixViolation {
+                    id: id.to_owned(),
+                    prefix: "<unknown>/".to_owned(),
+                });
+            };
+            if role_prefix.is_empty() || role_prefix == "." || role_prefix == ".." {
+                return Err(HubTrustError::DelegationPrefixViolation {
+                    id: id.to_owned(),
+                    prefix: "<unknown>/".to_owned(),
+                });
+            }
+            rest
+        }
     };
     if suffix.is_empty()
         || suffix
@@ -735,7 +896,7 @@ fn validate_artifact_id(id: &str, class: HubArtifactClass) -> Result<(), HubTrus
     {
         return Err(HubTrustError::DelegationPrefixViolation {
             id: id.to_owned(),
-            prefix: prefix.to_owned(),
+            prefix: prefix.unwrap_or("<unknown>/").to_owned(),
         });
     }
     Ok(())
@@ -929,11 +1090,16 @@ pub fn verify_wasi_plugin_capability_proof(
 
 fn validate_manifest_contents(
     id: &str,
-    class: HubArtifactClass,
+    class: &HubArtifactClass,
     target_digest: &HubTargetDigest,
     manifest: &HubManifest,
     opts: HubVerifyOptions,
 ) -> Result<(), HubTrustError> {
+    if !class.is_known() {
+        return Err(HubTrustError::UnsupportedArtifactClass {
+            class: class.as_str().to_owned(),
+        });
+    }
     if manifest.schema_version != HUB_SNAPSHOT_SCHEMA_VERSION {
         return Err(HubTrustError::InvalidEncoding {
             detail: format!(
@@ -942,10 +1108,10 @@ fn validate_manifest_contents(
             ),
         });
     }
-    if manifest.id != id || manifest.class != class {
+    if manifest.id != id || &manifest.class != class {
         return Err(HubTrustError::DelegationPrefixViolation {
             id: manifest.id.clone(),
-            prefix: class.delegation_prefix().to_owned(),
+            prefix: class.delegation_prefix().unwrap_or("<unknown>/").to_owned(),
         });
     }
     if manifest.is_blind_holdout {
@@ -966,12 +1132,12 @@ fn validate_manifest_contents(
             detail: "manifest version is empty or contains unsafe characters".to_owned(),
         });
     }
-    if !is_allowed_hub_spdx(&manifest.license_spdx, manifest.class)
+    if !is_allowed_hub_spdx(&manifest.license_spdx, manifest.class.clone())
         || manifest.license_spdx != target_digest.license_spdx
     {
         return Err(HubTrustError::LicenseNotAllowed {
             spdx: manifest.license_spdx.clone(),
-            class: class_name(manifest.class).to_owned(),
+            class: class_name(&manifest.class).to_owned(),
         });
     }
     if !is_valid_sha256_lower(&manifest.sha256) {
@@ -1002,7 +1168,7 @@ fn validate_manifest_contents(
         {
             return Err(HubTrustError::InvalidCommitOid { oid: oid.clone() });
         }
-        if class == HubArtifactClass::ModelWeight {
+        if *class == HubArtifactClass::ModelWeight {
             let host = validate_weight_url_format(&mirror.url)?;
             let norm_host = host.trim_end_matches('.');
             if (norm_host == "huggingface.co" || norm_host.ends_with(".huggingface.co"))
@@ -1019,7 +1185,7 @@ fn validate_manifest_contents(
             let _ = validate_https_mirror_url(&mirror.url)?;
         }
     }
-    if class == HubArtifactClass::ModelWeight {
+    if *class == HubArtifactClass::ModelWeight {
         if manifest.chunk_size == 0 || manifest.chunk_size > HUB_WEIGHT_CHUNK_BYTES {
             return Err(HubTrustError::InvalidChunkLayout {
                 id: manifest.id.clone(),
@@ -1238,14 +1404,14 @@ pub fn verify_static_hub_snapshot(
     let mut next_targets_versions = local_state.targets_versions.clone();
     let mut expected_manifests: BTreeMap<String, (HubArtifactClass, HubTargetDigest)> =
         BTreeMap::new();
-    for (&class, meta) in &snapshot.targets_versions {
-        let Some(delegation) = active_root.targets.get(&class) else {
+    for (class, meta) in &snapshot.targets_versions {
+        let Some(delegation) = active_root.targets.get(class) else {
             return Err(HubTrustError::CrossClassKeyViolation {
                 key_id: String::new(),
                 role: class_name(class).to_owned(),
             });
         };
-        let Some(env) = snap_pkg.targets_envelopes.get(&class) else {
+        let Some(env) = snap_pkg.targets_envelopes.get(class) else {
             return Err(HubTrustError::DigestMismatch {
                 context: format!("missing targets envelope for {}", class_name(class)),
             });
@@ -1269,12 +1435,12 @@ pub fn verify_static_hub_snapshot(
             serde_json::from_slice(&targets_bytes).map_err(|e| HubTrustError::InvalidEncoding {
                 detail: format!("invalid TufTargetsMetadata JSON: {e}"),
             })?;
-        if targets.class != class || targets.version != meta.version {
+        if &targets.class != class || targets.version != meta.version {
             return Err(HubTrustError::DigestMismatch {
                 context: format!("targets metadata mismatch for {}", class_name(class)),
             });
         }
-        if let Some(&prev) = local_state.targets_versions.get(&class)
+        if let Some(&prev) = local_state.targets_versions.get(class)
             && targets.version < prev
         {
             return Err(HubTrustError::RollbackDetected {
@@ -1284,12 +1450,12 @@ pub fn verify_static_hub_snapshot(
             });
         }
         check_not_expired(class_name(class), targets.expires_utc_secs, now_utc_secs)?;
-        next_targets_versions.insert(class, targets.version);
+        next_targets_versions.insert(class.clone(), targets.version);
 
         for (id, digest) in targets.manifests {
             validate_artifact_id(&id, class)?;
             if expected_manifests
-                .insert(id.clone(), (class, digest))
+                .insert(id.clone(), (class.clone(), digest))
                 .is_some()
             {
                 return Err(HubTrustError::InvalidEncoding {
@@ -1316,7 +1482,7 @@ pub fn verify_static_hub_snapshot(
         let Some(delegation) = active_root.targets.get(&class) else {
             return Err(HubTrustError::CrossClassKeyViolation {
                 key_id: String::new(),
-                role: class_name(class).to_owned(),
+                role: class_name(&class).to_owned(),
             });
         };
         let Some(env) = snap_pkg.manifest_envelopes.get(&id) else {
@@ -1325,7 +1491,7 @@ pub fn verify_static_hub_snapshot(
             });
         };
         let (manifest_bytes, verified_key_ids) = verify_dsse_threshold(
-            class_name(class),
+            class_name(&class),
             HUB_DSSE_MANIFEST_PAYLOAD_TYPE,
             env,
             &active_root.keys,
@@ -1340,6 +1506,11 @@ pub fn verify_static_hub_snapshot(
                 sha256: manifest_sha256,
             });
         }
+        if !class.is_known() {
+            // Preserve forward compatibility across N-1..N-4 skew: verify envelope/digest/revocation,
+            // then skip deserializing unknown-class manifests so older clients do not break.
+            continue;
+        }
         let manifest: HubManifest = serde_json::from_slice(&manifest_bytes).map_err(|e| {
             HubTrustError::InvalidEncoding {
                 detail: format!("invalid HubManifest JSON for '{id}': {e}"),
@@ -1350,7 +1521,7 @@ pub fn verify_static_hub_snapshot(
                 sha256: manifest.sha256.clone(),
             });
         }
-        validate_manifest_contents(&id, class, &target_digest, &manifest, opts)?;
+        validate_manifest_contents(&id, &class, &target_digest, &manifest, opts)?;
         manifests.insert(
             id,
             VerifiedManifestEntry {
@@ -1410,7 +1581,7 @@ pub fn authorize_user_pinned_weight(
     if !is_allowed_hub_spdx(&req.license_spdx, HubArtifactClass::ModelWeight) {
         return Err(HubTrustError::LicenseNotAllowed {
             spdx: req.license_spdx.clone(),
-            class: class_name(HubArtifactClass::ModelWeight).to_owned(),
+            class: class_name(&HubArtifactClass::ModelWeight).to_owned(),
         });
     }
     let _ = validate_weight_url_format(&req.mirror_url)?;
@@ -1449,7 +1620,7 @@ pub fn build_signed_hub_snapshot(
             return Err(HubTrustError::SignatureInvalid {
                 detail: format!(
                     "missing signing keys for class {}",
-                    class_name(manifest.class)
+                    class_name(&manifest.class)
                 ),
             });
         };
@@ -1459,7 +1630,7 @@ pub fn build_signed_hub_snapshot(
         let m_sha = sha256_hex_lower(&m_bytes);
         let env = sign_dsse_envelope(HUB_DSSE_MANIFEST_PAYLOAD_TYPE, &m_bytes, class_signers)?;
         manifest_envelopes.insert(manifest.id.clone(), env);
-        grouped.entry(manifest.class).or_default().insert(
+        grouped.entry(manifest.class.clone()).or_default().insert(
             manifest.id.clone(),
             HubTargetDigest {
                 sha256: m_sha,
@@ -1474,22 +1645,22 @@ pub fn build_signed_hub_snapshot(
     for (class, map) in grouped {
         let Some(class_signers) = signing_keys.targets.get(&class) else {
             return Err(HubTrustError::SignatureInvalid {
-                detail: format!("missing signing keys for class {}", class_name(class)),
+                detail: format!("missing signing keys for class {}", class_name(&class)),
             });
         };
         let version = versions.targets_versions.get(&class).copied().unwrap_or(1);
         let targets = TufTargetsMetadata {
-            class,
+            class: class.clone(),
             version,
             expires_utc_secs: versions.expires_utc_secs,
             manifests: map,
         };
         let t_bytes = serde_json::to_vec(&targets).map_err(|e| HubTrustError::InvalidEncoding {
-            detail: format!("serialize targets {}: {e}", class_name(class)),
+            detail: format!("serialize targets {}: {e}", class_name(&class)),
         })?;
         let t_sha = sha256_hex_lower(&t_bytes);
         let env = sign_dsse_envelope(HUB_DSSE_TARGETS_PAYLOAD_TYPE, &t_bytes, class_signers)?;
-        targets_envelopes.insert(class, env);
+        targets_envelopes.insert(class.clone(), env);
         targets_meta_map.insert(
             class,
             TufTargetFileMeta {

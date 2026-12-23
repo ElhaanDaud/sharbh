@@ -524,6 +524,30 @@ pub fn check_redirect(
     redirects_used: u8,
     max_redirects: u8,
 ) -> Result<RedirectDecision, SandboxError> {
+    check_redirect_with_targets(
+        orig_scheme,
+        orig_host,
+        location,
+        rules,
+        &[],
+        egress_tier,
+        redirects_used,
+        max_redirects,
+    )
+}
+
+/// Validates an HTTP redirect hop against `rules` and optional cross-origin `redirect_rules`.
+#[allow(clippy::too_many_arguments)]
+pub fn check_redirect_with_targets(
+    orig_scheme: &str,
+    orig_host: &str,
+    location: &str,
+    rules: &[PinnedAllowRule],
+    redirect_rules: &[PinnedAllowRule],
+    egress_tier: EgressTier,
+    redirects_used: u8,
+    max_redirects: u8,
+) -> Result<RedirectDecision, SandboxError> {
     if egress_tier == EgressTier::AirgapLocal {
         return Err(SandboxError::RedirectBlocked {
             location: location.to_owned(),
@@ -575,13 +599,16 @@ pub fn check_redirect(
             location: location.to_owned(),
         });
     }
-    if match_pinned_allowlist(scheme, host, &path_part, rules).is_none() {
+    let same_origin =
+        orig_scheme.eq_ignore_ascii_case(scheme) && orig_host.eq_ignore_ascii_case(authority);
+    let primary_ok = match_pinned_allowlist(scheme, host, &path_part, rules).is_some();
+    let redirect_ok =
+        !same_origin && match_pinned_allowlist(scheme, host, &path_part, redirect_rules).is_some();
+    if !primary_ok && !redirect_ok {
         return Err(SandboxError::RedirectBlocked {
             location: location.to_owned(),
         });
     }
-    let same_origin =
-        orig_scheme.eq_ignore_ascii_case(scheme) && orig_host.eq_ignore_ascii_case(authority);
     Ok(RedirectDecision {
         next_scheme: scheme.to_ascii_lowercase(),
         next_host: host.to_ascii_lowercase(),

@@ -58,9 +58,9 @@ pub use platform::{
     MAX_CLONE_TOTAL_BYTES, NativeCowClone, SystemClock, SystemEnv,
 };
 pub use tar::{
-    DeterministicTarArchive, MAX_PAX_PATH_BYTES, MAX_TAR_DEPTH, MAX_TAR_EXTRACT_BYTES,
-    MAX_TAR_EXTRACT_ENTRIES, MAX_TAR_FILE_BYTES, MAX_TAR_FILES, MAX_TAR_TOTAL_BYTES,
-    TarExtractReport,
+    DeterministicTarArchive, MAX_PAX_PATH_BYTES, MAX_PAX_PAYLOAD_BYTES, MAX_TAR_DECOMPRESS_RATIO,
+    MAX_TAR_DEPTH, MAX_TAR_EXTRACT_BYTES, MAX_TAR_EXTRACT_ENTRIES, MAX_TAR_FILE_BYTES,
+    MAX_TAR_FILES, MAX_TAR_TOTAL_BYTES, TarExtractReport,
 };
 
 /// Typed error returned by `srx-sys` OS adapters.

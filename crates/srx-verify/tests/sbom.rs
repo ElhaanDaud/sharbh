@@ -143,6 +143,28 @@ fn spdx_allowlist_dual_license_and_scoped_exceptions() {
             "expected malformed SPDX '{bad}' rejected"
         );
     }
+
+    // Strict SPDX mode removes crate-name exceptions and scopes CC-BY-4.0 explicitly.
+    assert!(srx_verify::audit_strict_spdx_expression("MIT OR Apache-2.0", false).is_ok());
+    assert!(srx_verify::audit_strict_spdx_expression("(GPL-3.0-only OR MIT)", false).is_ok());
+    assert!(srx_verify::audit_strict_spdx_expression("MIT AND GPL-3.0-only", false).is_err());
+    assert!(
+        srx_verify::audit_strict_spdx_expression("(GPL-3.0-only OR Apache-2.0) AND BSL-1.1", false)
+            .is_err()
+    );
+    assert!(srx_verify::audit_strict_spdx_expression("CC-BY-4.0", false).is_err());
+    assert!(srx_verify::audit_strict_spdx_expression("CC-BY-4.0", true).is_ok());
+    for spoofed in [
+        "MIT AND ISC AND OpenSSL",
+        "CDLA-Permissive-2.0",
+        "Zlib",
+        "Unicode-3.0",
+    ] {
+        assert!(
+            srx_verify::audit_strict_spdx_expression(spoofed, false).is_err(),
+            "expected strict SPDX rejection for '{spoofed}'"
+        );
+    }
 }
 
 #[test]

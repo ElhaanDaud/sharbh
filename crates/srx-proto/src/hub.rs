@@ -62,8 +62,8 @@ pub struct HubDsseEnvelope {
 }
 
 /// Isolated artifact class delegated under its own `TUF` Targets role.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum HubArtifactClass {
     ModelWeight,
     Skill,
@@ -71,31 +71,88 @@ pub enum HubArtifactClass {
     Theme,
     EvalSmokeSuite,
     WasiPlugin,
+    Unknown(String),
+}
+
+fn is_valid_unknown_artifact_class(raw: &str) -> bool {
+    let bytes = raw.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 64
+        && bytes[0].is_ascii_lowercase()
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_')
+}
+
+impl Serialize for HubArtifactClass {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for HubArtifactClass {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = String::deserialize(deserializer)?;
+        match raw.as_str() {
+            "model_weight" => Ok(Self::ModelWeight),
+            "skill" => Ok(Self::Skill),
+            "cedar_policy_pack" => Ok(Self::CedarPolicyPack),
+            "theme" => Ok(Self::Theme),
+            "eval_smoke_suite" => Ok(Self::EvalSmokeSuite),
+            "wasi_plugin" => Ok(Self::WasiPlugin),
+            other if is_valid_unknown_artifact_class(other) => Ok(Self::Unknown(raw)),
+            _ => Err(serde::de::Error::custom(
+                "invalid HubArtifactClass identifier",
+            )),
+        }
+    }
 }
 
 impl HubArtifactClass {
-    /// Returns the mandatory `TUF` delegation prefix for artifact IDs in this class.
-    pub const fn delegation_prefix(self) -> &'static str {
+    /// Returns the canonical wire identifier for this artifact class.
+    pub fn as_str(&self) -> &str {
         match self {
-            Self::ModelWeight => "weights/",
-            Self::Skill => "skills/",
-            Self::CedarPolicyPack => "policies-cedar/",
-            Self::Theme => "themes/",
-            Self::EvalSmokeSuite => "evals-smoke/",
-            Self::WasiPlugin => "plugins-wasi/",
+            Self::ModelWeight => "model_weight",
+            Self::Skill => "skill",
+            Self::CedarPolicyPack => "cedar_policy_pack",
+            Self::Theme => "theme",
+            Self::EvalSmokeSuite => "eval_smoke_suite",
+            Self::WasiPlugin => "wasi_plugin",
+            Self::Unknown(raw) => raw.as_str(),
+        }
+    }
+
+    /// Returns `true` for artifact classes known to this client build.
+    pub const fn is_known(&self) -> bool {
+        !matches!(self, Self::Unknown(_))
+    }
+
+    /// Returns the mandatory `TUF` delegation prefix for known artifact classes.
+    pub const fn delegation_prefix(&self) -> Option<&'static str> {
+        match self {
+            Self::ModelWeight => Some("weights/"),
+            Self::Skill => Some("skills/"),
+            Self::CedarPolicyPack => Some("policies-cedar/"),
+            Self::Theme => Some("themes/"),
+            Self::EvalSmokeSuite => Some("evals-smoke/"),
+            Self::WasiPlugin => Some("plugins-wasi/"),
+            Self::Unknown(_) => None,
         }
     }
 
     /// Returns `true` when artifacts in this class carry executable code or policy logic.
-    pub const fn is_executable(self) -> bool {
-        matches!(
-            self,
-            Self::Skill | Self::CedarPolicyPack | Self::EvalSmokeSuite | Self::WasiPlugin
-        )
+    pub const fn is_executable(&self) -> bool {
+        !matches!(self, Self::ModelWeight | Self::Theme)
     }
 
     /// Returns `true` only for passive model weights eligible for per-invocation digest pinning.
-    pub const fn allows_user_pinned(self) -> bool {
+    pub const fn allows_user_pinned(&self) -> bool {
         matches!(self, Self::ModelWeight)
     }
 }

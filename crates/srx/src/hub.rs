@@ -128,15 +128,8 @@ fn current_utc_secs() -> i64 {
     i64::try_from(dur.as_secs()).unwrap_or(i64::MAX)
 }
 
-fn class_label(class: HubArtifactClass) -> &'static str {
-    match class {
-        HubArtifactClass::ModelWeight => "model_weight",
-        HubArtifactClass::Skill => "skill",
-        HubArtifactClass::CedarPolicyPack => "cedar_policy_pack",
-        HubArtifactClass::Theme => "theme",
-        HubArtifactClass::EvalSmokeSuite => "eval_smoke_suite",
-        HubArtifactClass::WasiPlugin => "wasi_plugin",
-    }
+fn class_label(class: &HubArtifactClass) -> &str {
+    class.as_str()
 }
 
 fn parse_artifact_class(raw: &str) -> Result<HubArtifactClass, String> {
@@ -344,10 +337,10 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
                 eprintln!("error: cannot persist hub client state: {err}");
                 return ExitCode::FAILURE;
             }
-            let classes_set: BTreeSet<&'static str> = verified
+            let classes_set: BTreeSet<&str> = verified
                 .manifests
                 .values()
-                .map(|m| class_label(m.manifest.class))
+                .map(|m| class_label(&m.manifest.class))
                 .collect();
             let summary = VerifySummary {
                 status: "verified",
@@ -400,10 +393,10 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
             let rows: Vec<ManifestRow> = verified
                 .manifests
                 .values()
-                .filter(|m| filter.is_none_or(|c| m.manifest.class == c))
+                .filter(|m| filter.as_ref().is_none_or(|c| &m.manifest.class == c))
                 .map(|m| ManifestRow {
                     id: m.manifest.id.clone(),
-                    class: class_label(m.manifest.class).to_owned(),
+                    class: class_label(&m.manifest.class).to_owned(),
                     version: m.manifest.version.clone(),
                     license_spdx: m.manifest.license_spdx.clone(),
                     byte_size: m.manifest.byte_size,

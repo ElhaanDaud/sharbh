@@ -1,14 +1,17 @@
 use ed25519_dalek::SigningKey;
 use srx_policy::hub::{
     HubSnapshotSigningKeys, HubSnapshotVersions, HubTrustError, HubVerifyOptions,
-    authorize_user_pinned_weight, build_signed_hub_snapshot, is_allowed_hub_spdx, mirror_locator,
-    sha256_hex_lower, sign_dsse_envelope, verify_static_hub_snapshot,
+    authorize_user_pinned_weight, build_signed_hub_snapshot, decode_base64_bounded,
+    is_allowed_hub_spdx, mirror_locator, sha256_hex_lower, sign_dsse_envelope,
+    verify_static_hub_snapshot,
 };
 use srx_proto::{
-    HUB_DSSE_MANIFEST_PAYLOAD_TYPE, HUB_DSSE_ROOT_PAYLOAD_TYPE, HUB_MAX_SNAPSHOT_BYTES,
-    HUB_SNAPSHOT_SCHEMA_VERSION, HUB_WEIGHT_CHUNK_BYTES, HubArtifactClass, HubManifest,
-    HubTrustTier, TrustRank, TufClientState, TufRevocationMetadata, TufRoleDelegation,
-    TufRootMetadata, UserPinnedWeightRequest,
+    HUB_DSSE_MANIFEST_PAYLOAD_TYPE, HUB_DSSE_REVOCATION_PAYLOAD_TYPE, HUB_DSSE_ROOT_PAYLOAD_TYPE,
+    HUB_DSSE_SNAPSHOT_PAYLOAD_TYPE, HUB_DSSE_TARGETS_PAYLOAD_TYPE, HUB_DSSE_TIMESTAMP_PAYLOAD_TYPE,
+    HUB_MAX_SNAPSHOT_BYTES, HUB_SNAPSHOT_SCHEMA_VERSION, HUB_WEIGHT_CHUNK_BYTES, HubArtifactClass,
+    HubManifest, HubTargetDigest, HubTrustTier, TrustRank, TufClientState, TufRevocationMetadata,
+    TufRoleDelegation, TufRootMetadata, TufSnapshotMetadata, TufTargetFileMeta, TufTargetsMetadata,
+    TufTimestampMetadata, UserPinnedWeightRequest,
 };
 use std::collections::BTreeMap;
 
@@ -850,5 +853,221 @@ fn hub_rejects_weak_ed25519_keys_same_version_root_mutation_and_malformed_mirror
             HubVerifyOptions::default(),
         ),
         Err(HubTrustError::InvalidMirrorUrl { .. })
+    ));
+}
+
+#[test]
+fn spdx_boolean_algebra_and_artifact_class_forward_compat() {
+    // Compound SPDX expressions obey AND = both required, OR = either suffices, zero exceptions.
+    assert!(is_allowed_hub_spdx(
+        "MIT OR Apache-2.0",
+        HubArtifactClass::Skill
+    ));
+    assert!(is_allowed_hub_spdx(
+        "MIT AND Apache-2.0",
+        HubArtifactClass::Skill
+    ));
+    assert!(is_allowed_hub_spdx(
+        "(GPL-3.0-only OR MIT)",
+        HubArtifactClass::Skill
+    ));
+    assert!(!is_allowed_hub_spdx(
+        "MIT AND GPL-3.0-only",
+        HubArtifactClass::Skill
+    ));
+    assert!(!is_allowed_hub_spdx(
+        "(GPL-3.0-only OR Apache-2.0) AND BSL-1.1",
+        HubArtifactClass::ModelWeight
+    ));
+    assert!(is_allowed_hub_spdx(
+        "CC-BY-4.0",
+        HubArtifactClass::ModelWeight
+    ));
+    assert!(!is_allowed_hub_spdx("CC-BY-4.0", HubArtifactClass::Skill));
+    assert!(!is_allowed_hub_spdx(
+        "MIT AND ISC AND OpenSSL",
+        HubArtifactClass::Skill
+    ));
+    assert!(!is_allowed_hub_spdx("Zlib", HubArtifactClass::Skill));
+    assert!(!is_allowed_hub_spdx(
+        "MIT",
+        HubArtifactClass::Unknown("mcp_server".to_owned())
+    ));
+
+    // HubArtifactClass::Unknown round-trips cleanly and rejects unsafe class names.
+    let unknown: HubArtifactClass = serde_json::from_str(r#""mcp_server""#)
+        .unwrap_or_else(|e| panic!("deserialize unknown class: {e}"));
+    assert_eq!(unknown, HubArtifactClass::Unknown("mcp_server".to_owned()));
+    assert!(!unknown.is_known());
+    assert!(unknown.is_executable());
+    assert!(!unknown.allows_user_pinned());
+    assert_eq!(
+        serde_json::to_string(&unknown).unwrap_or_else(|e| panic!("serialize unknown: {e}")),
+        r#""mcp_server""#
+    );
+    for bad in [r#""""#, r#""UPPER""#, r#""../evil""#, r#""bad name""#] {
+        assert!(
+            serde_json::from_str::<HubArtifactClass>(bad).is_err(),
+            "expected invalid class {bad} rejected"
+        );
+    }
+
+    // Snapshot containing a known ModelWeight plus a future Unknown("mcp_server") role verifies cleanly.
+    let pki = TestPki::new();
+    let mut root = pki.root(1, 2_000_000_000);
+    let mcp_key = SigningKey::from_bytes(&[77u8; 32]);
+    let mcp_pk = key_hex(&mcp_key);
+    root.keys.insert("mcp-1".to_owned(), mcp_pk);
+    root.targets.insert(
+        unknown.clone(),
+        TufRoleDelegation {
+            threshold: 1,
+            key_ids: vec!["mcp-1".to_owned()],
+        },
+    );
+    let rev = TufRevocationMetadata {
+        epoch: 1,
+        expires_utc_secs: 2_000_000_000,
+        revoked_key_ids: vec![],
+        revoked_manifest_sha256s: vec![],
+    };
+    let weight = sample_weight_manifest();
+    let weight_id = weight.id.clone();
+    let mut snap = build_signed_hub_snapshot(
+        &root,
+        &rev,
+        &[weight],
+        &versions(1, 1, 2_000_000_000),
+        &pki.signing_keys(),
+    )
+    .unwrap_or_else(|e| panic!("build base snap: {e}"));
+
+    // Inject future unknown-class role and manifest containing extra unknown JSON field.
+    let future_manifest_bytes = br#"{"schema_version":2,"id":"mcp/demo","future_field":true}"#;
+    let future_m_sha = sha256_hex_lower(future_manifest_bytes);
+    let future_m_env = sign_dsse_envelope(
+        HUB_DSSE_MANIFEST_PAYLOAD_TYPE,
+        future_manifest_bytes,
+        &[("mcp-1", &mcp_key)],
+    )
+    .unwrap_or_else(|e| panic!("sign future manifest: {e}"));
+    let mut future_map = BTreeMap::new();
+    future_map.insert(
+        "mcp/demo".to_owned(),
+        HubTargetDigest {
+            sha256: future_m_sha.clone(),
+            byte_size: 42,
+            license_spdx: "MIT".to_owned(),
+        },
+    );
+    let future_targets = TufTargetsMetadata {
+        class: unknown.clone(),
+        version: 3,
+        expires_utc_secs: 2_000_000_000,
+        manifests: future_map,
+    };
+    let future_t_bytes =
+        serde_json::to_vec(&future_targets).unwrap_or_else(|e| panic!("future targets json: {e}"));
+    let future_t_env = sign_dsse_envelope(
+        HUB_DSSE_TARGETS_PAYLOAD_TYPE,
+        &future_t_bytes,
+        &[("mcp-1", &mcp_key)],
+    )
+    .unwrap_or_else(|e| panic!("sign future targets: {e}"));
+
+    let mut snap_meta: TufSnapshotMetadata = serde_json::from_slice(
+        &decode_base64_bounded(&snap.snapshot_envelope.payload, 1024 * 1024)
+            .unwrap_or_else(|e| panic!("b64 snap: {e}")),
+    )
+    .unwrap_or_else(|e| panic!("snap meta: {e}"));
+    snap_meta.targets_versions.insert(
+        unknown.clone(),
+        TufTargetFileMeta {
+            version: 3,
+            sha256: sha256_hex_lower(&future_t_bytes),
+            bytes: future_t_bytes.len() as u64,
+        },
+    );
+    let new_snap_bytes =
+        serde_json::to_vec(&snap_meta).unwrap_or_else(|e| panic!("new snap json: {e}"));
+    snap.snapshot_envelope = sign_dsse_envelope(
+        HUB_DSSE_SNAPSHOT_PAYLOAD_TYPE,
+        &new_snap_bytes,
+        &[("snap-1", &pki.snap)],
+    )
+    .unwrap_or_else(|e| panic!("sign new snap: {e}"));
+    let mut ts_meta: TufTimestampMetadata = serde_json::from_slice(
+        &decode_base64_bounded(&snap.timestamp_envelope.payload, 1024 * 1024)
+            .unwrap_or_else(|e| panic!("b64 ts: {e}")),
+    )
+    .unwrap_or_else(|e| panic!("ts meta: {e}"));
+    ts_meta.snapshot_sha256 = sha256_hex_lower(&new_snap_bytes);
+    let new_ts_bytes = serde_json::to_vec(&ts_meta).unwrap_or_else(|e| panic!("new ts json: {e}"));
+    snap.timestamp_envelope = sign_dsse_envelope(
+        HUB_DSSE_TIMESTAMP_PAYLOAD_TYPE,
+        &new_ts_bytes,
+        &[("ts-1", &pki.ts)],
+    )
+    .unwrap_or_else(|e| panic!("sign new ts: {e}"));
+    snap.targets_envelopes.insert(unknown.clone(), future_t_env);
+    snap.manifest_envelopes
+        .insert("mcp/demo".to_owned(), future_m_env);
+
+    let snap_json = serde_json::to_vec(&snap).unwrap_or_else(|e| panic!("snap json: {e}"));
+    let verified = verify_static_hub_snapshot(
+        &snap_json,
+        &root,
+        &TufClientState::default(),
+        1_900_000_000,
+        HubVerifyOptions::default(),
+    )
+    .unwrap_or_else(|e| panic!("verify skew snap: {e}"));
+    assert_eq!(verified.manifests.len(), 1);
+    assert!(verified.manifests.contains_key(&weight_id));
+    assert_eq!(
+        verified.next_client_state.targets_versions.get(&unknown),
+        Some(&3)
+    );
+
+    // Revoking the unknown-class manifest digest still fails verification closed.
+    let mut rev_future = rev;
+    rev_future.epoch = 2;
+    rev_future.revoked_manifest_sha256s.push(future_m_sha);
+    let rev_future_bytes =
+        serde_json::to_vec(&rev_future).unwrap_or_else(|e| panic!("rev json: {e}"));
+    snap.revocation_envelope = sign_dsse_envelope(
+        HUB_DSSE_REVOCATION_PAYLOAD_TYPE,
+        &rev_future_bytes,
+        &[("rev-1", &pki.rev)],
+    )
+    .unwrap_or_else(|e| panic!("sign rev: {e}"));
+    snap_meta.revocation_epoch = 2;
+    snap_meta.revocation_sha256 = sha256_hex_lower(&rev_future_bytes);
+    let new_snap2 = serde_json::to_vec(&snap_meta).unwrap_or_else(|e| panic!("snap2: {e}"));
+    snap.snapshot_envelope = sign_dsse_envelope(
+        HUB_DSSE_SNAPSHOT_PAYLOAD_TYPE,
+        &new_snap2,
+        &[("snap-1", &pki.snap)],
+    )
+    .unwrap_or_else(|e| panic!("sign snap2: {e}"));
+    ts_meta.revocation_epoch = 2;
+    ts_meta.snapshot_sha256 = sha256_hex_lower(&new_snap2);
+    let new_ts2 = serde_json::to_vec(&ts_meta).unwrap_or_else(|e| panic!("ts2: {e}"));
+    snap.timestamp_envelope = sign_dsse_envelope(
+        HUB_DSSE_TIMESTAMP_PAYLOAD_TYPE,
+        &new_ts2,
+        &[("ts-1", &pki.ts)],
+    )
+    .unwrap_or_else(|e| panic!("sign ts2: {e}"));
+    let rev_json = serde_json::to_vec(&snap).unwrap_or_else(|e| panic!("rev snap json: {e}"));
+    assert!(matches!(
+        verify_static_hub_snapshot(
+            &rev_json,
+            &root,
+            &TufClientState::default(),
+            1_900_000_000,
+            HubVerifyOptions::default(),
+        ),
+        Err(HubTrustError::ManifestRevoked { .. })
     ));
 }

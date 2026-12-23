@@ -194,10 +194,10 @@ Layer 3 reuses existing workspace symbols and adds zero runtime crates.
 The items below are prerequisites outside Layer 3. None are claimed as finished in this document:
 
 * **`ADR-0015` baseline status:** `CapFlags::PLUGIN_V1 = 1 << 18`, RPC `0x0F00..=0x0FFF`, `crates/srx-mcp/src/plugin.rs`, and `crates/srx-policy/src/engine.rs` `Srx::Plugin` checks now exist on `main`. `KERNEL_SCHEMA_VERSION = 5` (`62` tables; live `ddl.rs` is `v4`, `57` tables) and MCP binary allowlist with per-tool digest pinning (`McpError::ToolRugPullDetected`) remain pending in `ADR-0015`.
-* **`crates/srx-sys/src/tar.rs` (`ADR-0015`, `FF-164`):** Reject duplicate entry names, add determinism (`uid`, `gid`, `mtime`, sort order) and duplicate PAX `path=` checks, add streaming decompression (`100:1` ratio cap), and re-export `MAX_PAX_PAYLOAD_BYTES` in `crates/srx-sys/src/lib.rs`.
-* **`crates/srx-verify/src/sbom.rs` and `crates/srx-policy/src/hub.rs` (`ADR-0014`, `ADR-0015`):** Fix SPDX boolean evaluation (`AND = max`, `OR = min`), remove spoofable crate-name exceptions (`"ring"`, `"zlib-rs"`, `"icu_*"`) from generic checks, and unify `CC-BY-4.0` scoping under `srx-policy::hub::is_allowed_hub_spdx`.
-* **`crates/srx-proto/src/hub.rs` (`ADR-0014`, [specs/proto.md](../specs/proto.md)):** Make `HubArtifactClass` forward-compatible across `N-1` to `N-4` version skew and update exhaustive matches in `crates/srx-policy/src/hub.rs`.
-* **`crates/srx-sandbox/src/hub_download.rs` and `ssrf.rs` (`ADR-0014`, [specs/sandbox.md](../specs/sandbox.md)):** Generalize beyond `download_verified_weight` (`Range 206`, `0o400`) to support shard and snapshot fetches, and enforce explicit `redirect_host_allowlist` validation.
+* **`crates/srx-sys/src/tar.rs` (`ADR-0015`, `FF-164`, Implemented):** Reject duplicate entry names, add determinism (`uid`, `gid`, `mtime`, sort order) and duplicate PAX `path=` checks, add streaming decompression (`100:1` ratio cap), and re-export `MAX_PAX_PAYLOAD_BYTES` and `MAX_TAR_DECOMPRESS_RATIO` in `crates/srx-sys/src/lib.rs`.
+* **`crates/srx-verify/src/sbom.rs` and `crates/srx-policy/src/hub.rs` (`ADR-0014`, `ADR-0015`, Implemented):** Fix SPDX boolean evaluation (`AND = max`, `OR = min`), add `audit_strict_spdx_expression` with zero crate-name exceptions (`"ring"`, `"zlib-rs"`, `"icu_*"`), and unify `CC-BY-4.0` scoping under `srx-policy::hub::is_allowed_hub_spdx`.
+* **`crates/srx-proto/src/hub.rs` (`ADR-0014`, [specs/proto.md](../specs/proto.md), Implemented):** Make `HubArtifactClass` forward-compatible across `N-1` to `N-4` version skew with `Unknown(String)` and update exhaustive matches in `srx-policy/src/hub.rs`.
+* **`crates/srx-sandbox/src/hub_download.rs` and `ssrf.rs` (`ADR-0014`, [specs/sandbox.md](../specs/sandbox.md), Implemented):** Add `download_hub_artifact` (`0o400`, bounded `max_bytes`) for shard and snapshot fetches, and enforce explicit `redirect_host_allowlist` validation using `check_redirect_with_targets`.
 
 ---
 

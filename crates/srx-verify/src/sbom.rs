@@ -309,7 +309,8 @@ fn tokenize_spdx(expression: &str) -> Result<Vec<SpdxToken>, SupplyChainError> {
 }
 
 struct SpdxParser<'a> {
-    component_name: &'a str,
+    component_name: Option<&'a str>,
+    allow_cc_by_4: bool,
     tokens: &'a [SpdxToken],
     pos: usize,
 }
@@ -350,7 +351,17 @@ impl<'a> SpdxParser<'a> {
             }
             Some(SpdxToken::Atom(atom)) => {
                 self.pos += 1;
-                Ok(is_spdx_atom_allowed(self.component_name, atom))
+                let allowed = match self.component_name {
+                    Some(name) => is_spdx_atom_allowed(name, atom),
+                    None => {
+                        if atom == "CC-BY-4.0" {
+                            self.allow_cc_by_4
+                        } else {
+                            ALLOWED_BASE_SPDX.contains(&atom.as_str())
+                        }
+                    }
+                };
+                Ok(allowed)
             }
             _ => Err(SupplyChainError::ForbiddenLicense(
                 "malformed SPDX expression".to_owned(),
@@ -371,7 +382,8 @@ pub fn audit_spdx_expression(
         ));
     }
     let mut parser = SpdxParser {
-        component_name,
+        component_name: Some(component_name),
+        allow_cc_by_4: true,
         tokens: &tokens,
         pos: 0,
     };
@@ -384,6 +396,37 @@ pub fn audit_spdx_expression(
     if !allowed {
         return Err(SupplyChainError::ForbiddenLicense(format!(
             "component '{component_name}' license '{expression}' is not allowed"
+        )));
+    }
+    Ok(())
+}
+
+/// Validates an SPDX expression with zero crate-name exceptions and explicit `CC-BY-4.0` scoping.
+pub fn audit_strict_spdx_expression(
+    expression: &str,
+    allow_cc_by_4: bool,
+) -> Result<(), SupplyChainError> {
+    let tokens = tokenize_spdx(expression)?;
+    if tokens.is_empty() {
+        return Err(SupplyChainError::ForbiddenLicense(
+            "empty SPDX expression".to_owned(),
+        ));
+    }
+    let mut parser = SpdxParser {
+        component_name: None,
+        allow_cc_by_4,
+        tokens: &tokens,
+        pos: 0,
+    };
+    let allowed = parser.parse_or()?;
+    if parser.pos != tokens.len() {
+        return Err(SupplyChainError::ForbiddenLicense(format!(
+            "unexpected trailing token in SPDX expression '{expression}'"
+        )));
+    }
+    if !allowed {
+        return Err(SupplyChainError::ForbiddenLicense(format!(
+            "license '{expression}' is not allowed under strict SPDX policy"
         )));
     }
     Ok(())

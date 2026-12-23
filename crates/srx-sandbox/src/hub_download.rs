@@ -10,7 +10,8 @@ use crate::proxy_server::{
 };
 use crate::ssrf::split_authority_host_port;
 use crate::{
-    PinnedAllowRule, SandboxError, check_redirect, match_pinned_allowlist, parse_and_check_host_ip,
+    PinnedAllowRule, SandboxError, check_redirect_with_targets, match_pinned_allowlist,
+    parse_and_check_host_ip,
 };
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
@@ -47,6 +48,8 @@ pub struct HubDownloadPolicy {
     pub egress_tier: EgressTier,
     pub allow_lan_rfc1918: bool,
     pub allowlist: Vec<PinnedAllowRule>,
+    /// Additional host rules allowed ONLY on unauthenticated cross-origin redirects.
+    pub redirect_host_allowlist: Vec<PinnedAllowRule>,
     pub max_redirects: u8,
     pub auth_bearer: Option<Zeroizing<String>>,
     pub tls_config: Option<Arc<rustls::ClientConfig>>,
@@ -60,12 +63,31 @@ impl Default for HubDownloadPolicy {
             egress_tier: EgressTier::AirgapLocal,
             allow_lan_rfc1918: false,
             allowlist: Vec::new(),
+            redirect_host_allowlist: Vec::new(),
             max_redirects: MAX_MIRROR_REDIRECTS,
             auth_bearer: None,
             tls_config: None,
             tls_addr_override: None,
         }
     }
+}
+
+/// Target descriptor for a bounded HTTPS snapshot or display-shard fetch (`ADR-0014`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HubFetchTarget {
+    pub url: String,
+    pub max_bytes: u64,
+    pub expected_sha256: Option<String>,
+}
+
+/// Verified outcome returned after atomic `0400` rename of a fetched Hub artifact.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HubFetchResult {
+    pub dest_path: PathBuf,
+    pub sha256: String,
+    pub bytes_written: u64,
+    pub redirects_followed: u8,
+    pub final_origin: String,
 }
 
 /// Target descriptor for a chunk-verified HTTPS model weight download.
@@ -489,7 +511,18 @@ pub async fn download_verified_weight(
                 .split(['?', '#'])
                 .next()
                 .unwrap_or(&path_and_query);
-            if match_pinned_allowlist("https", &host, clean_path, &policy.allowlist).is_none() {
+            let primary_ok =
+                match_pinned_allowlist("https", &host, clean_path, &policy.allowlist).is_some();
+            let redirect_ok = redirects_followed > 0
+                && !send_auth
+                && match_pinned_allowlist(
+                    "https",
+                    &host,
+                    clean_path,
+                    &policy.redirect_host_allowlist,
+                )
+                .is_some();
+            if !primary_ok && !redirect_ok {
                 return Err(SandboxError::PolicyDenied(format!(
                     "mirror hop '{host}{clean_path}' not permitted by pinned allowlist"
                 )));
@@ -582,11 +615,12 @@ pub async fn download_verified_weight(
                         location: "<missing-or-invalid-location>".to_owned(),
                     })?
                     .to_owned();
-                let decision = check_redirect(
+                let decision = check_redirect_with_targets(
                     "https",
                     &authority,
                     &loc,
                     &policy.allowlist,
+                    &policy.redirect_host_allowlist,
                     policy.egress_tier,
                     redirects_followed,
                     max_redirects,
@@ -739,6 +773,282 @@ pub async fn download_verified_weight(
         bytes_written,
         chunks_verified: total_chunks,
         chunks_resumed: start_chunk,
+        redirects_followed,
+        final_origin,
+    })
+}
+
+fn encode_sha256_lower(bytes: &[u8; 32]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(64);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+/// Fetches a bounded HTTPS Hub snapshot or display shard atomically with `0o400` permissions.
+pub async fn download_hub_artifact(
+    target: &HubFetchTarget,
+    dest_path: &Path,
+    policy: &HubDownloadPolicy,
+) -> Result<HubFetchResult, SandboxError> {
+    if policy.egress_tier == EgressTier::AirgapLocal {
+        return Err(SandboxError::SsrfBlocked {
+            target_ip: target.url.clone(),
+            rule: "airgap_local_denied".to_owned(),
+        });
+    }
+    if target.max_bytes == 0 {
+        return Err(SandboxError::PolicyDenied(
+            "max_bytes must be greater than zero".into(),
+        ));
+    }
+    if let Some(ref exp) = target.expected_sha256 {
+        let _ = decode_sha256_lower(exp)?;
+    }
+    let (_, init_host, _, init_path) = parse_https_url(&target.url)?;
+    parse_and_check_host_ip(&init_host, policy.egress_tier, policy.allow_lan_rfc1918)?;
+    let init_clean_path = init_path.split(['?', '#']).next().unwrap_or(&init_path);
+    if match_pinned_allowlist("https", &init_host, init_clean_path, &policy.allowlist).is_none() {
+        return Err(SandboxError::PolicyDenied(format!(
+            "hub target '{init_host}{init_clean_path}' not permitted by pinned allowlist"
+        )));
+    }
+    let _ = validate_parent_dir(dest_path)?;
+    let part_path = part_path_for(dest_path)?;
+    if let Ok(meta) = std::fs::symlink_metadata(dest_path)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+    {
+        return Err(SandboxError::PolicyDenied(
+            "dest_path must not be a symlink or special file".into(),
+        ));
+    }
+    if let Ok(meta) = std::fs::symlink_metadata(&part_path)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+    {
+        return Err(SandboxError::PolicyDenied(
+            "partial download path must not be a symlink or special file".into(),
+        ));
+    }
+
+    let tls_cfg = match &policy.tls_config {
+        Some(cfg) => Arc::clone(cfg),
+        None => Arc::new(build_rustls_client_config()?),
+    };
+    let max_redirects = policy.max_redirects.min(MAX_MIRROR_REDIRECTS);
+    let user_agent = format!("sharbh-srx/{}", env!("CARGO_PKG_VERSION"));
+    let mut cur_url = target.url.clone();
+    let mut send_auth = policy.auth_bearer.is_some();
+    let mut redirects_followed = 0u8;
+
+    let (body_bytes, full_digest) = loop {
+        let (authority, host, port, path_and_query) = parse_https_url(&cur_url)?;
+        parse_and_check_host_ip(&host, policy.egress_tier, policy.allow_lan_rfc1918)?;
+        let clean_path = path_and_query
+            .split(['?', '#'])
+            .next()
+            .unwrap_or(&path_and_query);
+        let primary_ok =
+            match_pinned_allowlist("https", &host, clean_path, &policy.allowlist).is_some();
+        let redirect_ok = redirects_followed > 0
+            && !send_auth
+            && match_pinned_allowlist("https", &host, clean_path, &policy.redirect_host_allowlist)
+                .is_some();
+        if !primary_ok && !redirect_ok {
+            return Err(SandboxError::PolicyDenied(format!(
+                "hub hop '{host}{clean_path}' not permitted by pinned allowlist"
+            )));
+        }
+
+        let tls_stream = if let Some(override_addr) = policy.tls_addr_override {
+            connect_pinned_tls_to_addr(override_addr, &host, Arc::clone(&tls_cfg)).await?
+        } else {
+            dial_pinned_outbound_tls(
+                &host,
+                port,
+                policy.egress_tier,
+                policy.allow_lan_rfc1918,
+                Arc::clone(&tls_cfg),
+            )
+            .await?
+        };
+        let io = TokioIo::new(tls_stream);
+        let (mut sender, conn) =
+            tokio::time::timeout(MIRROR_IO_TIMEOUT, hyper::client::conn::http1::handshake(io))
+                .await
+                .map_err(|_| {
+                    SandboxError::HelperSpawnFailed("hub HTTP handshake timed out".into())
+                })?
+                .map_err(|e| {
+                    SandboxError::HelperSpawnFailed(format!("hub HTTP handshake failed: {e}"))
+                })?;
+        tokio::spawn(async move {
+            let _ = conn.await;
+        });
+
+        let mut req_builder = Request::builder()
+            .method("GET")
+            .uri(&path_and_query)
+            .header(HOST, &authority)
+            .header(USER_AGENT, &user_agent)
+            .header(CONNECTION, "close");
+        if send_auth && let Some(ref token) = policy.auth_bearer {
+            req_builder = req_builder.header(AUTHORIZATION, format!("Bearer {}", token.as_str()));
+        }
+        let req = req_builder
+            .body(Full::new(Bytes::new()))
+            .map_err(|e| SandboxError::PolicyDenied(format!("build GET request failed: {e}")))?;
+
+        let mut resp = tokio::time::timeout(MIRROR_IO_TIMEOUT, sender.send_request(req))
+            .await
+            .map_err(|_| SandboxError::HelperSpawnFailed("hub response timed out".into()))?
+            .map_err(|e| SandboxError::HelperSpawnFailed(format!("hub request failed: {e}")))?;
+
+        let header_bytes: usize = resp
+            .headers()
+            .iter()
+            .map(|(k, v)| k.as_str().len() + v.as_bytes().len() + 4)
+            .sum();
+        if header_bytes > MAX_MIRROR_RESPONSE_HEADER_BYTES {
+            return Err(SandboxError::PolicyDenied(
+                "hub response headers exceed limit".into(),
+            ));
+        }
+
+        let status = resp.status();
+        if matches!(
+            status,
+            StatusCode::MOVED_PERMANENTLY
+                | StatusCode::FOUND
+                | StatusCode::SEE_OTHER
+                | StatusCode::TEMPORARY_REDIRECT
+                | StatusCode::PERMANENT_REDIRECT
+        ) {
+            let mut locs = resp.headers().get_all(LOCATION).iter();
+            let Some(loc_val) = locs.next() else {
+                return Err(SandboxError::RedirectBlocked {
+                    location: "<missing-or-invalid-location>".to_owned(),
+                });
+            };
+            if locs.next().is_some() {
+                return Err(SandboxError::RedirectBlocked {
+                    location: "<duplicate-location>".to_owned(),
+                });
+            }
+            let loc = loc_val
+                .to_str()
+                .map_err(|_| SandboxError::RedirectBlocked {
+                    location: "<missing-or-invalid-location>".to_owned(),
+                })?
+                .to_owned();
+            let decision = check_redirect_with_targets(
+                "https",
+                &authority,
+                &loc,
+                &policy.allowlist,
+                &policy.redirect_host_allowlist,
+                policy.egress_tier,
+                redirects_followed,
+                max_redirects,
+            )?;
+            if decision.strip_auth_headers {
+                send_auth = false;
+            }
+            redirects_followed = redirects_followed.saturating_add(1);
+            cur_url = loc;
+            continue;
+        }
+
+        if status != StatusCode::OK {
+            return Err(SandboxError::HelperSpawnFailed(format!(
+                "unexpected hub HTTP status {status}"
+            )));
+        }
+
+        let mut cl_headers = resp.headers().get_all(CONTENT_LENGTH).iter();
+        if let Some(cl_val) = cl_headers.next() {
+            if cl_headers.next().is_some() {
+                return Err(SandboxError::PolicyDenied(
+                    "duplicate Content-Length header rejected".into(),
+                ));
+            }
+            let cl_str = cl_val.to_str().map_err(|_| {
+                SandboxError::PolicyDenied("non-UTF-8 Content-Length header".into())
+            })?;
+            if !is_ascii_digits_nonempty(cl_str) {
+                return Err(SandboxError::PolicyDenied(
+                    "invalid Content-Length header".into(),
+                ));
+            }
+            let cl: u64 = cl_str
+                .parse()
+                .map_err(|_| SandboxError::PolicyDenied("invalid Content-Length header".into()))?;
+            if cl > target.max_bytes {
+                return Err(SandboxError::PolicyDenied(
+                    "hub artifact exceeded max_bytes ceiling".into(),
+                ));
+            }
+        }
+
+        let mut buf = Vec::new();
+        let mut hasher = Sha256::new();
+        let body = resp.body_mut();
+        while let Some(frame_res) = tokio::time::timeout(MIRROR_IO_TIMEOUT, body.frame())
+            .await
+            .map_err(|_| SandboxError::HelperSpawnFailed("hub body read timed out".into()))?
+        {
+            let frame = frame_res
+                .map_err(|e| SandboxError::HelperSpawnFailed(format!("hub body error: {e}")))?;
+            if let Ok(data) = frame.into_data() {
+                let next_len = (buf.len() as u64).saturating_add(data.len() as u64);
+                if next_len > target.max_bytes {
+                    return Err(SandboxError::PolicyDenied(
+                        "hub artifact exceeded max_bytes ceiling".into(),
+                    ));
+                }
+                hasher.update(&data);
+                buf.extend_from_slice(&data);
+            }
+        }
+        let digest: [u8; 32] = hasher.finalize().into();
+        break (buf, digest);
+    };
+
+    if let Some(ref exp_hex) = target.expected_sha256 {
+        ct_verify_sha256(full_digest, exp_hex, "hub artifact")?;
+    }
+    let sha256 = encode_sha256_lower(&full_digest);
+    let mut part_file = open_part_file_truncate(&part_path)?;
+    part_file
+        .write_all(&body_bytes)
+        .map_err(|e| SandboxError::HelperSpawnFailed(format!("write hub part file: {e}")))?;
+    part_file
+        .sync_all()
+        .map_err(|e| SandboxError::HelperSpawnFailed(format!("fsync hub part file: {e}")))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        part_file
+            .set_permissions(std::fs::Permissions::from_mode(0o400))
+            .map_err(|e| SandboxError::HelperSpawnFailed(format!("fchmod hub part file: {e}")))?;
+    }
+    drop(part_file);
+    std::fs::rename(&part_path, dest_path)
+        .map_err(|e| SandboxError::HelperSpawnFailed(format!("rename hub artifact: {e}")))?;
+
+    let (_, final_host, final_port, _) = parse_https_url(&cur_url)?;
+    let final_origin = if final_port == 443 {
+        format!("https://{final_host}")
+    } else {
+        format!("https://{final_host}:{final_port}")
+    };
+
+    Ok(HubFetchResult {
+        dest_path: dest_path.to_path_buf(),
+        sha256,
+        bytes_written: body_bytes.len() as u64,
         redirects_followed,
         final_origin,
     })

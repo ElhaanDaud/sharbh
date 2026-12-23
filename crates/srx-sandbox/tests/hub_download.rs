@@ -203,6 +203,7 @@ async fn hub_download_multichunk_resume_and_cross_origin_auth_strip() {
         egress_tier: EgressTier::InternetRelay,
         allow_lan_rfc1918: false,
         allowlist: vec![rule("mirror-a.example", "/"), rule("cdn-b.example", "/")],
+        redirect_host_allowlist: Vec::new(),
         max_redirects: 5,
         auth_bearer: Some(Zeroizing::new("hf_test_weights_token".to_owned())),
         tls_config: Some(Arc::clone(&client_cfg)),
@@ -357,6 +358,7 @@ async fn hub_download_rejects_airgap_hop_cap_tamper_and_oversized_body() {
         egress_tier: EgressTier::InternetRelay,
         allow_lan_rfc1918: false,
         allowlist: vec![rule("mirror-a.example", "/")],
+        redirect_host_allowlist: Vec::new(),
         max_redirects: 5,
         auth_bearer: None,
         tls_config: Some(Arc::clone(&client_cfg)),
@@ -439,6 +441,7 @@ async fn hub_download_hardening_bounds_headers_paths_and_aggregator_checks() {
         egress_tier: EgressTier::InternetRelay,
         allow_lan_rfc1918: false,
         allowlist: vec![rule("mirror-a.example", "/")],
+        redirect_host_allowlist: Vec::new(),
         max_redirects: 5,
         auth_bearer: None,
         tls_config: Some(Arc::clone(&client_cfg)),
@@ -599,6 +602,206 @@ async fn hub_download_hardening_bounds_headers_paths_and_aggregator_checks() {
         ),
         Err(SandboxError::PolicyDenied(_))
     ));
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[tokio::test]
+async fn download_hub_artifact_and_redirect_host_allowlist() {
+    use srx_sandbox::{HubFetchTarget, download_hub_artifact};
+
+    let tmp = std::env::temp_dir().join(format!(
+        "srx-hub-fetch-test-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&tmp).unwrap_or_else(|e| panic!("mkdir tmp: {e}"));
+
+    let shard = br#"{"rows":[{"id":"skills/demo"}]}"#.to_vec();
+    let shard_sha = sha256_hex(&shard);
+    let (acceptor, client_cfg) =
+        make_tls_pair(vec!["hub.example".to_owned(), "cdn.example".to_owned()]);
+    let seen_headers = Arc::new(Mutex::new(Vec::<Option<String>>::new()));
+    let seen_clone = Arc::clone(&seen_headers);
+    let shard_clone = shard.clone();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind fetch: {e}"));
+    let addr = listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("addr fetch: {e}"));
+    let srv = tokio::spawn(async move {
+        for hop in 0..2 {
+            let Ok((tcp, _)) = listener.accept().await else {
+                break;
+            };
+            let Ok(mut tls) = acceptor.accept(tcp).await else {
+                continue;
+            };
+            let mut buf = [0u8; 4096];
+            let n = tls.read(&mut buf).await.unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]).into_owned();
+            let auth = req
+                .lines()
+                .find(|l| l.to_ascii_lowercase().starts_with("authorization:"))
+                .map(str::to_owned);
+            if let Ok(mut guard) = seen_clone.lock() {
+                guard.push(auth);
+            }
+            if hop == 0 {
+                let resp = "HTTP/1.1 302 Found\r\nLocation: https://cdn.example/shards/0.json\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                let _ = tls.write_all(resp.as_bytes()).await;
+            } else {
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    shard_clone.len()
+                );
+                let _ = tls.write_all(head.as_bytes()).await;
+                let _ = tls.write_all(&shard_clone).await;
+            }
+        }
+    });
+
+    let target = HubFetchTarget {
+        url: "https://hub.example/marketplace/skills/0.json".to_owned(),
+        max_bytes: 1024,
+        expected_sha256: Some(shard_sha.clone()),
+    };
+
+    // AirgapLocal fails closed before network access.
+    assert!(matches!(
+        download_hub_artifact(
+            &target,
+            &tmp.join("airgap.json"),
+            &HubDownloadPolicy::default()
+        )
+        .await,
+        Err(SandboxError::SsrfBlocked { .. })
+    ));
+
+    // Cross-origin redirect to allowlisted CDN succeeds and strips Authorization.
+    let policy_ok = HubDownloadPolicy {
+        egress_tier: EgressTier::InternetRelay,
+        allow_lan_rfc1918: false,
+        allowlist: vec![rule("hub.example", "/marketplace/")],
+        redirect_host_allowlist: vec![rule("cdn.example", "/shards/")],
+        max_redirects: 5,
+        auth_bearer: Some(Zeroizing::new("secret-tok".to_owned())),
+        tls_config: Some(Arc::clone(&client_cfg)),
+        tls_addr_override: Some(addr),
+    };
+    let dest = tmp.join("shard.json");
+    let res = download_hub_artifact(&target, &dest, &policy_ok)
+        .await
+        .unwrap_or_else(|e| panic!("fetch ok: {e}"));
+    let _ = srv.await;
+    assert_eq!(res.sha256, shard_sha);
+    assert_eq!(res.redirects_followed, 1);
+    assert_eq!(res.final_origin, "https://cdn.example");
+    assert_eq!(std::fs::read(&dest).unwrap_or_default(), shard);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&dest)
+            .unwrap_or_else(|e| panic!("stat shard: {e}"))
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o400);
+    }
+    let headers = seen_headers
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    assert!(headers.first().and_then(Option::as_deref).is_some());
+    assert_eq!(headers.get(1).and_then(Option::as_deref), None);
+
+    // Unallowlisted redirect target fails closed with RedirectBlocked.
+    let (acc2, cfg2) = make_tls_pair(vec!["hub.example".to_owned()]);
+    let l2 = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind l2: {e}"));
+    let a2 = l2.local_addr().unwrap_or_else(|e| panic!("addr l2: {e}"));
+    let s2 = tokio::spawn(async move {
+        if let Ok((tcp, _)) = l2.accept().await
+            && let Ok(mut tls) = acc2.accept(tcp).await
+        {
+            let mut buf = [0u8; 2048];
+            let _ = tls.read(&mut buf).await;
+            let resp = "HTTP/1.1 302 Found\r\nLocation: https://evil.example/payload\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            let _ = tls.write_all(resp.as_bytes()).await;
+        }
+    });
+    let pol_block = HubDownloadPolicy {
+        egress_tier: EgressTier::InternetRelay,
+        allow_lan_rfc1918: false,
+        allowlist: vec![rule("hub.example", "/marketplace/")],
+        redirect_host_allowlist: vec![rule("cdn.example", "/shards/")],
+        max_redirects: 5,
+        auth_bearer: None,
+        tls_config: Some(cfg2),
+        tls_addr_override: Some(a2),
+    };
+    let err_redir = download_hub_artifact(&target, &tmp.join("blocked.json"), &pol_block).await;
+    let _ = s2.await;
+    assert!(matches!(
+        err_redir,
+        Err(SandboxError::RedirectBlocked { .. })
+    ));
+
+    // max_bytes abort and SHA-256 mismatch fail closed.
+    let (acc3, cfg3) = make_tls_pair(vec!["hub.example".to_owned()]);
+    let l3 = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind l3: {e}"));
+    let a3 = l3.local_addr().unwrap_or_else(|e| panic!("addr l3: {e}"));
+    let shard3 = shard.clone();
+    let s3 = tokio::spawn(async move {
+        for _ in 0..2 {
+            let Ok((tcp, _)) = l3.accept().await else {
+                break;
+            };
+            if let Ok(mut tls) = acc3.accept(tcp).await {
+                let mut buf = [0u8; 2048];
+                let _ = tls.read(&mut buf).await;
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    shard3.len()
+                );
+                let _ = tls.write_all(head.as_bytes()).await;
+                let _ = tls.write_all(&shard3).await;
+            }
+        }
+    });
+    let pol3 = HubDownloadPolicy {
+        egress_tier: EgressTier::InternetRelay,
+        allow_lan_rfc1918: false,
+        allowlist: vec![rule("hub.example", "/marketplace/")],
+        redirect_host_allowlist: vec![],
+        max_redirects: 5,
+        auth_bearer: None,
+        tls_config: Some(cfg3),
+        tls_addr_override: Some(a3),
+    };
+    let tiny_target = HubFetchTarget {
+        max_bytes: 8,
+        ..target.clone()
+    };
+    assert!(matches!(
+        download_hub_artifact(&tiny_target, &tmp.join("tiny.json"), &pol3).await,
+        Err(SandboxError::PolicyDenied(_))
+    ));
+    let bad_sha_target = HubFetchTarget {
+        expected_sha256: Some("0".repeat(64)),
+        ..target
+    };
+    assert!(matches!(
+        download_hub_artifact(&bad_sha_target, &tmp.join("badsha.json"), &pol3).await,
+        Err(SandboxError::PolicyDenied(_))
+    ));
+    let _ = s3.await;
 
     let _ = std::fs::remove_dir_all(&tmp);
 }

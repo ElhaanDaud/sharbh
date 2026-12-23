@@ -107,8 +107,8 @@ pub use sbom::{
     CycloneDxComponent, CycloneDxExternalRef, CycloneDxHash, CycloneDxLicense, CycloneDxMetadata,
     CycloneDxProperty, CycloneDxRootComponent, FORBIDDEN_BINARY_SYMBOLS,
     FORBIDDEN_BUNDLED_COMPONENTS, SymbolAuditReport, WorkspaceCrateComponent,
-    audit_non_cargo_components, audit_spdx_expression, audit_symbol_table,
-    generate_cyclonedx_16_sbom, generate_cyclonedx_16_sbom_json,
+    audit_non_cargo_components, audit_spdx_expression, audit_strict_spdx_expression,
+    audit_symbol_table, generate_cyclonedx_16_sbom, generate_cyclonedx_16_sbom_json,
     generate_workspace_cyclonedx_16_sbom_json, parse_cargo_metadata_components,
 };
 pub use types::{
