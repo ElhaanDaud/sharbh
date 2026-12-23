@@ -144,6 +144,8 @@
 | Kaku | [kaku](./kaku/README.md) | Open-source, **MIT** | **Supersede** |
 | Atuin | [atuin](./atuin/README.md) | Open-source, **MIT** | **Supersede** |
 | Nushell | [nushell](./nushell/README.md) | Open-source, **MIT** | **Interop** |
+| fzf | [fzf](./fzf/README.md) | Open-source, **MIT** | **Supersede** |
+| Starship | [starship](./starship/README.md) | Open-source, **ISC** | **Supersede** |
 
 ### 2. Multi-Agent Orchestrators & Worktree Control Planes
 
@@ -607,6 +609,7 @@
 | libSQL | [libsql](./libsql/README.md) | Open-source, **MIT** | **Interop** |
 | Vespa | [vespa](./vespa/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Dragonfly | [dragonfly](./dragonfly/README.md) | Source-available, **`DSAL`** *(`100`-vCPU Production Use cap)* | **Disqualified** |
+| Valkey | [valkey](./valkey/README.md) | Open-source, **BSD-3-Clause** | **Interop** |
 
 ### 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
 
@@ -769,6 +772,9 @@
 | Tantivy | [tantivy](./tantivy/README.md) | Open-source, **MIT** | **Foundation** |
 | ripgrep | [ripgrep](./ripgrep/README.md) | Open-source, **Dual `Unlicense OR MIT`** | **Foundation** |
 | Lazygit | [lazygit](./lazygit/README.md) | Open-source, **MIT** | **Supersede** |
+| fd | [fd](./fd/README.md) | Open-source, **Dual `MIT OR Apache-2.0`** | **Supersede** |
+| bat | [bat](./bat/README.md) | Open-source, **Dual `MIT OR Apache-2.0`** | **Supersede** |
+| delta | [delta](./delta/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
 
@@ -794,3 +800,5 @@
 | Wrath | [wrath](./wrath/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | OpenTofu | [opentofu](./opentofu/README.md) | Open-source copyleft, **`MPL-2.0`** *(external CLI only)* | **Interop** |
 | Pulumi | [pulumi](./pulumi/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Caddy | [caddy](./caddy/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Traefik | [traefik](./traefik/README.md) | Open-source, **MIT** | **Interop** |

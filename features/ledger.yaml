@@ -660,6 +660,18 @@ sources:
     last_checked_ref: null
     last_release_tag: baml-language-0.28.1-nightly.20261218.a
     last_polled_at: 2026-12-20
+  - slug: bat
+    name: bat
+    track: "Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols"
+    verdict: Supersede
+    license: "Open-source, Dual MIT OR Apache-2.0 (Cargo.toml, LICENSE-MIT, LICENSE-APACHE)"
+    dossier_path: dossiers/bat/README.md
+    local_checkout: null
+    upstream_repo: sharkdp/bat
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: bazel
     name: Bazel
     track: "Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)"
@@ -885,6 +897,18 @@ sources:
     local_checkout: null
     upstream_repo: trailofbits/buttercup
     poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: caddy
+    name: Caddy
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/caddy/README.md
+    local_checkout: null
+    upstream_repo: caddyserver/caddy
+    poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -1884,6 +1908,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: delta
+    name: delta
+    track: "Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols"
+    verdict: Supersede
+    license: "Open-source, MIT (Cargo.toml, LICENSE)"
+    dossier_path: dossiers/delta/README.md
+    local_checkout: null
+    upstream_repo: dandavison/delta
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: dependabot
     name: Dependabot
     track: "Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)"
@@ -2328,6 +2364,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: fd
+    name: fd
+    track: "Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols"
+    verdict: Supersede
+    license: "Open-source, Dual MIT OR Apache-2.0 (Cargo.toml, LICENSE-MIT, LICENSE-APACHE)"
+    dossier_path: dossiers/fd/README.md
+    local_checkout: null
+    upstream_repo: sharkdp/fd
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: fiend
     name: Fiend
     track: "Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)"
@@ -2492,6 +2540,18 @@ sources:
     dossier_path: dossiers/freehand/README.md
     local_checkout: null
     upstream_repo: microsoft/FreeHand
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: fzf
+    name: fzf
+    track: "Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons"
+    verdict: Supersede
+    license: "Open-source, MIT (LICENSE)"
+    dossier_path: dossiers/fzf/README.md
+    local_checkout: null
+    upstream_repo: junegunn/fzf
     poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
@@ -6072,6 +6132,18 @@ sources:
     last_checked_ref: null
     last_release_tag: "@browserbasehq/stagehand@3.7.5"
     last_polled_at: 2026-12-20
+  - slug: starship
+    name: Starship
+    track: "Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons"
+    verdict: Supersede
+    license: "Open-source, ISC (Cargo.toml, LICENSE)"
+    dossier_path: dossiers/starship/README.md
+    local_checkout: null
+    upstream_repo: starship/starship
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: steel-browser
     name: Steel Browser
     track: "Section 8. Local LLMs, Rust Agent SDKs, Memory/QA/SRE/Eval & AI Languages"
@@ -6408,6 +6480,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: traefik
+    name: Traefik
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source, MIT (LICENSE.md)"
+    dossier_path: dossiers/traefik/README.md
+    local_checkout: null
+    upstream_repo: traefik/traefik
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: traycer
     name: Traycer (traycerai/traycer)
     track: "Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses"
@@ -6597,6 +6681,18 @@ sources:
     local_checkout: null
     upstream_repo: null
     poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: valkey
+    name: Valkey
+    track: "Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)"
+    verdict: Interop
+    license: "Open-source, BSD-3-Clause (COPYING, REUSE.toml, LICENSES/)"
+    dossier_path: dossiers/valkey/README.md
+    local_checkout: null
+    upstream_repo: valkey-io/valkey
+    poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -25109,6 +25205,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 5936d164f9b749f1
+  - id: FEAT-BAT-001
+    kind: feature
+    source_slug: bat
+    source_name: bat
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Regex/TextMate highlighting via syntect
+    summary: Renders syntax colors using Sublime Text .sublime-syntax definitions and .tmTheme files compiled into serialized asset caches (build/main.rs).
+    origin: dossier
+    origin_ref: dossiers/bat/README.md#L39
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 89001f0106d7ee81
+  - id: FEAT-BAT-002
+    kind: feature
+    source_slug: bat
+    source_name: bat
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Oniguruma regex engine (regex-onig)
+    summary: "Default application builds enable C-backed syntect/regex-onig, pulling native C build surface and backtracking exposure compared to pure-Rust AST parsing."
+    origin: dossier
+    origin_ref: dossiers/bat/README.md#L40
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 82e8091ada10b2f0
+  - id: FEAT-BAT-003
+    kind: feature
+    source_slug: bat
+    source_name: bat
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Git gutter via gix
+    summary: "The default git Cargo feature links pure-Rust gix (gitoxide) to display added, modified, and removed line markers without invoking git."
+    origin: dossier
+    origin_ref: dossiers/bat/README.md#L41
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f148261ae969be35
+  - id: FEAT-BAT-004
+    kind: feature
+    source_slug: bat
+    source_name: bat
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Integrated paging and preprocessors
+    summary: "Uses minus and grep-cli for paging (--pager), plus opt-in lessopen feature (execute) for external $LESSOPEN preprocessing commands."
+    origin: dossier
+    origin_ref: dossiers/bat/README.md#L42
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 39e7129d2f09f2c4
+  - id: FEAT-BAT-005
+    kind: feature
+    source_slug: bat
+    source_name: bat
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Dotfile syntax mappings (v0.27.0)
+    summary: "Maps .yamllint, .prettierrc, .eslintrc, and .clang-tidy to YAML syntax highlighting out of the box."
+    origin: dossier
+    origin_ref: dossiers/bat/README.md#L43
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3ac96f9efcacec9c
+  - id: FEAT-BAT-006
+    kind: feature
+    source_slug: bat
+    source_name: bat
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Why Sharbh supersedes bat
+    summary: "Sharbh already ships incremental tree-sitter AST grammars and native GPU/TUI rendering inside srx-editor and srx-term, eliminating Oniguruma C FFI, stale TextMate regexes, and s..."
+    origin: dossier
+    origin_ref: dossiers/bat/README.md#L44
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 854b15e528ac2750
+  - id: FEAT-BAT-007
+    kind: feature
+    source_slug: bat
+    source_name: bat
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: "Combines dual MIT OR Apache-2.0 licensing (61,949 stars, v0.27.0), gix-powered Git gutt..."
+    summary: "Combines dual MIT OR Apache-2.0 licensing (61,949 stars, v0.27.0), gix-powered Git gutters, adaptive dark/light themes, negative relative line ranges, and library embedding (del..."
+    origin: dossier
+    origin_ref: dossiers/bat/README.md#L178
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 70854b83051dd334
   - id: FEAT-BAZEL-001
     kind: feature
     source_slug: bazel
@@ -32429,6 +32665,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 1a9a732921e697bb
+  - id: FEAT-CADDY-001
+    kind: feature
+    source_slug: caddy
+    source_name: Caddy
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Automatic HTTPS (certmagic + acmez)
+    summary: "Uses github.com/caddyserver/certmagic (v0.25.6), github.com/mholt/acmez/v3 (v3.1.7), zerossl (v0.1.6), and smallstep/certificates (v0.31.0) for zero-config ACME and local intern..."
+    origin: dossier
+    origin_ref: dossiers/caddy/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 46dabba628400439
+  - id: FEAT-CADDY-002
+    kind: feature
+    source_slug: caddy
+    source_name: Caddy
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: HTTP/3 and WebTransport ready
+    summary: "Ships quic-go (v0.66.0), webtransport-go (v0.14.0), circl (v1.6.5), and httpsfv (v1.1.1) for modern transport negotiation."
+    origin: dossier
+    origin_ref: dossiers/caddy/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b6535c64cbaa11f6
+  - id: FEAT-CADDY-003
+    kind: feature
+    source_slug: caddy
+    source_name: Caddy
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: CEL expression matchers
+    summary: Embeds cel.dev/cel-go (v0.32.0) alongside go-urlpattern (v1.0.0) for programmable request routing and policy guards.
+    origin: dossier
+    origin_ref: dossiers/caddy/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bdf4b9f7d3b9a8cb
+  - id: FEAT-CADDY-004
+    kind: feature
+    source_slug: caddy
+    source_name: Caddy
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Modular JSON config & adapters
+    summary: caddyconfig/ translates Caddyfile (and third-party adapters) into one unified JSON config reloaded dynamically through admin.go.
+    origin: dossier
+    origin_ref: dossiers/caddy/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a3f449bb9da80c48
+  - id: FEAT-CADDY-005
+    kind: feature
+    source_slug: caddy
+    source_name: Caddy
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Runtime tuning & telemetry
+    summary: "Uses automemlimit (v1.0.0), timberjack (v1.4.8) log rotation, and prometheus/client_golang (v1.25.0)."
+    origin: dossier
+    origin_ref: dossiers/caddy/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 339c9ef0e2396850
+  - id: FEAT-CADDY-006
+    kind: feature
+    source_slug: caddy
+    source_name: Caddy
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Why Sharbh uses it as Interop
+    summary: Sharbh runs its own pure-Rust rustls/quinn HTTP/3 and WebTransport edge inside srxd and treats Caddy (Apache-2.0) strictly as an optional external reverse-proxy/edge Interop tar...
+    origin: dossier
+    origin_ref: dossiers/caddy/README.md#L44
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 23b6d76d9477ab54
+  - id: FEAT-CADDY-007
+    kind: feature
+    source_slug: caddy
+    source_name: Caddy
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Pairs Apache-2.0 simplicity (80,393 stars, v2.11.9) with certmagic automatic HTTPS, qui..."
+    summary: "Pairs Apache-2.0 simplicity (80,393 stars, v2.11.9) with certmagic automatic HTTPS, quic-go HTTP/3 and WebTransport, CEL matchers, and RFC 10036 Incremental header support."
+    origin: dossier
+    origin_ref: dossiers/caddy/README.md#L178
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 127b7e80e4ce5633
   - id: FEAT-CAI-001
     kind: feature
     source_slug: cai
@@ -59369,6 +59745,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: c2b8947613c7e65d
+  - id: FEAT-DELTA-001
+    kind: feature
+    source_slug: delta
+    source_name: delta
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Embedded bat + syntect highlighting
+    summary: "Cargo.toml links bat = 0.27.0 (minimal-application, paging, regex-onig) and syntect = 5.0.0, inheriting TextMate regex highlighting and C Oniguruma FFI."
+    origin: dossier
+    origin_ref: dossiers/delta/README.md#L39
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 49aa608a56508dd6
+  - id: FEAT-DELTA-002
+    kind: feature
+    source_slug: delta
+    source_name: delta
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Optional gitu TUI & Markdown feature
+    summary: "Gates delta-tui (0.1.41), delta-mdcat (0.1.2, regex-onig), and pulldown-cmark behind the gitu feature flag for local document review."
+    origin: dossier
+    origin_ref: dossiers/delta/README.md#L40
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 63338291ba881891
+  - id: FEAT-DELTA-003
+    kind: feature
+    source_slug: delta
+    source_name: delta
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Decoupled agent review threads (0.24.0)
+    summary: "Stores local or GitHub-PR-synced comment threads on diffs and files, though delta cannot launch or supervise agent processes itself."
+    origin: dossier
+    origin_ref: dossiers/delta/README.md#L41
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8d3a89c3407e39ce
+  - id: FEAT-DELTA-004
+    kind: feature
+    source_slug: delta
+    source_name: delta
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Inline libgit2 linkage
+    summary: "Depends on git2 (0.20.0, default-features = false) for repository inspection alongside CLI diff piping."
+    origin: dossier
+    origin_ref: dossiers/delta/README.md#L42
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7a8a7c005dc300e6
+  - id: FEAT-DELTA-005
+    kind: feature
+    source_slug: delta
+    source_name: delta
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Diff navigation & styling
+    summary: "Supports --color-moved, --hyperlinks, --navigate, side-by-side output, merge-conflict display (0.23.0), and difftastic side-by-side compatibility."
+    origin: dossier
+    origin_ref: dossiers/delta/README.md#L43
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b6836172eca59e5a
+  - id: FEAT-DELTA-006
+    kind: feature
+    source_slug: delta
+    source_name: delta
+    verdict: Supersede
+    domain: Editor and UI
+    title: Why Sharbh supersedes delta
+    summary: "Sharbh unifies AST-aware tree-sitter side-by-side diffs, blame, conflict resolution, and live first-party agent comment threads inside srx-diff/srx-git, removing git2 C linkage,..."
+    origin: dossier
+    origin_ref: dossiers/delta/README.md#L44
+    sharbh_owner: srx-index
+    sharbh_spec: features/editor.md
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1dc58c8277669e34
+  - id: FEAT-DELTA-007
+    kind: feature
+    source_slug: delta
+    source_name: delta
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: "Pairs MIT-licensed diff clarity (33,141 stars, 0.25.0) with 0.24.0's local document rev..."
+    summary: "Pairs MIT-licensed diff clarity (33,141 stars, 0.25.0) with 0.24.0's local document review threads, narrative agent walkthroughs, PR comment sync, and 0.25.0's LF/CRLF markers."
+    origin: dossier
+    origin_ref: dossiers/delta/README.md#L177
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bdd74d89e4379128
   - id: FEAT-DEPENDABOT-001
     kind: feature
     source_slug: dependabot
@@ -69689,6 +70205,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 4b4edc5cf050e816
+  - id: FEAT-FD-001
+    kind: feature
+    source_slug: fd
+    source_name: fd
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Parallel .gitignore-aware walker
+    summary: "Uses ignore (0.4.28), globset (0.4.19), and crossbeam-channel (0.5.15) to traverse directory trees concurrently while honoring .gitignore, .ignore, and .fdignore."
+    origin: dossier
+    origin_ref: dossiers/fd/README.md#L39
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3109e3424343d0ba
+  - id: FEAT-FD-002
+    kind: feature
+    source_slug: fd
+    source_name: fd
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Dual literal and regex matching
+    summary: "Combines regex (1.12.2), regex-syntax (0.8), aho-corasick (1.1), and memchr (2.8.0) for smart-case regex, --glob, and --exact path matching."
+    origin: dossier
+    origin_ref: dossiers/fd/README.md#L40
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 50886f1c05519c27
+  - id: FEAT-FD-003
+    kind: feature
+    source_slug: fd
+    source_name: fd
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Cross-platform path normalization
+    summary: "Uses normpath (1.5.1) and etcetera (0.11) for XDG paths; v10.5.1 fixes Windows verbatim \\\\?\\UNC\\server\\share and \\\\?\\Volume{...} paths under --absolute-path."
+    origin: dossier
+    origin_ref: dossiers/fd/README.md#L41
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7521b3338273427a
+  - id: FEAT-FD-004
+    kind: feature
+    source_slug: fd
+    source_name: fd
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Bounded batch execution
+    summary: Uses argmax (0.4.0) and faccess (0.2.4) to batch subprocess arguments for --exec-batch and inspect executable permissions without shell spawning.
+    origin: dossier
+    origin_ref: dossiers/fd/README.md#L42
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 187e5043d16eb972
+  - id: FEAT-FD-005
+    kind: feature
+    source_slug: fd
+    source_name: fd
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Timestamp and color output
+    summary: Uses jiff (1.0) for date filtering and nu-ansi-term (0.50) for terminal highlighting; optional clap_complete (4.6.5) generates shell completions.
+    origin: dossier
+    origin_ref: dossiers/fd/README.md#L43
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 02171b7c9dc595ac
+  - id: FEAT-FD-006
+    kind: feature
+    source_slug: fd
+    source_name: fd
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Why Sharbh supersedes the CLI
+    summary: "Sharbh embeds ignore and globset (Unlicense OR MIT foundation crates from ripgrep) directly inside srx-search with worktree isolation, zero subprocess overhead, and structured m..."
+    origin: dossier
+    origin_ref: dossiers/fd/README.md#L44
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1551876813e689f1
+  - id: FEAT-FD-007
+    kind: feature
+    source_slug: fd
+    source_name: fd
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: "Combines dual MIT OR Apache-2.0 licensing (45,542 stars, v10.5.2), Rust Edition 2024, ...."
+    summary: "Combines dual MIT OR Apache-2.0 licensing (45,542 stars, v10.5.2), Rust Edition 2024, .gitignore-aware parallel traversal, smart-case regex/exact modes, and responsive bidi/Wind..."
+    origin: dossier
+    origin_ref: dossiers/fd/README.md#L178
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8ba05fd061250271
   - id: FEAT-FIEND-001
     kind: feature
     source_slug: fiend
@@ -74549,6 +75205,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 567f9d19641957fc
+  - id: FEAT-FZF-001
+    kind: feature
+    source_slug: fzf
+    source_name: fzf
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Compact Go dependency graph (go.mod)
+    summary: "Relies on fastwalk (v1.0.14), tcell/v2 (v2.9.0), go-shellwords, go-isatty (v0.0.24), rivo/uniseg (v0.4.7), and golang.org/x/{sys,term,text}."
+    origin: dossier
+    origin_ref: dossiers/fzf/README.md#L39
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d8c59f33e1288b89
+  - id: FEAT-FZF-002
+    kind: feature
+    source_slug: fzf
+    source_name: fzf
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Incremental streaming fuzzy matcher
+    summary: Filters arbitrary stdin lines concurrently while keeping cursor navigation responsive and preserving exact grapheme segmentation via uniseg.
+    origin: dossier
+    origin_ref: dossiers/fzf/README.md#L40
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ae25db5abe902375
+  - id: FEAT-FZF-003
+    kind: feature
+    source_slug: fzf
+    source_name: fzf
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Event-action binding DSL
+    summary: "Maps keystrokes (--bind) to internal actions and external command runners (execute, preview, transform, bg-transform-info-command)."
+    origin: dossier
+    origin_ref: dossiers/fzf/README.md#L41
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4b6d9d0abb7ad8b9
+  - id: FEAT-FZF-004
+    kind: feature
+    source_slug: fzf
+    source_name: fzf
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Multiplexer popup awareness
+    summary: Coordinates with tmux (3.7/3.8+) and Zellij floating panes via --popup; v0.74.5 handles zoomed-pane restoration on tmux 3.8+.
+    origin: dossier
+    origin_ref: dossiers/fzf/README.md#L42
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3d2b090c527b1393
+  - id: FEAT-FZF-005
+    kind: feature
+    source_slug: fzf
+    source_name: fzf
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Zero-config shell hooks
+    summary: "Ships built-in script generators (--bash, --zsh, --fish, --nushell) for Ctrl-T, Ctrl-R, and Alt-C workflows."
+    origin: dossier
+    origin_ref: dossiers/fzf/README.md#L43
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e028faa38171ba89
+  - id: FEAT-FZF-006
+    kind: feature
+    source_slug: fzf
+    source_name: fzf
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Why Sharbh supersedes fzf
+    summary: "Sharbh ships a native pure-Rust incremental fuzzy picker shared across CLI, TUI, Desktop GUI, and Web palettes (srx-term/srx-search) with zero Go runtime, zero subprocess previe..."
+    origin: dossier
+    origin_ref: dossiers/fzf/README.md#L44
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1e1bd1f513f825c4
+  - id: FEAT-FZF-007
+    kind: feature
+    source_slug: fzf
+    source_name: fzf
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Sets the benchmark for fast, composable CLI fuzzy filtering (85,056 stars, MIT, v0.76.0..."
+    summary: "Sets the benchmark for fast, composable CLI fuzzy filtering (85,056 stars, MIT, v0.76.0) with tiny Go dependencies, built-in shell scripts, grapheme-safe layout, and toggle-zoom."
+    origin: dossier
+    origin_ref: dossiers/fzf/README.md#L177
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 000bb63048a58480
   - id: FEAT-GAS-TOWN-BEADS-001
     kind: feature
     source_slug: gas-town-beads
@@ -167849,6 +168645,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: b138091ba93fe7a1
+  - id: FEAT-STARSHIP-001
+    kind: feature
+    source_slug: starship
+    source_name: Starship
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Per-prompt parallel module evaluation
+    summary: "Uses rayon (1.12.0) to probe Git, language toolchains, Kubernetes, cloud contexts, and OS status concurrently on every shell draw."
+    origin: dossier
+    origin_ref: dossiers/starship/README.md#L39
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fc82c1bcd81877a1
+  - id: FEAT-STARSHIP-002
+    kind: feature
+    source_slug: starship
+    source_name: Starship
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Pure-Rust Git inspection (gix)
+    summary: "Links gix (0.91.0, default-features = false) for repository status without shelling out to git for routine checks."
+    origin: dossier
+    origin_ref: dossiers/starship/README.md#L40
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7f97e0e9ac139809
+  - id: FEAT-STARSHIP-003
+    kind: feature
+    source_slug: starship
+    source_name: Starship
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Structured config parsing
+    summary: "Uses toml (1.2.3, preserve_order), toml_edit (0.25.22), serde (1.0.230), serde-saphyr (3.1.0), and serde_json (1.0.157) to load starship.toml and toolchain manifests."
+    origin: dossier
+    origin_ref: dossiers/starship/README.md#L41
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cd442c7ebca1643a
+  - id: FEAT-STARSHIP-004
+    kind: feature
+    source_slug: starship
+    source_name: Starship
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Binary discovery & ANSI output
+    summary: "Uses which (8.0.7), os_info (3.15.0), regex (1.13.2), and nu-ansi-term (0.50.3) to detect installed runtimes and render styled prompts."
+    origin: dossier
+    origin_ref: dossiers/starship/README.md#L42
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a216299a80077050
+  - id: FEAT-STARSHIP-005
+    kind: feature
+    source_slug: starship
+    source_name: Starship
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Repeated process-probe attack surface
+    summary: Probing untrusted repo files and invoking language toolchains (such as Erlang/Elixir) per prompt caused seven GHSA advisories across v1.27.0–v1.28.1.
+    origin: dossier
+    origin_ref: dossiers/starship/README.md#L43
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8bc1711c3f5209a1
+  - id: FEAT-STARSHIP-006
+    kind: feature
+    source_slug: starship
+    source_name: Starship
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Why Sharbh supersedes starship
+    summary: "Sharbh's persistent srxd daemon renders prompt and status bars in-process using OSC 133 semantic markers and cached gix/toolchain state, eliminating per-command binary forks and..."
+    origin: dossier
+    origin_ref: dossiers/starship/README.md#L44
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 94d61dde872af60a
+  - id: FEAT-STARSHIP-007
+    kind: feature
+    source_slug: starship
+    source_name: Starship
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Delivers ISC-licensed cross-shell consistency (61,352 stars, v1.28.1), Rust Edition 202..."
+    summary: "Delivers ISC-licensed cross-shell consistency (61,352 stars, v1.28.1), Rust Edition 2024, pure-Rust gix status, Jujutsu jj_bookmark support, and fast security remediation."
+    origin: dossier
+    origin_ref: dossiers/starship/README.md#L177
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 14c29385b52a92fb
   - id: FEAT-STEEL-BROWSER-001
     kind: feature
     source_slug: steel-browser
@@ -177169,6 +178105,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 816ec54921b93cb4
+  - id: FEAT-TRAEFIK-001
+    kind: feature
+    source_slug: traefik
+    source_name: Traefik
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Dynamic provider discovery
+    summary: "Watches Kubernetes Ingress/Gateway API, Docker (docker/cli v29.10.2), AWS ECS/EC2/SSM (aws-sdk-go-v2), and local files (fsnotify v1.10.1) to reconfigure routes with zero restarts."
+    origin: dossier
+    origin_ref: dossiers/traefik/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 68232d86604e0d7d
+  - id: FEAT-TRAEFIK-002
+    kind: feature
+    source_slug: traefik
+    source_name: Traefik
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Automated ACME TLS (lego/v5)
+    summary: Uses github.com/go-acme/lego/v5 (v5.10.3) for automated certificate issuance and renewal across DNS/HTTP/TLS challenges.
+    origin: dossier
+    origin_ref: dossiers/traefik/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 01db9bdc7640f382
+  - id: FEAT-TRAEFIK-003
+    kind: feature
+    source_slug: traefik
+    source_name: Traefik
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Middleware pipeline
+    summary: "Chains auth, rate-limiting, compression (brotli v1.2.7), headers, and circuit-breaking middlewares between entrypoints and backend services."
+    origin: dossier
+    origin_ref: dossiers/traefik/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 83227b8329c56a81
+  - id: FEAT-TRAEFIK-004
+    kind: feature
+    source_slug: traefik
+    source_name: Traefik
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Multi-version maintenance
+    summary: "Maintains active v3.8, v3.7, and legacy v2.11 lines with synchronized GHSA backports (2026-12-17)."
+    origin: dossier
+    origin_ref: dossiers/traefik/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9692e281779de309
+  - id: FEAT-TRAEFIK-005
+    kind: feature
+    source_slug: traefik
+    source_name: Traefik
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Rich Go dependency graph (go.mod)
+    summary: "Pulls cloud SDKs (aws-sdk-go-v2), Docker client (v29.10.2+incompatible), go-socks5, go-http-auth, and systemd/v22."
+    origin: dossier
+    origin_ref: dossiers/traefik/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bfd8986e77d31c02
+  - id: FEAT-TRAEFIK-006
+    kind: feature
+    source_slug: traefik
+    source_name: Traefik
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Why Sharbh uses it as Interop
+    summary: Sharbh focuses on local/multi-agent ADE execution in pure Rust (srxd) and treats Traefik (MIT) as an optional cloud-native ingress/proxy Interop target for Kubernetes and Docker...
+    origin: dossier
+    origin_ref: dossiers/traefik/README.md#L44
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c31d24fed505d209
+  - id: FEAT-TRAEFIK-007
+    kind: feature
+    source_slug: traefik
+    source_name: Traefik
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Combines MIT licensing (66,130 stars, v3.8.3), zero-restart provider discovery across D..."
+    summary: "Combines MIT licensing (66,130 stars, v3.8.3), zero-restart provider discovery across Docker/K8s/ECS, lego/v5 ACME, and disciplined triple-branch CVE patching (2026-12-17)."
+    origin: dossier
+    origin_ref: dossiers/traefik/README.md#L178
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 211ec796d267a619
   - id: FEAT-TRAYCER-001
     kind: feature
     source_slug: traycer
@@ -181829,6 +182905,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 357b5e85f9ff793a
+  - id: FEAT-VALKEY-001
+    kind: feature
+    source_slug: valkey
+    source_name: Valkey
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Clean BSD-3-Clause Redis fork
+    summary: "Formed under Linux Foundation governance right before Redis changed licenses, preserving permissive open-source reuse (unlike DSAL-restricted dragonfly)."
+    origin: dossier
+    origin_ref: dossiers/valkey/README.md#L39
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cd9016a53ae61a36
+  - id: FEAT-VALKEY-002
+    kind: feature
+    source_slug: valkey
+    source_name: Valkey
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Native data-structure server
+    summary: "Serves strings, hashes, lists, sets, sorted sets, streams, and extensible C/Rust loadable modules over RESP2/RESP3."
+    origin: dossier
+    origin_ref: dossiers/valkey/README.md#L40
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2ee686938df50cb8
+  - id: FEAT-VALKEY-003
+    kind: feature
+    source_slug: valkey
+    source_name: Valkey
+    verdict: Interop
+    domain: Database and Telemetry
+    title: "Replication, Cluster & Sentinel HA"
+    summary: "Includes diskless replication (repl-diskless-load swapdb), slot migration (CLUSTER MIGRATESLOTS), AOF persistence, and Sentinel failover monitoring."
+    origin: dossier
+    origin_ref: dossiers/valkey/README.md#L41
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6ef1639aa6e9aaf6
+  - id: FEAT-VALKEY-004
+    kind: feature
+    source_slug: valkey
+    source_name: Valkey
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Optional Lua engine (BUILD_LUA)
+    summary: "Bundles Lua scripting by default (static), which expands memory-safety exposure — several 9.2.2 CVEs involved Lua/debugger states."
+    origin: dossier
+    origin_ref: dossiers/valkey/README.md#L42
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: abd141f1888c5987
+  - id: FEAT-VALKEY-005
+    kind: feature
+    source_slug: valkey
+    source_name: Valkey
+    verdict: Interop
+    domain: Database and Telemetry
+    title: C memory-safety reality (9.2.2)
+    summary: "Patched use-after-free, heap buffer overflow, integer overflow, and Sentinel credential-disclosure CVEs on 2026-12-09 (CVE-2026-125939–125947)."
+    origin: dossier
+    origin_ref: dossiers/valkey/README.md#L43
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0fb7ae6b5968b988
+  - id: FEAT-VALKEY-006
+    kind: feature
+    source_slug: valkey
+    source_name: Valkey
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Why Sharbh uses it as Interop
+    summary: Sharbh stores local agent state in pure-Rust embedded stores (srx-audit.db) and treats Valkey (BSD-3-Clause) strictly as an optional out-of-process cache/KV target via RESP clie...
+    origin: dossier
+    origin_ref: dossiers/valkey/README.md#L44
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7bdb3fd206b6d98f
+  - id: FEAT-VALKEY-007
+    kind: feature
+    source_slug: valkey
+    source_name: Valkey
+    verdict: Interop
+    domain: Database and Telemetry
+    title: "Offers BSD-3-Clause license clarity under Linux Foundation stewardship (28,143 stars, 9..."
+    summary: "Offers BSD-3-Clause license clarity under Linux Foundation stewardship (28,143 stars, 9.2.2), REUSE.toml compliance, Redis drop-in compatibility, and rapid triple-branch securit..."
+    origin: dossier
+    origin_ref: dossiers/valkey/README.md#L177
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 838bd6ccfeb489f9
   - id: FEAT-VANNA-001
     kind: feature
     source_slug: vanna
@@ -207769,6 +208985,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: e249f12d9731048e
+  - id: PAIN-BAT-001
+    kind: pain-point
+    source_slug: bat
+    source_name: bat
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Linking Oniguruma C regex code (regex-onig) for default syntax highlighting.
+    summary: Linking Oniguruma C regex code (regex-onig) for default syntax highlighting.
+    origin: dossier
+    origin_ref: dossiers/bat/README.md#L188
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: efdf08a101741978
+  - id: PAIN-BAT-002
+    kind: pain-point
+    source_slug: bat
+    source_name: bat
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Allowing $LESSOPEN environment hooks to execute arbitrary shell commands.
+    summary: Allowing $LESSOPEN environment hooks to execute arbitrary shell commands.
+    origin: dossier
+    origin_ref: dossiers/bat/README.md#L189
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9b9700e6656310e0
+  - id: PAIN-BAT-003
+    kind: pain-point
+    source_slug: bat
+    source_name: bat
+    verdict: Supersede
+    domain: Token Optimization
+    title: Maintaining a second disconnected theme cache apart from design tokens.
+    summary: Maintaining a second disconnected theme cache apart from design tokens.
+    origin: dossier
+    origin_ref: dossiers/bat/README.md#L190
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8c406ec04721df29
   - id: PAIN-BAZEL-001
     kind: pain-point
     source_slug: bazel
@@ -212349,6 +213625,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 5295de7add186d93
+  - id: PAIN-CADDY-001
+    kind: pain-point
+    source_slug: caddy
+    source_name: Caddy
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Exposing an unauthenticated local HTTP control API susceptible to origin/DNS-rebinding ...
+    summary: Exposing an unauthenticated local HTTP control API susceptible to origin/DNS-rebinding misconfiguration.
+    origin: dossier
+    origin_ref: dossiers/caddy/README.md#L188
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b06af7306ba6ded6
+  - id: PAIN-CADDY-002
+    kind: pain-point
+    source_slug: caddy
+    source_name: Caddy
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Interpolating raw request headers ({host}) directly into static filesystem paths."
+    summary: "Interpolating raw request headers ({host}) directly into static filesystem paths."
+    origin: dossier
+    origin_ref: dossiers/caddy/README.md#L189
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c30f0640a77022c7
+  - id: PAIN-CADDY-003
+    kind: pain-point
+    source_slug: caddy
+    source_name: Caddy
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Bundling a Go server runtime inside Sharbh core.
+    summary: Bundling a Go server runtime inside Sharbh core.
+    origin: dossier
+    origin_ref: dossiers/caddy/README.md#L190
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e3abcb656c2fa8c3
   - id: PAIN-CAI-001
     kind: pain-point
     source_slug: cai
@@ -229829,6 +231165,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 5c425dd42ef0cba9
+  - id: PAIN-DELTA-001
+    kind: pain-point
+    source_slug: delta
+    source_name: delta
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Linking libgit2 (git2) and Oniguruma (regex-onig) C libraries inside diff rendering.
+    summary: Linking libgit2 (git2) and Oniguruma (regex-onig) C libraries inside diff rendering.
+    origin: dossier
+    origin_ref: dossiers/delta/README.md#L187
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 40dea473fabdbed8
+  - id: PAIN-DELTA-002
+    kind: pain-point
+    source_slug: delta
+    source_name: delta
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Decoupling comment threads from the agent orchestrator via manual prompt skills.
+    summary: Decoupling comment threads from the agent orchestrator via manual prompt skills.
+    origin: dossier
+    origin_ref: dossiers/delta/README.md#L188
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b98d3813459d82e8
+  - id: PAIN-DELTA-003
+    kind: pain-point
+    source_slug: delta
+    source_name: delta
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Fetching remote Markdown assets silently during local security reviews.
+    summary: Fetching remote Markdown assets silently during local security reviews.
+    origin: dossier
+    origin_ref: dossiers/delta/README.md#L189
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 05b7fe7c9ab28a27
   - id: PAIN-DEPENDABOT-001
     kind: pain-point
     source_slug: dependabot
@@ -236789,6 +238185,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 616e1e66fbca251d
+  - id: PAIN-FD-001
+    kind: pain-point
+    source_slug: fd
+    source_name: fd
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Spawning external fd binaries across shells for routine workspace discovery.
+    summary: Spawning external fd binaries across shells for routine workspace discovery.
+    origin: dossier
+    origin_ref: dossiers/fd/README.md#L188
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2e3ea46cadac7f0f
+  - id: PAIN-FD-002
+    kind: pain-point
+    source_slug: fd
+    source_name: fd
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Exposing raw --exec command hooks on untrusted repository filenames.
+    summary: Exposing raw --exec command hooks on untrusted repository filenames.
+    origin: dossier
+    origin_ref: dossiers/fd/README.md#L189
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b2e6804d1e0b72c0
+  - id: PAIN-FD-003
+    kind: pain-point
+    source_slug: fd
+    source_name: fd
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Allowing TTY-only sanitization to miss GUI or Web rendering paths.
+    summary: Allowing TTY-only sanitization to miss GUI or Web rendering paths.
+    origin: dossier
+    origin_ref: dossiers/fd/README.md#L190
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8903ab5c6acf9df2
   - id: PAIN-FIEND-001
     kind: pain-point
     source_slug: fiend
@@ -239749,6 +241205,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 2febc12e50b78f8b
+  - id: PAIN-FZF-001
+    kind: pain-point
+    source_slug: fzf
+    source_name: fzf
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Executing shell commands interpolated with untrusted stdin strings (--preview / execute).
+    summary: Executing shell commands interpolated with untrusted stdin strings (--preview / execute).
+    origin: dossier
+    origin_ref: dossiers/fzf/README.md#L187
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 23e3e2be1e5e0dde
+  - id: PAIN-FZF-002
+    kind: pain-point
+    source_slug: fzf
+    source_name: fzf
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Accepting untrusted FZF_DEFAULT_OPTS environment variables that inject bindings.
+    summary: Accepting untrusted FZF_DEFAULT_OPTS environment variables that inject bindings.
+    origin: dossier
+    origin_ref: dossiers/fzf/README.md#L188
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5cce7b94dd6e9bdf
+  - id: PAIN-FZF-003
+    kind: pain-point
+    source_slug: fzf
+    source_name: fzf
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Coupling floating-pane geometry to external tmux version quirks.
+    summary: Coupling floating-pane geometry to external tmux version quirks.
+    origin: dossier
+    origin_ref: dossiers/fzf/README.md#L189
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9a157c1cabec8c38
   - id: PAIN-GAS-TOWN-BEADS-001
     kind: pain-point
     source_slug: gas-town-beads
@@ -299809,6 +301325,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 32232b29d163cc47
+  - id: PAIN-STARSHIP-001
+    kind: pain-point
+    source_slug: starship
+    source_name: Starship
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Spawning a standalone binary and language probes on every shell redraw.
+    summary: Spawning a standalone binary and language probes on every shell redraw.
+    origin: dossier
+    origin_ref: dossiers/starship/README.md#L187
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 54020cd6dc2b36f9
+  - id: PAIN-STARSHIP-002
+    kind: pain-point
+    source_slug: starship
+    source_name: Starship
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Allowing untrusted repository files to trigger runtime execution (GHSA class in v1.27.0...
+    summary: Allowing untrusted repository files to trigger runtime execution (GHSA class in v1.27.0–v1.28.1).
+    origin: dossier
+    origin_ref: dossiers/starship/README.md#L188
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8ed2c9973791f65d
+  - id: PAIN-STARSHIP-003
+    kind: pain-point
+    source_slug: starship
+    source_name: Starship
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Relying on Nerd Font-patched binaries for baseline status readability.
+    summary: Relying on Nerd Font-patched binaries for baseline status readability.
+    origin: dossier
+    origin_ref: dossiers/starship/README.md#L189
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 212279eeb9ef7667
   - id: PAIN-STEEL-BROWSER-001
     kind: pain-point
     source_slug: steel-browser
@@ -306129,6 +307705,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 0a9096d177ce781f
+  - id: PAIN-TRAEFIK-001
+    kind: pain-point
+    source_slug: traefik
+    source_name: Traefik
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Requiring privileged Docker socket mounts for routine service discovery.
+    summary: Requiring privileged Docker socket mounts for routine service discovery.
+    origin: dossier
+    origin_ref: dossiers/traefik/README.md#L188
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6d88d5fca0c59158
+  - id: PAIN-TRAEFIK-002
+    kind: pain-point
+    source_slug: traefik
+    source_name: Traefik
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Enabling insecure unauthenticated dashboards via a single convenience flag.
+    summary: Enabling insecure unauthenticated dashboards via a single convenience flag.
+    origin: dossier
+    origin_ref: dossiers/traefik/README.md#L189
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 55da615947206a59
+  - id: PAIN-TRAEFIK-003
+    kind: pain-point
+    source_slug: traefik
+    source_name: Traefik
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Pulling dozens of cloud provider SDKs into local developer tooling.
+    summary: Pulling dozens of cloud provider SDKs into local developer tooling.
+    origin: dossier
+    origin_ref: dossiers/traefik/README.md#L190
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c47c071e043af69f
   - id: PAIN-TRAYCER-001
     kind: pain-point
     source_slug: traycer
@@ -309129,6 +310765,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 9c4a88c9b0173c0d
+  - id: PAIN-VALKEY-001
+    kind: pain-point
+    source_slug: valkey
+    source_name: Valkey
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Writing core state stores in manual-memory C with recurring UAF/overflow CVE batches (9...
+    summary: Writing core state stores in manual-memory C with recurring UAF/overflow CVE batches (9.2.2).
+    origin: dossier
+    origin_ref: dossiers/valkey/README.md#L187
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 12eb86987dc2dc33
+  - id: PAIN-VALKEY-002
+    kind: pain-point
+    source_slug: valkey
+    source_name: Valkey
+    verdict: Interop
+    domain: Database and Telemetry
+    title: "Leaving Sentinel, EVAL, or FUNCTION RESTORE reachable to untrusted clients."
+    summary: "Leaving Sentinel, EVAL, or FUNCTION RESTORE reachable to untrusted clients."
+    origin: dossier
+    origin_ref: dossiers/valkey/README.md#L188
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: acc3ffefb5870d8b
+  - id: PAIN-VALKEY-003
+    kind: pain-point
+    source_slug: valkey
+    source_name: Valkey
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Bundling an external cache daemon inside local developer workstations.
+    summary: Bundling an external cache daemon inside local developer workstations.
+    origin: dossier
+    origin_ref: dossiers/valkey/README.md#L189
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ccfacc4cb18c1522
   - id: PAIN-VANNA-001
     kind: pain-point
     source_slug: vanna

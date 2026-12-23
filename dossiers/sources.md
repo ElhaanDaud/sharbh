@@ -148,6 +148,8 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `get-convex/convex-backend` | [convex-backend](./convex-backend/README.md) | Transferred to `convex/convex-backend` (verified 2026-12-22) |
 | `libsql/libsql` | [libsql](./libsql/README.md) | Transferred to `tursodatabase/libsql` (verified 2026-12-22) |
 | `tantivy-search/tantivy` | [tantivy](./tantivy/README.md) | Transferred to `quickwit-oss/tantivy` (verified 2026-12-23) |
+| `mholt/caddy` | [caddy](./caddy/README.md) | Transferred to `caddyserver/caddy` (verified 2026-12-23) |
+| `containous/traefik` | [traefik](./traefik/README.md) | Transferred to `traefik/traefik` (verified 2026-12-23) |
 
 ---
 
