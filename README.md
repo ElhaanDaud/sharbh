@@ -347,7 +347,7 @@ In classical Indian iconography, **Sharabha** is an eight-armed winged guardian 
   <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trinity panoramic banner showing emerald-green winged Shulni on the viewer-left, marbled emerald-sapphire Sharbh at the center apex, and cosmic sapphire-blue winged Prangri on the viewer-right" width="100%" />
 </p>
 
-The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center) with two wing repositories: [**Prangri**](https://prangri.dev/) ([GitHub](https://github.com/SharbhDev/prangri), `pn`, left wing), a Shulni-exclusive (`.sn`) UI toolkit per `ADR-0003`, and [**Shulni**](https://shulni.dev/) ([GitHub](https://github.com/SharbhDev/shulni), `sn` / `.sn`, right wing), a systems and UI language emitting strict ISO C11 and `WASI 0.3`. See [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) for asset standards and [brand/social/README.md](./brand/social/README.md) for platform brand kits.
+The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center) with two wing repositories: [**Prangri**](https://prangri.dev/) ([GitHub](https://github.com/SharbhDev/prangri), `pn`, left wing), a security-hardened Apache-2.0 Shulni (`.sn`) UI toolkit for every screen per `ADR-0003`, and [**Shulni**](https://shulni.dev/) ([GitHub](https://github.com/SharbhDev/shulni), `sn` / `.sn`, right wing), a systems and UI language emitting strict ISO C11 and `WASI 0.3`. See [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) for asset standards and [brand/social/README.md](./brand/social/README.md) for platform brand kits.
 
 ---
 
