@@ -103,6 +103,14 @@ pub enum GrammarConstraint {
     Ebnf(String),
 }
 
+const fn default_cache_retention() -> CacheRetention {
+    CacheRetention::Default
+}
+
+fn is_default_cache_retention(r: &CacheRetention) -> bool {
+    *r == CacheRetention::Default
+}
+
 /// Wire request sent to the gated Phase 2 `srx-llm-local` worker (`0x031F`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -113,6 +121,11 @@ pub struct WorkerInferReq {
     pub max_tokens: u32,
     pub grammar: GrammarConstraint,
     pub intent: ModelIntent,
+    #[serde(
+        default = "default_cache_retention",
+        skip_serializing_if = "is_default_cache_retention"
+    )]
+    pub cache_retention: CacheRetention,
 }
 
 /// Wire request revoking a worker GPU/memory lease (`0x0321`).

@@ -3,7 +3,9 @@
 #![cfg(feature = "local-infer")]
 
 use srx_llm::ipc::{WorkerPipeClient, WorkerRequest, decode_worker_request, encode_worker_request};
-use srx_llm::{GrammarConstraint, LeaseRevoke, LlmError, ModelIntent, WorkerInferReq};
+use srx_llm::{
+    CacheRetention, GrammarConstraint, LeaseRevoke, LlmError, ModelIntent, WorkerInferReq,
+};
 use srx_proto::{MAX_GRAMMAR_BYTES, MAX_WORKER_PROMPT_BYTES, StreamSeqTracker};
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
@@ -93,6 +95,7 @@ async fn pipe_cancel_under_max_prompt() {
             max_tokens: 32,
             grammar: GrammarConstraint::None,
             intent: ModelIntent::Quick,
+            cache_retention: CacheRetention::Default,
         })
         .await
         .unwrap_or_else(|e| panic!("infer_stream: {e}"));
@@ -166,6 +169,7 @@ async fn prompt_too_large_above_cap() {
         max_tokens: 8,
         grammar: GrammarConstraint::None,
         intent: ModelIntent::Quick,
+        cache_retention: CacheRetention::Default,
     };
     assert!(matches!(
         client.infer_stream(over_prompt.clone()).await,
@@ -189,6 +193,7 @@ async fn prompt_too_large_above_cap() {
         max_tokens: 8,
         grammar: GrammarConstraint::JsonSchema("g".repeat(MAX_GRAMMAR_BYTES + 1)),
         intent: ModelIntent::Quick,
+        cache_retention: CacheRetention::Default,
     };
     assert!(matches!(
         client.infer_stream(over_grammar).await,
@@ -1304,6 +1309,7 @@ async fn e2e_candle_qwen2_and_qwen3_gguf_and_fit_header() {
             max_tokens: 32,
             grammar: GrammarConstraint::JsonSchema(schema.to_owned()),
             intent: ModelIntent::Quick,
+            cache_retention: CacheRetention::Default,
         })
         .await
         .unwrap_or_else(|e| panic!("infer qwen2: {e}"));
@@ -1344,6 +1350,7 @@ async fn e2e_candle_qwen2_and_qwen3_gguf_and_fit_header() {
             max_tokens: 32,
             grammar: GrammarConstraint::JsonSchema(schema.to_owned()),
             intent: ModelIntent::Quick,
+            cache_retention: CacheRetention::Default,
         })
         .await
         .unwrap_or_else(|e| panic!("infer qwen3: {e}"));
@@ -1423,6 +1430,7 @@ async fn e2e_candle_real_gguf_quantized_infer_and_llguidance_mask() {
             max_tokens: 4,
             grammar: GrammarConstraint::None,
             intent: ModelIntent::Quick,
+            cache_retention: CacheRetention::Default,
         })
         .await
         .unwrap_or_else(|e| panic!("infer A: {e}"));
@@ -1454,6 +1462,7 @@ async fn e2e_candle_real_gguf_quantized_infer_and_llguidance_mask() {
             max_tokens: 32,
             grammar: GrammarConstraint::JsonSchema(schema.to_owned()),
             intent: ModelIntent::Quick,
+            cache_retention: CacheRetention::Default,
         })
         .await
         .unwrap_or_else(|e| panic!("infer B: {e}"));
@@ -1496,6 +1505,7 @@ async fn e2e_candle_real_gguf_quantized_infer_and_llguidance_mask() {
             max_tokens: 32,
             grammar: GrammarConstraint::JsonSchema(schema.to_owned()),
             intent: ModelIntent::Quick,
+            cache_retention: CacheRetention::Default,
         })
         .await
         .unwrap_or_else(|e| panic!("infer B2 after advisory revoke: {e}"));
@@ -2002,6 +2012,7 @@ async fn local_worker_rejects_bad_model_paths_symlinks_and_duplicate_stream_ids(
             max_tokens: 32,
             grammar: GrammarConstraint::None,
             intent: ModelIntent::Quick,
+            cache_retention: CacheRetention::Default,
         },
     };
     send_req(&mut stdin, 42, out_seq, &infer_req);
@@ -2071,6 +2082,7 @@ fn wave1_exact_append_prefix_kv_reuse_and_chunked_prefill() {
         max_tokens: 2,
         grammar: GrammarConstraint::None,
         intent: ModelIntent::EditPredict,
+        cache_retention: CacheRetention::Default,
     };
 
     // Turn 1: cold prompt with max_tokens=1 leaves only prompt tokens in the KV cache.
@@ -2117,4 +2129,30 @@ fn wave1_exact_append_prefix_kv_reuse_and_chunked_prefill() {
     assert!(usage3.input_tokens > 256, "got {usage3:?}");
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn worker_infer_req_cache_retention_wire_compat() {
+    let legacy_json = r#"{"req_id":7,"model_label":"local","prompt":"hi","max_tokens":16,"grammar":"None","intent":0}"#;
+    let decoded: WorkerInferReq = serde_json::from_str(legacy_json)
+        .unwrap_or_else(|e| panic!("legacy WorkerInferReq failed: {e}"));
+    assert_eq!(decoded.cache_retention, CacheRetention::Default);
+
+    let reencoded =
+        serde_json::to_string(&decoded).unwrap_or_else(|e| panic!("serialize default: {e}"));
+    assert!(
+        !reencoded.contains("cache_retention"),
+        "expected default cache_retention omitted, got {reencoded}"
+    );
+
+    let mut eph = decoded;
+    eph.cache_retention = CacheRetention::None;
+    let eph_json = serde_json::to_string(&eph).unwrap_or_else(|e| panic!("serialize none: {e}"));
+    assert!(
+        eph_json.contains("\"cache_retention\":1"),
+        "expected cache_retention:1, got {eph_json}"
+    );
+    let roundtrip: WorkerInferReq =
+        serde_json::from_str(&eph_json).unwrap_or_else(|e| panic!("roundtrip none: {e}"));
+    assert_eq!(roundtrip.cache_retention, CacheRetention::None);
 }

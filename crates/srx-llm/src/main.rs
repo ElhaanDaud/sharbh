@@ -871,6 +871,15 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
                             Some(s) if !s.is_empty() => GrammarConstraint::JsonSchema(s.to_owned()),
                             _ => GrammarConstraint::None,
                         };
+                        let cache_retention = match val
+                            .get("cache_retention")
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_ascii_lowercase())
+                            .as_deref()
+                        {
+                            Some("none") => CacheRetention::None,
+                            _ => CacheRetention::Default,
+                        };
                         let cancel_after_ms = val.get("cancel_after_ms").and_then(|v| v.as_u64());
                         let t0 = Instant::now();
                         let infer_res = client
@@ -881,6 +890,7 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
                                 max_tokens,
                                 grammar,
                                 intent,
+                                cache_retention,
                             })
                             .await;
                         match infer_res {
@@ -2159,6 +2169,7 @@ mod serve_impl {
         };
         let started = std::time::Instant::now();
         let mut last_usage: Option<srx_llm::LlmUsage> = None;
+        let is_local_pipe = matches!(&transport, SupervisedTransport::LocalPipe);
         let resolved_prefix_hash = req
             .prefix_hash
             .map(|b| BlobDigest(ContentDigest(b)))
@@ -2293,6 +2304,7 @@ mod serve_impl {
                     grammar,
                     max_tokens: req.max_tokens,
                     intent: req.intent,
+                    cache_retention: req.cache_retention,
                 };
                 let mut pipe_stream = match state.client.call_worker_infer_stream(worker_req).await
                 {
@@ -2473,43 +2485,115 @@ mod serve_impl {
             }
         }
 
-        if req.intent == ModelIntent::EditPredict {
-            let active_device = state.active_device.lock().ok().and_then(|g| g.clone());
-            let ext_jcs = match last_usage.as_ref() {
-                Some(u) => serde_json::json!({
-                    "active_device": active_device,
-                    "cache_creation_input_tokens": u.cache_creation_input_tokens,
-                    "cache_miss_reason": u.cache_miss_reason,
-                    "cached_input_tokens": u.cached_input_tokens,
-                })
-                .to_string(),
-                None => serde_json::json!({ "active_device": active_device }).to_string(),
-            };
-            let mut flush_now = false;
-            if let Ok(mut buf) = state.receipt_buf.lock() {
-                if buf.len() >= MAX_RECEIPT_BUF {
-                    buf.remove(0);
-                }
-                buf.push(ComputeReceiptDto {
-                    receipt_id: *uuid_v4_like_bytes(req_id, &req.session),
-                    idempotency_key: derive_idem_key(&state.boot_nonce, &req.session, req_id).0,
-                    request_digest: resolved_prefix_hash.0.0,
-                    change_id: [0u8; 16],
-                    target_id: "edit_predict".to_owned(),
-                    input_digest: [0u8; 32],
-                    duration_ms: started.elapsed().as_millis() as u64,
-                    llm_ms: started.elapsed().as_millis() as u64,
-                    cost_micro_usd: last_usage.as_ref().map_or(0, |u| u.estimated_usd_micros),
-                    ext_jcs,
-                    created_ns: now_ns(),
-                });
-                flush_now = buf.len() >= 50;
+        let active_device = state.active_device.lock().ok().and_then(|g| g.clone());
+        let elapsed_ms = started.elapsed().as_millis() as u64;
+        let receipt = build_compute_receipt(
+            *uuid_v4_like_bytes(req_id, &req.session),
+            derive_idem_key(&state.boot_nonce, &req.session, req_id).0,
+            resolved_prefix_hash.0.0,
+            req.intent,
+            req.cache_retention,
+            is_local_pipe,
+            active_device.as_deref(),
+            last_usage.as_ref(),
+            elapsed_ms,
+            now_ns(),
+        );
+        let mut flush_now = false;
+        if let Ok(mut buf) = state.receipt_buf.lock() {
+            if buf.len() >= MAX_RECEIPT_BUF {
+                buf.remove(0);
             }
-            if flush_now {
-                flush_receipts(&state).await;
-            }
+            buf.push(receipt);
+            flush_now = req.intent != ModelIntent::EditPredict || buf.len() >= 50;
+        }
+        if flush_now {
+            flush_receipts(&state).await;
         }
         clear_fg_if_active(&state, req.intent);
+    }
+
+    const fn intent_target_id(intent: ModelIntent) -> &'static str {
+        match intent {
+            ModelIntent::EditPredict => "edit_predict",
+            ModelIntent::Quick => "quick",
+            ModelIntent::Standard => "standard",
+            ModelIntent::Deep => "deep",
+            ModelIntent::Verify => "verify",
+            ModelIntent::LocalPrivate => "local_private",
+        }
+    }
+
+    fn hex_bytes_32(bytes: &[u8; 32]) -> String {
+        use std::fmt::Write as _;
+        let mut out = String::with_capacity(64);
+        for b in bytes {
+            let _ = write!(&mut out, "{b:02x}");
+        }
+        out
+    }
+
+    const fn resolve_kv_slot_id(
+        intent: ModelIntent,
+        retention: CacheRetention,
+        is_local_pipe: bool,
+    ) -> Option<u8> {
+        if !is_local_pipe || matches!(retention, CacheRetention::None) {
+            None
+        } else if matches!(intent, ModelIntent::EditPredict) {
+            Some(0)
+        } else {
+            Some(1)
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn build_compute_receipt(
+        receipt_id: [u8; 16],
+        idempotency_key: [u8; 16],
+        request_digest: [u8; 32],
+        intent: ModelIntent,
+        retention: CacheRetention,
+        is_local_pipe: bool,
+        active_device: Option<&str>,
+        last_usage: Option<&srx_llm::LlmUsage>,
+        elapsed_ms: u64,
+        created_ns: i64,
+    ) -> ComputeReceiptDto {
+        let kv_slot_id = resolve_kv_slot_id(intent, retention, is_local_pipe);
+        let prefix_hash_hex = hex_bytes_32(&request_digest);
+        let ext_jcs = match last_usage {
+            Some(u) => serde_json::json!({
+                "active_device": active_device,
+                "cache_creation_input_tokens": u.cache_creation_input_tokens,
+                "cache_miss_reason": u.cache_miss_reason,
+                "cached_input_tokens": u.cached_input_tokens,
+                "input_tokens": u.input_tokens,
+                "kv_slot_id": kv_slot_id,
+                "output_tokens": u.output_tokens,
+                "prefix_hash_hex": prefix_hash_hex,
+            })
+            .to_string(),
+            None => serde_json::json!({
+                "active_device": active_device,
+                "kv_slot_id": kv_slot_id,
+                "prefix_hash_hex": prefix_hash_hex,
+            })
+            .to_string(),
+        };
+        ComputeReceiptDto {
+            receipt_id,
+            idempotency_key,
+            request_digest,
+            change_id: [0u8; 16],
+            target_id: intent_target_id(intent).to_owned(),
+            input_digest: [0u8; 32],
+            duration_ms: elapsed_ms,
+            llm_ms: elapsed_ms,
+            cost_micro_usd: last_usage.map_or(0, |u| u.estimated_usd_micros),
+            ext_jcs,
+            created_ns,
+        }
     }
 
     fn uuid_v4_like_bytes(req_id: u64, session: &[u8; 16]) -> Box<[u8; 16]> {
@@ -2790,6 +2874,82 @@ mod serve_impl {
                 "resource lease denied by srxd".to_owned(),
             )
         })
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use srx_llm::LlmUsage;
+        use srx_proto::CacheMissReason;
+
+        #[test]
+        fn compute_receipt_covers_all_intents_with_redacted_cache_telemetry() {
+            let digest = [0xabu8; 32];
+            let usage = LlmUsage {
+                input_tokens: 120,
+                cached_input_tokens: 96,
+                cache_creation_input_tokens: 24,
+                output_tokens: 16,
+                cache_miss_reason: Some(CacheMissReason::CacheRetentionNone),
+                estimated_usd_micros: 42,
+            };
+
+            let r_quick = build_compute_receipt(
+                [1u8; 16],
+                [2u8; 16],
+                digest,
+                ModelIntent::Quick,
+                CacheRetention::Default,
+                true,
+                Some("metal"),
+                Some(&usage),
+                123,
+                456,
+            );
+            assert_eq!(r_quick.target_id, "quick");
+            assert_eq!(r_quick.cost_micro_usd, 42);
+            let j_quick: serde_json::Value = serde_json::from_str(&r_quick.ext_jcs)
+                .unwrap_or_else(|e| panic!("invalid ext_jcs: {e}"));
+            assert_eq!(j_quick["kv_slot_id"], 1);
+            assert_eq!(j_quick["cached_input_tokens"], 96);
+            assert_eq!(j_quick["input_tokens"], 120);
+            assert_eq!(j_quick["output_tokens"], 16);
+            assert_eq!(j_quick["prefix_hash_hex"].as_str().map(str::len), Some(64));
+            assert!(!r_quick.ext_jcs.contains("prompt"));
+
+            let r_eph = build_compute_receipt(
+                [3u8; 16],
+                [4u8; 16],
+                digest,
+                ModelIntent::Quick,
+                CacheRetention::None,
+                true,
+                Some("metal"),
+                Some(&usage),
+                50,
+                60,
+            );
+            let j_eph: serde_json::Value = serde_json::from_str(&r_eph.ext_jcs)
+                .unwrap_or_else(|e| panic!("invalid ext_jcs: {e}"));
+            assert!(j_eph["kv_slot_id"].is_null());
+
+            let r_remote = build_compute_receipt(
+                [5u8; 16],
+                [6u8; 16],
+                digest,
+                ModelIntent::EditPredict,
+                CacheRetention::Default,
+                false,
+                None,
+                None,
+                10,
+                20,
+            );
+            assert_eq!(r_remote.target_id, "edit_predict");
+            let j_remote: serde_json::Value = serde_json::from_str(&r_remote.ext_jcs)
+                .unwrap_or_else(|e| panic!("invalid ext_jcs: {e}"));
+            assert!(j_remote["kv_slot_id"].is_null());
+        }
     }
 }
 

@@ -8,7 +8,9 @@ use candle_core::quantized::{GgmlDType, QTensor, gguf_file};
 use candle_core::{DType, Device, Tensor};
 use srx_llm::gguf_engine::{KvBackend, LoadedGgufModel};
 use srx_llm::kv::{SLOT_EDIT_PREDICT, SLOT_FOREGROUND};
-use srx_llm::{CancelToken, GrammarConstraint, ModelIntent, WorkerInferReq};
+use srx_llm::{
+    CacheMissReason, CacheRetention, CancelToken, GrammarConstraint, ModelIntent, WorkerInferReq,
+};
 use std::path::{Path, PathBuf};
 
 fn temp_dir(tag: &str) -> PathBuf {
@@ -340,6 +342,7 @@ fn gqa_native_matches_legacy_across_llama_qwen2_qwen3() {
             max_tokens: 4,
             grammar: GrammarConstraint::None,
             intent: ModelIntent::EditPredict,
+            cache_retention: CacheRetention::Default,
         };
         let mut n_text = String::new();
         let mut l_text = String::new();
@@ -384,6 +387,7 @@ fn native_partial_prefix_lcp_rewind_and_two_slot_isolation() {
                     max_tokens: max_tok,
                     grammar: GrammarConstraint::None,
                     intent,
+                    cache_retention: CacheRetention::Default,
                 },
                 &CancelToken::new(),
                 |ch| {
@@ -449,6 +453,71 @@ fn native_partial_prefix_lcp_rewind_and_two_slot_isolation() {
 
     model.clear_kv_cache();
     assert_eq!(model.kv_stats().map(|s| s.kv_cache_bytes), Some(0));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cache_retention_none_preserves_slot1_kv_and_prefix_hit() {
+    let dir = temp_dir("ephemeral");
+    let gguf_path = dir.join("llama.gguf");
+    write_synthetic_gguf(&gguf_path, "llama");
+
+    let mut model = LoadedGgufModel::load_with_backend(&gguf_path, KvBackend::Native)
+        .unwrap_or_else(|e| panic!("load native llama: {e}"));
+
+    let run = |m: &mut LoadedGgufModel,
+               req_id: u64,
+               prompt: &str,
+               retention: CacheRetention,
+               max_tok: u32| {
+        let mut text = String::new();
+        let mut usage = None;
+        m.generate_stream(
+            &WorkerInferReq {
+                req_id,
+                model_label: "llama".to_owned(),
+                prompt: prompt.to_owned(),
+                max_tokens: max_tok,
+                grammar: GrammarConstraint::None,
+                intent: ModelIntent::Quick,
+                cache_retention: retention,
+            },
+            &CancelToken::new(),
+            |ch| {
+                text.push_str(&ch.text_delta);
+                if let Some(u) = ch.usage {
+                    usage = Some(u);
+                }
+            },
+        )
+        .unwrap_or_else(|e| panic!("run {req_id}: {e}"));
+        (
+            text,
+            usage.unwrap_or_else(|| panic!("missing usage {req_id}")),
+        )
+    };
+
+    // Turn 1: warm Slot 1 with a shared prefix.
+    let (_, u1) = run(&mut model, 1, "hello_world", CacheRetention::Default, 2);
+    assert_eq!(u1.cached_input_tokens, 0);
+    assert_eq!(u1.cache_miss_reason, None);
+
+    // Turn 2: ephemeral /btw query uses an isolated scratch slot and leaves Slot 1 intact.
+    let (_, u2) = run(&mut model, 2, "zzzz_btw_query", CacheRetention::None, 2);
+    assert_eq!(u2.cached_input_tokens, 0);
+    assert_eq!(
+        u2.cache_miss_reason,
+        Some(CacheMissReason::CacheRetentionNone)
+    );
+
+    // Turn 3: extending Turn 1's prompt hits the untouched warm prefix in Slot 1.
+    let (_, u3) = run(&mut model, 3, "hello_worlda", CacheRetention::Default, 2);
+    assert_eq!(
+        u3.cached_input_tokens, u1.input_tokens,
+        "expected Slot 1 prefix preserved after CacheRetention::None, got u3={u3:?} vs u1={u1:?}"
+    );
+    assert_eq!(u3.cache_miss_reason, None);
 
     let _ = std::fs::remove_dir_all(&dir);
 }

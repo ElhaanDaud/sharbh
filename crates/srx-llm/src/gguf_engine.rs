@@ -7,10 +7,10 @@
 //! masks logits per token with `llguidance::Constraint`.
 
 use crate::gqa::GqaModel;
-use crate::kv::{KvArena, SLOT_EDIT_PREDICT};
+use crate::kv::{KvArena, KvSlot, SLOT_EDIT_PREDICT};
 use crate::{
-    CancelToken, GrammarConstraint, KvResidencyStats, LlmError, LlmUsage, ModelIntent, StreamChunk,
-    WorkerInferReq,
+    CacheMissReason, CacheRetention, CancelToken, GrammarConstraint, KvResidencyStats, LlmError,
+    LlmUsage, ModelIntent, StreamChunk, WorkerInferReq,
 };
 use candle_core::quantized::gguf_file;
 use candle_core::quantized::tokenizer::TokenizerFromGguf;
@@ -376,13 +376,33 @@ impl LoadedGgufModel {
         }
 
         let input_tokens = u32::try_from(prompt_ids.len()).unwrap_or(u32::MAX);
-        let mut output_tokens = 0u32;
-        let mut seq = 0u64;
+        let max_steps = req.max_tokens.clamp(1, MAX_DECODE_TOKENS) as usize;
+        let ephemeral_mode = req.cache_retention == CacheRetention::None;
+        let is_native = matches!(&self.model, QuantizedModel::Native { .. });
+        let mut ephemeral_slot: Option<KvSlot> = None;
 
-        let (reused_tokens, mut pos, mut pending_tokens): (usize, usize, Vec<u32>) =
+        let (reused_tokens, mut pos, mut pending_tokens, cache_miss_reason): (
+            usize,
+            usize,
+            Vec<u32>,
+            Option<CacheMissReason>,
+        ) = if ephemeral_mode {
+            match &mut self.model {
+                QuantizedModel::Native { kv, .. } => {
+                    let cap = prompt_ids.len().saturating_add(max_steps).max(1);
+                    ephemeral_slot = Some(kv.new_ephemeral_slot(cap));
+                }
+                legacy => {
+                    legacy.clear_kv_cache();
+                    self.cached_prompt_ids.clear();
+                }
+            }
+            (0, 0, prompt_ids, Some(CacheMissReason::CacheRetentionNone))
+        } else {
             match &mut self.model {
                 QuantizedModel::Native { kv, .. } => {
                     let slot = kv.slot_mut(slot_id);
+                    let had_prior = slot.valid_len() > 0;
                     let lcp = slot.longest_common_prefix(&prompt_ids);
                     let reused = if lcp == prompt_ids.len() && lcp > 0 {
                         lcp - 1
@@ -390,227 +410,281 @@ impl LoadedGgufModel {
                         lcp
                     };
                     slot.truncate(reused);
-                    (reused, reused, prompt_ids[reused..].to_vec())
+                    let miss = if reused == 0 && had_prior {
+                        Some(CacheMissReason::PrefixChanged)
+                    } else {
+                        None
+                    };
+                    (reused, reused, prompt_ids[reused..].to_vec(), miss)
                 }
                 _ => {
-                    if !self.cached_prompt_ids.is_empty()
+                    let had_prior = !self.cached_prompt_ids.is_empty();
+                    if had_prior
                         && prompt_ids.len() > self.cached_prompt_ids.len()
                         && prompt_ids.starts_with(&self.cached_prompt_ids)
                     {
                         let reused = self.cached_prompt_ids.len();
-                        (reused, reused, prompt_ids[reused..].to_vec())
+                        (reused, reused, prompt_ids[reused..].to_vec(), None)
                     } else {
                         self.model.clear_kv_cache();
                         self.cached_prompt_ids.clear();
-                        (0, 0, prompt_ids)
+                        let miss = if had_prior {
+                            Some(CacheMissReason::PrefixChanged)
+                        } else {
+                            None
+                        };
+                        (0, 0, prompt_ids, miss)
                     }
                 }
-            };
+            }
+        };
         let cached_input_tokens = u32::try_from(reused_tokens).unwrap_or(u32::MAX);
 
-        while pending_tokens.len() > PREFILL_CHUNK_TOKENS {
-            if cancel.is_cancelled() {
-                return Err(LlmError::StreamCancelled);
-            }
-            let chunk: Vec<u32> = pending_tokens.drain(..PREFILL_CHUNK_TOKENS).collect();
-            if let Err(e) = self.forward_prefill_chunk(slot_id, &chunk, pos) {
-                self.clear_active_slot(slot_id);
-                return Err(e);
-            }
-            pos = pos.saturating_add(chunk.len());
-        }
-
-        let max_steps = req.max_tokens.clamp(1, MAX_DECODE_TOKENS) as usize;
+        let mut output_tokens = 0u32;
+        let mut seq = 0u64;
         let mut emitted_done = false;
         let mut decoder = IncrementalDecoder::new();
 
-        for step_idx in 0..max_steps {
-            if cancel.is_cancelled() {
-                return Err(LlmError::StreamCancelled);
+        let res: Result<(), LlmError> = (|| {
+            while pending_tokens.len() > PREFILL_CHUNK_TOKENS {
+                if cancel.is_cancelled() {
+                    return Err(LlmError::StreamCancelled);
+                }
+                let chunk: Vec<u32> = pending_tokens.drain(..PREFILL_CHUNK_TOKENS).collect();
+                if let Err(e) =
+                    self.forward_prefill_chunk(slot_id, ephemeral_slot.as_mut(), &chunk, pos)
+                {
+                    if !ephemeral_mode {
+                        self.clear_active_slot(slot_id);
+                    }
+                    return Err(e);
+                }
+                pos = pos.saturating_add(chunk.len());
             }
 
-            if let Some(ref mut c) = constraint {
-                let step_res = c.compute_mask().map_err(|_| LlmError::GrammarRejected)?;
-                if step_res.is_stop() {
-                    break;
+            for step_idx in 0..max_steps {
+                if cancel.is_cancelled() {
+                    return Err(LlmError::StreamCancelled);
                 }
-                let sampled: Option<u32> = if step_res.unconditional_splice().is_some() {
-                    // Grammar unconditionally forces token(s); skip GPU forward and logit readback.
-                    None
-                } else if let Some(ref mask) = step_res.sample_mask {
-                    if mask.num_set() == 1 {
-                        // Single allowed token; skip GPU forward and logit readback.
-                        let Some(only) = mask.first_bit_set().and_then(|v| u32::try_from(v).ok())
-                        else {
-                            break;
-                        };
-                        Some(only)
+
+                if let Some(ref mut c) = constraint {
+                    let step_res = c.compute_mask().map_err(|_| LlmError::GrammarRejected)?;
+                    if step_res.is_stop() {
+                        break;
+                    }
+                    let sampled: Option<u32> = if step_res.unconditional_splice().is_some() {
+                        // Grammar unconditionally forces token(s); skip GPU forward and logit readback.
+                        None
+                    } else if let Some(ref mask) = step_res.sample_mask {
+                        if mask.num_set() == 1 {
+                            // Single allowed token; skip GPU forward and logit readback.
+                            let Some(only) =
+                                mask.first_bit_set().and_then(|v| u32::try_from(v).ok())
+                            else {
+                                break;
+                            };
+                            Some(only)
+                        } else {
+                            let logits = match self.forward_last_logits(
+                                slot_id,
+                                ephemeral_slot.as_mut(),
+                                &pending_tokens,
+                                pos,
+                            ) {
+                                Ok(t) => t,
+                                Err(e) => {
+                                    if !ephemeral_mode {
+                                        self.clear_active_slot(slot_id);
+                                    }
+                                    return Err(e);
+                                }
+                            };
+                            pos = pos.saturating_add(pending_tokens.len());
+                            pending_tokens.clear();
+                            let logit_vec = logits
+                                .to_dtype(DType::F32)
+                                .and_then(|t| t.to_vec1::<f32>())
+                                .map_err(|e| LlmError::TransportFailed {
+                                    detail: format!("extract logits: {e}"),
+                                })?;
+                            let Some(tok) = pick_argmax_vob(&logit_vec, mask) else {
+                                break;
+                            };
+                            Some(tok)
+                        }
                     } else {
-                        let logits = match self.forward_last_logits(slot_id, &pending_tokens, pos) {
+                        let logits = match self.forward_last_logits(
+                            slot_id,
+                            ephemeral_slot.as_mut(),
+                            &pending_tokens,
+                            pos,
+                        ) {
                             Ok(t) => t,
                             Err(e) => {
-                                self.clear_active_slot(slot_id);
+                                if !ephemeral_mode {
+                                    self.clear_active_slot(slot_id);
+                                }
                                 return Err(e);
                             }
                         };
                         pos = pos.saturating_add(pending_tokens.len());
                         pending_tokens.clear();
-                        let logit_vec = logits
-                            .to_dtype(DType::F32)
-                            .and_then(|t| t.to_vec1::<f32>())
-                            .map_err(|e| LlmError::TransportFailed {
-                                detail: format!("extract logits: {e}"),
-                            })?;
-                        let Some(tok) = pick_argmax_vob(&logit_vec, mask) else {
+                        Some(pick_argmax_tensor(&logits)?)
+                    };
+                    let commit = c
+                        .commit_token(sampled)
+                        .map_err(|_| LlmError::GrammarRejected)?;
+                    let emitted: Vec<u32> = if !commit.ff_tokens.is_empty() {
+                        commit.ff_tokens
+                    } else if let Some(tok) = sampled {
+                        vec![tok]
+                    } else {
+                        Vec::new()
+                    };
+                    if emitted.is_empty() {
+                        if commit.stop {
                             break;
-                        };
-                        Some(tok)
+                        }
+                        continue;
                     }
+                    let hit_stop = emitted.iter().any(|&t| self.is_stop_token(t));
+                    let visible: Vec<u32> = emitted
+                        .iter()
+                        .copied()
+                        .take_while(|&t| !self.is_stop_token(t))
+                        .collect();
+                    output_tokens = output_tokens
+                        .saturating_add(u32::try_from(emitted.len()).unwrap_or(u32::MAX));
+                    seq = seq.saturating_add(1);
+                    let is_last = commit.stop
+                        || hit_stop
+                        || output_tokens >= max_steps as u32
+                        || step_idx + 1 == max_steps;
+                    let text_delta = decoder.push_and_take(&self.tokenizer, &visible, is_last);
+                    if is_last {
+                        emitted_done = true;
+                        on_chunk(StreamChunk {
+                            seq,
+                            text_delta,
+                            done: true,
+                            usage: Some(LlmUsage {
+                                input_tokens,
+                                cached_input_tokens,
+                                cache_creation_input_tokens: 0,
+                                output_tokens,
+                                cache_miss_reason,
+                                estimated_usd_micros: 0,
+                            }),
+                        });
+                        break;
+                    }
+                    on_chunk(StreamChunk {
+                        seq,
+                        text_delta,
+                        done: false,
+                        usage: None,
+                    });
+                    pending_tokens.extend_from_slice(&emitted);
                 } else {
-                    let logits = match self.forward_last_logits(slot_id, &pending_tokens, pos) {
+                    let logits = match self.forward_last_logits(
+                        slot_id,
+                        ephemeral_slot.as_mut(),
+                        &pending_tokens,
+                        pos,
+                    ) {
                         Ok(t) => t,
                         Err(e) => {
-                            self.clear_active_slot(slot_id);
+                            if !ephemeral_mode {
+                                self.clear_active_slot(slot_id);
+                            }
                             return Err(e);
                         }
                     };
                     pos = pos.saturating_add(pending_tokens.len());
                     pending_tokens.clear();
-                    Some(pick_argmax_tensor(&logits)?)
-                };
-                let commit = c
-                    .commit_token(sampled)
-                    .map_err(|_| LlmError::GrammarRejected)?;
-                let emitted: Vec<u32> = if !commit.ff_tokens.is_empty() {
-                    commit.ff_tokens
-                } else if let Some(tok) = sampled {
-                    vec![tok]
-                } else {
-                    Vec::new()
-                };
-                if emitted.is_empty() {
-                    if commit.stop {
+                    let next_tok = pick_argmax_tensor(&logits)?;
+                    if self.is_stop_token(next_tok) {
                         break;
                     }
-                    continue;
-                }
-                let hit_stop = emitted.iter().any(|&t| self.is_stop_token(t));
-                let visible: Vec<u32> = emitted
-                    .iter()
-                    .copied()
-                    .take_while(|&t| !self.is_stop_token(t))
-                    .collect();
-                output_tokens =
-                    output_tokens.saturating_add(u32::try_from(emitted.len()).unwrap_or(u32::MAX));
-                seq = seq.saturating_add(1);
-                let is_last = commit.stop
-                    || hit_stop
-                    || output_tokens >= max_steps as u32
-                    || step_idx + 1 == max_steps;
-                let text_delta = decoder.push_and_take(&self.tokenizer, &visible, is_last);
-                if is_last {
-                    emitted_done = true;
-                    on_chunk(StreamChunk {
-                        seq,
-                        text_delta,
-                        done: true,
-                        usage: Some(LlmUsage {
-                            input_tokens,
-                            cached_input_tokens,
-                            cache_creation_input_tokens: 0,
-                            output_tokens,
-                            cache_miss_reason: None,
-                            estimated_usd_micros: 0,
-                        }),
-                    });
-                    break;
-                }
-                on_chunk(StreamChunk {
-                    seq,
-                    text_delta,
-                    done: false,
-                    usage: None,
-                });
-                pending_tokens.extend_from_slice(&emitted);
-            } else {
-                let logits = match self.forward_last_logits(slot_id, &pending_tokens, pos) {
-                    Ok(t) => t,
-                    Err(e) => {
-                        self.clear_active_slot(slot_id);
-                        return Err(e);
+                    output_tokens = output_tokens.saturating_add(1);
+                    seq = seq.saturating_add(1);
+                    let is_last = step_idx + 1 == max_steps;
+                    let text_delta = decoder.push_and_take(&self.tokenizer, &[next_tok], is_last);
+                    if is_last {
+                        emitted_done = true;
+                        on_chunk(StreamChunk {
+                            seq,
+                            text_delta,
+                            done: true,
+                            usage: Some(LlmUsage {
+                                input_tokens,
+                                cached_input_tokens,
+                                cache_creation_input_tokens: 0,
+                                output_tokens,
+                                cache_miss_reason,
+                                estimated_usd_micros: 0,
+                            }),
+                        });
+                        break;
                     }
-                };
-                pos = pos.saturating_add(pending_tokens.len());
-                pending_tokens.clear();
-                let next_tok = pick_argmax_tensor(&logits)?;
-                if self.is_stop_token(next_tok) {
-                    break;
-                }
-                output_tokens = output_tokens.saturating_add(1);
-                seq = seq.saturating_add(1);
-                let is_last = step_idx + 1 == max_steps;
-                let text_delta = decoder.push_and_take(&self.tokenizer, &[next_tok], is_last);
-                if is_last {
-                    emitted_done = true;
                     on_chunk(StreamChunk {
                         seq,
                         text_delta,
-                        done: true,
-                        usage: Some(LlmUsage {
-                            input_tokens,
-                            cached_input_tokens,
-                            cache_creation_input_tokens: 0,
-                            output_tokens,
-                            cache_miss_reason: None,
-                            estimated_usd_micros: 0,
-                        }),
+                        done: false,
+                        usage: None,
                     });
-                    break;
+                    pending_tokens.push(next_tok);
                 }
+            }
+
+            if !emitted_done {
+                let tail = decoder.push_and_take(&self.tokenizer, &[], true);
+                seq = seq.saturating_add(1);
                 on_chunk(StreamChunk {
                     seq,
-                    text_delta,
-                    done: false,
-                    usage: None,
+                    text_delta: tail,
+                    done: true,
+                    usage: Some(LlmUsage {
+                        input_tokens,
+                        cached_input_tokens,
+                        cache_creation_input_tokens: 0,
+                        output_tokens,
+                        cache_miss_reason,
+                        estimated_usd_micros: 0,
+                    }),
                 });
-                pending_tokens.push(next_tok);
             }
-        }
+            Ok(())
+        })();
 
-        if !emitted_done {
-            let tail = decoder.push_and_take(&self.tokenizer, &[], true);
-            seq = seq.saturating_add(1);
-            on_chunk(StreamChunk {
-                seq,
-                text_delta: tail,
-                done: true,
-                usage: Some(LlmUsage {
-                    input_tokens,
-                    cached_input_tokens,
-                    cache_creation_input_tokens: 0,
-                    output_tokens,
-                    cache_miss_reason: None,
-                    estimated_usd_micros: 0,
-                }),
-            });
+        if ephemeral_mode && !is_native {
+            self.model.clear_kv_cache();
+            self.cached_prompt_ids.clear();
         }
-        Ok(())
+        res
     }
 
     fn forward_prefill_chunk(
         &mut self,
         slot_id: usize,
+        ephemeral: Option<&mut KvSlot>,
         tokens: &[u32],
         index_pos: usize,
     ) -> Result<(), LlmError> {
         match &mut self.model {
-            QuantizedModel::Native { model, kv } => model
-                .forward_prefill_chunk(kv.slot_mut(slot_id), tokens, index_pos)
-                .map_err(|e| LlmError::TransportFailed {
-                    detail: format!("native prefill chunk failed: {e}"),
-                }),
+            QuantizedModel::Native { model, kv } => {
+                let slot = match ephemeral {
+                    Some(eph) => eph,
+                    None => kv.slot_mut(slot_id),
+                };
+                model
+                    .forward_prefill_chunk(slot, tokens, index_pos)
+                    .map_err(|e| LlmError::TransportFailed {
+                        detail: format!("native prefill chunk failed: {e}"),
+                    })
+            }
             _ => {
-                let _ = self.forward_last_logits(slot_id, tokens, index_pos)?;
+                let _ = self.forward_last_logits(slot_id, ephemeral, tokens, index_pos)?;
                 Ok(())
             }
         }
@@ -623,7 +697,7 @@ impl LoadedGgufModel {
         index_pos: usize,
         slot_id: usize,
     ) -> Result<Tensor, LlmError> {
-        self.forward_last_logits(slot_id, tokens, index_pos)?
+        self.forward_last_logits(slot_id, None, tokens, index_pos)?
             .to_dtype(DType::F32)
             .map_err(|e| LlmError::TransportFailed {
                 detail: format!("cast logits to f32: {e}"),
@@ -633,12 +707,16 @@ impl LoadedGgufModel {
     fn forward_last_logits(
         &mut self,
         slot_id: usize,
+        ephemeral: Option<&mut KvSlot>,
         tokens: &[u32],
         index_pos: usize,
     ) -> Result<Tensor, LlmError> {
         match &mut self.model {
             QuantizedModel::Native { model, kv } => {
-                let slot = kv.slot_mut(slot_id);
+                let slot = match ephemeral {
+                    Some(eph) => eph,
+                    None => kv.slot_mut(slot_id),
+                };
                 model
                     .forward_last_logits(slot, tokens, index_pos)
                     .map_err(|e| LlmError::TransportFailed {

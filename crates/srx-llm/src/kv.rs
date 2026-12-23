@@ -379,6 +379,19 @@ impl KvArena {
         }
     }
 
+    /// Creates an isolated lazy ephemeral slot matching this arena's geometry and dtype.
+    pub fn new_ephemeral_slot(&self, max_tokens: usize) -> KvSlot {
+        let proto = &self.slots[SLOT_FOREGROUND];
+        KvSlot::new(
+            proto.n_layers,
+            proto.n_kv_head,
+            proto.head_dim,
+            max_tokens,
+            proto.dtype,
+            proto.device.clone(),
+        )
+    }
+
     /// Returns a mutable reference to `slot_id` and records it as the last active slot.
     pub fn slot_mut(&mut self, slot_id: usize) -> &mut KvSlot {
         let clamped = if slot_id == SLOT_EDIT_PREDICT {
