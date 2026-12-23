@@ -8266,6 +8266,133 @@ fn dispatch(
             }
             HttpResponse::json(200, payload)
         }
+        ("POST", "/workspace/daemon/chat/select") => {
+            let form = parse_form(&req.body);
+            let Some(token) = form.get("session_token").map(String::as_str) else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Missing session token."),
+                );
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Invalid or revoked session."),
+                );
+            };
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let session_id = form.get("session_id").cloned().unwrap_or_default();
+            let query = form.get("q").map(String::as_str).unwrap_or("");
+            let daemon = load_daemon(cfg);
+            let active_detail = cfg
+                .state_dir
+                .as_deref()
+                .and_then(|sd| get_daemon_chat_session(sd, &ChatSessionIdReq { session_id }).ok());
+            let is_operator = session.role == "Operator";
+            let cur_dir_esc = crate::ui::html_escape(dir);
+            let tok_esc = crate::ui::html_escape(token);
+            let html = crate::ui::render_opencode_hub_live(
+                &daemon,
+                active_detail.as_ref(),
+                query,
+                &tok_esc,
+                &cur_dir_esc,
+                is_operator,
+            );
+            HttpResponse::html(
+                200,
+                format!(
+                    "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Chat Timeline</title></head><body>{html}</body></html>"
+                ),
+            )
+        }
+        ("POST", "/workspace/daemon/pins/move") => {
+            let form = parse_form(&req.body);
+            let Some(token) = form.get("session_token").map(String::as_str) else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Missing session token."),
+                );
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Invalid or revoked session."),
+                );
+            };
+            if session.role != "Operator" {
+                return HttpResponse::html(
+                    403,
+                    render_error_page(
+                        cfg.egress,
+                        "SRX-WEB-E05",
+                        "Only Operator sessions can reorder pinned sessions.",
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let session_id = form.get("session_id").cloned().unwrap_or_default();
+            let direction = form.get("direction").map(String::as_str).unwrap_or("up");
+            let notice = match cfg.state_dir.as_deref() {
+                None => ("alert-warn", "No --state-dir configured.".to_owned()),
+                Some(sd) => match sync_daemon_pins(sd, &PinSyncReq::default()) {
+                    Ok(cur) => {
+                        let mut next = cur.pinned_ids;
+                        if let Some(pos) = next.iter().position(|id| id == &session_id) {
+                            if direction == "down" && pos + 1 < next.len() {
+                                next.swap(pos, pos + 1);
+                            } else if direction != "down" && pos > 0 {
+                                next.swap(pos - 1, pos);
+                            }
+                        }
+                        match sync_daemon_pins(
+                            sd,
+                            &PinSyncReq {
+                                action: PinSyncAction::Replace,
+                                session_ids: next,
+                            },
+                        ) {
+                            Ok(r) => (
+                                "alert-ok",
+                                format!("Reordered pins ({} total).", r.pinned_ids.len()),
+                            ),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    Err(e) => ("alert-bad", e.to_string()),
+                },
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice.0, &notice.1)),
+            )
+        }
         ("POST", "/workspace/daemon/chat/create")
         | ("POST", "/workspace/daemon/chat/prompt")
         | ("POST", "/workspace/daemon/chat/btw")

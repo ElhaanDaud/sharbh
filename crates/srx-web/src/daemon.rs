@@ -395,6 +395,10 @@ pub struct DaemonSnapshot {
     pub pending_device_approvals: usize,
     pub settings_preset: String,
     pub sandbox_enabled: bool,
+    pub chat_sessions: Vec<ChatSessionRecord>,
+    pub pinned_ids: Vec<String>,
+    pub diff_comments: Vec<DiffCommentRecord>,
+    pub machines: Vec<MachineRecord>,
 }
 
 fn is_forbidden_web_glob(glob: &str) -> bool {
@@ -1238,6 +1242,31 @@ mod unix {
             settings_preset = s.preset;
             sandbox_enabled = s.sandbox_enabled;
         }
+        let mut chat_sessions: Vec<ChatSessionRecord> =
+            call_json(&mut client, srx_proto::CMD_CHAT_SESSION_LIST, &[]).unwrap_or_default();
+        chat_sessions.truncate(MAX_DAEMON_ITEMS);
+        let pinned_ids = serde_json::to_vec(&PinSyncReq::default())
+            .ok()
+            .and_then(|body| {
+                call_json::<PinSyncResp>(&mut client, srx_proto::CMD_PIN_SYNC, &body).ok()
+            })
+            .map(|r| r.pinned_ids)
+            .unwrap_or_default();
+        let mut diff_comments = serde_json::to_vec(&DiffCommentListReq::default())
+            .ok()
+            .and_then(|body| {
+                call_json::<Vec<DiffCommentRecord>>(
+                    &mut client,
+                    srx_proto::CMD_DIFF_COMMENT_LIST,
+                    &body,
+                )
+                .ok()
+            })
+            .unwrap_or_default();
+        diff_comments.truncate(MAX_DAEMON_ITEMS);
+        let mut machines: Vec<MachineRecord> =
+            call_json(&mut client, srx_proto::CMD_MACHINE_LIST, &[]).unwrap_or_default();
+        machines.truncate(MAX_DAEMON_ITEMS);
         DaemonSnapshot {
             connected: true,
             status_message: "Connected to srxd (client.sock)".to_owned(),
@@ -1266,6 +1295,10 @@ mod unix {
             pending_device_approvals,
             settings_preset,
             sandbox_enabled,
+            chat_sessions,
+            pinned_ids,
+            diff_comments,
+            machines,
         }
     }
 

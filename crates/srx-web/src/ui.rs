@@ -2609,7 +2609,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         plugin_count = view.daemon.plugins.len(),
         slot_count = view.daemon.plugin_slots.len(),
         t3_hub_html = render_thread_hub_html(view.daemon, &tok, &cur_dir_esc, is_operator),
-        oc_hub_html = render_opencode_hub_html(&tok, &cur_dir_esc, is_operator),
+        oc_hub_html = render_opencode_hub_live(view.daemon, None, "", &tok, &cur_dir_esc, is_operator),
     );
     page_shell("Workspace", view.egress, &body)
 }
@@ -3149,9 +3149,22 @@ pub const OPENCODE_WEB_SLASH_COMMANDS: &[(&str, &str)] = &[
     ("/export", "Export secret-sanitized session JSON"),
 ];
 
-/// Renders the zero-JS, strict-CSP OpenCode Full-Parity Workbench (Chat, Pins, Diff Comments,
-/// Machines, and 14-Category Settings & DX Hub).
+/// Renders the zero-JS, strict-CSP OpenCode Full-Parity Workbench (backwards-compatible wrapper).
 pub fn render_opencode_hub_html(tok: &str, cur_dir_esc: &str, is_operator: bool) -> String {
+    let empty = DaemonSnapshot::default();
+    render_opencode_hub_live(&empty, None, "", tok, cur_dir_esc, is_operator)
+}
+
+/// Renders the live OpenCode Full-Parity Workbench with pinned sessions, durable sessions,
+/// active timeline, inline diff comments, remote machines, and 14-category Settings hub.
+pub fn render_opencode_hub_live(
+    daemon: &DaemonSnapshot,
+    active_chat: Option<&srx_proto::ChatSessionDetailResp>,
+    timeline_query: &str,
+    tok: &str,
+    cur_dir_esc: &str,
+    is_operator: bool,
+) -> String {
     let mut provider_rows = String::new();
     for (id, cat, caps) in OPENCODE_WEB_PROVIDERS {
         provider_rows.push_str(&format!(
@@ -3178,6 +3191,118 @@ pub fn render_opencode_hub_html(tok: &str, cur_dir_esc: &str, is_operator: bool)
         ));
     }
 
+    let default_sid = active_chat
+        .map(|d| d.session.session_id.as_str())
+        .or_else(|| daemon.chat_sessions.first().map(|s| s.session_id.as_str()))
+        .unwrap_or("");
+    let default_sid_esc = html_escape(default_sid);
+
+    let mut pins_html = String::new();
+    for pin_id in &daemon.pinned_ids {
+        let pid_esc = html_escape(pin_id);
+        let controls = if is_operator {
+            format!(
+                "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/chat/select\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"session_id\" value=\"{pid_esc}\"><button class=\"btn\" type=\"submit\">Open</button></form>\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/pins/move\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"session_id\" value=\"{pid_esc}\"><input type=\"hidden\" name=\"direction\" value=\"up\"><button class=\"btn\" type=\"submit\">Up</button></form>\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/pins/move\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"session_id\" value=\"{pid_esc}\"><input type=\"hidden\" name=\"direction\" value=\"down\"><button class=\"btn\" type=\"submit\">Down</button></form>\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/pins/sync\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"session_id\" value=\"{pid_esc}\"><input type=\"hidden\" name=\"action\" value=\"toggle\"><button class=\"btn\" type=\"submit\">Unpin</button></form>"
+            )
+        } else {
+            String::new()
+        };
+        pins_html.push_str(&format!(
+            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">pin</span><span class=\"plan-title\"><code>{pid_esc}</code></span></span>{controls}</div>"
+        ));
+    }
+
+    let mut sessions_html = String::new();
+    for s in &daemon.chat_sessions {
+        let sid_esc = html_escape(&s.session_id);
+        let pinned = daemon.pinned_ids.iter().any(|p| p == &s.session_id);
+        let pin_lbl = if pinned { "Unpin" } else { "Pin" };
+        let open_btn = format!(
+            "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/chat/select\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"session_id\" value=\"{sid_esc}\"><button class=\"btn\" type=\"submit\">Open</button></form>"
+        );
+        let op_btns = if is_operator {
+            format!(
+                "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/pins/sync\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"session_id\" value=\"{sid_esc}\"><input type=\"hidden\" name=\"action\" value=\"toggle\"><button class=\"btn\" type=\"submit\">{pin_lbl}</button></form>\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/chat/revert\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"session_id\" value=\"{sid_esc}\"><input type=\"hidden\" name=\"phase\" value=\"undo\"><button class=\"btn\" type=\"submit\">Undo</button></form>\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/chat/compact\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"session_id\" value=\"{sid_esc}\"><button class=\"btn\" type=\"submit\">Compact</button></form>"
+            )
+        } else {
+            String::new()
+        };
+        sessions_html.push_str(&format!(
+            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}</span><span class=\"plan-title\"><code>{sid_esc}</code> ({})</span></span><div class=\"btn-row\">{open_btn}{op_btns}</div></div>",
+            html_escape(&s.agent_mode),
+            html_escape(&s.egress_tier),
+        ));
+    }
+
+    let timeline_html = if let Some(detail) = active_chat {
+        let q = timeline_query.trim().to_ascii_lowercase();
+        let mut items = String::new();
+        for node in &detail.nodes {
+            if !q.is_empty() && !node.content.to_ascii_lowercase().contains(&q) {
+                continue;
+            }
+            items.push_str(&format!(
+                "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}</span><span class=\"plan-title\">{}</span></span></div>",
+                html_escape(&node.role),
+                html_escape(&node.content),
+            ));
+        }
+        if items.is_empty() {
+            items.push_str("<p class=\"badge\">No matching timeline messages.</p>");
+        }
+        format!(
+            "<div class=\"card card-spacer\"><h3>Active Timeline: <code>{}</code></h3>\
+<form class=\"btn-row\" method=\"post\" action=\"/workspace/daemon/chat/select\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"session_id\" value=\"{}\">\
+<input type=\"text\" name=\"q\" value=\"{}\" placeholder=\"Find in timeline...\">\
+<button class=\"btn\" type=\"submit\">Filter</button></form>{items}</div>",
+            html_escape(&detail.session.session_id),
+            html_escape(&detail.session.session_id),
+            html_escape(timeline_query),
+        )
+    } else {
+        String::new()
+    };
+
+    let mut comments_html = String::new();
+    for c in &daemon.diff_comments {
+        comments_html.push_str(&format!(
+            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}:{}-{}</span><span class=\"plan-title\">[{}] {}</span></span></div>",
+            html_escape(&c.file_path),
+            c.line_start,
+            c.line_end,
+            html_escape(&c.author),
+            html_escape(&c.body),
+        ));
+    }
+
+    let mut machines_html = String::new();
+    for m in &daemon.machines {
+        let rm_btn = if is_operator {
+            format!(
+                "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/machines/manage\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"action\" value=\"remove\"><input type=\"hidden\" name=\"label\" value=\"{}\"><input type=\"hidden\" name=\"transport\" value=\"{}\"><input type=\"hidden\" name=\"host\" value=\"{}\"><button class=\"btn\" type=\"submit\">Remove</button></form>",
+                html_escape(&m.label),
+                html_escape(&m.transport),
+                html_escape(&m.host),
+            )
+        } else {
+            String::new()
+        };
+        machines_html.push_str(&format!(
+            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}</span><span class=\"plan-title\">{} — <code>{}</code></span></span>{rm_btn}</div>",
+            html_escape(&m.transport),
+            html_escape(&m.label),
+            html_escape(&m.host),
+        ));
+    }
+
     let op_forms = if is_operator {
         format!(
             "<div class=\"grid grid-2\">\
@@ -3193,7 +3318,7 @@ pub fn render_opencode_hub_html(tok: &str, cur_dir_esc: &str, is_operator: bool)
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
 <label class=\"field-lbl\" for=\"oc_sid\">Session ID</label>\
-<input id=\"oc_sid\" type=\"text\" name=\"session_id\" placeholder=\"session-id\" required>\
+<input id=\"oc_sid\" type=\"text\" name=\"session_id\" value=\"{default_sid_esc}\" placeholder=\"session-id\" required>\
 <label class=\"field-lbl\" for=\"oc_prompt\">Prompt</label>\
 <input id=\"oc_prompt\" type=\"text\" name=\"prompt\" placeholder=\"Prompt, /command, or @file\" required>\
 <div class=\"row\">\
@@ -3207,7 +3332,7 @@ pub fn render_opencode_hub_html(tok: &str, cur_dir_esc: &str, is_operator: bool)
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
 <div class=\"btn-row\">\
-<input type=\"text\" name=\"session_id\" placeholder=\"session-id\" required>\
+<input type=\"text\" name=\"session_id\" value=\"{default_sid_esc}\" placeholder=\"session-id\" required>\
 <input type=\"text\" name=\"prompt\" placeholder=\"Read-only /btw question\" required>\
 <button class=\"btn\" type=\"submit\">Ask /btw</button>\
 </div>\
@@ -3219,7 +3344,7 @@ pub fn render_opencode_hub_html(tok: &str, cur_dir_esc: &str, is_operator: bool)
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
 <div class=\"btn-row\">\
-<input type=\"text\" name=\"session_id\" placeholder=\"session-id\" required>\
+<input type=\"text\" name=\"session_id\" value=\"{default_sid_esc}\" placeholder=\"session-id\" required>\
 <select name=\"phase\"><option value=\"stage\">Stage</option><option value=\"clear\">Clear</option><option value=\"commit\">Commit</option><option value=\"undo\">Undo</option><option value=\"redo\">Redo</option></select>\
 <button class=\"btn\" type=\"submit\">Run Revert</button>\
 </div>\
@@ -3228,7 +3353,7 @@ pub fn render_opencode_hub_html(tok: &str, cur_dir_esc: &str, is_operator: bool)
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
 <div class=\"btn-row\">\
-<input type=\"text\" name=\"session_id\" placeholder=\"session-id\" required>\
+<input type=\"text\" name=\"session_id\" value=\"{default_sid_esc}\" placeholder=\"session-id\" required>\
 <button class=\"btn\" type=\"submit\">Compact (20% Buffer)</button>\
 </div>\
 </form>\
@@ -3236,16 +3361,20 @@ pub fn render_opencode_hub_html(tok: &str, cur_dir_esc: &str, is_operator: bool)
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
 <div class=\"btn-row\">\
-<input type=\"text\" name=\"session_id\" placeholder=\"session-id\" required>\
+<input type=\"text\" name=\"session_id\" value=\"{default_sid_esc}\" placeholder=\"session-id\" required>\
 <select name=\"action\"><option value=\"toggle\">Toggle Pin</option><option value=\"replace\">Replace Order</option></select>\
 <button class=\"btn\" type=\"submit\">Sync Pins</button>\
 </div>\
 </form>\
+{pins_html}\
+{sessions_html}\
 </div>\
 </div>\
+{timeline_html}\
 <div class=\"grid grid-2 card-spacer\">\
 <div class=\"card\">\
-<h3>Inline Diff Comment</h3>\
+<h3>Inline Diff Comments ({})</h3>\
+{comments_html}\
 <form method=\"post\" action=\"/workspace/daemon/diff-comments/add\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
@@ -3261,7 +3390,8 @@ pub fn render_opencode_hub_html(tok: &str, cur_dir_esc: &str, is_operator: bool)
 </form>\
 </div>\
 <div class=\"card\">\
-<h3>Remote Machines (Local / SSH / WSL / Iroh)</h3>\
+<h3>Remote Machines ({})</h3>\
+{machines_html}\
 <form method=\"post\" action=\"/workspace/daemon/machines/manage\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
@@ -3274,10 +3404,15 @@ pub fn render_opencode_hub_html(tok: &str, cur_dir_esc: &str, is_operator: bool)
 <div class=\"btn-row\"><button class=\"btn\" type=\"submit\">Update Machine</button></div>\
 </form>\
 </div>\
-</div>"
+</div>",
+            daemon.diff_comments.len(),
+            daemon.machines.len(),
         )
     } else {
-        "<p class=\"badge\">Read-only Viewer session. Operator role required for chat, pin, diff-comment, and machine mutations.</p>".to_owned()
+        format!(
+            "{pins_html}{sessions_html}{timeline_html}{comments_html}{machines_html}\
+<p class=\"badge\">Read-only Viewer session. Operator role required for chat, pin, diff-comment, and machine mutations.</p>"
+        )
     };
 
     format!(

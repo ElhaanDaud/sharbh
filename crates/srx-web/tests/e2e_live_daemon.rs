@@ -2961,6 +2961,46 @@ done\n",
         let _ = h.join();
         assert_eq!(ssr_denied.status, 403, "{}", ssr_denied.body);
 
+        // Verify live SSR session list, timeline select, pin move, diff comments, and machines.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let sel_resp = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/chat/select",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!("session_token={obs_tok}&dir=&session_id={sid}&q=hello"),
+        );
+        let _ = h.join();
+        assert_eq!(sel_resp.status, 200, "{}", sel_resp.body);
+        assert!(sel_resp.body.contains("Active Timeline:"));
+        assert!(sel_resp.body.contains("hello"));
+        assert!(!sel_resp.body.contains("localStorage"));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let move_denied = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/pins/move",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!("session_token={obs_tok}&dir=&session_id={sid}&direction=up"),
+        );
+        let _ = h.join();
+        assert_eq!(move_denied.status, 403, "{}", move_denied.body);
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let move_ok = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/pins/move",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!("session_token={op_tok}&dir=&session_id={sid}&direction=up"),
+        );
+        let _ = h.join();
+        assert_eq!(move_ok.status, 200, "{}", move_ok.body);
+        assert!(move_ok.body.contains("Reordered pins"));
+        assert!(move_ok.body.contains("Inline Diff Comments (1)"));
+        assert!(move_ok.body.contains("Remote Machines (1)"));
+
         drop(_srxd);
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);
