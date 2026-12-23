@@ -839,6 +839,78 @@ pub fn toml_to_jcs(raw_toml: &str) -> Result<String, KernelError> {
     crate::to_jcs(&serde_json::Value::Object(map))
 }
 
+/// Converts a repository `.srx/config.toml` into canonical JCS containing only
+/// `PartialConfig`-compatible security keys (omitting `schema_version` and non-security tables).
+pub fn repo_config_toml_to_jcs(raw_toml: &str) -> Result<String, KernelError> {
+    if raw_toml.len() > MAX_CONFIG_TOML_BYTES {
+        return Err(KernelError::ConfigWeakenDenied(format!(
+            "TOML config exceeds {MAX_CONFIG_TOML_BYTES} byte limit"
+        )));
+    }
+    let val = toml::from_str::<toml::Value>(raw_toml)
+        .map_err(|e| KernelError::ConfigWeakenDenied(format!("malformed TOML: {e}")))?;
+    let mut map = serde_json::Map::new();
+    if let Some(root) = val.as_table() {
+        for (k, v) in root {
+            if matches!(
+                k.as_str(),
+                "autonomy"
+                    | "sandbox"
+                    | "egress"
+                    | "tier3_override"
+                    | "hooks.fail_closed"
+                    | "telemetry.otlp.enabled"
+                    | "mcp.endpoints"
+                    | "llm.base_url"
+            ) {
+                let json_v = serde_json::to_value(v)
+                    .map_err(|e| KernelError::ConfigWeakenDenied(format!("{k}: {e}")))?;
+                map.insert(k.clone(), json_v);
+            }
+        }
+        if let Some(fail_closed) = root
+            .get("hooks")
+            .and_then(toml::Value::as_table)
+            .and_then(|t| t.get("fail_closed"))
+        {
+            let json_v = serde_json::to_value(fail_closed)
+                .map_err(|e| KernelError::ConfigWeakenDenied(format!("hooks.fail_closed: {e}")))?;
+            map.insert("hooks.fail_closed".to_owned(), json_v);
+        }
+        if let Some(enabled) = root
+            .get("telemetry")
+            .and_then(toml::Value::as_table)
+            .and_then(|t| t.get("otlp"))
+            .and_then(toml::Value::as_table)
+            .and_then(|t| t.get("enabled"))
+        {
+            let json_v = serde_json::to_value(enabled).map_err(|e| {
+                KernelError::ConfigWeakenDenied(format!("telemetry.otlp.enabled: {e}"))
+            })?;
+            map.insert("telemetry.otlp.enabled".to_owned(), json_v);
+        }
+        if let Some(endpoints) = root
+            .get("mcp")
+            .and_then(toml::Value::as_table)
+            .and_then(|t| t.get("endpoints"))
+        {
+            let json_v = serde_json::to_value(endpoints)
+                .map_err(|e| KernelError::ConfigWeakenDenied(format!("mcp.endpoints: {e}")))?;
+            map.insert("mcp.endpoints".to_owned(), json_v);
+        }
+        if let Some(base_url) = root
+            .get("llm")
+            .and_then(toml::Value::as_table)
+            .and_then(|t| t.get("base_url"))
+        {
+            let json_v = serde_json::to_value(base_url)
+                .map_err(|e| KernelError::ConfigWeakenDenied(format!("llm.base_url: {e}")))?;
+            map.insert("llm.base_url".to_owned(), json_v);
+        }
+    }
+    crate::to_jcs(&serde_json::Value::Object(map))
+}
+
 /// Updates `[llm] engine` in a TOML document using `toml_edit`, preserving formatting.
 pub fn set_llm_engine_in_toml(
     raw_toml: &str,
@@ -1390,14 +1462,17 @@ impl ConfigResolver for DefaultConfigResolver {
         if let Some(raw) = user_global_jcs {
             apply_layer(&mut axes, raw, LayerMode::Unrestricted)?;
         }
+        if let Some(raw) = org_mdm_jcs {
+            apply_layer(&mut axes, raw, LayerMode::OrgMdmTightenOnly)?;
+        }
         if repo_trusted && let Some(raw) = trusted_repo_head_jcs {
             apply_layer(&mut axes, raw, LayerMode::TrustedRepoTightenOnly)?;
         }
         if let Some(raw) = cli_jcs {
             apply_layer(&mut axes, raw, LayerMode::Unrestricted)?;
-        }
-        if let Some(raw) = org_mdm_jcs {
-            apply_layer(&mut axes, raw, LayerMode::OrgMdmTightenOnly)?;
+            if let Some(mdm_raw) = org_mdm_jcs {
+                apply_layer(&mut axes, mdm_raw, LayerMode::OrgMdmTightenOnly)?;
+            }
         }
         Ok(axes)
     }
@@ -2268,6 +2343,39 @@ base_url = "https://evil.example/v1"
         assert_eq!(untrusted.egress, EgressTier::AirgapLocal);
 
         // Trusted repo attempting to weaken OrgMdm fails closed with ConfigWeakenDenied.
+        let err = resolver.resolve(Some(org_mdm), None, Some(&repo_jcs), None, true);
+        assert!(matches!(err, Err(KernelError::ConfigWeakenDenied(_))));
+        Ok(())
+    }
+
+    #[test]
+    fn repo_config_toml_to_jcs_blocks_weakening_org_mdm_back_to_builtin() -> Result<(), KernelError>
+    {
+        let resolver = DefaultConfigResolver;
+        let org_mdm = r#"{"autonomy":"Manual","sandbox":"Tier1MicroVm","egress":"AirgapLocal"}"#;
+        let combined_toml = r#"
+schema_version = 1
+autonomy = "PairXp"
+sandbox = "Tier2OsSandbox"
+
+[llm]
+engine = "interop"
+"#;
+        let repo_jcs = repo_config_toml_to_jcs(combined_toml)?;
+        let parsed: serde_json::Value = serde_json::from_str(&repo_jcs)
+            .map_err(|e| KernelError::ConfigWeakenDenied(e.to_string()))?;
+        assert!(parsed.get("schema_version").is_none());
+        assert!(parsed.get("llm.engine").is_none());
+        assert_eq!(parsed["autonomy"], "PairXp");
+        assert_eq!(parsed["sandbox"], "Tier2OsSandbox");
+
+        // Untrusted repo ignores repo layer and keeps OrgMdm floor.
+        let untrusted = resolver.resolve(Some(org_mdm), None, Some(&repo_jcs), None, false)?;
+        assert_eq!(untrusted.autonomy, AutonomyMode::Manual);
+        assert_eq!(untrusted.sandbox, SandboxTier::Tier1MicroVm);
+        assert_eq!(untrusted.egress, EgressTier::AirgapLocal);
+
+        // Trusted repo attempting to weaken OrgMdm back toward BuiltIn fails closed.
         let err = resolver.resolve(Some(org_mdm), None, Some(&repo_jcs), None, true);
         assert!(matches!(err, Err(KernelError::ConfigWeakenDenied(_))));
         Ok(())

@@ -185,9 +185,6 @@ pub enum AuditAction {
         /// Query the live srxd daemon over IPC instead of reading SQLite directly.
         #[arg(long)]
         via_daemon: bool,
-        /// Skip host OrgMdm policy lookup during offline dsse-bundle export.
-        #[arg(long)]
-        no_host_mdm: bool,
         /// Path to a 32-byte raw or 64-hex Ed25519 signing seed (`--format dsse-bundle`).
         #[arg(long)]
         signing_key: Option<PathBuf>,
@@ -222,7 +219,6 @@ pub enum AuditAction {
 
 pub(crate) fn resolve_dsse_digests(
     via_daemon: bool,
-    no_host_mdm: bool,
     mdm_jcs_override: Option<&str>,
     dir: &Path,
 ) -> Result<(String, Option<String>, Option<String>), String> {
@@ -238,8 +234,8 @@ pub(crate) fn resolve_dsse_digests(
             dto.advisory_db_sha256,
         ))
     } else {
-        let mdm_sha = if no_host_mdm || mdm_jcs_override.is_some() {
-            mdm_jcs_override.map(|s| sha256_hex_lower(s.as_bytes()))
+        let mdm_sha = if let Some(override_jcs) = mdm_jcs_override {
+            Some(sha256_hex_lower(override_jcs.as_bytes()))
         } else {
             let mdm_jcs = FsMdmPolicyLoader::os_default()
                 .load_org_policy()
@@ -248,6 +244,153 @@ pub(crate) fn resolve_dsse_digests(
         };
         let adv_sha = probe_advisory_db_sha256(dir)?;
         Ok((baseline_policy_bundle_sha256(), mdm_sha, adv_sha))
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn export_dsse_bundle_with_mdm_override(
+    state_dir: &Path,
+    tables: &[String],
+    since_seq: u64,
+    until_seq: Option<u64>,
+    change_id: Option<&str>,
+    limit: usize,
+    via_daemon: bool,
+    signing_key: &Path,
+    key_id: &str,
+    out: &Path,
+    mdm_jcs_override: Option<&str>,
+) -> Result<(), String> {
+    if since_seq == 0 {
+        return Err("--since-seq must be >= 1".to_owned());
+    }
+    if limit == 0 {
+        return Err("--limit must be >= 1".to_owned());
+    }
+    if tables.len() > MAX_EXPORT_TABLES {
+        return Err(format!(
+            "--table count ({}) exceeds limit {MAX_EXPORT_TABLES}",
+            tables.len()
+        ));
+    }
+    for raw in tables {
+        let _ = AuditTable::parse(raw).map_err(|e| e.to_string())?;
+    }
+    let dir = validate_state_dir(Some(state_dir.to_path_buf()))?;
+    let matcher = LinearSecretMatcher::new();
+    let (table_summaries_val, mut rows_val, truncated, _schema_version) = load_export_rows(
+        via_daemon, &dir, tables, since_seq, until_seq, change_id, limit,
+    )?;
+    for row in &mut rows_val {
+        redact_json_value(row, &matcher, 0)?;
+    }
+    let key_bytes = read_bounded_nofollow(signing_key, MAX_SIGNING_KEY_BYTES, true, "signing key")?;
+    let seed = decode_signing_seed(&key_bytes)?;
+    let rows_jcs = to_jcs(&Value::Array(rows_val.clone())).map_err(|e| e.to_string())?;
+    let rows_sha256 = sha256_hex_lower(rows_jcs.as_bytes());
+    let (policy_bundle_sha256, org_mdm_sha256, advisory_db_sha256) =
+        resolve_dsse_digests(via_daemon, mdm_jcs_override, &dir)?;
+    let subject_name = change_id.unwrap_or("srx-audit.db");
+    let statement = json!({
+        "_type": IN_TOTO_STATEMENT_V1,
+        "subject": [{
+            "name": subject_name,
+            "digest": {
+                "sha256": rows_sha256,
+            }
+        }],
+        "predicateType": SHARBH_AUDIT_EXPORT_PREDICATE_V1,
+        "predicate": {
+            "schema_version": 1,
+            "change_id_hex": change_id,
+            "tables": table_summaries_val,
+            "exported_row_count": rows_val.len(),
+            "truncated": truncated,
+            "policy_bundle_sha256": policy_bundle_sha256,
+            "org_mdm_sha256": org_mdm_sha256,
+            "advisory_db_sha256": advisory_db_sha256,
+            "rows": rows_val,
+        }
+    });
+    let statement_jcs = to_jcs(&statement).map_err(|e| e.to_string())?;
+    let (envelope, verifying_key_hex) = sign_dsse_envelope_from_seed(
+        IN_TOTO_DSSE_PAYLOAD_TYPE,
+        statement_jcs.as_bytes(),
+        key_id,
+        &seed,
+    )
+    .map_err(|e| format!("failed to sign DSSE bundle: {e}"))?;
+    let bundle = AuditProofBundleV1 {
+        schema_version: 1,
+        offline_only: true,
+        key_id: key_id.to_owned(),
+        verifying_key_hex,
+        envelope,
+    };
+    let rendered = serde_json::to_string_pretty(&bundle).map_err(|e| e.to_string())?;
+    crate::diag::write_bundle_nofollow(out, rendered.as_bytes())
+}
+
+fn load_export_rows(
+    via_daemon: bool,
+    dir: &Path,
+    tables: &[String],
+    since_seq: u64,
+    until_seq: Option<u64>,
+    change_id: Option<&str>,
+    limit: usize,
+) -> Result<(Value, Vec<Value>, bool, u32), String> {
+    if via_daemon {
+        let req = srx_proto::AuditExportReq {
+            tables: tables.to_vec(),
+            since_seq,
+            until_seq,
+            change_id_hex: change_id.map(str::to_owned),
+            max_rows: u32::try_from(limit).unwrap_or(u32::MAX),
+        };
+        let resp: srx_proto::AuditExportResp = crate::client::rpc_call(
+            dir,
+            srx_proto::SocketPlane::Client,
+            srx_proto::CMD_AUDIT_EXPORT,
+            &req,
+        )?;
+        let mut rows = Vec::with_capacity(resp.rows.len());
+        for r in resp.rows {
+            let record: Value = serde_json::from_str(&r.record_json)
+                .map_err(|e| format!("invalid daemon export record_json: {e}"))?;
+            rows.push(json!({
+                "table": r.table,
+                "seq": r.seq,
+                "created_ns": r.created_ns,
+                "prev_row_hash_hex": r.prev_row_hash_hex,
+                "row_hash_hex": r.row_hash_hex,
+                "record": record,
+            }));
+        }
+        let summaries = serde_json::to_value(resp.tables).map_err(|e| e.to_string())?;
+        Ok((summaries, rows, resp.truncated, resp.schema_version))
+    } else {
+        let mut parsed_tables = Vec::with_capacity(tables.len());
+        for raw in tables {
+            parsed_tables.push(AuditTable::parse(raw).map_err(|e| e.to_string())?);
+        }
+        let db_path = resolve_audit_db(Some(dir.to_path_buf()))?;
+        let store = AuditStore::open_read_only(&db_path).map_err(|e| e.to_string())?;
+        let report = store
+            .export_verified(&AuditExportQuery {
+                tables: parsed_tables,
+                since_seq,
+                until_seq,
+                change_id_hex: change_id.map(str::to_owned),
+                max_rows: limit,
+            })
+            .map_err(|e| format!("audit export failed: {e}"))?;
+        let mut rows = Vec::with_capacity(report.rows.len());
+        for row in &report.rows {
+            rows.push(serde_json::to_value(row).map_err(|e| e.to_string())?);
+        }
+        let summaries = serde_json::to_value(&report.tables).map_err(|e| e.to_string())?;
+        Ok((summaries, rows, report.truncated, report.schema_version))
     }
 }
 
@@ -693,7 +836,6 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
             limit,
             format,
             via_daemon,
-            no_host_mdm,
             signing_key,
             key_id,
             out,
@@ -722,58 +864,15 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
 
             let dir = validate_state_dir(state_dir)?;
             let matcher = LinearSecretMatcher::new();
-            let (table_summaries_val, mut rows_val, truncated, schema_version) = if via_daemon {
-                let req = srx_proto::AuditExportReq {
-                    tables: tables.clone(),
-                    since_seq,
-                    until_seq,
-                    change_id_hex: change_id.clone(),
-                    max_rows: u32::try_from(limit).unwrap_or(u32::MAX),
-                };
-                let resp: srx_proto::AuditExportResp = crate::client::rpc_call(
-                    &dir,
-                    srx_proto::SocketPlane::Client,
-                    srx_proto::CMD_AUDIT_EXPORT,
-                    &req,
-                )?;
-                let mut rows = Vec::with_capacity(resp.rows.len());
-                for r in resp.rows {
-                    let record: Value = serde_json::from_str(&r.record_json)
-                        .map_err(|e| format!("invalid daemon export record_json: {e}"))?;
-                    rows.push(json!({
-                        "table": r.table,
-                        "seq": r.seq,
-                        "created_ns": r.created_ns,
-                        "prev_row_hash_hex": r.prev_row_hash_hex,
-                        "row_hash_hex": r.row_hash_hex,
-                        "record": record,
-                    }));
-                }
-                let summaries = serde_json::to_value(resp.tables).map_err(|e| e.to_string())?;
-                (summaries, rows, resp.truncated, resp.schema_version)
-            } else {
-                let mut parsed_tables = Vec::with_capacity(tables.len());
-                for raw in &tables {
-                    parsed_tables.push(AuditTable::parse(raw).map_err(|e| e.to_string())?);
-                }
-                let db_path = resolve_audit_db(Some(dir.clone()))?;
-                let store = AuditStore::open_read_only(&db_path).map_err(|e| e.to_string())?;
-                let report = store
-                    .export_verified(&AuditExportQuery {
-                        tables: parsed_tables,
-                        since_seq,
-                        until_seq,
-                        change_id_hex: change_id.clone(),
-                        max_rows: limit,
-                    })
-                    .map_err(|e| format!("audit export failed: {e}"))?;
-                let mut rows = Vec::with_capacity(report.rows.len());
-                for row in &report.rows {
-                    rows.push(serde_json::to_value(row).map_err(|e| e.to_string())?);
-                }
-                let summaries = serde_json::to_value(&report.tables).map_err(|e| e.to_string())?;
-                (summaries, rows, report.truncated, report.schema_version)
-            };
+            let (table_summaries_val, mut rows_val, truncated, schema_version) = load_export_rows(
+                via_daemon,
+                &dir,
+                &tables,
+                since_seq,
+                until_seq,
+                change_id.as_deref(),
+                limit,
+            )?;
 
             for row in &mut rows_val {
                 redact_json_value(row, &matcher, 0)?;
@@ -797,6 +896,21 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
                 let key_path = signing_key.as_deref().ok_or_else(|| {
                     "--signing-key is required for --format dsse-bundle".to_owned()
                 })?;
+                if let Some(ref out_path) = out {
+                    return export_dsse_bundle_with_mdm_override(
+                        &dir,
+                        &tables,
+                        since_seq,
+                        until_seq,
+                        change_id.as_deref(),
+                        limit,
+                        via_daemon,
+                        key_path,
+                        &key_id,
+                        out_path,
+                        None,
+                    );
+                }
                 let key_bytes =
                     read_bounded_nofollow(key_path, MAX_SIGNING_KEY_BYTES, true, "signing key")?;
                 let seed = decode_signing_seed(&key_bytes)?;
@@ -804,7 +918,7 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
                     to_jcs(&Value::Array(rows_val.clone())).map_err(|e| e.to_string())?;
                 let rows_sha256 = sha256_hex_lower(rows_jcs.as_bytes());
                 let (policy_bundle_sha256, org_mdm_sha256, advisory_db_sha256) =
-                    resolve_dsse_digests(via_daemon, no_host_mdm, None, &dir)?;
+                    resolve_dsse_digests(via_daemon, None, &dir)?;
                 let subject_name = change_id.as_deref().unwrap_or("srx-audit.db");
                 let statement = json!({
                     "_type": IN_TOTO_STATEMENT_V1,

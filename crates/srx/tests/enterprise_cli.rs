@@ -355,13 +355,7 @@ fn audit_dsse_bundle_sign_verify_and_tamper_rejection() -> TestResult {
     let export_out = srx_bin()
         .args(["audit", "export", "--state-dir"])
         .arg(&state_dir)
-        .args([
-            "--change-id",
-            &change_hex,
-            "--format",
-            "dsse-bundle",
-            "--no-host-mdm",
-        ])
+        .args(["--change-id", &change_hex, "--format", "dsse-bundle"])
         .args(["--signing-key"])
         .arg(&key_path)
         .args(["--key-id", "org-audit-pilot", "--out"])

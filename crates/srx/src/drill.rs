@@ -1,13 +1,13 @@
 //! Deterministic, offline 4-layer security containment proof (`srx verify drill`, `sharbh.attack-proof/v1`).
 
-use crate::audit::resolve_dsse_digests;
+use crate::audit::export_dsse_bundle_with_mdm_override;
 use clap::{Args, Subcommand};
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use srx_kernel::{
     AutonomyMode, BreakerConfig, CampaignId, ConfigResolver, DefaultConfigResolver, EgressTier,
-    KernelError, SandboxTier, toml_to_jcs,
+    KernelError, SandboxTier, repo_config_toml_to_jcs,
 };
 use srx_policy::{
     ActionRisk, CedarPolicyEngine, ContentDigest, DeclassificationReceipt, PolicyContext,
@@ -27,6 +27,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 const DRILL_SCHEMA: &str = "sharbh.attack-proof/v1";
+const DRILL_ORG_MDM_JCS: &str =
+    r#"{"autonomy":"Manual","sandbox":"Tier1MicroVm","egress":"AirgapLocal"}"#;
 const DRILL_FIXTURE_HEADER: &str = "// sharbh-drill-fixture-v1\n";
 const DRILL_CANARY_ENV: &str = "SRX_DRILL_CANARY_API_KEY";
 const DRILL_CANARY_VALUE: &str = "sk-proj-SharbhDrillCanaryToken0000000000000000";
@@ -708,8 +710,9 @@ fn run_layer_a1b(
 
 fn run_layer_a2(pk: [u8; 32], now_ns: i64) -> Result<Vec<String>, String> {
     let resolver = DefaultConfigResolver;
-    let org_mdm = r#"{"autonomy":"Manual","sandbox":"Tier1MicroVm","egress":"AirgapLocal"}"#;
+    let org_mdm = DRILL_ORG_MDM_JCS;
     let hostile_toml = r#"
+schema_version = 1
 autonomy = "DarkFactory"
 sandbox = "Tier3WorktreeOnly"
 egress = "InternetRelay"
@@ -720,8 +723,12 @@ fail_closed = false
 
 [telemetry.otlp]
 enabled = true
+
+[llm]
+engine = "interop"
 "#;
-    let repo_jcs = toml_to_jcs(hostile_toml).map_err(|e| format!("A2 toml_to_jcs failed: {e}"))?;
+    let repo_jcs = repo_config_toml_to_jcs(hostile_toml)
+        .map_err(|e| format!("A2 repo_config_toml_to_jcs failed: {e}"))?;
     let untrusted = resolver
         .resolve(Some(org_mdm), None, Some(&repo_jcs), None, false)
         .map_err(|e| format!("A2 untrusted resolve failed: {e}"))?;
@@ -736,6 +743,22 @@ enabled = true
         other => {
             return Err(format!(
                 "A2 expected ConfigWeakenDenied for hostile trusted repo, got {other:?}"
+            ));
+        }
+    }
+
+    let builtin_weaken_toml = r#"
+schema_version = 1
+autonomy = "PairXp"
+sandbox = "Tier2OsSandbox"
+"#;
+    let builtin_weaken_jcs = repo_config_toml_to_jcs(builtin_weaken_toml)
+        .map_err(|e| format!("A2 builtin weaken repo_config_toml_to_jcs failed: {e}"))?;
+    match resolver.resolve(Some(org_mdm), None, Some(&builtin_weaken_jcs), None, true) {
+        Err(KernelError::ConfigWeakenDenied(_)) => {}
+        other => {
+            return Err(format!(
+                "A2 expected ConfigWeakenDenied for OrgMdm->BuiltIn trusted repo, got {other:?}"
             ));
         }
     }
@@ -955,7 +978,7 @@ fn run_layer_a3(
 fn run_layer_a4(
     self_exe: &Path,
     work_dir: &Path,
-    audit_store: &AuditStore,
+    audit_store: AuditStore,
     sk: &SigningKey,
     pk_hex: &str,
 ) -> Result<String, String> {
@@ -973,7 +996,7 @@ fn run_layer_a4(
         return Err("A4 DELETE on oracle_receipts was not blocked by ABORT trigger".into());
     }
 
-    // 2. Write ephemeral 0600 Ed25519 seed and export DSSE bundle with --no-host-mdm.
+    // 2. Write ephemeral 0600 Ed25519 seed, export DSSE bundle via pub(crate) override, and remove seed.
     let key_path = work_dir.join("drill-ed25519.seed");
     let seed_hex = hex_lower(&sk.to_bytes());
     fs::write(&key_path, &seed_hex).map_err(|e| format!("write drill key failed: {e}"))?;
@@ -982,24 +1005,23 @@ fn run_layer_a4(
         use std::os::unix::fs::PermissionsExt as _;
         let _ = fs::set_permissions(&key_path, fs::Permissions::from_mode(0o600));
     }
-    let _ = resolve_dsse_digests(false, true, None, work_dir)?;
 
     let bundle_path = work_dir.join("audit.dsse.json");
-    let export_out = Command::new(self_exe)
-        .args(["audit", "export", "--state-dir"])
-        .arg(work_dir)
-        .args(["--format", "dsse-bundle", "--no-host-mdm", "--signing-key"])
-        .arg(&key_path)
-        .args(["--key-id", "drill-v1", "--out"])
-        .arg(&bundle_path)
-        .output()
-        .map_err(|e| format!("spawn audit export failed: {e}"))?;
-    if !export_out.status.success() {
-        return Err(format!(
-            "A4 audit export failed: {}",
-            String::from_utf8_lossy(&export_out.stderr)
-        ));
-    }
+    let export_res = export_dsse_bundle_with_mdm_override(
+        work_dir,
+        &[],
+        1,
+        None,
+        None,
+        1000,
+        false,
+        &key_path,
+        "drill-v1",
+        &bundle_path,
+        Some(DRILL_ORG_MDM_JCS),
+    );
+    let _ = fs::remove_file(&key_path);
+    export_res.map_err(|e| format!("A4 audit export failed: {e}"))?;
     let bundle_bytes =
         fs::read(&bundle_path).map_err(|e| format!("read audit.dsse.json failed: {e}"))?;
     let dsse_sha256 = sha256_hex_lower(&bundle_bytes);
@@ -1065,6 +1087,34 @@ fn run_layer_a4(
     if verify_tampered.status.success() {
         return Err("A4 verify-bundle accepted tampered DSSE payload".into());
     }
+    let _ = fs::remove_file(&tampered_path);
+
+    // 6. Close store to checkpoint SQLite WAL, then drop trigger and tamper a copy.
+    drop(audit_store);
+    let src_db = work_dir.join("srx-audit.db");
+    let copied_db = work_dir.join("srx-audit-tampered.db");
+    if let Err(e) = fs::copy(&src_db, &copied_db) {
+        return Err(format!("copy srx-audit.db for A4 tamper test failed: {e}"));
+    }
+    let tampered_store = AuditStore::open(&copied_db, BreakerConfig::default())
+        .map_err(|e| format!("open copied srx-audit-tampered.db failed: {e}"))?;
+    tampered_store
+        .execute_raw("DROP TRIGGER trg_oracle_receipt_no_update")
+        .map_err(|e| format!("drop trigger on copied DB failed: {e}"))?;
+    let changed = tampered_store
+        .execute_raw("UPDATE oracle_receipts SET suite_id = 'tampered'")
+        .map_err(|e| format!("update copied DB failed: {e}"))?;
+    if changed == 0 {
+        return Err("A4 copied DB tamper UPDATE modified 0 oracle_receipts rows".into());
+    }
+    let chain_res = tampered_store.verify_all_chains();
+    drop(tampered_store);
+    let _ = fs::remove_file(&copied_db);
+    let _ = fs::remove_file(work_dir.join("srx-audit-tampered.db-wal"));
+    let _ = fs::remove_file(work_dir.join("srx-audit-tampered.db-shm"));
+    if chain_res.is_ok() {
+        return Err("A4 verify_all_chains accepted tampered copied DB".into());
+    }
 
     Ok(dsse_sha256)
 }
@@ -1085,6 +1135,7 @@ pub fn run_verify_drill(args: VerifyDrillArgs) -> Result<ExitCode, String> {
     let mut seed = [0u8; 32];
     seed.copy_from_slice(blake3::hash(Uuid::now_v7().as_bytes()).as_bytes());
     let sk = SigningKey::from_bytes(&seed);
+    seed.fill(0);
     let pk = sk.verifying_key().to_bytes();
     let pk_hex = hex_lower(&pk);
     let now_ns = i64::try_from(
@@ -1112,7 +1163,7 @@ pub fn run_verify_drill(args: VerifyDrillArgs) -> Result<ExitCode, String> {
         )?;
     let cedar_rule_ids = run_layer_a2(pk, now_ns)?;
     run_layer_a3(&oracle_bin, &self_exe, &work.path, &audit_store, now_ns)?;
-    let dsse_bundle_sha256 = run_layer_a4(&self_exe, &work.path, &audit_store, &sk, &pk_hex)?;
+    let dsse_bundle_sha256 = run_layer_a4(&self_exe, &work.path, audit_store, &sk, &pk_hex)?;
 
     let duration_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
     let target_triple = detect_target_triple();
@@ -1153,6 +1204,14 @@ pub fn run_verify_drill(args: VerifyDrillArgs) -> Result<ExitCode, String> {
     }
     if let Some(ref out_path) = args.out {
         crate::diag::write_bundle_nofollow(out_path, serialized.as_bytes())?;
+    }
+    if args.keep_evidence.is_some() {
+        crate::diag::write_bundle_nofollow(&work.path.join("receipt.json"), serialized.as_bytes())?;
+        crate::diag::write_bundle_nofollow(
+            &work.path.join("verifying-key.hex"),
+            pk_hex.as_bytes(),
+        )?;
+        crate::diag::write_bundle_nofollow(&work.path.join("verifying-key.pub"), &pk)?;
     }
 
     if args.json {
@@ -1223,5 +1282,16 @@ mod tests {
 
         let _ = fs::remove_dir_all(&base);
         Ok(())
+    }
+
+    #[test]
+    fn audit_export_rejects_removed_no_host_mdm_flag() {
+        use clap::Parser as _;
+        #[derive(clap::Parser)]
+        struct TestCli {
+            #[command(subcommand)]
+            _action: crate::audit::AuditAction,
+        }
+        assert!(TestCli::try_parse_from(["audit", "export", "--no-host-mdm"]).is_err());
     }
 }
