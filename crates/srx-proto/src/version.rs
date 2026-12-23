@@ -220,6 +220,7 @@ pub mod rpc_kind {
     pub const CMD_ADOPT_HANDOVER: u16 = 0x000C;
     // Note: `daemon_rpc.rs` reserves `0x0010..=0x005F` for core daemon, worktree, orchestration, PTY, and pairing RPCs.
     // Note: `daemon_rpc.rs` reserves `0x0060..=0x006F` for schedule, browser, usage, customization, and session-fork RPCs.
+    // Note: `daemon_rpc.rs` reserves `0x0070..=0x007F` for subagent, `/learn`, audit export, and diag bundle RPCs.
 
     pub const PROJECT_ACTIVITY_START: u16 = 0x0110;
     pub const PROJECT_ACTIVITY_END: u16 = 0x0113;

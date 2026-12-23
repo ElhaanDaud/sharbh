@@ -288,3 +288,95 @@ fn daemon_status_surfaces_policy_mdm_and_advisory_digests() -> Result<(), Box<dy
     let _ = std::fs::remove_dir_all(&workspace);
     Ok(())
 }
+
+#[test]
+fn daemon_audit_export_and_diag_bundle_enforce_plane_redaction_and_allowlist()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_kernel::{AuditCategory, AuditLedger, AuditOutboxEntry, BreakerConfig, OutboxSeq};
+    use srx_store::AuditStore;
+    use srxd::{AuditExportReq, AuditExportResp, CMD_AUDIT_EXPORT, CMD_DIAG_BUNDLE, DiagBundleDto};
+
+    const CANARY_OPENAI: &str = "sk-live-canary-999999999999999999999999";
+    const CANARY_PATH: &str = "/Users/alice/secret-repo/payroll.rs";
+    const CANARY_PROMPT: &str = "CONFIDENTIAL_PROMPT_CANARY_42";
+
+    let state_dir = temp_dir("ipc-audit-state");
+    let workspace = temp_dir("ipc-audit-ws");
+    std::fs::create_dir_all(&state_dir)?;
+    std::fs::create_dir_all(&workspace)?;
+
+    {
+        let store = AuditStore::open(&state_dir.join("srx-audit.db"), BreakerConfig::default())?;
+        store.append_idempotent(&AuditOutboxEntry {
+            outbox_seq: OutboxSeq(1),
+            event_id: uuid::Uuid::now_v7(),
+            category: AuditCategory::PolicyDecision,
+            actor: "agent".to_owned(),
+            payload_jcs: format!(
+                r#"{{"note":"{CANARY_PROMPT}","path":"{CANARY_PATH}","token":"{CANARY_OPENAI}"}}"#
+            ),
+            created_ns: 1_000,
+        })?;
+    }
+
+    let rt = DaemonRuntime::open(DaemonConfig::zero_config(
+        state_dir.clone(),
+        workspace.clone(),
+    ))?;
+
+    let export_env = RpcEnvelope {
+        proto_version: DAEMON_PROTO_VERSION,
+        kind: CMD_AUDIT_EXPORT,
+        body_bytes: serde_json::to_vec(&AuditExportReq {
+            tables: Vec::new(),
+            since_seq: 1,
+            until_seq: None,
+            change_id_hex: None,
+            max_rows: 100,
+        })?,
+        ext_bytes: Vec::new(),
+    };
+    let diag_env = RpcEnvelope {
+        proto_version: DAEMON_PROTO_VERSION,
+        kind: CMD_DIAG_BUNDLE,
+        body_bytes: Vec::new(),
+        ext_bytes: Vec::new(),
+    };
+
+    // Worker plane must be rejected for both RPCs.
+    assert!(matches!(
+        rt.handle_rpc(SocketPlane::Worker, &export_env),
+        Err(srxd::DaemonError::UnauthorizedPlane(CMD_AUDIT_EXPORT))
+    ));
+    assert!(matches!(
+        rt.handle_rpc(SocketPlane::Worker, &diag_env),
+        Err(srxd::DaemonError::UnauthorizedPlane(CMD_DIAG_BUNDLE))
+    ));
+
+    // Client plane export succeeds, verifies all 7 chains, and scrubs secrets.
+    let (export_bytes, stop) = rt.handle_rpc(SocketPlane::Client, &export_env)?;
+    assert!(!stop);
+    let export_text = String::from_utf8_lossy(&export_bytes);
+    assert!(!export_text.contains(CANARY_OPENAI));
+    let resp: AuditExportResp = serde_json::from_slice(&export_bytes)?;
+    assert_eq!(resp.tables.len(), 7);
+    assert_eq!(resp.rows.len(), 1);
+
+    // Client plane diag bundle enforces strict allowlist (zero secret/path/prompt leaks).
+    let (diag_bytes, stop) = rt.handle_rpc(SocketPlane::Client, &diag_env)?;
+    assert!(!stop);
+    let diag_text = String::from_utf8_lossy(&diag_bytes);
+    for canary in [CANARY_OPENAI, CANARY_PATH, CANARY_PROMPT] {
+        assert!(!diag_text.contains(canary), "diag bundle leaked {canary}");
+    }
+    let diag: DiagBundleDto = serde_json::from_slice(&diag_bytes)?;
+    assert_eq!(diag.schema_version, 1);
+    assert!(diag.audit_db_present);
+    assert!(diag.audit_chain_ok);
+    assert_eq!(diag.policy_bundle_sha256.len(), 64);
+
+    drop(rt);
+    let _ = std::fs::remove_dir_all(&state_dir);
+    let _ = std::fs::remove_dir_all(&workspace);
+    Ok(())
+}

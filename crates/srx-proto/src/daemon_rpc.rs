@@ -1,6 +1,7 @@
 //! Canonical live control-plane RPC commands and payloads for `srxd`, `srx`, `srx-tui`, and UIs.
 
-use crate::{ActionRisk, EgressTier, TrustRank};
+use crate::{ActionRisk, AutonomyMode, EgressTier, SandboxTier, TrustRank};
+use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
@@ -68,13 +69,15 @@ pub const CMD_USAGE_SUMMARY: u16 = 0x006D;
 pub const CMD_CUSTOMIZATION_LIST: u16 = 0x006E;
 pub const CMD_SESSION_FORK: u16 = 0x006F;
 
-// Subagent and `/learn` distiller RPC opcodes (0x0070..=0x007F).
+// Subagent, `/learn` distiller, audit export, and diag bundle RPC opcodes (0x0070..=0x007F).
 pub const CMD_SUBAGENT_LIST: u16 = 0x0070;
 pub const CMD_SUBAGENT_SPAWN: u16 = 0x0071;
 pub const CMD_SUBAGENT_MESSAGE: u16 = 0x0072;
 pub const CMD_SUBAGENT_KILL: u16 = 0x0073;
 pub const CMD_LEARN_DRAFT: u16 = 0x0074;
 pub const CMD_LEARN_APPLY: u16 = 0x0075;
+pub const CMD_AUDIT_EXPORT: u16 = 0x0076;
+pub const CMD_DIAG_BUNDLE: u16 = 0x0077;
 
 // Out-of-process worker RPC opcodes (scoped in reserved `rpc_kind` ranges).
 pub const CMD_MCP_STATUS: u16 = 0x0340;
@@ -1072,4 +1075,94 @@ pub struct LearnApplyResp {
     pub target_rel_path: String,
     pub bytes_written: u64,
     pub content_sha256_hex: String,
+}
+
+fn default_audit_since_seq() -> u64 {
+    1
+}
+
+fn default_audit_max_rows() -> u32 {
+    1000
+}
+
+/// Request payload for `CMD_AUDIT_EXPORT` (`0x0076`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AuditExportReq {
+    #[serde(default)]
+    pub tables: Vec<String>,
+    #[serde(default = "default_audit_since_seq")]
+    pub since_seq: u64,
+    #[serde(default)]
+    pub until_seq: Option<u64>,
+    #[serde(default)]
+    pub change_id_hex: Option<String>,
+    #[serde(default = "default_audit_max_rows")]
+    pub max_rows: u32,
+}
+
+/// Verified chain summary for one `srx-audit.db` table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AuditTableSummaryDto {
+    pub table: String,
+    pub row_count: u64,
+    pub head_seq: u64,
+    pub head_hash_hex: String,
+}
+
+/// One secret-scrubbed verified audit row returned by `CMD_AUDIT_EXPORT` (`0x0076`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AuditExportRowDto {
+    pub table: String,
+    pub seq: u64,
+    pub created_ns: i64,
+    pub prev_row_hash_hex: String,
+    pub row_hash_hex: String,
+    pub record_json: String,
+}
+
+/// Response returned by `CMD_AUDIT_EXPORT` (`0x0076`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AuditExportResp {
+    pub schema_version: u32,
+    pub tables: Vec<AuditTableSummaryDto>,
+    pub rows: Vec<AuditExportRowDto>,
+    pub truncated: bool,
+}
+
+/// Strict-allowlist diagnostic bundle returned by `CMD_DIAG_BUNDLE` (`0x0077`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiagBundleDto {
+    pub schema_version: u32,
+    pub srx_version: String,
+    pub os: String,
+    pub arch: String,
+    pub autonomy_mode: AutonomyMode,
+    pub sandbox_tier: SandboxTier,
+    pub egress_tier: EgressTier,
+    pub org_mdm_active: bool,
+    pub org_mdm_sha256: Option<String>,
+    pub policy_bundle_sha256: String,
+    pub advisory_db_sha256: Option<String>,
+    pub audit_db_present: bool,
+    pub audit_chain_ok: bool,
+    pub audit_table_counts: BTreeMap<String, u64>,
+    pub audit_head_hashes: BTreeMap<String, String>,
+    pub sandbox_backend: String,
+    pub recommended_tier: SandboxTier,
+    pub egress_enforcement: String,
+    pub can_enforce_airgap_alone: bool,
+    pub same_uid_ptrace_isolated: bool,
+    pub has_kvm: bool,
+    pub landlock_abi: Option<u32>,
+    pub has_bwrap: bool,
+    pub has_seatbelt: bool,
+    pub has_apple_container: bool,
+    pub windows_job_objects: bool,
+    pub cedar_schema_valid: bool,
+    pub kdf_min_memory_kib: u32,
 }

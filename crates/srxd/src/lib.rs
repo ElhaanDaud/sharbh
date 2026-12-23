@@ -56,24 +56,28 @@ use srx_proto::{
     rpc_kind,
 };
 pub use srx_proto::{
-    CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_BROWSER_ACT, CMD_BROWSER_ADD_TO_CHAT,
+    AuditExportReq, AuditExportResp, AuditExportRowDto, AuditTableSummaryDto, CMD_APPROVAL_DECIDE,
+    CMD_APPROVAL_LIST, CMD_AUDIT_EXPORT, CMD_BROWSER_ACT, CMD_BROWSER_ADD_TO_CHAT,
     CMD_BROWSER_LOGS, CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN, CMD_BROWSER_SNAPSHOT,
-    CMD_CONFIG_SHOW, CMD_CUSTOMIZATION_LIST, CMD_DOCTOR, CMD_GATE_CREATE, CMD_GATE_LIST,
-    CMD_GATE_RESOLVE, CMD_HOOK_STATUS, CMD_INDEX_STATUS, CMD_LEARN_APPLY, CMD_LEARN_DRAFT,
-    CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST,
-    CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE,
-    CMD_PING, CMD_PLAN_GRAPH, CMD_POLICY_EVAL, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE,
-    CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST,
-    CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_SESSION_KILL,
-    CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
-    CMD_SHUTDOWN, CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN,
-    CMD_TASK_CREATE, CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST,
-    CMD_VERIFY_STATUS, CMD_WORKER_DONE, CMD_WORKER_START, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF,
-    CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD,
-    IndexStatusResp, RelayProbeResp, RelayStatusResp, VerifySelfTestResp, VerifyStatusResp,
+    CMD_CONFIG_SHOW, CMD_CUSTOMIZATION_LIST, CMD_DIAG_BUNDLE, CMD_DOCTOR, CMD_GATE_CREATE,
+    CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_HOOK_STATUS, CMD_INDEX_STATUS, CMD_LEARN_APPLY,
+    CMD_LEARN_DRAFT, CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_MCP_CALL, CMD_MCP_GRANT,
+    CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE,
+    CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH, CMD_POLICY_EVAL, CMD_RELAY_PROBE,
+    CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE,
+    CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE,
+    CMD_SESSION_FORK, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE,
+    CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_SHUTDOWN, CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST,
+    CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN, CMD_TASK_CREATE, CMD_TASK_LIST, CMD_TASK_UPDATE,
+    CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKER_DONE, CMD_WORKER_START,
+    CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
+    CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, DiagBundleDto, IndexStatusResp, RelayProbeResp,
+    RelayStatusResp, VerifySelfTestResp, VerifyStatusResp,
 };
 use srx_sandbox::{DoctorReport, LocalSandboxProvider, run_doctor_probes};
-use srx_store::{AuditStore, ComputeReceiptRow, KernelStore, SqliteOutboxRelay};
+use srx_store::{
+    AuditExportQuery, AuditStore, AuditTable, ComputeReceiptRow, KernelStore, SqliteOutboxRelay,
+};
 use srx_sys::{AdvisoryFileLock, ConfinedDir, FileLock, NativeFs, OsClock, OsFs, SystemClock};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -119,6 +123,25 @@ pub fn baseline_policy_bundle_sha256() -> String {
     bytes.extend_from_slice(b"\n--\n");
     bytes.extend_from_slice(CEDAR_BASELINE_POLICIES_SRC.as_bytes());
     sha256_hex_lower(&bytes)
+}
+
+fn redact_json_value(value: &mut serde_json::Value, matcher: &LinearSecretMatcher) {
+    match value {
+        serde_json::Value::String(s) => {
+            *s = matcher.redact(s).0;
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                redact_json_value(item, matcher);
+            }
+        }
+        serde_json::Value::Object(map) => {
+            for val in map.values_mut() {
+                redact_json_value(val, matcher);
+            }
+        }
+        serde_json::Value::Null | serde_json::Value::Bool(_) | serde_json::Value::Number(_) => {}
+    }
 }
 
 fn probe_advisory_db_sha256(state_dir: &Path) -> Result<Option<String>, DaemonError> {
@@ -865,6 +888,19 @@ impl DaemonRuntime {
             rpc_kind::PLUGIN_EXPLAIN => {
                 let req: srx_proto::PluginActionReq = decode_json(&env.body_bytes)?;
                 encode_json(&self.handle_plugin_explain(&req)?)
+            }
+            CMD_AUDIT_EXPORT => {
+                if !matches!(plane, SocketPlane::Client | SocketPlane::Admin) {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_AUDIT_EXPORT));
+                }
+                let req: AuditExportReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_audit_export(&req)?)
+            }
+            CMD_DIAG_BUNDLE => {
+                if !matches!(plane, SocketPlane::Client | SocketPlane::Admin) {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_DIAG_BUNDLE));
+                }
+                encode_json(&self.handle_diag_bundle()?)
             }
             rpc_kind::PLAN_LIST => encode_json(&self.handle_plan_list()?),
             rpc_kind::PLAN_GET => {
@@ -3819,6 +3855,121 @@ impl DaemonRuntime {
             cedar_decision: format!("{:?}", decision.verdict),
             policy_ids: decision.determining_policy_ids,
             quarantined_reason,
+        })
+    }
+
+    fn handle_audit_export(&self, req: &AuditExportReq) -> Result<AuditExportResp, DaemonError> {
+        let mut tables = Vec::with_capacity(req.tables.len());
+        for raw in &req.tables {
+            tables
+                .push(AuditTable::parse(raw).map_err(|e| DaemonError::BadRequest(e.to_string()))?);
+        }
+        let max_rows = (req.max_rows as usize).clamp(1, 2_000);
+        let report = {
+            let audit = self
+                .audit_db
+                .lock()
+                .map_err(|_| DaemonError::Store("audit lock poisoned".to_owned()))?;
+            audit
+                .export_verified(&AuditExportQuery {
+                    tables,
+                    since_seq: req.since_seq,
+                    until_seq: req.until_seq,
+                    change_id_hex: req.change_id_hex.clone(),
+                    max_rows,
+                })
+                .map_err(|e| DaemonError::Store(e.to_string()))?
+        };
+        let matcher = LinearSecretMatcher::new();
+        let table_dtos = report
+            .tables
+            .into_iter()
+            .map(|s| AuditTableSummaryDto {
+                table: s.table.as_str().to_owned(),
+                row_count: s.row_count,
+                head_seq: s.head_seq,
+                head_hash_hex: s.head_hash_hex,
+            })
+            .collect();
+        let mut row_dtos = Vec::with_capacity(report.rows.len());
+        for row in report.rows {
+            let mut record = row.record;
+            redact_json_value(&mut record, &matcher);
+            let record_json =
+                serde_json::to_string(&record).map_err(|e| DaemonError::Io(e.to_string()))?;
+            row_dtos.push(AuditExportRowDto {
+                table: row.table.as_str().to_owned(),
+                seq: row.seq,
+                created_ns: row.created_ns,
+                prev_row_hash_hex: row.prev_row_hash_hex,
+                row_hash_hex: row.row_hash_hex,
+                record_json,
+            });
+        }
+        Ok(AuditExportResp {
+            schema_version: report.schema_version,
+            tables: table_dtos,
+            rows: row_dtos,
+            truncated: report.truncated,
+        })
+    }
+
+    fn handle_diag_bundle(&self) -> Result<DiagBundleDto, DaemonError> {
+        let doctor = run_doctor_probes();
+        let advisory_db_sha256 = probe_advisory_db_sha256(&self.config.state_dir)?;
+        let (audit_chain_ok, audit_table_counts, audit_head_hashes) = {
+            let audit = self
+                .audit_db
+                .lock()
+                .map_err(|_| DaemonError::Store("audit lock poisoned".to_owned()))?;
+            match audit.verify_all_chains() {
+                Ok(chains) => {
+                    let mut counts = BTreeMap::new();
+                    let mut heads = BTreeMap::new();
+                    for s in chains {
+                        counts.insert(s.table.as_str().to_owned(), s.row_count);
+                        heads.insert(s.table.as_str().to_owned(), s.head_hash_hex);
+                    }
+                    (true, counts, heads)
+                }
+                Err(_) => (false, BTreeMap::new(), BTreeMap::new()),
+            }
+        };
+        let egress_enforcement = match doctor.egress_enforcement {
+            srx_sandbox::EgressEnforcement::Strict => "Strict",
+            srx_sandbox::EgressEnforcement::BestEffort => "BestEffort",
+            srx_sandbox::EgressEnforcement::None => "None",
+        }
+        .to_owned();
+        Ok(DiagBundleDto {
+            schema_version: 1,
+            srx_version: env!("CARGO_PKG_VERSION").to_owned(),
+            os: std::env::consts::OS.to_owned(),
+            arch: std::env::consts::ARCH.to_owned(),
+            autonomy_mode: self.axes.autonomy,
+            sandbox_tier: self.axes.sandbox,
+            egress_tier: self.axes.egress,
+            org_mdm_active: self.org_mdm_sha256.is_some(),
+            org_mdm_sha256: self.org_mdm_sha256.clone(),
+            policy_bundle_sha256: self.policy_bundle_sha256.clone(),
+            advisory_db_sha256,
+            audit_db_present: true,
+            audit_chain_ok,
+            audit_table_counts,
+            audit_head_hashes,
+            sandbox_backend: doctor.backend_id,
+            recommended_tier: doctor.recommended_tier,
+            egress_enforcement,
+            can_enforce_airgap_alone: doctor.can_enforce_airgap_alone,
+            same_uid_ptrace_isolated: doctor.same_uid_ptrace_isolated,
+            has_kvm: doctor.has_kvm,
+            landlock_abi: doctor.landlock_abi,
+            has_bwrap: doctor.has_bwrap,
+            has_seatbelt: doctor.has_seatbelt,
+            has_apple_container: doctor.has_apple_container,
+            windows_job_objects: doctor.windows_job_objects,
+            cedar_schema_valid: doctor.cedar_schema_valid,
+            kdf_min_memory_kib: doctor.kdf_min_memory_kib,
         })
     }
 
