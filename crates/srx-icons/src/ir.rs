@@ -38,6 +38,8 @@ pub const OP_CIRCLE: u8 = 0x20;
 pub const OP_ROUNDED_RECT: u8 = 0x21;
 /// Solid round dot primitive (replaces `h.01` stroke hacks): `[cx, cy]`.
 pub const OP_DOT: u8 = 0x22;
+/// Axis-aligned ellipse primitive: `[cx, cy, rx_len, ry_len]`.
+pub const OP_ELLIPSE: u8 = 0x23;
 
 /// `OP_ARC_TO` flag for `large-arc-flag = 1`.
 pub const ARC_LARGE: u8 = 0x01;
@@ -220,6 +222,12 @@ pub enum VectorCmd {
     Dot {
         cx: f32,
         cy: f32,
+    },
+    Ellipse {
+        cx: f32,
+        cy: f32,
+        rx: f32,
+        ry: f32,
     },
 }
 
@@ -428,6 +436,21 @@ impl Iterator for VectorIter<'_> {
                 }),
                 (Err(e), _) | (_, Err(e)) => Err(e),
             },
+            OP_ELLIPSE => {
+                let res = (self.take(op), self.take(op), self.take(op), self.take(op));
+                match res {
+                    (Ok(cx), Ok(cy), Ok(rx), Ok(ry)) => Ok(VectorCmd::Ellipse {
+                        cx: decode_coord(cx),
+                        cy: decode_coord(cy),
+                        rx: decode_len(rx),
+                        ry: decode_len(ry),
+                    }),
+                    (Err(e), _, _, _)
+                    | (_, Err(e), _, _)
+                    | (_, _, Err(e), _)
+                    | (_, _, _, Err(e)) => Err(e),
+                }
+            }
             other => {
                 self.done = true;
                 Err(IrError::UnknownOpcode(other))
@@ -550,6 +573,14 @@ pub fn validate_bytecode(bytecode: &[u8]) -> Result<usize, IrError> {
                 check_endpoint(cy)?;
                 drawables += 1;
             }
+            VectorCmd::Ellipse { cx, cy, rx, ry } => {
+                check_endpoint(cx)?;
+                check_endpoint(cy)?;
+                if !rx.is_finite() || !ry.is_finite() || rx <= 0.0 || ry <= 0.0 {
+                    return Err(IrError::InvalidRadius);
+                }
+                drawables += 1;
+            }
         }
     }
 
@@ -639,18 +670,12 @@ fn flush_path(
     *has_close = false;
 }
 
-/// Renders packed vector IR bytecode into a deterministic, self-contained SVG string.
+/// Renders only the inner SVG element sequence (`<path>`, `<circle>`, `<rect>`, `<ellipse>`)
+/// for packed vector IR bytecode without an outer `<svg>` wrapper.
 #[must_use]
-pub fn render_svg(bytecode: &[u8], size: OpticalSize, style: IconStyle) -> String {
-    let mut out = String::with_capacity(bytecode.len() * 6 + 180);
-    let px = size.px();
+pub fn render_svg_inner(bytecode: &[u8], size: OpticalSize, style: IconStyle) -> String {
+    let mut out = String::with_capacity(bytecode.len() * 6 + 64);
     let sw = size.viewbox_stroke_width();
-    let _ = write!(
-        out,
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{px}" height="{px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width=""#
-    );
-    fmt_num(&mut out, sw);
-    out.push_str(r#"" stroke-linecap="round" stroke-linejoin="round">"#);
 
     let mut paint = PaintMode::Stroke;
     let mut path_buf = String::new();
@@ -786,10 +811,454 @@ pub fn render_svg(bytecode: &[u8], size: OpticalSize, style: IconStyle) -> Strin
                 fmt_num(&mut out, sw * 0.5);
                 out.push_str(r#"" fill="currentColor" stroke="none"/>"#);
             }
+            VectorCmd::Ellipse { cx, cy, rx, ry } => {
+                flush_path(&mut out, &mut path_buf, paint, style, &mut path_closed);
+                out.push_str(r#"<ellipse cx=""#);
+                fmt_num(&mut out, cx);
+                out.push_str(r#"" cy=""#);
+                fmt_num(&mut out, cy);
+                out.push_str(r#"" rx=""#);
+                fmt_num(&mut out, rx);
+                out.push_str(r#"" ry=""#);
+                fmt_num(&mut out, ry);
+                out.push('"');
+                push_paint_attrs(&mut out, paint, style, true);
+                out.push_str("/>");
+            }
         }
     }
 
     flush_path(&mut out, &mut path_buf, paint, style, &mut path_closed);
+    out
+}
+
+/// Renders packed vector IR bytecode into a deterministic, self-contained SVG string.
+#[must_use]
+pub fn render_svg(bytecode: &[u8], size: OpticalSize, style: IconStyle) -> String {
+    let inner = render_svg_inner(bytecode, size, style);
+    let mut out = String::with_capacity(inner.len() + 180);
+    let px = size.px();
+    let sw = size.viewbox_stroke_width();
+    let _ = write!(
+        out,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{px}" height="{px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width=""#
+    );
+    fmt_num(&mut out, sw);
+    out.push_str(r#"" stroke-linecap="round" stroke-linejoin="round">"#);
+    out.push_str(&inner);
     out.push_str("</svg>");
     out
+}
+
+fn sanitize_symbol_id(id: &str) -> String {
+    id.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect()
+}
+
+/// Renders one `<symbol>` entry for an SVG sprite sheet with sanitized ID.
+#[must_use]
+pub fn render_svg_symbol(
+    symbol_id: &str,
+    bytecode: &[u8],
+    size: OpticalSize,
+    style: IconStyle,
+) -> String {
+    let safe_id = sanitize_symbol_id(symbol_id);
+    let inner = render_svg_inner(bytecode, size, style);
+    let sw = size.viewbox_stroke_width();
+    let mut out = String::with_capacity(inner.len() + safe_id.len() + 140);
+    out.push_str(r#"<symbol id=""#);
+    out.push_str(&safe_id);
+    out.push_str(r#"" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width=""#);
+    fmt_num(&mut out, sw);
+    out.push_str(r#"" stroke-linecap="round" stroke-linejoin="round">"#);
+    out.push_str(&inner);
+    out.push_str("</symbol>");
+    out
+}
+
+/// Renders a zero-JS, zero-inline-style `<svg><defs><symbol .../></defs></svg>` sprite sheet.
+#[must_use]
+pub fn render_svg_sprite(
+    entries: &[(&str, &[u8])],
+    size: OpticalSize,
+    style: IconStyle,
+) -> String {
+    let mut out = String::with_capacity(entries.len() * 240 + 128);
+    out.push_str(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" class="srx-icon-sprite"><defs>"#,
+    );
+    for &(symbol_id, bytecode) in entries {
+        out.push_str(&render_svg_symbol(symbol_id, bytecode, size, style));
+    }
+    out.push_str("</defs></svg>");
+    out
+}
+
+/// Flattened stroke contour emitted by [`tessellate_icon`] in output pixel coordinates.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TessellatedStroke {
+    pub points: Vec<(f32, f32)>,
+    pub closed: bool,
+    pub dashed: Option<(f32, f32)>,
+}
+
+/// Flattened filled contour emitted by [`tessellate_icon`] in output pixel coordinates.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TessellatedFill {
+    pub points: Vec<(f32, f32)>,
+    pub clockwise: bool,
+    /// `true` when produced by `IconStyle::Filled` soft tint (`0.22` alpha).
+    pub translucent: bool,
+}
+
+/// Pre-tessellated geometry ready for GPU/GPUI `PathBuilder` caching.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TessellatedIcon {
+    pub strokes: Vec<TessellatedStroke>,
+    pub fills: Vec<TessellatedFill>,
+    pub stroke_width_px: f32,
+    pub size_px: f32,
+}
+
+/// Tessellates packed vector IR bytecode into flat pixel-space stroke and fill contours.
+#[must_use]
+pub fn tessellate_icon(bytecode: &[u8], size: OpticalSize, style: IconStyle) -> TessellatedIcon {
+    let size_px = f32::from(size.px());
+    let scale = f64::from(size_px) / 24.0;
+    let stroke_width_px = (size.viewbox_stroke_width() as f64 * scale) as f32;
+    let mut strokes = Vec::new();
+    let mut fills = Vec::new();
+
+    let mut paint = PaintMode::Stroke;
+    let mut cur: Vec<(f64, f64)> = Vec::new();
+    let mut cx = 0.0_f64;
+    let mut cy = 0.0_f64;
+    let mut sx = 0.0_f64;
+    let mut sy = 0.0_f64;
+
+    let flush = |pts: &mut Vec<(f64, f64)>,
+                 closed: bool,
+                 paint_mode: PaintMode,
+                 out_strokes: &mut Vec<TessellatedStroke>,
+                 out_fills: &mut Vec<TessellatedFill>| {
+        if pts.is_empty() {
+            return;
+        }
+        let scaled: Vec<(f32, f32)> = pts
+            .iter()
+            .map(|&(x, y)| ((x * scale) as f32, (y * scale) as f32))
+            .collect();
+        match paint_mode {
+            PaintMode::Stroke | PaintMode::StrokeDashed { .. } => {
+                if matches!(style, IconStyle::Filled) && closed && scaled.len() >= 3 {
+                    out_fills.push(TessellatedFill {
+                        points: scaled.clone(),
+                        clockwise: true,
+                        translucent: true,
+                    });
+                }
+                if scaled.len() >= 2 {
+                    let dashed = match paint_mode {
+                        PaintMode::StrokeDashed { dash_q, gap_q } => Some((
+                            (f64::from(decode_len(dash_q)) * scale) as f32,
+                            (f64::from(decode_len(gap_q)) * scale) as f32,
+                        )),
+                        _ => None,
+                    };
+                    out_strokes.push(TessellatedStroke {
+                        points: scaled,
+                        closed,
+                        dashed,
+                    });
+                }
+            }
+            PaintMode::FillCw | PaintMode::FillCcw => {
+                if scaled.len() >= 3 {
+                    out_fills.push(TessellatedFill {
+                        points: scaled,
+                        clockwise: matches!(paint_mode, PaintMode::FillCw),
+                        translucent: false,
+                    });
+                }
+            }
+        }
+        pts.clear();
+    };
+
+    let emit_closed_shape = |pts: Vec<(f64, f64)>,
+                             paint_mode: PaintMode,
+                             out_strokes: &mut Vec<TessellatedStroke>,
+                             out_fills: &mut Vec<TessellatedFill>| {
+        let mut buf = pts;
+        flush(&mut buf, true, paint_mode, out_strokes, out_fills);
+    };
+
+    for item in VectorIter::new(bytecode) {
+        let Ok(cmd) = item else {
+            break;
+        };
+        match cmd {
+            VectorCmd::StyleStroke => {
+                flush(&mut cur, false, paint, &mut strokes, &mut fills);
+                paint = PaintMode::Stroke;
+            }
+            VectorCmd::StyleStrokeDashed { dash_q, gap_q } => {
+                flush(&mut cur, false, paint, &mut strokes, &mut fills);
+                paint = PaintMode::StrokeDashed { dash_q, gap_q };
+            }
+            VectorCmd::StyleFillCw => {
+                flush(&mut cur, false, paint, &mut strokes, &mut fills);
+                paint = PaintMode::FillCw;
+            }
+            VectorCmd::StyleFillCcw => {
+                flush(&mut cur, false, paint, &mut strokes, &mut fills);
+                paint = PaintMode::FillCcw;
+            }
+            VectorCmd::MoveTo { x, y } => {
+                flush(&mut cur, false, paint, &mut strokes, &mut fills);
+                cx = f64::from(x);
+                cy = f64::from(y);
+                sx = cx;
+                sy = cy;
+                cur.push((cx, cy));
+            }
+            VectorCmd::LineTo { x, y } => {
+                cx = f64::from(x);
+                cy = f64::from(y);
+                cur.push((cx, cy));
+            }
+            VectorCmd::QuadTo {
+                cx: qcx,
+                cy: qcy,
+                x,
+                y,
+            } => {
+                let (ax2, ay2) = (f64::from(x), f64::from(y));
+                let (ax1, ay1) = (f64::from(qcx), f64::from(qcy));
+                for s in 1..=8usize {
+                    let t = (s as f64) / 8.0;
+                    let mt = 1.0 - t;
+                    cur.push((
+                        mt * mt * cx + 2.0 * mt * t * ax1 + t * t * ax2,
+                        mt * mt * cy + 2.0 * mt * t * ay1 + t * t * ay2,
+                    ));
+                }
+                cx = ax2;
+                cy = ay2;
+            }
+            VectorCmd::CubicTo {
+                c1x,
+                c1y,
+                c2x,
+                c2y,
+                x,
+                y,
+            } => {
+                let (ax1, ay1) = (f64::from(c1x), f64::from(c1y));
+                let (ax2, ay2) = (f64::from(c2x), f64::from(c2y));
+                let (ax3, ay3) = (f64::from(x), f64::from(y));
+                for s in 1..=10usize {
+                    let t = (s as f64) / 10.0;
+                    let mt = 1.0 - t;
+                    let x_p = mt * mt * mt * cx
+                        + 3.0 * mt * mt * t * ax1
+                        + 3.0 * mt * t * t * ax2
+                        + t * t * t * ax3;
+                    let y_p = mt * mt * mt * cy
+                        + 3.0 * mt * mt * t * ay1
+                        + 3.0 * mt * t * t * ay2
+                        + t * t * t * ay3;
+                    cur.push((x_p, y_p));
+                }
+                cx = ax3;
+                cy = ay3;
+            }
+            VectorCmd::ArcTo {
+                rx,
+                ry,
+                large_arc,
+                sweep,
+                x,
+                y,
+            } => {
+                let (ax, ay) = (f64::from(x), f64::from(y));
+                tess_sample_arc(
+                    cx,
+                    cy,
+                    f64::from(rx).abs(),
+                    f64::from(ry).abs(),
+                    large_arc,
+                    sweep,
+                    ax,
+                    ay,
+                    &mut cur,
+                );
+                cx = ax;
+                cy = ay;
+            }
+            VectorCmd::Close => {
+                flush(&mut cur, true, paint, &mut strokes, &mut fills);
+                cx = sx;
+                cy = sy;
+            }
+            VectorCmd::Circle { cx: ccx, cy: ccy, r } => {
+                flush(&mut cur, false, paint, &mut strokes, &mut fills);
+                let pts = tess_sample_ellipse(
+                    f64::from(ccx),
+                    f64::from(ccy),
+                    f64::from(r),
+                    f64::from(r),
+                    24,
+                );
+                emit_closed_shape(pts, paint, &mut strokes, &mut fills);
+            }
+            VectorCmd::Ellipse {
+                cx: ecx,
+                cy: ecy,
+                rx,
+                ry,
+            } => {
+                flush(&mut cur, false, paint, &mut strokes, &mut fills);
+                let pts = tess_sample_ellipse(
+                    f64::from(ecx),
+                    f64::from(ecy),
+                    f64::from(rx),
+                    f64::from(ry),
+                    24,
+                );
+                emit_closed_shape(pts, paint, &mut strokes, &mut fills);
+            }
+            VectorCmd::RoundedRect { x, y, w, h, rx } => {
+                flush(&mut cur, false, paint, &mut strokes, &mut fills);
+                let (xf, yf, wf, hf) = (f64::from(x), f64::from(y), f64::from(w), f64::from(h));
+                let rc = f64::from(rx).min(wf * 0.5).min(hf * 0.5).max(0.0);
+                let pts = if rc > 0.0 {
+                    tess_sample_rounded_rect(xf, yf, wf, hf, rc)
+                } else {
+                    vec![(xf, yf), (xf + wf, yf), (xf + wf, yf + hf), (xf, yf + hf)]
+                };
+                emit_closed_shape(pts, paint, &mut strokes, &mut fills);
+            }
+            VectorCmd::Dot { cx: dcx, cy: dcy } => {
+                flush(&mut cur, false, paint, &mut strokes, &mut fills);
+                let r_vb = f64::from(size.viewbox_stroke_width()) * 0.5;
+                let pts = tess_sample_ellipse(f64::from(dcx), f64::from(dcy), r_vb, r_vb, 12);
+                let scaled = pts
+                    .into_iter()
+                    .map(|(x, y)| ((x * scale) as f32, (y * scale) as f32))
+                    .collect();
+                fills.push(TessellatedFill {
+                    points: scaled,
+                    clockwise: true,
+                    translucent: false,
+                });
+            }
+        }
+    }
+
+    flush(&mut cur, false, paint, &mut strokes, &mut fills);
+    TessellatedIcon {
+        strokes,
+        fills,
+        stroke_width_px,
+        size_px,
+    }
+}
+
+fn tess_sample_ellipse(cx: f64, cy: f64, rx: f64, ry: f64, segs: usize) -> Vec<(f64, f64)> {
+    let mut pts = Vec::with_capacity(segs);
+    for i in 0..segs {
+        let a = core::f64::consts::TAU * (i as f64) / (segs as f64);
+        pts.push((cx + rx * a.cos(), cy + ry * a.sin()));
+    }
+    pts
+}
+
+fn tess_sample_rounded_rect(x: f64, y: f64, w: f64, h: f64, r: f64) -> Vec<(f64, f64)> {
+    let mut pts = Vec::with_capacity(20);
+    let frac = core::f64::consts::FRAC_PI_2;
+    let corners = [
+        (x + w - r, y + r, -frac, 0.0),
+        (x + w - r, y + h - r, 0.0, frac),
+        (x + r, y + h - r, frac, core::f64::consts::PI),
+        (x + r, y + r, core::f64::consts::PI, core::f64::consts::PI + frac),
+    ];
+    for (ccx, ccy, a0, a1) in corners {
+        for s in 0..=4usize {
+            let a = a0 + (a1 - a0) * (s as f64) / 4.0;
+            pts.push((ccx + r * a.cos(), ccy + r * a.sin()));
+        }
+    }
+    pts
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tess_sample_arc(
+    x1: f64,
+    y1: f64,
+    mut rx: f64,
+    mut ry: f64,
+    large_arc: bool,
+    sweep: bool,
+    x2: f64,
+    y2: f64,
+    out: &mut Vec<(f64, f64)>,
+) {
+    if (x2 - x1).abs() < 1e-6 && (y2 - y1).abs() < 1e-6 {
+        return;
+    }
+    if rx < 1e-6 || ry < 1e-6 {
+        out.push((x2, y2));
+        return;
+    }
+    let dx2 = (x1 - x2) * 0.5;
+    let dy2 = (y1 - y2) * 0.5;
+    let lambda = (dx2 * dx2) / (rx * rx) + (dy2 * dy2) / (ry * ry);
+    if lambda > 1.0 {
+        let s = lambda.sqrt();
+        rx *= s;
+        ry *= s;
+    }
+    let rx2 = rx * rx;
+    let ry2 = ry * ry;
+    let x1p2 = dx2 * dx2;
+    let y1p2 = dy2 * dy2;
+    let num = (rx2 * ry2 - rx2 * y1p2 - ry2 * x1p2).max(0.0);
+    let den = (rx2 * y1p2 + ry2 * x1p2).max(1e-9);
+    let sign = if large_arc == sweep { -1.0 } else { 1.0 };
+    let coef = sign * (num / den).sqrt();
+    let cxp = coef * (rx * dy2 / ry);
+    let cyp = coef * (-ry * dx2 / rx);
+    let cx = cxp + (x1 + x2) * 0.5;
+    let cy = cyp + (y1 + y2) * 0.5;
+    let angle = |ux: f64, uy: f64, vx: f64, vy: f64| -> f64 {
+        let dot = ux * vx + uy * vy;
+        let det = ux * vy - uy * vx;
+        det.atan2(dot)
+    };
+    let vx1 = (dx2 - cxp) / rx;
+    let vy1 = (dy2 - cyp) / ry;
+    let vx2 = (-dx2 - cxp) / rx;
+    let vy2 = (-dy2 - cyp) / ry;
+    let theta1 = angle(1.0, 0.0, vx1, vy1);
+    let mut dtheta = angle(vx1, vy1, vx2, vy2);
+    if !sweep && dtheta > 0.0 {
+        dtheta -= core::f64::consts::TAU;
+    } else if sweep && dtheta < 0.0 {
+        dtheta += core::f64::consts::TAU;
+    }
+    let steps = ((dtheta.abs() / (core::f64::consts::PI / 12.0)).ceil() as usize).clamp(4, 24);
+    for s in 1..=steps {
+        let t = (s as f64) / (steps as f64);
+        let a = theta1 + dtheta * t;
+        out.push((cx + rx * a.cos(), cy + ry * a.sin()));
+    }
 }

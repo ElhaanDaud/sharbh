@@ -1,10 +1,12 @@
 //! Registry integrity, WCAG AA/AAA contrast, and fallback checks (`VER-SURF-34`, `INV-SURF-13`).
 
 use srx_icons::{
-    ColorToken, DefaultIconRegistry, GlyphGroup, IconMode, IconRegistry, IconStyle, OpticalSize,
-    SHARBH_PUA_END, SHARBH_PUA_START, TRINITY_VECTORS, ThemeVariant, contrast_ratio,
-    group_specs, is_bidi_control, meets_wcag_aa, meets_wcag_aaa, total_embedded_bytes,
-    total_trinity_vector_bytes, validate_bytecode, validate_repo_icon,
+    ColorToken, DefaultIconRegistry, GlyphGroup, IconId, IconMode, IconRegistry, IconStyle,
+    NERD_V3_COMPAT_VECTORS, OpticalSize, SHARBH_PUA_END, SHARBH_PUA_START, TRINITY_VECTORS,
+    ThemeVariant, TrinityIcon, UI_ICON_SPECS, UiIcon, contrast_ratio, group_specs, is_bidi_control,
+    lookup_any_vector, meets_wcag_aa, meets_wcag_aaa, render_svg_sprite, tessellate_icon,
+    total_embedded_bytes, total_trinity_vector_bytes, total_ui_vector_bytes,
+    unique_nerd_vector_bytes, validate_bytecode, validate_repo_icon,
 };
 use std::collections::HashSet;
 
@@ -345,4 +347,122 @@ fn is_bidi_control_is_publicly_exported() {
     assert!(is_bidi_control('\u{2066}'));
     assert!(is_bidi_control('\u{061C}'));
     assert!(!is_bidi_control('a'));
+}
+
+#[test]
+fn phase2_ui_icons_nerd_vectors_sprite_and_tessellator() {
+    assert_eq!(TrinityIcon::ALL.len(), 55);
+    assert_eq!(UiIcon::ALL.len(), 150);
+    assert_eq!(UI_ICON_SPECS.len(), 150);
+    assert_eq!(NERD_V3_COMPAT_VECTORS.len(), 421);
+
+    let reg = DefaultIconRegistry::new();
+    let mut trinity_ids = HashSet::new();
+    for (idx, &ti) in TrinityIcon::ALL.iter().enumerate() {
+        assert_eq!(ti.index(), idx);
+        assert_eq!(ti.pua(), SHARBH_PUA_START + idx as u32);
+        assert_eq!(ti.id(), reg.all_specs()[idx].id);
+        assert!(trinity_ids.insert(ti.id()));
+    }
+
+    let mut ui_ids = HashSet::new();
+    for (idx, spec) in UI_ICON_SPECS.iter().enumerate() {
+        assert_eq!(spec.icon, UiIcon::ALL[idx]);
+        assert!(
+            ui_ids.insert(spec.id),
+            "duplicate UI icon id: {}",
+            spec.id
+        );
+        assert!(
+            !trinity_ids.contains(spec.id),
+            "UI icon collides with Trinity id: {}",
+            spec.id
+        );
+        assert_eq!(spec.license_tag, "MIT");
+        assert!(!spec.a11y_label.trim().is_empty());
+        assert!(
+            spec.a11y_label.split_whitespace().count() <= 6,
+            "a11y_label too long on {}: {}",
+            spec.id,
+            spec.a11y_label
+        );
+        assert!(
+            !spec.a11y_label.contains('\''),
+            "contraction in a11y_label on {}: {}",
+            spec.id,
+            spec.a11y_label
+        );
+        let lower_lbl = spec.a11y_label.to_ascii_lowercase();
+        for banned in ["utilize", "leverage", "ensure"] {
+            assert!(
+                !lower_lbl.contains(banned),
+                "forbidden verb `{banned}` in a11y_label on {}",
+                spec.id
+            );
+        }
+        assert!(spec.tui_unicode.chars().all(|c| (c as u32) <= 0xFFFF));
+        assert!(!spec.tui_ascii.is_empty() && spec.tui_ascii.chars().all(|c| c.is_ascii_graphic()));
+
+        let cmds = validate_bytecode(spec.vector)
+            .unwrap_or_else(|e| panic!("UI IR invalid for {}: {e}", spec.id));
+        assert!(cmds >= 1);
+        let tess = tessellate_icon(spec.vector, OpticalSize::Size24, IconStyle::Filled);
+        assert!(
+            !tess.strokes.is_empty() || !tess.fills.is_empty(),
+            "empty tessellation for UI icon {}",
+            spec.id
+        );
+        let svg = spec.render_svg(OpticalSize::Size24, IconStyle::Outline);
+        assert!(
+            validate_repo_icon(&format!("{}.svg", spec.id), svg.as_bytes()).is_ok(),
+            "UI SVG rejected for {}: {svg}",
+            spec.id
+        );
+    }
+
+    for &(cp, name, bytecode) in NERD_V3_COMPAT_VECTORS {
+        let cmds = validate_bytecode(bytecode)
+            .unwrap_or_else(|e| panic!("Nerd v3 IR invalid for U+{cp:04X} ({name}): {e}"));
+        assert!(cmds >= 1);
+        let tess = tessellate_icon(bytecode, OpticalSize::Size24, IconStyle::Outline);
+        assert!(
+            !tess.strokes.is_empty() || !tess.fills.is_empty(),
+            "empty tessellation for Nerd v3 U+{cp:04X} ({name})"
+        );
+        let svg = srx_icons::render_svg(bytecode, OpticalSize::Size24, IconStyle::Outline);
+        assert!(
+            validate_repo_icon(&format!("{name}.svg"), svg.as_bytes()).is_ok(),
+            "Nerd v3 SVG rejected for {name}: {svg}"
+        );
+    }
+
+    assert!(total_ui_vector_bytes() < 16_384);
+    assert!(unique_nerd_vector_bytes() < 32_768);
+    assert!(lookup_any_vector("sharbh-mark").is_some());
+    assert!(lookup_any_vector("git-branch").is_some());
+    assert!(lookup_any_vector("dev_git").is_some());
+    assert!(lookup_any_vector("does-not-exist").is_none());
+
+    let id = IconId::Ui(UiIcon::GitBranch);
+    assert_eq!(id.id(), "git-branch");
+    assert!(!id.tessellate(OpticalSize::Size16, IconStyle::Outline).strokes.is_empty());
+
+    // Combined 205-symbol SVG sprite sheet passes validate_repo_icon with zero style=/URLs.
+    let mut owned_ids: Vec<(String, &'static [u8])> = Vec::with_capacity(205);
+    for spec in reg.all_specs() {
+        owned_ids.push((format!("srx-i-{}", spec.id), spec.vector));
+    }
+    for spec in UI_ICON_SPECS {
+        owned_ids.push((format!("srx-i-{}", spec.id), spec.vector));
+    }
+    let pairs: Vec<(&str, &[u8])> = owned_ids.iter().map(|(s, b)| (s.as_str(), *b)).collect();
+    let sprite = render_svg_sprite(&pairs, OpticalSize::Size24, IconStyle::Outline);
+    assert!(sprite.contains(r#"id="srx-i-sharbh-mark""#));
+    assert!(sprite.contains(r#"id="srx-i-git-branch""#));
+    assert!(!sprite.contains("style="));
+    assert!(
+        validate_repo_icon("icons.svg", sprite.as_bytes()).is_ok(),
+        "combined sprite rejected by validate_repo_icon (len={})",
+        sprite.len()
+    );
 }
