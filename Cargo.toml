@@ -60,6 +60,7 @@ exclude = [
     "crates/srx-arcade-sys",
     "shulni",
     "prangri",
+    "gateway",
     "opencode",
     "orca",
     "rscode",

@@ -27,3 +27,8 @@
 	path = zed
 	url = git@github.com:zed-industries/zed.git
 	branch = main
+[submodule "gateway"]
+	path = gateway
+	url = git@github.com:SharbhDev/gateway.git
+	branch = main
+	update = merge

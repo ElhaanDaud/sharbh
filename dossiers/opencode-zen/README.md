@@ -214,7 +214,7 @@ flowchart LR
 
 * **First-class `UserGlobal` `Interop`:** Registers `opencode-zen` (`MeteredPayg`) and `opencode-go` (`QuotaPack`) in `StaticModelCatalog` with fail-closed `allow_paid_spillover = false` (`ADR-0014`).
 * **Rolling-window quota correctness:** Replaces permanent quarantine on long `429` delays with auto-recovering `QuarantineState::QuotaDepleted` (`status = 'cooldown'`, `reason_code = "quota_*"`, `consecutive_faults = 0`).
-* **Self-hostable `MIT` alternative:** Specifies `Sharbh Gateway` (`metered` and `pack` in `SharbhDev/sharbh-gateway`) with transparent `wholesale_usd_micros` caps, zero payload logging, and Ed25519 `X-Srx-Route-Attestation` headers.
+* **Self-hostable `MIT` alternative:** Specifies `Sharbh Gateway` (`metered` and `pack` in `SharbhDev/gateway`) with transparent `wholesale_usd_micros` caps, zero payload logging, and Ed25519 `X-Srx-Route-Attestation` headers.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

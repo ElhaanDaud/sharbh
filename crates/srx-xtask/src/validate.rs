@@ -262,6 +262,7 @@ fn check_cleanroom_assets(repo_root: &Path, errors: &mut Vec<String>) {
         "yantra",
         "shulni",
         "prangri",
+        "gateway",
         "zed",
         "node_modules",
     ];

@@ -16,7 +16,7 @@ Sharbh operates as a bootstrapped, high-margin software company (`$1M–$20M ARR
 Commercial revenue comes from a **two-pillar model** that never forces lock-in or breaks `AirgapLocal` defaults:
 
 1. **Pillar 1 — Enterprise Control Plane and Signed Air-Gap Supply Chain (Primary High-Margin Engine):** A separate, self-hosted commercial offering (`SharbhDev/sharbh-enterprise`) sold to regulated and air-gapped enterprises (CISO and VP of Engineering buyers). Zero customer source code, bearer keys, or telemetry leave customer infrastructure. Go-to-market uses a two-stage adoption path: free `MIT` CLI/TUI + OS sandbox + `Cedar` policy + guest-agent wrapper adoption first, converted via fixed-scope `$15k–$50k` Design Partner pilots (`100%` creditable toward Year-1 licensing) into annual contracts priced by an **Annual Platform Base plus Tiered Developer Seat Bands**.
-2. **Pillar 2 — `Sharbh Gateway` (Optional Post-`v0.1.0` GA Convenience Revenue):** An opt-in, self-hostable `MIT` sibling repository (`SharbhDev/sharbh-gateway` at `api.sharbh.dev` and `console.sharbh.dev`, specified in [platforms.md](./platforms.md) and [ADR-0014](../adr/0014-platforms.md)). After `v0.1.0` GA, it offers prepaid `metered` PAYG routing and quota-capped monthly `pack` tiers denominated in `wholesale_usd_micros` with zero uncapped GPU subsidies. It is never mandatory, never active in `AirgapLocal`, and never adds markup to `BYOK` or local inference.
+2. **Pillar 2 — `Sharbh Gateway` (Optional Post-`v0.1.0` GA Convenience Revenue):** An opt-in, self-hostable `MIT` sibling repository (`SharbhDev/gateway` at `api.sharbh.dev` and `console.sharbh.dev`, specified in [platforms.md](./platforms.md) and [ADR-0014](../adr/0014-platforms.md)). After `v0.1.0` GA, it offers prepaid `metered` PAYG routing and quota-capped monthly `pack` tiers denominated in `wholesale_usd_micros` with zero uncapped GPU subsidies. It is never mandatory, never active in `AirgapLocal`, and never adds markup to `BYOK` or local inference.
 
 ### Four-Document Scope Split
 
@@ -160,7 +160,7 @@ Sharbh separates all software artifacts into four distinct tiers so commercial c
 | :--- | :--- | :--- | :--- | :--- |
 | **Runtime Workspace** | Public repo (`crates/`) | `MIT` | `44` planned crates (`34 + 3 + 2 + 5 = 44` per [roadmap.md](./roadmap.md)) | **Zero (Forbidden)** |
 | **Repository Tooling** | Public repo (`crates/srx-*`) | `MIT` | `7` standalone tools (`srx-xtask`, `srx-docgen`, `srx-track`, `srx-flow`, `srx-research`, `srx-dossier`, `srx-site`) | **Zero (Forbidden)** |
-| **Opt-In Sibling Platforms** | `SharbhDev/sharbh-hub`, `SharbhDev/sharbh-gateway` | `MIT` | Static `Hub` snapshot (`< 2 MiB`) and post-GA `Gateway` (`metered`/`pack`, [platforms.md](./platforms.md)) | Optional Gateway quota only |
+| **Opt-In Sibling Platforms** | `SharbhDev/sharbh-hub`, `SharbhDev/gateway` | `MIT` | Static `Hub` snapshot (`< 2 MiB`) and post-GA `Gateway` (`metered`/`pack`, [platforms.md](./platforms.md)) | Optional Gateway quota only |
 | **Commercial Enterprise** | Private repo (`sharbh-enterprise`) | Commercial | `srx-control`, `srx-mirror`, `srx-oracle-runner`, compliance packs, LTS air-gap bundles | **Yes (Exclusive)** |
 
 The private repository consumes versioned `MIT` `srx-*` crates and `Sharbh Hub` `TUF` + `DSSE` manifest schemas one-way with `NOTICE` attribution. Zero commercial code, closed dependency, or license check flows back into the `MIT` repository.
@@ -567,7 +567,7 @@ This section enumerates every repository file, schema contract, external commerc
 
 * **Corporate, IP, Trade, and Insurance Setup:** Form operating entity (EIN, bank, D-U-N-S), execute founder IP assignment (preserving `MIT` grant on OSS crates), file `Sharbh` and `srx` trademarks (Class 9 / Class 42), bind `$2M+` Tech E&O + Cyber Liability COI, submit US BIS EAR `ECCN 5D002` filings (TSU for `MIT`, ENC 740.17 for closed Control Plane), configure automated source escrow for `srx-control`, and prepare the four-document legal kit (Mutual NDA, `90-day` Pilot SOW, Self-Hosted MSA/SLA, Zero-Data-Access Security Addendum).
 * **Commercial Signing and Distribution Pipeline:** Procure Apple Developer ID Application + Installer certs (`notarytool` stapling), Windows HSM Authenticode cert, dedicated YubiHSM/KMS release signing root, and durable immutable S3/R2 + private OCI mirror storage.
-* **Opt-In Sibling `MIT` Repositories (`ADR-0014`):** `SharbhDev/sharbh-hub` (static `TUF` + `DSSE` catalog snapshot) and `SharbhDev/sharbh-gateway` (post-`v0.1.0` GA `metered`/`pack` gateway).
+* **Opt-In Sibling `MIT` Repositories (`ADR-0014`):** `SharbhDev/sharbh-hub` (static `TUF` + `DSSE` catalog snapshot) and `SharbhDev/gateway` (post-`v0.1.0` GA `metered`/`pack` gateway).
 * **Private Commercial Repository (`sharbh-enterprise`):**
   * `srx-control` (Phase 1 stateless Git/CI binary -> Phase 2 HA `serve` mode with PostgreSQL + S3 Object-Lock WORM, `2-of-3` SoD quorum, SSO/SCIM/RBAC, Prometheus `/metrics`, `EntitlementManifestV1` attestation-only degradation).
   * `srx-mirror` (automated OSV/RustSec/GHSA -> signed `srx-advisory.db` builder reusing `Sharbh Hub` `TUF` + `DSSE` schemas and customer-scoped release distribution mirror).
