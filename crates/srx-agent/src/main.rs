@@ -282,7 +282,9 @@ async fn run_agent_cli(args: &[String], as_json: bool) -> Result<(), String> {
         .with_protocol(protocol);
     let mut cfg = AgentLoopConfig::for_workspace(workspace, model);
     cfg.max_turns = max_turns;
-    let mut runner = AgentLoopRunner::new(transport, cfg).map_err(|e| e.to_string())?;
+    let mut runner = AgentLoopRunner::new(transport, cfg)
+        .map_err(|e| e.to_string())?
+        .with_command_runner(std::sync::Arc::new(srx_agent::OsCommandRunner));
     let outcome = runner
         .run_prompt(&prompt, CancelToken::new(), |ev| {
             if !as_json && let AgentTurnEvent::AssistantDelta { text, .. } = ev {

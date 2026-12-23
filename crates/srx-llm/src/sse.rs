@@ -18,10 +18,14 @@ pub enum WireProtocol {
     SrxLoopback,
     /// OpenAI Chat Completions JSON and SSE protocol (`/v1/chat/completions`).
     OpenAiChat,
+    /// OpenAI Responses API JSON and SSE protocol (`/v1/responses`).
+    OpenAiResponses,
     /// Anthropic Messages JSON and SSE protocol (`/v1/messages`).
     AnthropicMessages,
-    /// OpenAI Responses JSON and SSE protocol (`/v1/responses`, used by OpenCode Zen).
-    OpenAiResponses,
+    /// Google Gemini `streamGenerateContent` protocol.
+    GoogleGemini,
+    /// AWS Bedrock Converse protocol.
+    AwsBedrockConverse,
 }
 
 impl WireProtocol {
@@ -30,8 +34,10 @@ impl WireProtocol {
         match self {
             Self::SrxLoopback => "/v1/complete",
             Self::OpenAiChat => "/v1/chat/completions",
-            Self::AnthropicMessages => "/v1/messages",
             Self::OpenAiResponses => "/v1/responses",
+            Self::AnthropicMessages => "/v1/messages",
+            Self::GoogleGemini => "/v1beta/models/generateContent",
+            Self::AwsBedrockConverse => "/converse",
         }
     }
 
@@ -40,10 +46,12 @@ impl WireProtocol {
         match raw.to_ascii_lowercase().as_str() {
             "srx" | "loopback" | "srx-loopback" => Some(Self::SrxLoopback),
             "openai" | "openai-chat" | "chat" => Some(Self::OpenAiChat),
-            "anthropic" | "anthropic-messages" | "messages" => Some(Self::AnthropicMessages),
-            "responses" | "openai-responses" | "opencode-zen-responses" => {
+            "openai-responses" | "responses" | "opencode-zen-responses" => {
                 Some(Self::OpenAiResponses)
             }
+            "anthropic" | "anthropic-messages" | "messages" => Some(Self::AnthropicMessages),
+            "google" | "gemini" | "google-gemini" => Some(Self::GoogleGemini),
+            "bedrock" | "aws-bedrock" | "converse" => Some(Self::AwsBedrockConverse),
             _ => None,
         }
     }
@@ -60,6 +68,8 @@ pub struct SseEvent {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ParsedSseDelta {
     pub text_delta: String,
+    pub reasoning_delta: String,
+    pub tool_call_delta: Option<String>,
     pub usage: Option<LlmUsage>,
     pub done: bool,
 }
@@ -366,6 +376,29 @@ pub fn build_provider_request_body(
     req: &LlmRequest,
     stream: bool,
 ) -> Result<String, LlmError> {
+    build_provider_request_body_ext(protocol, req, &crate::LlmRequestExtras::default(), stream)
+}
+
+/// Builds the JSON HTTP request body with optional native tools, reasoning, and vision attachments.
+pub fn build_provider_request_body_ext(
+    protocol: WireProtocol,
+    req: &LlmRequest,
+    extras: &crate::LlmRequestExtras,
+    stream: bool,
+) -> Result<String, LlmError> {
+    for att in &extras.attachments {
+        att.validate()?;
+    }
+    let parsed_tools: Option<serde_json::Value> = extras
+        .tools_json
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| {
+            serde_json::from_str::<serde_json::Value>(s).map_err(|e| LlmError::TransportFailed {
+                detail: format!("invalid tools_json: {e}"),
+            })
+        })
+        .transpose()?;
     let use_cache = req.cache_retention != crate::CacheRetention::None;
     match protocol {
         WireProtocol::SrxLoopback => {
@@ -375,7 +408,29 @@ pub fn build_provider_request_body(
         }
         WireProtocol::OpenAiChat => {
             validate_provider_model_id(&req.model_id)?;
-            let messages = parse_messages_value(&req.messages_json);
+            let mut messages = parse_messages_value(&req.messages_json);
+            if !extras.attachments.is_empty()
+                && let Some(last_obj) = messages
+                    .as_array_mut()
+                    .and_then(|arr| arr.last_mut())
+                    .and_then(serde_json::Value::as_object_mut)
+            {
+                let text = last_obj
+                    .get("content")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
+                let mut parts = vec![serde_json::json!({ "type": "text", "text": text })];
+                for att in &extras.attachments {
+                    parts.push(serde_json::json!({
+                        "type": "image_url",
+                        "image_url": {
+                            "url": format!("data:{};base64,{}", att.media_type, att.base64_data)
+                        }
+                    }));
+                }
+                last_obj.insert("content".to_owned(), serde_json::Value::Array(parts));
+            }
             let mut body = serde_json::json!({
                 "model": req.model_id,
                 "messages": messages,
@@ -395,77 +450,18 @@ pub fn build_provider_request_body(
                         serde_json::Value::String(hex_32(&req.prefix_hash.0.0)),
                     );
                 }
+                if let Some(tools) = parsed_tools {
+                    obj.insert("tools".to_owned(), tools);
+                }
+                if let Some(tc) = &extras.tool_choice {
+                    obj.insert("tool_choice".to_owned(), serde_json::json!(tc));
+                }
+                if let Some(effort) = &extras.reasoning_effort {
+                    obj.insert("reasoning_effort".to_owned(), serde_json::json!(effort));
+                }
             }
             serde_json::to_string(&body).map_err(|e| LlmError::TransportFailed {
                 detail: e.to_string(),
-            })
-        }
-        WireProtocol::AnthropicMessages => {
-            validate_provider_model_id(&req.model_id)?;
-            let raw_messages = parse_messages_value(&req.messages_json);
-            let mut system_blocks: Vec<serde_json::Value> = Vec::new();
-            let mut messages: Vec<serde_json::Value> = Vec::new();
-            if let serde_json::Value::Array(items) = raw_messages {
-                for item in items {
-                    let is_system = item
-                        .get("role")
-                        .and_then(serde_json::Value::as_str)
-                        .is_some_and(|r| r == "system");
-                    if is_system {
-                        if let Some(content) = item.get("content") {
-                            match content {
-                                serde_json::Value::String(s) => {
-                                    system_blocks.push(serde_json::json!({
-                                        "type": "text",
-                                        "text": s,
-                                    }));
-                                }
-                                serde_json::Value::Array(arr) => {
-                                    system_blocks.extend(arr.iter().cloned());
-                                }
-                                _ => {}
-                            }
-                        }
-                    } else {
-                        messages.push(item);
-                    }
-                }
-            }
-            let mut breakpoints_used = 0usize;
-            if use_cache
-                && let Some(last) = system_blocks
-                    .last_mut()
-                    .and_then(serde_json::Value::as_object_mut)
-            {
-                last.insert(
-                    "cache_control".to_owned(),
-                    serde_json::json!({ "type": "ephemeral" }),
-                );
-                breakpoints_used += 1;
-            }
-            if use_cache && breakpoints_used < 4 && messages.len() >= 2 {
-                let target_idx = messages.len() - 2;
-                if let Some(obj) = messages[target_idx].as_object_mut()
-                    && let Some(content) = obj.remove("content")
-                {
-                    obj.insert("content".to_owned(), content_to_ephemeral_blocks(content));
-                }
-            }
-            let mut body = serde_json::Map::new();
-            body.insert("model".to_owned(), serde_json::json!(req.model_id));
-            if !system_blocks.is_empty() {
-                body.insert("system".to_owned(), serde_json::Value::Array(system_blocks));
-            }
-            body.insert("messages".to_owned(), serde_json::Value::Array(messages));
-            body.insert(
-                "max_tokens".to_owned(),
-                serde_json::json!(req.max_output_tokens),
-            );
-            body.insert("stream".to_owned(), serde_json::json!(stream));
-            serde_json::to_string(&serde_json::Value::Object(body)).map_err(|e| {
-                LlmError::TransportFailed {
-                    detail: e.to_string(),
-                }
             })
         }
         WireProtocol::OpenAiResponses => {
@@ -508,6 +504,200 @@ pub fn build_provider_request_body(
                 body.insert(
                     "prompt_cache_key".to_owned(),
                     serde_json::Value::String(hex_32(&req.prefix_hash.0.0)),
+                );
+            }
+            if let Some(tools) = parsed_tools {
+                body.insert("tools".to_owned(), tools);
+            }
+            if let Some(effort) = &extras.reasoning_effort {
+                body.insert(
+                    "reasoning".to_owned(),
+                    serde_json::json!({ "effort": effort }),
+                );
+            }
+            serde_json::to_string(&serde_json::Value::Object(body)).map_err(|e| {
+                LlmError::TransportFailed {
+                    detail: e.to_string(),
+                }
+            })
+        }
+        WireProtocol::AnthropicMessages => {
+            validate_provider_model_id(&req.model_id)?;
+            let raw_messages = parse_messages_value(&req.messages_json);
+            let mut system_blocks: Vec<serde_json::Value> = Vec::new();
+            let mut messages: Vec<serde_json::Value> = Vec::new();
+            if let serde_json::Value::Array(items) = raw_messages {
+                for item in items {
+                    let is_system = item
+                        .get("role")
+                        .and_then(serde_json::Value::as_str)
+                        .is_some_and(|r| r == "system");
+                    if is_system {
+                        if let Some(content) = item.get("content") {
+                            match content {
+                                serde_json::Value::String(s) => {
+                                    system_blocks.push(serde_json::json!({
+                                        "type": "text",
+                                        "text": s,
+                                    }));
+                                }
+                                serde_json::Value::Array(arr) => {
+                                    system_blocks.extend(arr.iter().cloned());
+                                }
+                                _ => {}
+                            }
+                        }
+                    } else {
+                        messages.push(item);
+                    }
+                }
+            }
+            if !extras.attachments.is_empty()
+                && let Some(last_obj) = messages.last_mut().and_then(serde_json::Value::as_object_mut)
+            {
+                let text = last_obj
+                    .get("content")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
+                let mut blocks = vec![serde_json::json!({ "type": "text", "text": text })];
+                for att in &extras.attachments {
+                    blocks.push(serde_json::json!({
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": att.media_type,
+                            "data": att.base64_data,
+                        }
+                    }));
+                }
+                last_obj.insert("content".to_owned(), serde_json::Value::Array(blocks));
+            }
+            let mut breakpoints_used = 0usize;
+            if use_cache
+                && let Some(last) = system_blocks
+                    .last_mut()
+                    .and_then(serde_json::Value::as_object_mut)
+            {
+                last.insert(
+                    "cache_control".to_owned(),
+                    serde_json::json!({ "type": "ephemeral" }),
+                );
+                breakpoints_used += 1;
+            }
+            if use_cache && breakpoints_used < 4 && messages.len() >= 2 {
+                let target_idx = messages.len() - 2;
+                if let Some(obj) = messages[target_idx].as_object_mut()
+                    && let Some(content) = obj.remove("content")
+                {
+                    obj.insert("content".to_owned(), content_to_ephemeral_blocks(content));
+                }
+            }
+            let mut body = serde_json::Map::new();
+            body.insert("model".to_owned(), serde_json::json!(req.model_id));
+            if !system_blocks.is_empty() {
+                body.insert("system".to_owned(), serde_json::Value::Array(system_blocks));
+            }
+            body.insert("messages".to_owned(), serde_json::Value::Array(messages));
+            body.insert(
+                "max_tokens".to_owned(),
+                serde_json::json!(req.max_output_tokens),
+            );
+            body.insert("stream".to_owned(), serde_json::json!(stream));
+            if let Some(tools) = parsed_tools {
+                body.insert("tools".to_owned(), tools);
+            }
+            if let Some(effort) = &extras.reasoning_effort {
+                let budget = match effort.as_str() {
+                    "high" => 8192u32,
+                    "medium" => 4096,
+                    _ => 1024,
+                };
+                body.insert(
+                    "thinking".to_owned(),
+                    serde_json::json!({ "type": "enabled", "budget_tokens": budget }),
+                );
+            }
+            serde_json::to_string(&serde_json::Value::Object(body)).map_err(|e| {
+                LlmError::TransportFailed {
+                    detail: e.to_string(),
+                }
+            })
+        }
+        WireProtocol::GoogleGemini => {
+            validate_provider_model_id(&req.model_id)?;
+            let mut contents = Vec::new();
+            if let serde_json::Value::Array(items) = parse_messages_value(&req.messages_json) {
+                for item in items {
+                    let role = match item.get("role").and_then(serde_json::Value::as_str) {
+                        Some("assistant") => "model",
+                        _ => "user",
+                    };
+                    let text = item
+                        .get("content")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default();
+                    let mut parts = vec![serde_json::json!({ "text": text })];
+                    if role == "user" && !extras.attachments.is_empty() {
+                        for att in &extras.attachments {
+                            parts.push(serde_json::json!({
+                                "inlineData": {
+                                    "mimeType": att.media_type,
+                                    "data": att.base64_data,
+                                }
+                            }));
+                        }
+                    }
+                    contents.push(serde_json::json!({ "role": role, "parts": parts }));
+                }
+            }
+            let mut body = serde_json::Map::new();
+            body.insert("contents".to_owned(), serde_json::Value::Array(contents));
+            body.insert(
+                "generationConfig".to_owned(),
+                serde_json::json!({ "maxOutputTokens": req.max_output_tokens }),
+            );
+            if let Some(tools) = parsed_tools {
+                body.insert(
+                    "tools".to_owned(),
+                    serde_json::json!([{ "functionDeclarations": tools }]),
+                );
+            }
+            serde_json::to_string(&serde_json::Value::Object(body)).map_err(|e| {
+                LlmError::TransportFailed {
+                    detail: e.to_string(),
+                }
+            })
+        }
+        WireProtocol::AwsBedrockConverse => {
+            validate_provider_model_id(&req.model_id)?;
+            let mut messages = Vec::new();
+            if let serde_json::Value::Array(items) = parse_messages_value(&req.messages_json) {
+                for item in items {
+                    let role = match item.get("role").and_then(serde_json::Value::as_str) {
+                        Some("assistant") => "assistant",
+                        _ => "user",
+                    };
+                    let text = item
+                        .get("content")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default();
+                    messages.push(serde_json::json!({
+                        "role": role,
+                        "content": [{ "text": text }],
+                    }));
+                }
+            }
+            let mut body = serde_json::Map::new();
+            body.insert("messages".to_owned(), serde_json::Value::Array(messages));
+            body.insert(
+                "inferenceConfig".to_owned(),
+                serde_json::json!({ "maxTokens": req.max_output_tokens }),
+            );
+            if let Some(tools) = parsed_tools {
+                body.insert(
+                    "toolConfig".to_owned(),
+                    serde_json::json!({ "tools": tools }),
                 );
             }
             serde_json::to_string(&serde_json::Value::Object(body)).map_err(|e| {
@@ -581,6 +771,8 @@ pub fn parse_sse_event(
                 .unwrap_or(false);
             Ok(ParsedSseDelta {
                 text_delta,
+                reasoning_delta: String::new(),
+                tool_call_delta: None,
                 usage: None,
                 done,
             })
@@ -596,15 +788,21 @@ pub fn parse_sse_event(
                     if let Some(content) = d.get("content").and_then(serde_json::Value::as_str) {
                         delta.text_delta.push_str(content);
                     }
+                    if let Some(reasoning) = d
+                        .get("reasoning_content")
+                        .and_then(serde_json::Value::as_str)
+                    {
+                        delta.reasoning_delta.push_str(reasoning);
+                    }
                     if let Some(tc) = d.get("tool_calls")
                         && !tc.is_null()
+                        && let Ok(serialized) = serde_json::to_string(tc)
                     {
+                        delta.tool_call_delta = Some(serialized.clone());
                         if !delta.text_delta.is_empty() {
                             delta.text_delta.push('\n');
                         }
-                        if let Ok(serialized) = serde_json::to_string(tc) {
-                            delta.text_delta.push_str(&serialized);
-                        }
+                        delta.text_delta.push_str(&serialized);
                     }
                 }
                 if choice.get("finish_reason").is_some_and(|v| !v.is_null()) {
@@ -629,19 +827,75 @@ pub fn parse_sse_event(
             }
             Ok(delta)
         }
+        WireProtocol::OpenAiResponses => {
+            let mut delta = ParsedSseDelta::default();
+            let ev_type = event_name
+                .or_else(|| val.get("type").and_then(serde_json::Value::as_str))
+                .unwrap_or_default();
+            match ev_type {
+                "response.output_text.delta" => {
+                    if let Some(t) = val.get("delta").and_then(serde_json::Value::as_str) {
+                        delta.text_delta.push_str(t);
+                    }
+                }
+                "response.reasoning_summary_text.delta" => {
+                    if let Some(t) = val.get("delta").and_then(serde_json::Value::as_str) {
+                        delta.reasoning_delta.push_str(t);
+                    }
+                }
+                "response.function_call_arguments.delta" => {
+                    if let Some(t) = val.get("delta").and_then(serde_json::Value::as_str) {
+                        delta.tool_call_delta = Some(t.to_owned());
+                    }
+                }
+                "response.completed" | "response.incomplete" => {
+                    delta.done = true;
+                    if let Some(u) = val
+                        .get("response")
+                        .and_then(|r| r.get("usage"))
+                        .filter(|v| !v.is_null())
+                    {
+                        delta.usage = Some(parse_responses_usage(u));
+                    }
+                }
+                "response.failed" => {
+                    return Err(LlmError::TransportFailed {
+                        detail: "OpenAI Responses stream failed".to_owned(),
+                    });
+                }
+                _ => {}
+            }
+            Ok(delta)
+        }
         WireProtocol::AnthropicMessages => {
             let mut delta = ParsedSseDelta::default();
             let ev_type = event_name
                 .or_else(|| val.get("type").and_then(serde_json::Value::as_str))
                 .unwrap_or_default();
             match ev_type {
-                "content_block_delta" => {
-                    if let Some(text) = val
-                        .get("delta")
-                        .and_then(|d| d.get("text"))
-                        .and_then(serde_json::Value::as_str)
+                "content_block_start" => {
+                    if let Some(cb) = val.get("content_block")
+                        && cb.get("type").and_then(serde_json::Value::as_str) == Some("tool_use")
+                        && let Ok(serialized) = serde_json::to_string(cb)
                     {
-                        delta.text_delta.push_str(text);
+                        delta.tool_call_delta = Some(serialized);
+                    }
+                }
+                "content_block_delta" => {
+                    if let Some(d) = val.get("delta") {
+                        if let Some(text) = d.get("text").and_then(serde_json::Value::as_str) {
+                            delta.text_delta.push_str(text);
+                        }
+                        if let Some(thinking) =
+                            d.get("thinking").and_then(serde_json::Value::as_str)
+                        {
+                            delta.reasoning_delta.push_str(thinking);
+                        }
+                        if let Some(partial) =
+                            d.get("partial_json").and_then(serde_json::Value::as_str)
+                        {
+                            delta.tool_call_delta = Some(partial.to_owned());
+                        }
                     }
                 }
                 "message_start" => {
@@ -675,33 +929,61 @@ pub fn parse_sse_event(
             }
             Ok(delta)
         }
-        WireProtocol::OpenAiResponses => {
+        WireProtocol::GoogleGemini => {
             let mut delta = ParsedSseDelta::default();
-            let ev_type = event_name
-                .or_else(|| val.get("type").and_then(serde_json::Value::as_str))
-                .unwrap_or_default();
-            match ev_type {
-                "response.output_text.delta" => {
-                    if let Some(text) = val.get("delta").and_then(serde_json::Value::as_str) {
-                        delta.text_delta.push_str(text);
+            if let Some(parts) = val
+                .get("candidates")
+                .and_then(serde_json::Value::as_array)
+                .and_then(|a| a.first())
+                .and_then(|c| c.get("content"))
+                .and_then(|c| c.get("parts"))
+                .and_then(serde_json::Value::as_array)
+            {
+                for part in parts {
+                    let is_thought = part
+                        .get("thought")
+                        .and_then(serde_json::Value::as_bool)
+                        .unwrap_or(false);
+                    if let Some(t) = part.get("text").and_then(serde_json::Value::as_str) {
+                        if is_thought {
+                            delta.reasoning_delta.push_str(t);
+                        } else {
+                            delta.text_delta.push_str(t);
+                        }
                     }
-                }
-                "response.completed" | "response.incomplete" => {
-                    delta.done = true;
-                    if let Some(u) = val
-                        .get("response")
-                        .and_then(|r| r.get("usage"))
-                        .filter(|v| !v.is_null())
+                    if let Some(fc) = part.get("functionCall")
+                        && let Ok(s) = serde_json::to_string(fc)
                     {
-                        delta.usage = Some(parse_responses_usage(u));
+                        delta.tool_call_delta = Some(s);
                     }
                 }
-                "response.failed" => {
-                    return Err(LlmError::TransportFailed {
-                        detail: "OpenAI Responses stream failed".to_owned(),
-                    });
+            }
+            if let Some(u) = val.get("usageMetadata") {
+                delta.usage = Some(LlmUsage {
+                    input_tokens: json_u32(u, "promptTokenCount"),
+                    cached_input_tokens: json_u32(u, "cachedContentTokenCount"),
+                    cache_creation_input_tokens: 0,
+                    output_tokens: json_u32(u, "candidatesTokenCount"),
+                    cache_miss_reason: None,
+                    estimated_usd_micros: 0,
+                });
+            }
+            Ok(delta)
+        }
+        WireProtocol::AwsBedrockConverse => {
+            let mut delta = ParsedSseDelta::default();
+            if let Some(d) = val.get("contentBlockDelta").and_then(|b| b.get("delta")) {
+                if let Some(t) = d.get("text").and_then(serde_json::Value::as_str) {
+                    delta.text_delta.push_str(t);
                 }
-                _ => {}
+                if let Some(tu) = d.get("toolUse")
+                    && let Ok(s) = serde_json::to_string(tu)
+                {
+                    delta.tool_call_delta = Some(s);
+                }
+            }
+            if val.get("messageStop").is_some() {
+                delta.done = true;
             }
             Ok(delta)
         }
@@ -779,6 +1061,11 @@ pub fn parse_non_stream_response(
                 for block in blocks {
                     if let Some(t) = block.get("text").and_then(serde_json::Value::as_str) {
                         text.push_str(t);
+                    } else if block.get("type").and_then(serde_json::Value::as_str)
+                        == Some("tool_use")
+                        && let Ok(s) = serde_json::to_string(block)
+                    {
+                        text.push_str(&s);
                     }
                 }
             }
@@ -824,6 +1111,61 @@ pub fn parse_non_stream_response(
                 .get("usage")
                 .filter(|v| !v.is_null())
                 .map(parse_responses_usage);
+            Ok((text, usage))
+        }
+        WireProtocol::GoogleGemini => {
+            let mut text = String::new();
+            if let Some(parts) = val
+                .get("candidates")
+                .and_then(serde_json::Value::as_array)
+                .and_then(|a| a.first())
+                .and_then(|c| c.get("content"))
+                .and_then(|c| c.get("parts"))
+                .and_then(serde_json::Value::as_array)
+            {
+                for part in parts {
+                    if !part
+                        .get("thought")
+                        .and_then(serde_json::Value::as_bool)
+                        .unwrap_or(false)
+                        && let Some(t) = part.get("text").and_then(serde_json::Value::as_str)
+                    {
+                        text.push_str(t);
+                    }
+                }
+            }
+            let usage = val.get("usageMetadata").map(|u| LlmUsage {
+                input_tokens: json_u32(u, "promptTokenCount"),
+                cached_input_tokens: json_u32(u, "cachedContentTokenCount"),
+                cache_creation_input_tokens: 0,
+                output_tokens: json_u32(u, "candidatesTokenCount"),
+                cache_miss_reason: None,
+                estimated_usd_micros: 0,
+            });
+            Ok((text, usage))
+        }
+        WireProtocol::AwsBedrockConverse => {
+            let mut text = String::new();
+            if let Some(blocks) = val
+                .get("output")
+                .and_then(|o| o.get("message"))
+                .and_then(|m| m.get("content"))
+                .and_then(serde_json::Value::as_array)
+            {
+                for block in blocks {
+                    if let Some(t) = block.get("text").and_then(serde_json::Value::as_str) {
+                        text.push_str(t);
+                    }
+                }
+            }
+            let usage = val.get("usage").map(|u| LlmUsage {
+                input_tokens: json_u32(u, "inputTokens"),
+                cached_input_tokens: 0,
+                cache_creation_input_tokens: 0,
+                output_tokens: json_u32(u, "outputTokens"),
+                cache_miss_reason: None,
+                estimated_usd_micros: 0,
+            });
             Ok((text, usage))
         }
     }

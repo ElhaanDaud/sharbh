@@ -1483,3 +1483,56 @@ fn verify_pinned_binary_on_disk(cfg: &ManagedServerConfig) -> Result<(), McpErro
     }
     Ok(())
 }
+
+/// Maximum StreamableHTTP MCP response body accepted (`1 MiB`).
+pub const MAX_STREAMABLE_HTTP_MCP_BYTES: usize = 1024 * 1024;
+
+/// Builds a bounded HTTP/1.1 JSON-RPC 2.0 POST request for a validated `StreamableHttp` MCP endpoint.
+pub fn build_streamable_http_request(
+    endpoint: &RemoteMcpEndpoint,
+    json_rpc_body: &str,
+    egress_tier: EgressTier,
+) -> Result<String, McpError> {
+    validate_remote_endpoint("streamable-http", endpoint, egress_tier)?;
+    let bytes = json_rpc_body.as_bytes();
+    if bytes.len() > MAX_STREAMABLE_HTTP_MCP_BYTES {
+        return Err(McpError::TransportFailed {
+            detail: "MCP HTTP payload exceeds 1 MiB cap".to_owned(),
+        });
+    }
+    let path = if endpoint.path_prefix.starts_with('/') {
+        endpoint.path_prefix.as_str()
+    } else {
+        "/mcp"
+    };
+    Ok(format!(
+        "POST {path} HTTP/1.1\r\nHost: {}:{}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        endpoint.host,
+        endpoint.port,
+        bytes.len(),
+        json_rpc_body
+    ))
+}
+
+/// Parses a `StreamableHttp` MCP JSON or SSE response body with `1 MiB` size cap.
+pub fn parse_streamable_http_response(raw_body: &str) -> Result<serde_json::Value, McpError> {
+    if raw_body.len() > MAX_STREAMABLE_HTTP_MCP_BYTES {
+        return Err(McpError::TransportFailed {
+            detail: "MCP HTTP response exceeds 1 MiB cap".to_owned(),
+        });
+    }
+    let trimmed = raw_body.trim();
+    if trimmed.is_empty() {
+        return Err(McpError::TransportFailed {
+            detail: "empty MCP HTTP response".to_owned(),
+        });
+    }
+    if let Some(data_line) = trimmed.lines().find_map(|l| l.strip_prefix("data:")) {
+        return serde_json::from_str(data_line.trim()).map_err(|e| McpError::TransportFailed {
+            detail: format!("invalid MCP SSE JSON: {e}"),
+        });
+    }
+    serde_json::from_str(trimmed).map_err(|e| McpError::TransportFailed {
+        detail: format!("invalid MCP HTTP JSON: {e}"),
+    })
+}

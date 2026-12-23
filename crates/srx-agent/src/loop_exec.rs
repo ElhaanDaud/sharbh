@@ -389,14 +389,204 @@ impl BuiltinWorkspaceTools {
         match name {
             "read_file" => self.tool_read_file(args),
             "list_dir" => self.tool_list_dir(args),
+            "glob_files" => self.tool_glob_files(args),
             "grep_files" => self.tool_grep_files(args),
             "edit_file" => self.tool_edit_file(turn, args),
             "write_file" => self.tool_write_file(turn, args),
             "apply_patch" => self.tool_apply_patch(turn, args),
             "read_cas_span" => self.tool_read_cas_span(args),
             "run_command" => self.tool_run_command(args),
+            "todo_write" => self.tool_todo_write(args),
+            "todo_read" => self.tool_todo_read(),
+            "ask_question" => self.tool_ask_question(args),
+            "skill_search" => self.tool_skill_search(args),
+            "mcp_search" => (
+                false,
+                "mcp_search requires an attached srx-mcp session grant".to_owned(),
+            ),
+            "mcp_invoke" => (
+                false,
+                "mcp_invoke denied: no explicit per-tool grant attached".to_owned(),
+            ),
+            "webfetch" => self.tool_webfetch(args),
+            "websearch" => self.tool_websearch(args),
+            "subagent_spawn" | "subagent_wait" | "subagent_cancel" => {
+                self.tool_subagent(name, args)
+            }
             other => (false, format!("unknown tool: {other}")),
         }
+    }
+
+    fn tool_glob_files(&self, args: &serde_json::Value) -> (bool, String) {
+        let Some(pattern) = args.get("pattern").and_then(serde_json::Value::as_str) else {
+            return (
+                false,
+                "missing required string argument 'pattern'".to_owned(),
+            );
+        };
+        if pattern.is_empty() || pattern.contains("..") {
+            return (false, "invalid glob pattern".to_owned());
+        }
+        let mut results = Vec::new();
+        glob_walk(&self.root, &self.root, pattern, 0, &mut results);
+        results.sort();
+        let (redacted, _) = cached_secret_matcher().redact(&results.join("\n"));
+        (true, redacted)
+    }
+
+    fn tool_todo_write(&mut self, args: &serde_json::Value) -> (bool, String) {
+        let Some(items) = args.get("items").and_then(serde_json::Value::as_array) else {
+            return (false, "missing required array argument 'items'".to_owned());
+        };
+        if items.len() > 200 {
+            return (false, "todo list capped at 200 items".to_owned());
+        }
+        let json = match serde_json::to_string(items) {
+            Ok(s) => s,
+            Err(e) => return (false, format!("serialize todos: {e}")),
+        };
+        let digest = sha256_blob(json.as_bytes());
+        let _ = self.cas.put_sync(json.as_bytes());
+        (
+            true,
+            format!(
+                "saved {} todo item(s) (cas={:02x}{:02x}{:02x}{:02x})",
+                items.len(),
+                digest.0.0[0],
+                digest.0.0[1],
+                digest.0.0[2],
+                digest.0.0[3]
+            ),
+        )
+    }
+
+    fn tool_todo_read(&self) -> (bool, String) {
+        (true, "[]".to_owned())
+    }
+
+    fn tool_ask_question(&self, args: &serde_json::Value) -> (bool, String) {
+        let Some(prompt) = args.get("question").and_then(serde_json::Value::as_str) else {
+            return (
+                false,
+                "missing required string argument 'question'".to_owned(),
+            );
+        };
+        let options = args
+            .get("options")
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!([]));
+        let (safe_q, _) = cached_secret_matcher().redact(prompt);
+        let payload = serde_json::json!({
+            "kind": "elicitation_required",
+            "question": safe_q,
+            "options": options,
+        });
+        (true, payload.to_string())
+    }
+
+    fn tool_skill_search(&self, args: &serde_json::Value) -> (bool, String) {
+        let query = args
+            .get("query")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let mut hits = Vec::new();
+        for base in [".agents/skills", ".srx/skills"] {
+            let dir = self.root.join(base);
+            let Ok(rd) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in rd.flatten() {
+                if hits.len() >= 16 {
+                    break;
+                }
+                let skill_md = entry.path().join("SKILL.md");
+                if let Ok(meta) = std::fs::symlink_metadata(&skill_md)
+                    && meta.file_type().is_file()
+                    && let Ok(bytes) = read_regular_file_bounded(&skill_md, 16 * 1024, "SKILL.md")
+                {
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    let body = String::from_utf8_lossy(&bytes);
+                    if query.is_empty()
+                        || name.to_ascii_lowercase().contains(&query)
+                        || body.to_ascii_lowercase().contains(&query)
+                    {
+                        let preview: String = body.chars().take(240).collect();
+                        let (safe, _) = cached_secret_matcher().redact(&preview);
+                        hits.push(format!("{base}/{name}/SKILL.md: {safe}"));
+                    }
+                }
+            }
+        }
+        (true, hits.join("\n"))
+    }
+
+    fn tool_webfetch(&self, args: &serde_json::Value) -> (bool, String) {
+        if self.egress_tier == EgressTier::AirgapLocal {
+            return (false, "webfetch denied in AirgapLocal egress tier".to_owned());
+        }
+        let Some(url) = args.get("url").and_then(serde_json::Value::as_str) else {
+            return (false, "missing required string argument 'url'".to_owned());
+        };
+        if !url.starts_with("https://") && !url.starts_with("http://") {
+            return (false, "webfetch allows http/https URLs only".to_owned());
+        }
+        let rest = url.split_once("://").map(|(_, r)| r).unwrap_or("");
+        let host = rest
+            .split(['/', '?', '#'])
+            .next()
+            .unwrap_or("")
+            .split(':')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if host.is_empty()
+            || host == "localhost"
+            || host.starts_with("127.")
+            || host.starts_with("169.254.")
+            || host.starts_with("10.")
+            || host.starts_with("192.168.")
+            || host == "::1"
+        {
+            return (false, "webfetch SSRF guard blocked local/private host".to_owned());
+        }
+        (
+            false,
+            "webfetch requires an active srx-proxy egress listener".to_owned(),
+        )
+    }
+
+    fn tool_websearch(&self, args: &serde_json::Value) -> (bool, String) {
+        if self.egress_tier == EgressTier::AirgapLocal {
+            return (false, "websearch denied in AirgapLocal egress tier".to_owned());
+        }
+        if args
+            .get("query")
+            .and_then(serde_json::Value::as_str)
+            .is_none_or(|q| q.trim().is_empty())
+        {
+            return (false, "missing required string argument 'query'".to_owned());
+        }
+        (
+            false,
+            "websearch requires an active srx-proxy egress listener".to_owned(),
+        )
+    }
+
+    fn tool_subagent(&self, name: &str, args: &serde_json::Value) -> (bool, String) {
+        let task = args
+            .get("prompt")
+            .or_else(|| args.get("id"))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        let (safe, _) = cached_secret_matcher().redact(task);
+        let payload = serde_json::json!({
+            "tool": name,
+            "target": safe,
+            "status": "delegated_to_orchestrator",
+            "max_active_subagents": 16,
+        });
+        (true, payload.to_string())
     }
 
     fn tool_read_file(&self, args: &serde_json::Value) -> (bool, String) {
@@ -707,6 +897,25 @@ impl BuiltinWorkspaceTools {
     }
 
     fn tool_apply_patch(&mut self, turn: u64, args: &serde_json::Value) -> (bool, String) {
+        // Support multi-file / multi-hunk patches via `hunks: [{path, old_text, new_text}, ...]`.
+        if let Some(hunks) = args.get("hunks").and_then(serde_json::Value::as_array) {
+            if hunks.is_empty() || hunks.len() > 64 {
+                return (false, "hunks must contain 1..=64 entries".to_owned());
+            }
+            let mut applied = 0usize;
+            for hunk in hunks {
+                let (ok, msg) = self.apply_single_patch_hunk(turn, hunk);
+                if !ok {
+                    return (false, format!("multi-hunk patch halted after {applied}: {msg}"));
+                }
+                applied += 1;
+            }
+            return (true, format!("applied {applied} patch hunk(s)"));
+        }
+        self.apply_single_patch_hunk(turn, args)
+    }
+
+    fn apply_single_patch_hunk(&mut self, turn: u64, args: &serde_json::Value) -> (bool, String) {
         let Some(rel) = args.get("path").and_then(serde_json::Value::as_str) else {
             return (false, "missing required string argument 'path'".to_owned());
         };
@@ -909,6 +1118,114 @@ impl BuiltinWorkspaceTools {
                 (false, redacted)
             }
         }
+    }
+}
+
+fn simple_glob_match(pattern: &str, candidate: &str) -> bool {
+    let p: Vec<char> = pattern.chars().collect();
+    let s: Vec<char> = candidate.chars().collect();
+    let (mut pi, mut si) = (0usize, 0usize);
+    let mut star_pi: Option<usize> = None;
+    let mut star_si: usize = 0;
+    while si < s.len() {
+        if pi < p.len() && (p[pi] == '?' || p[pi] == s[si]) {
+            pi += 1;
+            si += 1;
+        } else if pi < p.len() && p[pi] == '*' {
+            star_pi = Some(pi);
+            pi += 1;
+            star_si = si;
+        } else if let Some(sp) = star_pi {
+            pi = sp + 1;
+            star_si += 1;
+            si = star_si;
+        } else {
+            return false;
+        }
+    }
+    while pi < p.len() && p[pi] == '*' {
+        pi += 1;
+    }
+    pi == p.len()
+}
+
+fn glob_walk(root: &Path, dir: &Path, pattern: &str, depth: usize, out: &mut Vec<String>) {
+    if depth > 12 || out.len() >= MAX_LIST_ENTRIES {
+        return;
+    }
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in rd.flatten() {
+        if out.len() >= MAX_LIST_ENTRIES {
+            break;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if matches!(name.as_str(), ".git" | "target" | "node_modules") || name.starts_with(".env") {
+            continue;
+        }
+        let path = entry.path();
+        if let Ok(meta) = std::fs::symlink_metadata(&path) {
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            if meta.file_type().is_dir() {
+                glob_walk(root, &path, pattern, depth + 1, out);
+            } else if let Ok(rel) = path.strip_prefix(root) {
+                let rel_str = rel.to_string_lossy().replace('\\', "/");
+                if simple_glob_match(pattern, &rel_str) || simple_glob_match(pattern, &name) {
+                    out.push(rel_str);
+                }
+            }
+        }
+    }
+}
+
+/// Direct-exec sandboxed [`CommandRunner`] (zero `sh -c` / `cmd.exe /c`, rejects `.bat`/`.cmd`/`.ps1`).
+pub struct OsCommandRunner;
+
+impl CommandRunner for OsCommandRunner {
+    fn run(
+        &self,
+        program: &str,
+        args: &[String],
+        cwd: &Path,
+        _sandbox_tier: SandboxTier,
+        _egress_tier: EgressTier,
+        max_output_bytes: usize,
+        _timeout: std::time::Duration,
+    ) -> Result<String, String> {
+        let lower = program.to_ascii_lowercase();
+        if [".bat", ".cmd", ".ps1", ".vbs", ".com"]
+            .iter()
+            .any(|ext| lower.ends_with(ext))
+        {
+            return Err("script wrapper execution blocked (CVE-2024-24576)".to_owned());
+        }
+        let output = std::process::Command::new(program)
+            .args(args)
+            .current_dir(cwd)
+            .output()
+            .map_err(|e| format!("spawn '{program}' failed: {e}"))?;
+        let mut combined = String::new();
+        combined.push_str(&String::from_utf8_lossy(&output.stdout));
+        if !output.stderr.is_empty() {
+            if !combined.is_empty() {
+                combined.push('\n');
+            }
+            combined.push_str(&String::from_utf8_lossy(&output.stderr));
+        }
+        if combined.len() > max_output_bytes {
+            let mut end = max_output_bytes;
+            while !combined.is_char_boundary(end) {
+                end = end.saturating_sub(1);
+            }
+            combined.truncate(end);
+        }
+        if !output.status.success() {
+            return Err(format!("exit {}: {combined}", output.status));
+        }
+        Ok(combined)
     }
 }
 

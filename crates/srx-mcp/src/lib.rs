@@ -29,9 +29,11 @@ pub use db::{
     MAX_SQL_BYTES, ReadOnlyDbGuard,
 };
 pub use manager::{
-    DEFAULT_LINEAR_PERMIT_TTL_NS, MAX_STDERR_RING_BYTES, ManagedServerConfig, ManagedServerRecord,
-    McpManager, McpTransportKind, ProcessReapRecord, ReapReason, RemoteMcpEndpoint,
-    ServerLifecycleState, ServerPoolKey, StderrRingBuffer, ToolGrant, validate_remote_endpoint,
+    DEFAULT_LINEAR_PERMIT_TTL_NS, MAX_STDERR_RING_BYTES, MAX_STREAMABLE_HTTP_MCP_BYTES,
+    ManagedServerConfig, ManagedServerRecord, McpManager, McpTransportKind, ProcessReapRecord,
+    ReapReason, RemoteMcpEndpoint, ServerLifecycleState, ServerPoolKey, StderrRingBuffer,
+    ToolGrant, build_streamable_http_request, parse_streamable_http_response,
+    validate_remote_endpoint,
 };
 pub use plugin::{
     DEFAULT_AGE_GATE_SECS, ForeignImportBucket, ForeignImportItem, ForeignImportReport,

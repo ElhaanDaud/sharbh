@@ -31,7 +31,7 @@ pub use cas::{
     write_weight_provenance,
 };
 pub use catalog::{
-    CatalogEntry, ProviderProfile, STATIC_PROVIDERS, StaticModelCatalog,
+    CatalogEntry, ModelPreferences, ProviderProfile, STATIC_PROVIDERS, StaticModelCatalog,
     has_dynamic_aggregator_suffix,
 };
 #[cfg(unix)]
@@ -89,12 +89,14 @@ pub use router::{
 pub use srx_proto::{HubTrustTier, WeightProvenance};
 pub use sse::{
     ChunkedDecoder, MAX_SSE_EVENT_BYTES, ParsedSseDelta, SseEvent, SseParser, WireProtocol,
-    build_provider_request_body, merge_stream_usage, parse_non_stream_response, parse_sse_event,
+    build_provider_request_body, build_provider_request_body_ext, merge_stream_usage,
+    parse_non_stream_response, parse_sse_event,
 };
 pub use types::{
     AccountHandle, AccountLeaseGuard, AuthKind, BillingClass, BlobDigest, CacheMissReason,
     CacheRetention, CancelToken, CredentialPool, EngineCapabilities, GrammarConstraint,
-    KvResidencyStats, LeaseRevoke, LeaseRevokeAck, LlmError, LlmRequest, LlmTransport, LlmUsage,
-    ModelCatalog, ModelIntent, QuarantineState, QuotaWindowKind, RotationStrategy, RuntimeClass,
-    StreamChunk, WorkerInferReq, ZdrAssurance,
+    KvResidencyStats, LeaseRevoke, LeaseRevokeAck, LlmAttachment, LlmError, LlmRequest,
+    LlmRequestExtras, LlmTransport, LlmUsage, MAX_ATTACHMENT_BASE64_BYTES, ModelCatalog,
+    ModelIntent, QuarantineState, QuotaWindowKind, RotationStrategy, RuntimeClass, StreamChunk,
+    WorkerInferReq, ZdrAssurance,
 };

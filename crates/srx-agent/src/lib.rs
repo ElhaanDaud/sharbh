@@ -49,7 +49,7 @@ pub use goal::{
 pub use ipc::{AgentIpcClient, default_worker_sock};
 pub use loop_exec::{
     AgentLoopConfig, AgentLoopRunner, AgentRunOutcome, AgentToolCall, AgentTurnEvent,
-    BuiltinWorkspaceTools, extract_tool_calls,
+    BuiltinWorkspaceTools, OsCommandRunner, extract_tool_calls,
 };
 pub use orchestrator::{
     AskQuestionAnswer, AskQuestionBatch, AskQuestionItem, ForkLineage, ForkTarget,

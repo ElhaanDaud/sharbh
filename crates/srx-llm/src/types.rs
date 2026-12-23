@@ -205,6 +205,50 @@ impl CancelToken {
     }
 }
 
+/// Maximum raw base64 bytes allowed for one multimodal attachment (`4 MiB`).
+pub const MAX_ATTACHMENT_BASE64_BYTES: usize = 4 * 1024 * 1024;
+
+/// Multimodal attachment carried alongside an LLM prompt.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LlmAttachment {
+    pub media_type: String,
+    pub base64_data: String,
+}
+
+impl LlmAttachment {
+    /// Validates attachment MIME type and size cap.
+    pub fn validate(&self) -> Result<(), LlmError> {
+        if self.media_type.trim().is_empty()
+            || !self.media_type.contains('/')
+            || self.media_type.chars().any(char::is_control)
+        {
+            return Err(LlmError::TransportFailed {
+                detail: "invalid attachment media_type".to_owned(),
+            });
+        }
+        if self.base64_data.len() > MAX_ATTACHMENT_BASE64_BYTES {
+            return Err(LlmError::PromptTooLarge {
+                bytes: self.base64_data.len(),
+                cap_bytes: MAX_ATTACHMENT_BASE64_BYTES,
+            });
+        }
+        Ok(())
+    }
+}
+
+/// Optional native tool-calling, reasoning, and vision extensions for [`LlmRequest`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LlmRequestExtras {
+    #[serde(default)]
+    pub tools_json: Option<String>,
+    #[serde(default)]
+    pub tool_choice: Option<String>,
+    #[serde(default)]
+    pub reasoning_effort: Option<String>,
+    #[serde(default)]
+    pub attachments: Vec<LlmAttachment>,
+}
+
 /// Request payload dispatched through an [`LlmTransport`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LlmRequest {
