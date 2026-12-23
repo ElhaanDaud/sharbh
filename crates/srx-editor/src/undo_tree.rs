@@ -1,0 +1,440 @@
+//! Bounded branching undo/redo tree with transaction grouping (`FF-150`).
+//!
+//! Pure Rust, `#![forbid(unsafe_code)]`, and `wasm32`-clean (caller supplies `timestamp_ms`).
+
+use crate::buffer::{BufferError, MultiCursorState, RopeBuffer, TextBuffer, TextEdit};
+use srx_proto::ByteOffset;
+use std::collections::BTreeMap;
+
+/// Maximum number of edit transactions retained inside one [`UndoTree`].
+pub const MAX_UNDO_NODES: usize = 4_096;
+/// Default coalescing window for consecutive single-character typing edits.
+pub const DEFAULT_COALESCE_WINDOW_MS: u64 = 1_000;
+
+/// Single reversible edit transaction in an [`UndoTree`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditTransaction {
+    pub id: u64,
+    pub parent: Option<u64>,
+    pub label: String,
+    pub forward: Vec<TextEdit>,
+    pub inverse: Vec<TextEdit>,
+    pub cursors_before: MultiCursorState,
+    pub cursors_after: MultiCursorState,
+    pub timestamp_ms: u64,
+    pub coalesceable: bool,
+}
+
+#[derive(Debug, Clone)]
+struct UndoNode {
+    tx: EditTransaction,
+    children: Vec<u64>,
+    active_child: Option<usize>,
+}
+
+/// Computes the exact inverse edit batch against `buf` before applying `forward`.
+///
+/// Sorts a copy of `forward` and records replaced slices in post-edit byte coordinates
+/// so applying `inverse` reverts `buf` byte-for-byte.
+pub fn compute_inverse_edits(
+    buf: &RopeBuffer,
+    forward: &[TextEdit],
+) -> Result<Vec<TextEdit>, BufferError> {
+    let mut ordered: Vec<&TextEdit> = forward.iter().collect();
+    ordered.sort_by_key(|e| (e.range.start.0, e.range.end.0));
+
+    let mut inverse = Vec::with_capacity(ordered.len());
+    let mut shift: i128 = 0;
+
+    for edit in ordered {
+        let removed_text = buf.slice_utf8(edit.range.clone())?;
+        let old_len = edit.range.end.0.saturating_sub(edit.range.start.0) as i128;
+        let new_len = edit.replacement.len() as i128;
+        let inv_start_i128 = (edit.range.start.0 as i128).saturating_add(shift);
+        let inv_end_i128 = inv_start_i128.saturating_add(new_len);
+        let inv_start = u64::try_from(inv_start_i128.max(0)).unwrap_or(0);
+        let inv_end = u64::try_from(inv_end_i128.max(0)).unwrap_or(0);
+        inverse.push(TextEdit {
+            range: ByteOffset(inv_start)..ByteOffset(inv_end),
+            replacement: removed_text,
+        });
+        shift = shift.saturating_add(new_len).saturating_sub(old_len);
+    }
+
+    Ok(inverse)
+}
+
+/// Bounded branching undo/redo tree supporting transaction coalescing and branch switches.
+#[derive(Debug, Clone)]
+pub struct UndoTree {
+    nodes: BTreeMap<u64, UndoNode>,
+    root_children: Vec<u64>,
+    root_active_child: Option<usize>,
+    current: Option<u64>,
+    saved_at: Option<u64>,
+    next_id: u64,
+    coalesce_window_ms: u64,
+    max_nodes: usize,
+    group_open: bool,
+}
+
+impl Default for UndoTree {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl UndoTree {
+    /// Creates an empty undo tree using [`DEFAULT_COALESCE_WINDOW_MS`] and [`MAX_UNDO_NODES`].
+    pub fn new() -> Self {
+        Self {
+            nodes: BTreeMap::new(),
+            root_children: Vec::new(),
+            root_active_child: None,
+            current: None,
+            saved_at: None,
+            next_id: 1,
+            coalesce_window_ms: DEFAULT_COALESCE_WINDOW_MS,
+            max_nodes: MAX_UNDO_NODES,
+            group_open: false,
+        }
+    }
+
+    /// Creates an undo tree with custom coalescing window and node cap (clamped to `>= 1`).
+    pub fn with_limits(coalesce_window_ms: u64, max_nodes: usize) -> Self {
+        Self {
+            coalesce_window_ms,
+            max_nodes: max_nodes.max(1),
+            ..Self::new()
+        }
+    }
+
+    /// Returns the number of transactions currently stored.
+    pub fn node_count(&self) -> usize {
+        self.nodes.len()
+    }
+
+    /// Returns the ID of the current transaction, or `None` at the root buffer state.
+    pub const fn current_id(&self) -> Option<u64> {
+        self.current
+    }
+
+    /// Returns `true` when the active transaction matches the last saved checkpoint.
+    pub const fn is_at_saved_checkpoint(&self) -> bool {
+        match (self.current, self.saved_at) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a == b,
+            _ => false,
+        }
+    }
+
+    /// Marks the current transaction as saved on disk.
+    pub fn mark_saved(&mut self) {
+        self.saved_at = self.current;
+        self.group_open = false;
+    }
+
+    /// Closes the active typing coalescing group so the next edit starts a new node.
+    pub fn flush_group(&mut self) {
+        self.group_open = false;
+    }
+
+    /// Returns child transaction IDs branching from `parent` (`None` = root).
+    pub fn children_of(&self, parent: Option<u64>) -> Vec<u64> {
+        match parent {
+            None => self.root_children.clone(),
+            Some(id) => self
+                .nodes
+                .get(&id)
+                .map(|n| n.children.clone())
+                .unwrap_or_default(),
+        }
+    }
+
+    /// Returns a reference to transaction `id` when present.
+    pub fn get(&self, id: u64) -> Option<&EditTransaction> {
+        self.nodes.get(&id).map(|n| &n.tx)
+    }
+
+    /// Records an edit transaction that has already been applied (given `inverse`).
+    ///
+    /// Returns the transaction ID owning this edit (reused when coalesced).
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_edit(
+        &mut self,
+        label: impl Into<String>,
+        forward: Vec<TextEdit>,
+        inverse: Vec<TextEdit>,
+        cursors_before: MultiCursorState,
+        cursors_after: MultiCursorState,
+        timestamp_ms: u64,
+        coalesceable: bool,
+    ) -> u64 {
+        if coalesceable
+            && self.group_open
+            && forward.len() == 1
+            && inverse.len() == 1
+            && let Some(cur_id) = self.current
+            && let Some(node) = self.nodes.get_mut(&cur_id)
+            && node.tx.coalesceable
+            && node.children.is_empty()
+            && self.saved_at != Some(cur_id)
+            && timestamp_ms.saturating_sub(node.tx.timestamp_ms) <= self.coalesce_window_ms
+            && can_coalesce_single_edit(&node.tx.forward, &node.tx.inverse, &forward, &inverse)
+        {
+            merge_single_edit(
+                &mut node.tx.forward[0],
+                &mut node.tx.inverse[0],
+                &forward[0],
+                &inverse[0],
+            );
+            node.tx.cursors_after = cursors_after;
+            node.tx.timestamp_ms = timestamp_ms;
+            return cur_id;
+        }
+
+        let id = self.next_id;
+        self.next_id = self.next_id.saturating_add(1);
+        let parent = self.current;
+        let tx = EditTransaction {
+            id,
+            parent,
+            label: label.into(),
+            forward,
+            inverse,
+            cursors_before,
+            cursors_after,
+            timestamp_ms,
+            coalesceable,
+        };
+        let node = UndoNode {
+            tx,
+            children: Vec::new(),
+            active_child: None,
+        };
+        self.nodes.insert(id, node);
+        match parent {
+            None => {
+                let idx = self.root_children.len();
+                self.root_children.push(id);
+                self.root_active_child = Some(idx);
+            }
+            Some(pid) => {
+                if let Some(pnode) = self.nodes.get_mut(&pid) {
+                    let idx = pnode.children.len();
+                    pnode.children.push(id);
+                    pnode.active_child = Some(idx);
+                }
+            }
+        }
+        self.current = Some(id);
+        self.group_open = coalesceable;
+        self.evict_oldest_if_over_cap();
+        id
+    }
+
+    /// Applies `edits` to `buf`, computes exact inverses, and records the transaction.
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_and_record(
+        &mut self,
+        buf: &mut RopeBuffer,
+        label: impl Into<String>,
+        edits: Vec<TextEdit>,
+        cursors_before: MultiCursorState,
+        cursors_after: MultiCursorState,
+        timestamp_ms: u64,
+        coalesceable: bool,
+    ) -> Result<u64, BufferError> {
+        let inverse = compute_inverse_edits(buf, &edits)?;
+        let rev = buf.rev();
+        buf.apply_batch(rev, &edits)?;
+        Ok(self.record_edit(
+            label,
+            edits,
+            inverse,
+            cursors_before,
+            cursors_after,
+            timestamp_ms,
+            coalesceable,
+        ))
+    }
+
+    /// Undoes the current transaction, returning the restored cursor state when undone.
+    pub fn undo(&mut self, buf: &mut RopeBuffer) -> Result<Option<MultiCursorState>, BufferError> {
+        let Some(cur_id) = self.current else {
+            return Ok(None);
+        };
+        let Some(node) = self.nodes.get(&cur_id) else {
+            self.current = None;
+            return Ok(None);
+        };
+        let inverse = node.tx.inverse.clone();
+        let parent = node.tx.parent;
+        let cursors_before = node.tx.cursors_before.clone();
+        let rev = buf.rev();
+        buf.apply_batch(rev, &inverse)?;
+        self.current = parent;
+        self.group_open = false;
+        Ok(Some(cursors_before))
+    }
+
+    /// Redoes the active child branch of the current node, returning restored cursors.
+    pub fn redo(&mut self, buf: &mut RopeBuffer) -> Result<Option<MultiCursorState>, BufferError> {
+        let next_id = match self.current {
+            None => self
+                .root_active_child
+                .and_then(|i| self.root_children.get(i).copied())
+                .or_else(|| self.root_children.last().copied()),
+            Some(cur_id) => {
+                let Some(node) = self.nodes.get(&cur_id) else {
+                    return Ok(None);
+                };
+                node.active_child
+                    .and_then(|i| node.children.get(i).copied())
+                    .or_else(|| node.children.last().copied())
+            }
+        };
+        let Some(child_id) = next_id else {
+            return Ok(None);
+        };
+        let Some(child_node) = self.nodes.get(&child_id) else {
+            return Ok(None);
+        };
+        let forward = child_node.tx.forward.clone();
+        let cursors_after = child_node.tx.cursors_after.clone();
+        let rev = buf.rev();
+        buf.apply_batch(rev, &forward)?;
+        self.current = Some(child_id);
+        self.group_open = false;
+        Ok(Some(cursors_after))
+    }
+
+    /// Selects a specific redo child index at the current node without applying it yet.
+    pub fn switch_branch(&mut self, child_index: usize) -> bool {
+        match self.current {
+            None => {
+                if child_index < self.root_children.len() {
+                    self.root_active_child = Some(child_index);
+                    true
+                } else {
+                    false
+                }
+            }
+            Some(cur_id) => {
+                if let Some(node) = self.nodes.get_mut(&cur_id)
+                    && child_index < node.children.len()
+                {
+                    node.active_child = Some(child_index);
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+    }
+
+    /// Returns `true` when `undo()` has a transaction to revert.
+    pub fn can_undo(&self) -> bool {
+        self.current.is_some()
+    }
+
+    /// Returns `true` when `redo()` has a child transaction on the active branch.
+    pub fn can_redo(&self) -> bool {
+        match self.current {
+            None => !self.root_children.is_empty(),
+            Some(id) => self.nodes.get(&id).is_some_and(|n| !n.children.is_empty()),
+        }
+    }
+
+    fn evict_oldest_if_over_cap(&mut self) {
+        while self.nodes.len() > self.max_nodes {
+            let Some((&oldest_id, _)) = self.nodes.first_key_value() else {
+                break;
+            };
+            if self.current == Some(oldest_id) {
+                break;
+            }
+            let Some(removed) = self.nodes.remove(&oldest_id) else {
+                break;
+            };
+            // Reparent surviving children to root so remaining branches stay valid.
+            if let Some(pid) = removed.tx.parent {
+                if let Some(pnode) = self.nodes.get_mut(&pid) {
+                    pnode.children.retain(|&c| c != oldest_id);
+                    pnode.active_child = if pnode.children.is_empty() {
+                        None
+                    } else {
+                        Some(pnode.children.len() - 1)
+                    };
+                }
+            } else {
+                self.root_children.retain(|&c| c != oldest_id);
+            }
+            for cid in removed.children {
+                if let Some(cnode) = self.nodes.get_mut(&cid) {
+                    cnode.tx.parent = None;
+                }
+                self.root_children.push(cid);
+            }
+            self.root_active_child = if self.root_children.is_empty() {
+                None
+            } else {
+                Some(self.root_children.len() - 1)
+            };
+            if self.saved_at == Some(oldest_id) {
+                self.saved_at = None;
+            }
+        }
+    }
+}
+
+fn can_coalesce_single_edit(
+    prev_fwd: &[TextEdit],
+    prev_inv: &[TextEdit],
+    next_fwd: &[TextEdit],
+    next_inv: &[TextEdit],
+) -> bool {
+    if prev_fwd.len() != 1 || prev_inv.len() != 1 || next_fwd.len() != 1 || next_inv.len() != 1 {
+        return false;
+    }
+    let pf = &prev_fwd[0];
+    let nf = &next_fwd[0];
+    // Append-only contiguous typing (e.g., 'a' then 'b' at end of 'a').
+    let is_append = pf.range.start == pf.range.end
+        && nf.range.start == nf.range.end
+        && !pf.replacement.contains('\n')
+        && !nf.replacement.contains('\n')
+        && nf.replacement.chars().count() == 1
+        && nf.range.start.0 == pf.range.start.0.saturating_add(pf.replacement.len() as u64);
+    // Backspace-only contiguous deletion.
+    let is_backspace = pf.replacement.is_empty()
+        && nf.replacement.is_empty()
+        && nf.range.end.0 == pf.range.start.0
+        && nf.range.start.0 < nf.range.end.0;
+    is_append || is_backspace
+}
+
+fn merge_single_edit(
+    prev_fwd: &mut TextEdit,
+    prev_inv: &mut TextEdit,
+    next_fwd: &TextEdit,
+    next_inv: &TextEdit,
+) {
+    if prev_fwd.range.start == prev_fwd.range.end && next_fwd.range.start == next_fwd.range.end {
+        prev_fwd.replacement.push_str(&next_fwd.replacement);
+        prev_inv.range.end = ByteOffset(
+            prev_inv
+                .range
+                .end
+                .0
+                .saturating_add(next_fwd.replacement.len() as u64),
+        );
+    } else if prev_fwd.replacement.is_empty() && next_fwd.replacement.is_empty() {
+        prev_fwd.range.start = next_fwd.range.start;
+        let mut combined = next_inv.replacement.clone();
+        combined.push_str(&prev_inv.replacement);
+        prev_inv.replacement = combined;
+        prev_inv.range.start = next_inv.range.start;
+        prev_inv.range.end = next_inv.range.start;
+    }
+}

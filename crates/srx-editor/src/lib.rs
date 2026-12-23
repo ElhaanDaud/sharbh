@@ -10,6 +10,7 @@
 pub mod buffer;
 pub mod diff;
 pub mod editing;
+pub mod folding;
 pub mod formatter;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod fs_source;
@@ -19,11 +20,14 @@ pub mod ide;
 pub mod json_edit;
 pub mod markdown;
 pub mod modal;
+pub mod modeline;
+pub mod multibuffer;
 pub mod notebook;
 pub mod search;
 pub mod tabular;
 pub mod test_explorer;
 pub mod tokens;
+pub mod undo_tree;
 
 pub use buffer::{
     BufferEncoding, BufferError, CursorSelection, DEFAULT_MULTI_CURSOR_LIMIT, FileTurnCheckpoint,
@@ -44,6 +48,10 @@ pub use editing::{
     WrapMode, build_replace_edits, compute_bracket_colorization, compute_indent_folds,
     compute_minimap_slice, compute_sticky_headers, compute_wrapped_lines, expand_snippet,
     find_in_buffer, match_bracket_at, preserve_case_replace, scan_suspicious_chars,
+};
+pub use folding::{
+    FoldIndex, FoldRegion, FoldRegionKind, MAX_FOLD_RANGES, MAX_PAIR_SCAN_BYTES, auto_close_pair,
+    compute_auto_indent, find_matching_bracket,
 };
 pub use formatter::{
     DEFAULT_FORMATTER_TIMEOUT_MS, FORMATTER_PRESET_COUNT, FORMATTER_PRESETS, FormatterError,
@@ -74,8 +82,15 @@ pub use markdown::{
 };
 pub use modal::{
     DefaultModalEngine, GhostPredictionState, GotoQuery, HelixSubMode, KeymapMode, LeaderHudEntry,
-    ModalEngine, PartialAcceptKind, TabArbitrationPolicy, TabDecision, VimSubMode,
-    accept_prediction_partial, arbitrate_tab,
+    MAX_MODAL_COUNT, ModalEngine, ModalKey, ModalOutcome, ModalRegister, PartialAcceptKind,
+    TabArbitrationPolicy, TabDecision, VimSubMode, accept_prediction_partial, arbitrate_tab,
+};
+pub use modeline::{
+    MAX_MODELINE_SCAN_LINES, MAX_MODELINE_TAB_SIZE, ModelineSettings, ZedExpandedSnippet,
+    ZedSnippetTabstop, parse_and_expand_snippet, parse_modeline,
+};
+pub use multibuffer::{
+    BufferId, Excerpt, ExcerptId, MultiBuffer, ReplaceOptions, ReplaceReport, apply_preserve_case,
 };
 pub use notebook::{
     KernelSpawnPlan, MAX_CELL_OUTPUT_BYTES, MAX_NOTEBOOK_BYTES, MAX_NOTEBOOK_CELLS,
@@ -105,4 +120,7 @@ pub use tokens::{
     BoundedFallbackHighlighter, DEFAULT_SYNTECT_MAX_LINE_BYTES, DEFAULT_TOKENIZE_BUDGET,
     MirrorText, SyntaxFallback, SyntaxNodeSpan, TokenQuality, TokenSpan, TokenStore,
     TokenizeCursor, extract_syntax_tokens, scope_id_for_name,
+};
+pub use undo_tree::{
+    DEFAULT_COALESCE_WINDOW_MS, EditTransaction, MAX_UNDO_NODES, UndoTree, compute_inverse_edits,
 };

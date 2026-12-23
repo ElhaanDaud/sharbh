@@ -1,0 +1,407 @@
+//! Editable multibuffer combining multi-file excerpts and project replace (`FF-145`, `FF-156`).
+//!
+//! Pure Rust, `#![forbid(unsafe_code)]`, and `wasm32`-clean.
+
+use crate::buffer::{BufferError, RopeBuffer, TextBuffer, TextEdit};
+use crate::search::WorkspaceSearchMatch;
+use srx_proto::ByteOffset;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
+
+/// Identifier for one backing [`RopeBuffer`] inside a [`MultiBuffer`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BufferId(pub u64);
+
+/// Identifier for one excerpt slice inside a [`MultiBuffer`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ExcerptId(pub u64);
+
+/// One contiguous range of `0`-based lines from a backing buffer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Excerpt {
+    pub id: ExcerptId,
+    pub buffer_id: BufferId,
+    pub path: String,
+    pub line_range: Range<u64>,
+    pub context_lines: u32,
+}
+
+impl Excerpt {
+    /// Returns the number of lines displayed by this excerpt.
+    pub const fn line_count(&self) -> u64 {
+        self.line_range.end.saturating_sub(self.line_range.start)
+    }
+}
+
+/// Options controlling project-wide replace-all across a [`MultiBuffer`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReplaceOptions {
+    pub case_sensitive: bool,
+    pub whole_word: bool,
+    pub preserve_case: bool,
+}
+
+impl Default for ReplaceOptions {
+    fn default() -> Self {
+        Self {
+            case_sensitive: true,
+            whole_word: false,
+            preserve_case: false,
+        }
+    }
+}
+
+/// Summary returned by [`MultiBuffer::replace_all_in_multibuffer`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ReplaceReport {
+    pub replacements: usize,
+    pub buffers_modified: usize,
+}
+
+/// Editable multi-file view mapping virtual lines back to backing [`RopeBuffer`]s.
+#[derive(Debug, Clone, Default)]
+pub struct MultiBuffer {
+    buffers: BTreeMap<BufferId, RopeBuffer>,
+    path_to_id: BTreeMap<String, BufferId>,
+    excerpts: Vec<Excerpt>,
+    dirty: BTreeSet<BufferId>,
+    next_buffer_id: u64,
+    next_excerpt_id: u64,
+}
+
+impl MultiBuffer {
+    /// Creates an empty multibuffer.
+    pub fn new() -> Self {
+        Self {
+            buffers: BTreeMap::new(),
+            path_to_id: BTreeMap::new(),
+            excerpts: Vec::new(),
+            dirty: BTreeSet::new(),
+            next_buffer_id: 1,
+            next_excerpt_id: 1,
+        }
+    }
+
+    /// Inserts or replaces the backing buffer for `path` and returns its [`BufferId`].
+    pub fn insert_buffer(&mut self, path: impl Into<String>, buf: RopeBuffer) -> BufferId {
+        let p = path.into();
+        if let Some(&id) = self.path_to_id.get(&p) {
+            self.buffers.insert(id, buf);
+            return id;
+        }
+        let id = BufferId(self.next_buffer_id);
+        self.next_buffer_id = self.next_buffer_id.saturating_add(1);
+        self.path_to_id.insert(p, id);
+        self.buffers.insert(id, buf);
+        id
+    }
+
+    /// Looks up a backing buffer by ID.
+    pub fn buffer(&self, id: BufferId) -> Option<&RopeBuffer> {
+        self.buffers.get(&id)
+    }
+
+    /// Looks up a backing buffer mutably by ID.
+    pub fn buffer_mut(&mut self, id: BufferId) -> Option<&mut RopeBuffer> {
+        self.buffers.get_mut(&id)
+    }
+
+    /// Looks up the [`BufferId`] associated with `path`.
+    pub fn buffer_id_for_path(&self, path: &str) -> Option<BufferId> {
+        self.path_to_id.get(path).copied()
+    }
+
+    /// Appends an excerpt referencing `buffer_id` lines `line_range` (`0`-based half-open).
+    pub fn add_excerpt(
+        &mut self,
+        buffer_id: BufferId,
+        path: impl Into<String>,
+        line_range: Range<u64>,
+        context_lines: u32,
+    ) -> Option<ExcerptId> {
+        let buf = self.buffers.get(&buffer_id)?;
+        let total = buf.len_lines();
+        let start = line_range.start.min(total);
+        let end = line_range.end.min(total).max(start);
+        let id = ExcerptId(self.next_excerpt_id);
+        self.next_excerpt_id = self.next_excerpt_id.saturating_add(1);
+        self.excerpts.push(Excerpt {
+            id,
+            buffer_id,
+            path: path.into(),
+            line_range: start..end,
+            context_lines,
+        });
+        Some(id)
+    }
+
+    /// Returns all excerpts in virtual display order.
+    pub fn excerpts(&self) -> &[Excerpt] {
+        &self.excerpts
+    }
+
+    /// Returns total virtual lines across all excerpts.
+    pub fn total_virtual_lines(&self) -> u64 {
+        self.excerpts
+            .iter()
+            .fold(0u64, |acc, ex| acc.saturating_add(ex.line_count()))
+    }
+
+    /// Maps a `0`-based virtual line to `(ExcerptId, BufferId, buffer_line)`.
+    pub fn multi_line_to_excerpt(&self, virtual_line: u64) -> Option<(ExcerptId, BufferId, u64)> {
+        let mut cursor = 0u64;
+        for ex in &self.excerpts {
+            let count = ex.line_count();
+            if virtual_line < cursor.saturating_add(count) {
+                let offset = virtual_line.saturating_sub(cursor);
+                return Some((
+                    ex.id,
+                    ex.buffer_id,
+                    ex.line_range.start.saturating_add(offset),
+                ));
+            }
+            cursor = cursor.saturating_add(count);
+        }
+        None
+    }
+
+    /// Returns the UTF-8 contents of `virtual_line` from its backing buffer.
+    pub fn virtual_line_text(&self, virtual_line: u64) -> Option<String> {
+        let (_, buf_id, buf_line) = self.multi_line_to_excerpt(virtual_line)?;
+        self.buffers.get(&buf_id)?.line_utf8(buf_line)
+    }
+
+    /// Applies an edit to the backing buffer line referenced by `virtual_line`.
+    ///
+    /// Adjusts line ranges for any later excerpts inside the same backing buffer when
+    /// the edit adds or removes newline characters.
+    pub fn edit_at_multi_line(
+        &mut self,
+        virtual_line: u64,
+        col_byte_start: u64,
+        col_byte_end: u64,
+        replacement: &str,
+    ) -> Result<bool, BufferError> {
+        let Some((ex_id, buf_id, buf_line)) = self.multi_line_to_excerpt(virtual_line) else {
+            return Ok(false);
+        };
+        let (lines_before, lines_after) = {
+            let Some(buf) = self.buffers.get_mut(&buf_id) else {
+                return Ok(false);
+            };
+            let Some(line_range) = buf.line_byte_range(buf_line) else {
+                return Ok(false);
+            };
+            let edit_start = line_range
+                .start
+                .0
+                .saturating_add(col_byte_start)
+                .min(line_range.end.0);
+            let edit_end = line_range
+                .start
+                .0
+                .saturating_add(col_byte_end)
+                .clamp(edit_start, line_range.end.0);
+            let before = buf.len_lines();
+            let rev = buf.rev();
+            buf.apply_batch(
+                rev,
+                &[TextEdit {
+                    range: ByteOffset(edit_start)..ByteOffset(edit_end),
+                    replacement: replacement.to_owned(),
+                }],
+            )?;
+            (before, buf.len_lines())
+        };
+
+        let delta = lines_after as i128 - lines_before as i128;
+        if delta != 0 {
+            let mut seen_target = false;
+            for ex in &mut self.excerpts {
+                if ex.buffer_id != buf_id {
+                    continue;
+                }
+                if ex.id == ex_id {
+                    let new_end = (ex.line_range.end as i128 + delta)
+                        .max(ex.line_range.start as i128 + 1)
+                        as u64;
+                    ex.line_range.end = new_end.min(lines_after);
+                    seen_target = true;
+                } else if seen_target && ex.line_range.start >= buf_line {
+                    ex.line_range.start = (ex.line_range.start as i128 + delta).max(0) as u64;
+                    ex.line_range.end =
+                        (ex.line_range.end as i128 + delta).max(ex.line_range.start as i128) as u64;
+                    ex.line_range.end = ex.line_range.end.min(lines_after);
+                }
+            }
+        }
+        self.dirty.insert(buf_id);
+        Ok(true)
+    }
+
+    /// Returns the IDs of all backing buffers modified through this multibuffer.
+    pub fn dirty_buffers(&self) -> Vec<(BufferId, String)> {
+        self.path_to_id
+            .iter()
+            .filter(|(_, id)| self.dirty.contains(id))
+            .map(|(path, id)| (*id, path.clone()))
+            .collect()
+    }
+
+    /// Clears the dirty flag for `buf_id`.
+    pub fn clear_dirty(&mut self, buf_id: BufferId) {
+        self.dirty.remove(&buf_id);
+    }
+
+    /// Builds a [`MultiBuffer`] from workspace search matches and file contents.
+    pub fn build_from_search_matches(
+        matches: &[WorkspaceSearchMatch],
+        files: &BTreeMap<String, String>,
+        context_lines: u32,
+    ) -> Self {
+        let mut mb = Self::new();
+        for m in matches {
+            let Some(content) = files.get(&m.rel_path) else {
+                continue;
+            };
+            let buf_id = match mb.buffer_id_for_path(&m.rel_path) {
+                Some(id) => id,
+                None => mb.insert_buffer(&m.rel_path, RopeBuffer::from_str(content)),
+            };
+            let total = mb.buffer(buf_id).map(|b| b.len_lines()).unwrap_or(0);
+            let center = m.line.saturating_sub(1);
+            let start = center.saturating_sub(u64::from(context_lines));
+            let end = center
+                .saturating_add(u64::from(context_lines))
+                .saturating_add(1)
+                .min(total);
+            // Merge overlapping or adjacent excerpts in the same buffer.
+            if let Some(last) = mb.excerpts.iter_mut().rev().find(|e| e.buffer_id == buf_id)
+                && start <= last.line_range.end
+                && end >= last.line_range.start
+            {
+                last.line_range.start = last.line_range.start.min(start);
+                last.line_range.end = last.line_range.end.max(end);
+                continue;
+            }
+            mb.add_excerpt(buf_id, &m.rel_path, start..end, context_lines);
+        }
+        mb
+    }
+
+    /// Replaces every match of `needle` with `replacement` across all excerpted buffers.
+    pub fn replace_all_in_multibuffer(
+        &mut self,
+        needle: &str,
+        replacement: &str,
+        options: ReplaceOptions,
+    ) -> Result<ReplaceReport, BufferError> {
+        if needle.is_empty() {
+            return Ok(ReplaceReport::default());
+        }
+        let target_ids: BTreeSet<BufferId> = self.excerpts.iter().map(|e| e.buffer_id).collect();
+        let mut report = ReplaceReport::default();
+
+        for buf_id in target_ids {
+            let Some(buf) = self.buffers.get_mut(&buf_id) else {
+                continue;
+            };
+            let text = buf.slice_utf8(ByteOffset(0)..buf.len_bytes())?;
+            let edits = find_replace_edits(&text, needle, replacement, options);
+            if edits.is_empty() {
+                continue;
+            }
+            report.replacements = report.replacements.saturating_add(edits.len());
+            report.buffers_modified = report.buffers_modified.saturating_add(1);
+            let rev = buf.rev();
+            buf.apply_batch(rev, &edits)?;
+            self.dirty.insert(buf_id);
+        }
+
+        Ok(report)
+    }
+}
+
+fn find_replace_edits(
+    text: &str,
+    needle: &str,
+    replacement: &str,
+    options: ReplaceOptions,
+) -> Vec<TextEdit> {
+    let mut edits = Vec::new();
+    let haystack = if options.case_sensitive {
+        text.to_owned()
+    } else {
+        text.to_ascii_lowercase()
+    };
+    let pat = if options.case_sensitive {
+        needle.to_owned()
+    } else {
+        needle.to_ascii_lowercase()
+    };
+
+    let mut pos = 0usize;
+    while pos <= haystack.len() {
+        let Some(rel) = haystack[pos..].find(&pat) else {
+            break;
+        };
+        let start = pos + rel;
+        let end = start + pat.len();
+        if !text.is_char_boundary(start) || !text.is_char_boundary(end) {
+            pos = start.saturating_add(1);
+            continue;
+        }
+        if options.whole_word && !is_word_boundary(text, start, end) {
+            pos = end.max(start.saturating_add(1));
+            continue;
+        }
+        let matched = &text[start..end];
+        let repl = if options.preserve_case {
+            apply_preserve_case(matched, replacement)
+        } else {
+            replacement.to_owned()
+        };
+        edits.push(TextEdit {
+            range: ByteOffset(start as u64)..ByteOffset(end as u64),
+            replacement: repl,
+        });
+        pos = end.max(start.saturating_add(1));
+    }
+    edits
+}
+
+fn is_word_char(ch: char) -> bool {
+    ch.is_alphanumeric() || ch == '_'
+}
+
+fn is_word_boundary(text: &str, start: usize, end: usize) -> bool {
+    let before_ok = text[..start]
+        .chars()
+        .next_back()
+        .is_none_or(|c| !is_word_char(c));
+    let after_ok = text[end..].chars().next().is_none_or(|c| !is_word_char(c));
+    before_ok && after_ok
+}
+
+/// Applies the capitalization style of `matched` (`UPPER`, `Title`, or `lower`) to `replacement`.
+pub fn apply_preserve_case(matched: &str, replacement: &str) -> String {
+    let letters: Vec<char> = matched.chars().filter(|c| c.is_alphabetic()).collect();
+    if letters.is_empty() {
+        return replacement.to_owned();
+    }
+    if letters.iter().all(|c| c.is_uppercase()) {
+        return replacement.to_uppercase();
+    }
+    if letters.iter().all(|c| c.is_lowercase()) {
+        return replacement.to_lowercase();
+    }
+    if letters[0].is_uppercase() {
+        let mut chars = replacement.chars();
+        if let Some(first) = chars.next() {
+            let mut out = first.to_uppercase().to_string();
+            out.push_str(&chars.as_str().to_lowercase());
+            return out;
+        }
+    }
+    replacement.to_owned()
+}
