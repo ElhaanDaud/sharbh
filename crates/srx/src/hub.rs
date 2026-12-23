@@ -202,9 +202,7 @@ fn resolve_sync_url(url: Option<&str>, brand: Option<&str>) -> Result<String, St
     match (url, brand) {
         (Some(_), Some(_)) => Err("pass either --url or --brand, not both".to_owned()),
         (Some(u), None) => Ok(u.to_owned()),
-        (None, Some(b)) => Ok(TrinityHubBrand::parse(b)?
-            .default_snapshot_url()
-            .to_owned()),
+        (None, Some(b)) => Ok(TrinityHubBrand::parse(b)?.default_snapshot_url().to_owned()),
         (None, None) => Err("--url or --brand is required".to_owned()),
     }
 }
@@ -3400,15 +3398,32 @@ mod tests {
             resolve_sync_url(Some("https://mirror.example/snapshot.json"), None),
             Ok("https://mirror.example/snapshot.json".to_owned())
         );
-        assert!(resolve_sync_url(Some("https://hub.sharbh.dev/snapshot.json"), Some("sharbh")).is_err());
+        assert!(
+            resolve_sync_url(Some("https://hub.sharbh.dev/snapshot.json"), Some("sharbh")).is_err()
+        );
         assert!(resolve_sync_url(None, None).is_err());
         assert!(resolve_sync_url(None, Some("unknown")).is_err());
 
-        assert_eq!(resolve_search_tap(None, None), Ok(HUB_DEFAULT_TAP_ID.to_owned()));
-        assert_eq!(resolve_search_tap(None, Some("sharbh")), Ok("hub".to_owned()));
-        assert_eq!(resolve_search_tap(None, Some("Shulni")), Ok("shulni".to_owned()));
-        assert_eq!(resolve_search_tap(None, Some("prangri")), Ok("prangri".to_owned()));
-        assert_eq!(resolve_search_tap(Some("custom-tap"), None), Ok("custom-tap".to_owned()));
+        assert_eq!(
+            resolve_search_tap(None, None),
+            Ok(HUB_DEFAULT_TAP_ID.to_owned())
+        );
+        assert_eq!(
+            resolve_search_tap(None, Some("sharbh")),
+            Ok("hub".to_owned())
+        );
+        assert_eq!(
+            resolve_search_tap(None, Some("Shulni")),
+            Ok("shulni".to_owned())
+        );
+        assert_eq!(
+            resolve_search_tap(None, Some("prangri")),
+            Ok("prangri".to_owned())
+        );
+        assert_eq!(
+            resolve_search_tap(Some("custom-tap"), None),
+            Ok("custom-tap".to_owned())
+        );
         assert!(resolve_search_tap(Some("hub"), Some("shulni")).is_err());
         assert!(resolve_search_tap(Some("../evil"), None).is_err());
         assert!(resolve_search_tap(None, Some("unknown")).is_err());

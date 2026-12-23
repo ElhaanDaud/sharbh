@@ -279,9 +279,12 @@ pub fn validate_workspace_attachment(
     }
     let rel = Path::new(clean);
     if rel.is_absolute()
-        || rel
-            .components()
-            .any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_)))
+        || rel.components().any(|c| {
+            matches!(
+                c,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
     {
         return Err("Attachment path must stay inside the workspace.".to_owned());
     }
@@ -514,7 +517,11 @@ mod tests {
         use crate::app::{SlashCommandResult, TuiApp};
         use srx_kernel::PathRedactionContext;
 
-        assert!(slash_completions("/at").iter().any(|s| s.command == "/attach"));
+        assert!(
+            slash_completions("/at")
+                .iter()
+                .any(|s| s.command == "/attach")
+        );
 
         let mut app = TuiApp::new();
         let ctx = PathRedactionContext::default();

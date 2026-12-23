@@ -1593,7 +1593,9 @@ fn srx_hub_cli_supports_trinity_brand_presets_and_preserves_airgap_default() -> 
         String::from_utf8_lossy(&ok.stderr)
     );
     let parsed: Value = serde_json::from_slice(&ok.stdout)?;
-    let rows = parsed.as_array().unwrap_or_else(|| panic!("expected array"));
+    let rows = parsed
+        .as_array()
+        .unwrap_or_else(|| panic!("expected array"));
     assert_eq!(rows.len(), 1);
     assert_eq!(
         rows[0].get("coordinate").and_then(Value::as_str),

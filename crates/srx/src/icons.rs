@@ -106,7 +106,11 @@ pub(crate) fn catalog_health_json() -> serde_json::Value {
     for (id, vector, license_tag) in trinity
         .iter()
         .map(|s| (s.id, s.vector, s.license_tag))
-        .chain(UI_ICON_SPECS.iter().map(|s| (s.id, s.vector, s.license_tag)))
+        .chain(
+            UI_ICON_SPECS
+                .iter()
+                .map(|s| (s.id, s.vector, s.license_tag)),
+        )
         .chain(
             FILE_ICON_SPECS
                 .iter()

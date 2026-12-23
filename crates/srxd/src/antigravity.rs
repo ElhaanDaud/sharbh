@@ -11,10 +11,10 @@ use srx_proto::{
     BrowserConsoleLogDto, BrowserElementRefDto, BrowserLogsPayload, BrowserLogsReq,
     BrowserNavigateReq, BrowserNetworkEventDto, BrowserOpenReq, BrowserSelectionPayload,
     BrowserSnapshotPayload, BrowserSnapshotReq, CustomizationEntryDto, CustomizationListResp,
-    LearnApplyReq, LearnApplyResp, LearnDraftReq, LearnDraftResp, LlmEngineMode,
-    ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq, SessionForkReq,
-    SessionForkResp, SubagentDto, SubagentKillReq, SubagentKillResp, SubagentMessageReq,
-    SubagentMessageResp, SubagentSpawnReq, TrustRank, UsageSummaryResp, WorktreeCreateReq,
+    LearnApplyReq, LearnApplyResp, LearnDraftReq, LearnDraftResp, LlmEngineMode, ScheduleCreateReq,
+    ScheduleIdReq, ScheduleRecord, ScheduleToggleReq, SessionForkReq, SessionForkResp, SubagentDto,
+    SubagentKillReq, SubagentKillResp, SubagentMessageReq, SubagentMessageResp, SubagentSpawnReq,
+    TrustRank, UsageSummaryResp, WorktreeCreateReq,
 };
 use srx_store::LocalAutomationRecord;
 use srx_sys::{OsClock, SystemClock};
@@ -68,10 +68,7 @@ fn is_valid_thinking(level: &str) -> bool {
 
 fn validate_printable_field(val: &str, max_len: usize, label: &str) -> Result<String, DaemonError> {
     let trimmed = val.trim();
-    if trimmed.is_empty()
-        || trimmed.len() > max_len
-        || trimmed.chars().any(char::is_control)
-    {
+    if trimmed.is_empty() || trimmed.len() > max_len || trimmed.chars().any(char::is_control) {
         return Err(DaemonError::BadRequest(format!(
             "Invalid {label}: must be 1..={max_len} printable bytes."
         )));
@@ -122,7 +119,10 @@ fn decode_yaml_scalar(raw: &str) -> String {
 
 fn serialize_settings_yaml(s: &AntigravitySettingsDto) -> String {
     let mut out = String::new();
-    out.push_str(&format!("active_model: {}\n", encode_yaml_scalar(&s.active_model)));
+    out.push_str(&format!(
+        "active_model: {}\n",
+        encode_yaml_scalar(&s.active_model)
+    ));
     out.push_str(&format!("thinking_level: {}\n", s.thinking_level));
     out.push_str(&format!("preset: {}\n", s.preset));
     out.push_str(&format!("sandbox_enabled: {}\n", s.sandbox_enabled));
@@ -163,7 +163,10 @@ fn parse_settings_yaml(raw: &str) -> AntigravitySettingsDto {
         }
         if let Some(item_raw) = trimmed.strip_prefix("- ") {
             let item = decode_yaml_scalar(item_raw);
-            if !item.is_empty() && item.len() <= MAX_SETTINGS_ITEM_BYTES && !item.chars().any(char::is_control) {
+            if !item.is_empty()
+                && item.len() <= MAX_SETTINGS_ITEM_BYTES
+                && !item.chars().any(char::is_control)
+            {
                 let target = match active_list {
                     Some("command_allowlist") => Some(&mut dto.command_allowlist),
                     Some("command_denylist") => Some(&mut dto.command_denylist),
@@ -188,7 +191,10 @@ fn parse_settings_yaml(raw: &str) -> AntigravitySettingsDto {
         match key {
             "active_model" => {
                 let decoded = decode_yaml_scalar(val);
-                if !decoded.is_empty() && decoded.len() <= 96 && !decoded.chars().any(char::is_control) {
+                if !decoded.is_empty()
+                    && decoded.len() <= 96
+                    && !decoded.chars().any(char::is_control)
+                {
                     dto.active_model = decoded;
                 }
             }
@@ -289,11 +295,7 @@ fn extract_url_host(url: &str) -> Option<String> {
         host_port.split(':').next()?
     };
     let clean = host.trim().trim_end_matches('.').to_ascii_lowercase();
-    if clean.is_empty() {
-        None
-    } else {
-        Some(clean)
-    }
+    if clean.is_empty() { None } else { Some(clean) }
 }
 
 fn is_host_allowlisted(host: &str, allowlist: &[String]) -> bool {
@@ -1683,7 +1685,10 @@ fn parse_rule_trigger(path: &Path) -> String {
                 .trim_matches('"')
                 .trim_matches('\'')
                 .to_ascii_lowercase();
-            if matches!(norm.as_str(), "always_on" | "model_decision" | "glob" | "manual") {
+            if matches!(
+                norm.as_str(),
+                "always_on" | "model_decision" | "glob" | "manual"
+            ) {
                 return norm;
             }
         }
@@ -1722,7 +1727,9 @@ fn scan_declared_json_manifest(
         return;
     };
     for item in items.iter().take(128) {
-        let Some(rel) = item.as_str().or_else(|| item.get("path").and_then(serde_json::Value::as_str))
+        let Some(rel) = item
+            .as_str()
+            .or_else(|| item.get("path").and_then(serde_json::Value::as_str))
         else {
             continue;
         };
@@ -1979,21 +1986,31 @@ fn scan_customizations_in_root(
     }
     let config_dirs: Vec<PathBuf> =
         if root.ends_with("config") || root.file_name().and_then(|n| n.to_str()) == Some(".srx") {
-        vec![root.to_path_buf()]
-    } else {
-        vec![
-            root.join(".agents"),
-            root.join(".agent"),
-            root.join("_agents"),
-            root.join("_agent"),
-        ]
-    };
+            vec![root.to_path_buf()]
+        } else {
+            vec![
+                root.join(".agents"),
+                root.join(".agent"),
+                root.join("_agents"),
+                root.join("_agent"),
+            ]
+        };
     for agents_dir in config_dirs {
         if !agents_dir.is_dir() {
             continue;
         }
-        scan_md_dir(&agents_dir.join("rules"), scope, &mut seen.rules, &mut out.rules);
-        scan_skill_dir(&agents_dir.join("skills"), scope, &mut seen.skills, &mut out.skills);
+        scan_md_dir(
+            &agents_dir.join("rules"),
+            scope,
+            &mut seen.rules,
+            &mut out.rules,
+        );
+        scan_skill_dir(
+            &agents_dir.join("skills"),
+            scope,
+            &mut seen.skills,
+            &mut out.skills,
+        );
         scan_plugin_dir(
             &agents_dir.join("plugins"),
             scope,
@@ -2788,7 +2805,10 @@ mod tests {
         assert_eq!(s.preset, "strict");
         assert_eq!(s.non_workspace_file_access, "deny");
         assert_eq!(s.browser_allowlist, vec!["example.com".to_owned()]);
-        assert_eq!(reloaded.handle_usage_summary()?.active_model, "gemini-4-neon");
+        assert_eq!(
+            reloaded.handle_usage_summary()?.active_model,
+            "gemini-4-neon"
+        );
 
         let _ = std::fs::remove_dir_all(&base);
         Ok(())

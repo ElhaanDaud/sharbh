@@ -802,9 +802,12 @@ impl AntigravityDeskState {
         }
         let rel = Path::new(clean);
         if rel.is_absolute()
-            || rel
-                .components()
-                .any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_)))
+            || rel.components().any(|c| {
+                matches!(
+                    c,
+                    Component::ParentDir | Component::RootDir | Component::Prefix(_)
+                )
+            })
         {
             return Err("Attachment path must stay inside the workspace.".to_owned());
         }

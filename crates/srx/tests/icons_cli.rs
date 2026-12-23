@@ -202,7 +202,11 @@ fn icons_preview_and_doctor_catalog_health() -> Result<(), Box<dyn std::error::E
     let term_out = srx_cmd()
         .args(["icons", "preview", "--all-modes"])
         .output()?;
-    assert!(term_out.status.success(), "preview failed: {:?}", term_out.stderr);
+    assert!(
+        term_out.status.success(),
+        "preview failed: {:?}",
+        term_out.stderr
+    );
     let term_text = String::from_utf8_lossy(&term_out.stdout);
     assert!(term_text.contains("ASCII"));
     assert!(term_text.contains("BMP"));
@@ -250,7 +254,11 @@ fn icons_preview_and_doctor_catalog_health() -> Result<(), Box<dyn std::error::E
         .env("HOME", &clean_home)
         .args(["doctor", "--json"])
         .output()?;
-    assert!(doc_out.status.success(), "doctor failed: {:?}", doc_out.stderr);
+    assert!(
+        doc_out.status.success(),
+        "doctor failed: {:?}",
+        doc_out.stderr
+    );
     let doc_json: serde_json::Value = serde_json::from_slice(&doc_out.stdout)?;
     let cat = &doc_json["theme"]["icon_catalog"];
     assert_eq!(cat["ok"], true);
