@@ -321,6 +321,93 @@ mod unix_opencode_cli_tests {
         assert!(dc_list.status.success());
         assert!(String::from_utf8_lossy(&dc_list.stdout).contains("verify invariant"));
 
+        // `srx voice check` against live srxd.
+        let vc = run_srx(&[
+            "voice",
+            "check",
+            "run",
+            "status",
+            "--session",
+            &sid,
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        assert!(
+            vc.status.success(),
+            "voice check failed: {}",
+            String::from_utf8_lossy(&vc.stderr)
+        );
+        let vc_json: Value =
+            serde_json::from_slice(&vc.stdout).unwrap_or_else(|e| panic!("parse voice json: {e}"));
+        assert!(vc_json["sanitized_transcript"].as_str().is_some());
+
+        // `srx import-opencode` (dry-run + --apply with JSONC, secret redaction, weakening rule block, agent md).
+        let oc_src = temp_dir("oc-src");
+        let oc_repo = temp_dir("oc-repo");
+        let oc_agents = oc_repo.join(".opencode/agents");
+        std::fs::create_dir_all(&oc_agents)
+            .unwrap_or_else(|e| panic!("mkdir .opencode/agents: {e}"));
+        std::fs::write(
+            oc_src.join("opencode.json"),
+            "// JSONC comment\n{\n  \"compaction\": { \"buffer\": \"25%\" },\n  \"api_key\": \"sk-1234567890abcdefghijklmnop\",\n  \"keybinds\": { \"send\": \"Mod+Enter\" },\n  \"permissions\": [\n    { \"action\": \"shell\", \"resource\": \"git status *\", \"effect\": \"allow\" },\n    { \"action\": \"*\", \"resource\": \"*\", \"effect\": \"allow\" }\n  ]\n}\n",
+        )
+        .unwrap_or_else(|e| panic!("write opencode.json: {e}"));
+        std::fs::write(
+            oc_agents.join("reviewer.md"),
+            "---\ndescription: Code reviewer\nmode: plan\n---\nReview carefully.\n",
+        )
+        .unwrap_or_else(|e| panic!("write reviewer.md: {e}"));
+
+        let oc_src_str = oc_src.to_string_lossy().into_owned();
+        let oc_repo_str = oc_repo.to_string_lossy().into_owned();
+        let dry = run_srx(&[
+            "import-opencode",
+            "--source",
+            &oc_src_str,
+            "--repo",
+            &oc_repo_str,
+            "--json",
+        ]);
+        assert!(
+            dry.status.success(),
+            "import-opencode dry-run failed: {}",
+            String::from_utf8_lossy(&dry.stderr)
+        );
+        let dry_json: Value =
+            serde_json::from_slice(&dry.stdout).unwrap_or_else(|e| panic!("parse dry json: {e}"));
+        assert_eq!(dry_json["applied"], false);
+        assert!(dry_json["secrets_stripped"].as_u64().unwrap_or(0) >= 1);
+        assert!(dry_json["blocked_weakening"].as_u64().unwrap_or(0) >= 1);
+        assert_eq!(dry_json["agents_count"], 1);
+        assert!(!oc_repo.join(".srx/opencode-import.yaml").exists());
+
+        let applied = run_srx(&[
+            "import-opencode",
+            "--source",
+            &oc_src_str,
+            "--repo",
+            &oc_repo_str,
+            "--apply",
+            "--json",
+        ]);
+        assert!(
+            applied.status.success(),
+            "import-opencode apply failed: {}",
+            String::from_utf8_lossy(&applied.stderr)
+        );
+        let imported_yaml = std::fs::read_to_string(oc_repo.join(".srx/opencode-import.yaml"))
+            .unwrap_or_else(|e| panic!("read opencode-import.yaml: {e}"));
+        assert!(imported_yaml.contains("srx.opencode-import/v1"));
+        assert!(imported_yaml.contains("25%"));
+        assert!(imported_yaml.contains("reviewer"));
+        assert!(
+            !imported_yaml.contains("sk-1234567890abcdefghijklmnop"),
+            "raw secret leaked into opencode-import.yaml"
+        );
+        let _ = std::fs::remove_dir_all(&oc_src);
+        let _ = std::fs::remove_dir_all(&oc_repo);
+
         // `srx pair-qr`, `srx uninstall --dry-run`, `srx upgrade` (fail-closed without manifest).
         let qr = run_srx(&["pair-qr", "--surface", "ios", "--state-dir", &state_str]);
         assert!(qr.status.success());

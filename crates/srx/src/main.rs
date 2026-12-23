@@ -664,6 +664,13 @@ enum AgentCommands {
         #[command(subcommand)]
         action: Box<opencode_cli::DiffCommentsAction>,
     },
+    /// Import OpenCode JSONC configs and custom agents (dry-run by default).
+    ImportOpencode(Box<opencode_cli::ImportOpencodeArgs>),
+    /// Check local voice transcripts through `srxd`'s voice safety gate.
+    Voice {
+        #[command(subcommand)]
+        action: Box<opencode_cli::VoiceAction>,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -2032,6 +2039,14 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             }
             AgentCommands::DiffComments { action } => {
                 opencode_cli::run_diff_comments(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            AgentCommands::ImportOpencode(args) => {
+                opencode_cli::run_import_opencode(*args)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            AgentCommands::Voice { action } => {
+                opencode_cli::run_voice(*action)?;
                 Ok(ExitCode::SUCCESS)
             }
         },

@@ -3,18 +3,19 @@
 //! Zero `--yolo` or `--dangerously-skip-permissions` bypass flags exist in Sharbh.
 
 use crate::client;
-use clap::Subcommand;
+use clap::{Args, Subcommand};
 use srx_proto::{
     AuthProviderReq, AuthProviderResp, CMD_AUTH_PROVIDER, CMD_CHAT_COMPACT, CMD_CHAT_PROMPT,
     CMD_CHAT_REVERT, CMD_CHAT_SESSION_CREATE, CMD_CHAT_SESSION_DELETE, CMD_CHAT_SESSION_EXPORT,
     CMD_CHAT_SESSION_GET, CMD_CHAT_SESSION_IMPORT, CMD_CHAT_SESSION_LIST, CMD_CHAT_SESSION_MOVE,
     CMD_DIFF_COMMENT_ADD, CMD_DIFF_COMMENT_LIST, CMD_MACHINE_LIST, CMD_MACHINE_MANAGE,
-    CMD_PAIR_CREATE, CMD_PIN_SYNC, CMD_USAGE_SUMMARY, ChatCompactReq, ChatCompactResp,
-    ChatPromptReq, ChatPromptResp, ChatRevertReq, ChatRevertResp, ChatSessionCreateReq,
-    ChatSessionDetailResp, ChatSessionExportResp, ChatSessionIdReq, ChatSessionMoveReq,
-    ChatSessionRecord, DiffCommentAddReq, DiffCommentListReq, DiffCommentRecord, InboxDeliveryMode,
-    MachineManageReq, MachineRecord, PairCreateReq, PairedDeviceRecord, PinSyncAction, PinSyncReq,
-    PinSyncResp, RevertPhaseDto, SocketPlane, UsageSummaryResp,
+    CMD_PAIR_CREATE, CMD_PIN_SYNC, CMD_USAGE_SUMMARY, CMD_VOICE_SESSION, ChatCompactReq,
+    ChatCompactResp, ChatPromptReq, ChatPromptResp, ChatRevertReq, ChatRevertResp,
+    ChatSessionCreateReq, ChatSessionDetailResp, ChatSessionExportResp, ChatSessionIdReq,
+    ChatSessionMoveReq, ChatSessionRecord, DiffCommentAddReq, DiffCommentListReq,
+    DiffCommentRecord, InboxDeliveryMode, MachineManageReq, MachineRecord, PairCreateReq,
+    PairedDeviceRecord, PinSyncAction, PinSyncReq, PinSyncResp, RevertPhaseDto, SocketPlane,
+    UsageSummaryResp, VoiceSessionReq, VoiceSessionResp,
 };
 use std::path::{Path, PathBuf};
 
@@ -1028,6 +1029,403 @@ pub fn run_settings_catalog(json: bool) -> Result<(), String> {
             OPENCODE_SLASH_COMMANDS.join(" ")
         );
         println!("compaction_buffer_pct=20 secret_storage=os_keyring_only ct_log_leaks=false");
+    }
+    Ok(())
+}
+
+const MAX_OPENCODE_IMPORT_FILE_BYTES: u64 = 256 * 1024;
+const MAX_OPENCODE_IMPORT_AGENTS: usize = 64;
+
+/// Arguments for `srx import-opencode` (read-only dry-run by default).
+#[derive(Debug, Args)]
+pub struct ImportOpencodeArgs {
+    /// Global OpenCode config directory (defaults to `~/.config/opencode`).
+    #[arg(long)]
+    pub source: Option<PathBuf>,
+    /// Target repository directory (defaults to current working directory).
+    #[arg(long)]
+    pub repo: Option<PathBuf>,
+    /// Write sanitized `.srx/opencode-import.yaml` into `--repo`.
+    #[arg(long)]
+    pub apply: bool,
+    /// Emit machine-readable JSON summary.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Subcommands for `srx voice`.
+#[derive(Debug, Subcommand)]
+pub enum VoiceAction {
+    /// Evaluate a dictation transcript through `srxd`'s voice safety gate (`CMD_VOICE_SESSION`).
+    Check {
+        /// Transcript words to evaluate.
+        #[arg(required = true)]
+        transcript: Vec<String>,
+        #[arg(long)]
+        session: Option<String>,
+        #[arg(long, default_value_t = 9_500)]
+        confidence_bps: u16,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+fn read_regular_bounded_utf8(path: &Path) -> Result<Option<String>, String> {
+    let meta = match std::fs::symlink_metadata(path) {
+        Ok(m) => m,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!(
+            "refusing symlink or non-regular file: {}",
+            path.display()
+        ));
+    }
+    if meta.len() > MAX_OPENCODE_IMPORT_FILE_BYTES {
+        return Err(format!(
+            "file exceeds {} byte import cap: {}",
+            MAX_OPENCODE_IMPORT_FILE_BYTES,
+            path.display()
+        ));
+    }
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|e| format!("invalid UTF-8 in {}: {e}", path.display()))
+}
+
+fn strip_jsonc_comments(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let chars: Vec<char> = input.chars().collect();
+    let mut i = 0;
+    let mut in_string = false;
+    let mut escaped = false;
+    while i < chars.len() {
+        let ch = chars[i];
+        if in_string {
+            out.push(ch);
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_string = false;
+            }
+            i += 1;
+            continue;
+        }
+        if ch == '"' {
+            in_string = true;
+            out.push(ch);
+            i += 1;
+            continue;
+        }
+        if ch == '/' && i + 1 < chars.len() && chars[i + 1] == '/' {
+            i += 2;
+            while i < chars.len() && chars[i] != '\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if ch == '/' && i + 1 < chars.len() && chars[i + 1] == '*' {
+            i += 2;
+            while i + 1 < chars.len() && !(chars[i] == '*' && chars[i + 1] == '/') {
+                i += 1;
+            }
+            i = (i + 2).min(chars.len());
+            continue;
+        }
+        out.push(ch);
+        i += 1;
+    }
+    out
+}
+
+fn is_weakening_allow_rule(action: &str, resource: &str, effect: &str) -> bool {
+    if !effect.eq_ignore_ascii_case("allow") {
+        return false;
+    }
+    let act = action.trim().to_ascii_lowercase();
+    let res = resource.trim().to_ascii_lowercase();
+    act == "*"
+        || res == "*"
+        || res.contains("push")
+        || res.contains("rm ")
+        || res.contains("sudo")
+        || res.contains("chmod")
+        || res.contains("curl ")
+}
+
+fn parse_agent_frontmatter(stem: &str, raw: &str) -> (String, String, String) {
+    let mut description = String::new();
+    let mut mode = "general".to_owned();
+    if let Some(rest) = raw.strip_prefix("---")
+        && let Some(end) = rest.find("\n---")
+    {
+        for line in rest[..end].lines() {
+            let trimmed = line.trim();
+            if let Some(v) = trimmed.strip_prefix("description:") {
+                description = v.trim().trim_matches('"').trim_matches('\'').to_owned();
+            } else if let Some(v) = trimmed.strip_prefix("mode:") {
+                mode = v.trim().trim_matches('"').trim_matches('\'').to_owned();
+            }
+        }
+    }
+    (stem.to_owned(), mode, description)
+}
+
+fn yaml_quote(val: &str) -> String {
+    let escaped = val.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("\"{escaped}\"")
+}
+
+/// Dispatches `srx import-opencode` (fail-closed dry-run by default).
+pub fn run_import_opencode(args: ImportOpencodeArgs) -> Result<(), String> {
+    let source = match args.source {
+        Some(p) => p,
+        None => std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join(".config/opencode"),
+    };
+    let repo = match args.repo {
+        Some(p) => p,
+        None => std::env::current_dir().map_err(|e| e.to_string())?,
+    };
+    if let Ok(meta) = std::fs::symlink_metadata(&source)
+        && meta.file_type().is_symlink()
+    {
+        return Err(format!(
+            "refusing symlink source directory: {}",
+            source.display()
+        ));
+    }
+    if let Ok(meta) = std::fs::symlink_metadata(&repo)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
+    {
+        return Err(format!(
+            "refusing invalid repo directory: {}",
+            repo.display()
+        ));
+    }
+
+    let matcher = srx_policy::LinearSecretMatcher::new();
+    let mut compaction_buffer: Option<String> = None;
+    let mut keybind_count = 0usize;
+    let mut permissions_imported: Vec<String> = Vec::new();
+    let mut permissions_blocked: Vec<String> = Vec::new();
+    let mut secrets_stripped = 0u32;
+    let mut files_scanned = Vec::new();
+
+    for cfg_path in [
+        source.join("opencode.json"),
+        source.join("cli.json"),
+        repo.join("opencode.json"),
+    ] {
+        let Some(raw) = read_regular_bounded_utf8(&cfg_path)? else {
+            continue;
+        };
+        files_scanned.push(cfg_path.display().to_string());
+        let (sanitized, hits) = srx_policy::SecretMatcher::redact(&matcher, &raw);
+        secrets_stripped += hits;
+        let stripped = strip_jsonc_comments(&sanitized);
+        let parsed: serde_json::Value = serde_json::from_str(&stripped)
+            .map_err(|e| format!("invalid JSONC in {}: {e}", cfg_path.display()))?;
+        if let Some(buf) = parsed.pointer("/compaction/buffer") {
+            let val = match buf {
+                serde_json::Value::String(s) => s.clone(),
+                other => other.to_string(),
+            };
+            compaction_buffer = Some(val);
+        }
+        if let Some(kb) = parsed
+            .get("keybinds")
+            .and_then(serde_json::Value::as_object)
+        {
+            keybind_count += kb.len();
+        }
+        if let Some(rules) = parsed
+            .get("permissions")
+            .and_then(serde_json::Value::as_array)
+        {
+            for rule in rules {
+                let action = rule
+                    .get("action")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("*");
+                let resource = rule
+                    .get("resource")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("*");
+                let effect = rule
+                    .get("effect")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("ask");
+                let label = format!("{effect}:{action}:{resource}");
+                if is_weakening_allow_rule(action, resource, effect) {
+                    permissions_blocked.push(label);
+                } else {
+                    permissions_imported.push(label);
+                }
+            }
+        }
+    }
+
+    let mut agents: Vec<(String, String, String)> = Vec::new();
+    for agents_dir in [source.join("agents"), repo.join(".opencode/agents")] {
+        let meta = match std::fs::symlink_metadata(&agents_dir) {
+            Ok(m) => m,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(format!("{}: {e}", agents_dir.display())),
+        };
+        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+            return Err(format!(
+                "refusing symlink or non-dir agents folder: {}",
+                agents_dir.display()
+            ));
+        }
+        let mut entries: Vec<PathBuf> = std::fs::read_dir(&agents_dir)
+            .map_err(|e| format!("{}: {e}", agents_dir.display()))?
+            .filter_map(|e| e.ok().map(|x| x.path()))
+            .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("md"))
+            .collect();
+        entries.sort();
+        for path in entries {
+            if agents.len() >= MAX_OPENCODE_IMPORT_AGENTS {
+                break;
+            }
+            let Some(raw) = read_regular_bounded_utf8(&path)? else {
+                continue;
+            };
+            let (sanitized, hits) = srx_policy::SecretMatcher::redact(&matcher, &raw);
+            secrets_stripped += hits;
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("agent");
+            agents.push(parse_agent_frontmatter(stem, &sanitized));
+            files_scanned.push(path.display().to_string());
+        }
+    }
+
+    let mut output_path: Option<String> = None;
+    if args.apply {
+        let srx_dir = repo.join(".srx");
+        if let Ok(meta) = std::fs::symlink_metadata(&srx_dir)
+            && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
+        {
+            return Err(format!(
+                "refusing symlink .srx directory: {}",
+                srx_dir.display()
+            ));
+        }
+        std::fs::create_dir_all(&srx_dir).map_err(|e| e.to_string())?;
+        let dest = srx_dir.join("opencode-import.yaml");
+        let mut yaml = String::from("schema: srx.opencode-import/v1\n");
+        yaml.push_str(&format!(
+            "compaction_buffer: {}\n",
+            yaml_quote(compaction_buffer.as_deref().unwrap_or("20%"))
+        ));
+        yaml.push_str(&format!("keybind_count: {keybind_count}\n"));
+        yaml.push_str(&format!("secrets_stripped: {secrets_stripped}\n"));
+        yaml.push_str("permissions_imported:\n");
+        for p in &permissions_imported {
+            yaml.push_str(&format!("  - {}\n", yaml_quote(p)));
+        }
+        yaml.push_str("permissions_blocked:\n");
+        for p in &permissions_blocked {
+            yaml.push_str(&format!("  - {}\n", yaml_quote(p)));
+        }
+        yaml.push_str("agents:\n");
+        for (name, mode, desc) in &agents {
+            yaml.push_str(&format!(
+                "  - name: {}\n    mode: {}\n    description: {}\n",
+                yaml_quote(name),
+                yaml_quote(mode),
+                yaml_quote(desc),
+            ));
+        }
+        std::fs::write(&dest, yaml).map_err(|e| e.to_string())?;
+        output_path = Some(dest.display().to_string());
+    }
+
+    let payload = serde_json::json!({
+        "applied": args.apply,
+        "output_path": output_path,
+        "files_scanned": files_scanned.len(),
+        "compaction_buffer": compaction_buffer.unwrap_or_else(|| "20%".to_owned()),
+        "keybind_count": keybind_count,
+        "agents_count": agents.len(),
+        "permissions_imported": permissions_imported,
+        "permissions_blocked": permissions_blocked,
+        "blocked_weakening": permissions_blocked.len(),
+        "secrets_stripped": secrets_stripped,
+        "next_step": "Run `srx auth login <provider> --keyring-ref keychain://<provider>/default` for credentials.",
+    });
+
+    if args.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?
+        );
+    } else {
+        println!(
+            "OpenCode import ({}): {} file(s), {} agent(s), {} rule(s) imported, {} blocked, {} secret(s) stripped.",
+            if args.apply { "applied" } else { "dry-run" },
+            files_scanned.len(),
+            agents.len(),
+            permissions_imported.len(),
+            permissions_blocked.len(),
+            secrets_stripped,
+        );
+        if let Some(ref p) = output_path {
+            println!("Wrote sanitized config: {p}");
+        }
+        if secrets_stripped > 0 {
+            println!(
+                "Run `srx auth login <provider> --keyring-ref keychain://<provider>/default` to register OS-keyring references."
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Dispatches `srx voice`.
+pub fn run_voice(action: VoiceAction) -> Result<(), String> {
+    match action {
+        VoiceAction::Check {
+            transcript,
+            session,
+            confidence_bps,
+            state_dir,
+            json,
+        } => {
+            let dir = default_state_dir(state_dir);
+            let resp: VoiceSessionResp = client::rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_VOICE_SESSION,
+                &VoiceSessionReq {
+                    session_id: session,
+                    action: "dictate".to_owned(),
+                    transcript_utf8: Some(transcript.join(" ")),
+                    audio_digest_hex: None,
+                    confidence_bps,
+                },
+            )?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&resp).map_err(|e| e.to_string())?
+                );
+            } else if let Some(reason) = &resp.blocked_reason {
+                println!("Voice BLOCKED: {reason}");
+            } else if resp.requires_confirmation {
+                println!("Voice CONFIRM required: {}", resp.sanitized_transcript);
+            } else {
+                println!("Voice {}: {}", resp.status, resp.sanitized_transcript);
+            }
+        }
     }
     Ok(())
 }
