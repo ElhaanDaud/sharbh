@@ -7,8 +7,8 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Canonical Verdict Taxonomy (`AGENTS.md`):** `Supersede` | `Foundation` | `Interop` | `Disqualified`
 <!-- srx:sync:start:design_index_stats -->
-* **Total Tool Dossiers:** 660 (7 manual source-level audits + 653 track dossiers)
-* **Verdict Breakdown:** `Supersede`: 262 | `Foundation`: 65 | `Interop`: 258 | `Disqualified`: 75
+* **Total Tool Dossiers:** 664 (7 manual source-level audits + 657 track dossiers)
+* **Verdict Breakdown:** `Supersede`: 263 | `Foundation`: 65 | `Interop`: 261 | `Disqualified`: 75
 * **Roadmap Partition:** `38 + 3 + 0 + 3 = 44` crates (`v0.1.0` through `v1.0.0`)
 * **Core Artifacts:** 15 principles | 10 crate specs | 20 ADRs | 20 feature docs (16 subsystem) | 226 papers
 <!-- srx:sync:end:design_index_stats -->
@@ -381,6 +381,7 @@
 | SOPS | [sops](./sops/README.md) | Open-source copyleft, **`MPL-2.0`** *(external CLI only)* | **Interop** |
 | Syft | [syft](./syft/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Grype | [grype](./grype/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Kyverno | [kyverno](./kyverno/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Syft / Grype | [syft-grype](./syft-grype/README.md) | **`Apache-2.0`** *(separate Grype DB terms)* | **Interop** |
 | Gitleaks | [gitleaks](./gitleaks/README.md) | **`MIT`** *(v2+ Action commercial; `p/gitleaks` excluded)* | **Interop** |
 | Checkov | [checkov](./checkov/README.md) | **`Apache-2.0`** | **Interop** |
@@ -705,6 +706,7 @@
 | act | [act](./act/README.md) | Open-source, **MIT** | **Interop** |
 | Task | [task](./task/README.md) | Open-source, **MIT** | **Supersede** |
 | dive | [dive](./dive/README.md) | Open-source, **MIT** | **Supersede** |
+| BuildKit | [buildkit](./buildkit/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 13. Voice-First Coding, Dictation & Accessibility (Domain E)
 
@@ -855,3 +857,9 @@
 | Istio | [istio](./istio/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Skaffold | [skaffold](./skaffold/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Crossplane | [crossplane](./crossplane/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Terraform | [terraform](./terraform/README.md) | Source-available, **`BSL-1.1`** *(IBM Corp.)* | **Disqualified** |
+| Ansible | [ansible](./ansible/README.md) | Strong copyleft, **`GPL-3.0-or-later`** | **Disqualified** |
+| kubectx | [kubectx](./kubectx/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Linkerd | [linkerd2](./linkerd2/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| minikube | [minikube](./minikube/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Velero | [velero](./velero/README.md) | Open-source, **Apache-2.0** | **Interop** |

@@ -372,6 +372,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: ansible
+    name: Ansible
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Disqualified
+    license: "Strong copyleft, GPL-3.0-or-later *(excluded from source, template, schema, and runtime linkage; COPYING, pyproject.t..."
+    dossier_path: dossiers/ansible/README.md
+    local_checkout: null
+    upstream_repo: ansible/ansible
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: ante
     name: Ante
     track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
@@ -921,6 +933,18 @@ sources:
     local_checkout: null
     upstream_repo: null
     poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: buildkit
+    name: BuildKit
+    track: "Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/buildkit/README.md
+    local_checkout: null
+    upstream_repo: moby/buildkit
+    poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -3888,6 +3912,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: kubectx
+    name: kubectx
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Supersede
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/kubectx/README.md
+    local_checkout: null
+    upstream_repo: ahmetb/kubectx
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: kustomize
     name: Kustomize
     track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
@@ -3896,6 +3932,18 @@ sources:
     dossier_path: dossiers/kustomize/README.md
     local_checkout: null
     upstream_repo: kubernetes-sigs/kustomize
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: kyverno
+    name: Kyverno
+    track: "Section 6. Security, Sandboxing, Policy & Supply-Chain Integrity"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE, NOTICE)"
+    dossier_path: dossiers/kyverno/README.md
+    local_checkout: null
+    upstream_repo: kyverno/kyverno
     poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
@@ -4052,6 +4100,18 @@ sources:
     dossier_path: dossiers/lima/README.md
     local_checkout: null
     upstream_repo: lima-vm/lima
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: linkerd2
+    name: Linkerd
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/linkerd2/README.md
+    local_checkout: null
+    upstream_repo: linkerd/linkerd2
     poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
@@ -4557,6 +4617,18 @@ sources:
     local_checkout: null
     upstream_repo: SWE-agent/mini-swe-agent
     poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: minikube
+    name: minikube
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/minikube/README.md
+    local_checkout: null
+    upstream_repo: kubernetes/minikube
+    poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -6936,6 +7008,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v1.33.0
     last_polled_at: 2026-12-20
+  - slug: terraform
+    name: Terraform
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Disqualified
+    license: "Source-available, BSL-1.1 *(IBM Corp. Business Source License with competitive-offering restriction; GitHub API repor..."
+    dossier_path: dossiers/terraform/README.md
+    local_checkout: null
+    upstream_repo: hashicorp/terraform
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: tetragon
     name: Tetragon
     track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
@@ -7296,6 +7380,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v0.3.10
     last_polled_at: 2026-12-20
+  - slug: velero
+    name: Velero
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/velero/README.md
+    local_checkout: null
+    upstream_repo: velero-io/velero
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: vendor-cua
     name: Anthropic Computer Use / OpenAI CUA
     track: "Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses"
@@ -18813,6 +18909,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: f0ec70f4734c3d39
+  - id: FEAT-ANSIBLE-001
+    kind: feature
+    source_slug: ansible
+    source_name: Ansible
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Why Sharbh disqualifies Ansible
+    summary: "Strong copyleft GPL-3.0-or-later forbids copying source, module code, templates, or runtime linkage inside Sharbh's Apache-2.0 core (AGENTS.md)."
+    origin: dossier
+    origin_ref: dossiers/ansible/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9da74f43c671f936
+  - id: FEAT-ANSIBLE-002
+    kind: feature
+    source_slug: ansible
+    source_name: Ansible
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Agentless SSH/WinRM push model
+    summary: Executes remote configuration changes by shipping temporary Python or PowerShell module payloads over SSH or WinRM without installing persistent host daemons.
+    origin: dossier
+    origin_ref: dossiers/ansible/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5ef8d980e9e175cd
+  - id: FEAT-ANSIBLE-003
+    kind: feature
+    source_slug: ansible
+    source_name: Ansible
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Declarative YAML playbooks & Jinja2
+    summary: "Combines task lists, inventory, roles, handlers, and Jinja2 expressions with --check / --diff dry-run modes."
+    origin: dossier
+    origin_ref: dossiers/ansible/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5a52cb4a1830cff2
+  - id: FEAT-ANSIBLE-004
+    kind: feature
+    source_slug: ansible
+    source_name: Ansible
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Encrypted secrets (ansible-vault)
+    summary: Encrypts variable files inside Git repositories using symmetric vault passwords.
+    origin: dossier
+    origin_ref: dossiers/ansible/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 130f3b1033f62ec4
+  - id: FEAT-ANSIBLE-005
+    kind: feature
+    source_slug: ansible
+    source_name: Ansible
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Remote execution & template risk
+    summary: "Untrusted Jinja2 filters, lookup() plugins, and ansible-galaxy roles execute arbitrary host code directly on the controller node."
+    origin: dossier
+    origin_ref: dossiers/ansible/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fe40e74b809502ee
+  - id: FEAT-ANSIBLE-006
+    kind: feature
+    source_slug: ansible
+    source_name: Ansible
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Clean-room Apache-2.0 alternative in Sharbh
+    summary: "Execute reproducible remote/local automation through pure-Rust srxd, srx-sandbox, and srx-policy (Cedar) — zero GPL-3.0 Python runtime inside Sharbh core."
+    origin: dossier
+    origin_ref: dossiers/ansible/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2f4db36dc3b18bbd
+  - id: FEAT-ANSIBLE-007
+    kind: feature
+    source_slug: ansible
+    source_name: Ansible
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: "Remains the dominant agentless SSH/WinRM IT automation tool (71,966 stars, 24,352 forks..."
+    summary: "Remains the dominant agentless SSH/WinRM IT automation tool (71,966 stars, 24,352 forks, v2.22.1) for heterogeneous legacy servers and network appliances."
+    origin: dossier
+    origin_ref: dossiers/ansible/README.md#L175
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 19e0f58b2451fd01
   - id: FEAT-ANTE-001
     kind: feature
     source_slug: ante
@@ -35713,6 +35949,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 8f7d387a9648a843
+  - id: FEAT-BUILDKIT-001
+    kind: feature
+    source_slug: buildkit
+    source_name: BuildKit
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Concurrent LLB DAG engine
+    summary: Compiles Dockerfile or custom frontend/ grammars into a binary Low-Level Builder (LLB) graph supporting parallel stage execution.
+    origin: dossier
+    origin_ref: dossiers/buildkit/README.md#L40
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ab180f17cbed7f08
+  - id: FEAT-BUILDKIT-002
+    kind: feature
+    source_slug: buildkit
+    source_name: BuildKit
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Content-addressed layer caching
+    summary: "Deduplicates build layers across local, registry, S3, and Azure Blob cache exporters (cache/)."
+    origin: dossier
+    origin_ref: dossiers/buildkit/README.md#L41
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dd239e7b3ef8f7d3
+  - id: FEAT-BUILDKIT-003
+    kind: feature
+    source_slug: buildkit
+    source_name: BuildKit
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Secret & SSH forwarding (session/)
+    summary: Mounts build-time --secret and --ssh sockets into RUN steps without baking credentials into final OCI image layers.
+    origin: dossier
+    origin_ref: dossiers/buildkit/README.md#L42
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b51d376fafd182d2
+  - id: FEAT-BUILDKIT-004
+    kind: feature
+    source_slug: buildkit
+    source_name: BuildKit
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Attestations & provenance (exporter/)
+    summary: Generates SLSA provenance and SBOM attestations directly alongside built OCI manifests.
+    origin: dossier
+    origin_ref: dossiers/buildkit/README.md#L43
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3609c96bd0f09026
+  - id: FEAT-BUILDKIT-005
+    kind: feature
+    source_slug: buildkit
+    source_name: BuildKit
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Daemon trust boundary (v0.35.2)
+    summary: Processing untrusted LLB graphs and local build contexts requires strict state-dir confinement (GHSA-43mw-2ggh-m759) and mount validation (GHSA-629v-58qm-3gw6).
+    origin: dossier
+    origin_ref: dossiers/buildkit/README.md#L44
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8bd6999454980eef
+  - id: FEAT-BUILDKIT-006
+    kind: feature
+    source_slug: buildkit
+    source_name: BuildKit
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh builds Rust binaries natively with cargo and srx-xtask (Apache-2.0), invoking external buildkit (Apache-2.0) strictly as optional Interop (preferring rootless mode and v0..."
+    origin: dossier
+    origin_ref: dossiers/buildkit/README.md#L45
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 48845d9dc6a407a1
+  - id: FEAT-BUILDKIT-007
+    kind: feature
+    source_slug: buildkit
+    source_name: BuildKit
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Powers modern OCI image building (10,499 stars, Apache-2.0, v0.35.2) with parallel LLB ..."
+    summary: "Powers modern OCI image building (10,499 stars, Apache-2.0, v0.35.2) with parallel LLB DAGs, secret mounts, remote caches, and SLSA attestations."
+    origin: dossier
+    origin_ref: dossiers/buildkit/README.md#L176
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bd911df62e801df1
   - id: FEAT-BUILDKITE-001
     kind: feature
     source_slug: buildkite
@@ -117293,6 +117669,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: fef70c9be1119774
+  - id: FEAT-KUBECTX-001
+    kind: feature
+    source_slug: kubectx
+    source_name: kubectx
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Fast context/namespace switching
+    summary: Replaces verbose kubectl config use-context commands with short kubectx / kubens invocations and - toggle history.
+    origin: dossier
+    origin_ref: dossiers/kubectx/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 64de9c4d7194a153
+  - id: FEAT-KUBECTX-002
+    kind: feature
+    source_slug: kubectx
+    source_name: kubectx
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Read-only shell mode (kubectx -r, v0.11.0)"
+    summary: Spawns a scoped shell blocking kubectl cluster write verbs — a strong UX validation of read-only defaults.
+    origin: dossier
+    origin_ref: dossiers/kubectx/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: aff60485c8435696
+  - id: FEAT-KUBECTX-003
+    kind: feature
+    source_slug: kubectx
+    source_name: kubectx
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Optional fzf fuzzy selection
+    summary: Pipes cluster contexts and namespaces into fzf for instant keyboard filtering.
+    origin: dossier
+    origin_ref: dossiers/kubectx/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7f64912fcd096ced
+  - id: FEAT-KUBECTX-004
+    kind: feature
+    source_slug: kubectx
+    source_name: kubectx
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Shared ~/.kube/config race condition
+    summary: Mutating one global current-context field creates dangerous cross-tab confusion when parallel coding agents run concurrently.
+    origin: dossier
+    origin_ref: dossiers/kubectx/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ba3419802bb0c53f
+  - id: FEAT-KUBECTX-005
+    kind: feature
+    source_slug: kubectx
+    source_name: kubectx
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Comment-preserving YAML edits
+    summary: Imports kyaml (v0.21.1) so switching current-context avoids stripping formatting inside ~/.kube/config.
+    origin: dossier
+    origin_ref: dossiers/kubectx/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9936cb807211773d
+  - id: FEAT-KUBECTX-006
+    kind: feature
+    source_slug: kubectx
+    source_name: kubectx
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Why Sharbh supersedes it
+    summary: "Sharbh supersedes global ~/.kube/config mutators natively inside pure-Rust srx-ui / srx-tui (srxd, srx-policy, srx-sandbox) with per-session pinned KUBECONFIG isolation, visible..."
+    origin: dossier
+    origin_ref: dossiers/kubectx/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c6ce13bca5073d9f
+  - id: FEAT-KUBECTX-007
+    kind: feature
+    source_slug: kubectx
+    source_name: kubectx
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Makes Kubernetes context/namespace switching effortless (20,218 stars, Apache-2.0, v0.1..."
+    summary: "Makes Kubernetes context/namespace switching effortless (20,218 stars, Apache-2.0, v0.11.0) and introduced kubectx -r read-only shells."
+    origin: dossier
+    origin_ref: dossiers/kubectx/README.md#L175
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b372f6d7cea30d1c
   - id: FEAT-KUSTOMIZE-001
     kind: feature
     source_slug: kustomize
@@ -117433,6 +117949,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 3127ef465e24f753
+  - id: FEAT-KYVERNO-001
+    kind: feature
+    source_slug: kyverno
+    source_name: Kyverno
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Kubernetes-native YAML policies
+    summary: "Writes validate, mutate, generate, and verifyImages rules directly as Kubernetes CRDs without forcing teams to learn a new DSL."
+    origin: dossier
+    origin_ref: dossiers/kyverno/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cd7455d12c3b3843
+  - id: FEAT-KYVERNO-002
+    kind: feature
+    source_slug: kyverno
+    source_name: Kyverno
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: CEL & JMESPath engines
+    summary: Evaluates ValidatingAdmissionPolicy-style CEL expressions and JMESPath (kyverno jp) lookups against incoming JSON/YAML manifests.
+    origin: dossier
+    origin_ref: dossiers/kyverno/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b5605298b9b0bb60
+  - id: FEAT-KYVERNO-003
+    kind: feature
+    source_slug: kyverno
+    source_name: Kyverno
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Supply-chain image verification
+    summary: Verifies cosign / Notary signatures and SLSA attestations via oras-go/v2 (v2.6.2) before pods schedule.
+    origin: dossier
+    origin_ref: dossiers/kyverno/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0825a6ba9d4e06b9
+  - id: FEAT-KYVERNO-004
+    kind: feature
+    source_slug: kyverno
+    source_name: Kyverno
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Offline apply & test CLI
+    summary: Checks target manifests and PolicyException objects inside CI without requiring ambient KUBECONFIG access.
+    origin: dossier
+    origin_ref: dossiers/kyverno/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 28b973d349fa8d4a
+  - id: FEAT-KYVERNO-005
+    kind: feature
+    source_slug: kyverno
+    source_name: Kyverno
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Webhook privilege boundary
+    summary: Running admission webhooks inside production clusters grants mutating/generating control across namespaces (generate rules).
+    origin: dossier
+    origin_ref: dossiers/kyverno/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 20dc49b068705649
+  - id: FEAT-KYVERNO-006
+    kind: feature
+    source_slug: kyverno
+    source_name: Kyverno
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh enforces local workstation and agent policy natively in pure-Rust srx-policy (Cedar) and srx-sandbox, invoking external kyverno apply / test (Apache-2.0) strictly as opti..."
+    origin: dossier
+    origin_ref: dossiers/kyverno/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e8b870aaa29a91d9
+  - id: FEAT-KYVERNO-007
+    kind: feature
+    source_slug: kyverno
+    source_name: Kyverno
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Makes Kubernetes admission and image-signature policies approachable (8,469 stars, Apac..."
+    summary: "Makes Kubernetes admission and image-signature policies approachable (8,469 stars, Apache-2.0, v1.20.0) using native YAML, CEL, and oras-go/v2 verification."
+    origin: dossier
+    origin_ref: dossiers/kyverno/README.md#L175
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1ca3489e619d8dd6
   - id: FEAT-LANCEDB-001
     kind: feature
     source_slug: lancedb
@@ -121513,6 +122169,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: b8d7ca9cbd24db4e
+  - id: FEAT-LINKERD2-001
+    kind: feature
+    source_slug: linkerd2
+    source_name: Linkerd
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Memory-safe Rust micro-proxy
+    summary: "Runs linkerd2-proxy (v2.380.0, Rust + Tokio/Hyper) instead of heavy C++ proxies, cutting per-pod RSS and memory-safety CVE surface."
+    origin: dossier
+    origin_ref: dossiers/linkerd2/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ed1f8acf1ab86b9c
+  - id: FEAT-LINKERD2-002
+    kind: feature
+    source_slug: linkerd2
+    source_name: Linkerd
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Automatic zero-config mTLS
+    summary: Enables mutual TLS between meshed Kubernetes pods automatically via control-plane identity certificates without complex CRD boilerplate.
+    origin: dossier
+    origin_ref: dossiers/linkerd2/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c27815566aa7d727
+  - id: FEAT-LINKERD2-003
+    kind: feature
+    source_slug: linkerd2
+    source_name: Linkerd
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Minimalist Go control plane
+    summary: "Uses go 1.26.12 (3.1 MB — a fraction of istio's 20.5 MB) for destination discovery, identity, and proxy injection."
+    origin: dossier
+    origin_ref: dossiers/linkerd2/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5c044c5c5f7011b0
+  - id: FEAT-LINKERD2-004
+    kind: feature
+    source_slug: linkerd2
+    source_name: Linkerd
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Built-in linkerd check diagnostics
+    summary: "Verifies cluster readiness, RBAC, webhook TLS expiry, and proxy versions via one read-only CLI command."
+    origin: dossier
+    origin_ref: dossiers/linkerd2/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 12d7608779a99a08
+  - id: FEAT-LINKERD2-005
+    kind: feature
+    source_slug: linkerd2
+    source_name: Linkerd
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Published third-party audits/
+    summary: Documents independent security reviews directly in-tree alongside DCO and STEERING.md governance.
+    origin: dossier
+    origin_ref: dossiers/linkerd2/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9e3e91ca19a4801b
+  - id: FEAT-LINKERD2-006
+    kind: feature
+    source_slug: linkerd2
+    source_name: Linkerd
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Why Sharbh uses it as Interop
+    summary: Sharbh uses pure-Rust rustls/quinn for its own srxd edge transport and invokes external linkerd check / manifest tooling (Apache-2.0) strictly as optional read-only Interop insi...
+    origin: dossier
+    origin_ref: dossiers/linkerd2/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f1ed4319a490fdf4
+  - id: FEAT-LINKERD2-007
+    kind: feature
+    source_slug: linkerd2
+    source_name: Linkerd
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Proves Rust service-mesh proxies outperform heavier C++ sidecars (11,595 stars, Apache-..."
+    summary: "Proves Rust service-mesh proxies outperform heavier C++ sidecars (11,595 stars, Apache-2.0, linkerd2-proxy v2.380.0) with automatic mTLS, public audits/, and minimal Go ops."
+    origin: dossier
+    origin_ref: dossiers/linkerd2/README.md#L175
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b9ef11e7ae113be7
   - id: FEAT-LINUX-LANDLOCK-SECCOMPILER-001
     kind: feature
     source_slug: linux-landlock-seccompiler
@@ -135313,6 +136109,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 29e88463ec73d843
+  - id: FEAT-MINIKUBE-001
+    kind: feature
+    source_slug: minikube
+    source_name: minikube
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Multi-driver local Kubernetes
+    summary: Boots single- or multi-node v1.37.0 clusters inside local VMs or containers (containerd default in v1.39.0).
+    origin: dossier
+    origin_ref: dossiers/minikube/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c56007b040c11547
+  - id: FEAT-MINIKUBE-002
+    kind: feature
+    source_slug: minikube
+    source_name: minikube
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Curated add-on catalog
+    summary: "Ships one-command add-ons for Traefik Helm ingress (#23225), CoreDNS, metrics-server, and optional dashboard."
+    origin: dossier
+    origin_ref: dossiers/minikube/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3cb32e45b79d9bfa
+  - id: FEAT-MINIKUBE-003
+    kind: feature
+    source_slug: minikube
+    source_name: minikube
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Cross-OS portability
+    summary: "Runs on macOS (including Apple Silicon QEMU/VirtualBox 7.1+), Linux (KVM/Docker/Podman), and Windows (Hyper-V)."
+    origin: dossier
+    origin_ref: dossiers/minikube/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8c271a0a6b6537d2
+  - id: FEAT-MINIKUBE-004
+    kind: feature
+    source_slug: minikube
+    source_name: minikube
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Security transparency (.openvex/)
+    summary: Publishes machine-readable OpenVEX data and SECURITY-INSIGHTS.yml directly inside the kubernetes repo.
+    origin: dossier
+    origin_ref: dossiers/minikube/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fc68fb7b3c9aee4a
+  - id: FEAT-MINIKUBE-005
+    kind: feature
+    source_slug: minikube
+    source_name: minikube
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Ambient ~/.kube/config & VM overhead
+    summary: Mutates ~/.kube/config on start by default and consumes multi-GB RAM/disk on developer laptops.
+    origin: dossier
+    origin_ref: dossiers/minikube/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9674808af8d340b7
+  - id: FEAT-MINIKUBE-006
+    kind: feature
+    source_slug: minikube
+    source_name: minikube
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh runs native builds and checks in pure-Rust srx-verify / srx-sandbox, invoking external minikube (Apache-2.0) strictly as optional Interop with isolated KUBECONFIG when re..."
+    origin: dossier
+    origin_ref: dossiers/minikube/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4a7f60e3233971e7
+  - id: FEAT-MINIKUBE-007
+    kind: feature
+    source_slug: minikube
+    source_name: minikube
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Makes local multi-driver Kubernetes accessible (32,317 stars, Apache-2.0, v1.39.0) with..."
+    summary: "Makes local multi-driver Kubernetes accessible (32,317 stars, Apache-2.0, v1.39.0) with v1.37.0, containerd default, Traefik Helm ingress, Apple Silicon VirtualBox 7.1+, and .op..."
+    origin: dossier
+    origin_ref: dossiers/minikube/README.md#L175
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 07e4f6fef8d9171c
   - id: FEAT-MIRASCOPE-001
     kind: feature
     source_slug: mirascope
@@ -205033,6 +205969,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 4ca3163c508edae9
+  - id: FEAT-TERRAFORM-001
+    kind: feature
+    source_slug: terraform
+    source_name: Terraform
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Why Sharbh disqualifies Terraform
+    summary: "Source-available BSL-1.1 (IBM Corp.) violates Sharbh's strict open-source Apache-2.0 clean-room allowlist (AGENTS.md Section 1)."
+    origin: dossier
+    origin_ref: dossiers/terraform/README.md#L39
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dd688fa6deb22746
+  - id: FEAT-TERRAFORM-002
+    kind: feature
+    source_slug: terraform
+    source_name: Terraform
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Declarative HCL graph engine
+    summary: Parses HCL blocks into a directed acyclic resource graph supporting parallel plan diffs and apply mutations.
+    origin: dossier
+    origin_ref: dossiers/terraform/README.md#L40
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e42db556cd4ef204
+  - id: FEAT-TERRAFORM-003
+    kind: feature
+    source_slug: terraform
+    source_name: Terraform
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Provider gRPC plugin protocol
+    summary: "Decouples core state execution from cloud API calls (AWS, GCP, Azure, Kubernetes) via external provider plugins."
+    origin: dossier
+    origin_ref: dossiers/terraform/README.md#L41
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9a2fa81b02385c8b
+  - id: FEAT-TERRAFORM-004
+    kind: feature
+    source_slug: terraform
+    source_name: Terraform
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Remote state locking
+    summary: "Persists resource mappings and sensitive outputs inside state files (S3, GCS, HCP), requiring encryption and locking."
+    origin: dossier
+    origin_ref: dossiers/terraform/README.md#L42
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8dba4ea4f58957fd
+  - id: FEAT-TERRAFORM-005
+    kind: feature
+    source_slug: terraform
+    source_name: Terraform
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Plan/apply review discipline
+    summary: Clean-room lesson — separate read-only plan diff generation (stripped creds where possible) from human-gated apply writes.
+    origin: dossier
+    origin_ref: dossiers/terraform/README.md#L43
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b065b642b29c2ac2
+  - id: FEAT-TERRAFORM-006
+    kind: feature
+    source_slug: terraform
+    source_name: Terraform
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Clean-room Apache-2.0 path in Sharbh
+    summary: "Keep Sharbh's core orchestrator pure Rust (srxd, srx-sandbox, srx-policy) and direct HCL estates to external OpenTofu (MPL-2.0 out-of-process Interop) or Crossplane (Apache-2.0)."
+    origin: dossier
+    origin_ref: dossiers/terraform/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 769123503bcbb557
+  - id: FEAT-TERRAFORM-007
+    kind: feature
+    source_slug: terraform
+    source_name: Terraform
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: "Established the modern plan/apply IaC workflow (50,606 stars, 10,602 forks) and built t..."
+    summary: "Established the modern plan/apply IaC workflow (50,606 stars, 10,602 forks) and built the largest historical multi-cloud provider catalog."
+    origin: dossier
+    origin_ref: dossiers/terraform/README.md#L175
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 995dce5cd9f096f7
   - id: FEAT-TETRAGON-001
     kind: feature
     source_slug: tetragon
@@ -213613,6 +214689,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 1f8ff5ab68db241b
+  - id: FEAT-VELERO-001
+    kind: feature
+    source_slug: velero
+    source_name: Velero
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Declarative cluster DR (CRDs)
+    summary: "Backs up Kubernetes API objects and persistent volumes (PV) to S3, GCS, or Azure Blob object storage with scheduled retention (Schedule)."
+    origin: dossier
+    origin_ref: dossiers/velero/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 06f53427627eadf6
+  - id: FEAT-VELERO-002
+    kind: feature
+    source_slug: velero
+    source_name: Velero
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Incremental velero-block (v1.19.0)
+    summary: Uses Kubernetes CSI Changed Block Tracking (CBT) to transfer only changed blocks during incremental volume backups/restores.
+    origin: dossier
+    origin_ref: dossiers/velero/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c331c5d9a9844e07
+  - id: FEAT-VELERO-003
+    kind: feature
+    source_slug: velero
+    source_name: Velero
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Cluster-wide migration & restore
+    summary: "Restores namespaces, CRDs, and volumes onto fresh disaster-recovery or upgraded clusters with resource mapping rules."
+    origin: dossier
+    origin_ref: dossiers/velero/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4d467882e6d5f279
+  - id: FEAT-VELERO-004
+    kind: feature
+    source_slug: velero
+    source_name: Velero
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Broad cloud SDK footprint (go.mod)
+    summary: "Pulls AWS SDK v2, GCP Storage (v1.62.3), Azure Compute/Storage, and RoaringBitmap (v1.9.4) under go 1.27.0."
+    origin: dossier
+    origin_ref: dossiers/velero/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5908282479d5a52e
+  - id: FEAT-VELERO-005
+    kind: feature
+    source_slug: velero
+    source_name: Velero
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Secret & cluster-admin blast radius
+    summary: Backup archives contain plaintext Kubernetes Secret objects and require broad cluster-admin RBAC + cloud bucket write creds.
+    origin: dossier
+    origin_ref: dossiers/velero/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5b496a2a891d05f9
+  - id: FEAT-VELERO-006
+    kind: feature
+    source_slug: velero
+    source_name: Velero
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh stores local workspace state and receipts inside pure-Rust srx-audit.db (srxd, srx-sandbox), invoking external velero (Apache-2.0) strictly as optional read-only/human-ga..."
+    origin: dossier
+    origin_ref: dossiers/velero/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 11ef440fad2949e8
+  - id: FEAT-VELERO-007
+    kind: feature
+    source_slug: velero
+    source_name: Velero
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Leads open-source Kubernetes DR (10,416 stars, Apache-2.0, v1.19.0) with velero-block C..."
+    summary: "Leads open-source Kubernetes DR (10,416 stars, Apache-2.0, v1.19.0) with velero-block CSI CBT incremental backups, SECURITY-INSIGHTS.yml, and multi-cloud reach."
+    origin: dossier
+    origin_ref: dossiers/velero/README.md#L175
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fd7c7df9944cb337
   - id: FEAT-VENDOR-CUA-001
     kind: feature
     source_slug: vendor-cua
@@ -236053,6 +237269,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 8c21cf7c837405e4
+  - id: PAIN-ANSIBLE-001
+    kind: pain-point
+    source_slug: ansible
+    source_name: Ansible
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: GPL-3.0-or-later copyleft licensing inside a permissive Apache-2.0 ADE core.
+    summary: GPL-3.0-or-later copyleft licensing inside a permissive Apache-2.0 ADE core.
+    origin: dossier
+    origin_ref: dossiers/ansible/README.md#L185
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 25d50ad55ffadab2
+  - id: PAIN-ANSIBLE-002
+    kind: pain-point
+    source_slug: ansible
+    source_name: Ansible
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Controller-side arbitrary code execution via Jinja2 lookup() plugins during dry runs.
+    summary: Controller-side arbitrary code execution via Jinja2 lookup() plugins during dry runs.
+    origin: dossier
+    origin_ref: dossiers/ansible/README.md#L186
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ae857731e291d9f0
+  - id: PAIN-ANSIBLE-003
+    kind: pain-point
+    source_slug: ansible
+    source_name: Ansible
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Storing broad SSH/WinRM root keys directly inside coding-agent environments.
+    summary: Storing broad SSH/WinRM root keys directly inside coding-agent environments.
+    origin: dossier
+    origin_ref: dossiers/ansible/README.md#L187
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 52c8658627cf39ec
   - id: PAIN-ANTE-001
     kind: pain-point
     source_slug: ante
@@ -245773,6 +247049,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 17f749fe7ddfafbc
+  - id: PAIN-BUILDKIT-001
+    kind: pain-point
+    source_slug: buildkit
+    source_name: BuildKit
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Running privileged root build daemons for routine local compilation.
+    summary: Running privileged root build daemons for routine local compilation.
+    origin: dossier
+    origin_ref: dossiers/buildkit/README.md#L186
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7014b6805ca7f918
+  - id: PAIN-BUILDKIT-002
+    kind: pain-point
+    source_slug: buildkit
+    source_name: BuildKit
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Accepting untrusted local build contexts on unpatched < v0.35.2 state-dir code.
+    summary: Accepting untrusted local build contexts on unpatched < v0.35.2 state-dir code.
+    origin: dossier
+    origin_ref: dossiers/buildkit/README.md#L187
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d2e931a648d942e3
+  - id: PAIN-BUILDKIT-003
+    kind: pain-point
+    source_slug: buildkit
+    source_name: BuildKit
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Pulling unpinned remote # syntax= frontend images automatically on untrusted PRs."
+    summary: "Pulling unpinned remote # syntax= frontend images automatically on untrusted PRs."
+    origin: dossier
+    origin_ref: dossiers/buildkit/README.md#L188
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ed35cebe49bfc8ea
   - id: PAIN-BUILDKITE-001
     kind: pain-point
     source_slug: buildkite
@@ -292673,6 +294009,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 032e68530eb3785e
+  - id: PAIN-KUBECTX-001
+    kind: pain-point
+    source_slug: kubectx
+    source_name: kubectx
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Mutating the shared global ~/.kube/config file across concurrent terminals and agent se...
+    summary: Mutating the shared global ~/.kube/config file across concurrent terminals and agent sessions.
+    origin: dossier
+    origin_ref: dossiers/kubectx/README.md#L185
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5d82b02931cefdf4
+  - id: PAIN-KUBECTX-002
+    kind: pain-point
+    source_slug: kubectx
+    source_name: kubectx
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Relying on shell-only -r wrappers that non-kubectl tools can bypass.
+    summary: Relying on shell-only -r wrappers that non-kubectl tools can bypass.
+    origin: dossier
+    origin_ref: dossiers/kubectx/README.md#L186
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2ba4e3c7f6baddc6
+  - id: PAIN-KUBECTX-003
+    kind: pain-point
+    source_slug: kubectx
+    source_name: kubectx
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Requiring separate Go + fzf utilities for basic cluster context switching.
+    summary: Requiring separate Go + fzf utilities for basic cluster context switching.
+    origin: dossier
+    origin_ref: dossiers/kubectx/README.md#L187
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 674726d23fb572ef
   - id: PAIN-KUSTOMIZE-001
     kind: pain-point
     source_slug: kustomize
@@ -292733,6 +294129,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: ca1540f3e95cdf75
+  - id: PAIN-KYVERNO-001
+    kind: pain-point
+    source_slug: kyverno
+    source_name: Kyverno
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Requiring Kubernetes CRDs and admission webhooks to enforce local workstation policies.
+    summary: Requiring Kubernetes CRDs and admission webhooks to enforce local workstation policies.
+    origin: dossier
+    origin_ref: dossiers/kyverno/README.md#L185
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bc052dc1502740cd
+  - id: PAIN-KYVERNO-002
+    kind: pain-point
+    source_slug: kyverno
+    source_name: Kyverno
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Silently skipping failed policy checks via failurePolicy
+    summary: Ignore.
+    origin: dossier
+    origin_ref: dossiers/kyverno/README.md#L186
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 835325bb1a1f5ce5
+  - id: PAIN-KYVERNO-003
+    kind: pain-point
+    source_slug: kyverno
+    source_name: Kyverno
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Bundling heavy Go Kubernetes and cloud-registry SDKs inside Sharbh's pure-Rust workspace."
+    summary: "Bundling heavy Go Kubernetes and cloud-registry SDKs inside Sharbh's pure-Rust workspace."
+    origin: dossier
+    origin_ref: dossiers/kyverno/README.md#L187
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: db91cea949791568
   - id: PAIN-LANCEDB-001
     kind: pain-point
     source_slug: lancedb
@@ -294733,6 +296189,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 1639add79647f5fe
+  - id: PAIN-LINKERD2-001
+    kind: pain-point
+    source_slug: linkerd2
+    source_name: Linkerd
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Splitting free OSS builds onto weekly edge-* tags while gating stable LTS releases exte...
+    summary: Splitting free OSS builds onto weekly edge-* tags while gating stable LTS releases externally.
+    origin: dossier
+    origin_ref: dossiers/linkerd2/README.md#L185
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c9dcd7053ac3d223
+  - id: PAIN-LINKERD2-002
+    kind: pain-point
+    source_slug: linkerd2
+    source_name: Linkerd
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Exposing sensitive request headers via broad live tap permissions.
+    summary: Exposing sensitive request headers via broad live tap permissions.
+    origin: dossier
+    origin_ref: dossiers/linkerd2/README.md#L186
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dbbb4f93bc3d3104
+  - id: PAIN-LINKERD2-003
+    kind: pain-point
+    source_slug: linkerd2
+    source_name: Linkerd
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Bundling Go Kubernetes control-plane dependencies inside Sharbh's pure-Rust workspace."
+    summary: "Bundling Go Kubernetes control-plane dependencies inside Sharbh's pure-Rust workspace."
+    origin: dossier
+    origin_ref: dossiers/linkerd2/README.md#L187
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 21930399c73615da
   - id: PAIN-LINUX-LANDLOCK-SECCOMPILER-001
     kind: pain-point
     source_slug: linux-landlock-seccompiler
@@ -302573,6 +304089,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 644c64f0f33b9152
+  - id: PAIN-MINIKUBE-001
+    kind: pain-point
+    source_slug: minikube
+    source_name: minikube
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Mutating the user's primary ~/.kube/config context automatically on cluster start."
+    summary: "Mutating the user's primary ~/.kube/config context automatically on cluster start."
+    origin: dossier
+    origin_ref: dossiers/minikube/README.md#L185
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6b2dca9d0ba1f96c
+  - id: PAIN-MINIKUBE-002
+    kind: pain-point
+    source_slug: minikube
+    source_name: minikube
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Leaving heavy multi-GB local VMs running silently for non-Kubernetes tasks.
+    summary: Leaving heavy multi-GB local VMs running silently for non-Kubernetes tasks.
+    origin: dossier
+    origin_ref: dossiers/minikube/README.md#L186
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 559924e98e930a01
+  - id: PAIN-MINIKUBE-003
+    kind: pain-point
+    source_slug: minikube
+    source_name: minikube
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Invoking elevated sudo tunnel helpers without explicit human approval.
+    summary: Invoking elevated sudo tunnel helpers without explicit human approval.
+    origin: dossier
+    origin_ref: dossiers/minikube/README.md#L187
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c984d0b3a7e3e52f
   - id: PAIN-MIRASCOPE-001
     kind: pain-point
     source_slug: mirascope
@@ -339902,7 +341478,7 @@ items:
     title: Heavy Electron and Node.js runtime stacks for a multi-agent control hub.
     summary: Heavy Electron and Node.js runtime stacks for a multi-agent control hub.
     origin: dossier
-    origin_ref: dossiers/t3code/README.md#L209
+    origin_ref: dossiers/t3code/README.md#L210
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -339922,7 +341498,7 @@ items:
     title: Fragile screen-scrape wrappers around proprietary agent CLIs that change frequently.
     summary: Fragile screen-scrape wrappers around proprietary agent CLIs that change frequently.
     origin: dossier
-    origin_ref: dossiers/t3code/README.md#L210
+    origin_ref: dossiers/t3code/README.md#L211
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -339942,7 +341518,7 @@ items:
     title: Hosted remote-connect bridges as the default alternative to true P2P mesh links.
     summary: Hosted remote-connect bridges as the default alternative to true P2P mesh links.
     origin: dossier
-    origin_ref: dossiers/t3code/README.md#L211
+    origin_ref: dossiers/t3code/README.md#L212
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -339962,7 +341538,7 @@ items:
     title: Clean-room boundary
     summary: "Sharbh copies zero source code, prompts, or templates from T3 Code."
     origin: dossier
-    origin_ref: dossiers/t3code/README.md#L212
+    origin_ref: dossiers/t3code/README.md#L213
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: rejected
@@ -341713,6 +343289,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 3069694eff689ae7
+  - id: PAIN-TERRAFORM-001
+    kind: pain-point
+    source_slug: terraform
+    source_name: Terraform
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Source-available BSL-1.1 licensing restricting competitive hosting or embedding.
+    summary: Source-available BSL-1.1 licensing restricting competitive hosting or embedding.
+    origin: dossier
+    origin_ref: dossiers/terraform/README.md#L185
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4f1b53709babe268
+  - id: PAIN-TERRAFORM-002
+    kind: pain-point
+    source_slug: terraform
+    source_name: Terraform
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Plaintext secrets stored inside local JSON state files.
+    summary: Plaintext secrets stored inside local JSON state files.
+    origin: dossier
+    origin_ref: dossiers/terraform/README.md#L186
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c51e8fc9a7e49452
+  - id: PAIN-TERRAFORM-003
+    kind: pain-point
+    source_slug: terraform
+    source_name: Terraform
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Default outbound version-check telemetry inside CLI execution.
+    summary: Default outbound version-check telemetry inside CLI execution.
+    origin: dossier
+    origin_ref: dossiers/terraform/README.md#L187
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a025f1ef2eb86d7a
   - id: PAIN-TETRAGON-001
     kind: pain-point
     source_slug: tetragon
@@ -346973,6 +348609,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 47ad9c28b9ac0d3b
+  - id: PAIN-VELERO-001
+    kind: pain-point
+    source_slug: velero
+    source_name: Velero
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Exposing Secret-bearing cluster backup archives or bucket-delete keys to coding agents.
+    summary: Exposing Secret-bearing cluster backup archives or bucket-delete keys to coding agents.
+    origin: dossier
+    origin_ref: dossiers/velero/README.md#L185
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e4b45179ee472624
+  - id: PAIN-VELERO-002
+    kind: pain-point
+    source_slug: velero
+    source_name: Velero
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Executing unreviewed pod-annotation exec hooks during automated operations.
+    summary: Executing unreviewed pod-annotation exec hooks during automated operations.
+    origin: dossier
+    origin_ref: dossiers/velero/README.md#L186
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 743b1e11c7950409
+  - id: PAIN-VELERO-003
+    kind: pain-point
+    source_slug: velero
+    source_name: Velero
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Bundling multi-cloud Go DR controllers inside Sharbh's core workspace."
+    summary: "Bundling multi-cloud Go DR controllers inside Sharbh's core workspace."
+    origin: dossier
+    origin_ref: dossiers/velero/README.md#L187
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8d0adb8d66191b12
   - id: PAIN-VENDOR-CUA-001
     kind: pain-point
     source_slug: vendor-cua

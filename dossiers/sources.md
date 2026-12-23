@@ -162,6 +162,9 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `rancher/k3s` | [k3s](./k3s/README.md) | Transferred to `k3s-io/k3s` (verified 2026-12-23) |
 | `jetstack/cert-manager` | [cert-manager](./cert-manager/README.md) | Transferred to `cert-manager/cert-manager` (verified 2026-12-23) |
 | `crossplaneio/crossplane` | [crossplane](./crossplane/README.md) | Transferred to `crossplane/crossplane` (verified 2026-12-23) |
+| `runconduit/conduit` | [linkerd2](./linkerd2/README.md) | Transferred to `linkerd/linkerd2` (verified 2026-12-23) |
+| `vmware-tanzu/velero` | [velero](./velero/README.md) | Transferred to `velero-io/velero` (verified 2026-12-23) |
+| `heptio/velero` | [velero](./velero/README.md) | Transferred to `velero-io/velero` (verified 2026-12-23) |
 
 ---
 
