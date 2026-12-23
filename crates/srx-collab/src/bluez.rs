@@ -5,7 +5,7 @@
 //! Zero `libdbus-sys`, zero `btleplug`, zero `bluer`, zero `AF_BLUETOOTH`.
 
 use crate::CollabError;
-use crate::dtn::{BleAttFragment, RadioAdapter};
+use crate::dtn::{BleAttFragment, PROXIMITY_MAX_LEAF_BYTES, PROXIMITY_MAX_LEAVES, RadioAdapter};
 use srx_sandbox_sys::proximity::{PROXIMITY_GATT_ATT_MAX_BYTES, PROXIMITY_SERVICE_UUID};
 #[cfg(unix)]
 use std::io::{ErrorKind, Read, Write};
@@ -64,13 +64,16 @@ impl BluezProfileConfig {
                 self.service_uuid
             )));
         }
-        if !self.object_path.starts_with("/dev/sharbh/")
-            || self.object_path.len() > 128
-            || !self
-                .object_path
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'/')
-        {
+        let suffix = self.object_path.strip_prefix("/dev/sharbh/");
+        let valid_path = suffix.is_some_and(|rest| {
+            !rest.is_empty()
+                && !rest.ends_with('/')
+                && self.object_path.len() <= 128
+                && rest.split('/').all(|seg| {
+                    !seg.is_empty() && seg.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                })
+        });
+        if !valid_path {
             return Err(CollabError::Transport(format!(
                 "invalid BlueZ object path `{}`",
                 self.object_path
@@ -193,6 +196,28 @@ impl BluezProfile1Adapter {
 }
 
 #[cfg(unix)]
+fn read_exact_retry(
+    stream: &mut UnixStream,
+    buf: &mut [u8],
+    label: &str,
+) -> Result<(), CollabError> {
+    let mut filled = 0usize;
+    while filled < buf.len() {
+        match stream.read(&mut buf[filled..]) {
+            Ok(0) => {
+                return Err(CollabError::Transport(format!("truncated {label}")));
+            }
+            Ok(n) => filled += n,
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e) => {
+                return Err(CollabError::Transport(format!("read {label}: {e}")));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
 impl RadioAdapter for BluezProfile1Adapter {
     fn send_fragment(&mut self, fragment: BleAttFragment) -> Result<(), CollabError> {
         if fragment.payload.is_empty() || fragment.payload.len() > self.config.max_att_bytes {
@@ -201,6 +226,18 @@ impl RadioAdapter for BluezProfile1Adapter {
                 fragment.payload.len(),
                 self.config.max_att_bytes
             )));
+        }
+        if usize::from(fragment.leaf_index) >= PROXIMITY_MAX_LEAVES {
+            return Err(CollabError::Transport(
+                "Profile1 leaf_index exceeds PROXIMITY_MAX_LEAVES".to_owned(),
+            ));
+        }
+        if usize::from(fragment.offset).saturating_add(fragment.payload.len())
+            > PROXIMITY_MAX_LEAF_BYTES
+        {
+            return Err(CollabError::Transport(
+                "Profile1 offset + payload exceeds PROXIMITY_MAX_LEAF_BYTES".to_owned(),
+            ));
         }
         let len_u16 = u16::try_from(fragment.payload.len()).map_err(|_| {
             CollabError::Transport("Profile1 ATT payload exceeds u16 length".to_owned())
@@ -222,13 +259,21 @@ impl RadioAdapter for BluezProfile1Adapter {
 
     fn recv_fragment(&mut self) -> Result<Option<BleAttFragment>, CollabError> {
         let mut header = [0u8; PROFILE1_FRAME_HEADER_BYTES];
-        match self.stream.read_exact(&mut header) {
-            Ok(()) => {}
-            Err(e) if matches!(e.kind(), ErrorKind::UnexpectedEof | ErrorKind::WouldBlock) => {
-                return Ok(None);
-            }
-            Err(e) => {
-                return Err(CollabError::Transport(format!("read Profile1 header: {e}")));
+        let mut filled = 0usize;
+        while filled < header.len() {
+            match self.stream.read(&mut header[filled..]) {
+                Ok(0) if filled == 0 => return Ok(None),
+                Ok(0) => {
+                    return Err(CollabError::Transport(
+                        "truncated Profile1 header".to_owned(),
+                    ));
+                }
+                Ok(n) => filled += n,
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                Err(e) if e.kind() == ErrorKind::WouldBlock && filled == 0 => return Ok(None),
+                Err(e) => {
+                    return Err(CollabError::Transport(format!("read Profile1 header: {e}")));
+                }
             }
         }
         let leaf_index = u16::from_le_bytes([header[0], header[1]]);
@@ -240,10 +285,18 @@ impl RadioAdapter for BluezProfile1Adapter {
                 self.config.max_att_bytes
             )));
         }
+        if usize::from(leaf_index) >= PROXIMITY_MAX_LEAVES {
+            return Err(CollabError::Transport(
+                "received Profile1 leaf_index exceeds PROXIMITY_MAX_LEAVES".to_owned(),
+            ));
+        }
+        if usize::from(offset).saturating_add(payload_len) > PROXIMITY_MAX_LEAF_BYTES {
+            return Err(CollabError::Transport(
+                "received Profile1 offset + payload exceeds PROXIMITY_MAX_LEAF_BYTES".to_owned(),
+            ));
+        }
         let mut payload = vec![0u8; payload_len];
-        self.stream
-            .read_exact(&mut payload)
-            .map_err(|e| CollabError::Transport(format!("read Profile1 payload: {e}")))?;
+        read_exact_retry(&mut self.stream, &mut payload, "Profile1 payload")?;
         Ok(Some(BleAttFragment {
             leaf_index,
             offset,
@@ -301,6 +354,14 @@ mod tests {
             ..BluezProfileConfig::default()
         };
         assert!(bad_att.validate().is_err());
+
+        for bad_obj in ["/dev/sharbh/", "/dev/sharbh/p/", "/dev/sharbh//p"] {
+            let cfg = BluezProfileConfig {
+                object_path: bad_obj.to_owned(),
+                ..BluezProfileConfig::default()
+            };
+            assert!(cfg.validate().is_err(), "expected {bad_obj} rejected");
+        }
     }
 
     #[cfg(unix)]
@@ -327,6 +388,22 @@ mod tests {
             })
             .is_err()
         );
+        assert!(
+            tx.send_fragment(BleAttFragment {
+                leaf_index: PROXIMITY_MAX_LEAVES as u16,
+                offset: 0,
+                payload: vec![0xAA; 4],
+            })
+            .is_err()
+        );
+        assert!(
+            tx.send_fragment(BleAttFragment {
+                leaf_index: 0,
+                offset: PROXIMITY_MAX_LEAF_BYTES as u16,
+                payload: vec![0xAA; 1],
+            })
+            .is_err()
+        );
 
         let sample = BleAttFragment {
             leaf_index: 7,
@@ -338,6 +415,30 @@ mod tests {
         assert_eq!(got, Some(sample));
         drop(tx);
         assert_eq!(rx.recv_fragment()?, None);
+
+        // Raw wire recv rejects out-of-range leaf_index and offset + len.
+        let (mut raw_tx, raw_rx) =
+            UnixStream::pair().map_err(|e| CollabError::Transport(format!("pair: {e}")))?;
+        let mut rx2 =
+            BluezProfile1Adapter::from_connected_stream(BluezProfileConfig::default(), raw_rx)?;
+        let mut bad_hdr = [0u8; PROFILE1_FRAME_HEADER_BYTES];
+        bad_hdr[0..2].copy_from_slice(&(PROXIMITY_MAX_LEAVES as u16).to_le_bytes());
+        bad_hdr[4..6].copy_from_slice(&4u16.to_le_bytes());
+        raw_tx
+            .write_all(&bad_hdr)
+            .map_err(|e| CollabError::Transport(format!("write bad hdr: {e}")))?;
+        assert!(rx2.recv_fragment().is_err());
+
+        // Truncated 3-byte header followed by EOF must return Err, not Ok(None).
+        let (mut trunc_tx, trunc_rx) =
+            UnixStream::pair().map_err(|e| CollabError::Transport(format!("pair: {e}")))?;
+        let mut rx3 =
+            BluezProfile1Adapter::from_connected_stream(BluezProfileConfig::default(), trunc_rx)?;
+        trunc_tx
+            .write_all(&[1u8, 2, 3])
+            .map_err(|e| CollabError::Transport(format!("write trunc: {e}")))?;
+        drop(trunc_tx);
+        assert!(rx3.recv_fragment().is_err());
         Ok(())
     }
 

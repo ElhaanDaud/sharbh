@@ -16,9 +16,81 @@ use srx_sandbox_sys::{
 };
 use srx_store::AuditStore;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::fs;
+use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
+
+/// Maximum queued payloads tracked on one active proximity session.
+pub const PROXIMITY_MAX_QUEUED_PAYLOADS: usize = 1_024;
+/// Maximum cumulative queued bytes tracked on one active proximity session (`16 MiB`).
+pub const PROXIMITY_MAX_QUEUED_BYTES: u64 = 16 * 1024 * 1024;
+
+fn is_invisible_format(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{061C}'
+                | '\u{115F}'
+                | '\u{1160}'
+                | '\u{17B4}'
+                | '\u{17B5}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{3164}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{FFF9}'..='\u{FFFB}'
+        )
+}
+
+fn validate_clean_path(path: &Path, label: &str) -> Result<(), String> {
+    if path.as_os_str().is_empty() {
+        return Err(format!("{label} must not be empty"));
+    }
+    if path.to_string_lossy().chars().any(is_invisible_format) {
+        return Err(format!("{label} contains control or invisible characters"));
+    }
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err(format!("{label} must not contain parent traversal"));
+    }
+    Ok(())
+}
+
+fn is_valid_session_id(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 128
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+fn ct_eq_bytes(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+fn sanitize_audit_reason(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+        .take(64)
+        .collect();
+    if cleaned.is_empty() {
+        "disabled".to_owned()
+    } else {
+        cleaned
+    }
+}
 
 /// Builds a network-denied, zero-secret-env [`JailPlan`] for `srx-proximity`.
 pub fn build_proximity_jail_plan(
@@ -197,6 +269,16 @@ pub struct ProximitySupervisor {
     active: Option<ActiveProximitySession>,
 }
 
+impl Drop for ProximitySupervisor {
+    fn drop(&mut self) {
+        if let Some(mut sess) = self.active.take()
+            && let Some(ref mut handle) = sess.worker
+        {
+            let _ = terminate_process_group(handle, Duration::from_millis(250));
+        }
+    }
+}
+
 impl ProximitySupervisor {
     /// Creates a disabled proximity supervisor with zero spawned worker processes.
     pub fn new() -> Self {
@@ -216,6 +298,9 @@ impl ProximitySupervisor {
             return Err(format!(
                 "proximity TTL {ttl_secs}s out of bounds (1..={PROXIMITY_MAX_TTL_SECS})"
             ));
+        }
+        if now_wall_ns <= 0 {
+            return Err("proximity enable requires positive wall-clock timestamp".to_owned());
         }
 
         let policy = CedarPolicyEngine::new([0u8; 32]).map_err(|e| e.to_string())?;
@@ -310,6 +395,16 @@ impl ProximitySupervisor {
         worker_sock: &Path,
         adapter: &str,
     ) -> Result<u32, String> {
+        if !matches!(adapter, "mock" | "bluez" | "os-leaf") {
+            return Err(format!("unsupported proximity adapter `{adapter}`"));
+        }
+        validate_clean_path(state_dir, "state_dir")?;
+        validate_clean_path(worker_sock, "worker_sock")?;
+        let state_meta = fs::symlink_metadata(state_dir)
+            .map_err(|e| format!("stat proximity state_dir: {e}"))?;
+        if state_meta.file_type().is_symlink() || !state_meta.file_type().is_dir() {
+            return Err("proximity state_dir must be a regular non-symlink directory".to_owned());
+        }
         if !srx_sys::is_safe_helper_file(bin_path) {
             return Err(format!(
                 "unsafe proximity worker binary path: {}",
@@ -437,8 +532,19 @@ impl ProximitySupervisor {
         if req.byte_len > PROXIMITY_SOFT_PAYLOAD_BYTES && !req.confirm_large {
             return Err("payload exceeds 64 KiB; pass confirm_large=true (max 256 KiB)".to_owned());
         }
+        if sess.queued_payloads >= PROXIMITY_MAX_QUEUED_PAYLOADS {
+            return Err(format!(
+                "proximity queue payload cap ({PROXIMITY_MAX_QUEUED_PAYLOADS}) reached"
+            ));
+        }
+        let next_bytes = sess.queued_bytes.saturating_add(req.byte_len);
+        if next_bytes > PROXIMITY_MAX_QUEUED_BYTES {
+            return Err(format!(
+                "proximity queue byte cap ({PROXIMITY_MAX_QUEUED_BYTES}) exceeded"
+            ));
+        }
         sess.queued_payloads = sess.queued_payloads.saturating_add(1);
-        sess.queued_bytes = sess.queued_bytes.saturating_add(req.byte_len);
+        sess.queued_bytes = next_bytes;
         let session_id = sess.session_id.clone();
         let ttl_secs = sess.ttl_secs;
         let queued_bytes = sess.queued_bytes;
@@ -519,7 +625,14 @@ impl ProximitySupervisor {
                 should_stop: true,
             };
         };
-        if sess.session_id != req.session_id {
+        if now_wall_ns <= 0 || !is_valid_session_id(&req.session_id) {
+            return ProximityWorkerSyncResp {
+                accepted: false,
+                remaining_ttl_secs: 0,
+                should_stop: true,
+            };
+        }
+        if !ct_eq_bytes(sess.session_id.as_bytes(), req.session_id.as_bytes()) {
             return ProximityWorkerSyncResp {
                 accepted: false,
                 remaining_ttl_secs: 0,
@@ -587,13 +700,18 @@ impl ProximitySupervisor {
 }
 
 fn remaining_ttl_secs(sess: &ActiveProximitySession, now_mono: Instant, now_wall_ns: i64) -> u64 {
+    if now_wall_ns <= 0 || sess.started_wall_ns <= 0 {
+        return 0;
+    }
     let mono_elapsed = now_mono
         .checked_duration_since(sess.started_mono)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+        .unwrap_or(Duration::ZERO);
+    if mono_elapsed >= Duration::from_secs(sess.ttl_secs) {
+        return 0;
+    }
     let wall_elapsed =
         now_wall_ns.saturating_sub(sess.started_wall_ns).max(0) as u64 / 1_000_000_000;
-    let elapsed = mono_elapsed.max(wall_elapsed);
+    let elapsed = mono_elapsed.as_secs().max(wall_elapsed);
     sess.ttl_secs.saturating_sub(elapsed)
 }
 
@@ -608,13 +726,14 @@ fn emit_rollup_audit(
     let Some(store) = audit else {
         return;
     };
-    let payload = serde_json::json!({
-        "event": event,
+    let safe_event = sanitize_audit_reason(event);
+    let val = serde_json::json!({
+        "event": safe_event,
         "session_id": session_id,
         "ttl_secs": ttl_secs,
         "bytes_synced": bytes_synced,
-    })
-    .to_string();
+    });
+    let payload = srx_kernel::to_jcs(&val).unwrap_or_else(|_| val.to_string());
     let entry = AuditOutboxEntry {
         outbox_seq: OutboxSeq(0),
         event_id: Uuid::now_v7(),

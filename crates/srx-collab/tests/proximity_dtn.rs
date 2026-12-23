@@ -797,3 +797,95 @@ fn proximity_worker_sync_once_talks_to_worker_socket() -> Result<(), Box<dyn std
     assert_eq!(reply["should_stop"], false);
     Ok(())
 }
+
+#[test]
+fn proximity_worker_cli_rejects_bad_worker_flags_and_symlink_sock()
+-> Result<(), Box<dyn std::error::Error>> {
+    let bin = env!("CARGO_BIN_EXE_srx-proximity");
+    // Traversal in --worker-sock.
+    assert!(
+        !Command::new(bin)
+            .args([
+                "--adapter",
+                "mock",
+                "--worker-sock",
+                "/tmp/sub/../worker.sock",
+                "--session-id",
+                "sess-1",
+                "--sync-once",
+            ])
+            .output()?
+            .status
+            .success()
+    );
+    // Invalid --session-id.
+    assert!(
+        !Command::new(bin)
+            .args([
+                "--adapter",
+                "mock",
+                "--worker-sock",
+                "/tmp/worker.sock",
+                "--session-id",
+                "bad;id",
+                "--sync-once",
+            ])
+            .output()?
+            .status
+            .success()
+    );
+    // Partial/conflicting flags.
+    assert!(
+        !Command::new(bin)
+            .args(["--adapter", "mock", "--worker-sock", "/tmp/worker.sock"])
+            .output()?
+            .status
+            .success()
+    );
+    assert!(
+        !Command::new(bin)
+            .args(["--adapter", "mock", "--sync-once"])
+            .output()?
+            .status
+            .success()
+    );
+    assert!(
+        !Command::new(bin)
+            .args([
+                "--adapter",
+                "mock",
+                "--self-test",
+                "--worker-sock",
+                "/tmp/worker.sock",
+                "--session-id",
+                "sess-1",
+            ])
+            .output()?
+            .status
+            .success()
+    );
+    #[cfg(unix)]
+    {
+        let dir = std::env::temp_dir().join(format!(
+            "srx-prox-sym-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir)?;
+        let real = dir.join("real.file");
+        std::fs::write(&real, b"not-a-sock")?;
+        let sym = dir.join("sym.sock");
+        std::os::unix::fs::symlink(&real, &sym)?;
+        let status = Command::new(bin)
+            .args(["--adapter", "mock", "--worker-sock"])
+            .arg(&sym)
+            .args(["--session-id", "sess-1", "--sync-once"])
+            .output()?
+            .status;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!status.success());
+    }
+    Ok(())
+}

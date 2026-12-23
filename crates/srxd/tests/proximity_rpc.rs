@@ -352,3 +352,147 @@ fn proximity_supervisor_builds_network_denied_jail_and_supervises_child_lifecycl
     let _ = fs::remove_dir_all(&dir);
     Ok(())
 }
+
+#[test]
+fn proximity_supervisor_hardening_ttl_paths_queue_caps_sync_and_audit()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_proto::EgressTier;
+    use srxd::ProximitySupervisor;
+    use std::time::Instant;
+
+    let dir = temp_dir("sup-hard")?;
+    let audit = AuditStore::open(&dir.join("srx-audit.db"), BreakerConfig::default())?;
+    let mut sup = ProximitySupervisor::new();
+    let start = Instant::now();
+    let wall0 = 1_000_000_000_000i64;
+
+    // Non-positive wall-clock timestamp rejected on enable.
+    assert!(
+        sup.enable(EgressTier::LanVpnMesh, 60, start, 0, Some(&audit))
+            .is_err()
+    );
+    assert!(
+        sup.enable(EgressTier::LanVpnMesh, 60, start, -10, Some(&audit))
+            .is_err()
+    );
+
+    let st = sup.enable(EgressTier::LanVpnMesh, 60, start, wall0, Some(&audit))?;
+    assert!(st.active);
+    let sid = st
+        .session_id
+        .ok_or_else(|| "missing session_id".to_owned())?;
+
+    // status and poll_ttl fail closed when wall clock is non-positive.
+    assert!(!sup.status(start, 0).active);
+    assert!(!sup.status(start, -1).active);
+
+    // spawn_supervised_worker rejects bad adapter, traversal paths, and symlink state_dir.
+    let sock = dir.join("worker.sock");
+    let fake_bin = dir.join("srx-proximity");
+    assert!(
+        sup.spawn_supervised_worker(&fake_bin, &dir, &sock, "--self-test")
+            .is_err()
+    );
+    let trav_dir = dir.join("sub").join("..");
+    assert!(
+        sup.spawn_supervised_worker(&fake_bin, &trav_dir, &sock, "mock")
+            .is_err()
+    );
+    let trav_sock = dir.join("sub").join("..").join("worker.sock");
+    assert!(
+        sup.spawn_supervised_worker(&fake_bin, &dir, &trav_sock, "mock")
+            .is_err()
+    );
+    #[cfg(unix)]
+    {
+        let sym_dir = dir.join("sym-state");
+        std::os::unix::fs::symlink(&dir, &sym_dir)?;
+        assert!(
+            sup.spawn_supervised_worker(&fake_bin, &sym_dir, &sock, "mock")
+                .is_err()
+        );
+    }
+
+    // record_worker_sync rejects malformed session_id and non-positive wall timestamp.
+    let bad_sync = sup.record_worker_sync(
+        EgressTier::LanVpnMesh,
+        &ProximityWorkerSyncReq {
+            session_id: "bad;id".to_owned(),
+            frames_sent: 1,
+            frames_received: 1,
+            bytes_synced: 10,
+            leaves_verified: 1,
+            peer_errors: 0,
+        },
+        start,
+        wall0,
+        Some(&audit),
+    );
+    assert!(!bad_sync.accepted && bad_sync.should_stop);
+
+    let zero_wall_sync = sup.record_worker_sync(
+        EgressTier::LanVpnMesh,
+        &ProximityWorkerSyncReq {
+            session_id: sid,
+            frames_sent: 1,
+            frames_received: 1,
+            bytes_synced: 10,
+            leaves_verified: 1,
+            peer_errors: 0,
+        },
+        start,
+        0,
+        Some(&audit),
+    );
+    assert!(!zero_wall_sync.accepted && zero_wall_sync.should_stop);
+
+    // Enqueue enforces cumulative byte cap (64 x 256 KiB = 16 MiB ok, 65th fails).
+    let mut sup2 = ProximitySupervisor::new();
+    let _ = sup2.enable(EgressTier::LanVpnMesh, 60, start, wall0, Some(&audit))?;
+    for _ in 0..64 {
+        let _ = sup2.enqueue(
+            EgressTier::LanVpnMesh,
+            &ProximityEnqueueReq {
+                byte_len: PROXIMITY_HARD_PAYLOAD_BYTES,
+                confirm_large: true,
+                change_id: None,
+            },
+            start,
+            wall0,
+            None,
+        )?;
+    }
+    assert!(
+        sup2.enqueue(
+            EgressTier::LanVpnMesh,
+            &ProximityEnqueueReq {
+                byte_len: 1,
+                confirm_large: false,
+                change_id: None,
+            },
+            start,
+            wall0,
+            None,
+        )
+        .is_err()
+    );
+
+    // Disable sanitizes reason before writing JCS audit event.
+    let _ = sup2.disable(wall0 + 5, "bad\u{202E}\nreason;rm", Some(&audit));
+    let events = audit.recent_events(20, Some(AuditCategory::ProximityDtn))?;
+    assert!(!events.is_empty());
+    for ev in &events {
+        assert!(!ev.payload_jcs.contains('\u{202E}'));
+        assert!(!ev.payload_jcs.contains(';'));
+        assert!(!ev.payload_jcs.contains('\n'));
+    }
+    assert!(
+        events
+            .iter()
+            .any(|ev| ev.payload_jcs.contains("\"event\":\"badreasonrm\"")),
+        "expected sanitized disable event in audit log"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}

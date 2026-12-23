@@ -10,6 +10,7 @@ use srx_collab::dtn::{
     build_chunked_transfer, fragment_leaf, open_proximity_mailbox, seal_proximity_mailbox,
 };
 use srx_collab::{CollabSurfaceKind, MailboxEntry, PeerIdentity, PeerRegistry, WanFrame};
+use std::path::{Component, Path};
 use std::process::ExitCode;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -72,11 +73,16 @@ fn run_worker_sync_round(
 ) -> Result<serde_json::Value, String> {
     #[cfg(unix)]
     {
-        let mut client = srx_proto::LocalRpcClient::connect(
-            std::path::Path::new(worker_sock),
-            srx_proto::SocketPlane::Worker,
-        )
-        .map_err(|e| format!("connect worker socket: {e}"))?;
+        use std::os::unix::fs::FileTypeExt;
+        let sock_path = Path::new(worker_sock);
+        let meta =
+            std::fs::symlink_metadata(sock_path).map_err(|e| format!("stat worker socket: {e}"))?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
+            return Err("worker socket must be a non-symlink Unix domain socket".to_owned());
+        }
+        let mut client =
+            srx_proto::LocalRpcClient::connect(sock_path, srx_proto::SocketPlane::Worker)
+                .map_err(|e| format!("connect worker socket: {e}"))?;
         let payload = serde_json::json!({
             "session_id": session_id,
             "frames_sent": rollup.chunks_verified,
@@ -303,8 +309,15 @@ fn main() -> ExitCode {
                     eprintln!("error: missing value for --worker-sock");
                     return ExitCode::FAILURE;
                 };
-                if raw.is_empty() {
-                    eprintln!("error: --worker-sock must not be empty");
+                if raw.is_empty()
+                    || raw.len() > 512
+                    || Path::new(raw)
+                        .components()
+                        .any(|c| matches!(c, Component::ParentDir))
+                {
+                    eprintln!(
+                        "error: --worker-sock must be 1..=512 bytes without parent traversal"
+                    );
                     return ExitCode::FAILURE;
                 }
                 worker_sock = Some(raw.clone());
@@ -319,8 +332,15 @@ fn main() -> ExitCode {
                     eprintln!("error: missing value for --session-id");
                     return ExitCode::FAILURE;
                 };
-                if raw.is_empty() || raw.len() > 128 {
-                    eprintln!("error: --session-id must be 1..=128 bytes");
+                if raw.is_empty()
+                    || raw.len() > 128
+                    || !raw
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+                {
+                    eprintln!(
+                        "error: --session-id must be 1..=128 ASCII alphanumeric, '-', or '_' bytes"
+                    );
                     return ExitCode::FAILURE;
                 }
                 session_id = Some(raw.clone());
@@ -339,6 +359,18 @@ fn main() -> ExitCode {
 
     if probe && self_test {
         eprintln!("error: --probe and --self-test cannot be combined");
+        return ExitCode::FAILURE;
+    }
+    if worker_sock.is_some() != session_id.is_some() {
+        eprintln!("error: --worker-sock and --session-id must be provided together");
+        return ExitCode::FAILURE;
+    }
+    if sync_once && worker_sock.is_none() {
+        eprintln!("error: --sync-once requires --worker-sock and --session-id");
+        return ExitCode::FAILURE;
+    }
+    if (probe || self_test) && (worker_sock.is_some() || sync_once) {
+        eprintln!("error: --probe/--self-test cannot be combined with worker sync flags");
         return ExitCode::FAILURE;
     }
 
