@@ -1992,6 +1992,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v5.11.1
     last_polled_at: 2026-12-20
+  - slug: docker-model-runner
+    name: Docker Model Runner
+    track: Section 8A. Local LLM Inference Engines
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/docker-model-runner/README.md
+    local_checkout: null
+    upstream_repo: docker/model-runner
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: docling
     name: Docling
     track: "Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses"
@@ -3036,6 +3048,18 @@ sources:
     last_checked_ref: null
     last_release_tag: 0.50.0
     last_polled_at: 2026-12-20
+  - slug: ik-llama-cpp
+    name: ik_llama.cpp
+    track: Section 8A. Local LLM Inference Engines
+    verdict: Interop
+    license: "Open-source, MIT"
+    dossier_path: dossiers/ik-llama-cpp/README.md
+    local_checkout: null
+    upstream_repo: null
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: ilo
     name: ilo (ilo-lang/ilo)
     track: Section 8D. AI-Specific & LLM-Native Programming Languages
@@ -3405,6 +3429,18 @@ sources:
     local_checkout: null
     upstream_repo: hexgrad/kokoro
     poll_tier: tier3-foundation
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: ktransformers
+    name: KTransformers
+    track: Section 8A. Local LLM Inference Engines
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/ktransformers/README.md
+    local_checkout: null
+    upstream_repo: kvcache-ai/ktransformers
+    poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -4152,6 +4188,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v0.32.2
     last_polled_at: 2026-12-20
+  - slug: mlxcel
+    name: mlxcel
+    track: Section 8A. Local LLM Inference Engines
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/mlxcel/README.md
+    local_checkout: null
+    upstream_repo: lablup/mlxcel
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: models-dev
     name: models.dev
     track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
@@ -61841,6 +61889,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 4b2167c9b7c9584a
+  - id: FEAT-DOCKER-MODEL-RUNNER-001
+    kind: feature
+    source_slug: docker-model-runner
+    source_name: Docker Model Runner
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: OCI model packaging
+    summary: Stores LLM weights as versioned OCI artifacts distributed through Docker Hub and private enterprise registries.
+    origin: dossier
+    origin_ref: dossiers/docker-model-runner/README.md#L39
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 47be8b1f386b8b9f
+  - id: FEAT-DOCKER-MODEL-RUNNER-002
+    kind: feature
+    source_slug: docker-model-runner
+    source_name: Docker Model Runner
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Default llama.cpp engine
+    summary: Executes local GGUF inference via llama.cpp behind Docker-managed lifecycle orchestration.
+    origin: dossier
+    origin_ref: dossiers/docker-model-runner/README.md#L40
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 37598c30b08bfecd
+  - id: FEAT-DOCKER-MODEL-RUNNER-003
+    kind: feature
+    source_slug: docker-model-runner
+    source_name: Docker Model Runner
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Engine-scoped HTTP paths
+    summary: Routes requests through /engines/llama.cpp/v1/chat/completions and /engines/v1/models so multiple backends stay namespaced.
+    origin: dossier
+    origin_ref: dossiers/docker-model-runner/README.md#L41
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4ce0fbbb6e7f0e42
+  - id: FEAT-DOCKER-MODEL-RUNNER-004
+    kind: feature
+    source_slug: docker-model-runner
+    source_name: Docker Model Runner
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Dedicated TCP and TLS ports
+    summary: Listens on 12434 (plaintext loopback) and 12444 (TLS) for standard Docker Engine installations.
+    origin: dossier
+    origin_ref: dossiers/docker-model-runner/README.md#L42
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e4bdf69154692006
+  - id: FEAT-DOCKER-MODEL-RUNNER-005
+    kind: feature
+    source_slug: docker-model-runner
+    source_name: Docker Model Runner
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Cloud runner mode
+    summary: Shifts listener ports to 12435 (HTTP) and 12445 (TLS) when deployed in cloud mode.
+    origin: dossier
+    origin_ref: dossiers/docker-model-runner/README.md#L43
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6b50784464b72228
+  - id: FEAT-DOCKER-MODEL-RUNNER-006
+    kind: feature
+    source_slug: docker-model-runner
+    source_name: Docker Model Runner
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Docker Desktop integration
+    summary: "Ships native toggle controls (--tcp, --no-tcp, docker desktop enable model-runner) for macOS and Windows workstations."
+    origin: dossier
+    origin_ref: dossiers/docker-model-runner/README.md#L44
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a214ee9f4be6ae82
+  - id: FEAT-DOCKER-MODEL-RUNNER-007
+    kind: feature
+    source_slug: docker-model-runner
+    source_name: Docker Model Runner
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Docker Engine standalone install
+    summary: docker model install-runner --port 13434 --host 127.0.0.1 installs the runner daemon on Linux hosts.
+    origin: dossier
+    origin_ref: dossiers/docker-model-runner/README.md#L45
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 577bf9a9f0aa948e
+  - id: FEAT-DOCKER-MODEL-RUNNER-008
+    kind: feature
+    source_slug: docker-model-runner
+    source_name: Docker Model Runner
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Host-side GPU access
+    summary: Uses Docker Desktop Metal/CUDA integration or Docker Engine container GPU hooks instead of forcing manual C++ builds.
+    origin: dossier
+    origin_ref: dossiers/docker-model-runner/README.md#L46
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8d429a002cc6500f
+  - id: FEAT-DOCKER-MODEL-RUNNER-009
+    kind: feature
+    source_slug: docker-model-runner
+    source_name: Docker Model Runner
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Loopback-first defaults
+    summary: Binds --host 127.0.0.1 by default so external LAN callers cannot reach local models implicitly.
+    origin: dossier
+    origin_ref: dossiers/docker-model-runner/README.md#L47
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b073c10f00602a27
+  - id: FEAT-DOCKER-MODEL-RUNNER-010
+    kind: feature
+    source_slug: docker-model-runner
+    source_name: Docker Model Runner
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Why Sharbh uses it as Interop
+    summary: Teams standardized on Docker Desktop or Docker Hub model registries connect directly via probe.rs while Sharbh keeps core local inference pure Rust.
+    origin: dossier
+    origin_ref: dossiers/docker-model-runner/README.md#L48
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e4286704477020ce
+  - id: FEAT-DOCKER-MODEL-RUNNER-011
+    kind: feature
+    source_slug: docker-model-runner
+    source_name: Docker Model Runner
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Packages local llama.cpp inference as OCI artifacts inside docker model and Docker Desk...
+    summary: "Packages local llama.cpp inference as OCI artifacts inside docker model and Docker Desktop (v1.2.10, Apache-2.0), with loopback 127.0.0.1:12434 and TLS 12444 defaults."
+    origin: dossier
+    origin_ref: dossiers/docker-model-runner/README.md#L200
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b012436f3e447674
   - id: FEAT-DOCLING-001
     kind: feature
     source_slug: docling
@@ -89681,6 +89949,226 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: 960e1f32b45bc6a7
+  - id: FEAT-IK-LLAMA-CPP-001
+    kind: feature
+    source_slug: ik-llama-cpp
+    source_name: ik_llama.cpp
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: IQ_K quantization family
+    summary: "Introduces IQ2_K, IQ3_K, IQ4_K, and IQ5_K formats tuned for better quality-per-bit than standard GGUF quants."
+    origin: dossier
+    origin_ref: dossiers/ik-llama-cpp/README.md#L41
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ccaa2aee026d3a81
+  - id: FEAT-IK-LLAMA-CPP-002
+    kind: feature
+    source_slug: ik-llama-cpp
+    source_name: ik_llama.cpp
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Trellis-coded quants
+    summary: Implements IQ1_KT through IQ4_KT trellis quantization formats for aggressive low-bit compression.
+    origin: dossier
+    origin_ref: dossiers/ik-llama-cpp/README.md#L42
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b3ae762326a20c33
+  - id: FEAT-IK-LLAMA-CPP-003
+    kind: feature
+    source_slug: ik-llama-cpp
+    source_name: ik_llama.cpp
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: On-the-fly tensor repacking
+    summary: Repacks quantized weights for SIMD cache efficiency during load rather than requiring offline conversions.
+    origin: dossier
+    origin_ref: dossiers/ik-llama-cpp/README.md#L43
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 857ba2df03a3383b
+  - id: FEAT-IK-LLAMA-CPP-004
+    kind: feature
+    source_slug: ik-llama-cpp
+    source_name: ik_llama.cpp
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Analytical importance matrices
+    summary: Supports estimated/analytical imatrix generation without always needing a separate long calibration pass.
+    origin: dossier
+    origin_ref: dossiers/ik-llama-cpp/README.md#L44
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 174771bd6352b929
+  - id: FEAT-IK-LLAMA-CPP-005
+    kind: feature
+    source_slug: ik-llama-cpp
+    source_name: ik_llama.cpp
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: CPU and CUDA FlashAttention
+    summary: Exposes -fa <0/1> optimized kernels across both hybrid CPU and GPU attention workloads.
+    origin: dossier
+    origin_ref: dossiers/ik-llama-cpp/README.md#L45
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5fdbb75c8c1f34cd
+  - id: FEAT-IK-LLAMA-CPP-006
+    kind: feature
+    source_slug: ik-llama-cpp
+    source_name: ik_llama.cpp
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Multi-Head Latent Attention (MLA)
+    summary: Ships -mla <0/1/2/3> fast paths critical for compressed KV caches in DeepSeek-family models.
+    origin: dossier
+    origin_ref: dossiers/ik-llama-cpp/README.md#L46
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 367cdef69512fab0
+  - id: FEAT-IK-LLAMA-CPP-007
+    kind: feature
+    source_slug: ik-llama-cpp
+    source_name: ik_llama.cpp
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Granular tensor offloading
+    summary: "-ot \"blk.X.ffn=CUDA#\" lets operators mix disparate GPUs and host CPU RAM on a per-layer basis."
+    origin: dossier
+    origin_ref: dossiers/ik-llama-cpp/README.md#L47
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cacdbca662849b9d
+  - id: FEAT-IK-LLAMA-CPP-008
+    kind: feature
+    source_slug: ik-llama-cpp
+    source_name: ik_llama.cpp
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Slab-bounded quantization
+    summary: "--slab-size N caps peak RAM consumption during large model encoding runs."
+    origin: dossier
+    origin_ref: dossiers/ik-llama-cpp/README.md#L48
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: "0b1a4062cd80b271"
+  - id: FEAT-IK-LLAMA-CPP-009
+    kind: feature
+    source_slug: ik-llama-cpp
+    source_name: ik_llama.cpp
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: CUDA-native encoding
+    summary: "--cuda-quantize accelerates quant creation on NVIDIA GPUs."
+    origin: dossier
+    origin_ref: dossiers/ik-llama-cpp/README.md#L49
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 231dd30a180d8d56
+  - id: FEAT-IK-LLAMA-CPP-010
+    kind: feature
+    source_slug: ik-llama-cpp
+    source_name: ik_llama.cpp
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Why Sharbh uses it as Interop
+    summary: Advanced operators needing IQ_K/trellis quants or mixed-GPU -ot rules run ik_llama.cpp externally while Sharbh keeps memory-safe pure-Rust defaults in srx-llm-local.
+    origin: dossier
+    origin_ref: dossiers/ik-llama-cpp/README.md#L50
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 68380fcc41c21311
+  - id: FEAT-IK-LLAMA-CPP-011
+    kind: feature
+    source_slug: ik-llama-cpp
+    source_name: ik_llama.cpp
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: "Reached 3,639 stars (t0002, MIT) by advancing IQ_K and trellis quantization (IQ1_KT-IQ4..."
+    summary: "Reached 3,639 stars (t0002, MIT) by advancing IQ_K and trellis quantization (IQ1_KT-IQ4_KT), CPU/CUDA FlashAttention (-fa), -mla, and granular -ot tensor offload."
+    origin: dossier
+    origin_ref: dossiers/ik-llama-cpp/README.md#L203
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 21de0c727aab5255
   - id: FEAT-ILO-001
     kind: feature
     source_slug: ilo
@@ -100641,6 +101129,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: df03de9d48c5dba7
+  - id: FEAT-KTRANSFORMERS-001
+    kind: feature
+    source_slug: ktransformers
+    source_name: KTransformers
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Heterogeneous CPU/GPU MoE split
+    summary: Places cold Mixture-of-Experts (MoE) weights in high-capacity host DRAM while keeping hot MLA/KV layers and prefill on GPU VRAM.
+    origin: dossier
+    origin_ref: dossiers/ktransformers/README.md#L40
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bde19ca26828a780
+  - id: FEAT-KTRANSFORMERS-002
+    kind: feature
+    source_slug: ktransformers
+    source_name: KTransformers
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Frontier local models
+    summary: "Targets massive open-weight architectures including DeepSeek-V3, DeepSeek-R1, Qwen, and GLM on single-node GPU workstations."
+    origin: dossier
+    origin_ref: dossiers/ktransformers/README.md#L41
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 390c59e21d7a1238
+  - id: FEAT-KTRANSFORMERS-003
+    kind: feature
+    source_slug: ktransformers
+    source_name: KTransformers
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Intel AMX and AVX-512 kernels
+    summary: Executes quantized CPU experts with symmetric group-wise quantization and cache-line-aligned sub-matrix layouts.
+    origin: dossier
+    origin_ref: dossiers/ktransformers/README.md#L42
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8201b5cb956bc640
+  - id: FEAT-KTRANSFORMERS-004
+    kind: feature
+    source_slug: ktransformers
+    source_name: KTransformers
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: SGLang prefill integration
+    summary: Pairs with SGLang for fast GPU prefill phases while CPU kernels compute sparse routed experts.
+    origin: dossier
+    origin_ref: dossiers/ktransformers/README.md#L43
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0ccd6db3cb24215c
+  - id: FEAT-KTRANSFORMERS-005
+    kind: feature
+    source_slug: ktransformers
+    source_name: KTransformers
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Long-context sliding KV
+    summary: Manages max_seq_len and local_windows_len to run large contexts under finite GPU VRAM.
+    origin: dossier
+    origin_ref: dossiers/ktransformers/README.md#L44
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2bd9ffc5791984c4
+  - id: FEAT-KTRANSFORMERS-006
+    kind: feature
+    source_slug: ktransformers
+    source_name: KTransformers
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Prefill chunk control
+    summary: Splits long inputs with chunk_size (example 4096) to cap intermediate activation memory.
+    origin: dossier
+    origin_ref: dossiers/ktransformers/README.md#L45
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9d634b1d4637ebf8
+  - id: FEAT-KTRANSFORMERS-007
+    kind: feature
+    source_slug: ktransformers
+    source_name: KTransformers
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Native SFT and LoRA
+    summary: "Supports low-VRAM fine-tuning alongside inference through optional LlamaFactory backend extras (ktransformers[sft])."
+    origin: dossier
+    origin_ref: dossiers/ktransformers/README.md#L46
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b0df59c42711c3ef
+  - id: FEAT-KTRANSFORMERS-008
+    kind: feature
+    source_slug: ktransformers
+    source_name: KTransformers
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: OpenAI-compatible serving
+    summary: Exposes HTTP endpoints on default port 10002 for agent and editor integration.
+    origin: dossier
+    origin_ref: dossiers/ktransformers/README.md#L47
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 798abf58d6c79f14
+  - id: FEAT-KTRANSFORMERS-009
+    kind: feature
+    source_slug: ktransformers
+    source_name: KTransformers
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: YAML configuration schema
+    summary: "Centralizes engine mode, thread count, sequence limits, and cache sizing in config.yaml."
+    origin: dossier
+    origin_ref: dossiers/ktransformers/README.md#L48
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8a6d2baf9fae7c10
+  - id: FEAT-KTRANSFORMERS-010
+    kind: feature
+    source_slug: ktransformers
+    source_name: KTransformers
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Why Sharbh uses it as Interop
+    summary: Workstation and cluster teams serving DeepSeek-V3/R1 over 10002 connect optionally via probe.rs while Sharbh keeps laptop defaults pure Rust.
+    origin: dossier
+    origin_ref: dossiers/ktransformers/README.md#L49
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bbf0eda68eef4796
+  - id: FEAT-KTRANSFORMERS-011
+    kind: feature
+    source_slug: ktransformers
+    source_name: KTransformers
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: "Reached 19,809 stars (v0.7.3, Apache-2.0) by running giant MoE models (DeepSeek-V3/R1, ..."
+    summary: "Reached 19,809 stars (v0.7.3, Apache-2.0) by running giant MoE models (DeepSeek-V3/R1, Qwen, GLM) across AVX-512/AMX CPU memory and GPU VRAM with SGLang prefill integration."
+    origin: dossier
+    origin_ref: dossiers/ktransformers/README.md#L203
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 748fe5229f7f9b28
   - id: FEAT-KUBE-RS-001
     kind: feature
     source_slug: kube-rs
@@ -117281,6 +117989,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 02a9456bc7bb2ff3
+  - id: FEAT-MLXCEL-001
+    kind: feature
+    source_slug: mlxcel
+    source_name: mlxcel
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Zero-Python serving path
+    summary: "Implements request handling, routing, and CLI orchestration in Rust to remove Python overhead."
+    origin: dossier
+    origin_ref: dossiers/mlxcel/README.md#L40
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4d947e4ebb85c221
+  - id: FEAT-MLXCEL-002
+    kind: feature
+    source_slug: mlxcel
+    source_name: mlxcel
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: MLX C++ FFI bridge
+    summary: "Links Apple's C++ MLX library directly from Rust rather than rewriting tensor kernels in pure Rust."
+    origin: dossier
+    origin_ref: dossiers/mlxcel/README.md#L41
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c4308af3036b6c04
+  - id: FEAT-MLXCEL-003
+    kind: feature
+    source_slug: mlxcel
+    source_name: mlxcel
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Multi-backend Cargo builds
+    summary: "Targets Apple Metal/Accelerate (--features metal,accelerate), NVIDIA (--features cuda), and AMD (--features rocm)."
+    origin: dossier
+    origin_ref: dossiers/mlxcel/README.md#L42
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8487dde95ce75d30
+  - id: FEAT-MLXCEL-004
+    kind: feature
+    source_slug: mlxcel
+    source_name: mlxcel
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Multi-modal model scope
+    summary: "Serves LLMs, VLMs, embeddings, rerankers, and audio checkpoints inside one binary."
+    origin: dossier
+    origin_ref: dossiers/mlxcel/README.md#L43
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3e801cdc0133e9c3
+  - id: FEAT-MLXCEL-005
+    kind: feature
+    source_slug: mlxcel
+    source_name: mlxcel
+    verdict: Interop
+    domain: Token Optimization
+    title: Model surgery and MTP
+    summary: Includes utilities to split models and pair multi-token prediction (MTP) drafters.
+    origin: dossier
+    origin_ref: dossiers/mlxcel/README.md#L44
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a1f9daa48cfdd612
+  - id: FEAT-MLXCEL-006
+    kind: feature
+    source_slug: mlxcel
+    source_name: mlxcel
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Hardware autotuning
+    summary: mlxcel tune with MLXCEL_AUTOTUNE=cache records fast kernel tactics for the host device.
+    origin: dossier
+    origin_ref: dossiers/mlxcel/README.md#L45
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c50e8ac9e718b9f0
+  - id: FEAT-MLXCEL-007
+    kind: feature
+    source_slug: mlxcel
+    source_name: mlxcel
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Integrated --webui
+    summary: Bundles an optional browser model library and chat frontend directly into the server binary.
+    origin: dossier
+    origin_ref: dossiers/mlxcel/README.md#L46
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a63fa34e05ca36af
+  - id: FEAT-MLXCEL-008
+    kind: feature
+    source_slug: mlxcel
+    source_name: mlxcel
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Unix-domain socket transport
+    summary: "--host /path/to/socket.sock removes local TCP exposure for same-host clients."
+    origin: dossier
+    origin_ref: dossiers/mlxcel/README.md#L47
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4dfa24c11fa979f8
+  - id: FEAT-MLXCEL-009
+    kind: feature
+    source_slug: mlxcel
+    source_name: mlxcel
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Authenticated settings API
+    summary: "--settings exposes /v1/settings behind API-key protection on non-loopback binds."
+    origin: dossier
+    origin_ref: dossiers/mlxcel/README.md#L48
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b991140c6a647d2a
+  - id: FEAT-MLXCEL-010
+    kind: feature
+    source_slug: mlxcel
+    source_name: mlxcel
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Why Sharbh uses it as Interop
+    summary: "Teams wanting Rust-wrapped MLX/CUDA/ROCm serving connect via OpenAI-compatible HTTP while Sharbh keeps pure-Rust #![forbid(unsafe_code)] defaults in srx-llm-local."
+    origin: dossier
+    origin_ref: dossiers/mlxcel/README.md#L49
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7812e7b767164224
+  - id: FEAT-MLXCEL-011
+    kind: feature
+    source_slug: mlxcel
+    source_name: mlxcel
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: "Reached v0.9.0 (512 stars, Apache-2.0) by pairing Rust request serving with a C++ MLX F..."
+    summary: "Reached v0.9.0 (512 stars, Apache-2.0) by pairing Rust request serving with a C++ MLX FFI bridge, mlxcel tune, Unix-domain sockets, TLS, and multi-modal checkpoint support."
+    origin: dossier
+    origin_ref: dossiers/mlxcel/README.md#L203
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3581ed44013c41df
   - id: FEAT-MODELS-DEV-001
     kind: feature
     source_slug: models-dev
@@ -230861,6 +231789,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: fc3aed8fea7d9c0b
+  - id: PAIN-DOCKER-MODEL-RUNNER-001
+    kind: pain-point
+    source_slug: docker-model-runner
+    source_name: Docker Model Runner
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Heavy host prerequisite
+    summary: Bundles full Docker Engine/Desktop infrastructure just to serve a local LLM.
+    origin: dossier
+    origin_ref: dossiers/docker-model-runner/README.md#L110
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 69a6e5bec230b8a8
+  - id: PAIN-DOCKER-MODEL-RUNNER-002
+    kind: pain-point
+    source_slug: docker-model-runner
+    source_name: Docker Model Runner
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Custom endpoint prefix
+    summary: Breaks naive OpenAI client base URLs that omit /engines/llama.cpp.
+    origin: dossier
+    origin_ref: dossiers/docker-model-runner/README.md#L111
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ba59c9b76784fe09
+  - id: PAIN-DOCKER-MODEL-RUNNER-003
+    kind: pain-point
+    source_slug: docker-model-runner
+    source_name: Docker Model Runner
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Wrapped llama.cpp core
+    summary: Inherits C++ backend memory patterns and lacks srxd active-build lease coordination.
+    origin: dossier
+    origin_ref: dossiers/docker-model-runner/README.md#L112
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b7b7e0eedd4e3559
+  - id: PAIN-DOCKER-MODEL-RUNNER-004
+    kind: pain-point
+    source_slug: docker-model-runner
+    source_name: Docker Model Runner
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Mandatory Docker Desktop or daemon installation for everyday laptop inference.
+    summary: Mandatory Docker Desktop or daemon installation for everyday laptop inference.
+    origin: dossier
+    origin_ref: dossiers/docker-model-runner/README.md#L210
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7fac28c7a8bb7f0c
+  - id: PAIN-DOCKER-MODEL-RUNNER-005
+    kind: pain-point
+    source_slug: docker-model-runner
+    source_name: Docker Model Runner
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Non-standard /engines/llama.cpp/v1/* routes leaking into upper agent layers.
+    summary: Non-standard /engines/llama.cpp/v1/* routes leaking into upper agent layers.
+    origin: dossier
+    origin_ref: dossiers/docker-model-runner/README.md#L211
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2f4ad60978ecce51
+  - id: PAIN-DOCKER-MODEL-RUNNER-006
+    kind: pain-point
+    source_slug: docker-model-runner
+    source_name: Docker Model Runner
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Host Docker socket exposure inside developer sandboxes.
+    summary: Host Docker socket exposure inside developer sandboxes.
+    origin: dossier
+    origin_ref: dossiers/docker-model-runner/README.md#L212
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2d229889279153b4
   - id: PAIN-DOCLING-001
     kind: pain-point
     source_slug: docling
@@ -248301,6 +249349,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: c7c78389391bde75
+  - id: PAIN-IK-LLAMA-CPP-001
+    kind: pain-point
+    source_slug: ik-llama-cpp
+    source_name: ik_llama.cpp
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Power-user complexity
+    summary: "Requires manual compiler flags, quant format selection, and per-tensor device maps."
+    origin: dossier
+    origin_ref: dossiers/ik-llama-cpp/README.md#L113
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: abfcedff170dec96
+  - id: PAIN-IK-LLAMA-CPP-002
+    kind: pain-point
+    source_slug: ik-llama-cpp
+    source_name: ik_llama.cpp
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Ecosystem fragmentation
+    summary: Custom quantization types create file lock-in to the ik_llama.cpp binary.
+    origin: dossier
+    origin_ref: dossiers/ik-llama-cpp/README.md#L114
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 910a1ce3b224664f
+  - id: PAIN-IK-LLAMA-CPP-003
+    kind: pain-point
+    source_slug: ik-llama-cpp
+    source_name: ik_llama.cpp
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Memory-unsafe runtime
+    summary: "C/C++ codebase cannot satisfy Sharbh's #![forbid(unsafe_code)] pure-Rust core rule."
+    origin: dossier
+    origin_ref: dossiers/ik-llama-cpp/README.md#L115
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fd7f860d1429ef55
+  - id: PAIN-IK-LLAMA-CPP-004
+    kind: pain-point
+    source_slug: ik-llama-cpp
+    source_name: ik_llama.cpp
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Unsafe C/C++ GGUF parsing and SIMD kernel execution inside the primary ADE binary.
+    summary: Unsafe C/C++ GGUF parsing and SIMD kernel execution inside the primary ADE binary.
+    origin: dossier
+    origin_ref: dossiers/ik-llama-cpp/README.md#L213
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c7a76cb656b5690a
+  - id: PAIN-IK-LLAMA-CPP-005
+    kind: pain-point
+    source_slug: ik-llama-cpp
+    source_name: ik_llama.cpp
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Custom IQ_K/trellis weight formats incompatible with portable runtimes.
+    summary: Custom IQ_K/trellis weight formats incompatible with portable runtimes.
+    origin: dossier
+    origin_ref: dossiers/ik-llama-cpp/README.md#L214
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f4b04c8edf42b880
+  - id: PAIN-IK-LLAMA-CPP-006
+    kind: pain-point
+    source_slug: ik-llama-cpp
+    source_name: ik_llama.cpp
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Manual CMake compilation and complex per-tensor CLI flags for baseline local coding.
+    summary: Manual CMake compilation and complex per-tensor CLI flags for baseline local coding.
+    origin: dossier
+    origin_ref: dossiers/ik-llama-cpp/README.md#L215
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c10e5380608b58d3
   - id: PAIN-ILO-001
     kind: pain-point
     source_slug: ilo
@@ -255141,6 +256309,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 7bcc3138888c756b
+  - id: PAIN-KTRANSFORMERS-001
+    kind: pain-point
+    source_slug: ktransformers
+    source_name: KTransformers
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Workstation specialization
+    summary: "Excels at 671B-class MoE on server CPUs + GPUs, yet offers minimal value on 16 GB-32 GB developer laptops."
+    origin: dossier
+    origin_ref: dossiers/ktransformers/README.md#L113
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 81e645699101d3e5
+  - id: PAIN-KTRANSFORMERS-002
+    kind: pain-point
+    source_slug: ktransformers
+    source_name: KTransformers
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Python + CUDA + C++ footprint
+    summary: Far too heavy to embed inside a lightweight ADE binary or cross-platform installer.
+    origin: dossier
+    origin_ref: dossiers/ktransformers/README.md#L114
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0d2cef5e5923c3e8
+  - id: PAIN-KTRANSFORMERS-003
+    kind: pain-point
+    source_slug: ktransformers
+    source_name: KTransformers
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Pre-1.0 stability
+    summary: Release v0.7.3 evolves rapidly alongside new DeepSeek/Qwen/GLM architectures.
+    origin: dossier
+    origin_ref: dossiers/ktransformers/README.md#L115
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 28f13346b7e2b262
+  - id: PAIN-KTRANSFORMERS-004
+    kind: pain-point
+    source_slug: ktransformers
+    source_name: KTransformers
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Python/CUDA/C++ compilation fragility inside the core ADE runtime.
+    summary: Python/CUDA/C++ compilation fragility inside the core ADE runtime.
+    origin: dossier
+    origin_ref: dossiers/ktransformers/README.md#L213
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d668f9265ae9b795
+  - id: PAIN-KTRANSFORMERS-005
+    kind: pain-point
+    source_slug: ktransformers
+    source_name: KTransformers
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Extreme host DRAM and AVX-512/AMX prerequisites for basic local inference.
+    summary: Extreme host DRAM and AVX-512/AMX prerequisites for basic local inference.
+    origin: dossier
+    origin_ref: dossiers/ktransformers/README.md#L214
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 08f5faad39b677ed
+  - id: PAIN-KTRANSFORMERS-006
+    kind: pain-point
+    source_slug: ktransformers
+    source_name: KTransformers
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Unauthenticated shared workstation endpoints exposing developer code on port 10002.
+    summary: Unauthenticated shared workstation endpoints exposing developer code on port 10002.
+    origin: dossier
+    origin_ref: dossiers/ktransformers/README.md#L215
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ecb806de53be9954
   - id: PAIN-KUBE-RS-001
     kind: pain-point
     source_slug: kube-rs
@@ -266341,6 +267629,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 22fef048d6476d64
+  - id: PAIN-MLXCEL-001
+    kind: pain-point
+    source_slug: mlxcel
+    source_name: mlxcel
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: FFI vs pure Rust
+    summary: "C++ MLX bindings unlock Apple Silicon MLX kernels faster, yet they break pure-Rust builds and single-toolchain packaging."
+    origin: dossier
+    origin_ref: dossiers/mlxcel/README.md#L113
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8efd088c37ed580b
+  - id: PAIN-MLXCEL-002
+    kind: pain-point
+    source_slug: mlxcel
+    source_name: mlxcel
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Embedded web UI weight
+    summary: Shipping --webui inside the inference binary widens the security and maintenance surface.
+    origin: dossier
+    origin_ref: dossiers/mlxcel/README.md#L114
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7940b023181d98ef
+  - id: PAIN-MLXCEL-003
+    kind: pain-point
+    source_slug: mlxcel
+    source_name: mlxcel
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Experimental Linux parity
+    summary: "cuda and rocm pipelines target the MLX ecosystem, which remains secondary compared to Apple Silicon."
+    origin: dossier
+    origin_ref: dossiers/mlxcel/README.md#L115
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4e5d1ac9c4f3a3ba
+  - id: PAIN-MLXCEL-004
+    kind: pain-point
+    source_slug: mlxcel
+    source_name: mlxcel
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Unsafe C++ MLX FFI dependencies inside the core pure-Rust ADE runtime.
+    summary: Unsafe C++ MLX FFI dependencies inside the core pure-Rust ADE runtime.
+    origin: dossier
+    origin_ref: dossiers/mlxcel/README.md#L213
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c27d4d492ad10f59
+  - id: PAIN-MLXCEL-005
+    kind: pain-point
+    source_slug: mlxcel
+    source_name: mlxcel
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Bundled --webui and /v1/settings admin surfaces inside the local inference worker.
+    summary: Bundled --webui and /v1/settings admin surfaces inside the local inference worker.
+    origin: dossier
+    origin_ref: dossiers/mlxcel/README.md#L214
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0dd30003b9b66266
+  - id: PAIN-MLXCEL-006
+    kind: pain-point
+    source_slug: mlxcel
+    source_name: mlxcel
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Pre-1.0 secondary CUDA/ROCm pipelines replacing mature cross-platform Rust defaults.
+    summary: Pre-1.0 secondary CUDA/ROCm pipelines replacing mature cross-platform Rust defaults.
+    origin: dossier
+    origin_ref: dossiers/mlxcel/README.md#L215
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 80b5fee4e29bd236
   - id: PAIN-MODELS-DEV-001
     kind: pain-point
     source_slug: models-dev

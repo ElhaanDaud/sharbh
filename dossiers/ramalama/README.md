@@ -220,6 +220,7 @@ flowchart LR
 
 ## Cross-References
 
+* [Docker Model Runner Dossier](../docker-model-runner/README.md)
 * [llama.cpp Dossier](../llama-cpp/README.md)
 * [Ollama Dossier](../ollama/README.md)
 * [SGLang Dossier](../sglang/README.md)
