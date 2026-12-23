@@ -1470,6 +1470,29 @@
   relation: validate
   sharbh_components: "srx-policy, srx-sandbox"
   summary: PromptLocate localizes injected instruction spans inside contaminated tool output for forensic recovery.
+- id: 2509.24032v2
+  canonical_id: arxiv:2509.24032
+  channel: arxiv
+  title: "SandCell: Sandboxing Rust Beyond Unsafe Code"
+  authors:
+    - Jialun Zhang
+    - Merve Gulmez
+    - Thomas Nyman
+    - Gang Tan
+  published: 2025-09-28
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.SE
+  abs_url: https://arxiv.org/abs/2509.24032v2
+  pdf_url: https://arxiv.org/pdf/2509.24032v2
+  doi: null
+  domain: security
+  subdomain: rust-isolation
+  trust_tier: T1
+  grade_confidence: high
+  relation: counterpoint
+  sharbh_components: "srx-sandbox, srx-wasm"
+  summary: Fixed unsafe-only Rust isolation misses expressive policies that must isolate both safe and unsafe crate boundaries.
 - id: 2507.13169v1
   canonical_id: arxiv:2507.13169
   channel: arxiv
@@ -2068,6 +2091,29 @@
   relation: validate
   sharbh_components: "srx-verify, srx-kernel"
   summary: AutoVerus automates iterative Verus proof generation and repair for safe Rust modules.
+- id: 10.1145/3763181
+  canonical_id: doi:10.1145/3763181
+  channel: doi
+  title: On the Impact of Formal Verification on Software Development
+  authors:
+    - Eric Mugnier
+    - Yuanyuan Zhou
+    - Ranjit Jhala
+    - Michael Coblenz
+  published: 2025-10-09
+  venue: Proceedings of the ACM on Programming Languages
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1145/3763181
+  pdf_url: null
+  doi: 10.1145/3763181
+  domain: verification
+  subdomain: formal-methods-practice
+  trust_tier: T1
+  grade_confidence: high
+  relation: counterpoint
+  sharbh_components: srx-verify
+  summary: "Empirical study examines how formal verification shapes software maintenance, specification effort, and developer velocity in practice."
 - id: 10.1145/3735592
   canonical_id: doi:10.1145/3735592
   channel: doi
@@ -2480,6 +2526,32 @@
   relation: baseline
   sharbh_components: "srx-index, srx-dream"
   summary: MemGPT introduces OS-inspired virtual context management paging memory between fast context and archival storage.
+- id: 2307.03172v3
+  canonical_id: arxiv:2307.03172
+  channel: arxiv
+  title: "Lost in the Middle: How Language Models Use Long Contexts"
+  authors:
+    - Nelson F. Liu
+    - Kevin Lin
+    - John Hewitt
+    - Ashwin Paranjape
+    - Michele Bevilacqua
+    - Fabio Petroni
+    - Percy Liang
+  published: 2023-07-06
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.CL
+  abs_url: https://arxiv.org/abs/2307.03172v3
+  pdf_url: https://arxiv.org/pdf/2307.03172v3
+  doi: null
+  domain: memory
+  subdomain: long-context
+  trust_tier: T1
+  grade_confidence: high
+  relation: counterpoint
+  sharbh_components: "srx-agent, srx-index"
+  summary: Long-context language models retrieve relevant facts poorly when evidence sits in the middle of the input prompt.
 - id: 2303.12570v3
   canonical_id: arxiv:2303.12570
   channel: arxiv
@@ -2809,6 +2881,31 @@
   relation: adopt
   sharbh_components: "srx-llm, llguidance"
   summary: Cerberus gates parallel decoding by hidden-state entropy and uses sequential-knowledge decoding heads to speed up LLM inference.
+- id: 2408.02442v3
+  canonical_id: arxiv:2408.02442
+  channel: arxiv
+  title: Let Me Speak Freely? A Study on the Impact of Format Restrictions on Performance of Large Language Models
+  authors:
+    - Zhi Rui Tam
+    - Cheng-Kuang Wu
+    - Yi-Lin Tsai
+    - Chieh-Yen Lin
+    - Hung-yi Lee
+    - Yun-Nung Chen
+  published: 2024-08-05
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.CL
+  abs_url: https://arxiv.org/abs/2408.02442v3
+  pdf_url: https://arxiv.org/pdf/2408.02442v3
+  doi: null
+  domain: decoding
+  subdomain: constrained-generation
+  trust_tier: T1
+  grade_confidence: high
+  relation: counterpoint
+  sharbh_components: "srx-llm, srx-agent"
+  summary: Strict JSON and XML format constraints degrade LLM reasoning accuracy compared with free-form generation across common tasks.
 - id: 10.1038/s41586-024-07566-y
   canonical_id: doi:10.1038/s41586-024-07566-y
   channel: doi
@@ -3110,6 +3207,28 @@
   relation: adopt
   sharbh_components: "srx-collab, loro"
   summary: Weidner and Kleppmann define maximal non-interleaving for replicated list CRDTs and present Fugue to prevent corrupted merged text during concurrent inserts.
+- id: 10.1109/tpds.2022.3172570
+  canonical_id: doi:10.1109/tpds.2022.3172570
+  channel: doi
+  title: Efficient Renaming in Sequence CRDTs
+  authors:
+    - Matthieu Nicolas
+    - Gerald Oster
+    - Olivier Perrin
+  published: 2022-12-01
+  venue: IEEE Transactions on Parallel and Distributed Systems
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1109/tpds.2022.3172570
+  pdf_url: null
+  doi: 10.1109/tpds.2022.3172570
+  domain: crdt
+  subdomain: sequence-crdt
+  trust_tier: T1
+  grade_confidence: high
+  relation: counterpoint
+  sharbh_components: "srx-collab, CrdtStore"
+  summary: Sequence CRDTs accumulate unbounded identifier metadata under heavy edits and require periodic rename coordination to bound replica memory.
 - id: 10.1109/TPDS.2021.3118603
   canonical_id: doi:10.1109/TPDS.2021.3118603
   channel: doi
@@ -3540,6 +3659,29 @@
   relation: threat
   sharbh_components: "srx-verify, srx-llm"
   summary: "TEMPLATEFUZZ fuzzes LLM chat templates with element-level mutations and heuristic search, achieving high jailbreak rates across twelve open-source and five commercial models."
+- id: 2507.17093v1
+  canonical_id: arxiv:2507.17093
+  channel: arxiv
+  title: Assessing Reliability of Statistical Maximum Coverage Estimators in Fuzzing
+  authors:
+    - Danushka Liyanage
+    - Nelum Attanayake
+    - Zijian Luo
+    - Rahul Gopinath
+  published: 2025-07-23
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.SE
+  abs_url: https://arxiv.org/abs/2507.17093v1
+  pdf_url: https://arxiv.org/pdf/2507.17093v1
+  doi: null
+  domain: fuzzing
+  subdomain: coverage-estimation
+  trust_tier: T1
+  grade_confidence: high
+  relation: counterpoint
+  sharbh_components: srx-verify
+  summary: Statistical maximum-coverage estimators for fuzz campaigns lack reliable ground-truth benchmarks and need invariance checks across sample sizes.
 - id: 10.1109/sp54263.2024.00137
   canonical_id: doi:10.1109/sp54263.2024.00137
   channel: doi
@@ -3771,6 +3913,28 @@
   relation: validate
   sharbh_components: "srx-editor, srx-llm"
   summary: "Describes a unified inline code editing model replacing separate completion, nearby-edit, and long-distance-edit models with one session-aware predictor."
+- id: 2611.24216v1
+  canonical_id: arxiv:2611.24216
+  channel: arxiv
+  title: "The Comprehension Gap in LLM-Assisted Software Development: An Experiment"
+  authors:
+    - Julian Oertel
+    - Jil Klünder
+    - Regina Hebig
+  published: 2026-11-18
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.SE
+  abs_url: https://arxiv.org/abs/2611.24216v1
+  pdf_url: https://arxiv.org/pdf/2611.24216v1
+  doi: null
+  domain: editor
+  subdomain: code-comprehension
+  trust_tier: T1
+  grade_confidence: high
+  relation: counterpoint
+  sharbh_components: "srx-editor, srx-ui"
+  summary: LLM-generated code reduces task completion time yet lowers developer comprehension and mutation-detection accuracy.
 - id: 2607.25130v3
   canonical_id: arxiv:2607.25130
   channel: arxiv
@@ -4430,6 +4594,27 @@
   relation: baseline
   sharbh_components: "srx-pty, srx-oracle"
   summary: "InterCode standardizes interactive Bash, SQL, and Python coding evaluations inside isolated execution loops with real feedback."
+- id: 10.1007/s10664-021-10036-y
+  canonical_id: doi:10.1007/s10664-021-10036-y
+  channel: doi
+  title: An empirical investigation of command-line customization
+  authors:
+    - Michael Schröder
+    - Jürgen Cito
+  published: 2022-03-01
+  venue: Empirical Software Engineering
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1007/s10664-021-10036-y
+  pdf_url: null
+  doi: 10.1007/s10664-021-10036-y
+  domain: terminal
+  subdomain: shell-customization
+  trust_tier: T1
+  grade_confidence: high
+  relation: counterpoint
+  sharbh_components: srx-pty
+  summary: Real-world shell configurations rely on diverse user aliases and custom functions that diverge from minimal POSIX environments.
 - id: 10.1145/3371111
   canonical_id: doi:10.1145/3371111
   channel: doi

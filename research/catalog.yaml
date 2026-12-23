@@ -416,6 +416,23 @@ swept:
     admitted: 5
     rejected: 3
     notes: "Closed second full-battery 12-domain recent sweep across OpenAlex and CrossRef/arXiv via srx-research (95 hits, 5 admitted, 3 rejected, marginal yield 0.048)."
+  - from: 2022-01-01
+    to: 2026-12-23
+    run: 2026-12-23
+    battery: targeted
+    domains:
+      - crdt
+      - decoding
+      - editor
+      - fuzzing
+      - memory
+      - security
+      - terminal
+      - verification
+    hits_evaluated: 8
+    admitted: 8
+    rejected: 0
+    notes: Targeted epistemic balance sweep raising all 12 domains to >= 2 counterpoint papers.
 papers:
   - canonical_id: arxiv:2310.06770
     pinned_id: "2310.06770"
@@ -10103,6 +10120,341 @@ papers:
         sharbh_implication: "Track recall, precision, and read efficiency separately inside `srx-index` rather than prompt bloat."
         target_artifact: specs/agent.md
     limitations: ""
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1109/tpds.2022.3172570
+    pinned_id: 10.1109/tpds.2022.3172570
+    channel: doi
+    title: Efficient Renaming in Sequence CRDTs
+    authors:
+      - Matthieu Nicolas
+      - Gerald Oster
+      - Olivier Perrin
+    published: 2022-12-01
+    venue: IEEE Transactions on Parallel and Distributed Systems
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1109/tpds.2022.3172570
+    pdf_url: null
+    doi: 10.1109/tpds.2022.3172570
+    code_url: null
+    domain: crdt
+    subdomain: sequence-crdt
+    sharbh_components:
+      - srx-collab
+      - CrdtStore
+    target_artifacts:
+      - specs/collab.md
+      - adr/0002-crdt.md
+    relation: counterpoint
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Sequence CRDTs accumulate unbounded identifier metadata under heavy edits and require periodic rename coordination to bound replica memory.
+    claims:
+      - id: C1
+        claim: Sequence CRDT identifier growth requires periodic rename epochs that add coordination costs in long-lived replicas.
+        evidence: IEEE TPDS study measures identifier overhead in sequence CRDTs and evaluates a rename protocol across collaborative edit traces.
+        sharbh_implication: Compact long-lived loro documents into shallow snapshots inside CrdtStore before idle RSS nears the 40 MB budget.
+        target_artifact: specs/collab.md
+    limitations: CrossRef metadata omits full text; benchmarks evaluate sequence documents rather than Git-backed workspace trees.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: arxiv:2408.02442
+    pinned_id: 2408.02442v3
+    channel: arxiv
+    title: Let Me Speak Freely? A Study on the Impact of Format Restrictions on Performance of Large Language Models
+    authors:
+      - Zhi Rui Tam
+      - Cheng-Kuang Wu
+      - Yi-Lin Tsai
+      - Chieh-Yen Lin
+      - Hung-yi Lee
+      - Yun-Nung Chen
+    published: 2024-08-05
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.CL
+    abs_url: https://arxiv.org/abs/2408.02442v3
+    pdf_url: https://arxiv.org/pdf/2408.02442v3
+    doi: null
+    code_url: null
+    domain: decoding
+    subdomain: constrained-generation
+    sharbh_components:
+      - srx-llm
+      - srx-agent
+    target_artifacts:
+      - specs/agent.md
+    relation: counterpoint
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Strict JSON and XML format constraints degrade LLM reasoning accuracy compared with free-form generation across common tasks.
+    claims:
+      - id: C1
+        claim: "Hard format restrictions lower LLM reasoning accuracy, and stricter structural constraints cause larger performance drops."
+        evidence: Controlled comparisons measure reasoning and domain-knowledge scores under structured format masks versus free-form outputs.
+        sharbh_implication: Allow free-form scratchpad output before srx-llm applies grammar masks to final tool-call payloads.
+        target_artifact: specs/agent.md
+    limitations: Preprint evaluates general reasoning tasks and predates newer models with dedicated reasoning channels.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: arxiv:2611.24216
+    pinned_id: 2611.24216v1
+    channel: arxiv
+    title: "The Comprehension Gap in LLM-Assisted Software Development: An Experiment"
+    authors:
+      - Julian Oertel
+      - Jil Klünder
+      - Regina Hebig
+    published: 2026-11-18
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.SE
+    abs_url: https://arxiv.org/abs/2611.24216v1
+    pdf_url: https://arxiv.org/pdf/2611.24216v1
+    doi: null
+    code_url: null
+    domain: editor
+    subdomain: code-comprehension
+    sharbh_components:
+      - srx-editor
+      - srx-ui
+    target_artifacts:
+      - specs/surfaces.md
+    relation: counterpoint
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: LLM-generated code reduces task completion time yet lowers developer comprehension and mutation-detection accuracy.
+    claims:
+      - id: C1
+        claim: Developers solve comprehension checks 20 percent faster and find 11 percent more mutations in self-written code than in LLM-generated code.
+        evidence: Crossover experiment and interviews with 35 participants compare comprehension speed and mutation recall across code origins.
+        sharbh_implication: "Keep diff previews, line-level rationale, and human review walkthroughs prominent in srx-ui instead of opaque auto-apply."
+        target_artifact: specs/surfaces.md
+    limitations: Controlled experiment covers 35 participants on small tasks rather than multi-month production codebases.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: arxiv:2507.17093
+    pinned_id: 2507.17093v1
+    channel: arxiv
+    title: Assessing Reliability of Statistical Maximum Coverage Estimators in Fuzzing
+    authors:
+      - Danushka Liyanage
+      - Nelum Attanayake
+      - Zijian Luo
+      - Rahul Gopinath
+    published: 2025-07-23
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.SE
+    abs_url: https://arxiv.org/abs/2507.17093v1
+    pdf_url: https://arxiv.org/pdf/2507.17093v1
+    doi: null
+    code_url: null
+    domain: fuzzing
+    subdomain: coverage-estimation
+    sharbh_components:
+      - srx-verify
+    target_artifacts:
+      - specs/verify.md
+    relation: counterpoint
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Statistical maximum-coverage estimators for fuzz campaigns lack reliable ground-truth benchmarks and need invariance checks across sample sizes.
+    claims:
+      - id: C1
+        claim: Species-richness reachability estimators cannot serve as sole stop criteria without ground-truth and sample-size reliability checks.
+        evidence: Evaluation combines synthetic programs with known reachability and real-world sample-unit invariance checks for estimator stability.
+        sharbh_implication: Do not halt VerifyLane 2 fuzz campaigns from statistical coverage estimates alone; enforce deterministic time and corpus caps.
+        target_artifact: specs/verify.md
+    limitations: Preprint defines an evaluation protocol and reports reliability checks across synthetic and real target programs.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: arxiv:2307.03172
+    pinned_id: 2307.03172v3
+    channel: arxiv
+    title: "Lost in the Middle: How Language Models Use Long Contexts"
+    authors:
+      - Nelson F. Liu
+      - Kevin Lin
+      - John Hewitt
+      - Ashwin Paranjape
+      - Michele Bevilacqua
+      - Fabio Petroni
+      - Percy Liang
+    published: 2023-07-06
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.CL
+    abs_url: https://arxiv.org/abs/2307.03172v3
+    pdf_url: https://arxiv.org/pdf/2307.03172v3
+    doi: null
+    code_url: null
+    domain: memory
+    subdomain: long-context
+    sharbh_components:
+      - srx-agent
+      - srx-index
+    target_artifacts:
+      - specs/agent.md
+    relation: counterpoint
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Long-context language models retrieve relevant facts poorly when evidence sits in the middle of the input prompt.
+    claims:
+      - id: C1
+        claim: Model retrieval accuracy drops steeply when target facts appear in the middle of long contexts rather than the start or end.
+        evidence: Multi-document QA and key-value retrieval evaluations show U-shaped position sensitivity across long-context language models.
+        sharbh_implication: Rank and prune retrieved snippets with hybrid RRF in srx-index instead of packing large raw context windows.
+        target_artifact: specs/agent.md
+    limitations: Evaluates retrieval tasks on 2023 models; newer long-context architectures still require position-bias checks at scale.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: arxiv:2509.24032
+    pinned_id: 2509.24032v2
+    channel: arxiv
+    title: "SandCell: Sandboxing Rust Beyond Unsafe Code"
+    authors:
+      - Jialun Zhang
+      - Merve Gulmez
+      - Thomas Nyman
+      - Gang Tan
+    published: 2025-09-28
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.SE
+    abs_url: https://arxiv.org/abs/2509.24032v2
+    pdf_url: https://arxiv.org/pdf/2509.24032v2
+    doi: null
+    code_url: null
+    domain: security
+    subdomain: rust-isolation
+    sharbh_components:
+      - srx-sandbox
+      - srx-wasm
+    target_artifacts:
+      - specs/sandbox.md
+    relation: counterpoint
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Fixed unsafe-only Rust isolation misses expressive policies that must isolate both safe and unsafe crate boundaries.
+    claims:
+      - id: C1
+        claim: Methods that isolate only unsafe Rust blocks fail to enforce policy boundaries across compromised safe dependencies.
+        evidence: SandCell evaluates syntactic-boundary isolation across Rust applications to contain vulnerabilities in both safe and unsafe code.
+        sharbh_implication: Keep untrusted workers and plugins isolated at process and OS sandbox boundaries even when crates use safe Rust.
+        target_artifact: specs/sandbox.md
+    limitations: Compiler-assisted boundary isolation adds annotation and data-transfer overhead compared with coarse OS process isolation.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1007/s10664-021-10036-y
+    pinned_id: 10.1007/s10664-021-10036-y
+    channel: doi
+    title: An empirical investigation of command-line customization
+    authors:
+      - Michael Schröder
+      - Jürgen Cito
+    published: 2022-03-01
+    venue: Empirical Software Engineering
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1007/s10664-021-10036-y
+    pdf_url: null
+    doi: 10.1007/s10664-021-10036-y
+    code_url: null
+    domain: terminal
+    subdomain: shell-customization
+    sharbh_components:
+      - srx-pty
+    target_artifacts:
+      - specs/pty.md
+    relation: counterpoint
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Real-world shell configurations rely on diverse user aliases and custom functions that diverge from minimal POSIX environments.
+    claims:
+      - id: C1
+        claim: "Developer shell customizations alter command semantics, which causes naive hook injection and command assumptions to fail."
+        evidence: "Empirical Software Engineering study analyzes real-world command-line aliases, scripts, and customization patterns."
+        sharbh_implication: "Keep srx-pty shell integration opt-out, non-destructive, and guarded against nested prompt managers and user aliases."
+        target_artifact: specs/pty.md
+    limitations: CrossRef metadata omits full text; survey reflects human shell dotfiles rather than automated agent shells.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1145/3763181
+    pinned_id: 10.1145/3763181
+    channel: doi
+    title: On the Impact of Formal Verification on Software Development
+    authors:
+      - Eric Mugnier
+      - Yuanyuan Zhou
+      - Ranjit Jhala
+      - Michael Coblenz
+    published: 2025-10-09
+    venue: Proceedings of the ACM on Programming Languages
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/3763181
+    pdf_url: null
+    doi: 10.1145/3763181
+    code_url: null
+    domain: verification
+    subdomain: formal-methods-practice
+    sharbh_components:
+      - srx-verify
+    target_artifacts:
+      - specs/verify.md
+    relation: counterpoint
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "Empirical study examines how formal verification shapes software maintenance, specification effort, and developer velocity in practice."
+    claims:
+      - id: C1
+        claim: Formal verification creates specification and maintenance costs that limit universal use across mutable software modules.
+        evidence: PACMPL empirical study evaluates developer experience and maintenance trade-offs on formally verified software projects.
+        sharbh_implication: Reserve VerifyLane 2 formal proofs for security kernels and policy logic while keeping Lane 0 checks fast.
+        target_artifact: specs/verify.md
+    limitations: CrossRef metadata omits full text; findings reflect teams that adopt formal methods before widespread proof automation.
     cache_pdf_sha256: null
     cache_text_sha256: null
     admitted_on: 2026-12-23

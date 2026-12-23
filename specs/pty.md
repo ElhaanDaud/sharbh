@@ -841,3 +841,4 @@ These rules align `srx-pty` with Section 3.3.1, `PTY-18`, and [features/freeze.m
 | [`2410.06992v2`](https://arxiv.org/abs/2410.06992v2) | `validate` | [agents](../research/agents.md) | Runs `two-halves` liveness and hidden holdout checks on every `srx-oracle` task. |
 | [`10.52202/075280-1035`](https://doi.org/10.52202/075280-1035) | `baseline` | [terminal](../research/terminal.md) | Grades `srx-pty` shell agents with multi-turn deterministic environment checks. |
 | [`10.63317/42er6x4bacdf`](https://doi.org/10.63317/42er6x4bacdf) | `baseline` | [terminal](../research/terminal.md) | Validates agent shell commands inside `srx-sandbox` instead of regex allowlists. |
+| [`10.1007/s10664-021-10036-y`](https://doi.org/10.1007/s10664-021-10036-y) | `counterpoint` | [terminal](../research/terminal.md) | Diverse user shell aliases require opt-out, non-destructive `srx-pty` shell integration hooks. |

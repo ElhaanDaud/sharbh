@@ -10,7 +10,7 @@
 * **Total Tool Dossiers:** 648 (7 manual source-level audits + 641 track dossiers)
 * **Verdict Breakdown:** `Supersede`: 259 | `Foundation`: 65 | `Interop`: 252 | `Disqualified`: 72
 * **Roadmap Partition:** `36 + 3 + 1 + 4 = 44` crates (`v0.1.0` through `v1.0.0`)
-* **Core Artifacts:** 15 principles | 10 crate specs | 19 ADRs | 20 feature docs (16 subsystem) | 211 papers
+* **Core Artifacts:** 15 principles | 10 crate specs | 19 ADRs | 20 feature docs (16 subsystem) | 219 papers
 <!-- srx:sync:end:design_index_stats -->
 
 ---
