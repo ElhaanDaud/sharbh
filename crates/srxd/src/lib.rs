@@ -178,6 +178,36 @@ impl Drop for DaemonRuntime {
 impl DaemonRuntime {
     /// Opens SQLite stores, acquires the daemon lock, and resolves fail-closed config.
     pub fn open(config: DaemonConfig) -> Result<Self, DaemonError> {
+        if config
+            .state_dir
+            .to_string_lossy()
+            .chars()
+            .any(|c| c.is_control() || is_bidi_override(c))
+        {
+            return Err(DaemonError::BadRequest(
+                "state_dir contains control or Unicode BiDi characters".to_owned(),
+            ));
+        }
+        if config
+            .workspace_root
+            .to_string_lossy()
+            .chars()
+            .any(|c| c.is_control() || is_bidi_override(c))
+        {
+            return Err(DaemonError::BadRequest(
+                "workspace_root contains control or Unicode BiDi characters".to_owned(),
+            ));
+        }
+        match std::fs::symlink_metadata(&config.state_dir) {
+            Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_dir() => {
+                return Err(DaemonError::Io(
+                    "state_dir cannot be a symlink or non-directory".to_owned(),
+                ));
+            }
+            Ok(_) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => return Err(DaemonError::Io(err.to_string())),
+        }
         std::fs::create_dir_all(&config.state_dir).map_err(|e| DaemonError::Io(e.to_string()))?;
         let state_meta = std::fs::symlink_metadata(&config.state_dir)
             .map_err(|e| DaemonError::Io(e.to_string()))?;
@@ -1122,9 +1152,12 @@ impl DaemonRuntime {
         let secret_matcher = LinearSecretMatcher::new();
 
         let validate_clean_str = |val: &str, label: &str, max_bytes: usize| {
-            if val.trim().is_empty() || val.len() > max_bytes || val.chars().any(char::is_control) {
+            if val.trim().is_empty()
+                || val.len() > max_bytes
+                || val.chars().any(|c| c.is_control() || is_bidi_override(c))
+            {
                 return Err(DaemonError::BadRequest(format!(
-                    "Invalid {label}: must be 1..={max_bytes} bytes with no control chars."
+                    "Invalid {label}: must be 1..={max_bytes} bytes with no control/BiDi chars."
                 )));
             }
             if secret_matcher.scan(val.as_bytes()) != ScrubStatus::Clean {
@@ -3333,6 +3366,43 @@ fn encode_json<T: Serialize>(value: &T) -> Result<(Vec<u8>, bool), DaemonError> 
     Ok((bytes, false))
 }
 
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0x10000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x20000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
 fn reject_symlink_path(path: &Path) -> Result<(), DaemonError> {
     if let Ok(meta) = std::fs::symlink_metadata(path)
         && meta.file_type().is_symlink()
@@ -3346,12 +3416,30 @@ fn reject_symlink_path(path: &Path) -> Result<(), DaemonError> {
 }
 
 fn atomic_write_bytes(dest: &Path, bytes: &[u8]) -> Result<(), DaemonError> {
+    use std::io::Write;
+
     reject_symlink_path(dest)?;
     let parent = dest
         .parent()
         .ok_or_else(|| DaemonError::Io("destination missing parent directory".to_owned()))?;
+    reject_symlink_path(parent)?;
     let tmp = parent.join(format!(".tmp-{}", uuid::Uuid::now_v7()));
-    std::fs::write(&tmp, bytes).map_err(|e| DaemonError::Io(e.to_string()))?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(UNIX_O_NOFOLLOW);
+    }
+    let mut file = opts
+        .open(&tmp)
+        .map_err(|e| DaemonError::Io(format!("create temp {}: {e}", tmp.display())))?;
+    if let Err(err) = file.write_all(bytes).and_then(|()| file.sync_all()) {
+        drop(file);
+        let _ = std::fs::remove_file(&tmp);
+        return Err(DaemonError::Io(err.to_string()));
+    }
+    drop(file);
     if let Err(err) = std::fs::rename(&tmp, dest) {
         let _ = std::fs::remove_file(&tmp);
         return Err(DaemonError::Io(err.to_string()));

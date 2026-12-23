@@ -183,3 +183,100 @@ fn worktree_git_ops_block_malicious_repo_hooks() {
 
     let _ = fs::remove_dir_all(&base);
 }
+
+#[test]
+fn daemon_open_rejects_bidi_paths_and_symlink_state_dir() {
+    use srxd::{DaemonConfig, DaemonRuntime};
+    use std::path::PathBuf;
+
+    let bad_state = PathBuf::from("/tmp/srxd-\u{202E}state");
+    let good_ws = std::env::temp_dir();
+    assert!(DaemonRuntime::open(DaemonConfig::zero_config(bad_state, good_ws.clone())).is_err());
+
+    let bad_ws = PathBuf::from("/tmp/srxd-\u{0085}ws");
+    assert!(DaemonRuntime::open(DaemonConfig::zero_config(good_ws.clone(), bad_ws)).is_err());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+
+        let base = temp_dir("sym-state-dir");
+        let outside = base.join("outside");
+        fs::create_dir_all(&outside).unwrap_or_else(|e| panic!("mkdir outside: {e}"));
+        let sym_state = base.join("state");
+        symlink(&outside, &sym_state).unwrap_or_else(|e| panic!("symlink state: {e}"));
+        assert!(DaemonRuntime::open(DaemonConfig::zero_config(sym_state, good_ws)).is_err());
+        let _ = fs::remove_dir_all(&base);
+    }
+}
+
+#[test]
+fn pty_mgr_rejects_bidi_control_cwd_and_oversized_args() {
+    use srx_proto::SessionSpawnReq;
+    use srxd::pty_mgr::{LivePtyManager, MAX_PTY_ARG_BYTES};
+
+    let mgr = LivePtyManager::new();
+    let bad_prog = SessionSpawnReq {
+        worktree_id: None,
+        program: Some("/bin/sh\u{202E}".to_owned()),
+        args: Vec::new(),
+        cwd: None,
+        cols: Some(80),
+        rows: Some(24),
+    };
+    assert!(mgr.spawn(&bad_prog, ".").is_err());
+
+    let bad_cwd = SessionSpawnReq {
+        worktree_id: None,
+        program: Some("/bin/sh".to_owned()),
+        args: Vec::new(),
+        cwd: Some("/tmp/\u{0085}bad".to_owned()),
+        cols: Some(80),
+        rows: Some(24),
+    };
+    assert!(mgr.spawn(&bad_cwd, ".").is_err());
+
+    let huge_arg = SessionSpawnReq {
+        worktree_id: None,
+        program: Some("/bin/sh".to_owned()),
+        args: vec!["a".repeat(MAX_PTY_ARG_BYTES + 1)],
+        cwd: None,
+        cols: Some(80),
+        rows: Some(24),
+    };
+    assert!(mgr.spawn(&huge_arg, ".").is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn sup_validate_llama_binary_rejects_bad_paths_symlinks_and_writable_mode() {
+    use srxd::sup::validate_llama_binary_path;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::path::Path;
+
+    assert!(validate_llama_binary_path(Path::new("-evil"), true).is_err());
+    assert!(validate_llama_binary_path(Path::new("/tmp/a\u{202E}b"), true).is_err());
+    assert!(validate_llama_binary_path(Path::new("/tmp/a/../b"), true).is_err());
+
+    let base = temp_dir("llama-bin");
+    let bin = base.join("llama-server");
+    fs::write(&bin, b"#!/bin/sh\n").unwrap_or_else(|e| panic!("write bin: {e}"));
+    fs::set_permissions(&bin, fs::Permissions::from_mode(0o755))
+        .unwrap_or_else(|e| panic!("chmod 0755: {e}"));
+    assert!(validate_llama_binary_path(&bin, true).is_ok());
+
+    let link = base.join("llama-link");
+    symlink(&bin, &link).unwrap_or_else(|e| panic!("symlink llama: {e}"));
+    assert!(validate_llama_binary_path(&link, true).is_err());
+    assert!(validate_llama_binary_path(&link, false).is_ok());
+
+    fs::set_permissions(&bin, fs::Permissions::from_mode(0o775))
+        .unwrap_or_else(|e| panic!("chmod 0775: {e}"));
+    assert!(validate_llama_binary_path(&bin, true).is_err());
+
+    fs::set_permissions(&bin, fs::Permissions::from_mode(0o644))
+        .unwrap_or_else(|e| panic!("chmod 0644: {e}"));
+    assert!(validate_llama_binary_path(&bin, true).is_err());
+
+    let _ = fs::remove_dir_all(&base);
+}

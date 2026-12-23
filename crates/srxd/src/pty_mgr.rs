@@ -17,8 +17,23 @@ const DEFAULT_READ_BYTES: usize = 64 * 1024;
 pub const MAX_LIVE_SESSIONS: usize = 64;
 /// Maximum argument count accepted when spawning a PTY session.
 pub const MAX_PTY_ARGS: usize = 256;
+/// Maximum byte length accepted for a PTY program path.
+pub const MAX_PTY_PROGRAM_BYTES: usize = 4_096;
+/// Maximum byte length accepted for a PTY working directory path.
+pub const MAX_PTY_CWD_BYTES: usize = 4_096;
+/// Maximum byte length accepted for one PTY argument (`16 KiB`).
+pub const MAX_PTY_ARG_BYTES: usize = 16 * 1024;
+/// Maximum combined byte length accepted across all PTY arguments (`64 KiB`).
+pub const MAX_PTY_TOTAL_ARG_BYTES: usize = 64 * 1024;
 /// Maximum byte length accepted per `CMD_SESSION_WRITE` call (`1 MiB`).
 pub const MAX_PTY_WRITE_BYTES: usize = 1024 * 1024;
+
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
 
 #[derive(Default)]
 #[cfg_attr(not(unix), allow(dead_code))]
@@ -104,13 +119,23 @@ impl LivePtyManager {
             .clone()
             .filter(|p| !p.is_empty())
             .unwrap_or_else(|| std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_owned()));
-        if program.trim().is_empty() || program.chars().any(char::is_control) {
+        if program.trim().is_empty()
+            || program.len() > MAX_PTY_PROGRAM_BYTES
+            || program
+                .chars()
+                .any(|c| c.is_control() || is_bidi_override(c))
+        {
             return Err(DaemonError::BadRequest(
-                "program must be non-empty and free of control characters".to_owned(),
+                "program must be non-empty, <= 4096 bytes, and free of control/BiDi characters"
+                    .to_owned(),
             ));
         }
-        if cwd.contains('\0') {
-            return Err(DaemonError::BadRequest("cwd cannot contain NUL".to_owned()));
+        if cwd.len() > MAX_PTY_CWD_BYTES
+            || cwd.chars().any(|c| c.is_control() || is_bidi_override(c))
+        {
+            return Err(DaemonError::BadRequest(
+                "cwd must be <= 4096 bytes and free of control/BiDi characters".to_owned(),
+            ));
         }
         if req.args.len() > MAX_PTY_ARGS {
             return Err(DaemonError::BadRequest(format!(
@@ -118,10 +143,24 @@ impl LivePtyManager {
                 req.args.len()
             )));
         }
-        if req.args.iter().any(|a| a.contains('\0')) {
-            return Err(DaemonError::BadRequest(
-                "PTY arguments cannot contain NUL".to_owned(),
-            ));
+        let mut total_arg_bytes = 0usize;
+        for arg in &req.args {
+            if arg.contains('\0') {
+                return Err(DaemonError::BadRequest(
+                    "PTY arguments cannot contain NUL".to_owned(),
+                ));
+            }
+            if arg.len() > MAX_PTY_ARG_BYTES {
+                return Err(DaemonError::BadRequest(format!(
+                    "PTY argument exceeds cap {MAX_PTY_ARG_BYTES} bytes"
+                )));
+            }
+            total_arg_bytes = total_arg_bytes.saturating_add(arg.len());
+            if total_arg_bytes > MAX_PTY_TOTAL_ARG_BYTES {
+                return Err(DaemonError::BadRequest(format!(
+                    "PTY total args size exceeds cap {MAX_PTY_TOTAL_ARG_BYTES} bytes"
+                )));
+            }
         }
         {
             let guard = self.sessions.lock().map_err(|_| lock_err())?;

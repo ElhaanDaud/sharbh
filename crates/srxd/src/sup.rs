@@ -48,6 +48,108 @@ pub const DEFAULT_APPROVAL_TTL_NS: i64 = 900 * 1_000_000_000;
 /// Maximum in-memory session-scoped approval grants tracked by [`ApprovalLedger`].
 pub const MAX_APPROVAL_SESSIONS: usize = 256;
 
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0x10000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x20000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+/// Validates a `llama-server` executable path before probing or spawning it.
+pub fn validate_llama_binary_path(bin: &Path, reject_symlink: bool) -> Result<PathBuf, String> {
+    let text = bin
+        .to_str()
+        .ok_or_else(|| "llama-server binary path must be valid UTF-8".to_owned())?;
+    if text.is_empty()
+        || text.starts_with('-')
+        || text.chars().any(|c| c.is_control() || is_bidi_override(c))
+    {
+        return Err("invalid llama-server binary path".to_owned());
+    }
+    if bin
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err("llama-server binary path must not contain '..' segments".to_owned());
+    }
+    let meta = std::fs::symlink_metadata(bin)
+        .map_err(|e| format!("llama-server not found at {}: {e}", bin.display()))?;
+    if reject_symlink && meta.file_type().is_symlink() {
+        return Err("llama-server binary path cannot be a symlink".to_owned());
+    }
+    let canonical = std::fs::canonicalize(bin)
+        .map_err(|e| format!("cannot canonicalize llama-server {}: {e}", bin.display()))?;
+    let cmeta = std::fs::symlink_metadata(&canonical)
+        .map_err(|e| format!("stat llama-server {}: {e}", canonical.display()))?;
+    if !cmeta.file_type().is_file() {
+        return Err(format!(
+            "llama-server path is not a regular file: {}",
+            canonical.display()
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = cmeta.permissions().mode();
+        if (mode & 0o022) != 0 {
+            return Err(format!(
+                "llama-server binary must not be group- or world-writable (mode {mode:#o}): {}",
+                canonical.display()
+            ));
+        }
+        if (mode & 0o111) == 0 {
+            return Err(format!(
+                "llama-server binary must be executable (mode {mode:#o}): {}",
+                canonical.display()
+            ));
+        }
+        if let Some(parent) = canonical.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            let pmeta = std::fs::metadata(parent)
+                .map_err(|e| format!("stat llama-server parent {}: {e}", parent.display()))?;
+            let pmode = pmeta.permissions().mode();
+            if (pmode & 0o002) != 0 && (pmode & 0o1000) == 0 {
+                return Err(format!(
+                    "llama-server parent directory must not be world-writable without sticky bit (mode {pmode:#o}): {}",
+                    parent.display()
+                ));
+            }
+        }
+    }
+    Ok(canonical)
+}
+
 const IDLE_POLL_MS: u64 = 500;
 const ACTIVE_BUILD_POLL_MS: u64 = 50;
 const BUILD_SAFETY_SECS: u64 = 300;
@@ -978,14 +1080,15 @@ impl Supervisor {
             .lock()
             .ok()
             .and_then(|c| c.llama_server_path.clone());
-        let llama_bin = match configured_path {
-            Some(ref p) if !p.is_empty() => PathBuf::from(p),
-            _ => find_in_path("llama-server")
-                .ok_or_else(|| "llama-server binary not found".to_owned())?,
+        let (raw_llama_bin, configured_explicit) = match configured_path {
+            Some(ref p) if !p.is_empty() => (PathBuf::from(p), true),
+            _ => (
+                find_in_path("llama-server")
+                    .ok_or_else(|| "llama-server binary not found".to_owned())?,
+                false,
+            ),
         };
-        if !llama_bin.is_file() {
-            return Err(format!("llama-server not found at {}", llama_bin.display()));
-        }
+        let llama_bin = validate_llama_binary_path(&raw_llama_bin, configured_explicit)?;
 
         let help_text = probe_llama_help(&llama_bin);
         let uds_mode = if help_text.contains("--socket") {
@@ -1354,7 +1457,9 @@ fn remove_stale_socket_if_exists(path: &Path) -> Result<(), String> {
 fn validate_model_file(model_path: &str, require_gguf: bool) -> Result<PathBuf, String> {
     if model_path.is_empty()
         || model_path.starts_with('-')
-        || model_path.bytes().any(|b| b < 0x20 || b == 0x7F)
+        || model_path
+            .chars()
+            .any(|c| c.is_control() || is_bidi_override(c))
     {
         return Err("invalid model_path".to_owned());
     }
@@ -1379,8 +1484,29 @@ fn validate_model_file(model_path: &str, require_gguf: bool) -> Result<PathBuf, 
         return Err("canonical model_path must be a regular file".to_owned());
     }
     if require_gguf {
-        let mut file = std::fs::File::open(&canonical)
+        let mut opts = std::fs::OpenOptions::new();
+        opts.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.custom_flags(UNIX_O_NOFOLLOW);
+        }
+        let mut file = opts
+            .open(&canonical)
             .map_err(|e| format!("open model {}: {e}", canonical.display()))?;
+        let fmeta = file
+            .metadata()
+            .map_err(|e| format!("stat model {}: {e}", canonical.display()))?;
+        if !fmeta.file_type().is_file() {
+            return Err("opened model_path is not a regular file".to_owned());
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if (fmeta.dev(), fmeta.ino()) != (meta.dev(), meta.ino()) {
+                return Err("model_path changed between stat and open".to_owned());
+            }
+        }
         let mut magic = [0u8; 4];
         file.read_exact(&mut magic)
             .map_err(|e| format!("read GGUF magic: {e}"))?;

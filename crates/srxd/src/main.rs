@@ -10,6 +10,21 @@ use std::sync::Arc;
 #[cfg(unix)]
 use tokio::sync::Notify;
 
+const MAX_CLI_PATH_BYTES: usize = 4_096;
+
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn is_safe_cli_path(raw: &str) -> bool {
+    !raw.is_empty()
+        && raw.len() <= MAX_CLI_PATH_BYTES
+        && !raw.chars().any(|c| c.is_control() || is_bidi_override(c))
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -39,16 +54,16 @@ async fn main() -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             "--state-dir" => {
-                let Some(val) = args.get(i + 1).filter(|v| !v.is_empty()) else {
-                    eprintln!("ERROR: missing value for --state-dir");
+                let Some(val) = args.get(i + 1).filter(|v| is_safe_cli_path(v)) else {
+                    eprintln!("ERROR: invalid or missing value for --state-dir");
                     return ExitCode::FAILURE;
                 };
                 state_dir_opt = Some(PathBuf::from(val));
                 i += 2;
             }
             "--workspace" => {
-                let Some(val) = args.get(i + 1).filter(|v| !v.is_empty()) else {
-                    eprintln!("ERROR: missing value for --workspace");
+                let Some(val) = args.get(i + 1).filter(|v| is_safe_cli_path(v)) else {
+                    eprintln!("ERROR: invalid or missing value for --workspace");
                     return ExitCode::FAILURE;
                 };
                 workspace_opt = Some(PathBuf::from(val));
