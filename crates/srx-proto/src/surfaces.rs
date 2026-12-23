@@ -942,6 +942,27 @@ pub struct PluginUiSlotListResp {
     pub slots: Vec<UiSlotTree>,
 }
 
+/// Request payload for `PLUGIN_CRL_GOSSIP_INGEST` (`0x0F0C`): verify and ingest signed CRL gossip.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginCrlGossipIngestReq {
+    pub tap_id: String,
+    pub trusted_pubkey_hex: String,
+    pub envelope_json: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub now_ns: Option<i64>,
+}
+
+/// Response payload for `PLUGIN_CRL_GOSSIP_INGEST` (`0x0F0C`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginCrlGossipIngestResp {
+    pub tap_id: String,
+    pub epoch: u64,
+    pub revocations_recorded: u64,
+    pub plugins_revoked: u64,
+}
+
 /// Maximum encoded plaintext byte length for `PushEventKind::Plugin` (`4`) inside a `2,600 B` box.
 pub const MAX_PLUGIN_PUSH_PAYLOAD_BYTES: usize = 2_048;
 /// Maximum capability summary buckets carried inside [`PluginPushApprovalCard`].

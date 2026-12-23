@@ -359,6 +359,7 @@ pub mod rpc_kind {
     pub const PLUGIN_STATE_PUSH: u16 = 0x0F09;
     pub const PLUGIN_UI_SLOT_PATCH: u16 = 0x0F0A;
     pub const PLUGIN_UI_SLOT_LIST: u16 = 0x0F0B;
+    pub const PLUGIN_CRL_GOSSIP_INGEST: u16 = 0x0F0C;
     // Federated marketplace catalog RPCs (`FF-173`, subrange `0x0F80..=0x0F9F`).
     pub const MARKET_RANGE_START: u16 = 0x0F80;
     pub const MARKET_SEARCH: u16 = 0x0F81;

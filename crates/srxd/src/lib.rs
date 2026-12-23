@@ -1165,6 +1165,15 @@ impl DaemonRuntime {
                 encode_json(&self.handle_plugin_ui_slot_patch(&req)?)
             }
             rpc_kind::PLUGIN_UI_SLOT_LIST => encode_json(&self.handle_plugin_ui_slot_list()?),
+            rpc_kind::PLUGIN_CRL_GOSSIP_INGEST => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(
+                        rpc_kind::PLUGIN_CRL_GOSSIP_INGEST,
+                    ));
+                }
+                let req: srx_proto::PluginCrlGossipIngestReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_plugin_crl_gossip_ingest(&req)?)
+            }
             rpc_kind::MARKET_SEARCH => {
                 if plane == SocketPlane::Worker {
                     return Err(DaemonError::UnauthorizedPlane(rpc_kind::MARKET_SEARCH));
@@ -4845,6 +4854,141 @@ impl DaemonRuntime {
         Ok(srx_proto::PluginUiSlotListResp {
             safe_mode: false,
             slots,
+        })
+    }
+
+    fn decode_hex_32(raw: &str) -> Result<[u8; 32], DaemonError> {
+        if raw.len() != 64 || !raw.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(DaemonError::BadRequest(
+                "trusted_pubkey_hex must be 64 hexadecimal characters".to_owned(),
+            ));
+        }
+        let mut out = [0u8; 32];
+        for (i, slot) in out.iter_mut().enumerate() {
+            let byte_str = &raw[i * 2..i * 2 + 2];
+            *slot = u8::from_str_radix(byte_str, 16).map_err(|_| {
+                DaemonError::BadRequest("trusted_pubkey_hex contains invalid hex".to_owned())
+            })?;
+        }
+        Ok(out)
+    }
+
+    fn handle_plugin_crl_gossip_ingest(
+        &self,
+        req: &srx_proto::PluginCrlGossipIngestReq,
+    ) -> Result<srx_proto::PluginCrlGossipIngestResp, DaemonError> {
+        Self::validate_rpc_plugin_text("tap_id", &req.tap_id, 64)?;
+        if req.envelope_json.len() > 256 * 1024 {
+            return Err(DaemonError::BadRequest(
+                "envelope_json exceeds 256 KiB".to_owned(),
+            ));
+        }
+        let trusted_pubkey = Self::decode_hex_32(&req.trusted_pubkey_hex)?;
+        let env: srx_collab::PluginCrlGossipEnvelope = serde_json::from_str(&req.envelope_json)
+            .map_err(|e| DaemonError::BadRequest(format!("invalid CRL gossip envelope: {e}")))?;
+        if env.tap_id != req.tap_id {
+            return Err(DaemonError::BadRequest(
+                "CRL gossip envelope tap_id does not match request tap_id".to_owned(),
+            ));
+        }
+        let now_ns = req.now_ns.unwrap_or_else(|| SystemClock.now_ns());
+        srx_collab::verify_plugin_crl_gossip(&env, &trusted_pubkey, now_ns)
+            .map_err(|e| DaemonError::Policy(e.to_string()))?;
+
+        let mut revocations_recorded = 0u64;
+        let mut plugins_revoked = 0u64;
+        let affected_ids: Vec<String>;
+        {
+            let kernel = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel lock poisoned".to_owned()))?;
+            let existing_tap = kernel
+                .get_plugin_tap(&env.tap_id)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            if let Some(ref tap) = existing_tap
+                && env.epoch <= tap.crl_epoch
+            {
+                return Err(DaemonError::Policy(
+                    "crl gossip epoch rollback rejected".to_owned(),
+                ));
+            }
+            let (root_v, snap_v, ts_v) = match existing_tap {
+                Some(t) => (t.root_version, t.snapshot_version, t.timestamp_version),
+                None => (1, 1, 1),
+            };
+            kernel
+                .upsert_plugin_tap(&srx_store::PluginTapRecord {
+                    tap_id: env.tap_id.clone(),
+                    root_version: root_v,
+                    snapshot_version: snap_v,
+                    timestamp_version: ts_v,
+                    crl_epoch: env.epoch,
+                    last_verified_ns: now_ns,
+                    crl_expires_ns: env.expires_ns,
+                    trust_root_sha256: req.trusted_pubkey_hex.to_ascii_lowercase(),
+                })
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+
+            let mut target_ids = Vec::new();
+            let mut entries = Vec::with_capacity(
+                env.revoked_plugin_ids.len()
+                    + env.revoked_bundle_digests.len()
+                    + env.revoked_signer_pins.len(),
+            );
+            for id in &env.revoked_plugin_ids {
+                entries.push((srx_proto::PluginRevocationTargetKind::PluginId, id.as_str()));
+            }
+            for digest in &env.revoked_bundle_digests {
+                entries.push((
+                    srx_proto::PluginRevocationTargetKind::BundleDigest,
+                    digest.as_str(),
+                ));
+            }
+            for pin in &env.revoked_signer_pins {
+                entries.push((
+                    srx_proto::PluginRevocationTargetKind::SignerKeyPin,
+                    pin.as_str(),
+                ));
+            }
+            for (kind, val) in entries {
+                let count = kernel
+                    .upsert_plugin_revocation(
+                        &srx_store::PluginRevocationRecord {
+                            target_kind: kind,
+                            target_value: val.to_owned(),
+                            epoch: env.epoch,
+                            reason: "crl_gossip".to_owned(),
+                            tap_id: env.tap_id.clone(),
+                            revoked_at_ns: now_ns,
+                            expires_ns: None,
+                        },
+                        "crl_gossip",
+                        now_ns,
+                    )
+                    .map_err(|e| DaemonError::Policy(e.to_string()))?;
+                revocations_recorded = revocations_recorded.saturating_add(1);
+                plugins_revoked = plugins_revoked.saturating_add(count);
+            }
+            for rec in kernel
+                .list_plugins_installed()
+                .map_err(|e| DaemonError::Store(e.to_string()))?
+            {
+                if rec.state == srx_proto::PluginLifecycleState::Revoked {
+                    target_ids.push(rec.plugin_id);
+                }
+            }
+            affected_ids = target_ids;
+        }
+        for pid in affected_ids {
+            self.signal_plugin_cancel(&pid);
+            self.evict_plugin_slots(&pid);
+        }
+        Ok(srx_proto::PluginCrlGossipIngestResp {
+            tap_id: env.tap_id,
+            epoch: env.epoch,
+            revocations_recorded,
+            plugins_revoked,
         })
     }
 

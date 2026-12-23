@@ -23,6 +23,7 @@ srx-sys = { workspace = true, features = ["depot"] }
 srx-kernel.workspace = true
 srx-kit.workspace = true
 srx-mcp.workspace = true
+srx-wit.workspace = true
 srx-web.workspace = true
 srx-store.workspace = true
 srx-collab = { workspace = true, default-features = false }

@@ -86,6 +86,44 @@ impl From<RevokeKindArg> for PluginRevocationTargetKind {
     }
 }
 
+/// Subcommands under `srx plugin crl` (`FF-172`).
+#[derive(Debug, Subcommand)]
+pub enum CrlAction {
+    /// Verify a signed Ed25519 plugin CRL gossip envelope offline.
+    Verify {
+        /// Path to the JSON CRL gossip envelope file.
+        envelope: PathBuf,
+        /// Trusted Ed25519 verifying key in 64-character hexadecimal format.
+        #[arg(long)]
+        pubkey_hex: String,
+        /// Optional Unix epoch timestamp in nanoseconds for expiry checks.
+        #[arg(long)]
+        now_ns: Option<i64>,
+        /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Verify and ingest a signed plugin CRL gossip envelope monotonically.
+    Ingest {
+        /// Path to the JSON CRL gossip envelope file.
+        envelope: PathBuf,
+        /// Trusted Ed25519 verifying key in 64-character hexadecimal format.
+        #[arg(long)]
+        pubkey_hex: String,
+        /// Optional Unix epoch timestamp in nanoseconds for expiry checks.
+        #[arg(long)]
+        now_ns: Option<i64>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        /// Route ingestion over live srxd Unix-socket IPC (`0x0F0C`).
+        #[arg(long)]
+        via_daemon: bool,
+        /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
 /// Subcommands under `srx plugin tap` (`FF-170`).
 #[derive(Debug, Subcommand)]
 pub enum TapAction {
@@ -383,6 +421,27 @@ pub enum PluginAction {
         /// Rewrite transpiler_tuple in plugins.lock when drift is detected.
         #[arg(long)]
         write: bool,
+        /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Verify or ingest signed plugin CRL gossip envelopes (`FF-172`).
+    Crl {
+        #[command(subcommand)]
+        action: CrlAction,
+    },
+    /// Parse and validate a strict digest-pinned `oci://` plugin reference (`FF-172`).
+    ParseOci {
+        /// Digest-pinned `oci://<registry>/<repository>@sha256:<64hex>` URI.
+        uri: String,
+        /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Validate a `WasiCapabilityProof` JSON file against `sharbh:core@2.0.0` (`FF-172`).
+    VerifyWasi {
+        /// Path to the `WasiCapabilityProof` JSON file.
+        proof: PathBuf,
         /// Emit machine-readable JSON output.
         #[arg(long)]
         json: bool,
@@ -1848,5 +1907,217 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
             }
             Ok(())
         }
+        PluginAction::Crl { action } => match action {
+            CrlAction::Verify {
+                envelope,
+                pubkey_hex,
+                now_ns,
+                json,
+            } => {
+                let raw_bytes =
+                    crate::hub::read_regular_bounded(&envelope, 256 * 1024, "crl-envelope.json")?;
+                let env: srx_collab::PluginCrlGossipEnvelope =
+                    serde_json::from_slice(&raw_bytes)
+                        .map_err(|e| format!("invalid CRL gossip envelope JSON: {e}"))?;
+                let pubkey = decode_hex_32(&pubkey_hex)?;
+                let ts = now_ns.unwrap_or_else(now_unix_ns);
+                srx_collab::verify_plugin_crl_gossip(&env, &pubkey, ts)
+                    .map_err(|e| format!("CRL gossip verification failed: {e}"))?;
+                if json {
+                    emit_json(&serde_json::json!({
+                        "verified": true,
+                        "tap_id": env.tap_id,
+                        "epoch": env.epoch,
+                        "revoked_plugin_ids": env.revoked_plugin_ids.len(),
+                        "revoked_bundle_digests": env.revoked_bundle_digests.len(),
+                        "revoked_signer_pins": env.revoked_signer_pins.len(),
+                    }))?;
+                } else {
+                    println!(
+                        "OK: CRL gossip tap={} epoch={} ids={} digests={} pins={}",
+                        env.tap_id,
+                        env.epoch,
+                        env.revoked_plugin_ids.len(),
+                        env.revoked_bundle_digests.len(),
+                        env.revoked_signer_pins.len()
+                    );
+                }
+                Ok(())
+            }
+            CrlAction::Ingest {
+                envelope,
+                pubkey_hex,
+                now_ns,
+                state_dir,
+                via_daemon,
+                json,
+            } => {
+                let raw_bytes =
+                    crate::hub::read_regular_bounded(&envelope, 256 * 1024, "crl-envelope.json")?;
+                let raw_str = String::from_utf8(raw_bytes)
+                    .map_err(|e| format!("CRL gossip envelope is not valid UTF-8: {e}"))?;
+                let env: srx_collab::PluginCrlGossipEnvelope = serde_json::from_str(&raw_str)
+                    .map_err(|e| format!("invalid CRL gossip envelope JSON: {e}"))?;
+                let pubkey = decode_hex_32(&pubkey_hex)?;
+                let ts = now_ns.unwrap_or_else(now_unix_ns);
+                srx_collab::verify_plugin_crl_gossip(&env, &pubkey, ts)
+                    .map_err(|e| format!("CRL gossip verification failed: {e}"))?;
+                if via_daemon {
+                    let dir = state_dir.unwrap_or_else(crate::default_state_dir);
+                    let req = srx_proto::PluginCrlGossipIngestReq {
+                        tap_id: env.tap_id.clone(),
+                        trusted_pubkey_hex: pubkey_hex.to_ascii_lowercase(),
+                        envelope_json: raw_str,
+                        now_ns,
+                    };
+                    let resp: srx_proto::PluginCrlGossipIngestResp = crate::client::rpc_call(
+                        &dir,
+                        SocketPlane::Client,
+                        rpc_kind::PLUGIN_CRL_GOSSIP_INGEST,
+                        &req,
+                    )?;
+                    if json {
+                        emit_json(&resp)?;
+                    } else {
+                        println!(
+                            "Ingested CRL gossip via daemon: tap={} epoch={} recorded={} revoked={}",
+                            resp.tap_id,
+                            resp.epoch,
+                            resp.revocations_recorded,
+                            resp.plugins_revoked
+                        );
+                    }
+                    return Ok(());
+                }
+                let store = open_kernel_store(state_dir)?;
+                let existing = store
+                    .get_plugin_tap(&env.tap_id)
+                    .map_err(|e| e.to_string())?;
+                if let Some(ref tap) = existing
+                    && env.epoch <= tap.crl_epoch
+                {
+                    return Err("crl gossip epoch rollback rejected".to_owned());
+                }
+                let (root_v, snap_v, ts_v) = match existing {
+                    Some(t) => (t.root_version, t.snapshot_version, t.timestamp_version),
+                    None => (1, 1, 1),
+                };
+                store
+                    .upsert_plugin_tap(&srx_store::PluginTapRecord {
+                        tap_id: env.tap_id.clone(),
+                        root_version: root_v,
+                        snapshot_version: snap_v,
+                        timestamp_version: ts_v,
+                        crl_epoch: env.epoch,
+                        last_verified_ns: ts,
+                        crl_expires_ns: env.expires_ns,
+                        trust_root_sha256: pubkey_hex.to_ascii_lowercase(),
+                    })
+                    .map_err(|e| e.to_string())?;
+                let mut revocations_recorded = 0u64;
+                let mut plugins_revoked = 0u64;
+                for (kind, list) in [
+                    (
+                        PluginRevocationTargetKind::PluginId,
+                        &env.revoked_plugin_ids,
+                    ),
+                    (
+                        PluginRevocationTargetKind::BundleDigest,
+                        &env.revoked_bundle_digests,
+                    ),
+                    (
+                        PluginRevocationTargetKind::SignerKeyPin,
+                        &env.revoked_signer_pins,
+                    ),
+                ] {
+                    for value in list {
+                        let count = store
+                            .upsert_plugin_revocation(
+                                &PluginRevocationRecord {
+                                    target_kind: kind,
+                                    target_value: value.clone(),
+                                    epoch: env.epoch,
+                                    reason: "crl_gossip".to_owned(),
+                                    tap_id: env.tap_id.clone(),
+                                    revoked_at_ns: ts,
+                                    expires_ns: None,
+                                },
+                                "crl_gossip",
+                                ts,
+                            )
+                            .map_err(|e| e.to_string())?;
+                        revocations_recorded = revocations_recorded.saturating_add(1);
+                        plugins_revoked = plugins_revoked.saturating_add(count);
+                    }
+                }
+                if json {
+                    emit_json(&serde_json::json!({
+                        "tap_id": env.tap_id,
+                        "epoch": env.epoch,
+                        "revocations_recorded": revocations_recorded,
+                        "plugins_revoked": plugins_revoked,
+                    }))?;
+                } else {
+                    println!(
+                        "Ingested CRL gossip: tap={} epoch={} recorded={revocations_recorded} revoked={plugins_revoked}",
+                        env.tap_id, env.epoch
+                    );
+                }
+                Ok(())
+            }
+        },
+        PluginAction::ParseOci { uri, json } => {
+            let parsed = srx_mcp::parse_oci_plugin_ref(&uri).map_err(|e| format!("{e}"))?;
+            if json {
+                emit_json(&serde_json::json!({
+                    "registry": parsed.registry,
+                    "repository": parsed.repository,
+                    "digest_sha256": parsed.digest_sha256,
+                    "canonical_uri": parsed.canonical_uri(),
+                }))?;
+            } else {
+                println!("{}", parsed.canonical_uri());
+            }
+            Ok(())
+        }
+        PluginAction::VerifyWasi { proof, json } => {
+            let raw_bytes = crate::hub::read_regular_bounded(&proof, 64 * 1024, "wasi-proof.json")?;
+            let parsed_proof: srx_proto::WasiCapabilityProof =
+                serde_json::from_slice(&raw_bytes)
+                    .map_err(|e| format!("invalid WasiCapabilityProof JSON: {e}"))?;
+            let (world, caps) = srx_wit::validate_wasi_capability_proof(&parsed_proof)
+                .map_err(|e| format!("{e}"))?;
+            if json {
+                emit_json(&serde_json::json!({
+                    "verified": true,
+                    "wit_world": world.as_str(),
+                    "capabilities_count": caps.len(),
+                    "max_fuel_budget": parsed_proof.max_fuel_budget,
+                    "max_linear_memory_bytes": parsed_proof.max_linear_memory_bytes,
+                }))?;
+            } else {
+                println!(
+                    "OK: WASI proof world={} caps={} fuel={} mem={}",
+                    world.as_str(),
+                    caps.len(),
+                    parsed_proof.max_fuel_budget,
+                    parsed_proof.max_linear_memory_bytes
+                );
+            }
+            Ok(())
+        }
     }
+}
+
+fn decode_hex_32(raw: &str) -> Result<[u8; 32], String> {
+    if raw.len() != 64 || !raw.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("pubkey_hex must be 64 hexadecimal characters".to_owned());
+    }
+    let mut out = [0u8; 32];
+    for (i, slot) in out.iter_mut().enumerate() {
+        let byte_str = &raw[i * 2..i * 2 + 2];
+        *slot = u8::from_str_radix(byte_str, 16)
+            .map_err(|_| "pubkey_hex contains invalid hex".to_owned())?;
+    }
+    Ok(out)
 }

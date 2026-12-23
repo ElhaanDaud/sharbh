@@ -9249,6 +9249,7 @@ dependencies = [
  "srx-sys",
  "srx-tui",
  "srx-web",
+ "srx-wit",
  "toml 0.8.23",
  "uuid",
 ]

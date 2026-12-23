@@ -1204,3 +1204,272 @@ fn plugin_cli_add_alias_installs_local_bundle() -> Result<(), Box<dyn std::error
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn plugin_cli_ff172_oci_wasi_and_live_crl_gossip() -> Result<(), Box<dyn std::error::Error>> {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let base = std::env::temp_dir().join(format!(
+        "sp-c-{}-{:x}",
+        std::process::id(),
+        nanos & 0xFFFF_FFFF
+    ));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base)?;
+
+    // 1. parse-oci accepts digest-pinned URI and rejects mutable :latest tag.
+    let digest = "ab".repeat(32);
+    let oci_ok = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "parse-oci",
+            &format!("oci://ghcr.io/sharbhdev/plugins/lint@sha256:{digest}"),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        oci_ok.status.success(),
+        "parse-oci failed: {}",
+        String::from_utf8_lossy(&oci_ok.stderr)
+    );
+    let oci_json: serde_json::Value = serde_json::from_slice(&oci_ok.stdout)?;
+    assert_eq!(oci_json["registry"], "ghcr.io");
+
+    let oci_bad = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "parse-oci",
+            "oci://ghcr.io/sharbhdev/plugins/lint:latest",
+        ])
+        .output()?;
+    assert!(!oci_bad.status.success());
+
+    // 2. verify-wasi accepts valid v2 proof and rejects cross-world escalation.
+    let ok_proof_path = base.join("proof-ok.json");
+    let bad_proof_path = base.join("proof-bad.json");
+    let ok_proof = serde_json::json!({
+        "wit_world": "sharbh:core/ui-slot-provider@2.0.0",
+        "declared_capabilities": [
+            "sharbh:core/cas-store@2.0.0",
+            "sharbh:core/policy-gate@2.0.0",
+            "sharbh:core/ui-slot-host@2.0.0"
+        ],
+        "cedar_policy_sha256": "a".repeat(64),
+        "max_fuel_budget": 1000000,
+        "max_linear_memory_bytes": 16777216,
+        "max_wall_timeout_ms": 5000,
+        "max_table_elements": 1024
+    });
+    std::fs::write(&ok_proof_path, serde_json::to_vec(&ok_proof)?)?;
+    let wasi_ok = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "verify-wasi",
+            ok_proof_path.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        wasi_ok.status.success(),
+        "verify-wasi failed: {}",
+        String::from_utf8_lossy(&wasi_ok.stderr)
+    );
+
+    let mut bad_proof = ok_proof;
+    bad_proof["declared_capabilities"] = serde_json::json!(["sharbh:core/tool-host@2.0.0"]);
+    std::fs::write(&bad_proof_path, serde_json::to_vec(&bad_proof)?)?;
+    let wasi_bad = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "verify-wasi",
+            bad_proof_path.to_str().unwrap_or(""),
+        ])
+        .output()?;
+    assert!(!wasi_bad.status.success());
+
+    // 3. Signed Ed25519 CRL gossip verify + live srxd 0x0F0C ingest + anti-rollback.
+    let key = ed25519_dalek::SigningKey::from_bytes(&[7u8; 32]);
+    let pub_hex: String = key
+        .verifying_key()
+        .to_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let bad_pub_hex = "00".repeat(32);
+    let now_ns = 1_800_000_000i64 * 1_000_000_000;
+    let mut env = srx_collab::PluginCrlGossipEnvelope {
+        tap_id: "hub".to_owned(),
+        epoch: 1,
+        issued_ns: now_ns,
+        expires_ns: now_ns + 3_600 * 1_000_000_000,
+        revoked_plugin_ids: vec!["acme/crl-live".to_owned()],
+        revoked_bundle_digests: vec![],
+        revoked_signer_pins: vec![],
+        signer_pubkey: [0u8; 32],
+        sshsig_armor: String::new(),
+    };
+    srx_collab::sign_plugin_crl_gossip(&mut env, &key)?;
+    let env_path = base.join("crl-e1.json");
+    std::fs::write(&env_path, serde_json::to_vec(&env)?)?;
+
+    let crl_verify_ok = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "crl",
+            "verify",
+            env_path.to_str().unwrap_or(""),
+            "--pubkey-hex",
+            &pub_hex,
+            "--now-ns",
+            &(now_ns + 10).to_string(),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        crl_verify_ok.status.success(),
+        "crl verify failed: {}",
+        String::from_utf8_lossy(&crl_verify_ok.stderr)
+    );
+    let crl_verify_bad = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "crl",
+            "verify",
+            env_path.to_str().unwrap_or(""),
+            "--pubkey-hex",
+            &bad_pub_hex,
+            "--now-ns",
+            &(now_ns + 10).to_string(),
+        ])
+        .output()?;
+    assert!(!crl_verify_bad.status.success());
+
+    let state_dir = base.join("s");
+    let work_dir = base.join("w");
+    let bundle = base.join("b");
+    std::fs::create_dir_all(&state_dir)?;
+    std::fs::create_dir_all(&work_dir)?;
+    let init = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "init",
+            "acme/crl-live",
+            "--dir",
+            bundle.to_str().unwrap_or(""),
+        ])
+        .output()?;
+    assert!(init.status.success());
+
+    struct ChildGuard(std::process::Child);
+    impl Drop for ChildGuard {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let exe = std::env::current_exe()?;
+    let srxd_bin = exe
+        .ancestors()
+        .map(|a| a.join("srxd"))
+        .find(|c| c.is_file())
+        .unwrap_or_else(|| {
+            panic!(
+                "missing srxd binary near {} (run `cargo build -p srxd --no-default-features` first)",
+                exe.display()
+            )
+        });
+    let _srxd = ChildGuard(
+        Command::new(&srxd_bin)
+            .args([
+                "--state-dir",
+                state_dir.to_str().unwrap_or(""),
+                "--workspace",
+                work_dir.to_str().unwrap_or(""),
+            ])
+            .spawn()?,
+    );
+    let sock_path = state_dir.join("client.sock");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !sock_path.exists() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let install = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "add",
+            bundle.to_str().unwrap_or(""),
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--activate",
+            "--via-daemon",
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        install.status.success(),
+        "install --via-daemon failed: {}",
+        String::from_utf8_lossy(&install.stderr)
+    );
+
+    let ingest = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "crl",
+            "ingest",
+            env_path.to_str().unwrap_or(""),
+            "--pubkey-hex",
+            &pub_hex,
+            "--now-ns",
+            &(now_ns + 20).to_string(),
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--via-daemon",
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        ingest.status.success(),
+        "crl ingest --via-daemon failed: {}",
+        String::from_utf8_lossy(&ingest.stderr)
+    );
+    let ingest_json: serde_json::Value = serde_json::from_slice(&ingest.stdout)?;
+    assert_eq!(ingest_json["epoch"], 1);
+    assert_eq!(ingest_json["plugins_revoked"], 1);
+
+    // Enabling revoked plugin fails closed.
+    let enable = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "enable",
+            "acme/crl-live",
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--via-daemon",
+        ])
+        .output()?;
+    assert!(!enable.status.success());
+
+    // Replaying epoch 1 fails closed (anti-rollback).
+    let replay = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "crl",
+            "ingest",
+            env_path.to_str().unwrap_or(""),
+            "--pubkey-hex",
+            &pub_hex,
+            "--now-ns",
+            &(now_ns + 30).to_string(),
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--via-daemon",
+        ])
+        .output()?;
+    assert!(!replay.status.success());
+
+    drop(_srxd);
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}
