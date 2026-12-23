@@ -53,8 +53,9 @@ pub use modal::{
     accept_prediction_partial, arbitrate_tab,
 };
 pub use notebook::{
-    KernelSpawnPlan, MAX_CELL_OUTPUT_BYTES, MAX_NOTEBOOK_BYTES, MAX_NOTEBOOK_CELLS, NotebookCell,
-    NotebookCellKind, NotebookDocument, NotebookError, NotebookTrustGrant, SanitizedCellOutput,
+    KernelSpawnPlan, MAX_CELL_OUTPUT_BYTES, MAX_NOTEBOOK_BYTES, MAX_NOTEBOOK_CELLS,
+    MAX_OUTPUTS_PER_CELL, NotebookCell, NotebookCellKind, NotebookDocument, NotebookError,
+    NotebookTrustGrant, SanitizedCellOutput,
 };
 pub use search::{
     BINARY_SNIFF_BYTES, FuzzyMatch, GitIgnoreRules, GlobFilterSet, GlobPattern,
@@ -71,9 +72,9 @@ pub use tabular::{
     TabularCell, TabularDelimiter, TabularError, TabularWindow, parse_tabular_window,
 };
 pub use test_explorer::{
-    CoveragePrefixNode, CoveragePrefixTree, FileCoverageSummary, MAX_COVERAGE_INPUT_BYTES,
-    TestCaseNode, TestCaseStatus, TestExplorerError, TestExplorerModel, parse_lcov,
-    parse_llvm_json_coverage,
+    CoveragePrefixNode, CoveragePrefixTree, FileCoverageSummary, MAX_COVERAGE_FILES,
+    MAX_COVERAGE_INPUT_BYTES, MAX_TEST_CASES, TestCaseNode, TestCaseStatus, TestExplorerError,
+    TestExplorerModel, parse_lcov, parse_llvm_json_coverage,
 };
 pub use tokens::{
     BoundedFallbackHighlighter, DEFAULT_SYNTECT_MAX_LINE_BYTES, DEFAULT_TOKENIZE_BUDGET,

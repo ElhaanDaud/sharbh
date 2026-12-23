@@ -1,5 +1,6 @@
 //! Bounded streaming CSV/TSV tabular previewer with formula-injection neutralization (`FF-049`).
 
+use crate::markdown::is_unsafe_invisible_or_bidi;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -30,6 +31,7 @@ impl TabularDelimiter {
 
 /// One parsed cell with formula-prefix neutralization and truncation flags.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct TabularCell {
     pub raw: String,
     pub display: String,
@@ -39,6 +41,7 @@ pub struct TabularCell {
 
 /// Bounded row window returned by [`parse_tabular_window`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct TabularWindow {
     pub headers: Vec<TabularCell>,
     pub rows: Vec<Vec<TabularCell>>,
@@ -58,11 +61,18 @@ pub enum TabularError {
 }
 
 fn sanitize_cell(raw: String, truncated: bool) -> TabularCell {
-    let trimmed = raw.trim_start_matches(' ');
-    let dangerous = trimmed
+    let starts_ctrl = raw
         .chars()
         .next()
-        .is_some_and(|ch| matches!(ch, '=' | '+' | '-' | '@' | '\t' | '\r'));
+        .is_some_and(|ch| matches!(ch, '\t' | '\r' | '\n'));
+    let trimmed = raw.trim_start_matches(|c: char| {
+        c.is_whitespace() || c.is_control() || is_unsafe_invisible_or_bidi(c)
+    });
+    let dangerous = starts_ctrl
+        || trimmed
+            .chars()
+            .next()
+            .is_some_and(|ch| matches!(ch, '=' | '+' | '-' | '@' | '|'));
     if dangerous {
         TabularCell {
             display: format!("'{raw}"),

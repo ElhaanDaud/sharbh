@@ -11,13 +11,28 @@ pub const MAX_MARKDOWN_WYSIWYG_BYTES: usize = 600 * 1024;
 /// Maximum brace nesting depth permitted inside LaTeX math expressions.
 pub const MAX_LATEX_NESTING_DEPTH: usize = 32;
 
+/// Returns `true` for Unicode BiDi overrides and invisible spoofing controls.
+pub(crate) const fn is_unsafe_invisible_or_bidi(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
 const BLOCKED_TEX_COMMANDS: &[&str] = &[
     "\\write18",
     "\\write",
     "\\read",
+    "\\newread",
     "\\newwrite",
     "\\input",
     "\\include",
+    "\\verbatiminput",
+    "\\lstinputlisting",
     "\\openout",
     "\\openin",
     "\\catcode",
@@ -38,7 +53,7 @@ const BLOCKED_TEX_COMMANDS: &[&str] = &[
 ];
 
 const BLOCKED_SCHEMES: &[&str] = &["javascript:", "vbscript:", "data:", "file:"];
-const BODY_STRIP_HTML_TAGS: &[&str] = &["script", "style", "iframe", "object", "svg"];
+const BODY_STRIP_HTML_TAGS: &[&str] = &["script", "style", "iframe", "object", "svg", "math"];
 
 /// Sanitized block emitted by [`parse_safe_markdown`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,7 +113,10 @@ fn has_unsafe_tex_url(lower: &str) -> bool {
                     if depth == 0 {
                         break;
                     }
-                } else if !ch.is_ascii_whitespace() && !ch.is_control() {
+                } else if !ch.is_ascii_whitespace()
+                    && !ch.is_control()
+                    && !is_unsafe_invisible_or_bidi(ch)
+                {
                     normalized.push(ch);
                 }
             }
@@ -318,79 +336,74 @@ fn find_closing_html_tag(rest_lower: &str, tag_name: &str) -> Option<(usize, usi
     None
 }
 
-fn strip_raw_html(input: &str) -> (String, usize) {
+pub(crate) fn strip_raw_html(input: &str) -> (String, usize) {
+    let lower = input.to_ascii_lowercase();
     let mut out = String::with_capacity(input.len());
     let mut stripped = 0usize;
-    let mut chars = input.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch == '<' {
-            let mut in_tag = String::new();
-            let mut closed = false;
-            for next in chars.by_ref() {
-                if next == '>' {
-                    closed = true;
-                    break;
-                }
-                in_tag.push(next);
-            }
-            if closed {
-                let tag_lower = in_tag.trim().to_ascii_lowercase();
-                let tag_name = extract_html_tag_name(&tag_lower);
-                let self_closing = tag_lower.ends_with('/');
+    let mut pos = 0usize;
+
+    while pos < input.len() {
+        let Some(rel_lt) = input[pos..].find('<') else {
+            out.push_str(&input[pos..]);
+            break;
+        };
+        out.push_str(&input[pos..pos + rel_lt]);
+        let lt_pos = pos + rel_lt;
+        let after_lt = lt_pos + 1;
+        let Some(rel_gt) = input[after_lt..].find('>') else {
+            out.push_str(&input[lt_pos..]);
+            break;
+        };
+        let gt_pos = after_lt + rel_gt;
+        let tag_lower = lower[after_lt..gt_pos].trim();
+        let tag_name = extract_html_tag_name(tag_lower);
+        let self_closing = tag_lower.ends_with('/');
+        stripped += 1;
+        pos = gt_pos + 1;
+        if !self_closing && BODY_STRIP_HTML_TAGS.contains(&tag_name) {
+            if let Some((_, end_rel)) = find_closing_html_tag(&lower[pos..], tag_name) {
+                pos += end_rel;
                 stripped += 1;
-                if !self_closing && BODY_STRIP_HTML_TAGS.contains(&tag_name) {
-                    let mut rest = String::new();
-                    rest.extend(chars.by_ref());
-                    let rest_lower = rest.to_ascii_lowercase();
-                    if let Some((_, end_idx)) = find_closing_html_tag(&rest_lower, tag_name) {
-                        let tail = &rest[end_idx..];
-                        let (cleaned_tail, more) = strip_raw_html(tail);
-                        out.push_str(&cleaned_tail);
-                        stripped += more + 1;
-                    }
-                    break;
-                }
-                continue;
+            } else {
+                break;
             }
-            out.push('<');
-            out.push_str(&in_tag);
-        } else {
-            out.push(ch);
         }
     }
     (out, stripped)
 }
 
 fn match_obfuscated_scheme(rest_lower: &str) -> Option<usize> {
-    let bytes = rest_lower.as_bytes();
     for scheme in BLOCKED_SCHEMES {
         let sbytes = scheme.as_bytes();
-        if bytes.first() != sbytes.first() {
+        let mut iter = rest_lower.char_indices();
+        let (_, first_ch) = iter.next()?;
+        if !first_ch.is_ascii() || first_ch as u8 != sbytes[0] {
             continue;
         }
-        let mut bi = 0usize;
-        let mut si = 0usize;
-        while bi < bytes.len() && si < sbytes.len() {
-            let b = bytes[bi];
-            if si > 0 && (b.is_ascii_whitespace() || b.is_ascii_control()) {
-                bi += 1;
+        let mut si = 1usize;
+        let mut matched_end = None;
+        for (byte_idx, ch) in iter {
+            if ch.is_ascii_whitespace() || ch.is_control() || is_unsafe_invisible_or_bidi(ch) {
                 continue;
             }
-            if b == sbytes[si] {
-                bi += 1;
+            if ch.is_ascii() && ch as u8 == sbytes[si] {
                 si += 1;
+                if si == sbytes.len() {
+                    matched_end = Some(byte_idx + ch.len_utf8());
+                    break;
+                }
             } else {
                 break;
             }
         }
-        if si == sbytes.len() {
-            return Some(bi);
+        if matched_end.is_some() {
+            return matched_end;
         }
     }
     None
 }
 
-fn neutralize_unsafe_links(input: &str) -> String {
+pub(crate) fn neutralize_unsafe_links(input: &str) -> String {
     let lower = input.to_ascii_lowercase();
     let mut out = String::with_capacity(input.len());
     let mut i = 0usize;

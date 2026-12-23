@@ -26,6 +26,7 @@ pub enum JsonValueKind {
 
 /// Optional field schema checked before applying a [`JsoncDocument::set_path`] edit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct JsonFieldSchema {
     pub expected_kind: JsonValueKind,
     pub min_int: Option<i64>,
@@ -64,10 +65,11 @@ impl JsoncDocument {
             return Err(JsonEditError::TooLarge);
         }
         let stripped = Self::strip_comments(raw)?;
-        let _ =
+        let val =
             serde_json::from_str::<Value>(&stripped).map_err(|e| JsonEditError::SyntaxError {
                 detail: e.to_string(),
             })?;
+        validate_json_depth(&val, 0)?;
         Ok(Self {
             source: raw.to_owned(),
         })
@@ -198,9 +200,12 @@ impl JsoncDocument {
     /// Parses the current JSONC document into a strict [`serde_json::Value`].
     pub fn to_value(&self) -> Result<Value, JsonEditError> {
         let stripped = Self::strip_comments(&self.source)?;
-        serde_json::from_str::<Value>(&stripped).map_err(|e| JsonEditError::SyntaxError {
-            detail: e.to_string(),
-        })
+        let val =
+            serde_json::from_str::<Value>(&stripped).map_err(|e| JsonEditError::SyntaxError {
+                detail: e.to_string(),
+            })?;
+        validate_json_depth(&val, 0)?;
+        Ok(val)
     }
 
     /// Replaces the value at `path` while preserving all comments and surrounding formatting.
@@ -215,10 +220,14 @@ impl JsoncDocument {
         if path.is_empty() {
             return Err(JsonEditError::EmptyPath);
         }
+        if value_json.len() > MAX_JSONC_BYTES {
+            return Err(JsonEditError::TooLarge);
+        }
         let parsed_new =
             serde_json::from_str::<Value>(value_json).map_err(|e| JsonEditError::SyntaxError {
                 detail: format!("replacement value is invalid JSON: {e}"),
             })?;
+        validate_json_depth(&parsed_new, 0)?;
         if let Some(s) = schema {
             validate_value_schema(&parsed_new, s)?;
         }
@@ -245,6 +254,26 @@ impl JsoncDocument {
         self.source = updated;
         Ok(())
     }
+}
+
+fn validate_json_depth(val: &Value, depth: usize) -> Result<(), JsonEditError> {
+    if depth > MAX_JSONC_DEPTH {
+        return Err(JsonEditError::DepthExceeded);
+    }
+    match val {
+        Value::Array(items) => {
+            for item in items {
+                validate_json_depth(item, depth + 1)?;
+            }
+        }
+        Value::Object(map) => {
+            for v in map.values() {
+                validate_json_depth(v, depth + 1)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 fn validate_value_schema(val: &Value, schema: &JsonFieldSchema) -> Result<(), JsonEditError> {

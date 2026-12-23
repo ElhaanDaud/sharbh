@@ -1,5 +1,6 @@
 //! Test Explorer model and zero-script `lcov`/LLVM JSON coverage prefix tree (`FF-055`).
 
+use crate::markdown::is_unsafe_invisible_or_bidi;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -7,6 +8,11 @@ use thiserror::Error;
 
 /// Maximum byte size accepted for `lcov` or LLVM JSON coverage inputs (`16 MiB`).
 pub const MAX_COVERAGE_INPUT_BYTES: usize = 16 * 1024 * 1024;
+/// Maximum number of coverage file summaries parsed from one report.
+pub const MAX_COVERAGE_FILES: usize = 65_536;
+/// Maximum number of test cases retained inside [`TestExplorerModel`].
+pub const MAX_TEST_CASES: usize = 65_536;
+const MAX_COVERAGE_PATH_SEGMENTS: usize = 64;
 
 /// Execution status for a single discovered test case.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -19,6 +25,7 @@ pub enum TestCaseStatus {
 
 /// One test case entry tracked inside [`TestExplorerModel`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct TestCaseNode {
     pub id: String,
     pub suite: String,
@@ -31,6 +38,7 @@ pub struct TestCaseNode {
 
 /// Line coverage summary for one source file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct FileCoverageSummary {
     pub file_path: String,
     pub lines_total: u64,
@@ -39,6 +47,7 @@ pub struct FileCoverageSummary {
 
 /// Node in a hierarchical [`CoveragePrefixTree`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CoveragePrefixNode {
     pub segment: String,
     pub lines_total: u64,
@@ -48,6 +57,7 @@ pub struct CoveragePrefixNode {
 
 /// Prefix tree aggregating file coverage counts deterministically by POSIX path segment.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CoveragePrefixTree {
     pub root: CoveragePrefixNode,
 }
@@ -63,9 +73,15 @@ pub enum TestExplorerError {
 }
 
 fn normalize_posix_path(raw: &str) -> String {
-    raw.replace('\\', "/")
+    let cleaned: String = raw
+        .chars()
+        .filter(|&c| !c.is_control() && !is_unsafe_invisible_or_bidi(c))
+        .collect();
+    cleaned
+        .replace('\\', "/")
         .split('/')
-        .filter(|seg| !seg.is_empty() && *seg != ".")
+        .filter(|seg| !seg.is_empty() && *seg != "." && *seg != "..")
+        .take(MAX_COVERAGE_PATH_SEGMENTS)
         .collect::<Vec<_>>()
         .join("/")
 }
@@ -117,6 +133,9 @@ pub fn parse_lcov(raw: &str) -> Result<Vec<FileCoverageSummary>, TestExplorerErr
         } else if trimmed == "end_of_record"
             && let Some(file_path) = current_file.take()
         {
+            if out.len() >= MAX_COVERAGE_FILES {
+                break;
+            }
             let lines_total = if saw_lf { total } else { da_total };
             let lines_covered = if saw_lh { covered } else { da_covered };
             out.push(FileCoverageSummary {
@@ -157,6 +176,9 @@ pub fn parse_llvm_json_coverage(raw: &str) -> Result<Vec<FileCoverageSummary>, T
             };
             let count = lines.get("count").and_then(Value::as_u64).unwrap_or(0);
             let covered = lines.get("covered").and_then(Value::as_u64).unwrap_or(0);
+            if out.len() >= MAX_COVERAGE_FILES {
+                break;
+            }
             out.push(FileCoverageSummary {
                 file_path: normalize_posix_path(raw_name),
                 lines_total: count,
@@ -237,6 +259,9 @@ impl TestExplorerModel {
 
     /// Inserts or updates a single test case keyed by `case.id`.
     pub fn upsert_case(&mut self, case: TestCaseNode) {
+        if !self.cases.contains_key(&case.id) && self.cases.len() >= MAX_TEST_CASES {
+            return;
+        }
         self.cases.insert(case.id.clone(), case);
     }
 

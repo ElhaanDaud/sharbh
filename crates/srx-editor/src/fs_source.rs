@@ -1,5 +1,6 @@
 //! Confined pure-Rust host filesystem backend for `srx-editor` two-pass workspace search.
 
+use crate::markdown::is_unsafe_invisible_or_bidi;
 use crate::search::{
     MAX_GITIGNORE_BYTES, WorkspaceCandidate, WorkspaceFileRead, WorkspaceSearchConfig,
     WorkspaceSearchError, WorkspaceSearchReport, WorkspaceSearchSource, WorkspaceWalkResult,
@@ -17,6 +18,14 @@ use std::path::{Path, PathBuf};
     target_os = "dragonfly"
 ))]
 const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NONBLOCK: i32 = 0x0004;
 #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
 const UNIX_O_NOFOLLOW: i32 = 0o100000;
 #[cfg(all(
@@ -24,6 +33,8 @@ const UNIX_O_NOFOLLOW: i32 = 0o100000;
     not(any(target_arch = "aarch64", target_arch = "arm"))
 ))]
 const UNIX_O_NOFOLLOW: i32 = 0o400000;
+#[cfg(target_os = "linux")]
+const UNIX_O_NONBLOCK: i32 = 0o4000;
 #[cfg(all(
     unix,
     not(any(
@@ -36,13 +47,20 @@ const UNIX_O_NOFOLLOW: i32 = 0o400000;
     ))
 ))]
 const UNIX_O_NOFOLLOW: i32 = 0;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NONBLOCK: i32 = 0;
 
-const fn is_bidi_override(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-    )
-}
+const MAX_REL_PATH_BYTES: usize = 4_096;
 
 fn open_regular_nofollow(path: &Path) -> std::io::Result<File> {
     #[cfg(unix)]
@@ -51,7 +69,7 @@ fn open_regular_nofollow(path: &Path) -> std::io::Result<File> {
         use std::os::unix::fs::OpenOptionsExt;
         OpenOptions::new()
             .read(true)
-            .custom_flags(UNIX_O_NOFOLLOW)
+            .custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK)
             .open(path)?
     };
     #[cfg(not(unix))]
@@ -95,9 +113,14 @@ impl FsWorkspaceSource {
     /// Rejects missing paths, symlink roots, and non-directory paths.
     pub fn new(root: impl Into<PathBuf>) -> Result<Self, WorkspaceSearchError> {
         let raw = root.into();
-        if raw.as_os_str().is_empty() || raw.to_string_lossy().chars().any(char::is_control) {
+        if raw.as_os_str().is_empty()
+            || raw
+                .to_string_lossy()
+                .chars()
+                .any(|c| c.is_control() || is_unsafe_invisible_or_bidi(c))
+        {
             return Err(WorkspaceSearchError::Source(
-                "workspace root is empty or contains control characters".to_owned(),
+                "workspace root is empty or contains control or bidi characters".to_owned(),
             ));
         }
         let meta = fs::symlink_metadata(&raw).map_err(|e| {
@@ -131,6 +154,7 @@ impl FsWorkspaceSource {
 
 fn resolve_confined_segments(rel_path: &str) -> Option<Vec<&str>> {
     if rel_path.is_empty()
+        || rel_path.len() > MAX_REL_PATH_BYTES
         || rel_path.starts_with('/')
         || rel_path.starts_with('\\')
         || rel_path.contains('\0')
@@ -138,7 +162,7 @@ fn resolve_confined_segments(rel_path: &str) -> Option<Vec<&str>> {
         || rel_path.contains(':')
         || rel_path
             .chars()
-            .any(|c| c.is_control() || is_bidi_override(c))
+            .any(|c| c.is_control() || is_unsafe_invisible_or_bidi(c))
     {
         return None;
     }

@@ -87,3 +87,187 @@ fn fs_workspace_source_blocks_symlink_files_dirs_and_gitignore() {
 
     let _ = fs::remove_dir_all(&base);
 }
+
+#[test]
+fn notebook_sanitizes_osc_dcs_c1_bidi_mixed_case_schemes_deep_tags_and_gates_kernel_name() {
+    use srx_editor::{MAX_OUTPUTS_PER_CELL, NotebookDocument, NotebookError, NotebookTrustGrant};
+
+    let repeated_scripts = "<script></script>".repeat(5_000);
+    let evil_output = format!(
+        "A\x1b]52;c;c2VjcmV0\x07B\x1bP1$q\x1b\\C\u{009B}31mD\u{009D}osc\u{009C}E\u{202E}F \
+         JavaScript:alert(1) DATA:TEXT/HTML,<svg>x</svg> java\u{200B}script:boom \
+         <style>body{{color:red}}</style><svg><text>svgtxt</text></svg>{repeated_scripts}Z"
+    );
+    let mut outputs = vec![serde_json::json!({ "data": { "text/html": [evil_output] } })];
+    for i in 0..99 {
+        outputs.push(serde_json::json!({ "text": [format!("line-{i}")] }));
+    }
+    let ipynb = serde_json::json!({
+        "nbformat": 4,
+        "metadata": { "kernelspec": { "name": "python3" } },
+        "cells": [{
+            "id": "c\u{202E}1",
+            "cell_type": "code",
+            "source": ["1+1"],
+            "outputs": outputs,
+        }]
+    })
+    .to_string();
+
+    let doc = NotebookDocument::parse_ipynb(&ipynb).unwrap_or_else(|e| panic!("parse ipynb: {e}"));
+    assert_eq!(doc.cells[0].id, "c1");
+    assert_eq!(doc.cells[0].outputs.len(), MAX_OUTPUTS_PER_CELL);
+    let out = &doc.cells[0].outputs[0];
+    assert!(out.ansi_stripped);
+    assert!(out.html_stripped);
+    for forbidden in [
+        "c2VjcmV0",
+        "osc",
+        "\u{202E}",
+        "\u{009B}",
+        "\x1b",
+        "alert(1)",
+        "boom",
+        "color:red",
+        "svgtxt",
+        "<script>",
+    ] {
+        assert!(
+            !out.text.contains(forbidden),
+            "notebook output leaked {forbidden:?}: {}",
+            out.text
+        );
+    }
+    assert!(out.text.contains('A') && out.text.contains('Z'));
+
+    // Invalid kernelspec names fail closed.
+    for bad_kernel in ["../evil", "-flag", "py\u{202E}3", "a/b", ""] {
+        let bad_nb = serde_json::json!({
+            "nbformat": 4,
+            "metadata": { "kernelspec": { "name": bad_kernel } },
+            "cells": []
+        })
+        .to_string();
+        assert!(
+            matches!(
+                NotebookDocument::parse_ipynb(&bad_nb),
+                Err(NotebookError::InvalidFormat { .. })
+            ),
+            "expected InvalidFormat for kernelspec {bad_kernel:?}"
+        );
+    }
+
+    // Control/BiDi in trust grant issuer fails closed; unknown fields rejected by serde.
+    let bad_grant = NotebookTrustGrant {
+        notebook_blake3: doc.content_blake3,
+        granted_by: "op\u{202E}admin".to_owned(),
+        issued_at_ns: 1,
+        expires_at_ns: 100,
+    };
+    assert!(matches!(
+        doc.authorize_kernel_spawn(Some(&bad_grant), 10),
+        Err(NotebookError::InvalidFormat { .. })
+    ));
+
+    let zero_digest_grant = NotebookTrustGrant {
+        notebook_blake3: [0u8; 32],
+        granted_by: "sarvex".to_owned(),
+        issued_at_ns: 1,
+        expires_at_ns: 100,
+    };
+    assert!(matches!(
+        doc.authorize_kernel_spawn(Some(&zero_digest_grant), 10),
+        Err(NotebookError::TrustDigestMismatch)
+    ));
+
+    let extra_json = r#"{"notebook_blake3":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"granted_by":"a","issued_at_ns":1,"expires_at_ns":2,"extra":true}"#;
+    assert!(serde_json::from_str::<NotebookTrustGrant>(extra_json).is_err());
+}
+
+#[test]
+fn markdown_handles_deep_repeated_html_tags_zero_width_schemes_and_new_tex_primitives() {
+    use srx_editor::{MarkdownError, parse_safe_markdown, sanitize_latex_expr};
+
+    let repeated_svgs = "<svg>evil</svg>".repeat(5_000);
+    let md = format!(
+        "start {repeated_svgs} <math><mtext>mbody</mtext></math> [x](java\u{200B}script:alert(1)) end"
+    );
+    let doc = parse_safe_markdown(&md);
+    let rendered = format!("{:?}", doc.blocks);
+    assert!(rendered.contains("start") && rendered.contains("end"));
+    assert!(!rendered.contains("evil"));
+    assert!(!rendered.contains("mbody"));
+    assert!(!rendered.contains("alert(1)"));
+
+    for bad_tex in [
+        "\\url{java\u{200B}script:alert(1)}",
+        r"\newread\myin",
+        r"\verbatiminput{/etc/passwd}",
+        r"\lstinputlisting{/etc/shadow}",
+    ] {
+        assert!(
+            matches!(
+                sanitize_latex_expr(bad_tex),
+                Err(MarkdownError::BlockedTexCommand { .. } | MarkdownError::BlockedTexUrl)
+            ),
+            "expected TeX reject for {bad_tex:?}"
+        );
+    }
+}
+
+#[test]
+fn tabular_jsonc_test_explorer_and_fs_source_hardening_guards() {
+    use srx_editor::{
+        JsonEditError, JsonFieldSchema, JsoncDocument, MAX_JSONC_BYTES, TabularDelimiter,
+        parse_lcov, parse_tabular_window,
+    };
+
+    let csv = "h\n\"\u{FEFF}=CMD|x\"\n\"\u{200B}=1+1\"\n\"\u{00A0}+1\"\n\"\n=1\"\n\"|calc\"\n";
+    let win = parse_tabular_window(csv, TabularDelimiter::Csv, 0, 10)
+        .unwrap_or_else(|e| panic!("tabular parse: {e}"));
+    assert_eq!(win.rows.len(), 5);
+    for row in &win.rows {
+        assert!(
+            row[0].formula_neutralized && row[0].display.starts_with('\''),
+            "expected neutralization for {:?}",
+            row[0].raw
+        );
+    }
+
+    let deep = format!("{}{}{}", "[".repeat(70), "0", "]".repeat(70));
+    assert!(matches!(
+        JsoncDocument::parse(&deep),
+        Err(JsonEditError::DepthExceeded)
+    ));
+    let mut doc =
+        JsoncDocument::parse(r#"{"a": 1}"#).unwrap_or_else(|e| panic!("parse jsonc: {e}"));
+    let huge_val = format!("\"{}\"", "x".repeat(MAX_JSONC_BYTES + 1));
+    assert!(matches!(
+        doc.set_path(&["a"], &huge_val, None),
+        Err(JsonEditError::TooLarge)
+    ));
+    assert!(serde_json::from_str::<JsonFieldSchema>(
+        r#"{"expected_kind":"String","min_int":null,"max_int":null,"max_str_len":null,"extra":1}"#
+    )
+    .is_err());
+
+    let lcov = "SF:../../src/a\u{202E}b\u{200B}.rs\nLF:4\nLH:2\nend_of_record\n";
+    let parsed = parse_lcov(lcov).unwrap_or_else(|e| panic!("parse lcov: {e}"));
+    assert_eq!(parsed.len(), 1);
+    assert_eq!(parsed[0].file_path, "src/ab.rs");
+
+    assert!(FsWorkspaceSource::new("/tmp/ws\u{202E}dir").is_err());
+    assert!(FsWorkspaceSource::new("/tmp/ws\u{200B}dir").is_err());
+    let root = temp_dir("rel-bounds");
+    let src = FsWorkspaceSource::new(&root).unwrap_or_else(|e| panic!("new source: {e}"));
+    let too_long = "a/".repeat(2_100);
+    assert_eq!(
+        src.read_file_capped(&too_long, 1024),
+        WorkspaceFileRead::NotFoundOrDenied
+    );
+    assert_eq!(
+        src.read_file_capped("src/\u{200B}ok.rs", 1024),
+        WorkspaceFileRead::NotFoundOrDenied
+    );
+    let _ = fs::remove_dir_all(&root);
+}
