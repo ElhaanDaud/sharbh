@@ -939,6 +939,7 @@ fn render_docs_hub(
             let eyebrow = match (*badge, d.slug.as_str()) {
                 ("Guide", "gtm") => "Guide &middot; GTM Strategy",
                 ("Guide", "business") => "Guide &middot; Business Model",
+                ("Guide", "platforms") => "Guide &middot; Dedicated Platforms",
                 _ => badge,
             };
             s.push_str(&format!(

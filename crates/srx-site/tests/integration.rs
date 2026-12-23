@@ -1448,3 +1448,58 @@ fn dual_targets_emit_business_guide_page() {
     assert!(web_docs.contains("/docs/guides/business/"));
     let _ = fs::remove_dir_all(&web_out);
 }
+
+#[test]
+fn dual_targets_emit_platforms_guide_page() {
+    let root = repo_root();
+
+    let gh_out = temp_dir("platforms-gh-pages");
+    build_site(&BuildOptions {
+        target: SiteTarget::GhPages,
+        repo: root.clone(),
+        out: gh_out.clone(),
+        origin: "https://sharbhdev.github.io".to_owned(),
+        base_path: "/sharbh/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        arcade_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
+    let gh_html = fs::read_to_string(gh_out.join("guides/platforms/index.html"))
+        .unwrap_or_else(|e| panic!("read guides/platforms/index.html failed: {e}"));
+    assert!(gh_html.contains("Sharbh Dedicated Platforms"));
+    assert!(gh_html.contains("hub.sharbh.dev"));
+    let gh_docs = fs::read_to_string(gh_out.join("docs/index.html"))
+        .unwrap_or_else(|e| panic!("read gh-pages docs/index.html failed: {e}"));
+    assert!(gh_docs.contains("Guide &middot; Dedicated Platforms"));
+    assert!(gh_docs.contains("/sharbh/guides/platforms/"));
+    let gh_business = fs::read_to_string(gh_out.join("guides/business/index.html"))
+        .unwrap_or_else(|e| panic!("read guides/business/index.html failed: {e}"));
+    assert!(gh_business.contains("/sharbh/guides/platforms/"));
+    let _ = fs::remove_dir_all(&gh_out);
+
+    let web_out = temp_dir("platforms-website");
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root,
+        out: web_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        arcade_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
+    let web_html = fs::read_to_string(web_out.join("docs/guides/platforms/index.html"))
+        .unwrap_or_else(|e| panic!("read docs/guides/platforms/index.html failed: {e}"));
+    assert!(web_html.contains("Sharbh Dedicated Platforms"));
+    assert!(web_html.contains("hub.sharbh.dev"));
+    let web_docs = fs::read_to_string(web_out.join("docs/index.html"))
+        .unwrap_or_else(|e| panic!("read website docs/index.html failed: {e}"));
+    assert!(web_docs.contains("Guide &middot; Dedicated Platforms"));
+    assert!(web_docs.contains("/docs/guides/platforms/"));
+    let web_business = fs::read_to_string(web_out.join("docs/guides/business/index.html"))
+        .unwrap_or_else(|e| panic!("read docs/guides/business/index.html failed: {e}"));
+    assert!(web_business.contains("/docs/guides/platforms/"));
+    let _ = fs::remove_dir_all(&web_out);
+}

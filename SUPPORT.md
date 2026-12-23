@@ -14,6 +14,7 @@ Sharbh holds pre-code architecture specifications at version `0.0.1`. Read the d
 * **Landscape matrix and glossary:** [design/landscape.md](./design/landscape.md)
 * **Go-to-Market (GTM) strategy:** [design/gtm.md](./design/gtm.md)
 * **Business model and commercial boundary:** [design/business.md](./design/business.md)
+* **Dedicated platforms (`Sharbh Hub` and `Sharbh Gateway`):** [design/platforms.md](./design/platforms.md)
 * **Visual design system:** [brand/DESIGN.md](./brand/DESIGN.md)
 * **Brand and UI iconography:** [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md)
 * **Dossier catalog (632 tools):** [dossiers/README.md](./dossiers/README.md)

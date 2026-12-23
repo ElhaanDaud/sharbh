@@ -5,7 +5,7 @@
 * **Status:** Accepted (Phases 0–2 landed; Phase 3A and `SharbhDev/gateway` linked; hosted SaaS post-`v0.1.0` GA)
 * **Date:** 2026-12-23
 * **Standard:** ASD-STE100 Issue 9
-* **References:** [ADR-0006](../adr/0006-transport.md) | [ADR-0011](../adr/0011-inference.md) | [ADR-0014](../adr/0014-platforms.md) | [Local Inference Design](./inference.md) | [Web Portal Design](./portal.md) | [GTM Strategy](./gtm.md) | [Auth Rotation](../features/auth.md) | [Hugging Face Dossier](../dossiers/huggingface/README.md) | [OpenCode Zen Dossier](../dossiers/opencode-zen/README.md) | [OpenRouter Dossier](../dossiers/openrouter/README.md)
+* **References:** [ADR-0006](../adr/0006-transport.md) | [ADR-0011](../adr/0011-inference.md) | [ADR-0014](../adr/0014-platforms.md) | [Local Inference Design](./inference.md) | [Web Portal Design](./portal.md) | [GTM Strategy](./gtm.md) | [Business Model](./business.md) | [Auth Rotation](../features/auth.md) | [Hugging Face Dossier](../dossiers/huggingface/README.md) | [OpenCode Zen Dossier](../dossiers/opencode-zen/README.md) | [OpenRouter Dossier](../dossiers/openrouter/README.md)
 
 ---
 

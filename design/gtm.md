@@ -4,7 +4,7 @@
 * **Version:** `0.0.1`
 * **Status:** Active Strategic Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Concept Brief](./sharbh.md) | [Business Model](./business.md) | [ADE Landscape Matrix](./landscape.md) | [Release Roadmap](./roadmap.md) | [Web Portal Design](./portal.md) | [Font Specification](./font.md) | [Brand Specification](./brand.md) | [Dossier Catalog](../dossiers/README.md) | [Design Index](./README.md)
+* **References:** [Concept Brief](./sharbh.md) | [Business Model](./business.md) | [Dedicated Platforms](./platforms.md) | [ADE Landscape Matrix](./landscape.md) | [Release Roadmap](./roadmap.md) | [Web Portal Design](./portal.md) | [Font Specification](./font.md) | [Brand Specification](./brand.md) | [Dossier Catalog](../dossiers/README.md) | [Design Index](./README.md)
 
 <!-- srx:sync:start:design_index_stats -->
 * **Total Tool Dossiers:** 632 (7 manual source-level audits + 625 track dossiers)
@@ -186,6 +186,7 @@ All runtime and adoption metrics remain `Unmeasured` during pre-ADE `0.0.1` unti
 
 * [Sharbh Concept Brief](./sharbh.md)
 * [Business Model and Commercial Boundary](./business.md)
+* [Dedicated Platforms (`Sharbh Hub` and `Sharbh Gateway`)](./platforms.md)
 * [ADE Landscape Matrix](./landscape.md)
 * [Release Roadmap](./roadmap.md)
 * [Three-Surface Web Platform Design](./portal.md)
