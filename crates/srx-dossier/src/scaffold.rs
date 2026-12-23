@@ -12,17 +12,45 @@ pub struct ScaffoldOptions {
     pub offline: bool,
 }
 
+fn validate_scaffold_text(label: &str, value: &str) -> Result<(), String> {
+    if value.trim().is_empty()
+        || value.len() > 160
+        || value.chars().any(|c| {
+            c.is_control()
+                || crate::refresh::is_bidi_or_invisible(c)
+                || matches!(c, '\r' | '\n' | '<' | '>' | '"')
+        })
+    {
+        return Err(format!(
+            "invalid {label}: must be 1..=160 bytes without control, BiDi, or markup characters"
+        ));
+    }
+    Ok(())
+}
+
 pub fn scaffold_dossier(root: &Path, opts: &ScaffoldOptions) -> Result<PathBuf, String> {
-    if opts.slug.is_empty()
+    let slug_bytes = opts.slug.as_bytes();
+    if slug_bytes.is_empty()
+        || slug_bytes.len() > 64
+        || (!slug_bytes[0].is_ascii_lowercase() && !slug_bytes[0].is_ascii_digit())
+        || (!slug_bytes[slug_bytes.len() - 1].is_ascii_lowercase()
+            && !slug_bytes[slug_bytes.len() - 1].is_ascii_digit())
         || !opts
             .slug
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
     {
         return Err(format!(
-            "invalid slug `{}`: use lowercase ASCII letters, digits, and hyphens",
+            "invalid slug `{}`: use 1..=64 lowercase ASCII letters, digits, and internal hyphens",
             opts.slug
         ));
+    }
+    if let Some(repo) = opts.repo.as_deref() {
+        crate::refresh::validate_github_repo_slug(repo)?;
+    }
+    validate_scaffold_text("track", &opts.track)?;
+    if let Some(title) = opts.title.as_deref() {
+        validate_scaffold_text("title", title)?;
     }
     if !matches!(
         opts.verdict.as_str(),
@@ -34,7 +62,24 @@ pub fn scaffold_dossier(root: &Path, opts: &ScaffoldOptions) -> Result<PathBuf, 
         ));
     }
 
-    let dir = root.join("dossiers").join(&opts.slug);
+    let dossiers_dir = root.join("dossiers");
+    if let Ok(m) = fs::symlink_metadata(&dossiers_dir)
+        && (m.file_type().is_symlink() || !m.file_type().is_dir())
+    {
+        return Err(format!(
+            "refusing symlink or non-directory {}",
+            dossiers_dir.display()
+        ));
+    }
+    let dir = dossiers_dir.join(&opts.slug);
+    if let Ok(m) = fs::symlink_metadata(&dir)
+        && (m.file_type().is_symlink() || !m.file_type().is_dir())
+    {
+        return Err(format!(
+            "refusing symlink or non-directory {}",
+            dir.display()
+        ));
+    }
     let path = dir.join("README.md");
     if path.exists() {
         return Err(format!("dossier already exists: {}", path.display()));
@@ -289,7 +334,7 @@ flowchart LR
         },
     );
 
-    fs::write(&path, body).map_err(|e| format!("failed to write {}: {e}", path.display()))?;
+    crate::refresh::write_regular_atomic(&path, &body, false)?;
     Ok(path)
 }
 

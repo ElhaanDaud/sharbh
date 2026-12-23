@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Maximum response body size accepted from GitHub API / raw README fetches (`8 MiB`).
 pub const MAX_API_RESPONSE_BYTES: u64 = 8 * 1024 * 1024;
-const MAX_DOSSIER_FILE_BYTES: u64 = 4 * 1024 * 1024;
+pub(crate) const MAX_DOSSIER_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
 #[cfg(any(
     target_os = "macos",
@@ -26,6 +26,15 @@ const MAX_DOSSIER_FILE_BYTES: u64 = 4 * 1024 * 1024;
     target_os = "dragonfly"
 ))]
 const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NONBLOCK: i32 = 0x0004;
 #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
 const UNIX_O_NOFOLLOW: i32 = 0x10000;
 #[cfg(all(
@@ -33,6 +42,8 @@ const UNIX_O_NOFOLLOW: i32 = 0x10000;
     not(any(target_arch = "aarch64", target_arch = "arm"))
 ))]
 const UNIX_O_NOFOLLOW: i32 = 0x20000;
+#[cfg(target_os = "linux")]
+const UNIX_O_NONBLOCK: i32 = 0x0800;
 #[cfg(all(
     unix,
     not(any(
@@ -46,19 +57,45 @@ const UNIX_O_NOFOLLOW: i32 = 0x20000;
     ))
 ))]
 const UNIX_O_NOFOLLOW: i32 = 0;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NONBLOCK: i32 = 0;
 
-pub(crate) fn is_bidi_override(c: char) -> bool {
+pub(crate) fn is_bidi_or_invisible(c: char) -> bool {
     matches!(
         c,
-        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}'
+        '\u{202A}'..='\u{202E}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{200E}'
+            | '\u{200F}'
+            | '\u{061C}'
+            | '\u{200B}'..='\u{200D}'
+            | '\u{FEFF}'
     )
+}
+
+pub(crate) fn is_bidi_override(c: char) -> bool {
+    is_bidi_or_invisible(c)
 }
 
 pub fn validate_http_header_value(val: &str, label: &str) -> Result<(), String> {
     if val.is_empty()
         || val.len() > 512
+        || val.trim() != val
         || val.contains(['\r', '\n', '\0', '"', '\\'])
-        || val.chars().any(|c| c.is_control() || is_bidi_override(c))
+        || val
+            .chars()
+            .any(|c| c.is_control() || is_bidi_or_invisible(c))
     {
         return Err(format!("invalid HTTP header value for {label}"));
     }
@@ -100,7 +137,7 @@ pub fn validate_github_repo_slug(repo: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, String> {
+pub(crate) fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, String> {
     let meta = fs::symlink_metadata(path)
         .map_err(|e| format!("failed to stat {}: {e}", path.display()))?;
     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
@@ -114,7 +151,7 @@ fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, Strin
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(UNIX_O_NOFOLLOW);
+        opts.custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK);
     }
     let file = opts
         .open(path)
@@ -151,8 +188,24 @@ fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, Strin
     String::from_utf8(buf).map_err(|e| format!("invalid UTF-8 in {}: {e}", path.display()))
 }
 
-fn write_regular_atomic(path: &Path, content: &str) -> Result<(), String> {
+pub(crate) fn write_regular_atomic(
+    path: &Path,
+    content: &str,
+    mode_0600: bool,
+) -> Result<(), String> {
     static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    if let Ok(pm) = fs::symlink_metadata(parent)
+        && (pm.file_type().is_symlink() || !pm.file_type().is_dir())
+    {
+        return Err(format!(
+            "refusing symlink or non-directory parent {}",
+            parent.display()
+        ));
+    }
     if let Ok(m) = fs::symlink_metadata(path)
         && (m.file_type().is_symlink() || !m.file_type().is_file())
     {
@@ -161,19 +214,25 @@ fn write_regular_atomic(path: &Path, content: &str) -> Result<(), String> {
             path.display()
         ));
     }
-    let parent = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
     let name = path
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("dossier");
     let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp = parent.join(format!(".{name}.{}.{seq}.tmp", std::process::id()));
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(UNIX_O_NOFOLLOW);
+        if mode_0600 {
+            opts.mode(0o600);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = mode_0600;
+    let mut file = opts
         .open(&tmp)
         .map_err(|e| format!("failed to create temp file {}: {e}", tmp.display()))?;
     if let Err(e) = file
@@ -189,6 +248,29 @@ fn write_regular_atomic(path: &Path, content: &str) -> Result<(), String> {
         let _ = fs::remove_file(&tmp);
         format!("failed to replace {}: {e}", path.display())
     })
+}
+
+pub(crate) fn hardened_git_cmd(dir: &Path) -> Command {
+    #[cfg(windows)]
+    const NULL_DEV: &str = "NUL";
+    #[cfg(not(windows))]
+    const NULL_DEV: &str = "/dev/null";
+
+    let mut cmd = Command::new("git");
+    cmd.arg("-C")
+        .arg(dir)
+        .args([
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            &format!("core.hooksPath={NULL_DEV}"),
+            "-c",
+            "protocol.ext.allow=never",
+        ])
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", NULL_DEV)
+        .env("GIT_TERMINAL_PROMPT", "0");
+    cmd
 }
 
 #[derive(Debug, Clone)]
@@ -384,7 +466,7 @@ pub fn refresh_repo(root: &Path, opts: &RefreshOptions) -> Result<RefreshReport,
                 && updated != text
             {
                 if !opts.dry_run {
-                    write_regular_atomic(&path, &updated)?;
+                    write_regular_atomic(&path, &updated, false)?;
                 }
                 report.files_updated += 1;
             }
@@ -456,22 +538,16 @@ fn inspect_local_submodule(
     upstream_repo: Option<&str>,
     today: &str,
 ) -> Option<ResearchFacts> {
-    let sha_out = Command::new("git")
-        .args(["-C", &sub_dir.to_string_lossy(), "rev-parse", "HEAD"])
+    let sha_out = hardened_git_cmd(sub_dir)
+        .args(["rev-parse", "HEAD"])
         .output()
         .ok()?;
     if !sha_out.status.success() {
         return None;
     }
     let sha = String::from_utf8_lossy(&sha_out.stdout).trim().to_owned();
-    let tag = Command::new("git")
-        .args([
-            "-C",
-            &sub_dir.to_string_lossy(),
-            "describe",
-            "--tags",
-            "--abbrev=0",
-        ])
+    let tag = hardened_git_cmd(sub_dir)
+        .args(["describe", "--tags", "--abbrev=0"])
         .output()
         .ok()
         .filter(|o| o.status.success())
@@ -622,13 +698,19 @@ fn api_get(transport: &Transport, endpoint: &str, etag: Option<&str>) -> ApiResu
             let Ok(out) = cmd.output() else {
                 return ApiResult::Error("failed to invoke gh cli".to_owned());
             };
+            if (out.stdout.len() as u64) > MAX_API_RESPONSE_BYTES {
+                return ApiResult::Error(format!(
+                    "gh api response exceeds {MAX_API_RESPONSE_BYTES} byte cap"
+                ));
+            }
             let raw = String::from_utf8_lossy(&out.stdout).to_string();
             let err = String::from_utf8_lossy(&out.stderr).to_string();
-            if raw.contains("304 Not Modified") {
-                return ApiResult::NotModified;
-            }
+            let parsed = split_http_headers_body(&raw);
             if !out.status.success() {
-                if raw.contains("404 Not Found") || err.contains("404") {
+                if matches!(parsed, ApiResult::NotModified | ApiResult::NotFound) {
+                    return parsed;
+                }
+                if err.contains("404") {
                     return ApiResult::NotFound;
                 }
                 return ApiResult::Error(
@@ -639,7 +721,7 @@ fn api_get(transport: &Transport, endpoint: &str, etag: Option<&str>) -> ApiResu
                         .to_owned(),
                 );
             }
-            split_http_headers_body(&raw)
+            parsed
         }
         Transport::Curl { token } => {
             let url = format!("https://api.github.com/{endpoint}");
@@ -724,17 +806,20 @@ fn split_http_headers_body(raw: &str) -> ApiResult {
     }
     let body = body_parts.join(sep);
     let status_line = headers.lines().next().unwrap_or("");
-    if status_line.contains(" 304") {
-        return ApiResult::NotModified;
-    }
-    if status_line.contains(" 404") {
-        return ApiResult::NotFound;
-    }
-    if status_line.contains(" 403") || status_line.contains(" 429") {
-        return ApiResult::Error(format!("rate limited or forbidden ({status_line})"));
-    }
-    if !status_line.is_empty() && !status_line.contains(" 200") && !status_line.contains(" 201") {
-        return ApiResult::Error(format!("unexpected HTTP status: {status_line}"));
+    let status_code = status_line
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse::<u16>().ok());
+    match status_code {
+        Some(304) => return ApiResult::NotModified,
+        Some(404) => return ApiResult::NotFound,
+        Some(403 | 429) => {
+            return ApiResult::Error(format!("rate limited or forbidden ({status_line})"));
+        }
+        Some(200 | 201) | None => {}
+        Some(_) => {
+            return ApiResult::Error(format!("unexpected HTTP status: {status_line}"));
+        }
     }
     let etag = headers.lines().find_map(|line| {
         let lower = line.to_ascii_lowercase();

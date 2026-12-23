@@ -54,12 +54,18 @@ pub fn collect_dossier_paths(design_dir: &Path) -> Result<Vec<PathBuf>, String> 
         .map_err(|e| format!("failed to read {}: {e}", design_dir.display()))?;
     for entry in entries {
         let entry = entry.map_err(|e| format!("failed to read dir entry: {e}"))?;
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if ft.is_symlink() || !ft.is_dir() {
+            continue;
+        }
         let p = entry.path();
-        if p.is_dir() {
-            let readme = p.join("README.md");
-            if readme.is_file() {
-                out.push(readme);
-            }
+        let readme = p.join("README.md");
+        if fs::symlink_metadata(&readme)
+            .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+        {
+            out.push(readme);
         }
     }
     out.sort();
@@ -79,8 +85,10 @@ pub fn audit_repo(root: &Path) -> Result<Vec<DossierAudit>, String> {
         else {
             continue;
         };
-        let text = fs::read_to_string(&path)
-            .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+        let text = crate::refresh::read_regular_utf8_capped(
+            &path,
+            crate::refresh::MAX_DOSSIER_FILE_BYTES,
+        )?;
         let rel = format!("dossiers/{slug}/README.md");
         audits.push(audit_dossier_text(&slug, &rel, &text, &submodules));
     }

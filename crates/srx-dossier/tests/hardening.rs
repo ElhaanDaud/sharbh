@@ -113,3 +113,110 @@ fn discover_validators_and_sources_md_block_repo_escape() {
     assert_eq!(parsed.broken_links.len(), 1);
     assert!(parsed.broken_links[0].contains("invalid alias target"));
 }
+
+#[test]
+fn audit_and_cache_reject_symlinks_and_atomic_save_sets_0600() {
+    use srx_dossier::audit::collect_dossier_paths;
+    use srx_dossier::model::DossierCache;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let n = SEQ.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("srx-dossier-harden-{}-{n}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let dossiers = dir.join("dossiers");
+    let real_tool = dossiers.join("real-tool");
+    std::fs::create_dir_all(&real_tool).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    std::fs::write(real_tool.join("README.md"), "# Real\n")
+        .unwrap_or_else(|e| panic!("write readme: {e}"));
+
+    let cache_path = dir.join(".srx/dossier-cache.json");
+    let cache = DossierCache::default();
+    cache
+        .save(&cache_path)
+        .unwrap_or_else(|e| panic!("cache save: {e}"));
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let meta =
+            std::fs::symlink_metadata(&cache_path).unwrap_or_else(|e| panic!("stat cache: {e}"));
+        assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+
+        let sym_dir = dossiers.join("sym-tool");
+        std::os::unix::fs::symlink(&real_tool, &sym_dir)
+            .unwrap_or_else(|e| panic!("symlink dir: {e}"));
+        let sym_readme_dir = dossiers.join("sym-readme");
+        std::fs::create_dir_all(&sym_readme_dir).unwrap_or_else(|e| panic!("mkdir sym: {e}"));
+        std::os::unix::fs::symlink(
+            real_tool.join("README.md"),
+            sym_readme_dir.join("README.md"),
+        )
+        .unwrap_or_else(|e| panic!("symlink readme: {e}"));
+        let collected = collect_dossier_paths(&dossiers).unwrap_or_else(|e| panic!("collect: {e}"));
+        assert_eq!(collected.len(), 1);
+        assert!(collected[0].ends_with("real-tool/README.md"));
+
+        let sym_cache = dir.join("sym-cache.json");
+        std::os::unix::fs::symlink(&cache_path, &sym_cache)
+            .unwrap_or_else(|e| panic!("symlink cache: {e}"));
+        assert!(cache.save(&sym_cache).is_err());
+        assert!(DossierCache::load(&sym_cache).repos.is_empty());
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn research_block_sanitizes_untrusted_github_metadata_and_scaffold_and_json_caps() {
+    use srx_dossier::json::MAX_JSON_VALUES;
+    use srx_dossier::model::ResearchFacts;
+    use srx_dossier::scaffold::{ScaffoldOptions, scaffold_dossier};
+
+    let facts = ResearchFacts {
+        slug: "demo".to_owned(),
+        upstream_url: "https://github.com/org/demo".to_owned(),
+        upstream_repo: Some("org/demo".to_owned()),
+        spdx_license: Some("MIT\n`<script>`".to_owned()),
+        latest_release: Some("v1.0\u{202E}|`evil`".to_owned()),
+        default_branch: None,
+        latest_commit: None,
+        stars: Some(12),
+        open_issues: None,
+        archived: false,
+        pushed_at: Some("2026-12-23T00:00:00Z".to_owned()),
+        description: None,
+        homepage: None,
+        last_verified: "2026-12-23".to_owned(),
+        method: "github-api".to_owned(),
+        etag: None,
+        release_etag: None,
+    };
+    let block = facts.render_block();
+    assert!(!block.contains("<script>"), "got {block}");
+    assert!(!block.contains('\u{202E}'), "got {block}");
+    assert!(!block.contains("`evil`"), "got {block}");
+
+    let tmp = std::env::temp_dir().join(format!("srx-dossier-scaf-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    for (slug, repo, title) in [
+        ("-bad", None, None),
+        ("ok-tool", Some("../evil".to_owned()), None),
+        ("ok-tool", None, Some("Bad\"Title".to_owned())),
+        ("ok-tool", None, Some("Bad\u{202E}Title".to_owned())),
+    ] {
+        let opts = ScaffoldOptions {
+            slug: slug.to_owned(),
+            verdict: "Supersede".to_owned(),
+            track: "Track 1".to_owned(),
+            repo,
+            title,
+            offline: true,
+        };
+        assert!(scaffold_dossier(&tmp, &opts).is_err());
+    }
+    let _ = std::fs::remove_dir_all(&tmp);
+
+    let big_array = format!("[{}]", vec!["0"; MAX_JSON_VALUES + 5].join(","));
+    assert!(JsonValue::parse(&big_array).is_err());
+}

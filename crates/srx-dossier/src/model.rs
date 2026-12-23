@@ -7,6 +7,29 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const RESEARCH_START: &str = "<!-- srx:research:start -->";
 pub const RESEARCH_END: &str = "<!-- srx:research:end -->";
 pub const CACHE_REL_PATH: &str = ".srx/dossier-cache.json";
+/// Maximum byte length permitted when loading `dossier-cache.json` (`16 MiB`).
+pub const MAX_CACHE_FILE_BYTES: u64 = 16 * 1024 * 1024;
+
+fn sanitize_snapshot_token(raw: &str, max_len: usize) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| {
+            !c.is_control()
+                && !crate::refresh::is_bidi_or_invisible(*c)
+                && !matches!(c, '`' | '<' | '>' | '|' | '\r' | '\n')
+        })
+        .collect();
+    let trimmed = cleaned.trim();
+    if trimmed.len() <= max_len {
+        trimmed.to_owned()
+    } else {
+        let mut end = max_len;
+        while end > 0 && !trimmed.is_char_boundary(end) {
+            end -= 1;
+        }
+        trimmed[..end].to_owned()
+    }
+}
 
 /// Canonical Wave-1 Tier-1 priority slugs (30 rivals/foundations + 3 local checkouts).
 pub const TIER1_SLUGS: &[&str] = &[
@@ -330,15 +353,20 @@ impl ResearchFacts {
     pub fn render_block(&self) -> String {
         let mut parts: Vec<String> = Vec::new();
         if let Some(repo) = &self.upstream_repo {
-            parts.push(format!("repo `{repo}`"));
+            parts.push(format!("repo `{}`", sanitize_snapshot_token(repo, 128)));
         }
         if let Some(spdx) = &self.spdx_license {
-            parts.push(format!("SPDX `{spdx}`"));
+            parts.push(format!("SPDX `{}`", sanitize_snapshot_token(spdx, 64)));
         }
         if let Some(rel) = &self.latest_release {
-            parts.push(format!("release `{rel}`"));
+            parts.push(format!("release `{}`", sanitize_snapshot_token(rel, 64)));
         } else if let Some(sha) = &self.latest_commit {
-            let short = if sha.len() > 10 { &sha[..10] } else { sha };
+            let clean_sha = sanitize_snapshot_token(sha, 64);
+            let short = if clean_sha.len() > 10 {
+                &clean_sha[..10]
+            } else {
+                &clean_sha
+            };
             parts.push(format!("commit `{short}`"));
         }
         if let Some(stars) = self.stars {
@@ -346,14 +374,15 @@ impl ResearchFacts {
         }
         if let Some(pushed) = &self.pushed_at {
             let day = pushed.split('T').next().unwrap_or(pushed);
-            parts.push(format!("pushed `{day}`"));
+            parts.push(format!("pushed `{}`", sanitize_snapshot_token(day, 32)));
         }
         if self.archived {
             parts.push("status `ARCHIVED`".to_owned());
         }
         parts.push(format!(
             "verified `{}` (`{}`)",
-            self.last_verified, self.method
+            sanitize_snapshot_token(&self.last_verified, 32),
+            sanitize_snapshot_token(&self.method, 32)
         ));
         format!(
             "{RESEARCH_START}\n* **Verified Snapshot:** {}\n{RESEARCH_END}",
@@ -382,7 +411,7 @@ pub struct DossierCache {
 
 impl DossierCache {
     pub fn load(path: &Path) -> Self {
-        let Ok(raw) = fs::read_to_string(path) else {
+        let Ok(raw) = crate::refresh::read_regular_utf8_capped(path, MAX_CACHE_FILE_BYTES) else {
             return Self::default();
         };
         let Ok(val) = JsonValue::parse(&raw) else {
@@ -407,7 +436,17 @@ impl DossierCache {
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        if let Some(parent) = path.parent() {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            if let Ok(pm) = fs::symlink_metadata(parent)
+                && (pm.file_type().is_symlink() || !pm.file_type().is_dir())
+            {
+                return Err(format!(
+                    "refusing symlink or non-directory cache parent {}",
+                    parent.display()
+                ));
+            }
             fs::create_dir_all(parent)
                 .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
         }
@@ -423,8 +462,7 @@ impl DossierCache {
             etags_obj.set(k, JsonValue::String(v.clone()));
         }
         root.set("discover_etags", etags_obj);
-        fs::write(path, root.to_pretty_string())
-            .map_err(|e| format!("failed to write {}: {e}", path.display()))
+        crate::refresh::write_regular_atomic(path, &root.to_pretty_string(), true)
     }
 }
 

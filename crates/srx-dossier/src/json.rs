@@ -4,6 +4,8 @@ use std::fmt::Write as _;
 pub const MAX_JSON_DEPTH: usize = 64;
 /// Maximum UTF-8 byte length permitted by [`JsonValue::parse`].
 pub const MAX_JSON_INPUT_BYTES: usize = 16 * 1024 * 1024;
+/// Maximum total JSON values permitted in one [`JsonValue::parse`] call.
+pub const MAX_JSON_VALUES: usize = 250_000;
 
 /// Minimal RFC-8259 JSON value preserving object key insertion order.
 #[derive(Debug, Clone, PartialEq)]
@@ -122,6 +124,7 @@ struct Parser<'a> {
     bytes: &'a [u8],
     pos: usize,
     depth: usize,
+    values: usize,
 }
 
 impl<'a> Parser<'a> {
@@ -130,6 +133,7 @@ impl<'a> Parser<'a> {
             bytes: input.as_bytes(),
             pos: 0,
             depth: 0,
+            values: 0,
         }
     }
 
@@ -169,6 +173,10 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_value(&mut self) -> Result<JsonValue, String> {
+        self.values = self.values.saturating_add(1);
+        if self.values > MAX_JSON_VALUES {
+            return Err(format!("JSON value count exceeds cap {MAX_JSON_VALUES}"));
+        }
         self.skip_ws();
         match self.peek() {
             Some(b'n') => self.parse_literal("null", JsonValue::Null),
