@@ -804,6 +804,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: bottom
+    name: bottom
+    track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
+    verdict: Supersede
+    license: "Open-source, MIT (Cargo.toml, LICENSE)"
+    dossier_path: dossiers/bottom/README.md
+    local_checkout: null
+    upstream_repo: ClementTsang/bottom
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: braintrust
     name: Braintrust
     track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
@@ -2232,6 +2244,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: etcd
+    name: etcd
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/etcd/README.md
+    local_checkout: null
+    upstream_repo: etcd-io/etcd
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: evalplus
     name: EvalPlus
     track: "Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses"
@@ -2796,6 +2820,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v8.30.1
     last_polled_at: 2026-12-20
+  - slug: gitui
+    name: gitui
+    track: "Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols"
+    verdict: Supersede
+    license: "Open-source, MIT (Cargo.toml, LICENSE.md)"
+    dossier_path: dossiers/gitui/README.md
+    local_checkout: null
+    upstream_repo: gitui-org/gitui
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: glama
     name: Glama
     track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
@@ -4704,6 +4740,18 @@ sources:
     last_checked_ref: null
     last_release_tag: "@openauthjs/openauth@0.4.3"
     last_polled_at: 2026-12-20
+  - slug: openbao
+    name: OpenBao
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source copyleft, MPL-2.0 *(external CLI/server only; LICENSE, zero source or crate linkage in Sharbh core)"
+    dossier_path: dossiers/openbao/README.md
+    local_checkout: null
+    upstream_repo: openbao/openbao
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: openbitfun
     name: OpenBitFun
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -5553,6 +5601,18 @@ sources:
     local_checkout: null
     upstream_repo: containers/ramalama
     poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: ratatui
+    name: Ratatui
+    track: "Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons"
+    verdict: Foundation
+    license: "Open-source, MIT (Cargo.toml, LICENSE)"
+    dossier_path: dossiers/ratatui/README.md
+    local_checkout: null
+    upstream_repo: ratatui/ratatui
+    poll_tier: tier3-foundation
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -6912,6 +6972,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: watchexec
+    name: Watchexec
+    track: "Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)"
+    verdict: Foundation
+    license: "Open-source, Apache-2.0 (Cargo.toml, LICENSE)"
+    dossier_path: dossiers/watchexec/README.md
+    local_checkout: null
+    upstream_repo: watchexec/watchexec
+    poll_tier: tier3-foundation
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: waveterm
     name: WaveTerm
     track: "Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons"
@@ -7128,6 +7200,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: yazi
+    name: Yazi
+    track: "Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons"
+    verdict: Supersede
+    license: "Open-source, MIT (Cargo.toml, LICENSE, LICENSE-ICONS)"
+    dossier_path: dossiers/yazi/README.md
+    local_checkout: null
+    upstream_repo: sxyazi/yazi
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: z3-smt-solver
     name: Z3 SMT Solver (Z3Prover/z3)
     track: "Section 6. Sandboxing, MicroVMs, Policy & Security"
@@ -7221,6 +7305,18 @@ sources:
     local_checkout: null
     upstream_repo: sourcegraph/zoekt
     poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: zoxide
+    name: zoxide
+    track: "Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons"
+    verdict: Supersede
+    license: "Open-source, MIT (Cargo.toml, LICENSE)"
+    dossier_path: dossiers/zoxide/README.md
+    local_checkout: null
+    upstream_repo: ajeetdsouza/zoxide
+    poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -29645,6 +29741,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: f71499bd351a394d
+  - id: FEAT-BOTTOM-001
+    kind: feature
+    source_slug: bottom
+    source_name: bottom
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Cross-platform host telemetry (sysinfo)
+    summary: "Pins sysinfo = \"=0.40.4\" alongside OS-specific probes to gather CPU, RAM/swap, cgroup v1 swap (0.14.8 fix), disk, network, and process cmdlines (0.14.9 null-byte fix)."
+    origin: dossier
+    origin_ref: dossiers/bottom/README.md#L39
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d5fffe637bc3e8bd
+  - id: FEAT-BOTTOM-002
+    kind: feature
+    source_slug: bottom
+    source_name: bottom
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Modular ratatui rendering (0.30.2)
+    summary: "Combines ratatui (0.30.2), ratatui-core (0.1.2), and ratatui-crossterm (0.1.2 / crossterm 0.29.0) for zoomable time-series graphs and sortable process tables."
+    origin: dossier
+    origin_ref: dossiers/bottom/README.md#L40
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 607d77245edee04f
+  - id: FEAT-BOTTOM-003
+    kind: feature
+    source_slug: bottom
+    source_name: bottom
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Optional GPU & battery polling
+    summary: Isolates NVIDIA NVML (nvml-wrapper 0.13.0) and battery polling (starship-battery 0.12.0) behind explicit Cargo features; 0.15.0 adds initial Intel GPU stats on Linux.
+    origin: dossier
+    origin_ref: dossiers/bottom/README.md#L41
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e8ad0a66544542a0
+  - id: FEAT-BOTTOM-004
+    kind: feature
+    source_slug: bottom
+    source_name: bottom
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Customizable TOML layouts
+    summary: Parses user widget layouts and themes via toml_edit (0.25.12) and serde_json (=1.0.157).
+    origin: dossier
+    origin_ref: dossiers/bottom/README.md#L42
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a45c27c85e642933
+  - id: FEAT-BOTTOM-005
+    kind: feature
+    source_slug: bottom
+    source_name: bottom
+    verdict: Supersede
+    domain: Local LLM and Compute
+    title: Host-centric blind spot
+    summary: "Monitors generic OS PIDs and raw CPU/RAM, lacking awareness of Sharbh worker roles, VRAM lease queues, RPC counts, sandbox states, or dropped-telemetry counters."
+    origin: dossier
+    origin_ref: dossiers/bottom/README.md#L43
+    sharbh_owner: srx-kernel
+    sharbh_spec: features/compute.md
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a0ca9c2038502107
+  - id: FEAT-BOTTOM-006
+    kind: feature
+    source_slug: bottom
+    source_name: bottom
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Why Sharbh supersedes bottom
+    summary: "Sharbh builds srx diag top and unified observability panes on Ratatui + sysinfo directly inside srxd, exposing structured per-worker metrics (pid, worker_kind, rss_bytes, pss_by..."
+    origin: dossier
+    origin_ref: dossiers/bottom/README.md#L44
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 58ea642c3fdf5738
+  - id: FEAT-BOTTOM-007
+    kind: feature
+    source_slug: bottom
+    source_name: bottom
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: "Combines MIT licensing (14,452 stars, 0.15.0), Rust Edition 2024, ratatui 0.30.2 graphi..."
+    summary: "Combines MIT licensing (14,452 stars, 0.15.0), Rust Edition 2024, ratatui 0.30.2 graphics, cross-OS parity, JSON-schema TOML configs, and Linux Intel/NVIDIA GPU support."
+    origin: dossier
+    origin_ref: dossiers/bottom/README.md#L177
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 14e762b60ccd826b
   - id: FEAT-BRAINTRUST-001
     kind: feature
     source_slug: braintrust
@@ -67385,6 +67621,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: dfbc091891013df1
+  - id: FEAT-ETCD-001
+    kind: feature
+    source_slug: etcd
+    source_name: etcd
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Raft consensus state machine
+    summary: "Replicates strongly consistent key-value mutations, MVCC revisions, leases, and watches across odd-numbered cluster quorums."
+    origin: dossier
+    origin_ref: dossiers/etcd/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8d9115664727e06b
+  - id: FEAT-ETCD-002
+    kind: feature
+    source_slug: etcd
+    source_name: etcd
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Kubernetes control-plane backing store
+    summary: "Serves as the canonical cluster state store for Kubernetes API servers, storing specs, secrets, and RBAC objects."
+    origin: dossier
+    origin_ref: dossiers/etcd/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e64b744ff906c89c
+  - id: FEAT-ETCD-003
+    kind: feature
+    source_slug: etcd
+    source_name: etcd
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Modular Go workspace (go.mod / go.work)
+    summary: "Isolates api/v3, cache/v3, client/pkg/v3, client/v3, etcdctl/v3, etcdutl/v3, pkg/v3, server/v3, and tests/v3."
+    origin: dossier
+    origin_ref: dossiers/etcd/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6b70b7d1045dc213
+  - id: FEAT-ETCD-004
+    kind: feature
+    source_slug: etcd
+    source_name: etcd
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Versioned gRPC API & watches
+    summary: "Supports linearizable reads, transactional compare-and-swap (Txn), and streaming prefix watches with compaction cursors."
+    origin: dossier
+    origin_ref: dossiers/etcd/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bea8cbbd517dbcdb
+  - id: FEAT-ETCD-005
+    kind: feature
+    source_slug: etcd
+    source_name: etcd
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Operational tooling (etcd.conf.yml.sample)
+    summary: "Documents TLS/mTLS peer/client auth, quotas, auto-compaction, and snapshot backup schedules."
+    origin: dossier
+    origin_ref: dossiers/etcd/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3c8daf56ef5203c1
+  - id: FEAT-ETCD-006
+    kind: feature
+    source_slug: etcd
+    source_name: etcd
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Why Sharbh uses it as Interop
+    summary: Sharbh uses embedded pure-Rust storage (srx-audit.db) for local ADE state and treats etcd (Apache-2.0) strictly as an optional out-of-process Interop target for Kubernetes and d...
+    origin: dossier
+    origin_ref: dossiers/etcd/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 305641835de34963
+  - id: FEAT-ETCD-007
+    kind: feature
+    source_slug: etcd
+    source_name: etcd
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Sets the distributed consensus standard (52,834 stars, Apache-2.0, v3.7.5) with Raft co..."
+    summary: "Sets the distributed consensus standard (52,834 stars, Apache-2.0, v3.7.5) with Raft correctness, THREAT_MODEL.md, SBOM artifacts, and synchronized 3-branch maintenance (v3.7.5/..."
+    origin: dossier
+    origin_ref: dossiers/etcd/README.md#L178
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1849fc8f9f4d92ff
   - id: FEAT-EVALPLUS-001
     kind: feature
     source_slug: evalplus
@@ -82065,6 +82441,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: a0187093c0846b49
+  - id: FEAT-GITUI-001
+    kind: feature
+    source_slug: gitui
+    source_name: gitui
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Non-blocking asyncgit worker
+    summary: "Offloads repository status, diffs, blame, and staging onto background rayon-core (1.13) / crossbeam-channel (0.5) threads so the ratatui UI stays responsive."
+    origin: dossier
+    origin_ref: dossiers/gitui/README.md#L39
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d6b4faa16034e955
+  - id: FEAT-GITUI-002
+    kind: feature
+    source_slug: gitui
+    source_name: gitui
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: libgit2 (git2) backend
+    summary: "Executes repository operations via asyncgit and git2-hooks (adding proper pre-push hook handling in v0.28.1), inheriting C libgit2 and optional OpenSSL surface."
+    origin: dossier
+    origin_ref: dossiers/gitui/README.md#L40
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 27256c5ccdb4a068
+  - id: FEAT-GITUI-003
+    kind: feature
+    source_slug: gitui
+    source_name: gitui
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Large-repo status caching (v0.28.1)
+    summary: Replaced the older time-based cache to eliminate extremely slow status loading on large repositories.
+    origin: dossier
+    origin_ref: dossiers/gitui/README.md#L41
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 14b65d752be4d794
+  - id: FEAT-GITUI-004
+    kind: feature
+    source_slug: gitui
+    source_name: gitui
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Keybinding & theme customization
+    summary: Loads RON-style key bindings (KEY_CONFIG.md) and custom color themes (THEMES.md) independently of .gitconfig.
+    origin: dossier
+    origin_ref: dossiers/gitui/README.md#L42
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f1e81dddb8b6eed5
+  - id: FEAT-GITUI-005
+    kind: feature
+    source_slug: gitui
+    source_name: gitui
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Full-cycle Git workflows (v0.27.0–v0.28.0)
+    summary: "Supports remote management, discard-changes on checkout, and go-to-line in blame inside one terminal interface."
+    origin: dossier
+    origin_ref: dossiers/gitui/README.md#L43
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 24919a17be8a581d
+  - id: FEAT-GITUI-006
+    kind: feature
+    source_slug: gitui
+    source_name: gitui
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Why Sharbh supersedes gitui
+    summary: "Sharbh builds a pure-Rust gix Git surface across TUI (Ratatui), Desktop GUI, and Web centered on multi-agent CoW worktree DAGs and diff review threads — avoiding libgit2 C linka..."
+    origin: dossier
+    origin_ref: dossiers/gitui/README.md#L44
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 782e2cef197ffaf0
+  - id: FEAT-GITUI-007
+    kind: feature
+    source_slug: gitui
+    source_name: gitui
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: "Combines MIT licensing (22,751 stars, v0.28.1), non-blocking asyncgit threads, ratatui ..."
+    summary: "Combines MIT licensing (22,751 stars, v0.28.1), non-blocking asyncgit threads, ratatui 0.30 responsiveness, pure-Rust regex-fancy highlighting, and large-repo cache fixes."
+    origin: dossier
+    origin_ref: dossiers/gitui/README.md#L177
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d4015537f389b0bd
   - id: FEAT-GLAMA-001
     kind: feature
     source_slug: glama
@@ -130045,6 +130561,146 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: 4380d61d63659976
+  - id: FEAT-OPENBAO-001
+    kind: feature
+    source_slug: openbao
+    source_name: OpenBao
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Community MPL-2.0 Vault fork
+    summary: Stewarded under the Linux Foundation to preserve open-source secrets management after upstream Vault shifted to BSL-1.1.
+    origin: dossier
+    origin_ref: dossiers/openbao/README.md#L39
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 704ca977a34a79f9
+  - id: FEAT-OPENBAO-002
+    kind: feature
+    source_slug: openbao
+    source_name: OpenBao
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Secrets engines & dynamic leases
+    summary: "Issues short-lived database, PKI, SSH, and KV secrets with automatic TTL revocation and audit logging."
+    origin: dossier
+    origin_ref: dossiers/openbao/README.md#L40
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e917da8ceb848a4b
+  - id: FEAT-OPENBAO-003
+    kind: feature
+    source_slug: openbao
+    source_name: OpenBao
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Pluggable auth mounts
+    summary: "Separates approle, kubernetes, and userpass API modules (go.mod replace directives) with ACL policies enforcing path-level capabilities."
+    origin: dossier
+    origin_ref: dossiers/openbao/README.md#L41
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 24bb4362c7b7e1a6
+  - id: FEAT-OPENBAO-004
+    kind: feature
+    source_slug: openbao
+    source_name: OpenBao
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Parameter canonicalization (v2.7.4)
+    summary: Hardens policy parameter validation against bypass vectors (GHSA-6746-jjxj-w8mv) and bounds cached auth entries (GHSA-vpjc-grhc-rqh6).
+    origin: dossier
+    origin_ref: dossiers/openbao/README.md#L42
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1d1cc7f2ecde0497
+  - id: FEAT-OPENBAO-005
+    kind: feature
+    source_slug: openbao
+    source_name: OpenBao
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Seal / unseal & HA core
+    summary: Protects root encryption keys behind Shamir unseal shares or KMS auto-unseal with Raft integrated storage.
+    origin: dossier
+    origin_ref: dossiers/openbao/README.md#L43
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 20e5cf3ef29771bc
+  - id: FEAT-OPENBAO-006
+    kind: feature
+    source_slug: openbao
+    source_name: OpenBao
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Why Sharbh uses it as Interop
+    summary: Sharbh stores local workstation secrets via OS keychains and encrypted pure-Rust vaults while invoking external OpenBao servers strictly as optional out-of-process MPL-2.0 Inter...
+    origin: dossier
+    origin_ref: dossiers/openbao/README.md#L44
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2fd41eb482c7c945
+  - id: FEAT-OPENBAO-007
+    kind: feature
+    source_slug: openbao
+    source_name: OpenBao
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Offers Linux Foundation-governed MPL-2.0 Vault compatibility (9,791 stars, v2.7.4), dyn..."
+    summary: "Offers Linux Foundation-governed MPL-2.0 Vault compatibility (9,791 stars, v2.7.4), dynamic short-TTL secrets, PKI/auth mounts, and prompt GHSA security fixes (v2.7.3–v2.7.4)."
+    origin: dossier
+    origin_ref: dossiers/openbao/README.md#L177
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1ed574c9c9c42305
   - id: FEAT-OPENBITFUN-001
     kind: feature
     source_slug: openbitfun
@@ -153785,6 +154441,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 79b44ec36acaba3e
+  - id: FEAT-RATATUI-001
+    kind: feature
+    source_slug: ratatui
+    source_name: Ratatui
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: Immediate-mode diffing renderer
+    summary: Draws widgets onto an offscreen Buffer of cells each frame and emits minimal ANSI delta updates to the terminal backend.
+    origin: dossier
+    origin_ref: dossiers/ratatui/README.md#L39
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 491f16ddd67638d5
+  - id: FEAT-RATATUI-002
+    kind: feature
+    source_slug: ratatui
+    source_name: Ratatui
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: Decoupled ratatui-core ABI (0.30.x)
+    summary: Lets library authors (such as yazi and bottom) depend on ratatui-core and ratatui-widgets without forcing one backend crate.
+    origin: dossier
+    origin_ref: dossiers/ratatui/README.md#L40
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d3a3809ac290349c
+  - id: FEAT-RATATUI-003
+    kind: feature
+    source_slug: ratatui
+    source_name: Ratatui
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: Pluggable terminal backends
+    summary: "Supports crossterm (0.29), termina, termwiz, and Unix-only termion behind uniform Backend trait adapters."
+    origin: dossier
+    origin_ref: dossiers/ratatui/README.md#L41
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 440c638685822d41
+  - id: FEAT-RATATUI-004
+    kind: feature
+    source_slug: ratatui
+    source_name: Ratatui
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: Constraint-based layout engine
+    summary: "Resolves Flex, Margin, Rect, and Cassowary-style constraints deterministically across resize events."
+    origin: dossier
+    origin_ref: dossiers/ratatui/README.md#L42
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dd858794e1c9df9b
+  - id: FEAT-RATATUI-005
+    kind: feature
+    source_slug: ratatui
+    source_name: Ratatui
+    verdict: Foundation
+    domain: Editor and UI
+    title: Low-RSS SSH baseline
+    summary: "Operates cleanly without GPU drivers or WebViews, fitting Sharbh's <30 MB RSS budget for SSH and CLI TUI clients (design/landscape.md)."
+    origin: dossier
+    origin_ref: dossiers/ratatui/README.md#L43
+    sharbh_owner: srx-tui
+    sharbh_spec: features/editor.md
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 62fd67a0a861f268
+  - id: FEAT-RATATUI-006
+    kind: feature
+    source_slug: ratatui
+    source_name: Ratatui
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: Why Sharbh uses it as Foundation
+    summary: "Sharbh wraps ratatui-core/ratatui-widgets/ratatui-crossterm (MIT, zero copyleft, Edition 2024, MSRV 1.88.0) behind a first-party TUI surface trait rather than rebuilding termina..."
+    origin: dossier
+    origin_ref: dossiers/ratatui/README.md#L44
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 656a28b20619a1f7
+  - id: FEAT-RATATUI-007
+    kind: feature
+    source_slug: ratatui
+    source_name: Ratatui
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: "Sets the pure-Rust standard for terminal UIs (23,657 stars, MIT, 0.30.2), offering Edit..."
+    summary: "Sets the pure-Rust standard for terminal UIs (23,657 stars, MIT, 0.30.2), offering Edition 2024, MSRV 1.88.0, decoupled ratatui-core/ratatui-widgets, and proven cross-OS reliabi..."
+    origin: dossier
+    origin_ref: dossiers/ratatui/README.md#L177
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 12cc877047018799
   - id: FEAT-RATTLE-001
     kind: feature
     source_slug: rattle
@@ -189265,6 +190061,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: e9071889661bc74e
+  - id: FEAT-WATCHEXEC-001
+    kind: feature
+    source_slug: watchexec
+    source_name: Watchexec
+    verdict: Foundation
+    domain: Ecosystem and Interop
+    title: Modular event-filtering pipeline
+    summary: "Splits event ingestion (crates/events), ignore-file discovery (crates/ignore-files, crates/project-origins), glob filtering (crates/filterer/globset), and gitignore filtering (c..."
+    origin: dossier
+    origin_ref: dossiers/watchexec/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b3045d7f42735263
+  - id: FEAT-WATCHEXEC-002
+    kind: feature
+    source_slug: watchexec
+    source_name: Watchexec
+    verdict: Foundation
+    domain: Ecosystem and Interop
+    title: Graceful process-group supervision
+    summary: "crates/supervisor and crates/signals debounce rapid saves, send graceful signals (SIGTERM/SIGINT), and reap child trees cleanly across OSes."
+    origin: dossier
+    origin_ref: dossiers/watchexec/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3fbf5beddfdbf6ef
+  - id: FEAT-WATCHEXEC-003
+    kind: feature
+    source_slug: watchexec
+    source_name: Watchexec
+    verdict: Foundation
+    domain: Ecosystem and Interop
+    title: Project-origin detection
+    summary: crates/project-origins detects Git/VCS roots automatically to anchor ignore files and watch scopes safely.
+    origin: dossier
+    origin_ref: dossiers/watchexec/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f2992440cd4ea9db
+  - id: FEAT-WATCHEXEC-004
+    kind: feature
+    source_slug: watchexec
+    source_name: Watchexec
+    verdict: Foundation
+    domain: Ecosystem and Interop
+    title: Embeddable watchexec library (crates/lib)
+    summary: Exposes async Tokio watch-and-action primitives without forcing callers to spawn the watchexec CLI binary.
+    origin: dossier
+    origin_ref: dossiers/watchexec/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bed0383cd628df0e
+  - id: FEAT-WATCHEXEC-005
+    kind: feature
+    source_slug: watchexec
+    source_name: Watchexec
+    verdict: Foundation
+    domain: Ecosystem and Interop
+    title: Permissive Apache-2.0 licensing
+    summary: "Zero copyleft terms across all workspace crates, matching Sharbh's Cargo allowlist cleanly."
+    origin: dossier
+    origin_ref: dossiers/watchexec/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 94b2cacaebd9462e
+  - id: FEAT-WATCHEXEC-006
+    kind: feature
+    source_slug: watchexec
+    source_name: Watchexec
+    verdict: Foundation
+    domain: Ecosystem and Interop
+    title: Why Sharbh uses it as Foundation
+    summary: "Sharbh wraps watchexec/watchexec-filterer-ignore/watchexec-events (Apache-2.0) behind first-party watch traits inside srxd/srx-xtask for reactive build, test, and doc-sync loops..."
+    origin: dossier
+    origin_ref: dossiers/watchexec/README.md#L44
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 656255e0090fd131
+  - id: FEAT-WATCHEXEC-007
+    kind: feature
+    source_slug: watchexec
+    source_name: Watchexec
+    verdict: Foundation
+    domain: Ecosystem and Interop
+    title: "Pairs Apache-2.0 licensing (7,434 stars, v2.9.1) with an 11-crate modular Rust architec..."
+    summary: "Pairs Apache-2.0 licensing (7,434 stars, v2.9.1) with an 11-crate modular Rust architecture covering filtering, project origins, signals, and cross-OS process supervision."
+    origin: dossier
+    origin_ref: dossiers/watchexec/README.md#L177
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 34a741420d80e86c
   - id: FEAT-WAVETERM-001
     kind: feature
     source_slug: waveterm
@@ -194425,6 +195361,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 74217d1c818dc0fb
+  - id: FEAT-YAZI-001
+    kind: feature
+    source_slug: yazi
+    source_name: Yazi
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Fully async Tokio I/O pipeline
+    summary: "Uses tokio (1.54.2, full), tokio-stream, and tokio-util across yazi-* workspace crates (yazi-actor, yazi-adapter, yazi-binding, yazi-boot, yazi-build, yazi-fm, yazi-cli) to prev..."
+    origin: dossier
+    origin_ref: dossiers/yazi/README.md#L39
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3c3e27f2b072d152
+  - id: FEAT-YAZI-002
+    kind: feature
+    source_slug: yazi
+    source_name: Yazi
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Decoupled ratatui core
+    summary: Links ratatui-core (0.1.2) and ratatui-widgets (0.3.2) with layout-cache and underline-color rather than the monolithic umbrella crate.
+    origin: dossier
+    origin_ref: dossiers/yazi/README.md#L40
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 446565c7f9ed4f54
+  - id: FEAT-YAZI-003
+    kind: feature
+    source_slug: yazi
+    source_name: Yazi
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Native image & syntax previewing
+    summary: "Embeds image (0.25.10, 14 formats incl. webp, exr, avif/tiff) and syntect (5.3.0, regex-onig) for rich in-pane previews."
+    origin: dossier
+    origin_ref: dossiers/yazi/README.md#L41
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7f2209134af46cd7
+  - id: FEAT-YAZI-004
+    kind: feature
+    source_slug: yazi
+    source_name: Yazi
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: OS-native filesystem hooks
+    summary: Uses rustix (1.1.6) on Unix plus objc2-disk-arbitration (0.3.2) and dispatch2 (0.3.1) on macOS for volume events.
+    origin: dossier
+    origin_ref: dossiers/yazi/README.md#L42
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9ed8b5dd0eaab158
+  - id: FEAT-YAZI-005
+    kind: feature
+    source_slug: yazi
+    source_name: Yazi
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Recent Rust toolchain baseline
+    summary: "Targets Rust edition = \"2024\" and MSRV 1.100.1, ahead of Sharbh's 1.92.0+ floor."
+    origin: dossier
+    origin_ref: dossiers/yazi/README.md#L43
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bb32996b1a67499f
+  - id: FEAT-YAZI-006
+    kind: feature
+    source_slug: yazi
+    source_name: Yazi
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Why Sharbh supersedes yazi
+    summary: "Sharbh integrates async file navigation, workspace tree views, and tree-sitter/image previews directly across TUI, Desktop GUI, and Web using WASI 0.3 sandboxed plugins — avoidi..."
+    origin: dossier
+    origin_ref: dossiers/yazi/README.md#L44
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cca260d62fd82e40
+  - id: FEAT-YAZI-007
+    kind: feature
+    source_slug: yazi
+    source_name: Yazi
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Combines MIT licensing (44,260 stars), async Tokio I/O across modular yazi-* crates, ra..."
+    summary: "Combines MIT licensing (44,260 stars), async Tokio I/O across modular yazi-* crates, ratatui-core 0.1.2, built-in russh, and instant previews."
+    origin: dossier
+    origin_ref: dossiers/yazi/README.md#L177
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0305975768b90fa6
   - id: FEAT-Z3-SMT-SOLVER-001
     kind: feature
     source_slug: z3-smt-solver
@@ -197625,6 +198701,146 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: cbb30d701677b056
+  - id: FEAT-ZOXIDE-001
+    kind: feature
+    source_slug: zoxide
+    source_name: zoxide
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Frecency directory ranking
+    summary: Combines visit frequency and recency timestamps (time 0.3.47) to rank target directories concisely from partial query fragments.
+    origin: dossier
+    origin_ref: dossiers/zoxide/README.md#L39
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0845f40b62274682
+  - id: FEAT-ZOXIDE-002
+    kind: feature
+    source_slug: zoxide
+    source_name: zoxide
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Compile-time shell hook templates (askama)
+    summary: Uses askama (0.16.0) to emit shell wrapper functions (z / zi) hooking directory-change events across shells.
+    origin: dossier
+    origin_ref: dossiers/zoxide/README.md#L40
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7593bc3121168066
+  - id: FEAT-ZOXIDE-003
+    kind: feature
+    source_slug: zoxide
+    source_name: zoxide
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Plain-text database (v0.11.0)
+    summary: Migrated away from bincode (1.3.1 still present in Cargo.toml for migration) to human-readable db.txt with atomic rewrite discipline.
+    origin: dossier
+    origin_ref: dossiers/zoxide/README.md#L41
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8f5978d2123d903c
+  - id: FEAT-ZOXIDE-004
+    kind: feature
+    source_slug: zoxide
+    source_name: zoxide
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Minimal pure-Rust footprint
+    summary: "Zero C FFI; uses clap (4.3.0), dirs (7.0.0), dunce (1.0.1), glob (0.3.0), fastrand (2.0.0), and serde (1.0.116)."
+    origin: dossier
+    origin_ref: dossiers/zoxide/README.md#L42
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f84dbd9e97a2e9bc
+  - id: FEAT-ZOXIDE-005
+    kind: feature
+    source_slug: zoxide
+    source_name: zoxide
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Per-cd subprocess overhead
+    summary: "Every directory change in standard shells invokes zoxide add <path>, spawning a new process on every navigation event."
+    origin: dossier
+    origin_ref: dossiers/zoxide/README.md#L43
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b373fde213c9f707
+  - id: FEAT-ZOXIDE-006
+    kind: feature
+    source_slug: zoxide
+    source_name: zoxide
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Why Sharbh supersedes zoxide
+    summary: "Sharbh's persistent srxd daemon tracks workspace and directory frecency natively inside its local database with zero per-cd subprocess spawns, built-in srx-term fuzzy picking (n..."
+    origin: dossier
+    origin_ref: dossiers/zoxide/README.md#L44
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d7109bfd0249a868
+  - id: FEAT-ZOXIDE-007
+    kind: feature
+    source_slug: zoxide
+    source_name: zoxide
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Delivers MIT simplicity (41,216 stars, v0.11.0), pure-Rust Edition 2024, GitHub artifac..."
+    summary: "Delivers MIT simplicity (41,216 stars, v0.11.0), pure-Rust Edition 2024, GitHub artifact attestations, atuin import, --no-history respect, and human-editable db.txt."
+    origin: dossier
+    origin_ref: dossiers/zoxide/README.md#L176
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 21144b7d560ab867
   - id: PAIN-5IRE-001
     kind: pain-point
     source_slug: 5ire
@@ -211845,6 +213061,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 7d52dfcce2c95686
+  - id: PAIN-BOTTOM-001
+    kind: pain-point
+    source_slug: bottom
+    source_name: bottom
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Displaying raw subprocess command lines that may contain credentials.
+    summary: Displaying raw subprocess command lines that may contain credentials.
+    origin: dossier
+    origin_ref: dossiers/bottom/README.md#L187
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b0627410909911f2
+  - id: PAIN-BOTTOM-002
+    kind: pain-point
+    source_slug: bottom
+    source_name: bottom
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: "Polling generic OS PIDs with zero mapping to agent tasks, sandboxes, or GPU VRAM leases."
+    summary: "Polling generic OS PIDs with zero mapping to agent tasks, sandboxes, or GPU VRAM leases."
+    origin: dossier
+    origin_ref: dossiers/bottom/README.md#L188
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c8788f4f2fae9152
+  - id: PAIN-BOTTOM-003
+    kind: pain-point
+    source_slug: bottom
+    source_name: bottom
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Relying on exact = crate pins and 1.95.0 MSRV for core diagnostics.
+    summary: Relying on exact = crate pins and 1.95.0 MSRV for core diagnostics.
+    origin: dossier
+    origin_ref: dossiers/bottom/README.md#L189
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 403d462be7d96722
   - id: PAIN-BRAINTRUST-001
     kind: pain-point
     source_slug: braintrust
@@ -236265,6 +237541,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Addressed in dossier mitigation section.
     fingerprint: 86eff4f336e08b94
+  - id: PAIN-ETCD-001
+    kind: pain-point
+    source_slug: etcd
+    source_name: etcd
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Requiring multi-node Raft consensus daemons for single-developer ADE state.
+    summary: Requiring multi-node Raft consensus daemons for single-developer ADE state.
+    origin: dossier
+    origin_ref: dossiers/etcd/README.md#L188
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b0da42f44139b40a
+  - id: PAIN-ETCD-002
+    kind: pain-point
+    source_slug: etcd
+    source_name: etcd
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Exposing plaintext Kubernetes secret stores to ambient agent shells.
+    summary: Exposing plaintext Kubernetes secret stores to ambient agent shells.
+    origin: dossier
+    origin_ref: dossiers/etcd/README.md#L189
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cf3f3b0a381c09dd
+  - id: PAIN-ETCD-003
+    kind: pain-point
+    source_slug: etcd
+    source_name: etcd
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Executing unreviewed destructive writes against live cluster quorums.
+    summary: Executing unreviewed destructive writes against live cluster quorums.
+    origin: dossier
+    origin_ref: dossiers/etcd/README.md#L190
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6dd0137e983c0c15
   - id: PAIN-EVALPLUS-001
     kind: pain-point
     source_slug: evalplus
@@ -245525,6 +246861,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked upstream Foundation or Interop failure mode to guard in Sharbh wrapper.
     fingerprint: 50e401b554f70959
+  - id: PAIN-GITUI-001
+    kind: pain-point
+    source_slug: gitui
+    source_name: gitui
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Linking C libgit2 (git2) and optional OpenSSL in the core Git client.
+    summary: Linking C libgit2 (git2) and optional OpenSSL in the core Git client.
+    origin: dossier
+    origin_ref: dossiers/gitui/README.md#L187
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7cd9fa2aa74b2b63
+  - id: PAIN-GITUI-002
+    kind: pain-point
+    source_slug: gitui
+    source_name: gitui
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Running unreviewed repository hooks automatically on untrusted checkouts.
+    summary: Running unreviewed repository hooks automatically on untrusted checkouts.
+    origin: dossier
+    origin_ref: dossiers/gitui/README.md#L188
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f48c18de1892a972
+  - id: PAIN-GITUI-003
+    kind: pain-point
+    source_slug: gitui
+    source_name: gitui
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Restricting Git review workflows to one terminal-only checkout at a time.
+    summary: Restricting Git review workflows to one terminal-only checkout at a time.
+    origin: dossier
+    origin_ref: dossiers/gitui/README.md#L189
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f5e3f198fa9b7e00
   - id: PAIN-GLAMA-001
     kind: pain-point
     source_slug: glama
@@ -276765,6 +278161,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 6fd6ef7acba56cc3
+  - id: PAIN-OPENBAO-001
+    kind: pain-point
+    source_slug: openbao
+    source_name: OpenBao
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Linking MPL-2.0 server source code into Sharbh's MIT core workspace."
+    summary: "Linking MPL-2.0 server source code into Sharbh's MIT core workspace."
+    origin: dossier
+    origin_ref: dossiers/openbao/README.md#L187
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 86b051655e0be675
+  - id: PAIN-OPENBAO-002
+    kind: pain-point
+    source_slug: openbao
+    source_name: OpenBao
+    verdict: Interop
+    domain: Token Optimization
+    title: Passing long-lived root tokens into coding-agent subprocess environments.
+    summary: Passing long-lived root tokens into coding-agent subprocess environments.
+    origin: dossier
+    origin_ref: dossiers/openbao/README.md#L188
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f958b7257d142421
+  - id: PAIN-OPENBAO-003
+    kind: pain-point
+    source_slug: openbao
+    source_name: OpenBao
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Running unpatched < v2.7.4 auth mounts with policy/cache bypass exposures.
+    summary: Running unpatched < v2.7.4 auth mounts with policy/cache bypass exposures.
+    origin: dossier
+    origin_ref: dossiers/openbao/README.md#L189
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 367c25d286f1281c
   - id: PAIN-OPENBITFUN-001
     kind: pain-point
     source_slug: openbitfun
@@ -291485,6 +292941,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: c1abea2b08929b76
+  - id: PAIN-RATATUI-001
+    kind: pain-point
+    source_slug: ratatui
+    source_name: Ratatui
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: Passing unsanitized repository or LLM strings directly into raw terminal cells.
+    summary: Passing unsanitized repository or LLM strings directly into raw terminal cells.
+    origin: dossier
+    origin_ref: dossiers/ratatui/README.md#L187
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: eb6664ca598fb6d0
+  - id: PAIN-RATATUI-002
+    kind: pain-point
+    source_slug: ratatui
+    source_name: Ratatui
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: Leaving user shells stuck in raw mode or mouse-capture mode after crashes.
+    summary: Leaving user shells stuck in raw mode or mouse-capture mode after crashes.
+    origin: dossier
+    origin_ref: dossiers/ratatui/README.md#L188
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 81d3aab263a493ce
+  - id: PAIN-RATATUI-003
+    kind: pain-point
+    source_slug: ratatui
+    source_name: Ratatui
+    verdict: Foundation
+    domain: Terminal and Multiplexer
+    title: Redrawing huge unvirtualized buffers continuously over slow SSH links.
+    summary: Redrawing huge unvirtualized buffers continuously over slow SSH links.
+    origin: dossier
+    origin_ref: dossiers/ratatui/README.md#L189
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: db17d863d9d5730b
   - id: PAIN-RATTLE-001
     kind: pain-point
     source_slug: rattle
@@ -315205,6 +316721,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: db31193ddcd7b24f
+  - id: PAIN-WATCHEXEC-001
+    kind: pain-point
+    source_slug: watchexec
+    source_name: Watchexec
+    verdict: Foundation
+    domain: Ecosystem and Interop
+    title: Watching parent host directories outside explicit workspace roots.
+    summary: Watching parent host directories outside explicit workspace roots.
+    origin: dossier
+    origin_ref: dossiers/watchexec/README.md#L187
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1be5485fed247d85
+  - id: PAIN-WATCHEXEC-002
+    kind: pain-point
+    source_slug: watchexec
+    source_name: Watchexec
+    verdict: Foundation
+    domain: Ecosystem and Interop
+    title: Running unapproved repository commands automatically on filesystem events.
+    summary: Running unapproved repository commands automatically on filesystem events.
+    origin: dossier
+    origin_ref: dossiers/watchexec/README.md#L188
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c17b4cc7e2efbef3
+  - id: PAIN-WATCHEXEC-003
+    kind: pain-point
+    source_slug: watchexec
+    source_name: Watchexec
+    verdict: Foundation
+    domain: Ecosystem and Interop
+    title: Permitting infinite rebuild loops when build artifacts land inside watched trees.
+    summary: Permitting infinite rebuild loops when build artifacts land inside watched trees.
+    origin: dossier
+    origin_ref: dossiers/watchexec/README.md#L189
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c4b4f0c9353f6fb4
   - id: PAIN-WAVETERM-001
     kind: pain-point
     source_slug: waveterm
@@ -321065,6 +322641,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 80058439dcfadae4
+  - id: PAIN-YAZI-001
+    kind: pain-point
+    source_slug: yazi
+    source_name: Yazi
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Embedding an unsandboxed C Lua interpreter for user plugins.
+    summary: Embedding an unsandboxed C Lua interpreter for user plugins.
+    origin: dossier
+    origin_ref: dossiers/yazi/README.md#L187
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: df7ff0ddc26086f5
+  - id: PAIN-YAZI-002
+    kind: pain-point
+    source_slug: yazi
+    source_name: Yazi
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Linking regex-onig and 14 unbounded image decoders inside the default file browser.
+    summary: Linking regex-onig and 14 unbounded image decoders inside the default file browser.
+    origin: dossier
+    origin_ref: dossiers/yazi/README.md#L188
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cf2bb5544b6b3a97
+  - id: PAIN-YAZI-003
+    kind: pain-point
+    source_slug: yazi
+    source_name: Yazi
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Requiring Rust 1.100.1 just to inspect local directories.
+    summary: Requiring Rust 1.100.1 just to inspect local directories.
+    origin: dossier
+    origin_ref: dossiers/yazi/README.md#L189
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ab9e4ac8a0e515f5
   - id: PAIN-Z3-SMT-SOLVER-001
     kind: pain-point
     source_slug: z3-smt-solver
@@ -323205,6 +324841,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 9992aaf3822a9b6e
+  - id: PAIN-ZOXIDE-001
+    kind: pain-point
+    source_slug: zoxide
+    source_name: zoxide
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Spawning a CLI process on every shell cd command.
+    summary: Spawning a CLI process on every shell cd command.
+    origin: dossier
+    origin_ref: dossiers/zoxide/README.md#L186
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9f6899322998f68c
+  - id: PAIN-ZOXIDE-002
+    kind: pain-point
+    source_slug: zoxide
+    source_name: zoxide
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Depending on an external fzf binary for interactive selection.
+    summary: Depending on an external fzf binary for interactive selection.
+    origin: dossier
+    origin_ref: dossiers/zoxide/README.md#L187
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 63eb37ca4f8b3824
+  - id: PAIN-ZOXIDE-003
+    kind: pain-point
+    source_slug: zoxide
+    source_name: zoxide
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Polluting persistent jump rankings with deleted temporary agent worktrees.
+    summary: Polluting persistent jump rankings with deleted temporary agent worktrees.
+    origin: dossier
+    origin_ref: dossiers/zoxide/README.md#L188
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 570bf91450c359c2
   - id: REQ-AIDER-001
     kind: feature-request
     source_slug: aider

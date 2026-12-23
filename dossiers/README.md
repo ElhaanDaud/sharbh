@@ -146,6 +146,9 @@
 | Nushell | [nushell](./nushell/README.md) | Open-source, **MIT** | **Interop** |
 | fzf | [fzf](./fzf/README.md) | Open-source, **MIT** | **Supersede** |
 | Starship | [starship](./starship/README.md) | Open-source, **ISC** | **Supersede** |
+| Ratatui | [ratatui](./ratatui/README.md) | Open-source, **MIT** | **Foundation** |
+| Yazi | [yazi](./yazi/README.md) | Open-source, **MIT** | **Supersede** |
+| zoxide | [zoxide](./zoxide/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 2. Multi-Agent Orchestrators & Worktree Control Planes
 
@@ -578,6 +581,7 @@
 | Ragas | [ragas](./ragas/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | MLflow | [mlflow](./mlflow/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | mcpo | [mcpo](./mcpo/README.md) | Open-source, **MIT** | **Supersede** |
+| bottom | [bottom](./bottom/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
 
@@ -672,6 +676,7 @@
 | Typst | [typst](./typst/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Prefect | [prefect](./prefect/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Dagster | [dagster](./dagster/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Watchexec | [watchexec](./watchexec/README.md) | Open-source, **Apache-2.0** | **Foundation** |
 
 ### 13. Voice-First Coding, Dictation & Accessibility (Domain E)
 
@@ -776,6 +781,7 @@
 | fd | [fd](./fd/README.md) | Open-source, **Dual `MIT OR Apache-2.0`** | **Supersede** |
 | bat | [bat](./bat/README.md) | Open-source, **Dual `MIT OR Apache-2.0`** | **Supersede** |
 | delta | [delta](./delta/README.md) | Open-source, **MIT** | **Supersede** |
+| gitui | [gitui](./gitui/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
 
@@ -803,3 +809,5 @@
 | Pulumi | [pulumi](./pulumi/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Caddy | [caddy](./caddy/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Traefik | [traefik](./traefik/README.md) | Open-source, **MIT** | **Interop** |
+| OpenBao | [openbao](./openbao/README.md) | Open-source copyleft, **`MPL-2.0`** *(external CLI/server only)* | **Interop** |
+| etcd | [etcd](./etcd/README.md) | Open-source, **Apache-2.0** | **Interop** |

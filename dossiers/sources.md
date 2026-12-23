@@ -150,6 +150,9 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `tantivy-search/tantivy` | [tantivy](./tantivy/README.md) | Transferred to `quickwit-oss/tantivy` (verified 2026-12-23) |
 | `mholt/caddy` | [caddy](./caddy/README.md) | Transferred to `caddyserver/caddy` (verified 2026-12-23) |
 | `containous/traefik` | [traefik](./traefik/README.md) | Transferred to `traefik/traefik` (verified 2026-12-23) |
+| `tui-rs-revival/ratatui` | [ratatui](./ratatui/README.md) | Transferred to `ratatui/ratatui` (verified 2026-12-23) |
+| `extrawurst/gitui` | [gitui](./gitui/README.md) | Transferred to `gitui-org/gitui` (verified 2026-12-23) |
+| `coreos/etcd` | [etcd](./etcd/README.md) | Transferred to `etcd-io/etcd` (verified 2026-12-23) |
 
 ---
 
