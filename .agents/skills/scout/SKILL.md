@@ -18,6 +18,6 @@ Arguments: `<argument>` (optional `--discover`, `--slug <slug>`, `--tier <tier>`
 6. Stop before file edits under `--plan-only`.
 7. Run a parallel cold EGM dossier audit (`egm-codebase-details`, `egm-structural`, `egm-comprehension`, `egm-style` compiled by `egm-synthesizer`) on each changed dossier to verify factual citations, schema accuracy, section symmetry, and ASD-STE100 clarity.
    `Bucket D` checks govern `Bucket N`. Log `AirgapLocal` `AvailabilityHold` explicitly if offline.
-8. Run `cargo xtask scout sync --offline` and `cargo xtask scout check` (strict dossier, strict research, citations, docs, track, and agent-door checks).
+8. Run `cargo xtask scout sync --offline` and `cargo xtask scout check`. This runs seven strict gates: `design check --strict`, `research check --strict`, `audit-citations`, `audit-coverage --strict`, docs, track, and agent-door checks.
 
 <!-- srx:door:generated -->

@@ -1,7 +1,7 @@
 # Sharbh Academic Research Protocol
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
-* **Date:** 2026-12-20
+* **Date:** 2026-12-23
 * **Version:** `0.0.1`
 * **Status:** Active Normative Protocol
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
@@ -128,11 +128,18 @@ Use the validated `srx-research` mutation subcommands instead of hand edits to `
 
 ```bash
 cargo xtask research sync
-cargo xtask research check
+cargo xtask research stats
+cargo xtask research check --strict
 cargo xtask research audit-citations
+cargo xtask research audit-coverage --strict
 cargo xtask docs sync
 cargo xtask docs check
 ```
+
+You can also invoke these commands through the `srx research` front-door.
+
+* `research check --strict` enforces five-axis domain floors: `min_domain_papers = 15`, `min_peer_reviewed = 5`, `min_recent = 4` (`2025+`), `min_adopt = 3`, `require_threat`, and `require_counterpoint`.
+* `research audit-coverage --strict` requires `## Research Evidence Base` on all active crate specs (`active_specs`) and subsystem feature specs (`subsystem_features`). It also enforces a `75%` catalog citation floor and a `60%` per-domain citation floor.
 
 ## Cross-References
 

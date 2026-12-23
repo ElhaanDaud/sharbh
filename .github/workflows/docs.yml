@@ -72,6 +72,7 @@ jobs:
         run: |
           SRX_NO_PREBUILT=1 cargo xtask research check --strict
           SRX_NO_PREBUILT=1 cargo xtask research audit-citations
+          SRX_NO_PREBUILT=1 cargo xtask research audit-coverage --strict
 
       - name: Check documentation sync and standards
         run: cargo xtask docs check
