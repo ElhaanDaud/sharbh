@@ -1951,7 +1951,7 @@ fn build_website(
 </section>\n\
 <section id=\"live-playground\" class=\"reveal-card\">\n\
 <div class=\"reveal-item\">\
-<div class=\"section-head\"><div><div class=\"eyebrow\">{} 10-SECOND CONCEPT DEMOS</div><h2>Inspect Cedar Policy, Compression, and Atomic /undo</h2><p class=\"muted\">Interactive pure-HTML/CSS walkthroughs — zero JavaScript, zero telemetry, zero external calls.</p></div><a class=\"btn\" href=\"{}\">All Drills {}</a></div>\
+<div class=\"section-head\"><div><div class=\"eyebrow\">{} 10-SECOND CONCEPT DEMOS</div><h2>Inspect Cedar Policy, Compression, and Atomic /undo</h2><p class=\"muted\">Interactive pure-HTML/CSS walkthroughs — zero JavaScript, zero telemetry, zero external calls.</p></div><div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"{}\">Attack vs. Contain {}</a><a class=\"btn\" href=\"{}\">All Drills {}</a></div></div>\
 {}\
 </div>\n\
 </section>\n\
@@ -2022,6 +2022,8 @@ fn build_website(
         icon("arrow-right"),
         render_ipc_topology_svg(),
         icon("sparkles"),
+        resolver.href("/contain/"),
+        icon("arrow-right"),
         resolver.href("/learn/play/"),
         icon("arrow-right"),
         render_home_micro_playground(&|r| resolver.href(r)),

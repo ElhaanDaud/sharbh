@@ -16,6 +16,7 @@ on:
       - "research/**"
       - "brand/**"
       - "learn/**"
+      - "scenarios/**"
       - "pitch/**"
       - "crates/srx-pitch/**"
       - ".srx/allowed_signers"

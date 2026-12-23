@@ -2712,8 +2712,8 @@ fn contain_routes_and_yaml_json_parity() {
                 "website / must keep default og-sharbh-1200x630.jpg"
             );
             assert!(
-                home.contains("/contain/"),
-                "website / #live-playground must link to /contain/"
+                home.contains("href=\"/contain/\">Attack vs. Contain "),
+                "website / #live-playground must expose visible Attack vs. Contain CTA linking to /contain/"
             );
         }
         let _ = fs::remove_dir_all(&out);

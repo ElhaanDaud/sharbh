@@ -16,6 +16,7 @@ on:
       - "research/**"
       - "brand/**"
       - "learn/**"
+      - "scenarios/**"
       - "crates/srx-site/**"
       - "crates/srx-xtask/**"
       - ".github/workflows/pages.yml"
