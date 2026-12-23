@@ -2968,3 +2968,62 @@ fn dual_targets_emit_brand_guide_and_dedicated_foundational_eyebrows() {
     );
     let _ = fs::remove_dir_all(&web_out);
 }
+
+#[test]
+fn website_emits_orca_and_vscode_migration_guides_with_links_and_llms_txt() {
+    let root = repo_root();
+    let out = temp_dir("migrate-orca-vscode");
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root,
+        out: out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        attack_proof: None,
+        arcade_dir: None,
+        pitch_media_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
+
+    for (rel, expected_heading) in [
+        ("migrate/orca/index.html", "Migrate from ORCA"),
+        (
+            "migrate/vscode/index.html",
+            "Migrate from VS Code &amp; RSCode",
+        ),
+    ] {
+        let html =
+            fs::read_to_string(out.join(rel)).unwrap_or_else(|e| panic!("read {rel} failed: {e}"));
+        assert!(
+            html.contains(expected_heading),
+            "{rel} missing heading '{expected_heading}'"
+        );
+        assert!(html.contains("<table"), "{rel} missing comparison table");
+        assert!(
+            !html.to_ascii_lowercase().contains("<script"),
+            "{rel} must contain zero <script>"
+        );
+        assert!(
+            !html.to_ascii_lowercase().contains("style=\""),
+            "{rel} must contain zero inline styles"
+        );
+    }
+
+    for rel in ["workflows/index.html", "surfaces/index.html", "llms.txt"] {
+        let text =
+            fs::read_to_string(out.join(rel)).unwrap_or_else(|e| panic!("read {rel} failed: {e}"));
+        assert!(
+            text.contains("/migrate/orca/"),
+            "{rel} missing /migrate/orca/ link"
+        );
+        assert!(
+            text.contains("/migrate/vscode/"),
+            "{rel} missing /migrate/vscode/ link"
+        );
+    }
+
+    let _ = fs::remove_dir_all(&out);
+}

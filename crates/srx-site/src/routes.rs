@@ -1327,6 +1327,8 @@ fn build_llms_txt(data: &SiteData, p: &DocPrefix, resolver: &UrlResolver) -> Str
         ("/config/", "Settings & DX Reference"),
         ("/migrate/opencode/", "OpenCode Migration Guide"),
         ("/migrate/t3code/", "T3 Code Migration Guide"),
+        ("/migrate/orca/", "ORCA Migration Guide"),
+        ("/migrate/vscode/", "VS Code & RSCode Migration Guide"),
         ("/enterprise/", "Enterprise Security & Policy"),
     ] {
         llms.push_str(&format!("- [{label}]({})\n", resolver.canonical(route)));
@@ -2249,7 +2251,7 @@ fn build_website(
 <p class=\"lead\">Every surface speaks to user-owned <code>srxd</code> over typed IPC. Unauthenticated static websites never connect to <code>srxd</code> or mount <code>/r/</code>.</p>\n\
 <div class=\"topo-wrap\">{}</div>\n\
 <p class=\"muted topo-scroll-hint\">Scroll horizontally to trace all six surface conduits.</p>\n\
-<div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"{}\">Read Surfaces Spec {}</a></div>\n\
+<div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"{}\">Read Surfaces Spec {}</a> <a class=\"btn\" href=\"{}\">ORCA Migration {}</a> <a class=\"btn\" href=\"{}\">VS Code &amp; RSCode Migration {}</a></div>\n\
 <div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Surface</th><th>Transport</th><th>Isolation</th></tr></thead><tbody>\n\
 <tr><td>CLI and TUI</td><td>Local UDS / Named Pipe</td><td>OS user boundary</td></tr>\n\
 <tr><td>Desktop GUI</td><td>Local IPC</td><td>Sandbox Tier 1–3</td></tr>\n\
@@ -2267,6 +2269,10 @@ fn build_website(
 </div></section>\n",
         render_ipc_topology_svg(),
         resolver.href(&format!("{}/surfaces/", p.specs)),
+        icon("arrow-right"),
+        resolver.href("/migrate/orca/"),
+        icon("arrow-right"),
+        resolver.href("/migrate/vscode/"),
         icon("arrow-right"),
         resolver.href("/models/"),
         resolver.href("/workflows/"),
@@ -2355,7 +2361,11 @@ fn build_website(
 <article class=\"card\"><h3>Biometric Mobile Approvals &amp; Voice Gate</h3><p>Approve Tier-3 actions with P-256 hardware assertions. Destructive voice phrases always pause for confirmation.</p></article>\n\
 <article class=\"card\"><h3>Multi-Agent Thread Hub (T3 Code Parity)</h3><p>Run <code>srx up --yes</code>, swap providers mid-thread, steer or queue prompts, save guarded turn checkpoints, hand off with secret scrubbing, and draft offline PRs across Desktop, TUI, Web, iOS, and Android.</p></article>\n\
 </div>\n\
-<p><a class=\"btn\" href=\"{}\">OpenCode Migration {}</a> <a class=\"btn\" href=\"{}\">T3 Code Migration {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a></p>\n",
+<p><a class=\"btn\" href=\"{}\">ORCA Migration {}</a> <a class=\"btn\" href=\"{}\">VS Code &amp; RSCode Migration {}</a> <a class=\"btn\" href=\"{}\">OpenCode Migration {}</a> <a class=\"btn\" href=\"{}\">T3 Code Migration {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a></p>\n",
+        resolver.href("/migrate/orca/"),
+        icon("arrow-right"),
+        resolver.href("/migrate/vscode/"),
+        icon("arrow-right"),
         resolver.href("/migrate/opencode/"),
         icon("arrow-right"),
         resolver.href("/migrate/t3code/"),
@@ -2464,6 +2474,74 @@ fn build_website(
         "T3 Code Migration",
         "Side-by-side parity, CLI mapping, fail-closed import, and security upgrade guide from T3 Code to Sharbh.",
         &migrate_t3_body,
+    );
+
+    let migrate_orca_body = format!(
+        "<h1>Migrate from ORCA</h1>\n\
+<p class=\"lead\">Keep multi-worktree orchestration, terminals, browser previews, and mobile control while moving to pure Rust under <code>Apache-2.0</code>.</p>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Area</th><th>ORCA Stack</th><th>Sharbh Pure Rust</th></tr></thead><tbody>\
+<tr><td>Runtime &amp; Shell</td><td>Electron + Chromium + Node.js desktop wrapper</td><td>Native GPUI desktop, Ratatui TUI, <code>0 B JS</code> web, iOS, Android, TV, and CLI</td></tr>\
+<tr><td>Worktrees &amp; PTYs</td><td>Worktree panes and terminal deck</td><td>Worktree DAG, multi-PTY <code>alacritty_terminal</code> deck, drag-resize splits, and session fork</td></tr>\
+<tr><td>Browser &amp; Preview</td><td>Embedded webview inside main shell</td><td>Isolated <code>srx-webview</code> worker with <code>@eN</code> accessibility refs and zero cookies</td></tr>\
+<tr><td>Mobile Companion</td><td>Hosted companion sync path</td><td>Unified <code>srx-mobile</code> core, single-use QR pairing, biometric Tier-3 approvals, and <code>AirgapLocal</code> default</td></tr>\
+<tr><td>Policy &amp; License</td><td>External runtime permissions</td><td>Z3-verified Cedar fail-closed policy and clean-room <code>Apache-2.0</code> core (<code>ADR-0019</code>)</td></tr>\
+</tbody></table></div>\n\
+<h2>Quick Migration Checklist</h2>\n\
+<ol class=\"prose\">\
+<li>Start the loopback control plane: <code>srx up --yes --no-browser</code></li>\
+<li>Create an isolated worktree and session: <code>srx worktree create feat/demo</code></li>\
+<li>Open the origin-isolated web console: <code>srx web serve --bind 127.0.0.1:8443</code></li>\
+<li>Pair mobile or tablet with explicit approval: <code>srx connect --qr</code> then <code>srx pair approve &lt;device_id&gt;</code></li>\
+</ol>\n\
+<p><a class=\"btn\" href=\"{}\">Surfaces {}</a> <a class=\"btn\" href=\"{}\">Workflows {}</a> <a class=\"btn\" href=\"{}\">Settings &amp; Config {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a></p>\n",
+        resolver.href("/surfaces/"),
+        icon("arrow-right"),
+        resolver.href("/workflows/"),
+        icon("arrow-right"),
+        resolver.href("/config/"),
+        icon("arrow-right"),
+        resolver.href("/downloads/"),
+        icon("arrow-right"),
+    );
+    insert(
+        "/migrate/orca/",
+        "ORCA Migration",
+        "Side-by-side parity guide for moving ORCA worktree, terminal, browser, and mobile workflows to pure-Rust Sharbh.",
+        &migrate_orca_body,
+    );
+
+    let migrate_vscode_body = format!(
+        "<h1>Migrate from VS Code &amp; RSCode</h1>\n\
+<p class=\"lead\">Bring familiar editor ergonomics, QuickAccess navigation, debugging, and task workflows into a pure-Rust workbench.</p>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Area</th><th>VS Code / Cursor / Zed</th><th>Sharbh Pure Rust (RSCode Parity)</th></tr></thead><tbody>\
+<tr><td>Editor Core</td><td>Electron DOM or custom GPU buffer</td><td>Pure-Rust rope buffer (<code>srx-editor</code>), multi-cursor, CUA/Vim/Helix keymaps, and Zen Mode</td></tr>\
+<tr><td>QuickAccess Palette</td><td><code>&gt;</code>, <code>@</code>, <code>:</code> modal launcher</td><td><code>&gt;</code> commands, <code>@</code> symbols, <code>:</code> line jump, plus <code>debug</code>, <code>ext</code>, <code>term</code>, and <code>view</code> filters</td></tr>\
+<tr><td>IDE Subsystems</td><td>Integrated terminal, DAP, tests, notebooks, SCM</td><td>Bottom drawer tabs, DAP breakpoints, Test Explorer, Notebooks, preview switcher, and SCM graph</td></tr>\
+<tr><td>Config &amp; Task Import</td><td><code>settings.json</code> and <code>tasks.json</code></td><td>Fail-closed JSONC importers; <code>folderOpen</code> auto-run is denied on untrusted repos</td></tr>\
+<tr><td>Extensions &amp; Security</td><td>Unsandboxed JS extension host</td><td>Signed WASI 0.3 plugins, validated <code>UiSlotTree</code> slots, and <code>Apache-2.0</code> core</td></tr>\
+</tbody></table></div>\n\
+<h2>Quick Migration Checklist</h2>\n\
+<ol class=\"prose\">\
+<li>Verify local tooling and plugin health: <code>srx doctor</code></li>\
+<li>Import workspace settings safely in restricted mode: <code>srx config import</code></li>\
+<li>Install signed WASI extensions from the verified catalog: <code>srx plugin install &lt;ref&gt;</code></li>\
+<li>Launch the native GPUI workbench: <code>srx ui --window</code></li>\
+</ol>\n\
+<p><a class=\"btn\" href=\"{}\">Workflows {}</a> <a class=\"btn\" href=\"{}\">Settings &amp; Config {}</a> <a class=\"btn\" href=\"{}\">Enterprise Security {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a></p>\n",
+        resolver.href("/workflows/"),
+        icon("arrow-right"),
+        resolver.href("/config/"),
+        icon("arrow-right"),
+        resolver.href("/enterprise/"),
+        icon("arrow-right"),
+        resolver.href("/downloads/"),
+        icon("arrow-right"),
+    );
+    insert(
+        "/migrate/vscode/",
+        "VS Code & RSCode Migration",
+        "Side-by-side parity guide for moving VS Code, Cursor, and Zed IDE workflows to pure-Rust Sharbh.",
+        &migrate_vscode_body,
     );
 
     let enterprise_body = format!(
