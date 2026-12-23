@@ -338,6 +338,10 @@ fn audit_dsse_bundle_sign_verify_and_tamper_rejection() -> TestResult {
         })?;
     }
 
+    let adv_bytes = b"srx-advisory-cli-fixture-v1";
+    std::fs::write(state_dir.join("srx-advisory.db"), adv_bytes)?;
+    let expected_adv_sha = srx_policy::sha256_hex_lower(adv_bytes);
+
     let key_path = base.join("audit-ed25519.seed");
     let seed_hex = "42".repeat(32);
     std::fs::write(&key_path, &seed_hex)?;
@@ -393,6 +397,15 @@ fn audit_dsse_bundle_sign_verify_and_tamper_rejection() -> TestResult {
     assert_eq!(verify_json["ok"], true);
     assert_eq!(verify_json["pinned_key_verified"], true);
     assert_eq!(verify_json["exported_row_count"], 1);
+    assert_eq!(
+        verify_json["policy_bundle_sha256"].as_str().map(|s| {
+            s.len() == 64
+                && s.bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        }),
+        Some(true)
+    );
+    assert_eq!(verify_json["advisory_db_sha256"], expected_adv_sha);
 
     // Wrong pinned key fails closed.
     let wrong_vk = "00".repeat(32);

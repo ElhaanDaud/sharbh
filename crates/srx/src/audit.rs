@@ -685,9 +685,9 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
                 let _ = AuditTable::parse(raw).map_err(|e| e.to_string())?;
             }
 
+            let dir = validate_state_dir(state_dir)?;
             let matcher = LinearSecretMatcher::new();
             let (table_summaries_val, mut rows_val, truncated, schema_version) = if via_daemon {
-                let dir = validate_state_dir(state_dir)?;
                 let req = srx_proto::AuditExportReq {
                     tables: tables.clone(),
                     since_seq,
@@ -721,7 +721,7 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
                 for raw in &tables {
                     parsed_tables.push(AuditTable::parse(raw).map_err(|e| e.to_string())?);
                 }
-                let db_path = resolve_audit_db(state_dir)?;
+                let db_path = resolve_audit_db(Some(dir.clone()))?;
                 let store = AuditStore::open_read_only(&db_path).map_err(|e| e.to_string())?;
                 let report = store
                     .export_verified(&AuditExportQuery {
@@ -768,10 +768,25 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
                 let rows_jcs =
                     to_jcs(&Value::Array(rows_val.clone())).map_err(|e| e.to_string())?;
                 let rows_sha256 = sha256_hex_lower(rows_jcs.as_bytes());
-                let mdm_jcs = FsMdmPolicyLoader::os_default()
-                    .load_org_policy()
-                    .map_err(|e| e.to_string())?;
-                let org_mdm_sha256 = mdm_jcs.as_deref().map(|s| sha256_hex_lower(s.as_bytes()));
+                let (policy_bundle_sha256, org_mdm_sha256, advisory_db_sha256) = if via_daemon {
+                    let dto: srx_proto::DiagBundleDto = crate::client::rpc_call_empty(
+                        &dir,
+                        srx_proto::SocketPlane::Client,
+                        srx_proto::CMD_DIAG_BUNDLE,
+                    )?;
+                    (
+                        dto.policy_bundle_sha256,
+                        dto.org_mdm_sha256,
+                        dto.advisory_db_sha256,
+                    )
+                } else {
+                    let mdm_jcs = FsMdmPolicyLoader::os_default()
+                        .load_org_policy()
+                        .map_err(|e| e.to_string())?;
+                    let mdm_sha = mdm_jcs.as_deref().map(|s| sha256_hex_lower(s.as_bytes()));
+                    let adv_sha = probe_advisory_db_sha256(&dir)?;
+                    (baseline_policy_bundle_sha256(), mdm_sha, adv_sha)
+                };
                 let subject_name = change_id.as_deref().unwrap_or("srx-audit.db");
                 let statement = json!({
                     "_type": IN_TOTO_STATEMENT_V1,
@@ -788,8 +803,9 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
                         "tables": table_summaries_val,
                         "exported_row_count": rows_val.len(),
                         "truncated": truncated,
-                        "policy_bundle_sha256": baseline_policy_bundle_sha256(),
+                        "policy_bundle_sha256": policy_bundle_sha256,
                         "org_mdm_sha256": org_mdm_sha256,
+                        "advisory_db_sha256": advisory_db_sha256,
                         "rows": rows_val,
                     }
                 });
@@ -895,6 +911,16 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
             if actual_sha256 != expected_sha256 {
                 return Err("in-toto subject digest.sha256 mismatch against rows".to_owned());
             }
+            let predicate = statement.get("predicate");
+            let policy_bundle_sha256 = predicate
+                .and_then(|p| p.get("policy_bundle_sha256"))
+                .and_then(Value::as_str);
+            let org_mdm_sha256 = predicate
+                .and_then(|p| p.get("org_mdm_sha256"))
+                .and_then(Value::as_str);
+            let advisory_db_sha256 = predicate
+                .and_then(|p| p.get("advisory_db_sha256"))
+                .and_then(Value::as_str);
             let exported_row_count = rows.as_array().map_or(0, Vec::len);
             let payload = json!({
                 "ok": true,
@@ -904,6 +930,9 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
                 "subject_name": subject_name,
                 "rows_sha256": actual_sha256,
                 "exported_row_count": exported_row_count,
+                "policy_bundle_sha256": policy_bundle_sha256,
+                "org_mdm_sha256": org_mdm_sha256,
+                "advisory_db_sha256": advisory_db_sha256,
             });
             let human = format!(
                 "OK: audit proof bundle verified (key_id={} pinned={} subject={} rows={} sha256={})",

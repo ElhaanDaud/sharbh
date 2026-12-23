@@ -10,8 +10,8 @@ mod unix_enterprise_e2e_tests {
         AuditCategory, AuditLedger, AuditOutboxEntry, BreakerConfig, ChangeId, OutboxSeq,
     };
     use srx_proto::{
-        AuditExportReq, AuditExportResp, CMD_AUDIT_EXPORT, CMD_DIAG_BUNDLE, CMD_PING,
-        DiagBundleDto, LocalRpcClient, SocketPlane,
+        AuditExportReq, AuditExportResp, AutonomyMode, CMD_AUDIT_EXPORT, CMD_DIAG_BUNDLE, CMD_PING,
+        DiagBundleDto, EgressTier, LocalRpcClient, SandboxTier, SocketPlane,
     };
     use srx_store::AuditStore;
     use srxd::{DaemonConfig, DaemonRuntime, DaemonStatus, server::serve_daemon};
@@ -356,6 +356,235 @@ mod unix_enterprise_e2e_tests {
                 .ok_or_else(|| "missing exported_row_count".to_owned())?;
             if row_count < 1 {
                 return Err(format!("expected exported_row_count >= 1, got {row_count}"));
+            }
+            Ok(())
+        })
+        .await?;
+
+        shutdown.notify_waiters();
+        let _ = server_task.await?;
+        let _ = fs::remove_dir_all(&base);
+        cli_result.map_err(|e| e.into())
+    }
+
+    struct StubMdmLoader(String);
+
+    impl srx_kernel::MdmPolicyLoader for StubMdmLoader {
+        fn load_org_policy(&self) -> Result<Option<String>, srx_kernel::KernelError> {
+            Ok(Some(self.0.clone()))
+        }
+    }
+
+    #[tokio::test]
+    async fn live_cli_to_daemon_org_mdm_advisory_and_tamper_e2e() -> TestResult {
+        let Some(srx_bin) = find_srx_bin() else {
+            println!("SKIP: sibling srx binary not built (run `cargo build -p srx --bin srx`).");
+            return Ok(());
+        };
+
+        let base = temp_dir("m")?;
+        let state_dir = base.join("s");
+        let work_dir = base.join("w");
+        fs::create_dir_all(&work_dir)?;
+
+        let mdm_json = r#"{"autonomy":"Manual","sandbox":"Tier1MicroVm","egress":"AirgapLocal"}"#;
+        let expected_mdm_sha = srx_policy::sha256_hex_lower(mdm_json.as_bytes());
+        let adv_bytes = b"srx-advisory-e2e-fixture-v1";
+        let expected_adv_sha = srx_policy::sha256_hex_lower(adv_bytes);
+
+        let rt = Arc::new(DaemonRuntime::open_with_mdm(
+            DaemonConfig::zero_config(state_dir.clone(), work_dir),
+            &StubMdmLoader(mdm_json.to_owned()),
+        )?);
+        let expected_policy_sha = rt.status()?.policy_bundle_sha256;
+        fs::write(state_dir.join("srx-advisory.db"), adv_bytes)?;
+        seed_canary_audit_row(&state_dir, ChangeId([0x9e; 16]))?;
+
+        let client_sock = rt.client_sock.clone();
+        let shutdown = Arc::new(Notify::new());
+        let mut server_task = tokio::spawn(serve_daemon(Arc::clone(&rt), Arc::clone(&shutdown)));
+
+        wait_for_client_sock(&client_sock, &mut server_task).await?;
+
+        let base_t = base.clone();
+        let state_dir_t = state_dir.clone();
+        let cli_result = tokio::task::spawn_blocking(move || -> Result<(), String> {
+            // 1. srx audit report --via-daemon surfaces active OrgMdm, advisory DB, and axes.
+            let rep_out = Command::new(&srx_bin)
+                .args(["audit", "report", "--via-daemon", "--state-dir"])
+                .arg(&state_dir_t)
+                .args(["--json"])
+                .output()
+                .map_err(|e| format!("spawn audit report: {e}"))?;
+            if !rep_out.status.success() {
+                return Err(format!(
+                    "audit report --via-daemon failed: {}",
+                    String::from_utf8_lossy(&rep_out.stderr)
+                ));
+            }
+            let rep_json: Value = serde_json::from_slice(&rep_out.stdout)
+                .map_err(|e| format!("decode audit report json: {e}"))?;
+            let expected_autonomy = serde_json::to_value(AutonomyMode::Manual)
+                .map_err(|e| format!("encode AutonomyMode: {e}"))?;
+            let expected_sandbox = serde_json::to_value(SandboxTier::Tier1MicroVm)
+                .map_err(|e| format!("encode SandboxTier: {e}"))?;
+            let expected_egress = serde_json::to_value(EgressTier::AirgapLocal)
+                .map_err(|e| format!("encode EgressTier: {e}"))?;
+            if rep_json["source"] != "daemon"
+                || rep_json["org_mdm_active"] != true
+                || rep_json["org_mdm_sha256"] != expected_mdm_sha
+                || rep_json["advisory_db_sha256"] != expected_adv_sha
+                || rep_json["policy_bundle_sha256"] != expected_policy_sha
+                || rep_json["autonomy_mode"] != expected_autonomy
+                || rep_json["sandbox_tier"] != expected_sandbox
+                || rep_json["egress_tier"] != expected_egress
+            {
+                return Err(format!("unexpected audit report json: {rep_json}"));
+            }
+
+            // 2. srx diag bundle --via-daemon --out writes mode 0600 with matching digests.
+            let diag_path = base_t.join("diag.json");
+            let diag_out = Command::new(&srx_bin)
+                .args(["diag", "bundle", "--via-daemon", "--state-dir"])
+                .arg(&state_dir_t)
+                .args(["--out"])
+                .arg(&diag_path)
+                .output()
+                .map_err(|e| format!("spawn diag bundle: {e}"))?;
+            if !diag_out.status.success() {
+                return Err(format!(
+                    "diag bundle --via-daemon failed: {}",
+                    String::from_utf8_lossy(&diag_out.stderr)
+                ));
+            }
+            let diag_mode = fs::metadata(&diag_path)
+                .map_err(|e| format!("stat diag.json: {e}"))?
+                .permissions()
+                .mode()
+                & 0o777;
+            if diag_mode != 0o600 {
+                return Err(format!("expected diag.json mode 0600, got {diag_mode:o}"));
+            }
+            let diag_raw =
+                fs::read_to_string(&diag_path).map_err(|e| format!("read diag.json: {e}"))?;
+            if diag_raw.contains(CANARY_OPENAI) || diag_raw.contains(CANARY_GITHUB) {
+                return Err("diag.json leaked canary secret".to_owned());
+            }
+            let diag_json: Value =
+                serde_json::from_str(&diag_raw).map_err(|e| format!("decode diag.json: {e}"))?;
+            if diag_json["org_mdm_active"] != true
+                || diag_json["org_mdm_sha256"] != expected_mdm_sha
+                || diag_json["advisory_db_sha256"] != expected_adv_sha
+                || diag_json["policy_bundle_sha256"] != expected_policy_sha
+            {
+                return Err(format!("unexpected diag.json digests: {diag_json}"));
+            }
+
+            // 3. srx audit export --via-daemon --format dsse-bundle records daemon digests.
+            let key_path = base_t.join("pilot-mdm.seed");
+            fs::write(&key_path, "51".repeat(32)).map_err(|e| format!("write signing key: {e}"))?;
+            fs::set_permissions(&key_path, fs::Permissions::from_mode(0o600))
+                .map_err(|e| format!("chmod signing key: {e}"))?;
+
+            let proof_path = base_t.join("proof.json");
+            let exp_out = Command::new(&srx_bin)
+                .args(["audit", "export", "--via-daemon", "--state-dir"])
+                .arg(&state_dir_t)
+                .args(["--format", "dsse-bundle", "--signing-key"])
+                .arg(&key_path)
+                .args(["--key-id", "pilot-mdm", "--out"])
+                .arg(&proof_path)
+                .output()
+                .map_err(|e| format!("spawn audit export: {e}"))?;
+            if !exp_out.status.success() {
+                return Err(format!(
+                    "audit export --via-daemon failed: {}",
+                    String::from_utf8_lossy(&exp_out.stderr)
+                ));
+            }
+            let proof_raw =
+                fs::read_to_string(&proof_path).map_err(|e| format!("read proof.json: {e}"))?;
+            if proof_raw.contains(CANARY_OPENAI) || proof_raw.contains(CANARY_GITHUB) {
+                return Err("proof.json leaked canary secret".to_owned());
+            }
+            let proof_json: Value =
+                serde_json::from_str(&proof_raw).map_err(|e| format!("decode proof.json: {e}"))?;
+            if proof_json["offline_only"] != true {
+                return Err(format!("expected offline_only=true: {proof_json}"));
+            }
+            let vk_hex = proof_json["verifying_key_hex"]
+                .as_str()
+                .ok_or_else(|| "missing verifying_key_hex".to_owned())?
+                .to_owned();
+
+            // 4. srx audit verify-bundle surfaces verified daemon digests.
+            let ver_out = Command::new(&srx_bin)
+                .args(["audit", "verify-bundle"])
+                .arg(&proof_path)
+                .args(["--verifying-key-hex", &vk_hex, "--json"])
+                .output()
+                .map_err(|e| format!("spawn audit verify-bundle: {e}"))?;
+            if !ver_out.status.success() {
+                return Err(format!(
+                    "audit verify-bundle failed: {}",
+                    String::from_utf8_lossy(&ver_out.stderr)
+                ));
+            }
+            let ver_json: Value = serde_json::from_slice(&ver_out.stdout)
+                .map_err(|e| format!("decode verify-bundle json: {e}"))?;
+            let row_count = ver_json["exported_row_count"]
+                .as_u64()
+                .ok_or_else(|| "missing exported_row_count".to_owned())?;
+            if ver_json["ok"] != true
+                || ver_json["pinned_key_verified"] != true
+                || row_count < 1
+                || ver_json["org_mdm_sha256"] != expected_mdm_sha
+                || ver_json["advisory_db_sha256"] != expected_adv_sha
+                || ver_json["policy_bundle_sha256"] != expected_policy_sha
+            {
+                return Err(format!("unexpected verify-bundle output: {ver_json}"));
+            }
+
+            // 5. Wrong pinned key fails closed.
+            let wrong_vk = "00".repeat(32);
+            let wrong_out = Command::new(&srx_bin)
+                .args(["audit", "verify-bundle"])
+                .arg(&proof_path)
+                .args(["--verifying-key-hex", &wrong_vk])
+                .output()
+                .map_err(|e| format!("spawn verify-bundle wrong key: {e}"))?;
+            if wrong_out.status.success() {
+                return Err("verify-bundle accepted wrong pinned key".to_owned());
+            }
+
+            // 6. Mutating 1 char of envelope.payload fails closed.
+            let mut tampered = proof_json;
+            let payload_b64 = tampered["envelope"]["payload"]
+                .as_str()
+                .ok_or_else(|| "missing envelope.payload".to_owned())?
+                .to_owned();
+            let flipped = if let Some(rest) = payload_b64.strip_prefix('A') {
+                format!("B{rest}")
+            } else {
+                let rest = payload_b64
+                    .get(1..)
+                    .ok_or_else(|| "envelope.payload too short".to_owned())?;
+                format!("A{rest}")
+            };
+            tampered["envelope"]["payload"] = Value::String(flipped);
+            let tampered_path = base_t.join("proof-tampered.json");
+            let tampered_bytes = serde_json::to_vec(&tampered)
+                .map_err(|e| format!("encode tampered bundle: {e}"))?;
+            fs::write(&tampered_path, tampered_bytes)
+                .map_err(|e| format!("write tampered bundle: {e}"))?;
+            let tampered_out = Command::new(&srx_bin)
+                .args(["audit", "verify-bundle"])
+                .arg(&tampered_path)
+                .args(["--verifying-key-hex", &vk_hex])
+                .output()
+                .map_err(|e| format!("spawn verify-bundle tampered: {e}"))?;
+            if tampered_out.status.success() {
+                return Err("verify-bundle accepted tampered payload".to_owned());
             }
             Ok(())
         })
