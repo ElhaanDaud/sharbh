@@ -40,8 +40,9 @@ use srx_editor::{KeymapMode, ModalEngine, ModalKey, TextBuffer};
 use srx_icons::theme::{Rgba8, ThemeId, ThemePolarity};
 use srx_kit::{
     DiffReviewController, DiffScopeMode, DpadDir, OverlayKind, PacingTier, PartFlushReport,
-    PartRegion, PlanDagLayout, RenderBudget, ReviewHunkEntry, SurfaceError, SwarmSlashCommand,
-    UiIntent, WorkspaceMode, parse_mermaid_flowchart_to_board, parse_swarm_slash_command,
+    PartRegion, PlanDagLayout, PlanProposalReviewModel, RenderBudget, ReviewHunkEntry,
+    SurfaceError, SwarmSlashCommand, UiIntent, WorkspaceMode, parse_mermaid_flowchart_to_board,
+    parse_swarm_slash_command,
 };
 use srx_proto::{
     ActionRisk, ApprovalDecideReq, ChangeId, GateResolveReq, GateStatus, IndexStatusResp,
@@ -2926,6 +2927,40 @@ impl SharbhDesktopView {
             }
         }
         Ok(())
+    }
+
+    /// Toggles selection for one proposal checklist entry and updates status feedback.
+    pub fn toggle_proposal_entry(&mut self, index: usize) -> bool {
+        let Some(review) = self.shell.proposal_review.as_mut() else {
+            return false;
+        };
+        let state = review.toggle_entry(index);
+        self.status_message = format!(
+            "Proposal selection: {}/{}.",
+            review.selected_count(),
+            review.total_count()
+        );
+        state
+    }
+
+    /// Selects every entry in the active proposal checklist.
+    pub fn select_all_proposal_entries(&mut self) {
+        if let Some(review) = self.shell.proposal_review.as_mut() {
+            review.select_all();
+            self.status_message = format!(
+                "Proposal selection: {}/{}.",
+                review.selected_count(),
+                review.total_count()
+            );
+        }
+    }
+
+    /// Clears selection on every entry in the active proposal checklist.
+    pub fn clear_all_proposal_entries(&mut self) {
+        if let Some(review) = self.shell.proposal_review.as_mut() {
+            review.clear_all();
+            self.status_message = format!("Proposal selection: 0/{}.", review.total_count());
+        }
     }
 
     /// Discards the currently open proposal review batch.
@@ -8477,8 +8512,9 @@ impl SharbhDesktopView {
 
         let proposal_panel = match &self.shell.proposal_review {
             Some(review) => {
-                let selected_count = review.selected.iter().filter(|flag| **flag).count();
-                div()
+                let selected_count = review.selected_count();
+                let total_count = review.total_count();
+                let mut card = div()
                     .flex()
                     .flex_col()
                     .gap_1()
@@ -8488,13 +8524,112 @@ impl SharbhDesktopView {
                     .border_1()
                     .border_color(rgba8_to_gpui(chrome.border_subtle))
                     .text_xs()
-                    .text_color(rgba8_to_gpui(chrome.fg_primary))
-                    .child(format!(
-                        "Active Proposal: {} entry(s), {} selected, {} tainted source(s)",
-                        review.batch.entries.len(),
-                        selected_count,
-                        review.batch.tainted_sources.len()
-                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .child(format!(
+                                        "Active Proposal: {total_count} entry(s), {selected_count} selected, {} tainted source(s)",
+                                        review.batch.tainted_sources.len()
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .id("plan-prop-all")
+                                            .px_1()
+                                            .rounded_sm()
+                                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                            .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.select_all_proposal_entries();
+                                                cx.notify();
+                                            }))
+                                            .child("All"),
+                                    )
+                                    .child(
+                                        div()
+                                            .id("plan-prop-none")
+                                            .px_1()
+                                            .rounded_sm()
+                                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                            .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.clear_all_proposal_entries();
+                                                cx.notify();
+                                            }))
+                                            .child("None"),
+                                    )
+                                    .child(
+                                        div()
+                                            .id("plan-prop-discard")
+                                            .px_1()
+                                            .rounded_sm()
+                                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                            .text_color(rgba8_to_gpui(chrome.status_fail))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.discard_active_proposal();
+                                                cx.notify();
+                                            }))
+                                            .child("Discard"),
+                                    ),
+                            ),
+                    );
+                for (idx, entry) in review.batch.entries.iter().take(32).enumerate() {
+                    let checked = review.is_selected(idx);
+                    let marker = if checked { "[x]" } else { "[ ]" };
+                    let label = PlanProposalReviewModel::entry_label(entry);
+                    card = card.child(
+                        div()
+                            .id(SharedString::from(format!("plan-prop-row-{idx}")))
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_2()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .hover(|s| s.bg(rgba8_to_gpui(chrome.bg_hover)))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.toggle_proposal_entry(idx);
+                                cx.notify();
+                            }))
+                            .child(
+                                div()
+                                    .text_color(rgba8_to_gpui(if checked {
+                                        chrome.accent_primary
+                                    } else {
+                                        chrome.fg_muted
+                                    }))
+                                    .child(marker),
+                            )
+                            .child(
+                                div()
+                                    .text_color(rgba8_to_gpui(if checked {
+                                        chrome.fg_primary
+                                    } else {
+                                        chrome.fg_muted
+                                    }))
+                                    .child(label),
+                            ),
+                    );
+                }
+                card
             }
             None => div()
                 .flex()
@@ -11071,5 +11206,47 @@ diff --git a/src/net.rs b/src/net.rs
             })
             .unwrap_or_else(|e| panic!("install plugin: {e}"));
         assert!(view.shell.subsystems().plugins.visible_plugins()[0].installed);
+    }
+
+    #[test]
+    fn proposal_checklist_toggle_select_all_and_clear_updates_status() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        let id = srx_proto::PlanItemId([1u8; 16]);
+        let batch = srx_proto::PlanProposalBatch {
+            entries: vec![
+                srx_proto::PlanProposalEntry {
+                    expected_blake3: None,
+                    op: srx_proto::PlanOp::CreateTask {
+                        id,
+                        key: "t-1".to_owned(),
+                        kind: srx_proto::PlanKind::Task,
+                        title: "First".to_owned(),
+                        priority: None,
+                        epic: None,
+                        depends_on: Vec::new(),
+                        labels: Vec::new(),
+                        body_cas: None,
+                    },
+                },
+                srx_proto::PlanProposalEntry {
+                    expected_blake3: None,
+                    op: srx_proto::PlanOp::PatchBody {
+                        id,
+                        body_diff: "+ok".to_owned(),
+                    },
+                },
+            ],
+            tainted_sources: Vec::new(),
+            bundle_blake3: srx_proto::ContentDigest([0u8; 32]),
+        };
+        view.shell.open_proposal_review(batch, None);
+        assert!(!view.toggle_proposal_entry(1));
+        assert_eq!(view.status_message, "Proposal selection: 1/2.");
+        view.clear_all_proposal_entries();
+        assert_eq!(view.status_message, "Proposal selection: 0/2.");
+        view.select_all_proposal_entries();
+        assert_eq!(view.status_message, "Proposal selection: 2/2.");
+        view.discard_active_proposal();
+        assert!(view.shell.proposal_review.is_none());
     }
 }

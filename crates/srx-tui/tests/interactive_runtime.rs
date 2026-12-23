@@ -470,3 +470,118 @@ fn header_renders_ambient_usage_and_breaker_badge() {
         .collect();
     assert!(screen.contains("12.5k tok · $0.45/$0.50 [OPEN]"));
 }
+
+#[test]
+fn dag_pane_proposal_checklist_navigation_toggle_and_render() {
+    let mut app = TuiApp::new();
+    let ctx = PathRedactionContext::default();
+    let id = srx_proto::PlanItemId([0xDE, 0xAD, 0xBE, 0xEF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    let batch = srx_proto::PlanProposalBatch {
+        entries: vec![
+            srx_proto::PlanProposalEntry {
+                expected_blake3: None,
+                op: srx_proto::PlanOp::CreateTask {
+                    id,
+                    key: "t-plan".to_owned(),
+                    kind: srx_proto::PlanKind::Task,
+                    title: "Ship checklist".to_owned(),
+                    priority: None,
+                    epic: None,
+                    depends_on: Vec::new(),
+                    labels: Vec::new(),
+                    body_cas: None,
+                },
+            },
+            srx_proto::PlanProposalEntry {
+                expected_blake3: None,
+                op: srx_proto::PlanOp::PatchBody {
+                    id,
+                    body_diff: "+step".to_owned(),
+                },
+            },
+        ],
+        tainted_sources: Vec::new(),
+        bundle_blake3: srx_proto::ContentDigest([0u8; 32]),
+    };
+
+    app.open_proposal_review(batch, None);
+    app.active_pane = srx_tui::TuiPane::DagPlan;
+
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Char('j'), KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Char(' '), KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    let Some(review) = app.proposal_review.as_ref() else {
+        panic!("expected active proposal review");
+    };
+    assert_eq!(review.cursor, 1);
+    assert_eq!(review.selected, vec![true, false]);
+
+    let mut term = ratatui::Terminal::new(ratatui::backend::TestBackend::new(160, 40))
+        .unwrap_or_else(|e| panic!("init dag terminal: {e}"));
+    term.draw(|f| srx_tui::render_app(f, &app))
+        .unwrap_or_else(|e| panic!("render dag checklist: {e}"));
+    let screen: String = term
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect();
+    assert!(screen.contains("[x]"));
+    assert!(screen.contains("[ ]"));
+    assert!(screen.contains("t-plan"));
+    assert!(screen.contains("Ship checklist"));
+
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Char('c'), KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    assert_eq!(
+        app.proposal_review.as_ref().map(|r| r.selected_count()),
+        Some(0)
+    );
+
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Char('a'), KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    assert_eq!(
+        app.proposal_review.as_ref().map(|r| r.selected_count()),
+        Some(2)
+    );
+
+    for ch in "/plan-discard".chars() {
+        handle_key_event(
+            &mut app,
+            key(KeyCode::Char(ch), KeyModifiers::NONE),
+            &ctx,
+            None,
+            None,
+        );
+    }
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    assert!(app.proposal_review.is_none());
+}

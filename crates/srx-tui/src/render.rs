@@ -252,7 +252,48 @@ fn render_chat(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
 }
 
 fn render_dag(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
-    let lines: Vec<Line<'_>> = match app.plan_view_mode {
+    let spec = app.theme.spec;
+    let mut lines: Vec<Line<'_>> = Vec::new();
+    if let Some(review) = &app.proposal_review {
+        let accent_style = fg_style(
+            spec.ansi().role_accent,
+            spec.chrome().accent_primary,
+            idx256_for_role(spec, spec.ansi().role_accent),
+            app.output_cap,
+        )
+        .add_modifier(Modifier::BOLD);
+        let pass_style = fg_style(
+            spec.ansi().role_pass,
+            spec.chrome().status_pass,
+            idx256_for_role(spec, spec.ansi().role_pass),
+            app.output_cap,
+        );
+        let muted_style = fg_style(
+            spec.ansi().role_muted,
+            spec.chrome().fg_muted,
+            idx256_for_role(spec, spec.ansi().role_muted),
+            app.output_cap,
+        );
+        for raw in review.render_checklist_lines() {
+            let clean = app.scrub_text(&raw);
+            let style = if review.has_tainted_sources() && clean.contains("tainted_sources=") {
+                safety_badge_style(spec, false, app.output_cap)
+            } else if raw.starts_with('>') {
+                accent_style
+            } else if clean.contains("[x]") {
+                pass_style
+            } else {
+                muted_style
+            };
+            lines.push(Line::from(Span::styled(clean, style)));
+        }
+        lines.push(Line::from(Span::styled(
+            "Keys (DAG, empty input): j/k move | Space toggle | a all | c clear | /plan-apply | /plan-discard",
+            muted_style,
+        )));
+        lines.push(Line::from(Span::styled("---", muted_style)));
+    }
+    let body_lines: Vec<Line<'_>> = match app.plan_view_mode {
         crate::PlanViewMode::DagTree => app
             .dag_lines
             .iter()
@@ -287,6 +328,7 @@ fn render_dag(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
             ]
         }
     };
+    lines.extend(body_lines);
     let widget = Paragraph::new(lines)
         .block(pane_block(TuiPane::DagPlan, app))
         .wrap(Wrap { trim: true });

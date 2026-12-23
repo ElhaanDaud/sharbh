@@ -722,6 +722,7 @@ pub enum ProposalReviewAction {
 pub struct PlanProposalReviewModel {
     pub batch: srx_proto::PlanProposalBatch,
     pub selected: Vec<bool>,
+    pub cursor: usize,
     pub expanded_alias: Option<(String, String)>,
     pub declassification: Option<srx_proto::DeclassificationReceipt>,
 }
@@ -736,9 +737,149 @@ impl PlanProposalReviewModel {
         Self {
             batch,
             selected: vec![true; count],
+            cursor: 0,
             expanded_alias,
             declassification: None,
         }
+    }
+
+    /// Returns the number of currently selected proposal entries.
+    pub fn selected_count(&self) -> usize {
+        self.selected.iter().filter(|&&s| s).count()
+    }
+
+    /// Returns the total number of proposal entries.
+    pub fn total_count(&self) -> usize {
+        self.batch.entries.len()
+    }
+
+    /// Returns `true` when the entry at `index` is selected.
+    pub fn is_selected(&self, index: usize) -> bool {
+        self.selected.get(index).copied().unwrap_or(false)
+    }
+
+    /// Selects every proposal entry.
+    pub fn select_all(&mut self) {
+        self.selected.fill(true);
+    }
+
+    /// Clears selection on every proposal entry.
+    pub fn clear_all(&mut self) {
+        self.selected.fill(false);
+    }
+
+    /// Moves the keyboard cursor by `delta`, wrapping across `0..len`.
+    pub fn move_cursor(&mut self, delta: isize) -> usize {
+        let len = self.batch.entries.len();
+        if len == 0 {
+            self.cursor = 0;
+            return 0;
+        }
+        let next = (self.cursor as isize + delta).rem_euclid(len as isize) as usize;
+        self.cursor = next;
+        next
+    }
+
+    /// Toggles selection at the current keyboard cursor and returns the new state.
+    pub fn toggle_cursor(&mut self) -> bool {
+        self.toggle_entry(self.cursor)
+    }
+
+    /// Formats a sanitized, single-line summary label for one proposal entry.
+    pub fn entry_label(entry: &srx_proto::PlanProposalEntry) -> String {
+        fn sanitize_inline(raw: &str, max_chars: usize) -> String {
+            let clean: String = raw
+                .chars()
+                .filter(|c| !c.is_control() && !crate::overlay::is_bidi_or_invisible_control(*c))
+                .collect();
+            let trimmed = clean.trim();
+            if trimmed.chars().count() > max_chars {
+                let mut out: String = trimmed.chars().take(max_chars).collect();
+                out.push_str("...");
+                out
+            } else {
+                trimmed.to_owned()
+            }
+        }
+
+        fn short_item_id(id: srx_proto::PlanItemId) -> String {
+            format!(
+                "{:02x}{:02x}{:02x}{:02x}",
+                id.0[0], id.0[1], id.0[2], id.0[3]
+            )
+        }
+
+        match &entry.op {
+            srx_proto::PlanOp::CreateTask {
+                key, kind, title, ..
+            } => {
+                let kind_str = match kind {
+                    srx_proto::PlanKind::Epic => "epic",
+                    srx_proto::PlanKind::Task => "task",
+                    srx_proto::PlanKind::Bug => "bug",
+                    srx_proto::PlanKind::Chore => "chore",
+                };
+                format!(
+                    "Create {kind_str} {}: {}",
+                    sanitize_inline(key, 24),
+                    sanitize_inline(title, 64)
+                )
+            }
+            srx_proto::PlanOp::SetScalarField {
+                id,
+                field,
+                value_json,
+            } => {
+                let field_str = match field {
+                    srx_proto::PlanScalarField::Title => "title",
+                    srx_proto::PlanScalarField::Status => "status",
+                    srx_proto::PlanScalarField::Priority => "priority",
+                    srx_proto::PlanScalarField::Epic => "epic",
+                    srx_proto::PlanScalarField::Labels => "labels",
+                };
+                format!(
+                    "Set {field_str} on {} = {}",
+                    short_item_id(*id),
+                    sanitize_inline(value_json, 40)
+                )
+            }
+            srx_proto::PlanOp::AddDep { id, blocker } => {
+                format!(
+                    "Add dep {} -> {}",
+                    short_item_id(*id),
+                    short_item_id(*blocker)
+                )
+            }
+            srx_proto::PlanOp::RemoveDep { id, blocker } => {
+                format!(
+                    "Remove dep {} -x {}",
+                    short_item_id(*id),
+                    short_item_id(*blocker)
+                )
+            }
+            srx_proto::PlanOp::PatchBody { id, body_diff } => {
+                format!("Patch body {} ({} B)", short_item_id(*id), body_diff.len())
+            }
+        }
+    }
+
+    /// Renders sanitized checklist lines with cursor marker and selection checkboxes.
+    pub fn render_checklist_lines(&self) -> Vec<String> {
+        let mut lines: Vec<String> = self
+            .render_diff_summary()
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        for (idx, entry) in self.batch.entries.iter().enumerate() {
+            let marker = if idx == self.cursor { ">" } else { " " };
+            let check = if self.is_selected(idx) { "x" } else { " " };
+            lines.push(format!(
+                "{marker} [{check}] {}. {}",
+                idx + 1,
+                Self::entry_label(entry)
+            ));
+        }
+        lines
     }
 
     /// Toggles selection for `index` and returns the new selection state.
@@ -924,5 +1065,107 @@ flowchart TD
         let layout = board.compute_layout(false, &[]);
         assert!(layout.cycle_edges >= 1);
         assert!(board.edges.iter().any(|e| e.cycle_conflict));
+    }
+
+    #[test]
+    fn proposal_checklist_toggles_cursor_select_clear_and_sanitizes_labels() {
+        let id_a =
+            srx_proto::PlanItemId([0xAA, 0xBB, 0xCC, 0xDD, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+        let id_b =
+            srx_proto::PlanItemId([0x11, 0x22, 0x33, 0x44, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]);
+        let batch = srx_proto::PlanProposalBatch {
+            entries: vec![
+                srx_proto::PlanProposalEntry {
+                    expected_blake3: None,
+                    op: srx_proto::PlanOp::CreateTask {
+                        id: id_a,
+                        key: "t-1\x1b[31m".to_owned(),
+                        kind: srx_proto::PlanKind::Task,
+                        title: "Build\u{202E} checklist\nnow".to_owned(),
+                        priority: None,
+                        epic: None,
+                        depends_on: Vec::new(),
+                        labels: Vec::new(),
+                        body_cas: None,
+                    },
+                },
+                srx_proto::PlanProposalEntry {
+                    expected_blake3: None,
+                    op: srx_proto::PlanOp::SetScalarField {
+                        id: id_a,
+                        field: srx_proto::PlanScalarField::Status,
+                        value_json: "\"todo\"".to_owned(),
+                    },
+                },
+                srx_proto::PlanProposalEntry {
+                    expected_blake3: None,
+                    op: srx_proto::PlanOp::AddDep {
+                        id: id_a,
+                        blocker: id_b,
+                    },
+                },
+                srx_proto::PlanProposalEntry {
+                    expected_blake3: None,
+                    op: srx_proto::PlanOp::RemoveDep {
+                        id: id_a,
+                        blocker: id_b,
+                    },
+                },
+                srx_proto::PlanProposalEntry {
+                    expected_blake3: None,
+                    op: srx_proto::PlanOp::PatchBody {
+                        id: id_b,
+                        body_diff: "+line".to_owned(),
+                    },
+                },
+            ],
+            tainted_sources: Vec::new(),
+            bundle_blake3: srx_proto::ContentDigest([0u8; 32]),
+        };
+
+        let mut model = PlanProposalReviewModel::new(batch, None);
+        assert_eq!(model.total_count(), 5);
+        assert_eq!(model.selected_count(), 5);
+        assert_eq!(model.cursor, 0);
+
+        let first_label = PlanProposalReviewModel::entry_label(&model.batch.entries[0]);
+        assert!(!first_label.contains('\x1b'));
+        assert!(!first_label.contains('\u{202E}'));
+        assert!(!first_label.contains('\n'));
+        assert!(first_label.starts_with("Create task t-1"));
+
+        assert_eq!(model.move_cursor(-1), 4);
+        assert_eq!(model.move_cursor(1), 0);
+        assert_eq!(model.move_cursor(1), 1);
+        assert!(!model.toggle_cursor());
+        assert!(!model.is_selected(1));
+        assert_eq!(model.selected_count(), 4);
+
+        let lines = model.render_checklist_lines();
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.starts_with("> [ ] 2. Set status on aabbccdd"))
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.contains("Add dep aabbccdd -> 11223344"))
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.contains("Remove dep aabbccdd -x 11223344"))
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.contains("Patch body 11223344 (5 B)"))
+        );
+
+        model.clear_all();
+        assert_eq!(model.selected_count(), 0);
+        model.select_all();
+        assert_eq!(model.selected_count(), 5);
     }
 }

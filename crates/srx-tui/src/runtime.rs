@@ -299,6 +299,42 @@ pub fn handle_key_event(
         app.overlay = crate::app::TuiOverlay::None;
         return TuiLoopAction::Continue;
     }
+    if app.active_pane == crate::app::TuiPane::DagPlan
+        && app.composer.buffer.is_empty()
+        && !key.modifiers.contains(KeyModifiers::CONTROL)
+        && !key.modifiers.contains(KeyModifiers::ALT)
+        && let Some(review) = app.proposal_review.as_mut()
+    {
+        match key.code {
+            KeyCode::Down | KeyCode::Char('j') => {
+                review.move_cursor(1);
+                return TuiLoopAction::Continue;
+            }
+            KeyCode::Up | KeyCode::Char('k') => {
+                review.move_cursor(-1);
+                return TuiLoopAction::Continue;
+            }
+            KeyCode::Char(' ') => {
+                review.toggle_cursor();
+                let (sel, total) = (review.selected_count(), review.total_count());
+                app.push_chat_line(&format!("[plan] Selected {sel}/{total} steps."));
+                return TuiLoopAction::Continue;
+            }
+            KeyCode::Char('a') => {
+                review.select_all();
+                let total = review.total_count();
+                app.push_chat_line(&format!("[plan] Selected all {total} steps."));
+                return TuiLoopAction::Continue;
+            }
+            KeyCode::Char('c') => {
+                review.clear_all();
+                let total = review.total_count();
+                app.push_chat_line(&format!("[plan] Cleared all steps (0/{total})."));
+                return TuiLoopAction::Continue;
+            }
+            _ => {}
+        }
+    }
 
     match (key.code, key.modifiers) {
         (KeyCode::Char('q'), mods) if mods.contains(KeyModifiers::CONTROL) => {
@@ -609,6 +645,14 @@ pub fn dispatch_submitted_line(
                 }
             } else {
                 app.push_chat_line("[srxd] Standalone mode (no --state-dir configured).");
+            }
+        }
+        "/plan-discard" => {
+            if app.proposal_review.is_some() {
+                app.discard_proposal_review();
+                app.push_chat_line("[plan] Discarded active proposal.");
+            } else {
+                app.push_chat_line("[plan] No active proposal.");
             }
         }
         _ => match app.handle_slash_command(trimmed, ctx.clone()) {

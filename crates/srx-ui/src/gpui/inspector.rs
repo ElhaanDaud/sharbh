@@ -9,7 +9,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
 use srx_icons::IconStyle;
-use srx_kit::DiffHunkRisk;
+use srx_kit::{DiffHunkRisk, PlanProposalReviewModel};
 use srx_proto::GateStatus;
 
 /// Renders the collapsible 328 px right contextual inspector panel.
@@ -503,8 +503,179 @@ fn render_plan_body(
     view: &SharbhDesktopView,
     cx: &mut Context<'_, SharbhDesktopView>,
 ) -> impl IntoElement {
-    let chrome = view.shell.active_theme().chrome();
+    let theme_id = view.shell.theme_id();
+    let spec = view.shell.active_theme();
+    let chrome = spec.chrome();
+    let border = chrome_border(theme_id, chrome);
+    let kiosk = view.shell.is_kiosk_tv();
     let mut col = div().flex().flex_col().gap_2();
+
+    if let Some(review) = &view.shell.proposal_review {
+        let sel = review.selected_count();
+        let total = review.total_count();
+        let tainted = review.has_tainted_sources();
+        let mut card = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .p_2()
+            .rounded_sm()
+            .bg(rgba8(chrome.bg_elevated))
+            .border_1()
+            .border_color(rgba8(border))
+            .text_xs()
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgba8(chrome.fg_primary))
+                            .child(format!("Plan Preview ({sel}/{total})")),
+                    )
+                    .when(tainted, |el| {
+                        el.child(
+                            div()
+                                .text_color(rgba8(cedar_capsule(spec).border()))
+                                .child("[TAINTED]"),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_1()
+                    .child(
+                        div()
+                            .id("insp-plan-prop-all")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(chrome.bg_recessed))
+                            .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                            .text_color(rgba8(chrome.accent_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.select_all_proposal_entries();
+                                cx.notify();
+                            }))
+                            .child("All"),
+                    )
+                    .child(
+                        div()
+                            .id("insp-plan-prop-none")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(chrome.bg_recessed))
+                            .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                            .text_color(rgba8(chrome.fg_secondary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.clear_all_proposal_entries();
+                                cx.notify();
+                            }))
+                            .child("None"),
+                    )
+                    .when(!kiosk, |el| {
+                        el.child(
+                            div()
+                                .id("insp-plan-prop-apply")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8(if sel > 0 {
+                                    chrome.accent_primary
+                                } else {
+                                    chrome.bg_recessed
+                                }))
+                                .text_color(rgba8(if sel > 0 {
+                                    chrome.accent_on_primary
+                                } else {
+                                    chrome.fg_muted
+                                }))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.apply_active_proposal();
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Apply"),
+                        )
+                    })
+                    .child(
+                        div()
+                            .id("insp-plan-prop-discard")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(chrome.bg_recessed))
+                            .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                            .text_color(rgba8(chrome.status_fail))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.discard_active_proposal();
+                                cx.notify();
+                            }))
+                            .child("Discard"),
+                    ),
+            );
+        if sel > 0 && sel < total {
+            card = card.child(
+                div()
+                    .text_color(rgba8(chrome.fg_muted))
+                    .child("Partial selection requires refreshed batch digest before apply."),
+            );
+        }
+        for (idx, entry) in review.batch.entries.iter().take(32).enumerate() {
+            let checked = review.is_selected(idx);
+            let marker = if checked { "[x]" } else { "[ ]" };
+            let label = PlanProposalReviewModel::entry_label(entry);
+            card = card.child(
+                div()
+                    .id(SharedString::from(format!("insp-plan-prop-row-{idx}")))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .px_1()
+                    .py_1()
+                    .rounded_sm()
+                    .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.toggle_proposal_entry(idx);
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .text_color(rgba8(if checked {
+                                chrome.accent_primary
+                            } else {
+                                chrome.fg_muted
+                            }))
+                            .child(marker),
+                    )
+                    .child(
+                        div()
+                            .text_color(rgba8(if checked {
+                                chrome.fg_primary
+                            } else {
+                                chrome.fg_muted
+                            }))
+                            .child(label),
+                    ),
+            );
+        }
+        col = col.child(card);
+    }
+
     col = col.child(
         div()
             .id("insp-plan-load")
