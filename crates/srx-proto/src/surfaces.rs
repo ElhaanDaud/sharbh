@@ -28,6 +28,7 @@ pub enum SpanBucket {
     LocalTool = 5,
     OfflineTransferIo = 6,
     ProximityRadio = 7,
+    MeshOffload = 8,
 }
 
 /// Typed internal telemetry span mapped by `srx-telemetry` only.
@@ -609,6 +610,26 @@ pub enum TargetKind {
     K8s = 3,
     EvalRunner = 4,
     CloudVm = 5,
+    MeshPeer = 6,
+}
+
+/// Typed non-code hold reason emitted with `HOLD_EXIT_CODE = 75` (`specs/compute.md`, `design/mesh.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum HoldReason {
+    TransportLost,
+    FetchExpired,
+    PoolSaturated,
+    PlatformUnavailable,
+    HostKeyMismatch,
+    SpendCapHeld,
+    QuotaExhausted,
+    CloudProvisionTimeout,
+    TransferCapExceeded,
+    PolicyDenied,
+    DonorPreempted,
+    DonorCooldown,
+    RelayCapExceeded,
+    DirtyWorktree,
 }
 
 /// Native platform descriptor.

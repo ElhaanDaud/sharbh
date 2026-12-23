@@ -16,6 +16,7 @@ pub mod ids;
 #[cfg(feature = "std")]
 pub mod ipc;
 pub mod llm;
+pub mod mesh;
 pub mod offsets;
 pub mod osc;
 pub mod plan;
@@ -48,6 +49,7 @@ pub use ipc::{LocalRpcClient, UnixUdsTransport};
 #[cfg(all(feature = "std", windows))]
 pub use ipc::{WindowsPipeTransport, verify_windows_admin_owned_handle};
 pub use llm::*;
+pub use mesh::*;
 pub use offsets::*;
 pub use osc::{MAX_OSC_BYTES, Osc133Marker, Osc7501State, OscEvent, parse_osc_sequence};
 pub use plan::*;

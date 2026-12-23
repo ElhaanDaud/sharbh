@@ -202,6 +202,7 @@ bitflags! {
         const AIRGAP_BUNDLE_V1      = 1 << 21;
         const PROXIMITY_V1          = 1 << 22;
         const MORPH_FIDELITY_V1     = 1 << 23;
+        const COMPUTE_MESH_V1       = 1 << 24;
     }
 }
 
@@ -216,6 +217,12 @@ pub const EXT_TAG_OFFLINE_DEPOT_ID: u16 = 0x0003;
 
 /// Non-critical extension TLV tag identifying an orthogonal BLE 5 proximity session (`ADR-0018`).
 pub const EXT_TAG_PROXIMITY_SESSION: u16 = 0x0004;
+
+/// Non-critical extension TLV tag identifying a compute-mesh job context (`design/mesh.md`).
+pub const EXT_TAG_MESH_JOB_CTX: u16 = 0x0005;
+
+/// Typed exit code emitted when a job or turn ends in `AvailabilityHold` (`specs/compute.md`).
+pub const HOLD_EXIT_CODE: i32 = 75;
 
 /// Maximum grammar constraint payload size in bytes (`4 KiB`).
 pub const MAX_GRAMMAR_BYTES: usize = 4096;
@@ -333,6 +340,23 @@ pub mod rpc_kind {
     pub const CMD_BLOB_WORKER_PROGRESS: u16 = 0x0A19;
     pub const CMD_BLOB_WORKER_SOFT_UNLOAD: u16 = 0x0A1A;
     pub const VOICE_START: u16 = 0x0A20;
+    // Decentralized compute and inference mesh (`design/mesh.md`, `0x0B00..=0x0B0F`).
+    pub const CMD_MESH_ENABLE: u16 = 0x0B00;
+    pub const CMD_MESH_DISABLE: u16 = 0x0B01;
+    pub const CMD_MESH_STATUS: u16 = 0x0B02;
+    pub const CMD_MESH_PAUSE: u16 = 0x0B03;
+    pub const CMD_MESH_EVICT: u16 = 0x0B04;
+    pub const CMD_MESH_EXPLAIN: u16 = 0x0B05;
+    pub const CMD_MESH_DIAG: u16 = 0x0B06;
+    pub const CMD_MESH_PROBE_PEERS: u16 = 0x0B07;
+    pub const CMD_MESH_TRY_RESERVE: u16 = 0x0B08;
+    pub const CMD_MESH_CANCEL_LEASE: u16 = 0x0B09;
+    pub const CMD_MESH_SUBMIT_JOB: u16 = 0x0B0A;
+    pub const CMD_MESH_STREAM_INFER: u16 = 0x0B0B;
+    pub const CMD_MESH_VERIFY_STAGED_BLOB: u16 = 0x0B0C;
+    pub const CMD_MESH_LIST_PEERS: u16 = 0x0B0D;
+    pub const CMD_MESH_UPDATE_PEER_TRUST: u16 = 0x0B0E;
+    pub const CMD_MESH_HEARTBEAT: u16 = 0x0B0F;
     pub const DREAM_START: u16 = 0x0BE0;
     pub const DESIGN_RANGE_START: u16 = 0x0C00;
     pub const PAIR_START: u16 = 0x0D01;

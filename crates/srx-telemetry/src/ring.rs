@@ -213,6 +213,7 @@ fn bucket_label(bucket: SpanBucket) -> &'static str {
         SpanBucket::LocalTool => "local_tool",
         SpanBucket::OfflineTransferIo => "offline_transfer_io",
         SpanBucket::ProximityRadio => "proximity_radio",
+        SpanBucket::MeshOffload => "mesh_offload",
     }
 }
 
