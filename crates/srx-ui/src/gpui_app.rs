@@ -73,6 +73,7 @@ pub enum InputTarget {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DesktopTab {
     Board,
+    Chat,
     Editor,
     Preview,
     Sessions,
@@ -82,6 +83,10 @@ pub enum DesktopTab {
     Approvals,
     Pairing,
     Report,
+    Schedules,
+    Plugins,
+    Browser,
+    Settings,
 }
 
 impl DesktopTab {
@@ -89,6 +94,7 @@ impl DesktopTab {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Board => "Board",
+            Self::Chat => "Chat",
             Self::Editor => "Editor",
             Self::Preview => "Preview",
             Self::Sessions => "Sessions",
@@ -98,6 +104,10 @@ impl DesktopTab {
             Self::Approvals => "Approvals",
             Self::Pairing => "Pairing",
             Self::Report => "Report",
+            Self::Schedules => "Schedules",
+            Self::Plugins => "Plugins",
+            Self::Browser => "Browser",
+            Self::Settings => "Settings",
         }
     }
 }
@@ -397,6 +407,7 @@ pub struct SharbhDesktopView {
     pub active_report_draft: Option<ReportDraft>,
     pub active_report_validation: Option<ReportValidationResult>,
     pub workspace: WorkspaceWorkbenchState,
+    pub ag: crate::antigravity::AntigravityDeskState,
     pub active_input: InputTarget,
     pub editor_line_buf: String,
     pub editor_find_buf: String,
@@ -506,6 +517,7 @@ impl SharbhDesktopView {
             active_report_draft: None,
             active_report_validation: None,
             workspace,
+            ag: crate::antigravity::AntigravityDeskState::default(),
             active_input: InputTarget::None,
             editor_line_buf: String::new(),
             editor_find_buf: String::new(),
@@ -2823,16 +2835,21 @@ impl SharbhDesktopView {
         let gates_badge = live
             .pending_approval_count
             .saturating_add(live.open_gate_count);
-        let items: [(DesktopTab, &str, &str); 10] = [
+        let items: [(DesktopTab, &str, &str); 15] = [
+            (DesktopTab::Chat, "MSG", "Chat"),
             (DesktopTab::Editor, "</>", "Code"),
             (DesktopTab::Board, "[]", "Board"),
             (DesktopTab::Diff, "+/-", "Diff"),
             (DesktopTab::Sessions, ">_", "Term"),
             (DesktopTab::Roadmap, "DAG", "Plan"),
+            (DesktopTab::Browser, "WEB", "Web"),
+            (DesktopTab::Schedules, "CRN", "Cron"),
+            (DesktopTab::Plugins, "EXT", "Plug"),
             (DesktopTab::Approvals, "(!)", "Gates"),
             (DesktopTab::Preview, "MD", "View"),
             (DesktopTab::Proposals, "PR", "Props"),
             (DesktopTab::Pairing, "KEY", "Pair"),
+            (DesktopTab::Settings, "CFG", "Cfg"),
             (DesktopTab::Report, "DOC", "Info"),
         ];
 
@@ -3877,7 +3894,7 @@ impl SharbhDesktopView {
                     .child(ws_results),
             );
         }
-        pane.child(body)
+        pane.child(self.render_ide_overlay_bar()).child(body)
     }
 
     fn render_preview_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
@@ -7041,6 +7058,7 @@ impl Render for SharbhDesktopView {
         let chrome = self.shell.active_theme().chrome();
         let body = match self.active_tab {
             DesktopTab::Board => self.render_board_tab(cx).into_any_element(),
+            DesktopTab::Chat => self.render_chat_tab(cx).into_any_element(),
             DesktopTab::Editor => self.render_editor_tab(cx).into_any_element(),
             DesktopTab::Preview => self.render_preview_tab(cx).into_any_element(),
             DesktopTab::Sessions => self.render_sessions_tab(cx).into_any_element(),
@@ -7050,6 +7068,10 @@ impl Render for SharbhDesktopView {
             DesktopTab::Approvals => self.render_approvals_tab(cx).into_any_element(),
             DesktopTab::Pairing => self.render_pairing_tab(cx).into_any_element(),
             DesktopTab::Report => self.render_report_tab(cx).into_any_element(),
+            DesktopTab::Schedules => self.render_schedules_tab(cx).into_any_element(),
+            DesktopTab::Plugins => self.render_plugins_tab(cx).into_any_element(),
+            DesktopTab::Browser => self.render_browser_tab(cx).into_any_element(),
+            DesktopTab::Settings => self.render_settings_tab(cx).into_any_element(),
         };
 
         let show_drawer = self.terminal_drawer_open && self.active_tab != DesktopTab::Sessions;
@@ -7104,8 +7126,12 @@ impl Render for SharbhDesktopView {
         if show_drawer {
             main_col = main_col.child(self.render_terminal_canvas(Some(drawer_height), cx));
         }
+        let mut middle = middle.child(main_col);
+        if self.ag.aux_pane_open {
+            middle = middle.child(self.render_aux_pane(cx));
+        }
         root.child(self.render_top_bar(cx))
-            .child(middle.child(main_col))
+            .child(middle)
             .child(self.render_footer())
     }
 }

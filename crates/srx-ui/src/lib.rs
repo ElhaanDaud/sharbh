@@ -3,6 +3,7 @@
 
 //! Desktop and TV kiosk `StranglerSeam` shell for Sharbh (`ADR-0001`, `specs/surfaces.md`).
 
+pub mod antigravity;
 pub mod backend;
 pub mod daemon;
 pub mod fonts;
@@ -16,6 +17,7 @@ pub mod state;
 pub mod terminal;
 pub mod workspace;
 
+pub use antigravity::AntigravityDeskState;
 pub use backend::{
     ACTIVE_TICK_HZ, GPU_RESET_TRIP_COUNT, GPU_RESET_WINDOW_SECS, GpuBackend, GpuCircuitBreaker,
     HEADLESS_FRAME_HEIGHT, HEADLESS_FRAME_WIDTH, HeadlessDesktopBackend, RgbaFrame, SurfaceBackend,

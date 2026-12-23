@@ -20,15 +20,17 @@ use srx_proto::{
 };
 #[cfg(unix)]
 use srx_proto::{
-    CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_CREATE, CMD_GATE_LIST, CMD_GATE_RESOLVE,
-    CMD_INDEX_STATUS, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE,
-    CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING,
-    CMD_PLAN_GRAPH, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST,
-    CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE,
-    CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_TASK_CREATE, CMD_TASK_LIST, CMD_VERIFY_SELF_TEST,
-    CMD_VERIFY_STATUS, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
-    CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, GateStatus, LocalRpcClient, SocketPlane,
-    rpc_kind,
+    CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_BROWSER_ADD_TO_CHAT, CMD_BROWSER_NAVIGATE,
+    CMD_BROWSER_OPEN, CMD_BROWSER_SNAPSHOT, CMD_CUSTOMIZATION_LIST, CMD_GATE_CREATE, CMD_GATE_LIST,
+    CMD_GATE_RESOLVE, CMD_INDEX_STATUS, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST,
+    CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE,
+    CMD_PING, CMD_PLAN_GRAPH, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST,
+    CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST,
+    CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_SESSION_KILL,
+    CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
+    CMD_TASK_CREATE, CMD_TASK_LIST, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS,
+    CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
+    CMD_WORKTREE_UPDATE_CARD, GateStatus, LocalRpcClient, SocketPlane, rpc_kind,
 };
 use std::path::{Path, PathBuf};
 
@@ -194,6 +196,18 @@ pub enum DesktopLiveAction {
     McpGrant(McpGrantReq),
     McpRevoke(McpRevokeReq),
     McpCall(McpCallReq),
+    UsageSummary,
+    ScheduleList,
+    ScheduleCreate(srx_proto::ScheduleCreateReq),
+    ScheduleDelete(srx_proto::ScheduleIdReq),
+    ScheduleToggle(srx_proto::ScheduleToggleReq),
+    ScheduleRunNow(srx_proto::ScheduleIdReq),
+    CustomizationList,
+    SessionFork(srx_proto::SessionForkReq),
+    BrowserOpen(srx_proto::BrowserOpenReq),
+    BrowserNavigate(srx_proto::BrowserNavigateReq),
+    BrowserSnapshot(srx_proto::BrowserSnapshotReq),
+    BrowserAddToChat(srx_proto::BrowserAddToChatReq),
 }
 
 impl DesktopLiveAction {
@@ -216,7 +230,11 @@ impl DesktopLiveAction {
             | Self::RelayStatus
             | Self::RelayProbe
             | Self::McpStatus
-            | Self::McpGrantsList(_) => false,
+            | Self::McpGrantsList(_)
+            | Self::UsageSummary
+            | Self::ScheduleList
+            | Self::CustomizationList
+            | Self::BrowserSnapshot(_) => false,
             Self::ProposePlan(req) => !req.dry_run,
             Self::DispatchWork(req) => !req.dry_run,
             Self::StartLoop(req) => !req.dry_run,
@@ -240,7 +258,15 @@ impl DesktopLiveAction {
             | Self::McpProbe(_)
             | Self::McpGrant(_)
             | Self::McpRevoke(_)
-            | Self::McpCall(_) => true,
+            | Self::McpCall(_)
+            | Self::ScheduleCreate(_)
+            | Self::ScheduleDelete(_)
+            | Self::ScheduleToggle(_)
+            | Self::ScheduleRunNow(_)
+            | Self::SessionFork(_)
+            | Self::BrowserOpen(_)
+            | Self::BrowserNavigate(_)
+            | Self::BrowserAddToChat(_) => true,
         }
     }
 }
@@ -282,6 +308,15 @@ pub enum DesktopLiveResult {
     McpGrant(McpGrantDto),
     McpRevoke(McpRevokeResp),
     McpCall(McpCallResp),
+    UsageSummary(srx_proto::UsageSummaryResp),
+    Schedules(Vec<srx_proto::ScheduleRecord>),
+    Schedule(srx_proto::ScheduleRecord),
+    ScheduleDeleted(bool),
+    Customizations(srx_proto::CustomizationListResp),
+    SessionForked(srx_proto::SessionForkResp),
+    BrowserJson(serde_json::Value),
+    BrowserSnapshot(srx_proto::BrowserSnapshotPayload),
+    BrowserSelection(srx_proto::BrowserSelectionPayload),
     Ack,
 }
 
@@ -583,6 +618,56 @@ impl DesktopDaemonClient {
                 CMD_MCP_CALL,
                 &req,
             )?)),
+            DesktopLiveAction::UsageSummary => Ok(DesktopLiveResult::UsageSummary(call_empty(
+                &mut client,
+                CMD_USAGE_SUMMARY,
+            )?)),
+            DesktopLiveAction::ScheduleList => Ok(DesktopLiveResult::Schedules(call_empty(
+                &mut client,
+                CMD_SCHEDULE_LIST,
+            )?)),
+            DesktopLiveAction::ScheduleCreate(req) => Ok(DesktopLiveResult::Schedule(call_json(
+                &mut client,
+                CMD_SCHEDULE_CREATE,
+                &req,
+            )?)),
+            DesktopLiveAction::ScheduleDelete(req) => {
+                let val: serde_json::Value = call_json(&mut client, CMD_SCHEDULE_DELETE, &req)?;
+                let deleted = val.get("deleted").and_then(serde_json::Value::as_bool).unwrap_or(false);
+                Ok(DesktopLiveResult::ScheduleDeleted(deleted))
+            }
+            DesktopLiveAction::ScheduleToggle(req) => Ok(DesktopLiveResult::Schedule(call_json(
+                &mut client,
+                CMD_SCHEDULE_TOGGLE,
+                &req,
+            )?)),
+            DesktopLiveAction::ScheduleRunNow(req) => Ok(DesktopLiveResult::Schedule(call_json(
+                &mut client,
+                CMD_SCHEDULE_RUN_NOW,
+                &req,
+            )?)),
+            DesktopLiveAction::CustomizationList => Ok(DesktopLiveResult::Customizations(
+                call_empty(&mut client, CMD_CUSTOMIZATION_LIST)?,
+            )),
+            DesktopLiveAction::SessionFork(req) => Ok(DesktopLiveResult::SessionForked(call_json(
+                &mut client,
+                CMD_SESSION_FORK,
+                &req,
+            )?)),
+            DesktopLiveAction::BrowserOpen(req) => Ok(DesktopLiveResult::BrowserJson(call_json(
+                &mut client,
+                CMD_BROWSER_OPEN,
+                &req,
+            )?)),
+            DesktopLiveAction::BrowserNavigate(req) => Ok(DesktopLiveResult::BrowserJson(
+                call_json(&mut client, CMD_BROWSER_NAVIGATE, &req)?,
+            )),
+            DesktopLiveAction::BrowserSnapshot(req) => Ok(DesktopLiveResult::BrowserSnapshot(
+                call_json(&mut client, CMD_BROWSER_SNAPSHOT, &req)?,
+            )),
+            DesktopLiveAction::BrowserAddToChat(req) => Ok(DesktopLiveResult::BrowserSelection(
+                call_json(&mut client, CMD_BROWSER_ADD_TO_CHAT, &req)?,
+            )),
         }
     }
 
