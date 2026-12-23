@@ -1215,8 +1215,8 @@ mod unix {
         let schedules = call_json::<Vec<ScheduleRecord>>(&mut client, CMD_SCHEDULE_LIST, &[])
             .unwrap_or_default();
         let schedule_count = schedules.len();
-        let subagents = call_json::<Vec<SubagentDto>>(&mut client, CMD_SUBAGENT_LIST, &[])
-            .unwrap_or_default();
+        let subagents =
+            call_json::<Vec<SubagentDto>>(&mut client, CMD_SUBAGENT_LIST, &[]).unwrap_or_default();
         let subagent_count = subagents.len();
         let customizations =
             call_json::<CustomizationListResp>(&mut client, CMD_CUSTOMIZATION_LIST, &[])

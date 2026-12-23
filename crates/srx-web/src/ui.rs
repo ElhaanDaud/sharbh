@@ -3378,8 +3378,7 @@ pub fn render_antigravity_workbench_html(
     };
 
     let schedule_rows = if daemon.schedules.is_empty() {
-        "<div class=\"audit-row\"><span class=\"badge\">No scheduled tasks.</span></div>"
-            .to_owned()
+        "<div class=\"audit-row\"><span class=\"badge\">No scheduled tasks.</span></div>".to_owned()
     } else {
         daemon
             .schedules
@@ -3508,7 +3507,11 @@ pub fn render_antigravity_workbench_html(
 <button class=\"btn btn-primary\" type=\"submit\">Save ADE Settings</button></form></div>\
 </div>",
             html_escape(ade_model),
-            if daemon.sandbox_enabled { " checked" } else { "" },
+            if daemon.sandbox_enabled {
+                " checked"
+            } else {
+                ""
+            },
         )
     } else {
         "<p class=\"badge\">Observer mode: read-only Antigravity ADE view.</p>".to_owned()

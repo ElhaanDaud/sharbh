@@ -8787,7 +8787,10 @@ fn dispatch(
                         ) {
                             Ok(r) => (
                                 "alert-ok",
-                                format!("Delivered to {} (inbox={}).", r.conversation_id, r.inbox_len),
+                                format!(
+                                    "Delivered to {} (inbox={}).",
+                                    r.conversation_id, r.inbox_len
+                                ),
                             ),
                             Err(e) => ("alert-bad", e.to_string()),
                         }
@@ -8805,7 +8808,10 @@ fn dispatch(
                                 kill_all,
                             },
                         ) {
-                            Ok(r) => ("alert-ok", format!("Killed {} subagent(s).", r.killed_count)),
+                            Ok(r) => (
+                                "alert-ok",
+                                format!("Killed {} subagent(s).", r.killed_count),
+                            ),
                             Err(e) => ("alert-bad", e.to_string()),
                         }
                     }
@@ -8818,7 +8824,10 @@ fn dispatch(
                         match create_daemon_schedule(
                             sd,
                             &ScheduleCreateReq {
-                                repo_root: form.get("repo_root").cloned().unwrap_or_else(|| ".".to_owned()),
+                                repo_root: form
+                                    .get("repo_root")
+                                    .cloned()
+                                    .unwrap_or_else(|| ".".to_owned()),
                                 cron_expr,
                                 one_shot_delay_secs: None,
                                 prompt_text,
@@ -8851,7 +8860,10 @@ fn dispatch(
                     "/workspace/daemon/schedules/run-now" => {
                         let automation_id = form.get("id").cloned().unwrap_or_default();
                         match run_daemon_schedule_now(sd, &ScheduleIdReq { automation_id }) {
-                            Ok(s) => ("alert-ok", format!("Triggered schedule {}.", s.automation_id)),
+                            Ok(s) => (
+                                "alert-ok",
+                                format!("Triggered schedule {}.", s.automation_id),
+                            ),
                             Err(e) => ("alert-bad", e.to_string()),
                         }
                     }
@@ -8897,8 +8909,10 @@ fn dispatch(
                             .unwrap_or_else(|| "rule".to_owned());
                         let slug = form.get("slug").cloned().unwrap_or_default();
                         let markdown = form.get("markdown").cloned().unwrap_or_default();
-                        let confirmed_sha256_hex =
-                            form.get("confirmed_sha256_hex").cloned().unwrap_or_default();
+                        let confirmed_sha256_hex = form
+                            .get("confirmed_sha256_hex")
+                            .cloned()
+                            .unwrap_or_default();
                         match apply_daemon_learn(
                             sd,
                             &LearnApplyReq {
@@ -9027,7 +9041,10 @@ fn dispatch(
                             .get("sandbox_enabled")
                             .is_some_and(|v| v == "1" || v == "true");
                         let req = AntigravitySettingsUpdateReq {
-                            active_model: form.get("active_model").filter(|s| !s.is_empty()).cloned(),
+                            active_model: form
+                                .get("active_model")
+                                .filter(|s| !s.is_empty())
+                                .cloned(),
                             thinking_level: form
                                 .get("thinking_level")
                                 .filter(|s| !s.is_empty())

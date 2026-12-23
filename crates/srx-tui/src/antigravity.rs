@@ -586,7 +586,10 @@ mod tests {
         );
         assert_eq!(app.overlay, TuiOverlay::AuxPane);
 
-        app.open_question("Choose preset", vec!["strict".to_owned(), "auto".to_owned()]);
+        app.open_question(
+            "Choose preset",
+            vec!["strict".to_owned(), "auto".to_owned()],
+        );
         assert_eq!(app.overlay, TuiOverlay::AskQuestion);
         assert_eq!(app.answer_question(1).as_deref(), Some("auto"));
         assert!(app.pending_question.is_none());

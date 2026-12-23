@@ -1021,7 +1021,10 @@ fn trinity_vectors_compile_and_render_offline_contact_sheet() {
     // Offline HTML contact sheet contains all 55 Trinity + 158 UI + 100 File IDs,
     // Apache-2.0 metadata, interactive controls, and zero external URLs.
     let html = render_icon_preview_html();
-    assert!(html.contains("Apache-2.0"), "missing Apache-2.0 license text");
+    assert!(
+        html.contains("Apache-2.0"),
+        "missing Apache-2.0 license text"
+    );
     assert!(!html.contains("Phase 3"), "stale Phase 3 title remains");
     assert!(!html.contains("MIT"), "stale MIT text remains");
     assert!(html.contains("id=\"q\""), "missing search input");

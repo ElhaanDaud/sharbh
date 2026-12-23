@@ -1092,8 +1092,12 @@ pub fn cmd_import_antigravity(args: ImportAntigravityArgs) -> Result<(), String>
     let mut applied = false;
     if args.apply {
         let dir = resolve_state_dir(args.state_dir);
-        let _: AntigravitySettingsDto =
-            client::rpc_call(&dir, SocketPlane::Client, CMD_SETTINGS_UPDATE, &mapped_request)?;
+        let _: AntigravitySettingsDto = client::rpc_call(
+            &dir,
+            SocketPlane::Client,
+            CMD_SETTINGS_UPDATE,
+            &mapped_request,
+        )?;
         applied = true;
     }
 
@@ -1235,8 +1239,8 @@ mod tests {
     }
 
     #[test]
-    fn import_rejects_symlink_and_workflows_cover_all_twelve() -> Result<(), Box<dyn std::error::Error>>
-    {
+    fn import_rejects_symlink_and_workflows_cover_all_twelve()
+    -> Result<(), Box<dyn std::error::Error>> {
         assert_eq!(BUILTIN_WORKFLOWS.len(), 12);
         let base = std::env::temp_dir().join(format!("srx-ag-imp-{}", std::process::id()));
         std::fs::create_dir_all(&base)?;

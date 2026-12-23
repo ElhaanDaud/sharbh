@@ -3713,9 +3713,7 @@ fn cmd_policy_keygen(
     diag::preflight_out_path(&out, force, "output key file")?;
     if let Some(vk_path) = verifying_key_out.as_deref() {
         if paths_collide(&out, vk_path) {
-            return Err(
-                "--verifying-key-out must not point to the same file as --out".to_owned(),
-            );
+            return Err("--verifying-key-out must not point to the same file as --out".to_owned());
         }
         diag::preflight_out_path(vk_path, force, "output verifying key file")?;
     }

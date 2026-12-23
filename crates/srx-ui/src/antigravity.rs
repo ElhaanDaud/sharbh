@@ -554,14 +554,22 @@ impl AntigravityDeskState {
         }
         for (cmd, label, card_kind) in [
             ("/goal", "Goal Loop", ThreadCardKind::CommandBlock),
-            ("/grill-me", "Requirements Interview", ThreadCardKind::Handoff),
+            (
+                "/grill-me",
+                "Requirements Interview",
+                ThreadCardKind::Handoff,
+            ),
             ("/teamwork", "Parallel Subagents", ThreadCardKind::Handoff),
             ("/boost", "Deep Reasoning", ThreadCardKind::CommandBlock),
             ("/learn", "Learn Draft", ThreadCardKind::ToolCall),
             ("/schedule", "Schedule Task", ThreadCardKind::CommandBlock),
             ("/browser", "Browser Action", ThreadCardKind::CommandBlock),
             ("/usage", "Models & Usage", ThreadCardKind::ToolCall),
-            ("/plugin", "Plugins & Customizations", ThreadCardKind::ToolCall),
+            (
+                "/plugin",
+                "Plugins & Customizations",
+                ThreadCardKind::ToolCall,
+            ),
             ("/settings", "Settings", ThreadCardKind::CommandBlock),
             ("/agents", "Subagents", ThreadCardKind::Handoff),
             ("/fork", "Session Fork", ThreadCardKind::Handoff),
@@ -2857,7 +2865,8 @@ mod gpui_views {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.ag.settings_model.command_allowlist.clear();
                             this.ag.settings_model.browser_allowlist.clear();
-                            this.status_message = "Cleared command and browser allowlists.".to_owned();
+                            this.status_message =
+                                "Cleared command and browser allowlists.".to_owned();
                             cx.notify();
                         }))
                         .child(format!(
@@ -4204,20 +4213,26 @@ mod tests {
             created_ns: 0,
             updated_ns: 0,
         });
-        state.customizations.rules.push(srx_proto::CustomizationEntryDto {
-            name: "always".to_owned(),
-            path: ".agents/rules/always.md".to_owned(),
-            scope: "workspace".to_owned(),
-            trigger: Some("always_on".to_owned()),
-            enabled: true,
-        });
-        state.customizations.mcp_servers.push(srx_proto::CustomizationEntryDto {
-            name: "docs".to_owned(),
-            path: ".agents/mcp_config.json".to_owned(),
-            scope: "workspace".to_owned(),
-            trigger: None,
-            enabled: true,
-        });
+        state
+            .customizations
+            .rules
+            .push(srx_proto::CustomizationEntryDto {
+                name: "always".to_owned(),
+                path: ".agents/rules/always.md".to_owned(),
+                scope: "workspace".to_owned(),
+                trigger: Some("always_on".to_owned()),
+                enabled: true,
+            });
+        state
+            .customizations
+            .mcp_servers
+            .push(srx_proto::CustomizationEntryDto {
+                name: "docs".to_owned(),
+                path: ".agents/mcp_config.json".to_owned(),
+                scope: "workspace".to_owned(),
+                trigger: None,
+                enabled: true,
+            });
         state.subagents.push(SubagentDto {
             conversation_id: "sa-1".to_owned(),
             type_name: "research".to_owned(),
@@ -4230,15 +4245,40 @@ mod tests {
 
         let files = vec!["src/main.rs".to_owned()];
         state.chat_composer.input = "@main".to_owned();
-        assert!(state.chat_typeahead(&files).iter().any(|x| x == "@src/main.rs"));
+        assert!(
+            state
+                .chat_typeahead(&files)
+                .iter()
+                .any(|x| x == "@src/main.rs")
+        );
         state.chat_composer.input = "@conv:auth".to_owned();
-        assert!(state.chat_typeahead(&files).iter().any(|x| x == "@conv:auth-fix"));
+        assert!(
+            state
+                .chat_typeahead(&files)
+                .iter()
+                .any(|x| x == "@conv:auth-fix")
+        );
         state.chat_composer.input = "@term:sa".to_owned();
-        assert!(state.chat_typeahead(&files).iter().any(|x| x == "@term:sa-1"));
+        assert!(
+            state
+                .chat_typeahead(&files)
+                .iter()
+                .any(|x| x == "@term:sa-1")
+        );
         state.chat_composer.input = "@rule:alw".to_owned();
-        assert!(state.chat_typeahead(&files).iter().any(|x| x == "@rule:always"));
+        assert!(
+            state
+                .chat_typeahead(&files)
+                .iter()
+                .any(|x| x == "@rule:always")
+        );
         state.chat_composer.input = "@mcp:doc".to_owned();
-        assert!(state.chat_typeahead(&files).iter().any(|x| x == "@mcp:docs"));
+        assert!(
+            state
+                .chat_typeahead(&files)
+                .iter()
+                .any(|x| x == "@mcp:docs")
+        );
 
         state.settings_project_scoped = true;
         state.settings_workspace_trusted = false;
