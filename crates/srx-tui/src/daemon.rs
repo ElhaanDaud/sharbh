@@ -324,6 +324,181 @@ impl DaemonBridge {
         Err("UDS daemon bridge is only available on Unix".to_owned())
     }
 
+    /// Lists hash-anchored inline diff comments (`CMD_DIFF_COMMENT_LIST`).
+    #[cfg(unix)]
+    pub fn list_diff_comments(
+        &self,
+        file_path: Option<String>,
+    ) -> Result<Vec<srx_proto::DiffCommentRecord>, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client =
+            LocalRpcClient::connect(&sock, SocketPlane::Client).map_err(|e| e.to_string())?;
+        let payload = serde_json::to_vec(&srx_proto::DiffCommentListReq { file_path })
+            .map_err(|e| e.to_string())?;
+        let raw = client
+            .call_raw(srx_proto::CMD_DIFF_COMMENT_LIST, payload)
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&raw).map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(unix))]
+    pub fn list_diff_comments(
+        &self,
+        _file_path: Option<String>,
+    ) -> Result<Vec<srx_proto::DiffCommentRecord>, String> {
+        Err("UDS daemon bridge is only available on Unix".to_owned())
+    }
+
+    /// Adds a hash-anchored inline diff comment (`CMD_DIFF_COMMENT_ADD`).
+    #[cfg(unix)]
+    pub fn add_diff_comment(
+        &self,
+        req: &srx_proto::DiffCommentAddReq,
+    ) -> Result<srx_proto::DiffCommentRecord, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client =
+            LocalRpcClient::connect(&sock, SocketPlane::Client).map_err(|e| e.to_string())?;
+        let payload = serde_json::to_vec(req).map_err(|e| e.to_string())?;
+        let raw = client
+            .call_raw(srx_proto::CMD_DIFF_COMMENT_ADD, payload)
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&raw).map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(unix))]
+    pub fn add_diff_comment(
+        &self,
+        _req: &srx_proto::DiffCommentAddReq,
+    ) -> Result<srx_proto::DiffCommentRecord, String> {
+        Err("UDS daemon bridge is only available on Unix".to_owned())
+    }
+
+    /// Evaluates a voice dictation transcript via `srxd`'s safety gate (`CMD_VOICE_SESSION`).
+    #[cfg(unix)]
+    pub fn voice_session(
+        &self,
+        req: &srx_proto::VoiceSessionReq,
+    ) -> Result<srx_proto::VoiceSessionResp, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client =
+            LocalRpcClient::connect(&sock, SocketPlane::Client).map_err(|e| e.to_string())?;
+        let payload = serde_json::to_vec(req).map_err(|e| e.to_string())?;
+        let raw = client
+            .call_raw(srx_proto::CMD_VOICE_SESSION, payload)
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&raw).map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(unix))]
+    pub fn voice_session(
+        &self,
+        _req: &srx_proto::VoiceSessionReq,
+    ) -> Result<srx_proto::VoiceSessionResp, String> {
+        Err("UDS daemon bridge is only available on Unix".to_owned())
+    }
+
+    /// Exports a secret-sanitized chat session snapshot (`CMD_CHAT_SESSION_EXPORT`).
+    #[cfg(unix)]
+    pub fn export_chat(
+        &self,
+        session_id: &str,
+    ) -> Result<srx_proto::ChatSessionExportResp, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client =
+            LocalRpcClient::connect(&sock, SocketPlane::Client).map_err(|e| e.to_string())?;
+        let payload = serde_json::to_vec(&srx_proto::ChatSessionIdReq {
+            session_id: session_id.to_owned(),
+        })
+        .map_err(|e| e.to_string())?;
+        let raw = client
+            .call_raw(srx_proto::CMD_CHAT_SESSION_EXPORT, payload)
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&raw).map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(unix))]
+    pub fn export_chat(
+        &self,
+        _session_id: &str,
+    ) -> Result<srx_proto::ChatSessionExportResp, String> {
+        Err("UDS daemon bridge is only available on Unix".to_owned())
+    }
+
+    /// Interrupts a running durable chat turn (`CMD_CHAT_INTERRUPT`).
+    #[cfg(unix)]
+    pub fn interrupt_chat(&self, session_id: &str) -> Result<(), String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client =
+            LocalRpcClient::connect(&sock, SocketPlane::Client).map_err(|e| e.to_string())?;
+        let payload = serde_json::to_vec(&srx_proto::ChatSessionIdReq {
+            session_id: session_id.to_owned(),
+        })
+        .map_err(|e| e.to_string())?;
+        let _ = client
+            .call_raw(srx_proto::CMD_CHAT_INTERRUPT, payload)
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    #[cfg(not(unix))]
+    pub fn interrupt_chat(&self, _session_id: &str) -> Result<(), String> {
+        Err("UDS daemon bridge is only available on Unix".to_owned())
+    }
+
+    /// Manages OS-keychain provider account references (`CMD_AUTH_PROVIDER`).
+    #[cfg(unix)]
+    pub fn auth_provider(
+        &self,
+        req: &srx_proto::AuthProviderReq,
+    ) -> Result<srx_proto::AuthProviderResp, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client =
+            LocalRpcClient::connect(&sock, SocketPlane::Client).map_err(|e| e.to_string())?;
+        let payload = serde_json::to_vec(req).map_err(|e| e.to_string())?;
+        let raw = client
+            .call_raw(srx_proto::CMD_AUTH_PROVIDER, payload)
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&raw).map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(unix))]
+    pub fn auth_provider(
+        &self,
+        _req: &srx_proto::AuthProviderReq,
+    ) -> Result<srx_proto::AuthProviderResp, String> {
+        Err("UDS daemon bridge is only available on Unix".to_owned())
+    }
+
+    /// Creates an expiring mobile pairing ticket (`CMD_PAIR_CREATE`).
+    #[cfg(unix)]
+    pub fn create_pair_ticket(
+        &self,
+        surface: &str,
+        ttl_secs: u32,
+    ) -> Result<srx_proto::PairedDeviceRecord, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client =
+            LocalRpcClient::connect(&sock, SocketPlane::Client).map_err(|e| e.to_string())?;
+        let payload = serde_json::to_vec(&srx_proto::PairCreateReq {
+            surface: surface.to_owned(),
+            ttl_secs: Some(ttl_secs.clamp(30, 120)),
+        })
+        .map_err(|e| e.to_string())?;
+        let raw = client
+            .call_raw(srx_proto::CMD_PAIR_CREATE, payload)
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&raw).map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(unix))]
+    pub fn create_pair_ticket(
+        &self,
+        _surface: &str,
+        _ttl_secs: u32,
+    ) -> Result<srx_proto::PairedDeviceRecord, String> {
+        Err("UDS daemon bridge is only available on Unix".to_owned())
+    }
+
     /// Pulls live worktree, session, and approval state into `app` if `srxd` is reachable.
     #[cfg(unix)]
     pub fn sync_into(&mut self, app: &mut TuiApp) -> bool {

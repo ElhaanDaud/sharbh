@@ -179,6 +179,60 @@ mod unix_tui_opencode_tests {
         assert!(log.contains("[redo]"), "{log}");
         assert!(log.contains("[compact]"), "{log}");
 
+        // Wave 5 live slash commands: /review, /voice, /export, /pair, /auth, /interrupt.
+        let _ = dispatch_submitted_line(
+            &mut app,
+            "/review src/lib.rs check bounds",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let _ = dispatch_submitted_line(&mut app, "/review", &ctx, Some(&work_dir), Some(&bridge));
+        let _ = dispatch_submitted_line(
+            &mut app,
+            "/voice status check",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let _ = dispatch_submitted_line(&mut app, "/export", &ctx, Some(&work_dir), Some(&bridge));
+        let _ =
+            dispatch_submitted_line(&mut app, "/pair ios", &ctx, Some(&work_dir), Some(&bridge));
+        let _ = dispatch_submitted_line(&mut app, "/auth", &ctx, Some(&work_dir), Some(&bridge));
+        let _ =
+            dispatch_submitted_line(&mut app, "/interrupt", &ctx, Some(&work_dir), Some(&bridge));
+        let w5_log = app.chat_lines.join("\n");
+        assert!(w5_log.contains("[review] added"), "{w5_log}");
+        assert!(w5_log.contains("check bounds"), "{w5_log}");
+        assert!(w5_log.contains("[voice]"), "{w5_log}");
+        assert!(w5_log.contains("[export] sanitized=true"), "{w5_log}");
+        assert!(w5_log.contains("[pair] sharbh://pair?"), "{w5_log}");
+        assert!(w5_log.contains("[auth] status="), "{w5_log}");
+        assert!(w5_log.contains("[interrupt] requested for"), "{w5_log}");
+
+        // Offline fallback check when bridge is None.
+        let mut offline_app = TuiApp::default();
+        for cmd in [
+            "/review",
+            "/voice",
+            "/export",
+            "/pair",
+            "/auth",
+            "/interrupt",
+        ] {
+            let _ = dispatch_submitted_line(&mut offline_app, cmd, &ctx, Some(&work_dir), None);
+        }
+        let offline_log = offline_app.chat_lines.join("\n");
+        assert!(offline_log.contains("[review] Offline:"), "{offline_log}");
+        assert!(offline_log.contains("[voice] Offline:"), "{offline_log}");
+        assert!(offline_log.contains("[export] Offline:"), "{offline_log}");
+        assert!(offline_log.contains("[pair] Offline:"), "{offline_log}");
+        assert!(offline_log.contains("[auth] Offline:"), "{offline_log}");
+        assert!(
+            offline_log.contains("[interrupt] Offline:"),
+            "{offline_log}"
+        );
+
         // `/btw` slash command stays strictly in the read-only drawer without mutating chat_lines.
         let before_btw = app.chat_lines.len();
         let _ = dispatch_submitted_line(

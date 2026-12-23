@@ -724,6 +724,184 @@ pub fn dispatch_submitted_line(
             }
             return TuiLoopAction::Continue;
         }
+        "/review" => {
+            let Some(b) = bridge else {
+                app.push_chat_line("[review] Offline: connect with `--state-dir <path>`.");
+                return TuiLoopAction::Continue;
+            };
+            if rest.is_empty() {
+                match b.list_diff_comments(None) {
+                    Ok(rows) if rows.is_empty() => {
+                        app.push_chat_line("[review] No inline diff comments.");
+                    }
+                    Ok(rows) => {
+                        app.push_chat_line(&format!("[review] {} diff comment(s):", rows.len()));
+                        for c in rows.iter().take(16) {
+                            app.push_chat_line(&format!(
+                                "  {}:{}-{} [{}] {}",
+                                app.scrub_text(&c.file_path),
+                                c.line_start,
+                                c.line_end,
+                                app.scrub_text(&c.author),
+                                app.scrub_text(&c.body)
+                            ));
+                        }
+                    }
+                    Err(e) => app.push_chat_line(&format!("[review] {e}")),
+                }
+            } else {
+                let mut parts = rest.splitn(2, char::is_whitespace);
+                let file_path = parts.next().unwrap_or_default().trim().to_owned();
+                let body = parts.next().unwrap_or_default().trim().to_owned();
+                if file_path.is_empty() || body.is_empty() {
+                    app.push_chat_line("[review] Usage: /review [<file> <body>]");
+                } else {
+                    match b.add_diff_comment(&srx_proto::DiffCommentAddReq {
+                        worktree_id: None,
+                        file_path,
+                        content_hash: "0".repeat(64),
+                        line_start: 1,
+                        line_end: 1,
+                        author: "tui-reviewer".to_owned(),
+                        body,
+                    }) {
+                        Ok(c) => app.push_chat_line(&format!(
+                            "[review] added {} on {}:{}",
+                            app.scrub_text(&c.annotation_id),
+                            app.scrub_text(&c.file_path),
+                            c.line_start
+                        )),
+                        Err(e) => app.push_chat_line(&format!("[review] {e}")),
+                    }
+                }
+            }
+            return TuiLoopAction::Continue;
+        }
+        "/voice" => {
+            let Some(b) = bridge else {
+                app.push_chat_line("[voice] Offline: connect with `--state-dir <path>`.");
+                return TuiLoopAction::Continue;
+            };
+            let transcript = if rest.is_empty() {
+                "status check"
+            } else {
+                rest
+            };
+            match b.voice_session(&srx_proto::VoiceSessionReq {
+                session_id: None,
+                action: "dictate".to_owned(),
+                transcript_utf8: Some(transcript.to_owned()),
+                audio_digest_hex: None,
+                confidence_bps: 9_500,
+            }) {
+                Ok(v) => {
+                    if let Some(reason) = v.blocked_reason {
+                        app.push_chat_line(&format!(
+                            "[voice] BLOCKED: {}",
+                            app.scrub_text(&reason)
+                        ));
+                    } else if v.requires_confirmation {
+                        app.push_chat_line(&format!(
+                            "[voice] CONFIRM: {}",
+                            app.scrub_text(&v.sanitized_transcript)
+                        ));
+                    } else {
+                        app.push_chat_line(&format!(
+                            "[voice] {}: {}",
+                            app.scrub_text(&v.status),
+                            app.scrub_text(&v.sanitized_transcript)
+                        ));
+                    }
+                }
+                Err(e) => app.push_chat_line(&format!("[voice] {e}")),
+            }
+            return TuiLoopAction::Continue;
+        }
+        "/export" => {
+            let Some(b) = bridge else {
+                app.push_chat_line("[export] Offline: connect with `--state-dir <path>`.");
+                return TuiLoopAction::Continue;
+            };
+            match b.list_chat_sessions() {
+                Ok(rows) => {
+                    let Some(first) = rows.first() else {
+                        app.push_chat_line("[export] No active durable session.");
+                        return TuiLoopAction::Continue;
+                    };
+                    match b.export_chat(&first.session_id) {
+                        Ok(exp) => app.push_chat_line(&format!(
+                            "[export] sanitized={} sha256={} nodes={}",
+                            exp.sanitized,
+                            app.scrub_text(&exp.sha256_hex),
+                            exp.nodes.len()
+                        )),
+                        Err(e) => app.push_chat_line(&format!("[export] {e}")),
+                    }
+                }
+                Err(e) => app.push_chat_line(&format!("[export] {e}")),
+            }
+            return TuiLoopAction::Continue;
+        }
+        "/pair" => {
+            let Some(b) = bridge else {
+                app.push_chat_line("[pair] Offline: connect with `--state-dir <path>`.");
+                return TuiLoopAction::Continue;
+            };
+            let surface = if rest.is_empty() { "ios" } else { rest };
+            match b.create_pair_ticket(surface, 120) {
+                Ok(rec) => app.push_chat_line(&format!(
+                    "[pair] sharbh://pair?device_id={}&code={}&surface={}",
+                    app.scrub_text(&rec.id),
+                    app.scrub_text(&rec.ticket_code),
+                    app.scrub_text(surface)
+                )),
+                Err(e) => app.push_chat_line(&format!("[pair] {e}")),
+            }
+            return TuiLoopAction::Continue;
+        }
+        "/auth" => {
+            let Some(b) = bridge else {
+                app.push_chat_line("[auth] Offline: connect with `--state-dir <path>`.");
+                return TuiLoopAction::Continue;
+            };
+            match b.auth_provider(&srx_proto::AuthProviderReq {
+                action: "list".to_owned(),
+                provider_id: None,
+                account_label: None,
+                keyring_ref: None,
+            }) {
+                Ok(resp) => app.push_chat_line(&format!(
+                    "[auth] status={} refs={}",
+                    app.scrub_text(&resp.status),
+                    resp.accounts.len()
+                )),
+                Err(e) => app.push_chat_line(&format!("[auth] {e}")),
+            }
+            return TuiLoopAction::Continue;
+        }
+        "/interrupt" => {
+            let Some(b) = bridge else {
+                app.push_chat_line("[interrupt] Offline: connect with `--state-dir <path>`.");
+                return TuiLoopAction::Continue;
+            };
+            match b.list_chat_sessions() {
+                Ok(rows) => {
+                    let Some(first) = rows.first() else {
+                        app.push_chat_line("[interrupt] No active durable session.");
+                        return TuiLoopAction::Continue;
+                    };
+                    match b.interrupt_chat(&first.session_id) {
+                        Ok(()) => app.push_chat_line(&format!(
+                            "[interrupt] requested for {}",
+                            app.scrub_text(&first.session_id)
+                        )),
+                        Err(e) => app.push_chat_line(&format!("[interrupt] {e}")),
+                    }
+                }
+                Err(e) => app.push_chat_line(&format!("[interrupt] {e}")),
+            }
+            return TuiLoopAction::Continue;
+        }
         "/search" => {
             let Some(root) = workspace_root else {
                 app.push_chat_line("[search] No workspace directory configured.");
