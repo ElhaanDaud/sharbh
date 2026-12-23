@@ -886,6 +886,25 @@ pub struct DomainCoverage {
     pub cited: usize,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CoverageCheckOptions {
+    pub require_spec_evidence: bool,
+    pub require_feature_evidence: bool,
+    pub min_cited_pct: Option<usize>,
+    pub min_domain_cited_pct: Option<usize>,
+}
+
+impl CoverageCheckOptions {
+    pub fn strict() -> Self {
+        Self {
+            require_spec_evidence: true,
+            require_feature_evidence: true,
+            min_cited_pct: Some(75),
+            min_domain_cited_pct: Some(60),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CoverageReport {
     pub total_papers: usize,
@@ -895,6 +914,9 @@ pub struct CoverageReport {
     pub active_specs: usize,
     pub specs_with_evidence: usize,
     pub specs_missing_evidence: Vec<String>,
+    pub subsystem_features: usize,
+    pub features_with_evidence: usize,
+    pub features_missing_evidence: Vec<String>,
 }
 
 /// Audit bidirectional coverage from `research/catalog.yaml` into normative docs
@@ -902,6 +924,20 @@ pub struct CoverageReport {
 pub fn audit_repo_coverage(
     root: &Path,
     require_spec_evidence: bool,
+) -> Result<(CoverageReport, Vec<Violation>), String> {
+    audit_repo_coverage_with_options(
+        root,
+        CoverageCheckOptions {
+            require_spec_evidence,
+            ..CoverageCheckOptions::default()
+        },
+    )
+}
+
+/// Audit bidirectional coverage with configurable spec, feature, and percent floors.
+pub fn audit_repo_coverage_with_options(
+    root: &Path,
+    opts: CoverageCheckOptions,
 ) -> Result<(CoverageReport, Vec<Violation>), String> {
     let catalog = Catalog::load(&root.join(CATALOG_REL_PATH))?;
     let mut id_to_idx: HashMap<String, usize> = HashMap::new();
@@ -993,11 +1029,30 @@ pub fn audit_repo_coverage(
                     report.specs_with_evidence += 1;
                 } else {
                     report.specs_missing_evidence.push(rel.clone());
-                    if require_spec_evidence {
+                    if opts.require_spec_evidence {
                         violations.push(Violation {
                             code: "SPEC_MISSING_EVIDENCE_BASE",
                             file: rel,
                             message: "Active spec requires `## Research Evidence Base` with at least one catalog citation.".to_owned(),
+                        });
+                    }
+                }
+            } else if dir_name == "features"
+                && !matches!(
+                    file_name,
+                    "README.md" | "matrix.md" | "freeze.md" | "unified.md" | "wishlist.md"
+                )
+            {
+                report.subsystem_features += 1;
+                if has_evidence_heading && has_catalog_citation {
+                    report.features_with_evidence += 1;
+                } else {
+                    report.features_missing_evidence.push(rel.clone());
+                    if opts.require_feature_evidence {
+                        violations.push(Violation {
+                            code: "FEATURE_MISSING_EVIDENCE_BASE",
+                            file: rel,
+                            message: "Subsystem feature spec requires `## Research Evidence Base` with at least one catalog citation.".to_owned(),
                         });
                     }
                 }
@@ -1014,6 +1069,36 @@ pub fn audit_repo_coverage(
     }
     report.cited_papers = cited_indices.len();
     report.uncited_papers = report.total_papers.saturating_sub(report.cited_papers);
+
+    if let Some(min_pct) = opts.min_cited_pct
+        && report.total_papers > 0
+        && report.cited_papers * 100 < min_pct * report.total_papers
+    {
+        let actual_pct = (report.cited_papers as f64) * 100.0 / (report.total_papers as f64);
+        violations.push(Violation {
+            code: "CATALOG_BELOW_MIN_CITED_PCT",
+            file: CATALOG_REL_PATH.to_owned(),
+            message: format!(
+                "Catalog cites {}/{} paper(s) ({actual_pct:.1}%), below required minimum {min_pct}%.",
+                report.cited_papers, report.total_papers
+            ),
+        });
+    }
+    if let Some(min_dom_pct) = opts.min_domain_cited_pct {
+        for (dom, cov) in &report.by_domain {
+            if cov.total > 0 && cov.cited * 100 < min_dom_pct * cov.total {
+                let actual_pct = (cov.cited as f64) * 100.0 / (cov.total as f64);
+                violations.push(Violation {
+                    code: "DOMAIN_BELOW_MIN_CITED_PCT",
+                    file: CATALOG_REL_PATH.to_owned(),
+                    message: format!(
+                        "Domain `{dom}` cites {}/{} paper(s) ({actual_pct:.1}%), below required minimum {min_dom_pct}%.",
+                        cov.cited, cov.total
+                    ),
+                });
+            }
+        }
+    }
 
     Ok((report, violations))
 }

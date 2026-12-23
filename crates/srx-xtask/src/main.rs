@@ -312,10 +312,7 @@ fn run_scout(repo_root: &std::path::Path, args: &[String]) -> Result<(), String>
                 repo_root,
                 "srx-research",
                 "crates/srx-research",
-                &[
-                    "audit-coverage".to_owned(),
-                    "--require-spec-evidence".to_owned(),
-                ],
+                &["audit-coverage".to_owned(), "--strict".to_owned()],
             )?;
             dispatch::run_tool(
                 repo_root,

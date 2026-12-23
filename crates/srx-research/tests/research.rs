@@ -7,9 +7,9 @@ use srx_research::policy::{
 };
 use srx_research::sha256::sha256_hex;
 use srx_research::{
-    BatchObservation, ResearchCheckOptions, StoppingRuleConfig, audit_repo_citations,
-    audit_repo_coverage, check_repo, check_repo_with_options, evaluate_stopping_rule,
-    write_rendered_views,
+    BatchObservation, CoverageCheckOptions, ResearchCheckOptions, StoppingRuleConfig,
+    audit_repo_citations, audit_repo_coverage, audit_repo_coverage_with_options, check_repo,
+    check_repo_with_options, evaluate_stopping_rule, write_rendered_views,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -695,6 +695,65 @@ fn audit_repo_coverage_checks_specs_and_skips_pointer_stubs() {
     assert_eq!(report_ok.cited_papers, 1);
     assert_eq!(report_ok.uncited_papers, 0);
     assert_eq!(report_ok.active_specs, 1);
+    assert_eq!(report_ok.specs_with_evidence, 1);
+    assert!(violations_ok.is_empty(), "unexpected: {violations_ok:?}");
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn coverage_strict_options_enforce_features_and_pct_floors() {
+    assert_eq!(
+        CoverageCheckOptions::strict(),
+        CoverageCheckOptions {
+            require_spec_evidence: true,
+            require_feature_evidence: true,
+            min_cited_pct: Some(75),
+            min_domain_cited_pct: Some(60),
+        }
+    );
+
+    let dir = temp_repo("coverage-strict-floors");
+    seed_minimal_repo(&dir, valid_catalog_json());
+    fs::create_dir_all(dir.join("features")).ok();
+    fs::write(dir.join("features/collaboration.md"), "# Collab\n")
+        .unwrap_or_else(|e| panic!("write feature failed: {e}"));
+    fs::write(dir.join("features/matrix.md"), "# Matrix\n")
+        .unwrap_or_else(|e| panic!("write matrix failed: {e}"));
+
+    let (report, violations) =
+        audit_repo_coverage_with_options(&dir, CoverageCheckOptions::strict())
+            .unwrap_or_else(|e| panic!("strict coverage failed: {e}"));
+    let codes: Vec<&str> = violations.iter().map(|v| v.code).collect();
+    assert_eq!(report.subsystem_features, 1);
+    assert_eq!(report.features_with_evidence, 0);
+    assert_eq!(
+        report.features_missing_evidence,
+        vec!["features/collaboration.md"]
+    );
+    assert!(codes.contains(&"SPEC_MISSING_EVIDENCE_BASE"), "{codes:?}");
+    assert!(
+        codes.contains(&"FEATURE_MISSING_EVIDENCE_BASE"),
+        "{codes:?}"
+    );
+    assert!(codes.contains(&"CATALOG_BELOW_MIN_CITED_PCT"), "{codes:?}");
+    assert!(codes.contains(&"DOMAIN_BELOW_MIN_CITED_PCT"), "{codes:?}");
+
+    fs::write(
+        dir.join("specs/sandbox.md"),
+        "# Sandbox\n\n## Research Evidence Base\n\n[P](https://arxiv.org/abs/2503.18813v1)\n",
+    )
+    .unwrap_or_else(|e| panic!("write sandbox failed: {e}"));
+    fs::write(
+        dir.join("features/collaboration.md"),
+        "# Collab\n\n## Research Evidence Base\n\n[P](https://arxiv.org/abs/2503.18813v1)\n",
+    )
+    .unwrap_or_else(|e| panic!("write collab failed: {e}"));
+
+    let (report_ok, violations_ok) =
+        audit_repo_coverage_with_options(&dir, CoverageCheckOptions::strict())
+            .unwrap_or_else(|e| panic!("strict coverage2 failed: {e}"));
+    assert_eq!(report_ok.features_with_evidence, 1);
     assert_eq!(report_ok.specs_with_evidence, 1);
     assert!(violations_ok.is_empty(), "unexpected: {violations_ok:?}");
 

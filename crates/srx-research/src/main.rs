@@ -2,11 +2,11 @@ use srx_research::check::{RECENT_CUTOFF_YEAR, published_year};
 use srx_research::json::JsonValue;
 use srx_research::model::SharbhRelation;
 use srx_research::{
-    BatchObservation, CATALOG_REL_PATH, Catalog, PaperRecord, RejectedRecord, ResearchCheckOptions,
-    StoppingRuleConfig, SweptWindow, audit_repo_citations, audit_repo_coverage, check_ledger_due,
-    check_repo, check_repo_with_options, evaluate_stopping_rule, fetch_paper, query_arxiv,
-    query_openalex, read_version, resolve_arxiv_ids, resolve_crossref_doi, resolve_rfc, today_utc,
-    write_rendered_views,
+    BatchObservation, CATALOG_REL_PATH, Catalog, CoverageCheckOptions, PaperRecord, RejectedRecord,
+    ResearchCheckOptions, StoppingRuleConfig, SweptWindow, audit_repo_citations,
+    audit_repo_coverage_with_options, check_ledger_due, check_repo, check_repo_with_options,
+    evaluate_stopping_rule, fetch_paper, query_arxiv, query_openalex, read_version,
+    resolve_arxiv_ids, resolve_crossref_doi, resolve_rfc, today_utc, write_rendered_views,
 };
 use std::collections::BTreeMap;
 use std::env;
@@ -40,7 +40,9 @@ fn print_help() {
         "  srx-research check [--repo <path>] [--min-domain-papers <n>] [--min-peer-reviewed <n>] [--min-recent <n>] [--min-adopt <n>] [--require-threat-axis] [--require-counterpoint-axis] [--strict]"
     );
     println!("  srx-research audit-citations [--repo <path>]");
-    println!("  srx-research audit-coverage [--repo <path>] [--require-spec-evidence] [--json]");
+    println!(
+        "  srx-research audit-coverage [--repo <path>] [--require-spec-evidence] [--require-feature-evidence] [--min-cited-pct <n>] [--min-domain-cited-pct <n>] [--strict] [--json]"
+    );
     println!("  srx-research sync [--repo <path>]");
     println!("  srx-research stats [--repo <path>] [--json]");
 }
@@ -656,19 +658,35 @@ fn cmd_audit_citations(args: &[String]) -> Result<(), String> {
 
 fn cmd_audit_coverage(args: &[String]) -> Result<(), String> {
     let mut repo = default_repo()?;
-    let mut require_spec_evidence = false;
+    let mut opts = CoverageCheckOptions::default();
     let mut as_json = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
-            "--require-spec-evidence" => require_spec_evidence = true,
+            "--require-spec-evidence" => opts.require_spec_evidence = true,
+            "--require-feature-evidence" => opts.require_feature_evidence = true,
+            "--min-cited-pct" => {
+                let raw = next_val(args, &mut i, "--min-cited-pct")?;
+                opts.min_cited_pct = Some(
+                    raw.parse::<usize>()
+                        .map_err(|_| format!("invalid --min-cited-pct: {raw}"))?,
+                );
+            }
+            "--min-domain-cited-pct" => {
+                let raw = next_val(args, &mut i, "--min-domain-cited-pct")?;
+                opts.min_domain_cited_pct = Some(
+                    raw.parse::<usize>()
+                        .map_err(|_| format!("invalid --min-domain-cited-pct: {raw}"))?,
+                );
+            }
+            "--strict" => opts = CoverageCheckOptions::strict(),
             "--json" => as_json = true,
             other => return Err(format!("unknown argument: {other}")),
         }
         i += 1;
     }
-    let (report, violations) = audit_repo_coverage(&repo, require_spec_evidence)?;
+    let (report, violations) = audit_repo_coverage_with_options(&repo, opts)?;
     if as_json {
         let mut root = JsonValue::empty_object();
         root.set("total_papers", JsonValue::Int(report.total_papers as i64));
@@ -686,6 +704,18 @@ fn cmd_audit_coverage(args: &[String]) -> Result<(), String> {
             "specs_missing_evidence",
             JsonValue::string_array(&report.specs_missing_evidence),
         );
+        root.set(
+            "subsystem_features",
+            JsonValue::Int(report.subsystem_features as i64),
+        );
+        root.set(
+            "features_with_evidence",
+            JsonValue::Int(report.features_with_evidence as i64),
+        );
+        root.set(
+            "features_missing_evidence",
+            JsonValue::string_array(&report.features_missing_evidence),
+        );
         let mut dom_obj = JsonValue::empty_object();
         for (dom, cov) in &report.by_domain {
             let mut row = JsonValue::empty_object();
@@ -702,11 +732,13 @@ fn cmd_audit_coverage(args: &[String]) -> Result<(), String> {
             (report.cited_papers as f64) * 100.0 / (report.total_papers as f64)
         };
         println!(
-            "OK: coverage cited={}/{} ({pct:.1}%) active_specs={}/{}",
+            "OK: coverage cited={}/{} ({pct:.1}%) active_specs={}/{} subsystem_features={}/{}",
             report.cited_papers,
             report.total_papers,
             report.specs_with_evidence,
             report.active_specs,
+            report.features_with_evidence,
+            report.subsystem_features,
         );
         for (dom, cov) in &report.by_domain {
             println!("  {dom}: {}/{}", cov.cited, cov.total);
