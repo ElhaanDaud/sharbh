@@ -8,6 +8,9 @@ use std::collections::BTreeSet;
 /// Maximum alignment guides emitted for one target rectangle.
 pub const MAX_ALIGNMENT_GUIDES: usize = 64;
 
+/// Maximum sibling boxes evaluated during alignment guide calculation.
+pub const MAX_ALIGNMENT_SIBLINGS: usize = 4_096;
+
 /// Maximum column count permitted in a layout grid overlay.
 pub const MAX_GRID_COLUMNS: u16 = 64;
 
@@ -62,6 +65,8 @@ impl BoxRect {
             || !self.height.is_finite()
             || self.width < 0.0
             || self.height < 0.0
+            || !(self.x + self.width).is_finite()
+            || !(self.y + self.height).is_finite()
         {
             return Err(DesignError::InvalidOverlayConfig(
                 "box rect must have finite coordinates and non-negative dimensions".to_owned(),
@@ -104,6 +109,8 @@ impl BoxSpacing {
             || !self.right.is_finite()
             || !self.bottom.is_finite()
             || !self.left.is_finite()
+            || !(self.left + self.right).is_finite()
+            || !(self.top + self.bottom).is_finite()
         {
             return Err(DesignError::InvalidOverlayConfig(
                 "box spacing values must be finite".to_owned(),
@@ -313,6 +320,12 @@ impl DesignOverlayState {
                 "snap_tolerance_px must be finite and non-negative".to_owned(),
             ));
         }
+        if siblings.len() > MAX_ALIGNMENT_SIBLINGS {
+            return Err(DesignError::InvalidOverlayConfig(format!(
+                "sibling count {} exceeds limit {MAX_ALIGNMENT_SIBLINGS}",
+                siblings.len()
+            )));
+        }
         target.validate()?;
         if !self.is_mode_active(OverlayMode::Alignment) {
             return Ok(Vec::new());
@@ -338,7 +351,7 @@ impl DesignOverlayState {
             for (label, tx) in target_x {
                 for sx in sib_x {
                     let delta = (tx - sx).abs();
-                    if delta <= snap_tolerance_px {
+                    if delta.is_finite() && delta <= snap_tolerance_px {
                         guides.push(AlignmentGuide {
                             axis: GuideAxis::Vertical,
                             position_px: sx,
@@ -355,7 +368,7 @@ impl DesignOverlayState {
             for (label, ty) in target_y {
                 for sy in sib_y {
                     let delta = (ty - sy).abs();
-                    if delta <= snap_tolerance_px {
+                    if delta.is_finite() && delta <= snap_tolerance_px {
                         guides.push(AlignmentGuide {
                             axis: GuideAxis::Horizontal,
                             position_px: sy,
@@ -388,6 +401,11 @@ impl DesignOverlayState {
         }
         let outer_width = (rect.width + padding.horizontal() + margin.horizontal()).max(0.0);
         let outer_height = (rect.height + padding.vertical() + margin.vertical()).max(0.0);
+        if !outer_width.is_finite() || !outer_height.is_finite() {
+            return Err(DesignError::InvalidOverlayConfig(
+                "dimension readout overflow".to_owned(),
+            ));
+        }
         Ok(Some(DimensionReadout {
             content: *rect,
             padding: *padding,

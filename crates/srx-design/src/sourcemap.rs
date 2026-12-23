@@ -15,6 +15,8 @@ pub const MAX_SOURCE_MAP_MAPPINGS_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_SOURCE_PATH_BYTES: usize = 1_024;
 /// Hard cap on decoded mapping segments to prevent CPU/memory amplification.
 pub const MAX_SOURCE_MAP_SEGMENTS: usize = 1_000_000;
+/// Hard cap on generated line entries in `mappings`.
+pub const MAX_SOURCE_MAP_LINES: usize = 500_000;
 /// Hard cap on nested directory segments in a resolved source path.
 pub const MAX_SOURCE_PATH_DEPTH: usize = 64;
 /// Hard cap on entries in `names`.
@@ -144,6 +146,29 @@ impl SourceMapV3 {
                 parsed.names.len()
             )));
         }
+        if parsed
+            .source_root
+            .as_ref()
+            .is_some_and(|s| s.len() > MAX_SOURCE_PATH_BYTES)
+        {
+            return Err(DesignError::InvalidSourceMap(format!(
+                "sourceRoot exceeds limit {MAX_SOURCE_PATH_BYTES} bytes"
+            )));
+        }
+        if parsed
+            .sources
+            .iter()
+            .any(|s| s.len() > MAX_SOURCE_PATH_BYTES)
+        {
+            return Err(DesignError::InvalidSourceMap(format!(
+                "source entry exceeds limit {MAX_SOURCE_PATH_BYTES} bytes"
+            )));
+        }
+        if parsed.names.iter().any(|s| s.len() > MAX_SOURCE_PATH_BYTES) {
+            return Err(DesignError::InvalidSourceMap(format!(
+                "name entry exceeds limit {MAX_SOURCE_PATH_BYTES} bytes"
+            )));
+        }
         if parsed.mappings.len() > MAX_SOURCE_MAP_MAPPINGS_BYTES {
             return Err(DesignError::InvalidSourceMap(format!(
                 "mappings length {} exceeds limit {MAX_SOURCE_MAP_MAPPINGS_BYTES}",
@@ -159,6 +184,11 @@ impl SourceMapV3 {
         let mut total_segments: usize = 0;
 
         for line_str in parsed.mappings.split(';') {
+            if lines.len() >= MAX_SOURCE_MAP_LINES {
+                return Err(DesignError::InvalidSourceMap(format!(
+                    "line count exceeds limit {MAX_SOURCE_MAP_LINES}"
+                )));
+            }
             let mut gen_col_acc: i64 = 0;
             let mut line_segments: Vec<MappingSegment> = Vec::new();
             if !line_str.is_empty() {
@@ -301,20 +331,26 @@ fn is_windows_reserved_name(segment: &str) -> bool {
     WINDOWS_RESERVED_NAMES.contains(&base.to_ascii_lowercase().as_str())
 }
 
-fn is_sensitive_source_path(rel: &Path) -> bool {
+pub(crate) fn is_sensitive_source_path(rel: &Path) -> bool {
     for component in rel.components() {
         let Component::Normal(os_seg) = component else {
             continue;
         };
-        let lower = os_seg.to_string_lossy().to_ascii_lowercase();
+        let raw_lower = os_seg.to_string_lossy().to_ascii_lowercase();
+        let lower = raw_lower
+            .trim_end_matches(['.', ' '])
+            .trim_start_matches(' ');
         if matches!(
-            lower.as_str(),
+            lower,
             ".git"
                 | ".srx"
                 | ".env"
                 | ".envrc"
                 | ".ssh"
                 | ".aws"
+                | ".kube"
+                | ".docker"
+                | "kubeconfig"
                 | ".gnupg"
                 | ".npmrc"
                 | ".netrc"
@@ -327,6 +363,12 @@ fn is_sensitive_source_path(rel: &Path) -> bool {
                 | ".htpasswd"
                 | ".pip.conf"
                 | ".mcp.json"
+                | ".s3cfg"
+                | ".boto"
+                | ".bash_history"
+                | ".zsh_history"
+                | "known_hosts"
+                | "service-account.json"
                 | "shadow"
                 | "master.key"
                 | "terraform.tfstate"
@@ -368,19 +410,12 @@ fn validate_raw_path_fragment(raw: &str, label: &str) -> Result<PathBuf, DesignE
             "{label} exceeds {MAX_SOURCE_PATH_BYTES} bytes"
         )));
     }
-    if raw.chars().any(|c| {
-        c.is_control()
-            || matches!(
-                c,
-                '\u{061C}'
-                    | '\u{200E}'
-                    | '\u{200F}'
-                    | '\u{202A}'..='\u{202E}'
-                    | '\u{2066}'..='\u{2069}'
-            )
-    }) {
+    if raw
+        .chars()
+        .any(|c| c.is_control() || crate::is_invisible_format(c))
+    {
         return Err(DesignError::WorkspaceEscape(format!(
-            "{label} contains control or bidirectional override characters"
+            "{label} contains control, bidirectional, or invisible format characters"
         )));
     }
     let lower = raw.to_ascii_lowercase();
@@ -416,7 +451,12 @@ fn validate_raw_path_fragment(raw: &str, label: &str) -> Result<PathBuf, DesignE
                 "{label} contains traversal segment '..': {raw}"
             )));
         }
-        if is_windows_reserved_name(segment) {
+        if segment.ends_with('.') || segment.ends_with(' ') || segment.starts_with(' ') {
+            return Err(DesignError::WorkspaceEscape(format!(
+                "{label} contains trailing dot or surrounding whitespace in segment '{segment}': {raw}"
+            )));
+        }
+        if is_windows_reserved_name(segment.trim()) {
             return Err(DesignError::WorkspaceEscape(format!(
                 "{label} contains reserved device name '{segment}': {raw}"
             )));
@@ -493,6 +533,16 @@ impl WorkspaceSourceResolver {
             relative.push(validate_raw_path_fragment(root, "sourceRoot")?);
         }
         relative.push(validate_raw_path_fragment(raw_source, "source")?);
+        if relative.as_os_str().len() > MAX_SOURCE_PATH_BYTES {
+            return Err(DesignError::WorkspaceEscape(format!(
+                "combined source path exceeds {MAX_SOURCE_PATH_BYTES} bytes"
+            )));
+        }
+        if relative.components().count() > MAX_SOURCE_PATH_DEPTH {
+            return Err(DesignError::WorkspaceEscape(format!(
+                "combined source path exceeds max depth {MAX_SOURCE_PATH_DEPTH}"
+            )));
+        }
         if is_sensitive_source_path(&relative) {
             return Err(DesignError::WorkspaceEscape(format!(
                 "protected path blocked by workspace policy: {}",

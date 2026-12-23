@@ -108,7 +108,11 @@ fn is_valid_css_prop_name(name: &str) -> bool {
 }
 
 fn is_sensitive_attr_key(key: &str) -> bool {
-    let lower = key.to_ascii_lowercase();
+    let cleaned: String = key
+        .chars()
+        .filter(|c| !crate::is_invisible_format(*c))
+        .collect();
+    let lower = cleaned.trim().to_ascii_lowercase();
     lower.starts_with("on")
         || matches!(
             lower.as_str(),
@@ -133,9 +137,16 @@ fn is_sensitive_attr_key(key: &str) -> bool {
 }
 
 fn is_sensitive_input_type(input_type: Option<&str>) -> bool {
+    let Some(raw) = input_type else {
+        return false;
+    };
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| !crate::is_invisible_format(*c))
+        .collect();
     matches!(
-        input_type.map(str::to_ascii_lowercase).as_deref(),
-        Some("password" | "hidden")
+        cleaned.trim().to_ascii_lowercase().as_str(),
+        "password" | "hidden"
     )
 }
 
@@ -167,7 +178,14 @@ fn strip_ansi_and_bidi_keep_newlines(input: &str) -> String {
                     let _ = chars.next();
                     consume_until_st(&mut chars);
                 }
-                _ => {}
+                Some(_) => {
+                    for nc in chars.by_ref() {
+                        if !('\x20'..='\x2F').contains(&nc) {
+                            break;
+                        }
+                    }
+                }
+                None => {}
             }
             continue;
         }
@@ -186,10 +204,7 @@ fn strip_ansi_and_bidi_keep_newlines(input: &str) -> String {
             consume_until_st(&mut chars);
             continue;
         }
-        if matches!(
-            c,
-            '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-        ) {
+        if crate::is_invisible_format(c) {
             continue;
         }
         if c.is_control() && !matches!(c, '\r' | '\n' | '\t') {
@@ -211,6 +226,10 @@ fn strip_control_and_bidi(input: &str) -> String {
         }
     }
     out
+}
+
+pub(crate) fn sanitize_error_text(raw: &str) -> String {
+    truncate_utf8(&strip_control_and_bidi(raw), 512)
 }
 
 fn redact_auth_scheme(input: &str, scheme: &str, redactions: &mut usize) -> String {
@@ -337,6 +356,10 @@ fn redact_bearer_and_headers(input: &str, redactions: &mut usize) -> String {
         "authorization:",
         "proxy-authorization:",
         "x-api-key:",
+        "x-auth-token:",
+        "x-csrf-token:",
+        "x-xsrf-token:",
+        "x-session-token:",
     ] {
         out = redact_header_lines(&out, prefix, redactions);
     }
@@ -346,6 +369,11 @@ fn redact_bearer_and_headers(input: &str, redactions: &mut usize) -> String {
         "csrf=",
         "token=",
         "access_token=",
+        "refresh_token=",
+        "id_token=",
+        "client_secret=",
+        "private_key=",
+        "jwt=",
         "api_key=",
         "apikey=",
         "password=",
@@ -368,9 +396,14 @@ fn redact_jwts(input: &str, redactions: &mut usize) -> String {
             .take_while(|b| b.is_ascii_alphanumeric() || *b == b'-' || *b == b'_' || *b == b'.')
             .count();
         let token = &candidate[..tok_len];
-        let parts = token.split('.').count();
-        if parts == 3 && tok_len >= 20 {
+        let trimmed = token.trim_end_matches('.');
+        let trailing = &token[trimmed.len()..];
+        if trimmed.len() >= 20
+            && trimmed.split('.').count() == 3
+            && trimmed.split('.').all(|p| !p.is_empty())
+        {
             out.push_str(REDACTED_MARKER);
+            out.push_str(trailing);
             *redactions += 1;
         } else {
             out.push_str(token);
@@ -493,8 +526,11 @@ pub fn scrub_dom_inspection(
         &mut redaction_count,
     );
     let source_location = resolved_source.map(|src| SanitizedSourceLocation {
-        relative_path: strip_control_and_bidi(
+        relative_path: scrub_text(
+            &matcher,
             &src.relative_path.to_string_lossy().replace('\\', "/"),
+            crate::sourcemap::MAX_SOURCE_PATH_BYTES,
+            &mut redaction_count,
         ),
         line: src.line,
         column: src.column,

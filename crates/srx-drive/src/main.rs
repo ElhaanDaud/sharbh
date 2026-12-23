@@ -59,11 +59,22 @@ fn sanitize_terminal_text(raw: &str) -> String {
                     }
                 }
             }
-            '\u{061C}'
-            | '\u{200E}'
-            | '\u{200F}'
+            '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'
+            | '\u{1160}'
+            | '\u{17B4}'
+            | '\u{17B5}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
             | '\u{202A}'..='\u{202E}'
-            | '\u{2066}'..='\u{2069}' => {}
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{3164}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{E0000}'..='\u{E007F}' => {}
             _ => {
                 if !c.is_control() {
                     out.push(c);
@@ -101,14 +112,23 @@ fn run() -> Result<(), String> {
 
     match cmd {
         "--help" | "-h" => {
+            if args.len() > 1 {
+                return Err(format!("unexpected option for --help: {}", args[1]));
+            }
             print_help();
             Ok(())
         }
         "--version" | "-V" => {
+            if args.len() > 1 {
+                return Err(format!("unexpected option for --version: {}", args[1]));
+            }
             println!("srx-drive {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         "smoke" => {
+            if args.len() > 1 {
+                return Err(format!("unexpected option for smoke: {}", args[1]));
+            }
             let mut shell = DesktopShell::new(
                 Box::new(HeadlessDesktopBackend::default()),
                 false,
@@ -1922,7 +1942,10 @@ fn run_serve(args: &[String]) -> Result<(), String> {
     for _ in 0..requests {
         let _ = server.serve_one(&mut shell).map_err(|e| e.to_string())?;
     }
-    println!("srx-drive serve: handled={requests} sock={sock_path}");
+    println!(
+        "srx-drive serve: handled={requests} sock={}",
+        sanitize_terminal_text(sock_path)
+    );
     Ok(())
 }
 

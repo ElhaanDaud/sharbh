@@ -11,10 +11,14 @@ use srx_webview::{
 };
 use std::fs::{self, OpenOptions};
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Component, PathBuf};
 
 /// Maximum source file size loaded into `srx-editor::RopeBuffer` during Design Mode navigation.
 pub const MAX_EDITOR_OPEN_BYTES: usize = 4 * 1024 * 1024;
+/// Maximum byte length of `EditorNavigationResult::line_preview`.
+pub const MAX_LINE_PREVIEW_BYTES: usize = 4_096;
+/// Maximum element references decoded from a `SnapshotRefs` webview IPC response.
+pub const MAX_SNAPSHOT_ELEMENTS: usize = 4_096;
 
 #[cfg(any(
     target_os = "macos",
@@ -140,6 +144,25 @@ pub fn open_source_in_editor(
     if max_file_bytes == 0 {
         return Err(DesignError::FileTooLarge { bytes: 0, limit: 0 });
     }
+    if target.relative_path.as_os_str().is_empty()
+        || target.relative_path.components().any(|c| {
+            matches!(
+                c,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
+        || target
+            .relative_path
+            .to_string_lossy()
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+        || crate::sourcemap::is_sensitive_source_path(&target.relative_path)
+    {
+        return Err(DesignError::WorkspaceEscape(format!(
+            "rejected invalid or sensitive target relative_path: {}",
+            crate::scrub::sanitize_error_text(&target.relative_path.to_string_lossy())
+        )));
+    }
     let meta = fs::symlink_metadata(&target.canonical_path).map_err(|e| {
         DesignError::Io(format!(
             "stat source file {} failed: {e}",
@@ -235,12 +258,22 @@ pub fn open_source_in_editor(
 
     let raw_line = buffer.line_utf8(line_idx).unwrap_or_default();
     let no_lf = raw_line.strip_suffix('\n').unwrap_or(&raw_line);
-    let line_preview = no_lf.strip_suffix('\r').unwrap_or(no_lf).to_owned();
-    let line_char_len = line_preview.chars().count() as u64;
+    let no_cr = no_lf.strip_suffix('\r').unwrap_or(no_lf);
+    let line_char_len = no_cr.chars().count() as u64;
     let clamped_col = u64::from(target.column).min(line_char_len);
     char_offset = char_offset
         .saturating_add(clamped_col)
         .min(buffer.len_chars().0);
+
+    let line_preview = if no_cr.len() <= MAX_LINE_PREVIEW_BYTES {
+        no_cr.to_owned()
+    } else {
+        let mut end = MAX_LINE_PREVIEW_BYTES;
+        while end > 0 && !no_cr.is_char_boundary(end) {
+            end -= 1;
+        }
+        no_cr[..end].to_owned()
+    };
 
     let cursor = CursorSelection::caret(CharOffset(char_offset));
     Ok((
@@ -290,16 +323,25 @@ impl DesignModeSession {
             max_tokens,
         })?;
         if !resp.ok {
-            return Err(DesignError::WebviewIpc(
-                resp.error
-                    .unwrap_or_else(|| "unknown webview snapshot error".to_owned()),
-            ));
+            let err_msg = resp
+                .error
+                .as_deref()
+                .map(crate::scrub::sanitize_error_text)
+                .unwrap_or_else(|| "unknown webview snapshot error".to_owned());
+            return Err(DesignError::WebviewIpc(err_msg));
         }
         let payload = resp
             .payload
             .ok_or_else(|| DesignError::WebviewIpc("missing SnapshotRefs payload".to_owned()))?;
-        serde_json::from_value::<Vec<ElementRef>>(payload)
-            .map_err(|e| DesignError::WebviewIpc(format!("decode ElementRef list failed: {e}")))
+        let refs = serde_json::from_value::<Vec<ElementRef>>(payload)
+            .map_err(|e| DesignError::WebviewIpc(format!("decode ElementRef list failed: {e}")))?;
+        if refs.len() > MAX_SNAPSHOT_ELEMENTS {
+            return Err(DesignError::WebviewIpc(format!(
+                "SnapshotRefs count {} exceeds limit {MAX_SNAPSHOT_ELEMENTS}",
+                refs.len()
+            )));
+        }
+        Ok(refs)
     }
 
     /// Validates the inspected element against the live `srx-webview` snapshot, optionally

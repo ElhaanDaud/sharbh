@@ -28,6 +28,26 @@ pub(crate) fn is_bidi_override(c: char) -> bool {
     )
 }
 
+pub(crate) fn is_invisible_format(c: char) -> bool {
+    is_bidi_override(c)
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{115F}'
+                | '\u{1160}'
+                | '\u{17B4}'
+                | '\u{17B5}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200D}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{3164}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{E0000}'..='\u{E007F}'
+        )
+}
+
 pub(crate) fn sanitize_drive_error(raw: &str) -> String {
     let mut out = String::new();
     let mut chars = raw.chars().peekable();
@@ -82,7 +102,7 @@ pub(crate) fn sanitize_drive_error(raw: &str) -> String {
                 }
             }
             _ => {
-                if c.is_control() || is_bidi_override(c) {
+                if c.is_control() || is_invisible_format(c) {
                     continue;
                 }
                 if out.len() + c.len_utf8() > MAX_DRIVE_ERROR_BYTES {
@@ -237,7 +257,7 @@ impl DriveTransportGuard {
         if endpoint.is_empty()
             || endpoint
                 .chars()
-                .any(|c| c.is_control() || is_bidi_override(c) || c.is_whitespace())
+                .any(|c| c.is_control() || is_invisible_format(c) || c.is_whitespace())
         {
             return Err(DriveError::ForbiddenTransport(sanitize_drive_error(
                 endpoint,
@@ -458,12 +478,18 @@ impl DriveResponse {
                 "drive response payload exceeds {MAX_DRIVE_REQUEST_BYTES} B cap"
             )));
         }
+        if resp.ok && resp.error.is_some() {
+            return Err(DriveError::Codec(
+                "successful drive response must not carry an error".to_owned(),
+            ));
+        }
         if resp.error.as_deref().is_some_and(|e| {
             e.len() > MAX_DRIVE_ERROR_BYTES
-                || e.chars().any(|c| c.is_control() || is_bidi_override(c))
+                || e.chars().any(|c| c.is_control() || is_invisible_format(c))
         }) {
             return Err(DriveError::Codec(
-                "drive response error exceeds cap or contains control/BiDi chars".to_owned(),
+                "drive response error exceeds cap or contains control/BiDi/invisible chars"
+                    .to_owned(),
             ));
         }
         if resp.opcode == 0 {
@@ -539,6 +565,8 @@ mod uds {
         listener: UnixListener,
         path: PathBuf,
         owner_uid: u32,
+        dev: u64,
+        ino: u64,
     }
 
     impl DriveUdsServer {
@@ -550,16 +578,22 @@ mod uds {
             let path = PathBuf::from(raw_path);
             let parent = path
                 .parent()
-                .ok_or_else(|| DriveError::ForbiddenTransport(endpoint.to_owned()))?;
-            UnixUdsTransport::verify_private_dir(parent)
-                .map_err(|e| DriveError::ForbiddenTransport(e.to_string()))?;
+                .ok_or_else(|| DriveError::ForbiddenTransport(sanitize_drive_error(endpoint)))?;
+            UnixUdsTransport::verify_private_dir(parent).map_err(|e| {
+                DriveError::ForbiddenTransport(sanitize_drive_error(&e.to_string()))
+            })?;
+            let parent_meta = fs::symlink_metadata(parent)
+                .map_err(|e| DriveError::Surface(format!("UDS parent stat failed: {e}")))?;
 
             match fs::symlink_metadata(&path) {
                 Ok(meta) => {
-                    if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
+                    if meta.file_type().is_symlink()
+                        || !meta.file_type().is_socket()
+                        || meta.uid() != parent_meta.uid()
+                    {
                         return Err(DriveError::ForbiddenTransport(format!(
-                            "refusing to unlink non-socket path {}",
-                            path.display()
+                            "refusing to unlink non-socket or foreign path {}",
+                            sanitize_drive_error(&path.display().to_string())
                         )));
                     }
                     fs::remove_file(&path).map_err(|e| {
@@ -589,10 +623,15 @@ mod uds {
                     return Err(DriveError::Surface(format!("UDS stat failed: {err}")));
                 }
             };
-            if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
+            if meta.file_type().is_symlink()
+                || !meta.file_type().is_socket()
+                || meta.uid() != parent_meta.uid()
+            {
                 drop(listener);
                 let _ = fs::remove_file(&path);
-                return Err(DriveError::ForbiddenTransport(endpoint.to_owned()));
+                return Err(DriveError::ForbiddenTransport(sanitize_drive_error(
+                    endpoint,
+                )));
             }
             if let Err(err) = guard.validate_unix_mode(meta.mode()) {
                 drop(listener);
@@ -603,6 +642,8 @@ mod uds {
                 listener,
                 path,
                 owner_uid: meta.uid(),
+                dev: meta.dev(),
+                ino: meta.ino(),
             })
         }
 
@@ -756,7 +797,9 @@ mod uds {
 
     impl Drop for DriveUdsServer {
         fn drop(&mut self) {
-            if fs::symlink_metadata(&self.path).is_ok_and(|m| m.file_type().is_socket()) {
+            if fs::symlink_metadata(&self.path).is_ok_and(|m| {
+                m.file_type().is_socket() && m.dev() == self.dev && m.ino() == self.ino
+            }) {
                 let _ = fs::remove_file(&self.path);
             }
         }
@@ -775,15 +818,18 @@ mod uds {
             let path = Path::new(raw_path);
             let parent = path
                 .parent()
-                .ok_or_else(|| DriveError::ForbiddenTransport(endpoint.to_owned()))?;
-            UnixUdsTransport::verify_private_dir(parent)
-                .map_err(|e| DriveError::ForbiddenTransport(e.to_string()))?;
+                .ok_or_else(|| DriveError::ForbiddenTransport(sanitize_drive_error(endpoint)))?;
+            UnixUdsTransport::verify_private_dir(parent).map_err(|e| {
+                DriveError::ForbiddenTransport(sanitize_drive_error(&e.to_string()))
+            })?;
             let parent_meta = fs::symlink_metadata(parent)
                 .map_err(|e| DriveError::Surface(format!("UDS parent stat failed: {e}")))?;
             let meta = fs::symlink_metadata(path)
                 .map_err(|e| DriveError::Surface(format!("UDS stat failed: {e}")))?;
             if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
-                return Err(DriveError::ForbiddenTransport(endpoint.to_owned()));
+                return Err(DriveError::ForbiddenTransport(sanitize_drive_error(
+                    endpoint,
+                )));
             }
             guard.validate_unix_mode(meta.mode())?;
             if meta.uid() != parent_meta.uid() {

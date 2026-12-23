@@ -169,23 +169,23 @@ impl HardwareTierMetadata {
             if val.len() > 256
                 || val
                     .chars()
-                    .any(|c| c.is_control() || crate::protocol::is_bidi_override(c))
+                    .any(|c| c.is_control() || crate::protocol::is_invisible_format(c))
             {
                 return Err(DriveError::Surface(format!(
-                    "hardware tier metadata field {name} exceeds 256 B or contains control/BiDi chars"
+                    "hardware tier metadata field {name} exceeds 256 B or contains control/BiDi/invisible chars"
                 )));
             }
         }
-        if self.cpu_cores == 0 {
+        if self.cpu_cores == 0 || self.cpu_cores > 65_536 {
             return Err(DriveError::Surface(
-                "hardware tier metadata cpu_cores must be >= 1".to_owned(),
+                "hardware tier metadata cpu_cores must be within 1..=65536".to_owned(),
             ));
         }
         let backend = self.gpu_backend.trim().to_ascii_lowercase();
         if !VALID_GPU_BACKENDS.contains(&backend.as_str()) {
             return Err(DriveError::Surface(format!(
                 "unknown gpu_backend in hardware tier metadata: {}",
-                self.gpu_backend
+                crate::protocol::sanitize_drive_error(&self.gpu_backend)
             )));
         }
         Ok(())
@@ -197,7 +197,13 @@ pub fn parse_proc_status_vmrss_bytes(status: &str) -> Option<u64> {
     for line in status.lines() {
         let trimmed = line.trim();
         if let Some(rest) = trimmed.strip_prefix("VmRSS:") {
-            let kib_tok = rest.split_whitespace().next()?;
+            let mut parts = rest.split_whitespace();
+            let kib_tok = parts.next()?;
+            if let Some(unit) = parts.next()
+                && !unit.eq_ignore_ascii_case("kb")
+            {
+                return None;
+            }
             let kib = kib_tok.parse::<u64>().ok()?;
             return kib.checked_mul(1024);
         }
@@ -378,6 +384,7 @@ pub fn measure_gzip_bytes_for_payload(payload: &[u8]) -> Result<usize, DriveErro
         )));
     }
     let mut child = Command::new("gzip")
+        .env_remove("GZIP")
         .arg("-c")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -398,7 +405,10 @@ pub fn measure_gzip_bytes_for_payload(payload: &[u8]) -> Result<usize, DriveErro
     write_res.map_err(|e| DriveError::Surface(format!("failed writing to gzip: {e}")))?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(DriveError::Surface(format!("gzip failed: {stderr}")));
+        return Err(DriveError::Surface(format!(
+            "gzip failed: {}",
+            crate::protocol::sanitize_drive_error(&stderr)
+        )));
     }
     Ok(output.stdout.len())
 }
@@ -406,7 +416,7 @@ pub fn measure_gzip_bytes_for_payload(payload: &[u8]) -> Result<usize, DriveErro
 /// Evaluates `W5` gzip cap, DOM/`Canvas2D` fallback markers, banned tokens, and WebGPU failover.
 pub fn evaluate_w5_gate(input: &W5GateInput) -> Result<W5GateReport, DriveError> {
     let gzip_bytes = measure_gzip_bytes_for_payload(&input.payload_bytes)?;
-    let lower = input.bundle_text.to_ascii_lowercase();
+    let lower = strip_invisible_format(&input.bundle_text).to_ascii_lowercase();
     let mut failures = Vec::new();
     let mut forbidden_tokens_found = Vec::new();
 
@@ -475,13 +485,150 @@ pub fn evaluate_w5_gate(input: &W5GateInput) -> Result<W5GateReport, DriveError>
 
 /// Checks manifest or `ldd` text for forbidden WebView/GTK linkage tokens.
 pub fn evaluate_forbidden_linkage(text: &str) -> Result<(), Vec<String>> {
-    let lower = text.to_ascii_lowercase();
+    let lower = strip_invisible_format(text).to_ascii_lowercase();
     let hits: Vec<String> = FORBIDDEN_UI_LIBS
         .iter()
         .filter(|lib| lower.contains(**lib))
         .map(|lib| (*lib).to_owned())
         .collect();
     if hits.is_empty() { Ok(()) } else { Err(hits) }
+}
+
+fn strip_invisible_format(raw: &str) -> String {
+    raw.chars()
+        .filter(|c| !crate::protocol::is_invisible_format(*c))
+        .collect()
+}
+
+fn unescape_toml_basic_string(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('\\') => out.push('\\'),
+            Some('"') => out.push('"'),
+            Some('n') => out.push('\n'),
+            Some('r') => out.push('\r'),
+            Some('t') => out.push('\t'),
+            Some('b') => out.push('\u{0008}'),
+            Some('f') => out.push('\u{000C}'),
+            Some('u') => {
+                let mut hex = String::with_capacity(4);
+                for _ in 0..4 {
+                    if let Some(h) = chars.next() {
+                        hex.push(h);
+                    }
+                }
+                if hex.len() == 4
+                    && let Ok(code) = u32::from_str_radix(&hex, 16)
+                    && let Some(ch) = char::from_u32(code)
+                {
+                    out.push(ch);
+                }
+            }
+            Some('U') => {
+                let mut hex = String::with_capacity(8);
+                for _ in 0..8 {
+                    if let Some(h) = chars.next() {
+                        hex.push(h);
+                    }
+                }
+                if hex.len() == 8
+                    && let Ok(code) = u32::from_str_radix(&hex, 16)
+                    && let Some(ch) = char::from_u32(code)
+                {
+                    out.push(ch);
+                }
+            }
+            Some(other) => {
+                out.push('\\');
+                out.push(other);
+            }
+            None => out.push('\\'),
+        }
+    }
+    out
+}
+
+fn split_toml_unquoted(s: &str, sep: u8) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut start = 0usize;
+    let mut quote: Option<u8> = None;
+    let mut brace_depth = 0usize;
+    let mut bracket_depth = 0usize;
+    let bytes = s.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if let Some(q) = quote {
+            if q == b'"' && b == b'\\' {
+                i += 2;
+                continue;
+            }
+            if b == q {
+                quote = None;
+            }
+        } else {
+            match b {
+                b'"' | b'\'' => quote = Some(b),
+                b'{' => brace_depth += 1,
+                b'}' => brace_depth = brace_depth.saturating_sub(1),
+                b'[' => bracket_depth += 1,
+                b']' => bracket_depth = bracket_depth.saturating_sub(1),
+                _ if b == sep && brace_depth == 0 && bracket_depth == 0 => {
+                    parts.push(&s[start..i]);
+                    start = i + 1;
+                }
+                _ => {}
+            }
+        }
+        i += 1;
+    }
+    parts.push(&s[start..]);
+    parts
+}
+
+fn split_toml_kv(line: &str) -> Option<(&str, &str)> {
+    let mut quote: Option<u8> = None;
+    let bytes = line.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if let Some(q) = quote {
+            if q == b'"' && b == b'\\' {
+                i += 2;
+                continue;
+            }
+            if b == q {
+                quote = None;
+            }
+        } else if b == b'"' || b == b'\'' {
+            quote = Some(b);
+        } else if b == b'=' {
+            return Some((&line[..i], &line[i + 1..]));
+        }
+        i += 1;
+    }
+    None
+}
+
+fn unquote_toml_atom(atom: &str) -> String {
+    let trimmed = atom.trim();
+    let decoded = if let Some(inner) = trimmed.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
+        unescape_toml_basic_string(inner)
+    } else if let Some(inner) = trimmed
+        .strip_prefix('\'')
+        .and_then(|s| s.strip_suffix('\''))
+    {
+        inner.to_owned()
+    } else {
+        trimmed.to_owned()
+    };
+    strip_invisible_format(&decoded)
 }
 
 fn strip_toml_comment(line: &str) -> &str {
@@ -509,82 +656,131 @@ fn strip_toml_comment(line: &str) -> &str {
 }
 
 fn is_drive_crate_name(name: &str) -> bool {
-    let trimmed = name.trim().trim_matches('"').trim_matches('\'');
-    trimmed == "srx-drive" || trimmed == "srx_drive"
+    let decoded = unquote_toml_atom(name);
+    decoded == "srx-drive" || decoded == "srx_drive"
 }
 
-fn is_non_dev_dep_section(header: &str) -> bool {
-    header == "dependencies"
-        || header == "build-dependencies"
-        || (header.starts_with("target.")
-            && (header.ends_with(".dependencies") || header.ends_with(".build-dependencies")))
-}
-
-fn is_drive_dep_subtable(header: &str) -> bool {
-    for suffix in [
-        ".srx-drive",
-        ".srx_drive",
-        ".\"srx-drive\"",
-        ".'srx-drive'",
-        ".\"srx_drive\"",
-        ".'srx_drive'",
-    ] {
-        if let Some(prefix) = header.strip_suffix(suffix)
-            && is_non_dev_dep_section(prefix)
+fn inline_table_references_drive(rhs: &str) -> bool {
+    let mut start_stack = Vec::new();
+    let mut quote: Option<u8> = None;
+    let bytes = rhs.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if let Some(q) = quote {
+            if q == b'"' && b == b'\\' {
+                i += 2;
+                continue;
+            }
+            if b == q {
+                quote = None;
+            }
+        } else if b == b'"' || b == b'\'' {
+            quote = Some(b);
+        } else if b == b'{' {
+            start_stack.push(i + 1);
+        } else if b == b'}'
+            && let Some(start) = start_stack.pop()
         {
-            return true;
+            let inner = &rhs[start..i];
+            for entry in split_toml_unquoted(inner, b',') {
+                if let Some((k, v)) = split_toml_kv(entry)
+                    && unquote_toml_atom(k) == "package"
+                    && is_drive_crate_name(v)
+                {
+                    return true;
+                }
+            }
         }
+        i += 1;
     }
     false
 }
 
 /// Checks crate manifests to confirm zero non-`srx-drive` crates depend on `srx-drive`.
 pub fn evaluate_release_exclusion(manifests: &[(&str, &str)]) -> Result<(), Vec<String>> {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum DepSection {
+        None,
+        DirectDeps,
+        RenamedDepSubtable,
+    }
+
     let mut offenders = Vec::new();
     for &(crate_name, manifest) in manifests {
         if crate_name == "srx-drive" {
             continue;
         }
-        let mut in_deps = false;
+        let mut section = DepSection::None;
         let mut hit = false;
         for raw_line in manifest.lines() {
-            let line = strip_toml_comment(raw_line).trim();
+            let cleaned = strip_invisible_format(raw_line);
+            let line = strip_toml_comment(&cleaned).trim();
             if line.is_empty() {
                 continue;
             }
-            if let Some(inner) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
-                let header = inner.trim();
-                if is_drive_dep_subtable(header) {
-                    hit = true;
-                    break;
-                }
-                in_deps = is_non_dev_dep_section(header);
+            if line.starts_with('[') && line.ends_with(']') {
+                let header = line.trim_start_matches('[').trim_end_matches(']').trim();
+                let segs: Vec<String> = split_toml_unquoted(header, b'.')
+                    .into_iter()
+                    .map(unquote_toml_atom)
+                    .collect();
+                let refs: Vec<&str> = segs.iter().map(String::as_str).collect();
+                section = match refs.as_slice() {
+                    ["dependencies"]
+                    | ["build-dependencies"]
+                    | ["workspace", "dependencies"]
+                    | ["target", _, "dependencies"]
+                    | ["target", _, "build-dependencies"] => DepSection::DirectDeps,
+                    ["dependencies", dep]
+                    | ["build-dependencies", dep]
+                    | ["workspace", "dependencies", dep]
+                    | ["target", _, "dependencies", dep]
+                    | ["target", _, "build-dependencies", dep] => {
+                        if is_drive_crate_name(dep) {
+                            hit = true;
+                            break;
+                        }
+                        DepSection::RenamedDepSubtable
+                    }
+                    _ => DepSection::None,
+                };
                 continue;
             }
-            if !in_deps {
+            if section == DepSection::None {
                 continue;
             }
-            let Some((lhs, rhs)) = line.split_once('=') else {
+            let Some((lhs, rhs)) = split_toml_kv(line) else {
                 continue;
             };
-            if is_drive_crate_name(lhs) {
-                hit = true;
-                break;
-            }
-            let compact_rhs: String = rhs.chars().filter(|c| !c.is_ascii_whitespace()).collect();
-            for pat in [
-                "package=\"srx-drive\"",
-                "package='srx-drive'",
-                "package=\"srx_drive\"",
-                "package='srx_drive'",
-            ] {
-                if compact_rhs.contains(pat) {
-                    hit = true;
-                    break;
+            match section {
+                DepSection::DirectDeps => {
+                    let key_segs: Vec<String> = split_toml_unquoted(lhs, b'.')
+                        .into_iter()
+                        .map(unquote_toml_atom)
+                        .collect();
+                    if key_segs.first().is_some_and(|k| is_drive_crate_name(k)) {
+                        hit = true;
+                        break;
+                    }
+                    if key_segs.last().map(String::as_str) == Some("package")
+                        && is_drive_crate_name(rhs)
+                    {
+                        hit = true;
+                        break;
+                    }
+                    if rhs.contains('{') && inline_table_references_drive(rhs) {
+                        hit = true;
+                        break;
+                    }
                 }
-            }
-            if hit {
-                break;
+                DepSection::RenamedDepSubtable => {
+                    if unquote_toml_atom(lhs) == "package" && is_drive_crate_name(rhs) {
+                        hit = true;
+                        break;
+                    }
+                }
+                DepSection::None => {}
             }
         }
         if hit {
@@ -599,15 +795,10 @@ pub fn evaluate_release_exclusion(manifests: &[(&str, &str)]) -> Result<(), Vec<
 }
 
 fn check_forbidden_dotted_key(expr: &str, forbidden: &[&str], violations: &mut Vec<String>) {
-    for seg in expr.split('.') {
-        let key = seg
-            .trim()
-            .trim_matches(|c| matches!(c, '"' | '\'' | '{' | '}'));
-        if forbidden.contains(&key) {
-            let owned = key.to_owned();
-            if !violations.contains(&owned) {
-                violations.push(owned);
-            }
+    for seg in split_toml_unquoted(expr, b'.') {
+        let key = unquote_toml_atom(seg);
+        if forbidden.contains(&key.as_str()) && !violations.contains(&key) {
+            violations.push(key);
         }
     }
 }
@@ -635,8 +826,8 @@ fn scan_inline_table_keys(rhs: &str, forbidden: &[&str], violations: &mut Vec<St
             && let Some(start) = start_stack.pop()
         {
             let inner = &rhs[start..i];
-            for entry in inner.split(',') {
-                if let Some((k, v)) = entry.split_once('=') {
+            for entry in split_toml_unquoted(inner, b',') {
+                if let Some((k, v)) = split_toml_kv(entry) {
                     check_forbidden_dotted_key(k, forbidden, violations);
                     if v.contains('{') {
                         scan_inline_table_keys(v, forbidden, violations);
@@ -660,15 +851,17 @@ pub fn evaluate_repo_config_overrides(raw: &str) -> Result<(), Vec<String>> {
     ];
     let mut violations = Vec::new();
     for raw_line in raw.lines() {
-        let line = strip_toml_comment(raw_line).trim();
+        let cleaned = strip_invisible_format(raw_line);
+        let line = strip_toml_comment(&cleaned).trim();
         if line.is_empty() {
             continue;
         }
-        if let Some(inner) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+        if line.starts_with('[') && line.ends_with(']') {
+            let inner = line.trim_start_matches('[').trim_end_matches(']').trim();
             check_forbidden_dotted_key(inner, FORBIDDEN_KEYS, &mut violations);
             continue;
         }
-        let Some((lhs, rhs)) = line.split_once('=') else {
+        let Some((lhs, rhs)) = split_toml_kv(line) else {
             continue;
         };
         check_forbidden_dotted_key(lhs, FORBIDDEN_KEYS, &mut violations);
@@ -691,7 +884,7 @@ fn load_segment_has_16k_align(line: &str) -> bool {
             .take_while(char::is_ascii_digit)
             .collect();
         if let Ok(exp) = digits.parse::<u32>() {
-            return exp >= 14;
+            return (14..=30).contains(&exp);
         }
         return false;
     }
@@ -714,11 +907,21 @@ pub fn evaluate_android_ndk_gate(readelf_output: &str, abis: &[&str]) -> Result<
     if load_lines.is_empty() || !load_lines.iter().all(|l| load_segment_has_16k_align(l)) {
         violations.push("missing 16 KiB ELF LOAD alignment (0x4000 / 2**14)".to_owned());
     }
+    for abi in abis {
+        if abi.trim().is_empty()
+            || abi
+                .chars()
+                .any(|c| c.is_control() || crate::protocol::is_invisible_format(c))
+        {
+            violations
+                .push("invalid ABI entry containing empty/control/invisible chars".to_owned());
+        }
+    }
     if !abis.contains(&"arm64-v8a") {
         violations.push("missing required arm64-v8a ABI".to_owned());
     }
-    if abis.contains(&"armeabi-v7a") {
-        violations.push("forbidden legacy armeabi-v7a ABI present".to_owned());
+    if abis.contains(&"armeabi-v7a") || abis.contains(&"armeabi") {
+        violations.push("forbidden legacy armeabi/armeabi-v7a ABI present".to_owned());
     }
     if violations.is_empty() {
         Ok(())
@@ -729,7 +932,7 @@ pub fn evaluate_android_ndk_gate(readelf_output: &str, abis: &[&str]) -> Result<
 
 /// Verifies a font manifest uses `BSD-3-Clause` and fails closed on `OFL` (`VER-SURF-64`).
 pub fn evaluate_font_license_manifest(manifest_toml: &str) -> Result<(), Vec<String>> {
-    let lower = manifest_toml.to_ascii_lowercase();
+    let lower = strip_invisible_format(manifest_toml).to_ascii_lowercase();
     let mut violations = Vec::new();
     for banned in [
         "ofl",
@@ -747,13 +950,37 @@ pub fn evaluate_font_license_manifest(manifest_toml: &str) -> Result<(), Vec<Str
             violations.push(format!("forbidden font license token: {banned}"));
         }
     }
-    let active_lower: String = manifest_toml
-        .lines()
-        .map(strip_toml_comment)
-        .collect::<Vec<_>>()
-        .join("\n")
-        .to_ascii_lowercase();
-    if !active_lower.contains("bsd-3-clause") {
+    let mut has_bsd3_license_key = false;
+    for raw_line in manifest_toml.lines() {
+        let cleaned = strip_invisible_format(raw_line);
+        let line = strip_toml_comment(&cleaned).trim();
+        if line.is_empty() || (line.starts_with('[') && line.ends_with(']')) {
+            continue;
+        }
+        let Some((lhs, rhs)) = split_toml_kv(line) else {
+            continue;
+        };
+        let key_segs: Vec<String> = split_toml_unquoted(lhs, b'.')
+            .into_iter()
+            .map(unquote_toml_atom)
+            .collect();
+        let is_license_key = matches!(
+            key_segs.last().map(|s| s.to_ascii_lowercase()).as_deref(),
+            Some("spdx" | "license")
+        );
+        if is_license_key {
+            let val = unquote_toml_atom(rhs).to_ascii_lowercase();
+            if val == "bsd-3-clause"
+                || val
+                    .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '.'))
+                    .any(|tok| tok == "bsd-3-clause")
+            {
+                has_bsd3_license_key = true;
+                break;
+            }
+        }
+    }
+    if !has_bsd3_license_key {
         violations.push("missing required BSD-3-Clause SPDX license".to_owned());
     }
     if violations.is_empty() {
