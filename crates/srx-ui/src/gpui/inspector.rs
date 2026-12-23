@@ -1,10 +1,10 @@
 //! Collapsible right Agent / Diff / Plan / Approvals inspector (`design/workbench.md`).
 
 use crate::gpui::assets::icon;
-use crate::gpui::tokens::{cedar_capsule, rgba8};
+use crate::gpui::tokens::{cedar_capsule, chrome_border, rgba8};
 use crate::gpui_app::{InspectorTab, SharbhDesktopView};
 use gpui::{
-    Context, InteractiveElement, IntoElement, ParentElement, SharedString,
+    Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
 use srx_proto::GateStatus;
@@ -14,8 +14,10 @@ pub fn render_inspector(
     view: &SharbhDesktopView,
     cx: &mut Context<'_, SharbhDesktopView>,
 ) -> impl IntoElement {
+    let theme_id = view.shell.theme_id();
     let spec = view.shell.active_theme();
     let chrome = spec.chrome();
+    let border = chrome_border(theme_id, chrome);
     let live = view.shell.live_state();
     let pending = live
         .pending_approval_count
@@ -35,7 +37,7 @@ pub fn render_inspector(
         .gap_1()
         .p_2()
         .border_b_1()
-        .border_color(rgba8(chrome.border_subtle));
+        .border_color(rgba8(border));
     for (tab, glyph, label) in tabs {
         let active = view.inspector_tab == tab;
         let show_cnt = tab == InspectorTab::Approvals && pending > 0;
@@ -61,6 +63,7 @@ pub fn render_inspector(
                 }))
                 .hover(|s| s.bg(rgba8(chrome.bg_hover)))
                 .text_xs()
+                .when(active, |el| el.font_weight(FontWeight::SEMIBOLD))
                 .text_color(rgba8(if active {
                     chrome.accent_primary
                 } else {
@@ -120,9 +123,11 @@ fn render_approvals_body(
     view: &SharbhDesktopView,
     cx: &mut Context<'_, SharbhDesktopView>,
 ) -> impl IntoElement {
+    let theme_id = view.shell.theme_id();
     let spec = view.shell.active_theme();
     let chrome = spec.chrome();
     let cap = cedar_capsule(spec);
+    let hc = theme_id.is_high_contrast();
     let live = view.shell.live_state();
     let kiosk = view.shell.is_kiosk_tv();
     let mut col = div().flex().flex_col().gap_2();
@@ -147,7 +152,8 @@ fn render_approvals_body(
                 .p_3()
                 .rounded_md()
                 .bg(rgba8(cap.bg()))
-                .border_1()
+                .when(hc, |el| el.border_2())
+                .when(!hc, |el| el.border_1())
                 .border_color(rgba8(cap.border()))
                 .child(
                     div()
@@ -156,6 +162,7 @@ fn render_approvals_body(
                         .items_center()
                         .gap_2()
                         .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgba8(cap.fg()))
                         .child(icon("shield", 13.0, cap.fg()))
                         .child(format!("[APPROVAL] {}", ap.title)),
@@ -221,11 +228,13 @@ fn render_approvals_body(
                 .p_3()
                 .rounded_md()
                 .bg(rgba8(cap.bg()))
-                .border_1()
+                .when(hc, |el| el.border_2())
+                .when(!hc, |el| el.border_1())
                 .border_color(rgba8(cap.border()))
                 .child(
                     div()
                         .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgba8(cap.fg()))
                         .child(format!("[GATE] {}", gate.question)),
                 )
@@ -257,9 +266,11 @@ fn render_diff_body(
     view: &SharbhDesktopView,
     cx: &mut Context<'_, SharbhDesktopView>,
 ) -> impl IntoElement {
+    let theme_id = view.shell.theme_id();
     let spec = view.shell.active_theme();
     let chrome = spec.chrome();
     let diff = spec.diff();
+    let border = chrome_border(theme_id, chrome);
     let hunks = &view.shell.diff_review.hunks;
     let mut col = div().flex().flex_col().gap_2();
     col = col.child(
@@ -345,7 +356,7 @@ fn render_diff_body(
                 .flex_col()
                 .rounded_md()
                 .border_1()
-                .border_color(rgba8(chrome.border_subtle))
+                .border_color(rgba8(border))
                 .overflow_hidden()
                 .child(
                     div()

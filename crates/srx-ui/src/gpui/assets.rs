@@ -1,13 +1,13 @@
 //! Cached Metal vector IR icon renderer backed by `srx-icons` (`IconPathCache`, `K-INV-15`).
 
-use crate::gpui::tokens::rgba8;
+use crate::gpui::tokens::{file_tint_color, rgba8};
 use crate::icons::{IconCacheKey, IconPathCache};
 use gpui::{
     IntoElement, LineCap, LineJoin, PathBuilder, PathStyle, Rgba, StrokeOptions, Styled, canvas,
     point, px,
 };
-use srx_icons::theme::Rgba8;
-use srx_icons::{IconId, IconStyle, OpticalSize, UiIcon};
+use srx_icons::theme::{ChromeTokens, Rgba8, SyntaxTokens};
+use srx_icons::{FileIcon, IconId, IconStyle, OpticalSize, TrinityIcon, UiIcon, resolve_file_icon};
 use std::cell::RefCell;
 
 thread_local! {
@@ -21,7 +21,10 @@ pub fn resolve_ui_icon(name: &str) -> UiIcon {
         "terminal" => UiIcon::Terminal,
         "code" => UiIcon::FileCode,
         "folder" => UiIcon::Folder,
+        "folder-open" => UiIcon::FolderOpen,
         "file" => UiIcon::File,
+        "chevron-right" => UiIcon::ChevronRight,
+        "chevron-down" => UiIcon::ChevronDown,
         "git-branch" => UiIcon::GitBranch,
         "worktree" => UiIcon::Worktree,
         "search" => UiIcon::Search,
@@ -47,6 +50,16 @@ pub fn resolve_ui_icon(name: &str) -> UiIcon {
     }
 }
 
+/// Maps workbench icon slugs across Trinity brand glyphs and [`UiIcon`] chrome glyphs.
+#[must_use]
+pub fn resolve_icon_id(name: &str) -> IconId {
+    match name {
+        "sharbh-mark" => IconId::Trinity(TrinityIcon::SharbhMark),
+        "sharbh-mono" => IconId::Trinity(TrinityIcon::SharbhMono),
+        _ => IconId::Ui(resolve_ui_icon(name)),
+    }
+}
+
 /// Selects the nearest optical stroke tier for a target pixel dimension.
 #[must_use]
 pub fn optical_size_for(size_px: f32) -> OpticalSize {
@@ -61,13 +74,9 @@ pub fn optical_size_for(size_px: f32) -> OpticalSize {
     }
 }
 
-/// Renders a crisp cached vector IR icon via Metal `PathBuilder` tinted with `color`.
-pub fn icon(name: &str, size_px: f32, color: Rgba8) -> impl IntoElement {
-    let key = IconCacheKey::new(
-        IconId::Ui(resolve_ui_icon(name)),
-        optical_size_for(size_px),
-        IconStyle::Outline,
-    );
+/// Renders a crisp cached vector IR [`IconId`] via Metal `PathBuilder` tinted with `color`.
+pub fn icon_id(id: IconId, size_px: f32, color: Rgba8) -> impl IntoElement {
+    let key = IconCacheKey::new(id, optical_size_for(size_px), IconStyle::Outline);
     let tess = ICON_CACHE.with(|cache| cache.borrow_mut().get_or_tessellate(key));
     let target_color = rgba8(color);
     let base_size = tess.size_px.max(1.0);
@@ -137,4 +146,109 @@ pub fn icon(name: &str, size_px: f32, color: Rgba8) -> impl IntoElement {
     )
     .w(px(size_px))
     .h(px(size_px))
+}
+
+/// Renders a crisp cached vector IR icon via Metal `PathBuilder` tinted with `color`.
+pub fn icon(name: &str, size_px: f32, color: Rgba8) -> impl IntoElement {
+    icon_id(resolve_icon_id(name), size_px, color)
+}
+
+/// Renders a BiDi-safe clean-room `FileIcon` tinted with non-alarm `SyntaxTokens` (`INV-SURF-13`).
+pub fn file_icon(
+    path: &str,
+    is_dir: bool,
+    is_open: bool,
+    size_px: f32,
+    syn: &SyntaxTokens,
+    chrome: &ChromeTokens,
+) -> impl IntoElement {
+    let resolved = resolve_file_icon(path, is_dir);
+    let icon_variant = if is_dir && is_open && resolved.icon == FileIcon::Folder {
+        FileIcon::FolderOpen
+    } else {
+        resolved.icon
+    };
+    let color = if resolved.suspicious_name {
+        chrome.fg_muted
+    } else {
+        file_tint_color(icon_variant.tint(), syn)
+    };
+    icon_id(IconId::File(icon_variant), size_px, color)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gpui::tokens::{
+        allows_elevation_shadow, chrome_border, file_tint_color, pane_border,
+    };
+    use srx_icons::FileTint;
+    use srx_icons::theme::{ThemeId, spec_for};
+
+    #[test]
+    fn brand_mark_resolves_to_trinity_not_info_fallback() {
+        assert_eq!(
+            resolve_icon_id("sharbh-mark"),
+            IconId::Trinity(TrinityIcon::SharbhMark)
+        );
+        assert_eq!(
+            resolve_icon_id("sharbh-mono"),
+            IconId::Trinity(TrinityIcon::SharbhMono)
+        );
+        assert_eq!(resolve_ui_icon("chevron-right"), UiIcon::ChevronRight);
+        assert_eq!(resolve_ui_icon("chevron-down"), UiIcon::ChevronDown);
+        assert_eq!(resolve_ui_icon("folder-open"), UiIcon::FolderOpen);
+    }
+
+    #[test]
+    fn file_tint_maps_strictly_to_syntax_tokens_without_alarm_colors() {
+        let spec = spec_for(ThemeId::SharbhDark, false);
+        let syn = spec.syntax();
+        let chrome = spec.chrome();
+        let tints = [
+            (FileTint::Keyword, syn.keyword),
+            (FileTint::KeywordControl, syn.keyword_control),
+            (FileTint::Function, syn.function),
+            (FileTint::TypeName, syn.type_name),
+            (FileTint::String, syn.string),
+            (FileTint::Number, syn.number),
+            (FileTint::Constant, syn.constant),
+            (FileTint::Comment, syn.comment),
+            (FileTint::Operator, syn.operator),
+            (FileTint::Property, syn.property),
+            (FileTint::Attribute, syn.attribute),
+            (FileTint::MacroCall, syn.macro_call),
+            (FileTint::Tag, syn.tag),
+        ];
+        for (tint, expected) in tints {
+            let actual = file_tint_color(tint, syn);
+            assert_eq!(actual, expected);
+            assert_ne!(actual, chrome.status_fail);
+        }
+    }
+
+    #[test]
+    fn border_and_shadow_helpers_honor_hc_and_shunya_rules() {
+        let hc_chrome = spec_for(ThemeId::HcDark, false).chrome();
+        assert_eq!(
+            chrome_border(ThemeId::HcDark, hc_chrome),
+            hc_chrome.border_default
+        );
+        assert_eq!(
+            pane_border(true, ThemeId::HcDark, hc_chrome),
+            hc_chrome.focus_ring
+        );
+        assert_eq!(
+            pane_border(false, ThemeId::HcDark, hc_chrome),
+            hc_chrome.border_default
+        );
+
+        let dark_chrome = spec_for(ThemeId::SharbhDark, false).chrome();
+        assert_eq!(
+            chrome_border(ThemeId::SharbhDark, dark_chrome),
+            dark_chrome.border_subtle
+        );
+        assert!(!allows_elevation_shadow(ThemeId::ShunyaDark));
+        assert!(allows_elevation_shadow(ThemeId::SharbhDark));
+    }
 }

@@ -2,22 +2,26 @@
 
 use crate::gpui::assets::icon;
 use crate::gpui::tokens::{
-    MACOS_TRAFFIC_LIGHT_INSET, STATUSBAR_H, TITLEBAR_H, cedar_capsule, rgba8, tv_capsule,
+    MACOS_TRAFFIC_LIGHT_INSET, STATUSBAR_H, TITLEBAR_H, cedar_capsule, chrome_border, rgba8,
+    tv_capsule,
 };
 use crate::gpui_app::{CenterSplitMode, InspectorTab, SharbhDesktopView, native_backend_label};
 use gpui::{
-    Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
-    WindowControlArea, div, prelude::FluentBuilder, px,
+    Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, WindowControlArea, div, prelude::FluentBuilder, px,
 };
 use std::path::Path;
 
 /// Renders the minimal 40 px unified titlebar with progressive disclosure.
 pub fn render_titlebar(
     view: &SharbhDesktopView,
+    is_fullscreen: bool,
     cx: &mut Context<'_, SharbhDesktopView>,
 ) -> impl IntoElement {
+    let theme_id = view.shell.theme_id();
     let spec = view.shell.active_theme();
     let chrome = spec.chrome();
+    let border = chrome_border(theme_id, chrome);
     let live = view.shell.live_state();
     let kiosk = view.shell.is_kiosk_tv();
     let pending = live
@@ -41,7 +45,7 @@ pub fn render_titlebar(
         .and_then(|id| live.worktrees.iter().find(|w| w.id == id))
         .map(|w| w.branch.as_str())
         .unwrap_or("main");
-    let left_pad = if cfg!(target_os = "macos") {
+    let left_pad = if cfg!(target_os = "macos") && !is_fullscreen {
         MACOS_TRAFFIC_LIGHT_INSET
     } else {
         12.0
@@ -61,7 +65,7 @@ pub fn render_titlebar(
         .pr_3()
         .bg(rgba8(chrome.bg_recessed))
         .border_b_1()
-        .border_color(rgba8(chrome.border_subtle))
+        .border_color(rgba8(border))
         .window_control_area(WindowControlArea::Drag)
         .child(
             div()
@@ -69,10 +73,11 @@ pub fn render_titlebar(
                 .flex_row()
                 .items_center()
                 .gap_2()
-                .child(icon("sharbh-mark", 18.0, chrome.accent_primary))
+                .child(icon("sharbh-mono", 16.0, chrome.accent_primary))
                 .child(
                     div()
                         .text_sm()
+                        .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgba8(chrome.fg_primary))
                         .child(ws_name.to_owned()),
                 )
@@ -87,6 +92,7 @@ pub fn render_titlebar(
                         .rounded_md()
                         .bg(rgba8(chrome.bg_elevated))
                         .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
                         .text_color(rgba8(chrome.fg_secondary))
                         .child(icon("git-branch", 12.0, chrome.fg_muted))
                         .child(branch.to_owned()),
@@ -132,7 +138,7 @@ pub fn render_titlebar(
                 .rounded_md()
                 .bg(rgba8(chrome.bg_elevated))
                 .border_1()
-                .border_color(rgba8(chrome.border_subtle))
+                .border_color(rgba8(border))
                 .hover(|s| {
                     s.bg(rgba8(chrome.bg_hover))
                         .border_color(rgba8(chrome.border_default))
@@ -297,8 +303,10 @@ pub fn render_status_bar(
     view: &SharbhDesktopView,
     cx: &mut Context<'_, SharbhDesktopView>,
 ) -> impl IntoElement {
+    let theme_id = view.shell.theme_id();
     let spec = view.shell.active_theme();
     let chrome = spec.chrome();
+    let border = chrome_border(theme_id, chrome);
     let live = view.shell.live_state();
     let pending = live
         .pending_approval_count
@@ -330,7 +338,7 @@ pub fn render_status_bar(
         .px_3()
         .bg(rgba8(chrome.bg_recessed))
         .border_t_1()
-        .border_color(rgba8(chrome.border_subtle))
+        .border_color(rgba8(border))
         .text_xs()
         .text_color(rgba8(chrome.fg_muted))
         .child(
@@ -344,6 +352,7 @@ pub fn render_status_bar(
         )
         .child(
             div()
+                .font_weight(FontWeight::MEDIUM)
                 .text_color(rgba8(chrome.fg_secondary))
                 .child(view.status_message.clone()),
         )

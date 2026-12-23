@@ -52,7 +52,7 @@ use srx_proto::{
     WorktreeRemoveReq,
 };
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -453,6 +453,7 @@ pub struct SharbhDesktopView {
     pub rail_scroll: ScrollHandle,
     pub code_scroll: ScrollHandle,
     pub inspector_scroll: ScrollHandle,
+    pub collapsed_dirs: BTreeSet<String>,
     prior_input: InputTarget,
     pub streaming_enabled: bool,
     pub stream_poll_count: u64,
@@ -612,6 +613,7 @@ impl SharbhDesktopView {
             rail_scroll: ScrollHandle::new(),
             code_scroll: ScrollHandle::new(),
             inspector_scroll: ScrollHandle::new(),
+            collapsed_dirs: BTreeSet::new(),
             prior_input: InputTarget::None,
             streaming_enabled: has_state_dir,
             stream_poll_count: 0,
@@ -655,6 +657,17 @@ impl SharbhDesktopView {
     /// Attaches a GPUI [`FocusHandle`] created inside a live window context.
     pub fn set_focus_handle(&mut self, handle: FocusHandle) {
         self.focus_handle = Some(handle);
+    }
+
+    /// Toggles collapsed state for an explorer directory path and returns `true` if now collapsed.
+    pub fn toggle_dir_collapsed(&mut self, dir: &str) -> bool {
+        if self.collapsed_dirs.contains(dir) {
+            self.collapsed_dirs.remove(dir);
+            false
+        } else {
+            self.collapsed_dirs.insert(dir.to_owned());
+            true
+        }
     }
 
     /// Creates a desktop view with an optional workspace root and verified sidecar font profile.
@@ -8455,8 +8468,10 @@ impl SharbhDesktopView {
 }
 
 impl Render for SharbhDesktopView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let theme_id = self.shell.theme_id();
         let chrome = self.shell.active_theme().chrome();
+        let sash_line = crate::gpui::tokens::chrome_border(theme_id, chrome);
         let center = match self.active_tab {
             DesktopTab::Editor | DesktopTab::Sessions => {
                 use crate::gpui::splits::{
@@ -8504,7 +8519,8 @@ impl Render for SharbhDesktopView {
                             "sash-center-split",
                             ResizeHandle::CenterSplit,
                             active_split,
-                            chrome,
+                            chrome.accent_primary,
+                            sash_line,
                             cx,
                         ))
                         .child(
@@ -8533,7 +8549,8 @@ impl Render for SharbhDesktopView {
                             "sash-center-split",
                             ResizeHandle::CenterSplit,
                             active_split,
-                            chrome,
+                            chrome.accent_primary,
+                            sash_line,
                             cx,
                         ))
                         .child(
@@ -8675,7 +8692,8 @@ impl Render for SharbhDesktopView {
                     "sash-rail",
                     crate::gpui::splits::ResizeHandle::Rail,
                     self.active_resize == Some(crate::gpui::splits::ResizeHandle::Rail),
-                    chrome,
+                    chrome.accent_primary,
+                    sash_line,
                     cx,
                 ));
         }
@@ -8686,7 +8704,8 @@ impl Render for SharbhDesktopView {
                     "sash-inspector",
                     crate::gpui::splits::ResizeHandle::Inspector,
                     self.active_resize == Some(crate::gpui::splits::ResizeHandle::Inspector),
-                    chrome,
+                    chrome.accent_primary,
+                    sash_line,
                     cx,
                 ))
                 .child(crate::gpui::inspector::render_inspector(self, cx));
@@ -8697,7 +8716,11 @@ impl Render for SharbhDesktopView {
         }
 
         root = root
-            .child(crate::gpui::chrome::render_titlebar(self, cx))
+            .child(crate::gpui::chrome::render_titlebar(
+                self,
+                window.is_fullscreen(),
+                cx,
+            ))
             .child(middle)
             .child(crate::gpui::chrome::render_status_bar(self, cx));
 

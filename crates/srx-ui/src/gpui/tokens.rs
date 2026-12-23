@@ -2,7 +2,8 @@
 
 use crate::fonts::{DesktopFontProfile, ResolvedFontProfile};
 use gpui::{Hsla, Rgba, SharedString};
-use srx_icons::theme::{Rgba8, SafetyCapsuleStyle, ThemeSpec};
+use srx_icons::FileTint;
+use srx_icons::theme::{ChromeTokens, Rgba8, SafetyCapsuleStyle, SyntaxTokens, ThemeId, ThemeSpec};
 
 /// 4 px spacing grid constants (`brand/DESIGN.md`).
 pub const SP_1: f32 = 4.0;
@@ -66,4 +67,50 @@ pub fn cedar_capsule(spec: &ThemeSpec) -> SafetyCapsuleStyle {
 /// Returns the sealed `TV Read-Only` Safety Capsule style for the active theme.
 pub fn tv_capsule(spec: &ThemeSpec) -> SafetyCapsuleStyle {
     spec.safety().tv_readonly
+}
+
+/// Returns the contrast-checked border token for the active theme (`hc-*` uses `border_default`).
+#[must_use]
+pub const fn chrome_border(theme_id: ThemeId, chrome: &ChromeTokens) -> Rgba8 {
+    if theme_id.is_high_contrast() {
+        chrome.border_default
+    } else {
+        chrome.border_subtle
+    }
+}
+
+/// Returns the outer border token for a pane (`focus_ring` when focused, else [`chrome_border`]).
+#[must_use]
+pub const fn pane_border(focused: bool, theme_id: ThemeId, chrome: &ChromeTokens) -> Rgba8 {
+    if focused {
+        chrome.focus_ring
+    } else {
+        chrome_border(theme_id, chrome)
+    }
+}
+
+/// Returns `false` for true-black OLED themes (`shunya-dark`), which forbid elevation shadows.
+#[must_use]
+pub const fn allows_elevation_shadow(theme_id: ThemeId) -> bool {
+    !theme_id.true_black_canvas()
+}
+
+/// Maps a non-alarm [`FileTint`] role onto [`SyntaxTokens`] (`INV-SURF-13`, zero alarm colors).
+#[must_use]
+pub const fn file_tint_color(tint: FileTint, syn: &SyntaxTokens) -> Rgba8 {
+    match tint {
+        FileTint::Keyword => syn.keyword,
+        FileTint::KeywordControl => syn.keyword_control,
+        FileTint::Function => syn.function,
+        FileTint::TypeName => syn.type_name,
+        FileTint::String => syn.string,
+        FileTint::Number => syn.number,
+        FileTint::Constant => syn.constant,
+        FileTint::Comment => syn.comment,
+        FileTint::Operator => syn.operator,
+        FileTint::Property => syn.property,
+        FileTint::Attribute => syn.attribute,
+        FileTint::MacroCall => syn.macro_call,
+        FileTint::Tag => syn.tag,
+    }
 }

@@ -2,10 +2,10 @@
 
 use crate::fonts::default_sidecar_font_dirs;
 use crate::gpui::assets::icon;
-use crate::gpui::tokens::rgba8;
+use crate::gpui::tokens::{allows_elevation_shadow, chrome_border, rgba8};
 use crate::gpui_app::{DesktopTab, SettingsSection, SharbhDesktopView};
 use gpui::{
-    Context, InteractiveElement, IntoElement, ParentElement, SharedString,
+    Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
 use srx_icons::theme::ThemeId;
@@ -15,7 +15,10 @@ pub fn render_palette(
     view: &SharbhDesktopView,
     cx: &mut Context<'_, SharbhDesktopView>,
 ) -> impl IntoElement {
+    let theme_id = view.shell.theme_id();
     let chrome = view.shell.active_theme().chrome();
+    let border = chrome_border(theme_id, chrome);
+    let _shadows_allowed = allows_elevation_shadow(theme_id);
     let entries = view.filtered_palette_entries();
 
     let mut list = div().flex().flex_col().gap_1().p_2();
@@ -95,7 +98,7 @@ pub fn render_palette(
                 .rounded_lg()
                 .bg(rgba8(chrome.bg_overlay))
                 .border_1()
-                .border_color(rgba8(chrome.border_default))
+                .border_color(rgba8(border))
                 .overflow_hidden()
                 .on_click(|_, _, _| {})
                 .child(
@@ -107,7 +110,7 @@ pub fn render_palette(
                         .px_4()
                         .py_3()
                         .border_b_1()
-                        .border_color(rgba8(chrome.border_subtle))
+                        .border_color(rgba8(chrome.focus_ring))
                         .child(icon("search", 14.0, chrome.accent_primary))
                         .child(
                             div()
@@ -140,7 +143,10 @@ pub fn render_settings(
     view: &SharbhDesktopView,
     cx: &mut Context<'_, SharbhDesktopView>,
 ) -> impl IntoElement {
+    let theme_id = view.shell.theme_id();
     let chrome = view.shell.active_theme().chrome();
+    let border = chrome_border(theme_id, chrome);
+    let _shadows_allowed = allows_elevation_shadow(theme_id);
     let sections: [(SettingsSection, &str); 4] = [
         (SettingsSection::Appearance, "Appearance"),
         (SettingsSection::Pairing, "Pairing"),
@@ -155,7 +161,7 @@ pub fn render_settings(
         .w(px(160.0))
         .p_3()
         .border_r_1()
-        .border_color(rgba8(chrome.border_subtle));
+        .border_color(rgba8(border));
     for (sec, label) in sections {
         let active = view.settings_section == sec;
         nav = nav.child(
@@ -171,6 +177,7 @@ pub fn render_settings(
                 }))
                 .hover(|s| s.bg(rgba8(chrome.bg_hover)))
                 .text_xs()
+                .when(active, |el| el.font_weight(FontWeight::SEMIBOLD))
                 .text_color(rgba8(if active {
                     chrome.accent_primary
                 } else {
@@ -413,7 +420,7 @@ pub fn render_settings(
                 .rounded_lg()
                 .bg(rgba8(chrome.bg_overlay))
                 .border_1()
-                .border_color(rgba8(chrome.border_default))
+                .border_color(rgba8(border))
                 .overflow_hidden()
                 .on_click(|_, _, _| {})
                 .child(
@@ -425,10 +432,11 @@ pub fn render_settings(
                         .px_4()
                         .py_3()
                         .border_b_1()
-                        .border_color(rgba8(chrome.border_subtle))
+                        .border_color(rgba8(border))
                         .child(
                             div()
                                 .text_sm()
+                                .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgba8(chrome.fg_primary))
                                 .child("Settings"),
                         )

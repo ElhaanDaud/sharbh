@@ -1,19 +1,128 @@
-//! Left worktree and file explorer rail (`design/workbench.md`).
+//! Left worktree and collapsible file tree rail (`design/workbench.md`, `design/icons.md`).
 
-use crate::gpui::assets::icon;
-use crate::gpui::tokens::rgba8;
+use crate::gpui::assets::{file_icon, icon};
+use crate::gpui::tokens::{chrome_border, rgba8};
 use crate::gpui_app::SharbhDesktopView;
 use gpui::{
-    Context, InteractiveElement, IntoElement, ParentElement, SharedString,
+    Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
+use std::collections::{BTreeMap, BTreeSet};
+
+const MAX_TREE_ROWS: usize = 128;
+const MAX_FLAT_FILTER_ROWS: usize = 64;
+
+/// One visible directory or file row rendered in the explorer rail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExplorerTreeRow {
+    pub path: String,
+    pub name: String,
+    pub depth: usize,
+    pub is_dir: bool,
+    pub is_collapsed: bool,
+}
+
+#[derive(Default)]
+struct DirNode {
+    dirs: BTreeMap<String, DirNode>,
+    files: BTreeMap<String, String>,
+}
+
+fn emit_dir_rows(
+    node: &DirNode,
+    prefix: &str,
+    depth: usize,
+    collapsed_dirs: &BTreeSet<String>,
+    out: &mut Vec<ExplorerTreeRow>,
+) {
+    for (dir_name, child) in &node.dirs {
+        if out.len() >= MAX_TREE_ROWS {
+            return;
+        }
+        let dir_path = if prefix.is_empty() {
+            dir_name.clone()
+        } else {
+            format!("{prefix}/{dir_name}")
+        };
+        let is_collapsed = collapsed_dirs.contains(&dir_path);
+        out.push(ExplorerTreeRow {
+            path: dir_path.clone(),
+            name: dir_name.clone(),
+            depth,
+            is_dir: true,
+            is_collapsed,
+        });
+        if !is_collapsed {
+            emit_dir_rows(child, &dir_path, depth + 1, collapsed_dirs, out);
+        }
+    }
+    for (file_name, full_path) in &node.files {
+        if out.len() >= MAX_TREE_ROWS {
+            return;
+        }
+        out.push(ExplorerTreeRow {
+            path: full_path.clone(),
+            name: file_name.clone(),
+            depth,
+            is_dir: false,
+            is_collapsed: false,
+        });
+    }
+}
+
+/// Builds deterministic sorted explorer rows (directories before files, respecting collapsed dirs).
+#[must_use]
+pub fn build_explorer_tree_rows(
+    paths: &[String],
+    collapsed_dirs: &BTreeSet<String>,
+    flat_filter_active: bool,
+) -> Vec<ExplorerTreeRow> {
+    if flat_filter_active {
+        return paths
+            .iter()
+            .take(MAX_FLAT_FILTER_ROWS)
+            .map(|rel| ExplorerTreeRow {
+                path: rel.clone(),
+                name: rel.rsplit('/').next().unwrap_or(rel.as_str()).to_owned(),
+                depth: 0,
+                is_dir: false,
+                is_collapsed: false,
+            })
+            .collect();
+    }
+
+    let mut root = DirNode::default();
+    for rel in paths {
+        let trimmed = rel.trim_matches('/');
+        if trimmed.is_empty() {
+            continue;
+        }
+        let mut segments = trimmed.split('/').peekable();
+        let mut cursor = &mut root;
+        while let Some(seg) = segments.next() {
+            if segments.peek().is_some() {
+                cursor = cursor.dirs.entry(seg.to_owned()).or_default();
+            } else {
+                cursor.files.insert(seg.to_owned(), trimmed.to_owned());
+            }
+        }
+    }
+
+    let mut out = Vec::new();
+    emit_dir_rows(&root, "", 0, collapsed_dirs, &mut out);
+    out
+}
 
 /// Renders the collapsible 248 px worktree and explorer rail.
 pub fn render_rail(
     view: &SharbhDesktopView,
     cx: &mut Context<'_, SharbhDesktopView>,
 ) -> impl IntoElement {
-    let chrome = view.shell.active_theme().chrome();
+    let theme_id = view.shell.theme_id();
+    let spec = view.shell.active_theme();
+    let chrome = spec.chrome();
+    let syn = spec.syntax();
+    let border = chrome_border(theme_id, chrome);
     let live = view.shell.live_state();
     let kiosk = view.shell.is_kiosk_tv();
     let selected_wt = view.selected_worktree.clone();
@@ -87,6 +196,7 @@ pub fn render_rail(
                                     .child(
                                         div()
                                             .text_xs()
+                                            .when(is_sel, |el| el.font_weight(FontWeight::MEDIUM))
                                             .text_color(rgba8(chrome.fg_primary))
                                             .child(wt.slug.clone()),
                                     )
@@ -124,6 +234,7 @@ pub fn render_rail(
                 }))
                 .hover(|s| s.bg(rgba8(chrome.bg_hover)))
                 .text_xs()
+                .when(active, |el| el.font_weight(FontWeight::MEDIUM))
                 .text_color(rgba8(if active {
                     chrome.accent_primary
                 } else {
@@ -138,9 +249,18 @@ pub fn render_rail(
         );
     }
 
-    let matches = view.workspace.quick_open_results(48);
+    let flat_filter_active = !view.workspace.quick_open_query.is_empty();
+    let match_limit = if flat_filter_active { 64 } else { 256 };
+    let matched_paths: Vec<String> = view
+        .workspace
+        .quick_open_results(match_limit)
+        .into_iter()
+        .map(|(entry, _)| entry.rel_path.clone())
+        .collect();
+    let rows = build_explorer_tree_rows(&matched_paths, &view.collapsed_dirs, flat_filter_active);
+
     let mut file_list = div().flex().flex_col().gap_1();
-    if matches.is_empty() {
+    if rows.is_empty() {
         file_list = file_list.child(
             div()
                 .px_2()
@@ -150,56 +270,96 @@ pub fn render_rail(
                 .child("Open a folder via Cmd+K"),
         );
     } else {
-        for (entry, _score) in matches {
-            let rel = entry.rel_path.clone();
-            let is_active = active_rel.as_deref() == Some(entry.rel_path.as_str());
-            let file_name = rel.rsplit('/').next().unwrap_or(rel.as_str()).to_owned();
-            file_list = file_list.child(
-                div()
-                    .id(SharedString::from(format!("rail-file-{}", entry.rel_path)))
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .px_2()
-                    .py_1()
-                    .rounded_sm()
-                    .bg(rgba8(if is_active {
-                        chrome.bg_selection
-                    } else {
-                        chrome.bg_recessed
-                    }))
-                    .when(is_active, |el| {
-                        el.border_l_2().border_color(rgba8(chrome.accent_primary))
-                    })
-                    .hover(|s| s.bg(rgba8(chrome.bg_hover)))
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let res = this.open_workspace_file(&rel);
-                        this.apply_action_status(res);
-                        cx.notify();
-                    }))
-                    .child(icon(
-                        "file",
-                        13.0,
-                        if is_active {
-                            chrome.accent_primary
+        for row in rows {
+            if row.is_dir {
+                let dir_path = row.path.clone();
+                let pad_left = 8.0 + (row.depth as f32) * 12.0;
+                let chevron = if row.is_collapsed {
+                    "chevron-right"
+                } else {
+                    "chevron-down"
+                };
+                file_list = file_list.child(
+                    div()
+                        .id(SharedString::from(format!("rail-dir-{}", row.path)))
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .pl(px(pad_left))
+                        .pr_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8(chrome.bg_recessed))
+                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.toggle_dir_collapsed(&dir_path);
+                            cx.notify();
+                        }))
+                        .child(icon(chevron, 12.0, chrome.fg_muted))
+                        .child(file_icon(
+                            &row.path,
+                            true,
+                            !row.is_collapsed,
+                            13.0,
+                            syn,
+                            chrome,
+                        ))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(rgba8(chrome.fg_secondary))
+                                .child(row.name),
+                        ),
+                );
+            } else {
+                let rel = row.path.clone();
+                let is_active = active_rel.as_deref() == Some(row.path.as_str());
+                let pad_left = 20.0 + (row.depth as f32) * 12.0;
+                file_list = file_list.child(
+                    div()
+                        .id(SharedString::from(format!("rail-file-{}", row.path)))
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .pl(px(pad_left))
+                        .pr_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8(if is_active {
+                            chrome.bg_selection
                         } else {
-                            chrome.fg_muted
-                        },
-                    ))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .text_xs()
-                            .text_color(rgba8(if is_active {
-                                chrome.fg_primary
-                            } else {
-                                chrome.fg_secondary
-                            }))
-                            .child(file_name),
-                    ),
-            );
+                            chrome.bg_recessed
+                        }))
+                        .when(is_active, |el| {
+                            el.border_l_2().border_color(rgba8(chrome.accent_primary))
+                        })
+                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let res = this.open_workspace_file(&rel);
+                            this.apply_action_status(res);
+                            cx.notify();
+                        }))
+                        .child(file_icon(&row.path, false, false, 13.0, syn, chrome))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .text_xs()
+                                .when(is_active, |el| el.font_weight(FontWeight::MEDIUM))
+                                .text_color(rgba8(if is_active {
+                                    chrome.fg_primary
+                                } else {
+                                    chrome.fg_secondary
+                                }))
+                                .child(row.name),
+                        ),
+                );
+            }
         }
     }
 
@@ -228,6 +388,7 @@ pub fn render_rail(
                         .child(
                             div()
                                 .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgba8(chrome.fg_muted))
                                 .child("WORKTREES"),
                         )
@@ -265,6 +426,7 @@ pub fn render_rail(
                         .child(
                             div()
                                 .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgba8(chrome.fg_muted))
                                 .child("EXPLORER"),
                         )
@@ -300,7 +462,7 @@ pub fn render_rail(
         .px_3()
         .py_2()
         .border_t_1()
-        .border_color(rgba8(chrome.border_subtle))
+        .border_color(rgba8(border))
         .child(
             div()
                 .id("rail-open-settings")
@@ -336,4 +498,55 @@ pub fn render_rail(
         .bg(rgba8(chrome.bg_recessed))
         .child(scroll_body)
         .child(footer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explorer_tree_sorts_dirs_before_files_and_collapses_descendants() {
+        let paths = vec![
+            "Cargo.toml".to_owned(),
+            "src/lib.rs".to_owned(),
+            "src/sub/mod.rs".to_owned(),
+            "README.md".to_owned(),
+        ];
+        let mut collapsed = BTreeSet::new();
+
+        let expanded = build_explorer_tree_rows(&paths, &collapsed, false);
+        let keys: Vec<(&str, usize, bool)> = expanded
+            .iter()
+            .map(|r| (r.path.as_str(), r.depth, r.is_dir))
+            .collect();
+        assert_eq!(
+            keys,
+            vec![
+                ("src", 0, true),
+                ("src/sub", 1, true),
+                ("src/sub/mod.rs", 2, false),
+                ("src/lib.rs", 1, false),
+                ("Cargo.toml", 0, false),
+                ("README.md", 0, false),
+            ]
+        );
+
+        collapsed.insert("src".to_owned());
+        let after_collapse = build_explorer_tree_rows(&paths, &collapsed, false);
+        assert!(
+            after_collapse
+                .iter()
+                .any(|r| r.path == "src" && r.is_collapsed)
+        );
+        assert!(!after_collapse.iter().any(|r| r.path == "src/lib.rs"));
+        assert!(!after_collapse.iter().any(|r| r.path == "src/sub"));
+
+        collapsed.remove("src");
+        let reopened = build_explorer_tree_rows(&paths, &collapsed, false);
+        assert_eq!(reopened.len(), expanded.len());
+
+        let flat = build_explorer_tree_rows(&paths, &collapsed, true);
+        assert_eq!(flat.len(), 4);
+        assert!(flat.iter().all(|r| r.depth == 0 && !r.is_dir));
+    }
 }

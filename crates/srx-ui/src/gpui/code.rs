@@ -1,12 +1,14 @@
 //! Syntax-highlighted multi-tab code pane rendered with `StyledText` and `SyntaxTokens`.
 
-use crate::gpui::assets::icon;
-use crate::gpui::tokens::{TERM_FONT_PX, TERM_LINE_H, hsla8, resolve_mono_font, rgba8};
+use crate::gpui::assets::{file_icon, icon};
+use crate::gpui::tokens::{
+    TERM_FONT_PX, TERM_LINE_H, chrome_border, hsla8, pane_border, resolve_mono_font, rgba8,
+};
 use crate::gpui_app::{InputTarget, SharbhDesktopView};
 use crate::syntax::tokenize_line;
 use gpui::{
-    Context, HighlightStyle, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, StyledText, div, prelude::FluentBuilder, px,
+    Context, FontWeight, HighlightStyle, InteractiveElement, IntoElement, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, StyledText, div, prelude::FluentBuilder, px,
 };
 use srx_editor::{KeymapMode, ModalEngine};
 
@@ -18,9 +20,15 @@ pub fn render_code_pane(
     view: &SharbhDesktopView,
     cx: &mut Context<'_, SharbhDesktopView>,
 ) -> impl IntoElement {
+    let theme_id = view.shell.theme_id();
     let spec = view.shell.active_theme();
     let chrome = spec.chrome();
     let syn = spec.syntax();
+    let border = chrome_border(theme_id, chrome);
+    let is_code_focused = matches!(
+        view.active_input,
+        InputTarget::EditorCanvas | InputTarget::EditorLine | InputTarget::EditorFind
+    );
     let kiosk = view.shell.is_kiosk_tv();
     let mono = resolve_mono_font(view.shell.font_profile());
     let active_rel = view
@@ -38,7 +46,7 @@ pub fn render_code_pane(
         .px_2()
         .bg(rgba8(chrome.bg_recessed))
         .border_b_1()
-        .border_color(rgba8(chrome.border_subtle));
+        .border_color(rgba8(border));
 
     for rel in &view.open_tabs {
         let is_active = active_rel.as_deref() == Some(rel.as_str());
@@ -66,6 +74,7 @@ pub fn render_code_pane(
                 })
                 .hover(|s| s.bg(rgba8(chrome.bg_hover)))
                 .text_xs()
+                .when(is_active, |el| el.font_weight(FontWeight::SEMIBOLD))
                 .text_color(rgba8(if is_active {
                     chrome.fg_primary
                 } else {
@@ -77,15 +86,7 @@ pub fn render_code_pane(
                     this.apply_action_status(res);
                     cx.notify();
                 }))
-                .child(icon(
-                    "code",
-                    12.0,
-                    if is_active {
-                        chrome.accent_primary
-                    } else {
-                        chrome.fg_muted
-                    },
-                ))
+                .child(file_icon(rel, false, false, 12.0, syn, chrome))
                 .child(if is_dirty { format!("{name} *") } else { name })
                 .child(
                     div()
@@ -133,7 +134,7 @@ pub fn render_code_pane(
                 .px_3()
                 .bg(rgba8(chrome.bg_canvas))
                 .border_b_1()
-                .border_color(rgba8(chrome.border_subtle))
+                .border_color(rgba8(border))
                 .child(
                     div()
                         .text_xs()
@@ -507,7 +508,7 @@ pub fn render_code_pane(
         .rounded_md()
         .bg(rgba8(chrome.bg_canvas))
         .border_1()
-        .border_color(rgba8(chrome.border_subtle))
+        .border_color(rgba8(pane_border(is_code_focused, theme_id, chrome)))
         .overflow_hidden()
         .child(tab_strip)
         .child(body)

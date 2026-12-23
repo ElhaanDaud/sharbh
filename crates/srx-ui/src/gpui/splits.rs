@@ -6,7 +6,7 @@ use gpui::{
     Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Styled,
     div, px,
 };
-use srx_icons::theme::ChromeTokens;
+use srx_icons::theme::Rgba8;
 
 /// Pane divider targeted by an active pointer drag gesture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,11 +21,12 @@ pub fn render_vertical_sash(
     id: &'static str,
     handle: ResizeHandle,
     active: bool,
-    chrome: &ChromeTokens,
+    accent_color: Rgba8,
+    line_color: Rgba8,
     cx: &mut Context<'_, SharbhDesktopView>,
 ) -> impl IntoElement {
-    let accent = rgba8(chrome.accent_primary);
-    let line = rgba8(chrome.border_subtle);
+    let accent = rgba8(accent_color);
+    let line = rgba8(line_color);
     div()
         .id(id)
         .flex()
@@ -60,11 +61,12 @@ pub fn render_horizontal_sash(
     id: &'static str,
     handle: ResizeHandle,
     active: bool,
-    chrome: &ChromeTokens,
+    accent_color: Rgba8,
+    line_color: Rgba8,
     cx: &mut Context<'_, SharbhDesktopView>,
 ) -> impl IntoElement {
-    let accent = rgba8(chrome.accent_primary);
-    let line = rgba8(chrome.border_subtle);
+    let accent = rgba8(accent_color);
+    let line = rgba8(line_color);
     div()
         .id(id)
         .flex()

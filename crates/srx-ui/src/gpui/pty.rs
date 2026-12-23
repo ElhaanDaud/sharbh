@@ -2,7 +2,8 @@
 
 use crate::gpui::assets::icon;
 use crate::gpui::tokens::{
-    TERM_CELL_W_APPROX, TERM_FONT_PX, TERM_LINE_H, hsla8, resolve_mono_font, rgba8,
+    TERM_CELL_W_APPROX, TERM_FONT_PX, TERM_LINE_H, chrome_border, hsla8, pane_border,
+    resolve_mono_font, rgba8,
 };
 use crate::gpui_app::{InputTarget, SharbhDesktopView};
 use crate::terminal::{MAX_TERM_COLS, MAX_TERM_ROWS, MIN_TERM_COLS, MIN_TERM_ROWS, TerminalScreen};
@@ -20,9 +21,11 @@ pub fn render_terminal_pane(
     view: &SharbhDesktopView,
     cx: &mut Context<'_, SharbhDesktopView>,
 ) -> impl IntoElement {
+    let theme_id = view.shell.theme_id();
     let spec = view.shell.active_theme();
     let chrome = spec.chrome();
     let ansi = spec.ansi();
+    let border = chrome_border(theme_id, chrome);
     let kiosk = view.shell.is_kiosk_tv();
     let is_focused = view.active_input == InputTarget::TerminalLive;
     let sessions = &view.shell.live_state().sessions;
@@ -71,6 +74,7 @@ pub fn render_terminal_pane(
                 })
                 .hover(|s| s.bg(rgba8(chrome.bg_hover)))
                 .text_xs()
+                .when(is_sel, |el| el.font_weight(FontWeight::SEMIBOLD))
                 .text_color(rgba8(if is_sel {
                     chrome.fg_primary
                 } else {
@@ -110,7 +114,7 @@ pub fn render_terminal_pane(
         .px_2()
         .bg(rgba8(chrome.bg_recessed))
         .border_b_1()
-        .border_color(rgba8(chrome.border_subtle))
+        .border_color(rgba8(border))
         .child(
             div()
                 .flex()
@@ -472,11 +476,7 @@ pub fn render_terminal_pane(
         .rounded_md()
         .bg(rgba8(ansi.terminal_bg))
         .border_1()
-        .border_color(rgba8(if is_focused {
-            chrome.focus_ring
-        } else {
-            chrome.border_subtle
-        }))
+        .border_color(rgba8(pane_border(is_focused, theme_id, chrome)))
         .overflow_hidden()
         .child(header)
         .child(viewport)
