@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Accepted (Phases 0–1 active; Phases 2–4 staged)
+* **Status:** Accepted (Phases 0–2 landed; Phases 3–4 staged)
 * **Date:** 2026-12-23
 * **Standard:** ASD-STE100 Issue 9
 * **References:** [ADR-0006](../adr/0006-transport.md) | [ADR-0011](../adr/0011-inference.md) | [ADR-0014](../adr/0014-platforms.md) | [Local Inference Design](./inference.md) | [Web Portal Design](./portal.md) | [GTM Strategy](./gtm.md) | [Auth Rotation](../features/auth.md) | [Hugging Face Dossier](../dossiers/huggingface/README.md) | [OpenCode Zen Dossier](../dossiers/opencode-zen/README.md) | [OpenRouter Dossier](../dossiers/openrouter/README.md)
@@ -217,7 +217,7 @@ Rolling-window depletion differs from both transient HTTP `429` bursts and perma
 | :--- | :--- | :--- |
 | **Phase 0 (Active)** | `v0.0.1` | `design/platforms.md`, `adr/0014-platforms.md`, Track 9 `Interop` dossiers (`huggingface`, `opencode-zen`), `features/ledger.yaml` parity, `srx-proto`/`srx-policy`/`srx-kernel`/`srx-llm` hardening. |
 | **Phase 1 (Landed)** | `v0.1.0` | `srx-proxy` outbound `tokio-rustls`, dial-time DNS IP pinning, OS-keyring injection, and JSON-body `model`/`:subprovider` checks for `DeclassificationReceipt`s; `srx-llm` OpenAI Responses API (`/v1/responses`), `upstream_path`/`wire_protocol`, honest `User-Agent`/`X-Request-Id`, and rolling-window `429` mapping. |
-| **Phase 2 (Static Hub)** | `v0.1.x`–`v0.2.0` | Shared `TUF` + `DSSE` Ed25519 verifier in `srx-policy`, `4 MiB` chunk-verified streaming download via `srx-proxy`, sibling `provenance.json`, and static signed `hub.sharbh.dev` snapshot. |
+| **Phase 2 (Landed)** | `v0.1.x`–`v0.2.0` | Shared `TUF` + `DSSE` Ed25519 verifier in `srx-proto::hub` and `srx-policy::hub`, `4 MiB` chunk-verified streaming download in `srx-sandbox::hub_download`, sibling `provenance.json` in `srx-llm`, and offline `srx hub` CLI (`verify`, `list`, `pin-check`). |
 | **Phase 3 (Gateway)** | `v0.2.0`–`v0.3.0+` | Sibling-repo `SharbhDev/sharbh-gateway` (self-hostable `MIT`, blind streaming, pre-flight reservation, route attestations, canaries). Hosted `api.sharbh.dev` / `console.sharbh.dev` wait for post-`v0.1.0` sign-off. |
 | **Phase 4 (`WASI 0.3`)** | `v0.4.0` | Activate `WASI 0.3` plugin manifests and `Cedar` capability proofs in Sharbh Hub once `srx-wasm` and `srx-wit` ship. |
 

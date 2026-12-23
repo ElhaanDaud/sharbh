@@ -8,6 +8,7 @@ mod antigravity_cli;
 mod audit;
 mod bots;
 mod client;
+mod hub;
 mod mcp;
 mod orca_cli;
 mod report;
@@ -310,6 +311,11 @@ enum Commands {
     Model {
         #[command(subcommand)]
         action: ModelAction,
+    },
+    /// Verify static signed Sharbh Hub snapshots and UserPinned model specs offline.
+    Hub {
+        #[command(subcommand)]
+        action: hub::HubAction,
     },
     /// Inspect local-first routing decisions via srxd.
     Route {
@@ -1336,6 +1342,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         ),
         Commands::Web { action } => cmd_web(action).map(|()| ExitCode::SUCCESS),
         Commands::Model { action } => Ok(cmd_model(action)),
+        Commands::Hub { action } => Ok(hub::cmd_hub(action)),
         Commands::Route { action } => Ok(cmd_route(action)),
         Commands::Llm { action } => Ok(cmd_llm(action)),
         Commands::Bench {
