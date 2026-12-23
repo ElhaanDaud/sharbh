@@ -5,6 +5,8 @@
 
 mod env;
 mod memory;
+#[cfg(feature = "pqc-compsig")]
+pub mod pqc;
 mod probe;
 mod process;
 mod sbpl;
@@ -14,9 +16,12 @@ pub use memory::{
     MappedWeightFile, apply_nocache_hint, available_memory_bytes, current_euid,
     flush_and_drop_page_cache, listener_pid_for_port, proc_pidpath, total_memory_bytes,
 };
-pub use probe::{HostRadioProbe, HostSandboxProbe, probe_host_radio_advisory, probe_host_sandbox};
+pub use probe::{
+    HostRadioProbe, HostSandboxProbe, has_active_network_route_or_iface, probe_host_radio_advisory,
+    probe_host_sandbox,
+};
 #[cfg(target_os = "linux")]
-pub use probe::{has_active_non_loopback_iface, has_default_ipv6_route};
+pub use probe::{has_active_non_loopback_iface, has_default_ipv4_route, has_default_ipv6_route};
 #[cfg(all(target_os = "linux", feature = "jail"))]
 pub use process::apply_linux_jail_in_current_process;
 pub use process::{

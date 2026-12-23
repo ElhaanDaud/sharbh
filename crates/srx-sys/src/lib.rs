@@ -49,10 +49,12 @@ pub(crate) fn is_windows_reserved_name(segment: &str) -> bool {
 pub use coalesce::{DEFAULT_COALESCE_WINDOW_NS, DefaultEventCoalescer, MAX_COALESCE_PENDING_PATHS};
 #[cfg(feature = "depot")]
 pub use depot::{
-    DEPOT_COMPSIG_BYTES, DEPOT_MANIFEST_FILE, DEPOT_MAX_MANIFEST_BYTES, DEPOT_MAX_SLICE_BYTES,
-    DEPOT_SIG_FILE, DEPOT_STREAM_BUF_BYTES, DepotDigest, DepotEntry, DepotImportReport,
-    DepotManifest, DepotSigVerifier, DepotSlice, import_depot_manifest_first,
-    parse_manifest_capped, stream_digest_pair,
+    DEPOT_COMMITMENT_CONTEXT, DEPOT_COMPSIG_BYTES, DEPOT_MANIFEST_FILE, DEPOT_MAX_MANIFEST_BYTES,
+    DEPOT_MAX_SLICE_BYTES, DEPOT_SIG_FILE, DEPOT_STREAM_BUF_BYTES, DEPOT_SYNC_FRONTIER_FILE,
+    DepotDigest, DepotEntry, DepotImportReport, DepotInputSpec, DepotManifest, DepotSigSigner,
+    DepotSigVerifier, DepotSlice, cleanup_stale_staging_dirs, compute_manifest_commitment_xof48,
+    compute_manifest_commitment_xof48_hex, copy_depot_dir, export_depot_local,
+    import_depot_manifest_first, parse_manifest_capped, stream_digest_pair,
 };
 pub use fs::{ConfinedDir, NativeFs, write_atomic_batch_under};
 pub use libexec::{

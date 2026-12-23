@@ -4,6 +4,7 @@
 //! Unified Sharbh terminal binary (`srx`): interactive TUI on a TTY, scriptable CLI otherwise.
 
 mod acp;
+mod airgap;
 mod antigravity_cli;
 mod audit;
 mod blob;
@@ -141,6 +142,10 @@ enum Commands {
         sarif: bool,
         #[arg(long)]
         verify_local: bool,
+        #[arg(long)]
+        airgap: bool,
+        #[arg(long)]
+        advisory: bool,
         #[arg(long)]
         state_dir: Option<PathBuf>,
     },
@@ -367,6 +372,16 @@ enum Commands {
     Blob {
         #[command(subcommand)]
         cmd: blob::BlobCommand,
+    },
+    /// Export, inspect, import, promote, or discard offline `.srx-depot/` bundles.
+    Bundle {
+        #[command(subcommand)]
+        cmd: airgap::BundleCommand,
+    },
+    /// Synchronize offline `.srx-depot/` directories with Lane A pin auto-promotion.
+    Depot {
+        #[command(subcommand)]
+        cmd: airgap::DepotCommand,
     },
     /// Verify Sharbh Gateway attestations, headers, and pack admission offline.
     Gateway {
@@ -1366,9 +1381,13 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             json,
             sarif,
             verify_local,
+            airgap,
+            advisory,
             state_dir,
         } => {
-            if verify_local {
+            if airgap {
+                Ok(airgap::cmd_doctor_airgap(json, sarif, advisory))
+            } else if verify_local {
                 Ok(cmd_doctor_verify_local(state_dir, json))
             } else {
                 let plugin_summary = plugin::doctor_plugin_summary(
@@ -1568,6 +1587,8 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             Ok(plugin::cmd_plugin(action, cli.safe_mode || cli.no_plugins))
         }
         Commands::Blob { cmd } => Ok(blob::cmd_blob(cmd)),
+        Commands::Bundle { cmd } => Ok(airgap::cmd_bundle(cmd)),
+        Commands::Depot { cmd } => Ok(airgap::cmd_depot(cmd)),
         Commands::Gateway { action } => Ok(gateway::cmd_gateway(action)),
         Commands::Route { action } => Ok(cmd_route(action)),
         Commands::Llm { action } => Ok(cmd_llm(action)),

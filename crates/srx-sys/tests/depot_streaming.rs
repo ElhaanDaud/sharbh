@@ -5,8 +5,17 @@
 
 use srx_sys::{
     ConfinedDir, DEPOT_COMPSIG_BYTES, DEPOT_MANIFEST_FILE, DEPOT_MAX_MANIFEST_BYTES,
-    DEPOT_SIG_FILE, DepotSigVerifier, SysError, import_depot_manifest_first, stream_digest_pair,
+    DEPOT_SIG_FILE, DepotInputSpec, DepotSigSigner, DepotSigVerifier, SysError,
+    cleanup_stale_staging_dirs, copy_depot_dir, export_depot_local, import_depot_manifest_first,
+    stream_digest_pair,
 };
+
+struct FixedSigner;
+impl DepotSigSigner for FixedSigner {
+    fn sign_manifest(&self, _manifest_bytes: &[u8]) -> Result<[u8; DEPOT_COMPSIG_BYTES], SysError> {
+        Ok([0x5Au8; DEPOT_COMPSIG_BYTES])
+    }
+}
 use std::fs;
 use std::io::Cursor;
 use std::path::PathBuf;
@@ -156,6 +165,94 @@ fn rejects_oversized_manifest_and_cleans_up_on_digest_mismatch() -> Result<(), S
     }
 
     let _ = ConfinedDir::open(&base);
+    let _ = fs::remove_dir_all(&base);
+    Ok(())
+}
+
+#[test]
+fn export_copy_import_round_trip_and_staging_cleanup() -> Result<(), SysError> {
+    let base = temp_dir("roundtrip");
+    let input_file = base.join("artifact.txt");
+    let payload = vec![0x61u8; 130 * 1024];
+    fs::write(&input_file, &payload).map_err(|e| SysError::Io(e.to_string()))?;
+
+    let stage_root = base.join("staging");
+    let stage = stage_root.join("bnd-rt-001");
+    let media = base.join("media");
+    let quarantine = base.join("quarantine");
+
+    let specs = [DepotInputSpec {
+        source_path: &input_file,
+        kind: "text",
+        logical_path: "docs/artifact.txt",
+        license_spdx: "Apache-2.0",
+    }];
+    let (manifest, sig) = export_depot_local(
+        &specs,
+        &stage,
+        "bnd-rt-001",
+        "Clean",
+        5,
+        1_000,
+        5_000,
+        Some("rcpt-001"),
+        &FixedSigner,
+    )?;
+    assert_eq!(manifest.slices.len(), 1);
+    assert_eq!(manifest.manifest_commitment_xof48.len(), 96);
+    assert_eq!(sig.len(), DEPOT_COMPSIG_BYTES);
+
+    // Copy to a file path must fail without deleting the file.
+    let bad_dst = base.join("not-a-dir");
+    fs::write(&bad_dst, b"keep-me").map_err(|e| SysError::Io(e.to_string()))?;
+    assert!(copy_depot_dir(&stage, &bad_dst).is_err());
+    assert!(bad_dst.is_file());
+
+    // Copy to valid media directory and run manifest-first import.
+    let copied = copy_depot_dir(&stage, &media)?;
+    assert!(copied >= payload.len() as u64);
+    let report = import_depot_manifest_first(&media, &quarantine, &AcceptSig, 5, 1_000_000, 2_000)?;
+    assert_eq!(report.bundle_id, "bnd-rt-001");
+    assert_eq!(report.total_bytes, payload.len() as u64);
+
+    // Symlink input rejected by export_depot_local and staging cleaned up.
+    #[cfg(unix)]
+    {
+        let sym_in = base.join("sym.txt");
+        let _ = std::os::unix::fs::symlink(&input_file, &sym_in);
+        let stage_sym = stage_root.join("bnd-sym");
+        let sym_specs = [DepotInputSpec {
+            source_path: &sym_in,
+            kind: "text",
+            logical_path: "docs/sym.txt",
+            license_spdx: "Apache-2.0",
+        }];
+        assert!(
+            export_depot_local(
+                &sym_specs,
+                &stage_sym,
+                "bnd-sym",
+                "Clean",
+                5,
+                1_000,
+                5_000,
+                None,
+                &FixedSigner,
+            )
+            .is_err()
+        );
+        assert!(!stage_sym.exists());
+    }
+
+    // Stale staging cleanup removes unlocked dirs and keeps locked dirs.
+    let locked = stage_root.join("locked");
+    fs::create_dir_all(&locked).map_err(|e| SysError::Io(e.to_string()))?;
+    fs::write(locked.join(".lock"), b"").map_err(|e| SysError::Io(e.to_string()))?;
+    let removed = cleanup_stale_staging_dirs(&stage_root, 0)?;
+    assert_eq!(removed, 1);
+    assert!(!stage.exists());
+    assert!(locked.is_dir());
+
     let _ = fs::remove_dir_all(&base);
     Ok(())
 }

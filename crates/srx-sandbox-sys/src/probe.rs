@@ -130,6 +130,18 @@ pub fn has_active_non_loopback_iface() -> bool {
     false
 }
 
+/// Checks Linux IPv4 routing table for non-loopback default routes (`0.0.0.0/0`).
+#[cfg(target_os = "linux")]
+pub fn has_default_ipv4_route() -> bool {
+    let Ok(contents) = std::fs::read_to_string("/proc/net/route") else {
+        return false;
+    };
+    contents.lines().skip(1).any(|line| {
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        cols.len() >= 8 && cols[0] != "lo" && cols[1] == "00000000" && cols[7] == "00000000"
+    })
+}
+
 /// Checks Linux IPv6 routing table for non-loopback default routes (`::/0`).
 #[cfg(target_os = "linux")]
 pub fn has_default_ipv6_route() -> bool {
@@ -146,6 +158,46 @@ pub fn has_default_ipv6_route() -> bool {
         };
         let iface = cols.nth(7).unwrap_or("");
         dst == "00000000000000000000000000000000" && dst_prefix == "00" && iface != "lo"
+    })
+}
+
+/// Checks whether the host has an active non-loopback interface or default IPv4/IPv6 route.
+pub fn has_active_network_route_or_iface() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        has_active_non_loopback_iface() || has_default_ipv4_route() || has_default_ipv6_route()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        macos_route_has_non_loopback_default(&["-n", "get", "default"])
+            || macos_route_has_non_loopback_default(&["-n", "get", "-inet6", "default"])
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        false
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn macos_route_has_non_loopback_default(args: &[&str]) -> bool {
+    let Ok(output) = std::process::Command::new("/sbin/route")
+        .args(args)
+        .output()
+    else {
+        return false;
+    };
+    if !output.status.success() {
+        return false;
+    }
+    let Ok(text) = std::str::from_utf8(&output.stdout) else {
+        return false;
+    };
+    text.lines().any(|line| {
+        let trimmed = line.trim();
+        trimmed
+            .strip_prefix("interface:")
+            .map(str::trim)
+            .is_some_and(|iface| !iface.is_empty() && iface != "lo0")
     })
 }
 

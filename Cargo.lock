@@ -9255,6 +9255,7 @@ dependencies = [
  "srx-policy",
  "srx-proto",
  "srx-sandbox",
+ "srx-sandbox-sys",
  "srx-store",
  "srx-sys",
  "srx-tui",

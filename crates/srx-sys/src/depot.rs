@@ -21,6 +21,10 @@ pub const DEPOT_MAX_SLICE_BYTES: u64 = 3_584 * 1024 * 1024;
 pub const DEPOT_COMPSIG_BYTES: usize = 3_405;
 /// Bounded streaming IO buffer size (`64 KiB`).
 pub const DEPOT_STREAM_BUF_BYTES: usize = 64 * 1024;
+/// Domain context for `BLAKE3` XOF 48-byte manifest commitments (`ADR-0017`).
+pub const DEPOT_COMMITMENT_CONTEXT: &str = "SRX-BUNDLE-MANIFEST-COMMITMENT-V1";
+/// Optional signed plaintext waterline summary filename inside `.srx-depot/`.
+pub const DEPOT_SYNC_FRONTIER_FILE: &str = "sync-frontier.toml";
 
 /// Streaming `BLAKE3` + `SHA-256` digest summary for one immutable slice.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -138,6 +142,424 @@ impl DepotManifest {
 pub trait DepotSigVerifier: Send + Sync {
     /// Returns `Ok(())` only if `sig_bytes` (`3,405` B) validly signs `manifest_bytes`.
     fn verify_manifest(&self, manifest_bytes: &[u8], sig_bytes: &[u8]) -> Result<(), SysError>;
+}
+
+/// Detached `G17.5` signature generation seam implemented outside `srx-sys`.
+pub trait DepotSigSigner: Send + Sync {
+    /// Signs canonical `manifest_bytes` and returns the exact `3,405`-byte detached signature.
+    fn sign_manifest(&self, manifest_bytes: &[u8]) -> Result<[u8; DEPOT_COMPSIG_BYTES], SysError>;
+}
+
+/// Input specification for one artifact packed into `.srx-depot/` via [`export_depot_local`].
+#[derive(Debug, Clone, Copy)]
+pub struct DepotInputSpec<'a> {
+    pub source_path: &'a Path,
+    pub kind: &'a str,
+    pub logical_path: &'a str,
+    pub license_spdx: &'a str,
+}
+
+fn feed_lp(hasher: &mut blake3::Hasher, bytes: &[u8]) {
+    let len = bytes.len() as u64;
+    hasher.update(&len.to_le_bytes());
+    hasher.update(bytes);
+}
+
+/// Computes the deterministic 48-byte `BLAKE3` XOF manifest commitment binding slices, entries,
+/// timing, `crl_epoch`, and optional single-use `receipt_id`.
+#[allow(clippy::too_many_arguments)]
+pub fn compute_manifest_commitment_xof48(
+    bundle_id: &str,
+    created_unix_ns: i64,
+    export_ttl_ns: i64,
+    export_scan_class: &str,
+    crl_epoch: u64,
+    slices: &[DepotSlice],
+    entries: &[DepotEntry],
+    receipt_id: Option<&str>,
+) -> [u8; 48] {
+    let mut hasher = blake3::Hasher::new_derive_key(DEPOT_COMMITMENT_CONTEXT);
+    hasher.update(&1u32.to_le_bytes());
+    feed_lp(&mut hasher, bundle_id.as_bytes());
+    hasher.update(&created_unix_ns.to_le_bytes());
+    hasher.update(&export_ttl_ns.to_le_bytes());
+    feed_lp(&mut hasher, export_scan_class.as_bytes());
+    hasher.update(&crl_epoch.to_le_bytes());
+
+    hasher.update(&(slices.len() as u64).to_le_bytes());
+    for slice in slices {
+        feed_lp(&mut hasher, slice.name.as_bytes());
+        hasher.update(&slice.byte_len.to_le_bytes());
+        feed_lp(
+            &mut hasher,
+            slice.blake3_hex.to_ascii_lowercase().as_bytes(),
+        );
+        feed_lp(
+            &mut hasher,
+            slice.sha256_hex.to_ascii_lowercase().as_bytes(),
+        );
+    }
+
+    hasher.update(&(entries.len() as u64).to_le_bytes());
+    for entry in entries {
+        feed_lp(&mut hasher, entry.kind.as_bytes());
+        feed_lp(&mut hasher, entry.path.as_bytes());
+        feed_lp(&mut hasher, entry.license_spdx.as_bytes());
+        feed_lp(&mut hasher, entry.slice_ref.as_bytes());
+    }
+
+    match receipt_id {
+        Some(id) => {
+            hasher.update(&[1u8]);
+            feed_lp(&mut hasher, id.as_bytes());
+        }
+        None => {
+            hasher.update(&[0u8]);
+        }
+    }
+
+    let mut out = [0u8; 48];
+    let mut xof = hasher.finalize_xof();
+    xof.fill(&mut out);
+    out
+}
+
+/// Returns lowercase 96-char hex encoding of [`compute_manifest_commitment_xof48`].
+#[allow(clippy::too_many_arguments)]
+pub fn compute_manifest_commitment_xof48_hex(
+    bundle_id: &str,
+    created_unix_ns: i64,
+    export_ttl_ns: i64,
+    export_scan_class: &str,
+    crl_epoch: u64,
+    slices: &[DepotSlice],
+    entries: &[DepotEntry],
+    receipt_id: Option<&str>,
+) -> String {
+    let raw = compute_manifest_commitment_xof48(
+        bundle_id,
+        created_unix_ns,
+        export_ttl_ns,
+        export_scan_class,
+        crl_epoch,
+        slices,
+        entries,
+        receipt_id,
+    );
+    lower_hex(&raw)
+}
+
+/// Seals a `.srx-depot/` bundle into a local `0700` staging directory before any media copy.
+/// Uses `O_NOFOLLOW` on every input file and removes `stage_dir` on error.
+#[allow(clippy::too_many_arguments)]
+pub fn export_depot_local(
+    inputs: &[DepotInputSpec<'_>],
+    stage_dir: &Path,
+    bundle_id: &str,
+    export_scan_class: &str,
+    crl_epoch: u64,
+    now_ns: i64,
+    export_ttl_ns: i64,
+    receipt_id: Option<&str>,
+    signer: &dyn DepotSigSigner,
+) -> Result<(DepotManifest, [u8; DEPOT_COMPSIG_BYTES]), SysError> {
+    if stage_dir.exists() {
+        return Err(SysError::Io(format!(
+            "staging directory already exists: {}",
+            stage_dir.display()
+        )));
+    }
+    fs::create_dir_all(stage_dir)
+        .map_err(|e| SysError::Io(format!("create staging dir failed: {e}")))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(stage_dir, fs::Permissions::from_mode(0o700))
+            .map_err(|e| SysError::Io(format!("chmod 0700 staging dir failed: {e}")))?;
+    }
+
+    let seal_res = (|| -> Result<(DepotManifest, [u8; DEPOT_COMPSIG_BYTES]), SysError> {
+        let slices_dir = stage_dir.join("slices");
+        fs::create_dir_all(&slices_dir)
+            .map_err(|e| SysError::Io(format!("create staging slices dir failed: {e}")))?;
+
+        let nfs = NativeFs;
+        let mut buf = vec![0u8; DEPOT_STREAM_BUF_BYTES];
+        let mut slices = Vec::with_capacity(inputs.len());
+        let mut entries = Vec::with_capacity(inputs.len());
+
+        for (idx, spec) in inputs.iter().enumerate() {
+            let parent = spec.source_path.parent().ok_or_else(|| {
+                SysError::PathTraversal(format!(
+                    "input path has no parent directory: {}",
+                    spec.source_path.display()
+                ))
+            })?;
+            let file_name = spec
+                .source_path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .ok_or_else(|| {
+                    SysError::PathTraversal(format!(
+                        "input path has invalid filename: {}",
+                        spec.source_path.display()
+                    ))
+                })?;
+            let parent_dir = if parent.as_os_str().is_empty() {
+                Path::new(".")
+            } else {
+                parent
+            };
+            let parent_root = ConfinedDir::open(parent_dir)?;
+            let mut src_file = nfs.open_read_nofollow_under(&parent_root, file_name)?;
+
+            let slice_name = format!("part-{:04}.bin", idx + 1);
+            let dst_path = slices_dir.join(&slice_name);
+            let mut dst_file = File::create(&dst_path)
+                .map_err(|e| SysError::Io(format!("create slice `{slice_name}` failed: {e}")))?;
+
+            let mut blake = blake3::Hasher::new();
+            let mut sha = Sha256::new();
+            let mut seen = 0u64;
+            loop {
+                let n = src_file
+                    .read(&mut buf)
+                    .map_err(|e| SysError::Io(format!("read input `{file_name}` failed: {e}")))?;
+                if n == 0 {
+                    break;
+                }
+                seen = seen
+                    .checked_add(n as u64)
+                    .ok_or_else(|| SysError::Io("slice length overflow".to_owned()))?;
+                if seen > DEPOT_MAX_SLICE_BYTES {
+                    return Err(SysError::Io(format!(
+                        "input `{file_name}` exceeds {DEPOT_MAX_SLICE_BYTES} bytes"
+                    )));
+                }
+                blake.update(&buf[..n]);
+                sha.update(&buf[..n]);
+                dst_file
+                    .write_all(&buf[..n])
+                    .map_err(|e| SysError::Io(format!("write slice `{slice_name}` failed: {e}")))?;
+            }
+            dst_file
+                .sync_all()
+                .map_err(|e| SysError::Io(format!("sync slice `{slice_name}` failed: {e}")))?;
+
+            slices.push(DepotSlice {
+                name: slice_name.clone(),
+                byte_len: seen,
+                blake3_hex: blake.finalize().to_hex().to_string(),
+                sha256_hex: lower_hex(&sha.finalize()),
+            });
+            entries.push(DepotEntry {
+                kind: spec.kind.to_owned(),
+                path: spec.logical_path.to_owned(),
+                license_spdx: spec.license_spdx.to_owned(),
+                slice_ref: slice_name,
+            });
+        }
+
+        let commitment_hex = compute_manifest_commitment_xof48_hex(
+            bundle_id,
+            now_ns,
+            export_ttl_ns,
+            export_scan_class,
+            crl_epoch,
+            &slices,
+            &entries,
+            receipt_id,
+        );
+        let manifest = DepotManifest {
+            format_version: 1,
+            bundle_id: bundle_id.to_owned(),
+            created_unix_ns: now_ns,
+            export_ttl_ns,
+            export_scan_class: export_scan_class.to_owned(),
+            manifest_commitment_xof48: commitment_hex,
+            crl_epoch,
+            slices,
+            entries,
+        };
+        let _ = manifest.validate(now_ns)?;
+
+        let manifest_toml = toml::to_string(&manifest)
+            .map_err(|e| SysError::Io(format!("serialize manifest.toml failed: {e}")))?;
+        let manifest_bytes = manifest_toml.as_bytes();
+        if manifest_bytes.len() as u64 > DEPOT_MAX_MANIFEST_BYTES {
+            return Err(SysError::Io(format!(
+                "manifest exceeds {DEPOT_MAX_MANIFEST_BYTES} bytes"
+            )));
+        }
+
+        let sig = signer.sign_manifest(manifest_bytes)?;
+        let mut mf = File::create(stage_dir.join(DEPOT_MANIFEST_FILE))
+            .map_err(|e| SysError::Io(format!("create staging manifest failed: {e}")))?;
+        mf.write_all(manifest_bytes)
+            .map_err(|e| SysError::Io(format!("write staging manifest failed: {e}")))?;
+        mf.sync_all()
+            .map_err(|e| SysError::Io(format!("sync staging manifest failed: {e}")))?;
+
+        let mut sf = File::create(stage_dir.join(DEPOT_SIG_FILE))
+            .map_err(|e| SysError::Io(format!("create staging sig failed: {e}")))?;
+        sf.write_all(&sig)
+            .map_err(|e| SysError::Io(format!("write staging sig failed: {e}")))?;
+        sf.sync_all()
+            .map_err(|e| SysError::Io(format!("sync staging sig failed: {e}")))?;
+
+        Ok((manifest, sig))
+    })();
+
+    if seal_res.is_err() {
+        let _ = fs::remove_dir_all(stage_dir);
+    }
+    seal_res
+}
+
+fn stream_copy_file(src: &Path, dst: &Path) -> Result<u64, SysError> {
+    let mut reader = File::open(src)
+        .map_err(|e| SysError::Io(format!("open copy source `{}` failed: {e}", src.display())))?;
+    let mut writer = File::create(dst).map_err(|e| {
+        SysError::Io(format!(
+            "create copy target `{}` failed: {e}",
+            dst.display()
+        ))
+    })?;
+    let mut buf = vec![0u8; DEPOT_STREAM_BUF_BYTES];
+    let mut total = 0u64;
+    loop {
+        let n = reader.read(&mut buf).map_err(|e| {
+            SysError::Io(format!("read copy source `{}` failed: {e}", src.display()))
+        })?;
+        if n == 0 {
+            break;
+        }
+        writer.write_all(&buf[..n]).map_err(|e| {
+            SysError::Io(format!("write copy target `{}` failed: {e}", dst.display()))
+        })?;
+        total = total
+            .checked_add(n as u64)
+            .ok_or_else(|| SysError::Io("copy byte count overflow".to_owned()))?;
+    }
+    writer
+        .sync_all()
+        .map_err(|e| SysError::Io(format!("sync copy target `{}` failed: {e}", dst.display())))?;
+    Ok(total)
+}
+
+/// Copies a locally sealed `.srx-depot/` directory onto destination media with bounded streaming IO.
+/// Rejects non-directory or symlink destinations and cleans up newly created output on error.
+pub fn copy_depot_dir(src_stage: &Path, dst_media: &Path) -> Result<u64, SysError> {
+    let dst_existed = match fs::symlink_metadata(dst_media) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(SysError::Io(format!(
+                    "destination is not a directory: {}",
+                    dst_media.display()
+                )));
+            }
+            true
+        }
+        Err(_) => false,
+    };
+
+    if !dst_existed {
+        fs::create_dir_all(dst_media)
+            .map_err(|e| SysError::Io(format!("create destination dir failed: {e}")))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(dst_media, fs::Permissions::from_mode(0o700));
+        }
+    }
+
+    let copy_res = (|| -> Result<u64, SysError> {
+        let mut total = 0u64;
+        let dst_slices = dst_media.join("slices");
+        fs::create_dir_all(&dst_slices)
+            .map_err(|e| SysError::Io(format!("create destination slices dir failed: {e}")))?;
+
+        let src_slices = src_stage.join("slices");
+        for entry in fs::read_dir(&src_slices)
+            .map_err(|e| SysError::Io(format!("read staging slices dir failed: {e}")))?
+        {
+            let entry =
+                entry.map_err(|e| SysError::Io(format!("read staging slice entry failed: {e}")))?;
+            let name = entry.file_name();
+            let name_str = name
+                .to_str()
+                .ok_or_else(|| SysError::PathTraversal("non-UTF-8 slice filename".to_owned()))?;
+            if !is_safe_slice_name(name_str) {
+                return Err(SysError::PathTraversal(format!(
+                    "unsafe slice filename `{name_str}`"
+                )));
+            }
+            total = total
+                .checked_add(stream_copy_file(&entry.path(), &dst_slices.join(name_str))?)
+                .ok_or_else(|| SysError::Io("copy total overflow".to_owned()))?;
+        }
+
+        total = total
+            .checked_add(stream_copy_file(
+                &src_stage.join(DEPOT_MANIFEST_FILE),
+                &dst_media.join(DEPOT_MANIFEST_FILE),
+            )?)
+            .ok_or_else(|| SysError::Io("copy total overflow".to_owned()))?;
+        total = total
+            .checked_add(stream_copy_file(
+                &src_stage.join(DEPOT_SIG_FILE),
+                &dst_media.join(DEPOT_SIG_FILE),
+            )?)
+            .ok_or_else(|| SysError::Io("copy total overflow".to_owned()))?;
+
+        let frontier = src_stage.join(DEPOT_SYNC_FRONTIER_FILE);
+        if frontier.is_file() {
+            total = total
+                .checked_add(stream_copy_file(
+                    &frontier,
+                    &dst_media.join(DEPOT_SYNC_FRONTIER_FILE),
+                )?)
+                .ok_or_else(|| SysError::Io("copy total overflow".to_owned()))?;
+        }
+        Ok(total)
+    })();
+
+    if copy_res.is_err() && !dst_existed {
+        let _ = fs::remove_dir_all(dst_media);
+    }
+    copy_res
+}
+
+/// Removes abandoned staging subdirectories older than `max_age_secs` without an active `.lock`.
+pub fn cleanup_stale_staging_dirs(staging_root: &Path, max_age_secs: u64) -> Result<u64, SysError> {
+    if !staging_root.is_dir() {
+        return Ok(0);
+    }
+    let now = std::time::SystemTime::now();
+    let mut removed = 0u64;
+    for entry in fs::read_dir(staging_root)
+        .map_err(|e| SysError::Io(format!("read staging root failed: {e}")))?
+    {
+        let entry = entry.map_err(|e| SysError::Io(format!("read staging entry failed: {e}")))?;
+        let path = entry.path();
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if !meta.file_type().is_dir() || path.join(".lock").exists() {
+            continue;
+        }
+        let Ok(modified) = meta.modified() else {
+            continue;
+        };
+        let age = now
+            .duration_since(modified)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        if age >= max_age_secs && fs::remove_dir_all(&path).is_ok() {
+            removed = removed.saturating_add(1);
+        }
+    }
+    Ok(removed)
 }
 
 /// Summary returned by [`import_depot_manifest_first`].

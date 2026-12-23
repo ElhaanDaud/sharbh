@@ -11,6 +11,7 @@ description = "Audited OS confinement, probe, and pre_exec leaf crate for srx-sa
 [features]
 default = []
 jail = ["dep:landlock", "dep:seccompiler"]
+pqc-compsig = []
 
 [lints.rust]
 unsafe_code = "deny"
