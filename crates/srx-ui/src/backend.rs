@@ -1,7 +1,11 @@
 //! Desktop `StranglerSeam` surface backend, GPU circuit breaker, and headless RGBA8 rasterizer.
 
-use srx_icons::theme::ThemeSpec;
-use srx_kit::{SurfaceError, WorkspaceMode};
+use srx_icons::theme::{ThemeId, ThemeSpec};
+use srx_kit::{
+    BackdropMode, DEFAULT_REFRESH_MHZ, GpuAdapterKind, HostCapabilitySnapshot, PowerSource,
+    ProbeHealth, ProbeHealthMap, RemoteKind, SurfaceError, ThermalLevel, WorkspaceMode,
+};
+use srx_sys::{RawHostProbes, RawPowerState, RawProbeStatus, RawRemoteState, RawThermalState};
 use std::collections::VecDeque;
 
 /// Maximum GPU device resets allowed inside [`GPU_RESET_WINDOW_SECS`] before software fallback.
@@ -167,6 +171,92 @@ pub trait SurfaceBackend: Send + Sync {
         mode: WorkspaceMode,
     ) -> Result<RgbaFrame, SurfaceError>;
     fn tick_hz(&self, active_streaming: bool) -> u32;
+
+    /// Reports display-native refresh rate in Hz when actively streaming, preserving `0 Hz` idle and `2 Hz` kiosk caps.
+    fn native_tick_hz(&self, active_streaming: bool, refresh_mhz: u32) -> u32 {
+        if !active_streaming {
+            0
+        } else if self.tick_hz(true) == TV_KIOSK_TICK_HZ {
+            TV_KIOSK_TICK_HZ
+        } else {
+            let eff_mhz = if refresh_mhz == 0 {
+                DEFAULT_REFRESH_MHZ
+            } else {
+                refresh_mhz
+            };
+            (eff_mhz / 1_000).max(1)
+        }
+    }
+}
+
+/// Converts pure-Rust `srx-sys` host probes into a policy-engine [`HostCapabilitySnapshot`].
+pub fn host_snapshot_from_sys(
+    probes: &RawHostProbes,
+    theme_id: ThemeId,
+    backdrop_mode: BackdropMode,
+    refresh_mhz: u32,
+) -> HostCapabilitySnapshot {
+    let map_health = |status: RawProbeStatus| match status {
+        RawProbeStatus::Live => ProbeHealth::Live,
+        RawProbeStatus::Degraded => ProbeHealth::Degraded,
+        RawProbeStatus::Unsupported => ProbeHealth::Unsupported,
+    };
+    let power_source = match probes.power_state {
+        RawPowerState::Ac => PowerSource::Ac,
+        RawPowerState::Battery => PowerSource::Battery,
+        RawPowerState::LowPower => PowerSource::LowPower,
+        RawPowerState::Unknown => PowerSource::Unknown,
+    };
+    let thermal_state = match probes.thermal_state {
+        RawThermalState::Nominal => ThermalLevel::Nominal,
+        RawThermalState::Fair => ThermalLevel::Fair,
+        RawThermalState::Serious => ThermalLevel::Serious,
+        RawThermalState::Critical => ThermalLevel::Critical,
+        RawThermalState::Unknown => ThermalLevel::Unknown,
+    };
+    let remote_session = match probes.remote_state {
+        RawRemoteState::Local => RemoteKind::Local,
+        RawRemoteState::Ssh => RemoteKind::Ssh,
+        RawRemoteState::Rdp => RemoteKind::Rdp,
+        RawRemoteState::VirtualDisplay => RemoteKind::VirtualDisplay,
+        RawRemoteState::Unknown => RemoteKind::Unknown,
+    };
+    let display_refresh_mhz = if refresh_mhz == 0 {
+        DEFAULT_REFRESH_MHZ
+    } else {
+        refresh_mhz
+    };
+    HostCapabilitySnapshot {
+        display_refresh_mhz,
+        vrr_capable: None,
+        oled_panel_hint: None,
+        gpu_kind: GpuAdapterKind::Unknown,
+        supports_verified_backdrop_blur: false,
+        total_ram_bytes: probes.total_ram_bytes,
+        available_ram_bytes: probes.available_ram_bytes,
+        vram_budget_bytes: None,
+        vram_usage_bytes: None,
+        power_source,
+        thermal_state,
+        psi_some_avg10_bps: probes.psi_some_avg10_bps,
+        remote_session,
+        os_reduced_motion: false,
+        os_reduced_transparency: false,
+        high_contrast: theme_id.is_high_contrast(),
+        true_black_oled: theme_id == ThemeId::ShunyaDark,
+        backdrop_mode,
+        max_refresh_hz: None,
+        org_mdm_max_fidelity: None,
+        health: ProbeHealthMap {
+            display: ProbeHealth::Unsupported,
+            gpu: ProbeHealth::Unsupported,
+            memory: map_health(probes.memory_status),
+            power: map_health(probes.power_status),
+            thermal: map_health(probes.thermal_status),
+            remote: map_health(probes.remote_status),
+            accessibility: ProbeHealth::Degraded,
+        },
+    }
 }
 
 /// Pure-Rust deterministic headless backend requiring zero GPU drivers or windowing libraries.

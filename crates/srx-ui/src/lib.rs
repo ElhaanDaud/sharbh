@@ -31,7 +31,8 @@ pub use antigravity::AntigravityDeskState;
 pub use backend::{
     ACTIVE_TICK_HZ, GPU_RESET_TRIP_COUNT, GPU_RESET_WINDOW_SECS, GpuBackend, GpuCircuitBreaker,
     GpuiSurfaceBackend, HEADLESS_FRAME_HEIGHT, HEADLESS_FRAME_WIDTH, HeadlessDesktopBackend,
-    RgbaFrame, SurfaceBackend, TV_KIOSK_TICK_HZ, select_default_backend, software_fallback_for,
+    RgbaFrame, SurfaceBackend, TV_KIOSK_TICK_HZ, host_snapshot_from_sys, select_default_backend,
+    software_fallback_for,
 };
 pub use daemon::{
     DaemonSnapshot, DesktopDaemonClient, DesktopLiveAction, DesktopLiveResult, DesktopLiveState,

@@ -28,6 +28,7 @@ srx-policy = { workspace = true }
 srx-icons = { workspace = true }
 srx-editor = { workspace = true, default-features = false }
 srx-kit = { workspace = true }
+srx-sys = { workspace = true }
 serde = { workspace = true, features = ["std"] }
 serde_json = { workspace = true }
 postcard = { workspace = true, features = ["use-std"] }

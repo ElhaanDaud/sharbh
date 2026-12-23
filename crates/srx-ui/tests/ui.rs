@@ -1634,3 +1634,95 @@ fn desktop_shell_icon_path_cache_hits_and_evicts_bounded() {
     }
     assert!(shell.icon_cache.len() <= MAX_CACHED_ICONS);
 }
+
+#[test]
+fn desktop_shell_morph_policy_slider_pressure_and_status_chip() {
+    use srx_kit::{GpuAdapterKind, PowerSource, ProbeHealthMap, RemoteKind, ThermalLevel};
+    use srx_proto::{FidelityProfile, PressureLevel, UiPressurePush};
+    use srx_ui::SurfaceBackend;
+
+    let mut shell = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        false,
+        ThemeId::SharbhDark,
+    );
+    assert!(shell.telemetry.morph_startup_verdict().is_some());
+    assert_eq!(shell.morph_status_chip(false), "FX: Auto (Balanced)");
+    assert_eq!(shell.morph_status_chip(true), "FX: A-F3");
+
+    // Simulate a live desktop host capable of Full fidelity at 240 Hz VRR.
+    shell.host_snapshot.gpu_kind = GpuAdapterKind::Discrete;
+    shell.host_snapshot.power_source = PowerSource::Ac;
+    shell.host_snapshot.thermal_state = ThermalLevel::Nominal;
+    shell.host_snapshot.remote_session = RemoteKind::Local;
+    shell.host_snapshot.available_ram_bytes = Some(16 * 1024 * 1024 * 1024);
+    shell.host_snapshot.display_refresh_mhz = 240_000;
+    shell.host_snapshot.health = ProbeHealthMap::all_live();
+
+    assert_eq!(
+        shell.pacing_tier_native(false, true, true, 240_000),
+        PacingTier::InteractiveNative {
+            refresh_mhz: 240_000
+        }
+    );
+    let backend = HeadlessDesktopBackend::default();
+    assert_eq!(backend.native_tick_hz(false, 240_000), 0);
+    assert_eq!(backend.native_tick_hz(true, 240_000), 240);
+
+    // Manual slider pin to Flat drops immediately; manual pin to Full steps up on stability.
+    let flat_intent = shell
+        .set_morph_slider(false, 0, Some(FidelityProfile::Flat), 1_000)
+        .unwrap_or_else(|e| panic!("slider flat: {e}"));
+    assert_eq!(flat_intent.profile, FidelityProfile::Flat);
+    assert_eq!(shell.morph_status_chip(false), "FX: Flat");
+    assert_eq!(shell.morph_status_chip(true), "FX: F2");
+    assert!(!shell.telemetry.morph_transitions().is_empty());
+
+    // Replay with equal seq is ignored.
+    let first_push = UiPressurePush {
+        seq: 1,
+        pressure: PressureLevel::Nominal,
+        psi_some_avg10_bps: 0,
+        available_bytes: 16 * 1024 * 1024 * 1024,
+        llm_active: false,
+    };
+    assert!(
+        shell
+            .apply_ui_pressure_push(first_push.clone(), 2_000)
+            .is_some()
+    );
+    assert!(shell.apply_ui_pressure_push(first_push, 2_100).is_none());
+
+    // Auto mode + critical memory pressure drops to Flat immediately.
+    let _ = shell
+        .set_morph_slider(true, 100, None, 2_500)
+        .unwrap_or_else(|e| panic!("slider auto: {e}"));
+    let crit_push = UiPressurePush {
+        seq: 2,
+        pressure: PressureLevel::Critical,
+        psi_some_avg10_bps: 3_000,
+        available_bytes: 512 * 1024 * 1024,
+        llm_active: true,
+    };
+    let crit_intent = shell
+        .apply_ui_pressure_push(crit_push, 3_000)
+        .unwrap_or_else(|| panic!("expected critical push intent"));
+    assert_eq!(crit_intent.profile, FidelityProfile::Flat);
+
+    // Theme high-contrast update propagates into host_snapshot.
+    shell.set_theme(ThemeId::HcDark, false);
+    assert!(shell.host_snapshot.high_contrast);
+
+    // TV kiosk enforces Flat ceiling and rejects slider mutation.
+    let mut tv = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        true,
+        ThemeId::ShunyaDark,
+    );
+    assert_eq!(tv.morph_engine.active_profile(), FidelityProfile::Flat);
+    assert!(tv.host_snapshot.true_black_oled);
+    assert_eq!(
+        tv.set_morph_slider(false, 100, Some(FidelityProfile::Full), 100),
+        Err(SurfaceError::TvKioskReadOnly)
+    );
+}

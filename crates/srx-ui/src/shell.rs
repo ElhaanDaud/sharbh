@@ -1,6 +1,6 @@
 //! Desktop `DesktopShell` integrating `srx-kit`, `srx-editor`, `srx-icons`, and `srx-policy`.
 
-use crate::backend::{GpuCircuitBreaker, RgbaFrame, SurfaceBackend};
+use crate::backend::{GpuCircuitBreaker, RgbaFrame, SurfaceBackend, host_snapshot_from_sys};
 use crate::daemon::{
     DaemonSnapshot, DesktopDaemonClient, DesktopLiveAction, DesktopLiveResult, DesktopLiveState,
 };
@@ -12,19 +12,21 @@ use srx_icons::theme::{
     ResolveInput, ResolvedTheme, Rgba8, ThemeFamily, ThemeId, ThemeResolver, ThemeSpec, spec_for,
 };
 use srx_kit::{
-    A11yAdapter, AdaptiveFramePacer, DefaultMcpAppHost, DefaultRenderGuard, DiffReviewController,
-    FocusRegionRing, HeadlessDiffReview, IntentEffect, KeybindingResolver, LayoutTree,
-    LiveRegionPoliteness, MAX_SRXCAP_DIR_BYTES, McpAppHost, McpAppManifest, NormalizedTileGrid,
-    OverlayDispatcher, PacingTier, PaneId, PaneKind, PartFlushReport, PartRegion, PartViewHost,
-    PlanBoardModel, PlanProposalReviewModel, RenderBudget, RenderGuard, SlashDispatchEnvelope,
-    SrxCapRing, SurfaceError, SwarmSlashCommand, ThrottledA11yAdapter, TuiFallbackNode, UiIntent,
+    A11yAdapter, AdaptiveFramePacer, BackdropMode, DEFAULT_REFRESH_MHZ, DefaultMcpAppHost,
+    DefaultRenderGuard, DiffReviewController, EffectIntent, ExternalPressureEvent, FocusRegionRing,
+    HeadlessDiffReview, HostCapabilitySnapshot, IntentEffect, KeybindingResolver, LayoutTree,
+    LiveRegionPoliteness, MAX_SRXCAP_DIR_BYTES, McpAppHost, McpAppManifest, MorphPolicyEngine,
+    MorphSliderState, MorphTransitionRecord, NormalizedTileGrid, OverlayDispatcher, PacingTier,
+    PaneId, PaneKind, PartFlushReport, PartRegion, PartViewHost, PlanBoardModel,
+    PlanProposalReviewModel, RenderBudget, RenderGuard, SlashDispatchEnvelope, SrxCapRing,
+    SurfaceError, SwarmSlashCommand, ThrottledA11yAdapter, TierRange, TuiFallbackNode, UiIntent,
     UiStateStore, UiTelemetryEvent, UiTelemetrySink, WebGpuFailoverState, WorkspaceMode,
     parse_swarm_slash_command,
 };
 use srx_policy::{LinearSecretMatcher, ReportPolicyError, validate_report_draft};
 use srx_proto::{
-    PlanProposalApplyResponse, PlanProposalBatch, ProtoVersion, ReportDraft,
-    ReportValidationResult, SurfaceKind,
+    FidelityProfile, PlanProposalApplyResponse, PlanProposalBatch, ProtoVersion, ReportDraft,
+    ReportValidationResult, SurfaceKind, UiPressurePush,
 };
 use std::path::{Path, PathBuf};
 
@@ -67,6 +69,10 @@ pub struct DesktopShell {
     pub daemon_snapshot: DaemonSnapshot,
     pub telemetry: SrxCapRing,
     pub pacer: AdaptiveFramePacer,
+    pub morph_engine: MorphPolicyEngine,
+    pub morph_slider: MorphSliderState,
+    pub host_snapshot: HostCapabilitySnapshot,
+    pub last_ui_pressure: Option<UiPressurePush>,
     backend: Box<dyn SurfaceBackend>,
     parts: PartViewHost,
     focus_ring: FocusRegionRing,
@@ -102,6 +108,32 @@ impl DesktopShell {
             ),
             pinned_startup: true,
         });
+        let probes = srx_sys::detect_host_probes();
+        let host_snapshot =
+            host_snapshot_from_sys(&probes, theme_id, BackdropMode::Auto, DEFAULT_REFRESH_MHZ);
+        let tier_range = if kiosk_tv {
+            TierRange::new(FidelityProfile::Flat, FidelityProfile::Flat)
+        } else {
+            TierRange::new(FidelityProfile::Flat, FidelityProfile::Full)
+        };
+        let morph_engine = MorphPolicyEngine::new(tier_range);
+        let startup_profile = morph_engine.active_profile();
+        let startup_hz = (host_snapshot.display_refresh_mhz / 1_000).max(1);
+        telemetry.record_morph_startup(MorphTransitionRecord {
+            from: startup_profile,
+            to: startup_profile,
+            reason: None,
+            cooldown_ms: 0,
+            reported_display_hz: startup_hz,
+            active_pacing_hz: if kiosk_tv { 2 } else { startup_hz },
+            p99_frame_us: 0,
+            frames_missed_deadline: 0,
+            timestamp_ms: 0,
+        });
+        let morph_slider = MorphSliderState {
+            active_profile: startup_profile,
+            ..MorphSliderState::default()
+        };
         let layout = LayoutTree::new(1440);
         let parts = PartViewHost::for_layout(&layout, kiosk_tv);
         let focus_ring = FocusRegionRing::from_host(&parts);
@@ -130,6 +162,10 @@ impl DesktopShell {
             daemon_snapshot: DaemonSnapshot::default(),
             telemetry,
             pacer: AdaptiveFramePacer::new(),
+            morph_engine,
+            morph_slider,
+            host_snapshot,
+            last_ui_pressure: None,
             backend,
             parts,
             focus_ring,
@@ -232,6 +268,116 @@ impl DesktopShell {
         background_stream: bool,
     ) -> PacingTier {
         AdaptiveFramePacer::resolve_tier(dormant, self.kiosk_tv, interactive, background_stream)
+    }
+
+    /// Resolves the active 4-tier pacing mode using the display-native refresh rate in millihertz.
+    pub const fn pacing_tier_native(
+        &self,
+        dormant: bool,
+        interactive: bool,
+        background_stream: bool,
+        refresh_mhz: u32,
+    ) -> PacingTier {
+        AdaptiveFramePacer::resolve_tier_native(
+            dormant,
+            self.kiosk_tv,
+            interactive,
+            background_stream,
+            refresh_mhz,
+        )
+    }
+
+    /// Evaluates adaptive fidelity policy and drains new transitions into `SrxCapRing`.
+    pub fn evaluate_morph(&mut self, now_ms: u64) -> EffectIntent {
+        let pressure_event = self
+            .last_ui_pressure
+            .as_ref()
+            .map(|p| ExternalPressureEvent {
+                seq: p.seq,
+                psi_some_avg10_bps: p.psi_some_avg10_bps,
+                available_bytes: p.available_bytes,
+                llm_active: p.llm_active,
+            });
+        let pressure_slice = pressure_event.as_slice();
+        let intent = self.morph_engine.evaluate(
+            &self.host_snapshot,
+            &self.morph_slider,
+            pressure_slice,
+            now_ms,
+        );
+        self.morph_slider.active_profile = intent.profile;
+        for rec in self.morph_engine.drain_transitions() {
+            self.telemetry.record_morph_transition(rec);
+        }
+        intent
+    }
+
+    /// Updates the Morph Level Slider and re-evaluates policy (read-only on TV kiosks).
+    pub fn set_morph_slider(
+        &mut self,
+        auto: bool,
+        level_pct: u8,
+        preferred_profile: Option<FidelityProfile>,
+        now_ms: u64,
+    ) -> Result<EffectIntent, SurfaceError> {
+        if self.kiosk_tv {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        self.morph_slider.auto = auto;
+        self.morph_slider.level_pct = level_pct.min(100);
+        self.morph_slider.preferred_profile = if auto { None } else { preferred_profile };
+        self.morph_engine.reset_backoff();
+        Ok(self.evaluate_morph(now_ms))
+    }
+
+    /// Applies a live `UiPressurePush` from `srxd`, deduplicating replayed sequence numbers.
+    pub fn apply_ui_pressure_push(
+        &mut self,
+        push: UiPressurePush,
+        now_ms: u64,
+    ) -> Option<EffectIntent> {
+        if push.seq > 0
+            && self
+                .last_ui_pressure
+                .as_ref()
+                .is_some_and(|prev| push.seq <= prev.seq)
+        {
+            return None;
+        }
+        self.last_ui_pressure = Some(push);
+        Some(self.evaluate_morph(now_ms))
+    }
+
+    /// Formats the compact status-bar fidelity chip for wide or narrow desktop viewports.
+    pub fn morph_status_chip(&self, narrow_desktop: bool) -> String {
+        let profile = self.morph_engine.active_profile();
+        if narrow_desktop {
+            let tier = match profile {
+                FidelityProfile::Terminal => "F0",
+                FidelityProfile::Embedded => "F1",
+                FidelityProfile::Flat => "F2",
+                FidelityProfile::Balanced => "F3",
+                FidelityProfile::Full => "F4",
+            };
+            if self.morph_slider.auto {
+                format!("FX: A-{tier}")
+            } else {
+                format!("FX: {tier}")
+            }
+        } else {
+            let label = match profile {
+                FidelityProfile::Terminal => "Terminal",
+                FidelityProfile::Embedded => "Embedded",
+                FidelityProfile::Flat => "Flat",
+                FidelityProfile::Balanced => "Balanced",
+                FidelityProfile::Full => "Full",
+            };
+            if self.morph_slider.auto {
+                format!("FX: Auto ({label})")
+            } else {
+                format!("FX: {label}")
+            }
+        }
     }
 
     /// Atomically flushes scrubbed `.srxcap` telemetry to `dir/filename` (`INV-GUI-11`).
@@ -748,6 +894,8 @@ impl DesktopShell {
         }
         self.theme_id = theme_id;
         self.cvd_safe = cvd_safe;
+        self.host_snapshot.high_contrast = theme_id.is_high_contrast();
+        self.host_snapshot.true_black_oled = theme_id == ThemeId::ShunyaDark;
         self.parts.mark_all_dirty();
         let message = if cvd_safe {
             format!("Theme: {} (CVD)", theme_id.slug())
