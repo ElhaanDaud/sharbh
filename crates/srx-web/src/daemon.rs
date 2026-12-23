@@ -1247,6 +1247,55 @@ mod unix {
         Ok(resp)
     }
 
+    pub fn search_marketplace(
+        state_dir: &Path,
+        req: &srx_proto::MarketSearchReq,
+    ) -> Result<srx_proto::MarketSearchResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req).map_err(|e| {
+            WebError::BadRequest(format!("Invalid marketplace search payload: {e}"))
+        })?;
+        let mut resp: srx_proto::MarketSearchResp =
+            call_json(&mut client, rpc_kind::MARKET_SEARCH, &body)?;
+        resp.tap = crate::market::sanitize_catalog_text(&resp.tap);
+        resp.source = crate::market::sanitize_catalog_text(&resp.source);
+        for row in &mut resp.rows {
+            row.coordinate = crate::market::sanitize_catalog_text(&row.coordinate);
+            row.id = crate::market::sanitize_catalog_text(&row.id);
+            row.class = crate::market::sanitize_catalog_text(&row.class);
+            row.version = crate::market::sanitize_catalog_text(&row.version);
+            row.summary = crate::market::sanitize_catalog_text(&row.summary);
+            row.license_spdx = crate::market::sanitize_catalog_text(&row.license_spdx);
+            row.trust_tier = crate::market::sanitize_catalog_text(&row.trust_tier);
+            row.status = crate::market::sanitize_catalog_text(&row.status);
+            row.sha256 = crate::market::sanitize_catalog_text(&row.sha256);
+            row.install_command = row
+                .install_command
+                .take()
+                .map(|c| crate::market::sanitize_catalog_text(&c));
+        }
+        for shard in &mut resp.shards {
+            shard.shard_id = crate::market::sanitize_catalog_text(&shard.shard_id);
+            shard.facet = crate::market::sanitize_catalog_text(&shard.facet);
+            shard.sha256 = crate::market::sanitize_catalog_text(&shard.sha256);
+        }
+        Ok(resp)
+    }
+
+    pub fn list_marketplace_shards(
+        state_dir: &Path,
+    ) -> Result<srx_proto::MarketShardListResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let mut resp: srx_proto::MarketShardListResp =
+            call_json(&mut client, rpc_kind::MARKET_SHARD_LIST, &[])?;
+        for shard in &mut resp.shards {
+            shard.shard_id = crate::market::sanitize_catalog_text(&shard.shard_id);
+            shard.facet = crate::market::sanitize_catalog_text(&shard.facet);
+            shard.sha256 = crate::market::sanitize_catalog_text(&shard.sha256);
+        }
+        Ok(resp)
+    }
+
     pub fn decide_approval(
         state_dir: &Path,
         req: &ApprovalDecideReq,
@@ -3073,6 +3122,41 @@ pub fn explain_daemon_plugin(
     #[cfg(not(unix))]
     {
         let _ = (state_dir, plugin_id);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Searches verified marketplace snapshots or display shards over `srxd` IPC (`0x0F81`).
+pub fn search_daemon_marketplace(
+    state_dir: &Path,
+    req: &srx_proto::MarketSearchReq,
+) -> Result<srx_proto::MarketSearchResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::search_marketplace(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Lists committed marketplace display shards over `srxd` IPC (`0x0F82`).
+pub fn list_daemon_marketplace_shards(
+    state_dir: &Path,
+) -> Result<srx_proto::MarketShardListResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::list_marketplace_shards(state_dir)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = state_dir;
         Err(WebError::Forbidden(
             "Local Unix IPC unavailable on this target.".to_owned(),
         ))

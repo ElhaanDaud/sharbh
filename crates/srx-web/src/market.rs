@@ -12,7 +12,8 @@ use srx_policy::hub::{
 };
 use srx_proto::{
     HUB_DEFAULT_TAP_ID, HUB_MAX_DISPLAY_SHARD_ROWS, HUB_MAX_SNAPSHOT_BYTES, HubDisplayShard,
-    HubDisplayShardDigest, HubListingStatus, HubTrustTier, TufClientState, TufRootMetadata,
+    HubDisplayShardDigest, HubListingStatus, HubTrustTier, MarketSearchResp, TufClientState,
+    TufRootMetadata,
 };
 use std::fs;
 use std::io::Read;
@@ -498,4 +499,44 @@ pub fn browse_state_dir_marketplace(
     )?;
     page.shards = shard_infos(&verified.snapshot.display_shards);
     Ok(page)
+}
+
+/// Converts a sanitized `srxd` [`MarketSearchResp`] (`0x0F81`) into a [`MarketCatalogPage`].
+pub fn catalog_page_from_rpc(resp: MarketSearchResp) -> MarketCatalogPage {
+    MarketCatalogPage {
+        tap: sanitize_catalog_text(&resp.tap),
+        snapshot_version: resp.snapshot_version,
+        revocation_epoch: resp.revocation_epoch,
+        total_matched: usize::try_from(resp.total_matched).unwrap_or(usize::MAX),
+        rows: resp
+            .rows
+            .into_iter()
+            .map(|r| MarketCatalogRow {
+                coordinate: sanitize_catalog_text(&r.coordinate),
+                id: sanitize_catalog_text(&r.id),
+                class: sanitize_catalog_text(&r.class),
+                version: sanitize_catalog_text(&r.version),
+                summary: sanitize_catalog_text(&r.summary),
+                license_spdx: sanitize_catalog_text(&r.license_spdx),
+                trust_tier: sanitize_catalog_text(&r.trust_tier),
+                status: sanitize_catalog_text(&r.status),
+                byte_size: r.byte_size,
+                sha256: sanitize_catalog_text(&r.sha256),
+                install_command: r.install_command.map(|c| sanitize_catalog_text(&c)),
+            })
+            .collect(),
+        shards: resp
+            .shards
+            .into_iter()
+            .map(|s| MarketShardInfo {
+                shard_id: sanitize_catalog_text(&s.shard_id),
+                facet: sanitize_catalog_text(&s.facet),
+                page: s.page,
+                row_count: s.row_count,
+                gzip_bytes: s.gzip_bytes,
+                sha256: sanitize_catalog_text(&s.sha256),
+            })
+            .collect(),
+        source: sanitize_catalog_text(&resp.source),
+    }
 }

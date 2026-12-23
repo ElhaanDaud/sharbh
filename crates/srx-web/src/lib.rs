@@ -21,13 +21,14 @@ pub use daemon::{
     dispatch_daemon_work, draft_daemon_learn, explain_daemon_plugin, fetch_daemon_usage,
     fetch_daemon_worktree_diff, fork_daemon_session, get_daemon_plan_item, grant_daemon_mcp_tool,
     kill_daemon_session, kill_daemon_subagent, list_daemon_customizations, list_daemon_gates,
-    list_daemon_pairs, list_daemon_plugins, list_daemon_schedules, list_daemon_subagents,
-    message_daemon_subagent, query_daemon_mcp_grants, query_daemon_mcp_status,
-    query_daemon_snapshot, query_daemon_swarm_events, read_daemon_session, remove_daemon_worktree,
-    resolve_daemon_gate, revoke_daemon_mcp_tool, revoke_daemon_pair, run_daemon_mcp_probe,
-    run_daemon_relay_probe, run_daemon_schedule_now, run_daemon_verify_self_test,
-    sanitize_terminal_output, spawn_daemon_session, spawn_daemon_subagent, start_daemon_loop,
-    toggle_daemon_schedule, update_daemon_run, update_daemon_worktree_card, write_daemon_session,
+    list_daemon_marketplace_shards, list_daemon_pairs, list_daemon_plugins, list_daemon_schedules,
+    list_daemon_subagents, message_daemon_subagent, query_daemon_mcp_grants,
+    query_daemon_mcp_status, query_daemon_snapshot, query_daemon_swarm_events, read_daemon_session,
+    remove_daemon_worktree, resolve_daemon_gate, revoke_daemon_mcp_tool, revoke_daemon_pair,
+    run_daemon_mcp_probe, run_daemon_relay_probe, run_daemon_schedule_now,
+    run_daemon_verify_self_test, sanitize_terminal_output, search_daemon_marketplace,
+    spawn_daemon_session, spawn_daemon_subagent, start_daemon_loop, toggle_daemon_schedule,
+    update_daemon_run, update_daemon_worktree_card, write_daemon_session,
 };
 
 pub use error::WebError;
@@ -36,8 +37,9 @@ pub use market::{
     DEFAULT_MARKET_LIMIT, HUB_CACHE_SUBDIR, HUB_SHARDS_SUBDIR, MAX_MARKET_LIMIT,
     MAX_MARKET_QUERY_BYTES, MAX_MARKET_ROOT_BYTES, MAX_MARKET_SHARD_JSON_BYTES, MarketCatalogPage,
     MarketCatalogRow, MarketQuery, MarketShardInfo, browse_state_dir_marketplace,
-    filter_verified_display_shard, load_verified_hub_snapshot_from_state_dir,
-    sanitize_catalog_text, search_verified_snapshot, validate_market_query, validate_shard_id,
+    catalog_page_from_rpc, filter_verified_display_shard,
+    load_verified_hub_snapshot_from_state_dir, sanitize_catalog_text, search_verified_snapshot,
+    validate_market_query, validate_shard_id,
 };
 pub use security::{
     DOCUMENT_CSP, MAX_AUDIT_EVENTS, MAX_PAIRING_PER_IP, MAX_PAIRING_TTL_NS, MAX_SLUG_ENTRIES,

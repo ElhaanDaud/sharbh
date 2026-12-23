@@ -2063,3 +2063,74 @@ pub struct WorktreePrDraftResp {
     pub insertions: u32,
     pub deletions: u32,
 }
+
+/// Request payload for `rpc_kind::MARKET_SEARCH` (`0x0F81`, `FF-173`/`FF-174`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MarketSearchReq {
+    #[serde(default)]
+    pub query: String,
+    #[serde(default)]
+    pub class: Option<String>,
+    #[serde(default)]
+    pub facet: Option<String>,
+    #[serde(default)]
+    pub tap: Option<String>,
+    #[serde(default)]
+    pub shard_id: Option<String>,
+    #[serde(default)]
+    pub limit: Option<u16>,
+    #[serde(default)]
+    pub include_tombstone: bool,
+}
+
+/// Sanitized catalog listing row returned by `MARKET_SEARCH` (`0x0F81`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MarketCatalogRowDto {
+    pub coordinate: String,
+    pub id: String,
+    pub class: String,
+    pub version: String,
+    pub summary: String,
+    pub license_spdx: String,
+    pub trust_tier: String,
+    pub status: String,
+    pub byte_size: u64,
+    pub sha256: String,
+    pub install_command: Option<String>,
+}
+
+/// Committed display shard digest summary returned by `MARKET_SEARCH` and `MARKET_SHARD_LIST`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MarketShardInfoDto {
+    pub shard_id: String,
+    pub facet: String,
+    pub page: u32,
+    pub row_count: u16,
+    pub gzip_bytes: u32,
+    pub sha256: String,
+}
+
+/// Response payload for `rpc_kind::MARKET_SEARCH` (`0x0F81`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MarketSearchResp {
+    pub tap: String,
+    pub snapshot_version: u64,
+    pub revocation_epoch: u64,
+    pub total_matched: u32,
+    pub rows: Vec<MarketCatalogRowDto>,
+    pub shards: Vec<MarketShardInfoDto>,
+    pub source: String,
+}
+
+/// Response payload for `rpc_kind::MARKET_SHARD_LIST` (`0x0F82`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MarketShardListResp {
+    pub snapshot_version: u64,
+    pub revocation_epoch: u64,
+    pub shards: Vec<MarketShardInfoDto>,
+}

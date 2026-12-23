@@ -10,21 +10,22 @@ use crate::daemon::{
     draft_daemon_worktree_pr, explain_daemon_plugin, fetch_daemon_usage,
     fetch_daemon_worktree_diff, fork_daemon_session, get_daemon_plan_item, grant_daemon_mcp_tool,
     handoff_daemon_thread, kill_daemon_session, kill_daemon_subagent, list_daemon_customizations,
-    list_daemon_gates, list_daemon_pairs, list_daemon_plan_items, list_daemon_plugins,
-    list_daemon_schedules, list_daemon_subagents, list_daemon_thread_checkpoints,
-    list_daemon_thread_queue, list_daemon_threads, message_daemon_subagent, mutate_daemon_plan,
-    push_daemon_thread_queue, push_daemon_worktree, query_daemon_mcp_grants,
-    query_daemon_mcp_status, query_daemon_snapshot, query_daemon_swarm_events, read_daemon_session,
-    remove_daemon_worktree, resolve_daemon_gate, revert_daemon_thread_checkpoint,
-    revoke_daemon_mcp_tool, revoke_daemon_pair, run_daemon_mcp_probe, run_daemon_relay_probe,
-    run_daemon_schedule_now, run_daemon_verify_self_test, sanitize_terminal_output,
+    list_daemon_gates, list_daemon_marketplace_shards, list_daemon_pairs, list_daemon_plan_items,
+    list_daemon_plugins, list_daemon_schedules, list_daemon_subagents,
+    list_daemon_thread_checkpoints, list_daemon_thread_queue, list_daemon_threads,
+    message_daemon_subagent, mutate_daemon_plan, push_daemon_thread_queue, push_daemon_worktree,
+    query_daemon_mcp_grants, query_daemon_mcp_status, query_daemon_snapshot,
+    query_daemon_swarm_events, read_daemon_session, remove_daemon_worktree, resolve_daemon_gate,
+    revert_daemon_thread_checkpoint, revoke_daemon_mcp_tool, revoke_daemon_pair,
+    run_daemon_mcp_probe, run_daemon_relay_probe, run_daemon_schedule_now,
+    run_daemon_verify_self_test, sanitize_terminal_output, search_daemon_marketplace,
     spawn_daemon_session, spawn_daemon_subagent, start_daemon_loop, stream_daemon_swarm_events,
     switch_daemon_thread_model, toggle_daemon_schedule, update_daemon_run,
     update_daemon_worktree_card, write_daemon_session,
 };
 use crate::error::WebError;
 use crate::market::{
-    DEFAULT_MARKET_LIMIT, MarketQuery, browse_state_dir_marketplace,
+    DEFAULT_MARKET_LIMIT, MarketQuery, browse_state_dir_marketplace, catalog_page_from_rpc,
     load_verified_hub_snapshot_from_state_dir, sanitize_catalog_text, validate_market_query,
 };
 use crate::security::{
@@ -919,6 +920,28 @@ fn render_ws_html(
     HttpResponse::html(200, render_workspace_page(&view))
 }
 
+fn resolve_marketplace_page(
+    state_dir: &Path,
+    mq: &MarketQuery,
+    shard_id: Option<&str>,
+    now_utc_secs: i64,
+) -> Result<crate::market::MarketCatalogPage, WebError> {
+    #[cfg(unix)]
+    if state_dir.join("client.sock").exists() {
+        let req = srx_proto::MarketSearchReq {
+            query: mq.query.clone(),
+            class: mq.class.clone(),
+            facet: mq.facet.clone(),
+            tap: Some(mq.tap.clone()),
+            shard_id: shard_id.map(str::to_owned),
+            limit: u16::try_from(mq.limit).ok(),
+            include_tombstone: mq.include_tombstone,
+        };
+        return search_daemon_marketplace(state_dir, &req).map(catalog_page_from_rpc);
+    }
+    browse_state_dir_marketplace(state_dir, mq, shard_id, now_utc_secs)
+}
+
 fn parse_market_query(query: &BTreeMap<String, String>) -> Result<MarketQuery, WebError> {
     let limit = match query.get("limit") {
         Some(raw) => raw
@@ -1116,7 +1139,7 @@ fn dispatch(
                 );
             };
             let now_utc_secs = now_ns / 1_000_000_000;
-            match browse_state_dir_marketplace(sd, &mq, shard_id, now_utc_secs) {
+            match resolve_marketplace_page(sd, &mq, shard_id, now_utc_secs) {
                 Ok(page) => HttpResponse::html(
                     200,
                     render_marketplace_page(
@@ -7036,7 +7059,7 @@ fn dispatch(
                 .map(String::as_str)
                 .filter(|s| !s.is_empty());
             let now_utc_secs = now_ns / 1_000_000_000;
-            match browse_state_dir_marketplace(sd, &mq, shard_id, now_utc_secs) {
+            match resolve_marketplace_page(sd, &mq, shard_id, now_utc_secs) {
                 Ok(page) => {
                     record_audit(
                         auth,
@@ -7082,6 +7105,33 @@ fn dispatch(
                 ));
             };
             let now_utc_secs = now_ns / 1_000_000_000;
+            #[cfg(unix)]
+            if sd.join("client.sock").exists() {
+                return match list_daemon_marketplace_shards(sd) {
+                    Ok(resp) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "marketplace_shards",
+                            &session.role,
+                            "/api/v1/marketplace/shards",
+                            "OK",
+                        );
+                        HttpResponse::json(200, json!(resp))
+                    }
+                    Err(err) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "marketplace_shards",
+                            &session.role,
+                            "/api/v1/marketplace/shards",
+                            "DENY",
+                        );
+                        HttpResponse::err_json(&err)
+                    }
+                };
+            }
             match load_verified_hub_snapshot_from_state_dir(sd, now_utc_secs) {
                 Ok(verified) => {
                     record_audit(

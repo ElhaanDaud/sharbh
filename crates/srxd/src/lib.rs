@@ -5,6 +5,7 @@
 
 pub mod antigravity;
 pub mod blob;
+pub mod market;
 pub mod mcp_diag;
 pub mod opencode;
 pub mod orchestration;
@@ -1072,6 +1073,23 @@ impl DaemonRuntime {
             rpc_kind::PLUGIN_EXPLAIN => {
                 let req: srx_proto::PluginActionReq = decode_json(&env.body_bytes)?;
                 encode_json(&self.handle_plugin_explain(&req)?)
+            }
+            rpc_kind::MARKET_SEARCH => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::MARKET_SEARCH));
+                }
+                let req: srx_proto::MarketSearchReq = if env.body_bytes.is_empty() {
+                    srx_proto::MarketSearchReq::default()
+                } else {
+                    decode_json(&env.body_bytes)?
+                };
+                encode_json(&market::handle_market_search(&self.config.state_dir, &req)?)
+            }
+            rpc_kind::MARKET_SHARD_LIST => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::MARKET_SHARD_LIST));
+                }
+                encode_json(&market::handle_market_shard_list(&self.config.state_dir)?)
             }
             rpc_kind::CMD_BLOB_IMPORT => {
                 if plane == SocketPlane::Worker {

@@ -193,7 +193,7 @@ Layer 3 reuses existing workspace symbols and adds zero runtime crates.
 
 The items below are prerequisites outside Layer 3. None are claimed as finished in this document:
 
-* **`ADR-0015` baseline status:** `CapFlags::PLUGIN_V1 = 1 << 18`, RPC `0x0F00..=0x0FFF`, `crates/srx-mcp/src/plugin.rs`, `KERNEL_SCHEMA_VERSION = 5` (`ddl.rs`), and `crates/srx-policy/src/engine.rs` `Srx::Plugin` checks now exist on `main`. MCP binary allowlist with per-tool digest pinning (`McpError::ToolRugPullDetected`) remains pending in `ADR-0015`.
+* **`ADR-0015` baseline status:** `CapFlags::PLUGIN_V1 = 1 << 18`, RPC `0x0F00..=0x0FFF`, `crates/srx-mcp/src/plugin.rs`, `KERNEL_SCHEMA_VERSION = 5` (`ddl.rs`), `McpError::ToolRugPullDetected` (`crates/srx-mcp/src/policy.rs`, `manager.rs`), and `crates/srx-policy/src/engine.rs` `Srx::Plugin` checks now exist on `main`. All listed Layer 1 and Layer 2 prerequisites are implemented.
 * **`crates/srx-sys/src/tar.rs` (`ADR-0015`, `FF-164`, Implemented):** Reject duplicate entry names, add determinism (`uid`, `gid`, `mtime`, sort order) and duplicate PAX `path=` checks, add streaming decompression (`100:1` ratio cap), and re-export `MAX_PAX_PAYLOAD_BYTES` and `MAX_TAR_DECOMPRESS_RATIO` in `crates/srx-sys/src/lib.rs`.
 * **`crates/srx-verify/src/sbom.rs` and `crates/srx-policy/src/hub.rs` (`ADR-0014`, `ADR-0015`, Implemented):** Fix SPDX boolean evaluation (`AND = max`, `OR = min`), add `audit_strict_spdx_expression` with zero crate-name exceptions (`"ring"`, `"zlib-rs"`, `"icu_*"`), and unify `CC-BY-4.0` scoping under `srx-policy::hub::is_allowed_hub_spdx`.
 * **`crates/srx-proto/src/hub.rs` (`ADR-0014`, [specs/proto.md](../specs/proto.md), Implemented):** Make `HubArtifactClass` forward-compatible across `N-1` to `N-4` version skew with `Unknown(String)` and update exhaustive matches in `srx-policy/src/hub.rs`.
@@ -350,7 +350,7 @@ Master positioning, pricing boundaries, and launch gates live in [gtm.md](./gtm.
 
 #### Wave 3 (`v0.3.0` — `FF-174`)
 
-8. `crates/srx-web/` (`Modify — Done`) — Added read-only offline catalog browse (`market.rs`, `GET /marketplace`, `GET /api/v1/marketplace/search`, `GET /api/v1/marketplace/shards`) with verified snapshot and display-shard checks, XSS and BiDi sanitization, and `POST` rejection while `ADR-0015` retains `FF-106`.
+8. `crates/srx-web/` and `crates/srxd/` (`Modify — Done`) — Added `srxd` `MARKET_SEARCH` (`0x0F81`) and `MARKET_SHARD_LIST` (`0x0F82`) RPC handlers plus `srx-web` live Unix IPC bridging and standalone read-only catalog browse (`market.rs`, `GET /marketplace`, `GET /api/v1/marketplace/search`, `GET /api/v1/marketplace/shards`) with verified snapshot and display-shard checks, XSS and BiDi sanitization, and `POST` rejection while `ADR-0015` retains `FF-106`.
 
 ### Verification Plan
 
