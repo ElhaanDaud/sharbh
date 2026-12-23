@@ -280,7 +280,7 @@ a { color: var(--srx-link); text-underline-offset: 3px; transition: color 140ms 
 a:hover { color: var(--srx-link-hover); text-decoration-thickness: 2px; }
 :focus-visible { outline: 2px solid var(--srx-focus); outline-offset: 2px; }
 
-.sr-only, .filter-input, .theme-radio, .wb-radio, .pg-radio, .ax-radio, .dag-radio, .role-radio, .paddle-input, .stage-cb, .ms-cb {
+.sr-only, .filter-input, .theme-radio, .morph-radio, .wb-radio, .pg-radio, .ax-radio, .dag-radio, .role-radio, .paddle-input, .stage-cb, .ms-cb {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
   clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
@@ -1620,4 +1620,84 @@ table code { overflow-wrap: normal; white-space: nowrap; }
 @media print {
   .contain-nav, .contain-tabs, .contain-xray { display: none; }
   .contain-result-card { border: 2px solid #0F172A; break-inside: avoid; }
+}
+
+/* --- Layer A Pure-CSS Adaptive Fidelity & Zero-JS Stepped Morph Slider --- */
+.morph-slider {
+  position: relative; display: inline-flex; align-items: center; gap: 1px; height: 36px; padding: 3px;
+  border-radius: var(--srx-r-pill); border: 1px solid var(--srx-border); background: var(--srx-panel);
+}
+.morph-thumb {
+  position: absolute; inset: 0; border-radius: inherit;
+  border: 1px solid transparent; pointer-events: none;
+  opacity: 0; transition: opacity 140ms ease, border-color 140ms ease;
+}
+.morph-opt {
+  position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 24px; height: 28px; padding: 0 0.34rem; border-radius: var(--srx-r-pill);
+  font-family: var(--srx-font-mono); font-size: 0.68rem; font-weight: 700; color: var(--srx-muted);
+  cursor: pointer; white-space: nowrap; transition: background-color 140ms ease, color 140ms ease;
+}
+.morph-opt:hover { color: var(--srx-ink); background: var(--srx-elevated); }
+:root:has(#morph-auto:checked) .morph-opt[for="morph-auto"],
+:root:has(#morph-f0:checked) .morph-opt[for="morph-f0"],
+:root:has(#morph-f1:checked) .morph-opt[for="morph-f1"],
+:root:has(#morph-f2:checked) .morph-opt[for="morph-f2"],
+:root:has(#morph-f3:checked) .morph-opt[for="morph-f3"],
+:root:has(#morph-f4:checked) .morph-opt[for="morph-f4"] {
+  background: var(--srx-cta-bg); color: var(--srx-cta-ink);
+}
+:root:has(#morph-auto:focus-visible) .morph-opt[for="morph-auto"],
+:root:has(#morph-f0:focus-visible) .morph-opt[for="morph-f0"],
+:root:has(#morph-f1:focus-visible) .morph-opt[for="morph-f1"],
+:root:has(#morph-f2:focus-visible) .morph-opt[for="morph-f2"],
+:root:has(#morph-f3:focus-visible) .morph-opt[for="morph-f3"],
+:root:has(#morph-f4:focus-visible) .morph-opt[for="morph-f4"] {
+  outline: 2px solid var(--srx-focus); outline-offset: 2px;
+}
+@media (max-width: 720px) {
+  .nav-actions .morph-slider { display: none; }
+}
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-motion: no-preference) {
+    :root:has(#morph-auto:checked) .site-header::before {
+      -webkit-backdrop-filter: blur(12px) saturate(135%); backdrop-filter: blur(12px) saturate(135%);
+    }
+  }
+}
+@media (color-gamut: p3) {
+  :root:has(#morph-auto:checked) .morph-thumb,
+  :root:has(#morph-f4:checked) .morph-thumb { border-color: color(display-p3 0.94 0.62 0.24 / 0.55); }
+}
+@media (dynamic-range: high) {
+  :root:has(#morph-auto:checked) .morph-slider,
+  :root:has(#morph-f4:checked) .morph-slider { box-shadow: 0 0 18px rgba(245, 158, 11, 0.16); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:has(#morph-auto:checked) .site-header::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :root:has(#morph-auto:checked) .forge-beam::before { display: none; }
+}
+:root:has(#morph-f0:checked) .site-header::before,
+:root:has(#morph-f1:checked) .site-header::before,
+:root:has(#morph-f2:checked) .site-header::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root:has(#morph-f0:checked) .forge-beam::before,
+:root:has(#morph-f1:checked) .forge-beam::before,
+:root:has(#morph-f2:checked) .forge-beam::before { display: none; animation: none; }
+:root:has(#morph-f0:checked) .card,
+:root:has(#morph-f1:checked) .card,
+:root:has(#morph-f2:checked) .card,
+:root:has(#morph-f0:checked) .gallery-card,
+:root:has(#morph-f1:checked) .gallery-card,
+:root:has(#morph-f2:checked) .gallery-card { box-shadow: none; transition: none; }
+:root:has(#morph-f3:checked) .site-header::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root:has(#morph-f3:checked) .forge-beam::before { opacity: 0.45; animation: none; }
+@supports (backdrop-filter: blur(1px)) {
+  :root:has(#morph-f4:checked) .site-header::before {
+    -webkit-backdrop-filter: blur(14px) saturate(145%); backdrop-filter: blur(14px) saturate(145%);
+  }
+}
+:root:has(#morph-f4:checked) .forge-beam { box-shadow: var(--srx-shadow-lg); }
+:root:has(#morph-f4:checked) .morph-thumb { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  :root:has(#morph-f4:checked) .forge-beam::before { animation: none; }
 }

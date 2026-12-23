@@ -2682,3 +2682,82 @@ fn contain_routes_and_yaml_json_parity() {
         let _ = fs::remove_dir_all(&out);
     }
 }
+
+#[test]
+fn layer_a_morph_slider_renders_zero_js_on_website_and_gh_pages() {
+    use srx_site::verify::verify_site;
+    let root = repo_root();
+    let web_out = temp_dir("morph-slider-web");
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root.clone(),
+        out: web_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        attack_proof: None,
+        arcade_dir: None,
+        pitch_media_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
+    let web_report = verify_site(
+        &root,
+        &web_out,
+        SiteTarget::Website,
+        BuildMode::Slim,
+        "/",
+        false,
+    )
+    .unwrap_or_else(|e| panic!("website verify_site failed: {e}"));
+    assert_eq!(web_report.non_arcade_js_file_count, 0);
+    assert_eq!(web_report.non_arcade_wasm_file_count, 0);
+    let web_home =
+        fs::read_to_string(web_out.join("index.html")).unwrap_or_else(|e| panic!("read home: {e}"));
+    let web_docs = fs::read_to_string(web_out.join("docs/index.html"))
+        .unwrap_or_else(|e| panic!("read docs: {e}"));
+    for html in [&web_home, &web_docs] {
+        assert!(html.contains("name=\"srx-morph\""));
+        assert!(html.contains("class=\"morph-slider\""));
+        assert!(!html.contains("<script"));
+    }
+    let _ = fs::remove_dir_all(&web_out);
+
+    let gh_out = temp_dir("morph-slider-gh");
+    build_site(&BuildOptions {
+        target: SiteTarget::GhPages,
+        repo: root.clone(),
+        out: gh_out.clone(),
+        origin: "https://sharbhdev.github.io".to_owned(),
+        base_path: "/sharbh".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        attack_proof: None,
+        arcade_dir: None,
+        pitch_media_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
+    let gh_report = verify_site(
+        &root,
+        &gh_out,
+        SiteTarget::GhPages,
+        BuildMode::Slim,
+        "/sharbh",
+        false,
+    )
+    .unwrap_or_else(|e| panic!("gh-pages verify_site failed: {e}"));
+    assert_eq!(gh_report.non_arcade_js_file_count, 0);
+    assert_eq!(gh_report.non_arcade_wasm_file_count, 0);
+    let gh_home = fs::read_to_string(gh_out.join("index.html"))
+        .unwrap_or_else(|e| panic!("read gh home: {e}"));
+    let gh_docs = fs::read_to_string(gh_out.join("docs/index.html"))
+        .unwrap_or_else(|e| panic!("read gh docs: {e}"));
+    for html in [&gh_home, &gh_docs] {
+        assert!(html.contains("name=\"srx-morph\""));
+        assert!(html.contains("class=\"morph-slider\""));
+        assert!(!html.contains("<script"));
+    }
+    let _ = fs::remove_dir_all(&gh_out);
+}
