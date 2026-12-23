@@ -169,6 +169,11 @@ fn handshake_nonce_version_range_symlink_state_dir_and_hook_validation()
     assert_ne!(sh1.daemon_nonce, [0u8; 32]);
     assert_ne!(sh1.daemon_nonce, sh2.daemon_nonce);
 
+    let mut caps_probe = hello.clone();
+    caps_probe.client_caps = srx_proto::CapFlags::EXT_TLV_V1.bits() | (1u64 << 63) | (1u64 << 24);
+    let (sh_caps, _) = DaemonRuntime::handshake(&caps_probe)?;
+    assert_eq!(sh_caps.session_caps, srx_proto::CapFlags::EXT_TLV_V1.bits());
+
     let mut inverted = hello.clone();
     inverted.min_ver = srx_proto::ProtoVersion { major: 1, minor: 2 };
     inverted.max_ver = srx_proto::ProtoVersion { major: 1, minor: 0 };

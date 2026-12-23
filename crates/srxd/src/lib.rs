@@ -40,7 +40,7 @@ use srx_proto::rpc_kind::{
     CMD_PRESSURE_UPDATE,
 };
 use srx_proto::{
-    ApprovalDecideReq, AutonomyMode, ClientHello, ComputeReceiptDto, EXT_TAG_TRACE_CTX, EgressTier,
+    ApprovalDecideReq, AutonomyMode, CapFlags, ClientHello, ComputeReceiptDto, EXT_TAG_TRACE_CTX, EgressTier,
     GateCreateReq, GateListReq, GateResolveReq, HandshakeAuth, HyperplanWorkerRequest,
     HyperplanWorkerResponse, LlmEngineMode, LoopStartRequest, LoopStartResponse,
     LoopTickWorkerRequest, LoopTickWorkerResponse, MailboxCheckReq, MailboxSendReq, MapRpcNode,
@@ -499,6 +499,36 @@ impl DaemonRuntime {
         (recent, rx)
     }
 
+    /// Capability bits currently implemented by `srxd`.
+    ///
+    /// Bits beyond this mask (such as reserved `MORPH_FIDELITY_V1` until the daemon wires
+    /// `CMD_UI_PRESSURE_SUBSCRIBE`) are masked out during handshake intersection.
+    pub const DAEMON_SUPPORTED_CAPS: CapFlags = CapFlags::from_bits_truncate(
+        CapFlags::EXT_TLV_V1.bits()
+            | CapFlags::SHM_VIEWPORT_V1.bits()
+            | CapFlags::THREAD_RAIL_V1.bits()
+            | CapFlags::PROVENANCE_V1.bits()
+            | CapFlags::MULTIBUFFER_DIFF_V1.bits()
+            | CapFlags::MCP_APPS_HOST_V1.bits()
+            | CapFlags::DRIVE_CONTROL_V1.bits()
+            | CapFlags::COLLAB_PRESENCE_V1.bits()
+            | CapFlags::VOICE_DRAFT_V1.bits()
+            | CapFlags::MOBILE_APPROVAL_V1.bits()
+            | CapFlags::STYLUS_MARKUP_V1.bits()
+            | CapFlags::WEB_SHARE_READONLY_V1.bits()
+            | CapFlags::TV_WALLBOARD_V1.bits()
+            | CapFlags::PIN_ORDER_V1.bits()
+            | CapFlags::WEB_TRANSPORT_V1.bits()
+            | CapFlags::PLAN_V1.bits()
+            | CapFlags::SWARM_V1.bits()
+            | CapFlags::PQC_ENVELOPE_V2.bits()
+            | CapFlags::PLUGIN_V1.bits()
+            | CapFlags::BLOB_SWARM_V1.bits()
+            | CapFlags::MARKET_V1.bits()
+            | CapFlags::AIRGAP_BUNDLE_V1.bits()
+            | CapFlags::PROXIMITY_V1.bits(),
+    );
+
     /// Evaluates the two-step greeting for local IPC connections.
     pub fn handshake(hello: &ClientHello) -> Result<(ServerHello, Ready), DaemonError> {
         let min_pair = (hello.min_ver.major, hello.min_ver.minor);
@@ -544,7 +574,7 @@ impl DaemonRuntime {
             negotiated,
             daemon_nonce,
             requires_reconnect_mac: false,
-            session_caps: hello.client_caps,
+            session_caps: hello.client_caps & Self::DAEMON_SUPPORTED_CAPS.bits(),
         };
         let ready = Ready {
             negotiated,
