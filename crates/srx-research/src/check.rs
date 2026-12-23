@@ -66,8 +66,8 @@ impl ResearchCheckOptions {
         Self {
             min_domain_papers: Some(17),
             min_peer_reviewed_per_domain: Some(7),
-            min_recent_per_domain: Some(5),
-            min_adopt_per_domain: Some(4),
+            min_recent_per_domain: Some(6),
+            min_adopt_per_domain: Some(5),
             min_validate_per_domain: Some(2),
             min_baseline_per_domain: Some(2),
             min_multi_claim_per_domain: Some(5),
