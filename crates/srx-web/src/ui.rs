@@ -251,6 +251,21 @@ body {
 .ws-topbar h1 { font-size: 1.12rem; letter-spacing: -0.02em; margin: 0; line-height: 1.2; }
 .ws-topbar-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .ws-topbar-actions form { margin: 0; }
+.skip-link {
+  position: absolute; left: -9999px; top: 0.5rem; z-index: 90;
+  padding: 0.45rem 0.9rem; border-radius: 999px;
+  background: var(--cta-bg); color: var(--cta-ink); border: 2px solid var(--accent);
+  font-size: 0.8rem; font-weight: 700; text-decoration: none;
+}
+.skip-link:focus-visible { left: 0.75rem; outline: none; }
+.ws-kbd-drawer { position: relative; }
+.ws-kbd-drawer summary { list-style: none; }
+.ws-kbd-drawer summary::-webkit-details-marker { display: none; }
+.ws-kbd-pop {
+  position: absolute; right: 0; top: calc(100% + 0.4rem); z-index: 60;
+  min-width: 240px; padding: 0.75rem 0.9rem; border-radius: 12px;
+  border: 1px solid var(--border-hi); background: var(--panel); box-shadow: var(--shadow-card);
+}
 h1 { font-size: clamp(1.65rem, 3.2vw, 2.25rem); letter-spacing: -0.03em; margin: 0.35rem 0 0.45rem; line-height: 1.12; }
 h2 { font-size: 1.02rem; margin: 0 0 0.5rem; letter-spacing: -0.015em; display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
 h3 { font-size: 0.88rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 0.45rem; display: flex; align-items: center; gap: 0.38rem; flex-wrap: wrap; }
@@ -1686,7 +1701,12 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
     let diff_result_html = match view.diff_view {
         Some(dv) => {
             let mut rows = String::new();
+            let mut joined = String::new();
             for dl in &dv.lines {
+                if !joined.is_empty() {
+                    joined.push('\n');
+                }
+                joined.push_str(&dl.text);
                 let (cls, sig) = match dl.kind {
                     DiffLineKind::Added => ("diff-add", "+"),
                     DiffLineKind::Removed => ("diff-del", "-"),
@@ -1699,13 +1719,20 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
                     html_escape(&dl.text)
                 ));
             }
+            let risk = classify_hunk_risk(&dv.path_a, &joined)
+                .min(classify_hunk_risk(&dv.path_b, &joined));
+            let risk_badge = match risk {
+                DiffHunkRisk::High => "<span class=\"badge badge-bad\">[HIGH]</span>",
+                DiffHunkRisk::Boilerplate => "<span class=\"badge badge-warn\">[AUTO-FOLD]</span>",
+                DiffHunkRisk::Normal => "<span class=\"badge\">[STD]</span>",
+            };
             let trunc = if dv.truncated {
                 " <span class=\"badge badge-warn\">Truncated at 600 lines</span>"
             } else {
                 ""
             };
             format!(
-                "<div class=\"pills\"><span class=\"badge badge-ok\">+{}</span><span class=\"badge badge-bad\">-{}</span>{trunc}</div>\
+                "<div class=\"pills\">{risk_badge}<span class=\"badge badge-ok\">+{}</span><span class=\"badge badge-bad\">-{}</span>{trunc}</div>\
 <div class=\"code-view\"><table class=\"code-table\"><tbody>{rows}</tbody></table></div>",
                 dv.added, dv.removed
             )
@@ -2454,6 +2481,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <input class=\"sr-only\" type=\"radio\" name=\"srx-view\" id=\"view-plugins\">\n\
 <input class=\"sr-only\" type=\"radio\" name=\"srx-view\" id=\"view-settings\">\n\
 <input class=\"sr-only\" type=\"radio\" name=\"srx-view\" id=\"view-all\">\n\
+<a class=\"skip-link\" href=\"#ws-main\">Skip to workspace</a>\n\
 <section class=\"ws-topbar\">\
 <div class=\"ws-topbar-left\">\
 <h1>Sharbh Web Workspace</h1>\
@@ -2469,6 +2497,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 </div>\
 </div>\
 <div class=\"ws-topbar-actions\">\
+<details class=\"ws-kbd-drawer\"><summary class=\"btn\" aria-label=\"Keyboard shortcuts\">Keys</summary><div class=\"ws-kbd-pop\"><dl class=\"kv\"><dt><kbd class=\"dx-kbd\">Alt+1</kbd></dt><dd>Workbench</dd><dt><kbd class=\"dx-kbd\">Alt+2</kbd></dt><dd>Threads</dd><dt><kbd class=\"dx-kbd\">Alt+3</kbd></dt><dd>Workflows</dd><dt><kbd class=\"dx-kbd\">Alt+4</kbd></dt><dd>Diff &amp; Policy</dd><dt><kbd class=\"dx-kbd\">Alt+5</kbd></dt><dd>Control</dd><dt><kbd class=\"dx-kbd\">Alt+6</kbd></dt><dd>Plugins</dd><dt><kbd class=\"dx-kbd\">Alt+7</kbd></dt><dd>Settings</dd><dt><kbd class=\"dx-kbd\">Alt+0</kbd></dt><dd>All Views</dd></dl></div></details>\
 <form class=\"file-form\" method=\"post\" action=\"/workspace/browse\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
@@ -2489,6 +2518,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 </nav>\n\
 {notice_html}\
 {decision_html}\
+<div id=\"ws-main\">\n\
 <section class=\"ws-view\" data-view=\"workbench\">\n\
 <div class=\"ws-grid\">\n\
 <div class=\"card\">\
@@ -2643,7 +2673,8 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 </dl>\
 </div>\n\
 <div class=\"card-spacer\">{oc_hub_html}</div>\n\
-</section>\n",
+</section>\n\
+</div>\n",
         active_sessions = view.active_sessions,
         sas_esc = html_escape(&view.session.sas_code),
         role_esc = html_escape(&view.session.role),
@@ -4409,6 +4440,58 @@ diff --git a/policies/auth.cedar b/policies/auth.cedar
         assert!(html.contains("Threads"));
         assert!(!html.to_ascii_lowercase().contains("<form"));
         assert!(!html.to_ascii_lowercase().contains("<script"));
+        assert!(!html.contains("style=\""));
+    }
+
+    #[test]
+    fn workspace_page_renders_skip_link_shortcut_drawer_and_file_diff_risk_badge() {
+        let sess = sample_session();
+        let board = WorkspacePlanBoard::default();
+        let daemon = DaemonSnapshot::default();
+        let probe = PolicyProbeInput::default();
+        let diff_view = WorkspaceDiffView {
+            path_a: "policies/main.cedar".to_owned(),
+            path_b: "src/lib.rs".to_owned(),
+            added: 1,
+            removed: 0,
+            truncated: false,
+            lines: vec![crate::workspace::WorkspaceDiffLine {
+                kind: DiffLineKind::Added,
+                old_line: None,
+                new_line: Some(1),
+                text: "permit(principal);".to_owned(),
+            }],
+        };
+        let html = render_workspace_page(&WorkspaceView {
+            egress: EgressTier::AirgapLocal,
+            session: &sess,
+            active_sessions: 1,
+            workspace_label: "sharbh",
+            current_dir: "",
+            entries: &[],
+            open_file: None,
+            highlight_line: None,
+            diff_view: Some(&diff_view),
+            search_query: "",
+            search_scope_dir: false,
+            search_hits: &[],
+            plan_board: &board,
+            daemon: &daemon,
+            active_session_output: None,
+            worktree_diff: None,
+            audit_events: &[],
+            probe_form: &probe,
+            decision: None,
+            minted_invite: None,
+            notice: None,
+        });
+
+        assert!(html.contains("class=\"skip-link\""));
+        assert!(html.contains("href=\"#ws-main\""));
+        assert!(html.contains("id=\"ws-main\""));
+        assert!(html.contains("class=\"ws-kbd-drawer\""));
+        assert!(html.contains("<span class=\"badge badge-bad\">[HIGH]</span>"));
+        assert!(!html.contains("<script"));
         assert!(!html.contains("style=\""));
     }
 }
