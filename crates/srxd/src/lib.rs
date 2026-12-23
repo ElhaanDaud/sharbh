@@ -578,8 +578,16 @@ impl DaemonRuntime {
             | CapFlags::MORPH_FIDELITY_V1.bits(),
     );
 
-    /// Evaluates the two-step greeting for local IPC connections.
+    /// Evaluates the two-step greeting for local IPC connections using [`Self::DAEMON_SUPPORTED_CAPS`].
     pub fn handshake(hello: &ClientHello) -> Result<(ServerHello, Ready), DaemonError> {
+        Self::handshake_with_caps(hello, Self::DAEMON_SUPPORTED_CAPS)
+    }
+
+    /// Evaluates the two-step greeting while intersecting client capabilities with `supported_caps`.
+    pub fn handshake_with_caps(
+        hello: &ClientHello,
+        supported_caps: CapFlags,
+    ) -> Result<(ServerHello, Ready), DaemonError> {
         let min_pair = (hello.min_ver.major, hello.min_ver.minor);
         let max_pair = (hello.max_ver.major, hello.max_ver.minor);
         let daemon_pair = (DAEMON_PROTO_VERSION.major, DAEMON_PROTO_VERSION.minor);
@@ -623,7 +631,7 @@ impl DaemonRuntime {
             negotiated,
             daemon_nonce,
             requires_reconnect_mac: false,
-            session_caps: hello.client_caps & Self::DAEMON_SUPPORTED_CAPS.bits(),
+            session_caps: hello.client_caps & supported_caps.bits(),
         };
         let ready = Ready {
             negotiated,
