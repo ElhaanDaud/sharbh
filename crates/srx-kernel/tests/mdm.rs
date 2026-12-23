@@ -530,3 +530,89 @@ fn org_mdm_resolve_llm_enforces_tighten_only_profile_and_quota() {
     assert_eq!(cfg.standard_profile, StandardProfile::LocalOnly);
     assert_eq!(cfg.weight_cache_quota_gib, 8);
 }
+
+fn extract_fenced_block(md: &str, lang: &str) -> String {
+    let opener = format!("```{lang}");
+    let mut found = false;
+    let mut buf = Vec::new();
+    for line in md.lines() {
+        let trimmed = line.trim();
+        if !found {
+            if trimmed == opener {
+                found = true;
+            }
+        } else if trimmed == "```" {
+            return buf.join("\n");
+        } else {
+            buf.push(line);
+        }
+    }
+    panic!("missing fenced code block '```{lang}' in design/pilot.md");
+}
+
+#[test]
+fn pilot_kit_org_mdm_sample_loads_verifies_and_enforces_tighten_only_floor() {
+    let pilot_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../design/pilot.md");
+    let md = std::fs::read_to_string(&pilot_path)
+        .unwrap_or_else(|e| panic!("read {}: {e}", pilot_path.display()));
+    let sample_json = extract_fenced_block(&md, "json");
+
+    let dir = make_temp_dir("pilot-kit");
+    let policy_path = dir.join("org-mdm.json");
+    let sig_path = dir.join("org-mdm.sig");
+    std::fs::write(&policy_path, sample_json.as_bytes()).unwrap_or_else(|e| panic!("write: {e}"));
+
+    let sk = SigningKey::from_bytes(&[0x5au8; 32]);
+    let pk = sk.verifying_key().to_bytes();
+    let sig = sign_mdm_policy_payload(sample_json.as_bytes(), &sk);
+    let sig_hex = encode_hex_lower(&sig);
+    std::fs::write(&sig_path, sig_hex.as_bytes()).unwrap_or_else(|e| panic!("write sig: {e}"));
+
+    #[cfg(unix)]
+    let loader = {
+        let uid = file_uid_and_set_mode(&policy_path, 0o644);
+        let _ = file_uid_and_set_mode(&sig_path, 0o644);
+        FsMdmPolicyLoader::new(&policy_path)
+            .with_required_uid(uid)
+            .with_ed25519_pin(&sig_path, pk)
+    };
+    #[cfg(not(unix))]
+    let loader = FsMdmPolicyLoader::new(&policy_path).with_ed25519_pin(&sig_path, pk);
+
+    let loaded = loader
+        .load_org_policy()
+        .unwrap_or_else(|e| panic!("load pilot OrgMdm policy: {e}"));
+    let org_mdm_jcs = loaded.unwrap_or_else(|| panic!("expected Some(org_mdm_jcs)"));
+
+    let weakening_repo_jcs = srx_kernel::repo_config_toml_to_jcs(
+        "autonomy = \"DarkFactory\"\nsandbox = \"Tier3WorktreeOnly\"\negress = \"InternetRelay\"\ntier3_override = true\n",
+    )
+    .unwrap_or_else(|e| panic!("repo_config_toml_to_jcs: {e}"));
+
+    let resolver = DefaultConfigResolver;
+    let untrusted = resolver
+        .resolve(
+            Some(&org_mdm_jcs),
+            None,
+            Some(&weakening_repo_jcs),
+            None,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("untrusted repo should ignore weakening config: {e}"));
+    assert_eq!(untrusted.autonomy, AutonomyMode::Manual);
+    assert_eq!(untrusted.sandbox, SandboxTier::Tier1MicroVm);
+    assert_eq!(untrusted.egress, EgressTier::AirgapLocal);
+
+    assert!(matches!(
+        resolver.resolve(
+            Some(&org_mdm_jcs),
+            None,
+            Some(&weakening_repo_jcs),
+            None,
+            true,
+        ),
+        Err(KernelError::ConfigWeakenDenied(_))
+    ));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -804,3 +804,163 @@ fn adr0010_pqc_actions_secret_wrapper_and_armor_prefixes() {
         assert_eq!(redacted, "[REDACTED:SRX]");
     }
 }
+
+fn extract_fenced_block(md: &str, lang: &str) -> String {
+    let opener = format!("```{lang}");
+    let mut found = false;
+    let mut buf = Vec::new();
+    for line in md.lines() {
+        let trimmed = line.trim();
+        if !found {
+            if trimmed == opener {
+                found = true;
+            }
+        } else if trimmed == "```" {
+            return buf.join("\n");
+        } else {
+            buf.push(line);
+        }
+    }
+    panic!("missing fenced code block '```{lang}' in design/pilot.md");
+}
+
+#[test]
+fn pilot_kit_cedar_addon_validates_strictly_and_enforces_forbid_rules() {
+    use cedar_policy::{
+        Authorizer, Context, Decision, Entities, EntityUid, PolicySet, Request, Schema,
+        ValidationMode, Validator,
+    };
+    use std::str::FromStr;
+
+    let pilot_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../design/pilot.md");
+    let md = std::fs::read_to_string(&pilot_path)
+        .unwrap_or_else(|e| panic!("read {}: {e}", pilot_path.display()));
+    let addon_cedar = extract_fenced_block(&md, "cedar");
+
+    let metas = inspect_cedar_policies(&addon_cedar)
+        .unwrap_or_else(|e| panic!("inspect_cedar_policies failed: {e}"));
+    assert_eq!(metas.len(), 2, "expected 2 forbid policies in pilot.md");
+    assert!(metas.iter().all(|m| m.is_forbid));
+    assert!(
+        metas
+            .iter()
+            .any(|m| m.id == "org-forbid-force-push-non-human")
+    );
+    assert!(
+        metas
+            .iter()
+            .any(|m| m.id == "org-forbid-unpinned-egress-http")
+    );
+
+    let (schema, _) = Schema::from_cedarschema_str(CEDAR_SCHEMA_SRC)
+        .unwrap_or_else(|e| panic!("schema parse failed: {e}"));
+    let combined = format!(
+        "{CEDAR_BASELINE_POLICIES_SRC}\n{addon_cedar}\npermit (principal, action, resource);\n"
+    );
+    let policies =
+        PolicySet::from_str(&combined).unwrap_or_else(|e| panic!("PolicySet parse failed: {e}"));
+    let validation = Validator::new(schema.clone()).validate(&policies, ValidationMode::Strict);
+    assert!(
+        validation.validation_passed(),
+        "combined pilot Cedar policies failed strict validation: {:?}",
+        validation.validation_errors().collect::<Vec<_>>()
+    );
+
+    let make_ctx = |pinned: bool| {
+        let json = serde_json::json!({
+            "axes": {
+                "autonomyMode": "Manual",
+                "sandboxTier": "Tier1MicroVm",
+                "egressTier": "InternetRelay"
+            },
+            "agentMode": "Build",
+            "taintedByUntrustedRead": false,
+            "actionConsumesTaintedInput": false,
+            "sourceTrustRank": 4,
+            "actionRisk": 1,
+            "targetIsPinnedLlmProvider": false,
+            "hasVerifiedTier3Override": false,
+            "humanApproved": false,
+            "hardwareBiometricVerified": false,
+            "voiceConfirmed": false,
+            "declassified": false,
+            "protectedPath": false,
+            "pinnedAllowlistMatch": pinned,
+            "roomShared": false,
+            "scrubbedClean": true,
+            "crlState": "Fresh",
+            "blobIsPublic": false,
+            "blobPointerPath": false,
+            "exportScanClass": "Clean",
+            "laneAPinnedMatch": false,
+            "orgMdmOverride": false,
+            "proximityPosture": "Disabled",
+            "meshIsLocalPrivate": false,
+            "meshPrivateScope": "",
+            "meshRuntimeClass": "Disabled",
+            "meshAllowCompute": false,
+            "meshAllowInfer": false,
+            "donorSandboxTier": "Tier1MicroVm"
+        });
+        Context::from_json_value(json, None).unwrap_or_else(|e| panic!("Context parse failed: {e}"))
+    };
+
+    let authorizer = Authorizer::new();
+    let entities = Entities::empty();
+    let agent =
+        EntityUid::from_str("Srx::Agent::\"pilot\"").unwrap_or_else(|e| panic!("agent uid: {e}"));
+    let force_push = EntityUid::from_str("Srx::Action::\"ForcePush\"")
+        .unwrap_or_else(|e| panic!("action uid: {e}"));
+    let egress_http = EntityUid::from_str("Srx::Action::\"EgressHttp\"")
+        .unwrap_or_else(|e| panic!("action uid: {e}"));
+    let repo =
+        EntityUid::from_str("Srx::Repo::\"demo\"").unwrap_or_else(|e| panic!("repo uid: {e}"));
+    let unpinned_ep = EntityUid::from_str("Srx::Endpoint::\"unpinned\"")
+        .unwrap_or_else(|e| panic!("endpoint uid: {e}"));
+    let pinned_ep = EntityUid::from_str("Srx::Endpoint::\"pinned\"")
+        .unwrap_or_else(|e| panic!("endpoint uid: {e}"));
+
+    let has_annotation = |resp: &cedar_policy::Response, expected_id: &str| {
+        resp.diagnostics().reason().any(|pid| {
+            policies
+                .policy(pid)
+                .and_then(|p| p.annotation("id"))
+                .is_some_and(|val| val == expected_id)
+        })
+    };
+
+    let req_fp = Request::new(
+        agent.clone(),
+        force_push,
+        repo,
+        make_ctx(true),
+        Some(&schema),
+    )
+    .unwrap_or_else(|e| panic!("force_push request: {e}"));
+    let resp_fp = authorizer.is_authorized(&req_fp, &policies, &entities);
+    assert_eq!(resp_fp.decision(), Decision::Deny);
+    assert!(has_annotation(&resp_fp, "org-forbid-force-push-non-human"));
+
+    let req_unpinned = Request::new(
+        agent.clone(),
+        egress_http.clone(),
+        unpinned_ep,
+        make_ctx(false),
+        Some(&schema),
+    )
+    .unwrap_or_else(|e| panic!("unpinned egress request: {e}"));
+    let resp_unpinned = authorizer.is_authorized(&req_unpinned, &policies, &entities);
+    assert_eq!(resp_unpinned.decision(), Decision::Deny);
+    assert!(has_annotation(
+        &resp_unpinned,
+        "org-forbid-unpinned-egress-http"
+    ));
+
+    let req_pinned = Request::new(agent, egress_http, pinned_ep, make_ctx(true), Some(&schema))
+        .unwrap_or_else(|e| panic!("pinned egress request: {e}"));
+    let resp_pinned = authorizer.is_authorized(&req_pinned, &policies, &entities);
+    assert!(!has_annotation(
+        &resp_pinned,
+        "org-forbid-unpinned-egress-http"
+    ));
+}

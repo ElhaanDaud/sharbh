@@ -122,14 +122,13 @@ Confirm `"ok": true`, `"pinned_key_verified": true`, and exact digest agreement 
 
 ### Sample Tighten-Only `OrgMdm` Policy (`org-mdm.json`)
 
-This policy locks endpoints to manual approval, Tier 1 micro-VM isolation, zero external egress, and no Tier 3 downgrade:
+This policy locks endpoints to manual approval, Tier 1 micro-VM isolation, and zero external egress. Omit `tier3_override` from config files; `DefaultConfigResolver` rejects that key in all layers so only signed runtime override receipts apply:
 
 ```json
 {
   "autonomy": "Manual",
   "sandbox": "Tier1MicroVm",
-  "egress": "AirgapLocal",
-  "tier3_override": false
+  "egress": "AirgapLocal"
 }
 ```
 
