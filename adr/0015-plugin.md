@@ -19,7 +19,7 @@ Live checks on `origin/main` also confirm four gaps:
 3. `crates/srx-proto/src/version.rs` allocates `CapFlags` bits `16` (`SWARM_V1`) and `17` (`PQC_ENVELOPE_V2`), both missing from [specs/proto.md](../specs/proto.md).
 4. `crates/srx-wit/wit/sharbh-core.wit` already declares `package sharbh:core@1.0.0;` (`world plugin`, `world codemode-runner`), while `crates/srx-wasm/Cargo.toml` has zero `wasmtime` dependency yet (pure-Rust `module.rs` interpreter).
 
-[ADR-0014](./0014-platforms.md) already locks **DSSE v1 PAE with Ed25519** and a **`TUF`-aligned delegated hierarchy** inside shared `srx-policy::hub` and `srx-proto::hub`, plus the static `< 2 MiB` `Sharbh Hub` (`SharbhDev/sharbh-hub`, Git sparse-index).
+[ADR-0014](./0014-platforms.md) already locks **DSSE v1 PAE with Ed25519** and a **`TUF`-aligned delegated hierarchy** inside shared `srx-policy::hub` and `srx-proto::hub`, plus the static `< 2 MiB` `Sharbh Hub` (`SharbhDev/hub`, Git sparse-index).
 
 ## Decision
 
