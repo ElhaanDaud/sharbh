@@ -51,6 +51,24 @@ pub trait ForgeHttpTransport: Send + Sync {
 
 const MAX_BROKER_REF_BYTES: usize = 512;
 const MAX_URL_SEGMENT_BYTES: usize = 256;
+const MAX_FORGE_HEADERS: usize = 64;
+const MAX_FORGE_BODY_BYTES: usize = 4 * 1024 * 1024;
+const MAX_FORGE_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
+const MAX_FORGE_ITEMS: usize = 1_000;
+const MAX_STACK_BRANCHES: usize = 128;
+const MAX_GRAPHQL_ID_BYTES: usize = 256;
+
+const fn is_bidi_or_invisible(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
 
 const RAW_AUTH_HEADERS: &[&str] = &[
     "authorization",
@@ -81,6 +99,7 @@ fn is_valid_broker_ref(raw: &str) -> bool {
         || raw.chars().any(|c| {
             c.is_whitespace()
                 || c.is_control()
+                || is_bidi_or_invisible(c)
                 || matches!(c, ';' | '|' | '&' | '$' | '`' | '<' | '>' | '\\')
         })
     {
@@ -102,9 +121,19 @@ pub fn validate_outbound_forge_request(
             reason: "forge HTTP request blocked under AirgapLocal".to_owned(),
         });
     }
-    if req.url.is_empty() || req.url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+    if req.url.is_empty()
+        || req
+            .url
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || is_bidi_or_invisible(c))
+    {
         return Err(AgentError::OriginMismatch {
             target: req.url.clone(),
+        });
+    }
+    if req.headers.len() > MAX_FORGE_HEADERS {
+        return Err(AgentError::PolicyDenied {
+            reason: "forge request exceeded maximum header count".to_owned(),
         });
     }
     if let Some(ref cred_ref) = req.broker_credential_ref
@@ -113,11 +142,20 @@ pub fn validate_outbound_forge_request(
         return Err(AgentError::SecretBlocked);
     }
     let matcher = cached_secret_matcher();
+    if matches!(
+        matcher.scan(req.url.as_bytes()),
+        ScrubStatus::SecretFound { .. }
+    ) {
+        return Err(AgentError::SecretBlocked);
+    }
     for (k, v) in &req.headers {
-        if k.trim().is_empty() || k.chars().any(char::is_control) || v.chars().any(char::is_control)
+        if k.trim().is_empty()
+            || k.chars().any(|c| c.is_control() || is_bidi_or_invisible(c))
+            || v.chars().any(|c| c.is_control() || is_bidi_or_invisible(c))
         {
             return Err(AgentError::PolicyDenied {
-                reason: "invalid control character or empty forge request header".to_owned(),
+                reason: "invalid control or bidi character or empty forge request header"
+                    .to_owned(),
             });
         }
         let lower_k = k.trim().to_ascii_lowercase();
@@ -130,13 +168,18 @@ pub fn validate_outbound_forge_request(
             return Err(AgentError::SecretBlocked);
         }
     }
-    if let Some(body) = &req.body
-        && matches!(
+    if let Some(body) = &req.body {
+        if body.len() > MAX_FORGE_BODY_BYTES {
+            return Err(AgentError::PolicyDenied {
+                reason: "forge request body exceeded maximum size".to_owned(),
+            });
+        }
+        if matches!(
             matcher.scan(body.as_bytes()),
             ScrubStatus::SecretFound { .. }
-        )
-    {
-        return Err(AgentError::SecretBlocked);
+        ) {
+            return Err(AgentError::SecretBlocked);
+        }
     }
     Ok(())
 }
@@ -188,13 +231,18 @@ pub fn execute_pinned_request(
     policy.check_redirect(&req.url)?;
     let resp = transport.send(req)?;
     if (300..400).contains(&resp.status) {
-        let loc = resp
+        let locs: Vec<&str> = resp
             .headers
             .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case("location"))
+            .filter(|(k, _)| k.eq_ignore_ascii_case("location"))
             .map(|(_, v)| v.as_str())
-            .unwrap_or("");
-        policy.check_redirect(loc)?;
+            .collect();
+        if locs.len() != 1 {
+            return Err(AgentError::OriginMismatch {
+                target: locs.into_iter().next().unwrap_or_default().to_owned(),
+            });
+        }
+        policy.check_redirect(locs[0])?;
     }
     Ok(resp)
 }
@@ -208,7 +256,10 @@ fn require_https_origin(host_url: &str) -> Result<String, AgentError> {
     };
     if rest.is_empty()
         || rest.chars().any(|c| {
-            c.is_whitespace() || c.is_control() || matches!(c, '/' | '?' | '#' | '@' | '\\')
+            c.is_whitespace()
+                || c.is_control()
+                || is_bidi_or_invisible(c)
+                || matches!(c, '/' | '?' | '#' | '@' | '\\')
         })
     {
         return Err(AgentError::OriginMismatch {
@@ -269,7 +320,10 @@ fn validate_url_segment(label: &str, seg: &str, allow_pct_slash: bool) -> Result
         || seg == "."
         || seg == ".."
         || seg.chars().any(|c| {
-            c.is_whitespace() || c.is_control() || matches!(c, '/' | '\\' | '?' | '#' | '@')
+            c.is_whitespace()
+                || c.is_control()
+                || is_bidi_or_invisible(c)
+                || matches!(c, '/' | '\\' | '?' | '#' | '@')
         })
     {
         return Err(AgentError::PolicyDenied {
@@ -277,7 +331,10 @@ fn validate_url_segment(label: &str, seg: &str, allow_pct_slash: bool) -> Result
         });
     }
     let lower = seg.to_ascii_lowercase();
-    if lower.contains("%2e%2e")
+    if lower.contains("%25")
+        || lower.contains("%2e%2e")
+        || lower.contains("%2e.")
+        || lower.contains(".%2e")
         || lower.contains("%00")
         || lower.contains("%0a")
         || lower.contains("%0d")
@@ -304,6 +361,11 @@ fn parse_pr_list(
     title_key: &str,
     num_key: &str,
 ) -> Result<Vec<PullRequestSummary>, AgentError> {
+    if body.len() > MAX_FORGE_RESPONSE_BYTES {
+        return Err(AgentError::TransportFailed {
+            detail: "PR payload exceeded maximum size".to_owned(),
+        });
+    }
     let val: serde_json::Value =
         serde_json::from_str(body).map_err(|e| AgentError::TransportFailed {
             detail: format!("invalid PR JSON: {e}"),
@@ -319,6 +381,11 @@ fn parse_pr_list(
             detail: "PR payload missing array".to_owned(),
         });
     };
+    if items.len() > MAX_FORGE_ITEMS {
+        return Err(AgentError::TransportFailed {
+            detail: "PR payload exceeded maximum item count".to_owned(),
+        });
+    }
     let mut out = Vec::with_capacity(items.len());
     for item in items {
         let number = item
@@ -376,6 +443,11 @@ fn parse_issue_list(
     num_key: &str,
     url_key: &str,
 ) -> Result<Vec<IssueSummary>, AgentError> {
+    if body.len() > MAX_FORGE_RESPONSE_BYTES {
+        return Err(AgentError::TransportFailed {
+            detail: "issue payload exceeded maximum size".to_owned(),
+        });
+    }
     let val: serde_json::Value =
         serde_json::from_str(body).map_err(|e| AgentError::TransportFailed {
             detail: format!("invalid issue JSON: {e}"),
@@ -391,6 +463,11 @@ fn parse_issue_list(
             detail: "issue payload missing array".to_owned(),
         });
     };
+    if items.len() > MAX_FORGE_ITEMS {
+        return Err(AgentError::TransportFailed {
+            detail: "issue payload exceeded maximum item count".to_owned(),
+        });
+    }
     Ok(items
         .iter()
         .map(|item| IssueSummary {
@@ -423,6 +500,11 @@ fn parse_created_issue(
     num_key: &str,
     url_key: &str,
 ) -> Result<CreatedIssue, AgentError> {
+    if body.len() > MAX_FORGE_RESPONSE_BYTES {
+        return Err(AgentError::TransportFailed {
+            detail: "created-issue payload exceeded maximum size".to_owned(),
+        });
+    }
     let val: serde_json::Value =
         serde_json::from_str(body).map_err(|e| AgentError::TransportFailed {
             detail: format!("invalid created-issue JSON: {e}"),
@@ -736,8 +818,32 @@ pub fn plan_stack_merge_through(
     now_ns: i64,
 ) -> Result<StackMergePlan, AgentError> {
     verify_mutation_approval(approval, now_ns)?;
-    let by_name: BTreeMap<&str, &StackBranch> =
-        branches.iter().map(|b| (b.name.as_str(), b)).collect();
+    if branches.len() > MAX_STACK_BRANCHES {
+        return Err(AgentError::PolicyDenied {
+            reason: "PR stack exceeded maximum branch count".to_owned(),
+        });
+    }
+    let valid_branch_name = |s: &str| {
+        !s.trim().is_empty() && !s.chars().any(|c| c.is_control() || is_bidi_or_invisible(c))
+    };
+    if !valid_branch_name(trunk) || !valid_branch_name(target_branch) || target_branch == trunk {
+        return Err(AgentError::PolicyDenied {
+            reason: "invalid stack trunk or target branch".to_owned(),
+        });
+    }
+    let mut by_name: BTreeMap<&str, &StackBranch> = BTreeMap::new();
+    for b in branches {
+        if !valid_branch_name(&b.name) || !valid_branch_name(&b.parent) {
+            return Err(AgentError::PolicyDenied {
+                reason: "invalid control or bidi character in stack branch name".to_owned(),
+            });
+        }
+        if by_name.insert(b.name.as_str(), b).is_some() {
+            return Err(AgentError::PolicyDenied {
+                reason: format!("duplicate stack branch: {}", b.name),
+            });
+        }
+    }
     if !by_name.contains_key(target_branch) {
         return Err(AgentError::PolicyDenied {
             reason: format!("stack target branch not found: {target_branch}"),
@@ -784,7 +890,12 @@ pub fn build_github_project_v2_status_mutation(
         ("field_id", field_id),
         ("single_select_option_id", single_select_option_id),
     ] {
-        if val.trim().is_empty() || val.chars().any(char::is_control) {
+        if val.trim().is_empty()
+            || val.len() > MAX_GRAPHQL_ID_BYTES
+            || val
+                .chars()
+                .any(|c| c.is_control() || is_bidi_or_invisible(c))
+        {
             return Err(AgentError::PolicyDenied {
                 reason: format!("invalid GitHub Project v2 field: {label}"),
             });

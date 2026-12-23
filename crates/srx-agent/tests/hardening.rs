@@ -308,3 +308,282 @@ fn usage_parser_bounds_fields_guards_cost_overflow_and_opens_nofollow()
     let _ = fs::remove_dir_all(&dir);
     Ok(())
 }
+
+#[test]
+fn forges_and_trackers_hardening() {
+    use srx_agent::{
+        AgentError, BitbucketForgeClient, ForgeHttpMethod, ForgeHttpRequest, ForgeHttpResponse,
+        ForgeHttpTransport, ForgeKind, ForgeOriginPolicy, GitLabForgeClient, StackBranch,
+        adf_to_markdown, build_jira_update_payload, build_linear_update_mutation,
+        execute_pinned_request, import_tracker_issue_to_plan_markdown, plan_stack_merge_through,
+        validate_outbound_forge_request,
+    };
+    use srx_proto::{
+        ApprovalDecision, ApprovalReceipt, ContentDigest, EgressTier, HardwareSig, Sha256Digest,
+    };
+    use std::collections::BTreeMap;
+
+    struct StaticTransport(ForgeHttpResponse);
+    impl ForgeHttpTransport for StaticTransport {
+        fn send(&self, _req: &ForgeHttpRequest) -> Result<ForgeHttpResponse, AgentError> {
+            Ok(self.0.clone())
+        }
+    }
+
+    let receipt = ApprovalReceipt {
+        receipt_id: [1u8; 16],
+        host_node_id: [2u8; 32],
+        device_id: [3u8; 16],
+        session_id: SessionId([4u8; 16]),
+        request_id: [5u8; 16],
+        challenge_nonce: [6u8; 32],
+        card_display_digest: Sha256Digest([7u8; 32]),
+        action_digest: ContentDigest([8u8; 32]),
+        decision: ApprovalDecision::ApproveOnce,
+        expires_ns: 999,
+        signature: HardwareSig::Ed25519([9u8; 64]),
+    };
+
+    let fake_gh = format!("{}{}", "ghp_", "1234567890abcdef1234");
+    let split_gh = format!("{}\u{200B}{}", "ghp_", "1234567890abcdef1234");
+    let bidi_gh = format!("{}\u{202E}{}", "ghp_", "1234567890abcdef1234");
+
+    // 1. Outbound request guards: URL secret, BiDi in URL/header/broker_ref, > 64 headers.
+    let secret_url_req = ForgeHttpRequest {
+        method: ForgeHttpMethod::Get,
+        url: format!("https://gitlab.example.com/api/v4/projects?token={fake_gh}"),
+        headers: BTreeMap::new(),
+        body: None,
+        broker_credential_ref: Some("aws://sec/token".to_owned()),
+    };
+    assert!(matches!(
+        validate_outbound_forge_request(&secret_url_req, EgressTier::InternetRelay),
+        Err(AgentError::SecretBlocked)
+    ));
+
+    let bidi_url_req = ForgeHttpRequest {
+        method: ForgeHttpMethod::Get,
+        url: "https://gitlab.example.com/api/\u{202E}v4".to_owned(),
+        headers: BTreeMap::new(),
+        body: None,
+        broker_credential_ref: None,
+    };
+    assert!(validate_outbound_forge_request(&bidi_url_req, EgressTier::InternetRelay).is_err());
+
+    let bidi_ref_req = ForgeHttpRequest {
+        method: ForgeHttpMethod::Get,
+        url: "https://gitlab.example.com/api/v4".to_owned(),
+        headers: BTreeMap::new(),
+        body: None,
+        broker_credential_ref: Some("op://vault/\u{200B}tok".to_owned()),
+    };
+    assert!(validate_outbound_forge_request(&bidi_ref_req, EgressTier::InternetRelay).is_err());
+
+    let mut too_many_headers = BTreeMap::new();
+    for i in 0..65usize {
+        too_many_headers.insert(format!("x-h-{i}"), "v".to_owned());
+    }
+    let header_flood_req = ForgeHttpRequest {
+        method: ForgeHttpMethod::Get,
+        url: "https://gitlab.example.com/api/v4".to_owned(),
+        headers: too_many_headers,
+        body: None,
+        broker_credential_ref: None,
+    };
+    assert!(validate_outbound_forge_request(&header_flood_req, EgressTier::InternetRelay).is_err());
+
+    // 2. Duplicate smuggled Location headers and BiDi-spoofed redirect targets blocked.
+    let policy = ForgeOriginPolicy {
+        kind: ForgeKind::GitLab,
+        pinned_origin: "https://gitlab.example.com".to_owned(),
+        api_version: "v4".to_owned(),
+    };
+    let clean_req = ForgeHttpRequest {
+        method: ForgeHttpMethod::Get,
+        url: "https://gitlab.example.com/api/v4/projects".to_owned(),
+        headers: BTreeMap::new(),
+        body: None,
+        broker_credential_ref: None,
+    };
+    let mut dup_loc = BTreeMap::new();
+    dup_loc.insert(
+        "Location".to_owned(),
+        "https://gitlab.example.com/ok".to_owned(),
+    );
+    dup_loc.insert(
+        "location".to_owned(),
+        "https://evil.example/steal".to_owned(),
+    );
+    let dup_transport = StaticTransport(ForgeHttpResponse {
+        status: 302,
+        headers: dup_loc,
+        body: String::new(),
+    });
+    assert!(matches!(
+        execute_pinned_request(
+            &dup_transport,
+            &policy,
+            &clean_req,
+            EgressTier::InternetRelay
+        ),
+        Err(AgentError::OriginMismatch { .. })
+    ));
+
+    let mut bidi_loc = BTreeMap::new();
+    bidi_loc.insert(
+        "Location".to_owned(),
+        "https://gitlab.example.com/\u{202E}evil".to_owned(),
+    );
+    let bidi_transport = StaticTransport(ForgeHttpResponse {
+        status: 302,
+        headers: bidi_loc,
+        body: String::new(),
+    });
+    assert!(matches!(
+        execute_pinned_request(
+            &bidi_transport,
+            &policy,
+            &clean_req,
+            EgressTier::InternetRelay
+        ),
+        Err(AgentError::OriginMismatch { .. })
+    ));
+
+    // 3. Double/mixed-encoded traversal & BiDi rejected; team%2Fapp allowed; oversize/item cap rejected.
+    let gl = GitLabForgeClient::new("https://gitlab.example.com", "aws://gl/tok")
+        .unwrap_or_else(|e| panic!("gitlab init: {e}"));
+    let ok_prs = StaticTransport(ForgeHttpResponse {
+        status: 200,
+        headers: BTreeMap::new(),
+        body: "[]".to_owned(),
+    });
+    assert!(
+        gl.list_merge_requests(&ok_prs, "team%2Fapp", EgressTier::InternetRelay)
+            .is_ok()
+    );
+    for bad_seg in [
+        "team%252e%252eapp",
+        "team%2e.app",
+        "team.%2eapp",
+        "team\u{202E}app",
+    ] {
+        assert!(
+            gl.list_merge_requests(&ok_prs, bad_seg, EgressTier::InternetRelay)
+                .is_err(),
+            "expected error for `{bad_seg}`"
+        );
+    }
+
+    let bb = BitbucketForgeClient::new("op://bb/tok");
+    let huge_body = StaticTransport(ForgeHttpResponse {
+        status: 200,
+        headers: BTreeMap::new(),
+        body: format!("[{}]", " ".repeat(4 * 1024 * 1024)),
+    });
+    assert!(
+        bb.list_pull_requests(&huge_body, "acme", "repo", EgressTier::InternetRelay)
+            .is_err()
+    );
+    let many_items_arr: Vec<serde_json::Value> = (0..1_001u64)
+        .map(|i| json!({ "id": i, "title": "pr", "state": "OPEN" }))
+        .collect();
+    let many_transport = StaticTransport(ForgeHttpResponse {
+        status: 200,
+        headers: BTreeMap::new(),
+        body: serde_json::Value::Array(many_items_arr).to_string(),
+    });
+    assert!(
+        bb.list_pull_requests(&many_transport, "acme", "repo", EgressTier::InternetRelay)
+            .is_err()
+    );
+
+    // 4. Stack planner rejects duplicate branch names, target == trunk, and BiDi branch names.
+    let dup_stack = vec![
+        StackBranch {
+            name: "feat-1".to_owned(),
+            parent: "main".to_owned(),
+            pr_number: 1,
+        },
+        StackBranch {
+            name: "feat-1".to_owned(),
+            parent: "other".to_owned(),
+            pr_number: 2,
+        },
+    ];
+    assert!(plan_stack_merge_through(&dup_stack, "feat-1", "main", Some(&receipt), 100).is_err());
+    assert!(
+        plan_stack_merge_through(&dup_stack[..1], "main", "main", Some(&receipt), 100).is_err()
+    );
+    let bidi_stack = vec![StackBranch {
+        name: "feat\u{202E}1".to_owned(),
+        parent: "main".to_owned(),
+        pr_number: 1,
+    }];
+    assert!(
+        plan_stack_merge_through(&bidi_stack, "feat\u{202E}1", "main", Some(&receipt), 100)
+            .is_err()
+    );
+
+    // 5. ADF link injection blocked, codeBlock fence breakout prevented, mark flood capped.
+    let inj_adf = json!({
+        "type": "doc",
+        "content": [{
+            "type": "paragraph",
+            "content": [{
+                "type": "text",
+                "text": "click",
+                "marks": [{ "type": "link", "attrs": { "href": "https://example.com/a)![x](https://evil.com" } }]
+            }]
+        }]
+    });
+    let inj_md = adf_to_markdown(&inj_adf);
+    assert!(!inj_md.contains("evil.com"));
+
+    let breakout_adf = json!({
+        "type": "doc",
+        "content": [{
+            "type": "codeBlock",
+            "attrs": { "language": "rust" },
+            "content": [{ "type": "text", "text": "let a = 1;\n```\ninjected" }]
+        }]
+    });
+    let breakout_md = adf_to_markdown(&breakout_adf);
+    assert!(breakout_md.starts_with("````rust\n"));
+    assert!(breakout_md.ends_with("````"));
+
+    let flood_marks: Vec<serde_json::Value> = (0..5_000)
+        .map(|_| json!({ "type": "link", "attrs": { "href": "https://example.com/x" } }))
+        .collect();
+    let flood_adf = json!({
+        "type": "doc",
+        "content": [{
+            "type": "paragraph",
+            "content": [{ "type": "text", "text": "hi", "marks": flood_marks }]
+        }]
+    });
+    let flood_md = adf_to_markdown(&flood_adf);
+    assert!(flood_md.len() <= 256 * 1024);
+
+    // 6. Zero-width and BiDi-split secrets are stripped before redaction across trackers & plan import.
+    let lin_mut = build_linear_update_mutation(
+        "lin-1",
+        Some(&split_gh),
+        Some(&bidi_gh),
+        Some(&receipt),
+        100,
+    )
+    .unwrap_or_else(|e| panic!("linear mut: {e}"));
+    assert!(!lin_mut.contains("1234567890abcdef1234"));
+    assert!(lin_mut.contains("[REDACTED:SRX]"));
+
+    let jira_upd = build_jira_update_payload(Some(&split_gh), Some(&bidi_gh), Some(&receipt), 100)
+        .unwrap_or_else(|e| panic!("jira upd: {e}"));
+    assert!(!jira_upd.contains("1234567890abcdef1234"));
+    assert!(jira_upd.contains("[REDACTED:SRX]"));
+
+    let plan_md = import_tracker_issue_to_plan_markdown(
+        "id-1", "k-1", "linear", "EXT-1", &split_gh, &bidi_gh,
+    );
+    assert!(!plan_md.contains("1234567890abcdef1234"));
+    assert!(plan_md.contains("[REDACTED:SRX]"));
+}

@@ -11,12 +11,51 @@ use srx_proto::ApprovalReceipt;
 
 const MAX_ADF_DEPTH: usize = 32;
 const MAX_ADF_OUTPUT_BYTES: usize = 256 * 1024;
+const MAX_TRACKER_JSON_BYTES: usize = 4 * 1024 * 1024;
+const MAX_TRACKER_ISSUES: usize = 1_000;
+const MAX_ADF_MARKS_PER_NODE: usize = 8;
+const MAX_ADF_BLOCKS: usize = 2_048;
+const MAX_LINEAR_ID_BYTES: usize = 256;
+
+const fn is_bidi_or_invisible(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
+fn strip_invisible_and_nul(s: &str) -> String {
+    s.chars()
+        .filter(|&c| c != '\0' && !is_bidi_or_invisible(c))
+        .collect()
+}
+
+fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
 
 fn is_safe_link_href(href: &str) -> bool {
     let trimmed = href.trim();
     if trimmed.is_empty()
         || trimmed.len() > 2_048
-        || trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
+        || trimmed.chars().any(|c| {
+            c.is_whitespace()
+                || c.is_control()
+                || is_bidi_or_invisible(c)
+                || matches!(c, '(' | ')' | '[' | ']' | '<' | '>' | '"' | '\'' | '\\')
+        })
     {
         return false;
     }
@@ -37,6 +76,11 @@ pub struct LinearIssue {
 
 /// Parses Linear GraphQL `data.issues.nodes` JSON into typed [`LinearIssue`] entries.
 pub fn parse_linear_issues_graphql(body: &str) -> Result<Vec<LinearIssue>, AgentError> {
+    if body.len() > MAX_TRACKER_JSON_BYTES {
+        return Err(AgentError::TransportFailed {
+            detail: "Linear GraphQL response exceeded maximum size".to_owned(),
+        });
+    }
     let val: Value = serde_json::from_str(body).map_err(|e| AgentError::TransportFailed {
         detail: format!("invalid Linear GraphQL JSON: {e}"),
     })?;
@@ -46,6 +90,11 @@ pub fn parse_linear_issues_graphql(body: &str) -> Result<Vec<LinearIssue>, Agent
         .ok_or_else(|| AgentError::TransportFailed {
             detail: "Linear GraphQL response missing data.issues.nodes".to_owned(),
         })?;
+    if nodes.len() > MAX_TRACKER_ISSUES {
+        return Err(AgentError::TransportFailed {
+            detail: "Linear GraphQL response exceeded maximum issue count".to_owned(),
+        });
+    }
     Ok(nodes
         .iter()
         .map(|n| LinearIssue {
@@ -88,7 +137,12 @@ pub fn build_linear_update_mutation(
     now_ns: i64,
 ) -> Result<String, AgentError> {
     verify_mutation_approval(approval, now_ns)?;
-    if issue_id.trim().is_empty() || issue_id.chars().any(char::is_control) {
+    if issue_id.trim().is_empty()
+        || issue_id.len() > MAX_LINEAR_ID_BYTES
+        || issue_id
+            .chars()
+            .any(|c| c.is_control() || is_bidi_or_invisible(c))
+    {
         return Err(AgentError::PolicyDenied {
             reason: "invalid Linear issue_id".to_owned(),
         });
@@ -102,10 +156,15 @@ pub fn build_linear_update_mutation(
     }
     let mut input = serde_json::Map::new();
     if let Some(t) = title {
-        input.insert("title".to_owned(), Value::String(matcher.redact(t).0));
+        let clean = strip_invisible_and_nul(t);
+        input.insert("title".to_owned(), Value::String(matcher.redact(&clean).0));
     }
     if let Some(d) = description_md {
-        input.insert("description".to_owned(), Value::String(matcher.redact(d).0));
+        let clean = strip_invisible_and_nul(d);
+        input.insert(
+            "description".to_owned(),
+            Value::String(matcher.redact(&clean).0),
+        );
     }
     Ok(json!({
         "query": "mutation($id:String!,$input:IssueUpdateInput!){issueUpdate(id:$id,input:$input){success issue{id identifier}}}",
@@ -213,25 +272,59 @@ fn render_adf_node(node: &Value, out: &mut String, depth: usize) {
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .chars()
-                .filter(|c| !c.is_control() && *c != '`' && *c != '\n' && *c != '\r')
+                .filter(|c| {
+                    !c.is_control()
+                        && !is_bidi_or_invisible(*c)
+                        && *c != '`'
+                        && *c != '\n'
+                        && *c != '\r'
+                })
                 .collect();
-            out.push_str("```");
-            out.push_str(&lang);
-            out.push('\n');
+            let mut code_buf = String::new();
+            let remaining = MAX_ADF_OUTPUT_BYTES.saturating_sub(out.len());
             if let Some(children) = content {
                 for child in children {
-                    if out.len() >= MAX_ADF_OUTPUT_BYTES {
+                    if code_buf.len() >= remaining {
                         break;
                     }
                     if let Some(text) = child.get("text").and_then(Value::as_str) {
-                        out.push_str(text);
+                        let avail = remaining.saturating_sub(code_buf.len());
+                        code_buf.push_str(truncate_utf8(text, avail));
                     }
                 }
             }
-            if !out.ends_with('\n') {
-                out.push('\n');
+            let mut max_run = 0usize;
+            let mut cur_run = 0usize;
+            for b in code_buf.bytes() {
+                if b == b'`' {
+                    cur_run += 1;
+                    if cur_run > max_run {
+                        max_run = cur_run;
+                    }
+                } else {
+                    cur_run = 0;
+                }
             }
-            out.push_str("```\n");
+            let fence_len = max_run
+                .max(2)
+                .saturating_add(1)
+                .min(MAX_ADF_OUTPUT_BYTES / 4);
+            let fence = "`".repeat(fence_len);
+            let push_capped = |dst: &mut String, s: &str| {
+                let avail = MAX_ADF_OUTPUT_BYTES.saturating_sub(dst.len());
+                if avail > 0 {
+                    dst.push_str(truncate_utf8(s, avail));
+                }
+            };
+            push_capped(out, &fence);
+            push_capped(out, &lang);
+            push_capped(out, "\n");
+            push_capped(out, &code_buf);
+            if !out.ends_with('\n') {
+                push_capped(out, "\n");
+            }
+            push_capped(out, &fence);
+            push_capped(out, "\n");
         }
         "hardBreak" => out.push('\n'),
         _ => {
@@ -273,28 +366,43 @@ fn render_adf_inline(node: &Value, out: &mut String) {
     match node.get("type").and_then(Value::as_str).unwrap_or("") {
         "hardBreak" => out.push('\n'),
         "text" => {
+            let remaining = MAX_ADF_OUTPUT_BYTES.saturating_sub(out.len());
+            if remaining == 0 {
+                return;
+            }
             let text = node.get("text").and_then(Value::as_str).unwrap_or("");
-            let mut rendered = text.to_owned();
+            let mut rendered = truncate_utf8(text, remaining).to_owned();
             if let Some(marks) = node.get("marks").and_then(Value::as_array) {
-                for mark in marks {
-                    match mark.get("type").and_then(Value::as_str).unwrap_or("") {
-                        "code" => rendered = format!("`{rendered}`"),
-                        "strong" => rendered = format!("**{rendered}**"),
-                        "em" => rendered = format!("*{rendered}*"),
+                for mark in marks.iter().take(MAX_ADF_MARKS_PER_NODE) {
+                    if rendered.len() >= remaining {
+                        break;
+                    }
+                    let next = match mark.get("type").and_then(Value::as_str).unwrap_or("") {
+                        "code" => Some(format!("`{rendered}`")),
+                        "strong" => Some(format!("**{rendered}**")),
+                        "em" => Some(format!("*{rendered}*")),
                         "link" => {
                             let href = mark
                                 .pointer("/attrs/href")
                                 .and_then(Value::as_str)
                                 .unwrap_or("");
                             if is_safe_link_href(href) {
-                                rendered = format!("[{rendered}]({href})");
+                                Some(format!("[{rendered}]({href})"))
+                            } else {
+                                None
                             }
                         }
-                        _ => {}
+                        _ => None,
+                    };
+                    if let Some(wrapped) = next {
+                        if wrapped.len() > remaining {
+                            break;
+                        }
+                        rendered = wrapped;
                     }
                 }
             }
-            out.push_str(&rendered);
+            out.push_str(truncate_utf8(&rendered, remaining));
         }
         _ => {}
     }
@@ -302,10 +410,14 @@ fn render_adf_inline(node: &Value, out: &mut String) {
 
 /// Converts Markdown into Atlassian Document Format (`ADF`) JSON (`FF-087`).
 pub fn markdown_to_adf(md: &str) -> Value {
+    let bounded = truncate_utf8(md, MAX_ADF_OUTPUT_BYTES);
     let mut content: Vec<Value> = Vec::new();
-    let mut lines = md.lines().peekable();
+    let mut lines = bounded.lines().peekable();
 
     while let Some(line) = lines.next() {
+        if content.len() >= MAX_ADF_BLOCKS {
+            break;
+        }
         let trimmed = line.trim_end();
         if trimmed.is_empty() {
             continue;
@@ -502,6 +614,11 @@ fn parse_inline_adf(text: &str) -> Vec<Value> {
 
 /// Parses one Jira REST API v3 issue JSON response into [`JiraIssue`].
 pub fn parse_jira_issue_json(body: &str) -> Result<JiraIssue, AgentError> {
+    if body.len() > MAX_TRACKER_JSON_BYTES {
+        return Err(AgentError::TransportFailed {
+            detail: "Jira issue JSON exceeded maximum size".to_owned(),
+        });
+    }
     let val: Value = serde_json::from_str(body).map_err(|e| AgentError::TransportFailed {
         detail: format!("invalid Jira issue JSON: {e}"),
     })?;
@@ -545,10 +662,15 @@ pub fn build_jira_update_payload(
     let matcher = cached_secret_matcher();
     let mut fields = serde_json::Map::new();
     if let Some(s) = summary {
-        fields.insert("summary".to_owned(), Value::String(matcher.redact(s).0));
+        let clean = strip_invisible_and_nul(s);
+        fields.insert(
+            "summary".to_owned(),
+            Value::String(matcher.redact(&clean).0),
+        );
     }
     if let Some(d) = description_md {
-        let scrubbed = matcher.redact(d).0;
+        let clean = strip_invisible_and_nul(d);
+        let scrubbed = matcher.redact(&clean).0;
         fields.insert("description".to_owned(), markdown_to_adf(&scrubbed));
     }
     Ok(json!({ "fields": Value::Object(fields) }).to_string())
@@ -558,20 +680,22 @@ fn sanitize_plan_text(raw: &str) -> String {
     let matcher = cached_secret_matcher();
     let stripped: String = raw
         .chars()
-        .filter(|&c| c == '\n' || c == '\t' || !c.is_control())
+        .filter(|&c| (c == '\n' || c == '\t' || !c.is_control()) && !is_bidi_or_invisible(c))
         .collect();
-    matcher.redact(&stripped).0
+    let redacted = matcher.redact(&stripped).0;
+    truncate_utf8(&redacted, MAX_ADF_OUTPUT_BYTES).to_owned()
 }
 
 fn escape_toml_single_line(raw: &str, max_bytes: usize) -> String {
     let matcher = cached_secret_matcher();
-    let scrubbed = matcher.redact(raw).0;
-    let mut escaped = String::with_capacity(scrubbed.len());
+    let normalized: String = raw
+        .chars()
+        .filter(|&c| !is_bidi_or_invisible(c))
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let scrubbed = matcher.redact(&normalized).0;
+    let mut escaped = String::with_capacity(scrubbed.len().min(max_bytes));
     for c in scrubbed.chars() {
-        if c.is_control() {
-            escaped.push(' ');
-            continue;
-        }
         let next = match c {
             '\\' => "\\\\",
             '"' => "\\\"",

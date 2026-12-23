@@ -410,11 +410,18 @@ impl ForgeOriginPolicy {
     }
 }
 
+const fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
 fn parse_origin(url: &str) -> Option<(String, String, u16)> {
     if url.is_empty()
         || url
             .chars()
-            .any(|c| c == '\0' || c.is_whitespace() || c.is_control())
+            .any(|c| c == '\0' || c.is_whitespace() || c.is_control() || is_bidi_override(c))
     {
         return None;
     }
