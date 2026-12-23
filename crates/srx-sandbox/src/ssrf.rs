@@ -690,3 +690,91 @@ pub fn strip_anti_spoof_headers(headers: &mut Vec<(String, String)>) {
             && lower != "srx.telemetry_role"
     });
 }
+
+/// Validates a Phase 2 Thunderbolt/USB4 direct link-local peer IP (`ADR-0022`).
+///
+/// Permits only explicitly allowlisted RFC 3927 IPv4 (`169.254.1.0..=169.254.254.255`) or
+/// IPv6 link-local (`fe80::/10`) peers under non-air-gapped egress. Unconditionally rejects
+/// cloud metadata endpoints (`169.254.169.254`, `169.254.170.2`, `fd00:ec2::254`) and
+/// RFC 3927 reserved edges (`169.254.0.0/24`, `169.254.255.0/24`).
+pub fn check_thunderbolt_mesh_peer_ip(
+    egress: EgressTier,
+    ip: IpAddr,
+    paired_allowlist: &[IpCidr],
+) -> Result<(), SandboxError> {
+    if egress == EgressTier::AirgapLocal {
+        return Err(SandboxError::SsrfBlocked {
+            target_ip: ip.to_string(),
+            rule: "airgap_forbids_thunderbolt_mesh".to_owned(),
+        });
+    }
+    let is_metadata = match ip {
+        IpAddr::V4(v4) => {
+            let oct = v4.octets();
+            oct == [169, 254, 169, 254]
+                || oct == [169, 254, 170, 2]
+                || (oct[0] == 169 && oct[1] == 254 && (oct[2] == 0 || oct[2] == 255))
+        }
+        IpAddr::V6(v6) => v6 == Ipv6Addr::new(0xfd00, 0x0ec2, 0, 0, 0, 0, 0, 0x0254),
+    };
+    if is_metadata {
+        return Err(SandboxError::SsrfBlocked {
+            target_ip: ip.to_string(),
+            rule: "cloud_metadata_forbidden".to_owned(),
+        });
+    }
+    let is_link_local = match ip {
+        IpAddr::V4(v4) => {
+            let oct = v4.octets();
+            oct[0] == 169 && oct[1] == 254 && (1..=254).contains(&oct[2])
+        }
+        IpAddr::V6(v6) => (v6.segments()[0] & 0xffc0) == 0xfe80,
+    };
+    if !is_link_local {
+        return Err(SandboxError::SsrfBlocked {
+            target_ip: ip.to_string(),
+            rule: "thunderbolt_requires_link_local".to_owned(),
+        });
+    }
+    if !paired_allowlist.iter().any(|cidr| cidr.contains(ip)) {
+        return Err(SandboxError::SsrfBlocked {
+            target_ip: ip.to_string(),
+            rule: "thunderbolt_peer_not_allowlisted".to_owned(),
+        });
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod thunderbolt_tests {
+    use super::*;
+
+    #[test]
+    fn thunderbolt_link_local_gate_blocks_metadata_airgap_and_unpaired()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let wide_v4 = IpCidr::parse("169.254.0.0/16")?;
+        let wide_v6 = IpCidr::parse("fe80::/10")?;
+        let allow = [wide_v4, wide_v6];
+
+        let peer_v4: IpAddr = "169.254.10.2".parse()?;
+        let peer_v6: IpAddr = "fe80::2".parse()?;
+        let imds_v4: IpAddr = "169.254.169.254".parse()?;
+        let ecs_v4: IpAddr = "169.254.170.2".parse()?;
+        let imds_v6: IpAddr = "fd00:ec2::254".parse()?;
+        let edge_v4: IpAddr = "169.254.0.1".parse()?;
+        let loopback: IpAddr = "127.0.0.1".parse()?;
+        let global: IpAddr = "1.1.1.1".parse()?;
+
+        assert!(check_thunderbolt_mesh_peer_ip(EgressTier::LanVpnMesh, peer_v4, &allow).is_ok());
+        assert!(check_thunderbolt_mesh_peer_ip(EgressTier::LanVpnMesh, peer_v6, &allow).is_ok());
+        assert!(check_thunderbolt_mesh_peer_ip(EgressTier::AirgapLocal, peer_v4, &allow).is_err());
+        assert!(check_thunderbolt_mesh_peer_ip(EgressTier::LanVpnMesh, imds_v4, &allow).is_err());
+        assert!(check_thunderbolt_mesh_peer_ip(EgressTier::LanVpnMesh, ecs_v4, &allow).is_err());
+        assert!(check_thunderbolt_mesh_peer_ip(EgressTier::LanVpnMesh, imds_v6, &allow).is_err());
+        assert!(check_thunderbolt_mesh_peer_ip(EgressTier::LanVpnMesh, edge_v4, &allow).is_err());
+        assert!(check_thunderbolt_mesh_peer_ip(EgressTier::LanVpnMesh, peer_v4, &[]).is_err());
+        assert!(check_thunderbolt_mesh_peer_ip(EgressTier::LanVpnMesh, loopback, &allow).is_err());
+        assert!(check_thunderbolt_mesh_peer_ip(EgressTier::LanVpnMesh, global, &allow).is_err());
+        Ok(())
+    }
+}

@@ -405,3 +405,87 @@ fn inv_15b_inv_15d_and_mesh_context_validation_block_bypasses() {
         );
     }
 }
+
+#[test]
+fn inv_15f_gates_serve_inference_shard_to_wired_dedicated_personal_fleet()
+-> Result<(), Box<dyn std::error::Error>> {
+    let eng = engine();
+    let req = base_req("User", "ServeInferenceShard", "InferenceShard");
+    let ok_mesh = MeshPolicyContext {
+        mesh_allow_infer: true,
+        shard_id: Some("shard-0".to_owned()),
+        shard_trust_tier: "PersonalFleet".to_owned(),
+        shard_donor_profile: "Dedicated".to_owned(),
+        shard_link_wired: true,
+        shard_rtt_us: 1_200,
+        shard_bandwidth_mbps: 10_000,
+        ..MeshPolicyContext::default()
+    };
+    assert_eq!(
+        eng.evaluate_with_mesh(&req, &ok_mesh, 10)?.verdict,
+        PolicyVerdict::Permit
+    );
+
+    let denied_cases = [
+        ("airgap", EgressTier::AirgapLocal, ok_mesh.clone()),
+        (
+            "team_peer",
+            EgressTier::LanVpnMesh,
+            MeshPolicyContext {
+                shard_trust_tier: "TeamPeer".to_owned(),
+                ..ok_mesh.clone()
+            },
+        ),
+        (
+            "opportunistic",
+            EgressTier::LanVpnMesh,
+            MeshPolicyContext {
+                shard_donor_profile: "Opportunistic".to_owned(),
+                ..ok_mesh.clone()
+            },
+        ),
+        (
+            "wifi",
+            EgressTier::LanVpnMesh,
+            MeshPolicyContext {
+                shard_link_wired: false,
+                ..ok_mesh.clone()
+            },
+        ),
+        (
+            "rtt_2001",
+            EgressTier::LanVpnMesh,
+            MeshPolicyContext {
+                shard_rtt_us: 2_001,
+                ..ok_mesh.clone()
+            },
+        ),
+        (
+            "bw_4999",
+            EgressTier::LanVpnMesh,
+            MeshPolicyContext {
+                shard_bandwidth_mbps: 4_999,
+                ..ok_mesh.clone()
+            },
+        ),
+        (
+            "infer_disabled",
+            EgressTier::LanVpnMesh,
+            MeshPolicyContext {
+                mesh_allow_infer: false,
+                ..ok_mesh
+            },
+        ),
+    ];
+    for (label, egress, mesh) in denied_cases {
+        let mut r = req.clone();
+        r.context.egress_tier = egress;
+        let dec = eng.evaluate_with_mesh(&r, &mesh, 10)?;
+        assert!(
+            matches!(dec.verdict, PolicyVerdict::Forbid { .. }),
+            "case {label} must forbid, got {:?}",
+            dec.verdict
+        );
+    }
+    Ok(())
+}

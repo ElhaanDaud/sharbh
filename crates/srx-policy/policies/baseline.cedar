@@ -42,7 +42,8 @@ forbid (
         Srx::Action::"DispatchMeshJob",
         Srx::Action::"AcceptMeshJob",
         Srx::Action::"OffloadInference",
-        Srx::Action::"PairMeshPeer"
+        Srx::Action::"PairMeshPeer",
+        Srx::Action::"ServeInferenceShard"
     ],
     resource
 ) when {
@@ -144,7 +145,8 @@ forbid (
         Srx::Action::"DispatchMeshJob",
         Srx::Action::"AcceptMeshJob",
         Srx::Action::"OffloadInference",
-        Srx::Action::"PairMeshPeer"
+        Srx::Action::"PairMeshPeer",
+        Srx::Action::"ServeInferenceShard"
     ],
     resource
 ) when {
@@ -164,7 +166,8 @@ forbid (
         Srx::Action::"InjectSecret",
         Srx::Action::"InstallPlugin",
         Srx::Action::"DispatchMeshJob",
-        Srx::Action::"OffloadInference"
+        Srx::Action::"OffloadInference",
+        Srx::Action::"ServeInferenceShard"
     ],
     resource
 ) when {
@@ -261,7 +264,8 @@ forbid (
         Srx::Action::"BundlePromote",
         Srx::Action::"ProximitySync",
         Srx::Action::"DispatchMeshJob",
-        Srx::Action::"OffloadInference"
+        Srx::Action::"OffloadInference",
+        Srx::Action::"ServeInferenceShard"
     ],
     resource
 ) when {
@@ -490,7 +494,8 @@ forbid (
         Srx::Action::"DispatchMeshJob",
         Srx::Action::"AcceptMeshJob",
         Srx::Action::"OffloadInference",
-        Srx::Action::"PairMeshPeer"
+        Srx::Action::"PairMeshPeer",
+        Srx::Action::"ServeInferenceShard"
     ],
     resource
 ) when {
@@ -534,14 +539,31 @@ forbid (
     action in [
         Srx::Action::"DispatchMeshJob",
         Srx::Action::"AcceptMeshJob",
-        Srx::Action::"OffloadInference"
+        Srx::Action::"OffloadInference",
+        Srx::Action::"ServeInferenceShard"
     ],
     resource
 ) when {
     (principal is Srx::Peer && (principal.role == "Observer" || principal.role == "KioskViewer")) ||
     (resource is Srx::Peer && (resource.role == "Observer" || resource.role == "KioskViewer" || resource.surfaceKind == "TvKiosk")) ||
     (action == Srx::Action::"AcceptMeshJob" && !context.meshAllowCompute) ||
-    (action == Srx::Action::"OffloadInference" && !context.meshAllowInfer)
+    ((action == Srx::Action::"OffloadInference" || action == Srx::Action::"ServeInferenceShard") && !context.meshAllowInfer)
+};
+
+// Invariant 15f (ADR-0022 Phase 2): Gate ServeInferenceShard to wired Dedicated PersonalFleet links.
+@id("inv-15f-mesh-pipeline-shard-wired-dedicated")
+forbid (
+    principal,
+    action == Srx::Action::"ServeInferenceShard",
+    resource
+) when {
+    !(resource is Srx::InferenceShard &&
+      resource.trustTier == "PersonalFleet" &&
+      resource.donorProfile == "Dedicated" &&
+      resource.linkWired &&
+      resource.rttUs <= 2000 &&
+      resource.bandwidthMbps >= 5000) ||
+    (principal is Srx::Peer && principal.trustTier != "PersonalFleet")
 };
 
 // Invariant 15e (design/mesh.md): Block mesh actions targeting revoked or unverified peers.

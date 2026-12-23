@@ -12,6 +12,15 @@ pub const WORKER_ID_MESH_NET_BYTES: [u8; 16] =
 /// ALPN identifier negotiated over `iroh` QUIC for compute-mesh traffic.
 pub const MESH_ALPN: &[u8] = b"sharbh/mesh/1";
 
+/// ALPN identifier negotiated over wired `PersonalFleet` links for Phase 2 pipeline parallelism.
+pub const TENSOR_ALPN: &[u8] = b"sharbh/tensor/1";
+
+/// Maximum permitted RTT in microseconds for Phase 2 wired pipeline parallelism (`2 ms`).
+pub const MAX_PIPELINE_RTT_US: u32 = 2_000;
+
+/// Minimum permitted bandwidth in Mbps for Phase 2 wired pipeline parallelism (`5 Gbps`).
+pub const MIN_PIPELINE_BW_MBPS: u32 = 5_000;
+
 /// Binary frame magic prefix for `sharbh/mesh/1`.
 pub const MESH_FRAME_MAGIC: [u8; 4] = *b"SRXM";
 
@@ -283,6 +292,50 @@ pub struct TokenFrontierSnapshot {
     pub emitted_tokens: Vec<u32>,
 }
 
+/// Measured link properties gating Phase 2 wired `--dedicated` pipeline parallelism.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WiredLinkMetrics {
+    pub wired: bool,
+    pub rtt_us: u32,
+    pub bandwidth_mbps: u32,
+}
+
+/// Contiguous layer assignment for one stage of a Phase 2 pipeline-parallel model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineStagePlan {
+    pub stage_index: u16,
+    pub stage_count: u16,
+    pub start_layer: u16,
+    pub end_layer: u16,
+    pub owns_embedding: bool,
+    pub owns_lm_head: bool,
+}
+
+/// Header describing a group-wise `i8`-quantized 3D activation tensor over `sharbh/tensor/1`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActivationQuantHeader {
+    pub seq_len: u32,
+    pub hidden_dim: u32,
+    pub group_size: u16,
+    pub stage_index: u16,
+    pub scales_count: u32,
+}
+
+/// Deterministic `HashSeq` descriptor committing one stage's layer weight shard.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TensorShardDescriptor {
+    pub model_id: String,
+    pub stage_index: u16,
+    pub start_layer: u16,
+    pub end_layer: u16,
+    pub shard_sha256: [u8; 32],
+    pub byte_len: u64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -302,6 +355,10 @@ mod tests {
         assert_eq!(MeshFrameKind::Heartbeat as u8, 0x06);
         assert_eq!(MeshFrameKind::SpecDraftVerify as u8, 0x07);
         assert_eq!(MAX_SPEC_DRAFT_FRAME_BYTES, 64 * 1024);
+        assert_eq!(CapFlags::PIPELINE_INFER_V1.bits(), 1 << 25);
+        assert_eq!(TENSOR_ALPN, b"sharbh/tensor/1");
+        assert_eq!(MAX_PIPELINE_RTT_US, 2_000);
+        assert_eq!(MIN_PIPELINE_BW_MBPS, 5_000);
         assert_eq!(LeaseOrigin::default(), LeaseOrigin::Local);
         assert_eq!(DonorProfile::default(), DonorProfile::Off);
         assert_eq!(MeshPrivateScope::default().as_str(), "local-only");

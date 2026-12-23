@@ -119,6 +119,12 @@ pub struct MeshPolicyContext {
     pub mesh_allow_compute: bool,
     pub mesh_allow_infer: bool,
     pub donor_sandbox_tier: String,
+    pub shard_id: Option<String>,
+    pub shard_trust_tier: String,
+    pub shard_donor_profile: String,
+    pub shard_link_wired: bool,
+    pub shard_rtt_us: i64,
+    pub shard_bandwidth_mbps: i64,
 }
 
 impl Default for MeshPolicyContext {
@@ -140,6 +146,12 @@ impl Default for MeshPolicyContext {
             mesh_allow_compute: false,
             mesh_allow_infer: false,
             donor_sandbox_tier: "Tier2OsSandbox".to_owned(),
+            shard_id: None,
+            shard_trust_tier: "TeamPeer".to_owned(),
+            shard_donor_profile: "Off".to_owned(),
+            shard_link_wired: false,
+            shard_rtt_us: 999_999,
+            shard_bandwidth_mbps: 0,
         }
     }
 }
@@ -638,6 +650,40 @@ impl CedarPolicyEngine {
             m.insert(
                 "cleanHead".to_owned(),
                 RestrictedExpression::new_bool(mesh.job_clean_head),
+            );
+            list.push(
+                Entity::new(r_uid, m, HashSet::new())
+                    .map_err(|e| PolicyError::EntityParse(e.to_string()))?,
+            );
+        } else if r_type_name == "Srx::InferenceShard" {
+            let shard_id = mesh
+                .shard_id
+                .clone()
+                .unwrap_or_else(|| req.resource_id.clone());
+            let mut m = HashMap::new();
+            m.insert(
+                "shardId".to_owned(),
+                RestrictedExpression::new_string(shard_id),
+            );
+            m.insert(
+                "trustTier".to_owned(),
+                RestrictedExpression::new_string(mesh.shard_trust_tier.clone()),
+            );
+            m.insert(
+                "donorProfile".to_owned(),
+                RestrictedExpression::new_string(mesh.shard_donor_profile.clone()),
+            );
+            m.insert(
+                "linkWired".to_owned(),
+                RestrictedExpression::new_bool(mesh.shard_link_wired),
+            );
+            m.insert(
+                "rttUs".to_owned(),
+                RestrictedExpression::new_long(mesh.shard_rtt_us),
+            );
+            m.insert(
+                "bandwidthMbps".to_owned(),
+                RestrictedExpression::new_long(mesh.shard_bandwidth_mbps),
             );
             list.push(
                 Entity::new(r_uid, m, HashSet::new())

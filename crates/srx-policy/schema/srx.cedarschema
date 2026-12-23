@@ -74,6 +74,15 @@ namespace Srx {
         cleanHead: Bool,
     };
 
+    entity InferenceShard = {
+        shardId: String,
+        trustTier: String,
+        donorProfile: String,
+        linkWired: Bool,
+        rttUs: Long,
+        bandwidthMbps: Long,
+    };
+
     entity Repo;
     entity File;
     entity Tool;
@@ -114,6 +123,12 @@ namespace Srx {
     action PairMeshPeer appliesTo {
         principal: [User],
         resource: [Peer],
+        context: SecurityContext
+    };
+
+    action ServeInferenceShard appliesTo {
+        principal: [User, Agent, Worker, Plugin, Peer],
+        resource: [InferenceShard],
         context: SecurityContext
     };
 }

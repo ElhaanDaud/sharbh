@@ -203,6 +203,7 @@ bitflags! {
         const PROXIMITY_V1          = 1 << 22;
         const MORPH_FIDELITY_V1     = 1 << 23;
         const COMPUTE_MESH_V1       = 1 << 24;
+        const PIPELINE_INFER_V1     = 1 << 25;
     }
 }
 
