@@ -1561,3 +1561,104 @@ fn srx_hub_live_daemon_search_shards_and_tamper_e2e() -> TestResult {
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn srx_hub_cli_supports_trinity_brand_presets_and_preserves_airgap_default() -> TestResult {
+    let dir = std::env::temp_dir().join(format!("srx-platforms-brand-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&dir)?;
+    let root_path = dir.join("root.json");
+    let snap_path = dir.join("snapshot.json");
+    let dest_path = dir.join("synced.json");
+    std::fs::write(&root_path, HUB_DEMO_ROOT_JSON)?;
+    std::fs::write(&snap_path, HUB_DEMO_SNAPSHOT_JSON)?;
+
+    // 1. srx hub search --brand shulni formats coordinate and install command with shulni tap.
+    let ok = srx_bin()
+        .args(["hub", "search", "--snapshot"])
+        .arg(&snap_path)
+        .arg("--root")
+        .arg(&root_path)
+        .args([
+            "--brand",
+            "shulni",
+            "--now-utc",
+            "1800000001",
+            "--allow-wasi-plugins",
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        ok.status.success(),
+        "brand search failed: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let parsed: Value = serde_json::from_slice(&ok.stdout)?;
+    let rows = parsed.as_array().unwrap_or_else(|| panic!("expected array"));
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0].get("coordinate").and_then(Value::as_str),
+        Some("shulni/plugins-wasi/echo@0.1.0")
+    );
+    assert_eq!(
+        rows[0].get("install_command").and_then(Value::as_str),
+        Some("srx plugin add shulni/plugins-wasi/echo@0.1.0")
+    );
+
+    // 2. --brand and --tap are mutually exclusive on search.
+    let search_conflict = srx_bin()
+        .args(["hub", "search", "--snapshot"])
+        .arg(&snap_path)
+        .arg("--root")
+        .arg(&root_path)
+        .args(["--brand", "prangri", "--tap", "hub"])
+        .output()?;
+    assert!(!search_conflict.status.success());
+
+    // 3. --brand preset never weakens AirgapLocal default on sync.
+    let airgap = srx_bin()
+        .args(["hub", "sync", "--brand", "prangri", "--root"])
+        .arg(&root_path)
+        .arg("--dest")
+        .arg(&dest_path)
+        .output()?;
+    assert!(!airgap.status.success());
+    assert!(
+        String::from_utf8_lossy(&airgap.stderr).contains("airgap_local_denied"),
+        "expected airgap_local_denied, got: {}",
+        String::from_utf8_lossy(&airgap.stderr)
+    );
+
+    // 4. --brand and --url are mutually exclusive on sync.
+    let sync_conflict = srx_bin()
+        .args([
+            "hub",
+            "sync",
+            "--brand",
+            "sharbh",
+            "--url",
+            "https://hub.sharbh.dev/snapshot.json",
+            "--root",
+        ])
+        .arg(&root_path)
+        .arg("--dest")
+        .arg(&dest_path)
+        .output()?;
+    assert!(!sync_conflict.status.success());
+
+    // 5. Unknown --brand is rejected explicitly.
+    let unknown = srx_bin()
+        .args(["hub", "sync", "--brand", "unknown", "--root"])
+        .arg(&root_path)
+        .arg("--dest")
+        .arg(&dest_path)
+        .output()?;
+    assert!(!unknown.status.success());
+    assert!(
+        String::from_utf8_lossy(&unknown.stderr).contains("unknown --brand"),
+        "expected unknown --brand error, got: {}",
+        String::from_utf8_lossy(&unknown.stderr)
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}

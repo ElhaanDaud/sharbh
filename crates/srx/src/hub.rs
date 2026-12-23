@@ -88,8 +88,11 @@ pub struct HubSearchArgs {
     #[arg(long)]
     pub class: Option<String>,
     /// Tap identifier used to format copyable `<tap>/<id>@<version>` coordinates.
-    #[arg(long, default_value = HUB_DEFAULT_TAP_ID)]
-    pub tap: String,
+    #[arg(long)]
+    pub tap: Option<String>,
+    /// Optional Trinity brand preset for tap id (sharbh, shulni, prangri).
+    #[arg(long)]
+    pub brand: Option<String>,
     /// Optional committed display shard identifier (used with --via-daemon).
     #[arg(long)]
     pub shard: Option<String>,
@@ -115,6 +118,111 @@ pub struct HubSearchArgs {
     #[arg(long)]
     pub json: bool,
 }
+/// Boxed arguments for `srx hub sync` to keep `clap` subcommand enum size small.
+#[derive(Args, Debug, Clone)]
+pub struct HubSyncArgs {
+    /// Remote HTTPS URL of the signed StaticHubSnapshot JSON.
+    #[arg(long)]
+    pub url: Option<String>,
+    /// Optional Trinity brand preset for snapshot URL (sharbh, shulni, prangri).
+    #[arg(long)]
+    pub brand: Option<String>,
+    /// Path to the pinned TufRootMetadata JSON file.
+    #[arg(long)]
+    pub root: PathBuf,
+    /// Destination path for the verified snapshot (0400).
+    #[arg(long)]
+    pub dest: PathBuf,
+    /// Optional path to persist monotonic TufClientState for rollback defense.
+    #[arg(long)]
+    pub state: Option<PathBuf>,
+    /// Outbound egress tier (airgap_local, lan_vpn_mesh, internet_relay).
+    #[arg(long, default_value = "airgap_local")]
+    pub egress_tier: String,
+    /// Allow RFC 1918 LAN IPs (valid only with --egress-tier lan_vpn_mesh).
+    #[arg(long)]
+    pub allow_lan_rfc1918: bool,
+    /// Repeatable allowlisted HTTPS CDN redirect hostname (unauthenticated).
+    #[arg(long = "redirect-host")]
+    pub redirect_hosts: Vec<String>,
+    /// Optional environment variable name holding a Bearer token.
+    #[arg(long)]
+    pub auth_bearer_env: Option<String>,
+    /// Optional explicit path to the isolated srx-proxy binary.
+    #[arg(long)]
+    pub proxy_bin: Option<PathBuf>,
+    /// Optional Unix epoch seconds override for deterministic verification.
+    #[arg(long)]
+    pub now_utc: Option<i64>,
+    /// Enable Phase 4 WASI 0.3 plugin manifests (enforces WasiCapabilityProof).
+    #[arg(long)]
+    pub allow_wasi_plugins: bool,
+    /// Emit machine-readable JSON output.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TrinityHubBrand {
+    Sharbh,
+    Shulni,
+    Prangri,
+}
+
+impl TrinityHubBrand {
+    fn parse(raw: &str) -> Result<Self, String> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "sharbh" => Ok(Self::Sharbh),
+            "shulni" => Ok(Self::Shulni),
+            "prangri" => Ok(Self::Prangri),
+            other => Err(format!(
+                "unknown --brand '{other}' (expected sharbh, shulni, or prangri)"
+            )),
+        }
+    }
+
+    const fn default_snapshot_url(self) -> &'static str {
+        match self {
+            Self::Sharbh => "https://hub.sharbh.dev/snapshot.json",
+            Self::Shulni => "https://hub.shulni.dev/snapshot.json",
+            Self::Prangri => "https://hub.prangri.dev/snapshot.json",
+        }
+    }
+
+    const fn default_tap_id(self) -> &'static str {
+        match self {
+            Self::Sharbh => HUB_DEFAULT_TAP_ID,
+            Self::Shulni => "shulni",
+            Self::Prangri => "prangri",
+        }
+    }
+}
+
+fn resolve_sync_url(url: Option<&str>, brand: Option<&str>) -> Result<String, String> {
+    match (url, brand) {
+        (Some(_), Some(_)) => Err("pass either --url or --brand, not both".to_owned()),
+        (Some(u), None) => Ok(u.to_owned()),
+        (None, Some(b)) => Ok(TrinityHubBrand::parse(b)?
+            .default_snapshot_url()
+            .to_owned()),
+        (None, None) => Err("--url or --brand is required".to_owned()),
+    }
+}
+
+fn resolve_search_tap(tap: Option<&str>, brand: Option<&str>) -> Result<String, String> {
+    match (tap, brand) {
+        (Some(_), Some(_)) => Err("pass either --tap or --brand, not both".to_owned()),
+        (Some(t), None) => {
+            if !is_valid_tap_id(t) {
+                return Err(format!("invalid tap id '{t}'"));
+            }
+            Ok(t.to_owned())
+        }
+        (None, Some(b)) => Ok(TrinityHubBrand::parse(b)?.default_tap_id().to_owned()),
+        (None, None) => Ok(HUB_DEFAULT_TAP_ID.to_owned()),
+    }
+}
+
 static STATE_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 static STAGE_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -198,44 +306,7 @@ pub enum HubAction {
         json: bool,
     },
     /// Fetch a remote StaticHubSnapshot via isolated srx-proxy and verify it before installing.
-    Sync {
-        /// Remote HTTPS URL of the signed StaticHubSnapshot JSON.
-        #[arg(long)]
-        url: String,
-        /// Path to the pinned TufRootMetadata JSON file.
-        #[arg(long)]
-        root: PathBuf,
-        /// Destination path for the verified snapshot (0400).
-        #[arg(long)]
-        dest: PathBuf,
-        /// Optional path to persist monotonic TufClientState for rollback defense.
-        #[arg(long)]
-        state: Option<PathBuf>,
-        /// Outbound egress tier (airgap_local, lan_vpn_mesh, internet_relay).
-        #[arg(long, default_value = "airgap_local")]
-        egress_tier: String,
-        /// Allow RFC 1918 LAN IPs (valid only with --egress-tier lan_vpn_mesh).
-        #[arg(long)]
-        allow_lan_rfc1918: bool,
-        /// Repeatable allowlisted HTTPS CDN redirect hostname (unauthenticated).
-        #[arg(long = "redirect-host")]
-        redirect_hosts: Vec<String>,
-        /// Optional environment variable name holding a Bearer token.
-        #[arg(long)]
-        auth_bearer_env: Option<String>,
-        /// Optional explicit path to the isolated srx-proxy binary.
-        #[arg(long)]
-        proxy_bin: Option<PathBuf>,
-        /// Optional Unix epoch seconds override for deterministic verification.
-        #[arg(long)]
-        now_utc: Option<i64>,
-        /// Enable Phase 4 WASI 0.3 plugin manifests (enforces WasiCapabilityProof).
-        #[arg(long)]
-        allow_wasi_plugins: bool,
-        /// Emit machine-readable JSON output.
-        #[arg(long)]
-        json: bool,
-    },
+    Sync(Box<HubSyncArgs>),
     /// Verify a local snapshot and download a signed artifact via isolated srx-proxy.
     Pull {
         /// Path to the verified local StaticHubSnapshot JSON file (<= 2 MiB).
@@ -1707,6 +1778,7 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
                 query,
                 class,
                 tap,
+                brand,
                 shard,
                 include_tombstone,
                 state_dir,
@@ -1716,10 +1788,13 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
                 allow_wasi_plugins,
                 json,
             } = *args;
-            if !is_valid_tap_id(&tap) {
-                eprintln!("error: invalid tap id '{tap}'");
-                return ExitCode::FAILURE;
-            }
+            let tap = match resolve_search_tap(tap.as_deref(), brand.as_deref()) {
+                Ok(t) => t,
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    return ExitCode::FAILURE;
+                }
+            };
             if let Err(err) = validate_search_query(&query) {
                 eprintln!("error: {err}");
                 return ExitCode::FAILURE;
@@ -1886,20 +1961,29 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
                 }
             }
         }
-        HubAction::Sync {
-            url,
-            root,
-            dest,
-            state,
-            egress_tier,
-            allow_lan_rfc1918,
-            redirect_hosts,
-            auth_bearer_env,
-            proxy_bin,
-            now_utc,
-            allow_wasi_plugins,
-            json,
-        } => {
+        HubAction::Sync(args) => {
+            let HubSyncArgs {
+                url,
+                brand,
+                root,
+                dest,
+                state,
+                egress_tier,
+                allow_lan_rfc1918,
+                redirect_hosts,
+                auth_bearer_env,
+                proxy_bin,
+                now_utc,
+                allow_wasi_plugins,
+                json,
+            } = *args;
+            let url = match resolve_sync_url(url.as_deref(), brand.as_deref()) {
+                Ok(u) => u,
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    return ExitCode::FAILURE;
+                }
+            };
             let params = SyncParams {
                 url: &url,
                 root: &root,
@@ -2392,7 +2476,8 @@ mod tests {
                 root: Some(root_path.clone()),
                 query: "lint".to_owned(),
                 class: Some("skill".to_owned()),
-                tap: "hub".to_owned(),
+                tap: Some("hub".to_owned()),
+                brand: None,
                 shard: None,
                 include_tombstone: false,
                 state_dir: None,
@@ -2410,7 +2495,8 @@ mod tests {
                 root: Some(root_path.clone()),
                 query: "lint".to_owned(),
                 class: None,
-                tap: "../evil".to_owned(),
+                tap: Some("../evil".to_owned()),
+                brand: None,
                 shard: None,
                 include_tombstone: false,
                 state_dir: None,
@@ -2428,7 +2514,8 @@ mod tests {
                 root: Some(root_path),
                 query: "lint\u{202e}".to_owned(),
                 class: None,
-                tap: "hub".to_owned(),
+                tap: Some("hub".to_owned()),
+                brand: None,
                 shard: None,
                 include_tombstone: false,
                 state_dir: None,
@@ -2446,7 +2533,8 @@ mod tests {
                 root: None,
                 query: String::new(),
                 class: None,
-                tap: "hub".to_owned(),
+                tap: Some("hub".to_owned()),
+                brand: None,
                 shard: None,
                 include_tombstone: false,
                 state_dir: None,
@@ -2465,7 +2553,8 @@ mod tests {
                 root: None,
                 query: "lint".to_owned(),
                 class: None,
-                tap: "hub".to_owned(),
+                tap: Some("hub".to_owned()),
+                brand: None,
                 shard: None,
                 include_tombstone: false,
                 state_dir: Some(missing_dir.clone()),
@@ -3291,5 +3380,37 @@ mod tests {
                 "expected invalid redirect host to fail: {bad_host}"
             );
         }
+    }
+
+    #[test]
+    fn trinity_brand_presets_resolve_urls_taps_and_reject_conflicts() {
+        assert_eq!(
+            resolve_sync_url(None, Some("sharbh")),
+            Ok("https://hub.sharbh.dev/snapshot.json".to_owned())
+        );
+        assert_eq!(
+            resolve_sync_url(None, Some("Shulni")),
+            Ok("https://hub.shulni.dev/snapshot.json".to_owned())
+        );
+        assert_eq!(
+            resolve_sync_url(None, Some("prangri")),
+            Ok("https://hub.prangri.dev/snapshot.json".to_owned())
+        );
+        assert_eq!(
+            resolve_sync_url(Some("https://mirror.example/snapshot.json"), None),
+            Ok("https://mirror.example/snapshot.json".to_owned())
+        );
+        assert!(resolve_sync_url(Some("https://hub.sharbh.dev/snapshot.json"), Some("sharbh")).is_err());
+        assert!(resolve_sync_url(None, None).is_err());
+        assert!(resolve_sync_url(None, Some("unknown")).is_err());
+
+        assert_eq!(resolve_search_tap(None, None), Ok(HUB_DEFAULT_TAP_ID.to_owned()));
+        assert_eq!(resolve_search_tap(None, Some("sharbh")), Ok("hub".to_owned()));
+        assert_eq!(resolve_search_tap(None, Some("Shulni")), Ok("shulni".to_owned()));
+        assert_eq!(resolve_search_tap(None, Some("prangri")), Ok("prangri".to_owned()));
+        assert_eq!(resolve_search_tap(Some("custom-tap"), None), Ok("custom-tap".to_owned()));
+        assert!(resolve_search_tap(Some("hub"), Some("shulni")).is_err());
+        assert!(resolve_search_tap(Some("../evil"), None).is_err());
+        assert!(resolve_search_tap(None, Some("unknown")).is_err());
     }
 }
