@@ -40,6 +40,7 @@ workspace = true
 
 [dependencies]
 srx-proto.workspace = true
+srx-sys.workspace = true
 srx-sandbox = { workspace = true, optional = true }
 llguidance = { version = "1.11.0", default-features = false, features = ["lark"], optional = true }
 candle-core = { version = "0.11.1", default-features = false, optional = true }

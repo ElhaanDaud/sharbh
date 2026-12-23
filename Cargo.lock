@@ -10051,6 +10051,7 @@ dependencies = [
  "sha2 0.10.9",
  "srx-proto",
  "srx-sandbox",
+ "srx-sys",
  "thiserror 2.0.21",
  "tokenizers",
  "tokio",

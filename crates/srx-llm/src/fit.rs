@@ -1374,9 +1374,13 @@ fn run_cmd_stdout(bin: &str, args: &[&str]) -> Option<String> {
 
 /// Detects host CPU, unified/discrete memory, and inferred bandwidth without hard failures.
 pub fn detect_hardware() -> HardwareProfile {
-    let fallback_cores = std::thread::available_parallelism()
-        .map(|n| n.get() as u32)
-        .unwrap_or(1);
+    let host = srx_sys::detect_host_probes();
+    let fallback_cores = host.cpu_cores.max(1);
+    let probed_total_ram_mib = host
+        .total_ram_bytes
+        .and_then(|bytes| u32::try_from(bytes / 1_048_576).ok())
+        .filter(|&mib| mib > 0);
+    let fallback_total_ram_mib = probed_total_ram_mib.unwrap_or(16_384);
 
     #[cfg(target_os = "macos")]
     {
@@ -1389,12 +1393,13 @@ pub fn detect_hardware() -> HardwareProfile {
             let mem_bytes = lines
                 .next()
                 .and_then(|v| v.parse::<u64>().ok())
-                .unwrap_or(16 * 1_073_741_824);
+                .unwrap_or_else(|| u64::from(fallback_total_ram_mib) * 1_048_576);
             let cores = lines
                 .next()
                 .and_then(|v| v.parse::<u32>().ok())
                 .unwrap_or(fallback_cores);
-            let total_ram_mib = u32::try_from(mem_bytes / 1_048_576).unwrap_or(16_384);
+            let total_ram_mib =
+                u32::try_from(mem_bytes / 1_048_576).unwrap_or(fallback_total_ram_mib);
             let is_apple = brand.to_ascii_lowercase().contains("apple");
             let (accelerator, unified_memory, bandwidth_gb_s) = if is_apple {
                 (
@@ -1424,13 +1429,13 @@ pub fn detect_hardware() -> HardwareProfile {
             };
         }
         let (active_build_budget_mib, idle_budget_mib) =
-            compute_hardware_budgets(16_384, None, true);
+            compute_hardware_budgets(fallback_total_ram_mib, None, true);
         HardwareProfile {
             chip_name: "macOS (sysctl unavailable)".to_owned(),
             accelerator: AcceleratorKind::AppleSilicon,
             unified_memory: true,
-            total_ram_mib: 16_384,
-            vram_mib: Some(16_384),
+            total_ram_mib: fallback_total_ram_mib,
+            vram_mib: Some(fallback_total_ram_mib),
             cpu_cores: fallback_cores,
             bandwidth_gb_s: DEFAULT_BANDWIDTH_GB_S,
             active_build_budget_mib,
@@ -1440,9 +1445,12 @@ pub fn detect_hardware() -> HardwareProfile {
 
     #[cfg(target_os = "linux")]
     {
-        let total_ram_mib = std::fs::read_to_string("/proc/meminfo")
-            .ok()
-            .and_then(|s| parse_proc_meminfo_total_mib(&s))
+        let total_ram_mib = probed_total_ram_mib
+            .or_else(|| {
+                std::fs::read_to_string("/proc/meminfo")
+                    .ok()
+                    .and_then(|s| parse_proc_meminfo_total_mib(&s))
+            })
             .unwrap_or(16_384);
         if let Some(csv) = run_cmd_stdout(
             "nvidia-smi",
@@ -1512,12 +1520,12 @@ pub fn detect_hardware() -> HardwareProfile {
         {
             let bw = infer_nvidia_bandwidth_gb_s(&name, vram_mib);
             let (active_build_budget_mib, idle_budget_mib) =
-                compute_hardware_budgets(16_384, Some(vram_mib), false);
+                compute_hardware_budgets(fallback_total_ram_mib, Some(vram_mib), false);
             return HardwareProfile {
                 chip_name: name,
                 accelerator: AcceleratorKind::NvidiaCuda,
                 unified_memory: false,
-                total_ram_mib: 16_384,
+                total_ram_mib: fallback_total_ram_mib,
                 vram_mib: Some(vram_mib),
                 cpu_cores: fallback_cores,
                 bandwidth_gb_s: bw,
@@ -1526,12 +1534,12 @@ pub fn detect_hardware() -> HardwareProfile {
             };
         }
         let (active_build_budget_mib, idle_budget_mib) =
-            compute_hardware_budgets(16_384, None, false);
+            compute_hardware_budgets(fallback_total_ram_mib, None, false);
         HardwareProfile {
             chip_name: "CPU".to_owned(),
             accelerator: AcceleratorKind::CpuOnly,
             unified_memory: false,
-            total_ram_mib: 16_384,
+            total_ram_mib: fallback_total_ram_mib,
             vram_mib: None,
             cpu_cores: fallback_cores,
             bandwidth_gb_s: 50.0,
@@ -3107,5 +3115,14 @@ mod tests {
         assert_eq!(est_f16.estimated_tok_per_s, Some(40.0));
         assert_eq!(est_q8.calibrated_rss_mib, Some(2_600));
         assert_eq!(est_q8.estimated_tok_per_s, Some(36.0));
+    }
+
+    #[test]
+    fn detect_hardware_uses_sys_probes_and_returns_valid_budgets() {
+        let profile = super::detect_hardware();
+        assert!(profile.cpu_cores >= 1);
+        assert!(profile.total_ram_mib > 0);
+        assert!(profile.bandwidth_gb_s.is_finite() && profile.bandwidth_gb_s > 0.0);
+        assert!(profile.active_build_budget_mib <= profile.idle_budget_mib);
     }
 }
