@@ -5,7 +5,7 @@
 * **Version:** `0.0.1`
 * **Status:** Proposed (Pre-Revenue)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Concept Brief](./sharbh.md) | [GTM Strategy](./gtm.md) | [Venture Readiness](./venture.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Web Platform](./portal.md) | [Core Principles](../principles/README.md) | [ADR Index](../adr/README.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0014](../adr/0014-platforms.md) | [DEFERRED.md](../DEFERRED.md) | [Governance](../GOVERNANCE.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Concept Brief](./sharbh.md) | [GTM Strategy](./gtm.md) | [Venture Readiness](./venture.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Web Platform](./portal.md) | [Core Principles](../principles/README.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [Shulni Business Model](https://github.com/SharbhDev/shulni/blob/main/design/business.md) | [Prangri Business Model](https://github.com/SharbhDev/prangri/blob/main/design/business.md) | [DEFERRED.md](../DEFERRED.md) | [Governance](../GOVERNANCE.md) | [Workspace Rules](../AGENTS.md)
 
 <!-- srx:sync:start:design_index_stats -->
 * **Total Tool Dossiers:** 648 (7 manual source-level audits + 641 track dossiers)
@@ -152,14 +152,16 @@ Five economic and procurement contradictions shape this business model:
 
 ## Commercial Architecture and Packaging
 
-### 1. Four-Tier Artifact Taxonomy
+### 1. Trinity Artifact Taxonomy
 
-Sharbh separates software artifacts across four tiers to keep commercial logic out of the `Apache-2.0` workspace.
+Sharbh separates software artifacts across public, Act-2 R&D, opt-in, and private repositories to keep commercial logic out of open workspaces.
 
 | Tier | Location | License | Scope | Commercial Entitlement Code |
 | :--- | :--- | :--- | :--- | :--- |
 | **Runtime Workspace** | Public repo (`crates/`) | `Apache-2.0` | Planned ADE crates (see [Release Roadmap](./roadmap.md)) | **None (forbidden)** |
 | **Repository Tooling** | Public repo (excluded standalone `crates/srx-*`) | `Apache-2.0` | `7` tools (`srx-xtask`, `srx-docgen`, `srx-track`, `srx-flow`, `srx-research`, `srx-dossier`, `srx-site`) | **None (forbidden)** |
+| **Act-2 Systems Language (`Shulni`)** | `SharbhDev/shulni` (`./shulni`) | `Apache-2.0` (`sn-base`: `+ LLVM-exception`) | `srx-sn` compiler, `sn-lsp`, `sn-base`, C11 emitter ([ADR-0009](../adr/0009-shulini.md)) | **None (forbidden)** |
+| **Act-2 UI Toolkit (`Prangri`)** | `SharbhDev/prangri` (`./prangri`) | `Apache-2.0` | `pn-*` crates, `srx-sbc`, `pn-web`, `20`-gate verifier ([ADR-0009](../adr/0009-shulini.md)) | **None (forbidden)** |
 | **Opt-In Catalog (`Hub`)** | `SharbhDev/hub` | `Apache-2.0` | Static `TUF` + `DSSE` snapshot (`< 2 MiB`, [ADR-0014](../adr/0014-platforms.md)) | **None (forbidden)** |
 | **Opt-In Convenience (`Gateway`)** | `SharbhDev/gateway` | `Apache-2.0` | Post-GA prepaid `metered`/`pack` router ([ADR-0014](../adr/0014-platforms.md)) | Optional Gateway quota only (exempt from workspace ban) |
 | **Commercial Enterprise** | Private repo (`SharbhDev/sharbh-enterprise`) | Commercial | `srx-control`, `srx-mirror`, air-gap `.tar.zst` bundles, VEX, compliance packs, LTS builds | **Exclusive owner** |
@@ -257,14 +259,32 @@ These capabilities stay deferred until paid contracts justify dedicated engineer
 
 ### 7. Governance, Trademark, Legal, and Web Surface Boundary
 
-* **Sole `Apache-2.0` + Enterprise MSA Value:** Keep sole `Apache-2.0` and `DCO` 1.1 sign-off on all public OSS crates (zero CLA barrier, per [ADR-0019](../adr/0019-licensing.md)). Differentiate Commercial MSAs on indemnity, warranty, SLA, notarized releases, and escrow inside `SharbhDev/sharbh-enterprise`.
-* **Brand Protection:** Publish `TRADEMARKS.md` reserving `Sharbh`, `Shulni`, and `Prangri` marks for official signed distributions so third-party forks use distinct names (`srx` remains strictly a technical prefix pending Juniper Class 9/42 clearance, `OQ-S3`).
+* **Sole `Apache-2.0` Trinity + Enterprise MSA Value:** All three Trinity OSS repositories use `Apache-2.0` and `DCO` 1.1 sign-off (zero CLA barrier, per [ADR-0019](../adr/0019-licensing.md)). `SharbhDev/shulni` adds `Apache-2.0 WITH LLVM-exception` on `crates/sn-base` so user-compiled binaries carry zero `NOTICE` redistribution duty. Commercial MSAs differentiate on indemnity, warranty, SLA, notarized releases, and escrow inside `SharbhDev/sharbh-enterprise`.
+* **Brand Protection:** Publish [TRADEMARKS.md](../TRADEMARKS.md) reserving `Sharbh`, `Shulni`, and `Prangri` marks for official signed distributions so modified forks use distinct names. Treat `srx`, `sn`, and `pn` as technical prefixes pending trademark clearance (`OQ-S3`).
 * **Pre-Pilot `#1` Signing Checklist (Gated on First Pilot Letter of Intent):** Do not block `0.0.1` engineering on pre-revenue filings. Trigger these steps once Pilot `#1` signs a Letter of Intent (`LOI`):
   * Incorporate operating entity (`EIN`, bank account, `D-U-N-S`) and execute founder IP assignment (preserving `Apache-2.0` grant on OSS crates).
   * Obtain Apple Developer ID certificates (`notarytool`, `$99/yr`), Windows HSM Authenticode (`$300–$600/yr`), dedicated HSM/KMS release keys, and immutable object storage.
   * Purchase `$2M+` Tech E&O and Cyber Liability certificate of insurance (`COI`) and set up reproducible source escrow for `srx-control`.
   * Complete legal counsel review for US export classification (`ECCN 5D002`), trademark registration (Class 9 / Class 42), and the four-document legal kit (Mutual NDA, `90-day` Pilot SOW, Self-Hosted MSA/SLA, Zero-Data-Access Security Addendum).
 * **Web Surface Isolation:** The six public/opt-in origins stay isolated as defined in [Web Platform](./portal.md) and [Dedicated Platforms](./platforms.md) (`sharbh.dev` keeps `0 B` JS, zero cookies, zero trackers). Private commercial mirrors and paid `srx-advisory.db` feeds live on separate commercial origins outside those six public domains.
+
+### 8. Trinity Commercial Scope: Shulni and Prangri (Act-2 Gated R&D)
+
+Under the 90/10 priority rule ([Venture Readiness](./venture.md)), Act-1 `Sharbh` receives `90%` of focus. `Shulni` (`SharbhDev/shulni`) and `Prangri` (`SharbhDev/prangri`) form the Act-2 R&D wing (`10%` Sharbh Labs budget) with zero Cargo edges from Track A (`K-INV-15`).
+
+* **Stop-loss gating:** Zero paid SKUs, zero SLAs, and zero paid marketing start before proof gates record a `Measured` pass (`M4`, `G0`, `G2`, and `G14` per [ADR-0009](../adr/0009-shulini.md)).
+* **Zero-royalty open core:** Both repositories stay `Apache-2.0` with `DCO` sign-off and zero entitlement code. `Shulni` `crates/sn-base` adds `Apache-2.0 WITH LLVM-exception`. Compiled `.sn` binaries and deployed `Prangri` devices carry zero royalties.
+* **Prangri desktop guard:** `Prangri` stays Shulni-exclusive under `ADR-0003`. Desktop `srx-gui` activates only if `P-12` records a `gpui` Hard Fail.
+* **Act-2 Enterprise add-ons (`SharbhDev/sharbh-enterprise`, `Target Model`):**
+
+| Wing | Post-Gate SKU | Price (`Target Model`) | Gate | Primary Deliverables |
+| :--- | :--- | :--- | :--- | :--- |
+| **`Shulni`** | Qualified `srx-sn` Toolchain LTS | `+$15k–$40k/yr` add-on (`$25k–$60k/yr` standalone) | `M4` (`G0`/`G2`/`G14`) | Signed reproducible compiler, SBOM, `SLSA`, `CVSS >= 7.0` SLA. |
+| **`Shulni`** | Safety & Air-Gap Qualification | `$75k–$150k+/yr` | `G2` + `G5` + `G8` | Signed `DSSE` contract and stack-bound packs, escrow, indemnity. |
+| **`Prangri`** | Embedded & Kiosk `srx-sbc` LTS | `+$20k–$50k/yr` add-on (`$35k–$75k/yr` standalone) | `G14` (`512 MiB`) | Signed KMS/DRM bundles, SBOM, `SLSA`, zero per-unit royalties. |
+| **`Prangri`** | Regulated HMI Compliance Tier | `$100k+/yr` floor | `G14` + `M4` | Signed `DSSE` `20`-gate packs (`WCAG`/`CVD`, Safety Capsule, CSP). |
+
+Funded board, target, or display sponsorships (`$50k–$150k+`) merge upstream under `Apache-2.0`. Read the full frameworks and TRIZ analyses in [Shulni Business Model](https://github.com/SharbhDev/shulni/blob/main/design/business.md) and [Prangri Business Model](https://github.com/SharbhDev/prangri/blob/main/design/business.md).
 
 ---
 
