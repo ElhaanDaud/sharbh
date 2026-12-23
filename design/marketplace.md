@@ -33,7 +33,7 @@ The design preserves the frozen `44`-crate runtime partition (`36 + 3 + 1 + 4 = 
 * Each marketplace listing distributes an `ADR-0015` `Plugin` wrapped in an immutable, deterministic, dual-digested (`SHA-256` external and `BLAKE3` Merkle root), signed `.srxpkg` archive. Offline checks prove provenance, SPDX posture, cooldown, and capability limits from local receipts.
 * Every HTTPS sparse-index and OCI/CAS fetch passes strictly through `srx-sandbox::hub_download` (`srx-proxy`). Zero `rustls` or HTTP dependencies enter `srxd`, `srx-kernel`, `srx-store`, `srx-policy`, `srx-mcp`, or `srx-vcs`.
 * Installed packs cost `0` `Zone 0` tokens by default (`manual_only = true`) and hold `0` ambient privileges. Each pack activates inside capability-attenuated `Cedar` frames.
-* `hub.sharbh.dev/marketplace/` remains a pure-HTML/CSS directory (`0 B JS`, `0 B WASM`, `connect-src 'none'`) inside `SharbhDev/sharbh-hub`, with a static link from `sharbh.dev`. Native surfaces (`srx`, `srx-tui`, `srx-ui`) run local offline search over the synced sparse index.
+* `hub.sharbh.dev/marketplace/` remains a pure-HTML/CSS directory (`0 B JS`, `0 B WASM`, `connect-src 'none'`) inside `SharbhDev/hub`, with a static link from `sharbh.dev`. Native surfaces (`srx`, `srx-tui`, `srx-ui`) run local offline search over the synced sparse index.
 * Failures—stale mirrors, `SKILL.md` prompt injection, remote MCP drift, license mismatch, or faulty `forbid`-only Cedar rules—fail closed on the agent data plane. Operator recovery over `admin.sock` (`SO_PEERCRED`) stays accessible.
 
 ---
@@ -177,7 +177,7 @@ All open questions resolve cleanly against `origin/main` (`047e21cd`):
 
 ### 1. System Topology and Trust-Boundary Data Flow
 
-All network access stops at `srx-sandbox` (`srx-proxy` via `hub_download.rs`). Downstream crates receive immutable staged files or file descriptors. The static catalog (`hub.sharbh.dev/marketplace/` inside `SharbhDev/sharbh-hub`) builds offline from verified metadata and sends zero requests back to Sharbh daemons.
+All network access stops at `srx-sandbox` (`srx-proxy` via `hub_download.rs`). Downstream crates receive immutable staged files or file descriptors. The static catalog (`hub.sharbh.dev/marketplace/` inside `SharbhDev/hub`) builds offline from verified metadata and sends zero requests back to Sharbh daemons.
 
 ```mermaid
 flowchart LR
@@ -190,7 +190,7 @@ flowchart LR
     Install --> Agent["srx-agent (Zone 0, manual_only = true)"]
     Install --> Surfaces["srx, srx-tui, srx-ui, srx-mobile, srx-collab, v0.3.0 srx-web"]
     Install --> Wasm["v0.1.0 0G srx-wasm and srx-wit (sharbh:core@1.0.0, HMAC .cwasm)"]
-    IndexRepo["sharbh-marketplace-index (Separate Repo)"] --> Site["srx-site / SharbhDev/sharbh-hub (0 B JS Build)"]
+    IndexRepo["sharbh-marketplace-index (Separate Repo)"] --> Site["srx-site / SharbhDev/hub (0 B JS Build)"]
     Site --> WebCat["hub.sharbh.dev/marketplace/ (Pure HTML and CSS)"]
 ```
 
@@ -333,7 +333,7 @@ Enforce four rules for community `forbid`-only Cedar overlays (separate from `AD
 
 * **Storage split:** `v0.1.0` adds zero SQLite tables beyond `ADR-0015`'s `KERNEL_SCHEMA_VERSION = 5` tables, reusing `cas_pins` and frozen `srx-audit.db`. `v0.2.0` adds rebuildable `srx-catalog.db` (FTS5) and `srx-advisory.db` outside `srx-kernel.db` and `srx-audit.db`, cleaned by `run_orphan_gc`.
 * **Surface commands:** Ship `srx pack {init,check,build,sign,add,search,inspect,approve,slots,status,verify,rollback,disable,dev}`, `srx mirror {export,import}`, `srx registry {add,login}`, `ApprovalCard`, `BlockExplainCard`, and `srx doctor --json`. `v0.1.0` integrates with `srx-collab` (`0H`) and `srx-mobile` (`0E`) biometric approval. `v0.3.0` adds live browse in `srx-web` / `app.sharbh.dev`.
-* **Static web catalog (`srx-site` / `SharbhDev/sharbh-hub`, `v0.2.0`):** Emit sharded pages at `hub.sharbh.dev/marketplace/{skills,themes,mcp,roles,policies,plugins}/` (`<= 100` rows per page, `<= 120 KB` gzip), latest-version detail pages only, pure-CSS `:has(:checked)` facet pills, and one compact `/marketplace/all/` index for `Cmd+F`. Link statically from `sharbh.dev`. Render zero `<input type="search">` boxes; show copyable version-pinned `srx pack add` commands and `srx pack search <query>` pointers. Run builds on a coalesced schedule decoupled from release deploys. Host official `.srxpkg` blobs on Cloudflare R2 (`$0` egress) mirrored to GHCR. Trigger static HTML migration from Cloudflare Pages to R2 above `5,000` packs.
+* **Static web catalog (`srx-site` / `SharbhDev/hub`, `v0.2.0`):** Emit sharded pages at `hub.sharbh.dev/marketplace/{skills,themes,mcp,roles,policies,plugins}/` (`<= 100` rows per page, `<= 120 KB` gzip), latest-version detail pages only, pure-CSS `:has(:checked)` facet pills, and one compact `/marketplace/all/` index for `Cmd+F`. Link statically from `sharbh.dev`. Render zero `<input type="search">` boxes; show copyable version-pinned `srx pack add` commands and `srx pack search <query>` pointers. Run builds on a coalesced schedule decoupled from release deploys. Host official `.srxpkg` blobs on Cloudflare R2 (`$0` egress) mirrored to GHCR. Trigger static HTML migration from Cloudflare Pages to R2 above `5,000` packs.
 * **`v0.1.0` `0G` `WASI 0.3` runtime (`srx-wasm` and `srx-wit`):** Follow [ADR-0015](../adr/0015-plugin.md): `sharbh:core@1.0.0`, `wasmtime >= 48.0.12` LTS, disposable `SandboxTier 2` compilation to OS-keyring HMAC-verified sealed `.cwasm` FDs, `fuel` (`10M`), `5 s` epoch interruption, `64 MiB` `StoreLimits`, and 4-state `AgentPolicyGate`.
 
 ---
@@ -440,7 +440,7 @@ Enforce four rules for community `forbid`-only Cedar overlays (separate from `AD
 
 * **Pros:** Gives marketplace docs a standalone URL under `sharbh.dev`.
 * **Cons:** Violates the six-origin matrix in [platforms.md](./platforms.md) and duplicates landed Phase 2 `srx-proto::hub`, `srx-policy::hub`, and `srx-sandbox::hub_download`.
-* **Reason for Rejection:** Rejected by author: violates the six-origin matrix in [platforms.md](./platforms.md) and duplicates `Sharbh Hub` primitives. Host at `hub.sharbh.dev/marketplace/` inside `SharbhDev/sharbh-hub`.
+* **Reason for Rejection:** Rejected by author: violates the six-origin matrix in [platforms.md](./platforms.md) and duplicates `Sharbh Hub` primitives. Host at `hub.sharbh.dev/marketplace/` inside `SharbhDev/hub`.
 
 ### Alternative R: Parallel `pack.toml` and `.srx/packs.lock` Duplicating `ADR-0015`
 

@@ -166,7 +166,7 @@ Rolling-window depletion differs from both transient HTTP `429` bursts and perma
 | Quadrant | Evidence-Backed Assessment |
 | :--- | :--- |
 | **Strengths** | Signed `TUF` + `DSSE` Ed25519 provenance; `4 MiB` chunk verification; zero-markup direct BYOK baseline; pure-Rust `MIT` sibling servers; `AirgapLocal` default with zero mandatory accounts. |
-| **Weaknesses** | Pre-`v0.1.0` `srx-proxy` lacks outbound `tokio-rustls`; external aggregators lack verifiable wire-level `ZDR`; no native Xet download protocol pre-`v0.4.0`. |
+| **Weaknesses** | External aggregators lack verifiable wire-level `ZDR`; no native Xet download protocol pre-`v0.4.0`; hosted `api.sharbh.dev` and `console.sharbh.dev` remain gated post-`v0.1.0` GA. |
 | **Opportunities** | Fill the trust gap left by unsigned model hubs and opaque SaaS gateways; let enterprises self-host wire-identical `Sharbh Hub` and `Sharbh Gateway` mirrors. |
 | **Threats** | `pack` adverse selection under parallel `Refinery` waves; upstream ToS blocks on third-party clients (`opencode-go`); carding fraud on self-serve `metered` accounts; malicious GGUF `chat_template` payloads. |
 
@@ -215,10 +215,10 @@ Rolling-window depletion differs from both transient HTTP `429` bursts and perma
 
 | Phase | Target | Deliverable and Acceptance Gate |
 | :--- | :--- | :--- |
-| **Phase 0 (Active)** | `v0.0.1` | `design/platforms.md`, `adr/0014-platforms.md`, Track 9 `Interop` dossiers (`huggingface`, `opencode-zen`), `features/ledger.yaml` parity, `srx-proto`/`srx-policy`/`srx-kernel`/`srx-llm` hardening. |
+| **Phase 0 (Landed)** | `v0.0.1` | `design/platforms.md`, `adr/0014-platforms.md`, Track 9 `Interop` dossiers (`huggingface`, `opencode-zen`), `features/ledger.yaml` parity, `srx-proto`/`srx-policy`/`srx-kernel`/`srx-llm` hardening. |
 | **Phase 1 (Landed)** | `v0.1.0` | `srx-proxy` outbound `tokio-rustls`, dial-time DNS IP pinning, OS-keyring injection, and JSON-body `model`/`:subprovider` checks for `DeclassificationReceipt`s; `srx-llm` OpenAI Responses API (`/v1/responses`), `upstream_path`/`wire_protocol`, honest `User-Agent`/`X-Request-Id`, and rolling-window `429` mapping. |
 | **Phase 2 (Landed)** | `v0.1.x`–`v0.2.0` | Shared `TUF` + `DSSE` Ed25519 verifier in `srx-proto::hub` and `srx-policy::hub`, `4 MiB` chunk-verified streaming download in `srx-sandbox::hub_download`, sibling `provenance.json` in `srx-llm`, and offline `srx hub` CLI (`verify`, `list`, `pin-check`). |
-| **Phase 3 (Gateway)** | `v0.2.0`–`v0.3.0+` | Phase 3A client contracts (`srx-proto::gateway`, `srx-policy::gateway`, `srx-llm::gateway`, provider slug `gateway`) and linked sibling submodule `SharbhDev/gateway` (`srx-gateway`: self-hostable `MIT`, blind streaming, pre-flight reservation, route attestations, canaries). Hosted `api.sharbh.dev` / `console.sharbh.dev` wait for post-`v0.1.0` sign-off. |
+| **Phase 3 (Landed)** | `v0.2.0`–`v0.3.0+` | Phase 3A client contracts (`srx-proto::gateway`, `srx-policy::gateway`, `srx-llm::gateway`, provider slug `gateway`) and linked sibling submodule `SharbhDev/gateway` (`srx-gateway`: self-hostable `MIT`, blind streaming, pre-flight reservation, route attestations, canaries). Hosted `api.sharbh.dev` / `console.sharbh.dev` wait for post-`v0.1.0` sign-off. |
 | **Phase 4 (Landed)** | `v0.4.0` | Activated `WASI 0.3` plugin manifests and `Cedar` capability proofs (`WasiCapabilityProof`, `.wasm` mirror checks, `--allow-wasi-plugins` CLI flag) across `srx-proto`, `srx-policy`, `srx`, and linked sibling submodule `SharbhDev/hub`. |
 
 ---
