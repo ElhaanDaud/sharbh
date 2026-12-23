@@ -15,6 +15,7 @@ This directory contains Sharbh architecture and technical design documents. Exte
 | [sharbh.md](./sharbh.md) | Concept brief, SWOT, Porter's Five Forces, TCO, JTBD, STRIDE, FMEA, GTM, and TRIZ resolutions. |
 | [gtm.md](./gtm.md) | Master Go-to-Market (GTM) strategy, ICPs, PLG flywheel, launch sequence, and 16-track displacement matrix. |
 | [business.md](./business.md) | Business model, two-pillar revenue architecture, Apache-2.0 boundary, pricing, control plane, and commercial risk frameworks. |
+| [enterprise.md](./enterprise.md) | Staged 5-horizon (`$0` to `$200M` ARR) Trinity enterprise architecture, `DEP-VPC`/`DEP-CLOUD` custody matrix, 3-axis SKU taxonomy, 2-meter order form, and pre-`v1.0.0` runtime seams. |
 | [venture.md](./venture.md) | Organic angel-investor readiness, 90/10 Trinity (`Sharbh`, `Prangri`, `Shulni`) framing, signed `bench-hooks` receipts, and proof gates. |
 | [diligence.md](./diligence.md) | M0 CISO discovery interview guide, scoring rubric, and 90-second technical angel diligence checklist. |
 | [faq.md](./faq.md) | Enterprise security, zero-custody, licensing, and Design Partner pilot FAQ for M0 CISO calls. |
