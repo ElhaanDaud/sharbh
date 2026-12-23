@@ -1996,3 +1996,4 @@ pub trait PlanEngine: Send + Sync {
 | [`10.1109/icse.2015.76`](https://doi.org/10.1109/icse.2015.76) | `adopt` | [orchestration](../research/orchestration.md) | Tricorder grounds low-noise analyzer gates and suppression logs across `EGM` and `Refinery`. |
 | [`10.1145/3183519.3183525`](https://doi.org/10.1145/3183519.3183525) | `validate` | [orchestration](../research/orchestration.md) | Empirical code-review findings validate small, atomic `Refinery` batches across parallel worktrees. |
 | [`2612.06202v1`](https://arxiv.org/abs/2612.06202v1) | `adopt` | [orchestration](../research/orchestration.md) | Compose contract orchestration clusters recurring multi-repository edits for batch review in `Refinery`. |
+| [`10.1145/2465351.2465386`](https://doi.org/10.1145/2465351.2465386) | `adopt` | [orchestration](../research/orchestration.md) | Omega shared-state optimistic scheduling informs single-active-lease guards inside `srx-kernel` Task DAGs. |

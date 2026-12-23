@@ -923,3 +923,4 @@ Every invariant below is mandatory and fail-closed.
 | [`10.1109/sp63933.2026.00060`](https://doi.org/10.1109/sp63933.2026.00060) | `validate` | [fuzzing](../research/fuzzing.md) | deepSURF supports fuzzing LLM-augmented harnesses over unsafe Rust parser crates. |
 | [`2507.17093v1`](https://arxiv.org/abs/2507.17093v1) | `counterpoint` | [fuzzing](../research/fuzzing.md) | Unreliable reachability estimators bar stopping `VerifyLane 2` fuzz runs without fixed caps. |
 | [`10.1145/3763181`](https://doi.org/10.1145/3763181) | `counterpoint` | [verification](../research/verification.md) | Proof maintenance costs keep formal verification in `VerifyLane 2` kernels while `Lane 0` stays fast. |
+| [`10.1145/2976749.2978428`](https://doi.org/10.1145/2976749.2978428) | `adopt` | [fuzzing](../research/fuzzing.md) | AFLFast Markov-chain power schedules guide rare-path prioritization inside `VerifyLane 2` `LibAFL` runs. |

@@ -1005,3 +1005,5 @@ Desktop v1 hosts the persistent `srx-mesh` worker binary inside `crates/srx-coll
 | [`10.1109/mmsp.2018.8547084`](https://doi.org/10.1109/mmsp.2018.8547084) | `adopt` | [voice](../research/voice.md) | Hybrid DSP/RNN noise suppression informs lightweight pre-`Silero VAD` filtering in `srx-voice`. |
 | [`2609.18886v2`](https://arxiv.org/abs/2609.18886v2) | `adopt` | [crdt](../research/crdt.md) | Fluid Notarization anchors compact `CrdtStore` delta identifiers in `AuditStore` without full snapshots. |
 | [`2606.16924v3`](https://arxiv.org/abs/2606.16924v3) | `adopt` | [transport](../research/transport.md) | CATS-over-QUIC maps critical steering frames to datagrams beside bulk streams inside `srx-relay`. |
+| [`10.1145/2957276.2957310`](https://doi.org/10.1145/2957276.2957310) | `adopt` | [crdt](../research/crdt.md) | YATA intention-preserving sequence CRDT ordering informs `CrdtStore` merges beside Fugue and Eg-walker. |
+| [`10.1109/taslp.2021.3129994`](https://doi.org/10.1109/taslp.2021.3129994) | `baseline` | [voice](../research/voice.md) | SoundStream sets a low-bitrate streaming neural codec baseline beside EnCodec for `srx-voice`. |

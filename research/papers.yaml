@@ -1135,6 +1135,29 @@
   relation: adopt
   sharbh_components: "srx-kernel, EGM, Refinery"
   summary: Tricorder integrates low-noise static analyzers into code review with feedback loops that suppress unhelpful warnings automatically.
+- id: 10.1145/2465351.2465386
+  canonical_id: doi:10.1145/2465351.2465386
+  channel: doi
+  title: Omega
+  authors:
+    - Malte Schwarzkopf
+    - Andy Konwinski
+    - Michael Abd-El-Malek
+    - John Wilkes
+  published: 2013-04-15
+  venue: Proceedings of the 8th ACM European Conference on Computer Systems
+  peer_reviewed: true
+  primary_category: ""
+  abs_url: https://doi.org/10.1145/2465351.2465386
+  pdf_url: null
+  doi: 10.1145/2465351.2465386
+  domain: orchestration
+  subdomain: optimistic-scheduling
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-kernel, Refinery"
+  summary: Omega replaces monolithic cluster schedulers with parallel schedulers over a shared state store. Optimistic concurrency control resolves conflicting task placements through retry.
 - id: 10.1145/224056.224075
   canonical_id: doi:10.1145/224056.224075
   channel: doi
@@ -2743,6 +2766,33 @@
   relation: adopt
   sharbh_components: srx-index
   summary: Defines Hierarchical Navigable Small World graphs for fast approximate nearest-neighbor search in high-dimensional vector spaces.
+- id: 10.18653/v1/2020.emnlp-main.550
+  canonical_id: doi:10.18653/v1/2020.emnlp-main.550
+  channel: doi
+  title: Dense Passage Retrieval for Open-Domain Question Answering
+  authors:
+    - Vladimir Karpukhin
+    - Barlas Oguz
+    - Sewon Min
+    - Patrick Lewis
+    - Ledell Wu
+    - Sergey Edunov
+    - Danqi Chen
+    - Wen-tau Yih
+  published: 2020-01-01
+  venue: Proceedings of the 2020 Conference on Empirical Methods in Natural Language Processing (EMNLP)
+  peer_reviewed: true
+  primary_category: ""
+  abs_url: https://doi.org/10.18653/v1/2020.emnlp-main.550
+  pdf_url: null
+  doi: 10.18653/v1/2020.emnlp-main.550
+  domain: memory
+  subdomain: dense-retrieval
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-index, srx-dream"
+  summary: DPR encodes questions and passages with dual neural encoders for dense vector retrieval. It demonstrates strong semantic recall without reliance on exact keyword overlap.
 - id: 10.1561/1500000019
   canonical_id: doi:10.1561/1500000019
   channel: doi
@@ -3283,6 +3333,28 @@
   relation: adopt
   sharbh_components: srx-llm
   summary: Speculative decoding accelerates autoregressive inference by drafting candidate tokens and verifying them in parallel.
+- id: 10.18653/v1/2021.emnlp-main.779
+  canonical_id: doi:10.18653/v1/2021.emnlp-main.779
+  channel: doi
+  title: "PICARD: Parsing Incrementally for Constrained Auto-Regressive Decoding from Language Models"
+  authors:
+    - Torsten Scholak
+    - Nathan Schucher
+    - Dzmitry Bahdanau
+  published: 2021-01-01
+  venue: Proceedings of the 2021 Conference on Empirical Methods in Natural Language Processing
+  peer_reviewed: true
+  primary_category: ""
+  abs_url: https://doi.org/10.18653/v1/2021.emnlp-main.779
+  pdf_url: null
+  doi: 10.18653/v1/2021.emnlp-main.779
+  domain: decoding
+  subdomain: constrained-decoding
+  trust_tier: T1
+  grade_confidence: high
+  relation: validate
+  sharbh_components: "srx-llm, llguidance"
+  summary: PICARD constrains auto-regressive language-model decoding via incremental parsing. It rejects inadmissible tokens at each step so outputs stay valid under target grammars.
 - id: 2612.25200v1
   canonical_id: arxiv:2612.25200
   channel: arxiv
@@ -3649,6 +3721,29 @@
   relation: counterpoint
   sharbh_components: srx-collab
   summary: This paper revisits the Jupiter OT protocol against formal strong and weak replicated-list specifications.
+- id: 10.1145/2957276.2957310
+  canonical_id: doi:10.1145/2957276.2957310
+  channel: doi
+  title: Near Real-Time Peer-to-Peer Shared Editing on Extensible Data Types
+  authors:
+    - Petru Nicolaescu
+    - Kevin Jahns
+    - Michael Derntl
+    - Ralf Klamma
+  published: 2016-11-13
+  venue: Proceedings of the 19th International Conference on Supporting Group Work
+  peer_reviewed: true
+  primary_category: ""
+  abs_url: https://doi.org/10.1145/2957276.2957310
+  pdf_url: null
+  doi: 10.1145/2957276.2957310
+  domain: crdt
+  subdomain: sequence-crdt
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-collab, CrdtStore"
+  summary: "The paper presents YATA, a sequence CRDT algorithm for near real-time peer-to-peer shared editing over extensible data types. YATA preserves user intentions and guarantees convergence without central servers."
 - id: 1207.5990v1
   canonical_id: arxiv:1207.5990
   channel: arxiv
@@ -4092,6 +4187,28 @@
   relation: adopt
   sharbh_components: srx-verify
   summary: "Introduces AFLGo, using simulated annealing power schedules to steer greybox fuzzing toward specific target code locations."
+- id: 10.1145/2976749.2978428
+  canonical_id: doi:10.1145/2976749.2978428
+  channel: doi
+  title: Coverage-based Greybox Fuzzing as Markov Chain
+  authors:
+    - Marcel Böhme
+    - Van-Thuan Pham
+    - Abhik Roychoudhury
+  published: 2016-10-24
+  venue: Proceedings of the 2016 ACM SIGSAC Conference on Computer and Communications Security
+  peer_reviewed: true
+  primary_category: ""
+  abs_url: https://doi.org/10.1145/2976749.2978428
+  pdf_url: null
+  doi: 10.1145/2976749.2978428
+  domain: fuzzing
+  subdomain: power-schedules
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-verify, LibAFL"
+  summary: The paper models coverage-based greybox fuzzing as a Markov chain. It defines power schedules that send more fuzz energy to low-frequency execution paths.
 - id: 10.1145/351240.351266
   canonical_id: doi:10.1145/351240.351266
   channel: doi
@@ -5035,6 +5152,27 @@
   relation: adopt
   sharbh_components: "srx-pty, srx-remote"
   summary: Mosh synchronizes terminal screen state over UDP with roaming support and speculative local echo for mobile networks.
+- id: 10.1145/1255329.1255347
+  canonical_id: doi:10.1145/1255329.1255347
+  channel: doi
+  title: ABASH
+  authors:
+    - Karl Mazurak
+    - Steve Zdancewic
+  published: 2007-06-14
+  venue: Proceedings of the 2007 workshop on Programming languages and analysis for security
+  peer_reviewed: true
+  primary_category: ""
+  abs_url: https://doi.org/10.1145/1255329.1255347
+  pdf_url: null
+  doi: 10.1145/1255329.1255347
+  domain: terminal
+  subdomain: shell-static-analysis
+  trust_tier: T1
+  grade_confidence: high
+  relation: validate
+  sharbh_components: "srx-pty, srx-agent"
+  summary: "ABASH applies static analysis and abstract interpretation to Bash scripts. It flags common quoting, expansion, and command-injection defects before script execution."
 - id: 2612.15937v1
   canonical_id: arxiv:2612.15937
   channel: arxiv
@@ -5826,6 +5964,30 @@
   relation: baseline
   sharbh_components: "srx-speech, srx-voice"
   summary: "Introduces Whisper, demonstrating that large-scale weakly supervised multilingual speech training achieves strong zero-shot ASR robustness across benchmarks."
+- id: 10.1109/taslp.2021.3129994
+  canonical_id: doi:10.1109/taslp.2021.3129994
+  channel: doi
+  title: "SoundStream: An End-to-End Neural Audio Codec"
+  authors:
+    - Neil Zeghidour
+    - Alejandro Luebs
+    - Ahmed Omran
+    - Jan Skoglund
+    - Marco Tagliasacchi
+  published: 2022-01-01
+  venue: "IEEE/ACM Transactions on Audio, Speech, and Language Processing"
+  peer_reviewed: true
+  primary_category: ""
+  abs_url: https://doi.org/10.1109/taslp.2021.3129994
+  pdf_url: null
+  doi: 10.1109/taslp.2021.3129994
+  domain: voice
+  subdomain: neural-codec
+  trust_tier: T1
+  grade_confidence: high
+  relation: baseline
+  sharbh_components: "srx-voice, srx-mobile"
+  summary: SoundStream compresses speech and general audio end-to-end with a convolutional encoder-decoder and residual vector quantization. One model supports variable low-bitrate streaming.
 - id: 2005.08100v1
   canonical_id: arxiv:2005.08100
   channel: arxiv

@@ -489,6 +489,22 @@ swept:
     admitted: 6
     rejected: 0
     notes: Targeted 2026 sweep raising all 12 domains to >=6 recent papers and >=5 adopt papers.
+  - from: 2007-01-01
+    to: 2026-12-23
+    run: 2026-12-23
+    battery: targeted
+    domains:
+      - crdt
+      - decoding
+      - fuzzing
+      - memory
+      - orchestration
+      - terminal
+      - voice
+    hits_evaluated: 7
+    admitted: 7
+    rejected: 0
+    notes: Targeted peer-reviewed DOI sweep raising all 12 domains to >=18 papers and >=8 peer-reviewed papers.
 papers:
   - canonical_id: arxiv:2310.06770
     pinned_id: "2310.06770"
@@ -11435,6 +11451,301 @@ papers:
         sharbh_implication: Map latency-critical steering and heartbeat control frames to QUIC datagrams and separate bulk sync streams inside srx-relay over iroh.
         target_artifact: specs/collab.md
     limitations: Results come from ns-3 simulations and a proof of concept; reliable QUIC streams still lack a standardized aggregate-coupled congestion controller.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1145/2957276.2957310
+    pinned_id: 10.1145/2957276.2957310
+    channel: doi
+    title: Near Real-Time Peer-to-Peer Shared Editing on Extensible Data Types
+    authors:
+      - Petru Nicolaescu
+      - Kevin Jahns
+      - Michael Derntl
+      - Ralf Klamma
+    published: 2016-11-13
+    venue: Proceedings of the 19th International Conference on Supporting Group Work
+    peer_reviewed: true
+    primary_category: ""
+    abs_url: https://doi.org/10.1145/2957276.2957310
+    pdf_url: null
+    doi: 10.1145/2957276.2957310
+    code_url: null
+    domain: crdt
+    subdomain: sequence-crdt
+    sharbh_components:
+      - srx-collab
+      - CrdtStore
+    target_artifacts:
+      - specs/collab.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "The paper presents YATA, a sequence CRDT algorithm for near real-time peer-to-peer shared editing over extensible data types. YATA preserves user intentions and guarantees convergence without central servers."
+    claims:
+      - id: C1
+        claim: Intention-preserving peer-to-peer ordering lets concurrent replicas converge on extensible shared structures without central coordination.
+        evidence: Published at ACM GROUP 2016 and implemented in Yjs for collaborative web editors over arbitrary shared types.
+        sharbh_implication: Compare YATA ordering semantics beside Fugue and Eg-walker when verifying concurrent text and tree merges inside CrdtStore.
+        target_artifact: specs/collab.md
+    limitations: Evaluated on peer-to-peer web collaboration workloads; memory bounds for long-lived editing histories still need shallow snapshot compaction.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.18653/v1/2021.emnlp-main.779
+    pinned_id: 10.18653/v1/2021.emnlp-main.779
+    channel: doi
+    title: "PICARD: Parsing Incrementally for Constrained Auto-Regressive Decoding from Language Models"
+    authors:
+      - Torsten Scholak
+      - Nathan Schucher
+      - Dzmitry Bahdanau
+    published: 2021-01-01
+    venue: Proceedings of the 2021 Conference on Empirical Methods in Natural Language Processing
+    peer_reviewed: true
+    primary_category: ""
+    abs_url: https://doi.org/10.18653/v1/2021.emnlp-main.779
+    pdf_url: null
+    doi: 10.18653/v1/2021.emnlp-main.779
+    code_url: null
+    domain: decoding
+    subdomain: constrained-decoding
+    sharbh_components:
+      - srx-llm
+      - llguidance
+    target_artifacts:
+      - specs/agent.md
+    relation: validate
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: PICARD constrains auto-regressive language-model decoding via incremental parsing. It rejects inadmissible tokens at each step so outputs stay valid under target grammars.
+    claims:
+      - id: C1
+        claim: Incremental token rejection during auto-regressive decoding prevents syntax and schema errors without model retraining.
+        evidence: "Published at EMNLP 2021, demonstrating constrained text-to-SQL generation across incremental grammar checks."
+        sharbh_implication: Validate srx-llm grammar-constrained decoding with llguidance against PICARD-style step-wise rejection invariants.
+        target_artifact: specs/agent.md
+    limitations: Incremental parsing adds per-token latency; modern bitmask engines such as llguidance reduce mask overhead.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1145/2976749.2978428
+    pinned_id: 10.1145/2976749.2978428
+    channel: doi
+    title: Coverage-based Greybox Fuzzing as Markov Chain
+    authors:
+      - Marcel Böhme
+      - Van-Thuan Pham
+      - Abhik Roychoudhury
+    published: 2016-10-24
+    venue: Proceedings of the 2016 ACM SIGSAC Conference on Computer and Communications Security
+    peer_reviewed: true
+    primary_category: ""
+    abs_url: https://doi.org/10.1145/2976749.2978428
+    pdf_url: null
+    doi: 10.1145/2976749.2978428
+    code_url: null
+    domain: fuzzing
+    subdomain: power-schedules
+    sharbh_components:
+      - srx-verify
+      - LibAFL
+    target_artifacts:
+      - specs/verify.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: The paper models coverage-based greybox fuzzing as a Markov chain. It defines power schedules that send more fuzz energy to low-frequency execution paths.
+    claims:
+      - id: C1
+        claim: Markov-chain power schedules direct greybox fuzzers toward rare paths and find deeper bugs faster than uniform schedules.
+        evidence: Published at ACM CCS 2016 as the theoretical foundation behind AFLFast path-frequency scheduling.
+        sharbh_implication: Adopt frequency-weighted seed energy schedules in VerifyLane 2 LibAFL harnesses for parser and protocol targets.
+        target_artifact: specs/verify.md
+    limitations: Models state transitions on discrete path IDs; real target nondeterminism and I/O stalls distort steady-state estimates.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.18653/v1/2020.emnlp-main.550
+    pinned_id: 10.18653/v1/2020.emnlp-main.550
+    channel: doi
+    title: Dense Passage Retrieval for Open-Domain Question Answering
+    authors:
+      - Vladimir Karpukhin
+      - Barlas Oguz
+      - Sewon Min
+      - Patrick Lewis
+      - Ledell Wu
+      - Sergey Edunov
+      - Danqi Chen
+      - Wen-tau Yih
+    published: 2020-01-01
+    venue: Proceedings of the 2020 Conference on Empirical Methods in Natural Language Processing (EMNLP)
+    peer_reviewed: true
+    primary_category: ""
+    abs_url: https://doi.org/10.18653/v1/2020.emnlp-main.550
+    pdf_url: null
+    doi: 10.18653/v1/2020.emnlp-main.550
+    code_url: null
+    domain: memory
+    subdomain: dense-retrieval
+    sharbh_components:
+      - srx-index
+      - srx-dream
+    target_artifacts:
+      - specs/agent.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: DPR encodes questions and passages with dual neural encoders for dense vector retrieval. It demonstrates strong semantic recall without reliance on exact keyword overlap.
+    claims:
+      - id: C1
+        claim: Dual-encoder dense representations retrieve semantically related passages that sparse lexical indexes miss.
+        evidence: Published at EMNLP 2020 on open-domain question-answering benchmarks against sparse retrieval baselines.
+        sharbh_implication: Pair local sqlite-vec dense recall with FTS5 BM25 and Reciprocal Rank Fusion inside srx-index for hybrid code search.
+        target_artifact: specs/agent.md
+    limitations: Dense retrieval alone loses exact identifier precision on code symbols and needs lexical hybrid fusion.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1145/2465351.2465386
+    pinned_id: 10.1145/2465351.2465386
+    channel: doi
+    title: Omega
+    authors:
+      - Malte Schwarzkopf
+      - Andy Konwinski
+      - Michael Abd-El-Malek
+      - John Wilkes
+    published: 2013-04-15
+    venue: Proceedings of the 8th ACM European Conference on Computer Systems
+    peer_reviewed: true
+    primary_category: ""
+    abs_url: https://doi.org/10.1145/2465351.2465386
+    pdf_url: null
+    doi: 10.1145/2465351.2465386
+    code_url: null
+    domain: orchestration
+    subdomain: optimistic-scheduling
+    sharbh_components:
+      - srx-kernel
+      - Refinery
+    target_artifacts:
+      - specs/kernel.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Omega replaces monolithic cluster schedulers with parallel schedulers over a shared state store. Optimistic concurrency control resolves conflicting task placements through retry.
+    claims:
+      - id: C1
+        claim: Parallel shared-state scheduling with optimistic concurrency scales heterogeneous workflows without a single central bottleneck.
+        evidence: Published at ACM EuroSys 2013 from Google cluster-management architecture and simulation studies.
+        sharbh_implication: Apply optimistic conflict detection and single-active-lease guards to parallel Task DAG claimers inside srx-kernel.
+        target_artifact: specs/kernel.md
+    limitations: High contention on hot resources raises transaction retry rates and needs backoff or partitioning.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1145/1255329.1255347
+    pinned_id: 10.1145/1255329.1255347
+    channel: doi
+    title: ABASH
+    authors:
+      - Karl Mazurak
+      - Steve Zdancewic
+    published: 2007-06-14
+    venue: Proceedings of the 2007 workshop on Programming languages and analysis for security
+    peer_reviewed: true
+    primary_category: ""
+    abs_url: https://doi.org/10.1145/1255329.1255347
+    pdf_url: null
+    doi: 10.1145/1255329.1255347
+    code_url: null
+    domain: terminal
+    subdomain: shell-static-analysis
+    sharbh_components:
+      - srx-pty
+      - srx-agent
+    target_artifacts:
+      - specs/pty.md
+    relation: validate
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "ABASH applies static analysis and abstract interpretation to Bash scripts. It flags common quoting, expansion, and command-injection defects before script execution."
+    claims:
+      - id: C1
+        claim: Static abstract interpretation catches hazardous shell quoting and expansion bugs without executing untrusted scripts.
+        evidence: Published at ACM PLAS 2007 analyzing real-world Unix Bash scripts for safety and security defects.
+        sharbh_implication: Complement sandbox enforcement in srx-pty with static shell-AST checks for quoting and injection hazards.
+        target_artifact: specs/pty.md
+    limitations: Dynamic eval constructs and external binary side effects limit static soundness on arbitrary shell scripts.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1109/taslp.2021.3129994
+    pinned_id: 10.1109/taslp.2021.3129994
+    channel: doi
+    title: "SoundStream: An End-to-End Neural Audio Codec"
+    authors:
+      - Neil Zeghidour
+      - Alejandro Luebs
+      - Ahmed Omran
+      - Jan Skoglund
+      - Marco Tagliasacchi
+    published: 2022-01-01
+    venue: "IEEE/ACM Transactions on Audio, Speech, and Language Processing"
+    peer_reviewed: true
+    primary_category: ""
+    abs_url: https://doi.org/10.1109/taslp.2021.3129994
+    pdf_url: null
+    doi: 10.1109/taslp.2021.3129994
+    code_url: null
+    domain: voice
+    subdomain: neural-codec
+    sharbh_components:
+      - srx-voice
+      - srx-mobile
+    target_artifacts:
+      - specs/collab.md
+    relation: baseline
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: SoundStream compresses speech and general audio end-to-end with a convolutional encoder-decoder and residual vector quantization. One model supports variable low-bitrate streaming.
+    claims:
+      - id: C1
+        claim: "Residual vector quantization enables low-bitrate, low-latency streaming neural audio compression inside one model."
+        evidence: Published in IEEE/ACM TASLP covering end-to-end streaming codec design across low bitrates.
+        sharbh_implication: Keep SoundStream as a low-bitrate streaming codec baseline beside EnCodec for srx-mobile and srx-voice links.
+        target_artifact: specs/collab.md
+    limitations: Neural codecs add compute overhead over classic DSP codecs on resource-constrained mobile CPUs.
     cache_pdf_sha256: null
     cache_text_sha256: null
     admitted_on: 2026-12-23
