@@ -72,7 +72,8 @@ flowchart LR
 * **`v9.1.0` (verified `2026-11-03`, `2,080` stars):** Upgrades `ikatson/rqbit` to Rust `Edition 2024` across modular crates (`librqbit`, `librqbit-core`, `librqbit-dht`).
 * **`uTP` transport toggle (`v9.x`):** Adds optional Micro Transport Protocol (`uTP`) support alongside TCP peer connections.
 * **Selective and sequential fetching:** Supports regex file filters, sequential streaming piece reads, `LSD`, UPnP (`--upnp-port-forward`), and mDNS HTTP API advertising.
-* **`mtorrent` scope correction:** Clarifies `mtorrent` targets BitTorrent v1 only (`BEP 52` v2 remains unimplemented), so Sharbh drops `mtorrent` in favor of `iroh-blobs` + `librqbit`.
+* **`v9.1.0` Phase 0 audit (`2026-12-23`, [ADR-0016](../../adr/0016-blobs.md)):** Live `deny.toml` and source checks excluded `librqbit 9.1.0` from default `v0.3.0` builds (`aws-lc-rs`, `aws-lc-sys`, `MPL-2.0` `option-ext`, `axum`, missing crates.io `LICENSE`, absent `peer_filter`, swallowed `on_piece_completed` errors, and unfiltered tracker sockets).
+* **`mtorrent` scope correction:** Clarifies `mtorrent` targets BitTorrent v1 only (`BEP 52` v2 remains unimplemented), so Sharbh drops `mtorrent` in favor of `iroh-blobs 0.105.0`, `hub_download.rs`, and a first-party `BEP 52` codec.
 
 ---
 
@@ -126,7 +127,7 @@ flowchart LR
 
 ### Strategic Takeaways
 
-* **SO:** Wrap `librqbit` `v9.1` (`rust-tls`) and `iroh-blobs` behind `BlobSwarm` (`ADR-0005`) inside `srx-collab` and drop `mtorrent`.
+* **SO:** Use `iroh-blobs 0.105.0` and `hub_download.rs` behind `BlobSwarm` ([ADR-0016](../../adr/0016-blobs.md)) inside `srx-collab`, exclude `librqbit 9.1.0`, and drop `mtorrent`.
 * **WO:** Pair with a clean-room `BEP 52` v2 pointer validator and verify `Apache-2.0` `LICENSE` text inside `cargo-deny`.
 * **ST:** Enforce `private=1` (`BEP 27`) and disable `DHT`, `PEX`, `LSD`, UPnP, and `WebSeeds` on every internal manifest.
 * **WT:** Lock `BlobSwarm` to loopback under `AirgapLocal` and authenticated `iroh-blobs` / WireGuard under `LanVpnMesh`.
@@ -193,9 +194,9 @@ flowchart LR
 
 ### Sharbh Counter-GTM Playbook
 
-* **Upstream trust and trait attribution:** Consume headless `librqbit` `v9.1.0` (`Apache-2.0`) behind `srx-collab`'s `BlobSwarm` trait (`ADR-0005`). Skip the Tauri/Web UI and drop `mtorrent`.
-* **Permissive hedge and governance:** Enforce `rust-tls` (`cargo tree` gate, zero `openssl-sys`) and verify `Apache-2.0` headers in `cargo-deny`. Lock `BEP 27` `private=1` (`DHT`/`PEX`/`LSD`/UPnP/`WebSeeds` off) and pair with `iroh-blobs` plus a clean-room `BEP 52` validator.
-* **Boundary messaging:** Wrap `librqbit` inside `BlobSwarm` rather than an early fork. Gain verified LAN swarming under `AirgapLocal` and `LanVpnMesh` while Sharbh keeps `MIT` core boundaries.
+* **Upstream trust and trait attribution:** Exclude `librqbit 9.1.0` per [ADR-0016](../../adr/0016-blobs.md) Phase 0 audit. Use `iroh-blobs 0.105.0` (`tls-ring-ml-kem`) and `hub_download.rs` behind `srx-collab`'s `BlobSwarm` trait. Skip the Tauri/Web UI and drop `mtorrent`.
+* **Permissive hedge and governance:** Run `cargo deny --features blob-iroh check` (`ring` + `rustls`, zero `aws-lc-rs`, zero `MPL-2.0`). Gate any future compliant BitTorrent peer-wire backend behind default-off `--features blob-bt`. Lock `BEP 27` `private=1` (`DHT`/`PEX`/`LSD`/UPnP/`WebSeeds` off) with a clean-room `BEP 52` codec.
+* **Boundary messaging:** Default to `iroh-blobs` and HTTPS/`BEP 19` WebSeeds plus deterministic `.torrent` export. Re-evaluate BitTorrent peer-wire only when an engine passes every `ADR-0016` gate.
 
 ---
 
@@ -207,7 +208,7 @@ flowchart LR
 * Eliminates C++ `libtorrent` FFI maintenance and cross-compilation pain.
 
 ### How Sharbh Outperforms or Uses It
-* **`BlobSwarm` trait wrapper in `srx-collab` (`Foundation`, `ADR-0005`):** Pairs `iroh-blobs` (private teams) with `librqbit` `v9.1` (`rust-tls`, zero `openssl-sys`) and a clean-room `BEP 52` v2 pointer validator. Drops `mtorrent`.
+* **`BlobSwarm` trait wrapper in `srx-collab` (`Foundation`, [ADR-0016](../../adr/0016-blobs.md)):** Defaults to `iroh-blobs 0.105.0` (private teams), `srx-sandbox::hub_download.rs` (HTTPS/`BEP 19` WebSeeds), and a clean-room `BEP 52` codec. Excludes `librqbit 9.1.0` after Phase 0 `deny.toml` and API failures; gates future BitTorrent peer-wire behind default-off `--features blob-bt`. Drops `mtorrent`.
 * **Mandatory `BEP 27` privacy gate:** Internal manifests always enforce `private=1`, hard-disabling public `DHT` (`BEP 5`), `PEX` (`BEP 11`), `LSD` (`BEP 14`), UPnP, and `WebSeeds` (`BEP 19`).
 * **`Egress Tier` alignment:** Restricts `BlobSwarm` to loopback under `Airgap-Local` (`BEP 14` hard-disabled) and authenticated `iroh-blobs` or WireGuard meshes under `LanVpnMesh`.
 

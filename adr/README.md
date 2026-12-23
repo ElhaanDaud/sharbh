@@ -3,13 +3,13 @@
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
 * **Version:** `0.0.1`
-* **Status:** All 15 Accepted
+* **Status:** All 16 Accepted
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 
-These fifteen records lock Sharbh's foundation crates and runtime boundaries. Each record documents trade-offs, a first-party library or fork path, future enhancements, rejected options, and an exit trigger.
+These sixteen records lock Sharbh's foundation crates and runtime boundaries. Each record documents trade-offs, a first-party library or fork path, future enhancements, rejected options, and an exit trigger.
 
 <!-- srx:sync:start:adr_index_summary -->
-* **Accepted Records:** 15 | **Version:** `0.0.1`
+* **Accepted Records:** 16 | **Version:** `0.0.1`
 
 | ID | Title | Status | Scope |
 | :--- | :--- | :--- | :--- |
@@ -28,6 +28,7 @@ These fifteen records lock Sharbh's foundation crates and runtime boundaries. Ea
 | [ADR-0013](./0013-arcade.md) | Procedural 3D Developer Arcade (`srx-arcade`) | **Accepted** | — |
 | [ADR-0014](./0014-platforms.md) | Dedicated Platforms, Signed Hub, and Aggregator Interop | **Accepted** | `Sharbh Hub`, `Sharbh Gateway`, sibling-repo topology, `DSSE`/`TUF` manifest trust, `ZdrAssurance`, and Hugging Face / OpenCode Zen & Go `Interop` |
 | [ADR-0015](./0015-plugin.md) | Unified Plugin Ecosystem and Supply-Chain Boundary | **Accepted** | Staged unified `Plugin` ecosystem (`v0.1.0` through `v0.4.0`), `plugin.toml` convergence over `srx-mcp::customizations`, `srx-policy::hub` `DSSE`/`TUF` reuse, non-rewindable trust tables (`KERNEL_SCHEMA_VERSION = 5`), `O(1)` `Cedar` templates, and `UiSlotTree`. |
+| [ADR-0016](./0016-blobs.md) | Content-Verified Blob and Torrent Distribution | **Accepted** | Content-verified blob distribution (`srx-blob` inside `crates/srx-collab`), `iroh 1.7.0` + `iroh-blobs 0.105.0` default transport, `hub_download.rs` `BEP 52` WebSeed reuse, `.srx/blobs/<name>.toml` pointers, `librqbit 9.1.0` Phase 0 exclusion, and default-off `--features blob-bt` gate. |
 <!-- srx:sync:end:adr_index_summary -->
 
 ## First-Party Library and Fork Policy
@@ -57,6 +58,7 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | [ADR-0013](./0013-arcade.md) | Procedural 3D Developer Arcade | **Accepted** | Excluded zero-dep `srx-arcade` + `srx-arcade-sys` (WebGL2, 6-export ABI, `/learn/play/cedar/*` SRI) | `MIT` | [design/arcade.md](../design/arcade.md) |
 | [ADR-0014](./0014-platforms.md) | Dedicated Platforms, Signed Hub, and Aggregator Interop | **Accepted** | Sibling-repo `Sharbh Hub` + `Sharbh Gateway` (`metered`/`pack`), `DSSE`+`TUF`, HF & OpenCode Zen/Go `Interop` | `MIT` | [design/platforms.md](../design/platforms.md) |
 | [ADR-0015](./0015-plugin.md) | Unified Plugin Ecosystem | **Accepted** | `plugin.toml` + `JCS` + `BLAKE3`, `srx-mcp`, `Cedar`, `UiSlotTree`, `ADR-0014` `DSSE`/`TUF`, `WASI 0.3` (`0G`/`v0.4.0`) | `MIT` / `Apache-2.0 WITH LLVM-exception` | [design/plugins.md](../design/plugins.md) |
+| [ADR-0016](./0016-blobs.md) | Content-Verified Blob and Torrent Distribution | **Accepted** | `iroh 1.7.0` + `iroh-blobs 0.105.0` (`ring`), `hub_download.rs`, `BEP 52` codec (`librqbit 9.1.0` excluded) | `MIT` / `Apache-2.0` | [design/blobs.md](../design/blobs.md) |
 
 ## Trade-offs and Future Enhancements Matrix
 
@@ -77,6 +79,7 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | [ADR-0013](./0013-arcade.md) | WebGL2 only; DOM HUD; no `#r=` replay in M1 and M2 | Classic normal-DOM pure-CSS fallback; `sha256` SRI airlock | Standalone `srx-arcade` (`forbid`) + `srx-arcade-sys` (`deny`) | Titles 2–4, WebGPU, `#r=` replay, submodule aggregation |
 | [ADR-0014](./0014-platforms.md) | External aggregators lack wire-verifiable `ZDR`; sibling repo sync | 3-tier `ZdrAssurance`, `srx-proxy` body checks, `UserPinned`, JCS golden vectors | Sibling repos (`hub`, `gateway`); static Hub pre-GA | Outbound `tokio-rustls`, `4 MiB` chunk verify, quantization canaries, `WASI 0.3` manifests |
 | [ADR-0015](./0015-plugin.md) | No `v0.1.0` hosted store or compiled Tree-sitter; macOS/Windows strict hook floor | Static `Sharbh Hub` + custom `Tap`, `.scm` + `syntect`, hook lifting, `Tier 1` microVM | Reuse `srx-mcp`, `srx-kit`, `srx-policy`, `srx-store`, `srx-verify`, `ADR-0014` | `srx-ptc`, `toBytes` resume, `wasmCloud`, `M-of-N` taps |
+| [ADR-0016](./0016-blobs.md) | No live public BitTorrent peer-wire in default `v0.3.0`; `BEP 9` omits `piece layers` | `iroh-blobs 0.105.0` + `hub_download.rs` + `.torrent` export; `V2WirePeersUnsupported` fail-closed | First-party `BEP 52` codec + `BlobSwarm`; fork or clean-room `iroh` fallback | Phase 5 `--features blob-bt`, Windows AppContainer, `--anchor`, safetensors |
 
 ## Dependency Map to `/egm-draft` Specs
 
@@ -97,6 +100,7 @@ flowchart LR
     ADR13["ADR-0013: Procedural 3D Arcade"] --> S13["srx-arcade + srx-arcade-sys (WebGL2 airlock)"]
     ADR14["ADR-0014: Dedicated Platforms"] --> S14["Sharbh Hub + Gateway + HF/OpenCode Interop"]
     ADR15["ADR-0015: Unified Plugin Ecosystem"] --> S15["plugin.toml + JCS + UiSlotTree + DSSE/TUF + WASI 0.3"]
+    ADR16["ADR-0016: Blob and Torrent Distribution"] --> S16["iroh-blobs + BEP 52 codec + hub_download (librqbit 9.1.0 excluded)"]
 ```
 
 ## Cross-References
