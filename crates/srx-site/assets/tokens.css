@@ -1633,6 +1633,11 @@ table code { overflow-wrap: normal; white-space: nowrap; }
 .contain-result-card { margin: 1.25rem 0; border: 1px solid var(--srx-border-strong); border-radius: var(--srx-r-md); padding: 1rem; background: var(--srx-panel); }
 .contain-result-card pre { margin: 0.65rem 0; padding: 0.85rem; overflow-x: auto; border-radius: var(--srx-r-sm); background: var(--srx-band); border: 1px solid var(--srx-border); user-select: all; }
 .contain-disclaimer { font-size: 0.82rem; margin: 0.5rem 0 0; }
+.contain-hero code, .contain-xray summary code, .contain-audit code { white-space: nowrap; display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: bottom; }
+@media (max-width: 599px) {
+  .contain-xray summary code { font-size: 0.76rem; }
+  .contain-result-card pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
 @media (prefers-reduced-motion: reduce) { .contain-pill, .contain-tab { transition: none; } }
 @media print {
   .contain-nav, .contain-tabs, .contain-xray { display: none; }

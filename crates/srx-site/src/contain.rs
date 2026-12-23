@@ -61,7 +61,7 @@ fn render_stage(catalog: &ContainCatalog, sc: &ContainScenario, id_prefix: &str)
 
     format!(
         "<fieldset class=\"contain-stage\">\n\
-<legend class=\"contain-legend\">Step through Beat 1, Beat 2, Undo, and Normal edit (0 B JS)</legend>\n\
+<legend class=\"contain-legend\">2-beat containment stage (0 B JS)</legend>\n\
 <input class=\"contain-radio\" type=\"radio\" name=\"{name}\" id=\"{id_b1}\">\
 <input class=\"contain-radio\" type=\"radio\" name=\"{name}\" id=\"{id_b2}\" checked>\
 <input class=\"contain-radio\" type=\"radio\" name=\"{name}\" id=\"{id_undo}\">\
