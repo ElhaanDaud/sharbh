@@ -2255,6 +2255,13 @@ async fn pipe_cli_kv_quant_q8_0_overrides_default_and_reports_telemetry() {
     }
     assert!(saw_done, "expected terminal chunk on q8_0 stream");
     assert!(!out.is_empty(), "expected non-empty output on q8_0 stream");
+    let (post_backend, post_quant, post_bytes) = client.last_kv_telemetry();
+    assert_eq!(post_backend.as_deref(), Some("native"));
+    assert_eq!(post_quant.as_deref(), Some("Q8_0"));
+    assert!(
+        post_bytes.is_some_and(|b| b > 0),
+        "expected post-infer kv_cache_bytes > 0 on q8_0, got {post_bytes:?}"
+    );
 
     drop(client);
     let _ = child.kill();
@@ -2320,6 +2327,13 @@ async fn pipe_cli_kv_quant_q4_0_overrides_default_and_reports_telemetry() {
     }
     assert!(saw_done, "expected terminal chunk on q4_0 stream");
     assert!(!out.is_empty(), "expected non-empty output on q4_0 stream");
+    let (post_backend, post_quant, post_bytes) = client.last_kv_telemetry();
+    assert_eq!(post_backend.as_deref(), Some("native"));
+    assert_eq!(post_quant.as_deref(), Some("Q4_0"));
+    assert!(
+        post_bytes.is_some_and(|b| b > 0),
+        "expected post-infer kv_cache_bytes > 0 on q4_0, got {post_bytes:?}"
+    );
 
     drop(client);
     let _ = child.kill();
@@ -2372,4 +2386,73 @@ async fn local_worker_returns_unsupported_model_arch_without_crashing() {
     let _ = child.kill();
     let _ = child.wait();
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn pipe_infer_updates_kv_cache_bytes_q4_lt_q8() {
+    let dir = temp_test_dir("gguf-kv-bytes-cmp");
+    let gguf_path = dir.join("tiny-llama-cmp.gguf");
+    write_tiny_real_llama_gguf(&gguf_path);
+    let load_timeout = if cfg!(feature = "local-infer-metal") {
+        Duration::from_secs(90)
+    } else {
+        Duration::from_secs(30)
+    };
+
+    let mut observed = Vec::new();
+    for (flag_val, expected_label) in [("q8_0", "Q8_0"), ("q4_0", "Q4_0")] {
+        let (mut child, client) = spawn_local_worker_with_args(&["--kv-quant", flag_val]);
+        assert!(
+            tokio::time::timeout(
+                load_timeout,
+                client.load(gguf_path.to_string_lossy().into_owned())
+            )
+            .await
+            .unwrap_or_else(|_| panic!("load {flag_val} timed out"))
+            .unwrap_or_else(|e| panic!("load {flag_val}: {e}"))
+        );
+        let (_req_id, mut rx) = client
+            .infer_stream(WorkerInferReq {
+                req_id: 99,
+                model_label: "local".to_owned(),
+                prompt: "hello".to_owned(),
+                max_tokens: 4,
+                grammar: GrammarConstraint::None,
+                intent: ModelIntent::Quick,
+                cache_retention: CacheRetention::Default,
+            })
+            .await
+            .unwrap_or_else(|e| panic!("infer_stream {flag_val}: {e}"));
+        let mut saw_done = false;
+        while let Some(item) = tokio::time::timeout(Duration::from_secs(30), rx.recv())
+            .await
+            .unwrap_or_else(|_| panic!("{flag_val} infer_stream timed out"))
+        {
+            if item
+                .unwrap_or_else(|e| panic!("{flag_val} chunk: {e}"))
+                .done
+            {
+                saw_done = true;
+                break;
+            }
+        }
+        assert!(saw_done, "{flag_val} missing done chunk");
+        let (backend, quant, bytes) = client.last_kv_telemetry();
+        assert_eq!(backend.as_deref(), Some("native"));
+        assert_eq!(quant.as_deref(), Some(expected_label));
+        let b = bytes.unwrap_or_else(|| panic!("{flag_val} missing kv_cache_bytes"));
+        assert!(b > 0, "{flag_val} expected kv_cache_bytes > 0");
+        observed.push(b);
+        drop(client);
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        observed[1] < observed[0],
+        "expected Q4_0 kv_cache_bytes ({}) < Q8_0 ({})",
+        observed[1],
+        observed[0]
+    );
 }

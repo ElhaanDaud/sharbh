@@ -2598,6 +2598,22 @@ mod serve_impl {
         }
 
         let active_device = state.active_device.lock().ok().and_then(|g| g.clone());
+        let (kv_backend, kv_quant, kv_cache_bytes) = if is_local_pipe {
+            state
+                .kv_telemetry
+                .lock()
+                .ok()
+                .map(|kv| {
+                    (
+                        kv.kv_backend.clone(),
+                        kv.kv_quant.clone(),
+                        kv.kv_cache_bytes,
+                    )
+                })
+                .unwrap_or((None, None, None))
+        } else {
+            (None, None, None)
+        };
         let elapsed_ms = started.elapsed().as_millis() as u64;
         let receipt = build_compute_receipt(
             *uuid_v4_like_bytes(req_id, &req.session),
@@ -2607,6 +2623,9 @@ mod serve_impl {
             req.cache_retention,
             is_local_pipe,
             active_device.as_deref(),
+            kv_backend.as_deref(),
+            kv_quant.as_deref(),
+            kv_cache_bytes,
             last_usage.as_ref(),
             elapsed_ms,
             now_ns(),
@@ -2668,6 +2687,9 @@ mod serve_impl {
         retention: CacheRetention,
         is_local_pipe: bool,
         active_device: Option<&str>,
+        kv_backend: Option<&str>,
+        kv_quant: Option<&str>,
+        kv_cache_bytes: Option<u64>,
         last_usage: Option<&srx_llm::LlmUsage>,
         elapsed_ms: u64,
         created_ns: i64,
@@ -2681,6 +2703,9 @@ mod serve_impl {
                 "cache_miss_reason": u.cache_miss_reason,
                 "cached_input_tokens": u.cached_input_tokens,
                 "input_tokens": u.input_tokens,
+                "kv_backend": kv_backend,
+                "kv_cache_bytes": kv_cache_bytes,
+                "kv_quant": kv_quant,
                 "kv_slot_id": kv_slot_id,
                 "output_tokens": u.output_tokens,
                 "prefix_hash_hex": prefix_hash_hex,
@@ -2688,6 +2713,9 @@ mod serve_impl {
             .to_string(),
             None => serde_json::json!({
                 "active_device": active_device,
+                "kv_backend": kv_backend,
+                "kv_cache_bytes": kv_cache_bytes,
+                "kv_quant": kv_quant,
                 "kv_slot_id": kv_slot_id,
                 "prefix_hash_hex": prefix_hash_hex,
             })
@@ -3015,6 +3043,9 @@ mod serve_impl {
                 CacheRetention::Default,
                 true,
                 Some("metal"),
+                Some("native"),
+                Some("Q8_0"),
+                Some(4096),
                 Some(&usage),
                 123,
                 456,
@@ -3024,6 +3055,9 @@ mod serve_impl {
             let j_quick: serde_json::Value = serde_json::from_str(&r_quick.ext_jcs)
                 .unwrap_or_else(|e| panic!("invalid ext_jcs: {e}"));
             assert_eq!(j_quick["kv_slot_id"], 1);
+            assert_eq!(j_quick["kv_backend"], "native");
+            assert_eq!(j_quick["kv_quant"], "Q8_0");
+            assert_eq!(j_quick["kv_cache_bytes"], 4096);
             assert_eq!(j_quick["cached_input_tokens"], 96);
             assert_eq!(j_quick["input_tokens"], 120);
             assert_eq!(j_quick["output_tokens"], 16);
@@ -3038,6 +3072,9 @@ mod serve_impl {
                 CacheRetention::None,
                 true,
                 Some("metal"),
+                Some("native"),
+                Some("Q8_0"),
+                Some(4096),
                 Some(&usage),
                 50,
                 60,
@@ -3055,9 +3092,15 @@ mod serve_impl {
                 false,
                 None,
                 None,
+                None,
+                None,
+                None,
                 10,
                 20,
             );
+            let j_remote: serde_json::Value = serde_json::from_str(&r_remote.ext_jcs)
+                .unwrap_or_else(|e| panic!("invalid remote ext_jcs: {e}"));
+            assert!(j_remote["kv_quant"].is_null());
             assert_eq!(r_remote.target_id, "edit_predict");
             let j_remote: serde_json::Value = serde_json::from_str(&r_remote.ext_jcs)
                 .unwrap_or_else(|e| panic!("invalid ext_jcs: {e}"));

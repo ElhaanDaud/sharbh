@@ -706,30 +706,23 @@ async fn main() -> ExitCode {
                             };
                             model.generate_stream(&infer_cloned, &cancel_cloned, |chunk| {
                                 let _ = chunk_tx.blocking_send(chunk);
-                            })
+                            })?;
+                            let kv_tel = collect_kv_telemetry(Some(model));
+                            let total_bytes =
+                                model.weight_bytes.saturating_add(kv_tel.2.unwrap_or(0));
+                            let used_mib = (total_bytes / (1024 * 1024)).max(1) as u32;
+                            let dev_label = model.device_label().to_owned();
+                            Ok((used_mib, Some(dev_label), kv_tel))
                         });
 
                         let mut sent_done = false;
+                        let mut pending_done: Option<StreamChunk> = None;
                         while let Some(chunk) = chunk_rx.recv().await {
                             if cancel.is_cancelled() {
                                 break;
                             }
                             if chunk.done {
-                                let still_owned = st
-                                    .active_streams
-                                    .lock()
-                                    .ok()
-                                    .and_then(|mut g| g.remove(&stream_id))
-                                    .is_some();
-                                if still_owned {
-                                    st.send(
-                                        CMD_WORKER_INFER,
-                                        Some(stream_id),
-                                        WorkerEvent::Chunk { chunk },
-                                    )
-                                    .await;
-                                }
-                                sent_done = true;
+                                pending_done = Some(chunk);
                                 break;
                             }
                             st.send(
@@ -739,8 +732,32 @@ async fn main() -> ExitCode {
                             )
                             .await;
                         }
+                        drop(chunk_rx);
 
                         let gen_res = gen_task.await;
+                        if let Some(done_chunk) = pending_done
+                            && !cancel.is_cancelled()
+                        {
+                            if let Ok(Ok((used_mib, active_device, kv_tel))) = &gen_res {
+                                st.emit_headroom(*used_mib, active_device.clone(), kv_tel.clone())
+                                    .await;
+                            }
+                            let still_owned = st
+                                .active_streams
+                                .lock()
+                                .ok()
+                                .and_then(|mut g| g.remove(&stream_id))
+                                .is_some();
+                            if still_owned {
+                                st.send(
+                                    CMD_WORKER_INFER,
+                                    Some(stream_id),
+                                    WorkerEvent::Chunk { chunk: done_chunk },
+                                )
+                                .await;
+                            }
+                            sent_done = true;
+                        }
                         if !sent_done && !cancel.is_cancelled() {
                             let (code, message) = match gen_res {
                                 Ok(Err(LlmError::GrammarRejected)) => (
@@ -754,7 +771,7 @@ async fn main() -> ExitCode {
                                 Err(join_err) => {
                                     ("llm_unavailable".to_owned(), join_err.to_string())
                                 }
-                                Ok(Ok(())) => (
+                                Ok(Ok(_)) => (
                                     "llm_unavailable".to_owned(),
                                     "stream ended without terminal chunk".to_owned(),
                                 ),
