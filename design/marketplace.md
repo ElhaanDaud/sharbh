@@ -344,7 +344,7 @@ Master positioning, pricing boundaries, and launch gates live in [gtm.md](./gtm.
 
 #### Wave 2 (`v0.2.0` — `FF-173`, After Layer 1 and Layer 2 Prerequisites)
 
-5. `SharbhDev/hub` (submodule `hub`, `Modify`) — Generate `<= 100`-row, `<= 120 KiB` gzip, `0 B JS` HTML shards with inline `<details id="<slug>">` and CSS `:target`, separate display shard metadata from the `< 2 MiB` trust snapshot, and apply `Yanked`/`Tombstone` visibility rules.
+5. `SharbhDev/hub` (submodule `hub`, `Modify — Done`) — Added decoupled `shards/*.json` digest commits, `<= 100`-row and `<= 120 KiB` `0 B JS` `marketplace/` HTML pages with inline `<details id="<slug>">` and CSS `:target`, `Yanked`/`Tombstone` visibility rules, and `pages.yml` CI verification.
 6. [hub.rs](../crates/srx-proto/src/hub.rs) and [version.rs](../crates/srx-proto/src/version.rs) (`Modify — Done`) — Reserved RPC `0x0F80..=0x0F9F`, added `CapFlags::MARKET_V1 = 1 << 20`, and added `#![no_std]` display-shard wire types.
 7. [hub.rs](../crates/srx/src/hub.rs) (`Modify — Done`) — Implemented offline in-memory `srx hub search` over verified `< 2 MiB` snapshots with copyable `srx plugin add` commands.
 
