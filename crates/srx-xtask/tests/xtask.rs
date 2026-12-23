@@ -2417,6 +2417,20 @@ fn release_workflow_crates_io_publish_order_and_provenance_are_valid() {
         !workflow.contains("subject-path: dist/v"),
         "release.yml must not use subject-path directory glob"
     );
+    for needle in [
+        "ubuntu-22.04-arm",
+        "windows-11-arm",
+        "x86_64-unknown-linux-musl",
+        "aarch64-unknown-linux-musl",
+        "cargo xtask release smoke",
+        "sharbh-alpha.rb",
+        "sharbh-alpha.json",
+    ] {
+        assert!(
+            workflow.contains(needle),
+            "release.yml missing required native/channel entry '{needle}'"
+        );
+    }
 
     let root_toml = fs::read_to_string(repo_root.join("Cargo.toml"))
         .unwrap_or_else(|e| panic!("read root Cargo.toml: {e}"));
