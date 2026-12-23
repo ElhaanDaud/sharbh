@@ -1,6 +1,6 @@
 //! Declarative remote pane layout sanitization (`FF-113`, `TC-34`, `specs/compute.md` §6.3).
 
-use crate::{RemoteError, validate_short_id};
+use crate::{RemoteError, is_bidi_or_invisible, validate_short_id};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
@@ -13,7 +13,7 @@ pub const MAX_LAYOUT_DEPTH: usize = 8;
 /// Maximum total panes permitted in a restored remote layout snapshot.
 pub const MAX_LAYOUT_PANES: usize = 64;
 
-const FORBIDDEN_LAYOUT_KEYS: &[&str] = &[
+const NORMALIZED_FORBIDDEN_LAYOUT_KEYS: &[&str] = &[
     "command",
     "cmd",
     "argv",
@@ -24,15 +24,22 @@ const FORBIDDEN_LAYOUT_KEYS: &[&str] = &[
     "env",
     "environment",
     "secret",
-    "secret_key",
+    "secretkey",
     "token",
     "password",
-    "password_hash",
-    "private_key",
-    "api_key",
+    "passwordhash",
+    "privatekey",
+    "apikey",
     "credentials",
     "cookie",
     "authorization",
+    "authtoken",
+    "accesstoken",
+    "refreshtoken",
+    "bearertoken",
+    "clientsecret",
+    "sshkey",
+    "sessioncookie",
 ];
 
 /// Split axis for one pane layout node.
@@ -79,8 +86,12 @@ fn check_forbidden_keys(value: &Value, path: &str, depth: usize) -> Result<(), R
     match value {
         Value::Object(map) => {
             for (key, child) in map {
-                let lower = key.to_ascii_lowercase();
-                if FORBIDDEN_LAYOUT_KEYS.contains(&lower.as_str()) {
+                let normalized: String = key
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric())
+                    .map(|c| c.to_ascii_lowercase())
+                    .collect();
+                if NORMALIZED_FORBIDDEN_LAYOUT_KEYS.contains(&normalized.as_str()) {
                     return Err(RemoteError::SecretRejected(format!(
                         "forbidden field '{key}' at '{path}'"
                     )));
@@ -151,6 +162,11 @@ pub fn sanitize_and_validate_layout(
         return Err(RemoteError::InvalidInput(format!(
             "layout JSON exceeds {MAX_LAYOUT_JSON_BYTES} bytes"
         )));
+    }
+    if raw_json.chars().any(is_bidi_or_invisible) {
+        return Err(RemoteError::InvalidInput(
+            "layout JSON contains forbidden BiDi or invisible characters".to_owned(),
+        ));
     }
     if matches!(
         matcher.scan(raw_json.as_bytes()),

@@ -1,7 +1,7 @@
 //! Ephemeral cloud VM recipes (`TrustedRepoHead` `.srx/config.toml`) and `cloud_leases`
 //! lifecycle manager (`FF-112`, `specs/compute.md` §6.3).
 
-use crate::{RemoteError, validate_short_id};
+use crate::{RemoteError, validate_cli_identifier, validate_short_id};
 use serde::{Deserialize, Serialize};
 use srx_proto::ConfigLayer;
 use srx_store::{CloudLeaseRecord, KernelStore};
@@ -52,10 +52,25 @@ struct RawConfigFile {
 }
 
 fn validate_recipe(recipe: &EnvironmentRecipe) -> Result<(), RemoteError> {
-    validate_short_id("recipe name", &recipe.name, 64)?;
-    validate_short_id("provider", &recipe.provider, 64)?;
-    validate_short_id("region", &recipe.region, 64)?;
+    validate_cli_identifier("recipe name", &recipe.name, 64)?;
+    validate_cli_identifier("provider", &recipe.provider, 64)?;
+    validate_cli_identifier("region", &recipe.region, 64)?;
     validate_short_id("image", &recipe.image, 256)?;
+    if recipe.image.starts_with('-')
+        || recipe.image.contains("..")
+        || recipe.image.chars().any(|c| {
+            c.is_whitespace()
+                || matches!(
+                    c,
+                    '\\' | ';' | '|' | '&' | '$' | '`' | '\'' | '"' | '<' | '>'
+                )
+        })
+    {
+        return Err(RemoteError::InvalidInput(format!(
+            "image '{}' contains forbidden CLI or shell characters",
+            recipe.image
+        )));
+    }
     if recipe.cpu_cores == 0
         || recipe.cpu_cores > MAX_CLOUD_CPU_CORES
         || recipe.memory_mib < 256
@@ -138,7 +153,7 @@ impl<'a> CloudLeaseManager<'a> {
         now_ns: i64,
     ) -> Result<CloudLeaseRecord, RemoteError> {
         validate_recipe(recipe)?;
-        validate_short_id("client_token", client_token, 128)?;
+        validate_cli_identifier("client_token", client_token, 128)?;
         if !approval.user_global_opt_in {
             return Err(RemoteError::OptInRequired);
         }
@@ -181,7 +196,7 @@ impl<'a> CloudLeaseManager<'a> {
 
     /// Marks a lease `active` with its cloud instance identifier.
     pub fn activate_lease(&self, lease_id: Uuid, instance_id: &str) -> Result<bool, RemoteError> {
-        validate_short_id("instance_id", instance_id, 128)?;
+        validate_cli_identifier("instance_id", instance_id, 128)?;
         self.store
             .update_cloud_lease_state(lease_id, "active", 0, Some(instance_id))
             .map_err(|e| RemoteError::Storage(e.to_string()))

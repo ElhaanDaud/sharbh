@@ -1,7 +1,9 @@
 //! Loopback-only `host-oauth` PKCE `S256` broker (`FF-118`).
 //! Keeps all OAuth state handling outside `srx-store` with zero HTTP deps in storage.
 
-use crate::{RemoteError, base64url_encode_no_pad, sha256_bytes, validate_short_id};
+use crate::{
+    RemoteError, base64url_encode_no_pad, is_bidi_or_invisible, sha256_bytes, validate_short_id,
+};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use subtle::ConstantTimeEq;
@@ -91,8 +93,18 @@ fn is_valid_s256_challenge(ch: &str) -> bool {
 fn is_valid_provider_host(host: &str) -> bool {
     !host.is_empty()
         && host.len() <= 253
+        && !host.starts_with('-')
+        && !host.starts_with('.')
+        && !host.ends_with('.')
+        && !host.contains("..")
         && !host.chars().any(|c| {
-            c.is_control() || c.is_whitespace() || matches!(c, '/' | '\\' | '@' | '?' | '#')
+            c.is_control()
+                || c.is_whitespace()
+                || is_bidi_or_invisible(c)
+                || matches!(
+                    c,
+                    '/' | '\\' | '@' | '?' | '#' | ':' | '%' | ';' | '<' | '>' | '"' | '\'' | '`'
+                )
         })
 }
 
@@ -169,6 +181,7 @@ impl HostOAuthBroker {
         code_verifier: &str,
         now_secs: i64,
     ) -> Result<String, RemoteError> {
+        validate_short_id("state", state, 128)?;
         if self.consumed.contains_key(state) {
             return Err(RemoteError::NonceReplayed);
         }

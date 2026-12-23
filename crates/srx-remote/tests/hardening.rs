@@ -334,3 +334,212 @@ fn layout_cloud_and_dispatch_enforce_size_duplicate_dangling_active_and_transpor
         Err(RemoteError::InvalidInput(_))
     ));
 }
+
+#[test]
+fn ssh_prunes_stale_staged_refs_caps_pending_refs_and_rejects_flag_or_bidi_target() {
+    use srx_remote::MAX_STAGED_REFS;
+
+    let sk = SigningKey::from_bytes(&[0x71; 32]);
+    let host_ver = ProtoVersion { major: 1, minor: 2 };
+    let act =
+        TransactionalSshActivator::new(sk.verifying_key().to_bytes(), host_ver, "releases/v1", 10);
+
+    for bad_target in ["-oProxyCommand=x", "prod\u{202E}1", "a;b"] {
+        assert!(
+            matches!(
+                act.upload_candidate_bytes(bad_target, b"bin".to_vec()),
+                Err(RemoteError::InvalidInput(_))
+            ),
+            "expected reject for target_id={bad_target:?}"
+        );
+    }
+
+    let bin = b"srxd-cap-bin";
+    act.upload_candidate_bytes("t1", bin.to_vec())
+        .unwrap_or_else(|e| panic!("upload t1: {e}"));
+    let digest = sha256(bin);
+    let mut last_ref = String::new();
+    let mut last_plan = None;
+    for i in 1..=MAX_STAGED_REFS {
+        let plan = sign_remote_server_plan(
+            &sk,
+            RemoteServerPlan {
+                target_id: "t1".to_owned(),
+                binary_sha256: digest,
+                ed25519_sig: [0u8; 64],
+                min_protocol_ver: ProtoVersion { major: 1, minor: 0 },
+                release_epoch_ns: 10 + i as i64,
+                health_timeout_ms: 1_000,
+            },
+        );
+        last_ref =
+            poll_ready(act.stage_and_verify(&plan)).unwrap_or_else(|e| panic!("stage {i}: {e}"));
+        last_plan = Some(plan);
+    }
+    let overflow_plan = sign_remote_server_plan(
+        &sk,
+        RemoteServerPlan {
+            target_id: "t1".to_owned(),
+            binary_sha256: digest,
+            ed25519_sig: [0u8; 64],
+            min_protocol_ver: ProtoVersion { major: 1, minor: 0 },
+            release_epoch_ns: 10 + MAX_STAGED_REFS as i64 + 1,
+            health_timeout_ms: 1_000,
+        },
+    );
+    assert!(matches!(
+        poll_ready(act.stage_and_verify(&overflow_plan)),
+        Err(RemoteError::InvalidInput(_))
+    ));
+    // Activating the newest plan prunes all older refs, making room for overflow_plan.
+    let latest = last_plan.unwrap_or_else(|| panic!("missing last_plan"));
+    poll_ready(act.activate_with_rollback(&latest, &last_ref))
+        .unwrap_or_else(|e| panic!("activate latest: {e}"));
+    assert!(poll_ready(act.stage_and_verify(&overflow_plan)).is_ok());
+}
+
+#[test]
+fn wsl_blocks_vmaddr_any_zero_secret_bad_paths_and_flag_distro() {
+    let bin = b"srx-wsl-relay-fixture";
+    let digest = sha256(bin);
+    assert!(matches!(
+        WslTransportBinding::Vsock {
+            cid: u32::MAX,
+            port: 7842
+        }
+        .validate_binding(),
+        Err(RemoteError::VsockRequired(_))
+    ));
+    assert!(matches!(
+        WslTransportBinding::Vsock {
+            cid: 2,
+            port: u32::MAX
+        }
+        .validate_binding(),
+        Err(RemoteError::VsockRequired(_))
+    ));
+    for (name, path) in [
+        ("-d", "/usr/local/bin/srx-wsl"),
+        ("Ubuntu", "/"),
+        ("Ubuntu", "/usr/local/bin/"),
+        ("Ubuntu", "/usr/local/bin/srx\u{202E}wsl"),
+    ] {
+        let spec = WslDistroSpec {
+            name: name.to_owned(),
+            relay_binary_path: path.into(),
+            expected_sha256: digest,
+            binding: WslTransportBinding::Vsock { cid: 2, port: 7842 },
+            run_login_shell_profile: false,
+        };
+        assert!(
+            matches!(
+                verify_wsl_launch(&spec, bin),
+                Err(RemoteError::InvalidInput(_))
+            ),
+            "expected reject for ({name:?}, {path:?})"
+        );
+    }
+    let sk = SigningKey::from_bytes(&[0x62; 32]);
+    let ch = WslAuthChallenge {
+        nonce: [0x33; 32],
+        cid: 2,
+        port: 7842,
+    };
+    assert!(matches!(
+        sign_wsl_challenge(&sk, &[0u8; 32], &ch),
+        Err(RemoteError::InvalidInput(_))
+    ));
+    assert!(matches!(
+        sign_wsl_challenge(
+            &sk,
+            b"0123456789abcdef",
+            &WslAuthChallenge {
+                cid: u32::MAX,
+                ..ch.clone()
+            }
+        ),
+        Err(RemoteError::VsockRequired(_))
+    ));
+}
+
+#[test]
+fn oauth_layout_cloud_and_dispatch_block_bidi_normalized_secrets_and_cli_flags() {
+    let mut broker = HostOAuthBroker::new(HostOAuthBrokerConfig {
+        bind_addr: "127.0.0.1:48083"
+            .parse()
+            .unwrap_or_else(|e| panic!("addr: {e}")),
+        state_ttl_secs: 60,
+        max_pending_states: 4,
+    })
+    .unwrap_or_else(|e| panic!("broker: {e}"));
+    let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+    let challenge =
+        compute_pkce_s256_challenge(verifier).unwrap_or_else(|e| panic!("challenge: {e}"));
+    for bad_host in [
+        "evil.com:8443",
+        "-bad.com",
+        ".bad.com",
+        "bad.com.",
+        "bad..com",
+        "bad\u{202E}.com",
+        "bad%00.com",
+    ] {
+        assert!(
+            matches!(
+                broker.begin_session("ok-state", &challenge, bad_host, 100),
+                Err(RemoteError::InvalidInput(_))
+            ),
+            "expected reject for provider_host={bad_host:?}"
+        );
+    }
+    assert!(matches!(
+        broker.complete_exchange("bad\u{202E}state", verifier, 100),
+        Err(RemoteError::InvalidInput(_))
+    ));
+
+    let matcher = LinearSecretMatcher::new();
+    for key in [
+        "api-key",
+        "apiKey",
+        "auth_token",
+        "private-key",
+        "client_secret",
+    ] {
+        let json = format!(
+            "{{\"schema_version\":1,\"host_id\":\"h\",\"workspace_name\":\"w\",\"captured_ns\":1,\"panes\":[{{\"pane_id\":\"p1\",\"title\":\"A\",\"weight_pct\":100,\"{key}\":\"x\"}}]}}"
+        );
+        assert!(
+            matches!(
+                sanitize_and_validate_layout(&json, &matcher),
+                Err(RemoteError::SecretRejected(_))
+            ),
+            "expected SecretRejected for key={key}"
+        );
+    }
+    let bidi_json = "{\"schema_version\":1,\"host_id\":\"h\u{202E}\",\"workspace_name\":\"w\",\"captured_ns\":1,\"panes\":[]}";
+    assert!(matches!(
+        sanitize_and_validate_layout(bidi_json, &matcher),
+        Err(RemoteError::InvalidInput(_))
+    ));
+
+    let oci_toml = "[environment_recipes.dev]\nprovider=\"hetzner\"\nregion=\"eu-central\"\nimage=\"ghcr.io/sharbh/dev:v1\"\ncpu_cores=2\nmemory_mib=512\ndefault_ttl_secs=60\nmax_spend_micro_usd=100\n";
+    assert!(parse_environment_recipes(oci_toml, ConfigLayer::TrustedRepoHead).is_ok());
+    let bad_img_toml = "[environment_recipes.dev]\nprovider=\"hetzner\"\nregion=\"eu-central\"\nimage=\"--privileged\"\ncpu_cores=2\nmemory_mib=512\ndefault_ttl_secs=60\nmax_spend_micro_usd=100\n";
+    assert!(matches!(
+        parse_environment_recipes(bad_img_toml, ConfigLayer::TrustedRepoHead),
+        Err(RemoteError::InvalidInput(_))
+    ));
+
+    let mut router = FederatedDispatchRouter::new();
+    for bad_id in ["-oProxyCommand=x", "host;rm", "host\u{202E}1"] {
+        assert!(matches!(
+            router.register_host(FederatedHostSpec {
+                host_id: bad_id.to_owned(),
+                transport: "ssh".to_owned(),
+                healthy: true,
+                egress_required: EgressTier::LanVpnMesh,
+            }),
+            Err(RemoteError::InvalidInput(_))
+        ));
+    }
+}

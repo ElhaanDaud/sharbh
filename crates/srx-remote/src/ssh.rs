@@ -1,7 +1,7 @@
 //! Transactional managed remote `srxd` activation and rollback (`FF-111`, `TC-33`,
 //! `specs/compute.md` §6.2).
 
-use crate::{RemoteError, hex_encode, sha256_bytes, validate_short_id};
+use crate::{RemoteError, hex_encode, sha256_bytes, validate_cli_identifier, validate_short_id};
 use async_trait::async_trait;
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
@@ -15,19 +15,11 @@ const REMOTE_SRXD_DOMAIN: &[u8] = b"SRX-REMOTE-SRXD-V1\0";
 pub const MAX_STAGED_BINARY_BYTES: usize = 128 * 1024 * 1024;
 /// Maximum distinct staging targets tracked simultaneously.
 pub const MAX_STAGED_TARGETS: usize = 64;
+/// Maximum pending staged artifact refs tracked simultaneously.
+pub const MAX_STAGED_REFS: usize = 256;
 
 fn validate_target_id(target_id: &str) -> Result<(), RemoteError> {
-    validate_short_id("target_id", target_id, 128)?;
-    if target_id.contains('/')
-        || target_id.contains('\\')
-        || target_id.contains("..")
-        || target_id.chars().any(char::is_whitespace)
-    {
-        return Err(RemoteError::InvalidInput(format!(
-            "target_id '{target_id}' contains forbidden path or whitespace characters"
-        )));
-    }
-    Ok(())
+    validate_cli_identifier("target_id", target_id, 128)
 }
 
 /// Signed upgrade plan uploaded to a versioned remote staging path (`specs/compute.md` §6.2).
@@ -234,12 +226,20 @@ impl ManagedRemoteServer for TransactionalSshActivator {
                 plan.target_id
             )));
         }
+        let active_epoch = st.active_epoch_ns;
+        st.staged_refs
+            .retain(|_, a| a.release_epoch_ns > active_epoch);
         let staged_ref = format!(
             "staging/{}/{}-{}",
             plan.target_id,
             plan.release_epoch_ns,
             &hex_encode(&actual_digest)[..12]
         );
+        if !st.staged_refs.contains_key(&staged_ref) && st.staged_refs.len() >= MAX_STAGED_REFS {
+            return Err(RemoteError::InvalidInput(format!(
+                "maximum staged refs ({MAX_STAGED_REFS}) reached"
+            )));
+        }
         st.staged_refs.insert(
             staged_ref.clone(),
             StagedArtifact {
@@ -256,6 +256,7 @@ impl ManagedRemoteServer for TransactionalSshActivator {
         plan: &RemoteServerPlan,
         staged_ref: &str,
     ) -> Result<(), RemoteError> {
+        validate_short_id("staged_ref", staged_ref, 256)?;
         let mut st = self
             .state
             .lock()
@@ -302,6 +303,8 @@ impl ManagedRemoteServer for TransactionalSshActivator {
                 plan.health_timeout_ms
             )));
         }
+        let new_epoch = st.active_epoch_ns;
+        st.staged_refs.retain(|_, a| a.release_epoch_ns > new_epoch);
         Ok(())
     }
 }

@@ -33,8 +33,8 @@ pub use oauth::{
     PkceSessionTicket, compute_pkce_s256_challenge,
 };
 pub use ssh::{
-    MAX_STAGED_BINARY_BYTES, MAX_STAGED_TARGETS, ManagedRemoteServer, RemoteServerPlan,
-    TransactionalSshActivator, sign_remote_server_plan,
+    MAX_STAGED_BINARY_BYTES, MAX_STAGED_REFS, MAX_STAGED_TARGETS, ManagedRemoteServer,
+    RemoteServerPlan, TransactionalSshActivator, sign_remote_server_plan,
 };
 pub use wsl::{
     MAX_WSL_RELAY_BINARY_BYTES, MIN_WSL_SECRET_BYTES, WslAuthChallenge, WslAuthResponse,
@@ -128,14 +128,55 @@ pub(crate) fn base64url_encode_no_pad(bytes: &[u8]) -> String {
     out
 }
 
+pub(crate) fn is_bidi_or_invisible(c: char) -> bool {
+    matches!(
+        c,
+        '\u{202A}'..='\u{202E}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{200E}'
+            | '\u{200F}'
+            | '\u{061C}'
+            | '\u{200B}'..='\u{200D}'
+            | '\u{FEFF}'
+    )
+}
+
 pub(crate) fn validate_short_id(
     label: &str,
     value: &str,
     max_len: usize,
 ) -> Result<(), RemoteError> {
-    if value.trim().is_empty() || value.len() > max_len || value.chars().any(char::is_control) {
+    if value.trim().is_empty()
+        || value.len() > max_len
+        || value
+            .chars()
+            .any(|c| c.is_control() || is_bidi_or_invisible(c))
+    {
         return Err(RemoteError::InvalidInput(format!(
-            "{label} must be 1..={max_len} bytes without control chars"
+            "{label} must be 1..={max_len} bytes without control or BiDi chars"
+        )));
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_cli_identifier(
+    label: &str,
+    value: &str,
+    max_len: usize,
+) -> Result<(), RemoteError> {
+    validate_short_id(label, value, max_len)?;
+    if value.starts_with('-')
+        || value.contains("..")
+        || value.chars().any(|c| {
+            c.is_whitespace()
+                || matches!(
+                    c,
+                    '/' | '\\' | ';' | '|' | '&' | '$' | '`' | '\'' | '"' | '<' | '>'
+                )
+        })
+    {
+        return Err(RemoteError::InvalidInput(format!(
+            "{label} '{value}' contains forbidden CLI, path, or whitespace characters"
         )));
     }
     Ok(())

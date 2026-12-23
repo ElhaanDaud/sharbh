@@ -1,7 +1,7 @@
 //! WSL 2 guest relay SHA-256 verification and `vsock` mutual Ed25519/HMAC challenge
 //! (`FF-110`, `TC-32`, `specs/compute.md` §6.1).
 
-use crate::{RemoteError, sha256_bytes, validate_short_id};
+use crate::{RemoteError, is_bidi_or_invisible, sha256_bytes, validate_cli_identifier};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
@@ -16,6 +16,8 @@ const WSL_CHALLENGE_DOMAIN: &[u8] = b"SRX-WSL-VSOCK-V1\0";
 pub const MAX_WSL_RELAY_BINARY_BYTES: usize = 128 * 1024 * 1024;
 /// Minimum required byte length for the WSL `vsock` mutual-auth HMAC secret.
 pub const MIN_WSL_SECRET_BYTES: usize = 16;
+const VMADDR_CID_ANY: u32 = u32::MAX;
+const VMADDR_PORT_ANY: u32 = u32::MAX;
 
 /// IPC transport binding requested by a WSL 2 guest relay.
 /// Only authenticated `Vsock` is accepted; TCP and loopback binds fail closed.
@@ -28,10 +30,14 @@ pub enum WslTransportBinding {
 }
 
 impl WslTransportBinding {
-    /// Rejects non-`vsock` bindings and zero CID/port values.
+    /// Rejects non-`vsock` bindings and zero/wildcard CID/port values.
     pub fn validate_binding(&self) -> Result<(u32, u32), RemoteError> {
         match self {
-            Self::Vsock { cid, port } if *cid > 0 && *port > 0 => Ok((*cid, *port)),
+            Self::Vsock { cid, port }
+                if *cid > 0 && *cid != VMADDR_CID_ANY && *port > 0 && *port != VMADDR_PORT_ANY =>
+            {
+                Ok((*cid, *port))
+            }
             Self::Vsock { cid, port } => Err(RemoteError::VsockRequired(format!(
                 "invalid vsock cid={cid} port={port}"
             ))),
@@ -60,16 +66,20 @@ pub fn verify_wsl_launch(
     spec: &WslDistroSpec,
     actual_binary_bytes: &[u8],
 ) -> Result<(u32, u32), RemoteError> {
-    validate_short_id("wsl distro name", &spec.name, 128)?;
+    validate_cli_identifier("wsl distro name", &spec.name, 128)?;
     let Some(raw_path) = spec.relay_binary_path.to_str() else {
         return Err(RemoteError::InvalidInput(
             "WSL relay binary path must be valid UTF-8".to_owned(),
         ));
     };
     if raw_path.is_empty()
+        || raw_path == "/"
+        || raw_path.ends_with('/')
         || !raw_path.starts_with('/')
         || raw_path.contains('\\')
-        || raw_path.chars().any(char::is_control)
+        || raw_path
+            .chars()
+            .any(|c| c.is_control() || is_bidi_or_invisible(c))
         || raw_path.split('/').any(|seg| seg == "..")
         || spec
             .relay_binary_path
@@ -134,6 +144,11 @@ fn compute_challenge_hmac(secret: &[u8], msg: &[u8]) -> Result<[u8; 32], RemoteE
             "WSL shared secret must be at least {MIN_WSL_SECRET_BYTES} bytes"
         )));
     }
+    if secret.iter().all(|&b| b == 0) {
+        return Err(RemoteError::InvalidInput(
+            "WSL shared secret must not be all-zero".to_owned(),
+        ));
+    }
     let mut mac = HmacSha256::new_from_slice(secret)
         .map_err(|_| RemoteError::InvalidInput("invalid HMAC key".to_owned()))?;
     mac.update(msg);
@@ -149,9 +164,13 @@ pub fn sign_wsl_challenge(
     shared_secret: &[u8],
     challenge: &WslAuthChallenge,
 ) -> Result<WslAuthResponse, RemoteError> {
-    if challenge.cid == 0 || challenge.port == 0 {
+    if challenge.cid == 0
+        || challenge.cid == VMADDR_CID_ANY
+        || challenge.port == 0
+        || challenge.port == VMADDR_PORT_ANY
+    {
         return Err(RemoteError::VsockRequired(
-            "challenge cid and port must be non-zero".to_owned(),
+            "challenge cid and port must be non-zero and non-wildcard".to_owned(),
         ));
     }
     if challenge.nonce == [0u8; 32] {
@@ -175,14 +194,23 @@ pub fn verify_wsl_challenge(
     challenge: &WslAuthChallenge,
     response: &WslAuthResponse,
 ) -> Result<(), RemoteError> {
-    if challenge.cid == 0 || challenge.port == 0 {
+    if challenge.cid == 0
+        || challenge.cid == VMADDR_CID_ANY
+        || challenge.port == 0
+        || challenge.port == VMADDR_PORT_ANY
+    {
         return Err(RemoteError::VsockRequired(
-            "challenge cid and port must be non-zero".to_owned(),
+            "challenge cid and port must be non-zero and non-wildcard".to_owned(),
         ));
     }
     if challenge.nonce == [0u8; 32] {
         return Err(RemoteError::InvalidInput(
             "WSL auth challenge nonce must not be all-zero".to_owned(),
+        ));
+    }
+    if verifying_key.to_bytes() == [0u8; 32] {
+        return Err(RemoteError::SignatureInvalid(
+            "WSL verifying key must not be all-zero".to_owned(),
         ));
     }
     let msg = challenge_bytes(challenge);

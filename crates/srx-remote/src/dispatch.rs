@@ -1,6 +1,6 @@
 //! Federated `--on <server>` dispatch router (`FF-122`, `task_leases.target_host_id`).
 
-use crate::{RemoteError, validate_short_id};
+use crate::{RemoteError, validate_cli_identifier, validate_short_id};
 use serde::{Deserialize, Serialize};
 use srx_proto::EgressTier;
 use std::collections::BTreeMap;
@@ -44,7 +44,7 @@ impl FederatedDispatchRouter {
 
     /// Registers or updates one federated remote host definition.
     pub fn register_host(&mut self, host: FederatedHostSpec) -> Result<(), RemoteError> {
-        validate_short_id("host_id", &host.host_id, 128)?;
+        validate_cli_identifier("host_id", &host.host_id, 128)?;
         validate_short_id("transport", &host.transport, 32)?;
         if !ALLOWED_FEDERATED_TRANSPORTS.contains(&host.transport.as_str()) {
             return Err(RemoteError::InvalidInput(format!(
@@ -69,7 +69,7 @@ impl FederatedDispatchRouter {
         host_egress: EgressTier,
         now_ns: i64,
     ) -> Result<FederatedLeaseAssignment, RemoteError> {
-        validate_short_id("target_host_id", target_host_id, 128)?;
+        validate_cli_identifier("target_host_id", target_host_id, 128)?;
         if host_egress == EgressTier::AirgapLocal {
             return Err(RemoteError::AirgapBlocked(format!(
                 "remote dispatch '--on {target_host_id}' blocked in AirgapLocal"
