@@ -19,6 +19,7 @@ This directory contains Sharbh architecture and technical design documents. Exte
 | [diligence.md](./diligence.md) | M0 CISO discovery interview guide, scoring rubric, and 90-second technical angel diligence checklist. |
 | [faq.md](./faq.md) | Enterprise security, zero-custody, licensing, and Design Partner pilot FAQ for M0 CISO calls. |
 | [proof.md](./proof.md) | Deterministic 4-layer offline security containment proof (`srx verify drill`, `sharbh.attack-proof/v1`), runtime seam fixes, and signed multi-OS web receipts. |
+| [showcase.md](./showcase.md) | "Attack vs. Contain" Live Showcase: `0 B` JS `/showcase/` + 4 static scenario permalinks, safe offline `srx demo`, `srx demo --live` bridge, and optional Phase 2 WASM airlock. |
 | [narrative.md](./narrative.md) | Canonical Trinity narrative architecture: 90/10 stop-loss arc, Eight Flight Rules, 3-Rung ladder, cultural airlock, and visual registers. |
 | [voice.md](./voice.md) | Operational Verbal Identity Kit spec for `brand/VOICE.md` across `sharbh`, `shulni`, and `prangri` (locked taglines, phonetics, social caps, `Apache-2.0` guardrails). |
 | [pitch.md](./pitch.md) | Sharbh Trinity pitch deck (`.pptx`, `.pdf`, audio, video), signed release lane, and `/investors/` web presentation. |
