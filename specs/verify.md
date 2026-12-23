@@ -914,3 +914,6 @@ Every invariant below is mandatory and fail-closed.
 | [`2612.18102v1`](https://arxiv.org/abs/2612.18102v1) | `baseline` | [fuzzing](../research/fuzzing.md) | Evaluates `VVAH` scanners on controllable synthetic faults with `two-halves` checks. |
 | [`2612.28153v1`](https://arxiv.org/abs/2612.28153v1) | `baseline` | [fuzzing](../research/fuzzing.md) | Emits read-only scanner results as `SARIF` plus `VerificationEnvelope` records. |
 | [`2612.25697v1`](https://arxiv.org/abs/2612.25697v1) | `threat` | [orchestration](../research/orchestration.md) | Demands deterministic `VerificationEnvelope` test evidence before merging security fixes. |
+| [`10.1145/3832239`](https://doi.org/10.1145/3832239) | `adopt` | [verification](../research/verification.md) | KaPilot guides LLM-assisted Kani harness generation for audited unsafe leaf crates. |
+| [`10.1145/3763174`](https://doi.org/10.1145/3763174) | `validate` | [verification](../research/verification.md) | AutoVerus backs deterministic Verus proof lanes for automated Rust proof synthesis. |
+| [`10.1109/sp63933.2026.00060`](https://doi.org/10.1109/sp63933.2026.00060) | `validate` | [fuzzing](../research/fuzzing.md) | deepSURF supports fuzzing LLM-augmented harnesses over unsafe Rust parser crates. |

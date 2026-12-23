@@ -1077,3 +1077,4 @@ CI enforces every row below before merging changes to `srx-policy`, `srx-sandbox
 | [`2612.26660v1`](https://arxiv.org/abs/2612.26660v1) | `threat` | [security](../research/security.md) | Marks external issue text as untrusted before `srx-verify` security lanes run. |
 | [`2612.19426v1`](https://arxiv.org/abs/2612.19426v1) | `baseline` | [terminal](../research/terminal.md) | Emits redacted `srx-pty` command-trace events for offline `Cedar` policy audits. |
 | [`2612.22547v1`](https://arxiv.org/abs/2612.22547v1) | `threat` | [editor](../research/editor.md) | Runs Sharbh plugins inside `WASI 0.3` sandboxes instead of Node extension hosts. |
+| [`2603.02277v3`](https://arxiv.org/abs/2603.02277v3) | `threat` | [security](../research/security.md) | Container-escape risks require microVM isolation (`ADR-0008`) for untrusted runs. |

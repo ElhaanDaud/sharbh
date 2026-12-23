@@ -1190,3 +1190,4 @@ pub trait ForgeProvider: Send + Sync + 'static {
 | [`2608.05493v1`](https://arxiv.org/abs/2608.05493v1) | `baseline` | [decoding](../research/decoding.md) | Permits optional repo grammars for structured outputs behind strict size limits. |
 | [`2608.10137v2`](https://arxiv.org/abs/2608.10137v2) | `validate` | [decoding](../research/decoding.md) | Tracks lightweight bias-correction options for future `srx-llm` structured decode. |
 | [`2609.39869v1`](https://arxiv.org/abs/2609.39869v1) | `baseline` | [decoding](../research/decoding.md) | Favors explicit schema prompts until local models need grammar-aligned decoding. |
+| [`2602.05892v3`](https://arxiv.org/abs/2602.05892v3) | `validate` | [agents](../research/agents.md) | ContextBench tracks recall, precision, and read efficiency separately inside `srx-index`. |

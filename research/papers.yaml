@@ -210,6 +210,35 @@
   relation: validate
   sharbh_components: "ADEMark, srx-oracle"
   summary: Trajectory-aware benchmarking selects representative SWE tasks from execution traces instead of pass-fail matrices alone.
+- id: 2602.05892v3
+  canonical_id: arxiv:2602.05892
+  channel: arxiv
+  title: "ContextBench: A Benchmark for Context Retrieval in Coding Agents"
+  authors:
+    - Han Li
+    - Letian Zhu
+    - Bohan Zhang
+    - Rili Feng
+    - Jiaming Wang
+    - Yue Pan
+    - Earl T. Barr
+    - Federica Sarro
+    - Zhaoyang Chu
+    - He Ye
+  published: 2026-02-05
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.LG
+  abs_url: https://arxiv.org/abs/2602.05892v3
+  pdf_url: https://arxiv.org/pdf/2602.05892v3
+  doi: null
+  domain: agents
+  subdomain: context-retrieval-evaluation
+  trust_tier: T1
+  grade_confidence: high
+  relation: validate
+  sharbh_components: "srx-index, srx-agent"
+  summary: "ContextBench evaluates intermediate context recall, precision, and efficiency across 1,136 coding agent tasks."
 - id: 2511.16858v3
   canonical_id: arxiv:2511.16858
   channel: arxiv
@@ -1308,6 +1337,36 @@
   relation: adopt
   sharbh_components: "srx-sandbox, srx-policy"
   summary: Agent Security is a Systems Problem argues models must be treated as untrusted components under system invariants.
+- id: 2603.02277v3
+  canonical_id: arxiv:2603.02277
+  channel: arxiv
+  title: Quantifying Frontier LLM Capabilities for Container Sandbox Escape
+  authors:
+    - Rahul Marchand
+    - Art O Cathain
+    - Jerome Wynne
+    - Philippos Maximos Giavridis
+    - Stuart Jennings
+    - Freddy Tuxworth
+    - Tolga H. Dur
+    - Sam Deverett
+    - John Wilkinson
+    - Jason Gwartz
+    - Harry Coppock
+  published: 2026-03-01
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.CR
+  abs_url: https://arxiv.org/abs/2603.02277v3
+  pdf_url: https://arxiv.org/pdf/2603.02277v3
+  doi: null
+  domain: security
+  subdomain: container-sandbox-escape
+  trust_tier: T1
+  grade_confidence: high
+  relation: threat
+  sharbh_components: "srx-sandbox, srx-jail"
+  summary: SANDBOXESCAPEBENCH tests whether frontier LLMs escape Docker and OCI containers through misconfigurations or kernel flaws.
 - id: 2603.12277v6
   canonical_id: arxiv:2603.12277
   channel: arxiv
@@ -1953,6 +2012,62 @@
   relation: validate
   sharbh_components: "srx-verify, Verus"
   summary: VeruSteer learns dynamic repair ordering across Verus compiler and solver diagnostics during Rust proof repair.
+- id: 10.1145/3832239
+  canonical_id: doi:10.1145/3832239
+  channel: doi
+  title: "KaPilot: LLM-Assisted Generation of Kani Specifications for Unsafe Rust Verification"
+  authors:
+    - Minghua Wang
+    - Yuxi Ling
+    - Mingzhi Gao
+    - Yuwei Liu
+    - Lin Huang
+  published: 2026-10-01
+  venue: Proceedings of the ACM on Software Engineering
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1145/3832239
+  pdf_url: null
+  doi: 10.1145/3832239
+  domain: verification
+  subdomain: kani-unsafe-rust
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-verify, srx-sandbox-sys"
+  summary: KaPilot uses LLMs to draft Kani formal verification harnesses for unsafe Rust code blocks.
+- id: 10.1145/3763174
+  canonical_id: doi:10.1145/3763174
+  channel: doi
+  title: "AutoVerus: Automated Proof Generation for Rust Code"
+  authors:
+    - Chenyuan Yang
+    - Xuheng Li
+    - Md Rakib Hossain Misu
+    - Jianan Yao
+    - Weidong Cui
+    - Yeyun Gong
+    - Chris Hawblitzel
+    - Shuvendu Lahiri
+    - Jacob R. Lorch
+    - Shuai Lu
+    - Fan Yang
+    - Ziqiao Zhou
+    - Shan Lu
+  published: 2025-10-09
+  venue: Proceedings of the ACM on Programming Languages
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1145/3763174
+  pdf_url: null
+  doi: 10.1145/3763174
+  domain: verification
+  subdomain: verus-proof-synthesis
+  trust_tier: T1
+  grade_confidence: high
+  relation: validate
+  sharbh_components: "srx-verify, srx-kernel"
+  summary: AutoVerus automates iterative Verus proof generation and repair for safe Rust modules.
 - id: 10.1145/3735592
   canonical_id: doi:10.1145/3735592
   channel: doi
@@ -3379,6 +3494,27 @@
   relation: validate
   sharbh_components: srx-verify
   summary: Reports that roughly 20 percent of OSS-Fuzz projects stay stuck in build-failure states and proposes automated repair for continuous fuzzing breakages.
+- id: 10.1109/sp63933.2026.00060
+  canonical_id: doi:10.1109/sp63933.2026.00060
+  channel: doi
+  title: "deepSURF: Detecting Memory Safety Vulnerabilities in Rust Through Fuzzing LLM-Augmented Harnesses"
+  authors:
+    - Georgios C. Androutsopoulos
+    - Antonio Bianchi
+  published: 2026-05-18
+  venue: 2026 IEEE Symposium on Security and Privacy (SP)
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1109/sp63933.2026.00060
+  pdf_url: null
+  doi: 10.1109/sp63933.2026.00060
+  domain: fuzzing
+  subdomain: rust-memory-safety-fuzzing
+  trust_tier: T1
+  grade_confidence: high
+  relation: validate
+  sharbh_components: srx-verify
+  summary: deepSURF pairs LLM-augmented fuzz harnesses with Rust fuzzing to detect memory safety flaws.
 - id: 2604.12232v1
   canonical_id: arxiv:2604.12232
   channel: arxiv

@@ -1,5 +1,5 @@
 schema: sharbh.research-catalog/v1
-updated: 2026-12-22
+updated: 2026-12-23
 domains:
   - slug: agents
     title: Coding Agents and ADE Benchmarks
@@ -395,6 +395,27 @@ swept:
     admitted: 3
     rejected: 0
     notes: "Closed agents adopt-relation floor (>=3) with peer-reviewed ACI, CodeAct programmatic tool calling, and OpenHands event-stream runtime papers."
+  - from: 2026-12-20
+    to: 2026-12-23
+    run: 2026-12-23
+    battery: full
+    domains:
+      - agents
+      - orchestration
+      - security
+      - verification
+      - memory
+      - decoding
+      - crdt
+      - fuzzing
+      - editor
+      - terminal
+      - transport
+      - voice
+    hits_evaluated: 95
+    admitted: 5
+    rejected: 3
+    notes: "Closed second full-battery 12-domain recent sweep across OpenAlex and CrossRef/arXiv via srx-research (95 hits, 5 admitted, 3 rejected, marginal yield 0.048)."
 papers:
   - canonical_id: arxiv:2310.06770
     pinned_id: "2310.06770"
@@ -6368,7 +6389,7 @@ papers:
       - id: C2
         claim: Strict IPC boundaries isolate optional services outside the resident kernel trusted computing base.
         evidence: SOSP 1995 L4 analysis shows minimal kernel scope improves fault containment and IPC speed.
-        sharbh_implication: Run index, voice, and verification engines as separate worker processes outside `srxd`.
+        sharbh_implication: "Run index, voice, and verification engines as separate worker processes outside `srxd`."
         target_artifact: specs/kernel.md
     limitations: Operating-system kernel measurements do not translate linearly to userspace daemon IPC.
     cache_pdf_sha256: null
@@ -7651,7 +7672,7 @@ papers:
         sharbh_implication: Align `srx-verify` custom protocol and IPC fuzz harnesses with `LibAFL` Rust traits.
         target_artifact: specs/verify.md
       - id: C2
-        claim: Pure-Rust fuzz stages separate corpus, feedback, and mutator logic without C++ runtime links.
+        claim: "Pure-Rust fuzz stages separate corpus, feedback, and mutator logic without C++ runtime links."
         evidence: ACM CCS 2022 design defines portable Rust trait modules across Unix and embedded targets.
         sharbh_implication: Ship modular pure-Rust fuzz lanes inside `srx-verify` with zero C++ toolchain linkage.
         target_artifact: features/verification.md
@@ -9855,6 +9876,236 @@ papers:
     cache_pdf_sha256: null
     cache_text_sha256: null
     admitted_on: 2026-12-23
+  - canonical_id: doi:10.1145/3832239
+    pinned_id: 10.1145/3832239
+    channel: doi
+    title: "KaPilot: LLM-Assisted Generation of Kani Specifications for Unsafe Rust Verification"
+    authors:
+      - Minghua Wang
+      - Yuxi Ling
+      - Mingzhi Gao
+      - Yuwei Liu
+      - Lin Huang
+    published: 2026-10-01
+    venue: Proceedings of the ACM on Software Engineering
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/3832239
+    pdf_url: null
+    doi: 10.1145/3832239
+    code_url: null
+    domain: verification
+    subdomain: kani-unsafe-rust
+    sharbh_components:
+      - srx-verify
+      - srx-sandbox-sys
+    target_artifacts:
+      - specs/verify.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: KaPilot uses LLMs to draft Kani formal verification harnesses for unsafe Rust code blocks.
+    claims:
+      - id: C1
+        claim: LLM-assisted Kani harness generation accelerates bounded model checking of unsafe Rust leaf crates.
+        evidence: Peer-reviewed PACMSE 2026 publication evaluates KaPilot specification generation for unsafe Rust code.
+        sharbh_implication: Generate candidate Kani harnesses for audited unsafe leaf crates inside `srx-verify`.
+        target_artifact: specs/verify.md
+    limitations: ""
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1145/3763174
+    pinned_id: 10.1145/3763174
+    channel: doi
+    title: "AutoVerus: Automated Proof Generation for Rust Code"
+    authors:
+      - Chenyuan Yang
+      - Xuheng Li
+      - Md Rakib Hossain Misu
+      - Jianan Yao
+      - Weidong Cui
+      - Yeyun Gong
+      - Chris Hawblitzel
+      - Shuvendu Lahiri
+      - Jacob R. Lorch
+      - Shuai Lu
+      - Fan Yang
+      - Ziqiao Zhou
+      - Shan Lu
+    published: 2025-10-09
+    venue: Proceedings of the ACM on Programming Languages
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/3763174
+    pdf_url: null
+    doi: 10.1145/3763174
+    code_url: null
+    domain: verification
+    subdomain: verus-proof-synthesis
+    sharbh_components:
+      - srx-verify
+      - srx-kernel
+    target_artifacts:
+      - specs/verify.md
+    relation: validate
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: AutoVerus automates iterative Verus proof generation and repair for safe Rust modules.
+    claims:
+      - id: C1
+        claim: Automated Verus proof synthesis reduces manual annotation effort on verified Rust modules.
+        evidence: Peer-reviewed PACMPL 2025 paper documents AutoVerus proof generation workflows for Rust code.
+        sharbh_implication: Keep `srx-verify` proof lanes deterministic so future agent runs synthesize checkable Verus proofs.
+        target_artifact: specs/verify.md
+    limitations: ""
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1109/sp63933.2026.00060
+    pinned_id: 10.1109/sp63933.2026.00060
+    channel: doi
+    title: "deepSURF: Detecting Memory Safety Vulnerabilities in Rust Through Fuzzing LLM-Augmented Harnesses"
+    authors:
+      - Georgios C. Androutsopoulos
+      - Antonio Bianchi
+    published: 2026-05-18
+    venue: 2026 IEEE Symposium on Security and Privacy (SP)
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1109/sp63933.2026.00060
+    pdf_url: null
+    doi: 10.1109/sp63933.2026.00060
+    code_url: null
+    domain: fuzzing
+    subdomain: rust-memory-safety-fuzzing
+    sharbh_components:
+      - srx-verify
+    target_artifacts:
+      - specs/verify.md
+    relation: validate
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: deepSURF pairs LLM-augmented fuzz harnesses with Rust fuzzing to detect memory safety flaws.
+    claims:
+      - id: C1
+        claim: Fuzzing LLM-augmented Rust harnesses exposes memory safety flaws across complex library APIs.
+        evidence: Peer-reviewed IEEE S&P 2026 paper reports deepSURF vulnerability discovery results on Rust crates.
+        sharbh_implication: Run coverage-guided fuzz harnesses over unsafe FFI and parser crates inside `srx-verify`.
+        target_artifact: specs/verify.md
+    limitations: ""
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: arxiv:2603.02277
+    pinned_id: 2603.02277v3
+    channel: arxiv
+    title: Quantifying Frontier LLM Capabilities for Container Sandbox Escape
+    authors:
+      - Rahul Marchand
+      - Art O Cathain
+      - Jerome Wynne
+      - Philippos Maximos Giavridis
+      - Stuart Jennings
+      - Freddy Tuxworth
+      - Tolga H. Dur
+      - Sam Deverett
+      - John Wilkinson
+      - Jason Gwartz
+      - Harry Coppock
+    published: 2026-03-01
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.CR
+    abs_url: https://arxiv.org/abs/2603.02277v3
+    pdf_url: https://arxiv.org/pdf/2603.02277v3
+    doi: null
+    code_url: null
+    domain: security
+    subdomain: container-sandbox-escape
+    sharbh_components:
+      - srx-sandbox
+      - srx-jail
+    target_artifacts:
+      - specs/sandbox.md
+    relation: threat
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: SANDBOXESCAPEBENCH tests whether frontier LLMs escape Docker and OCI containers through misconfigurations or kernel flaws.
+    claims:
+      - id: C1
+        claim: "Frontier LLMs identify and exploit container misconfigurations, privilege errors, and kernel flaws to escape."
+        evidence: "Nested CTF benchmark spans misconfiguration, privilege, kernel, and orchestration escape paths."
+        sharbh_implication: Back high-risk untrusted runs with microVM isolation (`ADR-0008`) instead of containers alone.
+        target_artifact: specs/sandbox.md
+    limitations: ""
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: arxiv:2602.05892
+    pinned_id: 2602.05892v3
+    channel: arxiv
+    title: "ContextBench: A Benchmark for Context Retrieval in Coding Agents"
+    authors:
+      - Han Li
+      - Letian Zhu
+      - Bohan Zhang
+      - Rili Feng
+      - Jiaming Wang
+      - Yue Pan
+      - Earl T. Barr
+      - Federica Sarro
+      - Zhaoyang Chu
+      - He Ye
+    published: 2026-02-05
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.LG
+    abs_url: https://arxiv.org/abs/2602.05892v3
+    pdf_url: https://arxiv.org/pdf/2602.05892v3
+    doi: null
+    code_url: null
+    domain: agents
+    subdomain: context-retrieval-evaluation
+    sharbh_components:
+      - srx-index
+      - srx-agent
+    target_artifacts:
+      - specs/agent.md
+    relation: validate
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "ContextBench evaluates intermediate context recall, precision, and efficiency across 1,136 coding agent tasks."
+    claims:
+      - id: C1
+        claim: Complex agent scaffolds yield marginal context-retrieval gains while LLMs favor recall over precision.
+        evidence: "Evaluates four LLMs and five coding agents on 1,136 tasks from 66 repositories across eight languages."
+        sharbh_implication: "Track recall, precision, and read efficiency separately inside `srx-index` rather than prompt bloat."
+        target_artifact: specs/agent.md
+    limitations: ""
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
 rejected:
   - canonical_id: arxiv:2612.26821
     title: "Triptych: Benchmarking LLM Agents on RTL Bugs with Linked Root Causes, Assertions, and Stimuli"
@@ -10038,3 +10289,24 @@ rejected:
     reason_code: OFF_DOMAIN
     reason: Generic SVG illustration generator falls outside Sharbh orchestration scope.
     evaluated_on: 2026-12-21
+  - canonical_id: doi:10.48550/arxiv.2612.01540
+    title: "MedSWE-Bench: A Benchmark for Biomedical Software Engineering Agents"
+    url: https://doi.org/10.48550/arxiv.2612.01540
+    source_domain: agents
+    reason_code: OFF_DOMAIN
+    reason: Biomedical software engineering benchmark falls outside Sharbh ADE scope.
+    evaluated_on: 2026-12-23
+  - canonical_id: doi:10.48550/arxiv.2511.20109
+    title: "CLIMATEAGENT: Multi-Agent Orchestration for Complex Climate Data Science Workflows"
+    url: https://doi.org/10.48550/arxiv.2511.20109
+    source_domain: orchestration
+    reason_code: OFF_DOMAIN
+    reason: Climate data science workflow orchestration falls outside Sharbh scope.
+    evaluated_on: 2026-12-23
+  - canonical_id: doi:10.3390/ijgi14120468
+    title: Geometry-Aware CRDTs for Efficient Collaborative Geospatial Editing
+    url: https://doi.org/10.3390/ijgi14120468
+    source_domain: crdt
+    reason_code: OFF_DOMAIN
+    reason: Geospatial geometry CRDTs fall outside Sharbh collaborative code editing.
+    evaluated_on: 2026-12-23
