@@ -3192,6 +3192,18 @@ sources:
     last_checked_ref: null
     last_release_tag: 0.50.0
     last_polled_at: 2026-12-20
+  - slug: huggingface
+    name: Hugging Face (Hub and Inference Providers)
+    track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
+    verdict: Interop
+    license: Proprietary hosted platform (Hub storage and Inference Providers router; model weights carry individual upstream lice...
+    dossier_path: dossiers/huggingface/README.md
+    local_checkout: null
+    upstream_repo: null
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: hyperfine
     name: Hyperfine
     track: "Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)"
@@ -4956,6 +4968,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: 2026-12-20
+  - slug: opencode-zen
+    name: OpenCode Zen / Go
+    track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
+    verdict: Interop
+    license: Proprietary commercial SaaS model gateway and subscription tiers (separate from the MIT OpenCode CLI/ADE audited in d...
+    dossier_path: dossiers/opencode-zen/README.md
+    local_checkout: null
+    upstream_repo: null
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: opencompass
     name: OpenCompass
     track: "Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses"
@@ -101365,6 +101389,206 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: 960e1f32b45bc6a7
+  - id: FEAT-HUGGINGFACE-001
+    kind: feature
+    source_slug: huggingface
+    source_name: Hugging Face (Hub and Inference Providers)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: OpenAI-compatible router
+    summary: "Exposes POST /v1/chat/completions and POST /v1/embeddings, plus audio and multimodal partner routes."
+    origin: dossier
+    origin_ref: dossiers/huggingface/README.md#L41
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c3e81e3fc3c48478
+  - id: FEAT-HUGGINGFACE-002
+    kind: feature
+    source_slug: huggingface
+    source_name: Hugging Face (Hub and Inference Providers)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Partner aggregation
+    summary: "Routes language-model traffic across serverless partners (for example Together AI, Cerebras, Fireworks, DeepInfra, Fal.ai, and Replicate) with zero extra platform markup."
+    origin: dossier
+    origin_ref: dossiers/huggingface/README.md#L42
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 348eeb20a1d27abb
+  - id: FEAT-HUGGINGFACE-003
+    kind: feature
+    source_slug: huggingface
+    source_name: Hugging Face (Hub and Inference Providers)
+    verdict: Interop
+    domain: Token Optimization
+    title: Dynamic auto routing
+    summary: "Evaluates price, time-to-first-token (TTFT), throughput, and error rates to select an upstream host."
+    origin: dossier
+    origin_ref: dossiers/huggingface/README.md#L43
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d4566d45a9b3a0db
+  - id: FEAT-HUGGINGFACE-004
+    kind: feature
+    source_slug: huggingface
+    source_name: Hugging Face (Hub and Inference Providers)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Explicit provider pinning
+    summary: Suffixes like :together pin traffic to one named partner and fail if that partner does not host the model.
+    origin: dossier
+    origin_ref: dossiers/huggingface/README.md#L44
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5a20bc97ab1de6cb
+  - id: FEAT-HUGGINGFACE-005
+    kind: feature
+    source_slug: huggingface
+    source_name: Hugging Face (Hub and Inference Providers)
+    verdict: Interop
+    domain: Token Optimization
+    title: Hub credit tiers
+    summary: "Pro, Team, and Enterprise subscriptions include monthly inference credits applied toward partner token costs."
+    origin: dossier
+    origin_ref: dossiers/huggingface/README.md#L45
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e657bf2128728cac
+  - id: FEAT-HUGGINGFACE-006
+    kind: feature
+    source_slug: huggingface
+    source_name: Hugging Face (Hub and Inference Providers)
+    verdict: Interop
+    domain: Token Optimization
+    title: Gated repositories
+    summary: Gated model cards return 401 HTML or JSON responses until the user accepts license terms and supplies a scoped token.
+    origin: dossier
+    origin_ref: dossiers/huggingface/README.md#L46
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cb36b554ded24632
+  - id: FEAT-HUGGINGFACE-007
+    kind: feature
+    source_slug: huggingface
+    source_name: Hugging Face (Hub and Inference Providers)
+    verdict: Interop
+    domain: Token Optimization
+    title: Legacy weight risks
+    summary: Python pickle .bin files execute arbitrary code on load. GGUF files can embed untrusted Jinja2 tokenizer.chat_template strings.
+    origin: dossier
+    origin_ref: dossiers/huggingface/README.md#L47
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0f4182b4aa563e06
+  - id: FEAT-HUGGINGFACE-008
+    kind: feature
+    source_slug: huggingface
+    source_name: Hugging Face (Hub and Inference Providers)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Client dependency exclusion
+    summary: "Published mistralrs-core 0.8.1 pulls hf-hub and reqwest unconditionally, so Sharbh excludes hf-hub from default srx-llm builds (ADR-0011)."
+    origin: dossier
+    origin_ref: dossiers/huggingface/README.md#L48
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e979faa967d1c1d7
+  - id: FEAT-HUGGINGFACE-009
+    kind: feature
+    source_slug: huggingface
+    source_name: Hugging Face (Hub and Inference Providers)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: One OpenAI-compatible router URL unlocks many serverless open-weight partners at zero p...
+    summary: One OpenAI-compatible router URL unlocks many serverless open-weight partners at zero platform markup.
+    origin: dossier
+    origin_ref: dossiers/huggingface/README.md#L189
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: caf3e4548d672d27
+  - id: FEAT-HUGGINGFACE-010
+    kind: feature
+    source_slug: huggingface
+    source_name: Hugging Face (Hub and Inference Providers)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Hub hosts the broadest catalog of open-weight GGUF, safetensors, and ONNX model releases."
+    summary: "Hub hosts the broadest catalog of open-weight GGUF, safetensors, and ONNX model releases."
+    origin: dossier
+    origin_ref: dossiers/huggingface/README.md#L190
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f57db7e3752795d1
   - id: FEAT-HYPERFINE-001
     kind: feature
     source_slug: hyperfine
@@ -151625,6 +151849,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 39e69ba5625d05d5
+  - id: FEAT-OPENCODE-ZEN-001
+    kind: feature
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: OpenCode Zen (Pay-As-You-Go Console Credits)
+    summary: "Curated model gateway providing on-demand access to frontier models (for example Claude, GPT, and Gemini families) plus select open-weight and free models under one API key."
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L41
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 18b9f62386248f24
+  - id: FEAT-OPENCODE-ZEN-002
+    kind: feature
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Token Optimization
+    title: OpenCode Go (Flat-Rate Monthly Subscription)
+    summary: Fixed monthly plan targeting daily open-weight coding traffic (for example DeepSeek and Qwen families) with rolling usage limits rather than unbounded per-token billing.
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L42
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 64648dc79a601de6
+  - id: FEAT-OPENCODE-ZEN-003
+    kind: feature
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Token Optimization
+    title: Single-key billing consolidation
+    summary: Replaces separate vendor accounts with one Console credential billed per token (Zen) or monthly (Go).
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L43
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 75d4164197a8d856
+  - id: FEAT-OPENCODE-ZEN-004
+    kind: feature
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Rolling-window limits
+    summary: "When a Go subscription hits a rolling window cap, requests return rate-limit responses until the window resets rather than deleting account validity."
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L44
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a4ec6bef4f148583
+  - id: FEAT-OPENCODE-ZEN-005
+    kind: feature
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Zero local inference
+    summary: Both services operate strictly as cloud HTTPS endpoints and fail offline.
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L45
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 094f3c7e9cc3d0d4
+  - id: FEAT-OPENCODE-ZEN-006
+    kind: feature
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Combines pay-as-you-go frontier access (Zen) and flat-rate open-weight daily coding (Go...
+    summary: Combines pay-as-you-go frontier access (Zen) and flat-rate open-weight daily coding (Go) under one Console API key.
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L185
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d07af9015432fa4a
+  - id: FEAT-OPENCODE-ZEN-007
+    kind: feature
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Lowers onboarding friction for developers who prefer one consolidated bill and select f...
+    summary: Lowers onboarding friction for developers who prefer one consolidated bill and select free models for smoke tests.
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L186
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a116e30f0b1204a6
   - id: FEAT-OPENCOMPASS-001
     kind: feature
     source_slug: opencompass
@@ -277945,6 +278309,166 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: c7c78389391bde75
+  - id: PAIN-HUGGINGFACE-001
+    kind: pain-point
+    source_slug: huggingface
+    source_name: Hugging Face (Hub and Inference Providers)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Multi-tenant intermediary hop
+    summary: Adds an extra TLS hop and router failure domain between Sharbh and inference hardware partners.
+    origin: dossier
+    origin_ref: dossiers/huggingface/README.md#L112
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e4d687f8252031dd
+  - id: PAIN-HUGGINGFACE-002
+    kind: pain-point
+    source_slug: huggingface
+    source_name: Hugging Face (Hub and Inference Providers)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Closed router weights
+    summary: Exact dynamic routing scores and live partner health weights remain opaque server-side.
+    origin: dossier
+    origin_ref: dossiers/huggingface/README.md#L113
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a74f06a771e70618
+  - id: PAIN-HUGGINGFACE-003
+    kind: pain-point
+    source_slug: huggingface
+    source_name: Hugging Face (Hub and Inference Providers)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: No Sharbh DSSE signatures on upstream repos
+    summary: Community weights lack TUF anti-rollback metadata and DSSE v1 PAE Ed25519 provenance unless mirrored by a Sharbh Hub notary.
+    origin: dossier
+    origin_ref: dossiers/huggingface/README.md#L114
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2161fcb6c192bd24
+  - id: PAIN-HUGGINGFACE-004
+    kind: pain-point
+    source_slug: huggingface
+    source_name: Hugging Face (Hub and Inference Providers)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Separate weight license terms
+    summary: Hub access does not guarantee permissive SPDX licenses; curated Sharbh Hub manifests enforce P-13 allowlists independently.
+    origin: dossier
+    origin_ref: dossiers/huggingface/README.md#L115
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 09d07849d9decf8b
+  - id: PAIN-HUGGINGFACE-005
+    kind: pain-point
+    source_slug: huggingface
+    source_name: Hugging Face (Hub and Inference Providers)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Zero offline execution
+    summary: router.huggingface.co/v1 fails inside AirgapLocal repositories.
+    origin: dossier
+    origin_ref: dossiers/huggingface/README.md#L116
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7022a82333c0c753
+  - id: PAIN-HUGGINGFACE-006
+    kind: pain-point
+    source_slug: huggingface
+    source_name: Hugging Face (Hub and Inference Providers)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Never link hf-hub or Python SDKs inside the core ADE runtime.
+    summary: Never link hf-hub or Python SDKs inside the core ADE runtime.
+    origin: dossier
+    origin_ref: dossiers/huggingface/README.md#L200
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3f2bfa54e939ae99
+  - id: PAIN-HUGGINGFACE-007
+    kind: pain-point
+    source_slug: huggingface
+    source_name: Hugging Face (Hub and Inference Providers)
+    verdict: Interop
+    domain: Token Optimization
+    title: Never allow ambient HF_TOKEN reads inside worker processes or repo-level base_url overr...
+    summary: Never allow ambient HF_TOKEN reads inside worker processes or repo-level base_url overrides.
+    origin: dossier
+    origin_ref: dossiers/huggingface/README.md#L201
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 557f794ff25b1243
+  - id: PAIN-HUGGINGFACE-008
+    kind: pain-point
+    source_slug: huggingface
+    source_name: Hugging Face (Hub and Inference Providers)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Never accept pickle .bin weights, floating unpinned URLs, or silent :fastest / :cheapes..."
+    summary: "Never accept pickle .bin weights, floating unpinned URLs, or silent :fastest / :cheapest host switching."
+    origin: dossier
+    origin_ref: dossiers/huggingface/README.md#L202
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3367242f11d01058
   - id: PAIN-HYPERFINE-001
     kind: pain-point
     source_slug: hyperfine
@@ -306145,6 +306669,166 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 1e7723f18b3e2b0e
+  - id: PAIN-OPENCODE-ZEN-001
+    kind: pain-point
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Closed hosted service
+    summary: No self-hostable server binary or open routing weights ship for Console Zen or Go.
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L108
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1e5e868570bfb6b3
+  - id: PAIN-OPENCODE-ZEN-002
+    kind: pain-point
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Opaque rolling caps
+    summary: Undisclosed rolling-window formulas complicate exact pre-flight capacity planning for parallel agent waves.
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L109
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 26a200d6d2eb2064
+  - id: PAIN-OPENCODE-ZEN-003
+    kind: pain-point
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: No local/offline mode
+    summary: Both endpoints fail completely under AirgapLocal.
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L110
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: baf89c10ad91b8a1
+  - id: PAIN-OPENCODE-ZEN-004
+    kind: pain-point
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Multi-dialect complexity
+    summary: "Callers must match model families across /chat/completions, /messages, and /responses."
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L111
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d422decc161cdd20
+  - id: PAIN-OPENCODE-ZEN-005
+    kind: pain-point
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Adverse-selection pressure
+    summary: Heavy parallel fleets can trigger upstream throttling or tighter limits on flat-rate tiers.
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L112
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c1cf1df75be3ff5e
+  - id: PAIN-OPENCODE-ZEN-006
+    kind: pain-point
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Never spoof another client's User-Agent to bypass subscription terms of service."
+    summary: "Never spoof another client's User-Agent to bypass subscription terms of service."
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L196
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9b4673cacf646068
+  - id: PAIN-OPENCODE-ZEN-007
+    kind: pain-point
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Never spill exhausted monthly subscription windows onto paid pay-as-you-go credits sile...
+    summary: Never spill exhausted monthly subscription windows onto paid pay-as-you-go credits silently.
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L197
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 10f24157b34c82c1
+  - id: PAIN-OPENCODE-ZEN-008
+    kind: pain-point
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Never depend on a closed proprietary SaaS gateway for default or offline ADE workflows.
+    summary: Never depend on a closed proprietary SaaS gateway for default or offline ADE workflows.
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L198
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4f63af1ce0ea73b2
   - id: PAIN-OPENCOMPASS-001
     kind: pain-point
     source_slug: opencompass

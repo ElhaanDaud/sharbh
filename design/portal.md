@@ -5,7 +5,7 @@
 * **Version:** `0.0.1`
 * **Status:** Implemented (Wave 0–2 next-gen overhaul live: canonical Precision Foundry tokens, bilateral symmetry, 3-depth pure-CSS parallax, `studio.css` split, and single-origin `sharbh.dev` consolidation; Phase 3 `app.sharbh.dev` staged for `v0.3.0`)
 * **Standard:** ASD-STE100 Issue 9
-* **References:** [Concept Brief](./sharbh.md) | [Master Architecture](./architecture.md) | [GUI and Web Renderer](./renderer.md) | [Release Roadmap](./roadmap.md) | [Brand System](./brand.md) | [Design Index](../dossiers/README.md) | [Surfaces Spec](../specs/surfaces.md) | [Collab and Relay Spec](../specs/collab.md) | [Iconography](../brand/ICONOGRAPHY.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Concept Brief](./sharbh.md) | [Master Architecture](./architecture.md) | [GUI and Web Renderer](./renderer.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Brand System](./brand.md) | [Design Index](../dossiers/README.md) | [Surfaces Spec](../specs/surfaces.md) | [Collab and Relay Spec](../specs/collab.md) | [Iconography](../brand/ICONOGRAPHY.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -36,7 +36,7 @@ This document specifies the **Sharbh Unified Web Platform** across three separat
 | **Phase 0** | Pre-Build Hygiene (`0.0.x`) | Repository canonical files | Fix [features/matrix.md](../features/matrix.md) line 12 (`FF-001`–`FF-120` to `FF-001`–`FF-131`), add `/dist/` to [.gitignore](../.gitignore) and `srx-docgen` `SKIP_DIRS`, export `check_public_jargon_text`, and add `Lucide` (`ISC`) attribution to [NOTICE](../NOTICE). |
 | **Phase 1** | Separate GitHub Pages, Pure-HTML/CSS Website, Persona Tracks, Drills, and CI (`0.0.x`) | `sharbhdev.github.io/sharbh` + `sharbh.dev` | Flat standalone `crates/srx-site` (`--target gh-pages` and `--target website`), `crates/srx-xtask/**`, `.github/workflows/pages.yml`, `.github/workflows/website.yml`, parallel `docs.yml` job, `.nojekyll`, Cloudflare `_headers`, pure-CSS tool filter and `24` facet permalinks, `/learn/` tracks, four pure-HTML/CSS `/learn/play/*` drills, `/llms.txt`, and static dark/light topology SVGs. |
 | **Phase 2A** | Complete Persona Handbooks, Full Corpus, and Motion Craft (`0.0.x` pre-ADE) | `sharbhdev.github.io/sharbh` + `sharbh.dev` | Four persona handbooks (`learn/{intern,developer,architect,manager}.md`) registered in `srx-docgen` `HEADER_DIRS`, `--mode full` (`/audit/<slug>/` dossiers, normative-only `/llms-full.txt`, `/rss.xml` from `CHANGELOG.md`), pure-Rust syntax highlighting + Mermaid flowchart SVG compiler, Black Titanium & Brushed Champagne theme tokens from `brand/tokens.toml`, scroll-driven cinema, and four bespoke interactive consoles (`0 B JS`, `0 B WASM`). |
-| **Phase 2B** | Signed Release Hub and Sugiyama DAG Compiler (`v0.1.0–v0.2.0`) | `sharbhdev.github.io/sharbh` + `sharbh.dev` | Checked-in `.srx/allowed_signers`, `releases/v<VERSION>.json` and `release-v<VERSION>.json` emission in `srx-xtask`, `SSHSIG` verification in `.github/workflows/website.yml`, and pure-Rust Sugiyama layered DAG Mermaid compiler (`VER-SURF-60` sanitizer + CI zero-overlap tests) in `crates/srx-site/src/diagrams.rs`. |
+| **Phase 2B** | Signed Release Downloads and Sugiyama DAG Compiler (`v0.1.0–v0.2.0`) | `sharbhdev.github.io/sharbh` + `sharbh.dev` | Checked-in `.srx/allowed_signers`, `releases/v<VERSION>.json` and `release-v<VERSION>.json` emission in `srx-xtask`, `SSHSIG` verification in `.github/workflows/website.yml`, and pure-Rust Sugiyama layered DAG Mermaid compiler (`VER-SURF-60` sanitizer + CI zero-overlap tests) in `crates/srx-site/src/diagrams.rs`. |
 | **Phase 3** | Origin-Isolated Web Workspace and Live Kernel Labs (`v0.3.0`) | `app.sharbh.dev` + local `srx web serve` | `crates/srx-web` pure-Rust workspace (`COOP`/`COEP`, Document vs. Worker CSP split, `PairingTicket` auth, `ZeroizeOnDrop` sessions, syntax highlighting, 44-state CVD studio, scoped search, `plan/` board, `?mode=tv` wallboard, audit ledger, and `VER-SURF-67`) governed by [renderer.md](./renderer.md), [specs/surfaces.md](../specs/surfaces.md), and [specs/collab.md](../specs/collab.md). |
 
 ---
@@ -487,7 +487,7 @@ Existing repository files use relative Markdown links; new files use exact repos
 
 ---
 
-#### Phase 2: Signed Release Hub, Complete Handbooks, Full Corpus, and `srx-kit` SVGs (`v0.1.0–v0.2.0`)
+#### Phase 2: Signed Release Downloads, Complete Handbooks, Full Corpus, and `srx-kit` SVGs (`v0.1.0–v0.2.0`)
 
 ##### 20. `crates/srx-xtask/src/package/mod.rs` and `.srx/allowed_signers` (Modify / Create at `v0.1.0`)
 * Emit `dist/v<VERSION>/releases/v<VERSION>.json` (`schema_version: 1`, `version`, `tag`, `published_at`, `artifacts[]` with `os`, `arch`, `filename`, `bytes`, `sha256`, `url`) next to `SHA256SUMS` and `SHA256SUMS.sig`, supporting `--dry-run`.

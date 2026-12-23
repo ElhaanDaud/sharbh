@@ -6,8 +6,8 @@
 * **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srx-sandbox` host credential proxy, `srx-llm`, `srxd`
-* **ADRs:** [ADR-0006](../adr/0006-transport.md)
-* **References:** [Feature Matrix](./matrix.md) | [OpenCode Auth Plugins](../dossiers/opencode-auth-plugins/README.md) | [OmO](../dossiers/omo/README.md) | [Bifrost](../dossiers/bifrost/README.md) | [CLIProxyAPI](../dossiers/cliproxyapi/README.md) | [Portkey](../dossiers/portkey-gateway/README.md)
+* **ADRs:** [ADR-0006](../adr/0006-transport.md), [ADR-0014](../adr/0014-platforms.md)
+* **References:** [Feature Matrix](./matrix.md) | [Dedicated Platforms](../design/platforms.md) | [OpenCode Auth Plugins](../dossiers/opencode-auth-plugins/README.md) | [OpenCode Zen / Go](../dossiers/opencode-zen/README.md) | [Hugging Face](../dossiers/huggingface/README.md) | [OmO](../dossiers/omo/README.md) | [Bifrost](../dossiers/bifrost/README.md) | [CLIProxyAPI](../dossiers/cliproxyapi/README.md) | [Portkey](../dossiers/portkey-gateway/README.md)
 
 Sharbh combines sealed multi-account credential pools, cache-aware failover, and intent fallback ladders inside pure Rust.
 
@@ -64,6 +64,11 @@ flowchart TD
 * **`Deep`:** High-reasoning frontier models for architecture and tricky debugging.
 * **`Verify`:** Distinct model family from the author model for cold EGM or adversarial review.
 * **`Local-Private`:** Zero-egress local inference (`mistral.rs`, `llama-server`, `mlx-lm`, or `Exo`) enforced automatically under `Airgap-Local`.
+
+### Rolling-Window Quotas, `BillingClass`, and `ZdrAssurance` (`ADR-0014`)
+* **`QuotaWindowExhausted`:** Monthly open-weight plans (`OpenCode Go`, `Sharbh Gateway` `pack`) exhaust rolling `5h`, `7d`, or `30d` windows. `srx-llm` moves these accounts into timed `QuarantineState::QuotaDepleted` (persisted backward-compatibly as `llm_accounts.status = 'cooldown'` with `reason_code = "quota_*"` and `consecutive_faults = 0`). The pool recovers automatically when `now_ns >= until_ns`.
+* **Fail-closed spillover (`allow_paid_spillover = false`):** When a `BillingClass::QuotaPack` account depletes its window, `LlmRouter` skips `MeteredPayg` and `ByokDirect` candidates by default. It falls back only to `LocalFree` (or another configured `QuotaPack`) and maps `Refinery` stalls to `AvailabilityHold`.
+* **Sticky aggregator pins and `ZdrAssurance`:** External aggregators (`huggingface`, `openrouter`, `opencode-zen`, `opencode-go`) run from `UserGlobal` or `OrgMdm` configs only. Sharbh tags every route with `ContractualDpaPinned`, `SelfReportedAggregator`, or `Unverified` and blocks `:fastest`, `:cheapest`, and `:auto` suffixes unless `allow_dynamic_routing = true`.
 
 ---
 

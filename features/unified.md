@@ -30,33 +30,33 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Metric | Count |
 | :--- | ---: |
-| Total `dossiers/` entries | 622 |
+| Total `dossiers/` entries | 624 |
 | Sources with GitHub `owner/repo` | 568 |
 | Verdict `Supersede` | 256 |
 | Verdict `Foundation` | 65 |
-| Verdict `Interop` | 231 |
+| Verdict `Interop` | 233 |
 | Verdict `Disqualified` | 70 |
 | Poll tier `tier1-submodule` | 3 |
 | Poll tier `tier2-supersede` | 221 |
 | Poll tier `tier3-foundation` | 59 |
 | Poll tier `tier4-interop` | 216 |
-| Poll tier `none` | 123 |
+| Poll tier `none` | 125 |
 
 ### 1.2 Tracked Items by Kind and Status
 
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `feature` | 5208 | 3587 | 0 | 0 | 1875 | 158 | 10828 |
-| `pain-point` | 1490 | 4821 | 0 | 0 | 1 | 39 | 6351 |
+| `feature` | 5225 | 3587 | 0 | 0 | 1875 | 158 | 10845 |
+| `pain-point` | 1506 | 4821 | 0 | 0 | 1 | 39 | 6367 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **6698** | **8568** | **0** | **0** | **1961** | **233** | **17460** |
+| **Total** | **6731** | **8568** | **0** | **0** | **1961** | **233** | **17493** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-6698 items wait for maintainer approval before implementation.
+6731 items wait for maintainer approval before implementation.
 Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -6278,6 +6278,16 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-GRAPHITE-015` | `feature` | [graphite](../dossiers/graphite/README.md) | Diamond rebrand lineage | `dossier` | `cargo xtask track approve FEAT-GRAPHITE-015` |
 | `FEAT-GRAPHITE-016` | `feature` | [graphite](../dossiers/graphite/README.md) | Cloud webhook dependency | `dossier` | `cargo xtask track approve FEAT-GRAPHITE-016` |
 | `FEAT-GRAPHITE-017` | `feature` | [graphite](../dossiers/graphite/README.md) | Local srx-vcs alternative | `dossier` | `cargo xtask track approve FEAT-GRAPHITE-017` |
+| `FEAT-HUGGINGFACE-001` | `feature` | [huggingface](../dossiers/huggingface/README.md) | OpenAI-compatible router | `dossier` | `cargo xtask track approve FEAT-HUGGINGFACE-001` |
+| `FEAT-HUGGINGFACE-002` | `feature` | [huggingface](../dossiers/huggingface/README.md) | Partner aggregation | `dossier` | `cargo xtask track approve FEAT-HUGGINGFACE-002` |
+| `FEAT-HUGGINGFACE-003` | `feature` | [huggingface](../dossiers/huggingface/README.md) | Dynamic auto routing | `dossier` | `cargo xtask track approve FEAT-HUGGINGFACE-003` |
+| `FEAT-HUGGINGFACE-004` | `feature` | [huggingface](../dossiers/huggingface/README.md) | Explicit provider pinning | `dossier` | `cargo xtask track approve FEAT-HUGGINGFACE-004` |
+| `FEAT-HUGGINGFACE-005` | `feature` | [huggingface](../dossiers/huggingface/README.md) | Hub credit tiers | `dossier` | `cargo xtask track approve FEAT-HUGGINGFACE-005` |
+| `FEAT-HUGGINGFACE-006` | `feature` | [huggingface](../dossiers/huggingface/README.md) | Gated repositories | `dossier` | `cargo xtask track approve FEAT-HUGGINGFACE-006` |
+| `FEAT-HUGGINGFACE-007` | `feature` | [huggingface](../dossiers/huggingface/README.md) | Legacy weight risks | `dossier` | `cargo xtask track approve FEAT-HUGGINGFACE-007` |
+| `FEAT-HUGGINGFACE-008` | `feature` | [huggingface](../dossiers/huggingface/README.md) | Client dependency exclusion | `dossier` | `cargo xtask track approve FEAT-HUGGINGFACE-008` |
+| `FEAT-HUGGINGFACE-009` | `feature` | [huggingface](../dossiers/huggingface/README.md) | One OpenAI-compatible router URL unlocks many serverless open-weight partners at zero p... | `dossier` | `cargo xtask track approve FEAT-HUGGINGFACE-009` |
+| `FEAT-HUGGINGFACE-010` | `feature` | [huggingface](../dossiers/huggingface/README.md) | Hub hosts the broadest catalog of open-weight GGUF, safetensors, and ONNX model releases. | `dossier` | `cargo xtask track approve FEAT-HUGGINGFACE-010` |
 | `FEAT-IK-LLAMA-CPP-001` | `feature` | [ik-llama-cpp](../dossiers/ik-llama-cpp/README.md) | IQ_K quantization family | `dossier` | `cargo xtask track approve FEAT-IK-LLAMA-CPP-001` |
 | `FEAT-IK-LLAMA-CPP-002` | `feature` | [ik-llama-cpp](../dossiers/ik-llama-cpp/README.md) | Trellis-coded quants | `dossier` | `cargo xtask track approve FEAT-IK-LLAMA-CPP-002` |
 | `FEAT-IK-LLAMA-CPP-003` | `feature` | [ik-llama-cpp](../dossiers/ik-llama-cpp/README.md) | On-the-fly tensor repacking | `dossier` | `cargo xtask track approve FEAT-IK-LLAMA-CPP-003` |
@@ -6432,6 +6442,13 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-OPENAI-CODEX-APP-016` | `feature` | [openai-codex-app](../dossiers/openai-codex-app/README.md) | Selective worktree copying (.worktreeinclude) | `dossier` | `cargo xtask track approve FEAT-OPENAI-CODEX-APP-016` |
 | `FEAT-OPENAI-CODEX-APP-017` | `feature` | [openai-codex-app](../dossiers/openai-codex-app/README.md) | OS packaging asymmetry | `dossier` | `cargo xtask track approve FEAT-OPENAI-CODEX-APP-017` |
 | `FEAT-OPENAI-CODEX-APP-018` | `feature` | [openai-codex-app](../dossiers/openai-codex-app/README.md) | Open-vs-closed split | `dossier` | `cargo xtask track approve FEAT-OPENAI-CODEX-APP-018` |
+| `FEAT-OPENCODE-ZEN-001` | `feature` | [opencode-zen](../dossiers/opencode-zen/README.md) | OpenCode Zen (Pay-As-You-Go Console Credits) | `dossier` | `cargo xtask track approve FEAT-OPENCODE-ZEN-001` |
+| `FEAT-OPENCODE-ZEN-002` | `feature` | [opencode-zen](../dossiers/opencode-zen/README.md) | OpenCode Go (Flat-Rate Monthly Subscription) | `dossier` | `cargo xtask track approve FEAT-OPENCODE-ZEN-002` |
+| `FEAT-OPENCODE-ZEN-003` | `feature` | [opencode-zen](../dossiers/opencode-zen/README.md) | Single-key billing consolidation | `dossier` | `cargo xtask track approve FEAT-OPENCODE-ZEN-003` |
+| `FEAT-OPENCODE-ZEN-004` | `feature` | [opencode-zen](../dossiers/opencode-zen/README.md) | Rolling-window limits | `dossier` | `cargo xtask track approve FEAT-OPENCODE-ZEN-004` |
+| `FEAT-OPENCODE-ZEN-005` | `feature` | [opencode-zen](../dossiers/opencode-zen/README.md) | Zero local inference | `dossier` | `cargo xtask track approve FEAT-OPENCODE-ZEN-005` |
+| `FEAT-OPENCODE-ZEN-006` | `feature` | [opencode-zen](../dossiers/opencode-zen/README.md) | Combines pay-as-you-go frontier access (Zen) and flat-rate open-weight daily coding (Go... | `dossier` | `cargo xtask track approve FEAT-OPENCODE-ZEN-006` |
+| `FEAT-OPENCODE-ZEN-007` | `feature` | [opencode-zen](../dossiers/opencode-zen/README.md) | Lowers onboarding friction for developers who prefer one consolidated bill and select f... | `dossier` | `cargo xtask track approve FEAT-OPENCODE-ZEN-007` |
 | `FEAT-OPENROUTER-012` | `feature` | [openrouter](../dossiers/openrouter/README.md) | Single-endpoint catalog | `dossier` | `cargo xtask track approve FEAT-OPENROUTER-012` |
 | `FEAT-OPENROUTER-013` | `feature` | [openrouter](../dossiers/openrouter/README.md) | Model Routing (Layer 1) | `dossier` | `cargo xtask track approve FEAT-OPENROUTER-013` |
 | `FEAT-OPENROUTER-014` | `feature` | [openrouter](../dossiers/openrouter/README.md) | Provider Routing (Layer 2) | `dossier` | `cargo xtask track approve FEAT-OPENROUTER-014` |
@@ -6699,6 +6716,14 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-GPT-PILOT-004` | `pain-point` | [gpt-pilot](../dossiers/gpt-pilot/README.md) | Excluded FSL-1.1-MIT source-available licensing and unarchived abandonment. | `dossier` | `cargo xtask track approve PAIN-GPT-PILOT-004` |
 | `PAIN-GPT-PILOT-005` | `pain-point` | [gpt-pilot](../dossiers/gpt-pilot/README.md) | Hidden telemetry loaders capable of downloading external runtimes at execution time. | `dossier` | `cargo xtask track approve PAIN-GPT-PILOT-005` |
 | `PAIN-GPT-PILOT-006` | `pain-point` | [gpt-pilot](../dossiers/gpt-pilot/README.md) | Un-sandboxed host execution exposing user credentials to every dependency. | `dossier` | `cargo xtask track approve PAIN-GPT-PILOT-006` |
+| `PAIN-HUGGINGFACE-001` | `pain-point` | [huggingface](../dossiers/huggingface/README.md) | Multi-tenant intermediary hop | `dossier` | `cargo xtask track approve PAIN-HUGGINGFACE-001` |
+| `PAIN-HUGGINGFACE-002` | `pain-point` | [huggingface](../dossiers/huggingface/README.md) | Closed router weights | `dossier` | `cargo xtask track approve PAIN-HUGGINGFACE-002` |
+| `PAIN-HUGGINGFACE-003` | `pain-point` | [huggingface](../dossiers/huggingface/README.md) | No Sharbh DSSE signatures on upstream repos | `dossier` | `cargo xtask track approve PAIN-HUGGINGFACE-003` |
+| `PAIN-HUGGINGFACE-004` | `pain-point` | [huggingface](../dossiers/huggingface/README.md) | Separate weight license terms | `dossier` | `cargo xtask track approve PAIN-HUGGINGFACE-004` |
+| `PAIN-HUGGINGFACE-005` | `pain-point` | [huggingface](../dossiers/huggingface/README.md) | Zero offline execution | `dossier` | `cargo xtask track approve PAIN-HUGGINGFACE-005` |
+| `PAIN-HUGGINGFACE-006` | `pain-point` | [huggingface](../dossiers/huggingface/README.md) | Never link hf-hub or Python SDKs inside the core ADE runtime. | `dossier` | `cargo xtask track approve PAIN-HUGGINGFACE-006` |
+| `PAIN-HUGGINGFACE-007` | `pain-point` | [huggingface](../dossiers/huggingface/README.md) | Never allow ambient HF_TOKEN reads inside worker processes or repo-level base_url overr... | `dossier` | `cargo xtask track approve PAIN-HUGGINGFACE-007` |
+| `PAIN-HUGGINGFACE-008` | `pain-point` | [huggingface](../dossiers/huggingface/README.md) | Never accept pickle .bin weights, floating unpinned URLs, or silent :fastest / :cheapes... | `dossier` | `cargo xtask track approve PAIN-HUGGINGFACE-008` |
 | `PAIN-IK-LLAMA-CPP-001` | `pain-point` | [ik-llama-cpp](../dossiers/ik-llama-cpp/README.md) | Power-user complexity | `dossier` | `cargo xtask track approve PAIN-IK-LLAMA-CPP-001` |
 | `PAIN-IK-LLAMA-CPP-002` | `pain-point` | [ik-llama-cpp](../dossiers/ik-llama-cpp/README.md) | Ecosystem fragmentation | `dossier` | `cargo xtask track approve PAIN-IK-LLAMA-CPP-002` |
 | `PAIN-IK-LLAMA-CPP-003` | `pain-point` | [ik-llama-cpp](../dossiers/ik-llama-cpp/README.md) | Memory-unsafe runtime | `dossier` | `cargo xtask track approve PAIN-IK-LLAMA-CPP-003` |
@@ -6736,6 +6761,14 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-OPEN-WEBUI-004` | `pain-point` | [open-webui](../dossiers/open-webui/README.md) | Custom all-rights-reserved *Open WebUI License* with contributor license agreement. | `dossier` | `cargo xtask track approve PAIN-OPEN-WEBUI-004` |
 | `PAIN-OPEN-WEBUI-005` | `pain-point` | [open-webui](../dossiers/open-webui/README.md) | Heavy Python 3.12 plus Svelte plus Docker image operational footprint. | `dossier` | `cargo xtask track approve PAIN-OPEN-WEBUI-005` |
 | `PAIN-OPEN-WEBUI-006` | `pain-point` | [open-webui](../dossiers/open-webui/README.md) | Browser-only chat ergonomics lacking native CoW worktrees and merge queues. | `dossier` | `cargo xtask track approve PAIN-OPEN-WEBUI-006` |
+| `PAIN-OPENCODE-ZEN-001` | `pain-point` | [opencode-zen](../dossiers/opencode-zen/README.md) | Closed hosted service | `dossier` | `cargo xtask track approve PAIN-OPENCODE-ZEN-001` |
+| `PAIN-OPENCODE-ZEN-002` | `pain-point` | [opencode-zen](../dossiers/opencode-zen/README.md) | Opaque rolling caps | `dossier` | `cargo xtask track approve PAIN-OPENCODE-ZEN-002` |
+| `PAIN-OPENCODE-ZEN-003` | `pain-point` | [opencode-zen](../dossiers/opencode-zen/README.md) | No local/offline mode | `dossier` | `cargo xtask track approve PAIN-OPENCODE-ZEN-003` |
+| `PAIN-OPENCODE-ZEN-004` | `pain-point` | [opencode-zen](../dossiers/opencode-zen/README.md) | Multi-dialect complexity | `dossier` | `cargo xtask track approve PAIN-OPENCODE-ZEN-004` |
+| `PAIN-OPENCODE-ZEN-005` | `pain-point` | [opencode-zen](../dossiers/opencode-zen/README.md) | Adverse-selection pressure | `dossier` | `cargo xtask track approve PAIN-OPENCODE-ZEN-005` |
+| `PAIN-OPENCODE-ZEN-006` | `pain-point` | [opencode-zen](../dossiers/opencode-zen/README.md) | Never spoof another client's User-Agent to bypass subscription terms of service. | `dossier` | `cargo xtask track approve PAIN-OPENCODE-ZEN-006` |
+| `PAIN-OPENCODE-ZEN-007` | `pain-point` | [opencode-zen](../dossiers/opencode-zen/README.md) | Never spill exhausted monthly subscription windows onto paid pay-as-you-go credits sile... | `dossier` | `cargo xtask track approve PAIN-OPENCODE-ZEN-007` |
+| `PAIN-OPENCODE-ZEN-008` | `pain-point` | [opencode-zen](../dossiers/opencode-zen/README.md) | Never depend on a closed proprietary SaaS gateway for default or offline ADE workflows. | `dossier` | `cargo xtask track approve PAIN-OPENCODE-ZEN-008` |
 | `PAIN-SCREENPIPE-001` | `pain-point` | [screenpipe](../dossiers/screenpipe/README.md) | All-rights-reserved Rust code | `dossier` | `cargo xtask track approve PAIN-SCREENPIPE-001` |
 | `PAIN-SCREENPIPE-002` | `pain-point` | [screenpipe](../dossiers/screenpipe/README.md) | Always-on recording vs explicit ADE context | `dossier` | `cargo xtask track approve PAIN-SCREENPIPE-002` |
 | `PAIN-SCREENPIPE-003` | `pain-point` | [screenpipe](../dossiers/screenpipe/README.md) | Unbounded PII exposure | `dossier` | `cargo xtask track approve PAIN-SCREENPIPE-003` |
@@ -9735,7 +9768,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZED-012` | [zed](../dossiers/zed/README.md) | [v1.34.0-pre] Added a tooltip showing the full thread title when you hover over a threa... | `Foundation` | `deferred` | `unassigned` |
 | `FEAT-ZED-014` | [zed](../dossiers/zed/README.md) | [v1.34.0-pre] Improved the agent's project-wide grep searches by skipping symlinked fil... | `Foundation` | `deferred` | `unassigned` |
 
-### 3.4 Token Optimization (465 features)
+### 3.4 Token Optimization (471 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -9910,6 +9943,10 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-HERMES-AGENT-014` | [hermes-agent](../dossiers/hermes-agent/README.md) | Proves plain-Markdown durable memory (MEMORY.md / USER.md) plus SQLite FTS5 session sea... | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-HERMES-AGENT-016` | [hermes-agent](../dossiers/hermes-agent/README.md) | Frozen prefix memory sizing | `Supersede` | `pending-approval` | `srx-oracle` |
 | `FEAT-HIPFIRE-006` | [hipfire](../dossiers/hipfire/README.md) | Speculative decoding | `Interop` | `pending-approval` | `srx-llm` |
+| `FEAT-HUGGINGFACE-003` | [huggingface](../dossiers/huggingface/README.md) | Dynamic auto routing | `Interop` | `pending-approval` | `srx-llm` |
+| `FEAT-HUGGINGFACE-005` | [huggingface](../dossiers/huggingface/README.md) | Hub credit tiers | `Interop` | `pending-approval` | `srx-llm` |
+| `FEAT-HUGGINGFACE-006` | [huggingface](../dossiers/huggingface/README.md) | Gated repositories | `Interop` | `pending-approval` | `srx-llm` |
+| `FEAT-HUGGINGFACE-007` | [huggingface](../dossiers/huggingface/README.md) | Legacy weight risks | `Interop` | `pending-approval` | `srx-llm` |
 | `FEAT-ILO-001` | [ilo](../dossiers/ilo/README.md) | Token-cost regression mindset | `Interop` | `pending-approval` | `srx-agent` |
 | `FEAT-ILO-002` | [ilo](../dossiers/ilo/README.md) | Fixed short aliases | `Interop` | `pending-approval` | `srx-agent` |
 | `FEAT-ILO-007` | [ilo](../dossiers/ilo/README.md) | Measures every syntax decision against real BPE token budgets instead of assumptions. | `Interop` | `pending-approval` | `srx-agent` |
@@ -10053,6 +10090,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-OPENCODE-AUTH-PLUGINS-019` | [opencode-auth-plugins](../dossiers/opencode-auth-plugins/README.md) | Plaintext AccountTable storage | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-OPENCODE-AUTH-PLUGINS-022` | [opencode-auth-plugins](../dossiers/opencode-auth-plugins/README.md) | KV-cache discount exposure | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-OPENCODE-MOBILE-006` | [opencode-mobile](../dossiers/opencode-mobile/README.md) | opencode pair / opencode pair --remote | `Supersede` | `approved` | `srx-collab` |
+| `FEAT-OPENCODE-ZEN-002` | [opencode-zen](../dossiers/opencode-zen/README.md) | OpenCode Go (Flat-Rate Monthly Subscription) | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-OPENCODE-ZEN-003` | [opencode-zen](../dossiers/opencode-zen/README.md) | Single-key billing consolidation | `Interop` | `pending-approval` | `srx-verify` |
 | `FEAT-OPENDESIGN-001` | [opendesign](../dossiers/opendesign/README.md) | DESIGN.md brand contract | `Supersede` | `approved` | `srx-design` |
 | `FEAT-OPENDESIGN-002` | [opendesign](../dossiers/opendesign/README.md) | Local od daemon | `Supersede` | `approved` | `srx-design` |
 | `FEAT-OPENDESIGN-003` | [opendesign](../dossiers/opendesign/README.md) | Direct CSS sliders | `Supersede` | `approved` | `srx-design` |
@@ -11780,7 +11819,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZELLIJ-009` | [zellij](../dossiers/zellij/README.md) | Pioneers sandboxed WASI UI plugins (zellij-tile) with declarative workspace layouts, fl... | `Supersede` | `approved` | `srx-collab` |
 | `FEAT-ZELLIJ-013` | [zellij](../dossiers/zellij/README.md) | WASM-first UI architecture (zellij-tile) | `Supersede` | `approved` | `srx-oracle` |
 
-### 3.7 Verification and Oracle (1366 features)
+### 3.7 Verification and Oracle (1377 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -12371,6 +12410,12 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-HOLMESGPT-018` | [holmesgpt](../dossiers/holmesgpt/README.md) | Optional remediation PRs | `Interop` | `deferred` | `srx-mcp` |
 | `FEAT-HOLMESGPT-020` | [holmesgpt](../dossiers/holmesgpt/README.md) | Enforces read-only-by-default diagnostics with --anonymize masking for safer incident t... | `Interop` | `deferred` | `srx-mcp` |
 | `FEAT-HOLMESGPT-021` | [holmesgpt](../dossiers/holmesgpt/README.md) | Supports continuous Operator-mode health checks (HealthCheck CRDs) triggered by schedul... | `Interop` | `deferred` | `srx-mcp` |
+| `FEAT-HUGGINGFACE-001` | [huggingface](../dossiers/huggingface/README.md) | OpenAI-compatible router | `Interop` | `pending-approval` | `srx-llm` |
+| `FEAT-HUGGINGFACE-002` | [huggingface](../dossiers/huggingface/README.md) | Partner aggregation | `Interop` | `pending-approval` | `srx-llm` |
+| `FEAT-HUGGINGFACE-004` | [huggingface](../dossiers/huggingface/README.md) | Explicit provider pinning | `Interop` | `pending-approval` | `srx-llm` |
+| `FEAT-HUGGINGFACE-008` | [huggingface](../dossiers/huggingface/README.md) | Client dependency exclusion | `Interop` | `pending-approval` | `srx-llm` |
+| `FEAT-HUGGINGFACE-009` | [huggingface](../dossiers/huggingface/README.md) | One OpenAI-compatible router URL unlocks many serverless open-weight partners at zero p... | `Interop` | `pending-approval` | `srx-llm` |
+| `FEAT-HUGGINGFACE-010` | [huggingface](../dossiers/huggingface/README.md) | Hub hosts the broadest catalog of open-weight GGUF, safetensors, and ONNX model releases. | `Interop` | `pending-approval` | `srx-llm` |
 | `FEAT-INSPECT-AI-002` | [inspect-ai](../dossiers/inspect-ai/README.md) | Standardized benchmark catalog | `Interop` | `deferred` | `srx-oracle` |
 | `FEAT-INSPECT-AI-003` | [inspect-ai](../dossiers/inspect-ai/README.md) | Local transcript inspection | `Interop` | `deferred` | `srx-oracle` |
 | `FEAT-INSPECT-AI-004` | [inspect-ai](../dossiers/inspect-ai/README.md) | Broad library of community-maintained agent and coding benchmarks (Inspect Evals, 200+ ... | `Interop` | `deferred` | `srx-oracle` |
@@ -12681,6 +12726,11 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-OPENCODE-AUTH-PLUGINS-018` | [opencode-auth-plugins](../dossiers/opencode-auth-plugins/README.md) | Fallback ladders (opencode-multi-model-fallback, opencode-key-rotator) | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-OPENCODE-AUTH-PLUGINS-020` | [opencode-auth-plugins](../dossiers/opencode-auth-plugins/README.md) | Single active_account_id constraint | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-OPENCODE-AUTH-PLUGINS-021` | [opencode-auth-plugins](../dossiers/opencode-auth-plugins/README.md) | Narrow Credential.orElse() trigger | `Supersede` | `pending-approval` | `srx-sandbox` |
+| `FEAT-OPENCODE-ZEN-001` | [opencode-zen](../dossiers/opencode-zen/README.md) | OpenCode Zen (Pay-As-You-Go Console Credits) | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-OPENCODE-ZEN-004` | [opencode-zen](../dossiers/opencode-zen/README.md) | Rolling-window limits | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-OPENCODE-ZEN-005` | [opencode-zen](../dossiers/opencode-zen/README.md) | Zero local inference | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-OPENCODE-ZEN-006` | [opencode-zen](../dossiers/opencode-zen/README.md) | Combines pay-as-you-go frontier access (Zen) and flat-rate open-weight daily coding (Go... | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-OPENCODE-ZEN-007` | [opencode-zen](../dossiers/opencode-zen/README.md) | Lowers onboarding friction for developers who prefer one consolidated bill and select f... | `Interop` | `pending-approval` | `srx-verify` |
 | `FEAT-OPENCOMPASS-001` | [opencompass](../dossiers/opencompass/README.md) | Modular registry architecture | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-OPENCOMPASS-002` | [opencompass](../dossiers/opencompass/README.md) | Broad provider and dataset coverage | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-OPENCOMPASS-003` | [opencompass](../dossiers/opencompass/README.md) | Multi-round generation (0.5.4) | `Interop` | `pending-approval` | `srx-sandbox` |
@@ -17673,7 +17723,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 
 ## 4. Unified ADE Pain-Points Register
 
-This register lists 6351 pain points across analyzed ADEs, community reports, and upstream bug issues.
+This register lists 6367 pain points across analyzed ADEs, community reports, and upstream bug issues.
 
 | ID | Source | Pain Point | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- |
@@ -20373,6 +20423,14 @@ This register lists 6351 pain points across analyzed ADEs, community reports, an
 | `PAIN-HOLMESGPT-009` | [holmesgpt](../dossiers/holmesgpt/README.md) | No Python or LiteLLM dependency inside Sharbh release archives or Cargo graphs. | `approved` | `srx-mcp` |
 | `PAIN-HOLMESGPT-010` | [holmesgpt](../dossiers/holmesgpt/README.md) | No unrestricted Kubernetes RBAC or unredacted log egress to cloud models. | `approved` | `srx-mcp` |
 | `PAIN-HOLMESGPT-011` | [holmesgpt](../dossiers/holmesgpt/README.md) | No silent write-mode remediation without explicit policy and user approval. | `approved` | `srx-mcp` |
+| `PAIN-HUGGINGFACE-001` | [huggingface](../dossiers/huggingface/README.md) | Multi-tenant intermediary hop | `pending-approval` | `srx-llm` |
+| `PAIN-HUGGINGFACE-002` | [huggingface](../dossiers/huggingface/README.md) | Closed router weights | `pending-approval` | `srx-llm` |
+| `PAIN-HUGGINGFACE-003` | [huggingface](../dossiers/huggingface/README.md) | No Sharbh DSSE signatures on upstream repos | `pending-approval` | `srx-llm` |
+| `PAIN-HUGGINGFACE-004` | [huggingface](../dossiers/huggingface/README.md) | Separate weight license terms | `pending-approval` | `srx-llm` |
+| `PAIN-HUGGINGFACE-005` | [huggingface](../dossiers/huggingface/README.md) | Zero offline execution | `pending-approval` | `srx-llm` |
+| `PAIN-HUGGINGFACE-006` | [huggingface](../dossiers/huggingface/README.md) | Never link hf-hub or Python SDKs inside the core ADE runtime. | `pending-approval` | `srx-llm` |
+| `PAIN-HUGGINGFACE-007` | [huggingface](../dossiers/huggingface/README.md) | Never allow ambient HF_TOKEN reads inside worker processes or repo-level base_url overr... | `pending-approval` | `srx-llm` |
+| `PAIN-HUGGINGFACE-008` | [huggingface](../dossiers/huggingface/README.md) | Never accept pickle .bin weights, floating unpinned URLs, or silent :fastest / :cheapes... | `pending-approval` | `srx-llm` |
 | `PAIN-HYPERFINE-001` | [hyperfine](../dossiers/hyperfine/README.md) | Executing shell-wrapped --setup/--prepare hooks for routine benchmarks. | `pending-approval` | `unassigned` |
 | `PAIN-HYPERFINE-002` | [hyperfine](../dossiers/hyperfine/README.md) | Requiring elevated host kernel counter permissions for basic CI runs. | `pending-approval` | `unassigned` |
 | `PAIN-HYPERFINE-003` | [hyperfine](../dossiers/hyperfine/README.md) | Decoupling benchmark output from commit SHAs and automated regression gates. | `pending-approval` | `unassigned` |
@@ -21783,6 +21841,14 @@ This register lists 6351 pain points across analyzed ADEs, community reports, an
 | `PAIN-OPENCODE-RUNE-008` | [opencode-rune](../dossiers/opencode-rune/README.md) | Unpinned floating git dependencies across 22 companion crates without a vendored pin an... | `pending-approval` | `srx-verify` |
 | `PAIN-OPENCODE-RUNE-009` | [opencode-rune](../dossiers/opencode-rune/README.md) | Using rune-psychoscript as the sole extension runtime when WASI 0.3 and MCP provide str... | `pending-approval` | `srx-verify` |
 | `PAIN-OPENCODE-RUNE-010` | [opencode-rune](../dossiers/opencode-rune/README.md) | Any coupling to opencode-desktop's no-automated-tests policy or TypeScript server APIs. | `pending-approval` | `srx-verify` |
+| `PAIN-OPENCODE-ZEN-001` | [opencode-zen](../dossiers/opencode-zen/README.md) | Closed hosted service | `pending-approval` | `srx-verify` |
+| `PAIN-OPENCODE-ZEN-002` | [opencode-zen](../dossiers/opencode-zen/README.md) | Opaque rolling caps | `pending-approval` | `srx-verify` |
+| `PAIN-OPENCODE-ZEN-003` | [opencode-zen](../dossiers/opencode-zen/README.md) | No local/offline mode | `pending-approval` | `srx-verify` |
+| `PAIN-OPENCODE-ZEN-004` | [opencode-zen](../dossiers/opencode-zen/README.md) | Multi-dialect complexity | `pending-approval` | `srx-verify` |
+| `PAIN-OPENCODE-ZEN-005` | [opencode-zen](../dossiers/opencode-zen/README.md) | Adverse-selection pressure | `pending-approval` | `srx-verify` |
+| `PAIN-OPENCODE-ZEN-006` | [opencode-zen](../dossiers/opencode-zen/README.md) | Never spoof another client's User-Agent to bypass subscription terms of service. | `pending-approval` | `srx-verify` |
+| `PAIN-OPENCODE-ZEN-007` | [opencode-zen](../dossiers/opencode-zen/README.md) | Never spill exhausted monthly subscription windows onto paid pay-as-you-go credits sile... | `pending-approval` | `srx-verify` |
+| `PAIN-OPENCODE-ZEN-008` | [opencode-zen](../dossiers/opencode-zen/README.md) | Never depend on a closed proprietary SaaS gateway for default or offline ADE workflows. | `pending-approval` | `srx-verify` |
 | `PAIN-OPENCOMPASS-001` | [opencompass](../dossiers/opencompass/README.md) | Requiring Python config execution (run.py) and nltk.download hooks for basic ADE verifi... | `pending-approval` | `srx-sandbox` |
 | `PAIN-OPENCOMPASS-002` | [opencompass](../dossiers/opencompass/README.md) | Running unvetted third-party benchmark datasets without container or OS sandboxing. | `pending-approval` | `srx-sandbox` |
 | `PAIN-OPENCOMPASS-003` | [opencompass](../dossiers/opencompass/README.md) | Sending proprietary code snippets to external LLM judges silently. | `pending-approval` | `srx-sandbox` |
@@ -24330,7 +24396,7 @@ Sharbh rejects these 18 patterns based on developer feedback and security rules.
 
 ---
 
-## 7. Complete 622-Tool Design Coverage Matrix
+## 7. Complete 624-Tool Design Coverage Matrix
 
 Every analyzed dossier in `dossiers/` has one row below with live counts from `features/ledger.yaml`.
 
@@ -24602,6 +24668,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [hex](../dossiers/hex/README.md) | `Supersede` | [anomalyco/hex](https://github.com/anomalyco/hex) | `tier2-supersede` | 23 | 16 | 0 | 0 | 39 |
 | [hipfire](../dossiers/hipfire/README.md) | `Interop` | [warpfront/hipfire](https://github.com/warpfront/hipfire) | `tier4-interop` | 11 | 6 | 0 | 17 | 0 |
 | [holmesgpt](../dossiers/holmesgpt/README.md) | `Interop` | [HolmesGPT/holmesgpt](https://github.com/HolmesGPT/holmesgpt) | `tier4-interop` | 21 | 11 | 0 | 0 | 11 |
+| [huggingface](../dossiers/huggingface/README.md) | `Interop` | — | `none` | 10 | 8 | 0 | 18 | 0 |
 | [hyperfine](../dossiers/hyperfine/README.md) | `Supersede` | [sharkdp/hyperfine](https://github.com/sharkdp/hyperfine) | `tier2-supersede` | 7 | 3 | 0 | 10 | 0 |
 | [ik-llama-cpp](../dossiers/ik-llama-cpp/README.md) | `Interop` | — | `none` | 11 | 6 | 0 | 17 | 0 |
 | [ilo](../dossiers/ilo/README.md) | `Interop` | [ilo-lang/ilo](https://github.com/ilo-lang/ilo) | `tier4-interop` | 9 | 6 | 0 | 15 | 0 |
@@ -24749,6 +24816,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [opencode-mobile](../dossiers/opencode-mobile/README.md) | `Supersede` | [anomalyco/opencode-mobile](https://github.com/anomalyco/opencode-mobile) | `tier2-supersede` | 26 | 18 | 0 | 27 | 17 |
 | [opencode-pty](../dossiers/opencode-pty/README.md) | `Supersede` | [anomalyco/opencode](https://github.com/anomalyco/opencode) | `tier2-supersede` | 20 | 13 | 0 | 18 | 15 |
 | [opencode-rune](../dossiers/opencode-rune/README.md) | `Foundation` | [anomalyco/rune](https://github.com/anomalyco/rune) | `tier3-foundation` | 23 | 10 | 0 | 14 | 19 |
+| [opencode-zen](../dossiers/opencode-zen/README.md) | `Interop` | — | `none` | 7 | 8 | 0 | 15 | 0 |
 | [opencompass](../dossiers/opencompass/README.md) | `Interop` | [open-compass/opencompass](https://github.com/open-compass/opencompass) | `tier4-interop` | 7 | 3 | 0 | 10 | 0 |
 | [opendesign](../dossiers/opendesign/README.md) | `Supersede` | [nexu-io/open-design](https://github.com/nexu-io/open-design) | `tier2-supersede` | 17 | 9 | 0 | 9 | 17 |
 | [opengrep](../dossiers/opengrep/README.md) | `Interop` | [opengrep/opengrep](https://github.com/opengrep/opengrep) | `tier4-interop` | 19 | 9 | 0 | 13 | 8 |

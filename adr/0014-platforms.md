@@ -1,0 +1,79 @@
+# ADR-0014: Dedicated Platforms, Signed Hub, and Aggregator Interop
+
+* **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
+* **Version:** `0.0.1`
+* **Status:** Accepted
+* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
+* **Date:** 2026-12-23
+* **Amends:** [ADR-0006](./0006-transport.md), [ADR-0011](./0011-inference.md)
+* **Scope:** `Sharbh Hub`, `Sharbh Gateway`, sibling-repo topology, `DSSE`/`TUF` manifest trust, `ZdrAssurance`, and Hugging Face / OpenCode Zen & Go `Interop`
+
+## Context
+
+Sharbh needs verified model and skill catalogs, optional managed routing, and safe bridges to external platforms such as Hugging Face (`router.huggingface.co/v1`) and OpenCode Zen / Go (`opencode.ai/zen/v1`, `opencode.ai/zen/go/v1`).
+
+Four constraints shape the architecture:
+
+1. Root `crates/srx-docgen` checks lock every `crates/*/Cargo.toml` to root `VERSION`, and root `deny.toml` bans server TLS crates (`aws-lc-rs`, `openssl-sys`, `native-tls`).
+2. `srx-llm` must stay `< 25 MiB` idle RSS, `#![forbid(unsafe_code)]`, and free of `hf-hub` and `reqwest` ([ADR-0011](./0011-inference.md)).
+3. Operating multi-tenant SaaS billing, moderation, and multi-petabyte weight hosting before `v0.1.0` GA risks schedule slip and weakens `P-08` sovereignty.
+4. External aggregators can hop hosts mid-session, lack wire-verifiable `ZDR`, and exhaust rolling 5-hour or 7-day subscription windows that `pool.rs` previously treated as permanent quarantine.
+
+## Decision
+
+Sharbh adopts a staged, sibling-repository platform architecture and strict client-side aggregator hardening:
+
+1. **Dedicated sibling repositories outside the 44-crate partition:** Package `Sharbh Hub` in `SharbhDev/sharbh-hub` and `Sharbh Gateway` in `SharbhDev/sharbh-gateway` (pure-Rust `MIT`, `hyper 1.x`, `rustls`, `ring`). Both share `#![no_std]` DTOs via `srx-proto` and canonical RFC 8785 JCS golden vectors. Hosted multi-tenant `api.sharbh.dev` and `console.sharbh.dev` wait until after `v0.1.0` GA.
+2. **Static signed `Sharbh Hub` pre-GA (`hub.sharbh.dev`):** Serve a `< 2 MiB` static signed catalog snapshot (Git sparse-index and Cloudflare Pages) and federate multi-gigabyte weight blobs across R2, `OCI` 1.1, S3, and Hugging Face mirrors. Public Hub hosts public smoke and regression eval suites only; blind `srx-oracle` holdouts remain local or private (`P-04`).
+3. **Single `DSSE` + `TUF` trust contract and no persistent unsigned bypass:** Standardize on **DSSE v1 PAE with Ed25519** in shared `srx-policy` and `srx-proto` under a `TUF`-aligned delegated hierarchy (offline M-of-N Root, per-class Targets, Snapshot/Timestamp, Revocation Epoch). Replace persistent `--allow-unsigned-mirror` with per-invocation `ModelWeight`-only immutable-commit + `--sha256` local pinning (`TrustRank::UserPinned`, blocked under `OrgMdm`, forbidden for executable artifacts). Keep `WeightSidecar` (`sidecar.json`) unchanged by writing provenance to sibling `<sha256>/provenance.json`.
+4. **Non-colliding `Sharbh Gateway` modes (`metered` and `pack`):** Name Gateway profiles `metered` (prepaid PAYG with pre-flight worst-case reservations and bill-on-disconnect) and `pack` (monthly open-weight tier denominated in `wholesale_usd_micros`, `0.1x` cache-hit weight, 5h + monthly caps, `<= 2` concurrent streams, and `75–95%` amber backpressure).
+5. **Fail-closed upstream `Interop` and rolling-window quotas:** Add `huggingface` (`hf-weights` vs. `hf-inference`), `opencode-zen`, `opencode-go`, and `sharbh-gateway` catalog entries and separate Track 9 `Interop` dossiers (`dossiers/huggingface/README.md`, `dossiers/opencode-zen/README.md`). Enforce 3-tier `ZdrAssurance`, block `:fastest`/`:cheapest`/`:auto` by default, inspect JSON request bodies inside `srx-proxy` (Phase 1), reject repo-level provider/hub overrides (`ConfigWeakenDenied`), normalize `family_for_model()` across `<org>/<model>[:<provider>]`, and map `QuotaWindowExhausted` to timed auto-recovering `QuarantineState::QuotaDepleted` (`status = 'cooldown'`, `reason_code = "quota_*"`, `consecutive_faults = 0`) with `allow_paid_spillover = false`.
+
+## Consequences
+
+### Positive
+
+* Preserves the frozen `31 + 3 + 2 + 8 = 44` ADE runtime partition, `< 25 MiB` `srx-llm` idle RSS, and `AirgapLocal` default (`P-08`).
+* Eliminates multi-petabyte blob egress risk and premature pre-`v0.1.0` SaaS operations.
+* Prevents silent paid overage, permanent quarantine on rolling-window `429` limits, and cross-class Hub key escalation.
+* Lets enterprises self-host wire-identical Hub mirrors and Gateways with `MIT` Rust binaries.
+
+### Trade-offs and Mitigations
+
+* External aggregators cannot prove `ZDR` cryptographically on the wire. Mitigate with 3-tier `ZdrAssurance`, `srx-proxy` JSON-body inspection, and Ed25519 `X-Srx-Route-Attestation` on `Sharbh Gateway`.
+* Day-zero upstream Hugging Face GGUF files lack Sharbh signatures. Mitigate with per-invocation `UserPinned` (`--sha256` + immutable commit OID), canonical `chat_template` overrides, and `SupervisedAirgap` execution.
+* Sibling repositories add cross-repo schema coordination. Mitigate with shared `#![no_std]` `srx-proto` DTOs and canonical JCS golden vectors.
+
+## First-Party Library and Fork Path
+
+Client `Interop` stays inside `crates/srx-llm` using `hyper 1.x` and `srx-proxy` (`tokio-rustls`, `rustls`, `ring`). `DSSE` verification generalizes `crates/srx-verify/src/dsse.rs` (`ed25519-dalek`) into shared `srx-policy` and `srx-proto`. Server implementations (`SharbhDev/sharbh-hub`, `SharbhDev/sharbh-gateway`) stay pure-Rust `MIT` with zero `hf-hub`, `reqwest`, or `aws-sdk-s3` dependencies.
+
+## Future Enhancements
+
+* Land `srx-proxy` outbound `tokio-rustls`, dial-time DNS IP pinning, keyring injection, and JSON-body `model`/`:subprovider` checks in Phase 1 (`v0.1.0`).
+* Ship resumable `4 MiB` chunk-verified weight downloads and static signed `hub.sharbh.dev` snapshot in Phase 2 (`v0.1.x`–`v0.2.0`).
+* Ship sibling-repo `Sharbh Gateway` with silent-quantization canaries in Phase 3 and activate `WASI 0.3` Hub plugin manifests in Phase 4 (`v0.4.0`).
+
+## Alternatives Rejected
+
+* **Dynamic `srx-hub` backend server pre-GA:** Unnecessary auth, database, and moderation cost for `< 2 MiB` of immutable signed manifests.
+* **Server crates inside root `crates/`:** Triggers `srx-docgen` `VERSION` lockstep drift and conflicts with root `deny.toml` TLS bans.
+* **Reusing `sharbh-zen` and `sharbh-go` names:** Collides with OpenCode products and ASD-STE100 single-meaning rules.
+* **Merging OpenCode Zen / Go into `dossiers/opencode/README.md`:** Violates Verdict-Homogeneity (`opencode` is Track 4 `Supersede`; Zen / Go is Track 9 `Interop`).
+* **Raw request or token caps on `pack`:** Ignores `3x–10x` cost variance between cached input, uncached input, and output tokens.
+* **Mutating `WeightSidecar` or `llm_accounts.status CHECK`:** Breaks existing local stores and rollback safety.
+
+## Exit Trigger
+
+Hold hosted multi-tenant `Sharbh Gateway` rollout if `v0.1.0` GA readiness gates remain open or if `pack` pilot metrics show sustained negative margin under the `wholesale_usd_micros` cap and `<= 2` stream limit.
+
+## Cross-References
+
+* [ADR Index](./README.md)
+* [ADR-0006: Agent Runtime and LLM Transport](./0006-transport.md)
+* [ADR-0011: Local-First Hybrid LLM Inference](./0011-inference.md)
+* [Dedicated Platforms Design](../design/platforms.md)
+* [Web Portal Design](../design/portal.md)
+* [Auth Rotation Feature Spec](../features/auth.md)
+* [Hugging Face Dossier](../dossiers/huggingface/README.md)
+* [OpenCode Zen / Go Dossier](../dossiers/opencode-zen/README.md)

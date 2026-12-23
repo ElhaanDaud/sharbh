@@ -31,6 +31,7 @@ This directory contains Sharbh architecture and technical design documents. Exte
 | [swarm.md](./swarm.md) | Multi-agent swarm execution and coordination design. |
 | [arcade.md](./arcade.md) | Procedural 3D WebGPU/WebGL2 developer arcade (`srx-arcade`) and Trinity game-ownership architecture. |
 | [workbench.md](./workbench.md) | Native GPUI desktop workbench redesign RFC (ORCA + Zed hybrid, `alacritty_terminal`, progressive disclosure). |
+| [platforms.md](./platforms.md) | Opt-in sibling-repo `Sharbh Hub`, `Sharbh Gateway` (`metered`/`pack`), and Hugging Face / OpenCode Zen & Go `Interop`. |
 
 ## Related Directories
 
