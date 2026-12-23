@@ -157,6 +157,44 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
             }
             rows
         }
+        "readme_adr_drawer" => {
+            let mut out = format!(
+                "<details>\n\
+                 <summary><strong>Accepted Architecture Decisions ({adr_count} ADRs)</strong></summary>\n\n\
+                 Each external library sits behind a first-party Sharbh trait in [adr/README.md](./adr/README.md):\n\n\
+                 | ADR | Title | Scope |\n\
+                 | :--- | :--- | :--- |"
+            );
+            for adr in &facts.adrs {
+                let scope = if adr.scope.is_empty() {
+                    "—".to_owned()
+                } else {
+                    adr.scope.clone()
+                };
+                out.push_str(&format!(
+                    "\n| [{}](./adr/{}) | {} | {} |",
+                    adr.id, adr.filename, adr.title, scope
+                ));
+            }
+            out.push_str("\n\n</details>");
+            out
+        }
+        "readme_docs_table" => {
+            let p_count = facts.principles.len();
+            let part = r.partition_label();
+            format!(
+                "| Doc | Contents |\n\
+                 | :--- | :--- |\n\
+                 | [principles/README.md](./principles/README.md) | {p_count} normative core principles (`P-01`–`P-{p_count:02}`), Rank 1–4 precedence, and literature backing. |\n\
+                 | [design/roadmap.md](./design/roadmap.md) | `v0.1.0`–`v1.0.0` crate partition (`{part}`), exit gates, and pre-kickoff freeze checklist. |\n\
+                 | [specs/README.md](./specs/README.md) | {specs} normative Rust crate specifications, workspace DAG, and config map. |\n\
+                 | [design/architecture.md](./design/architecture.md) | Master system architecture, CUJs, alternatives, NFRs, and file-by-file plan. |\n\
+                 | [features/matrix.md](./features/matrix.md) | Cross-ADE feature matrix, token-overhead matrix, and auth-rotation matrix. |\n\
+                 | [adr/README.md](./adr/README.md) | {adr_count} accepted Architecture Decision Records and exit triggers. |\n\
+                 | [AGENTS.md](./AGENTS.md) | Clean-room rules, license allowlist, Mermaid standard, and ASD-STE100 rules. |",
+                specs = facts.spec_count,
+            )
+        }
         "principles_index_summary" => {
             let p_count = facts.principles.len();
             let mut rows = format!(

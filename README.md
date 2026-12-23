@@ -197,7 +197,7 @@ Sharbh uses a strict two-track boundary ([ADR-0009](./adr/0009-shulini.md)). Tra
 | :--- | :--- | :--- |
 | **Track A (Center)** | [`SharbhDev/sharbh`](https://github.com/SharbhDev/sharbh) | `44`-crate pure-Rust ADE kernel, six surfaces, policy gate, and verification suite. |
 | **Track B (Right Wing)** | [`SharbhDev/shulni`](https://github.com/SharbhDev/shulni) | **Shulni (`sn` / `.sn`)** systems and AI-native language with strict ISO C11 backend (`G0`–`G17`). |
-| **Track B (Left Wing)** | [`SharbhDev/prangri`](https://github.com/SharbhDev/prangri) | **Prangri (`pn`)** pure-Rust GPU and low-memory `srx-sbc` GUI toolkit (`10` crates, `20` gates). |
+| **Track B (Left Wing)** | [`SharbhDev/prangri`](https://github.com/SharbhDev/prangri) | **Prangri (`pn`)** Shulni-exclusive (`.sn`) GPU and low-memory `srx-sbc` GUI toolkit (`ADR-0003`, `10` Rust oracle crates, `20` gates). |
 
 <details>
 <summary><strong>Component Memory Budgets (16 GB Host Targets)</strong></summary>
@@ -222,31 +222,36 @@ Full budget details live in [design/architecture.md](./design/architecture.md).
 
 </details>
 
+<!-- srx:sync:start:readme_adr_drawer -->
 <details>
-<summary><strong>Accepted Architecture Decisions (16 ADRs)</strong></summary>
+<summary><strong>Accepted Architecture Decisions (19 ADRs)</strong></summary>
 
 Each external library sits behind a first-party Sharbh trait in [adr/README.md](./adr/README.md):
 
-| ADR | Choice | Scope |
+| ADR | Title | Scope |
 | :--- | :--- | :--- |
-| [ADR-0001](./adr/0001-ui.md) | `gpui` (`Apache-2.0`) | Desktop UI and built-in throttled `AccessKit` (`v0.1.0`). |
-| [ADR-0002](./adr/0002-crdt.md) | `loro 1.20.0` (`MIT`) | Eg-walker CRDT for `ChangeId` provenance and `srx-collab`. |
-| [ADR-0003](./adr/0003-search.md) | SQLite FTS5 + `srx-onnx` | Local search (`srx-index.db`, single `ort` pin). |
-| [ADR-0004](./adr/0004-buffer.md) | `ropey 1.6.x` (`MIT`) | Rope text buffer with typed `u64` offsets. |
-| [ADR-0005](./adr/0005-vt.md) | `alacritty_terminal` + `srx-pty-sys` | VT parser backend (`libghostty-vt` optional). |
-| [ADR-0006](./adr/0006-transport.md) | Patched `opencode-ai` (`MIT`, `.no_auth()`) | Multi-provider LLM transport behind `srx-llm`. |
-| [ADR-0007](./adr/0007-sandbox.md) | `WASI 0.3` (`wasmtime >= 48.0.12` LTS) | AOT extensions (`psychoscript` cut from core). |
-| [ADR-0008](./adr/0008-microvm.md) | Out-of-process `microsoft/nvx` (`MIT`, `Interop`) | Optional Windows WHP and Linux KVM `Tier1MicroVm` backend. |
-| [ADR-0009](./adr/0009-shulini.md) | Two-Track isolation (`srx-sn`, `srx-sbc`) | Separates Track A Rust ADE from Track B `Shulni` and `Prangri` wings. |
-| [ADR-0010](./adr/0010-pqc.md) | `ring` + `libcrux-ml-kem` + `srx-pqc-sys` | Hybrid PQC TLS 1.3 (`X25519MLKEM768`) and external `-fno-lto` archive. |
-| [ADR-0011](./adr/0011-inference.md) | Local-first hybrid LLM routing | `srxd`-owned leases, Phase 1 `Interop`, gated Phase 2 `srx-llm-local`. |
-| [ADR-0012](./adr/0012-font.md) | Zero-dependency `srx-font` (`Apache-2.0`) | Clean-room `Normal`, `Mono`, and `Symbols` TTFs with TrueType hinting, Extended Latin, Greek/Math, and Devanagari. |
-| [ADR-0013](./adr/0013-arcade.md) | Zero-dependency WebGL2 `srx-arcade` (`Apache-2.0`) | Procedural 3D developer arcade (`srx-arcade`, `srx-arcade-sys`) behind a route-scoped CSP airlock. |
-| [ADR-0014](./adr/0014-platforms.md) | Sibling-repo `Sharbh Hub` + `Sharbh Gateway` | `DSSE`+`TUF` manifest trust, `ZdrAssurance`, and Hugging Face / OpenCode Zen & Go `Interop`. |
-| [ADR-0015](./adr/0015-plugin.md) | Unified Plugin Ecosystem (`plugin.toml` + `JCS`) | Staged `v0.1.0`–`v0.4.0` plugins, `BLAKE3` lockfile, `Cedar` templates, and `WASI 0.3` boundary. |
-| [ADR-0016](./adr/0016-blobs.md) | Content-Verified Blob and Torrent Distribution | `iroh-blobs`, `hub_download.rs`, `BEP 52` codec, and default-off `--features blob-bt`. |
+| [ADR-0001](./adr/0001-ui.md) | GPU UI Framework | Desktop client (`srx-ui`), `AccessKit`, and multi-surface UI strategy |
+| [ADR-0002](./adr/0002-crdt.md) | CRDT Engine | `ChangeId` provenance, single-writer per-peer COB refs, and `srx-collab` sync schema |
+| [ADR-0003](./adr/0003-search.md) | Local Search Backend | `srx-index` storage and crash contract (`srx-index.db`) |
+| [ADR-0004](./adr/0004-buffer.md) | Text Buffer Line | `srx-editor` text storage and offset conversions |
+| [ADR-0005](./adr/0005-vt.md) | VT Parser Backend | `srx-pty` `VtBackend` trait and terminal escape parsing |
+| [ADR-0006](./adr/0006-transport.md) | Agent Runtime and LLM Transport | `srx-agent` loop and `srx-llm` `LlmTransport` |
+| [ADR-0007](./adr/0007-sandbox.md) | PTC and Extension Boundary | `v0.1.0` `0G` pure-Rust `srx-wasm`/`srx-wit` (`sharbh:core@1.0.0`), deferred `v0.4.0` `wasmtime >= 48.0.12` LTS AOT (`sharbh:core@2.0.0`), and `srx-policy` (`Cedar`, zero `OPA`/`Z3`). |
+| [ADR-0008](./adr/0008-microvm.md) | Cross-Platform MicroVM Sandbox Interop | Optional out-of-process `Tier1MicroVm` `SandboxProvider` using `microsoft/nvx` (`MIT`, `Interop`) on Windows WHP and Linux KVM. |
+| [ADR-0009](./adr/0009-shulini.md) | Two-Track Architecture (Track A Baseline and Track B Shulini) | Track A Rust baseline isolation and excluded Track B (`srx-sn`, `srx-sbc`, `Shulini`, `Pratyangira`) |
+| [ADR-0010](./adr/0010-pqc.md) | Track A Post-Quantum Cryptography Trust Plane | Track A hybrid PQC TLS 1.3 (`X25519MLKEM768`), external non-LTO `srx-pqc-sys` archive, `srx-policy`/`srx-relay`/`srx-sandbox` trust-plane boundaries, and `G17.1`–`G17.7` |
+| [ADR-0011](./adr/0011-inference.md) | Local-First Hybrid LLM Inference | Local-first hybrid LLM routing, `srxd`-owned supervision, 16 GiB `ResourceLeaseBroker`, gated Phase 2 `srx-llm-local`, and Phase 3 DSL rejection |
+| [ADR-0012](./adr/0012-font.md) | First-Party Clean-Room Apache-2.0 Nerd Font Suite | Zero-dependency `crates/srx-font`, `Normal` and `Mono` `Apache-2.0` Nerd Font `.ttf` generation, pure-Rust `.ttf` patcher, and `U+E900..=U+E936` `PUA` allocation |
+| [ADR-0013](./adr/0013-arcade.md) | Procedural 3D Developer Arcade (`srx-arcade`) | — |
+| [ADR-0014](./adr/0014-platforms.md) | Dedicated Platforms, Signed Hub, and Aggregator Interop | `Sharbh Hub`, `Sharbh Gateway`, sibling-repo topology, `DSSE`/`TUF` manifest trust, `ZdrAssurance`, and Hugging Face / OpenCode Zen & Go `Interop` |
+| [ADR-0015](./adr/0015-plugin.md) | Unified Plugin Ecosystem and Supply-Chain Boundary | Staged unified `Plugin` ecosystem (`v0.1.0` through `v0.4.0`), `plugin.toml` convergence over `srx-mcp::customizations`, `srx-policy::hub` `DSSE`/`TUF` reuse, non-rewindable trust tables (`KERNEL_SCHEMA_VERSION = 5`), `O(1)` `Cedar` templates, and `UiSlotTree`. |
+| [ADR-0016](./adr/0016-blobs.md) | Content-Verified Blob and Torrent Distribution | Content-verified blob distribution (`srx-blob` inside `crates/srx-collab`), `iroh 1.7.0` + `iroh-blobs 0.105.0` default transport, `hub_download.rs` `BEP 52` WebSeed reuse, `.srx/blobs/<name>.toml` pointers, `librqbit 9.1.0` Phase 0 exclusion, and default-off `--features blob-bt` gate. |
+| [ADR-0017](./adr/0017-airgap.md) | Zero-RF Air-Gap Operation and Offline Transfer Bundles | Zero-RF `AirgapLocal` verification (`srx doctor --airgap`), `.srx-depot/` offline transfer bundles (`srx-sys --features depot`), `G17.5` `id-MLDSA65-Ed25519-SHA512` detached signing, `StreamingSecretScrubber` + `AirgapExportReceipt`, `KERNEL_V6_USER_VERSION = 6` replay ledger, three-lane `0700` quarantine, and `Shulni`/`Prangri` Trinity boundaries. |
+| [ADR-0018](./adr/0018-proximity.md) | Orthogonal BLE 5 Proximity Mesh | Default-off desktop GATT-only BLE 5 sync (`srx-proximity` inside `crates/srx-collab`), `ForegroundManual` session-TTL pairing, `WanFrame`/`x25519`/`SSHSIG` reuse, `bao-tree` `1–4 KiB` leaves, zero-GPL `zbus` Linux adapter, `deny.toml` bans, frozen `SRX_MOBILE_ABI_VERSION = 1`, and `Shulni`/`Prangri` Trinity boundaries. |
+| [ADR-0019](./adr/0019-licensing.md) | Sole Apache-2.0 Licensing, DCO, and Sovereignty Boundary | Sole `Apache-2.0` licensing across all `SharbhDev` OSS repositories (`44` workspace crates + `11` excluded crates), `sn-base` `LLVM-exception`, DCO-only contributions, explicit `REUSE.toml`, `4`-submodule HTTPS allowlist, and provenance notes. |
 
 </details>
+<!-- srx:sync:end:readme_adr_drawer -->
 
 ---
 
@@ -331,21 +336,23 @@ In classical Indian mythology, **Sharabha** (Sharabheshwara) is Shiva's eight-ar
   <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trinity panoramic banner showing emerald-green winged Shulni on the viewer-left, marbled emerald-sapphire Sharbh at the center apex, and cosmic sapphire-blue winged Prangri on the viewer-right" width="100%" />
 </p>
 
-The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center) with two wing repositories: [**Prangri**](https://prangri.sharbh.dev/) ([GitHub](https://github.com/SharbhDev/prangri), `pn`, left wing), a pure-Rust GPU GUI toolkit, and [**Shulni**](https://shulni.sharbh.dev/) ([GitHub](https://github.com/SharbhDev/shulni), `sn` / `.sn`, right wing), a systems and AI-native programming language. See [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) for asset standards and [brand/social/README.md](./brand/social/README.md) for platform brand kits.
+The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center) with two wing repositories: [**Prangri**](https://prangri.sharbh.dev/) ([GitHub](https://github.com/SharbhDev/prangri), `pn`, left wing), a Shulni-exclusive (`.sn`) GPU GUI toolkit, and [**Shulni**](https://shulni.sharbh.dev/) ([GitHub](https://github.com/SharbhDev/shulni), `sn` / `.sn`, right wing), a systems and AI-native programming language. See [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) for asset standards and [brand/social/README.md](./brand/social/README.md) for platform brand kits.
 
 ---
 
 ## Documentation
 
+<!-- srx:sync:start:readme_docs_table -->
 | Doc | Contents |
 | :--- | :--- |
-| [principles/README.md](./principles/README.md) | Fifteen normative core principles (`P-01`–`P-15`), Rank 1–4 precedence, and literature backing. |
-| [design/roadmap.md](./design/roadmap.md) | `v0.1.0`–`v1.0.0` crate partition, exit gates, and pre-kickoff freeze checklist. |
-| [specs/README.md](./specs/README.md) | Ten normative Rust crate specifications, workspace DAG, and config map. |
+| [principles/README.md](./principles/README.md) | 15 normative core principles (`P-01`–`P-15`), Rank 1–4 precedence, and literature backing. |
+| [design/roadmap.md](./design/roadmap.md) | `v0.1.0`–`v1.0.0` crate partition (`36 + 3 + 1 + 4 = 44`), exit gates, and pre-kickoff freeze checklist. |
+| [specs/README.md](./specs/README.md) | 10 normative Rust crate specifications, workspace DAG, and config map. |
 | [design/architecture.md](./design/architecture.md) | Master system architecture, CUJs, alternatives, NFRs, and file-by-file plan. |
 | [features/matrix.md](./features/matrix.md) | Cross-ADE feature matrix, token-overhead matrix, and auth-rotation matrix. |
-| [adr/README.md](./adr/README.md) | Sixteen accepted Architecture Decision Records and exit triggers. |
+| [adr/README.md](./adr/README.md) | 19 accepted Architecture Decision Records and exit triggers. |
 | [AGENTS.md](./AGENTS.md) | Clean-room rules, license allowlist, Mermaid standard, and ASD-STE100 rules. |
+<!-- srx:sync:end:readme_docs_table -->
 
 <details>
 <summary><strong>Research, Competitive Audit, and Packaging Index</strong></summary>

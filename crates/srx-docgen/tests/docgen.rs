@@ -804,6 +804,38 @@ fn readme_and_support_sync_blocks_link_extended_design_specs() {
 }
 
 #[test]
+fn readme_adr_drawer_and_docs_table_sync_with_facts() {
+    let dir = temp_repo("readme-adr-sync");
+    seed_minimal_repo(&dir);
+    let facts = scan_repo(&dir).unwrap_or_else(|e| panic!("scan failed: {e}"));
+
+    let drawer = srx_docgen::render::render_block("readme_adr_drawer", &facts)
+        .unwrap_or_else(|| panic!("missing readme_adr_drawer"));
+    assert!(
+        drawer.contains("Accepted Architecture Decisions (1 ADRs)"),
+        "unexpected drawer header: {drawer}"
+    );
+    assert!(
+        drawer.contains("[ADR-0001](./adr/0001-ui.md)"),
+        "drawer missing ADR-0001 link: {drawer}"
+    );
+    assert!(drawer.ends_with("</details>"));
+
+    let table = srx_docgen::render::render_block("readme_docs_table", &facts)
+        .unwrap_or_else(|| panic!("missing readme_docs_table"));
+    assert!(
+        table.contains("1 accepted Architecture Decision Records"),
+        "docs table missing live ADR count: {table}"
+    );
+    assert!(
+        table.contains("25 + 9 + 2 + 8 = 44"),
+        "docs table missing roadmap partition: {table}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn check_catches_unindexed_design_doc() {
     let dir = temp_repo("design-index");
     seed_minimal_repo(&dir);

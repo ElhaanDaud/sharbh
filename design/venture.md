@@ -5,7 +5,7 @@
 * **Status:** Accepted (M0 Hygiene, K-INV-15 Wall, and Wave 0 Tri-State Landed; M1–M4 Active)
 * **Date:** 2026-12-23
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Concept Brief](./sharbh.md) | [Business Model](./business.md) | [GTM Strategy](./gtm.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Two-Track Pointer](./shulini.md) | [Web Platform](./portal.md) | [Core Principles](../principles/README.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0013](../adr/0013-arcade.md) | [ADR-0014](../adr/0014-platforms.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Concept Brief](./sharbh.md) | [Business Model](./business.md) | [GTM Strategy](./gtm.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Two-Track Pointer](./shulini.md) | [Web Platform](./portal.md) | [Core Principles](../principles/README.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0013](../adr/0013-arcade.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -13,9 +13,9 @@
 
 This document defines milestone proof gates and angel-readiness framing for the **Sharbh Trinity**: **Sharbh**, **Prangri**, and **Shulni**. It supports [business.md](./business.md) and keeps the bootstrapped, default-alive posture (`Target Model — Pre-Revenue Hypothesis`, no venture-capital requirement).
 
-* **Sharbh** (`SharbhDev/sharbh`): Local-first pure-Rust workspace and policy runtime for code agents. This `MIT` repository is the primary Act-1 product. Principles `P-01` through `P-15` stay intact.
+* **Sharbh** (`SharbhDev/sharbh`): Local-first pure-Rust workspace and policy runtime for code agents. This `Apache-2.0` repository is the primary Act-1 product. Principles `P-01` through `P-15` stay intact.
 * **Commercial Pillar 1** (`SharbhDev/sharbh-enterprise`): Separate private **Self-Hosted / Customer-VPC Deployment** for Chief Information Security Officers (`CISOs`) and platform teams. [business.md](./business.md) owns its scope, pricing, and legal terms, reusing [ADR-0010](../adr/0010-pqc.md) and [ADR-0014](../adr/0014-platforms.md).
-* **Optional Pillar 2** (`SharbhDev/hub` and `SharbhDev/gateway`): Opt-in `MIT` sibling repositories for post-`v0.1.0` GA catalog and prepaid routing. [platforms.md](./platforms.md) and [ADR-0014](../adr/0014-platforms.md) own their contracts.
+* **Optional Pillar 2** (`SharbhDev/hub` and `SharbhDev/gateway`): Opt-in `Apache-2.0` sibling repositories for post-`v0.1.0` GA catalog and prepaid routing. [platforms.md](./platforms.md) and [ADR-0014](../adr/0014-platforms.md) own their contracts.
 * **Sharbh Labs Submodules**: `Prangri` (`./prangri`, `SharbhDev/prangri`, edge UI for `512 MiB` boards) and `Shulni` (`./shulni`, `SharbhDev/shulni`, systems language) hold gated Act-2 R&D scope. Pointer files `shulini.md` and `adr/0009-shulini.md` keep the legacy `Shulini` spelling.
 
 ### Five-Document Strategic Split
@@ -27,7 +27,7 @@ This document owns angel-readiness sequencing, 90/10 repository priority, stop-l
 | [sharbh.md](./sharbh.md) | Technical concept, `16`-track architecture, idle-RSS targets, and local threat model. |
 | [gtm.md](./gtm.md) | Product-led growth funnel, channels, displacement matrix, and `0.0.1` no-claimed-revenue rule. |
 | [platforms.md](./platforms.md) | Wire contracts, `TUF` + `DSSE` trust, `ZdrAssurance`, and six-origin isolation ([ADR-0014](../adr/0014-platforms.md)). |
-| [business.md](./business.md) | `MIT` vs. commercial boundary, pricing bands, pilot credit, legal setup, and risk frameworks. |
+| [business.md](./business.md) | `Apache-2.0` vs. commercial boundary, pricing bands, pilot credit, legal setup, and risk frameworks. |
 | `venture.md` (this doc) | Trinity 90/10 priority, `M0`–`M4` proof gates, angel economics, and bus-factor controls. |
 
 For exact crate counts across releases, see [roadmap.md](./roadmap.md). Root [Cargo.toml](../Cargo.toml) excludes `7` standalone tool crates plus `4` non-tool packages (`srx-font`, `srx-pqc-sys`, `srx-arcade`, `srx-arcade-sys`).
@@ -81,7 +81,7 @@ Sharbh operates without mandatory venture capital (`default-alive`: revenue or f
 
 ```mermaid
 flowchart TD
-    Core["Sharbh Core (SharbhDev/sharbh, MIT)"] --> Seams["Open MIT Seams (business.md)"]
+    Core["Sharbh Core (SharbhDev/sharbh, Apache-2.0)"] --> Seams["Open Apache-2.0 Seams (business.md)"]
     Core -. "0 Cargo edges (CI checked)" .-> Prangri["Prangri Submodule (./prangri, G14)"]
     Core -. "0 Cargo edges (CI checked)" .-> Shulni["Shulni Submodule (./shulni, G0/G2)"]
     Seams --> Ent["Pillar 1: sharbh-enterprise (Self-Hosted / Customer-VPC)"]
