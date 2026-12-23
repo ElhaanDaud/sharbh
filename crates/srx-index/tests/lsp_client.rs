@@ -3,8 +3,8 @@
 use serde_json::json;
 use srx_index::{
     DefaultLspPool, InMemoryLspTransport, IndexError, LspClient, LspDiagnosticSeverity,
-    LspPoolSessionTracker, LspPosition, LspRange, LspServerSpec, MAX_LSP_FRAME_BYTES,
-    decode_lsp_frame, encode_lsp_frame,
+    LspPoolSessionTracker, LspPosition, LspRange, LspServerSpec, MAX_LSP_DIAGNOSTIC_DOCS,
+    MAX_LSP_FRAME_BYTES, decode_lsp_frame, encode_lsp_frame,
 };
 use std::collections::BTreeMap;
 use std::io::Cursor;
@@ -334,4 +334,204 @@ async fn pool_session_tracker_evicts_lru() {
         .unwrap_or(0);
     assert_eq!(evicted, 1);
     assert_eq!(tracker.total_rss_bytes(), 250 * 1024 * 1024);
+}
+
+#[test]
+fn lsp_hardening_framing_drain_env_depth_color_and_diagnostics() {
+    // 1. Frame smuggling / DoS cases.
+    for raw in [
+        b"Content-Length: 2\r\nContent-Length: 2\r\n\r\n{}".as_slice(),
+        b"Content-Length: +2\r\n\r\n{}".as_slice(),
+        b"Content-Length: 0\r\n\r\n".as_slice(),
+        b"Content-Length: 2\rX-Bad: 1\r\n\r\n{}".as_slice(),
+        b"\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\nContent-Length: 2\r\n\r\n{}".as_slice(),
+    ] {
+        let mut cursor = Cursor::new(raw.to_vec());
+        assert!(
+            matches!(
+                decode_lsp_frame(&mut cursor),
+                Err(IndexError::InvalidInput(_))
+            ),
+            "expected InvalidInput for frame: {:?}",
+            String::from_utf8_lossy(raw)
+        );
+    }
+
+    // 2. Drain limit enforced on mismatched responses and server-to-client requests.
+    let mut tx_mismatch = InMemoryLspTransport::new();
+    tx_mismatch.push_incoming(json!({"jsonrpc": "2.0", "id": 1, "result": {}}));
+    for _ in 0..1_030 {
+        tx_mismatch.push_incoming(json!({"jsonrpc": "2.0", "id": 9999, "result": {}}));
+    }
+    let mut client_m = LspClient::new(tx_mismatch);
+    let _ = client_m.initialize("file:///w");
+    let res_m = client_m.hover(
+        "file:///a.rs",
+        LspPosition {
+            line: 0,
+            character: 0,
+        },
+    );
+    assert!(matches!(res_m, Err(IndexError::InvalidInput(_))));
+
+    let mut tx_srv_req = InMemoryLspTransport::new();
+    tx_srv_req.push_incoming(json!({"jsonrpc": "2.0", "id": 1, "result": {}}));
+    for i in 0..1_030 {
+        tx_srv_req.push_incoming(json!({
+            "jsonrpc": "2.0",
+            "id": i + 5000,
+            "method": "workspace/applyEdit",
+            "params": {}
+        }));
+    }
+    let mut client_r = LspClient::new(tx_srv_req);
+    let _ = client_r.initialize("file:///w");
+    let res_r = client_r.hover(
+        "file:///a.rs",
+        LspPosition {
+            line: 0,
+            character: 0,
+        },
+    );
+    assert!(matches!(res_r, Err(IndexError::InvalidInput(_))));
+
+    // 3. Expanded env blocklist, command/arg bounds, invisible chars, and symlink workspace_root.
+    let base_spec = LspServerSpec {
+        language_id: "rust".to_owned(),
+        command: "rust-analyzer".to_owned(),
+        args: Vec::new(),
+        workspace_root: PathBuf::from("/workspace"),
+        env_allowlist: BTreeMap::new(),
+    };
+    for forbidden in [
+        "LD_AUDIT",
+        "NODE_OPTIONS",
+        "SRX_SECRET_SOCKET",
+        "BASH_ENV",
+        "GOOGLE_APP",
+    ] {
+        let mut s = base_spec.clone();
+        s.env_allowlist.insert(forbidden.to_owned(), "1".to_owned());
+        assert!(matches!(s.validate(), Err(IndexError::InvalidInput(_))));
+    }
+    let mut dash_cmd = base_spec.clone();
+    dash_cmd.command = "-evil".to_owned();
+    assert!(matches!(
+        dash_cmd.validate(),
+        Err(IndexError::InvalidInput(_))
+    ));
+
+    let mut too_many_args = base_spec.clone();
+    too_many_args.args = vec!["x".to_owned(); 129];
+    assert!(matches!(
+        too_many_args.validate(),
+        Err(IndexError::InvalidInput(_))
+    ));
+
+    let mut zwsp = base_spec.clone();
+    zwsp.command = "rust\u{200B}-analyzer".to_owned();
+    assert!(matches!(zwsp.validate(), Err(IndexError::InvalidInput(_))));
+
+    #[cfg(unix)]
+    {
+        let tmp = std::env::temp_dir().join(format!("srx-lsp-sym-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let real_dir = tmp.join("real");
+        let link_dir = tmp.join("link");
+        std::fs::create_dir_all(&real_dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+        std::os::unix::fs::symlink(&real_dir, &link_dir).unwrap_or_else(|e| panic!("symlink: {e}"));
+        let mut sym_spec = base_spec;
+        sym_spec.workspace_root = link_dir;
+        assert!(matches!(
+            sym_spec.validate(),
+            Err(IndexError::InvalidInput(_))
+        ));
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    // 4. Deeply nested documentSymbol (> 32 levels) terminates and caps total nodes.
+    let r = json!({"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 1}});
+    let mut deep = json!({"name": "leaf", "kind": 12, "range": r, "selectionRange": r});
+    for i in 0..45 {
+        deep = json!({
+            "name": format!("n{i}"),
+            "kind": 5,
+            "range": r,
+            "selectionRange": r,
+            "children": [deep]
+        });
+    }
+    let mut tx_sym = InMemoryLspTransport::new();
+    tx_sym.push_incoming(json!({"jsonrpc": "2.0", "id": 1, "result": {}}));
+    tx_sym.push_incoming(json!({"jsonrpc": "2.0", "id": 2, "result": [deep]}));
+    tx_sym.push_incoming(json!({
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": [
+            {"range": r, "color": {"red": 0.5, "green": 0.25, "blue": 1.0, "alpha": 0.0}},
+            {"range": r, "color": {"red": 1.5, "green": 0.0, "blue": 0.0, "alpha": 1.0}},
+            {"range": r, "color": {"red": -0.1, "green": 0.0, "blue": 0.0, "alpha": 1.0}}
+        ]
+    }));
+    let mut client_s = LspClient::new(tx_sym);
+    let _ = client_s.initialize("file:///w");
+    let syms = client_s
+        .document_symbols("file:///a.rs")
+        .unwrap_or_else(|e| panic!("symbols: {e}"));
+    fn count_nodes(list: &[srx_index::LspDocumentSymbol]) -> usize {
+        list.iter().map(|s| 1 + count_nodes(&s.children)).sum()
+    }
+    let total = count_nodes(&syms);
+    assert!(total <= 33);
+
+    let colors = client_s
+        .document_colors("file:///a.rs")
+        .unwrap_or_else(|e| panic!("colors: {e}"));
+    assert_eq!(colors.len(), 1);
+
+    // 5. publishDiagnostics caps distinct document URIs at MAX_LSP_DIAGNOSTIC_DOCS and ignores BiDi URIs.
+    let mut tx_diag = InMemoryLspTransport::new();
+    tx_diag.push_incoming(json!({"jsonrpc": "2.0", "id": 1, "result": {}}));
+    tx_diag.push_incoming(json!({
+        "jsonrpc": "2.0",
+        "method": "textDocument/publishDiagnostics",
+        "params": {
+            "uri": "file:///bidi\u{202E}.rs",
+            "diagnostics": [{"range": r, "message": "bad"}]
+        }
+    }));
+    for (batch, next_id) in (0..3).zip(2u64..) {
+        for j in 0..700 {
+            let i = batch * 700 + j;
+            tx_diag.push_incoming(json!({
+                "jsonrpc": "2.0",
+                "method": "textDocument/publishDiagnostics",
+                "params": {
+                    "uri": format!("file:///d{i}.rs"),
+                    "diagnostics": [{"range": r, "message": "err"}]
+                }
+            }));
+        }
+        tx_diag.push_incoming(json!({"jsonrpc": "2.0", "id": next_id, "result": null}));
+    }
+    let mut client_d = LspClient::new(tx_diag);
+    let _ = client_d.initialize("file:///w");
+    for _ in 0..3 {
+        let _ = client_d.hover(
+            "file:///a.rs",
+            LspPosition {
+                line: 0,
+                character: 0,
+            },
+        );
+    }
+    assert!(
+        client_d
+            .diagnostics_for("file:///bidi\u{202E}.rs")
+            .is_empty()
+    );
+    assert_eq!(MAX_LSP_DIAGNOSTIC_DOCS, 2_048);
+    assert_eq!(client_d.diagnostics_for("file:///d0.rs").len(), 1);
+    assert_eq!(client_d.diagnostics_for("file:///d2047.rs").len(), 1);
+    assert!(client_d.diagnostics_for("file:///d2099.rs").is_empty());
 }

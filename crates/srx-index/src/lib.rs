@@ -23,7 +23,7 @@ pub use lsp_client::{
     LspHover, LspInlayHint, LspLocation, LspMessage, LspPoolSessionTracker, LspPosition, LspRange,
     LspRpcError, LspSemanticTokens, LspServerCapabilities, LspServerSpec, LspSignatureHelp,
     LspSignatureInfo, LspTextEdit, LspTransport, LspWorkspaceEdit, LspWorkspaceSymbol,
-    MAX_LSP_COMPLETIONS, MAX_LSP_DIAGNOSTICS_PER_DOC, MAX_LSP_FRAME_BYTES,
+    MAX_LSP_COMPLETIONS, MAX_LSP_DIAGNOSTIC_DOCS, MAX_LSP_DIAGNOSTICS_PER_DOC, MAX_LSP_FRAME_BYTES,
     MAX_LSP_HEADER_LINE_BYTES, MAX_LSP_HEADERS, MAX_LSP_SYMBOLS, StdioLspTransport,
     classify_lsp_message, decode_lsp_frame, encode_lsp_frame,
 };

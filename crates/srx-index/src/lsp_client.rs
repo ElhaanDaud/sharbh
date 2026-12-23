@@ -27,6 +27,9 @@ pub const MAX_LSP_HEADERS: usize = 32;
 /// Maximum diagnostics retained per document URI.
 pub const MAX_LSP_DIAGNOSTICS_PER_DOC: usize = 4_096;
 
+/// Maximum distinct document URIs tracked in diagnostics cache.
+pub const MAX_LSP_DIAGNOSTIC_DOCS: usize = 2_048;
+
 /// Maximum completion items parsed from a completion response.
 pub const MAX_LSP_COMPLETIONS: usize = 512;
 
@@ -35,6 +38,16 @@ pub const MAX_LSP_SYMBOLS: usize = 4_096;
 
 /// Maximum notifications drained while waiting for one matching RPC response.
 const MAX_DRAINED_NOTIFICATIONS: usize = 1_024;
+const MAX_LSP_LEADING_BLANK_LINES: usize = 8;
+const MAX_LSP_COMMAND_BYTES: usize = 4_096;
+const MAX_LSP_ARGS: usize = 128;
+const MAX_LSP_ARG_BYTES: usize = 16_384;
+const MAX_LSP_ENV_ENTRIES: usize = 64;
+const MAX_LSP_ENV_VALUE_BYTES: usize = 16_384;
+const MAX_LSP_URI_BYTES: usize = 4_096;
+const MAX_LSP_SYMBOL_DEPTH: usize = 32;
+const MAX_LSP_EDITS_PER_DOC: usize = 4_096;
+const MAX_LSP_SEMANTIC_TOKEN_INTS: usize = 262_144;
 
 /// JSON-RPC 2.0 error object returned by an LSP server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -177,6 +190,7 @@ fn read_bounded_line<R: BufRead>(
 pub fn decode_lsp_frame<R: BufRead>(reader: &mut R) -> Result<Option<Value>, IndexError> {
     let mut content_length: Option<usize> = None;
     let mut header_count = 0usize;
+    let mut leading_blanks = 0usize;
 
     loop {
         let Some(raw_line) = read_bounded_line(reader, MAX_LSP_HEADER_LINE_BYTES)? else {
@@ -187,12 +201,29 @@ pub fn decode_lsp_frame<R: BufRead>(reader: &mut R) -> Result<Option<Value>, Ind
                 "unexpected EOF inside LSP headers".to_owned(),
             ));
         };
-        let line = raw_line.trim_end_matches(['\r', '\n']);
+        let without_lf = raw_line.strip_suffix('\n').unwrap_or(&raw_line);
+        let line = without_lf.strip_suffix('\r').unwrap_or(without_lf);
+        if line.contains('\0') || line.contains('\r') {
+            return Err(IndexError::InvalidInput(
+                "LSP header line contains NUL or bare CR".to_owned(),
+            ));
+        }
         if line.is_empty() {
             if header_count == 0 {
+                leading_blanks += 1;
+                if leading_blanks > MAX_LSP_LEADING_BLANK_LINES {
+                    return Err(IndexError::InvalidInput(
+                        "too many leading blank lines in LSP frame".to_owned(),
+                    ));
+                }
                 continue;
             }
             break;
+        }
+        if line.chars().any(char::is_control) {
+            return Err(IndexError::InvalidInput(
+                "LSP header line contains control characters".to_owned(),
+            ));
         }
         header_count += 1;
         if header_count > MAX_LSP_HEADERS {
@@ -206,12 +237,23 @@ pub fn decode_lsp_frame<R: BufRead>(reader: &mut R) -> Result<Option<Value>, Ind
             ));
         };
         if name.trim().eq_ignore_ascii_case("content-length") {
-            let parsed = val.trim().parse::<usize>().map_err(|_| {
+            if content_length.is_some() {
+                return Err(IndexError::InvalidInput(
+                    "duplicate Content-Length header".to_owned(),
+                ));
+            }
+            let trimmed_val = val.trim();
+            if trimmed_val.is_empty() || !trimmed_val.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(IndexError::InvalidInput(
+                    "invalid Content-Length header".to_owned(),
+                ));
+            }
+            let parsed = trimmed_val.parse::<usize>().map_err(|_| {
                 IndexError::InvalidInput("invalid Content-Length header".to_owned())
             })?;
-            if parsed > MAX_LSP_FRAME_BYTES {
+            if parsed == 0 || parsed > MAX_LSP_FRAME_BYTES {
                 return Err(IndexError::InvalidInput(format!(
-                    "LSP Content-Length {parsed} exceeds {MAX_LSP_FRAME_BYTES} bytes"
+                    "LSP Content-Length {parsed} out of bounds 1..={MAX_LSP_FRAME_BYTES}"
                 )));
             }
             content_length = Some(parsed);
@@ -230,7 +272,11 @@ pub fn decode_lsp_frame<R: BufRead>(reader: &mut R) -> Result<Option<Value>, Ind
 }
 
 fn contains_ctrl_or_bidi(s: &str) -> bool {
-    s.chars().any(|c| c.is_control() || is_bidi_override(c))
+    s.chars().any(|c| {
+        c.is_control()
+            || is_bidi_override(c)
+            || matches!(c, '\u{00AD}' | '\u{200B}'..='\u{200D}' | '\u{FEFF}')
+    })
 }
 
 fn is_forbidden_env_key(key: &str) -> bool {
@@ -239,13 +285,35 @@ fn is_forbidden_env_key(key: &str) -> bool {
         || upper.ends_with("_TOKEN")
         || upper.ends_with("_SECRET")
         || upper.ends_with("_PASSWORD")
+        || upper.contains("_CREDENTIAL")
+        || upper.contains("_AUTH")
+        || upper.contains("_COOKIE")
+        || upper.contains("_PRIVATE")
         || upper.starts_with("AWS_")
         || upper.starts_with("OPENAI_")
         || upper.starts_with("ANTHROPIC_")
         || upper.starts_with("GITHUB_")
+        || upper.starts_with("GOOGLE_")
+        || upper.starts_with("AZURE_")
+        || upper.starts_with("HF_")
+        || upper.starts_with("SRX_")
         || upper.starts_with("DYLD_")
-        || upper == "LD_PRELOAD"
-        || upper == "LD_LIBRARY_PATH"
+        || upper.starts_with("LD_")
+        || matches!(
+            upper.as_str(),
+            "BASH_ENV"
+                | "ENV"
+                | "ZDOTDIR"
+                | "IFS"
+                | "PYTHONSTARTUP"
+                | "PYTHONPATH"
+                | "NODE_OPTIONS"
+                | "RUBYOPT"
+                | "PERL5OPT"
+                | "GIT_SSH_COMMAND"
+                | "GIT_CONFIG_PARAMETERS"
+                | "SSLKEYLOGFILE"
+        )
 }
 
 /// Sanitized launch configuration for a sandboxed stdio LSP server.
@@ -266,15 +334,24 @@ impl LspServerSpec {
                 "LSP language_id must be non-empty and free of control/BiDi characters".to_owned(),
             ));
         }
-        if self.command.trim().is_empty() || contains_ctrl_or_bidi(&self.command) {
+        if self.command.trim().is_empty()
+            || self.command.len() > MAX_LSP_COMMAND_BYTES
+            || self.command.trim_start().starts_with('-')
+            || contains_ctrl_or_bidi(&self.command)
+        {
             return Err(IndexError::InvalidInput(
-                "LSP command must be non-empty and free of control/BiDi characters".to_owned(),
+                "LSP command must be non-empty, bounded, not start with '-', and free of control/BiDi characters".to_owned(),
             ));
         }
+        if self.args.len() > MAX_LSP_ARGS {
+            return Err(IndexError::InvalidInput(format!(
+                "LSP args count exceeds {MAX_LSP_ARGS}"
+            )));
+        }
         for arg in &self.args {
-            if contains_ctrl_or_bidi(arg) {
+            if arg.len() > MAX_LSP_ARG_BYTES || contains_ctrl_or_bidi(arg) {
                 return Err(IndexError::InvalidInput(
-                    "LSP arg contains control or BiDi characters".to_owned(),
+                    "LSP arg exceeds size limit or contains control or BiDi characters".to_owned(),
                 ));
             }
         }
@@ -285,12 +362,29 @@ impl LspServerSpec {
                     .to_owned(),
             ));
         }
+        if let Ok(meta) = std::fs::symlink_metadata(&self.workspace_root)
+            && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
+        {
+            return Err(IndexError::InvalidInput(
+                "LSP workspace_root must not be a symlink or non-directory".to_owned(),
+            ));
+        }
+        if self.env_allowlist.len() > MAX_LSP_ENV_ENTRIES {
+            return Err(IndexError::InvalidInput(format!(
+                "LSP env allowlist exceeds {MAX_LSP_ENV_ENTRIES} entries"
+            )));
+        }
 
         let matcher = LinearSecretMatcher::new();
         for (k, v) in &self.env_allowlist {
-            if k.trim().is_empty() || contains_ctrl_or_bidi(k) || contains_ctrl_or_bidi(v) {
+            if k.trim().is_empty()
+                || k.contains('=')
+                || v.len() > MAX_LSP_ENV_VALUE_BYTES
+                || contains_ctrl_or_bidi(k)
+                || contains_ctrl_or_bidi(v)
+            {
                 return Err(IndexError::InvalidInput(
-                    "LSP env entry contains empty key or control/BiDi characters".to_owned(),
+                    "LSP env entry contains invalid key, oversized value, or control/BiDi characters".to_owned(),
                 ));
             }
             if is_forbidden_env_key(k) {
@@ -726,6 +820,12 @@ impl<T: LspTransport> LspClient<T> {
                     error,
                 } => {
                     if resp_id.as_u64() != Some(id) {
+                        drained += 1;
+                        if drained > MAX_DRAINED_NOTIFICATIONS {
+                            return Err(IndexError::InvalidInput(
+                                "LSP message drain limit exceeded".to_owned(),
+                            ));
+                        }
                         continue;
                     }
                     if let Some(err) = error {
@@ -744,7 +844,7 @@ impl<T: LspTransport> LspClient<T> {
                     drained += 1;
                     if drained > MAX_DRAINED_NOTIFICATIONS {
                         return Err(IndexError::InvalidInput(
-                            "LSP notification drain limit exceeded".to_owned(),
+                            "LSP message drain limit exceeded".to_owned(),
                         ));
                     }
                 }
@@ -755,6 +855,12 @@ impl<T: LspTransport> LspClient<T> {
                         "id": srv_id,
                         "error": { "code": -32601, "message": "method not supported" },
                     }));
+                    drained += 1;
+                    if drained > MAX_DRAINED_NOTIFICATIONS {
+                        return Err(IndexError::InvalidInput(
+                            "LSP message drain limit exceeded".to_owned(),
+                        ));
+                    }
                 }
             }
         }
@@ -765,6 +871,9 @@ impl<T: LspTransport> LspClient<T> {
             && let Some(p) = params
             && let Some(uri) = p.get("uri").and_then(Value::as_str)
         {
+            if uri.is_empty() || uri.len() > MAX_LSP_URI_BYTES || contains_ctrl_or_bidi(uri) {
+                return;
+            }
             let mut parsed = Vec::new();
             if let Some(arr) = p.get("diagnostics").and_then(Value::as_array) {
                 for item in arr.iter().take(MAX_LSP_DIAGNOSTICS_PER_DOC) {
@@ -773,7 +882,13 @@ impl<T: LspTransport> LspClient<T> {
                     }
                 }
             }
-            self.diagnostics.insert(uri.to_owned(), parsed);
+            if parsed.is_empty() {
+                self.diagnostics.remove(uri);
+            } else if self.diagnostics.contains_key(uri)
+                || self.diagnostics.len() < MAX_LSP_DIAGNOSTIC_DOCS
+            {
+                self.diagnostics.insert(uri.to_owned(), parsed);
+            }
         }
     }
 
@@ -1235,7 +1350,11 @@ fn parse_location(v: &Value) -> Option<LspLocation> {
 fn parse_locations(v: &Value) -> Vec<LspLocation> {
     match v {
         Value::Null => Vec::new(),
-        Value::Array(arr) => arr.iter().filter_map(parse_location).collect(),
+        Value::Array(arr) => arr
+            .iter()
+            .take(MAX_LSP_SYMBOLS)
+            .filter_map(parse_location)
+            .collect(),
         obj @ Value::Object(_) => parse_location(obj).into_iter().collect(),
         _ => Vec::new(),
     }
@@ -1339,6 +1458,7 @@ fn parse_signature_help(v: &Value) -> Option<LspSignatureHelp> {
     let arr = v.get("signatures")?.as_array()?;
     let signatures = arr
         .iter()
+        .take(64)
         .filter_map(|s| {
             let label = s.get("label")?.as_str()?.to_owned();
             let documentation = s.get("documentation").and_then(|d| match d {
@@ -1352,6 +1472,7 @@ fn parse_signature_help(v: &Value) -> Option<LspSignatureHelp> {
                 .map(|params| {
                     params
                         .iter()
+                        .take(64)
                         .filter_map(|p| p.get("label").and_then(Value::as_str).map(str::to_owned))
                         .collect()
                 })
@@ -1376,7 +1497,15 @@ fn parse_signature_help(v: &Value) -> Option<LspSignatureHelp> {
     })
 }
 
-fn parse_document_symbol_node(v: &Value) -> Option<LspDocumentSymbol> {
+fn parse_document_symbol_node(
+    v: &Value,
+    depth: usize,
+    remaining: &mut usize,
+) -> Option<LspDocumentSymbol> {
+    if depth > MAX_LSP_SYMBOL_DEPTH || *remaining == 0 {
+        return None;
+    }
+    *remaining -= 1;
     let name = v.get("name")?.as_str()?.to_owned();
     let kind = u32::try_from(v.get("kind")?.as_u64()?).ok()?;
     let detail = v.get("detail").and_then(Value::as_str).map(str::to_owned);
@@ -1388,16 +1517,17 @@ fn parse_document_symbol_node(v: &Value) -> Option<LspDocumentSymbol> {
         .get("selectionRange")
         .and_then(parse_range)
         .unwrap_or(range);
-    let children = v
-        .get("children")
-        .and_then(Value::as_array)
-        .map(|arr| {
-            arr.iter()
-                .take(MAX_LSP_SYMBOLS)
-                .filter_map(parse_document_symbol_node)
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut children = Vec::new();
+    if let Some(arr) = v.get("children").and_then(Value::as_array) {
+        for item in arr {
+            if *remaining == 0 {
+                break;
+            }
+            if let Some(child) = parse_document_symbol_node(item, depth + 1, remaining) {
+                children.push(child);
+            }
+        }
+    }
     Some(LspDocumentSymbol {
         name,
         detail,
@@ -1409,14 +1539,19 @@ fn parse_document_symbol_node(v: &Value) -> Option<LspDocumentSymbol> {
 }
 
 fn parse_document_symbols(v: &Value) -> Vec<LspDocumentSymbol> {
-    v.as_array()
-        .map(|arr| {
-            arr.iter()
-                .take(MAX_LSP_SYMBOLS)
-                .filter_map(parse_document_symbol_node)
-                .collect()
-        })
-        .unwrap_or_default()
+    let mut remaining = MAX_LSP_SYMBOLS;
+    let mut out = Vec::new();
+    if let Some(arr) = v.as_array() {
+        for item in arr {
+            if remaining == 0 {
+                break;
+            }
+            if let Some(sym) = parse_document_symbol_node(item, 0, &mut remaining) {
+                out.push(sym);
+            }
+        }
+    }
+    out
 }
 
 fn parse_workspace_symbols(v: &Value) -> Vec<LspWorkspaceSymbol> {
@@ -1444,6 +1579,7 @@ fn parse_text_edits(v: &Value) -> Vec<LspTextEdit> {
     v.as_array()
         .map(|arr| {
             arr.iter()
+                .take(MAX_LSP_EDITS_PER_DOC)
                 .filter_map(|e| {
                     Some(LspTextEdit {
                         range: parse_range(e.get("range")?)?,
@@ -1461,7 +1597,10 @@ fn parse_workspace_edit(v: &Value) -> Option<LspWorkspaceEdit> {
     }
     let mut changes = BTreeMap::new();
     if let Some(map) = v.get("changes").and_then(Value::as_object) {
-        for (uri, edits_val) in map {
+        for (uri, edits_val) in map.iter().take(MAX_LSP_DIAGNOSTIC_DOCS) {
+            if uri.is_empty() || uri.len() > MAX_LSP_URI_BYTES || contains_ctrl_or_bidi(uri) {
+                continue;
+            }
             changes.insert(uri.clone(), parse_text_edits(edits_val));
         }
     }
@@ -1472,6 +1611,7 @@ fn parse_code_actions(v: &Value) -> Vec<LspCodeAction> {
     v.as_array()
         .map(|arr| {
             arr.iter()
+                .take(MAX_LSP_COMPLETIONS)
                 .filter_map(|a| {
                     Some(LspCodeAction {
                         title: a.get("title")?.as_str()?.to_owned(),
@@ -1492,11 +1632,13 @@ fn parse_inlay_hints(v: &Value) -> Vec<LspInlayHint> {
     v.as_array()
         .map(|arr| {
             arr.iter()
+                .take(MAX_LSP_SYMBOLS)
                 .filter_map(|h| {
                     let label = match h.get("label")? {
                         Value::String(s) => s.clone(),
                         Value::Array(parts) => parts
                             .iter()
+                            .take(64)
                             .filter_map(|p| p.get("value").and_then(Value::as_str))
                             .collect::<String>(),
                         _ => return None,
@@ -1519,6 +1661,7 @@ fn parse_code_lenses(v: &Value) -> Vec<LspCodeLens> {
     v.as_array()
         .map(|arr| {
             arr.iter()
+                .take(MAX_LSP_SYMBOLS)
                 .filter_map(|l| {
                     let cmd = l.get("command");
                     Some(LspCodeLens {
@@ -1546,6 +1689,7 @@ fn parse_semantic_tokens(v: &Value) -> Option<LspSemanticTokens> {
         .get("data")?
         .as_array()?
         .iter()
+        .take(MAX_LSP_SEMANTIC_TOKEN_INTS)
         .filter_map(|n| n.as_u64().and_then(|u| u32::try_from(u).ok()))
         .collect();
     let result_id = v.get("resultId").and_then(Value::as_str).map(str::to_owned);
@@ -1556,6 +1700,7 @@ fn parse_folding_ranges(v: &Value) -> Vec<LspFoldingRange> {
     v.as_array()
         .map(|arr| {
             arr.iter()
+                .take(MAX_LSP_SYMBOLS)
                 .filter_map(|f| {
                     Some(LspFoldingRange {
                         start_line: u32::try_from(f.get("startLine")?.as_u64()?).ok()?,
@@ -1568,18 +1713,28 @@ fn parse_folding_ranges(v: &Value) -> Vec<LspFoldingRange> {
         .unwrap_or_default()
 }
 
+fn parse_color_channel(v: Option<&Value>) -> Option<f64> {
+    let val = v?.as_f64()?;
+    if val.is_finite() && (0.0..=1.0).contains(&val) {
+        Some(val)
+    } else {
+        None
+    }
+}
+
 fn parse_colors(v: &Value) -> Vec<LspColorInfo> {
     v.as_array()
         .map(|arr| {
             arr.iter()
+                .take(MAX_LSP_SYMBOLS)
                 .filter_map(|c| {
                     let color = c.get("color")?;
                     Some(LspColorInfo {
                         range: parse_range(c.get("range")?)?,
-                        red: color.get("red")?.as_f64()?,
-                        green: color.get("green")?.as_f64()?,
-                        blue: color.get("blue")?.as_f64()?,
-                        alpha: color.get("alpha")?.as_f64()?,
+                        red: parse_color_channel(color.get("red"))?,
+                        green: parse_color_channel(color.get("green"))?,
+                        blue: parse_color_channel(color.get("blue"))?,
+                        alpha: parse_color_channel(color.get("alpha"))?,
                     })
                 })
                 .collect()
@@ -1591,6 +1746,7 @@ fn parse_hierarchy_items(v: &Value) -> Vec<LspHierarchyItem> {
     v.as_array()
         .map(|arr| {
             arr.iter()
+                .take(MAX_LSP_SYMBOLS)
                 .filter_map(|h| {
                     Some(LspHierarchyItem {
                         name: h.get("name")?.as_str()?.to_owned(),
