@@ -351,6 +351,10 @@ pub fn open_proximity_mailbox(
     now_ns: i64,
     rollup: &mut ProximityAuditRollup,
 ) -> Result<MailboxEntry, CollabError> {
+    if now_ns <= 0 {
+        rollup.dropped_invalid_packets = rollup.dropped_invalid_packets.saturating_add(1);
+        return Err(CollabError::Transport("invalid now_ns".into()));
+    }
     if frame.channel != PROXIMITY_WAN_CHANNEL {
         rollup.dropped_invalid_packets = rollup.dropped_invalid_packets.saturating_add(1);
         return Err(CollabError::Transport(format!(
@@ -372,20 +376,30 @@ pub fn open_proximity_mailbox(
             frame.payload.len()
         )));
     }
-    let sealed: ProximitySealedBox = match postcard::from_bytes(&frame.payload) {
-        Ok(v) => v,
-        Err(e) => {
-            rollup.dropped_invalid_packets = rollup.dropped_invalid_packets.saturating_add(1);
-            return Err(CollabError::Transport(format!(
-                "decode ProximitySealedBox: {e}"
-            )));
-        }
-    };
+    let (sealed, trailing): (ProximitySealedBox, &[u8]) =
+        match postcard::take_from_bytes(&frame.payload) {
+            Ok(v) => v,
+            Err(e) => {
+                rollup.dropped_invalid_packets = rollup.dropped_invalid_packets.saturating_add(1);
+                return Err(CollabError::Transport(format!(
+                    "decode ProximitySealedBox: {e}"
+                )));
+            }
+        };
+    if !trailing.is_empty() {
+        rollup.dropped_invalid_packets = rollup.dropped_invalid_packets.saturating_add(1);
+        return Err(CollabError::Transport(
+            "trailing bytes after ProximitySealedBox".into(),
+        ));
+    }
 
-    if sealed.sender_node_id == [0u8; 32] || sealed.recipient_node_id == [0u8; 32] {
+    if sealed.sender_node_id == [0u8; 32]
+        || sealed.recipient_node_id == [0u8; 32]
+        || sealed.sender_ephemeral_x25519 == [0u8; 32]
+    {
         rollup.handshake_rejects = rollup.handshake_rejects.saturating_add(1);
         return Err(CollabError::Transport(
-            "sender and recipient node IDs must be non-zero".into(),
+            "sender, recipient, and ephemeral keys must be non-zero".into(),
         ));
     }
     if sealed.nonce == [0u8; 12] {
@@ -423,8 +437,8 @@ pub fn open_proximity_mailbox(
         }
     };
     let vk = match VerifyingKey::from_bytes(&sealed.sender_node_id) {
-        Ok(k) => k,
-        Err(_) => {
+        Ok(k) if !k.is_weak() => k,
+        _ => {
             rollup.handshake_rejects = rollup.handshake_rejects.saturating_add(1);
             return Err(CollabError::SignatureInvalid {
                 op_id_hex: sender_hex,
@@ -485,13 +499,19 @@ pub fn open_proximity_mailbox(
         }
     };
 
-    let entry: MailboxEntry = match postcard::from_bytes(plaintext) {
+    let (entry, pt_trailing): (MailboxEntry, &[u8]) = match postcard::take_from_bytes(plaintext) {
         Ok(e) => e,
         Err(e) => {
             rollup.dropped_invalid_packets = rollup.dropped_invalid_packets.saturating_add(1);
             return Err(CollabError::Transport(format!("decode MailboxEntry: {e}")));
         }
     };
+    if !pt_trailing.is_empty() {
+        rollup.dropped_invalid_packets = rollup.dropped_invalid_packets.saturating_add(1);
+        return Err(CollabError::Transport(
+            "trailing bytes inside MailboxEntry plaintext".into(),
+        ));
+    }
 
     if entry.sender_node_id != sealed.sender_node_id
         || entry.recipient_node_id != sealed.recipient_node_id
@@ -1294,5 +1314,139 @@ mod tests {
         assert_eq!(sanitize_change_id_hint("chg-42_a.b"), "chg-42_a.b");
         assert_eq!(sanitize_change_id_hint("chg;rm -rf /\n"), "chgrm-rf");
         assert_eq!(sanitize_change_id_hint("\u{202E}!!!"), "<change-id>");
+    }
+
+    #[test]
+    fn open_rejects_bad_clock_trailing_bytes_zero_eph_and_weak_sender() -> Result<(), CollabError> {
+        let sender_sk = SigningKey::from_bytes(&[0x61u8; 32]);
+        let sender_id = sender_sk.verifying_key().to_bytes();
+        let recipient_key = ProximityX25519Key::from_secret_bytes([0x62u8; 32]);
+        let recipient_id = [0x63u8; 32];
+        let mut registry = PeerRegistry::new();
+        registry.register(PeerIdentity {
+            node_id: sender_id,
+            device_label: "peer".to_owned(),
+            surface: CollabSurfaceKind::DesktopGui,
+            revoked: false,
+        });
+        let entry = MailboxEntry {
+            recipient_node_id: recipient_id,
+            sender_node_id: sender_id,
+            epoch: 1,
+            seq: 1,
+            mls_ciphertext: b"ok".to_vec(),
+            expires_ns: 2_000,
+        };
+        let frame = seal_proximity_mailbox(
+            &entry,
+            &sender_sk,
+            &recipient_key.public_key(),
+            false,
+            "chg-1",
+        )?;
+        let mut rollup = ProximityAuditRollup::default();
+
+        // Reject now_ns <= 0.
+        assert!(open_proximity_mailbox(&frame, &recipient_key, &registry, 0, &mut rollup).is_err());
+        assert!(
+            open_proximity_mailbox(&frame, &recipient_key, &registry, -1, &mut rollup).is_err()
+        );
+
+        // Reject trailing bytes after outer ProximitySealedBox.
+        let mut outer_trail = frame.clone();
+        outer_trail.payload.push(0xAA);
+        assert!(
+            open_proximity_mailbox(&outer_trail, &recipient_key, &registry, 1_000, &mut rollup)
+                .is_err()
+        );
+
+        // Reject trailing bytes inside AEAD plaintext.
+        let mut pt =
+            postcard::to_allocvec(&entry).map_err(|e| CollabError::Transport(e.to_string()))?;
+        pt.push(0xBB);
+        let eph = ProximityX25519Key::from_secret_bytes([0x64u8; 32]);
+        let eph_pk = eph.public_key();
+        let rec_pk = recipient_key.public_key();
+        let shared = eph.agree_x25519(&rec_pk)?;
+        let nonce = [0x65u8; 12];
+        let key_bytes = derive_aead_key(&shared, &nonce, &eph_pk, &rec_pk)?;
+        let unbound = UnboundKey::new(&CHACHA20_POLY1305, key_bytes.as_ref())
+            .map_err(|_| CollabError::Transport("unbound".into()))?;
+        let aead_key = LessSafeKey::new(unbound);
+        let aad = build_aad(&sender_id, &recipient_id, &eph_pk, 1, 1, 2_000);
+        aead_key
+            .seal_in_place_append_tag(
+                Nonce::assume_unique_for_key(nonce),
+                Aad::from(aad.as_slice()),
+                &mut pt,
+            )
+            .map_err(|_| CollabError::Transport("seal".into()))?;
+        let mut sealed_trail = ProximitySealedBox {
+            sender_node_id: sender_id,
+            recipient_node_id: recipient_id,
+            sender_ephemeral_x25519: eph_pk,
+            nonce,
+            epoch: 1,
+            seq: 1,
+            expires_ns: 2_000,
+            ciphertext: pt,
+            sshsig_armor: String::new(),
+        };
+        let sig = sender_sk.sign(&canonical_seal_bytes(&sealed_trail));
+        sealed_trail.sshsig_armor = encode_sshsig_armor(&sig.to_bytes());
+        let trail_frame = WanFrame {
+            channel: PROXIMITY_WAN_CHANNEL,
+            flags: 0,
+            payload: postcard::to_allocvec(&sealed_trail)
+                .map_err(|e| CollabError::Transport(e.to_string()))?,
+        };
+        assert!(
+            open_proximity_mailbox(&trail_frame, &recipient_key, &registry, 1_000, &mut rollup)
+                .is_err()
+        );
+
+        // Reject zero ephemeral X25519 key.
+        let mut zero_eph = sealed_trail;
+        zero_eph.sender_ephemeral_x25519 = [0u8; 32];
+        let zero_eph_frame = WanFrame {
+            channel: PROXIMITY_WAN_CHANNEL,
+            flags: 0,
+            payload: postcard::to_allocvec(&zero_eph)
+                .map_err(|e| CollabError::Transport(e.to_string()))?,
+        };
+        assert!(
+            open_proximity_mailbox(
+                &zero_eph_frame,
+                &recipient_key,
+                &registry,
+                1_000,
+                &mut rollup
+            )
+            .is_err()
+        );
+
+        // Reject weak Ed25519 sender key (order-8 point).
+        let mut weak_id = [0u8; 32];
+        weak_id[0] = 1;
+        registry.register(PeerIdentity {
+            node_id: weak_id,
+            device_label: "weak".to_owned(),
+            surface: CollabSurfaceKind::DesktopGui,
+            revoked: false,
+        });
+        let mut weak_box = zero_eph;
+        weak_box.sender_ephemeral_x25519 = eph_pk;
+        weak_box.sender_node_id = weak_id;
+        let weak_frame = WanFrame {
+            channel: PROXIMITY_WAN_CHANNEL,
+            flags: 0,
+            payload: postcard::to_allocvec(&weak_box)
+                .map_err(|e| CollabError::Transport(e.to_string()))?,
+        };
+        assert!(matches!(
+            open_proximity_mailbox(&weak_frame, &recipient_key, &registry, 1_000, &mut rollup),
+            Err(CollabError::SignatureInvalid { .. })
+        ));
+        Ok(())
     }
 }

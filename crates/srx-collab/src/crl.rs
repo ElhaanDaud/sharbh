@@ -3,7 +3,7 @@
 use crate::{
     CollabError, decode_sshsig_armor, encode_sshsig_armor, hex_encode, is_invisible_format,
 };
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -25,6 +25,25 @@ pub const MAX_CRL_FUTURE_SKEW_NS: i64 = 5 * 60 * 1_000_000_000;
 pub const MAX_CRL_TTL_NS: i64 = 30 * 24 * 60 * 60 * 1_000_000_000;
 /// Maximum byte length of any single tap ID or revocation entry string.
 const MAX_CRL_ENTRY_BYTES: usize = 256;
+/// Maximum permitted SSHSIG armor byte length in a CRL gossip envelope.
+const MAX_CRL_SSHSIG_ARMOR_BYTES: usize = 2_048;
+
+fn validate_ed25519_pubkey(bytes: &[u8; 32], op_id_hex: &str) -> Result<VerifyingKey, CollabError> {
+    if bytes == &[0u8; 32] {
+        return Err(CollabError::SignatureInvalid {
+            op_id_hex: op_id_hex.to_owned(),
+        });
+    }
+    let vk = VerifyingKey::from_bytes(bytes).map_err(|_| CollabError::SignatureInvalid {
+        op_id_hex: op_id_hex.to_owned(),
+    })?;
+    if vk.is_weak() {
+        return Err(CollabError::SignatureInvalid {
+            op_id_hex: op_id_hex.to_owned(),
+        });
+    }
+    Ok(vk)
+}
 
 /// Signed gossip envelope distributing monotonic plugin revocations for one tap.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,7 +86,7 @@ fn validate_clean_list(label: &str, items: &[String], max_len: usize) -> Result<
             || item.len() > MAX_CRL_ENTRY_BYTES
             || item
                 .chars()
-                .any(|c| c.is_control() || is_invisible_format(c))
+                .any(|c| c.is_control() || c.is_whitespace() || is_invisible_format(c))
         {
             return Err(CollabError::Transport(format!(
                 "CRL gossip {label} contains empty, oversized, or unsafe entry"
@@ -166,15 +185,15 @@ pub fn verify_plugin_crl_gossip(
     if env.issued_ns > now_ns.saturating_add(MAX_CRL_FUTURE_SKEW_NS) {
         return Err(CollabError::SignatureInvalid { op_id_hex });
     }
+    if env.sshsig_armor.len() > MAX_CRL_SSHSIG_ARMOR_BYTES {
+        return Err(CollabError::SignatureInvalid { op_id_hex });
+    }
     let raw_sig = decode_sshsig_armor(&env.sshsig_armor, &op_id_hex)?;
-    let verifying_key =
-        VerifyingKey::from_bytes(trusted_pubkey).map_err(|_| CollabError::SignatureInvalid {
-            op_id_hex: op_id_hex.clone(),
-        })?;
+    let verifying_key = validate_ed25519_pubkey(trusted_pubkey, &op_id_hex)?;
     let sig = Signature::from_bytes(&raw_sig);
     let digest = plugin_crl_signing_digest(env)?;
     verifying_key
-        .verify(&digest, &sig)
+        .verify_strict(&digest, &sig)
         .map_err(|_| CollabError::SignatureInvalid { op_id_hex })
 }
 
@@ -198,6 +217,7 @@ impl PluginCrlGossipCache {
     ) -> Result<(), CollabError> {
         let tap_id = tap_id.into();
         validate_tap_id(&tap_id)?;
+        let _ = validate_ed25519_pubkey(&pubkey, &tap_id)?;
         if !self.trusted_taps.contains_key(&tap_id)
             && self.trusted_taps.len() >= MAX_CRL_GOSSIP_TAPS
         {
@@ -250,7 +270,9 @@ impl PluginCrlGossipCache {
             return false;
         }
         for env in self.envelopes.values() {
-            if now_ns > env.expires_ns {
+            if now_ns > env.expires_ns
+                || env.issued_ns > now_ns.saturating_add(MAX_CRL_FUTURE_SKEW_NS)
+            {
                 continue;
             }
             if env.revoked_plugin_ids.iter().any(|id| id == plugin_id) {
@@ -437,6 +459,50 @@ mod tests {
             cache.ingest(expired, BASE_NOW_NS),
             Err(CollabError::PeerRevoked { .. })
         ));
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_weak_zero_keys_oversized_armor_and_whitespace_entries() -> Result<(), CollabError> {
+        let mut cache = PluginCrlGossipCache::new();
+        assert!(cache.register_trusted_tap("hub", [0u8; 32]).is_err());
+        // Order-8 small-subgroup Ed25519 point (y = 1, x = 0).
+        let mut weak = [0u8; 32];
+        weak[0] = 1;
+        assert!(cache.register_trusted_tap("hub", weak).is_err());
+
+        let key = test_key(9);
+        let pubkey = key.verifying_key().to_bytes();
+        let mut env = signed_env(
+            1,
+            BASE_NOW_NS,
+            BASE_NOW_NS + ONE_HOUR_NS,
+            vec!["acme/ok"],
+            vec![],
+            vec![],
+            &key,
+        )?;
+        assert!(verify_plugin_crl_gossip(&env, &[0u8; 32], BASE_NOW_NS).is_err());
+        assert!(verify_plugin_crl_gossip(&env, &weak, BASE_NOW_NS).is_err());
+
+        env.sshsig_armor = "A".repeat(MAX_CRL_SSHSIG_ARMOR_BYTES + 1);
+        assert!(matches!(
+            verify_plugin_crl_gossip(&env, &pubkey, BASE_NOW_NS),
+            Err(CollabError::SignatureInvalid { .. })
+        ));
+
+        let mut ws = PluginCrlGossipEnvelope {
+            tap_id: "hub".to_owned(),
+            epoch: 1,
+            issued_ns: BASE_NOW_NS,
+            expires_ns: BASE_NOW_NS + ONE_HOUR_NS,
+            revoked_plugin_ids: vec!["acme/bad ".to_owned()],
+            revoked_bundle_digests: vec![],
+            revoked_signer_pins: vec![],
+            signer_pubkey: [0u8; 32],
+            sshsig_armor: String::new(),
+        };
+        assert!(sign_plugin_crl_gossip(&mut ws, &key).is_err());
         Ok(())
     }
 }
