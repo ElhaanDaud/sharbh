@@ -23,19 +23,28 @@ fn desktop_shell_enforces_posture_badges_and_airgap_override() {
     shell.set_proximity_view(ProximitySurfaceView::active(1_200, None));
     assert!(!shell.proximity_view.radio_active);
     assert_eq!(shell.posture_badges(), vec![AIRGAP_BADGE_LOCAL.to_owned()]);
+    assert!(shell.proximity_disclosures().is_empty());
 
     // Switching to LanVpnMesh allows active BLE:ACTIVE badge.
     shell.set_airgap_posture(EgressTier::LanVpnMesh, HostRadioAdvisory::Clear);
     assert!(shell.posture_badges().is_empty());
+    assert!(shell.proximity_disclosures().is_empty());
     shell.set_proximity_view(ProximitySurfaceView::active(1_200, None));
     assert_eq!(
         shell.posture_badges(),
         vec![PROXIMITY_BADGE_ACTIVE.to_owned()]
     );
+    let disclosures = shell.proximity_disclosures();
+    assert_eq!(disclosures.len(), 4);
+    assert!(disclosures[0].contains("0x2A00"));
+    assert!(disclosures[1].contains("Bluetooth controller"));
+    assert!(disclosures[2].contains("1200s"));
+    assert!(disclosures[3].contains("srx bundle export --change <id>"));
 
     // Reverting to AirgapLocal clears proximity immediately.
     shell.set_airgap_posture(EgressTier::AirgapLocal, HostRadioAdvisory::Active);
     assert!(!shell.proximity_view.radio_active);
+    assert!(shell.proximity_disclosures().is_empty());
     assert_eq!(shell.posture_badges(), vec![AIRGAP_BADGE_LOCAL.to_owned()]);
 
     // Lane B diff sanitization strips ANSI escapes and BiDi overrides.

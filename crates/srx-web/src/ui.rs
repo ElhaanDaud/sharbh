@@ -1007,6 +1007,36 @@ pub fn render_posture_badges_html(
     out
 }
 
+/// Renders a read-only proximity disclosure card when proximity radio is active outside `AirgapLocal`.
+pub fn render_proximity_disclosure_card_html(
+    egress: EgressTier,
+    airgap: &AirgapSurfaceView,
+    proximity: &ProximitySurfaceView,
+) -> String {
+    let airgap_local =
+        egress == EgressTier::AirgapLocal || airgap.egress_tier == EgressTier::AirgapLocal;
+    if airgap_local || !proximity.radio_active {
+        return String::new();
+    }
+    let ttl_text = format!("TTL remaining: {}s", proximity.ttl_remaining_secs);
+    format!(
+        "<div class=\"card card-spacer\">\
+<h2>Proximity Mesh Disclosures ({badge})</h2>\
+<dl class=\"kv\">\
+<dt>hostname_exposure</dt><dd>{hostname}</dd>\
+<dt>controller_power</dt><dd>{power}</dd>\
+<dt>session_ttl</dt><dd>{ttl}</dd>\
+<dt>oversize_fallback</dt><dd><code>{fallback}</code></dd>\
+</dl>\
+</div>\n",
+        badge = html_escape(srx_kit::PROXIMITY_BADGE_ACTIVE),
+        hostname = html_escape(&proximity.hostname_exposure_warning),
+        power = html_escape(&proximity.controller_power_disclosure),
+        ttl = html_escape(&ttl_text),
+        fallback = html_escape(&proximity.oversize_fallback_hint),
+    )
+}
+
 fn page_shell(title: &str, egress: EgressTier, body: &str) -> String {
     let airgap = AirgapSurfaceView::from_posture(egress, HostRadioAdvisory::Partial);
     let proximity = ProximitySurfaceView::disabled();
@@ -2662,6 +2692,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <dt>active_sessions</dt><dd>{active_sessions}</dd>\
 </dl>\
 </div>\n\
+{proximity_disclosure_html}\
 <div class=\"card-spacer\"><section class=\"card ide-workbench-card\" aria-label=\"Native IDE Workbench\">\
 <h3>IDE Workbench &amp; Trust Posture</h3>\
 <p class=\"muted\">Breadcrumbs: <code>{ws_label_esc}</code> &rsaquo; <code>{dir_esc}</code></p>\
@@ -2692,6 +2723,11 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
             render_thread_hub_html(view.daemon, view.egress, &tok, &cur_dir_esc, is_operator),
         oc_hub_html =
             render_opencode_hub_live(view.daemon, None, "", &tok, &cur_dir_esc, is_operator),
+        proximity_disclosure_html = render_proximity_disclosure_card_html(
+            view.egress,
+            &view.daemon.airgap_view,
+            &view.daemon.proximity_view,
+        ),
     );
     page_shell_with_posture(
         "Workspace",
@@ -4889,6 +4925,26 @@ diff --git a/policies/auth.cedar b/policies/auth.cedar
         assert!(tv_html.contains("BLE:ACTIVE"));
         assert!(!tv_html.contains("<form"));
         assert!(!tv_html.contains("<script"));
+
+        let suppressed_card = render_proximity_disclosure_card_html(
+            EgressTier::AirgapLocal,
+            &daemon.airgap_view,
+            &daemon.proximity_view,
+        );
+        assert!(suppressed_card.is_empty());
+
+        let active_card = render_proximity_disclosure_card_html(
+            EgressTier::LanVpnMesh,
+            &daemon.airgap_view,
+            &daemon.proximity_view,
+        );
+        assert!(active_card.contains("Proximity Mesh Disclosures (BLE:ACTIVE)"));
+        assert!(active_card.contains("0x2A00"));
+        assert!(active_card.contains("Bluetooth controller"));
+        assert!(active_card.contains("TTL remaining: 1800s"));
+        assert!(active_card.contains("srx bundle export --change &lt;id&gt;"));
+        assert!(!active_card.contains("<form"));
+        assert!(!active_card.contains("<script"));
     }
 
     #[test]

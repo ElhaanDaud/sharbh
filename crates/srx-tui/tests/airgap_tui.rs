@@ -59,6 +59,35 @@ fn tui_header_shows_airgap_and_ble_badges_with_airgap_override()
 }
 
 #[test]
+fn tui_proximity_disclosure_line_respects_airgap_override() {
+    let mut app = TuiApp::new();
+    assert_eq!(app.proximity_disclosure_line(), None);
+
+    app.set_proximity_view(ProximitySurfaceView::active(900, None));
+    assert_eq!(app.proximity_disclosure_line(), None);
+
+    app.set_airgap_posture(EgressTier::LanVpnMesh, HostRadioAdvisory::Clear);
+    app.set_proximity_view(ProximitySurfaceView::active(900, None));
+    let line = app.proximity_disclosure_line();
+    let Some(text) = line else {
+        panic!("expected proximity disclosure line when active under LanVpnMesh");
+    };
+    assert!(text.contains("0x2A00"), "disclosure was: {text}");
+    assert!(
+        text.contains("Bluetooth controller"),
+        "disclosure was: {text}"
+    );
+    assert!(text.contains("900s"), "disclosure was: {text}");
+    assert!(
+        text.contains("srx bundle export --change <id>"),
+        "disclosure was: {text}"
+    );
+
+    app.set_airgap_posture(EgressTier::AirgapLocal, HostRadioAdvisory::Partial);
+    assert_eq!(app.proximity_disclosure_line(), None);
+}
+
+#[test]
 fn tui_header_keeps_airgap_and_approval_beacons_visible_at_80_cols()
 -> Result<(), Box<dyn std::error::Error>> {
     use srx_proto::{ApprovalCard, ContentDigest, SessionId, Sha256Digest};

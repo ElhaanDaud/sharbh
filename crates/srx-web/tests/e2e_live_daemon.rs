@@ -3336,4 +3336,160 @@ done\n",
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);
     }
+
+    #[test]
+    fn live_srxd_airgap_and_proximity_posture_badges_e2e() {
+        let srxd_bin = find_srxd();
+
+        // 1. Default AirgapLocal srxd: workspace and /tv display AIRGAP:LOCAL and suppress BLE:ACTIVE.
+        let airgap_tag = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos() % 1_000_000)
+            .unwrap_or(0);
+        let airgap_state = PathBuf::from(format!("/tmp/sw-ag-{}-{airgap_tag}", std::process::id()));
+        let _ = fs::remove_dir_all(&airgap_state);
+        fs::create_dir_all(&airgap_state).unwrap_or_else(|e| panic!("mkdir airgap state: {e}"));
+        let airgap_work = temp_dir("ag-w");
+        let airgap_daemon = ChildGuard(
+            Command::new(&srxd_bin)
+                .args([
+                    "--state-dir",
+                    &airgap_state.to_string_lossy(),
+                    "--workspace",
+                    &airgap_work.to_string_lossy(),
+                ])
+                .spawn()
+                .unwrap_or_else(|e| panic!("spawn airgap srxd: {e}")),
+        );
+        let airgap_sock = airgap_state.join("client.sock");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !airgap_sock.exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(50));
+        }
+        assert!(airgap_sock.exists(), "airgap srxd client.sock missing");
+
+        let airgap_server = Arc::new(
+            WebServer::bind(WebSecurityConfig {
+                bind: "127.0.0.1:0".to_owned(),
+                root_dir: None,
+                workspace_dir: Some(airgap_work.clone()),
+                state_dir: Some(airgap_state.clone()),
+                relay_urls: Vec::new(),
+                egress: EgressTier::AirgapLocal,
+                allow_remote: false,
+            })
+            .unwrap_or_else(|e| panic!("bind airgap web server: {e}")),
+        );
+        let airgap_addr = airgap_server.local_addr();
+
+        let h = spawn_one_shot(Arc::clone(&airgap_server));
+        let airgap_ws = send_http(airgap_addr, "POST", "/pair/local", &[], "");
+        let _ = h.join();
+        assert_eq!(airgap_ws.status, 200);
+        assert!(airgap_ws.body.contains("AIRGAP:LOCAL"));
+        assert!(!airgap_ws.body.contains("BLE:ACTIVE"));
+        assert!(!airgap_ws.body.contains("Proximity Mesh Disclosures"));
+
+        let h = spawn_one_shot(Arc::clone(&airgap_server));
+        let airgap_tv = send_http(airgap_addr, "GET", "/tv", &[], "");
+        let _ = h.join();
+        assert_eq!(airgap_tv.status, 200);
+        assert!(airgap_tv.body.contains("AIRGAP:LOCAL"));
+        assert!(!airgap_tv.body.contains("BLE:ACTIVE"));
+        assert!(!airgap_tv.body.to_ascii_lowercase().contains("<form"));
+        assert!(!airgap_tv.body.to_ascii_lowercase().contains("<script"));
+
+        drop(airgap_daemon);
+        let _ = fs::remove_dir_all(&airgap_state);
+        let _ = fs::remove_dir_all(&airgap_work);
+
+        // 2. LanVpnMesh srxd with live CMD_PROXIMITY_ENABLE: workspace and /tv show BLE:ACTIVE
+        // and workspace renders mandatory 0x2A00 disclosures without scripts.
+        let lan_tag = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos() % 1_000_000)
+            .unwrap_or(0);
+        let lan_state = PathBuf::from(format!("/tmp/sw-lp-{}-{lan_tag}", std::process::id()));
+        let _ = fs::remove_dir_all(&lan_state);
+        fs::create_dir_all(&lan_state).unwrap_or_else(|e| panic!("mkdir lan state: {e}"));
+        let lan_work = temp_dir("lp-w");
+        let lan_daemon = ChildGuard(
+            Command::new(&srxd_bin)
+                .args([
+                    "--state-dir",
+                    &lan_state.to_string_lossy(),
+                    "--workspace",
+                    &lan_work.to_string_lossy(),
+                    "--egress",
+                    "lan",
+                ])
+                .spawn()
+                .unwrap_or_else(|e| panic!("spawn lan srxd: {e}")),
+        );
+        let lan_sock = lan_state.join("client.sock");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !lan_sock.exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(50));
+        }
+        assert!(lan_sock.exists(), "lan srxd client.sock missing");
+
+        let mut rpc = LocalRpcClient::connect(&lan_sock, SocketPlane::Client)
+            .unwrap_or_else(|e| panic!("connect lan srxd client.sock: {e}"));
+        let enable_bytes = br#"{"ttl_secs":900}"#.to_vec();
+        let enable_resp = rpc
+            .call_raw(srx_proto::rpc_kind::CMD_PROXIMITY_ENABLE, enable_bytes)
+            .unwrap_or_else(|e| panic!("CMD_PROXIMITY_ENABLE failed: {e}"));
+        let enable_json: Value = serde_json::from_slice(&enable_resp)
+            .unwrap_or_else(|e| panic!("decode proximity enable json: {e}"));
+        assert_eq!(enable_json["active"], true, "resp={enable_json}");
+
+        let lan_server = Arc::new(
+            WebServer::bind(WebSecurityConfig {
+                bind: "127.0.0.1:0".to_owned(),
+                root_dir: None,
+                workspace_dir: Some(lan_work.clone()),
+                state_dir: Some(lan_state.clone()),
+                relay_urls: Vec::new(),
+                egress: EgressTier::LanVpnMesh,
+                allow_remote: false,
+            })
+            .unwrap_or_else(|e| panic!("bind lan web server: {e}")),
+        );
+        let lan_addr = lan_server.local_addr();
+
+        let h = spawn_one_shot(Arc::clone(&lan_server));
+        let lan_ws = send_http(lan_addr, "POST", "/pair/local", &[], "");
+        let _ = h.join();
+        assert_eq!(lan_ws.status, 200);
+        assert!(lan_ws.body.contains("LAN:MESH"));
+        assert!(lan_ws.body.contains("BLE:ACTIVE"));
+        assert!(
+            lan_ws
+                .body
+                .contains("Proximity Mesh Disclosures (BLE:ACTIVE)")
+        );
+        assert!(lan_ws.body.contains("0x2A00"));
+        assert!(lan_ws.body.contains("Bluetooth controller"));
+        assert!(lan_ws.body.contains("TTL remaining: "));
+        assert!(!lan_ws.body.contains("TTL remaining: 0s"));
+        assert!(
+            lan_ws
+                .body
+                .contains("srx bundle export --change &lt;id&gt;")
+        );
+        assert!(!lan_ws.body.to_ascii_lowercase().contains("<script"));
+
+        let h = spawn_one_shot(Arc::clone(&lan_server));
+        let lan_tv = send_http(lan_addr, "GET", "/tv", &[], "");
+        let _ = h.join();
+        assert_eq!(lan_tv.status, 200);
+        assert!(lan_tv.body.contains("LAN:MESH"));
+        assert!(lan_tv.body.contains("BLE:ACTIVE"));
+        assert!(!lan_tv.body.to_ascii_lowercase().contains("<form"));
+        assert!(!lan_tv.body.to_ascii_lowercase().contains("<script"));
+
+        drop(lan_daemon);
+        let _ = fs::remove_dir_all(&lan_state);
+        let _ = fs::remove_dir_all(&lan_work);
+    }
 }

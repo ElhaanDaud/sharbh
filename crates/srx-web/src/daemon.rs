@@ -1112,7 +1112,7 @@ mod unix {
             #[serde(default)]
             active: bool,
             #[serde(default)]
-            ttl_remaining_secs: u64,
+            remaining_ttl_secs: u64,
         }
         let polled_egress = serde_json::from_slice::<PingEgressWire>(&ping_bytes)
             .ok()
@@ -1363,7 +1363,7 @@ mod unix {
                 Ok(bytes) => serde_json::from_slice::<ProximityStatusWire>(&bytes)
                     .map(|wire| {
                         if wire.active {
-                            srx_kit::ProximitySurfaceView::active(wire.ttl_remaining_secs, None)
+                            srx_kit::ProximitySurfaceView::active(wire.remaining_ttl_secs, None)
                         } else {
                             srx_kit::ProximitySurfaceView::disabled()
                         }

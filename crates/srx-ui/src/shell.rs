@@ -279,6 +279,24 @@ impl DesktopShell {
         badges
     }
 
+    /// Returns mandatory sanitized proximity disclosure lines while active outside `AirgapLocal`.
+    pub fn proximity_disclosures(&self) -> Vec<String> {
+        if self.airgap_view.egress_tier == srx_proto::EgressTier::AirgapLocal
+            || !self.proximity_view.radio_active
+        {
+            return Vec::new();
+        }
+        vec![
+            srx_kit::sanitize_lane_b_display(&self.proximity_view.hostname_exposure_warning),
+            srx_kit::sanitize_lane_b_display(&self.proximity_view.controller_power_disclosure),
+            srx_kit::sanitize_lane_b_display(&format!(
+                "TTL remaining: {}s",
+                self.proximity_view.ttl_remaining_secs
+            )),
+            srx_kit::sanitize_lane_b_display(&self.proximity_view.oversize_fallback_hint),
+        ]
+    }
+
     /// Resolves and verifies a desktop font profile against `search_dirs` (`VER-SURF-64`).
     pub fn apply_font_profile(
         &mut self,

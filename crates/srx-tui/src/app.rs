@@ -1057,6 +1057,22 @@ impl TuiApp {
         }
     }
 
+    /// Returns a sanitized single-line disclosure while proximity radio is active outside `AirgapLocal`.
+    pub fn proximity_disclosure_line(&self) -> Option<String> {
+        if self.airgap_view.egress_tier == srx_proto::EgressTier::AirgapLocal
+            || !self.proximity_view.radio_active
+        {
+            return None;
+        }
+        Some(self.scrub_single_line(&format!(
+            "{} | {} | TTL: {}s | Fallback: {}",
+            self.proximity_view.hostname_exposure_warning,
+            self.proximity_view.controller_power_disclosure,
+            self.proximity_view.ttl_remaining_secs,
+            self.proximity_view.oversize_fallback_hint
+        )))
+    }
+
     /// Updates the displayed compute-mesh banner while enforcing `AirgapLocal` precedence.
     pub fn set_mesh_banner(&mut self, banner: srx_kit::MeshBannerState) {
         if self.airgap_view.egress_tier == srx_proto::EgressTier::AirgapLocal {
