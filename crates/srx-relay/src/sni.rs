@@ -16,6 +16,11 @@ pub fn validate_sni_hostname(host: &str) -> Result<(), RelayError> {
             detail: "SNI hostname length out of range".to_owned(),
         });
     }
+    if host.parse::<std::net::Ipv4Addr>().is_ok() {
+        return Err(RelayError::ConfigInvalid {
+            detail: "SNI hostname must not be a literal IPv4 address".to_owned(),
+        });
+    }
     for prefix in ["AKIA", "ASIA"] {
         if host.contains(prefix) {
             return Err(RelayError::ConfigInvalid {
@@ -158,12 +163,27 @@ fn parse_client_hello_body_sni(body: &[u8]) -> Result<String, RelayError> {
     pos = advance(body, pos, 34)?;
     // session_id
     let sid_len = read_u8(body, &mut pos)? as usize;
+    if sid_len > 32 {
+        return Err(RelayError::ConfigInvalid {
+            detail: "ClientHello session_id exceeds 32 bytes".to_owned(),
+        });
+    }
     pos = advance(body, pos, sid_len)?;
     // cipher_suites
     let cs_len = read_u16(body, &mut pos)? as usize;
+    if cs_len == 0 || !cs_len.is_multiple_of(2) {
+        return Err(RelayError::ConfigInvalid {
+            detail: "ClientHello cipher_suites length invalid".to_owned(),
+        });
+    }
     pos = advance(body, pos, cs_len)?;
     // compression_methods
     let comp_len = read_u8(body, &mut pos)? as usize;
+    if comp_len == 0 {
+        return Err(RelayError::ConfigInvalid {
+            detail: "ClientHello compression_methods is empty".to_owned(),
+        });
+    }
     pos = advance(body, pos, comp_len)?;
     // extensions
     let ext_total = read_u16(body, &mut pos)? as usize;
@@ -364,6 +384,11 @@ impl BlindTlsRelayServer {
     /// Registers one static SNI-to-socket route (zero DNS resolution on accept).
     pub async fn register_route(&self, sni: &str, target: SocketAddr) -> Result<(), RelayError> {
         validate_sni_hostname(sni)?;
+        if target.port() == 0 {
+            return Err(RelayError::ConfigInvalid {
+                detail: "SNI route target port must be non-zero".to_owned(),
+            });
+        }
         let key = sni.to_ascii_lowercase();
         let mut guard = self.routes.write().await;
         if !guard.contains_key(&key) && guard.len() >= MAX_SNI_ROUTES {

@@ -34,6 +34,41 @@ pub const BRIDGE_READ_TIMEOUT: Duration = Duration::from_secs(10);
 pub const BRIDGE_WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 const DAEMON_PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 const MAX_BRIDGE_ERROR_BYTES: usize = 256;
+const MAX_BRIDGE_JSON_DEPTH: usize = 32;
+
+fn precheck_json_depth(bytes: &[u8], max_depth: usize) -> Result<(), RelayError> {
+    let mut depth = 0usize;
+    let mut in_str = false;
+    let mut escaped = false;
+    for &b in bytes {
+        if in_str {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match b {
+            b'"' => in_str = true,
+            b'{' | b'[' => {
+                depth = depth.saturating_add(1);
+                if depth > max_depth {
+                    return Err(RelayError::ConfigInvalid {
+                        detail: format!("bridge JSON depth exceeds {max_depth}"),
+                    });
+                }
+            }
+            b'}' | b']' => {
+                depth = depth.saturating_sub(1);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
 
 /// Upstream proxy mode used by the bridge when probing `--relay-upstream`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -98,11 +133,15 @@ impl BridgeConfig {
         if let Some((ref host, port)) = self.relay_upstream
             && (port == 0
                 || host.trim().is_empty()
+                || host != host.trim()
+                || !host.is_ascii()
                 || host.len() > 253
+                || host.ends_with('.')
+                || host.contains("..")
                 || host.chars().any(|c| {
                     c.is_whitespace()
                         || c.is_control()
-                        || crate::is_bidi_override(c)
+                        || crate::is_invisible_format(c)
                         || matches!(c, '/' | '\\' | '@' | '?' | '#')
                 }))
         {
@@ -117,6 +156,15 @@ impl BridgeConfig {
 /// Parses `host:port` for `--relay-upstream` without performing local DNS lookups.
 pub fn parse_host_port(raw: &str) -> Result<(String, u16), RelayError> {
     let trimmed = raw.trim();
+    if !trimmed.is_ascii()
+        || trimmed
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || crate::is_invisible_format(c))
+    {
+        return Err(RelayError::ConfigInvalid {
+            detail: format!("invalid characters in '{trimmed}'"),
+        });
+    }
     let Some((host, port_str)) = trimmed.rsplit_once(':') else {
         return Err(RelayError::ConfigInvalid {
             detail: format!("expected host:port, got '{trimmed}'"),
@@ -126,9 +174,9 @@ pub fn parse_host_port(raw: &str) -> Result<(String, u16), RelayError> {
         .strip_prefix('[')
         .and_then(|s| s.strip_suffix(']'))
         .unwrap_or(host);
-    if clean_host.is_empty() {
+    if clean_host.is_empty() || (!host.starts_with('[') && clean_host.contains(':')) {
         return Err(RelayError::ConfigInvalid {
-            detail: format!("empty host in '{trimmed}'"),
+            detail: format!("empty or malformed host in '{trimmed}'"),
         });
     }
     let port = port_str
@@ -181,7 +229,7 @@ impl BotBridgeEvent {
                 || val.len() > 128
                 || val
                     .chars()
-                    .any(|c| c.is_control() || crate::is_bidi_override(c))
+                    .any(|c| c.is_control() || crate::is_invisible_format(c))
             {
                 return Err(RelayError::ConfigInvalid {
                     detail: format!("invalid bot bridge {name}"),
@@ -194,6 +242,7 @@ impl BotBridgeEvent {
             });
         }
         if self.hmac_hex.is_empty()
+            || self.hmac_hex.len() > 128
             || !self.hmac_hex.len().is_multiple_of(2)
             || !self.hmac_hex.bytes().all(|b| b.is_ascii_hexdigit())
         {
@@ -264,7 +313,7 @@ fn validate_state_dir(dir: &Path) -> Result<(), RelayError> {
     if dir
         .to_string_lossy()
         .chars()
-        .any(|c| c.is_control() || crate::is_bidi_override(c))
+        .any(|c| c.is_control() || crate::is_invisible_format(c))
     {
         return Err(RelayError::ConfigInvalid {
             detail: "state_dir contains control or bidi characters".to_owned(),
@@ -290,7 +339,7 @@ fn sanitize_bridge_error(raw: &str) -> String {
     for ch in raw.chars() {
         let mapped = match ch {
             '\r' | '\n' | '\t' => ' ',
-            c if c.is_control() || crate::is_bidi_override(c) => continue,
+            c if c.is_control() || crate::is_invisible_format(c) => continue,
             c => c,
         };
         if out.len().saturating_add(mapped.len_utf8()) > MAX_BRIDGE_ERROR_BYTES {
@@ -421,6 +470,28 @@ async fn handle_bridge_conn(
             accepted_tickets: accepted,
             upstream: None,
             error: Some("bridge request exceeds 16 KiB limit".to_owned()),
+            bot_events: Vec::new(),
+        }
+    } else if line.contains(&0) {
+        let accepted = state.lock().await.accepted_tickets;
+        BridgeResponse {
+            ok: false,
+            egress: egress_str,
+            daemon_connected,
+            accepted_tickets: accepted,
+            upstream: None,
+            error: Some("bridge request contains embedded NUL byte".to_owned()),
+            bot_events: Vec::new(),
+        }
+    } else if let Err(e) = precheck_json_depth(&line, MAX_BRIDGE_JSON_DEPTH) {
+        let accepted = state.lock().await.accepted_tickets;
+        BridgeResponse {
+            ok: false,
+            egress: egress_str,
+            daemon_connected,
+            accepted_tickets: accepted,
+            upstream: None,
+            error: Some(sanitize_bridge_error(&e.to_string())),
             bot_events: Vec::new(),
         }
     } else {
@@ -590,7 +661,7 @@ async fn handle_bridge_conn(
                     || bot_id.len() > 128
                     || bot_id
                         .chars()
-                        .any(|c| c.is_control() || crate::is_bidi_override(c))
+                        .any(|c| c.is_control() || crate::is_invisible_format(c))
                 {
                     BridgeResponse {
                         ok: false,

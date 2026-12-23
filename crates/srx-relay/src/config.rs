@@ -96,6 +96,18 @@ impl Default for RelayConfig {
 impl RelayConfig {
     /// Parses and validates a `srx-relay.toml` string.
     pub fn parse_toml(raw: &str) -> Result<Self, RelayError> {
+        const MAX_CONFIG_BYTES: usize = 64 * 1024;
+        if raw.len() > MAX_CONFIG_BYTES {
+            return Err(RelayError::ConfigInvalid {
+                detail: format!("relay config exceeds {MAX_CONFIG_BYTES}-byte limit"),
+            });
+        }
+        if raw.chars().any(crate::is_invisible_format) {
+            return Err(RelayError::ConfigInvalid {
+                detail: "relay config contains bidirectional or invisible format characters"
+                    .to_owned(),
+            });
+        }
         let cfg: Self = toml::from_str(raw).map_err(|e| RelayError::ConfigInvalid {
             detail: format!("invalid TOML: {e}"),
         })?;
@@ -112,7 +124,7 @@ impl RelayConfig {
             || path
                 .to_string_lossy()
                 .chars()
-                .any(|c| c.is_control() || crate::is_bidi_override(c))
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
             || path.components().any(|c| matches!(c, Component::ParentDir))
         {
             return Err(RelayError::ConfigInvalid {
@@ -143,6 +155,11 @@ impl RelayConfig {
         if !meta.file_type().is_file() {
             return Err(RelayError::ConfigInvalid {
                 detail: "relay config must be a regular file".to_owned(),
+            });
+        }
+        if meta.len() > MAX_CONFIG_BYTES {
+            return Err(RelayError::ConfigInvalid {
+                detail: format!("relay config exceeds {MAX_CONFIG_BYTES}-byte limit"),
             });
         }
         #[cfg(unix)]

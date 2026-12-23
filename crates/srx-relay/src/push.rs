@@ -103,6 +103,11 @@ pub fn seal_push_box(
     kind: PushEventKind,
     payload: &[u8],
 ) -> Result<EncryptedPushBox, RelayError> {
+    if box_id == [0u8; 16] || device_id == [0u8; 16] || *aead_key == [0u8; 32] {
+        return Err(RelayError::ConfigInvalid {
+            detail: "push box IDs and AEAD key must be non-zero".to_owned(),
+        });
+    }
     let mut push_box = EncryptedPushBox {
         version: 1,
         box_id,
@@ -157,6 +162,11 @@ pub fn seal_push_box_x25519(
     kind: PushEventKind,
     payload: &[u8],
 ) -> Result<EncryptedPushBox, RelayError> {
+    if box_id == [0u8; 16] || device_id == [0u8; 16] || *recipient_x25519_pubkey == [0u8; 32] {
+        return Err(RelayError::ConfigInvalid {
+            detail: "push box IDs and recipient public key must be non-zero".to_owned(),
+        });
+    }
     let rng = SystemRandom::new();
     let mut nonce = [0u8; 12];
     rng.fill(&mut nonce)
@@ -269,7 +279,11 @@ pub fn verify_push_box_envelope(
         2 => push_box.sender_ephemeral_x25519 != [0u8; 32],
         _ => false,
     };
-    if !valid_version || push_box.ciphertext.len() < 17 {
+    if !valid_version
+        || push_box.ciphertext.len() < 17
+        || push_box.box_id == [0u8; 16]
+        || push_box.device_id == [0u8; 16]
+    {
         return Err(RelayError::ChallengeFailed);
     }
     if push_box.expires_ns <= now_ns
@@ -359,12 +373,26 @@ impl SseFanoutHub {
     pub fn broadcast(&mut self, seq: u64, payload: &[u8]) -> Vec<u64> {
         let mut frame = Vec::with_capacity(payload.len() + 32);
         frame.extend_from_slice(format!("id: {seq}\n").as_bytes());
-        for line in payload.split(|&b| b == b'\n') {
-            let clean = line.strip_suffix(b"\r").unwrap_or(line);
-            frame.extend_from_slice(b"data: ");
-            frame.extend_from_slice(clean);
-            frame.push(b'\n');
+        let mut start = 0usize;
+        let mut i = 0usize;
+        while i < payload.len() {
+            if payload[i] == b'\r' || payload[i] == b'\n' {
+                frame.extend_from_slice(b"data: ");
+                frame.extend_from_slice(&payload[start..i]);
+                frame.push(b'\n');
+                if payload[i] == b'\r' && payload.get(i + 1) == Some(&b'\n') {
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+                start = i;
+            } else {
+                i += 1;
+            }
         }
+        frame.extend_from_slice(b"data: ");
+        frame.extend_from_slice(&payload[start..]);
+        frame.push(b'\n');
         frame.push(b'\n');
         let shared = Arc::new(frame);
         let frame_len = shared.len();
@@ -456,6 +484,10 @@ impl InMemoryRelayHub {
 
     /// Issues a single-use CSPRNG Ed25519 challenge bound to `peer_pubkey`.
     pub async fn issue_challenge(&self, peer_pubkey: [u8; 32]) -> Result<[u8; 32], RelayError> {
+        let vk = VerifyingKey::from_bytes(&peer_pubkey).map_err(|_| RelayError::ChallengeFailed)?;
+        if vk.is_weak() {
+            return Err(RelayError::ChallengeFailed);
+        }
         let now_ns = (self.now_ns_fn)();
         let mut guard = self.state.lock().await;
         let _ = Self::purge_expired_locked(&mut guard, now_ns);
@@ -711,6 +743,14 @@ impl RelayPushTransport for InMemoryRelayHub {
         nonce: [u8; 16],
         ciphertext: &[u8],
     ) -> Result<(), RelayError> {
+        if nonce == [0u8; 16] {
+            return Err(RelayError::ChallengeFailed);
+        }
+        if ciphertext.is_empty() {
+            return Err(RelayError::ConfigInvalid {
+                detail: "inline reply ciphertext must not be empty".to_owned(),
+            });
+        }
         if ciphertext.len() > MAX_PUSH_BOX_BYTES {
             return Err(RelayError::PushBoxTooLarge {
                 bytes: ciphertext.len(),
@@ -876,7 +916,9 @@ impl BridgeSession {
 fn validate_pairing_hint(hint: &str, ticket: &PairingTicket) -> Result<(), RelayError> {
     if hint.len() > MAX_PAIRING_HINT_BYTES
         || hint.trim().is_empty()
-        || hint.chars().any(char::is_control)
+        || hint
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
         || hint.contains('?')
         || hint.contains('#')
         || hint.contains('@')
@@ -954,9 +996,16 @@ impl PairingRateLimiter {
 
     /// Checks and records one pairing attempt for `client_key` at `now_ns`.
     pub fn check_and_record(&mut self, client_key: &str, now_ns: i64) -> Result<(), RelayError> {
-        if client_key.trim().is_empty() || client_key.chars().any(char::is_control) {
+        if client_key.trim().is_empty()
+            || client_key.len() > 256
+            || client_key
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
+        {
             return Err(RelayError::ConfigInvalid {
-                detail: "rate limiter client_key is empty or contains control bytes".to_owned(),
+                detail:
+                    "rate limiter client_key is empty, oversized, or contains control/bidi bytes"
+                        .to_owned(),
             });
         }
         if let Some((start_ns, count)) = self.windows.get_mut(client_key) {

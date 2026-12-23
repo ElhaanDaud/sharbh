@@ -19,7 +19,7 @@ use srx_proto::{
 use srx_proto::{LocalRpcClient, SocketPlane, SwarmEventSubscribeRequest};
 use std::collections::{BTreeMap, VecDeque};
 use std::net::SocketAddr;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -27,6 +27,7 @@ use subtle::ConstantTimeEq;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Notify, Semaphore};
+use zeroize::Zeroizing;
 
 const MAX_HTTP_HEADER_BYTES: usize = 32 * 1024;
 const MAX_HTTP_HEADERS: usize = 128;
@@ -42,7 +43,7 @@ fn sanitize_gateway_error(raw: &str) -> String {
     const MAX_ERR_BYTES: usize = 256;
     let mut out = String::with_capacity(raw.len().min(MAX_ERR_BYTES));
     for ch in raw.chars() {
-        if ch.is_control() || crate::is_bidi_override(ch) {
+        if ch.is_control() || crate::is_invisible_format(ch) {
             continue;
         }
         if out.len() + ch.len_utf8() > MAX_ERR_BYTES {
@@ -51,6 +52,29 @@ fn sanitize_gateway_error(raw: &str) -> String {
         out.push(ch);
     }
     out
+}
+
+fn validate_gateway_state_dir(dir: &Path) -> Result<(), RelayError> {
+    if dir.as_os_str().is_empty()
+        || dir
+            .to_string_lossy()
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+        || dir.components().any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err(RelayError::ConfigInvalid {
+            detail: "state_dir is empty, traverses parent, or contains control/bidi chars"
+                .to_owned(),
+        });
+    }
+    if let Ok(meta) = std::fs::symlink_metadata(dir)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
+    {
+        return Err(RelayError::ConfigInvalid {
+            detail: "state_dir must be a real non-symlink directory".to_owned(),
+        });
+    }
+    Ok(())
 }
 const MAX_WS_CONTROL_PAYLOAD: usize = 125;
 const MAX_WS_READ_BUF_BYTES: usize = MAX_WS_FRAME_BYTES + 14;
@@ -100,29 +124,14 @@ impl GatewayConfig {
                 detail: "non-loopback gateway bind requires --allow-lan".to_owned(),
             });
         }
-        if self.state_dir.as_os_str().is_empty()
-            || self
-                .state_dir
-                .to_string_lossy()
-                .chars()
-                .any(|c| c.is_control() || crate::is_bidi_override(c))
-            || self
-                .state_dir
-                .components()
-                .any(|c| matches!(c, std::path::Component::ParentDir))
-        {
-            return Err(RelayError::ConfigInvalid {
-                detail: "state_dir is empty, traverses parent, or contains control/bidi chars"
-                    .to_owned(),
-            });
-        }
+        validate_gateway_state_dir(&self.state_dir)?;
         if let Some(ref tok) = self.bearer_token
             && (tok.trim().is_empty()
                 || tok.len() > MAX_GATEWAY_BEARER_TOKEN_BYTES
                 || tok != tok.trim()
                 || tok
                     .chars()
-                    .any(|c| c.is_control() || crate::is_bidi_override(c)))
+                    .any(|c| c.is_control() || crate::is_invisible_format(c)))
         {
             return Err(RelayError::ConfigInvalid {
                 detail: "bearer_token is invalid, oversized, or contains control/bidi chars"
@@ -223,7 +232,7 @@ async fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, HttpRe
         .ok_or_else(|| HttpReadError::BadRequest("missing HTTP request line".to_owned()))?;
     if req_line
         .chars()
-        .any(|c| c.is_control() || crate::is_bidi_override(c))
+        .any(|c| c.is_control() || crate::is_invisible_format(c))
     {
         return Err(HttpReadError::BadRequest(
             "control or bidi char in HTTP request line".to_owned(),
@@ -239,9 +248,10 @@ async fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, HttpRe
     };
     if method_raw.is_empty()
         || !raw_target.starts_with('/')
+        || !raw_target.is_ascii()
         || raw_target
             .chars()
-            .any(|c| c == '\\' || c.is_control() || crate::is_bidi_override(c))
+            .any(|c| c == '\\' || c.is_control() || crate::is_invisible_format(c))
         || (version != "HTTP/1.1" && version != "HTTP/1.0")
     {
         return Err(HttpReadError::BadRequest(
@@ -253,6 +263,11 @@ async fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, HttpRe
         Some((p, q)) => (p.to_owned(), Some(q)),
         None => (raw_target.to_owned(), None),
     };
+    if path.contains("//") || path.split('/').any(|seg| seg == "..") {
+        return Err(HttpReadError::BadRequest(
+            "invalid HTTP request path".to_owned(),
+        ));
+    }
     let mut query = BTreeMap::new();
     if let Some(qs) = query_str {
         for (idx, pair) in qs.split('&').enumerate() {
@@ -288,7 +303,10 @@ async fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, HttpRe
         }
         let key = k.to_ascii_lowercase();
         let val = v.trim();
-        if val.bytes().any(|b| (b < 0x20 && b != b'\t') || b == 0x7F) {
+        if !val
+            .bytes()
+            .all(|b| b == b'\t' || (0x20..=0x7e).contains(&b))
+        {
             return Err(HttpReadError::BadRequest(
                 "invalid HTTP header value".to_owned(),
             ));
@@ -306,6 +324,9 @@ async fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, HttpRe
                 | "sec-websocket-key"
                 | "sec-websocket-version"
                 | "host"
+                | "connection"
+                | "sec-fetch-site"
+                | "referer"
         ) && headers.contains_key(&key)
         {
             return Err(HttpReadError::BadRequest(format!("duplicate {key} header")));
@@ -449,7 +470,7 @@ async fn handle_client(
                 && s.len() <= MAX_WS_SESSION_ID_BYTES
                 && !s
                     .chars()
-                    .any(|c| c.is_control() || crate::is_bidi_override(c))
+                    .any(|c| c.is_whitespace() || c.is_control() || crate::is_invisible_format(c))
         }) else {
             let err = serde_json::json!({ "error": "query parameter 'id' is missing or invalid" });
             return write_json(&mut stream, 400, "Bad Request", &err, origin.as_deref()).await;
@@ -460,7 +481,16 @@ async fn handle_client(
         .await;
     }
 
-    if req.method == "POST" && principal == AuthPrincipal::ReadOnlyKiosk {
+    if req.method != "GET"
+        && req.method != "HEAD"
+        && req.headers.contains_key("origin")
+        && origin.is_none()
+    {
+        let err = serde_json::json!({ "error": "untrusted origin" });
+        return write_json(&mut stream, 403, "Forbidden", &err, None).await;
+    }
+
+    if req.method != "GET" && req.method != "HEAD" && principal == AuthPrincipal::ReadOnlyKiosk {
         let err = serde_json::json!({ "error": "kiosk token is read-only" });
         return write_json(&mut stream, 403, "Forbidden", &err, origin.as_deref()).await;
     }
@@ -612,7 +642,7 @@ fn route_rest(req: &HttpRequest) -> Option<(u16, Vec<u8>)> {
     }
 }
 
-fn extract_token(req: &HttpRequest) -> Option<String> {
+fn extract_token(req: &HttpRequest) -> Option<Zeroizing<String>> {
     let raw = if let Some(auth) = req.headers.get("authorization")
         && let Some(tok) = auth
             .strip_prefix("Bearer ")
@@ -629,11 +659,11 @@ fn extract_token(req: &HttpRequest) -> Option<String> {
         || raw.len() > MAX_GATEWAY_BEARER_TOKEN_BYTES
         || raw
             .chars()
-            .any(|c| c.is_control() || crate::is_bidi_override(c))
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
     {
         return None;
     }
-    Some(raw.to_owned())
+    Some(Zeroizing::new(raw.to_owned()))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -710,11 +740,21 @@ fn spawn_swarm_event_bridge(
     state_dir: PathBuf,
     stop: Arc<AtomicBool>,
 ) -> tokio::sync::mpsc::Receiver<SwarmPushEvent> {
+    use std::os::unix::fs::FileTypeExt;
     use tokio::sync::mpsc::error::TrySendError;
 
     let (tx, rx) = tokio::sync::mpsc::channel(64);
     tokio::task::spawn_blocking(move || {
+        if validate_gateway_state_dir(&state_dir).is_err() {
+            return;
+        }
         let sock = state_dir.join("client.sock");
+        let Ok(meta) = std::fs::symlink_metadata(&sock) else {
+            return;
+        };
+        if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
+            return;
+        }
         let Ok(mut client) = LocalRpcClient::connect(&sock, SocketPlane::Client) else {
             return;
         };
@@ -804,7 +844,7 @@ async fn handle_sse(
     config: Arc<GatewayConfig>,
     shutdown: Arc<Notify>,
     origin: Option<&str>,
-    token: String,
+    token: Zeroizing<String>,
 ) -> Result<(), RelayError> {
     let cors_hdr = origin
         .map(|o| format!("Access-Control-Allow-Origin: {o}\r\nVary: Origin\r\n"))
@@ -990,7 +1030,7 @@ async fn handle_ws(
     shutdown: Arc<Notify>,
     ws_key: &str,
     session_id: String,
-    token: String,
+    token: Zeroizing<String>,
     principal: AuthPrincipal,
 ) -> Result<(), RelayError> {
     let accept = compute_websocket_accept(ws_key);
@@ -1066,7 +1106,11 @@ async fn handle_ws(
                                 let _ = write_ws_frame(&mut stream, 0x8, &1008u16.to_be_bytes()).await;
                                 return Ok(());
                             }
-                            let text = String::from_utf8_lossy(&payload).into_owned();
+                            let Ok(text_ref) = std::str::from_utf8(&payload) else {
+                                let _ = write_ws_frame(&mut stream, 0x8, &1007u16.to_be_bytes()).await;
+                                return Ok(());
+                            };
+                            let text = text_ref.to_owned();
                             if let Ok(val) = serde_json::from_str::<serde_json::Value>(&text)
                                 && val.get("type").and_then(serde_json::Value::as_str) == Some("resize")
                                 && let (Some(cols), Some(rows)) = (
@@ -1202,8 +1246,17 @@ fn parse_ws_frame(buf: &[u8]) -> Result<Option<(u8, Vec<u8>, usize)>, RelayError
 
 #[cfg(unix)]
 async fn daemon_rpc(state_dir: PathBuf, kind: u16, body: Vec<u8>) -> Result<Vec<u8>, RelayError> {
+    use std::os::unix::fs::FileTypeExt;
     let task = tokio::task::spawn_blocking(move || {
+        validate_gateway_state_dir(&state_dir)?;
         let sock = state_dir.join("client.sock");
+        let meta = std::fs::symlink_metadata(&sock)
+            .map_err(|e| RelayError::Io(format!("srxd socket stat failed: {e}")))?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
+            return Err(RelayError::ConfigInvalid {
+                detail: "srxd client.sock must be a non-symlink Unix socket".to_owned(),
+            });
+        }
         let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
             .map_err(|e| RelayError::Io(format!("srxd connect failed: {e}")))?;
         client
@@ -1237,12 +1290,12 @@ async fn daemon_rpc(
 fn is_valid_configured_origin(origin: &str) -> bool {
     if origin.is_empty()
         || origin == "*"
-        || origin.bytes().any(|b| b <= 0x20 || b == 0x7F)
+        || !origin.bytes().all(|b| (0x21..=0x7e).contains(&b))
         || origin.chars().any(|c| {
             c.is_whitespace()
                 || c.is_control()
-                || crate::is_bidi_override(c)
-                || matches!(c, '\\' | '"' | '\'' | '<' | '>')
+                || crate::is_invisible_format(c)
+                || matches!(c, '\\' | ';' | '"' | '\'' | '<' | '>')
         })
     {
         return false;

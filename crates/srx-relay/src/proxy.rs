@@ -91,6 +91,13 @@ fn validate_proxy_target(target_host: &str, target_port: u16) -> Result<(), Rela
             detail: "invalid proxy target host syntax".to_owned(),
         });
     }
+    for label in target_host.split('.') {
+        if label.is_empty() || label.len() > 63 || label.starts_with('-') || label.ends_with('-') {
+            return Err(RelayError::ConfigInvalid {
+                detail: "invalid proxy target DNS label".to_owned(),
+            });
+        }
+    }
     Ok(())
 }
 
@@ -102,6 +109,11 @@ pub async fn connect_via_http_proxy(
     target_port: u16,
 ) -> Result<TcpStream, RelayError> {
     check_egress(egress)?;
+    if proxy_addr.port() == 0 {
+        return Err(RelayError::ConfigInvalid {
+            detail: "HTTP proxy port must be non-zero".to_owned(),
+        });
+    }
     validate_proxy_target(target_host, target_port)?;
 
     let timeout = Duration::from_millis(DEFAULT_PROXY_TIMEOUT_MS);
@@ -134,6 +146,11 @@ pub async fn connect_via_http_proxy(
                 break;
             }
         }
+        if resp.contains(&0) {
+            return Err(RelayError::Io(
+                "HTTP proxy response contains embedded NUL byte".to_owned(),
+            ));
+        }
         if !resp.ends_with(b"\r\n\r\n") {
             return Err(RelayError::Io(
                 "HTTP proxy header exceeds limit or lacks terminator".to_owned(),
@@ -162,7 +179,7 @@ pub async fn connect_via_http_proxy(
         if !(version_ok && code_ok) {
             let safe_status: String = status_line
                 .chars()
-                .filter(|c| !c.is_control() && !crate::is_bidi_override(*c))
+                .filter(|c| !c.is_control() && !crate::is_invisible_format(*c))
                 .take(128)
                 .collect();
             return Err(RelayError::Io(format!(
@@ -183,6 +200,16 @@ pub async fn connect_via_socks5_domain(
     target_port: u16,
 ) -> Result<TcpStream, RelayError> {
     check_egress(egress)?;
+    if proxy_addr.port() == 0 {
+        return Err(RelayError::ConfigInvalid {
+            detail: "SOCKS5 proxy port must be non-zero".to_owned(),
+        });
+    }
+    if target_host.starts_with('[') {
+        return Err(RelayError::ConfigInvalid {
+            detail: "SOCKS5 ATYP=0x03 does not accept bracketed IPv6 literals".to_owned(),
+        });
+    }
     validate_proxy_target(target_host, target_port)?;
     let host_bytes = target_host.as_bytes();
 

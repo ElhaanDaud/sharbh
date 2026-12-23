@@ -26,10 +26,11 @@ async fn hub_purges_expired_boxes_and_enforces_device_queue_cap()
     let device_id = [9u8; 16];
 
     for i in 0..MAX_DEVICE_QUEUE_LEN {
+        let seq = (i + 1) as u64;
         let mut box_id = [0u8; 16];
-        box_id[..8].copy_from_slice(&(i as u64).to_le_bytes());
+        box_id[..8].copy_from_slice(&seq.to_le_bytes());
         let mut nonce = [0u8; 12];
-        nonce[..8].copy_from_slice(&(i as u64).to_le_bytes());
+        nonce[..8].copy_from_slice(&seq.to_le_bytes());
         let pb = seal_push_box(
             box_id,
             device_id,
@@ -540,5 +541,307 @@ async fn deep_sni_proxy_config_gateway_and_bridge_hardening()
     };
     assert!(bad_ev.validate().is_err());
 
+    Ok(())
+}
+
+#[tokio::test]
+async fn reconciled_relay_unique_hardening_guards() -> Result<(), Box<dyn std::error::Error>> {
+    use srx_proto::EgressTier;
+    use srx_relay::{
+        BotBridgeEvent, BotBridgePlatform, BridgeConfig, BridgeResponse, GatewayConfig,
+        connect_via_http_proxy, connect_via_socks5_domain, parse_host_port, seal_push_box_x25519,
+        serve_bridge, serve_gateway, validate_sni_hostname, verify_push_box_envelope,
+    };
+    use std::time::Duration;
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::{TcpListener, TcpStream};
+    use tokio::sync::Notify;
+
+    // 1. RelayConfig::parse_toml rejects oversized and invisible-format TOML.
+    assert!(RelayConfig::parse_toml("config_version = 1\n# \u{200B}\n").is_err());
+    assert!(RelayConfig::parse_toml(&"a".repeat(64 * 1024 + 1)).is_err());
+
+    // 2. Proxy port-0, label bounds, SOCKS5 bracketed IPv6, and HTTP response NUL.
+    let zero_proxy: SocketAddr = "127.0.0.1:0".parse()?;
+    assert!(
+        connect_via_http_proxy(EgressTier::InternetRelay, zero_proxy, "example.com", 443)
+            .await
+            .is_err()
+    );
+    assert!(
+        connect_via_socks5_domain(EgressTier::InternetRelay, zero_proxy, "example.com", 443)
+            .await
+            .is_err()
+    );
+    let dummy: SocketAddr = "127.0.0.1:9".parse()?;
+    assert!(
+        connect_via_socks5_domain(EgressTier::InternetRelay, dummy, "[::1]", 443)
+            .await
+            .is_err()
+    );
+    let long_label = format!("{}.example.com", "a".repeat(64));
+    for bad in [long_label.as_str(), "a.-b.com", "a.b-.com"] {
+        assert!(
+            connect_via_http_proxy(EgressTier::InternetRelay, dummy, bad, 443)
+                .await
+                .is_err()
+        );
+    }
+    let nul_listener = TcpListener::bind("127.0.0.1:0").await?;
+    let nul_addr = nul_listener.local_addr()?;
+    tokio::spawn(async move {
+        if let Ok((mut s, _)) = nul_listener.accept().await {
+            let mut buf = [0u8; 256];
+            let _ = s.read(&mut buf).await;
+            let _ = s.write_all(b"HTTP/1.1 200 OK\0\r\n\r\n").await;
+        }
+    });
+    assert!(
+        connect_via_http_proxy(EgressTier::InternetRelay, nul_addr, "example.com", 443)
+            .await
+            .is_err()
+    );
+
+    // 3. SNI rejects literal IPv4 and port-0 route target.
+    assert!(validate_sni_hostname("127.0.0.1").is_err());
+    let sni_srv = BlindTlsRelayServer::new(RelayConfig::default())?;
+    assert!(
+        sni_srv
+            .register_route(
+                "ok.srx.local",
+                SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0)
+            )
+            .await
+            .is_err()
+    );
+
+    // 4. Gateway rejects symlink state_dir, semicolon origin, POST CSRF, .. & // targets,
+    //    duplicate Sec-Fetch-Site, non-ASCII header value, and invalid WS UTF-8 (1007).
+    let mut semi_gw = GatewayConfig::loopback(std::env::temp_dir());
+    semi_gw.allowed_origin = Some("https://app.example;evil".to_owned());
+    assert!(semi_gw.validate().is_err());
+    #[cfg(unix)]
+    {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir =
+            std::env::temp_dir().join(format!("srx-gw-sym2-{}-{nanos}-{seq}", std::process::id()));
+        let real = dir.join("real");
+        let link = dir.join("link");
+        std::fs::create_dir_all(&real)?;
+        std::os::unix::fs::symlink(&real, &link)?;
+        assert!(GatewayConfig::loopback(link).validate().is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    let gw_listener = TcpListener::bind("127.0.0.1:0").await?;
+    let port = gw_listener.local_addr()?.port();
+    let mut gw = GatewayConfig::loopback(std::env::temp_dir());
+    gw.listen_addr = format!("127.0.0.1:{port}");
+    gw.bearer_token = Some("secret-tok".to_owned());
+    let gw_stop = Arc::new(Notify::new());
+    let gw_task = tokio::spawn(serve_gateway(gw, gw_listener, Arc::clone(&gw_stop)));
+
+    async fn http_req(port: u16, raw: &str) -> String {
+        let Ok(mut s) = TcpStream::connect(("127.0.0.1", port)).await else {
+            return String::new();
+        };
+        let _ = s.write_all(raw.as_bytes()).await;
+        let mut buf = Vec::new();
+        let _ = tokio::time::timeout(Duration::from_secs(2), s.read_to_end(&mut buf)).await;
+        String::from_utf8_lossy(&buf).into_owned()
+    }
+
+    let csrf = http_req(
+        port,
+        "POST /api/v1/runs HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer secret-tok\r\nOrigin: https://evil.example\r\nContent-Length: 2\r\n\r\n{}",
+    )
+    .await;
+    assert!(csrf.starts_with("HTTP/1.1 403 Forbidden"), "csrf={csrf}");
+
+    for target in ["/api/v1/../health", "/api//v1/health"] {
+        let resp = http_req(
+            port,
+            &format!("GET {target} HTTP/1.1\r\nHost: localhost\r\n\r\n"),
+        )
+        .await;
+        assert!(resp.starts_with("HTTP/1.1 400 Bad Request"));
+    }
+    let dup_sfs = http_req(
+        port,
+        "GET /api/v1/health HTTP/1.1\r\nHost: localhost\r\nSec-Fetch-Site: same-origin\r\nSec-Fetch-Site: cross-site\r\n\r\n",
+    )
+    .await;
+    assert!(dup_sfs.starts_with("HTTP/1.1 400 Bad Request"));
+    let non_ascii_hdr = http_req(
+        port,
+        "GET /api/v1/health HTTP/1.1\r\nHost: localhost\r\nX-Test: bad\u{202E}val\r\n\r\n",
+    )
+    .await;
+    assert!(non_ascii_hdr.starts_with("HTTP/1.1 400 Bad Request"));
+
+    let mut ws = TcpStream::connect(("127.0.0.1", port)).await?;
+    ws.write_all(
+        b"GET /api/v1/sessions/ws?id=sess-1&token=secret-tok HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n",
+    )
+    .await?;
+    let mut buf = vec![0u8; 512];
+    let n = tokio::time::timeout(Duration::from_secs(2), ws.read(&mut buf)).await??;
+    assert!(String::from_utf8_lossy(&buf[..n]).starts_with("HTTP/1.1 101"));
+    let mask = [0x11u8, 0x22, 0x33, 0x44];
+    let invalid_utf8 = [0xFFu8, 0xFEu8];
+    let mut frame = vec![0x81u8, 0x80 | (invalid_utf8.len() as u8)];
+    frame.extend_from_slice(&mask);
+    for (i, b) in invalid_utf8.iter().enumerate() {
+        frame.push(b ^ mask[i % 4]);
+    }
+    ws.write_all(&frame).await?;
+    let mut close_buf = [0u8; 64];
+    let cn = tokio::time::timeout(Duration::from_secs(2), ws.read(&mut close_buf)).await??;
+    assert!(cn >= 4);
+    assert_eq!(close_buf[0], 0x88);
+    assert_eq!(u16::from_be_bytes([close_buf[2], close_buf[3]]), 1007);
+    gw_stop.notify_waiters();
+    let _ = gw_task.await;
+
+    // 5. Bridge rejects unbracketed IPv6, oversized hmac_hex, NUL, and deep JSON.
+    assert!(parse_host_port("fe80::1:443").is_err());
+    let big_hmac_ev = BotBridgeEvent {
+        event_id: "ev-1".to_owned(),
+        platform: BotBridgePlatform::Slack,
+        bot_id: "bot".to_owned(),
+        channel_id: "ch".to_owned(),
+        sender_id: "u".to_owned(),
+        timestamp_secs: 1,
+        payload_json: "{}".to_owned(),
+        hmac_hex: "aa".repeat(65),
+    };
+    assert!(big_hmac_ev.validate().is_err());
+
+    let br_listener = TcpListener::bind("127.0.0.1:0").await?;
+    let br_addr = br_listener.local_addr()?;
+    let br_stop = Arc::new(Notify::new());
+    let br_task = tokio::spawn(serve_bridge(
+        BridgeConfig::loopback(EgressTier::LanVpnMesh),
+        br_listener,
+        Arc::clone(&br_stop),
+    ));
+    for payload in [
+        b"{\"op\":\"ping\"}\0\n".to_vec(),
+        format!("{}1{}\n", "[".repeat(40), "]".repeat(40)).into_bytes(),
+    ] {
+        let mut s = TcpStream::connect(br_addr).await?;
+        s.write_all(&payload).await?;
+        let mut line = String::new();
+        let mut reader = BufReader::new(s);
+        let _ = reader.read_line(&mut line).await?;
+        let resp: BridgeResponse = serde_json::from_str(&line)?;
+        assert!(!resp.ok);
+    }
+    br_stop.notify_waiters();
+    let _ = br_task.await;
+
+    // 6. Push SSE escapes bare `\r`, rejects zero IDs/keys, weak/off-curve challenge pubkey,
+    //    zero nonce / empty ciphertext inline reply, and oversized / invisible rate-limiter keys.
+    let mut fanout = SseFanoutHub::new(256);
+    let sub = fanout.subscribe();
+    let _ = fanout.broadcast(1, b"ok\revent: spoof\r\ndata: x");
+    let sse_frame = fanout.poll(sub)?.ok_or("missing sse frame")?;
+    assert_eq!(
+        String::from_utf8_lossy(&sse_frame),
+        "id: 1\ndata: ok\ndata: event: spoof\ndata: data: x\n\n"
+    );
+
+    let sk = SigningKey::from_bytes(&[7u8; 32]);
+    assert!(
+        seal_push_box(
+            [0u8; 16],
+            [1u8; 16],
+            &sk,
+            &[2u8; 32],
+            [3u8; 12],
+            2_000,
+            PushEventKind::Turn,
+            b"x"
+        )
+        .is_err()
+    );
+    assert!(
+        seal_push_box(
+            [1u8; 16],
+            [1u8; 16],
+            &sk,
+            &[0u8; 32],
+            [3u8; 12],
+            2_000,
+            PushEventKind::Turn,
+            b"x"
+        )
+        .is_err()
+    );
+    assert!(
+        seal_push_box_x25519(
+            [1u8; 16],
+            [1u8; 16],
+            &sk,
+            &[0u8; 32],
+            2_000,
+            PushEventKind::Turn,
+            b"x"
+        )
+        .is_err()
+    );
+    let mut zero_id_box = seal_push_box(
+        [1u8; 16],
+        [2u8; 16],
+        &sk,
+        &[3u8; 32],
+        [4u8; 12],
+        2_000,
+        PushEventKind::Turn,
+        b"x",
+    )?;
+    zero_id_box.box_id = [0u8; 16];
+    assert_eq!(
+        verify_push_box_envelope(&zero_id_box, 1_000),
+        Err(RelayError::ChallengeFailed)
+    );
+
+    let hub = InMemoryRelayHub::with_clock(1024, Arc::new(|| 1_000));
+    assert_eq!(
+        hub.issue_challenge([0u8; 32]).await,
+        Err(RelayError::ChallengeFailed)
+    );
+    let off_curve = (2u8..=255)
+        .map(|b| {
+            let mut k = [0u8; 32];
+            k[0] = b;
+            k
+        })
+        .find(|k| ed25519_dalek::VerifyingKey::from_bytes(k).is_err())
+        .ok_or("expected an off-curve ed25519 encoding")?;
+    assert_eq!(
+        hub.issue_challenge(off_curve).await,
+        Err(RelayError::ChallengeFailed)
+    );
+    assert_eq!(
+        hub.submit_inline_reply([1u8; 16], [0u8; 16], b"x").await,
+        Err(RelayError::ChallengeFailed)
+    );
+    assert!(matches!(
+        hub.submit_inline_reply([1u8; 16], [2u8; 16], b"").await,
+        Err(RelayError::ConfigInvalid { .. })
+    ));
+
+    let mut limiter = PairingRateLimiter::new(5, 1_000)?;
+    assert!(limiter.check_and_record(&"x".repeat(257), 100).is_err());
+    assert!(limiter.check_and_record("ip\u{200B}1", 100).is_err());
     Ok(())
 }

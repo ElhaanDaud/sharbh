@@ -17,7 +17,6 @@ pub(crate) const fn is_bidi_override(ch: char) -> bool {
     )
 }
 
-#[allow(dead_code)]
 pub(crate) const fn is_invisible_format(ch: char) -> bool {
     is_bidi_override(ch)
         || matches!(
@@ -28,6 +27,7 @@ pub(crate) const fn is_invisible_format(ch: char) -> bool {
                 | '\u{17B4}'..='\u{17B5}'
                 | '\u{180E}'
                 | '\u{200B}'..='\u{200D}'
+                | '\u{2028}'..='\u{2029}'
                 | '\u{2060}'..='\u{2065}'
                 | '\u{206A}'..='\u{206F}'
                 | '\u{FEFF}'
