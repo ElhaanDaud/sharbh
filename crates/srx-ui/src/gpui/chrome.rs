@@ -10,6 +10,7 @@ use gpui::{
     Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, WindowControlArea, div, prelude::FluentBuilder, px,
 };
+use srx_kit::WorkspaceMode;
 use std::path::Path;
 
 /// Renders the minimal 40 px unified titlebar with progressive disclosure.
@@ -176,6 +177,73 @@ pub fn render_titlebar(
                 .flex_row()
                 .items_center()
                 .gap_1()
+                .when(!kiosk, |el| {
+                    let thread_active = view.shell.layout.mode == WorkspaceMode::ThreadFirst;
+                    let ide_active = !thread_active;
+                    el.child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .p(px(2.0))
+                            .rounded_md()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8(border))
+                            .child(
+                                div()
+                                    .id("btn-mode-thread")
+                                    .px_2()
+                                    .py(px(2.0))
+                                    .rounded_sm()
+                                    .bg(rgba8(if thread_active {
+                                        chrome.bg_selection
+                                    } else {
+                                        chrome.bg_elevated
+                                    }))
+                                    .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                    .text_xs()
+                                    .when(thread_active, |b| b.font_weight(FontWeight::SEMIBOLD))
+                                    .text_color(rgba8(if thread_active {
+                                        chrome.accent_primary
+                                    } else {
+                                        chrome.fg_muted
+                                    }))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.set_workspace_mode(WorkspaceMode::ThreadFirst);
+                                        cx.notify();
+                                    }))
+                                    .child("Thread"),
+                            )
+                            .child(
+                                div()
+                                    .id("btn-mode-ide")
+                                    .px_2()
+                                    .py(px(2.0))
+                                    .rounded_sm()
+                                    .bg(rgba8(if ide_active {
+                                        chrome.bg_selection
+                                    } else {
+                                        chrome.bg_elevated
+                                    }))
+                                    .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                    .text_xs()
+                                    .when(ide_active, |b| b.font_weight(FontWeight::SEMIBOLD))
+                                    .text_color(rgba8(if ide_active {
+                                        chrome.accent_primary
+                                    } else {
+                                        chrome.fg_muted
+                                    }))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.set_workspace_mode(WorkspaceMode::IdeFull);
+                                        cx.notify();
+                                    }))
+                                    .child("IDE"),
+                            ),
+                    )
+                })
                 .child(icon_btn(
                     "btn-rail-toggle",
                     "panel-left",

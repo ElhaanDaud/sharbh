@@ -26,6 +26,7 @@ pub fn resolve_ui_icon(name: &str) -> UiIcon {
         "chevron-right" => UiIcon::ChevronRight,
         "chevron-down" => UiIcon::ChevronDown,
         "git-branch" => UiIcon::GitBranch,
+        "fork" => UiIcon::GitFork,
         "worktree" => UiIcon::Worktree,
         "search" => UiIcon::Search,
         "settings" => UiIcon::Settings,
@@ -56,6 +57,8 @@ pub fn resolve_icon_id(name: &str) -> IconId {
     match name {
         "sharbh-mark" => IconId::Trinity(TrinityIcon::SharbhMark),
         "sharbh-mono" => IconId::Trinity(TrinityIcon::SharbhMono),
+        "sharbh-change-id" => IconId::Trinity(TrinityIcon::SharbhChangeId),
+        "sharbh-checkpoint" => IconId::Trinity(TrinityIcon::SharbhCheckpoint),
         _ => IconId::Ui(resolve_ui_icon(name)),
     }
 }
@@ -195,9 +198,32 @@ mod tests {
             resolve_icon_id("sharbh-mono"),
             IconId::Trinity(TrinityIcon::SharbhMono)
         );
+        assert_eq!(
+            resolve_icon_id("sharbh-change-id"),
+            IconId::Trinity(TrinityIcon::SharbhChangeId)
+        );
+        assert_eq!(
+            resolve_icon_id("sharbh-checkpoint"),
+            IconId::Trinity(TrinityIcon::SharbhCheckpoint)
+        );
+        assert_eq!(resolve_ui_icon("fork"), UiIcon::GitFork);
         assert_eq!(resolve_ui_icon("chevron-right"), UiIcon::ChevronRight);
         assert_eq!(resolve_ui_icon("chevron-down"), UiIcon::ChevronDown);
         assert_eq!(resolve_ui_icon("folder-open"), UiIcon::FolderOpen);
+    }
+
+    #[test]
+    fn density_profile_maps_workspace_modes() {
+        use crate::gpui::tokens::DensityProfile;
+        use srx_kit::WorkspaceMode;
+        let spacious = DensityProfile::for_mode(WorkspaceMode::ThreadFirst);
+        let compact = DensityProfile::for_mode(WorkspaceMode::IdeFull);
+        assert_eq!(spacious, DensityProfile::Spacious);
+        assert_eq!(compact, DensityProfile::Compact);
+        assert_eq!(spacious.card_pad_px(), 12.0);
+        assert_eq!(spacious.section_gap_px(), 12.0);
+        assert_eq!(compact.card_pad_px(), 8.0);
+        assert_eq!(compact.section_gap_px(), 8.0);
     }
 
     #[test]

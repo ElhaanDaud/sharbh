@@ -7,22 +7,67 @@ use srx_editor::{
 };
 use srx_kit::{
     AccessPolicyMode, AuxPaneTab, ChatComposerState, ChatMode, PermissionPreset, SettingsSection,
-    WorkspaceSettingsModel,
+    ThreadCardKind, WorkspaceSettingsModel,
 };
 use srx_proto::{
-    BrowserElementRefDto, CustomizationListResp, LearnDraftResp, ScheduleRecord, SubagentDto,
-    UsageSummaryResp,
+    BrowserElementRefDto, ChangeId, CustomizationListResp, LearnDraftResp, ScheduleRecord,
+    SubagentDto, UsageSummaryResp,
 };
 
 const MAX_CHAT_HISTORY: usize = 128;
 const MAX_BTW_HISTORY: usize = 64;
 const MAX_BROWSER_LOGS: usize = 64;
+const MAX_PROVENANCE_ENTRIES: usize = 512;
+const MAX_THREAD_FORKS: usize = 64;
+
+/// Structured card rendered inside the `ThreadFirst` Mission-Control stage (`design/workbench.md`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThreadCard {
+    pub turn_id: u64,
+    pub kind: ThreadCardKind,
+    pub title: String,
+    pub body: String,
+    pub worktree_id: Option<String>,
+    pub change_ids: Vec<ChangeId>,
+    pub forked_from_turn: Option<u64>,
+}
+
+/// Maps a rebase-stable [`ChangeId`] back to its originating prompt turn (`Agent Blame`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangeProvenance {
+    pub change_id: ChangeId,
+    pub turn_id: u64,
+    pub prompt_title: String,
+    pub worktree_id: Option<String>,
+}
+
+/// Metadata recorded when a user forks a thread at a prior turn into a worktree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThreadForkRecord {
+    pub fork_id: u64,
+    pub source_turn_id: u64,
+    pub target_worktree_id: Option<String>,
+    pub target_label: String,
+    pub preserved_cards: usize,
+}
+
+/// Formats the first 3 bytes of a [`ChangeId`] as 6 lowercase hex characters.
+#[must_use]
+pub fn format_short_change_id(id: &ChangeId) -> String {
+    format!("{:02x}{:02x}{:02x}", id.0[0], id.0[1], id.0[2])
+}
 
 /// Shared Antigravity ADE + IDE state held by [`SharbhDesktopView`](crate::gpui_app::SharbhDesktopView).
 #[derive(Debug, Clone)]
 pub struct AntigravityDeskState {
     pub chat_composer: ChatComposerState,
     pub chat_messages: Vec<String>,
+    pub thread_cards: Vec<ThreadCard>,
+    pub selected_turn_id: Option<u64>,
+    pub provenance: Vec<ChangeProvenance>,
+    pub thread_forks: Vec<ThreadForkRecord>,
+    next_turn_id: u64,
+    next_fork_id: u64,
     pub btw_drawer: Vec<String>,
     pub btw_drawer_open: bool,
     pub aux_pane_open: bool,
@@ -58,6 +103,20 @@ impl Default for AntigravityDeskState {
             chat_messages: vec![
                 "Sharbh ADE ready. Use / for commands or @ for context.".to_owned(),
             ],
+            thread_cards: vec![ThreadCard {
+                turn_id: 1,
+                kind: ThreadCardKind::Handoff,
+                title: "Sharbh ADE Ready".to_owned(),
+                body: "Use / for commands or @ for context.".to_owned(),
+                worktree_id: None,
+                change_ids: Vec::new(),
+                forked_from_turn: None,
+            }],
+            selected_turn_id: None,
+            provenance: Vec::new(),
+            thread_forks: Vec::new(),
+            next_turn_id: 2,
+            next_fork_id: 1,
             btw_drawer: Vec::new(),
             btw_drawer_open: false,
             aux_pane_open: true,
@@ -90,6 +149,13 @@ impl Default for AntigravityDeskState {
 }
 
 impl AntigravityDeskState {
+    /// Builder helper setting initial `aux_pane_open` state.
+    #[must_use]
+    pub const fn with_aux_pane(mut self, open: bool) -> Self {
+        self.aux_pane_open = open;
+        self
+    }
+
     /// Refreshes inline code lenses from the active buffer text and extension.
     pub fn refresh_code_lenses(&mut self, text: &str, ext: &str) {
         self.code_lenses = extract_code_lenses(text, ext);
@@ -144,11 +210,144 @@ impl AntigravityDeskState {
         next
     }
 
+    /// Appends a bounded typed card to `thread_cards` and returns its assigned `turn_id`.
+    pub fn push_thread_card(
+        &mut self,
+        kind: ThreadCardKind,
+        title: impl Into<String>,
+        body: impl Into<String>,
+        worktree_id: Option<String>,
+        change_ids: Vec<ChangeId>,
+    ) -> u64 {
+        let turn_id = self.next_turn_id;
+        self.next_turn_id = self.next_turn_id.saturating_add(1);
+        self.thread_cards.push(ThreadCard {
+            turn_id,
+            kind,
+            title: title.into(),
+            body: body.into(),
+            worktree_id,
+            change_ids,
+            forked_from_turn: None,
+        });
+        if self.thread_cards.len() > MAX_CHAT_HISTORY {
+            let excess = self.thread_cards.len() - MAX_CHAT_HISTORY;
+            self.thread_cards.drain(0..excess);
+        }
+        turn_id
+    }
+
+    /// Returns `(turn_id, title)` for the most recent `Prompt` card in `thread_cards`.
+    #[must_use]
+    pub fn latest_prompt_turn(&self) -> Option<(u64, String)> {
+        self.thread_cards
+            .iter()
+            .rev()
+            .find(|c| c.kind == ThreadCardKind::Prompt)
+            .map(|c| (c.turn_id, c.title.clone()))
+    }
+
+    /// Links a rebase-stable [`ChangeId`] to an originating prompt turn (`Agent Blame`).
+    pub fn record_provenance(
+        &mut self,
+        change_id: ChangeId,
+        turn_id: u64,
+        prompt_title: impl Into<String>,
+        worktree_id: Option<String>,
+    ) {
+        let prompt_title = prompt_title.into();
+        if let Some(existing) = self.provenance.iter_mut().find(|p| p.change_id == change_id) {
+            existing.turn_id = turn_id;
+            existing.prompt_title = prompt_title;
+            existing.worktree_id = worktree_id;
+        } else {
+            self.provenance.push(ChangeProvenance {
+                change_id,
+                turn_id,
+                prompt_title,
+                worktree_id,
+            });
+            if self.provenance.len() > MAX_PROVENANCE_ENTRIES {
+                let excess = self.provenance.len() - MAX_PROVENANCE_ENTRIES;
+                self.provenance.drain(0..excess);
+            }
+        }
+        if let Some(card) = self.thread_cards.iter_mut().find(|c| c.turn_id == turn_id)
+            && !card.change_ids.contains(&change_id)
+        {
+            card.change_ids.push(change_id);
+        }
+    }
+
+    /// Looks up the prompt provenance record for a given [`ChangeId`].
+    #[must_use]
+    pub fn provenance_for(&self, change_id: &ChangeId) -> Option<&ChangeProvenance> {
+        self.provenance.iter().find(|p| &p.change_id == change_id)
+    }
+
+    /// Forks the thread at `source_turn_id`, preserving all cards up to and including that turn.
+    pub fn fork_thread_at(
+        &mut self,
+        source_turn_id: u64,
+        target_worktree_id: Option<String>,
+        target_label: impl Into<String>,
+    ) -> Option<ThreadForkRecord> {
+        if !self.thread_cards.iter().any(|c| c.turn_id == source_turn_id) {
+            return None;
+        }
+        let target_label = target_label.into();
+        self.thread_cards.retain(|c| c.turn_id <= source_turn_id);
+        let preserved_cards = self.thread_cards.len();
+        let fork_id = self.next_fork_id;
+        self.next_fork_id = self.next_fork_id.saturating_add(1);
+        let turn_id = self.next_turn_id;
+        self.next_turn_id = self.next_turn_id.saturating_add(1);
+        let title = format!("Fork #{fork_id} from Turn {source_turn_id}");
+        let body = format!("Target: {target_label} ({preserved_cards} turn(s) preserved).");
+        self.thread_cards.push(ThreadCard {
+            turn_id,
+            kind: ThreadCardKind::Handoff,
+            title,
+            body: body.clone(),
+            worktree_id: target_worktree_id.clone(),
+            change_ids: Vec::new(),
+            forked_from_turn: Some(source_turn_id),
+        });
+        self.selected_turn_id = Some(turn_id);
+        self.chat_messages = self
+            .thread_cards
+            .iter()
+            .map(|c| format!("[{:?}] {}", c.kind, c.body))
+            .collect();
+        let record = ThreadForkRecord {
+            fork_id,
+            source_turn_id,
+            target_worktree_id,
+            target_label,
+            preserved_cards,
+        };
+        self.thread_forks.push(record.clone());
+        if self.thread_forks.len() > MAX_THREAD_FORKS {
+            let excess = self.thread_forks.len() - MAX_THREAD_FORKS;
+            self.thread_forks.drain(0..excess);
+        }
+        Some(record)
+    }
+
     /// Starts a fresh chat transcript and clears composer draft input.
     pub fn new_chat(&mut self) {
         self.chat_messages.clear();
         self.chat_messages
             .push("New conversation started. Use / for commands or @ for context.".to_owned());
+        self.thread_cards.clear();
+        let _ = self.push_thread_card(
+            ThreadCardKind::Handoff,
+            "New Conversation",
+            "Use / for commands or @ for context.",
+            None,
+            Vec::new(),
+        );
+        self.selected_turn_id = None;
         self.chat_composer.input.clear();
         self.chat_composer.attachments.clear();
         self.chat_composer.slash_menu_open = false;
@@ -170,8 +369,22 @@ impl AntigravityDeskState {
             let rest = trimmed.strip_prefix("/plan").unwrap_or("").trim();
             if !rest.is_empty() {
                 self.push_chat(format!("[Plan] {rest}"));
+                let _ = self.push_thread_card(
+                    ThreadCardKind::Prompt,
+                    rest.chars().take(48).collect::<String>(),
+                    rest,
+                    None,
+                    Vec::new(),
+                );
             } else {
                 self.push_chat("[mode] Switched to Plan mode.");
+                let _ = self.push_thread_card(
+                    ThreadCardKind::CommandBlock,
+                    "Mode: Plan",
+                    "Switched to Plan mode.",
+                    None,
+                    Vec::new(),
+                );
             }
             return "Chat mode: Plan.".to_owned();
         }
@@ -180,14 +393,35 @@ impl AntigravityDeskState {
             let rest = trimmed.strip_prefix("/fast").unwrap_or("").trim();
             if !rest.is_empty() {
                 self.push_chat(format!("[Fast] {rest}"));
+                let _ = self.push_thread_card(
+                    ThreadCardKind::Prompt,
+                    rest.chars().take(48).collect::<String>(),
+                    rest,
+                    None,
+                    Vec::new(),
+                );
             } else {
                 self.push_chat("[mode] Switched to Fast mode.");
+                let _ = self.push_thread_card(
+                    ThreadCardKind::CommandBlock,
+                    "Mode: Fast",
+                    "Switched to Fast mode.",
+                    None,
+                    Vec::new(),
+                );
             }
             return "Chat mode: Fast.".to_owned();
         }
         if trimmed == "/agent" {
             self.chat_composer.active_mode = ChatMode::Agent;
             self.push_chat("[mode] Switched to Agent mode.");
+            let _ = self.push_thread_card(
+                ThreadCardKind::CommandBlock,
+                "Mode: Agent",
+                "Switched to Agent mode.",
+                None,
+                Vec::new(),
+            );
             return "Chat mode: Agent.".to_owned();
         }
         if let Some(q) = trimmed.strip_prefix("/btw").map(str::trim) {
@@ -207,17 +441,43 @@ impl AntigravityDeskState {
                 let drop_count = self.chat_messages.len() - keep;
                 self.chat_messages.drain(0..drop_count);
             }
+            let keep_cards = self.thread_cards.len().min(6);
+            if self.thread_cards.len() > keep_cards {
+                let drop_count = self.thread_cards.len() - keep_cards;
+                self.thread_cards.drain(0..drop_count);
+            }
             self.push_chat("[compact] Older transcript entries summarized.");
+            let _ = self.push_thread_card(
+                ThreadCardKind::Handoff,
+                "Context Compacted",
+                "Older transcript entries summarized.",
+                None,
+                Vec::new(),
+            );
             return "Chat context compacted.".to_owned();
         }
         if trimmed == "/help" {
             self.push_chat(
                 "[help] /plan /fast /agent /btw <q> /compact /clear /new /schedule /usage /browser",
             );
+            let _ = self.push_thread_card(
+                ThreadCardKind::CommandBlock,
+                "Slash Commands",
+                "/plan /fast /agent /btw <q> /compact /clear /new /schedule /usage /browser",
+                None,
+                Vec::new(),
+            );
             return "Displayed slash command help.".to_owned();
         }
         let mode = self.chat_composer.active_mode;
         self.push_chat(format!("[{mode:?}] {trimmed}"));
+        let _ = self.push_thread_card(
+            ThreadCardKind::Prompt,
+            trimmed.chars().take(48).collect::<String>(),
+            trimmed,
+            None,
+            Vec::new(),
+        );
         format!("Submitted {mode:?} prompt.")
     }
 

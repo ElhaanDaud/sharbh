@@ -158,12 +158,11 @@ fn truncate_utf8_bytes(text: &str, max_bytes: usize) -> &str {
     &text[..end]
 }
 
-fn compute_hunk_change_id(path: &str, hunk_index: usize, text: &str) -> ChangeId {
+fn compute_hunk_change_id(path: &str, text: &str) -> ChangeId {
     let mut hasher = Sha256::new();
-    hasher.update(b"srx.ui.hunk.v1");
+    hasher.update(b"srx.ui.hunk.v2");
     hasher.update((path.len() as u64).to_le_bytes());
     hasher.update(path.as_bytes());
-    hasher.update((hunk_index as u64).to_le_bytes());
     hasher.update(text.as_bytes());
     let digest = hasher.finalize();
     let mut id = [0u8; 16];
@@ -192,7 +191,7 @@ fn parse_unified_diff_with_headers(diff_text: &str) -> (Vec<ReviewHunkEntry>, Hu
             return;
         }
         let text = lines.join("\n");
-        let change_id = compute_hunk_change_id(path, out.len(), &text);
+        let change_id = compute_hunk_change_id(path, &text);
         hdr_map.insert(change_id.0, (old_hdr.to_owned(), new_hdr.to_owned()));
         out.push(ReviewHunkEntry {
             path: path.to_owned(),
@@ -453,6 +452,7 @@ pub struct SharbhDesktopView {
     pub rail_scroll: ScrollHandle,
     pub code_scroll: ScrollHandle,
     pub inspector_scroll: ScrollHandle,
+    pub thread_scroll: ScrollHandle,
     pub collapsed_dirs: BTreeSet<String>,
     prior_input: InputTarget,
     pub streaming_enabled: bool,
@@ -571,10 +571,7 @@ impl SharbhDesktopView {
             "agents" => InspectorTab::Agents,
             _ => InspectorTab::Approvals,
         };
-        let ag = crate::antigravity::AntigravityDeskState {
-            aux_pane_open: false,
-            ..crate::antigravity::AntigravityDeskState::default()
-        };
+        let ag = crate::antigravity::AntigravityDeskState::default().with_aux_pane(false);
 
         Self {
             shell,
@@ -613,6 +610,7 @@ impl SharbhDesktopView {
             rail_scroll: ScrollHandle::new(),
             code_scroll: ScrollHandle::new(),
             inspector_scroll: ScrollHandle::new(),
+            thread_scroll: ScrollHandle::new(),
             collapsed_dirs: BTreeSet::new(),
             prior_input: InputTarget::None,
             streaming_enabled: has_state_dir,
@@ -761,6 +759,77 @@ impl SharbhDesktopView {
             WorkspaceMode::IdeFull => "Layout: IDE".to_owned(),
         };
         next
+    }
+
+    /// Sets the target [`WorkspaceMode`] without destroying open tabs, PTYs, or selections.
+    pub fn set_workspace_mode(&mut self, mode: WorkspaceMode) -> WorkspaceMode {
+        if self.shell.is_kiosk_tv() {
+            self.status_message = "Read-only TV kiosk blocks layout changes.".to_owned();
+            return self.shell.layout.mode;
+        }
+        if self.shell.layout.mode != mode {
+            let _ = self.shell.morph_workspace();
+        }
+        self.status_message = match self.shell.layout.mode {
+            WorkspaceMode::ThreadFirst => "Layout: Thread".to_owned(),
+            WorkspaceMode::IdeFull => "Layout: IDE".to_owned(),
+        };
+        self.shell.layout.mode
+    }
+
+    /// Forks the active thread at `turn_id`, optionally creating a new linked worktree.
+    pub fn fork_thread_at_card(
+        &mut self,
+        turn_id: u64,
+        create_worktree: bool,
+    ) -> Result<crate::antigravity::ThreadForkRecord, SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let (target_wt_id, target_label) = if create_worktree && self.shell.live_state().connected {
+            let created = self.create_quick_worktree().is_ok();
+            let id = self.selected_worktree.clone();
+            let label = if created {
+                id.as_deref()
+                    .and_then(|wid| {
+                        self.shell
+                            .live_state()
+                            .worktrees
+                            .iter()
+                            .find(|w| w.id == wid)
+                            .map(|w| w.slug.clone())
+                    })
+                    .unwrap_or_else(|| "new worktree".to_owned())
+            } else {
+                id.as_deref().unwrap_or("active worktree").to_owned()
+            };
+            (id, label)
+        } else {
+            let id = self.selected_worktree.clone();
+            let label = id.as_deref().unwrap_or("local branch").to_owned();
+            (id, label)
+        };
+        let record = self
+            .ag
+            .fork_thread_at(turn_id, target_wt_id, target_label.clone())
+            .ok_or_else(|| SurfaceError::Platform(format!("turn {turn_id} not found")))?;
+        self.status_message = format!("Forked thread at Turn {turn_id} -> {target_label}.");
+        Ok(record)
+    }
+
+    /// Navigates from a diff hunk's [`ChangeId`] back to its originating `ThreadCard` turn.
+    pub fn jump_to_change_provenance(&mut self, change_id: ChangeId) -> Option<u64> {
+        let (turn_id, prompt_title) = {
+            let prov = self.ag.provenance_for(&change_id)?;
+            (prov.turn_id, prov.prompt_title.clone())
+        };
+        self.ag.selected_turn_id = Some(turn_id);
+        self.active_tab = DesktopTab::Editor;
+        if !self.shell.is_kiosk_tv() {
+            self.set_workspace_mode(WorkspaceMode::ThreadFirst);
+        }
+        self.status_message = format!("Provenance: Turn {turn_id} · {prompt_title}");
+        Some(turn_id)
     }
 
     /// Pulls fresh state from `srxd` and updates the status footer.
@@ -1998,6 +2067,19 @@ impl SharbhDesktopView {
         let bounded = truncate_utf8_bytes(diff_text, MAX_WORKTREE_DIFF_BYTES);
         let (hunks, headers) = parse_unified_diff_with_headers(bounded);
         let count = hunks.len();
+        if let Some((turn_id, title)) = self.ag.latest_prompt_turn() {
+            let wt_id = self.selected_worktree.clone();
+            for hunk in &hunks {
+                if self.ag.provenance_for(&hunk.change_id).is_none() {
+                    self.ag.record_provenance(
+                        hunk.change_id,
+                        turn_id,
+                        title.clone(),
+                        wt_id.clone(),
+                    );
+                }
+            }
+        }
         self.shell.diff_review.hunks = hunks;
         self.hunk_headers = headers;
         self.last_rejected_patches.clear();
@@ -3416,6 +3498,19 @@ impl SharbhDesktopView {
                 }
                 "i" if shift => {
                     self.toggle_inspector(None);
+                    return true;
+                }
+                "m" if shift => {
+                    self.toggle_workspace_mode();
+                    return true;
+                }
+                "b" if !shift => {
+                    self.sidebar_collapsed = !self.sidebar_collapsed;
+                    self.persist_workbench_layout();
+                    return true;
+                }
+                "j" if !shift => {
+                    self.toggle_terminal_drawer();
                     return true;
                 }
                 "t" if !shift => {
@@ -8473,6 +8568,19 @@ impl Render for SharbhDesktopView {
         let chrome = self.shell.active_theme().chrome();
         let sash_line = crate::gpui::tokens::chrome_border(theme_id, chrome);
         let center = match self.active_tab {
+            DesktopTab::Editor | DesktopTab::Sessions
+                if self.shell.layout.mode == WorkspaceMode::ThreadFirst =>
+            {
+                div()
+                    .flex()
+                    .flex_col()
+                    .min_w_0()
+                    .min_h_0()
+                    .flex_1()
+                    .p_3()
+                    .child(crate::gpui::thread::render_thread_stage(self, cx))
+                    .into_any_element()
+            }
             DesktopTab::Editor | DesktopTab::Sessions => {
                 use crate::gpui::splits::{
                     ResizeHandle, render_horizontal_sash, render_vertical_sash,
@@ -9698,5 +9806,97 @@ diff --git a/src/main.rs b/src/main.rs
         kiosk.persist_workbench_layout();
         assert!(!kdir.join(WORKBENCH_LAYOUT_FILENAME).exists());
         let _ = std::fs::remove_dir_all(&kdir);
+    }
+
+    #[test]
+    fn hunk_change_id_is_stable_when_earlier_hunk_removed() {
+        let two_hunks = "\
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,2 +1,2 @@
+-old_one
++new_one
+@@ -10,2 +10,2 @@
+-old_two
++new_two
+";
+        let only_second = "\
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -10,2 +10,2 @@
+-old_two
++new_two
+";
+        let parsed_two = parse_unified_diff_hunks(two_hunks);
+        let parsed_one = parse_unified_diff_hunks(only_second);
+        assert_eq!(parsed_two.len(), 2);
+        assert_eq!(parsed_one.len(), 1);
+        assert_eq!(parsed_two[1].change_id, parsed_one[0].change_id);
+    }
+
+    #[test]
+    fn thread_cards_provenance_and_fork_preserve_history_and_block_kiosk() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        view.ag.chat_composer.input = "Add retry backoff".to_owned();
+        let _ = view.ag.submit_chat_composer();
+        let Some((prompt_turn, prompt_title)) = view.ag.latest_prompt_turn() else {
+            panic!("prompt card must exist");
+        };
+        assert!(prompt_title.contains("Add retry backoff"));
+
+        let diff = "\
+diff --git a/src/net.rs b/src/net.rs
+--- a/src/net.rs
++++ b/src/net.rs
+@@ -1,1 +1,1 @@
+-let retries = 0;
++let retries = 3;
+";
+        assert_eq!(view.load_unified_diff(diff), 1);
+        let cid = view.shell.diff_review.hunks[0].change_id;
+        assert_eq!(
+            view.ag.provenance_for(&cid).map(|p| p.turn_id),
+            Some(prompt_turn)
+        );
+        view.set_workspace_mode(WorkspaceMode::IdeFull);
+        assert_eq!(view.jump_to_change_provenance(cid), Some(prompt_turn));
+        assert_eq!(view.shell.layout.mode, WorkspaceMode::ThreadFirst);
+        assert_eq!(view.ag.selected_turn_id, Some(prompt_turn));
+
+        let Ok(fork) = view.fork_thread_at_card(prompt_turn, false) else {
+            panic!("fork should succeed");
+        };
+        assert_eq!(fork.source_turn_id, prompt_turn);
+        assert!(view.ag.thread_cards.last().is_some_and(|c| {
+            c.kind == srx_kit::ThreadCardKind::Handoff && c.forked_from_turn == Some(prompt_turn)
+        }));
+
+        let mut kiosk = SharbhDesktopView::new(None, true, ThemeId::SharbhDark, false);
+        assert_eq!(
+            kiosk.fork_thread_at_card(1, false),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+    }
+
+    #[test]
+    fn workspace_morph_50_cycles_preserves_workbench_state() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        view.open_tabs = vec!["Cargo.toml".to_owned(), "src/lib.rs".to_owned()];
+        view.selected_worktree = Some("wt-1".to_owned());
+        view.selected_session = Some("sess-1".to_owned());
+        view.toggle_dir_collapsed("crates");
+        let card_count = view.ag.thread_cards.len();
+
+        for _ in 0..50 {
+            let _ = view.toggle_workspace_mode();
+        }
+        assert_eq!(view.shell.layout.mode, WorkspaceMode::ThreadFirst);
+        assert_eq!(view.open_tabs.len(), 2);
+        assert_eq!(view.selected_worktree.as_deref(), Some("wt-1"));
+        assert_eq!(view.selected_session.as_deref(), Some("sess-1"));
+        assert!(view.collapsed_dirs.contains("crates"));
+        assert_eq!(view.ag.thread_cards.len(), card_count);
     }
 }

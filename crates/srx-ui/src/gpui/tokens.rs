@@ -4,6 +4,7 @@ use crate::fonts::{DesktopFontProfile, ResolvedFontProfile};
 use gpui::{Hsla, Rgba, SharedString};
 use srx_icons::FileTint;
 use srx_icons::theme::{ChromeTokens, Rgba8, SafetyCapsuleStyle, SyntaxTokens, ThemeId, ThemeSpec};
+use srx_kit::WorkspaceMode;
 
 /// 4 px spacing grid constants (`brand/DESIGN.md`).
 pub const SP_1: f32 = 4.0;
@@ -112,5 +113,41 @@ pub const fn file_tint_color(tint: FileTint, syn: &SyntaxTokens) -> Rgba8 {
         FileTint::Attribute => syn.attribute,
         FileTint::MacroCall => syn.macro_call,
         FileTint::Tag => syn.tag,
+    }
+}
+
+/// Spacing profile switching calmly between `ThreadFirst` cards and compact `IdeFull` chrome.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DensityProfile {
+    Spacious,
+    Compact,
+}
+
+impl DensityProfile {
+    /// Maps a [`WorkspaceMode`] onto its canonical density profile.
+    #[must_use]
+    pub const fn for_mode(mode: WorkspaceMode) -> Self {
+        match mode {
+            WorkspaceMode::ThreadFirst => Self::Spacious,
+            WorkspaceMode::IdeFull => Self::Compact,
+        }
+    }
+
+    /// Card inner padding aligned to the 4 px grid.
+    #[must_use]
+    pub const fn card_pad_px(self) -> f32 {
+        match self {
+            Self::Spacious => SP_3,
+            Self::Compact => SP_2,
+        }
+    }
+
+    /// Vertical gap between sibling sections aligned to the 4 px grid.
+    #[must_use]
+    pub const fn section_gap_px(self) -> f32 {
+        match self {
+            Self::Spacious => SP_3,
+            Self::Compact => SP_2,
+        }
     }
 }

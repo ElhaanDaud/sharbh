@@ -1,0 +1,533 @@
+//! `ThreadFirst` Mission-Control stage rendering typed `ThreadCard`s and live artifacts
+//! (`design/workbench.md` Wave 2 Phase 7).
+
+use crate::antigravity::{ThreadCard, format_short_change_id};
+use crate::gpui::assets::icon;
+use crate::gpui::tokens::{DensityProfile, cedar_capsule, chrome_border, pane_border, rgba8};
+use crate::gpui_app::{InputTarget, InspectorTab, SharbhDesktopView};
+use gpui::{
+    Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
+};
+use srx_kit::{ChatMode, ThreadCardKind, WorkspaceMode};
+
+fn card_kind_meta(kind: ThreadCardKind) -> (&'static str, &'static str) {
+    match kind {
+        ThreadCardKind::Prompt => ("PROMPT", "command"),
+        ThreadCardKind::ToolCall => ("TOOL", "play"),
+        ThreadCardKind::CommandBlock => ("CMD", "terminal"),
+        ThreadCardKind::DiffSummary => ("DIFF", "diff"),
+        ThreadCardKind::Approval => ("APPROVAL", "shield"),
+        ThreadCardKind::Handoff => ("HANDOFF", "sharbh-checkpoint"),
+    }
+}
+
+/// Renders the calm `ThreadFirst` Mission-Control stage backed by live `srxd` state.
+pub fn render_thread_stage(
+    view: &SharbhDesktopView,
+    cx: &mut Context<'_, SharbhDesktopView>,
+) -> impl IntoElement {
+    let theme_id = view.shell.theme_id();
+    let spec = view.shell.active_theme();
+    let chrome = spec.chrome();
+    let border = chrome_border(theme_id, chrome);
+    let density = DensityProfile::for_mode(view.shell.layout.mode);
+    let pad = density.card_pad_px();
+    let gap = density.section_gap_px();
+    let kiosk = view.shell.is_kiosk_tv();
+    let live = view.shell.live_state();
+    let pending = live
+        .pending_approval_count
+        .saturating_add(live.open_gate_count);
+    let branch = view
+        .selected_worktree
+        .as_deref()
+        .and_then(|id| live.worktrees.iter().find(|w| w.id == id))
+        .map(|w| w.branch.as_str())
+        .unwrap_or("main");
+    let hunks_count = view.shell.diff_review.hunks.len();
+    let runs_count = live.runs.len();
+    let open_tabs_count = view.open_tabs.len();
+    let active_session = view.selected_session.is_some();
+
+    let header = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_2()
+        .p(px(pad))
+        .rounded_md()
+        .bg(rgba8(chrome.bg_elevated))
+        .border_1()
+        .border_color(rgba8(border))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_3()
+                .child(icon("sharbh-mono", 16.0, chrome.accent_primary))
+                .child(
+                    div()
+                        .text_sm()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgba8(chrome.fg_primary))
+                        .child("Mission Control"),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8(chrome.bg_recessed))
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgba8(chrome.fg_secondary))
+                        .child(icon("git-branch", 12.0, chrome.fg_muted))
+                        .child(branch.to_owned()),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8(chrome.fg_muted))
+                        .child(format!(
+                            "{runs_count} runs · {hunks_count} hunks · {pending} pending"
+                        )),
+                ),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .when(pending > 0, |el| {
+                    let cap = cedar_capsule(spec);
+                    el.child(
+                        div()
+                            .id("thread-pending-beacon")
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(cap.bg()))
+                            .border_1()
+                            .border_color(rgba8(cap.border()))
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgba8(cap.fg()))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_inspector(Some(InspectorTab::Approvals));
+                                cx.notify();
+                            }))
+                            .child(icon("shield", 12.0, cap.fg()))
+                            .child(format!("{pending} pending")),
+                    )
+                })
+                .child(
+                    div()
+                        .id("thread-btn-refresh-diff")
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8(chrome.bg_recessed))
+                        .border_1()
+                        .border_color(rgba8(border))
+                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                        .text_xs()
+                        .text_color(rgba8(chrome.fg_secondary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let res = this
+                                .load_selected_worktree_diff_via_daemon(false)
+                                .map(|_| ());
+                            this.apply_action_status(res);
+                            cx.notify();
+                        }))
+                        .child(icon("diff", 12.0, chrome.fg_muted))
+                        .child("Refresh Diff"),
+                )
+                .when(!kiosk, |el| {
+                    el.child(
+                        div()
+                            .id("thread-btn-new-run")
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(chrome.accent_primary))
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgba8(chrome.accent_on_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let res = this.start_run(None).map(|_| ());
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child(icon("play", 11.0, chrome.accent_on_primary))
+                            .child("New Run"),
+                    )
+                })
+                .when(!kiosk, |el| {
+                    el.child(
+                        div()
+                            .id("thread-btn-ide-view")
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(chrome.bg_recessed))
+                            .border_1()
+                            .border_color(rgba8(border))
+                            .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgba8(chrome.accent_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.set_workspace_mode(WorkspaceMode::IdeFull);
+                                cx.notify();
+                            }))
+                            .child(icon("code", 12.0, chrome.accent_primary))
+                            .child("IDE View"),
+                    )
+                }),
+        );
+
+    let mut feed = div().flex().flex_col().gap(px(gap));
+    for card in &view.ag.thread_cards {
+        feed = feed.child(render_thread_card(view, card, pad, cx));
+    }
+
+    let artifacts_strip = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .child(
+            div()
+                .id("thread-art-tabs")
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .px_2()
+                .py_1()
+                .rounded_sm()
+                .bg(rgba8(chrome.bg_elevated))
+                .border_1()
+                .border_color(rgba8(border))
+                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                .text_xs()
+                .text_color(rgba8(chrome.fg_secondary))
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.set_workspace_mode(WorkspaceMode::IdeFull);
+                    cx.notify();
+                }))
+                .child(icon("code", 12.0, chrome.fg_muted))
+                .child(format!("{open_tabs_count} open tabs")),
+        )
+        .child(
+            div()
+                .id("thread-art-diff")
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .px_2()
+                .py_1()
+                .rounded_sm()
+                .bg(rgba8(chrome.bg_elevated))
+                .border_1()
+                .border_color(rgba8(border))
+                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                .text_xs()
+                .text_color(rgba8(chrome.fg_secondary))
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.toggle_inspector(Some(InspectorTab::Diff));
+                    cx.notify();
+                }))
+                .child(icon("diff", 12.0, chrome.fg_muted))
+                .child(format!("{hunks_count} diff hunks")),
+        )
+        .child(
+            div()
+                .id("thread-art-pty")
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .px_2()
+                .py_1()
+                .rounded_sm()
+                .bg(rgba8(chrome.bg_elevated))
+                .border_1()
+                .border_color(rgba8(border))
+                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                .text_xs()
+                .text_color(rgba8(chrome.fg_secondary))
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.set_workspace_mode(WorkspaceMode::IdeFull);
+                    cx.notify();
+                }))
+                .child(icon("terminal", 12.0, chrome.fg_muted))
+                .child(if active_session {
+                    "Terminal active"
+                } else {
+                    "No terminal"
+                }),
+        );
+
+    let mode_label = match view.ag.chat_composer.active_mode {
+        ChatMode::Agent => "Agent",
+        ChatMode::Plan => "Plan",
+        ChatMode::Fast => "Fast",
+    };
+    let composer_focused = view.active_input == InputTarget::ChatComposer;
+    let composer_text = if view.ag.chat_composer.input.is_empty() {
+        "Write a prompt, /plan, /fast, or /btw ...".to_owned()
+    } else if composer_focused {
+        format!("{}|", view.ag.chat_composer.input)
+    } else {
+        view.ag.chat_composer.input.clone()
+    };
+
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_w_0()
+        .min_h_0()
+        .gap(px(gap))
+        .child(header)
+        .child(artifacts_strip)
+        .child(
+            div()
+                .id("thread-feed-scroll")
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .track_scroll(&view.thread_scroll)
+                .child(feed),
+        )
+        .when(!kiosk, |el| {
+            el.child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .p(px(pad))
+                    .rounded_md()
+                    .bg(rgba8(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8(pane_border(composer_focused, theme_id, chrome)))
+                    .child(
+                        div()
+                            .id("thread-composer-mode")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(chrome.bg_selection))
+                            .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgba8(chrome.accent_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.ag.cycle_chat_mode();
+                                cx.notify();
+                            }))
+                            .child(mode_label),
+                    )
+                    .child(
+                        div()
+                            .id("thread-composer-input")
+                            .flex_1()
+                            .min_w_0()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(chrome.bg_canvas))
+                            .text_xs()
+                            .text_color(rgba8(if view.ag.chat_composer.input.is_empty() {
+                                chrome.fg_muted
+                            } else {
+                                chrome.fg_primary
+                            }))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let _ = this.focus_input(InputTarget::ChatComposer);
+                                cx.notify();
+                            }))
+                            .child(composer_text),
+                    )
+                    .child(
+                        div()
+                            .id("thread-composer-send")
+                            .px_3()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(chrome.accent_primary))
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgba8(chrome.accent_on_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.status_message = this.ag.submit_chat_composer();
+                                cx.notify();
+                            }))
+                            .child("Send"),
+                    ),
+            )
+        })
+}
+
+fn render_thread_card(
+    view: &SharbhDesktopView,
+    card: &ThreadCard,
+    pad: f32,
+    cx: &mut Context<'_, SharbhDesktopView>,
+) -> impl IntoElement {
+    let theme_id = view.shell.theme_id();
+    let chrome = view.shell.active_theme().chrome();
+    let border = chrome_border(theme_id, chrome);
+    let selected = view.ag.selected_turn_id == Some(card.turn_id);
+    let (kind_label, kind_glyph) = card_kind_meta(card.kind);
+    let kiosk = view.shell.is_kiosk_tv();
+    let turn_id = card.turn_id;
+
+    let mut chips = div().flex().flex_row().flex_wrap().gap_1();
+    for cid in &card.change_ids {
+        let short = format_short_change_id(cid);
+        chips = chips.child(
+            div()
+                .id(SharedString::from(format!("card-{turn_id}-cid-{short}")))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .px_2()
+                .py_1()
+                .rounded_sm()
+                .bg(rgba8(chrome.bg_recessed))
+                .border_1()
+                .border_color(rgba8(border))
+                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                .text_xs()
+                .text_color(rgba8(chrome.accent_primary))
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.toggle_inspector(Some(InspectorTab::Diff));
+                    cx.notify();
+                }))
+                .child(icon("sharbh-change-id", 11.0, chrome.accent_primary))
+                .child(short),
+        );
+    }
+
+    div()
+        .id(SharedString::from(format!("thread-card-{turn_id}")))
+        .flex()
+        .flex_col()
+        .gap_2()
+        .p(px(pad))
+        .rounded_md()
+        .bg(rgba8(if selected {
+            chrome.bg_selection
+        } else {
+            chrome.bg_elevated
+        }))
+        .border_1()
+        .border_color(rgba8(pane_border(selected, theme_id, chrome)))
+        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .child(icon(kind_glyph, 12.0, chrome.accent_primary))
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgba8(chrome.fg_muted))
+                                .child(format!("{kind_label} · Turn {turn_id}")),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgba8(chrome.fg_primary))
+                                .child(card.title.clone()),
+                        ),
+                )
+                .when(!kiosk, |el| {
+                    el.child(
+                        div()
+                            .id(SharedString::from(format!("thread-fork-{turn_id}")))
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(chrome.bg_recessed))
+                            .border_1()
+                            .border_color(rgba8(border))
+                            .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_secondary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let res = this.fork_thread_at_card(turn_id, true).map(|_| ());
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child(icon("fork", 11.0, chrome.fg_muted))
+                            .child("Fork"),
+                    )
+                }),
+        )
+        .child(
+            div()
+                .text_xs()
+                .text_color(rgba8(chrome.fg_secondary))
+                .child(card.body.clone()),
+        )
+        .when(!card.change_ids.is_empty(), |el| el.child(chips))
+}

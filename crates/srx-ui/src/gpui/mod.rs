@@ -8,4 +8,5 @@ pub mod palette;
 pub mod pty;
 pub mod rail;
 pub mod splits;
+pub mod thread;
 pub mod tokens;

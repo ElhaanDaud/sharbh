@@ -1,5 +1,6 @@
 //! Collapsible right Agent / Diff / Plan / Approvals inspector (`design/workbench.md`).
 
+use crate::antigravity::format_short_change_id;
 use crate::gpui::assets::icon;
 use crate::gpui::tokens::{cedar_capsule, chrome_border, rgba8};
 use crate::gpui_app::{InspectorTab, SharbhDesktopView};
@@ -330,6 +331,15 @@ fn render_diff_body(
     }
 
     for hunk in hunks.iter().take(12) {
+        let change_id = hunk.change_id;
+        let short_id = format_short_change_id(&change_id);
+        let prov_label = match view.ag.provenance_for(&change_id) {
+            Some(prov) => {
+                let short_prompt: String = prov.prompt_title.chars().take(18).collect();
+                format!("Turn {} · {} · {}", prov.turn_id, short_prompt, short_id)
+            }
+            None => format!("ChangeId · {short_id}"),
+        };
         let mut lines = div().flex().flex_col();
         for line in hunk.text.lines().take(12) {
             let (bg, fg) = if line.starts_with("@@") {
@@ -360,12 +370,42 @@ fn render_diff_body(
                 .overflow_hidden()
                 .child(
                     div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
                         .px_2()
                         .py_1()
                         .bg(rgba8(chrome.bg_elevated))
-                        .text_xs()
-                        .text_color(rgba8(chrome.fg_primary))
-                        .child(hunk.path.clone()),
+                        .child(
+                            div()
+                                .min_w_0()
+                                .text_xs()
+                                .text_color(rgba8(chrome.fg_primary))
+                                .child(hunk.path.clone()),
+                        )
+                        .child(
+                            div()
+                                .id(SharedString::from(format!("insp-hunk-prov-{short_id}")))
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1()
+                                .px_1()
+                                .rounded_sm()
+                                .bg(rgba8(chrome.bg_recessed))
+                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                .text_xs()
+                                .text_color(rgba8(chrome.accent_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.jump_to_change_provenance(change_id);
+                                    cx.notify();
+                                }))
+                                .child(icon("sharbh-change-id", 10.0, chrome.accent_primary))
+                                .child(prov_label),
+                        ),
                 )
                 .child(lines),
         );
