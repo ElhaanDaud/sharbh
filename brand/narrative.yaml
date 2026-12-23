@@ -48,7 +48,7 @@ proof_pillars:
   - id: "footprint"
     title: "Low RAM Without Electron or Docker"
     status: "target_budget"
-    evidence: "v0.1.0 CI Exit Budgets"
+    evidence: "srxd + srx-pty + srx-ui"
     problem: "Electron ADE shells consume 741-2,397 MiB of idle RAM before a workspace opens."
     mechanism: "Sharbh targets under 50 MB for srxd, under 15 MB for srx-pty, and at most 180 MiB PSS for desktop."
 

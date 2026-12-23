@@ -1871,9 +1871,16 @@ fn build_website(
             "measured" => ("status-pill--ok", "Measured"),
             _ => ("status-pill--info", "v0.1.0 CI Exit Budgets"),
         };
+        let eyebrow_html = if pill_txt.eq_ignore_ascii_case(&pillar.evidence) {
+            format!("<span class=\"status-pill {pill_cls}\">{pill_txt}</span>")
+        } else {
+            format!(
+                "<span class=\"status-pill {pill_cls}\">{pill_txt}</span> &middot; {}",
+                html_escape(&pillar.evidence)
+            )
+        };
         pillars_html.push_str(&format!(
-            "<div class=\"card\"><div class=\"eyebrow\"><span class=\"status-pill {pill_cls}\">{pill_txt}</span> &middot; {}</div><h3>{}</h3><p class=\"muted\"><strong>Problem:</strong> {}</p><p>{}</p></div>\n",
-            html_escape(&pillar.evidence),
+            "<div class=\"card\"><div class=\"eyebrow\">{eyebrow_html}</div><h3>{}</h3><p class=\"muted\"><strong>Problem:</strong> {}</p><p>{}</p></div>\n",
             html_escape(&pillar.title),
             html_escape(&pillar.problem),
             html_escape(&pillar.mechanism),
@@ -1883,7 +1890,7 @@ fn build_website(
         String::new()
     } else {
         format!(
-            "<section class=\"reveal-card\"><div class=\"grid grid-3 reveal-item\">\n{pillars_html}</div></section>\n"
+            "<section class=\"reveal-card\"><div class=\"grid grid-3\">\n{pillars_html}</div></section>\n"
         )
     };
     let mut trinity_cards_html = String::new();
