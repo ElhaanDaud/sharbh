@@ -76,6 +76,7 @@ pub struct BuildOptions {
     pub mode: BuildMode,
     pub release_manifest: Option<PathBuf>,
     pub bench_receipt: Option<PathBuf>,
+    pub attack_proof: Option<PathBuf>,
     pub arcade_dir: Option<PathBuf>,
     pub pitch_media_dir: Option<PathBuf>,
 }
@@ -88,6 +89,7 @@ pub struct CheckOptions {
     pub out: Option<PathBuf>,
     pub release_manifest: Option<PathBuf>,
     pub bench_receipt: Option<PathBuf>,
+    pub attack_proof: Option<PathBuf>,
     pub arcade_dir: Option<PathBuf>,
     pub pitch_media_dir: Option<PathBuf>,
 }
@@ -103,8 +105,8 @@ pub enum Command {
 
 pub fn usage_text() -> &'static str {
     "Usage:
-  srx-site build --target gh-pages|website --repo <dir> --out <dir> --origin <url> --base-path <path> [--mode slim|full] [--release-manifest <file>] [--bench-receipt <file>] [--arcade-dir <dir>] [--pitch-media-dir <dir>]
-  srx-site check --repo <dir> [--verify-target gh-pages|website ...] [--mode slim|full] [--out <dir>] [--release-manifest <file>] [--bench-receipt <file>] [--arcade-dir <dir>] [--pitch-media-dir <dir>]
+  srx-site build --target gh-pages|website --repo <dir> --out <dir> --origin <url> --base-path <path> [--mode slim|full] [--release-manifest <file>] [--bench-receipt <file>] [--attack-proof <file>] [--arcade-dir <dir>] [--pitch-media-dir <dir>]
+  srx-site check --repo <dir> [--verify-target gh-pages|website ...] [--mode slim|full] [--out <dir>] [--release-manifest <file>] [--bench-receipt <file>] [--attack-proof <file>] [--arcade-dir <dir>] [--pitch-media-dir <dir>]
   srx-site deploy --dir <dir> --project <name> [--branch <name>] [--account-id <id>] [--commit-hash <sha>] [--dry-run]
   srx-site --help | --version"
 }
@@ -262,6 +264,7 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
     let mut mode = BuildMode::Slim;
     let mut release_manifest: Option<PathBuf> = None;
     let mut bench_receipt: Option<PathBuf> = None;
+    let mut attack_proof: Option<PathBuf> = None;
     let mut arcade_dir: Option<PathBuf> = None;
     let mut pitch_media_dir: Option<PathBuf> = None;
 
@@ -281,6 +284,9 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
             }
             "--bench-receipt" => {
                 bench_receipt = Some(PathBuf::from(next_value(args, &mut i, flag)?));
+            }
+            "--attack-proof" => {
+                attack_proof = Some(PathBuf::from(next_value(args, &mut i, flag)?));
             }
             "--arcade-dir" => {
                 arcade_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?));
@@ -315,6 +321,9 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
     if let Some(ref p) = bench_receipt {
         validate_cli_path("--bench-receipt", p)?;
     }
+    if let Some(ref p) = attack_proof {
+        validate_cli_path("--attack-proof", p)?;
+    }
     if let Some(ref p) = arcade_dir {
         validate_cli_path("--arcade-dir", p)?;
     }
@@ -331,6 +340,7 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
         mode,
         release_manifest,
         bench_receipt,
+        attack_proof,
         arcade_dir,
         pitch_media_dir,
     }))
@@ -343,6 +353,7 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
     let mut out: Option<PathBuf> = None;
     let mut release_manifest: Option<PathBuf> = None;
     let mut bench_receipt: Option<PathBuf> = None;
+    let mut attack_proof: Option<PathBuf> = None;
     let mut arcade_dir: Option<PathBuf> = None;
     let mut pitch_media_dir: Option<PathBuf> = None;
 
@@ -362,6 +373,9 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
             }
             "--bench-receipt" => {
                 bench_receipt = Some(PathBuf::from(next_value(args, &mut i, flag)?));
+            }
+            "--attack-proof" => {
+                attack_proof = Some(PathBuf::from(next_value(args, &mut i, flag)?));
             }
             "--arcade-dir" => {
                 arcade_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?));
@@ -391,6 +405,9 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
     if let Some(ref p) = bench_receipt {
         validate_cli_path("--bench-receipt", p)?;
     }
+    if let Some(ref p) = attack_proof {
+        validate_cli_path("--attack-proof", p)?;
+    }
     if let Some(ref p) = arcade_dir {
         validate_cli_path("--arcade-dir", p)?;
     }
@@ -405,6 +422,7 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
         out,
         release_manifest,
         bench_receipt,
+        attack_proof,
         arcade_dir,
         pitch_media_dir,
     }))

@@ -68,6 +68,7 @@ jobs:
               echo "Ignoring pitch release tag ${RELEASE_TAG} in product-release lookup."
               echo "manifest_path=" >> "$GITHUB_OUTPUT"
               echo "bench_receipt_path=" >> "$GITHUB_OUTPUT"
+              echo "attack_proof_path=" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             TAG="$RELEASE_TAG"
@@ -77,6 +78,8 @@ jobs:
           if [ -z "$TAG" ]; then
             echo "No published release found; building pre-GA website."
             echo "manifest_path=" >> "$GITHUB_OUTPUT"
+            echo "bench_receipt_path=" >> "$GITHUB_OUTPUT"
+            echo "attack_proof_path=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
@@ -92,6 +95,8 @@ jobs:
             fi
             echo "Notice: Release ${TAG} lacks signed release-${TAG}.json; staying in pre-GA mode."
             echo "manifest_path=" >> "$GITHUB_OUTPUT"
+            echo "bench_receipt_path=" >> "$GITHUB_OUTPUT"
+            echo "attack_proof_path=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s /tmp/srx-release/SHA256SUMS.sig < /tmp/srx-release/SHA256SUMS
@@ -103,6 +108,13 @@ jobs:
             echo "bench_receipt_path=/tmp/srx-release/bench-hooks-${TAG}.json" >> "$GITHUB_OUTPUT"
           else
             echo "bench_receipt_path=" >> "$GITHUB_OUTPUT"
+          fi
+          if awk -v f="attack-proof-${TAG}.json" '$2 == f { found=1 } END { exit !found }' /tmp/srx-release/SHA256SUMS; then
+            gh release download "$TAG" -p "attack-proof-${TAG}.json" -D /tmp/srx-release
+            (cd /tmp/srx-release && awk -v f="attack-proof-${TAG}.json" '$2 == f' SHA256SUMS | sha256sum -c -)
+            echo "attack_proof_path=/tmp/srx-release/attack-proof-${TAG}.json" >> "$GITHUB_OUTPUT"
+          else
+            echo "attack_proof_path=" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Resolve and verify signed pitch media release
@@ -187,6 +199,7 @@ jobs:
           SRX_GIT_SHA: ${{ github.sha }}
           REL_MANIFEST: ${{ steps.rel.outputs.manifest_path }}
           BENCH_RECEIPT: ${{ steps.rel.outputs.bench_receipt_path }}
+          ATTACK_PROOF: ${{ steps.rel.outputs.attack_proof_path }}
           PITCH_MEDIA_DIR: ${{ steps.pitch_rel.outputs.pitch_media_dir }}
         shell: bash
         run: |
@@ -196,6 +209,9 @@ jobs:
           fi
           if [ -n "$BENCH_RECEIPT" ]; then
             EXTRA+=(--bench-receipt "$BENCH_RECEIPT")
+          fi
+          if [ -n "$ATTACK_PROOF" ]; then
+            EXTRA+=(--attack-proof "$ATTACK_PROOF")
           fi
           if [ -n "$PITCH_MEDIA_DIR" ]; then
             EXTRA+=(--pitch-media-dir "$PITCH_MEDIA_DIR")

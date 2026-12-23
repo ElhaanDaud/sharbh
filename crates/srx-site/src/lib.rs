@@ -235,6 +235,9 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
     if let Some(ref p) = opts.bench_receipt {
         crate::cli::validate_cli_path("--bench-receipt", p)?;
     }
+    if let Some(ref p) = opts.attack_proof {
+        crate::cli::validate_cli_path("--attack-proof", p)?;
+    }
     if let Some(ref p) = opts.arcade_dir {
         crate::cli::validate_cli_path("--arcade-dir", p)?;
     }
@@ -247,6 +250,7 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
         &opts.repo,
         opts.release_manifest.as_deref(),
         opts.bench_receipt.as_deref(),
+        opts.attack_proof.as_deref(),
     )?;
     validate_tracks_and_scenarios(&opts.repo, &data.scenarios)?;
 
@@ -317,6 +321,7 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
         total_bytes: stats.total_bytes,
         release_manifest_sha256: data.release_manifest.map(|m| m.manifest_sha256),
         bench_receipt_sha256: data.bench_receipt.map(|r| r.receipt_sha256),
+        attack_proof_sha256: data.attack_proof.map(|r| r.receipt_sha256),
         broken_link_count: stats.broken_link_count,
     };
     manifest.write_to(&opts.out)?;
@@ -395,6 +400,7 @@ pub fn check_site(opts: &CheckOptions) -> Result<CheckReport, SiteError> {
             mode: opts.mode,
             release_manifest: opts.release_manifest.clone(),
             bench_receipt: opts.bench_receipt.clone(),
+            attack_proof: opts.attack_proof.clone(),
             arcade_dir: opts.arcade_dir.clone(),
             pitch_media_dir: opts.pitch_media_dir.clone(),
         };

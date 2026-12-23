@@ -130,6 +130,9 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: cargo xtask bench hooks --json
 
+      - name: Run 4-layer offline containment proof (sharbh.attack-proof/v1)
+        run: cargo xtask bench proof --skip-build --bin-dir target/debug --json
+
       - name: Check K-INV-15 dependency wall
         shell: bash
         run: |

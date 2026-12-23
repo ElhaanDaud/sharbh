@@ -30,6 +30,7 @@ pub struct BuildManifest {
     pub total_bytes: u64,
     pub release_manifest_sha256: Option<String>,
     pub bench_receipt_sha256: Option<String>,
+    pub attack_proof_sha256: Option<String>,
     pub broken_link_count: usize,
 }
 
@@ -96,6 +97,10 @@ impl BuildManifest {
         obj.set(
             "bench_receipt_sha256",
             JsonValue::opt_string(self.bench_receipt_sha256.as_deref()),
+        );
+        obj.set(
+            "attack_proof_sha256",
+            JsonValue::opt_string(self.attack_proof_sha256.as_deref()),
         );
         obj.set(
             "broken_link_count",

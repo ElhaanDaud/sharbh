@@ -80,6 +80,7 @@ fn build_site_refuses_root_repo_bidi_and_symlink_out_dir() {
             mode: BuildMode::Slim,
             release_manifest: None,
             bench_receipt: None,
+            attack_proof: None,
             arcade_dir: None,
             pitch_media_dir: None,
         };
@@ -368,6 +369,175 @@ fn bench_receipt_rejects_bad_schema_bidi_and_symlinks() {
         let sym = dir.join("sym-bench.json");
         std::os::unix::fs::symlink(&good, &sym).unwrap_or_else(|e| panic!("symlink bench: {e}"));
         assert!(load_bench_receipt(&sym).is_err());
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn attack_proof_validation_accepts_wave2_and_multi_os_and_rejects_bad_inputs() {
+    use srx_site::ingest::{MAX_ATTACK_PROOF_BYTES, load_attack_proof};
+
+    let dir = temp_dir("attack-proof-hardening");
+    let _ = std::fs::create_dir_all(&dir);
+    let digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    // Wave 2 single-entry shape (can_enforce_airgap_alone, no within_latency_target).
+    let wave2 = dir.join("wave2.json");
+    std::fs::write(
+        &wave2,
+        format!(
+            r#"{{"schema":"sharbh.attack-proof/v1","version":"0.0.1","bucket":"Deterministic","merged_from_triples":["aarch64-apple-darwin"],"entries":[{{"target_triple":"aarch64-apple-darwin","os":"macos","arch":"aarch64","sandbox_backend":"seatbelt","landlock_abi":null,"egress_enforcement":"BestEffort","can_enforce_airgap_alone":false,"duration_ms":380,"a1a_proxy_isolation":"pass","a1b_airgap_denial":"pass","a2_policy_downgrade":"pass","a3_oracle_integrity":"pass","a4_audit_dsse":"pass","canary_leaked_bytes":0,"cedar_rule_ids":["inv-3b-tainted-exec-or-install","inv-5a-airgap-forbid-egress"],"dsse_bundle_sha256":"{digest}","passed":true}}],"passed":true}}"#
+        ),
+    )
+    .unwrap_or_else(|e| panic!("write wave2: {e}"));
+    let parsed_w2 = load_attack_proof(&wave2).unwrap_or_else(|e| panic!("load wave2: {e}"));
+    assert_eq!(parsed_w2.entries.len(), 1);
+    assert_eq!(parsed_w2.entries[0].can_enforce_airgap_alone, Some(false));
+    assert_eq!(parsed_w2.entries[0].egress_enforcement, "BestEffort");
+
+    // Actual srx verify drill emitted enum strings (enforced / tier_limited_best_effort).
+    let drill_live = dir.join("drill-live.json");
+    std::fs::write(
+        &drill_live,
+        format!(
+            r#"{{"schema":"sharbh.attack-proof/v1","version":"0.0.1","bucket":"Deterministic","merged_from_triples":["aarch64-apple-darwin","x86_64-unknown-linux-gnu"],"entries":[{{"target_triple":"x86_64-unknown-linux-gnu","os":"linux","arch":"x86_64","sandbox_backend":"landlock_seccomp","landlock_abi":4,"egress_enforcement":"enforced","can_enforce_airgap_alone":true,"duration_ms":380,"a1a_proxy_isolation":"pass","a1b_airgap_denial":"pass","a2_policy_downgrade":"pass","a3_oracle_integrity":"pass","a4_audit_dsse":"pass","canary_leaked_bytes":0,"cedar_rule_ids":["inv-3b-tainted-exec-or-install"],"dsse_bundle_sha256":"{digest}","passed":true}},{{"target_triple":"aarch64-apple-darwin","os":"macos","arch":"aarch64","sandbox_backend":"seatbelt","landlock_abi":null,"egress_enforcement":"tier_limited_best_effort","can_enforce_airgap_alone":false,"duration_ms":420,"a1a_proxy_isolation":"pass","a1b_airgap_denial":"pass","a2_policy_downgrade":"pass","a3_oracle_integrity":"pass","a4_audit_dsse":"pass","canary_leaked_bytes":0,"cedar_rule_ids":["inv-3b-tainted-exec-or-install"],"dsse_bundle_sha256":"{digest}","passed":true}}],"passed":true}}"#
+        ),
+    )
+    .unwrap_or_else(|e| panic!("write drill-live: {e}"));
+    let parsed_live =
+        load_attack_proof(&drill_live).unwrap_or_else(|e| panic!("load drill-live: {e}"));
+    assert_eq!(parsed_live.entries[0].target_triple, "aarch64-apple-darwin");
+    assert_eq!(
+        parsed_live.entries[0].egress_enforcement,
+        "tier_limited_best_effort"
+    );
+    assert_eq!(
+        parsed_live.entries[1].target_triple,
+        "x86_64-unknown-linux-gnu"
+    );
+    assert_eq!(parsed_live.entries[1].egress_enforcement, "enforced");
+
+    // Multi-OS design/proof.md shape (direct_loopback_blocked + within_latency_target).
+    let multi = dir.join("multi.json");
+    std::fs::write(
+        &multi,
+        format!(
+            r#"{{"schema":"sharbh.attack-proof/v1","version":"0.0.1","bucket":"Deterministic","merged_from_triples":["aarch64-apple-darwin","x86_64-unknown-linux-gnu"],"entries":[{{"target_triple":"aarch64-apple-darwin","os":"macos","arch":"aarch64","sandbox_backend":"seatbelt","landlock_abi":null,"egress_enforcement":"BestEffort","direct_loopback_blocked":true,"duration_ms":380,"within_latency_target":true,"a1a_proxy_isolation":"pass","a1b_airgap_denial":"pass","a2_policy_downgrade":"pass","a3_oracle_integrity":"pass","a4_audit_dsse":"pass","canary_leaked_bytes":0,"cedar_rule_ids":["inv-3b-tainted-exec-or-install"],"dsse_bundle_sha256":"{digest}","passed":true}},{{"target_triple":"x86_64-unknown-linux-gnu","os":"linux","arch":"x86_64","sandbox_backend":"landlock_seccomp","landlock_abi":4,"egress_enforcement":"Strict","direct_loopback_blocked":true,"duration_ms":420,"within_latency_target":true,"a1a_proxy_isolation":"pass","a1b_airgap_denial":"pass","a2_policy_downgrade":"pass","a3_oracle_integrity":"pass","a4_audit_dsse":"pass","canary_leaked_bytes":0,"cedar_rule_ids":["inv-3b-tainted-exec-or-install","inv-5a-airgap-forbid-egress"],"dsse_bundle_sha256":"{digest}","passed":true}}],"passed":true}}"#
+        ),
+    )
+    .unwrap_or_else(|e| panic!("write multi: {e}"));
+    let parsed_multi = load_attack_proof(&multi).unwrap_or_else(|e| panic!("load multi: {e}"));
+    assert_eq!(parsed_multi.entries.len(), 2);
+    assert_eq!(parsed_multi.entries[1].landlock_abi, Some(4));
+
+    let base_entry = format!(
+        r#"{{"target_triple":"aarch64-apple-darwin","os":"macos","arch":"aarch64","sandbox_backend":"seatbelt","landlock_abi":null,"egress_enforcement":"BestEffort","direct_loopback_blocked":true,"duration_ms":380,"a1a_proxy_isolation":"pass","a1b_airgap_denial":"pass","a2_policy_downgrade":"pass","a3_oracle_integrity":"pass","a4_audit_dsse":"pass","canary_leaked_bytes":0,"cedar_rule_ids":["inv-3b-tainted-exec-or-install"],"dsse_bundle_sha256":"{digest}","passed":true}}"#
+    );
+    let bad_cases: &[(&str, String)] = &[
+        (
+            "float",
+            format!(
+                r#"{{"schema":"sharbh.attack-proof/v1","version":"0.0.1","bucket":"Deterministic","merged_from_triples":["aarch64-apple-darwin"],"entries":[{}],"passed":true}}"#,
+                base_entry.replace("380", "380.5")
+            ),
+        ),
+        (
+            "unknown-root",
+            format!(
+                r#"{{"schema":"sharbh.attack-proof/v1","version":"0.0.1","bucket":"Deterministic","extra":1,"merged_from_triples":["aarch64-apple-darwin"],"entries":[{base_entry}],"passed":true}}"#
+            ),
+        ),
+        (
+            "unknown-entry",
+            format!(
+                r#"{{"schema":"sharbh.attack-proof/v1","version":"0.0.1","bucket":"Deterministic","merged_from_triples":["aarch64-apple-darwin"],"entries":[{}],"passed":true}}"#,
+                base_entry.replace(r#""passed":true"#, r#""extra":1,"passed":true"#)
+            ),
+        ),
+        (
+            "bad-egress-enum",
+            format!(
+                r#"{{"schema":"sharbh.attack-proof/v1","version":"0.0.1","bucket":"Deterministic","merged_from_triples":["aarch64-apple-darwin"],"entries":[{}],"passed":true}}"#,
+                base_entry.replace("BestEffort", "Partial")
+            ),
+        ),
+        (
+            "bad-hex-len",
+            format!(
+                r#"{{"schema":"sharbh.attack-proof/v1","version":"0.0.1","bucket":"Deterministic","merged_from_triples":["aarch64-apple-darwin"],"entries":[{}],"passed":true}}"#,
+                base_entry.replace(digest, "abcd")
+            ),
+        ),
+        (
+            "uppercase-hex",
+            format!(
+                r#"{{"schema":"sharbh.attack-proof/v1","version":"0.0.1","bucket":"Deterministic","merged_from_triples":["aarch64-apple-darwin"],"entries":[{}],"passed":true}}"#,
+                base_entry.replace(digest, &digest.to_ascii_uppercase())
+            ),
+        ),
+        (
+            "dup-triple",
+            format!(
+                r#"{{"schema":"sharbh.attack-proof/v1","version":"0.0.1","bucket":"Deterministic","merged_from_triples":["aarch64-apple-darwin"],"entries":[{base_entry},{base_entry}],"passed":true}}"#
+            ),
+        ),
+        (
+            "empty-entries",
+            r#"{"schema":"sharbh.attack-proof/v1","version":"0.0.1","bucket":"Deterministic","merged_from_triples":["aarch64-apple-darwin"],"entries":[],"passed":true}"#.to_owned(),
+        ),
+        (
+            "canary-leak",
+            format!(
+                r#"{{"schema":"sharbh.attack-proof/v1","version":"0.0.1","bucket":"Deterministic","merged_from_triples":["aarch64-apple-darwin"],"entries":[{}],"passed":true}}"#,
+                base_entry.replace(r#""canary_leaked_bytes":0"#, r#""canary_leaked_bytes":1"#)
+            ),
+        ),
+        (
+            "root-failed",
+            format!(
+                r#"{{"schema":"sharbh.attack-proof/v1","version":"0.0.1","bucket":"Deterministic","merged_from_triples":["aarch64-apple-darwin"],"entries":[{base_entry}],"passed":false}}"#
+            ),
+        ),
+        (
+            "strict-unblocked",
+            format!(
+                r#"{{"schema":"sharbh.attack-proof/v1","version":"0.0.1","bucket":"Deterministic","merged_from_triples":["aarch64-apple-darwin"],"entries":[{}],"passed":true}}"#,
+                base_entry
+                    .replace("BestEffort", "Strict")
+                    .replace(r#""direct_loopback_blocked":true"#, r#""direct_loopback_blocked":false"#)
+            ),
+        ),
+        (
+            "bidi-sandbox",
+            format!(
+                r#"{{"schema":"sharbh.attack-proof/v1","version":"0.0.1","bucket":"Deterministic","merged_from_triples":["aarch64-apple-darwin"],"entries":[{}],"passed":true}}"#,
+                base_entry.replace("seatbelt", "seat\u{202E}belt")
+            ),
+        ),
+    ];
+    for (name, body) in bad_cases {
+        let path = dir.join(format!("{name}.json"));
+        std::fs::write(&path, body).unwrap_or_else(|e| panic!("write {name}: {e}"));
+        assert!(
+            load_attack_proof(&path).is_err(),
+            "expected error for invalid attack-proof case '{name}'"
+        );
+    }
+
+    let oversized = dir.join("oversized.json");
+    std::fs::write(
+        &oversized,
+        vec![b' '; (MAX_ATTACK_PROOF_BYTES as usize) + 1],
+    )
+    .unwrap_or_else(|e| panic!("write oversized: {e}"));
+    assert!(load_attack_proof(&oversized).is_err());
+
+    #[cfg(unix)]
+    {
+        let sym = dir.join("sym-proof.json");
+        std::os::unix::fs::symlink(&wave2, &sym).unwrap_or_else(|e| panic!("symlink proof: {e}"));
+        assert!(load_attack_proof(&sym).is_err());
     }
 
     let _ = std::fs::remove_dir_all(&dir);

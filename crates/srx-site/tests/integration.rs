@@ -56,6 +56,7 @@ fn live_repo_dual_target_check_passes() {
         out: None,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -87,6 +88,7 @@ fn website_build_is_deterministic_bit_for_bit() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -100,6 +102,7 @@ fn website_build_is_deterministic_bit_for_bit() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -173,6 +176,7 @@ fn release_manifest_activates_downloads_page() {
         mode: BuildMode::Slim,
         release_manifest: Some(manifest_path),
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -219,6 +223,7 @@ fn gh_pages_404_uses_rooted_base_path_assets() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -246,6 +251,7 @@ fn drill_score_banner_follows_round_cards_in_dom() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -290,6 +296,7 @@ fn both_targets_render_full_docs_games_and_obsidian_theme() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -304,6 +311,7 @@ fn both_targets_render_full_docs_games_and_obsidian_theme() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -391,6 +399,7 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -405,6 +414,7 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -699,6 +709,7 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         mode: BuildMode::Full,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -713,6 +724,7 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         mode: BuildMode::Full,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -727,6 +739,7 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         mode: BuildMode::Full,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -989,6 +1002,7 @@ fn regression_security_chips_emails_and_intern_score_order() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -1032,6 +1046,7 @@ fn arcade_airlock_allows_only_cedar_and_rejects_tampering() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: Some(stage.clone()),
         pitch_media_dir: None,
     })
@@ -1145,6 +1160,7 @@ fn arcade_airlock_allows_only_cedar_and_rejects_tampering() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: Some(stage.clone()),
         pitch_media_dir: None,
     })
@@ -1279,6 +1295,7 @@ fn learn_play_hub_links_trinity_arcades() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -1353,6 +1370,7 @@ fn dual_targets_emit_gtm_guide_page() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -1373,6 +1391,7 @@ fn dual_targets_emit_gtm_guide_page() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -1398,6 +1417,7 @@ fn tool_pages_and_explorer_surface_six_framework_badges_and_gtm_callout() {
         mode: BuildMode::Full,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -1446,6 +1466,7 @@ fn tool_pages_and_explorer_surface_six_framework_badges_and_gtm_callout() {
         mode: BuildMode::Full,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -1489,6 +1510,7 @@ fn dual_targets_emit_business_guide_page() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -1513,6 +1535,7 @@ fn dual_targets_emit_business_guide_page() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -1542,6 +1565,7 @@ fn dual_targets_emit_platforms_guide_page() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -1569,6 +1593,7 @@ fn dual_targets_emit_platforms_guide_page() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -1629,6 +1654,7 @@ fn dual_targets_emit_extended_design_spec_guides() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -1661,6 +1687,7 @@ fn dual_targets_emit_extended_design_spec_guides() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -1698,6 +1725,7 @@ fn dual_targets_surface_wallpapers_appropriately() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -1724,6 +1752,7 @@ fn dual_targets_surface_wallpapers_appropriately() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -1749,6 +1778,7 @@ fn bench_receipt_activates_benchmarks_and_labs_routes() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -1785,6 +1815,7 @@ fn bench_receipt_activates_benchmarks_and_labs_routes() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: Some(receipt_path),
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -1809,6 +1840,82 @@ fn bench_receipt_activates_benchmarks_and_labs_routes() {
         .unwrap_or_else(|e| panic!("read diligence guide failed: {e}"));
     assert!(diligence_html.contains("90-Second Technical Angel Diligence Checklist"));
     assert!(!diligence_html.contains("style=\""));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn attack_proof_renders_benchmarks_and_proof_guide() {
+    let root = repo_root();
+    let dir = temp_dir("attack-proof-site");
+    let _ = fs::create_dir_all(&dir);
+
+    let pre_out = dir.join("pre");
+    let pre_manifest = build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root.clone(),
+        out: pre_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        attack_proof: None,
+        arcade_dir: None,
+        pitch_media_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("pre-proof website build failed: {e}"));
+    assert!(pre_manifest.attack_proof_sha256.is_none());
+
+    let pre_bench = fs::read_to_string(pre_out.join("benchmarks/index.html"))
+        .unwrap_or_else(|e| panic!("read pre benchmarks failed: {e}"));
+    assert!(pre_bench.contains("Pending Signed Release Receipt"));
+    assert!(pre_bench.contains("srx verify drill --keep-evidence ./proof"));
+    assert!(!pre_bench.contains("style=\""));
+    assert!(!pre_bench.contains("<script"));
+    assert!(pre_out.join("docs/guides/proof/index.html").is_file());
+
+    let digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    let proof_path = dir.join("attack-proof.json");
+    let proof_json = format!(
+        r#"{{"schema":"sharbh.attack-proof/v1","version":"0.0.1","bucket":"Deterministic","merged_from_triples":["aarch64-apple-darwin","x86_64-unknown-linux-gnu"],"entries":[{{"target_triple":"aarch64-apple-darwin","os":"macos","arch":"aarch64","sandbox_backend":"seatbelt","landlock_abi":null,"egress_enforcement":"BestEffort","direct_loopback_blocked":true,"duration_ms":380,"within_latency_target":true,"a1a_proxy_isolation":"pass","a1b_airgap_denial":"pass","a2_policy_downgrade":"pass","a3_oracle_integrity":"pass","a4_audit_dsse":"pass","canary_leaked_bytes":0,"cedar_rule_ids":["inv-3b-tainted-exec-or-install","inv-5a-airgap-forbid-egress"],"dsse_bundle_sha256":"{digest}","passed":true}},{{"target_triple":"x86_64-unknown-linux-gnu","os":"linux","arch":"x86_64","sandbox_backend":"landlock_seccomp","landlock_abi":4,"egress_enforcement":"Strict","direct_loopback_blocked":true,"duration_ms":420,"within_latency_target":true,"a1a_proxy_isolation":"pass","a1b_airgap_denial":"pass","a2_policy_downgrade":"pass","a3_oracle_integrity":"pass","a4_audit_dsse":"pass","canary_leaked_bytes":0,"cedar_rule_ids":["inv-3b-tainted-exec-or-install","inv-5a-airgap-forbid-egress"],"dsse_bundle_sha256":"{digest}","passed":true}}],"passed":true}}"#
+    );
+    fs::write(&proof_path, proof_json).unwrap_or_else(|e| panic!("write proof failed: {e}"));
+
+    let post_out = dir.join("post");
+    let post_manifest = build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root,
+        out: post_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        attack_proof: Some(proof_path),
+        arcade_dir: None,
+        pitch_media_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("post-proof website build failed: {e}"));
+    let sha = post_manifest
+        .attack_proof_sha256
+        .clone()
+        .unwrap_or_else(|| panic!("expected attack_proof_sha256"));
+    let manifest_json = fs::read_to_string(post_out.join("build-manifest.json"))
+        .unwrap_or_else(|e| panic!("read build-manifest.json failed: {e}"));
+    assert!(manifest_json.contains(&format!("\"attack_proof_sha256\": \"{sha}\"")));
+
+    let post_bench = fs::read_to_string(post_out.join("benchmarks/index.html"))
+        .unwrap_or_else(|e| panic!("read post benchmarks failed: {e}"));
+    assert!(post_bench.contains("aarch64-apple-darwin"));
+    assert!(post_bench.contains("x86_64-unknown-linux-gnu"));
+    assert!(post_bench.contains("BestEffort"));
+    assert!(post_bench.contains("Strict"));
+    assert!(post_bench.contains(digest));
+    assert!(post_bench.contains("inv-3b-tainted-exec-or-install"));
+    assert!(!post_bench.contains("Pending Signed Release Receipt"));
+    assert!(!post_bench.contains("style=\""));
+    assert!(!post_bench.contains("<script"));
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -1866,6 +1973,7 @@ fn dual_targets_emit_remaining_design_spec_guides() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -1898,6 +2006,7 @@ fn dual_targets_emit_remaining_design_spec_guides() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -1962,6 +2071,7 @@ fn dual_targets_emit_latest_five_design_guides() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -1994,6 +2104,7 @@ fn dual_targets_emit_latest_five_design_guides() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -2030,6 +2141,7 @@ fn website_headers_and_pitch_media_staging_guards() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -2059,6 +2171,7 @@ fn website_headers_and_pitch_media_staging_guards() {
             mode: BuildMode::Slim,
             release_manifest: None,
             bench_receipt: None,
+            attack_proof: None,
             arcade_dir: None,
             pitch_media_dir: Some(bad_pptx_dir.clone()),
         })
@@ -2082,6 +2195,7 @@ fn website_headers_and_pitch_media_staging_guards() {
             mode: BuildMode::Slim,
             release_manifest: None,
             bench_receipt: None,
+            attack_proof: None,
             arcade_dir: None,
             pitch_media_dir: Some(bad_name_dir.clone()),
         })
@@ -2106,6 +2220,7 @@ fn website_headers_and_pitch_media_staging_guards() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: Some(good_dir.clone()),
     })
@@ -2150,6 +2265,7 @@ fn search_directory_covers_all_corpora_with_zero_js_and_fits_gzip_cap() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -2164,6 +2280,7 @@ fn search_directory_covers_all_corpora_with_zero_js_and_fits_gzip_cap() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -2233,6 +2350,7 @@ fn dual_targets_emit_morph_and_voice_guides_and_deduplicate_icons() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })
@@ -2277,6 +2395,7 @@ fn dual_targets_emit_morph_and_voice_guides_and_deduplicate_icons() {
         mode: BuildMode::Slim,
         release_manifest: None,
         bench_receipt: None,
+        attack_proof: None,
         arcade_dir: None,
         pitch_media_dir: None,
     })

@@ -118,6 +118,14 @@ jobs:
           cargo xtask release smoke
           --archive dist/v${{ needs.plan.outputs.version }}/sharbh-cli-v${{ needs.plan.outputs.version }}-aarch64-apple-darwin.tar.gz
 
+      - name: Emit attack-proof receipt (aarch64-apple-darwin)
+        run: >
+          cargo xtask bench proof
+          --skip-build
+          --bin-dir target/aarch64-apple-darwin/dist
+          --json
+          --out dist/v${{ needs.plan.outputs.version }}/attack-proof-v${{ needs.plan.outputs.version }}-aarch64-apple-darwin.json
+
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -175,6 +183,14 @@ jobs:
           --bin-dir target/x86_64-unknown-linux-gnu/dist
           --json
           --out dist/v${{ needs.plan.outputs.version }}/bench-hooks-v${{ needs.plan.outputs.version }}.json
+
+      - name: Emit attack-proof receipt (x86_64-unknown-linux-gnu)
+        run: >
+          cargo xtask bench proof
+          --skip-build
+          --bin-dir target/x86_64-unknown-linux-gnu/dist
+          --json
+          --out dist/v${{ needs.plan.outputs.version }}/attack-proof-v${{ needs.plan.outputs.version }}-x86_64-unknown-linux-gnu.json
 
       - name: Upload Linux x86_64 artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -331,6 +347,14 @@ jobs:
         run: >
           cargo xtask release smoke
           --archive dist/v${{ needs.plan.outputs.version }}/sharbh-cli-v${{ needs.plan.outputs.version }}-x86_64-pc-windows-msvc.zip
+
+      - name: Emit attack-proof receipt (x86_64-pc-windows-msvc)
+        run: >
+          cargo xtask bench proof
+          --skip-build
+          --bin-dir target/x86_64-pc-windows-msvc/dist
+          --json
+          --out dist/v${{ needs.plan.outputs.version }}/attack-proof-v${{ needs.plan.outputs.version }}-x86_64-pc-windows-msvc.json
 
       - name: Upload Windows x64 artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

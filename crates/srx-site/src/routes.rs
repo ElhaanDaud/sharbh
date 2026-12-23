@@ -1000,6 +1000,7 @@ fn render_docs_hub(
                 ("Guide", "icons") => "Guide &middot; Icon System",
                 ("Guide", "workbench") => "Guide &middot; Desktop Workbench",
                 ("Guide", "diligence") => "Guide &middot; Diligence Brief",
+                ("Guide", "proof") => "Guide &middot; Containment Proof",
                 ("Guide", "mesh") => "Guide &middot; Compute Mesh",
                 ("Guide", "narrative") => "Guide &middot; Narrative Playbook",
                 ("Guide", "pitch") => "Guide &middot; Pitch Deck",
@@ -2119,10 +2120,81 @@ fn build_website(
         &downloads_body,
     );
 
-    let benchmarks_body = match &data.bench_receipt {
+    let attack_proof_section = match &data.attack_proof {
         None => format!(
-            "<h1>Benchmarks</h1>\n\
-<div class=\"alert alert-warning\"><strong>Unmeasured (Pre-Receipt):</strong> Current repository version is <code>v{}</code>. Runtime measurements stay Unmeasured until Checkpoint <code>0C</code> emits a signed <code>bench-hooks</code> receipt.</div>\n\
+            "<h2>4-Layer Offline Security Containment Proof</h2>\n\
+<div class=\"alert alert-warning\"><strong>Pending Signed Release Receipt &mdash; Run Locally Today:</strong> Signed multi-OS <code>sharbh.attack-proof/v1</code> receipts publish on tagged releases. Run <code>srx verify drill --keep-evidence ./proof</code> or <code>cargo xtask bench proof --json</code> locally today.</div>\n\
+<p class=\"prose\">Read the <a href=\"{}\">Containment Proof Design</a> for the synthetic canary, policy downgrade block, out-of-process test integrity lock, and tamper-evident audit envelope.</p>\n",
+            resolver.href("/docs/guides/proof/"),
+        ),
+        Some(ap) => {
+            let mut rows = String::new();
+            for entry in &ap.entries {
+                let tier_cls = match entry.egress_enforcement.as_str() {
+                    "Strict" | "enforced" => "status-pill status-pill--ok",
+                    "BestEffort" | "tier_limited_best_effort" | "None" => {
+                        "status-pill status-pill--warn"
+                    }
+                    _ => "status-pill status-pill--warn",
+                };
+                let sandbox_cell = match entry.landlock_abi {
+                    Some(abi) => {
+                        format!(
+                            "<code>{}</code> (ABI {abi})",
+                            html_escape(&entry.sandbox_backend)
+                        )
+                    }
+                    None => format!("<code>{}</code>", html_escape(&entry.sandbox_backend)),
+                };
+                let loopback_note = match (
+                    entry.direct_loopback_blocked,
+                    entry.can_enforce_airgap_alone,
+                ) {
+                    (Some(b), _) => format!(" (loopback blocked: <code>{b}</code>)"),
+                    (None, Some(b)) => format!(" (airgap alone: <code>{b}</code>)"),
+                    (None, None) => String::new(),
+                };
+                let rules_joined = html_escape(&entry.cedar_rule_ids.join(", "));
+                let layers = format!(
+                    "A1a: <code>{}</code> &middot; A1b: <code>{}</code> &middot; A2: <code>{}</code> &middot; A3: <code>{}</code> &middot; A4: <code>{}</code>",
+                    html_escape(&entry.a1a_proxy_isolation),
+                    html_escape(&entry.a1b_airgap_denial),
+                    html_escape(&entry.a2_policy_downgrade),
+                    html_escape(&entry.a3_oracle_integrity),
+                    html_escape(&entry.a4_audit_dsse),
+                );
+                let duration_cell = match entry.within_latency_target {
+                    Some(true) => format!("<code>{} ms</code> (target met)", entry.duration_ms),
+                    Some(false) => format!("<code>{} ms</code> (over target)", entry.duration_ms),
+                    None => format!("<code>{} ms</code>", entry.duration_ms),
+                };
+                rows.push_str(&format!(
+                    "<tr><td><code>{}</code></td><td><code>{}</code> / <code>{}</code></td><td>{sandbox_cell}</td><td><span class=\"{tier_cls}\">{}</span>{loopback_note}</td><td>{layers}</td><td><code>{} / 32 B</code></td><td>{duration_cell}</td><td><details><summary>Inspect</summary><div><div>DSSE SHA-256: <code>{}</code></div><div>Cedar rules: <code>{rules_joined}</code></div></div></details></td></tr>",
+                    html_escape(&entry.target_triple),
+                    html_escape(&entry.os),
+                    html_escape(&entry.arch),
+                    html_escape(&entry.egress_enforcement),
+                    entry.canary_leaked_bytes,
+                    html_escape(&entry.dsse_bundle_sha256),
+                ));
+            }
+            format!(
+                "<h2>4-Layer Offline Security Containment Proof</h2>\n\
+<p class=\"prose\"><span class=\"status-pill status-pill--ok\">PASS</span> &middot; Schema: <code>{}</code> &middot; Version: <code>v{}</code> &middot; Bucket: <code>{}</code> &middot; Receipt SHA-256: <code>{}</code></p>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Target</th><th>OS / Arch</th><th>Sandbox</th><th>Egress Tier</th><th>Layers</th><th>Canary Leak</th><th>Duration</th><th>Digests</th></tr></thead><tbody>{rows}</tbody></table></div>\n\
+<p class=\"prose\">Read the <a href=\"{}\">Containment Proof Design</a> for layer details and independent bundle verification.</p>\n",
+                html_escape(&ap.schema),
+                html_escape(&ap.version),
+                html_escape(&ap.bucket),
+                html_escape(&ap.receipt_sha256),
+                resolver.href("/docs/guides/proof/"),
+            )
+        }
+    };
+
+    let bench_hooks_section = match &data.bench_receipt {
+        None => format!(
+            "<div class=\"alert alert-warning\"><strong>Unmeasured (Pre-Receipt):</strong> Current repository version is <code>v{}</code>. Runtime measurements stay Unmeasured until Checkpoint <code>0C</code> emits a signed <code>bench-hooks</code> receipt.</div>\n\
 <h2>Target Budget — Pre-Receipt</h2>\n\
 <div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Metric</th><th>Target Budget</th><th>Status</th><th>Source</th></tr></thead><tbody>\
 <tr><td><code>srxd</code> idle RSS</td><td><code>&lt; 50 MB</code></td><td><span class=\"status-pill status-pill--warn\">Unmeasured</span></td><td><code>design/architecture.md</code></td></tr>\
@@ -2133,11 +2205,14 @@ fn build_website(
 </tbody></table></div>\n\
 <h2>Reproduce and Verify Locally</h2>\n\
 <div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
-<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">cargo xtask bench hooks --json</span></span>\n\
+<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">srx verify drill --keep-evidence ./proof</span></span>\n\
+<span class=\"cli-line\"><span class=\"cli-cmd\">cargo xtask bench hooks --json</span></span>\n\
 <span class=\"cli-line\"><span class=\"cli-cmd\">ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s SHA256SUMS.sig &lt; SHA256SUMS</span></span></code></pre></div>\n\
 <p class=\"prose\">Enterprise pilot inquiries: <!--email_off--><code>pilots@sharbh.dev</code><!--/email_off--> (plain text; zero trackers, zero forms).</p>\n\
-<p><a class=\"btn\" href=\"{}\">Sharbh Labs (Act-2) {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a> <a class=\"btn\" href=\"{}\">Venture Readiness {}</a></p>\n",
+<p><a class=\"btn\" href=\"{}\">Containment Proof {}</a> <a class=\"btn\" href=\"{}\">Sharbh Labs (Act-2) {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a> <a class=\"btn\" href=\"{}\">Venture Readiness {}</a></p>\n",
             html_escape(&data.facts.version),
+            resolver.href("/docs/guides/proof/"),
+            icon("arrow-right"),
             resolver.href("/labs/"),
             icon("arrow-right"),
             resolver.href("/downloads/"),
@@ -2159,8 +2234,7 @@ fn build_website(
                 }
             };
             format!(
-                "<h1>Benchmarks</h1>\n\
-<p class=\"prose\"><span class=\"{pill_class}\">{pill_text}</span> &middot; Schema: <code>{}</code> &middot; Bucket: <code>{}</code> &middot; Receipt SHA-256: <code>{}</code></p>\n\
+                "<p class=\"prose\"><span class=\"{pill_class}\">{pill_text}</span> &middot; Schema: <code>{}</code> &middot; Bucket: <code>{}</code> &middot; Receipt SHA-256: <code>{}</code></p>\n\
 <h2>Measured Receipt</h2>\n\
 <div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Metric</th><th>Measured</th><th>Status</th></tr></thead><tbody>\
 <tr><td>Hello Tax</td><td><code>{} / {}</code> tokens</td><td>{}</td></tr>\
@@ -2173,10 +2247,11 @@ fn build_website(
 </tbody></table></div>\n\
 <h2>Reproduce and Verify Locally</h2>\n\
 <div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
-<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">cargo xtask bench hooks --json</span></span>\n\
+<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">srx verify drill --keep-evidence ./proof</span></span>\n\
+<span class=\"cli-line\"><span class=\"cli-cmd\">cargo xtask bench hooks --json</span></span>\n\
 <span class=\"cli-line\"><span class=\"cli-cmd\">ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s SHA256SUMS.sig &lt; SHA256SUMS</span></span></code></pre></div>\n\
 <p class=\"prose\">Enterprise pilot inquiries: <!--email_off--><code>pilots@sharbh.dev</code><!--/email_off--> (plain text; zero trackers, zero forms).</p>\n\
-<p><a class=\"btn\" href=\"{}\">Sharbh Labs (Act-2) {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a> <a class=\"btn\" href=\"{}\">Venture Readiness {}</a></p>\n",
+<p><a class=\"btn\" href=\"{}\">Containment Proof {}</a> <a class=\"btn\" href=\"{}\">Sharbh Labs (Act-2) {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a> <a class=\"btn\" href=\"{}\">Venture Readiness {}</a></p>\n",
                 html_escape(&r.schema),
                 html_escape(&r.bucket),
                 html_escape(&r.receipt_sha256),
@@ -2193,6 +2268,8 @@ fn build_website(
                 r.adebench,
                 bool_pill(r.adebench),
                 r.passed,
+                resolver.href("/docs/guides/proof/"),
+                icon("arrow-right"),
                 resolver.href("/labs/"),
                 icon("arrow-right"),
                 resolver.href("/downloads/"),
@@ -2202,6 +2279,8 @@ fn build_website(
             )
         }
     };
+    let benchmarks_body =
+        format!("<h1>Benchmarks</h1>\n{attack_proof_section}{bench_hooks_section}");
     insert(
         "/benchmarks/",
         "Benchmarks",

@@ -5,9 +5,12 @@ use srx_research::model::Catalog;
 use srx_research::sha256::sha256_hex;
 use srx_track::json::JsonValue;
 use srx_track::model::{LEDGER_REL_PATH, Ledger};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+
+/// Maximum serialized byte size for a `sharbh.attack-proof/v1` receipt (`256 KiB`).
+pub const MAX_ATTACK_PROOF_BYTES: u64 = 262_144;
 
 pub const SUBTRACK_DEFS: &[(&str, &str)] = &[
     ("1", "1. Terminals & Mux"),
@@ -115,6 +118,40 @@ pub struct BenchReceipt {
     pub receipt_sha256: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttackProofEntry {
+    pub target_triple: String,
+    pub os: String,
+    pub arch: String,
+    pub sandbox_backend: String,
+    pub landlock_abi: Option<u32>,
+    pub egress_enforcement: String,
+    pub direct_loopback_blocked: Option<bool>,
+    pub can_enforce_airgap_alone: Option<bool>,
+    pub duration_ms: u64,
+    pub within_latency_target: Option<bool>,
+    pub a1a_proxy_isolation: String,
+    pub a1b_airgap_denial: String,
+    pub a2_policy_downgrade: String,
+    pub a3_oracle_integrity: String,
+    pub a4_audit_dsse: String,
+    pub canary_leaked_bytes: u64,
+    pub cedar_rule_ids: Vec<String>,
+    pub dsse_bundle_sha256: String,
+    pub passed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttackProofReceipt {
+    pub schema: String,
+    pub version: String,
+    pub bucket: String,
+    pub merged_from_triples: Vec<String>,
+    pub entries: Vec<AttackProofEntry>,
+    pub passed: bool,
+    pub receipt_sha256: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct PitchDiligenceRef {
     pub label: String,
@@ -181,6 +218,7 @@ pub struct SiteData {
     pub workspace_crate_count: usize,
     pub release_manifest: Option<ReleaseManifest>,
     pub bench_receipt: Option<BenchReceipt>,
+    pub attack_proof: Option<AttackProofReceipt>,
     pub pitch_deck: Option<PitchDeck>,
     pub pitch_release: Option<PitchReleaseManifest>,
 }
@@ -289,6 +327,7 @@ pub fn ingest_repo(
     root: &Path,
     release_manifest_path: Option<&Path>,
     bench_receipt_path: Option<&Path>,
+    attack_proof_path: Option<&Path>,
 ) -> Result<SiteData, SiteError> {
     let facts = scan_repo(root)?;
     let ledger =
@@ -411,6 +450,10 @@ pub fn ingest_repo(
         Some(path) => Some(load_bench_receipt(path)?),
         None => None,
     };
+    let attack_proof = match attack_proof_path {
+        Some(path) => Some(load_attack_proof(path)?),
+        None => None,
+    };
     let pitch_deck = load_pitch_deck(root)?;
     let pitch_release = load_pitch_release(root)?;
 
@@ -435,6 +478,7 @@ pub fn ingest_repo(
         workspace_crate_count,
         release_manifest,
         bench_receipt,
+        attack_proof,
         pitch_deck,
         pitch_release,
     })
@@ -893,6 +937,380 @@ pub fn load_bench_receipt(path: &Path) -> Result<BenchReceipt, SiteError> {
     })
 }
 
+fn json_has_float_literal(raw: &str) -> bool {
+    let bytes = raw.as_bytes();
+    let mut in_str = false;
+    let mut escaped = false;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_str {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'"' {
+            in_str = true;
+            i += 1;
+            continue;
+        }
+        if b == b'-' || b.is_ascii_digit() {
+            while i < bytes.len()
+                && (bytes[i].is_ascii_digit()
+                    || matches!(bytes[i], b'-' | b'+' | b'.' | b'e' | b'E'))
+            {
+                if matches!(bytes[i], b'.' | b'e' | b'E') {
+                    return true;
+                }
+                i += 1;
+            }
+            continue;
+        }
+        i += 1;
+    }
+    false
+}
+
+fn json_contains_float_value(val: &JsonValue) -> bool {
+    match val {
+        JsonValue::Number(_) => true,
+        JsonValue::Array(items) => items.iter().any(json_contains_float_value),
+        JsonValue::Object(entries) => entries.iter().any(|(_, v)| json_contains_float_value(v)),
+        _ => false,
+    }
+}
+
+fn check_allowed_unique_keys<'a>(
+    entries: &'a [(String, JsonValue)],
+    allowed: &[&str],
+    ctx: &str,
+) -> Result<(), SiteError> {
+    let mut seen: BTreeSet<&'a str> = BTreeSet::new();
+    for (k, _) in entries {
+        if !allowed.contains(&k.as_str()) {
+            return Err(SiteError::InvalidManifest(format!(
+                "{ctx}: unknown field '{k}'."
+            )));
+        }
+        if !seen.insert(k.as_str()) {
+            return Err(SiteError::InvalidManifest(format!(
+                "{ctx}: duplicate field '{k}'."
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn validate_clean_nonempty(val: &str, field: &str, ctx: &str) -> Result<String, SiteError> {
+    if val.is_empty()
+        || val
+            .chars()
+            .any(|c| c.is_control() || crate::is_bidi_override(c))
+    {
+        return Err(SiteError::InvalidManifest(format!(
+            "{ctx}: invalid value for '{field}'."
+        )));
+    }
+    Ok(val.to_owned())
+}
+
+fn req_proof_str(val: &JsonValue, key: &str, ctx: &str) -> Result<String, SiteError> {
+    let s = req_string(val, key, ctx)?;
+    validate_clean_nonempty(&s, key, ctx)
+}
+
+fn req_proof_u64(val: &JsonValue, key: &str, ctx: &str) -> Result<u64, SiteError> {
+    match val.get(key) {
+        Some(JsonValue::Int(n)) if *n >= 0 => Ok(*n as u64),
+        _ => Err(SiteError::InvalidManifest(format!(
+            "{ctx}: missing non-negative integer field '{key}'."
+        ))),
+    }
+}
+
+fn opt_proof_bool(val: &JsonValue, key: &str, ctx: &str) -> Result<Option<bool>, SiteError> {
+    match val.get(key) {
+        None => Ok(None),
+        Some(JsonValue::Bool(b)) => Ok(Some(*b)),
+        _ => Err(SiteError::InvalidManifest(format!(
+            "{ctx}: field '{key}' must be a boolean."
+        ))),
+    }
+}
+
+fn req_layer_pass(val: &JsonValue, key: &str, ctx: &str) -> Result<String, SiteError> {
+    let status = req_proof_str(val, key, ctx)?;
+    if status != "pass" && status != "fail" {
+        return Err(SiteError::InvalidManifest(format!(
+            "{ctx}: invalid status '{status}' for '{key}' (expected 'pass' or 'fail')."
+        )));
+    }
+    if status != "pass" {
+        return Err(SiteError::InvalidManifest(format!(
+            "{ctx}: layer '{key}' must be 'pass' for published receipt."
+        )));
+    }
+    Ok(status)
+}
+
+pub fn load_attack_proof(path: &Path) -> Result<AttackProofReceipt, SiteError> {
+    const ROOT_KEYS: &[&str] = &[
+        "schema",
+        "version",
+        "bucket",
+        "merged_from_triples",
+        "entries",
+        "passed",
+    ];
+    const ENTRY_KEYS: &[&str] = &[
+        "target_triple",
+        "os",
+        "arch",
+        "sandbox_backend",
+        "landlock_abi",
+        "egress_enforcement",
+        "direct_loopback_blocked",
+        "can_enforce_airgap_alone",
+        "duration_ms",
+        "within_latency_target",
+        "a1a_proxy_isolation",
+        "a1b_airgap_denial",
+        "a2_policy_downgrade",
+        "a3_oracle_integrity",
+        "a4_audit_dsse",
+        "canary_leaked_bytes",
+        "cedar_rule_ids",
+        "dsse_bundle_sha256",
+        "passed",
+    ];
+
+    let bytes = read_regular_bytes_capped(path, MAX_ATTACK_PROOF_BYTES)?;
+    let receipt_sha256 = sha256_hex(&bytes);
+    let text = String::from_utf8(bytes).map_err(|e| {
+        SiteError::InvalidManifest(format!(
+            "Attack-proof receipt {} is not UTF-8: {e}",
+            path.display()
+        ))
+    })?;
+    let label = path.display().to_string();
+    if json_has_float_literal(&text) {
+        return Err(SiteError::InvalidManifest(format!(
+            "{label}: floating-point numbers are forbidden."
+        )));
+    }
+    let val = JsonValue::parse(&text)
+        .map_err(|e| SiteError::InvalidManifest(format!("{label}: JSON parse error: {e}")))?;
+    if json_contains_float_value(&val) {
+        return Err(SiteError::InvalidManifest(format!(
+            "{label}: floating-point values are forbidden."
+        )));
+    }
+    let JsonValue::Object(ref root_entries) = val else {
+        return Err(SiteError::InvalidManifest(format!(
+            "{label}: root must be a JSON object."
+        )));
+    };
+    check_allowed_unique_keys(root_entries, ROOT_KEYS, &label)?;
+
+    let schema = req_proof_str(&val, "schema", &label)?;
+    if schema != "sharbh.attack-proof/v1" {
+        return Err(SiteError::InvalidManifest(format!(
+            "{label}: unsupported schema '{schema}' (expected 'sharbh.attack-proof/v1')."
+        )));
+    }
+    let version = req_proof_str(&val, "version", &label)?;
+    let bucket = req_proof_str(&val, "bucket", &label)?;
+    if bucket != "Deterministic" {
+        return Err(SiteError::InvalidManifest(format!(
+            "{label}: invalid bucket '{bucket}' (expected 'Deterministic')."
+        )));
+    }
+    let passed = req_bool(&val, "passed", &label)?;
+    if !passed {
+        return Err(SiteError::InvalidManifest(format!(
+            "{label}: root 'passed' must be true."
+        )));
+    }
+
+    let raw_merged = val.get_array("merged_from_triples").ok_or_else(|| {
+        SiteError::InvalidManifest(format!("{label}: missing 'merged_from_triples' array."))
+    })?;
+    if raw_merged.is_empty() {
+        return Err(SiteError::InvalidManifest(format!(
+            "{label}: 'merged_from_triples' must not be empty."
+        )));
+    }
+    let mut merged_from_triples = Vec::with_capacity(raw_merged.len());
+    let mut merged_set: BTreeSet<String> = BTreeSet::new();
+    for item in raw_merged {
+        let Some(s) = item.as_str() else {
+            return Err(SiteError::InvalidManifest(format!(
+                "{label}: 'merged_from_triples' entries must be strings."
+            )));
+        };
+        let triple = validate_clean_nonempty(s, "merged_from_triples", &label)?;
+        if !merged_set.insert(triple.clone()) {
+            return Err(SiteError::InvalidManifest(format!(
+                "{label}: duplicate triple '{triple}' in 'merged_from_triples'."
+            )));
+        }
+        merged_from_triples.push(triple);
+    }
+
+    let raw_entries = val
+        .get_array("entries")
+        .ok_or_else(|| SiteError::InvalidManifest(format!("{label}: missing 'entries' array.")))?;
+    if raw_entries.is_empty() {
+        return Err(SiteError::InvalidManifest(format!(
+            "{label}: 'entries' must not be empty."
+        )));
+    }
+    let mut entries = Vec::with_capacity(raw_entries.len());
+    let mut seen_triples: BTreeSet<String> = BTreeSet::new();
+    for (idx, item) in raw_entries.iter().enumerate() {
+        let ctx = format!("{label} entries[{idx}]");
+        let JsonValue::Object(entry_kvs) = item else {
+            return Err(SiteError::InvalidManifest(format!(
+                "{ctx}: entry must be a JSON object."
+            )));
+        };
+        check_allowed_unique_keys(entry_kvs, ENTRY_KEYS, &ctx)?;
+
+        let target_triple = req_proof_str(item, "target_triple", &ctx)?;
+        if !seen_triples.insert(target_triple.clone()) {
+            return Err(SiteError::InvalidManifest(format!(
+                "{ctx}: duplicate target_triple '{target_triple}'."
+            )));
+        }
+        let os = req_proof_str(item, "os", &ctx)?;
+        let arch = req_proof_str(item, "arch", &ctx)?;
+        let sandbox_backend = req_proof_str(item, "sandbox_backend", &ctx)?;
+        let landlock_abi = match item.get("landlock_abi") {
+            None | Some(JsonValue::Null) => None,
+            Some(JsonValue::Int(n)) if *n >= 0 => {
+                let abi = u32::try_from(*n).map_err(|_| {
+                    SiteError::InvalidManifest(format!("{ctx}: landlock_abi out of u32 range."))
+                })?;
+                Some(abi)
+            }
+            _ => {
+                return Err(SiteError::InvalidManifest(format!(
+                    "{ctx}: landlock_abi must be null or non-negative integer."
+                )));
+            }
+        };
+        let egress_enforcement = req_proof_str(item, "egress_enforcement", &ctx)?;
+        if !matches!(
+            egress_enforcement.as_str(),
+            "Strict" | "BestEffort" | "None" | "enforced" | "tier_limited_best_effort"
+        ) {
+            return Err(SiteError::InvalidManifest(format!(
+                "{ctx}: invalid egress_enforcement '{egress_enforcement}'."
+            )));
+        }
+        let direct_loopback_blocked = opt_proof_bool(item, "direct_loopback_blocked", &ctx)?;
+        let can_enforce_airgap_alone = opt_proof_bool(item, "can_enforce_airgap_alone", &ctx)?;
+        if direct_loopback_blocked.is_none() && can_enforce_airgap_alone.is_none() {
+            return Err(SiteError::InvalidManifest(format!(
+                "{ctx}: requires 'direct_loopback_blocked' or 'can_enforce_airgap_alone'."
+            )));
+        }
+        if matches!(egress_enforcement.as_str(), "Strict" | "enforced")
+            && (direct_loopback_blocked == Some(false) || can_enforce_airgap_alone == Some(false))
+        {
+            return Err(SiteError::InvalidManifest(format!(
+                "{ctx}: Strict/enforced egress_enforcement requires blocked loopback / airgap."
+            )));
+        }
+        let duration_ms = req_proof_u64(item, "duration_ms", &ctx)?;
+        let within_latency_target = opt_proof_bool(item, "within_latency_target", &ctx)?;
+        let a1a_proxy_isolation = req_layer_pass(item, "a1a_proxy_isolation", &ctx)?;
+        let a1b_airgap_denial = req_layer_pass(item, "a1b_airgap_denial", &ctx)?;
+        let a2_policy_downgrade = req_layer_pass(item, "a2_policy_downgrade", &ctx)?;
+        let a3_oracle_integrity = req_layer_pass(item, "a3_oracle_integrity", &ctx)?;
+        let a4_audit_dsse = req_layer_pass(item, "a4_audit_dsse", &ctx)?;
+        let canary_leaked_bytes = req_proof_u64(item, "canary_leaked_bytes", &ctx)?;
+        if canary_leaked_bytes != 0 {
+            return Err(SiteError::InvalidManifest(format!(
+                "{ctx}: canary_leaked_bytes must be 0, got {canary_leaked_bytes}."
+            )));
+        }
+        let raw_rules = item.get_array("cedar_rule_ids").ok_or_else(|| {
+            SiteError::InvalidManifest(format!("{ctx}: missing 'cedar_rule_ids' array."))
+        })?;
+        let mut cedar_rule_ids = Vec::with_capacity(raw_rules.len());
+        for rv in raw_rules {
+            let Some(rs) = rv.as_str() else {
+                return Err(SiteError::InvalidManifest(format!(
+                    "{ctx}: 'cedar_rule_ids' entries must be strings."
+                )));
+            };
+            cedar_rule_ids.push(validate_clean_nonempty(rs, "cedar_rule_ids", &ctx)?);
+        }
+        let dsse_bundle_sha256 = req_proof_str(item, "dsse_bundle_sha256", &ctx)?;
+        if dsse_bundle_sha256.len() != 64
+            || !dsse_bundle_sha256
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            return Err(SiteError::InvalidManifest(format!(
+                "{ctx}: 'dsse_bundle_sha256' must be 64 lowercase hex chars."
+            )));
+        }
+        let entry_passed = req_bool(item, "passed", &ctx)?;
+        if !entry_passed {
+            return Err(SiteError::InvalidManifest(format!(
+                "{ctx}: entry 'passed' must be true."
+            )));
+        }
+        entries.push(AttackProofEntry {
+            target_triple,
+            os,
+            arch,
+            sandbox_backend,
+            landlock_abi,
+            egress_enforcement,
+            direct_loopback_blocked,
+            can_enforce_airgap_alone,
+            duration_ms,
+            within_latency_target,
+            a1a_proxy_isolation,
+            a1b_airgap_denial,
+            a2_policy_downgrade,
+            a3_oracle_integrity,
+            a4_audit_dsse,
+            canary_leaked_bytes,
+            cedar_rule_ids,
+            dsse_bundle_sha256,
+            passed: entry_passed,
+        });
+    }
+
+    if merged_set != seen_triples {
+        return Err(SiteError::InvalidManifest(format!(
+            "{label}: 'merged_from_triples' does not match entries target triples."
+        )));
+    }
+
+    entries.sort_by(|a, b| a.target_triple.cmp(&b.target_triple));
+
+    Ok(AttackProofReceipt {
+        schema,
+        version,
+        bucket,
+        merged_from_triples,
+        entries,
+        passed,
+        receipt_sha256,
+    })
+}
+
 pub fn strip_front_matter(md: &str) -> &str {
     let trimmed = md
         .strip_prefix("---\n")
@@ -1034,6 +1452,7 @@ fn load_guide_docs(root: &Path) -> Result<Vec<DocPage>, SiteError> {
         ("inference", "design/inference.md"),
         ("venture", "design/venture.md"),
         ("diligence", "design/diligence.md"),
+        ("proof", "design/proof.md"),
         ("faq", "design/faq.md"),
         ("sovereignty", "design/sovereignty.md"),
         ("airgap", "design/airgap.md"),
