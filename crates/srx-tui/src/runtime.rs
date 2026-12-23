@@ -345,6 +345,20 @@ pub fn handle_key_event(
             _ => {}
         }
     }
+    if app.active_pane == crate::app::TuiPane::DiffReview
+        && app.composer.buffer.is_empty()
+        && !key.modifiers.contains(KeyModifiers::CONTROL)
+        && !key.modifiers.contains(KeyModifiers::ALT)
+        && key.code == KeyCode::Char('f')
+    {
+        let expanded = app.diff_review.toggle_boilerplate_hunks();
+        if expanded {
+            app.push_chat_line("[diff] Expanded boilerplate hunks.");
+        } else {
+            app.push_chat_line("[diff] Folded boilerplate hunks.");
+        }
+        return TuiLoopAction::Continue;
+    }
 
     match (key.code, key.modifiers) {
         (KeyCode::Char('q'), mods) if mods.contains(KeyModifiers::CONTROL) => {
@@ -816,6 +830,14 @@ pub fn dispatch_submitted_line(
                 DiffScopeMode::CumulativeUnreviewed => "CumulativeUnreviewed",
             };
             app.push_chat_line(&format!("[diff] Scope: {label}."));
+        }
+        "/diff-fold" => {
+            let expanded = app.diff_review.toggle_boilerplate_hunks();
+            if expanded {
+                app.push_chat_line("[diff] Expanded boilerplate hunks.");
+            } else {
+                app.push_chat_line("[diff] Folded boilerplate hunks.");
+            }
         }
         "/workers" | "/worker-status" | "/verify-self-test" | "/relay-probe" | "/mcp"
         | "/mcp-status" | "/mcp-probe" | "/mcp-grant" | "/mcp-revoke" | "/mcp-grants"

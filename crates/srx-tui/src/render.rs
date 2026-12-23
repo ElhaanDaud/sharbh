@@ -423,47 +423,109 @@ fn render_dag(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
 fn render_diff(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     let spec = app.theme.spec;
     let mut lines: Vec<Line<'_>> = Vec::new();
-    lines.push(Line::from(format!("Scope: {:?}", app.diff_review.scope)));
-    if app.diff_review.hunks.is_empty() {
+    let sections = app.diff_review.prioritized_sections();
+    if sections.is_empty() {
+        lines.push(Line::from(format!("Scope: {:?}", app.diff_review.scope)));
         lines.push(Line::from("No pending hunks."));
     } else {
-        for h in &app.diff_review.hunks {
-            let clean = app.scrub_text(h);
-            if clean.starts_with("@@") {
-                let role = spec.ansi().role_hunk;
-                lines.push(Line::from(Span::styled(
-                    clean,
-                    fg_style(
-                        role,
-                        spec.diff().hunk_fg,
-                        idx256_for_role(spec, role),
-                        app.output_cap,
-                    ),
-                )));
-            } else if clean.starts_with('+') && !clean.starts_with("+++") {
-                let role = spec.ansi().role_diff_add;
-                lines.push(Line::from(Span::styled(
-                    clean,
-                    fg_style(
-                        role,
-                        spec.diff().add_fg,
-                        idx256_for_role(spec, role),
-                        app.output_cap,
-                    ),
-                )));
-            } else if clean.starts_with('-') && !clean.starts_with("---") {
-                let role = spec.ansi().role_diff_del;
-                lines.push(Line::from(Span::styled(
-                    clean,
-                    fg_style(
-                        role,
-                        spec.diff().del_fg,
-                        idx256_for_role(spec, role),
-                        app.output_cap,
-                    ),
-                )));
-            } else {
-                lines.push(Line::from(clean));
+        let mut high = 0usize;
+        let mut normal = 0usize;
+        let mut boilerplate = 0usize;
+        for section in &sections {
+            match section.risk {
+                srx_kit::DiffHunkRisk::High => high += 1,
+                srx_kit::DiffHunkRisk::Normal => normal += 1,
+                srx_kit::DiffHunkRisk::Boilerplate => boilerplate += 1,
+            }
+        }
+        let fold_hint = if boilerplate > 0 {
+            " | f or /diff-fold: expand/fold"
+        } else {
+            ""
+        };
+        lines.push(Line::from(format!(
+            "Scope: {:?} | High: {high} | Std: {normal} | Folded: {boilerplate}{fold_hint}",
+            app.diff_review.scope
+        )));
+        let muted_style = fg_style(
+            spec.ansi().role_muted,
+            spec.chrome().fg_muted,
+            idx256_for_role(spec, spec.ansi().role_muted),
+            app.output_cap,
+        );
+        for section in &sections {
+            let show_header = sections.len() > 1 || section.risk != srx_kit::DiffHunkRisk::Normal;
+            if show_header {
+                let path_clean = app.scrub_text(&section.path);
+                let count = section.lines.len();
+                match section.risk {
+                    srx_kit::DiffHunkRisk::High => {
+                        lines.push(Line::from(Span::styled(
+                            format!("[HIGH] {path_clean} ({count} lines)"),
+                            safety_badge_style(spec, false, app.output_cap),
+                        )));
+                    }
+                    srx_kit::DiffHunkRisk::Normal => {
+                        lines.push(Line::from(Span::styled(
+                            format!("[STD] {path_clean} ({count} lines)"),
+                            muted_style,
+                        )));
+                    }
+                    srx_kit::DiffHunkRisk::Boilerplate => {
+                        if !app.diff_review.show_boilerplate_hunks {
+                            lines.push(Line::from(Span::styled(
+                                format!(
+                                    "[AUTO-FOLD] {path_clean} ({count} lines) — press f or /diff-fold to expand"
+                                ),
+                                muted_style,
+                            )));
+                            continue;
+                        }
+                        lines.push(Line::from(Span::styled(
+                            format!("[AUTO-FOLD] {path_clean} ({count} lines) [expanded]"),
+                            muted_style,
+                        )));
+                    }
+                }
+            }
+            for h in &section.lines {
+                let clean = app.scrub_text(h);
+                if clean.starts_with("@@") {
+                    let role = spec.ansi().role_hunk;
+                    lines.push(Line::from(Span::styled(
+                        clean,
+                        fg_style(
+                            role,
+                            spec.diff().hunk_fg,
+                            idx256_for_role(spec, role),
+                            app.output_cap,
+                        ),
+                    )));
+                } else if clean.starts_with('+') && !clean.starts_with("+++") {
+                    let role = spec.ansi().role_diff_add;
+                    lines.push(Line::from(Span::styled(
+                        clean,
+                        fg_style(
+                            role,
+                            spec.diff().add_fg,
+                            idx256_for_role(spec, role),
+                            app.output_cap,
+                        ),
+                    )));
+                } else if clean.starts_with('-') && !clean.starts_with("---") {
+                    let role = spec.ansi().role_diff_del;
+                    lines.push(Line::from(Span::styled(
+                        clean,
+                        fg_style(
+                            role,
+                            spec.diff().del_fg,
+                            idx256_for_role(spec, role),
+                            app.output_cap,
+                        ),
+                    )));
+                } else {
+                    lines.push(Line::from(clean));
+                }
             }
         }
     }

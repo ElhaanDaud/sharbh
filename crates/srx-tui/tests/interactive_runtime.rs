@@ -585,3 +585,83 @@ fn dag_pane_proposal_checklist_navigation_toggle_and_render() {
     );
     assert!(app.proposal_review.is_none());
 }
+
+#[test]
+fn diff_pane_risk_sorting_and_boilerplate_fold_toggle() {
+    let mut app = TuiApp::new();
+    let ctx = PathRedactionContext::default();
+    app.active_pane = srx_tui::TuiPane::DiffReview;
+    app.diff_review.hunks = vec![
+        "diff --git a/Cargo.lock b/Cargo.lock".to_owned(),
+        "@@ -1 +1 @@".to_owned(),
+        "+checksum = \"abc\"".to_owned(),
+        "diff --git a/src/lib.rs b/src/lib.rs".to_owned(),
+        "@@ -1 +1 @@".to_owned(),
+        "+pub fn ok() {}".to_owned(),
+        "diff --git a/policies/main.cedar b/policies/main.cedar".to_owned(),
+        "@@ -1 +1 @@".to_owned(),
+        "+permit(principal);".to_owned(),
+    ];
+
+    let mut term = ratatui::Terminal::new(ratatui::backend::TestBackend::new(180, 60))
+        .unwrap_or_else(|e| panic!("init diff terminal: {e}"));
+    term.draw(|f| srx_tui::render_app(f, &app))
+        .unwrap_or_else(|e| panic!("render folded diff: {e}"));
+    let folded: String = term
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect();
+    let high_pos = folded
+        .find("[HIGH] policies/main.cedar")
+        .unwrap_or_else(|| panic!("missing high section in {folded}"));
+    let std_pos = folded
+        .find("src/lib.rs")
+        .unwrap_or_else(|| panic!("missing normal section in {folded}"));
+    let bp_pos = folded
+        .find("[AUTO-FOLD] Cargo.lock")
+        .unwrap_or_else(|| panic!("missing boilerplate section in {folded}"));
+    assert!(high_pos < std_pos && std_pos < bp_pos);
+    assert!(!folded.contains("checksum = \"abc\""));
+
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Char('f'), KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    assert!(app.diff_review.show_boilerplate_hunks);
+
+    term.draw(|f| srx_tui::render_app(f, &app))
+        .unwrap_or_else(|e| panic!("render expanded diff: {e}"));
+    let expanded: String = term
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect();
+    assert!(expanded.contains("checksum = \"abc\""));
+    assert!(expanded.contains("[expanded]"));
+
+    for ch in "/diff-fold".chars() {
+        handle_key_event(
+            &mut app,
+            key(KeyCode::Char(ch), KeyModifiers::NONE),
+            &ctx,
+            None,
+            None,
+        );
+    }
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    assert!(!app.diff_review.show_boilerplate_hunks);
+}

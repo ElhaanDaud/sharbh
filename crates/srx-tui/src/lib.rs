@@ -27,8 +27,8 @@ pub use app::{
     ContextSegment, ContextSegmentKind, DEFAULT_UNDO_TOAST_TTL_MS, DiffReviewController,
     DiffScopeMode, LayoutMode, LeaderGroup, LeaderHud, NerdFontGlyphAudit, PlanViewMode,
     ResourceMetricKind, ResourceSparkline, SlashCommandResult, SubmitAction, TuiApp, TuiDiffReview,
-    TuiError, TuiOverlay, TuiPane, UndoToast, WorkerDiagState, sanitize_terminal_text,
-    verify_nerd_font_glyph_palette,
+    TuiDiffSection, TuiError, TuiOverlay, TuiPane, UndoToast, WorkerDiagState,
+    sanitize_terminal_text, verify_nerd_font_glyph_palette,
 };
 pub use daemon::DaemonBridge;
 pub use render::{

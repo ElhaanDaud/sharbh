@@ -489,14 +489,82 @@ pub trait DiffReviewController: Send + Sync {
     fn restore_toast(&mut self, toast_id: [u8; 16]) -> Result<(), TuiError>;
 }
 
+/// Risk-classified unified diff section inside [`TuiDiffReview`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TuiDiffSection {
+    pub path: String,
+    pub risk: srx_kit::DiffHunkRisk,
+    pub lines: Vec<String>,
+}
+
 /// In-memory diff review controller for `srx-tui`.
 #[derive(Clone, Debug, Default)]
 pub struct TuiDiffReview {
     pub scope: DiffScopeMode,
     pub hunks: Vec<String>,
+    pub show_boilerplate_hunks: bool,
     pub active_toast: Option<UndoToast>,
     saved_hunks: Vec<String>,
     next_toast_seq: u8,
+}
+
+impl TuiDiffReview {
+    /// Toggles visibility of auto-folded boilerplate diff sections.
+    pub fn toggle_boilerplate_hunks(&mut self) -> bool {
+        self.show_boilerplate_hunks = !self.show_boilerplate_hunks;
+        self.show_boilerplate_hunks
+    }
+
+    /// Groups `self.hunks` by file header and stably sorts sections by risk (`High` -> `Normal` -> `Boilerplate`).
+    pub fn prioritized_sections(&self) -> Vec<TuiDiffSection> {
+        if self.hunks.is_empty() {
+            return Vec::new();
+        }
+        let mut raw_sections: Vec<(String, Vec<String>)> = Vec::new();
+        let mut cur_path = "diff".to_owned();
+        let mut cur_lines: Vec<String> = Vec::new();
+
+        for line in &self.hunks {
+            if let Some(rest) = line.strip_prefix("diff --git ") {
+                if !cur_lines.is_empty() {
+                    raw_sections.push((
+                        std::mem::take(&mut cur_path),
+                        std::mem::take(&mut cur_lines),
+                    ));
+                }
+                cur_path = rest
+                    .split_once(" b/")
+                    .map(|(_, b)| b.trim())
+                    .unwrap_or_else(|| rest.trim())
+                    .to_owned();
+                cur_lines.push(line.clone());
+            } else {
+                if cur_path == "diff"
+                    && let Some(path) = line.strip_prefix("+++ b/")
+                {
+                    let trimmed = path.trim();
+                    if !trimmed.is_empty() {
+                        cur_path = trimmed.to_owned();
+                    }
+                }
+                cur_lines.push(line.clone());
+            }
+        }
+        if !cur_lines.is_empty() {
+            raw_sections.push((cur_path, cur_lines));
+        }
+
+        let mut sections: Vec<TuiDiffSection> = raw_sections
+            .into_iter()
+            .map(|(path, lines)| {
+                let joined = lines.join("\n");
+                let risk = srx_kit::classify_hunk_risk(&path, &joined);
+                TuiDiffSection { path, risk, lines }
+            })
+            .collect();
+        sections.sort_by_key(|s| s.risk);
+        sections
+    }
 }
 
 impl DiffReviewController for TuiDiffReview {
