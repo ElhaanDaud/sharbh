@@ -1927,6 +1927,42 @@ done\n",
         assert!(!lower.contains("style=\""));
         assert!(!lower.contains("<button"));
 
+        // 6a. Authenticated sandboxed ui:// iframe route.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let iframe_ok = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/plugins/iframe?id=demo/web-e2e&uri=ui://demo/web-e2e/panel&title=Live+Widget",
+            &[("Authorization", &obs_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(iframe_ok.status, 200, "{}", iframe_ok.body);
+        assert!(iframe_ok.body.contains("sandbox=\"allow-scripts\""));
+        assert!(!iframe_ok.body.contains("allow-same-origin"));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let iframe_bad_uri = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/plugins/iframe?id=demo/web-e2e&uri=javascript:alert(1)",
+            &[("Authorization", &obs_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(iframe_bad_uri.status, 400, "{}", iframe_bad_uri.body);
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let iframe_missing = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/plugins/iframe?id=demo/missing&uri=ui://demo/missing/panel",
+            &[("Authorization", &obs_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(iframe_missing.status, 403, "{}", iframe_missing.body);
+
         // 6b. Freshly paired workspace page embeds the read-only plugin panel with demo/web-e2e.
         let h = spawn_one_shot(Arc::clone(&server));
         let ws_after = send_http(addr, "POST", "/pair/local", &[], "");

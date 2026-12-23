@@ -1,6 +1,7 @@
 //! Bounded out-of-process IPC protocol for `srx-webview` (zero password-vault opcodes).
 
 use crate::pdf::render_pdf_visual_preview;
+use crate::plugin_frame::{PluginUiFrameSpec, validate_plugin_ui_frame_mount};
 use crate::preview::{LinkPreviewRequest, validate_link_preview_request};
 use crate::profile::{FrameElementSpec, IsolatedWebviewEngine};
 use crate::types::{BrowserProfileId, ElementRef, WebviewError, WebviewPolicy};
@@ -56,6 +57,9 @@ pub enum WebviewIpcRequest {
     },
     InspectLogs {
         profile: BrowserProfileId,
+    },
+    ValidatePluginUiFrame {
+        spec: PluginUiFrameSpec,
     },
 }
 
@@ -231,6 +235,15 @@ pub fn dispatch_ipc_request(
             },
             Err(e) => WebviewIpcResponse::failure(e),
         },
+        WebviewIpcRequest::ValidatePluginUiFrame { spec } => {
+            match validate_plugin_ui_frame_mount(&spec) {
+                Ok(grant) => match serde_json::to_value(grant) {
+                    Ok(val) => WebviewIpcResponse::success(val),
+                    Err(e) => WebviewIpcResponse::failure(WebviewError::Ipc(e.to_string())),
+                },
+                Err(e) => WebviewIpcResponse::failure(e),
+            }
+        }
     }
 }
 

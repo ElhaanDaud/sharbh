@@ -1680,6 +1680,13 @@ pub fn check_working_code_readiness(
         .current_dir(repo_root);
     package::run_cmd(smoke_def005, "srx-drive def005 --json")?;
 
+    let mut smoke_ver_plug_01 = Command::new(&cargo);
+    smoke_ver_plug_01
+        .env("PATH", &path_env)
+        .args(["run", "-p", "srx-drive", "--", "ver-plug-01", "--json"])
+        .current_dir(repo_root);
+    package::run_cmd(smoke_ver_plug_01, "srx-drive ver-plug-01 --json")?;
+
     Ok(())
 }
 

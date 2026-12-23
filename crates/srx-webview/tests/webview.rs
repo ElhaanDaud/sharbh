@@ -481,3 +481,54 @@ fn webview_host_trait_is_object_safe_and_vault_free() {
     let engine = IsolatedWebviewEngine::default();
     let _host: &dyn WebviewHost = &engine;
 }
+
+#[test]
+fn ipc_validates_plugin_ui_frame_and_blocks_revoked_or_https() {
+    let engine = IsolatedWebviewEngine::default();
+    let valid_req = srx_webview::WebviewIpcRequest::ValidatePluginUiFrame {
+        spec: srx_webview::PluginUiFrameSpec {
+            plugin_id: "acme/widget".to_owned(),
+            widget_uri: "ui://acme/widget/panel".to_owned(),
+            title: "Acme Widget".to_owned(),
+            max_payload_bytes: 16_384,
+            plugin_active: true,
+            plugin_revoked: false,
+            trust_rank: srx_proto::TrustRank::VerifiedArtifact,
+        },
+    };
+    let valid_bytes = serde_json::to_vec(&valid_req).unwrap_or_default();
+    let ok_resp = srx_webview::dispatch_ipc_json(&engine, &valid_bytes);
+    assert!(ok_resp.ok, "unexpected error: {:?}", ok_resp.error);
+    let payload = ok_resp.payload.unwrap_or_default();
+    assert_eq!(payload["allow_vault_autofill"], false);
+    assert_eq!(payload["allow_downloads"], false);
+    assert_eq!(payload["sandbox_attr"], "allow-scripts");
+
+    for (plugin_revoked, widget_uri) in [
+        (true, "ui://acme/widget/panel"),
+        (false, "https://evil.example/w"),
+    ] {
+        let bad_req = srx_webview::WebviewIpcRequest::ValidatePluginUiFrame {
+            spec: srx_webview::PluginUiFrameSpec {
+                plugin_id: "acme/widget".to_owned(),
+                widget_uri: widget_uri.to_owned(),
+                title: "Acme Widget".to_owned(),
+                max_payload_bytes: 16_384,
+                plugin_active: true,
+                plugin_revoked,
+                trust_rank: srx_proto::TrustRank::VerifiedArtifact,
+            },
+        };
+        let bad_bytes = serde_json::to_vec(&bad_req).unwrap_or_default();
+        let err_resp = srx_webview::dispatch_ipc_json(&engine, &bad_bytes);
+        assert!(!err_resp.ok);
+        assert!(
+            err_resp
+                .error
+                .as_deref()
+                .is_some_and(|e| e.contains("plugin UI frame policy denied")),
+            "unexpected error: {:?}",
+            err_resp.error
+        );
+    }
+}

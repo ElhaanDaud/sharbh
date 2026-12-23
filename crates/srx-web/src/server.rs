@@ -38,7 +38,8 @@ use crate::security::{
 use crate::ui::{
     PolicyProbeInput, TvWallboardView, WorkspaceView, build_app_css, build_icons_sprite_svg,
     render_error_page, render_marketplace_page, render_pairing_page, render_plugin_catalog_html,
-    render_slug_page, render_tv_wallboard, render_workspace_page,
+    render_sandboxed_plugin_iframe_html, render_slug_page, render_tv_wallboard,
+    render_workspace_page,
 };
 use crate::workspace::{
     WorkspaceDiffView, WorkspaceEntry, WorkspacePlanBoard, WorkspaceSearchHit,
@@ -5841,6 +5842,89 @@ fn dispatch(
                             200,
                             render_plugin_catalog_html(resp.safe_mode, &resp.plugins, &slots),
                         )
+                    }
+                    Err(err) => HttpResponse::err_json(&err),
+                },
+                None => HttpResponse::err_json(&WebError::BadRequest(
+                    "No --state-dir configured.".to_owned(),
+                )),
+            }
+        }
+        ("GET", "/api/v1/daemon/plugins/iframe") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let active = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_some();
+            if !active {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            let Some(plugin_id) = req.query.get("id").map(|s| s.as_str()) else {
+                return HttpResponse::err_json(&WebError::BadRequest(
+                    "Missing required plugin id query parameter.".to_owned(),
+                ));
+            };
+            let Some(widget_uri) = req.query.get("uri").map(|s| s.as_str()) else {
+                return HttpResponse::err_json(&WebError::BadRequest(
+                    "Missing required widget uri query parameter.".to_owned(),
+                ));
+            };
+            if plugin_id.is_empty()
+                || plugin_id.len() > 128
+                || !plugin_id.contains('/')
+                || plugin_id.contains("..")
+                || plugin_id
+                    .chars()
+                    .any(|c| c.is_control() || is_bidi_override(c))
+            {
+                return HttpResponse::err_json(&WebError::BadRequest(
+                    "Invalid plugin id query parameter.".to_owned(),
+                ));
+            }
+            let title = req
+                .query
+                .get("title")
+                .map(|s| s.as_str())
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(plugin_id);
+            match &cfg.state_dir {
+                Some(sd) => match list_daemon_plugins(sd) {
+                    Ok(resp) => {
+                        if resp.safe_mode {
+                            return HttpResponse::err_json(&WebError::Forbidden(
+                                "Plugin ui:// iframes are disabled in safe mode.".to_owned(),
+                            ));
+                        }
+                        let Some(plugin) = resp.plugins.iter().find(|p| p.plugin_id == plugin_id)
+                        else {
+                            return HttpResponse::err_json(&WebError::Forbidden(
+                                "Plugin is not installed.".to_owned(),
+                            ));
+                        };
+                        let is_active =
+                            matches!(plugin.state, srx_proto::PluginLifecycleState::Active);
+                        let is_revoked =
+                            matches!(plugin.state, srx_proto::PluginLifecycleState::Revoked);
+                        let manifest = srx_proto::McpAppManifest {
+                            mcp_server_id: plugin.plugin_id.clone(),
+                            widget_uri: widget_uri.to_owned(),
+                            title: title.to_owned(),
+                            max_payload_bytes: srx_kit::MAX_WIDGET_FRAME_BYTES as u32,
+                            requires_iframe: true,
+                            fallback_schema_ver: 1,
+                        };
+                        match render_sandboxed_plugin_iframe_html(&manifest, is_active, is_revoked)
+                        {
+                            Ok(html) => HttpResponse::html(200, html),
+                            Err(err) => HttpResponse::err_json(&err),
+                        }
                     }
                     Err(err) => HttpResponse::err_json(&err),
                 },
