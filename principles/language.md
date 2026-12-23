@@ -44,13 +44,13 @@ Sharbh builds its host kernel, daemon, workers, and UI on one mainstream, memory
 
 * Rewriting `srxd` or `srx-ui` in a preview-stage, single-architecture, or un-audited language.
 * Forcing user repositories off Rust, Python, TypeScript, or Go onto a bespoke language.
-* Bundling source-available compilers or un-audited license exceptions inside core `MIT` archives.
+* Bundling source-available compilers or un-audited license exceptions inside core `Apache-2.0` archives.
 * Blocking `srx-editor` typing on uncached formal-proof runs.
 
 ## 5. Trade-Offs and Conflict Precedence
 
 * **Accepted costs:** Out-of-process `Interop` incurs IPC serialization and external version-tracking overhead compared to an in-process compiler query engine. Coarse AST cache keys can miss transitive dependency invalidations until full merge checks run.
-* **Conflict precedence:** Under `M-01` in [principles/README.md](./README.md), `P-11` sits in Rank 3. `P-01` (clean-room `MIT` Rust) and `P-06` (evidence-gated restraint) govern excluded Track B (`srx-sn`) advancement under [ADR-0009](../adr/0009-shulini.md). Fast `VerifyLane 0` feedback pairs cleanly with local repair loops in `P-13`.
+* **Conflict precedence:** Under `M-01` in [principles/README.md](./README.md), `P-11` sits in Rank 3. `P-01` (clean-room `Apache-2.0` Rust; Track B `sn-base` adds `WITH LLVM-exception`) and `P-06` (evidence-gated restraint) govern excluded Track B (`srx-sn`) advancement under [ADR-0009](../adr/0009-shulini.md). Fast `VerifyLane 0` feedback pairs cleanly with local repair loops in `P-13`.
 
 ## 6. Evidence Base
 

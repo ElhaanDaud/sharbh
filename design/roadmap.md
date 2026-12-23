@@ -15,7 +15,7 @@
 * **ORCA-core + Antigravity + RSCode + Zed + OpenCode + T3 Code parity + Mobile + Verify/Index first release:** `v0.1.0` ships a 3-OS (`macOS`, `Linux`, `Windows`) Desktop + TUI + Web + Mobile/Relay ADE with out-of-process browser, schedules, IDE modalities, verification, RSCode IDE parity, Zed Editor parity, OpenCode parity, and T3 Code control-plane parity (`38` crates).
 * **Self-hosting gate:** Checkpoint `0C` (`19` crates) ships a complete 3-OS TUI + `srx-agent` + `srx-vcs` loop. Sharbh builds `0D` and `0E` inside Sharbh.
 * **All twenty ADRs accepted:** Keep `srxd`/`srx-pty` split, `gpui`, `loro`, SQLite FTS5, `ropey`, `alacritty_terminal`, `opencode-ai`, `0G` pure-Rust `srx-wasm`/`srx-wit` + `v0.4.0` `wasmtime` AOT (`ADR-0007`, `ADR-0015`), optional `nvx` microVM `Interop` (`ADR-0008`), `Sharbh Hub` (`ADR-0014`), blobs/airgap/proximity (`ADR-0016`–`ADR-0018`), sole `Apache-2.0` licensing (`ADR-0019`), and zero-entitlement commercial boundary (`ADR-0020`).
-* **No premature runtime scaffolding:** `crates/srx-xtask`, `crates/srx-docgen`, `crates/srx-track`, `crates/srx-flow`, `crates/srx-research`, `crates/srx-dossier`, and `crates/srx-site` run as standalone repository-tooling packages (`--manifest-path crates/<name>/Cargo.toml`) excluded from the runtime Cargo workspace. Runtime `v0.1.0` crates (`srx-proto`..`srx-mobile`) start at Checkpoint `0A`.
+* **No premature runtime scaffolding:** `9` standalone repository-tooling packages (`crates/srx-xtask`, `crates/srx-docgen`, `crates/srx-font`, `crates/srx-track`, `crates/srx-flow`, `crates/srx-research`, `crates/srx-dossier`, `crates/srx-site`, `crates/srx-pitch`) and `3` non-tool excluded crates (`srx-pqc-sys`, `srx-arcade`, `srx-arcade-sys`) run outside the runtime Cargo workspace (`12` excluded first-party crates total, `--manifest-path crates/<name>/Cargo.toml`). Runtime `v0.1.0` crates (`srx-proto`..`srx-mobile`) start at Checkpoint `0A`.
 * **Exact crate conservation:** All `44` crates and binaries from [architecture.md](./architecture.md) map across four minor releases (`38 + 3 + 0 + 3 = 44`).
 * **Fail-closed safety floor:** `v0.1.0` ships zero silent downgrades, zero default Full Access, zero plaintext secrets, and zero auto-trusted repository configs.
 
@@ -136,7 +136,7 @@ flowchart LR
 * `srx-tui`, `srx-llm`, `srx-agent`, `srx-vcs`, `srx-mcp`, and `srx-lint` build and pass on macOS, Linux, and Windows.
 * `ByoExecutionTier` (`NativeCedar`, `ByoProxyInjected`, opt-in `ByoOAuthEscrow`) and `FencedSessionPivot` (`hooks > OSC 7501` 2-minute fallback) pass tests.
 * `srx-vcs` passes CoW worktree cloning (`clonefile`, `FICLONE`, Windows Dev Drive ReFS `FSCTL_DUPLICATE_EXTENTS_TO_FILE`, NTFS fallback) and `PlainFolder` config restriction.
-* `V-LLM-01..08` and `V-AGT-01..07`, `10`, `12` pass. `cargo xtask package --target cli` bundles all `8` `v0.1.0` CLI binaries (`srx` unifies CLI and TUI).
+* `V-LLM-01..08` and `V-AGT-01..07`, `10`, `12` pass. `cargo xtask package --target cli` bundles all `9` `v0.1.0` CLI binaries (`srx` unifies CLI and TUI).
 * Sharbh builds and tests Checkpoints `0D` and `0E` inside Sharbh itself.
 
 ### Checkpoint `0D` (`v0.1.0-alpha.1` First Usable Desktop ADE — +4 = 23 Crates)
