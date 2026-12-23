@@ -14,7 +14,7 @@ The repository stays at the current `VERSION` until Checkpoint `0A` starts.
 
 ```mermaid
 flowchart LR
-    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-199)"]
+    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-202)"]
     R["RSCode (Apache-2.0, 1.151.0.4)"] --> F
     C["OpenCode v2.6.4 (MIT)"] --> F
     Z["Zed (Clean-Room Apache-2.0 Spec)"] --> F
@@ -335,6 +335,16 @@ All rows below land clean-room `Apache-2.0` pure Rust inside the frozen `44`-cra
 | `FF-197` | Pre-pack `StreamingSecretScrubber`, `ExportScanClass`, single-use `AirgapExportReceipt`, and `KERNEL_V6_USER_VERSION = 6` (`consumed_receipts`, `quarantine_imports`) | [ADR-0017](../adr/0017-airgap.md), [design/airgap.md](../design/airgap.md) | `srx-sandbox`, `srx-store`, `srx-kernel`, `srx` | `v0.2.0` | Supersede. Store zero secret prefix hashes; seal locally before committing receipts; keep `srx-audit.db` frozen at `user_version = 1`. |
 | `FF-198` | Fail-closed `srx doctor --airgap` (`--sarif`, `--json`, `--advisory`), fixed-path `bwrap`/`container` probes, Linux `"up"`/`"unknown"` and IPv4/IPv6 default route checks, and `HostRadioProbe` | [ADR-0017](../adr/0017-airgap.md), [design/airgap.md](../design/airgap.md) | `srx-sandbox-sys`, `srx-sandbox`, `srx` | `v0.2.0` | Supersede. Exit precedence `13 > 10 > 12 > 11 > 0`; zero `CoreBluetooth` linkage; never print proxy env values. |
 | `FF-199` | Manifest-first single-pass `0700` quarantine (`srx bundle {export,inspect,import,promote,discard}`, `srx depot sync`), Lane A local pre-import `Cargo.lock` pins, Lane B ANSI/BiDi stripping, and `HardenedGitRunner` | [ADR-0017](../adr/0017-airgap.md), [design/airgap.md](../design/airgap.md) | `srx-sys`, `srx-onnx`, `srx-vcs`, `srx` | `v0.2.0` | Supersede. Omit two-pass `srx bundle verify`; reuse `is_allowed_hub_spdx`; block multi-file ONNX external data from Lane A. |
+
+### 10.8 Orthogonal BLE 5 Proximity Mesh (`ADR-0018`, `FF-200`–`FF-202`)
+
+All rows below land clean-room `Apache-2.0` pure Rust inside the frozen `44`-crate workspace behind default-off `--features proximity-ble`.
+
+| ID | Capability | Source Lineage | Owner Crate(s) | Milestone | Reuse Posture & Security Rule |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `FF-200` | Desktop GATT-only `srx-proximity` worker (`--features proximity-ble`), `srxd` `ProximitySupervisor`, `deny.toml` bans (`btleplug`, `bluer`, `libdbus-sys`), and `srx-sandbox-sys --features proximity-os` seam | [ADR-0018](../adr/0018-proximity.md), [design/proximity.md](../design/proximity.md) | `srx-collab`, `srxd`, `srx-sandbox-sys` | `v0.3.0` | Supersede. Disabled systems incur `0 MiB` idle RSS; keep `srxd`, `srx-ui`, and `Prangri` free of BLE and D-Bus libs. |
+| `FF-201` | `ForegroundManual` session-TTL pairing (`4 h` default, `24 h` max), `Cedar` `inv-13d` + `inv-14a`, `ProximityConfig`, and `srx proximity {enable,disable,status,pair,enqueue}` CLI | [ADR-0018](../adr/0018-proximity.md), [design/proximity.md](../design/proximity.md) | `srx-proto`, `srx-policy`, `srx-kernel`, `srx` | `v0.3.0` | Supersede. `AirgapLocal` forbids proximity; enforce `0x2A00` and controller-power disclosures; reject `CarrierRelay` in v1. |
+| `FF-202` | `WanFrame`/`MailboxEntry`/`X25519`+`ChaCha20-Poly1305`/`SSHSIG` sealing, `bao-tree` `1–4 KiB` SACK resume (`64/256 KiB` caps), and aggregated `AuditCategory::ProximityDtn` rollups | [ADR-0018](../adr/0018-proximity.md), [design/proximity.md](../design/proximity.md) | `srx-collab`, `srx-store`, `srx-telemetry` | `v0.3.0` | Supersede. Zero per-packet reject rows in `srx-audit.db`; print `srx bundle export --change <id>` above `256 KiB`; keep `SRX_MOBILE_ABI_VERSION = 1` frozen. |
 
 ---
 

@@ -9,6 +9,7 @@ pub mod market;
 pub mod mcp_diag;
 pub mod opencode;
 pub mod orchestration;
+pub mod proximity;
 pub mod pty_mgr;
 pub mod server;
 pub mod sup;

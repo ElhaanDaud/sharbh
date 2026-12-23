@@ -18,6 +18,7 @@ mod open_cli;
 mod opencode_cli;
 mod orca_cli;
 mod plugin;
+mod proximity;
 mod report;
 mod t3_cli;
 mod update;
@@ -406,6 +407,11 @@ enum PlatformCommands {
     Depot {
         #[command(subcommand)]
         cmd: Box<airgap::DepotCommand>,
+    },
+    /// Manage default-off foreground BLE 5 proximity mesh sessions.
+    Proximity {
+        #[command(subcommand)]
+        cmd: Box<proximity::ProximityCommand>,
     },
     /// Verify Sharbh Gateway attestations, headers, and pack admission offline.
     Gateway {
@@ -1619,6 +1625,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             PlatformCommands::Blob { cmd } => Ok(blob::cmd_blob(*cmd)),
             PlatformCommands::Bundle { cmd } => Ok(airgap::cmd_bundle(*cmd)),
             PlatformCommands::Depot { cmd } => Ok(airgap::cmd_depot(*cmd)),
+            PlatformCommands::Proximity { cmd } => Ok(proximity::cmd_proximity(*cmd)),
             PlatformCommands::Gateway { action } => Ok(gateway::cmd_gateway(*action)),
             PlatformCommands::Route { action } => Ok(cmd_route(*action)),
             PlatformCommands::Llm { action } => Ok(cmd_llm(*action)),

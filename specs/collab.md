@@ -950,6 +950,19 @@ pub trait RelayPushTransport: Send + Sync {
 | :--- | :--- | :--- | :--- |
 | `RLY-05` | `srx-relay` | Replay claimed `/r/<slug>`, claim expired `121 s` slug, exceed `10 req/min`, open `17th` tunnel for one `NodeID`, and dial unpinned host | Rejects replay, expiry (`SRX-WEB-E02`), flood, excess tunnel, and unpinned destination before forward. |
 
+### 6.6 Orthogonal BLE 5 Proximity Mesh (`ADR-0018`, `FF-200`–`FF-202`)
+
+Desktop v1 hosts the lazy `srx-proximity` worker binary inside `crates/srx-collab` behind non-default `--features proximity-ble`. Disabled systems run zero worker processes (`0 MiB` idle RSS).
+
+* **Framing and crypto (`srx_collab::dtn`):** Reuses `WanFrame` (`0x0A0E`), `MailboxEntry`, `SSHSIG`, and pure-Rust constant-time RFC 7748 `X25519` + `HKDF-SHA256` + `ChaCha20-Poly1305` (zero `unsafe`).
+* **Verified chunking and resume:** Uses `bao-tree` (`1–4 KiB` leaves) with bounded `512`-leaf SACK resume, `<= 512 B` ATT fragments, `64 KiB` default cap, `256 KiB` hard cap (`--confirm-large`), and `srx bundle export --change <id>` fallback guidance.
+* **Frozen mobile ABI:** `crates/srx-mobile/src/ffi.rs` stays unchanged at `SRX_MOBILE_ABI_VERSION = 1` (`8` exported symbols).
+* **TTL and rollups:** `SessionTtlGuard` enforces monotonic and wall-clock TTL (`4 h` default, `24 h` max). `ProximityAuditRollup` flushes privacy-safe counters to `AuditCategory::ProximityDtn`.
+
+| ID | Component | Test / Fault Case | Pass Criterion |
+| :--- | :--- | :--- | :--- |
+| `CLB-11` | `srx-collab` (`proximity-ble`) | Test `WanFrame`/`X25519`/`SSHSIG` round-trip, `bao-tree` `1–4 KiB` drop + corrupt resume, `<= 512 B` ATT cap, wall-clock wake-up TTL, and `srx-proximity --self-test --json` | Tampered/revoked/expired frames fail closed; SACK resumes cleanly; `srx-mobile` stays at `8` symbols and `SRX_MOBILE_ABI_VERSION = 1`. |
+
 ---
 
 ## Research Evidence Base

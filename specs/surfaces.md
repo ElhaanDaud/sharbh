@@ -1342,11 +1342,18 @@ pub trait ComputerControl: Send + Sync {
 * **Lane B terminal sanitization:** `strip_terminal_hazards` strips ANSI CSI/OSC escapes, BiDi override characters, invisible format characters, and unsafe ASCII control bytes before Lane B display or promotion.
 * **`Prangri` offline parity:** Air-gap status views cross `StranglerSeam` (`srx-kit` `ViewModel`/`UiIntent`, `G16` additive decoders). Both `gpui` and `srx-sbc` render offline with zero network calls, zero web fonts, and zero `depot` or `CoreBluetooth` linkage.
 
+### 6.2 Orthogonal Proximity Mesh CLI and `Prangri` Wall (`ADR-0018`, `FF-200`–`FF-202`)
+
+* **`srx proximity` CLI:** Exposes `enable`, `disable`, `status`, `pair`, and `enqueue` without linking `proximity-ble`, `bao-tree`, `zbus`, `CoreBluetooth`, or `libdbus-sys` into `srx` or `srxd`.
+* **Disclosures and fallback:** Emits plain-English `0x2A00` hostname and OS controller-power notices. Rejects payloads above `256 KiB` with `srx bundle export --change <id>`. Enforces `--confirm-large` for `64–256 KiB`.
+* **`Prangri` zero-BLE wall:** `srx-sbc` and `srx-gui` never link BLE or D-Bus libraries. Radio badge (`BLE:ACTIVE`) and TTL state cross `StranglerSeam` (`srx-kit` `ViewModel`/`UiIntent`) with zero macOS TCC prompts.
+
 | Verification ID | Crate | Fault / Test Case | Pass Criterion |
 | :--- | :--- | :--- | :--- |
 | `VER-SURF-67` | `srx-web`, `srx-relay` | Probe Document vs. Worker CSP headers, abort QR modal mid-scan, inject `SRX-WEB-E01..E05`, and check cross-origin storage isolation. | Top-level `index.html` locks `connect-src 'self'`; Worker scopes `connect-src` to pinned relays; `MediaStreamTrack.stop()` fires immediately; zero shared cookies or storage with `sharbh.dev`. |
 | `VER-SURF-68` | `srx-editor`, `srx-index`, `srx-kit`, `srx-ui`, `srx-debug`, `srx-webview`, `srx-wasm` | Run Checkpoint `0G` RSCode pure-Rust IDE parity checks across `FF-145`–`FF-154`. | Undo/redo, find/replace, folding, brackets, wrap, snippets, 3-way merge, JSON-RPC 2.0 LSP, `EditorGrid`, Quick Open, DAP, Test Explorer, Notebooks, out-of-process Webview, and `WASI 0.3` plugins pass with zero Bun/Node `exthost` or `libwebkit` in `srx-ui`. |
 | `VER-SURF-69` | `srx`, `srx-sys`, `srx-sandbox-sys`, `srxd` | Run `airgap_cli.rs` (`--help` omits `verify`, proxy redaction, `--advisory`, encoded secrets, opaque block, unlinked PQC refusal, `inspect` caps) and check `cargo tree -p srxd -e features`. | All CLI checks pass; `srxd` links zero `depot`, `pqc-compsig`, or `CoreBluetooth` dependencies. |
+| `VER-SURF-70` | `srx`, `srxd`, `srx-ui` | Run `proximity_cli.rs` (`AirgapLocal` deny, TTL wake-up stop, `64/256 KiB` caps, privacy-safe JSON, `0x2A00` disclosure) and check `srxd`/`srx`/`srx-ui` feature trees. | All CLI checks pass; `srxd`, `srx`, and `srx-ui` link zero `proximity-ble`, `bao-tree`, `zbus`, `CoreBluetooth`, or `libdbus-sys`. |
 
 ---
 
