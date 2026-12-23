@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
 
+pub mod file_icons;
 pub mod glyphs;
 pub mod ir;
 pub mod nerd_vectors;
@@ -16,14 +17,19 @@ pub mod theme;
 pub mod trinity_vectors;
 pub mod ui_icons;
 
+pub use file_icons::{
+    FILE_ICON_SPECS, FileIcon, FileIconSpec, FileTint, MAX_FILE_ICON_PATH_BYTES, ResolvedFileIcon,
+    lookup_file_icon, resolve_file_icon, total_file_vector_bytes,
+};
 pub use glyphs::{
     GlyphGroup, GlyphSpec, IconMode, SHARBH_PUA_END, SHARBH_PUA_START, group_specs,
     resolve_reduced_motion, total_embedded_bytes,
 };
 pub use ir::{
     IconStyle, IrError, OpticalSize, PaintMode, TessellatedFill, TessellatedIcon,
-    TessellatedStroke, VectorCmd, VectorIter, render_svg, render_svg_inner, render_svg_sprite,
-    render_svg_symbol, tessellate_icon, validate_bytecode,
+    TessellatedStroke, VectorCmd, VectorIter, is_bidi_control, render_android_vector_drawable,
+    render_svg, render_svg_inner, render_svg_sprite, render_svg_symbol, tessellate_icon,
+    validate_bytecode,
 };
 pub use nerd_vectors::{
     NERD_V3_COMPAT_VECTORS, lookup_nerd_vector, total_nerd_vector_bytes, unique_nerd_vector_bytes,
@@ -35,7 +41,7 @@ pub use palette::{
 pub use repo_icon::{
     MAX_JPEG_SEGMENTS, MAX_REPO_ICON_DIM, MAX_REPO_ICON_RASTER_BYTES, MAX_REPO_ICON_SVG_BYTES,
     MAX_REPO_ICON_SVG_DEPTH, MAX_REPO_ICON_SVG_ELEMENTS, REPO_ICON_CANDIDATES, RepoIconError,
-    RepoIconFormat, ValidatedRepoIcon, is_bidi_control, select_repo_icon, validate_repo_icon,
+    RepoIconFormat, ValidatedRepoIcon, select_repo_icon, validate_repo_icon,
 };
 pub use trinity_vectors::{TRINITY_VECTORS, lookup_trinity_vector, total_trinity_vector_bytes};
 pub use ui_icons::{UI_ICON_SPECS, UiIcon, UiIconSpec, lookup_ui_icon, total_ui_vector_bytes};
@@ -206,11 +212,12 @@ impl TrinityIcon {
     }
 }
 
-/// Unified typed identifier covering Tier 1 (`TrinityIcon`) and Tier 2 (`UiIcon`).
+/// Unified typed identifier covering Tier 1 (`TrinityIcon`) and Tier 2 (`UiIcon`, `FileIcon`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum IconId {
     Trinity(TrinityIcon),
     Ui(UiIcon),
+    File(FileIcon),
 }
 
 impl IconId {
@@ -220,6 +227,7 @@ impl IconId {
         match self {
             Self::Trinity(icon) => icon.id(),
             Self::Ui(icon) => icon.id(),
+            Self::File(icon) => icon.id(),
         }
     }
 
@@ -229,6 +237,7 @@ impl IconId {
         match self {
             Self::Trinity(icon) => icon.vector(),
             Self::Ui(icon) => icon.vector(),
+            Self::File(icon) => icon.vector(),
         }
     }
 
@@ -238,6 +247,7 @@ impl IconId {
         match self {
             Self::Trinity(icon) => icon.spec().a11y_label,
             Self::Ui(icon) => icon.a11y_label(),
+            Self::File(icon) => icon.a11y_label(),
         }
     }
 
@@ -254,13 +264,34 @@ impl IconId {
     }
 }
 
-/// Looks up packed vector bytecode across Trinity (`55`), UI Chrome (`150`), and Nerd v3 (`421`).
+/// Resolves a non-alarm [`FileTint`] onto the active theme's [`theme::SyntaxTokens`].
+#[must_use]
+pub const fn resolve_file_tint(tint: FileTint, syntax: &theme::SyntaxTokens) -> theme::Rgba8 {
+    match tint {
+        FileTint::Keyword => syntax.keyword,
+        FileTint::KeywordControl => syntax.keyword_control,
+        FileTint::Function => syntax.function,
+        FileTint::TypeName => syntax.type_name,
+        FileTint::String => syntax.string,
+        FileTint::Number => syntax.number,
+        FileTint::Constant => syntax.constant,
+        FileTint::Comment => syntax.comment,
+        FileTint::Operator => syntax.operator,
+        FileTint::Property => syntax.property,
+        FileTint::Attribute => syntax.attribute,
+        FileTint::MacroCall => syntax.macro_call,
+        FileTint::Tag => syntax.tag,
+    }
+}
+
+/// Looks up packed vector bytecode across Trinity (`55`), UI (`150`), File (`100`), and Nerd v3 (`421`).
 #[must_use]
 pub fn lookup_any_vector(id: &str) -> Option<&'static [u8]> {
     DefaultIconRegistry::new()
         .lookup(id)
         .map(|s| s.vector)
         .or_else(|| lookup_ui_icon(id).map(|s| s.vector))
+        .or_else(|| lookup_file_icon(id).map(|s| s.vector))
         .or_else(|| lookup_nerd_vector(id))
 }
 

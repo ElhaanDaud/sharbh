@@ -1,12 +1,13 @@
 //! Registry integrity, WCAG AA/AAA contrast, and fallback checks (`VER-SURF-34`, `INV-SURF-13`).
 
 use srx_icons::{
-    ColorToken, DefaultIconRegistry, GlyphGroup, IconId, IconMode, IconRegistry, IconStyle,
-    NERD_V3_COMPAT_VECTORS, OpticalSize, SHARBH_PUA_END, SHARBH_PUA_START, TRINITY_VECTORS,
-    ThemeVariant, TrinityIcon, UI_ICON_SPECS, UiIcon, contrast_ratio, group_specs, is_bidi_control,
-    lookup_any_vector, meets_wcag_aa, meets_wcag_aaa, render_svg_sprite, tessellate_icon,
-    total_embedded_bytes, total_trinity_vector_bytes, total_ui_vector_bytes,
-    unique_nerd_vector_bytes, validate_bytecode, validate_repo_icon,
+    ColorToken, DefaultIconRegistry, FILE_ICON_SPECS, FileIcon, GlyphGroup, IconId, IconMode,
+    IconRegistry, IconStyle, MAX_FILE_ICON_PATH_BYTES, NERD_V3_COMPAT_VECTORS, OpticalSize,
+    ResolvedFileIcon, SHARBH_PUA_END, SHARBH_PUA_START, TRINITY_VECTORS, ThemeVariant, TrinityIcon,
+    UI_ICON_SPECS, UiIcon, contrast_ratio, group_specs, is_bidi_control, lookup_any_vector,
+    meets_wcag_aa, meets_wcag_aaa, render_svg_sprite, resolve_file_icon, resolve_file_tint,
+    tessellate_icon, total_embedded_bytes, total_file_vector_bytes, total_trinity_vector_bytes,
+    total_ui_vector_bytes, unique_nerd_vector_bytes, validate_bytecode, validate_repo_icon,
 };
 use std::collections::HashSet;
 
@@ -465,4 +466,146 @@ fn phase2_ui_icons_nerd_vectors_sprite_and_tessellator() {
         "combined sprite rejected by validate_repo_icon (len={})",
         sprite.len()
     );
+}
+
+#[test]
+fn phase3_file_icons_uniqueness_resolver_bidi_tinting_and_mobile_vd() {
+    use srx_icons::theme::{ThemeId, spec_for};
+
+    assert_eq!(FileIcon::ALL.len(), 100);
+    assert_eq!(FILE_ICON_SPECS.len(), 100);
+
+    let reg = DefaultIconRegistry::new();
+    let mut all_ids = HashSet::new();
+    for spec in reg.all_specs() {
+        assert!(all_ids.insert(spec.id), "duplicate Trinity id: {}", spec.id);
+    }
+    for spec in UI_ICON_SPECS {
+        assert!(all_ids.insert(spec.id), "collision with UI id: {}", spec.id);
+    }
+
+    let dark_syn = spec_for(ThemeId::SharbhDark, false).syntax();
+    let light_syn = spec_for(ThemeId::SharbhLight, false).syntax();
+    for (idx, spec) in FILE_ICON_SPECS.iter().enumerate() {
+        assert_eq!(spec.icon, FileIcon::ALL[idx]);
+        assert!(
+            all_ids.insert(spec.id),
+            "collision or duplicate File id: {}",
+            spec.id
+        );
+        assert_eq!(spec.license_tag, "MIT");
+        assert!(!spec.a11y_label.trim().is_empty());
+        assert!(spec.a11y_label.split_whitespace().count() <= 6);
+        assert!(!spec.a11y_label.contains('\''));
+        let lower_lbl = spec.a11y_label.to_ascii_lowercase();
+        for banned in ["utilize", "leverage", "ensure"] {
+            assert!(!lower_lbl.contains(banned));
+        }
+        assert!(spec.tui_unicode.chars().all(|c| (c as u32) <= 0xFFFF));
+        assert!(!spec.tui_ascii.is_empty() && spec.tui_ascii.chars().all(|c| c.is_ascii_graphic()));
+
+        let cmds = validate_bytecode(spec.vector)
+            .unwrap_or_else(|e| panic!("File IR invalid for {}: {e}", spec.id));
+        assert!(cmds >= 1);
+        let tess = spec.tessellate(OpticalSize::Size16, IconStyle::Outline);
+        assert!(!tess.strokes.is_empty() || !tess.fills.is_empty());
+        let svg = spec.render_svg(OpticalSize::Size16, IconStyle::Outline);
+        assert!(
+            validate_repo_icon(&format!("{}.svg", spec.id), svg.as_bytes()).is_ok(),
+            "File SVG rejected for {}: {svg}",
+            spec.id
+        );
+        let vd = spec.render_android_vd(OpticalSize::Size24, IconStyle::Outline);
+        assert!(
+            vd.starts_with("<vector") && vd.ends_with("</vector>") && vd.contains("android:pathData=\""),
+            "invalid Android VectorDrawable for {}: {vd}",
+            spec.id
+        );
+        assert_eq!(lookup_any_vector(spec.id), Some(spec.vector));
+        let _ = resolve_file_tint(spec.tint, dark_syn);
+        let _ = resolve_file_tint(spec.tint, light_syn);
+    }
+    assert_eq!(all_ids.len(), 305);
+    assert!(total_file_vector_bytes() < 16_384);
+
+    // BiDi / control-char / length-overflow fail-closed demotion (`INV-SURF-02`).
+    assert_eq!(
+        resolve_file_icon("evil\u{202E}sr.exe", false),
+        ResolvedFileIcon {
+            icon: FileIcon::Generic,
+            suspicious_name: true
+        }
+    );
+    assert_eq!(
+        resolve_file_icon("readme\u{2066}.rs", false),
+        ResolvedFileIcon {
+            icon: FileIcon::Generic,
+            suspicious_name: true
+        }
+    );
+    assert_eq!(
+        resolve_file_icon("src\u{202E}", true),
+        ResolvedFileIcon {
+            icon: FileIcon::Folder,
+            suspicious_name: true
+        }
+    );
+    assert_eq!(
+        resolve_file_icon("a\0.rs", false),
+        ResolvedFileIcon {
+            icon: FileIcon::Generic,
+            suspicious_name: true
+        }
+    );
+    let overlong = "a".repeat(MAX_FILE_ICON_PATH_BYTES + 1) + ".rs";
+    assert_eq!(
+        resolve_file_icon(&overlong, false),
+        ResolvedFileIcon {
+            icon: FileIcon::Generic,
+            suspicious_name: true
+        }
+    );
+
+    // Precedence rules: secrets -> exact filenames -> CI workflows -> compound ext -> single ext -> dirs.
+    let cases = [
+        (".env", false, FileIcon::Env),
+        (".env.local", false, FileIcon::Env),
+        ("prod.pem", false, FileIcon::KeyFile),
+        ("id_ed25519", false, FileIcon::KeyFile),
+        ("tls.crt", false, FileIcon::Certificate),
+        ("Cargo.toml", false, FileIcon::CargoToml),
+        ("Cargo.lock", false, FileIcon::CargoLock),
+        ("Dockerfile", false, FileIcon::Dockerfile),
+        (".github/workflows/ci.yml", false, FileIcon::CiWorkflow),
+        ("bundle.tar.gz", false, FileIcon::Archive),
+        ("types.d.ts", false, FileIcon::TypeScriptDts),
+        ("crates/srx-icons/src/lib.rs", false, FileIcon::Rust),
+        ("shulni/src/main.sn", false, FileIcon::Shulni),
+        ("app.test.ts", false, FileIcon::TypeScript),
+        ("README.md", false, FileIcon::Readme),
+        ("LICENSE", false, FileIcon::License),
+        ("src", true, FileIcon::FolderSrc),
+        ("tests", true, FileIcon::FolderTests),
+        ("crates", true, FileIcon::FolderCrates),
+        ("design", true, FileIcon::FolderDesign),
+        ("dossiers", true, FileIcon::FolderDossiers),
+        (".github", true, FileIcon::FolderGithub),
+        (".ssh", true, FileIcon::FolderSecret),
+        ("unknown-dir", true, FileIcon::Folder),
+    ];
+    for (path, is_dir, expected) in cases {
+        let got = resolve_file_icon(path, is_dir);
+        assert_eq!(
+            got,
+            ResolvedFileIcon {
+                icon: expected,
+                suspicious_name: false
+            },
+            "path={path} is_dir={is_dir}"
+        );
+    }
+
+    let id = IconId::File(FileIcon::Rust);
+    assert_eq!(id.id(), "file-rust");
+    assert!(!id.tessellate(OpticalSize::Size16, IconStyle::Outline).strokes.is_empty());
 }

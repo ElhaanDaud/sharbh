@@ -18,13 +18,7 @@ pub const MAX_REPO_ICON_DIM: u32 = 4096;
 /// Maximum JPEG marker segments scanned before rejecting the header.
 pub const MAX_JPEG_SEGMENTS: usize = 1_024;
 
-/// Returns `true` when `c` is a Unicode bidirectional override, isolate, or mark control.
-pub fn is_bidi_control(c: char) -> bool {
-    matches!(
-        c,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-    )
-}
+pub use crate::ir::is_bidi_control;
 
 /// Prioritized repository-relative candidate icon paths.
 pub const REPO_ICON_CANDIDATES: &[&str] = &[

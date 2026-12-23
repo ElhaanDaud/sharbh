@@ -41,6 +41,15 @@ pub const OP_DOT: u8 = 0x22;
 /// Axis-aligned ellipse primitive: `[cx, cy, rx_len, ry_len]`.
 pub const OP_ELLIPSE: u8 = 0x23;
 
+/// Returns `true` when `c` is a Unicode bidirectional override, isolate, or mark control.
+#[must_use]
+pub const fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
 /// `OP_ARC_TO` flag for `large-arc-flag = 1`.
 pub const ARC_LARGE: u8 = 0x01;
 /// `OP_ARC_TO` flag for `sweep-flag = 1`.
@@ -1261,4 +1270,281 @@ fn tess_sample_arc(
         let a = theta1 + dtheta * t;
         out.push((cx + rx * a.cos(), cy + ry * a.sin()));
     }
+}
+
+fn push_vd_path(
+    out: &mut String,
+    path_data: &mut String,
+    paint: PaintMode,
+    style: IconStyle,
+    closed: &mut bool,
+    sw: f32,
+) {
+    if path_data.is_empty() {
+        return;
+    }
+    out.push_str(r#"<path android:pathData=""#);
+    out.push_str(path_data);
+    out.push('"');
+    match paint {
+        PaintMode::Stroke | PaintMode::StrokeDashed { .. } => {
+            if matches!(style, IconStyle::Filled) && *closed {
+                out.push_str(r##" android:fillColor="#38FFFFFF""##);
+            }
+            out.push_str(r##" android:strokeColor="#FFFFFFFF" android:strokeWidth=""##);
+            fmt_num(out, sw);
+            out.push_str(r#"" android:strokeLineCap="round" android:strokeLineJoin="round"/>"#);
+        }
+        PaintMode::FillCw | PaintMode::FillCcw => {
+            out.push_str(r##" android:fillColor="#FFFFFFFF"/>"##);
+        }
+    }
+    path_data.clear();
+    *closed = false;
+}
+
+fn push_vd_ellipse(d: &mut String, cx: f32, cy: f32, rx: f32, ry: f32) {
+    d.push('M');
+    fmt_num(d, cx - rx);
+    d.push(' ');
+    fmt_num(d, cy);
+    d.push('A');
+    fmt_num(d, rx);
+    d.push(' ');
+    fmt_num(d, ry);
+    d.push_str(" 0 1 0 ");
+    fmt_num(d, cx + rx);
+    d.push(' ');
+    fmt_num(d, cy);
+    d.push('A');
+    fmt_num(d, rx);
+    d.push(' ');
+    fmt_num(d, ry);
+    d.push_str(" 0 1 0 ");
+    fmt_num(d, cx - rx);
+    d.push(' ');
+    fmt_num(d, cy);
+    d.push('Z');
+}
+
+fn push_vd_rounded_rect(d: &mut String, x: f32, y: f32, w: f32, h: f32, rx: f32) {
+    let r = rx.min(w * 0.5).min(h * 0.5).max(0.0);
+    if r <= 0.0 {
+        d.push('M');
+        fmt_num(d, x);
+        d.push(' ');
+        fmt_num(d, y);
+        d.push('L');
+        fmt_num(d, x + w);
+        d.push(' ');
+        fmt_num(d, y);
+        d.push('L');
+        fmt_num(d, x + w);
+        d.push(' ');
+        fmt_num(d, y + h);
+        d.push('L');
+        fmt_num(d, x);
+        d.push(' ');
+        fmt_num(d, y + h);
+        d.push('Z');
+        return;
+    }
+    d.push('M');
+    fmt_num(d, x + r);
+    d.push(' ');
+    fmt_num(d, y);
+    d.push('L');
+    fmt_num(d, x + w - r);
+    d.push(' ');
+    fmt_num(d, y);
+    d.push('A');
+    fmt_num(d, r);
+    d.push(' ');
+    fmt_num(d, r);
+    d.push_str(" 0 0 1 ");
+    fmt_num(d, x + w);
+    d.push(' ');
+    fmt_num(d, y + r);
+    d.push('L');
+    fmt_num(d, x + w);
+    d.push(' ');
+    fmt_num(d, y + h - r);
+    d.push('A');
+    fmt_num(d, r);
+    d.push(' ');
+    fmt_num(d, r);
+    d.push_str(" 0 0 1 ");
+    fmt_num(d, x + w - r);
+    d.push(' ');
+    fmt_num(d, y + h);
+    d.push('L');
+    fmt_num(d, x + r);
+    d.push(' ');
+    fmt_num(d, y + h);
+    d.push('A');
+    fmt_num(d, r);
+    d.push(' ');
+    fmt_num(d, r);
+    d.push_str(" 0 0 1 ");
+    fmt_num(d, x);
+    d.push(' ');
+    fmt_num(d, y + h - r);
+    d.push('L');
+    fmt_num(d, x);
+    d.push(' ');
+    fmt_num(d, y + r);
+    d.push('A');
+    fmt_num(d, r);
+    d.push(' ');
+    fmt_num(d, r);
+    d.push_str(" 0 0 1 ");
+    fmt_num(d, x + r);
+    d.push(' ');
+    fmt_num(d, y);
+    d.push('Z');
+}
+
+/// Renders packed vector IR bytecode as an Android VectorDrawable XML resource for build-time mobile export.
+#[must_use]
+pub fn render_android_vector_drawable(
+    bytecode: &[u8],
+    size: OpticalSize,
+    style: IconStyle,
+) -> String {
+    let dp = size.px();
+    let sw = size.viewbox_stroke_width();
+    let mut out = String::with_capacity(bytecode.len() * 8 + 220);
+    let _ = write!(
+        out,
+        r#"<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="{dp}dp" android:height="{dp}dp" android:viewportWidth="24" android:viewportHeight="24">"#
+    );
+
+    let mut paint = PaintMode::Stroke;
+    let mut path_buf = String::new();
+    let mut path_closed = false;
+
+    for item in VectorIter::new(bytecode) {
+        let Ok(cmd) = item else {
+            break;
+        };
+        match cmd {
+            VectorCmd::StyleStroke => {
+                push_vd_path(&mut out, &mut path_buf, paint, style, &mut path_closed, sw);
+                paint = PaintMode::Stroke;
+            }
+            VectorCmd::StyleStrokeDashed { dash_q, gap_q } => {
+                push_vd_path(&mut out, &mut path_buf, paint, style, &mut path_closed, sw);
+                paint = PaintMode::StrokeDashed { dash_q, gap_q };
+            }
+            VectorCmd::StyleFillCw => {
+                push_vd_path(&mut out, &mut path_buf, paint, style, &mut path_closed, sw);
+                paint = PaintMode::FillCw;
+            }
+            VectorCmd::StyleFillCcw => {
+                push_vd_path(&mut out, &mut path_buf, paint, style, &mut path_closed, sw);
+                paint = PaintMode::FillCcw;
+            }
+            VectorCmd::MoveTo { x, y } => {
+                path_buf.push('M');
+                fmt_num(&mut path_buf, x);
+                path_buf.push(' ');
+                fmt_num(&mut path_buf, y);
+            }
+            VectorCmd::LineTo { x, y } => {
+                path_buf.push('L');
+                fmt_num(&mut path_buf, x);
+                path_buf.push(' ');
+                fmt_num(&mut path_buf, y);
+            }
+            VectorCmd::QuadTo { cx, cy, x, y } => {
+                path_buf.push('Q');
+                fmt_num(&mut path_buf, cx);
+                path_buf.push(' ');
+                fmt_num(&mut path_buf, cy);
+                path_buf.push(' ');
+                fmt_num(&mut path_buf, x);
+                path_buf.push(' ');
+                fmt_num(&mut path_buf, y);
+            }
+            VectorCmd::CubicTo {
+                c1x,
+                c1y,
+                c2x,
+                c2y,
+                x,
+                y,
+            } => {
+                path_buf.push('C');
+                fmt_num(&mut path_buf, c1x);
+                path_buf.push(' ');
+                fmt_num(&mut path_buf, c1y);
+                path_buf.push(' ');
+                fmt_num(&mut path_buf, c2x);
+                path_buf.push(' ');
+                fmt_num(&mut path_buf, c2y);
+                path_buf.push(' ');
+                fmt_num(&mut path_buf, x);
+                path_buf.push(' ');
+                fmt_num(&mut path_buf, y);
+            }
+            VectorCmd::ArcTo {
+                rx,
+                ry,
+                large_arc,
+                sweep,
+                x,
+                y,
+            } => {
+                path_buf.push('A');
+                fmt_num(&mut path_buf, rx);
+                path_buf.push(' ');
+                fmt_num(&mut path_buf, ry);
+                path_buf.push_str(" 0 ");
+                path_buf.push(if large_arc { '1' } else { '0' });
+                path_buf.push(' ');
+                path_buf.push(if sweep { '1' } else { '0' });
+                path_buf.push(' ');
+                fmt_num(&mut path_buf, x);
+                path_buf.push(' ');
+                fmt_num(&mut path_buf, y);
+            }
+            VectorCmd::Close => {
+                path_buf.push('Z');
+                path_closed = true;
+            }
+            VectorCmd::Circle { cx, cy, r } => {
+                push_vd_path(&mut out, &mut path_buf, paint, style, &mut path_closed, sw);
+                let mut d = String::new();
+                push_vd_ellipse(&mut d, cx, cy, r, r);
+                let mut c = true;
+                push_vd_path(&mut out, &mut d, paint, style, &mut c, sw);
+            }
+            VectorCmd::Ellipse { cx, cy, rx, ry } => {
+                push_vd_path(&mut out, &mut path_buf, paint, style, &mut path_closed, sw);
+                let mut d = String::new();
+                push_vd_ellipse(&mut d, cx, cy, rx, ry);
+                let mut c = true;
+                push_vd_path(&mut out, &mut d, paint, style, &mut c, sw);
+            }
+            VectorCmd::RoundedRect { x, y, w, h, rx } => {
+                push_vd_path(&mut out, &mut path_buf, paint, style, &mut path_closed, sw);
+                let mut d = String::new();
+                push_vd_rounded_rect(&mut d, x, y, w, h, rx);
+                let mut c = true;
+                push_vd_path(&mut out, &mut d, paint, style, &mut c, sw);
+            }
+            VectorCmd::Dot { cx, cy } => {
+                push_vd_path(&mut out, &mut path_buf, paint, style, &mut path_closed, sw);
+                let mut d = String::new();
+                let r = sw * 0.5;
+                push_vd_ellipse(&mut d, cx, cy, r, r);
+                let mut c = true;
+                push_vd_path(&mut out, &mut d, PaintMode::FillCw, style, &mut c, sw);
+            }
+        }
+    }
+
+    push_vd_path(&mut out, &mut path_buf, paint, style, &mut path_closed, sw);
+    out.push_str("</vector>");
+    out
 }
