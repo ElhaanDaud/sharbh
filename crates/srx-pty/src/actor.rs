@@ -182,7 +182,10 @@ pub fn evaluate_fenced_write(
 }
 
 fn scrub_and_truncate(scrubber: &LinearSecretMatcher, raw: &str, max_bytes: usize) -> String {
-    let cleaned: String = raw.chars().filter(|c| !c.is_control()).collect();
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| !c.is_control() && !crate::is_invisible_format(*c))
+        .collect();
     let bounded = if cleaned.len() <= max_bytes {
         cleaned.as_str()
     } else {

@@ -30,6 +30,9 @@ pub fn validate_osc8_link(uri: &str, visible_label: &str) -> Osc8Verdict {
     if visible_label.len() > MAX_OSC_PAYLOAD_BYTES {
         return Osc8Verdict::Blocked("uri_too_long");
     }
+    if visible_label.chars().any(char::is_control) {
+        return Osc8Verdict::Blocked("unsafe_uri");
+    }
     let trimmed = uri.trim();
     if trimmed.len() > MAX_OSC8_URI_BYTES {
         return Osc8Verdict::Blocked("uri_too_long");
@@ -60,8 +63,24 @@ pub fn validate_osc8_link(uri: &str, visible_label: &str) -> Osc8Verdict {
         if authority.contains('@') {
             return Osc8Verdict::Blocked("unsafe_uri");
         }
-        if is_file && !authority.is_empty() && authority != "localhost" {
-            return Osc8Verdict::Blocked("remote_file_host");
+        if is_file {
+            if !authority.is_empty() && authority != "localhost" {
+                return Osc8Verdict::Blocked("remote_file_host");
+            }
+            let path_part = rest
+                .split_once('/')
+                .map(|(_, p)| p)
+                .unwrap_or("")
+                .split(['?', '#'])
+                .next()
+                .unwrap_or("");
+            if path_part.split('/').any(|seg| seg == "..")
+                || path_part.contains("%2e")
+                || path_part.contains("%5c")
+                || path_part.contains("%00")
+            {
+                return Osc8Verdict::Blocked("unsafe_uri");
+            }
         }
     }
     if is_http && extract_url_host(&lower).is_none() {
@@ -83,20 +102,13 @@ pub fn validate_osc8_link(uri: &str, visible_label: &str) -> Osc8Verdict {
     Osc8Verdict::Allow
 }
 
-fn is_bidi_control(c: char) -> bool {
-    matches!(
-        c as u32,
-        0x061C | 0x200E | 0x200F | 0x202A..=0x202E | 0x2066..=0x2069
-    )
-}
-
 fn contains_bidi_control(text: &str) -> bool {
-    text.chars().any(is_bidi_control)
+    text.chars().any(crate::is_invisible_format)
 }
 
 fn sanitize_osc_text(text: &str) -> String {
     text.chars()
-        .filter(|c| !c.is_control() && !is_bidi_control(*c))
+        .filter(|c| !c.is_control() && !crate::is_invisible_format(*c))
         .collect()
 }
 
@@ -195,20 +207,13 @@ impl EscapeGuard {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
     }
 
-    /// Rejects information-leak queries (`CSI 14/16/18/19/20/21t`, `DECRQSS`, `XTGETTCAP`, `OSC 4/10..19`).
+    /// Rejects information-leak queries (`CSI 14/16/18/19/20/21t`, `XTVERSION`, `DECRQSS`, `XTGETTCAP`, `OSC 4/10..19/52`).
     pub fn is_blocked_query(seq: &str) -> bool {
-        if seq.contains("[14t")
-            || seq.contains("[16t")
-            || seq.contains("[18t")
-            || seq.contains("[19t")
-            || seq.contains("[20t")
-            || seq.contains("[21t")
-            || seq.contains("\u{009B}14t")
-            || seq.contains("\u{009B}16t")
-            || seq.contains("\u{009B}18t")
-            || seq.contains("\u{009B}19t")
-            || seq.contains("\u{009B}20t")
-            || seq.contains("\u{009B}21t")
+        if has_blocked_csi_t_query(seq)
+            || seq.contains("\x1b[>q")
+            || seq.contains("\x1b[>0q")
+            || seq.contains("\u{009B}>q")
+            || seq.contains("\u{009B}>0q")
             || seq.contains("P$q")
             || seq.contains("P+q")
             || seq.contains("\u{0090}$q")
@@ -225,12 +230,9 @@ impl EscapeGuard {
             let trimmed_code = code.trim();
             if matches!(
                 trimmed_code,
-                "10" | "11" | "12" | "13" | "14" | "15" | "16" | "17" | "18" | "19"
+                "4" | "10" | "11" | "12" | "13" | "14" | "15" | "16" | "17" | "18" | "19" | "52"
             ) && rest.split(';').any(|param| param.trim().starts_with('?'))
             {
-                return true;
-            }
-            if trimmed_code == "4" && rest.split(';').any(|param| param.trim().starts_with('?')) {
                 return true;
             }
         }
@@ -341,7 +343,7 @@ impl BoundedOscParser {
             || resume_id.len() > MAX_OSC7577_RESUME_ID_BYTES
             || resume_id
                 .chars()
-                .any(|c| c.is_control() || c.is_whitespace() || is_bidi_control(c))
+                .any(|c| c.is_control() || c.is_whitespace() || crate::is_invisible_format(c))
         {
             self.dropped_unauth_7577 = self.dropped_unauth_7577.saturating_add(1);
             return None;
@@ -364,12 +366,14 @@ impl BoundedOscParser {
 
     fn parse_osc99(&self, body: &str, seq_id: SeqId) -> OscEvent {
         let (raw_title, raw_body) = body.split_once(':').unwrap_or(("Sharbh", body));
-        let (title, _) = self.scrubber.redact(&truncate_utf8(raw_title, 128));
-        let (clean_body, _) = self.scrubber.redact(&truncate_utf8(raw_body, 512));
+        let clean_title = sanitize_osc_text(raw_title);
+        let clean_body_raw = sanitize_osc_text(raw_body);
+        let (title, _) = self.scrubber.redact(&truncate_utf8(&clean_title, 128));
+        let (clean_body, _) = self.scrubber.redact(&truncate_utf8(&clean_body_raw, 512));
         OscEvent::Notification99 {
             seq_id,
-            title: sanitize_osc_text(&title),
-            body: sanitize_osc_text(&clean_body),
+            title,
+            body: clean_body,
         }
     }
 
@@ -383,7 +387,9 @@ impl BoundedOscParser {
         let mut events = Vec::new();
         let mut i = 0;
         while i + 1 < input.len() {
-            if input[i] == 0x1B && input[i + 1] == b']' {
+            let is_osc_intro = (input[i] == 0x1B && input[i + 1] == b']')
+                || (input[i] == 0xC2 && input[i + 1] == 0x9D);
+            if is_osc_intro {
                 let start = i + 2;
                 let mut end = start;
                 let mut next = input.len();
@@ -394,7 +400,10 @@ impl BoundedOscParser {
                         terminated = true;
                         break;
                     }
-                    if input[end] == 0x1B && end + 1 < input.len() && input[end + 1] == b'\\' {
+                    if end + 1 < input.len()
+                        && ((input[end] == 0x1B && input[end + 1] == b'\\')
+                            || (input[end] == 0xC2 && input[end + 1] == 0x9C))
+                    {
                         next = end + 2;
                         terminated = true;
                         break;
@@ -418,6 +427,30 @@ impl BoundedOscParser {
         }
         events
     }
+}
+
+fn has_blocked_csi_t_query(seq: &str) -> bool {
+    let mut rest = seq;
+    while let Some(idx) = rest.find("\x1b[").or_else(|| rest.find('\u{009B}')) {
+        let prefix_len = if rest[idx..].starts_with("\x1b[") {
+            2
+        } else {
+            '\u{009B}'.len_utf8()
+        };
+        let after = &rest[idx + prefix_len..];
+        let param_len = after
+            .bytes()
+            .take_while(|b| b.is_ascii_digit() || *b == b';')
+            .count();
+        if param_len > 0 && after.as_bytes().get(param_len) == Some(&b't') {
+            let first = after[..param_len].split(';').next().unwrap_or("");
+            if matches!(first, "14" | "16" | "18" | "19" | "20" | "21") {
+                return true;
+            }
+        }
+        rest = &after[param_len..];
+    }
+    false
 }
 
 fn parse_osc133(body: &str, seq_id: SeqId, command_offset: ByteOffset) -> Option<OscEvent> {
@@ -459,8 +492,13 @@ fn parse_osc7(body: &str, seq_id: SeqId) -> Option<OscEvent> {
             let authority = &rest[..slash_idx];
             let path_part = &rest[slash_idx..];
             let path_only = path_part.split(['?', '#']).next().unwrap_or(path_part);
+            let path_lower = path_only.to_ascii_lowercase();
             (authority.is_empty() || authority.eq_ignore_ascii_case("localhost"))
                 && !path_only.split('/').any(|s| s == "..")
+                && !path_lower.contains("%2e")
+                && !path_lower.contains("%2f")
+                && !path_lower.contains("%5c")
+                && !path_lower.contains("%00")
         } else {
             false
         }

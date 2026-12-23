@@ -79,6 +79,19 @@ fn validate_grid(cols: u16, rows: u16) -> Result<(), PtyError> {
     Ok(())
 }
 
+fn validate_grid_size_fields(size: GridSize) -> Result<(), PtyError> {
+    validate_grid(size.cols, size.rows)?;
+    if size.cell_width_px > 256 || size.cell_height_px > 256 {
+        return Err(PtyError::VtFailure {
+            reason: format!(
+                "cell pixel size {}x{} out of bounds (0..=256)",
+                size.cell_width_px, size.cell_height_px
+            ),
+        });
+    }
+    Ok(())
+}
+
 struct ManagedVtSession {
     actor: VtActorHandle,
     manifest: SessionManifest,
@@ -273,7 +286,7 @@ impl PtyGroupState {
                 reason: "workspace group is shutting down".to_owned(),
             });
         }
-        validate_grid(req.size.cols, req.size.rows)?;
+        validate_grid_size_fields(req.size)?;
         let Some(session) = self.sessions.get_mut(&req.session_id.0) else {
             return Err(PtyError::SessionNotFound);
         };
@@ -367,7 +380,10 @@ impl UnixPtyServer {
     pub fn bind(socket_path: impl Into<PathBuf>) -> Result<Self, PtyError> {
         let path = socket_path.into();
         if path.as_os_str().is_empty()
-            || path.to_string_lossy().chars().any(char::is_control)
+            || path
+                .to_string_lossy()
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
             || path.components().any(|c| matches!(c, Component::ParentDir))
         {
             return Err(PtyError::SocketLinkUnsupported {
@@ -407,6 +423,15 @@ impl UnixPtyServer {
         let listener = UnixListener::bind(&path).map_err(|e| PtyError::SocketLinkUnsupported {
             reason: format!("failed binding unix socket: {e}"),
         })?;
+        let sock_meta =
+            fs::symlink_metadata(&path).map_err(|e| PtyError::SocketLinkUnsupported {
+                reason: format!("failed re-stating unix socket: {e}"),
+            })?;
+        if sock_meta.file_type().is_symlink() || !sock_meta.file_type().is_socket() {
+            return Err(PtyError::SocketLinkUnsupported {
+                reason: "bound socket path is not a non-symlink socket".to_owned(),
+            });
+        }
         fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).map_err(|e| {
             let _ = fs::remove_file(&path);
             PtyError::SocketLinkUnsupported {
@@ -624,6 +649,9 @@ pub fn verify_reconnect_handshake(
     let Some(provided_mac) = ready.reconnect_mac else {
         return Err(PtyError::ReconnectAuthFailed);
     };
+    if provided_mac == [0u8; 32] {
+        return Err(PtyError::ReconnectAuthFailed);
+    }
     if !bool::from(expected_mac.ct_eq(&provided_mac)) {
         return Err(PtyError::ReconnectAuthFailed);
     }

@@ -14,12 +14,37 @@ use srx_pty::{
 };
 use std::process::ExitCode;
 
+const fn is_invisible_format(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{E0000}'..='\u{E007F}'
+    )
+}
+
+fn sanitize_err_token(raw: &str) -> String {
+    raw.chars()
+        .filter(|c| !c.is_control() && !is_invisible_format(*c))
+        .take(64)
+        .collect()
+}
+
 fn print_help() {
     println!("srx-pty - Persistent workspace-group terminal multiplexer");
     println!();
     println!("USAGE:");
     println!("  srx-pty [--group-id <hex>]");
-    println!("  srx-pty --shell-init <bash|zsh|fish|pwsh>");
+    println!("  srx-pty --shell-init <bash|zsh|fish|nushell|sh>");
     println!("  srx-pty --soak-cycles <1..=10000>");
     println!("  srx-pty --self-test");
     println!("  srx-pty --version");
@@ -350,7 +375,7 @@ fn main() -> ExitCode {
         }
         ["--shell-init", name] => {
             let Some(shell) = ShellKind::parse(name) else {
-                eprintln!("ERROR: unsupported shell '{name}'.");
+                eprintln!("ERROR: unsupported shell '{}'.", sanitize_err_token(name));
                 return ExitCode::FAILURE;
             };
             print!("{}", generate_shell_init(shell));
@@ -358,7 +383,10 @@ fn main() -> ExitCode {
         }
         ["--soak-cycles", raw] => {
             let Ok(cycles) = raw.parse::<u32>() else {
-                eprintln!("ERROR: invalid --soak-cycles value '{raw}'.");
+                eprintln!(
+                    "ERROR: invalid --soak-cycles value '{}'.",
+                    sanitize_err_token(raw)
+                );
                 return ExitCode::FAILURE;
             };
             return match run_soak_cycles(cycles) {

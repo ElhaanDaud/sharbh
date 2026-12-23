@@ -6,11 +6,17 @@ use crate::{
 };
 
 fn validate_grid_size(size: GridSize) -> Result<(), PtyError> {
-    if size.cols == 0 || size.cols > MAX_GRID_COLS || size.rows == 0 || size.rows > MAX_GRID_ROWS {
+    if size.cols == 0
+        || size.cols > MAX_GRID_COLS
+        || size.rows == 0
+        || size.rows > MAX_GRID_ROWS
+        || size.cell_width_px > 256
+        || size.cell_height_px > 256
+    {
         return Err(PtyError::VtFailure {
             reason: format!(
-                "grid size {}x{} out of bounds (1..={MAX_GRID_COLS} x 1..={MAX_GRID_ROWS})",
-                size.cols, size.rows
+                "grid size {}x{} (cell {}x{}) out of bounds (1..={MAX_GRID_COLS} x 1..={MAX_GRID_ROWS}, cell <= 256)",
+                size.cols, size.rows, size.cell_width_px, size.cell_height_px
             ),
         });
     }
@@ -109,7 +115,8 @@ impl VtBackend for AlacrittyVtBackend {
     }
 
     fn advance(&mut self, input: &[u8], max_bytes: usize) -> Result<ParseOutcome, PtyError> {
-        let slice = &input[..input.len().min(max_bytes)];
+        let cap = max_bytes.min(crate::MAX_VT_ADVANCE_BYTES);
+        let slice = &input[..input.len().min(cap)];
         self.processor.advance(&mut self.term, slice);
         self.seq_id = SeqId(self.seq_id.0.saturating_add(1));
         let osc_events = self.osc.scan_stream(slice, self.seq_id, self.offset);
@@ -194,11 +201,20 @@ impl VtBackend for AlacrittyVtBackend {
                 reason: "handover snapshot dimensions or cursor out of bounds".to_owned(),
             });
         }
+        let max_line_bytes = usize::from(snap.size.cols).saturating_mul(4);
         if snap
             .visible_lines
             .iter()
-            .any(|line| line.chars().any(char::is_control))
+            .any(|line| line.len() > max_line_bytes)
         {
+            return Err(PtyError::VtFailure {
+                reason: "handover snapshot line exceeds column byte bound".to_owned(),
+            });
+        }
+        if snap.visible_lines.iter().any(|line| {
+            line.chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
+        }) {
             return Err(PtyError::VtFailure {
                 reason: "handover snapshot contains forbidden control characters".to_owned(),
             });
