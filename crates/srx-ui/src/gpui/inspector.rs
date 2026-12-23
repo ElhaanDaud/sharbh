@@ -1,13 +1,14 @@
 //! Collapsible right Agent / Diff / Plan / Approvals inspector (`design/workbench.md`).
 
 use crate::antigravity::format_short_change_id;
-use crate::gpui::assets::icon;
+use crate::gpui::assets::{file_icon, icon, icon_id_styled, resolve_icon_id};
 use crate::gpui::tokens::{cedar_capsule, chrome_border, rgba8};
 use crate::gpui_app::{InspectorTab, SharbhDesktopView};
 use gpui::{
     Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
+use srx_icons::IconStyle;
 use srx_proto::GateStatus;
 
 /// Renders the collapsible 328 px right contextual inspector panel.
@@ -75,9 +76,14 @@ pub fn render_inspector(
                     this.inspector_tab = tab;
                     cx.notify();
                 }))
-                .child(icon(
-                    glyph,
+                .child(icon_id_styled(
+                    resolve_icon_id(glyph),
                     12.0,
+                    if active {
+                        IconStyle::Filled
+                    } else {
+                        IconStyle::Outline
+                    },
                     if show_cnt {
                         cedar_capsule(spec).border()
                     } else if active {
@@ -270,6 +276,7 @@ fn render_diff_body(
     let theme_id = view.shell.theme_id();
     let spec = view.shell.active_theme();
     let chrome = spec.chrome();
+    let syn = spec.syntax();
     let diff = spec.diff();
     let border = chrome_border(theme_id, chrome);
     let hunks = &view.shell.diff_review.hunks;
@@ -380,10 +387,19 @@ fn render_diff_body(
                         .bg(rgba8(chrome.bg_elevated))
                         .child(
                             div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1()
                                 .min_w_0()
-                                .text_xs()
-                                .text_color(rgba8(chrome.fg_primary))
-                                .child(hunk.path.clone()),
+                                .child(file_icon(&hunk.path, false, false, 12.0, syn, chrome))
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .text_xs()
+                                        .text_color(rgba8(chrome.fg_primary))
+                                        .child(hunk.path.clone()),
+                                ),
                         )
                         .child(
                             div()

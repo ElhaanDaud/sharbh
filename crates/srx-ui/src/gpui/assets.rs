@@ -51,16 +51,23 @@ pub fn resolve_ui_icon(name: &str) -> UiIcon {
     }
 }
 
-/// Maps workbench icon slugs across Trinity brand glyphs and [`UiIcon`] chrome glyphs.
+/// Maps workbench icon slugs across Trinity, [`UiIcon`], and [`FileIcon`] glyphs.
 #[must_use]
 pub fn resolve_icon_id(name: &str) -> IconId {
-    match name {
-        "sharbh-mark" => IconId::Trinity(TrinityIcon::SharbhMark),
-        "sharbh-mono" => IconId::Trinity(TrinityIcon::SharbhMono),
-        "sharbh-change-id" => IconId::Trinity(TrinityIcon::SharbhChangeId),
-        "sharbh-checkpoint" => IconId::Trinity(TrinityIcon::SharbhCheckpoint),
-        _ => IconId::Ui(resolve_ui_icon(name)),
+    if let Some(trinity) = TrinityIcon::ALL.iter().copied().find(|t| t.id() == name) {
+        return IconId::Trinity(trinity);
     }
+    let mapped = resolve_ui_icon(name);
+    if mapped != UiIcon::Info || name == "info" {
+        return IconId::Ui(mapped);
+    }
+    if let Some(ui) = srx_icons::lookup_ui_icon(name) {
+        return IconId::Ui(ui.icon);
+    }
+    if let Some(file) = srx_icons::lookup_file_icon(name) {
+        return IconId::File(file.icon);
+    }
+    IconId::Ui(UiIcon::Info)
 }
 
 /// Selects the nearest optical stroke tier for a target pixel dimension.
@@ -77,9 +84,14 @@ pub fn optical_size_for(size_px: f32) -> OpticalSize {
     }
 }
 
-/// Renders a crisp cached vector IR [`IconId`] via Metal `PathBuilder` tinted with `color`.
-pub fn icon_id(id: IconId, size_px: f32, color: Rgba8) -> impl IntoElement {
-    let key = IconCacheKey::new(id, optical_size_for(size_px), IconStyle::Outline);
+/// Renders a crisp cached vector IR [`IconId`] via Metal `PathBuilder` with explicit [`IconStyle`].
+pub fn icon_id_styled(
+    id: IconId,
+    size_px: f32,
+    style: IconStyle,
+    color: Rgba8,
+) -> impl IntoElement {
+    let key = IconCacheKey::new(id, optical_size_for(size_px), style);
     let tess = ICON_CACHE.with(|cache| cache.borrow_mut().get_or_tessellate(key));
     let target_color = rgba8(color);
     let base_size = tess.size_px.max(1.0);
@@ -151,6 +163,11 @@ pub fn icon_id(id: IconId, size_px: f32, color: Rgba8) -> impl IntoElement {
     .h(px(size_px))
 }
 
+/// Renders a crisp cached outline vector IR [`IconId`] via Metal `PathBuilder` tinted with `color`.
+pub fn icon_id(id: IconId, size_px: f32, color: Rgba8) -> impl IntoElement {
+    icon_id_styled(id, size_px, IconStyle::Outline, color)
+}
+
 /// Renders a crisp cached vector IR icon via Metal `PathBuilder` tinted with `color`.
 pub fn icon(name: &str, size_px: f32, color: Rgba8) -> impl IntoElement {
     icon_id(resolve_icon_id(name), size_px, color)
@@ -205,6 +222,18 @@ mod tests {
         assert_eq!(
             resolve_icon_id("sharbh-checkpoint"),
             IconId::Trinity(TrinityIcon::SharbhCheckpoint)
+        );
+        assert_eq!(
+            resolve_icon_id("shulni-lang"),
+            IconId::Trinity(TrinityIcon::ShulniLang)
+        );
+        assert_eq!(
+            resolve_icon_id("prangri-gui"),
+            IconId::Trinity(TrinityIcon::PrangriGui)
+        );
+        assert_eq!(
+            resolve_icon_id("file-rust"),
+            IconId::File(FileIcon::Rust)
         );
         assert_eq!(resolve_ui_icon("fork"), UiIcon::GitFork);
         assert_eq!(resolve_ui_icon("chevron-right"), UiIcon::ChevronRight);
