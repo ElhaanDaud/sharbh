@@ -747,21 +747,17 @@ mod gitmodules_tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
-    fn allows_only_sharbhdev_https_submodules() {
+    fn allows_only_sharbhdev_https_submodules() -> Result<(), Box<dyn std::error::Error>> {
         let dir = std::env::temp_dir().join(format!(
             "srx-gm-test-{}-{}",
             std::process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .expect("time")
-                .as_nanos()
+            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
         ));
-        fs::create_dir_all(&dir).expect("mkdir");
+        fs::create_dir_all(&dir)?;
         fs::write(
             dir.join(".gitmodules"),
             "[submodule \"shulni\"]\n  path = shulni\n  url = https://github.com/SharbhDev/shulni.git\n",
-        )
-        .expect("write");
+        )?;
         let mut errs = Vec::new();
         check_gitmodules_allowlist(&dir, &mut errs);
         assert!(errs.is_empty(), "unexpected errors: {errs:?}");
@@ -769,11 +765,11 @@ mod gitmodules_tests {
         fs::write(
             dir.join(".gitmodules"),
             "[submodule \"zed\"]\n  path = zed\n  url = https://github.com/zed-industries/zed.git\n",
-        )
-        .expect("write");
+        )?;
         let mut errs = Vec::new();
         check_gitmodules_allowlist(&dir, &mut errs);
         assert_eq!(errs.len(), 1);
         let _ = fs::remove_dir_all(&dir);
+        Ok(())
     }
 }
