@@ -116,6 +116,34 @@ pub struct BenchReceipt {
 }
 
 #[derive(Debug, Clone)]
+pub struct PitchDiligenceRef {
+    pub label: String,
+    pub href: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct PitchSlide {
+    pub id: String,
+    pub layout: String,
+    pub title: String,
+    pub lead: String,
+    pub epistemic_tier: String,
+    pub hero_visual: String,
+    pub hero_alt: String,
+    pub telemetry_refs: Vec<String>,
+    pub bullets: Vec<String>,
+    pub diligence_refs: Vec<PitchDiligenceRef>,
+}
+
+#[derive(Debug, Clone)]
+pub struct PitchDeck {
+    pub disclaimer: String,
+    pub legal_scope_note: String,
+    pub contact_email: String,
+    pub slides: Vec<PitchSlide>,
+}
+
+#[derive(Debug, Clone)]
 pub struct SiteData {
     pub repo_root: PathBuf,
     pub facts: RepoFacts,
@@ -137,6 +165,7 @@ pub struct SiteData {
     pub workspace_crate_count: usize,
     pub release_manifest: Option<ReleaseManifest>,
     pub bench_receipt: Option<BenchReceipt>,
+    pub pitch_deck: Option<PitchDeck>,
 }
 
 fn is_safe_slug(slug: &str) -> bool {
@@ -365,6 +394,7 @@ pub fn ingest_repo(
         Some(path) => Some(load_bench_receipt(path)?),
         None => None,
     };
+    let pitch_deck = load_pitch_deck(root)?;
 
     Ok(SiteData {
         repo_root: root.to_path_buf(),
@@ -387,7 +417,148 @@ pub fn ingest_repo(
         workspace_crate_count,
         release_manifest,
         bench_receipt,
+        pitch_deck,
     })
+}
+
+fn load_pitch_deck(root: &Path) -> Result<Option<PitchDeck>, SiteError> {
+    let path = root.join("pitch/deck.yaml");
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let raw = read_regular_utf8_capped(&path, MAX_SITE_TEXT_FILE_BYTES)?;
+    let val = srx_track::yaml::parse_yaml(&raw)
+        .map_err(|e| SiteError::InvalidManifest(format!("pitch/deck.yaml: {e}")))?;
+    let schema_version = val.get_i64("schema_version").unwrap_or(0);
+    if schema_version != 1 {
+        return Err(SiteError::InvalidManifest(format!(
+            "pitch/deck.yaml: expected schema_version 1, got {schema_version}."
+        )));
+    }
+    let disclaimer = req_pitch_str(&val, "disclaimer", "pitch/deck.yaml")?;
+    let legal_scope_note = req_pitch_str(&val, "legal_scope_note", "pitch/deck.yaml")?;
+    let contact_email = req_pitch_str(&val, "contact_email", "pitch/deck.yaml")?;
+    let slides_val = val.get_array("slides").ok_or_else(|| {
+        SiteError::InvalidManifest("pitch/deck.yaml: missing slides array.".to_owned())
+    })?;
+    if slides_val.is_empty() {
+        return Err(SiteError::InvalidManifest(
+            "pitch/deck.yaml: slides array must not be empty.".to_owned(),
+        ));
+    }
+    let mut slides = Vec::with_capacity(slides_val.len());
+    for (idx, item) in slides_val.iter().enumerate() {
+        let ctx = format!("pitch/deck.yaml slides[{idx}]");
+        let id = req_pitch_str(item, "id", &ctx)?;
+        if !is_safe_slug(&id) {
+            return Err(SiteError::InvalidManifest(format!(
+                "{ctx}: invalid slide id '{id}'."
+            )));
+        }
+        let layout = req_pitch_str(item, "layout", &ctx)?;
+        if !matches!(
+            layout.as_str(),
+            "hero_split"
+                | "problem_grid"
+                | "architecture_flow"
+                | "traction_honest"
+                | "business_model"
+                | "labs_trinity"
+        ) {
+            return Err(SiteError::InvalidManifest(format!(
+                "{ctx}: unsupported layout '{layout}'."
+            )));
+        }
+        let epistemic_tier = req_pitch_str(item, "epistemic_tier", &ctx)?;
+        if !matches!(
+            epistemic_tier.as_str(),
+            "shipped_001"
+                | "target_budget"
+                | "target_model_pre_revenue"
+                | "product_concept"
+                | "gated_rd"
+        ) {
+            return Err(SiteError::InvalidManifest(format!(
+                "{ctx}: unsupported epistemic_tier '{epistemic_tier}'."
+            )));
+        }
+        let title = req_pitch_str(item, "title", &ctx)?;
+        let lead = req_pitch_str(item, "lead", &ctx)?;
+        let hero_visual = req_pitch_str(item, "hero_visual", &ctx)?;
+        let hero_alt = req_pitch_str(item, "hero_alt", &ctx)?;
+        let mut telemetry_refs = Vec::new();
+        if let Some(arr) = item.get_array("telemetry_refs") {
+            for tv in arr {
+                let Some(key) = tv.as_str() else {
+                    return Err(SiteError::InvalidManifest(format!(
+                        "{ctx}: telemetry_refs entry must be a string."
+                    )));
+                };
+                if !matches!(
+                    key,
+                    "facts.version"
+                        | "facts.dossier_count"
+                        | "facts.adr_count"
+                        | "facts.paper_count"
+                        | "facts.crate_total"
+                        | "facts.git_sha"
+                ) {
+                    return Err(SiteError::InvalidManifest(format!(
+                        "{ctx}: unsupported telemetry_refs key '{key}'."
+                    )));
+                }
+                telemetry_refs.push(key.to_owned());
+            }
+        }
+        let mut bullets = Vec::new();
+        if let Some(arr) = item.get_array("bullets") {
+            for bv in arr {
+                let Some(text) = bv.as_str() else {
+                    return Err(SiteError::InvalidManifest(format!(
+                        "{ctx}: bullet must be a string."
+                    )));
+                };
+                bullets.push(text.to_owned());
+            }
+        }
+        let mut diligence_refs = Vec::new();
+        if let Some(arr) = item.get_array("diligence_refs") {
+            for (ridx, rv) in arr.iter().enumerate() {
+                let rctx = format!("{ctx}.diligence_refs[{ridx}]");
+                diligence_refs.push(PitchDiligenceRef {
+                    label: req_pitch_str(rv, "label", &rctx)?,
+                    href: req_pitch_str(rv, "href", &rctx)?,
+                });
+            }
+        }
+        slides.push(PitchSlide {
+            id,
+            layout,
+            title,
+            lead,
+            epistemic_tier,
+            hero_visual,
+            hero_alt,
+            telemetry_refs,
+            bullets,
+            diligence_refs,
+        });
+    }
+    Ok(Some(PitchDeck {
+        disclaimer,
+        legal_scope_note,
+        contact_email,
+        slides,
+    }))
+}
+
+fn req_pitch_str(val: &JsonValue, key: &str, ctx: &str) -> Result<String, SiteError> {
+    match val.get_str(key) {
+        Some(s) if !s.trim().is_empty() => Ok(s.to_owned()),
+        _ => Err(SiteError::InvalidManifest(format!(
+            "{ctx}: missing non-empty string '{key}'."
+        ))),
+    }
 }
 
 fn load_scenarios(root: &Path) -> Result<Vec<GameScenario>, SiteError> {

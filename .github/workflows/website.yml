@@ -16,6 +16,7 @@ on:
       - "research/**"
       - "brand/**"
       - "learn/**"
+      - "pitch/**"
       - ".srx/allowed_signers"
       - "crates/srx-site/**"
       - "crates/srx-arcade/**"
@@ -224,7 +225,7 @@ jobs:
             echo "ERROR: build-manifest.json did not match git_sha=${GITHUB_SHA}"
             exit 1
           fi
-          for path in "/" "/docs/" "/tools/" "/tools/alacritty/" "/matrix/" "/learn/" "/learn/play/cedar/" "/learn/play/undo/" "/learn/play/tokens/" "/learn/play/lattice/" "/learn/play/swarm/" "/learn/play/voice/" "/brand/" "/benchmarks/" "/labs/" "/llms.txt" "/rss.xml" "/assets/arcade/srx_arcade.wasm" "/assets/arcade/boot.js"; do
+          for path in "/" "/docs/" "/tools/" "/tools/alacritty/" "/matrix/" "/learn/" "/learn/play/cedar/" "/learn/play/undo/" "/learn/play/tokens/" "/learn/play/lattice/" "/learn/play/swarm/" "/learn/play/voice/" "/brand/" "/benchmarks/" "/labs/" "/investors/" "/llms.txt" "/rss.xml" "/assets/arcade/srx_arcade.wasm" "/assets/arcade/boot.js"; do
             code="000"
             for route_try in 1 2 3 4 5 6; do
               code=$(curl -sS -o /dev/null -w "%{http_code}" "${base}${path}")
@@ -248,5 +249,10 @@ jobs:
           arch_html=$(curl -fsSL "${base}/docs/guides/architecture/")
           if echo "$arch_html" | grep -qE 'cdn-cgi/l/email-protection|\[email protected\]|email-decode\.min\.js'; then
             echo "ERROR: Cloudflare email obfuscation leaked into /docs/guides/architecture/"
+            exit 1
+          fi
+          inv_html=$(curl -fsSL "${base}/investors/")
+          if echo "$inv_html" | grep -qE 'cdn-cgi/l/email-protection|\[email protected\]|email-decode\.min\.js|data-cfemail'; then
+            echo "ERROR: Cloudflare email obfuscation leaked into /investors/"
             exit 1
           fi

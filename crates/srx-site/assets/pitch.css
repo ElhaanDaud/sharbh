@@ -1,0 +1,314 @@
+/* --- /investors/ Zero-JS Sharbh Trinity Thesis Deck --- */
+
+.pitch-banner {
+  margin: 0 0 1.25rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--border-default, #7E8C9E);
+  border-left: 4px solid var(--status-warn, #F59E0B);
+  border-radius: 10px;
+  background: var(--bg-elevated, #161D29);
+  color: var(--fg-primary, #F8FAFC);
+}
+
+.pitch-banner p {
+  margin: 0.35rem 0;
+  line-height: 1.5;
+}
+
+.pitch-legal {
+  color: var(--fg-secondary, #CBD5E1);
+  font-size: 0.9rem;
+}
+
+.pitch-memo-toggle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.pitch-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 0 1.5rem;
+}
+
+.pitch-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--accent-primary, #EA580C);
+  border-radius: 8px;
+  background: var(--bg-elevated, #161D29);
+  color: var(--fg-primary, #F8FAFC);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pitch-memo-toggle:focus-visible + .pitch-controls .pitch-toggle-label {
+  outline: 2px solid var(--focus-ring, #FDE68A);
+  outline-offset: 2px;
+}
+
+.pitch-memo-toggle:checked + .pitch-controls .pitch-toggle-label {
+  background: var(--accent-primary, #EA580C);
+  color: var(--accent-on-primary, #0D1117);
+}
+
+.pitch-nav-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+}
+
+.pitch-nav-links a {
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--border-subtle, #64748B);
+  border-radius: 6px;
+  color: var(--fg-secondary, #CBD5E1);
+  text-decoration: none;
+}
+
+.pitch-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  scroll-snap-type: y proximity;
+}
+
+.pitch-memo-toggle:checked ~ .pitch-deck {
+  gap: 1rem;
+  scroll-snap-type: none;
+}
+
+.pitch-slide {
+  display: grid;
+  grid-template-columns: minmax(0, 85fr) minmax(170px, 15fr);
+  border: 1px solid var(--border-default, #7E8C9E);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--bg-elevated, #161D29);
+  scroll-snap-align: start;
+  scroll-margin-top: 90px;
+}
+
+.pitch-slide:has(details[open]) {
+  scroll-snap-align: none;
+}
+
+.pitch-hero {
+  padding: 1.5rem 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.pitch-slide-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--fg-muted, #94A3B8);
+}
+
+.pitch-hero h2 {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.2vw, 1.9rem);
+  line-height: 1.2;
+  color: var(--fg-primary, #F8FAFC);
+}
+
+.pitch-lead {
+  margin: 0;
+  font-size: 1.02rem;
+  line-height: 1.45;
+  color: var(--fg-secondary, #CBD5E1);
+}
+
+.pitch-visual {
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle, #64748B);
+  background: var(--bg-recessed, #070A0F);
+}
+
+.pitch-bullets {
+  margin: 0;
+  padding-left: 1.2rem;
+  color: var(--fg-primary, #F8FAFC);
+  line-height: 1.5;
+}
+
+.pitch-bullets li {
+  margin: 0.25rem 0;
+}
+
+.pitch-diligence {
+  margin-top: 0.25rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--border-subtle, #64748B);
+  border-radius: 8px;
+  background: var(--bg-recessed, #070A0F);
+}
+
+.pitch-diligence summary {
+  cursor: pointer;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--fg-secondary, #CBD5E1);
+}
+
+.pitch-diligence ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.15rem;
+  font-size: 0.9rem;
+}
+
+.pitch-rail {
+  padding: 1.25rem 1rem;
+  border-left: 1px solid var(--border-subtle, #64748B);
+  background: var(--bg-recessed, #070A0F);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.pitch-rail-title {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-muted, #94A3B8);
+}
+
+.pitch-tier {
+  display: inline-block;
+  padding: 0.35rem 0.6rem;
+  border-radius: 6px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.25;
+  border: 1px solid currentColor;
+}
+
+.pitch-tier--shipped_001 {
+  color: var(--status-pass, #4ADE80);
+}
+
+.pitch-tier--target_budget {
+  color: var(--status-warn, #F59E0B);
+}
+
+.pitch-tier--target_model_pre_revenue {
+  color: var(--accent-primary, #EA580C);
+}
+
+.pitch-tier--product_concept {
+  color: var(--status-info, #38BDF8);
+}
+
+.pitch-tier--gated_rd {
+  color: var(--fg-secondary, #CBD5E1);
+}
+
+.pitch-facts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.pitch-facts li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  font-size: 0.82rem;
+}
+
+.pitch-fact-label {
+  color: var(--fg-muted, #94A3B8);
+  text-transform: uppercase;
+  font-size: 0.68rem;
+  letter-spacing: 0.05em;
+}
+
+.pitch-fact-value {
+  color: var(--fg-primary, #F8FAFC);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88rem;
+}
+
+.pitch-contact {
+  margin-top: 2rem;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--border-default, #7E8C9E);
+  border-radius: 12px;
+  background: var(--bg-elevated, #161D29);
+}
+
+.pitch-contact h2 {
+  margin: 0 0 0.5rem;
+}
+
+@media (max-width: 780px) {
+  .pitch-deck {
+    scroll-snap-type: none;
+  }
+
+  .pitch-slide {
+    grid-template-columns: 1fr;
+  }
+
+  .pitch-rail {
+    border-left: none;
+    border-top: 1px solid var(--border-subtle, #64748B);
+  }
+}
+
+@page {
+  size: 16in 9in;
+  margin: 0;
+}
+
+@media print {
+  .site-header,
+  .site-footer,
+  .skip-link,
+  .mobile-nav,
+  .pitch-controls,
+  .pitch-contact {
+    display: none;
+  }
+
+  .pitch-deck {
+    gap: 0;
+    scroll-snap-type: none;
+  }
+
+  .pitch-slide {
+    break-after: page;
+    page-break-after: always;
+    break-inside: avoid;
+    border-radius: 0;
+    margin: 0;
+  }
+
+  .pitch-diligence {
+    display: none;
+  }
+}

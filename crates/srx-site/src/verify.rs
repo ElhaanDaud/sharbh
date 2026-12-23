@@ -140,7 +140,12 @@ pub fn verify_site(
     }
 
     // Fail on duplicate @keyframes declarations in emitted CSS.
-    for css_name in ["assets/site.css", "assets/studio.css", "assets/arcade.css"] {
+    for css_name in [
+        "assets/site.css",
+        "assets/studio.css",
+        "assets/pitch.css",
+        "assets/arcade.css",
+    ] {
         let css_path = out_dir.join(css_name);
         if css_path.is_file() {
             let css = fs::read_to_string(&css_path)?;
@@ -205,6 +210,9 @@ pub fn verify_site(
 
         check_external_assets(path, &html)?;
         check_img_dimensions(path, &html)?;
+        if target == SiteTarget::Website {
+            check_unguarded_sharbh_email(&rel_out, &html)?;
+        }
         check_internal_links(out_dir, path, &html, base_path, &mut broken)?;
 
         let gz_len = deterministic_gzip_len(&bytes)?;
@@ -692,4 +700,22 @@ fn contains_banned_prx_token(html: &str) -> bool {
         i = abs + 3;
     }
     false
+}
+
+fn check_unguarded_sharbh_email(rel_out: &str, html: &str) -> Result<(), SiteError> {
+    let mut cleaned = strip_style_and_svg(html);
+    while let Some(start) = cleaned.find("<!--email_off-->") {
+        let end = cleaned[start..]
+            .find("<!--/email_off-->")
+            .map(|offset| start + offset + "<!--/email_off-->".len())
+            .unwrap_or(cleaned.len());
+        cleaned.replace_range(start..end, " ");
+    }
+    let lower = cleaned.to_ascii_lowercase();
+    if lower.contains("@sharbh.dev") && !rel_out.starts_with("docs/") {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: unguarded @sharbh.dev email outside <!--email_off-->."
+        )));
+    }
+    Ok(())
 }

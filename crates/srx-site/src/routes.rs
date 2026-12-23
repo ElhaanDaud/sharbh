@@ -153,6 +153,7 @@ fn build_doc_route_map(
     if target == SiteTarget::Website {
         map.insert("features/matrix.md".to_owned(), "/matrix/".to_owned());
         map.insert("design/roadmap.md".to_owned(), "/roadmap/".to_owned());
+        map.insert("pitch/README.md".to_owned(), "/investors/".to_owned());
         for (slug, doc) in &data.learn_handbooks {
             map.insert(doc.rel_path.clone(), format!("/learn/{slug}/"));
         }
@@ -518,6 +519,14 @@ fn page_shell(
     } else {
         String::new()
     };
+    let pitch_css_link = if target == SiteTarget::Website && route == "/investors/" {
+        format!(
+            "<link rel=\"stylesheet\" href=\"{}\">\n",
+            html_escape(&resolver.asset("pitch.css"))
+        )
+    } else {
+        String::new()
+    };
     let arcade_game_id = match route {
         "/learn/play/cedar/" => Some(1u32),
         "/learn/play/undo/" => Some(2u32),
@@ -605,6 +614,13 @@ fn page_shell(
         ),
         SiteTarget::GhPages => String::new(),
     };
+    let footer_investors_li = match target {
+        SiteTarget::Website => format!(
+            "<li><a href=\"{}\">Investors</a></li>",
+            html_escape(&resolver.href("/investors/"))
+        ),
+        SiteTarget::GhPages => String::new(),
+    };
     let footer_html = format!(
         "<footer class=\"site-footer\">\
 <div class=\"footer-cols\">\
@@ -630,6 +646,7 @@ fn page_shell(
 </ul></div>\
 <div class=\"footer-col\"><h4>Sharbh Trinity</h4><ul>\
 {footer_labs_li}\
+{footer_investors_li}\
 <li><a href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\">Prangri (GUI)</a></li>\
 <li><a href=\"https://shulni.sharbh.dev/\" rel=\"noopener noreferrer\">Shulni (.sn)</a></li>\
 <li><a href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\">GitHub Source</a></li>\
@@ -686,7 +703,7 @@ fn page_shell(
 <meta name=\"twitter:card\" content=\"summary_large_image\">\n\
 <link rel=\"icon\" type=\"image/svg+xml\" href=\"{}\">\n\
 <link rel=\"stylesheet\" href=\"{}\">\n\
-{studio_css_link}{arcade_css_link}</head>\n\
+{studio_css_link}{pitch_css_link}{arcade_css_link}</head>\n\
 <body class=\"{body_cls}\">\n\
 <a class=\"skip-link\" href=\"#content\">Skip to content</a>\n\
 {theme_radios}\
@@ -2112,6 +2129,16 @@ fn build_website(
         &labs_body,
     );
 
+    if let Some(deck) = data.pitch_deck.as_ref() {
+        let investors_body = render_investors_page(deck, data, resolver, git_sha);
+        insert(
+            "/investors/",
+            "Investors",
+            "Informational Sharbh Trinity thesis deck and 16:9 print view (0 B JS).",
+            &investors_body,
+        );
+    }
+
     let brand_body = render_brand_page(resolver, &p, ctx.target);
     insert(
         "/brand/",
@@ -2778,6 +2805,130 @@ fn render_changelog_rss(changelog_md: &str, resolver: &UrlResolver, version: &st
     }
     xml.push_str("  </channel>\n</rss>\n");
     xml
+}
+
+fn format_epistemic_label(tier: &str) -> &'static str {
+    match tier {
+        "shipped_001" => "Shipped 0.0.1",
+        "target_budget" => "Target Budget",
+        "target_model_pre_revenue" => "Target Model — Pre-Revenue",
+        "product_concept" => "Product Concept",
+        "gated_rd" => "Gated R&D",
+        _ => "Target Model",
+    }
+}
+
+fn resolve_pitch_fact(key: &str, data: &SiteData, git_sha: &str) -> (&'static str, String) {
+    match key {
+        "facts.version" => ("Version", data.facts.version.clone()),
+        "facts.dossier_count" => ("Tool Audits", data.facts.dossiers.total.to_string()),
+        "facts.adr_count" => ("ADRs", data.facts.adrs.len().to_string()),
+        "facts.paper_count" => ("Papers", data.facts.paper_count.to_string()),
+        "facts.crate_total" => ("Planned Crates", data.facts.roadmap.total.to_string()),
+        "facts.git_sha" => ("Snapshot", git_sha.chars().take(7).collect::<String>()),
+        _ => ("Metric", "N/A".to_owned()),
+    }
+}
+
+fn render_investors_page(
+    deck: &crate::ingest::PitchDeck,
+    data: &SiteData,
+    resolver: &UrlResolver,
+    git_sha: &str,
+) -> String {
+    let mut out = String::new();
+    out.push_str(&format!(
+        "<div class=\"eyebrow\">SHARBH TRINITY &middot; INFORMATIONAL THESIS</div>\n\
+<h1>Investors</h1>\n\
+<div class=\"pitch-banner\" role=\"note\">\n\
+<p><strong>Notice:</strong> {}</p>\n\
+<p class=\"pitch-legal\"><strong>Legal Scope Note:</strong> {}</p>\n\
+</div>\n\
+<input id=\"memo-toggle\" class=\"pitch-memo-toggle\" type=\"checkbox\">\n\
+<div class=\"pitch-controls\">\n\
+<label class=\"pitch-toggle-label\" for=\"memo-toggle\">Memo &amp; 16:9 Print View</label>\n\
+<nav class=\"pitch-nav-links\" aria-label=\"Slides\">",
+        html_escape(&deck.disclaimer),
+        html_escape(&deck.legal_scope_note),
+    ));
+    for (idx, slide) in deck.slides.iter().enumerate() {
+        out.push_str(&format!(
+            "<a href=\"#{}\">{:02}</a>",
+            html_escape(&slide.id),
+            idx + 1,
+        ));
+    }
+    out.push_str("</nav>\n</div>\n<div class=\"pitch-deck\">\n");
+
+    let total = deck.slides.len();
+    for (idx, slide) in deck.slides.iter().enumerate() {
+        let visual_rel = slide
+            .hero_visual
+            .strip_prefix("assets/")
+            .unwrap_or(&slide.hero_visual);
+        let visual_src = resolver.asset(visual_rel);
+        let tier_label = format_epistemic_label(&slide.epistemic_tier);
+        out.push_str(&format!(
+            "<section id=\"{}\" class=\"pitch-slide pitch-layout-{}\">\n\
+<div class=\"pitch-hero\">\n\
+<div class=\"pitch-slide-meta\"><span>Slide {:02} / {:02}</span></div>\n\
+<h2>{}</h2>\n\
+<p class=\"pitch-lead\">{}</p>\n\
+<img class=\"pitch-visual\" src=\"{}\" width=\"1280\" height=\"720\" alt=\"{}\" loading=\"lazy\">\n\
+<ul class=\"pitch-bullets\">",
+            html_escape(&slide.id),
+            html_escape(&slide.layout),
+            idx + 1,
+            total,
+            html_escape(&slide.title),
+            html_escape(&slide.lead),
+            html_escape(&visual_src),
+            html_escape(&slide.hero_alt),
+        ));
+        for b in &slide.bullets {
+            out.push_str(&format!("<li>{}</li>", html_escape(b)));
+        }
+        out.push_str("</ul>\n");
+        if !slide.diligence_refs.is_empty() {
+            out.push_str(
+                "<details class=\"pitch-diligence\"><summary>Diligence References</summary><ul>",
+            );
+            for r in &slide.diligence_refs {
+                out.push_str(&format!(
+                    "<li><a href=\"{}\">{}</a></li>",
+                    html_escape(&resolver.href(&r.href)),
+                    html_escape(&r.label),
+                ));
+            }
+            out.push_str("</ul></details>\n");
+        }
+        out.push_str(&format!(
+            "</div>\n<aside class=\"pitch-rail\" aria-label=\"Provenance Rail\">\n\
+<p class=\"pitch-rail-title\">Provenance Rail</p>\n\
+<span class=\"pitch-tier pitch-tier--{}\">{}</span>\n\
+<ul class=\"pitch-facts\">",
+            html_escape(&slide.epistemic_tier),
+            html_escape(tier_label),
+        ));
+        for key in &slide.telemetry_refs {
+            let (label, value) = resolve_pitch_fact(key, data, git_sha);
+            out.push_str(&format!(
+                "<li><span class=\"pitch-fact-label\">{}</span><span class=\"pitch-fact-value\">{}</span></li>",
+                html_escape(label),
+                html_escape(&value),
+            ));
+        }
+        out.push_str("</ul>\n</aside>\n</section>\n");
+    }
+
+    out.push_str(&format!(
+        "</div>\n<section class=\"pitch-contact\">\n\
+<h2>Contact</h2>\n\
+<p class=\"prose\">Informational questions: <!--email_off--><code>{}</code><!--/email_off--> (plain text; zero forms, zero trackers). Do not send source code, API keys, or confidential data.</p>\n\
+</section>\n",
+        html_escape(&deck.contact_email),
+    ));
+    out
 }
 
 fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix, target: SiteTarget) -> String {

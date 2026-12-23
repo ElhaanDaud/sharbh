@@ -9,6 +9,7 @@ use std::path::Path;
 
 pub const SITE_CSS: &str = include_str!("../assets/tokens.css");
 pub const ARCADE_CSS: &str = include_str!("../assets/arcade.css");
+pub const PITCH_CSS: &str = include_str!("../assets/pitch.css");
 
 #[derive(Debug, Clone, Default)]
 pub struct ArcadeIntegrity {
@@ -159,6 +160,33 @@ pub fn write_theme_and_assets(
     }
     fs::write(assets_dir.join("site.css"), core_css)?;
     fs::write(assets_dir.join("studio.css"), studio_css)?;
+    if target == SiteTarget::Website {
+        fs::write(assets_dir.join("pitch.css"), PITCH_CSS)?;
+        let pitch_src = repo_root.join("pitch/assets");
+        if pitch_src.is_dir() {
+            let pitch_dst = assets_dir.join("pitch");
+            fs::create_dir_all(&pitch_dst)?;
+            let mut entries: Vec<_> = fs::read_dir(&pitch_src)?.filter_map(Result::ok).collect();
+            entries.sort_by_key(|e| e.file_name());
+            for entry in entries {
+                let Ok(ft) = entry.file_type() else {
+                    continue;
+                };
+                if ft.is_symlink() || !ft.is_file() {
+                    continue;
+                }
+                let path = entry.path();
+                let is_svg = path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+                if is_svg {
+                    let bytes = read_regular_bytes_capped(&path, MAX_SITE_BINARY_FILE_BYTES)?;
+                    fs::write(pitch_dst.join(entry.file_name()), bytes)?;
+                }
+            }
+        }
+    }
 
     let mut arcade_integrity = None;
     if target == SiteTarget::Website
