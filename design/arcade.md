@@ -11,14 +11,21 @@
 
 ## Overview
 
-`srx-arcade` evolves the static quiz on `sharbh.dev/learn/play/` into four procedural 3D WebGL2 games (`cedar`, `undo`, `tokens`, `lattice`) powered by a declarative `TitleSpec` table. Each run lasts 2 to 4 minutes inside a standalone pure-Rust WebAssembly engine (`crates/srx-arcade` and `crates/srx-arcade-sys`). Both crates stay outside the frozen `30 + 4 + 2 + 8 = 44` core runtime crate partition.
+`srx-arcade` evolves the static quiz on `sharbh.dev/learn/play/` into six procedural 3D WebGL2 games (`cedar`, `undo`, `tokens`, `lattice`, `swarm`, `voice`). Each run lasts 2 to 4 minutes inside a standalone pure-Rust WebAssembly engine (`crates/srx-arcade` and `crates/srx-arcade-sys`). Both crates stay outside the frozen `31 + 3 + 2 + 8 = 44` core runtime crate partition.
 
 The arcade targets two outcomes:
 
-1. **Tactile systems pedagogy:** Teach real Cedar policy, containment, and taint invariants under real-time pressure.
+1. **Tactile systems pedagogy:** Teach real Cedar policy, containment, worktree DAG, and voice invariants under real-time pressure.
 2. **Organic developer growth:** Turn systems engineers and Rust builders from Show HN, Reddit, and X into visitors of Sharbh (`sr`), Shulni (`sn`), and Prangri (`pn`).
 
-WASM and JavaScript ship only on `sharbh.dev/learn/play/{cedar,undo,tokens,lattice}/` via one `boot.js` (`data-game-id="1|2|3|4"`) and one `srx_arcade.wasm`. Every other route on `sharbh.dev` and all of `sharbhdev.github.io/sharbh` stay at `0 B` JS and `0 B` WASM with `script-src 'none'`. The M3 upgrade adds dual-light Cook-Torrance GGX shading, a procedural scrolling floor grid, gate-centered shockwaves, ACES filmic tone mapping, damped camera banking, micro-shake (`reduced_motion` safe), combo beacons, and per-title mechanics (`speed_mul`, `drift_amp`, `burst_chance`, `rewind_on_hit`, `gate_pulse_hz`).
+WASM and JavaScript ship only on `sharbh.dev/learn/play/{cedar,undo,tokens,lattice,swarm,voice}/` via one `boot.js` (`data-game-id="1|2|3|4|5|6"`) and one `srx_arcade.wasm`. Every other route on `sharbh.dev` and all of `sharbhdev.github.io/sharbh` stay at `0 B` JS and `0 B` WASM with `script-src 'none'`. Together with `sn-arcade` and `pn-arcade`, the Sharbh Trinity ships 18 games total.
+
+M3 to M6 add these visual and gameplay upgrades:
+
+* Dual-light Cook-Torrance GGX shading, a dynamic gate point light, energy-vein shimmer, horizon depth glow, and ACES tone mapping.
+* HiDPI Retina viewport resize, dual-voice harmonic WebAudio, and optional DualSense `dual-rumble` haptics.
+* Live `streak`, `grade`, and `rule` HUD fields, tactile action buttons, and a `CVD-Safe` toggle.
+* Per-title `TitleSpec` tuning, Wave-4 multi-hit Boss encounters (`3` HP with halo ring), precision gate-timing bonuses, and Overdrive streak atmosphere.
 
 ### Key Terms
 
