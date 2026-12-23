@@ -5,7 +5,7 @@
 * **Status:** Proposed (Post-Stage 9 Revision)
 * **Date:** `2026-12-23`
 * **Standard:** ASD-STE100 Issue 9
-* **Target Release:** `v0.4.0+` (proposed `adr/0021-mesh.md`; amends [ADR-0011](../adr/0011-inference.md) and extends [ADR-0016](../adr/0016-blobs.md); follows `v0.4.0` `srx-remote`)
+* **Target Release:** `v0.4.0+` (proposed `adr/0022-mesh.md`; amends [ADR-0011](../adr/0011-inference.md) and extends [ADR-0016](../adr/0016-blobs.md); follows `v0.4.0` `srx-remote`)
 * **Cross-References:** [Workspace Rules](../AGENTS.md) | [Compute Spec](../specs/compute.md) | [Collaboration Spec](../specs/collab.md) | [Local Inference Design](./inference.md) | [Blob Distribution](./blobs.md) | [Air-Gap Operation](./airgap.md) | [Proximity Mesh](./proximity.md) | [ADR-0006](../adr/0006-transport.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0011](../adr/0011-inference.md) | [ADR-0016](../adr/0016-blobs.md) | [ADR-0017](../adr/0017-airgap.md) | [ADR-0018](../adr/0018-proximity.md) | [P-02](../principles/confinement.md) | [P-07](../principles/frugality.md) | [P-08](../principles/offline.md) | [P-13](../principles/inference.md)
 
 ---
@@ -208,7 +208,7 @@ flowchart TD
 
 ### 3. Minimal `v7` Storage Ownership and Decoupled `srxd` Preemption
 
-Live `srx-kernel.db` uses `KERNEL_V6_USER_VERSION = 6` (`64` tables, [ADR-0017](../adr/0017-airgap.md)). This design reserves `KERNEL_V7_USER_VERSION = 7` (`65` tables) with one additive column and one additive `STRICT` table. Exact SQL DDL lives in `Detailed Implementation Plan §5` and `adr/0021-mesh.md`.
+Live `srx-kernel.db` uses `KERNEL_V6_USER_VERSION = 6` (`64` tables, [ADR-0017](../adr/0017-airgap.md)). This design reserves `KERNEL_V7_USER_VERSION = 7` (`65` tables) with one additive column and one additive `STRICT` table. Exact SQL DDL lives in `Detailed Implementation Plan §5` and `adr/0022-mesh.md`.
 
 | State | Storage Owner | Lifetime and Retention |
 | :--- | :--- | :--- |
@@ -428,7 +428,7 @@ Build Phase 1 whole-job and whole-request offload solely on `ssh` and direct TLS
   * Root [deny.toml](../deny.toml) sets `all-features = true`; CI runs explicit `srx-collab` feature checks.
   * `v7` migration takes `VACUUM INTO .pre-v7.bak` first; `v5 -> v7` chains `v5 -> v6 -> v7`.
   * `DaemonRuntime::handshake` intersection stops mixed-version false capability claims.
-* **ADR Exit Trigger:** Re-open `adr/0021-mesh.md` if `srx-mesh` active CPU exceeds `5%` of total logical CPU cores on `1–10 Gbps` transfers, if `srx-mesh` idle RSS reaches `40 MiB`, if network isolation fails `AirgapLocal` verification, or if `srx-llm-local` MoE changes Phase 2 PP bounds.
+* **ADR Exit Trigger:** Re-open `adr/0022-mesh.md` if `srx-mesh` active CPU exceeds `5%` of total logical CPU cores on `1–10 Gbps` transfers, if `srx-mesh` idle RSS reaches `40 MiB`, if network isolation fails `AirgapLocal` verification, or if `srx-llm-local` MoE changes Phase 2 PP bounds.
 
 ---
 
@@ -614,7 +614,7 @@ Build Phase 1 whole-job and whole-request offload solely on `ssh` and direct TLS
 #### 11. Docs, ADR, Specs, and Freeze Ledger (`Create` / `Modify`)
 
 * `design/mesh.md` and `design/README.md` (`Modify`): Keep the proposed design and index entry aligned.
-* `adr/0021-mesh.md` (`Create`) and `adr/README.md` (`Modify`): Record `ADR-0011` and `ADR-0016` amendments, `srx-mesh` worker, zero-cycle crate graph, minimal `v7` schema, preemption outside `srx-store`, and `handshake` fix.
+* `adr/0022-mesh.md` (`Create`) and `adr/README.md` (`Modify`): Record `ADR-0011` and `ADR-0016` amendments, `srx-mesh` worker, zero-cycle crate graph, minimal `v7` schema, preemption outside `srx-store`, and `handshake` fix.
 * `specs/compute.md` (`Modify`): Update `HoldReason`, `TransferCaps`, and `MeshPeer` contracts.
 * `specs/collab.md` (`Modify`): Update `sharbh/mesh/1` frame format and persistent `srx-mesh` lifecycle.
 * `specs/proto.md` (`Modify`): Update `CapFlags`, `EXT_TAG_MESH_JOB_CTX`, `0x0B00..=0x0B0F`, and `WORKER_ID_MESH_NET_BYTES`.

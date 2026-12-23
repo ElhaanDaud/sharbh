@@ -41,11 +41,12 @@ This directory contains Sharbh architecture and technical design documents. Exte
 | [marketplace.md](./marketplace.md) | Layer 3 federated catalog and `0 B JS` static discovery (`hub.sharbh.dev/marketplace/`) over `Sharbh Hub` (`ADR-0014`) and `ADR-0015` plugins. |
 | [arcade.md](./arcade.md) | Procedural 3D WebGPU/WebGL2 developer arcade (`srx-arcade`) and Trinity game-ownership architecture. |
 | [workbench.md](./workbench.md) | Native GPUI desktop workbench redesign RFC (ORCA + Zed + Zed Delta + Antigravity 2.0 hybrid, `alacritty_terminal`, `ThreadFirst` / `IdeFull` morph, Wave 2 polish). |
+| [morph.md](./morph.md) | Core auto-detected Morphing UI (`FidelityProfile` `F0`–`F4`, uncapped VRR, Three-Zone Optical Graph, `BackdropMode`, `MorphSliderState`, dual `UiCore`/`UiGlamour` leases, Two-Tier Trinity Web Morph, Sharbh-first -> Act-2 `Prangri` migration, proposed `adr/0021-morph.md`, `FF-200`–`FF-204`). |
 | [platforms.md](./platforms.md) | Opt-in sibling-repo `Sharbh Hub`, `Sharbh Gateway` (`metered`/`pack`), and Hugging Face / OpenCode Zen & Go `Interop`. |
 | [sovereignty.md](./sovereignty.md) | Hostile-takeover and copyright-claim defense (`Apache-2.0`, `sn-base` `LLVM-exception`, DCO-only, Zone 1/2 clean-room, custody, and CI). |
 | [airgap.md](./airgap.md) | Zero-RF `AirgapLocal` verification (`srx doctor --airgap`), `.srx-depot/` offline transfer bundles, `StreamingSecretScrubber`, `G17.5` signing, three-lane quarantine, and `Shulni`/`Prangri` walls (`v0.2.0`, `ADR-0017`). |
 | [proximity.md](./proximity.md) | Orthogonal default-off desktop GATT-only BLE 5 sync (`srx-collab --bin srx-proximity`, `ForegroundManual`, `WanFrame`/`x25519` reuse, zero GPL `libdbus-1`, `Shulni`/`Prangri` walls, `v0.3.0+`, `ADR-0018`). |
-| [mesh.md](./mesh.md) | P2P compute and inference mesh (`srx-collab` `IrohBlobNode` single `iroh::Endpoint`, `FederatedDispatchRouter`, decoupled `v7` preemption, `Cedar` `inv-15a..inv-15e`, `Tier1MicroVm` Phase 2+ gate, `v0.4.0+`, proposed `adr/0021-mesh.md`). |
+| [mesh.md](./mesh.md) | P2P compute and inference mesh (`srx-collab` `IrohBlobNode` single `iroh::Endpoint`, `FederatedDispatchRouter`, decoupled `v7` preemption, `Cedar` `inv-15a..inv-15e`, `Tier1MicroVm` Phase 2+ gate, `v0.4.0+`, proposed `adr/0022-mesh.md`). |
 | [sublime.md](./sublime.md) | Narrowed v0.1.0 Sublime Text core editing parity (`FF-175`–`FF-178`), GPUI/TUI wiring, linear-time regex, `srx edit`, and `v0.2.0` deferrals. |
 
 ## Related Directories
