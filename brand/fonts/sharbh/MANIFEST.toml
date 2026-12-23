@@ -36,7 +36,7 @@ pomicons = 11
 weather = 24
 font_logos = 21
 box_drawing = 128
-sha256 = "f97e89fd8815c2865287fac9e17cc127624dd23d7dc6c76a8548fc08ed2055ac"
+sha256 = "0b31a0877cd37caf944a626b7863405f211291d9752db87cfc8ff908a926d00b"
 
 [[fonts]]
 file = "SharbhNerdFont-Bold.ttf"
@@ -66,7 +66,7 @@ pomicons = 11
 weather = 24
 font_logos = 21
 box_drawing = 128
-sha256 = "534b1f68c5f9c33821bc77e5a23c076b2d64ca970afa57e6b64264de610c4a4e"
+sha256 = "119f06c5bc946c9800ba1964f69b9b482756b10a2db03156cfdb003645241a71"
 
 [[fonts]]
 file = "SharbhNerdFont-Italic.ttf"
@@ -96,7 +96,7 @@ pomicons = 11
 weather = 24
 font_logos = 21
 box_drawing = 128
-sha256 = "87e832c5508053c824e8db46358133171bfa42f5d38262a54b92df7899e66e26"
+sha256 = "9aa66ae4564a772f5da1641afa48aa05f4237554c457f0e82bc92dada80817b6"
 
 [[fonts]]
 file = "SharbhNerdFont-BoldItalic.ttf"
@@ -126,7 +126,7 @@ pomicons = 11
 weather = 24
 font_logos = 21
 box_drawing = 128
-sha256 = "915e451ef42358ef98210a9da74b9990c2642fee68a6b23d4346e60c3aaf2b28"
+sha256 = "5a179966f5e62b2a6048d46a5bbea19b9c31c203bfaf291a070b33b76ec5f2d8"
 
 [[fonts]]
 file = "SharbhMonoNerdFont-Regular.ttf"
@@ -156,7 +156,7 @@ pomicons = 11
 weather = 24
 font_logos = 21
 box_drawing = 128
-sha256 = "0e740517bd52af586c926dc69726db2d8a79036cc25b758ce9e548c41d791446"
+sha256 = "fcf16be8e641aa36f7f786b203d578922eea427e5b2fbb8f13828fedd80c6af1"
 
 [[fonts]]
 file = "SharbhMonoNerdFont-Bold.ttf"
@@ -186,7 +186,7 @@ pomicons = 11
 weather = 24
 font_logos = 21
 box_drawing = 128
-sha256 = "1f9e55c892785371a0fd920996d7a7cfa9151d450da99841cde55f41e427868d"
+sha256 = "0f0f1e89fd3812ba36a98e5ee698d545eddf0576f88645fd59f0df1a1e13b6e9"
 
 [[fonts]]
 file = "SharbhMonoNerdFont-Italic.ttf"
@@ -216,7 +216,7 @@ pomicons = 11
 weather = 24
 font_logos = 21
 box_drawing = 128
-sha256 = "9759681fa600716de190547f850ccfc4ea56e2ba2f55346f63eb4ffca0af0d61"
+sha256 = "9cb2d7283723bd780832da66b7032bbc4d370fbcf84a9c05c57e2acb9054f636"
 
 [[fonts]]
 file = "SharbhMonoNerdFont-BoldItalic.ttf"
@@ -246,7 +246,7 @@ pomicons = 11
 weather = 24
 font_logos = 21
 box_drawing = 128
-sha256 = "a2a81f5e40decc2d25e105cdad0d1f3e9c16b501339c455557761b8efec0f8b9"
+sha256 = "aff6ece209776ab8a67c8a60e1fd5116e6a15b2b318b534deca0289979a0be63"
 
 [[fonts]]
 file = "SharbhMonoNerdFontMono-Regular.ttf"
@@ -276,7 +276,7 @@ pomicons = 11
 weather = 24
 font_logos = 21
 box_drawing = 128
-sha256 = "72722cc1719669399a412a993e8d172885f4f8f6d05e59bce3d18c2fdded4675"
+sha256 = "1d19e671f893046789c981d0ccc44c89ebd04f5962a2ad8cabb3c6f6690bc78e"
 
 [[fonts]]
 file = "SharbhMonoNerdFontMono-Bold.ttf"
@@ -306,7 +306,7 @@ pomicons = 11
 weather = 24
 font_logos = 21
 box_drawing = 128
-sha256 = "e35b683335eb6371fe970d22e27828c5e093018b5a2a9fbe1ecf515a8859cc12"
+sha256 = "3f6b61f79364754b24ae2a08784a4af3ef29a2bba9f767e3ead215b09be9445d"
 
 [[fonts]]
 file = "SharbhMonoNerdFontMono-Italic.ttf"
@@ -336,7 +336,7 @@ pomicons = 11
 weather = 24
 font_logos = 21
 box_drawing = 128
-sha256 = "af58d056c17237b03f52445d00c3570c4ab4530404df3acd9b155dff343eefa5"
+sha256 = "baead4fdbfd07178778e6ba453d9ad4bcbb22dbbeb6b2bb9d4e1c8329e5c87db"
 
 [[fonts]]
 file = "SharbhMonoNerdFontMono-BoldItalic.ttf"
@@ -366,7 +366,7 @@ pomicons = 11
 weather = 24
 font_logos = 21
 box_drawing = 128
-sha256 = "8c306087764f1f5cdbf7d5147ce16f29b6348c25b88795652536d456afac2635"
+sha256 = "07bb03f8e023f69a870f9c8cb10ee55d74707c7a94eb47ce57535978a9dc97af"
 
 [[fonts]]
 file = "SharbhSymbolsNerdFont-Regular.ttf"
@@ -396,7 +396,7 @@ pomicons = 11
 weather = 24
 font_logos = 21
 box_drawing = 0
-sha256 = "a7c5a32744e2da7bb781cc4d201f2a17cb1c9e61c40010597d45d3694d5c5a0e"
+sha256 = "898a9115a821b8d07ec6f2a5b798f78f101bd709530a138cc5593def746f16a0"
 
 [[fonts]]
 file = "SharbhSymbolsNerdFontMono-Regular.ttf"
@@ -426,4 +426,4 @@ pomicons = 11
 weather = 24
 font_logos = 21
 box_drawing = 0
-sha256 = "32b88f71ad3295bbc5edd20e154598206039f7083513b7676386cc8329274c14"
+sha256 = "671c7f50998e65b1778cfa496380dbffe218a9b0d45d8d1cf0dba19df595db63"

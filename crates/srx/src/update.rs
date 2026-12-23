@@ -14,7 +14,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const DEFAULT_ALLOWED_SIGNERS: &str = "\
 sarvex@sharbh,sarvex.jatasra@gmail.com namespaces=\"file,git\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEho9NXaCEGrhxrVVn6V+h+SkdGWmdD835KFNn+YcHVp\n\
-sarvex@sharbh namespaces=\"file\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFT4YLf2P+HKJipB0rJGdey15CWgiO5mDYHEycHkpEXP";
+sarvex@sharbh,sarvex@shulni,sarvex@prangri namespaces=\"file\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO6oLQQzoAkKedvVeYW6dK36F9UdaPZOJvqZ/GTLkWwu";
 pub const DEFAULT_PRINCIPAL: &str = "sarvex@sharbh";
 pub const DEFAULT_NAMESPACE: &str = "file";
 

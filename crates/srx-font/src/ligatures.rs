@@ -248,13 +248,9 @@ pub fn build_coding_ligatures(weight: FontWeight, style: FontStyle) -> Vec<Ligat
         let r = 280.0;
         for k in 0..3 {
             let a = (k as f64) * std::f64::consts::PI / 3.0 + std::f64::consts::FRAC_PI_2;
-            o.add_stroke_segment(
-                cx - r * a.cos(),
-                cy - r * a.sin(),
-                cx + r * a.cos(),
-                cy + r * a.sin(),
-                s * 0.76,
-            );
+            let ca = crate::math::cos(a);
+            let sa = crate::math::sin(a);
+            o.add_stroke_segment(cx - r * ca, cy - r * sa, cx + r * ca, cy + r * sa, s * 0.76);
         }
         push("/*", "lig_comment_open", o);
     }
@@ -265,13 +261,9 @@ pub fn build_coding_ligatures(weight: FontWeight, style: FontStyle) -> Vec<Ligat
         let r = 280.0;
         for k in 0..3 {
             let a = (k as f64) * std::f64::consts::PI / 3.0 + std::f64::consts::FRAC_PI_2;
-            o.add_stroke_segment(
-                cx - r * a.cos(),
-                cy - r * a.sin(),
-                cx + r * a.cos(),
-                cy + r * a.sin(),
-                s * 0.76,
-            );
+            let ca = crate::math::cos(a);
+            let sa = crate::math::sin(a);
+            o.add_stroke_segment(cx - r * ca, cy - r * sa, cx + r * ca, cy + r * sa, s * 0.76);
         }
         o.add_stroke_segment(1320.0, desc * 0.55, 2120.0, cap * 0.98, s * 0.88);
         push("*/", "lig_comment_close", o);

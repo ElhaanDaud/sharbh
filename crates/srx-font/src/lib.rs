@@ -11,6 +11,7 @@ pub mod icon_preview;
 pub mod ir;
 pub mod latin;
 pub mod ligatures;
+pub mod math;
 pub mod nerd;
 #[path = "../../srx-icons/src/nerd_vectors.rs"]
 pub mod nerd_vectors;

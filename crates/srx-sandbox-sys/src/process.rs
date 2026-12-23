@@ -258,7 +258,13 @@ fn assign_child_kill_on_close_job(
         )));
     }
     let handle = JobObjectHandle(job);
-    let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = {
+        #[allow(unsafe_code)]
+        // SAFETY: All-zero initialization is valid for this Win32 POD struct.
+        unsafe {
+            std::mem::zeroed()
+        }
+    };
     info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     let info_len = u32::try_from(std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>())
         .map_err(|_| SandboxSysError::SpawnFailed("job info size overflow".into()))?;

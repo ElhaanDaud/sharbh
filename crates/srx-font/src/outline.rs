@@ -267,21 +267,21 @@ impl GlyphOutline {
         }
         const SEGMENTS: usize = 8;
         let step = 2.0 * PI / (SEGMENTS as f64);
-        let tan_half = (step * 0.5).tan();
+        let tan_half = crate::math::tan(step * 0.5);
         let mut pts = Vec::with_capacity(SEGMENTS * 2);
         for i in 0..SEGMENTS {
             let a0 = (i as f64) * step;
             let am = a0 + step * 0.5;
             // Start point on curve (reversed angle traversal gives clockwise)
             let ang = -a0;
-            let x = cx + rx * ang.cos();
-            let y = cy + ry * ang.sin();
+            let x = cx + rx * crate::math::cos(ang);
+            let y = cy + ry * crate::math::sin(ang);
             pts.push(Point::on(round_i16(x), round_i16(y)));
             let ctrl_ang = -am;
-            let scale = 1.0 / (step * 0.5).cos();
+            let scale = 1.0 / crate::math::cos(step * 0.5);
             let _ = tan_half;
-            let cx_p = cx + rx * scale * ctrl_ang.cos();
-            let cy_p = cy + ry * scale * ctrl_ang.sin();
+            let cx_p = cx + rx * scale * crate::math::cos(ctrl_ang);
+            let cy_p = cy + ry * scale * crate::math::sin(ctrl_ang);
             pts.push(Point::off(round_i16(cx_p), round_i16(cy_p)));
         }
         self.push_contour(Contour(pts), clockwise);
@@ -379,7 +379,7 @@ impl GlyphOutline {
         for i in 0..=segs {
             let t = (i as f64) / (segs as f64);
             let a = start_rad + (end_rad - start_rad) * t;
-            pts.push((cx + rx * a.cos(), cy + ry * a.sin()));
+            pts.push((cx + rx * crate::math::cos(a), cy + ry * crate::math::sin(a)));
         }
         self.add_stroke_polyline(&pts, width, false);
     }

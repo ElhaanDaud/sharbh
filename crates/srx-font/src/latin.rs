@@ -1523,13 +1523,9 @@ pub(crate) fn draw_ascii(ch: char, weight: FontWeight) -> (u16, GlyphOutline) {
             let r = 320.0;
             for k in 0..3 {
                 let a = (k as f64) * std::f64::consts::PI / 3.0 + std::f64::consts::FRAC_PI_2;
-                o.add_stroke_segment(
-                    cx - r * a.cos(),
-                    cy - r * a.sin(),
-                    cx + r * a.cos(),
-                    cy + r * a.sin(),
-                    s * 0.78,
-                );
+                let ca = crate::math::cos(a);
+                let sa = crate::math::sin(a);
+                o.add_stroke_segment(cx - r * ca, cy - r * sa, cx + r * ca, cy + r * sa, s * 0.78);
             }
             w
         }

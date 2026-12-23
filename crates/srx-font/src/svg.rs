@@ -295,7 +295,10 @@ pub fn compile_ir_icon(bytecode: &[u8], mode: IconWidthMode, stroke_px: f64) -> 
                                 pts.clear();
                                 for s in 0..=4 {
                                     let a = a0 + span_angle * (s as f64) / 4.0;
-                                    pts.push((mcx + mr * a.cos(), mcy + mr * a.sin()));
+                                    pts.push((
+                                        mcx + mr * crate::math::cos(a),
+                                        mcy + mr * crate::math::sin(a),
+                                    ));
                                 }
                                 outline.add_stroke_polyline(&pts, stroke_w, false);
                             }
@@ -372,7 +375,10 @@ pub fn compile_ir_icon(bytecode: &[u8], mode: IconWidthMode, stroke_px: f64) -> 
                         let mut pts = Vec::with_capacity(24);
                         for i in 0..24usize {
                             let a = 2.0 * PI * (i as f64) / 24.0;
-                            pts.push((mcx + mrx * a.cos(), mcy + mry * a.sin()));
+                            pts.push((
+                                mcx + mrx * crate::math::cos(a),
+                                mcy + mry * crate::math::sin(a),
+                            ));
                         }
                         if let PaintMode::StrokeDashed { dash_q, gap_q } = paint {
                             let dash = f64::from(decode_len(dash_q)) * scale;
@@ -402,7 +408,7 @@ fn sample_rounded_rect(x: f64, y: f64, w: f64, h: f64, r: f64) -> Vec<(f64, f64)
     for (ccx, ccy, a0, a1) in corners {
         for s in 0..=4 {
             let a = a0 + (a1 - a0) * (s as f64) / 4.0;
-            pts.push((ccx + r * a.cos(), ccy + r * a.sin()));
+            pts.push((ccx + r * crate::math::cos(a), ccy + r * crate::math::sin(a)));
         }
     }
     pts
@@ -426,7 +432,7 @@ fn stroke_dashed_polyline(
     for i in 0..seg_count {
         let (x0, y0) = pts[i];
         let (x1, y1) = pts[(i + 1) % pts.len()];
-        let seg_len = (x1 - x0).hypot(y1 - y0);
+        let seg_len = crate::math::hypot(x1 - x0, y1 - y0);
         if seg_len < 1e-6 {
             continue;
         }
@@ -776,8 +782,8 @@ fn sample_arc(
         return;
     }
     let phi = x_rot_deg * PI / 180.0;
-    let cos_p = phi.cos();
-    let sin_p = phi.sin();
+    let cos_p = crate::math::cos(phi);
+    let sin_p = crate::math::sin(phi);
     let dx2 = (x1 - x2) * 0.5;
     let dy2 = (y1 - y2) * 0.5;
     let x1p = cos_p * dx2 + sin_p * dy2;
@@ -806,7 +812,7 @@ fn sample_arc(
     let angle = |ux: f64, uy: f64, vx: f64, vy: f64| -> f64 {
         let dot = ux * vx + uy * vy;
         let det = ux * vy - uy * vx;
-        det.atan2(dot)
+        crate::math::atan2(det, dot)
     };
     let vx1 = (x1p - cxp) / rx;
     let vy1 = (y1p - cyp) / ry;
@@ -823,8 +829,8 @@ fn sample_arc(
     for s in 1..=steps {
         let t = (s as f64) / (steps as f64);
         let a = theta1 + dtheta * t;
-        let ex = rx * a.cos();
-        let ey = ry * a.sin();
+        let ex = rx * crate::math::cos(a);
+        let ey = ry * crate::math::sin(a);
         let px = cos_p * ex - sin_p * ey + cx;
         let py = sin_p * ex + cos_p * ey + cy;
         out.push((px, py));

@@ -207,7 +207,10 @@ fn build_powerline_glyph(
             let mut pts = vec![(0.0, y1), (0.0, y0)];
             for i in 0..=12 {
                 let a = -std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * (i as f64) / 12.0;
-                pts.push((w * a.cos().max(0.0), ym + (y1 - ym) * a.sin()));
+                pts.push((
+                    w * crate::math::cos(a).max(0.0),
+                    ym + (y1 - ym) * crate::math::sin(a),
+                ));
             }
             o.add_polygon(&pts, true);
         }
@@ -225,7 +228,10 @@ fn build_powerline_glyph(
             let mut pts = vec![(w, y0), (w, y1)];
             for i in 0..=12 {
                 let a = std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * (i as f64) / 12.0;
-                pts.push((w + w * a.cos().min(0.0), ym + (y1 - ym) * a.sin()));
+                pts.push((
+                    w + w * crate::math::cos(a).min(0.0),
+                    ym + (y1 - ym) * crate::math::sin(a),
+                ));
             }
             o.add_polygon(&pts, true);
         }
