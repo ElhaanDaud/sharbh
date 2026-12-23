@@ -83,6 +83,9 @@ pub enum BundleCommand {
         /// Path to single-use JSON `AirgapExportReceipt`.
         #[arg(long)]
         receipt: Option<PathBuf>,
+        /// Optional explicit bundle identifier (required when matching precomputed receipts).
+        #[arg(long)]
+        bundle_id: Option<String>,
         /// Path to 4,064-byte raw `G17.5` signing key file.
         #[arg(long)]
         signing_key: Option<PathBuf>,
@@ -751,6 +754,7 @@ pub struct ExportRequest<'a> {
     pub tainted: bool,
     pub org_mdm_override: bool,
     pub receipt_path: Option<&'a Path>,
+    pub bundle_id: Option<&'a str>,
     pub now_ns: i64,
 }
 
@@ -794,7 +798,15 @@ pub fn run_bundle_export_with_signer(
         None
     };
 
-    let bundle_id = Uuid::now_v7().to_string();
+    let bundle_id = match (req.bundle_id, receipt.as_ref()) {
+        (Some(id), _) => id.to_owned(),
+        (None, Some(r)) => r.receipt_id.clone(),
+        (None, None) => Uuid::now_v7().to_string(),
+    };
+    let (export_created_ns, export_ttl_ns) = match receipt.as_ref() {
+        Some(r) => (r.created_unix_ns, r.export_ttl_ns),
+        None => (req.now_ns, DEFAULT_EXPORT_TTL_NS),
+    };
     let effective_org_mdm =
         req.org_mdm_override && receipt.as_ref().is_some_and(|r| r.org_mdm_authorized);
     let receipt_sk = SigningKey::from_bytes(&[0x51u8; 32]);
@@ -864,8 +876,8 @@ pub fn run_bundle_export_with_signer(
         &bundle_id,
         scan_class.as_cedar_str(),
         req.crl_epoch,
-        req.now_ns,
-        DEFAULT_EXPORT_TTL_NS,
+        export_created_ns,
+        export_ttl_ns,
         receipt_id_ref,
         signer,
     )
@@ -1197,6 +1209,7 @@ pub fn cmd_bundle(cmd: BundleCommand) -> ExitCode {
             tainted,
             org_mdm_override,
             receipt,
+            bundle_id,
             signing_key,
             state_dir,
             json,
@@ -1223,6 +1236,7 @@ pub fn cmd_bundle(cmd: BundleCommand) -> ExitCode {
                     tainted,
                     org_mdm_override,
                     receipt_path: receipt.as_deref(),
+                    bundle_id: bundle_id.as_deref(),
                     now_ns: now,
                 },
                 &signer,
@@ -1638,6 +1652,7 @@ mod tests {
                 tainted: false,
                 org_mdm_override: false,
                 receipt_path: None,
+                bundle_id: None,
                 now_ns: now,
             },
             &TestSigner,
@@ -1681,18 +1696,31 @@ mod tests {
 
         // Opaque export failing on USB copy target must NOT consume the receipt.
         let bin = base.join("blob.bin");
-        fs::write(&bin, [0u8, 1, 2, 3]).map_err(|e| e.to_string())?;
+        let bin_bytes = [0u8, 1, 2, 3];
+        fs::write(&bin, bin_bytes).map_err(|e| e.to_string())?;
         let bad_media = base.join("file-not-dir");
         fs::write(&bad_media, b"obstacle").map_err(|e| e.to_string())?;
         let rcpt_path = base.join("rcpt.json");
+        let bin_slice = srx_sys::DepotSlice {
+            name: "part-0001.bin".to_owned(),
+            byte_len: bin_bytes.len() as u64,
+            blake3_hex: blake3::hash(&bin_bytes).to_hex().to_string(),
+            sha256_hex: lower_hex(&Sha256::digest(bin_bytes)),
+        };
+        let bin_entry = srx_sys::DepotEntry {
+            kind: "model".to_owned(),
+            path: "blob.bin".to_owned(),
+            license_spdx: "Apache-2.0".to_owned(),
+            slice_ref: "part-0001.bin".to_owned(),
+        };
         let commit_dummy = compute_manifest_commitment_xof48(
-            "x",
-            now,
+            "rcpt-preserve-1",
+            now - 1000,
             DEFAULT_EXPORT_TTL_NS,
             "OpaqueUnscannable",
             1,
-            &[],
-            &[],
+            &[bin_slice],
+            &[bin_entry],
             Some("rcpt-preserve-1"),
         );
         let rcpt = AirgapExportReceipt {
@@ -1708,23 +1736,27 @@ mod tests {
             serde_json::to_string(&rcpt).map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string())?;
+        let fail_err = run_bundle_export_with_signer(
+            &ExportRequest {
+                inputs: &[bin],
+                kind: "model",
+                license_spdx: "Apache-2.0",
+                out_dir: &bad_media,
+                state_dir: &state,
+                crl_epoch: 1,
+                tainted: false,
+                org_mdm_override: true,
+                receipt_path: Some(&rcpt_path),
+                bundle_id: Some("rcpt-preserve-1"),
+                now_ns: now,
+            },
+            &TestSigner,
+        )
+        .err()
+        .ok_or_else(|| "expected media copy failure".to_owned())?;
         assert!(
-            run_bundle_export_with_signer(
-                &ExportRequest {
-                    inputs: &[bin],
-                    kind: "model",
-                    license_spdx: "Apache-2.0",
-                    out_dir: &bad_media,
-                    state_dir: &state,
-                    crl_epoch: 1,
-                    tainted: false,
-                    org_mdm_override: true,
-                    receipt_path: Some(&rcpt_path),
-                    now_ns: now,
-                },
-                &TestSigner,
-            )
-            .is_err()
+            fail_err.contains("copy sealed bundle to media failed"),
+            "expected media copy error, got: {fail_err}"
         );
         let store = open_kernel_store(&state)?;
         assert!(
@@ -1762,6 +1794,7 @@ mod tests {
                 tainted: false,
                 org_mdm_override: false,
                 receipt_path: None,
+                bundle_id: None,
                 now_ns: now,
             },
             &TestSigner,

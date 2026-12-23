@@ -459,3 +459,338 @@ fn bundle_live_g17_5_export_inspect_import_promote_and_tamper_rejection() -> Res
     let _ = fs::remove_dir_all(&base);
     Ok(())
 }
+
+fn sha256_lower_hex(bytes: &[u8]) -> String {
+    use sha2::Digest as _;
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let digest = sha2::Sha256::digest(bytes);
+    let mut out = String::with_capacity(64);
+    for &b in &digest {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+#[test]
+fn depot_sync_live_g17_5_lane_a_auto_promote_and_unpinned_lane_c() -> Result<(), String> {
+    if !srx_sandbox_sys::pqc::is_pqc_archive_linked() {
+        eprintln!("skipping live G17.5 depot sync test: srx-pqc-sys archive is not linked");
+        return Ok(());
+    }
+
+    let base = temp_dir("g17-depot-sync");
+    let src_state = base.join("src_state");
+    let dst_state_a = base.join("dst_state_a");
+    let dst_state_c = base.join("dst_state_c");
+    let depot = base.join("depot");
+    let promoted_a = base.join("promoted_a");
+    let promoted_c = base.join("promoted_c");
+    let vk_path = base.join("vk.bin");
+    let sk_path = base.join("sk.bin");
+    let crate_path = base.join("dep.crate");
+    let lock_match = base.join("Cargo.lock");
+    let lock_mismatch = base.join("Cargo.mismatch.lock");
+
+    let seed = [0x6Bu8; srx_sandbox_sys::pqc::PQC_COMPSIG_KEYGEN_SEED_BYTES];
+    let (vk, sk) = srx_sandbox_sys::pqc::compsig_keypair(&seed)
+        .map_err(|e| format!("compsig_keypair failed: {e}"))?;
+    fs::write(&vk_path, vk).map_err(|e| e.to_string())?;
+    fs::write(&sk_path, sk).map_err(|e| e.to_string())?;
+
+    let payload = b"pure-rust-offline-crate-payload\n";
+    fs::write(&crate_path, payload).map_err(|e| e.to_string())?;
+    let crate_sha = sha256_lower_hex(payload);
+    fs::write(&lock_match, format!("checksum = \"{crate_sha}\"\n")).map_err(|e| e.to_string())?;
+    fs::write(
+        &lock_mismatch,
+        format!("checksum = \"{}\"\n", "0".repeat(64)),
+    )
+    .map_err(|e| e.to_string())?;
+
+    let exp_out = Command::new(SRX_BIN)
+        .args(["bundle", "export", "--out"])
+        .arg(&depot)
+        .arg("--input")
+        .arg(&crate_path)
+        .args(["--kind", "crate", "--license", "MIT", "--crl-epoch", "4"])
+        .arg("--signing-key")
+        .arg(&sk_path)
+        .arg("--state-dir")
+        .arg(&src_state)
+        .arg("--json")
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(
+        exp_out.status.success(),
+        "export stderr: {}",
+        String::from_utf8_lossy(&exp_out.stderr)
+    );
+
+    // Matching local Cargo.lock checksum auto-promotes Lane A.
+    let sync_a = Command::new(SRX_BIN)
+        .args(["depot", "sync", "--in"])
+        .arg(&depot)
+        .arg("--to")
+        .arg(&promoted_a)
+        .arg("--verifying-key")
+        .arg(&vk_path)
+        .args(["--min-crl-epoch", "4"])
+        .arg("--local-cargo-lock")
+        .arg(&lock_match)
+        .arg("--state-dir")
+        .arg(&dst_state_a)
+        .arg("--json")
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(
+        sync_a.status.success(),
+        "sync Lane A stderr: {}",
+        String::from_utf8_lossy(&sync_a.stderr)
+    );
+    let json_a: serde_json::Value =
+        serde_json::from_slice(&sync_a.stdout).map_err(|e| format!("invalid sync A JSON: {e}"))?;
+    assert_eq!(json_a["lane"], srx_policy::QuarantineLane::AutoPinned as u8);
+    assert_eq!(json_a["state"], "Promoted");
+
+    let mut promoted_files = Vec::new();
+    for entry in fs::read_dir(&promoted_a).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        if entry.path().is_file() {
+            promoted_files.push(entry.path());
+        }
+    }
+    assert_eq!(promoted_files.len(), 1);
+    let promoted_bytes = fs::read(&promoted_files[0]).map_err(|e| e.to_string())?;
+    assert_eq!(promoted_bytes, payload);
+
+    // Mismatched Cargo.lock checksum stays Verified in Lane C without auto-promotion.
+    let sync_c = Command::new(SRX_BIN)
+        .args(["depot", "sync", "--in"])
+        .arg(&depot)
+        .arg("--to")
+        .arg(&promoted_c)
+        .arg("--verifying-key")
+        .arg(&vk_path)
+        .args(["--min-crl-epoch", "4"])
+        .arg("--local-cargo-lock")
+        .arg(&lock_mismatch)
+        .arg("--state-dir")
+        .arg(&dst_state_c)
+        .arg("--json")
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(
+        sync_c.status.success(),
+        "sync Lane C stderr: {}",
+        String::from_utf8_lossy(&sync_c.stderr)
+    );
+    let json_c: serde_json::Value =
+        serde_json::from_slice(&sync_c.stdout).map_err(|e| format!("invalid sync C JSON: {e}"))?;
+    assert_eq!(json_c["lane"], srx_policy::QuarantineLane::Hardened as u8);
+    assert_eq!(json_c["state"], "Verified");
+    assert!(!promoted_c.exists());
+
+    let _ = fs::remove_dir_all(&base);
+    Ok(())
+}
+
+#[test]
+fn bundle_export_live_g17_5_tainted_single_use_receipt_and_replay_rejection() -> Result<(), String>
+{
+    if !srx_sandbox_sys::pqc::is_pqc_archive_linked() {
+        eprintln!("skipping live G17.5 receipt replay test: srx-pqc-sys archive is not linked");
+        return Ok(());
+    }
+
+    let base = temp_dir("g17-receipt-replay");
+    let state = base.join("state");
+    let depot_ok = base.join("depot_ok");
+    let depot_replay = base.join("depot_replay");
+    let media_obstacle = base.join("media-file-not-dir");
+    let vk_path = base.join("vk.bin");
+    let sk_path = base.join("sk.bin");
+    let input_path = base.join("tainted.txt");
+    let rcpt_path = base.join("rcpt.json");
+
+    let seed = [0x7Cu8; srx_sandbox_sys::pqc::PQC_COMPSIG_KEYGEN_SEED_BYTES];
+    let (vk, sk) = srx_sandbox_sys::pqc::compsig_keypair(&seed)
+        .map_err(|e| format!("compsig_keypair failed: {e}"))?;
+    fs::write(&vk_path, vk).map_err(|e| e.to_string())?;
+    fs::write(&sk_path, sk).map_err(|e| e.to_string())?;
+
+    let payload = b"clean tainted-lineage notes\n";
+    fs::write(&input_path, payload).map_err(|e| e.to_string())?;
+    fs::write(&media_obstacle, b"obstacle").map_err(|e| e.to_string())?;
+
+    // 1. Tainted export without receipt must fail closed (Cedar inv-13a).
+    let denied = Command::new(SRX_BIN)
+        .args(["bundle", "export", "--out"])
+        .arg(base.join("depot_no_rcpt"))
+        .arg("--input")
+        .arg(&input_path)
+        .args(["--tainted", "--crl-epoch", "2"])
+        .arg("--signing-key")
+        .arg(&sk_path)
+        .arg("--state-dir")
+        .arg(&state)
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(!denied.status.success());
+
+    // Build deterministic single-use receipt bound to the exact manifest commitment.
+    let now_ns = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX))
+        .unwrap_or(1_000_000_000);
+    let created_ns = now_ns - 5_000_000_000;
+    let ttl_ns = 3_600_000_000_000i64;
+    let bundle_id = "rcpt-live-g17-1";
+    let slice = srx_sys::DepotSlice {
+        name: "part-0001.bin".to_owned(),
+        byte_len: payload.len() as u64,
+        blake3_hex: blake3::hash(payload).to_hex().to_string(),
+        sha256_hex: sha256_lower_hex(payload),
+    };
+    let entry = srx_sys::DepotEntry {
+        kind: "text".to_owned(),
+        path: "tainted.txt".to_owned(),
+        license_spdx: "Apache-2.0".to_owned(),
+        slice_ref: "part-0001.bin".to_owned(),
+    };
+    let commitment = srx_sys::compute_manifest_commitment_xof48(
+        bundle_id,
+        created_ns,
+        ttl_ns,
+        "Clean",
+        2,
+        &[slice],
+        &[entry],
+        Some(bundle_id),
+    );
+    let receipt = srx_proto::AirgapExportReceipt {
+        receipt_id: bundle_id.to_owned(),
+        manifest_commitment_xof48: commitment,
+        issuer_key_id: "issuer-g17-test".to_owned(),
+        org_mdm_authorized: false,
+        created_unix_ns: created_ns,
+        export_ttl_ns: ttl_ns,
+    };
+    let rcpt_json = serde_json::to_string(&receipt).map_err(|e| e.to_string())?;
+    fs::write(&rcpt_path, rcpt_json).map_err(|e| e.to_string())?;
+
+    // 2. Media copy failure must preserve the single-use receipt unconsumed.
+    let fail_copy = Command::new(SRX_BIN)
+        .args(["bundle", "export", "--out"])
+        .arg(&media_obstacle)
+        .arg("--input")
+        .arg(&input_path)
+        .args([
+            "--kind",
+            "text",
+            "--license",
+            "Apache-2.0",
+            "--crl-epoch",
+            "2",
+            "--tainted",
+            "--bundle-id",
+            bundle_id,
+        ])
+        .arg("--receipt")
+        .arg(&rcpt_path)
+        .arg("--signing-key")
+        .arg(&sk_path)
+        .arg("--state-dir")
+        .arg(&state)
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(!fail_copy.status.success());
+
+    // 3. Retry with valid media directory consumes receipt and emits valid G17.5 signature.
+    let ok_out = Command::new(SRX_BIN)
+        .args(["bundle", "export", "--out"])
+        .arg(&depot_ok)
+        .arg("--input")
+        .arg(&input_path)
+        .args([
+            "--kind",
+            "text",
+            "--license",
+            "Apache-2.0",
+            "--crl-epoch",
+            "2",
+            "--tainted",
+            "--bundle-id",
+            bundle_id,
+        ])
+        .arg("--receipt")
+        .arg(&rcpt_path)
+        .arg("--signing-key")
+        .arg(&sk_path)
+        .arg("--state-dir")
+        .arg(&state)
+        .arg("--json")
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(
+        ok_out.status.success(),
+        "export with receipt stderr: {}",
+        String::from_utf8_lossy(&ok_out.stderr)
+    );
+    let ok_json: serde_json::Value =
+        serde_json::from_slice(&ok_out.stdout).map_err(|e| format!("invalid export JSON: {e}"))?;
+    assert_eq!(ok_json["receipt_consumed"], true);
+    assert_eq!(ok_json["bundle_id"], bundle_id);
+
+    let insp_out = Command::new(SRX_BIN)
+        .args(["bundle", "inspect", "--in"])
+        .arg(&depot_ok)
+        .arg("--verifying-key")
+        .arg(&vk_path)
+        .arg("--json")
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(
+        insp_out.status.success(),
+        "inspect stderr: {}",
+        String::from_utf8_lossy(&insp_out.stderr)
+    );
+    let insp_json: serde_json::Value = serde_json::from_slice(&insp_out.stdout)
+        .map_err(|e| format!("invalid inspect JSON: {e}"))?;
+    assert_eq!(insp_json["sig_verified"], true);
+
+    // 4. Replaying the same receipt must fail closed.
+    let replay_out = Command::new(SRX_BIN)
+        .args(["bundle", "export", "--out"])
+        .arg(&depot_replay)
+        .arg("--input")
+        .arg(&input_path)
+        .args([
+            "--kind",
+            "text",
+            "--license",
+            "Apache-2.0",
+            "--crl-epoch",
+            "2",
+            "--tainted",
+            "--bundle-id",
+            bundle_id,
+        ])
+        .arg("--receipt")
+        .arg(&rcpt_path)
+        .arg("--signing-key")
+        .arg(&sk_path)
+        .arg("--state-dir")
+        .arg(&state)
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(!replay_out.status.success());
+    let replay_err = String::from_utf8_lossy(&replay_out.stderr);
+    assert!(
+        replay_err.contains("already consumed"),
+        "expected already consumed error, got: {replay_err}"
+    );
+
+    let _ = fs::remove_dir_all(&base);
+    Ok(())
+}
