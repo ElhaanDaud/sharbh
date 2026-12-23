@@ -487,3 +487,40 @@ fn srx_hub_sync_and_pull_cli_enforce_airgap_and_input_guards() -> TestResult {
     let _ = std::fs::remove_dir_all(&dir);
     Ok(())
 }
+
+#[test]
+fn srx_policy_validates_sharbh_hub_display_shard_wire_format() -> TestResult {
+    use srx_policy::hub::validate_display_shard;
+    use srx_proto::{HubDisplayShard, HubDisplayShardDigest};
+
+    // Exact 449-byte shards/wasi_plugin-p0.json emitted by `srx-hub demo-publish` (b510bf95).
+    const RAW_SHARD: &str = r#"{"schema_version":1,"shard_id":"wasi_plugin-p0","facet":"wasi_plugin","page":0,"total_pages":1,"rows":[{"coordinate":"hub/plugins-wasi/echo@0.1.0","id":"plugins-wasi/echo","class":"wasi_plugin","version":"0.1.0","summary":"Demo WASI 0.3 echo plugin with bounded capabilities.","license_spdx":"Apache-2.0","trust_tier":"signed_manifest","status":"active","byte_size":4096,"sha256":"11196a1aaaa14fec8ed8551d69823356fb4690f3c8fdaa0aa27415283b5183f9"}]}"#;
+    const SHARD_SHA256: &str = "ebc7b1d20473ce84c41d591a53baeb675c1f78ce86f8f8ba2c1739fd851292cf";
+
+    assert_eq!(RAW_SHARD.len(), 449);
+    let shard: HubDisplayShard = serde_json::from_str(RAW_SHARD)?;
+    let digest = HubDisplayShardDigest {
+        shard_id: "wasi_plugin-p0".to_owned(),
+        facet: "wasi_plugin".to_owned(),
+        page: 0,
+        sha256: SHARD_SHA256.to_owned(),
+        gzip_bytes: 449,
+        row_count: 1,
+    };
+    validate_display_shard(&shard, Some(&digest), Some(RAW_SHARD.as_bytes()))?;
+
+    // Tampered SHA-256 digest must fail closed.
+    let bad_sha = HubDisplayShardDigest {
+        sha256: "0".repeat(64),
+        ..digest.clone()
+    };
+    assert!(validate_display_shard(&shard, Some(&bad_sha), Some(RAW_SHARD.as_bytes())).is_err());
+
+    // row_count > 100 must fail closed.
+    let bad_rows = HubDisplayShardDigest {
+        row_count: 101,
+        ..digest
+    };
+    assert!(validate_display_shard(&shard, Some(&bad_rows), Some(RAW_SHARD.as_bytes())).is_err());
+    Ok(())
+}
