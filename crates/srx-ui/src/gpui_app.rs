@@ -1513,6 +1513,15 @@ impl SharbhDesktopView {
         self.active_input = InputTarget::SettingsSearch;
     }
 
+    /// Opens the `Settings` modal overlay focused on a specific section.
+    pub fn open_settings_section(&mut self, section: SettingsSection) {
+        if self.approval_capsule_open {
+            return;
+        }
+        self.settings_section = section;
+        self.open_settings();
+    }
+
     /// Closes palette and settings overlays and restores prior keyboard focus.
     ///
     /// Never dismisses a sealed `OverlayKind::ApprovalCard` (`VER-SURF-27`).
@@ -1579,9 +1588,13 @@ impl SharbhDesktopView {
             ("Open Plan & Board", "Inspector", "layers"),
             ("Open Agent Runs", "Inspector", "play"),
             ("Open Settings (Themes, Fonts, CVD)", "Cmd+,", "settings"),
+            ("Toggle Approval Capsule", "Alt+A", "shield"),
+            ("Switch to ThreadFirst Mode", "Mode", "chat"),
+            ("Switch to IdeFull Mode", "Mode", "code"),
             ("Open Proposals", "View", "layers"),
-            ("Open Pairing Console", "View", "shield"),
-            ("Open Diagnostics & Report", "View", "alert"),
+            ("Open Pairing Console", "Settings", "shield"),
+            ("Open Diagnostics & Report", "Settings", "alert"),
+            ("Open Report Composer", "Settings", "alert"),
             ("Cycle Color Theme", "Appearance", "refresh"),
             ("Toggle CVD-Safe Palette", "Accessibility", "shield"),
             ("Sync Daemon State", "srxd", "refresh"),
@@ -1678,9 +1691,19 @@ impl SharbhDesktopView {
                 self.inspector_open = true;
             }
             "Open Settings (Themes, Fonts, CVD)" => self.open_settings(),
+            "Toggle Approval Capsule" => self.toggle_approval_capsule(),
+            "Switch to ThreadFirst Mode" => {
+                self.set_workspace_mode(WorkspaceMode::ThreadFirst);
+            }
+            "Switch to IdeFull Mode" => {
+                self.set_workspace_mode(WorkspaceMode::IdeFull);
+            }
             "Open Proposals" => self.select_tab(DesktopTab::Proposals),
-            "Open Pairing Console" => self.select_tab(DesktopTab::Pairing),
-            "Open Diagnostics & Report" => self.select_tab(DesktopTab::Report),
+            "Open Pairing Console" => self.open_settings_section(SettingsSection::Pairing),
+            "Open Diagnostics & Report" => {
+                self.open_settings_section(SettingsSection::Diagnostics)
+            }
+            "Open Report Composer" => self.open_settings_section(SettingsSection::Report),
             "Cycle Color Theme" => {
                 self.cycle_theme();
             }
@@ -10432,5 +10455,57 @@ diff --git a/src/net.rs b/src/net.rs
         assert_eq!(kiosk.shell.tick_hz(true), crate::backend::TV_KIOSK_TICK_HZ);
         assert_eq!(kiosk.active_pacing_tier(), PacingTier::Dormant0Hz);
         assert_eq!(kiosk.stream_interval_ms(), None);
+    }
+
+    #[test]
+    fn palette_routes_settings_sections_capsule_and_workspace_modes() {
+        use crate::gpui::tokens::DensityProfile;
+
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        let initial_tab = view.active_tab;
+        let run_palette = |v: &mut SharbhDesktopView, query: &str| {
+            v.palette_query = query.to_owned();
+            let entries = v.filtered_palette_entries();
+            let Some(idx) = entries.iter().position(|(label, _, _)| label == query) else {
+                panic!("missing palette entry: {query}");
+            };
+            v.execute_palette_index(idx);
+        };
+
+        run_palette(&mut view, "Open Pairing Console");
+        assert!(view.settings_open);
+        assert_eq!(view.settings_section, SettingsSection::Pairing);
+        assert_eq!(view.active_tab, initial_tab);
+        view.close_overlays();
+
+        run_palette(&mut view, "Open Diagnostics & Report");
+        assert!(view.settings_open);
+        assert_eq!(view.settings_section, SettingsSection::Diagnostics);
+        assert_eq!(view.active_tab, initial_tab);
+        view.close_overlays();
+
+        run_palette(&mut view, "Open Report Composer");
+        assert!(view.settings_open);
+        assert_eq!(view.settings_section, SettingsSection::Report);
+        assert_eq!(view.active_tab, initial_tab);
+        view.close_overlays();
+
+        run_palette(&mut view, "Switch to IdeFull Mode");
+        assert_eq!(view.shell.layout.mode, WorkspaceMode::IdeFull);
+        assert_eq!(
+            DensityProfile::for_mode(view.shell.layout.mode),
+            DensityProfile::Compact
+        );
+
+        run_palette(&mut view, "Switch to ThreadFirst Mode");
+        assert_eq!(view.shell.layout.mode, WorkspaceMode::ThreadFirst);
+        assert_eq!(
+            DensityProfile::for_mode(view.shell.layout.mode),
+            DensityProfile::Spacious
+        );
+
+        run_palette(&mut view, "Toggle Approval Capsule");
+        assert!(view.approval_capsule_open);
+        assert!(view.shell.overlays.contains(OverlayKind::ApprovalCard));
     }
 }

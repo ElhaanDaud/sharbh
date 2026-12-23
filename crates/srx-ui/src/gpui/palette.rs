@@ -18,7 +18,9 @@ pub fn render_palette(
     let theme_id = view.shell.theme_id();
     let chrome = view.shell.active_theme().chrome();
     let border = chrome_border(theme_id, chrome);
-    let _shadows_allowed = allows_elevation_shadow(theme_id);
+    let shadows_allowed = allows_elevation_shadow(theme_id);
+    let hc = theme_id.is_high_contrast();
+    let pal_display = view.ime_state.display_with_preedit(&view.palette_query);
     let entries = view.filtered_palette_entries();
 
     let mut list = div().flex().flex_col().gap_1().p_2();
@@ -97,8 +99,10 @@ pub fn render_palette(
                 .w(px(560.0))
                 .rounded_lg()
                 .bg(rgba8(chrome.bg_overlay))
-                .border_1()
+                .when(hc, |el| el.border_2())
+                .when(!hc, |el| el.border_1())
                 .border_color(rgba8(border))
+                .when(shadows_allowed, |el| el.shadow_lg())
                 .overflow_hidden()
                 .on_click(|_, _, _| {})
                 .child(
@@ -116,18 +120,15 @@ pub fn render_palette(
                             div()
                                 .flex_1()
                                 .text_sm()
-                                .text_color(rgba8(if view.palette_query.is_empty() {
+                                .text_color(rgba8(if pal_display.is_empty() {
                                     chrome.fg_muted
                                 } else {
                                     chrome.fg_primary
                                 }))
-                                .child(if view.palette_query.is_empty() {
+                                .child(if pal_display.is_empty() {
                                     "Type a command or file name...".to_owned()
                                 } else {
-                                    format!(
-                                        "{}|",
-                                        view.ime_state.display_with_preedit(&view.palette_query)
-                                    )
+                                    format!("{pal_display}|")
                                 }),
                         )
                         .child(
@@ -149,7 +150,8 @@ pub fn render_settings(
     let theme_id = view.shell.theme_id();
     let chrome = view.shell.active_theme().chrome();
     let border = chrome_border(theme_id, chrome);
-    let _shadows_allowed = allows_elevation_shadow(theme_id);
+    let shadows_allowed = allows_elevation_shadow(theme_id);
+    let hc = theme_id.is_high_contrast();
     let sections: [(SettingsSection, &str); 6] = [
         (SettingsSection::Appearance, "Appearance"),
         (SettingsSection::Editor, "Editor"),
@@ -617,8 +619,10 @@ pub fn render_settings(
                 .h(px(440.0))
                 .rounded_lg()
                 .bg(rgba8(chrome.bg_overlay))
-                .border_1()
+                .when(hc, |el| el.border_2())
+                .when(!hc, |el| el.border_1())
                 .border_color(rgba8(border))
+                .when(shadows_allowed, |el| el.shadow_lg())
                 .overflow_hidden()
                 .on_click(|_, _, _| {})
                 .child(
