@@ -12,7 +12,7 @@
 ## 1. Release Principles
 
 * **Version-tier rule:** Keep `VERSION` at `0.0.1` (optional `0.0.x`) for pre-ADE foundation and core runtime work (`0A`–`0C`). Start `0.1.0-alpha.1` only at Checkpoint `0D` (first usable Desktop + TUI ADE). Ship `0.1.0-rc.1` at `0E` and `0.1.0` GA at Checkpoint `0F`.
-* **ORCA-core + Antigravity + RSCode + Zed + OpenCode parity + Mobile + Verify/Index first release:** `v0.1.0` ships a 3-OS (`macOS`, `Linux`, `Windows`) Desktop + TUI + Web + Mobile/Relay ADE with out-of-process browser, schedules, IDE modalities, verification, RSCode IDE parity, Zed Editor parity, and OpenCode parity (`38` crates).
+* **ORCA-core + Antigravity + RSCode + Zed + OpenCode + T3 Code parity + Mobile + Verify/Index first release:** `v0.1.0` ships a 3-OS (`macOS`, `Linux`, `Windows`) Desktop + TUI + Web + Mobile/Relay ADE with out-of-process browser, schedules, IDE modalities, verification, RSCode IDE parity, Zed Editor parity, OpenCode parity, and T3 Code control-plane parity (`38` crates).
 * **Self-hosting gate:** Checkpoint `0C` (`19` crates) ships a complete 3-OS TUI + `srx-agent` + `srx-vcs` loop. Sharbh builds `0D` and `0E` inside Sharbh.
 * **All fifteen ADRs accepted:** Keep `srxd`/`srx-pty` split, `gpui`, `loro`, SQLite FTS5, `ropey`, `alacritty_terminal`, `opencode-ai`, `0G` pure-Rust `srx-wasm`/`srx-wit` + `v0.4.0` `wasmtime` AOT (`ADR-0007`, `ADR-0015`), optional `nvx` microVM `Interop` (`ADR-0008`), and `Sharbh Hub` (`ADR-0014`).
 * **No premature runtime scaffolding:** `crates/srx-xtask`, `crates/srx-docgen`, `crates/srx-track`, `crates/srx-flow`, `crates/srx-research`, `crates/srx-dossier`, and `crates/srx-site` run as standalone repository-tooling packages (`--manifest-path crates/<name>/Cargo.toml`) excluded from the runtime Cargo workspace. Runtime `v0.1.0` crates (`srx-proto`..`srx-mobile`) start at Checkpoint `0A`.
@@ -33,7 +33,8 @@ flowchart LR
     C0E --> V01F["0F: Verify, Index, Browser (+6 = 31)"]
     V01F --> V01G["0G: Full RSCode IDE Parity (+3 = 34)"]
     V01G --> V01H["0H: Complete Zed Editor Parity (+2 = 36)"]
-    V01H --> V01["v0.1.0 (0I: OpenCode + Desktop + Mobile Parity, +2 = 38)"]
+    V01H --> V01I["0I: OpenCode + Desktop + Mobile Parity (+2 = 38)"]
+    V01I --> V01["v0.1.0 (0J: T3 Code Parity, +0 = 38)"]
     V01 --> V02["v0.2.0 (Design, Bots, Dream, +3 = 41)"]
     V02 --> V03["v0.3.0 (TV + Web Marketplace, +0 = 41)"]
     V03 --> V04["v0.4.0 (Computer, Cluster, Telemetry, +3 = 44)"]
@@ -55,6 +56,7 @@ flowchart LR
 | **`v0.1.0`** | `0G` (`v0.1.0` RSCode Full IDE Parity) | 3 | `srx-debug`, `srx-wasm`, `srx-wit` | macOS + Linux + Windows |
 | **`v0.1.0`** | `0H` (`v0.1.0` Zed Editor Complete Parity) | 2 | `srx-collab`, `srx-remote` | macOS + Linux + Windows |
 | **`v0.1.0`** | `0I` (`v0.1.0` OpenCode, Desktop, and Mobile Parity) | 2 | `srx-web`, `srx-voice` | macOS + Linux + Windows + Web + Mobile |
+| **`v0.1.0`** | `0J` (`v0.1.0` T3 Code Control-Plane and Multi-Surface Parity) | 0 | `srx-web` promoted in `0I`; adds Thread Hub, checkpoints, `t3.json` import, device approval | Desktop + TUI + Web + Mobile/Relay |
 | **`v0.2.0`** | Design, Bots and Dream | 3 | `srx-design`, `srx-bots`, `srx-dream` | macOS + Linux + Windows |
 | **`v0.3.0`** | TV and Web Marketplace Parity | 0 | `srx-web` promoted to `v0.1.0` `0I`; retains `TV` and `Web` marketplace | Web DOM/Canvas2D + TV |
 | **`v0.4.0`** | Computer, Cluster and Telemetry | 3 | `srx-computer`, `srx-cluster`, `srx-telemetry` | 3-OS AX + K8s + OTLP |
@@ -184,6 +186,16 @@ flowchart LR
 * Ships OpenCode RPCs (`0x0080..=0x0096`), `42`-provider (`43`-entry) catalog, built-in agent tools, StreamableHTTP MCP, CLI parity (zero `--yolo`), and TUI composer/pickers/`/btw` drawer.
 * Ships zero-`unsafe` `srx-sys::desktop` shell, `OpenCodeDeskState` in `srx-ui`, strict-CSP zero-storage `srx-web` shell, E2EE push decrypt, and P-256 device-pinned approvals.
 * Preserves the frozen 8-symbol `srx_mobile.h` C-ABI and keeps `srxd` free of `rustls`, `iroh`, `wasmtime`, `libwebkit*`, and `openssl-sys`.
+
+### `v0.1.0` T3 Code Control-Plane and Multi-Surface Parity (Checkpoint `0J` — +0 = 38 Crates)
+
+* Reuses `srx-web` (already promoted in `0I`) as a single-host control plane across Desktop, TUI, Web, Mobile, and CLI (`FF-106`, `FF-187`–`FF-194`).
+* Adds lifecycle CLI (`srx up`, `srx serve`, `srx status --json`, `srx connect`) and env overrides (`SRX_HOST`, `SRX_PORT`, `SRX_PORT_OFFSET`, `SRX_INSTANCE`).
+* Ships Multi-Agent Thread Hub (`0x00A0..=0x00A9`) with mid-thread provider/model swap, cross-agent handoff, and live prompt steering/queueing (`steer` / `queue`).
+* Ships turn-by-turn Git checkpoints with `expected_tree_oid` guard and rollback, plus worktree commit, policy-gated push, and structured PR draft actions (`0x0027..=0x0029`).
+* Ships fail-closed one-way `t3.json` importer (`runOnWorktreeCreate`, `runOnSettle`, `stopOnSettle`, loopback `previewUrl`), neutralizing auto-hooks on untrusted repositories.
+* Ships default-on new-device approval gate (`CMD_PAIR_APPROVE`, `0x0055`) and BYO-subscription quota/cost telemetry.
+* Keeps Electron, Node.js, unsandboxed auto-run hooks, and hosted `T3 Connect` relay defaults excluded.
 
 ### `v0.2.0` Design, Bots and Dream (+3 = 41 Crates)
 

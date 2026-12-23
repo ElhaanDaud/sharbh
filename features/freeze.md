@@ -1,4 +1,4 @@
-# Sharbh Full Feature Freeze Ledger (ORCA + RSCode + OpenCode + Zed)
+# Sharbh Full Feature Freeze Ledger (ORCA + RSCode + OpenCode + Zed + T3 Code)
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Features Index](./README.md) | [Feature Matrix](./matrix.md) | [Plan Spec](./plan.md) | [Unified Tracker](./unified.md) | [Normative Specs](../specs/README.md) | [Release Roadmap](../design/roadmap.md)
 
-This ledger locks the Sharbh feature scope across `ORCA`, `RSCode`, `OpenCode v2.6.4`, and `Zed`.
+This ledger locks the Sharbh feature scope across `ORCA`, `RSCode`, `OpenCode v2.6.4`, `Zed`, and `T3 Code v0.1.17`.
 All items map onto the `44`-crate roadmap without a `45`th crate.
 Excluded Track B packages (`crates/srx-sn` and future `srx-sbc` or `srx-gui`, [ADR-0009](../adr/0009-shulini.md)) sit outside the `44`-crate Track A runtime freeze. Track A `srx-pqc-sys` stays an external pre-linked archive outside the `44`-crate freeze under [ADR-0010](../adr/0010-pqc.md).
 Each row lists source lineage, owner crates, milestone, reuse posture, and security rules.
@@ -14,11 +14,12 @@ The repository stays at the current `VERSION` until Checkpoint `0A` starts.
 
 ```mermaid
 flowchart LR
-    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-186)"]
+    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-194)"]
     R["RSCode (Apache-2.0, 1.151.0.4)"] --> F
     C["OpenCode v2.6.4 (MIT)"] --> F
-    Z["Zed (Clean-Room MIT Spec)"] --> F
-    F --> W1["v0.1.0: 38 crates (0A-0I)"]
+    Z["Zed (Clean-Room Apache-2.0 Spec)"] --> F
+    T["T3 Code v0.1.17 (Clean-Room Apache-2.0 Spec)"] --> F
+    F --> W1["v0.1.0: 38 crates (0A-0J)"]
     F --> W2["v0.2.0: 3 crates"]
     F --> W3["v0.3.0: 0 crates"]
     F --> W4["v0.4.0: 3 crates"]
@@ -200,7 +201,7 @@ All HTTPS forge and tracker requests run strictly inside `srx-agent` through `sr
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `FF-080` | `TV` 10-foot directional focus profile (`srx-kit::tv`, `--kiosk-tv`) | Sharbh `specs/surfaces.md` | `srx-kit` | `v0.3.0` | Supersede. Reuse `srx-kit::tv` breakpoint module with no separate TV crate. Read-only kiosk role. |
 | `FF-105` | `loro` CRDT workspaces, `SSHSIG` COBs, `BEP 52/27` sync, WebRTC/P2P | Sharbh `specs/collab.md`; Zed Collab | `srx-collab` | `v0.1.0` | Foundation (`loro`, `iroh`, `str0m`). Check Ed25519/SSHSIG on every peer delta before merge. |
-| `FF-106` | Web/PWA `wasm32` client with DOM+Canvas2D PTY (`<8 MB` gzip) | OpenCode `packages/desktop/apps`; Sharbh `specs/surfaces.md` | `srx-web` | `v0.1.0` | Supersede. Enforce strict CSP and connect to authenticated `srxd`/`srx-relay` endpoints only. |
+| `FF-106` | Web/PWA `wasm32` client with DOM+Canvas2D PTY (`<8 MB` gzip) | OpenCode `packages/desktop/apps`; Sharbh `specs/surfaces.md`; T3 Code `apps/web` | `srx-web` | `v0.1.0` | Supersede. Enforce strict CSP and connect to authenticated `srxd`/`srx-relay` endpoints only. |
 | `FF-107` | Native local voice dictation and TTS | ORCA `src/main/speech`, `src/cli/speech`; Sharbh `features/voice.md` | `srx-voice`, `srx-onnx` | `v0.1.0` | Supersede. Allow only `MIT`, `Apache-2.0`, or `CC-BY-4.0` (attributed) weights via `srx-onnx`. |
 | `FF-108` | Three-OS Computer Use with window allowlist and chord guard | ORCA `src/main/computer`, `native/computer-use-*`, `src/cli/computer` | `srx-computer`, `srx-policy` | `v0.4.0` | Supersede. Default OFF. Block Sharbh windows/TCC dialogs, pause on `Cedar` modals, and reject destructive chords via `InputEvent`. |
 | `FF-109` | iOS Simulator (`simctl`) and Android emulator (`scrcpy`) control | ORCA `src/main/emulator`, `src/cli/emulator` | `srx-computer`, `srx-sys` | `v0.4.0` | Interop. Check `scrcpy` binaries against Ed25519-signed release manifests (`Sha256Digest` + allowlisted HTTPS origins). |
@@ -308,6 +309,21 @@ Rows `FF-175` through `FF-178` remain reserved for [design/sublime.md](../design
 | `FF-185` | Strict-CSP zero-storage `srx-web` shell (`crates/srx-web/index.html`) and `srx-voice` desktop runtime binary | OpenCode `packages/desktop/apps` | `srx-web`, `srx-voice` | `v0.1.0` | Supersede. Forbid `localStorage`, `IndexedDB`, and `ServiceWorker` in `srx-web`. |
 | `FF-186` | OpenCode Mobile parity (E2EE push decrypt, P-256 device-pinned signed approvals, `Last-Event-ID` SSE, predictive echo, offline drafts, Apple and Android wiring) | OpenCode Mobile; ORCA `mobile/` | `srx-mobile`, `srx-relay` | `v0.1.0` | Supersede. Preserve the frozen 8-symbol `srx_mobile.h` C-ABI and use `X25519+HKDF+ChaCha20-Poly1305` plus loopback-only Android cleartext rules. |
 
+### 10.6 T3 Code Control-Plane and Multi-Surface Parity (`v0.1.0` Checkpoint `0J`, `FF-187`–`FF-194`)
+
+All rows below use clean-room `Apache-2.0` pure Rust with zero Electron, Node.js, or hosted relay lock-in from `pingdotgg/t3code`.
+
+| ID | Capability | Source Lineage | Owner Crate(s) | Milestone | Reuse Posture & Security Rule |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `FF-187` | Single-host Web, Desktop, Mobile, TUI, and CLI live control plane | T3 Code `apps/server`, `apps/web`, `packages/contracts` | `srx-web`, `srx-relay`, `srxd` | `v0.1.0` | Supersede. Bind loopback by default; keep zero persistent browser storage tokens (`INV-SURF-06`). |
+| `FF-188` | Lifecycle CLI (`srx up`, `srx serve`, `srx status --json`, `srx connect`) and env overrides (`SRX_HOST`, `SRX_PORT`, `SRX_PORT_OFFSET`, `SRX_INSTANCE`) | T3 Code `t3` CLI | `srx`, `srx-web`, `srx-relay` | `v0.1.0` | Supersede. Default port `3773` on `srx up`/`serve`; block non-loopback bind without `--lan` or `--allow-remote`. |
+| `FF-189` | Multi-agent Thread Hub (`0x00A0..=0x00A9`) with mid-thread provider/model swap and cross-agent handoff | T3 Code threads & providers | `srx-proto`, `srxd`, `srx-agent`, `srx-ui`, `srx-web`, `srx-tui` | `v0.1.0` | Supersede. Persist in `STRICT` SQLite; scrub handoff summaries with `LinearSecretMatcher`. |
+| `FF-190` | Live prompt steering and message queueing per active thread (`steer` / `queue`) | T3 Code prompt queue | `srx-proto`, `srxd`, `srx-ui`, `srx-web`, `srx-tui` | `v0.1.0` | Supersede. Cap queued items (`64` per thread) and prompt bytes (`16 KiB`). |
+| `FF-191` | Turn-by-turn Git checkpoints, diff summary, and guarded conversation + file revert | T3 Code checkpoint reactor | `srx-proto`, `srxd`, `srx-vcs`, `srx-ui`, `srx-web`, `srx-tui` | `v0.1.0` | Supersede. Enforce `expected_tree_oid` conflict guard before file restore; run hardened Git with hooks off. |
+| `FF-192` | Worktree Git commit, policy-gated branch push, and offline PR draft hub (`0x0027..=0x0029`) | T3 Code worktree actions | `srx-proto`, `srxd`, `srx-vcs`, `srx-agent`, `srx`, `srx-web`, `srx-ui` | `v0.1.0` | Supersede. Require explicit `approval_actor` for push; block push in `AirgapLocal` mode; forbid `--force`. |
+| `FF-193` | Fail-closed one-way `t3.json` importer and trust-gated worktree lifecycle hooks (`runOnWorktreeCreate`, `runOnSettle`, `stopOnSettle`, `previewUrl`) | T3 Code `t3.json` | `srx-kernel`, `srx-policy`, `srx`, `srx-ui` | `v0.1.0` | Supersede. Neutralize auto-hooks until `WorkspaceTrustDecision::Trusted`; restrict `previewUrl` to loopback HTTP. |
+| `FF-194` | Default-on new-device approval gate (`CMD_PAIR_APPROVE`, `0x0055`) and BYO-subscription quota/cost telemetry | T3 Code device approval & BYOS telemetry | `srx-proto`, `srxd`, `srx-relay`, `srx-web`, `srx-ui`, `srx-mobile` | `v0.1.0` | Supersede. New remote pair tickets start unapproved (`approved = false`); require explicit approval action. |
+
 ---
 
 ## 11. Canonical 44-Crate Multi-Binary Mapping
@@ -363,3 +379,7 @@ Sharbh refuses every item below for security, license, reliability, or architect
 | Copyleft Zed crates (`crates/rope`, `sum_tree`, `crates/editor`, `crates/collab`) | `zed-industries/zed` (`GPL-3.0`/`AGPL-3.0`) | Clean-room `MIT` boundary (`AGENTS.md` §1) forbids copyleft core code. |
 | Zed Cloud billing, telemetry, and hosted-only collab server | `zed-industries/zed` `crates/cloud_*`, `crates/telemetry` | Zero-telemetry, local-first, and self-hosted policy excludes SaaS lock-in. |
 | Regex shell-string tool allowlists and unguarded tar symlink unpack | `zed-industries/zed` (`CVE-2026-27976`, `CVE-2026-44465`, `CVE-2026-44461`) | Replaced by `srx-sandbox`, `Cedar`, typed `argv`, and symlink-safe extraction. |
+| Electron and Node.js `t3` runtime shell | `pingdotgg/t3code` `apps/desktop`, `apps/server` | Violates pure-Rust low-RSS design (`ADR-0001`); replaced by `srxd`, `srx-web`, `srx-ui`, and `srx-mobile`. |
+| Unsandboxed `t3.json` auto-exec hooks on untrusted repos | `pingdotgg/t3code` `t3.json` (`runOnWorktreeCreate`, `runOnSettle`) | Arbitrary code execution risk; neutralized until explicit `WorkspaceTrustDecision::Trusted`. |
+| Hosted `T3 Connect` SaaS relay default | `pingdotgg/t3code` `t3 connect` | Zero-SaaS posture keeps `AirgapLocal` default and opt-in self-hosted `srx-relay` (`iroh` P2P). |
+| Fragile screen-scrape wrappers over vendor CLIs | `pingdotgg/t3code` provider wrappers | Replaced by typed `srx-llm`, `ACP v2`, and sandboxed `ByoExecutionTier`. |

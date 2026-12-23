@@ -199,8 +199,9 @@ flowchart LR
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 
-* **Sub-15 MB pure-Rust daemon:** `srxd` replaces Electron and Node.js across CLI, TUI, Desktop, Web (`wasm32`), Mobile, Tablet, and TV ([ADR-0001](../../adr/0001-ui.md)).
-* **Zero-SaaS P2P networking:** `srx-net` uses `iroh` QUIC relays and passkeys. It removes external Tailscale setup and hosted connect bridges.
+* **Checkpoint `0J` T3 Code parity (`FF-187`–`FF-194`):** Sharbh `v0.1.0` ships `srx up`/`serve`/`status`/`connect`, Thread Hub, mid-thread model swaps, prompt queues, turn checkpoints, worktree commit/push/PR drafts, fail-closed `t3.json` import, and default-on device approval.
+* **Sub-15 MB pure-Rust daemon:** `srxd` and `srx-web` replace Electron and Node.js across CLI, TUI, Desktop, Web, Mobile, Tablet, and TV ([ADR-0001](../../adr/0001-ui.md)).
+* **Zero-SaaS P2P networking:** `srx-relay` uses `iroh` QUIC relays and passkeys. It removes external Tailscale setup and hosted connect bridges.
 * **Typed usage and budget gates:** `srx-kernel` tracks token costs, cache hits, and quota caps as hard Task DAG budgets, not passive charts ([ADR-0006](../../adr/0006-transport.md)).
 * **Full ADE and safety core:** `srx-editor`, `srx-vcs` CoW worktrees, `ChangeId` stacked diffs, `Cedar` sandboxes, and `srx-oracle` replace thin CLI wrappers ([ADR-0007](../../adr/0007-sandbox.md)).
 

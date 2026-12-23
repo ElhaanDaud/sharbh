@@ -13,7 +13,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 19 | **Tasks:** 52 (`52` done, `0` in progress, `0` in review, `0` blocked, `0` todo, `0` backlog, `0` cancelled)
+* **Epics:** 20 | **Tasks:** 54 (`54` done, `0` in progress, `0` in review, `0` blocked, `0` todo, `0` backlog, `0` cancelled)
 * **Next Ready Feature:** none
 <!-- srx:plan:end:summary -->
 
@@ -30,6 +30,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 | [`e-cp0f-verify`](./epics/e-cp0f-verify.md) | `done` | `p1` | `v0.1.0` | `1/1` | Verification, Oracle, and Semantic Index GA |
 | [`e-cp0g-rscode-parity`](./epics/e-cp0g-rscode-parity.md) | `done` | `p0` | `v0.1.0` | `6/6` | RSCode Complete Pure-Rust IDE Parity for v0.1.0 |
 | [`e-cp0h-zed-parity`](./epics/e-cp0h-zed-parity.md) | `done` | `p0` | `v0.1.0` | `4/4` | Complete Zed Editor Parity in v0.1.0 |
+| [`e-cp0j-t3code-parity`](./epics/e-cp0j-t3code-parity.md) | `done` | `p0` | `v0.1.0` | `2/2` | T3 Code Control-Plane and Multi-Surface Parity for v0.1.0 |
 | [`e-def-gates`](./epics/e-def-gates.md) | `done` | `p1` | `v0.1.0` | `2/2` | Close Deferred Enforcement Register (DEF-004 and DEF-005) |
 | [`e-v01-antigravity`](./epics/e-v01-antigravity.md) | `done` | `p0` | `v0.1.0` | `1/1` | Antigravity ADE, IDE, and CLI Parity for v0.1.0 |
 | [`e-v01-opencode`](./epics/e-v01-opencode.md) | `done` | `p0` | `v0.1.0` | `3/3` | OpenCode, Desktop, and Mobile Parity for v0.1.0 |
@@ -81,13 +82,13 @@ flowchart TD
     n_t_rscode_w4_tasks_i18n_trust["[DONE] Implement Tasks runner, Output channels, Process Explorer, multi"]
     n_t_rscode_w5_ui_workbench_editor["[DONE] Wire full RSCode workbench, EditorGrid, LSP overlays, Find/Repla"]
     n_t_rscode_w6_ui_debug_test_nb_ext["[DONE] Wire DAP debug, Test Explorer, Notebooks, out-of-process Webview"]
+    n_t_t3code_w1_proto_kernel_daemon["[DONE] Add Thread Hub RPCs, fail-closed t3.json importer, and srxd hand"]
+    n_t_t3code_w2_cli_web_relay_ui["[DONE] Wire srx lifecycle CLI, srx-web/relay routes, and TUI/Desktop co"]
     n_t_v01_antigravity_parity["[DONE] Implement Antigravity ADE, IDE, and CLI parity across v0.1.0 cra"]
     n_t_v01_opencode_core["[DONE] Implement OpenCode core RPCs, LLM catalog, tools, CLI, and TUI p"]
     n_t_v01_opencode_desktop["[DONE] Implement OpenCode Desktop OS shell, UI state, and strict-CSP we"]
     n_t_v01_opencode_mobile["[DONE] Implement OpenCode Mobile parity, E2EE push decrypt, and signed "]
     n_t_v02_editor_plan_ui["[DONE] Add interactive Plan DAG canvas, SCM swimlane, notebooks, and Te"]
-    n_t_v02_forges_trackers["[DONE] Add GitLab, Bitbucket, Azure DevOps, Gitea, and bidirectional tr"]
-    n_t_v02_index_vault_graph["[DONE] Expand srx-index SCIP semantic call graphs and ai-vault transcri"]
     n_t_cp0b_sandbox_pty --> n_t_cli_plan_sync
     n_t_cp0b_sandbox_pty --> n_t_cli_report_flow
     n_t_cp0a_foundation --> n_t_cp0b_sandbox_pty
@@ -123,11 +124,11 @@ flowchart TD
     n_t_crate_srx_webview --> n_t_rscode_w6_ui_debug_test_nb_ext
     n_t_rscode_w4_tasks_i18n_trust --> n_t_rscode_w6_ui_debug_test_nb_ext
     n_t_rscode_w5_ui_workbench_editor --> n_t_rscode_w6_ui_debug_test_nb_ext
+    n_t_t3code_w1_proto_kernel_daemon --> n_t_t3code_w2_cli_web_relay_ui
     n_t_crate_srx_verify_index --> n_t_v01_antigravity_parity
     n_t_v01_antigravity_parity --> n_t_v01_opencode_core
     n_t_v01_opencode_core --> n_t_v01_opencode_desktop
     n_t_v01_opencode_core --> n_t_v01_opencode_mobile
-    n_t_v02_index_vault_graph --> n_t_v02_editor_plan_ui
 ```
 
 Note: Mermaid DAG truncated to stay within 40 nodes and 32 KiB.
@@ -150,6 +151,8 @@ Note: Mermaid DAG truncated to stay within 40 nodes and 32 KiB.
 | [`t-rscode-w2-lsp-client`](./tasks/t-rscode-w2-lsp-client.md) | `done` | `p0` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w1-editor-core, t-crate-srx-verify-index | Implement pure-Rust JSON-RPC 2.0 LSP client in srx-index over DefaultLspPool |
 | [`t-rscode-w3-workbench-kit`](./tasks/t-rscode-w3-workbench-kit.md) | `done` | `p0` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w1-editor-core, t-crate-srx-ui | Implement srx-kit EditorGrid, QuickInput palette, panels, breadcrumbs, settings/keybindings, and VS Code importer |
 | [`t-rscode-w5-ui-workbench-editor`](./tasks/t-rscode-w5-ui-workbench-editor.md) | `done` | `p0` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w2-lsp-client, t-rscode-w3-workbench-kit | Wire full RSCode workbench, EditorGrid, LSP overlays, Find/Replace, 3-way merge, and SCM graph into srx-ui |
+| [`t-t3code-w1-proto-kernel-daemon`](./tasks/t-t3code-w1-proto-kernel-daemon.md) | `done` | `p0` | `e-cp0j-t3code-parity` | `v0.1.0` | - | Add Thread Hub RPCs, fail-closed t3.json importer, and srxd handlers |
+| [`t-t3code-w2-cli-web-relay-ui`](./tasks/t-t3code-w2-cli-web-relay-ui.md) | `done` | `p0` | `e-cp0j-t3code-parity` | `v0.1.0` | t-t3code-w1-proto-kernel-daemon | Wire srx lifecycle CLI, srx-web/relay routes, and TUI/Desktop controls |
 | [`t-v01-antigravity-parity`](./tasks/t-v01-antigravity-parity.md) | `done` | `p0` | `e-v01-antigravity` | `v0.1.0` | t-crate-srx-verify-index | Implement Antigravity ADE, IDE, and CLI parity across v0.1.0 crates |
 | [`t-v01-opencode-core`](./tasks/t-v01-opencode-core.md) | `done` | `p0` | `e-v01-opencode` | `v0.1.0` | t-v01-antigravity-parity | Implement OpenCode core RPCs, LLM catalog, tools, CLI, and TUI parity |
 | [`t-v01-opencode-desktop`](./tasks/t-v01-opencode-desktop.md) | `done` | `p0` | `e-v01-opencode` | `v0.1.0` | t-v01-opencode-core | Implement OpenCode Desktop OS shell, UI state, and strict-CSP web shell |

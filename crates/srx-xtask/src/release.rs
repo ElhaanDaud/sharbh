@@ -203,6 +203,8 @@ pub const USABLE_ADE_GA_EXTRA_TASKS: &[&str] = &[
     "t-v01-opencode-core",
     "t-v01-opencode-desktop",
     "t-v01-opencode-mobile",
+    "t-t3code-w1-proto-kernel-daemon",
+    "t-t3code-w2-cli-web-relay-ui",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
