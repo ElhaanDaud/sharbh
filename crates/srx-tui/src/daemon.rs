@@ -1609,6 +1609,48 @@ fn sanitize_chat_excerpt(raw: &str, max_bytes: usize) -> String {
     out.trim().to_owned()
 }
 
+impl DaemonBridge {
+    /// Lists installed plugins over `srxd` IPC (`0x0F01`, `FF-169`).
+    #[cfg(unix)]
+    pub fn list_plugins(&self) -> Result<srx_proto::PluginListResp, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| format!("cannot connect to srxd: {e}"))?;
+        let bytes = client
+            .call_raw(rpc_kind::PLUGIN_LIST, Vec::new())
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&bytes).map_err(|e| format!("invalid PLUGIN_LIST JSON: {e}"))
+    }
+
+    /// Returns an explicit error when Unix IPC is unavailable.
+    #[cfg(not(unix))]
+    pub fn list_plugins(&self) -> Result<srx_proto::PluginListResp, String> {
+        Err("daemon IPC unavailable on this platform".to_owned())
+    }
+
+    /// Explains one plugin's Cedar decision and CRL state over `srxd` IPC (`0x0F08`, `FF-169`).
+    #[cfg(unix)]
+    pub fn explain_plugin(&self, plugin_id: &str) -> Result<srx_proto::PluginExplainResp, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| format!("cannot connect to srxd: {e}"))?;
+        let body = serde_json::to_vec(&srx_proto::PluginActionReq {
+            plugin_id: plugin_id.to_owned(),
+        })
+        .map_err(|e| e.to_string())?;
+        let bytes = client
+            .call_raw(rpc_kind::PLUGIN_EXPLAIN, body)
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&bytes).map_err(|e| format!("invalid PLUGIN_EXPLAIN JSON: {e}"))
+    }
+
+    /// Returns an explicit error when Unix IPC is unavailable.
+    #[cfg(not(unix))]
+    pub fn explain_plugin(&self, _plugin_id: &str) -> Result<srx_proto::PluginExplainResp, String> {
+        Err("daemon IPC unavailable on this platform".to_owned())
+    }
+}
+
 fn parse_action_risk(raw: &str) -> Result<ActionRisk, String> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "read-only" | "readonly" => Ok(ActionRisk::ReadOnly),

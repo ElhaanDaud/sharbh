@@ -2479,3 +2479,107 @@ pub fn render_error_page(egress: EgressTier, code: &str, message: &str) -> Strin
     );
     page_shell(code, egress, &body)
 }
+
+/// Renders a read-only plugin catalog panel and validated `UiSlotTree` fragments (`FF-174`, `FF-169`).
+///
+/// Emits escaped semantic HTML with zero `<script>` tags and zero mutation controls.
+pub fn render_plugin_catalog_html(
+    safe_mode: bool,
+    plugins: &[srx_proto::PluginSummaryDto],
+    slots: &[srx_proto::UiSlotTree],
+) -> String {
+    let mut out = format!(
+        "<section data-panel=\"plugins\" data-safe-mode=\"{}\"><h2>Plugins ({})</h2>",
+        if safe_mode { "true" } else { "false" },
+        plugins.len()
+    );
+    if plugins.is_empty() {
+        out.push_str("<p>No plugins installed.</p>");
+    } else {
+        out.push_str("<ul>");
+        for p in plugins {
+            out.push_str(&format!(
+                "<li data-plugin-id=\"{}\" data-state=\"{}\" data-crl=\"{}\"><strong>{}</strong> <span>{}</span> <code>{}</code></li>",
+                html_escape(&p.plugin_id),
+                html_escape(p.state.as_str()),
+                html_escape(p.crl_state.as_cedar_str()),
+                html_escape(&p.plugin_id),
+                html_escape(p.license_spdx.as_str()),
+                html_escape(&p.bundle_cas_digest),
+            ));
+        }
+        out.push_str("</ul>");
+    }
+    for slot in slots {
+        if let Ok(rendered) = srx_kit::render_ui_slot_tree_html(slot) {
+            out.push_str(&rendered);
+        }
+    }
+    out.push_str("</section>");
+    out
+}
+
+/// Renders a strictly read-only `TvKiosk` approval notice chip with zero buttons (`FF-080`, `inv-11b`).
+pub fn render_tv_plugin_approval_chip_html(prompt: &srx_kit::PluginApprovalPrompt) -> String {
+    let plan =
+        srx_kit::plan_plugin_approval_for_surface(prompt, srx_proto::SurfaceKind::TvKiosk, false);
+    let chip_text = plan.read_only_tv_chip.unwrap_or_else(|| {
+        format!(
+            "Approval required on mobile or CLI for {}",
+            prompt.plugin_id
+        )
+    });
+    format!(
+        "<aside data-surface=\"tv-kiosk\" data-can-approve=\"false\"><span>{}</span> <small>{}</small></aside>",
+        html_escape(&chip_text),
+        html_escape(&plan.action_hint),
+    )
+}
+
+#[cfg(test)]
+mod plugin_ui_tests {
+    use super::*;
+    use srx_kit::{PluginApprovalBuckets, PluginApprovalPrompt};
+    use srx_proto::{
+        PluginCrlState, PluginLifecycleState, PluginSummaryDto, TrustRank, UiSlotNode, UiSlotTree,
+    };
+
+    #[test]
+    fn renders_escaped_plugin_catalog_and_readonly_tv_chip() {
+        let plugins = vec![PluginSummaryDto {
+            plugin_id: "acme/<lint>".to_owned(),
+            bundle_cas_digest: "blake3:aa".to_owned(),
+            scope: "UserGlobal".to_owned(),
+            state: PluginLifecycleState::Active,
+            trust_rank: TrustRank::VerifiedArtifact,
+            license_spdx: "MIT".to_owned(),
+            source_uri: "file:///tmp/lint".to_owned(),
+            tap_id: None,
+            crl_state: PluginCrlState::UnboundLocal,
+        }];
+        let slots = vec![UiSlotTree {
+            schema_version: 1,
+            plugin_id: "acme/lint".to_owned(),
+            slot_id: "status".to_owned(),
+            title: "Status".to_owned(),
+            nodes: vec![UiSlotNode::Text("<script>evil()</script>".to_owned())],
+        }];
+        let catalog = render_plugin_catalog_html(true, &plugins, &slots);
+        assert!(catalog.contains("data-safe-mode=\"true\""));
+        assert!(!catalog.contains("<script>"));
+        assert!(catalog.contains("acme/&lt;lint&gt;"));
+
+        let prompt = PluginApprovalPrompt {
+            plugin_id: "acme/lint".to_owned(),
+            bundle_cas_digest: "blake3:aa".to_owned(),
+            license_spdx: "MIT".to_owned(),
+            trust_rank: TrustRank::VerifiedArtifact,
+            crl_state: PluginCrlState::Fresh,
+            publisher_age_summary: "72h+".to_owned(),
+            buckets: PluginApprovalBuckets::default(),
+        };
+        let chip = render_tv_plugin_approval_chip_html(&prompt);
+        assert!(chip.contains("data-can-approve=\"false\""));
+        assert!(!chip.contains("<button"));
+    }
+}

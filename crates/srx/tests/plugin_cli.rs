@@ -570,3 +570,21 @@ fn plugin_cli_tap_sync_age_gate_and_verify_repo() -> Result<(), Box<dyn std::err
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn plugin_cli_via_daemon_fails_closed_when_offline() -> Result<(), Box<dyn std::error::Error>> {
+    let state_dir = temp_dir("via-daemon-offline");
+    let out = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "list",
+            "--via-daemon",
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+        ])
+        .output()?;
+    assert!(!out.status.success());
+    assert!(!state_dir.join("srx-kernel.db").exists());
+    let _ = std::fs::remove_dir_all(&state_dir);
+    Ok(())
+}

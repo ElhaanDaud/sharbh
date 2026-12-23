@@ -48,6 +48,8 @@ pub struct DaemonSnapshot {
     pub worktrees: Vec<WorktreeRecord>,
     pub sessions: Vec<LiveSessionInfo>,
     pub pending_approvals: usize,
+    pub plugins_safe_mode: bool,
+    pub plugins: Vec<srx_proto::PluginSummaryDto>,
 }
 
 /// Polls a local `srxd` daemon's `client.sock` for worktrees, sessions, and approvals.
@@ -94,7 +96,65 @@ impl UiDaemonBridge {
         {
             snapshot.pending_approvals = approvals.iter().filter(|a| a.status == "pending").count();
         }
+        if let Ok(bytes) = client.call_raw(rpc_kind::PLUGIN_LIST, Vec::new())
+            && let Ok(list) = serde_json::from_slice::<srx_proto::PluginListResp>(&bytes)
+        {
+            snapshot.plugins_safe_mode = list.safe_mode;
+            snapshot.plugins = list.plugins;
+        }
         snapshot
+    }
+
+    /// Lists installed plugins over `srxd` IPC (`0x0F01`, `FF-169`).
+    #[cfg(unix)]
+    pub fn list_plugins(&self) -> Result<srx_proto::PluginListResp, SurfaceError> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| SurfaceError::Platform(format!("connect srxd failed: {e}")))?;
+        let bytes = client
+            .call_raw(rpc_kind::PLUGIN_LIST, Vec::new())
+            .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        serde_json::from_slice(&bytes)
+            .map_err(|e| SurfaceError::Platform(format!("invalid PLUGIN_LIST JSON: {e}")))
+    }
+
+    /// Returns a platform error when Unix IPC is unavailable.
+    #[cfg(not(unix))]
+    pub fn list_plugins(&self) -> Result<srx_proto::PluginListResp, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "daemon IPC unavailable on this platform".to_owned(),
+        ))
+    }
+
+    /// Explains one plugin's Cedar decision and CRL state over `srxd` IPC (`0x0F08`, `FF-169`).
+    #[cfg(unix)]
+    pub fn explain_plugin(
+        &self,
+        plugin_id: &str,
+    ) -> Result<srx_proto::PluginExplainResp, SurfaceError> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| SurfaceError::Platform(format!("connect srxd failed: {e}")))?;
+        let body = serde_json::to_vec(&srx_proto::PluginActionReq {
+            plugin_id: plugin_id.to_owned(),
+        })
+        .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        let bytes = client
+            .call_raw(rpc_kind::PLUGIN_EXPLAIN, body)
+            .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        serde_json::from_slice(&bytes)
+            .map_err(|e| SurfaceError::Platform(format!("invalid PLUGIN_EXPLAIN JSON: {e}")))
+    }
+
+    /// Returns a platform error when Unix IPC is unavailable.
+    #[cfg(not(unix))]
+    pub fn explain_plugin(
+        &self,
+        _plugin_id: &str,
+    ) -> Result<srx_proto::PluginExplainResp, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "daemon IPC unavailable on this platform".to_owned(),
+        ))
     }
 
     /// Returns an offline snapshot on non-Unix platforms.
@@ -150,7 +210,45 @@ impl DesktopLiveState {
             worktrees: self.worktrees.clone(),
             sessions: self.sessions.clone(),
             pending_approvals: self.pending_approval_count,
+            plugins_safe_mode: false,
+            plugins: Vec::new(),
         }
+    }
+}
+
+/// Builds the canonical `DesktopGui` approval UX plan (`Alt+A` modal, `FF-169`).
+pub fn desktop_plugin_approval_plan(
+    prompt: &srx_kit::PluginApprovalPrompt,
+    voice_origin: bool,
+) -> srx_kit::PluginApprovalSurfacePlan {
+    srx_kit::plan_plugin_approval_for_surface(
+        prompt,
+        srx_proto::SurfaceKind::DesktopGui,
+        voice_origin,
+    )
+}
+
+#[cfg(test)]
+mod plugin_approval_tests {
+    use super::*;
+    use srx_kit::{PluginApprovalBuckets, PluginApprovalPrompt};
+    use srx_proto::{PluginCrlState, TrustRank};
+
+    #[test]
+    fn desktop_approval_plan_enforces_alt_a_and_voice_guard() {
+        let prompt = PluginApprovalPrompt {
+            plugin_id: "acme/lint".to_owned(),
+            bundle_cas_digest: "blake3:aa".to_owned(),
+            license_spdx: "MIT".to_owned(),
+            trust_rank: TrustRank::VerifiedArtifact,
+            crl_state: PluginCrlState::Fresh,
+            publisher_age_summary: "72h+".to_owned(),
+            buckets: PluginApprovalBuckets::default(),
+        };
+        let plan = desktop_plugin_approval_plan(&prompt, true);
+        assert!(plan.can_approve);
+        assert_eq!(plan.prompt_mode, "modal_alt_a");
+        assert!(plan.requires_non_voice_confirm);
     }
 }
 

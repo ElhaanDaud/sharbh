@@ -377,6 +377,8 @@ pub struct DaemonSnapshot {
     pub schedule_count: usize,
     pub subagent_count: usize,
     pub customization_count: usize,
+    pub plugins_safe_mode: bool,
+    pub plugins: Vec<srx_proto::PluginSummaryDto>,
 }
 
 fn is_forbidden_web_glob(glob: &str) -> bool {
@@ -1145,6 +1147,19 @@ mod unix {
                         + c.sidecars.len()
                 })
                 .unwrap_or(0);
+        let (plugins_safe_mode, plugins) =
+            match call_json::<srx_proto::PluginListResp>(&mut client, rpc_kind::PLUGIN_LIST, &[]) {
+                Ok(mut resp) => {
+                    for p in &mut resp.plugins {
+                        p.plugin_id = sanitize_terminal_output(&p.plugin_id);
+                        p.scope = sanitize_terminal_output(&p.scope);
+                        p.license_spdx = sanitize_terminal_output(&p.license_spdx);
+                        p.source_uri = sanitize_terminal_output(&p.source_uri);
+                    }
+                    (resp.safe_mode, resp.plugins)
+                }
+                Err(_) => (false, Vec::new()),
+            };
         DaemonSnapshot {
             connected: true,
             status_message: "Connected to srxd (client.sock)".to_owned(),
@@ -1165,7 +1180,41 @@ mod unix {
             schedule_count,
             subagent_count,
             customization_count,
+            plugins_safe_mode,
+            plugins,
         }
+    }
+
+    pub fn list_plugins(state_dir: &Path) -> Result<srx_proto::PluginListResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let mut resp: srx_proto::PluginListResp =
+            call_json(&mut client, rpc_kind::PLUGIN_LIST, &[])?;
+        for p in &mut resp.plugins {
+            p.plugin_id = sanitize_terminal_output(&p.plugin_id);
+            p.scope = sanitize_terminal_output(&p.scope);
+            p.license_spdx = sanitize_terminal_output(&p.license_spdx);
+            p.source_uri = sanitize_terminal_output(&p.source_uri);
+        }
+        Ok(resp)
+    }
+
+    pub fn explain_plugin(
+        state_dir: &Path,
+        plugin_id: &str,
+    ) -> Result<srx_proto::PluginExplainResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(&srx_proto::PluginActionReq {
+            plugin_id: plugin_id.to_owned(),
+        })
+        .map_err(|e| WebError::BadRequest(format!("Invalid plugin explain payload: {e}")))?;
+        let mut resp: srx_proto::PluginExplainResp =
+            call_json(&mut client, rpc_kind::PLUGIN_EXPLAIN, &body)?;
+        resp.plugin.plugin_id = sanitize_terminal_output(&resp.plugin.plugin_id);
+        resp.plugin.scope = sanitize_terminal_output(&resp.plugin.scope);
+        resp.plugin.license_spdx = sanitize_terminal_output(&resp.plugin.license_spdx);
+        resp.plugin.source_uri = sanitize_terminal_output(&resp.plugin.source_uri);
+        resp.cedar_decision = sanitize_terminal_output(&resp.cedar_decision);
+        Ok(resp)
     }
 
     pub fn decide_approval(
@@ -2580,6 +2629,39 @@ pub fn run_daemon_schedule_now(
     #[cfg(not(unix))]
     {
         let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Lists installed plugins read-only over `srxd` IPC (`0x0F01`, `FF-174`).
+pub fn list_daemon_plugins(state_dir: &Path) -> Result<srx_proto::PluginListResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::list_plugins(state_dir)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = state_dir;
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Fetches read-only Cedar policy explanation for one plugin over `srxd` IPC (`0x0F08`, `FF-174`).
+pub fn explain_daemon_plugin(
+    state_dir: &Path,
+    plugin_id: &str,
+) -> Result<srx_proto::PluginExplainResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::explain_plugin(state_dir, plugin_id)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, plugin_id);
         Err(WebError::Forbidden(
             "Local Unix IPC unavailable on this target.".to_owned(),
         ))

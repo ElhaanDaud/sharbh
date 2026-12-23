@@ -670,3 +670,88 @@ pub fn smoke_render_mini_summary() -> Result<String, TuiError> {
     }
     Ok("srx-tui mini smoke render OK: 80x24, layout=Mini, mode=PairXp".to_owned())
 }
+
+/// Renders a validated [`srx_proto::UiSlotTree`] into sanitized terminal lines (`FF-169`).
+pub fn render_plugin_slot_lines(
+    tree: &srx_proto::UiSlotTree,
+) -> Result<Vec<String>, srx_kit::SurfaceError> {
+    let lines = srx_kit::render_ui_slot_tree_plain(tree)?;
+    Ok(lines
+        .into_iter()
+        .map(|l| crate::app::sanitize_terminal_text(&l))
+        .collect())
+}
+
+/// Renders sanitized five-bucket `Alt+A` plugin approval lines for `srx-tui` (`FF-169`).
+pub fn render_plugin_approval_lines(
+    prompt: &srx_kit::PluginApprovalPrompt,
+    voice_origin: bool,
+) -> Vec<String> {
+    let plan = srx_kit::plan_plugin_approval_for_surface(
+        prompt,
+        srx_proto::SurfaceKind::Tui,
+        voice_origin,
+    );
+    let mut lines = vec![
+        format!("Plugin Approval: {}", prompt.plugin_id),
+        format!("  Digest:         {}", prompt.bundle_cas_digest),
+        format!(
+            "  License/CRL:    {} ({})",
+            prompt.license_spdx,
+            prompt.crl_state.as_cedar_str()
+        ),
+        format!("  Publisher/Age:  {}", prompt.publisher_age_summary),
+        format!("  Files:          {}", prompt.buckets.files.len()),
+        format!("  Network/Egress: {}", prompt.buckets.network_egress.len()),
+        format!("  Commands/Hooks: {}", prompt.buckets.commands_hooks.len()),
+        format!("  Tools/MCP:      {}", prompt.buckets.tools_mcp.len()),
+        format!(
+            "  UI Surfaces:    {}",
+            prompt.buckets.ui_surfaces.join(", ")
+        ),
+        format!("  Action:         {}", plan.action_hint),
+    ];
+    if plan.requires_non_voice_confirm {
+        lines.push("  Voice guard:    Confirm with keyboard or touch (inv-11c).".to_owned());
+    }
+    lines
+        .into_iter()
+        .map(|l| crate::app::sanitize_terminal_text(&l))
+        .collect()
+}
+
+#[cfg(test)]
+mod plugin_render_tests {
+    use super::*;
+    use srx_kit::{PluginApprovalBuckets, PluginApprovalPrompt};
+    use srx_proto::{PluginCrlState, TrustRank, UiSlotNode, UiSlotTree};
+
+    #[test]
+    fn renders_sanitized_slot_and_approval_lines() {
+        let tree = UiSlotTree {
+            schema_version: 1,
+            plugin_id: "acme/lint".to_owned(),
+            slot_id: "status".to_owned(),
+            title: "Lint".to_owned(),
+            nodes: vec![UiSlotNode::Text("clean".to_owned())],
+        };
+        let lines = match render_plugin_slot_lines(&tree) {
+            Ok(v) => v,
+            Err(e) => panic!("expected slot lines: {e}"),
+        };
+        assert!(lines.iter().any(|l| l.contains("clean")));
+
+        let prompt = PluginApprovalPrompt {
+            plugin_id: "acme/lint".to_owned(),
+            bundle_cas_digest: "blake3:aa".to_owned(),
+            license_spdx: "MIT".to_owned(),
+            trust_rank: TrustRank::VerifiedArtifact,
+            crl_state: PluginCrlState::UnboundLocal,
+            publisher_age_summary: "local".to_owned(),
+            buckets: PluginApprovalBuckets::default(),
+        };
+        let approval = render_plugin_approval_lines(&prompt, true);
+        assert!(approval.iter().any(|l| l.contains("Alt+A")));
+        assert!(approval.iter().any(|l| l.contains("inv-11c")));
+    }
+}

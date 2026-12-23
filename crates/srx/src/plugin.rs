@@ -13,8 +13,10 @@ use srx_policy::{
     CedarPolicyEngine, PluginEntityAttrs, PolicyContext, PolicyRequest, PolicyVerdict,
 };
 use srx_proto::{
-    ActionRisk, AgentMode, AutonomyMode, EgressTier, PluginCrlState, PluginLifecycleState,
-    PluginRevocationTargetKind, SandboxTier, SessionId, SurfaceKind, TrustRank,
+    ActionRisk, AgentMode, AutonomyMode, EgressTier, PluginActionReq, PluginActionResp,
+    PluginApproveReq, PluginCrlState, PluginExplainResp, PluginInstallReq, PluginLifecycleState,
+    PluginListResp, PluginRevocationTargetKind, PluginRevokeReq, SandboxTier, SessionId,
+    SocketPlane, SurfaceKind, TrustRank, rpc_kind,
 };
 use srx_store::{
     KernelStore, PluginInstalledRecord, PluginRepoApprovalRecord, PluginRevocationRecord,
@@ -147,6 +149,9 @@ pub enum PluginAction {
         /// Optional daemon state directory override.
         #[arg(long)]
         state_dir: Option<PathBuf>,
+        /// Route command over live srxd Unix-socket IPC (`0x0F01`).
+        #[arg(long)]
+        via_daemon: bool,
         /// Emit machine-readable JSON output.
         #[arg(long)]
         json: bool,
@@ -181,6 +186,9 @@ pub enum PluginAction {
         /// Activate immediately for UserGlobal installs.
         #[arg(long)]
         activate: bool,
+        /// Route command over live srxd Unix-socket IPC (`0x0F02`).
+        #[arg(long)]
+        via_daemon: bool,
         /// Emit machine-readable JSON output.
         #[arg(long)]
         json: bool,
@@ -207,6 +215,9 @@ pub enum PluginAction {
         plugin_id: String,
         #[arg(long)]
         state_dir: Option<PathBuf>,
+        /// Route command over live srxd Unix-socket IPC (`0x0F03`).
+        #[arg(long)]
+        via_daemon: bool,
         #[arg(long)]
         json: bool,
     },
@@ -215,6 +226,9 @@ pub enum PluginAction {
         plugin_id: String,
         #[arg(long)]
         state_dir: Option<PathBuf>,
+        /// Route command over live srxd Unix-socket IPC (`0x0F04`).
+        #[arg(long)]
+        via_daemon: bool,
         #[arg(long)]
         json: bool,
     },
@@ -223,6 +237,9 @@ pub enum PluginAction {
         plugin_id: String,
         #[arg(long)]
         state_dir: Option<PathBuf>,
+        /// Route command over live srxd Unix-socket IPC (`0x0F05`).
+        #[arg(long)]
+        via_daemon: bool,
         #[arg(long)]
         json: bool,
     },
@@ -245,6 +262,9 @@ pub enum PluginAction {
         surface: SurfaceArg,
         #[arg(long)]
         state_dir: Option<PathBuf>,
+        /// Route command over live srxd Unix-socket IPC (`0x0F06`).
+        #[arg(long)]
+        via_daemon: bool,
         #[arg(long)]
         json: bool,
     },
@@ -262,6 +282,9 @@ pub enum PluginAction {
         tap_id: String,
         #[arg(long)]
         state_dir: Option<PathBuf>,
+        /// Route command over live srxd Unix-socket IPC (`0x0F07`).
+        #[arg(long)]
+        via_daemon: bool,
         #[arg(long)]
         json: bool,
     },
@@ -270,6 +293,9 @@ pub enum PluginAction {
         plugin_id: String,
         #[arg(long)]
         state_dir: Option<PathBuf>,
+        /// Route command over live srxd Unix-socket IPC (`0x0F08`).
+        #[arg(long)]
+        via_daemon: bool,
         #[arg(long)]
         json: bool,
     },
@@ -507,7 +533,38 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
             }
             Ok(())
         }
-        PluginAction::List { state_dir, json } => {
+        PluginAction::List {
+            state_dir,
+            via_daemon,
+            json,
+        } => {
+            if via_daemon {
+                let dir = state_dir.unwrap_or_else(crate::default_state_dir);
+                let resp: PluginListResp = crate::client::rpc_call_empty(
+                    &dir,
+                    SocketPlane::Client,
+                    rpc_kind::PLUGIN_LIST,
+                )?;
+                if json {
+                    emit_json(&resp)?;
+                } else {
+                    println!(
+                        "Plugins (via_daemon=true, safe_mode={}, count={}):",
+                        resp.safe_mode,
+                        resp.plugins.len()
+                    );
+                    for p in &resp.plugins {
+                        println!(
+                            "  {} [{}] crl={} {}",
+                            p.plugin_id,
+                            p.state.as_str(),
+                            p.crl_state.as_cedar_str(),
+                            p.bundle_cas_digest
+                        );
+                    }
+                }
+                return Ok(());
+            }
             let store = open_kernel_store(state_dir)?;
             let now_ns = now_unix_ns();
             let records = store.list_plugins_installed().map_err(|e| e.to_string())?;
@@ -564,6 +621,7 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
             bypass_age_gate,
             reason,
             activate,
+            via_daemon,
             json,
         } => {
             if activate && safe_mode {
@@ -590,6 +648,36 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                         outcome.reason
                     ));
                 }
+            }
+            if via_daemon {
+                let dir = state_dir.unwrap_or_else(crate::default_state_dir);
+                let req = PluginInstallReq {
+                    plugin_id: parsed.manifest.id.clone(),
+                    bundle_cas_digest: merkle.clone(),
+                    manifest_jcs_sha256: format!("sha256:{}", parsed.manifest_jcs_sha256),
+                    scope: "UserGlobal".to_owned(),
+                    trust_rank: TrustRank::VerifiedArtifact,
+                    license_spdx: parsed.manifest.spdx_license.clone(),
+                    source_uri: format!("file://{}", path.display()),
+                    tap_id,
+                    activate,
+                };
+                let resp: PluginActionResp = crate::client::rpc_call(
+                    &dir,
+                    SocketPlane::Client,
+                    rpc_kind::PLUGIN_INSTALL,
+                    &req,
+                )?;
+                if json {
+                    emit_json(&resp)?;
+                } else {
+                    println!(
+                        "Installed {} as {} ({merkle})",
+                        resp.plugin_id,
+                        resp.state.as_str()
+                    );
+                }
+                return Ok(());
             }
             let store = open_kernel_store(state_dir)?;
             if store
@@ -814,12 +902,28 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
         PluginAction::Enable {
             plugin_id,
             state_dir,
+            via_daemon,
             json,
         } => {
             if safe_mode {
                 return Err(
                     "cannot enable plugin while --safe-mode or --no-plugins is set".to_owned(),
                 );
+            }
+            if via_daemon {
+                let dir = state_dir.unwrap_or_else(crate::default_state_dir);
+                let resp: PluginActionResp = crate::client::rpc_call(
+                    &dir,
+                    SocketPlane::Client,
+                    rpc_kind::PLUGIN_ENABLE,
+                    &PluginActionReq { plugin_id },
+                )?;
+                if json {
+                    emit_json(&resp)?;
+                } else {
+                    println!("Enabled {} ({})", resp.plugin_id, resp.state.as_str());
+                }
+                return Ok(());
             }
             let store = open_kernel_store(state_dir)?;
             let now_ns = now_unix_ns();
@@ -867,8 +971,24 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
         PluginAction::Disable {
             plugin_id,
             state_dir,
+            via_daemon,
             json,
         } => {
+            if via_daemon {
+                let dir = state_dir.unwrap_or_else(crate::default_state_dir);
+                let resp: PluginActionResp = crate::client::rpc_call(
+                    &dir,
+                    SocketPlane::Client,
+                    rpc_kind::PLUGIN_DISABLE,
+                    &PluginActionReq { plugin_id },
+                )?;
+                if json {
+                    emit_json(&resp)?;
+                } else {
+                    println!("Disabled {} ({})", resp.plugin_id, resp.state.as_str());
+                }
+                return Ok(());
+            }
             let store = open_kernel_store(state_dir)?;
             let now_ns = now_unix_ns();
             let cur = store
@@ -919,8 +1039,24 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
         PluginAction::Remove {
             plugin_id,
             state_dir,
+            via_daemon,
             json,
         } => {
+            if via_daemon {
+                let dir = state_dir.unwrap_or_else(crate::default_state_dir);
+                let resp: PluginActionResp = crate::client::rpc_call(
+                    &dir,
+                    SocketPlane::Client,
+                    rpc_kind::PLUGIN_REMOVE,
+                    &PluginActionReq { plugin_id },
+                )?;
+                if json {
+                    emit_json(&resp)?;
+                } else {
+                    println!("Removed {} ({})", resp.plugin_id, resp.state.as_str());
+                }
+                return Ok(());
+            }
             let store = open_kernel_store(state_dir)?;
             let now_ns = now_unix_ns();
             let cur = store
@@ -1018,16 +1154,43 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
             repo,
             surface,
             state_dir,
+            via_daemon,
             json,
         } => {
             if !digest.starts_with("blake3:") && !digest.starts_with("sha256:") {
                 return Err("digest must start with blake3: or sha256:".to_owned());
             }
-            let store = open_kernel_store(state_dir)?;
-            let now_ns = now_unix_ns();
             let repo_hash = sha256_bytes(repo.to_string_lossy().as_bytes());
             let cap_hash = format!("sha256:{}", sha256_hex(b""));
             let surface_kind: SurfaceKind = surface.into();
+            if via_daemon {
+                let dir = state_dir.unwrap_or_else(crate::default_state_dir);
+                let repo_root_hash_hex: String =
+                    repo_hash.iter().map(|b| format!("{b:02x}")).collect();
+                let resp: PluginActionResp = crate::client::rpc_call(
+                    &dir,
+                    SocketPlane::Client,
+                    rpc_kind::PLUGIN_APPROVE,
+                    &PluginApproveReq {
+                        repo_root_hash_hex,
+                        plugin_id,
+                        bundle_cas_digest: digest,
+                        capability_set_sha256: cap_hash,
+                        signer_key_pin: None,
+                        approval_surface: surface_kind,
+                        approved_by: "operator".to_owned(),
+                        principal_kind: "User".to_owned(),
+                    },
+                )?;
+                if json {
+                    emit_json(&resp)?;
+                } else {
+                    println!("Approved {} ({})", resp.plugin_id, resp.state.as_str());
+                }
+                return Ok(());
+            }
+            let store = open_kernel_store(state_dir)?;
+            let now_ns = now_unix_ns();
             store
                 .upsert_plugin_repo_approval(
                     &PluginRepoApprovalRecord {
@@ -1062,11 +1225,37 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
             epoch,
             tap_id,
             state_dir,
+            via_daemon,
             json,
         } => {
+            let target_kind: PluginRevocationTargetKind = kind.into();
+            if via_daemon {
+                let dir = state_dir.unwrap_or_else(crate::default_state_dir);
+                let resp: PluginActionResp = crate::client::rpc_call(
+                    &dir,
+                    SocketPlane::Client,
+                    rpc_kind::PLUGIN_REVOKE,
+                    &PluginRevokeReq {
+                        target_kind,
+                        target_value: value,
+                        epoch,
+                        reason,
+                        tap_id,
+                        expires_ns: None,
+                    },
+                )?;
+                if json {
+                    emit_json(&resp)?;
+                } else {
+                    println!(
+                        "Revoked {} (epoch={epoch}, affected={})",
+                        resp.plugin_id, resp.revoked_count
+                    );
+                }
+                return Ok(());
+            }
             let store = open_kernel_store(state_dir)?;
             let now_ns = now_unix_ns();
-            let target_kind: PluginRevocationTargetKind = kind.into();
             let revoked_count = store
                 .upsert_plugin_revocation(
                     &PluginRevocationRecord {
@@ -1101,8 +1290,32 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
         PluginAction::Explain {
             plugin_id,
             state_dir,
+            via_daemon,
             json,
         } => {
+            if via_daemon {
+                let dir = state_dir.unwrap_or_else(crate::default_state_dir);
+                let resp: PluginExplainResp = crate::client::rpc_call(
+                    &dir,
+                    SocketPlane::Client,
+                    rpc_kind::PLUGIN_EXPLAIN,
+                    &PluginActionReq { plugin_id },
+                )?;
+                if json {
+                    emit_json(&resp)?;
+                } else {
+                    println!(
+                        "{} state={} trust_rank={:?} crl={} cedar={} policies={:?}",
+                        resp.plugin.plugin_id,
+                        resp.plugin.state.as_str(),
+                        resp.plugin.trust_rank,
+                        resp.plugin.crl_state.as_cedar_str(),
+                        resp.cedar_decision,
+                        resp.policy_ids
+                    );
+                }
+                return Ok(());
+            }
             let store = open_kernel_store(state_dir)?;
             let now_ns = now_unix_ns();
             let rec = store

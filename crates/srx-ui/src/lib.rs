@@ -34,7 +34,7 @@ pub use backend::{
 };
 pub use daemon::{
     DaemonSnapshot, DesktopDaemonClient, DesktopLiveAction, DesktopLiveResult, DesktopLiveState,
-    UiDaemonBridge,
+    UiDaemonBridge, desktop_plugin_approval_plan,
 };
 pub use fonts::{
     DesktopFontProfile, FontFallbackReason, MAX_SIDECAR_FONT_BYTES, ResolvedFontProfile,

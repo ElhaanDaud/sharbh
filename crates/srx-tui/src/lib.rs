@@ -25,7 +25,10 @@ pub use app::{
     verify_nerd_font_glyph_palette,
 };
 pub use daemon::DaemonBridge;
-pub use render::{render_app, smoke_render_mini_summary, smoke_render_summary};
+pub use render::{
+    render_app, render_plugin_approval_lines, render_plugin_slot_lines, smoke_render_mini_summary,
+    smoke_render_summary,
+};
 pub use report::{ReportComposerModal, ReportField};
 pub use runtime::{
     MAX_COMPOSER_BUF_BYTES, TuiLoopAction, TuiRunOptions, dispatch_submitted_line,
