@@ -18,7 +18,7 @@ This record locks the architectural boundary between the open-source Trinity rep
 
 ## Decision
 
-1. **Zero-entitlement `Apache-2.0` boundary (`cargo xtask validate`):** Keep all `44` workspace crates, `11` excluded first-party crates, `SharbhDev/shulni`, `SharbhDev/prangri`, and `SharbhDev/hub` free of commercial entitlement checks, expiry timers, account gates, and marketplace metering calls. Enforce this rule continuously with `check_zero_entitlement_boundary` in `crates/srx-xtask/src/validate.rs`.
+1. **Zero-entitlement `Apache-2.0` boundary (`cargo xtask validate` and sibling `gates check`):** Keep all `44` workspace crates, `11` excluded first-party crates, `SharbhDev/shulni`, `SharbhDev/prangri`, and `SharbhDev/hub` free of commercial entitlement checks, expiry timers, account gates, and marketplace metering calls. Enforce this rule continuously with `check_zero_entitlement_boundary` in `crates/srx-xtask/src/validate.rs`, `SharbhDev/shulni` (`crates/sn-xtask/src/gates.rs`), and `SharbhDev/prangri` (`crates/pn-xtask/src/gates.rs`).
    * Prohibit `sharbh-enterprise` references in root and crate `Cargo.toml` manifests.
    * Prohibit `sharbh-enterprise`, `check_entitlement`, `license_expiry`, `license_key_expired`, `LicenseEnforcer`, `MeterUsage`, and `RegisterUsage` inside `crates/*/src/**/*.rs` (excluding the validator itself).
    * Keep optional prepaid quota logic strictly inside `SharbhDev/gateway` ([ADR-0014](./0014-platforms.md)).
