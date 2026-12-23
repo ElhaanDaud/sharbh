@@ -2940,6 +2940,12 @@ fn layer_a_morph_slider_renders_zero_js_on_website_and_gh_pages() {
         assert!(html.contains("popovertarget=\"morph-popover\""));
         assert!(!html.contains("<script"));
     }
+    let web_css = fs::read_to_string(web_out.join("assets/site.css"))
+        .unwrap_or_else(|e| panic!("read site.css: {e}"));
+    assert!(web_css.contains("border: 1px dashed var(--srx-border-strong)"));
+    assert!(web_css.contains("--srx-r-sm: 2px"));
+    assert!(web_css.contains("color-mix(in srgb, var(--srx-panel) 84%, transparent)"));
+    assert!(web_css.contains("animation: orbit-beam 5.5s linear infinite"));
     let _ = fs::remove_dir_all(&web_out);
 
     let gh_out = temp_dir("morph-slider-gh");
