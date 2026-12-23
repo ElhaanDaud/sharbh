@@ -1,7 +1,7 @@
 //! Collapsible right Agent / Diff / Plan / Approvals inspector (`design/workbench.md`).
 
 use crate::gpui::assets::icon;
-use crate::gpui::tokens::{INSPECTOR_W, cedar_capsule, rgba8};
+use crate::gpui::tokens::{cedar_capsule, rgba8};
 use crate::gpui_app::{InspectorTab, SharbhDesktopView};
 use gpui::{
     Context, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -96,11 +96,10 @@ pub fn render_inspector(
     div()
         .flex()
         .flex_col()
-        .w(px(INSPECTOR_W))
+        .w(px(view.inspector_width_px))
+        .flex_shrink_0()
         .min_h_0()
         .bg(rgba8(chrome.bg_recessed))
-        .border_l_1()
-        .border_color(rgba8(chrome.border_subtle))
         .child(seg)
         .child(
             div()

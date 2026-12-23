@@ -7,4 +7,5 @@ pub mod inspector;
 pub mod palette;
 pub mod pty;
 pub mod rail;
+pub mod splits;
 pub mod tokens;

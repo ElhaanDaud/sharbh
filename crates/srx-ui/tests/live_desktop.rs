@@ -7,21 +7,22 @@ mod unix_desktop_tests {
         CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE,
         CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PING, CMD_PLAN_GRAPH, CMD_RELAY_PROBE,
         CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
-        CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
-        CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF,
-        CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, ContentDigest,
-        EgressTier, FrameFlags, IndexStatusResp, KIND_CLIENT_HELLO, KIND_SERVER_HELLO,
-        LiveSessionInfo, MapRpcNode, MapRpcRequest, MapRpcResponse, McpCallResp, McpGrantDto,
-        McpGrantsListResp, McpProbeResp, McpRevokeResp, McpServerStatusDto, McpStatusResp,
-        McpToolStubDto, PairCreateReq, PairedDeviceRecord, PendingApprovalRecord, PlanItemId,
-        PlanKind, PlanListItem, PlanListResponse, PlanMutationOp, PlanMutationResponse, PlanOp,
-        PlanProposalApplyResponse, PlanProposalBatch, PlanProposalEntry, PlanProposeRequest,
-        PlanProposeResponse, ProtoVersion, RelayProbeResp, RelayStatusResp, RpcEnvelope,
-        RunCreateReq, RunRecord, RunUpdateReq, ServerHello, SessionKillReq, SessionReadReq,
-        SessionReadResp, SessionSpawnReq, SessionWriteReq, SocketPlane, StreamSeqTracker,
-        TrustRank, VerifySelfTestResp, VerifyStatusResp, WorktreeCardState, WorktreeCardUpdateReq,
-        WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
-        read_wire_frame, rpc_kind, write_wire_frame,
+        CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN,
+        CMD_SESSION_WRITE, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_CREATE,
+        CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD,
+        ContentDigest, EgressTier, FrameFlags, IndexStatusResp, KIND_CLIENT_HELLO,
+        KIND_SERVER_HELLO, LiveSessionInfo, MapRpcNode, MapRpcRequest, MapRpcResponse, McpCallResp,
+        McpGrantDto, McpGrantsListResp, McpProbeResp, McpRevokeResp, McpServerStatusDto,
+        McpStatusResp, McpToolStubDto, PairCreateReq, PairedDeviceRecord, PendingApprovalRecord,
+        PlanItemId, PlanKind, PlanListItem, PlanListResponse, PlanMutationOp, PlanMutationResponse,
+        PlanOp, PlanProposalApplyResponse, PlanProposalBatch, PlanProposalEntry,
+        PlanProposeRequest, PlanProposeResponse, ProtoVersion, RelayProbeResp, RelayStatusResp,
+        RpcEnvelope, RunCreateReq, RunRecord, RunUpdateReq, ServerHello, SessionKillReq,
+        SessionReadReq, SessionReadResp, SessionResizeReq, SessionSpawnReq, SessionWriteReq,
+        SocketPlane, StreamSeqTracker, TrustRank, VerifySelfTestResp, VerifyStatusResp,
+        WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
+        WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq, read_wire_frame, rpc_kind,
+        write_wire_frame,
     };
     use srx_ui::{DesktopLiveAction, DesktopLiveResult, DesktopShell, HeadlessDesktopBackend};
     use std::path::PathBuf;
@@ -44,6 +45,8 @@ mod unix_desktop_tests {
     struct MockSessionState {
         alive: bool,
         spawned: bool,
+        cols: u16,
+        rows: u16,
         chunks: Vec<(u64, String)>,
         next_seq: u64,
     }
@@ -511,8 +514,8 @@ mod unix_desktop_tests {
                                         cwd: "/tmp".to_owned(),
                                         program: "/bin/sh".to_owned(),
                                         pid: 4242,
-                                        cols: 120,
-                                        rows: 36,
+                                        cols: if guard.cols == 0 { 120 } else { guard.cols },
+                                        rows: if guard.rows == 0 { 36 } else { guard.rows },
                                         last_seq: guard.next_seq,
                                         alive: guard.alive,
                                         exit_code: if guard.alive { None } else { Some(0) },
@@ -535,8 +538,8 @@ mod unix_desktop_tests {
                                     cwd: "/tmp".to_owned(),
                                     program: "/bin/sh".to_owned(),
                                     pid: 4242,
-                                    cols: 120,
-                                    rows: 36,
+                                    cols: if guard.cols == 0 { 120 } else { guard.cols },
+                                    rows: if guard.rows == 0 { 36 } else { guard.rows },
                                     last_seq: guard.next_seq,
                                     alive: true,
                                     exit_code: None,
@@ -587,6 +590,25 @@ mod unix_desktop_tests {
                                     exit_code: if guard.alive { None } else { Some(0) },
                                 };
                                 serde_json::to_vec(&resp).unwrap_or_default()
+                            }
+                            CMD_SESSION_RESIZE => {
+                                let req: SessionResizeReq = serde_json::from_slice(&env.body_bytes)
+                                    .unwrap_or(SessionResizeReq {
+                                        session_id: "sess-1".to_owned(),
+                                        cols: 120,
+                                        rows: 36,
+                                    });
+                                let mut guard = session_state
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                guard.cols = req.cols;
+                                guard.rows = req.rows;
+                                serde_json::to_vec(&serde_json::json!({
+                                    "ok": true,
+                                    "cols": req.cols,
+                                    "rows": req.rows,
+                                }))
+                                .unwrap_or_default()
                             }
                             CMD_SESSION_KILL => {
                                 let _req: SessionKillReq = serde_json::from_slice(&env.body_bytes)
@@ -2035,6 +2057,54 @@ mod unix_desktop_tests {
             .unwrap_or_else(|e| panic!("delete task: {e}"));
         assert_eq!(deleted.key, "t-gamma");
         assert!(!view.plan_items.iter().any(|i| i.key == "t-gamma"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(feature = "gpui-native")]
+    #[test]
+    fn gpui_view_resizes_pty_session_over_live_ipc_and_blocks_kiosk() {
+        use srx_ui::gpui_app::SharbhDesktopView;
+        use srx_ui::{MIN_TERM_COLS, MIN_TERM_ROWS};
+
+        let dir = temp_dir("ui-live-resize");
+        spawn_mock_daemon(dir.clone());
+        let mut view = SharbhDesktopView::new(Some(dir.clone()), false, ThemeId::SharbhDark, false);
+        assert!(view.shell.sync_daemon().is_ok());
+        assert!(view.spawn_shell_session().is_ok());
+
+        assert!(view.resize_selected_session(140, 42).is_ok());
+        let emu = view
+            .terminal_emulators
+            .get("sess-1")
+            .unwrap_or_else(|| panic!("expected sess-1 emulator"));
+        assert_eq!(emu.cols(), 140);
+        assert_eq!(emu.rows(), 42);
+        assert!(view.shell.sync_daemon().is_ok());
+        let info = view
+            .shell
+            .live_state()
+            .sessions
+            .iter()
+            .find(|s| s.session_id == "sess-1")
+            .unwrap_or_else(|| panic!("expected sess-1 in live_state"));
+        assert_eq!(info.cols, 140);
+        assert_eq!(info.rows, 42);
+
+        // Below-minimum sizes clamp cleanly to MIN_TERM_COLS / MIN_TERM_ROWS.
+        assert!(view.resize_selected_session(5, 2).is_ok());
+        let emu = view
+            .terminal_emulators
+            .get("sess-1")
+            .unwrap_or_else(|| panic!("expected sess-1 emulator"));
+        assert_eq!(emu.cols(), MIN_TERM_COLS);
+        assert_eq!(emu.rows(), MIN_TERM_ROWS);
+
+        let mut kiosk = SharbhDesktopView::new(Some(dir.clone()), true, ThemeId::SharbhDark, false);
+        assert_eq!(
+            kiosk.resize_selected_session(100, 30),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -289,3 +289,84 @@ fn terminal_blocks_csi_overflow_c1_osc52_charset_leak_bidi_and_unwedged_esc_st()
         None
     );
 }
+
+#[test]
+fn workbench_layout_persistence_enforces_0600_clamps_rotates_corrupt_and_rejects_symlinks() {
+    use srx_ui::{
+        DEFAULT_INSPECTOR_WIDTH_PX, DEFAULT_RAIL_WIDTH_PX, DEFAULT_SPLIT_RATIO, MAX_RAIL_WIDTH_PX,
+        MIN_SPLIT_RATIO, WORKBENCH_LAYOUT_FILENAME, WORKBENCH_LAYOUT_SCHEMA_VER, WorkbenchLayoutV1,
+        load_or_rotate_workbench_layout_file, save_workbench_layout_file,
+    };
+
+    let dir = std::env::temp_dir().join(format!("srx-ui-layout-hard-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(std::fs::create_dir_all(&dir).is_ok());
+    let path = dir.join(WORKBENCH_LAYOUT_FILENAME);
+
+    let raw = WorkbenchLayoutV1 {
+        schema_ver: WORKBENCH_LAYOUT_SCHEMA_VER,
+        rail_width_px: 9999.0,
+        rail_collapsed: true,
+        inspector_width_px: f32::NAN,
+        inspector_open: true,
+        inspector_tab: "bogus".to_owned(),
+        center_split: "unknown".to_owned(),
+        split_ratio: 0.01,
+    };
+    assert!(save_workbench_layout_file(&path, &raw).is_ok());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path)
+            .unwrap_or_else(|e| panic!("metadata: {e}"))
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+
+    let loaded =
+        load_or_rotate_workbench_layout_file(&path).unwrap_or_else(|e| panic!("load: {e}"));
+    assert!(!loaded.rotated_corrupt);
+    assert_eq!(loaded.layout.rail_width_px, MAX_RAIL_WIDTH_PX);
+    assert!(loaded.layout.rail_collapsed);
+    assert_eq!(loaded.layout.inspector_width_px, DEFAULT_INSPECTOR_WIDTH_PX);
+    assert_eq!(loaded.layout.inspector_tab, "approvals");
+    assert_eq!(loaded.layout.center_split, "side_by_side");
+    assert_eq!(loaded.layout.split_ratio, MIN_SPLIT_RATIO);
+
+    // Corrupt JSON rotates to .bak and returns defaults.
+    assert!(std::fs::write(&path, b"{not json").is_ok());
+    let rotated =
+        load_or_rotate_workbench_layout_file(&path).unwrap_or_else(|e| panic!("rotate: {e}"));
+    assert!(rotated.rotated_corrupt);
+    assert_eq!(rotated.layout.rail_width_px, DEFAULT_RAIL_WIDTH_PX);
+    assert_eq!(rotated.layout.split_ratio, DEFAULT_SPLIT_RATIO);
+    assert!(rotated.backup_path.is_some_and(|p| p.exists()));
+
+    // Wrong schema_ver also rotates to .bak.
+    assert!(
+        std::fs::write(
+            &path,
+            br#"{"schema_ver":99,"rail_width_px":248.0,"rail_collapsed":false,"inspector_width_px":328.0,"inspector_open":false,"inspector_tab":"approvals","center_split":"side_by_side","split_ratio":0.5}"#,
+        )
+        .is_ok()
+    );
+    let bad_ver =
+        load_or_rotate_workbench_layout_file(&path).unwrap_or_else(|e| panic!("bad ver: {e}"));
+    assert!(bad_ver.rotated_corrupt);
+
+    // Symlink target refused on both load and save.
+    #[cfg(unix)]
+    {
+        let victim = dir.join("victim.json");
+        assert!(std::fs::write(&victim, b"{}").is_ok());
+        let link = dir.join("layout-link.json");
+        assert!(std::os::unix::fs::symlink(&victim, &link).is_ok());
+        assert!(load_or_rotate_workbench_layout_file(&link).is_err());
+        assert!(save_workbench_layout_file(&link, &WorkbenchLayoutV1::default()).is_err());
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

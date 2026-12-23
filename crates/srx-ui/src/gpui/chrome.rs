@@ -177,6 +177,7 @@ pub fn render_titlebar(
                     chrome,
                     cx.listener(|this, _, _, cx| {
                         this.sidebar_collapsed = !this.sidebar_collapsed;
+                        this.persist_workbench_layout();
                         cx.notify();
                     }),
                 ))

@@ -12,16 +12,22 @@ use crate::fonts::{
 };
 use crate::security::PreviewRenderOutput;
 use crate::shell::DesktopShell;
-use crate::state::SrxCapWriteReport;
+use crate::state::{
+    DEFAULT_INSPECTOR_WIDTH_PX, DEFAULT_RAIL_WIDTH_PX, DEFAULT_SPLIT_RATIO, MAX_INSPECTOR_WIDTH_PX,
+    MAX_RAIL_WIDTH_PX, MAX_SPLIT_RATIO, MIN_INSPECTOR_WIDTH_PX, MIN_RAIL_WIDTH_PX, MIN_SPLIT_RATIO,
+    SrxCapWriteReport, WORKBENCH_LAYOUT_FILENAME, WorkbenchLayoutV1,
+    load_or_rotate_workbench_layout_file, save_workbench_layout_file,
+};
 use crate::terminal::{
     DEFAULT_TERM_COLS, DEFAULT_TERM_ROWS, MAX_TERM_COLS, MAX_TERM_ROWS, MIN_TERM_COLS,
     MIN_TERM_ROWS, TerminalScreen, encode_keystroke_with_alt, format_pty_paste,
 };
 use crate::workspace::{DEFAULT_EDITOR_PAGE_LINES, FilePreviewKind, WorkspaceWorkbenchState};
 use gpui::{
-    App, AsyncApp, Bounds, ClipboardItem, Context, FocusHandle, KeyDownEvent, Pixels, Rgba,
-    ScrollHandle, SharedString, TitlebarOptions, WeakEntity, Window, WindowBounds, WindowOptions,
-    div, point, prelude::*, px, size,
+    App, AsyncApp, Bounds, ClipboardItem, Context, FocusHandle, KeyDownEvent, MouseButton,
+    MouseMoveEvent, MouseUpEvent, Pixels, Rgba, ScrollHandle, SharedString, TitlebarOptions,
+    WeakEntity, Window, WindowBounds, WindowOptions, canvas, div, point, prelude::*, px, relative,
+    size,
 };
 use sha2::{Digest, Sha256};
 use srx_editor::TextBuffer;
@@ -422,9 +428,15 @@ pub struct SharbhDesktopView {
     pub terminal_drawer_open: bool,
     pub terminal_drawer_expanded: bool,
     pub sidebar_collapsed: bool,
+    pub rail_width_px: f32,
+    pub inspector_width_px: f32,
     pub open_tabs: Vec<String>,
     pub center_split: CenterSplitMode,
     pub split_ratio: f32,
+    active_resize: Option<crate::gpui::splits::ResizeHandle>,
+    resize_origin_px: f32,
+    resize_start_val: f32,
+    center_stage_size_px: (f32, f32),
     pub inspector_open: bool,
     pub inspector_tab: InspectorTab,
     pub palette_open: bool,
@@ -538,6 +550,30 @@ impl SharbhDesktopView {
             .first()
             .map(|s| s.session_id.clone());
 
+        let mut layout = WorkbenchLayoutV1::default();
+        if let Some(dir) = shell.daemon_state_dir()
+            && let Ok(outcome) =
+                load_or_rotate_workbench_layout_file(&dir.join(WORKBENCH_LAYOUT_FILENAME))
+        {
+            layout = outcome.layout;
+        }
+        let center_split = match layout.center_split.as_str() {
+            "stacked" => CenterSplitMode::Stacked,
+            "terminal_only" => CenterSplitMode::TerminalOnly,
+            "code_only" => CenterSplitMode::CodeOnly,
+            _ => CenterSplitMode::SideBySide,
+        };
+        let inspector_tab = match layout.inspector_tab.as_str() {
+            "diff" => InspectorTab::Diff,
+            "plan" => InspectorTab::Plan,
+            "agents" => InspectorTab::Agents,
+            _ => InspectorTab::Approvals,
+        };
+        let ag = crate::antigravity::AntigravityDeskState {
+            aux_pane_open: false,
+            ..crate::antigravity::AntigravityDeskState::default()
+        };
+
         Self {
             shell,
             active_tab: DesktopTab::Board,
@@ -548,14 +584,20 @@ impl SharbhDesktopView {
             session_cursors: BTreeMap::new(),
             session_scrollbacks: BTreeMap::new(),
             terminal_emulators: BTreeMap::new(),
-            terminal_drawer_open: !kiosk_tv,
+            terminal_drawer_open: !kiosk_tv && center_split != CenterSplitMode::CodeOnly,
             terminal_drawer_expanded: false,
-            sidebar_collapsed: false,
+            sidebar_collapsed: layout.rail_collapsed,
+            rail_width_px: layout.rail_width_px,
+            inspector_width_px: layout.inspector_width_px,
             open_tabs: Vec::new(),
-            center_split: CenterSplitMode::SideBySide,
-            split_ratio: 0.5,
-            inspector_open: false,
-            inspector_tab: InspectorTab::Approvals,
+            center_split,
+            split_ratio: layout.split_ratio,
+            active_resize: None,
+            resize_origin_px: 0.0,
+            resize_start_val: 0.0,
+            center_stage_size_px: (900.0, 600.0),
+            inspector_open: layout.inspector_open,
+            inspector_tab,
             palette_open: false,
             palette_query: String::new(),
             palette_selected: 0,
@@ -596,7 +638,7 @@ impl SharbhDesktopView {
             active_report_draft: None,
             active_report_validation: None,
             workspace,
-            ag: crate::antigravity::AntigravityDeskState::default(),
+            ag,
             active_input: InputTarget::None,
             editor_line_buf: String::new(),
             editor_find_buf: String::new(),
@@ -1126,6 +1168,129 @@ impl SharbhDesktopView {
         }
     }
 
+    /// Captures the current workbench geometry into [`WorkbenchLayoutV1`].
+    #[must_use]
+    pub fn workbench_layout_snapshot(&self) -> WorkbenchLayoutV1 {
+        let inspector_tab = match self.inspector_tab {
+            InspectorTab::Approvals => "approvals",
+            InspectorTab::Diff => "diff",
+            InspectorTab::Plan => "plan",
+            InspectorTab::Agents => "agents",
+        };
+        let center_split = match self.center_split {
+            CenterSplitMode::SideBySide => "side_by_side",
+            CenterSplitMode::Stacked => "stacked",
+            CenterSplitMode::TerminalOnly => "terminal_only",
+            CenterSplitMode::CodeOnly => "code_only",
+        };
+        WorkbenchLayoutV1 {
+            schema_ver: crate::state::WORKBENCH_LAYOUT_SCHEMA_VER,
+            rail_width_px: self.rail_width_px,
+            rail_collapsed: self.sidebar_collapsed,
+            inspector_width_px: self.inspector_width_px,
+            inspector_open: self.inspector_open,
+            inspector_tab: inspector_tab.to_owned(),
+            center_split: center_split.to_owned(),
+            split_ratio: self.split_ratio,
+        }
+        .sanitized()
+    }
+
+    /// Persists the active workbench layout atomically (no-op on TV kiosks or detached views).
+    pub fn persist_workbench_layout(&self) {
+        if self.shell.is_kiosk_tv() {
+            return;
+        }
+        let Some(dir) = self.shell.daemon_state_dir() else {
+            return;
+        };
+        let _ = save_workbench_layout_file(
+            &dir.join(WORKBENCH_LAYOUT_FILENAME),
+            &self.workbench_layout_snapshot(),
+        );
+    }
+
+    pub(crate) fn begin_resize(
+        &mut self,
+        handle: crate::gpui::splits::ResizeHandle,
+        pos: gpui::Point<Pixels>,
+    ) {
+        use crate::gpui::splits::ResizeHandle;
+        self.active_resize = Some(handle);
+        match handle {
+            ResizeHandle::Rail => {
+                self.resize_origin_px = f32::from(pos.x);
+                self.resize_start_val = self.rail_width_px;
+            }
+            ResizeHandle::Inspector => {
+                self.resize_origin_px = f32::from(pos.x);
+                self.resize_start_val = self.inspector_width_px;
+            }
+            ResizeHandle::CenterSplit => {
+                if self.center_split == CenterSplitMode::Stacked {
+                    self.resize_origin_px = f32::from(pos.y);
+                } else {
+                    self.resize_origin_px = f32::from(pos.x);
+                }
+                self.resize_start_val = self.split_ratio;
+            }
+        }
+    }
+
+    pub(crate) fn update_resize(&mut self, pos: gpui::Point<Pixels>) -> bool {
+        use crate::gpui::splits::ResizeHandle;
+        let Some(handle) = self.active_resize else {
+            return false;
+        };
+        match handle {
+            ResizeHandle::Rail => {
+                let dx = f32::from(pos.x) - self.resize_origin_px;
+                self.rail_width_px =
+                    (self.resize_start_val + dx).clamp(MIN_RAIL_WIDTH_PX, MAX_RAIL_WIDTH_PX);
+            }
+            ResizeHandle::Inspector => {
+                let dx = self.resize_origin_px - f32::from(pos.x);
+                self.inspector_width_px = (self.resize_start_val + dx)
+                    .clamp(MIN_INSPECTOR_WIDTH_PX, MAX_INSPECTOR_WIDTH_PX);
+            }
+            ResizeHandle::CenterSplit => {
+                let (delta, span) = if self.center_split == CenterSplitMode::Stacked {
+                    (
+                        f32::from(pos.y) - self.resize_origin_px,
+                        self.center_stage_size_px.1.max(200.0),
+                    )
+                } else {
+                    (
+                        f32::from(pos.x) - self.resize_origin_px,
+                        self.center_stage_size_px.0.max(200.0),
+                    )
+                };
+                self.split_ratio =
+                    (self.resize_start_val + delta / span).clamp(MIN_SPLIT_RATIO, MAX_SPLIT_RATIO);
+            }
+        }
+        true
+    }
+
+    pub(crate) fn finish_resize(&mut self) -> bool {
+        if self.active_resize.take().is_some() {
+            self.persist_workbench_layout();
+            return true;
+        }
+        false
+    }
+
+    pub(crate) fn reset_resize(&mut self, handle: crate::gpui::splits::ResizeHandle) {
+        use crate::gpui::splits::ResizeHandle;
+        match handle {
+            ResizeHandle::Rail => self.rail_width_px = DEFAULT_RAIL_WIDTH_PX,
+            ResizeHandle::Inspector => self.inspector_width_px = DEFAULT_INSPECTOR_WIDTH_PX,
+            ResizeHandle::CenterSplit => self.split_ratio = DEFAULT_SPLIT_RATIO,
+        }
+        self.active_resize = None;
+        self.persist_workbench_layout();
+    }
+
     /// Cycles the center stage split mode (`SideBySide -> Stacked -> TerminalOnly -> CodeOnly`).
     pub fn cycle_center_split(&mut self) -> CenterSplitMode {
         self.center_split = match self.center_split {
@@ -1135,6 +1300,7 @@ impl SharbhDesktopView {
             CenterSplitMode::CodeOnly => CenterSplitMode::SideBySide,
         };
         self.terminal_drawer_open = self.center_split != CenterSplitMode::CodeOnly;
+        self.persist_workbench_layout();
         self.center_split
     }
 
@@ -1150,6 +1316,7 @@ impl SharbhDesktopView {
         } else {
             self.inspector_open = !self.inspector_open;
         }
+        self.persist_workbench_layout();
     }
 
     /// Opens the `Cmd+K` Command Palette overlay while remembering prior focus.
@@ -3031,6 +3198,7 @@ impl SharbhDesktopView {
                     }
                     "b" if !shift => {
                         self.sidebar_collapsed = !self.sidebar_collapsed;
+                        self.persist_workbench_layout();
                         return true;
                     }
                     "p" if !shift => {
@@ -3084,6 +3252,7 @@ impl SharbhDesktopView {
         }
         if mod_primary && !shift && lower_key == "b" {
             self.sidebar_collapsed = !self.sidebar_collapsed;
+            self.persist_workbench_layout();
             self.status_message = if self.sidebar_collapsed {
                 "Sidebar hidden.".to_owned()
             } else {
@@ -7936,17 +8105,93 @@ impl Render for SharbhDesktopView {
         let chrome = self.shell.active_theme().chrome();
         let center = match self.active_tab {
             DesktopTab::Editor | DesktopTab::Sessions => {
+                use crate::gpui::splits::{
+                    ResizeHandle, render_horizontal_sash, render_vertical_sash,
+                };
                 let split_axis = self.center_split == CenterSplitMode::Stacked;
-                let mut stage = div().flex().min_w_0().min_h_0().flex_1().gap_2().p_2();
+                let ratio = self.split_ratio.clamp(MIN_SPLIT_RATIO, MAX_SPLIT_RATIO);
+                let entity = cx.entity().downgrade();
+                let size_observer = canvas(
+                    move |bounds, _, cx| {
+                        let w = f32::from(bounds.size.width);
+                        let h = f32::from(bounds.size.height);
+                        if w > 1.0 && h > 1.0 {
+                            let _ = entity.update(cx, |view, _| {
+                                view.center_stage_size_px = (w, h);
+                            });
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0();
+                let mut stage = div().relative().flex().min_w_0().min_h_0().flex_1().p_2();
                 stage = if split_axis {
                     stage.flex_col()
                 } else {
                     stage.flex_row()
                 };
+                stage = stage.child(size_observer);
+                let active_split = self.active_resize == Some(ResizeHandle::CenterSplit);
                 match self.center_split {
-                    CenterSplitMode::SideBySide | CenterSplitMode::Stacked => stage
-                        .child(crate::gpui::code::render_code_pane(self, cx))
-                        .child(crate::gpui::pty::render_terminal_pane(self, cx)),
+                    CenterSplitMode::SideBySide => stage
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_basis(relative(ratio))
+                                .flex_shrink_0()
+                                .min_w_0()
+                                .min_h_0()
+                                .pr_1()
+                                .child(crate::gpui::code::render_code_pane(self, cx)),
+                        )
+                        .child(render_vertical_sash(
+                            "sash-center-split",
+                            ResizeHandle::CenterSplit,
+                            active_split,
+                            chrome,
+                            cx,
+                        ))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_w_0()
+                                .min_h_0()
+                                .pl_1()
+                                .child(crate::gpui::pty::render_terminal_pane(self, cx)),
+                        ),
+                    CenterSplitMode::Stacked => stage
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_basis(relative(ratio))
+                                .flex_shrink_0()
+                                .min_w_0()
+                                .min_h_0()
+                                .pb_1()
+                                .child(crate::gpui::code::render_code_pane(self, cx)),
+                        )
+                        .child(render_horizontal_sash(
+                            "sash-center-split",
+                            ResizeHandle::CenterSplit,
+                            active_split,
+                            chrome,
+                            cx,
+                        ))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_w_0()
+                                .min_h_0()
+                                .pt_1()
+                                .child(crate::gpui::pty::render_terminal_pane(self, cx)),
+                        ),
                     CenterSplitMode::CodeOnly => {
                         stage.child(crate::gpui::code::render_code_pane(self, cx))
                     }
@@ -8018,6 +8263,19 @@ impl Render for SharbhDesktopView {
                 self.shell.font_profile().effective != DesktopFontProfile::SystemNative,
                 |el| el.font_family(SharedString::from(self.shell.font_profile().ui_family)),
             )
+            .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| {
+                if this.update_resize(ev.position) {
+                    cx.notify();
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _ev: &MouseUpEvent, _, cx| {
+                    if this.finish_resize() {
+                        cx.notify();
+                    }
+                }),
+            )
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                 let ks = &event.keystroke;
                 // Smart macOS clipboard handling inside focused terminal pane.
@@ -8057,12 +8315,30 @@ impl Render for SharbhDesktopView {
 
         let mut middle = div().flex().flex_row().flex_1().min_h_0().min_w_0();
         if !self.sidebar_collapsed {
-            middle = middle.child(crate::gpui::rail::render_rail(self, cx));
+            middle = middle
+                .child(crate::gpui::rail::render_rail(self, cx))
+                .child(crate::gpui::splits::render_vertical_sash(
+                    "sash-rail",
+                    crate::gpui::splits::ResizeHandle::Rail,
+                    self.active_resize == Some(crate::gpui::splits::ResizeHandle::Rail),
+                    chrome,
+                    cx,
+                ));
         }
         middle = middle.child(center);
         if self.inspector_open {
-            middle = middle.child(crate::gpui::inspector::render_inspector(self, cx));
-        } else if self.ag.aux_pane_open {
+            middle = middle
+                .child(crate::gpui::splits::render_vertical_sash(
+                    "sash-inspector",
+                    crate::gpui::splits::ResizeHandle::Inspector,
+                    self.active_resize == Some(crate::gpui::splits::ResizeHandle::Inspector),
+                    chrome,
+                    cx,
+                ))
+                .child(crate::gpui::inspector::render_inspector(self, cx));
+        } else if !matches!(self.active_tab, DesktopTab::Editor | DesktopTab::Sessions)
+            && self.ag.aux_pane_open
+        {
             middle = middle.child(self.render_aux_pane(cx));
         }
 
@@ -8976,5 +9252,74 @@ diff --git a/src/main.rs b/src/main.rs
             kiosk.focus_input(InputTarget::SchedulePrompt),
             Err(SurfaceError::TvKioskReadOnly)
         );
+    }
+
+    #[test]
+    fn workbench_layout_persists_resizes_and_hides_legacy_aux_by_default() {
+        use crate::gpui::splits::ResizeHandle;
+
+        let dir = std::env::temp_dir().join(format!("srx-ui-layout-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(std::fs::create_dir_all(&dir).is_ok());
+
+        let mut view = SharbhDesktopView::new(Some(dir.clone()), false, ThemeId::SharbhDark, false);
+        assert!(!view.ag.aux_pane_open);
+        assert_eq!(view.rail_width_px, DEFAULT_RAIL_WIDTH_PX);
+        assert_eq!(view.inspector_width_px, DEFAULT_INSPECTOR_WIDTH_PX);
+        assert_eq!(view.split_ratio, DEFAULT_SPLIT_RATIO);
+
+        view.begin_resize(ResizeHandle::Rail, point(px(248.0), px(100.0)));
+        assert!(view.update_resize(point(px(900.0), px(100.0))));
+        assert_eq!(view.rail_width_px, MAX_RAIL_WIDTH_PX);
+        assert!(view.finish_resize());
+
+        view.begin_resize(ResizeHandle::Inspector, point(px(1000.0), px(100.0)));
+        assert!(view.update_resize(point(px(900.0), px(100.0))));
+        assert_eq!(
+            view.inspector_width_px,
+            (DEFAULT_INSPECTOR_WIDTH_PX + 100.0).min(MAX_INSPECTOR_WIDTH_PX)
+        );
+        assert!(view.finish_resize());
+
+        view.center_stage_size_px = (1000.0, 600.0);
+        view.begin_resize(ResizeHandle::CenterSplit, point(px(500.0), px(100.0)));
+        assert!(view.update_resize(point(px(650.0), px(100.0))));
+        assert!((view.split_ratio - 0.65).abs() < 0.001);
+        assert!(view.finish_resize());
+
+        view.cycle_center_split();
+        view.toggle_inspector(Some(InspectorTab::Diff));
+
+        let reloaded = SharbhDesktopView::new(Some(dir.clone()), false, ThemeId::SharbhDark, false);
+        assert_eq!(reloaded.rail_width_px, MAX_RAIL_WIDTH_PX);
+        assert_eq!(
+            reloaded.inspector_width_px,
+            (DEFAULT_INSPECTOR_WIDTH_PX + 100.0).min(MAX_INSPECTOR_WIDTH_PX)
+        );
+        assert!((reloaded.split_ratio - 0.65).abs() < 0.001);
+        assert_eq!(reloaded.center_split, CenterSplitMode::Stacked);
+        assert!(reloaded.inspector_open);
+        assert_eq!(reloaded.inspector_tab, InspectorTab::Diff);
+
+        // Reset restores defaults and persists them.
+        let mut reset_view = reloaded;
+        reset_view.reset_resize(ResizeHandle::Rail);
+        assert_eq!(reset_view.rail_width_px, DEFAULT_RAIL_WIDTH_PX);
+        let after_reset =
+            SharbhDesktopView::new(Some(dir.clone()), false, ThemeId::SharbhDark, false);
+        assert_eq!(after_reset.rail_width_px, DEFAULT_RAIL_WIDTH_PX);
+
+        let _ = std::fs::remove_dir_all(&dir);
+
+        // Kiosk TV must never persist workbench-layout.v1.json.
+        let kdir = std::env::temp_dir().join(format!("srx-ui-layout-kiosk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&kdir);
+        assert!(std::fs::create_dir_all(&kdir).is_ok());
+        let mut kiosk =
+            SharbhDesktopView::new(Some(kdir.clone()), true, ThemeId::SharbhDark, false);
+        kiosk.toggle_inspector(Some(InspectorTab::Plan));
+        kiosk.persist_workbench_layout();
+        assert!(!kdir.join(WORKBENCH_LAYOUT_FILENAME).exists());
+        let _ = std::fs::remove_dir_all(&kdir);
     }
 }

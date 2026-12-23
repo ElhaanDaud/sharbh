@@ -1,7 +1,7 @@
 //! Left worktree and file explorer rail (`design/workbench.md`).
 
 use crate::gpui::assets::icon;
-use crate::gpui::tokens::{RAIL_W, rgba8};
+use crate::gpui::tokens::rgba8;
 use crate::gpui_app::SharbhDesktopView;
 use gpui::{
     Context, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -330,11 +330,10 @@ pub fn render_rail(
     div()
         .flex()
         .flex_col()
-        .w(px(RAIL_W))
+        .w(px(view.rail_width_px))
+        .flex_shrink_0()
         .min_h_0()
         .bg(rgba8(chrome.bg_recessed))
-        .border_r_1()
-        .border_color(rgba8(chrome.border_subtle))
         .child(scroll_body)
         .child(footer)
 }

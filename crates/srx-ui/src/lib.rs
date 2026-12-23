@@ -58,8 +58,12 @@ pub use srx_kit::{
     RenderBudget, RovingTabIndex, SlashDispatchEnvelope, ThrottledA11yAdapter,
 };
 pub use state::{
-    SrxCapWriteReport, UiStateLoadOutcome, flush_srxcap_to_dir, load_or_rotate_ui_state_file,
-    save_ui_state_file,
+    DEFAULT_INSPECTOR_WIDTH_PX, DEFAULT_RAIL_WIDTH_PX, DEFAULT_SPLIT_RATIO, MAX_INSPECTOR_WIDTH_PX,
+    MAX_RAIL_WIDTH_PX, MAX_SPLIT_RATIO, MAX_WORKBENCH_LAYOUT_BYTES, MIN_INSPECTOR_WIDTH_PX,
+    MIN_RAIL_WIDTH_PX, MIN_SPLIT_RATIO, SrxCapWriteReport, UiStateLoadOutcome,
+    WORKBENCH_LAYOUT_FILENAME, WORKBENCH_LAYOUT_SCHEMA_VER, WorkbenchLayoutLoadOutcome,
+    WorkbenchLayoutV1, flush_srxcap_to_dir, load_or_rotate_ui_state_file,
+    load_or_rotate_workbench_layout_file, save_ui_state_file, save_workbench_layout_file,
 };
 pub use syntax::{MAX_SYNTAX_LINE_BYTES, SyntaxRole, tokenize_line};
 pub use terminal::{
