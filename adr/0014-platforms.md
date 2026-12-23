@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Date:** 2026-12-23
 * **Amends:** [ADR-0006](./0006-transport.md), [ADR-0011](./0011-inference.md)
-* **Scope:** `Sharbh Hub`, `Sharbh Gateway`, sibling-repo topology, `DSSE`/`TUF` manifest trust, `ZdrAssurance`, and Hugging Face / OpenCode Zen & Go `Interop`
+* **Scope:** `Sharbh Hub`, `Sharbh Gateway`, `Sharbh Catalog`, sibling-repo topology, `DSSE`/`TUF` manifest trust, `ZdrAssurance`, and Hugging Face / OpenCode Zen & Go `Interop`
 
 ## Context
 
@@ -23,7 +23,7 @@ Four constraints shape the architecture:
 
 Sharbh adopts a staged, sibling-repository platform architecture and strict client-side aggregator hardening:
 
-1. **Dedicated sibling repositories outside the 44-crate partition:** Package `Sharbh Hub` in `SharbhDev/hub` (linked as submodule `hub`) and `Sharbh Gateway` in `SharbhDev/gateway` (linked as submodule `gateway`, pure-Rust `Apache-2.0`, `hyper 1.x`, `rustls`, `ring`). Both share `#![no_std]` DTOs via `srx-proto` and canonical RFC 8785 JCS golden vectors. Hosted multi-tenant `api.sharbh.dev` and `console.sharbh.dev` wait until after `v0.1.0` GA.
+1. **Dedicated sibling repositories outside the 44-crate partition:** Package `Sharbh Hub` in `SharbhDev/hub` (linked as submodule `hub`), `Sharbh Gateway` in `SharbhDev/gateway` (linked as submodule `gateway`, pure-Rust `Apache-2.0`, `hyper 1.x`, `rustls`, `ring`), and `Sharbh Catalog` in `SharbhDev/catalog` (linked as submodule `catalog`, zero-secret `Apache-2.0` source repo for `catalog.json`, `shulni.json`, and `prangri.json`). `SharbhDev/hub` builds all six Trinity Hub and Marketplace origins (`hub.{sharbh,shulni,prangri}.dev` and `market.{sharbh,shulni,prangri}.dev`) from `SharbhDev/catalog`. Hub and Gateway share `#![no_std]` DTOs via `srx-proto` and canonical RFC 8785 JCS golden vectors. Hosted multi-tenant `api.sharbh.dev` and `console.sharbh.dev` wait until after `v0.1.0` GA.
 2. **Static signed `Sharbh Hub` pre-GA (`hub.sharbh.dev`):** Serve a `< 2 MiB` static signed catalog snapshot (Git sparse-index and Cloudflare Pages) and federate multi-gigabyte weight blobs across R2, `OCI` 1.1, S3, and Hugging Face mirrors. Public Hub hosts public smoke and regression eval suites only; blind `srx-oracle` holdouts remain local or private (`P-04`).
 3. **Single `DSSE` + `TUF` trust contract and no persistent unsigned bypass:** Standardize on **DSSE v1 PAE with Ed25519** in shared `srx-policy` and `srx-proto` under a `TUF`-aligned delegated hierarchy (offline M-of-N Root, per-class Targets, Snapshot/Timestamp, Revocation Epoch). Replace persistent `--allow-unsigned-mirror` with per-invocation `ModelWeight`-only immutable-commit + `--sha256` local pinning (`TrustRank::UserPinned`, blocked under `OrgMdm`, forbidden for executable artifacts). Keep `WeightSidecar` (`sidecar.json`) unchanged by writing provenance to sibling `<sha256>/provenance.json`.
 4. **Non-colliding `Sharbh Gateway` modes (`metered` and `pack`):** Name Gateway profiles `metered` (prepaid PAYG with pre-flight worst-case reservations and bill-on-disconnect) and `pack` (monthly open-weight tier denominated in `wholesale_usd_micros`, `0.1x` cache-hit weight, 5h + monthly caps, `<= 2` concurrent streams, and `75–95%` amber backpressure).
@@ -50,9 +50,9 @@ Client `Interop` stays inside `crates/srx-llm` using `hyper 1.x` and `srx-proxy`
 
 ## Future Enhancements
 
-* Land `srx-proxy` outbound `tokio-rustls`, dial-time DNS IP pinning, keyring injection, and JSON-body `model`/`:subprovider` checks in Phase 1 (`v0.1.0`).
-* Ship resumable `4 MiB` chunk-verified weight downloads and static signed `hub.sharbh.dev` snapshot in Phase 2 (`v0.1.x`–`v0.2.0`).
-* Ship sibling-repo `Sharbh Gateway` with silent-quantization canaries in Phase 3 and activate `WASI 0.3` Hub plugin manifests in Phase 4 (`v0.4.0`).
+* Phases 0–4 landed across `SharbhDev/sharbh`, `SharbhDev/hub` (with `webseed-hash` and 6-origin Trinity catalog CI), `SharbhDev/gateway` (native `rustls` TLS, billing persistence, `/metrics`, and deploy templates), and `SharbhDev/catalog`.
+* Hosted multi-tenant `api.sharbh.dev` and `console.sharbh.dev` stay gated until after `v0.1.0` GA sign-off.
+* Native Xet transport and hosted community write APIs stay deferred until post-`v0.4.0` demand justifies them.
 
 ## Alternatives Rejected
 

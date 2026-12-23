@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Accepted (Phases 0–4 landed; `SharbhDev/hub` and `SharbhDev/gateway` linked; hosted SaaS post-`v0.1.0` GA)
+* **Status:** Accepted (Phases 0–4 landed; `SharbhDev/hub`, `SharbhDev/gateway`, and `SharbhDev/catalog` linked; hosted SaaS post-`v0.1.0` GA)
 * **Date:** 2026-12-23
 * **Standard:** ASD-STE100 Issue 9
 * **References:** [ADR-0006](../adr/0006-transport.md) | [ADR-0011](../adr/0011-inference.md) | [ADR-0014](../adr/0014-platforms.md) | [Marketplace Design](./marketplace.md) | [Local Inference Design](./inference.md) | [Web Portal Design](./portal.md) | [GTM Strategy](./gtm.md) | [Business Model](./business.md) | [Auth Rotation](../features/auth.md) | [Hugging Face Dossier](../dossiers/huggingface/README.md) | [OpenCode Zen Dossier](../dossiers/opencode-zen/README.md) | [OpenRouter Dossier](../dossiers/openrouter/README.md)
@@ -17,6 +17,8 @@ This document specifies two opt-in, self-hostable pure-Rust (`Apache-2.0`) platf
 
 1. **Sharbh Hub (`hub.sharbh.dev`, `SharbhDev/hub`):** A signed manifest catalog for `WeightCasStore` model weights, `SKILL.md` skills, `Cedar` policy packs, brand themes, public smoke evaluation suites, and future `WASI 0.3` plugins. Multi-gigabyte weight blobs federate to external mirrors (Cloudflare R2, `OCI` 1.1 registries, S3, or Hugging Face mirrors). Pre-GA Hub runs as a static signed catalog snapshot (`< 2 MiB`).
 2. **Sharbh Gateway (`api.sharbh.dev` and `console.sharbh.dev`, `SharbhDev/gateway`):** A stateless pure-Rust inference router with two non-colliding billing modes: **`metered`** (prepaid pay-as-you-go with pre-flight reservations) and **`pack`** (quota-capped monthly open-weight tier denominated in `wholesale_usd_micros`). Hosted multi-tenant operation waits until after `v0.1.0` GA.
+
+Canonical `Apache-2.0` themes, skills, `Cedar` policy packs, and Trinity catalog files (`catalog.json`, `shulni.json`, `prangri.json`) live in `SharbhDev/catalog` (linked as submodule `catalog`).
 
 This document also specifies user-global `Interop` rules for **Hugging Face** (`hf-weights` passive mirror and `hf-inference` at `https://router.huggingface.co/v1`), **OpenCode Zen** (`https://opencode.ai/zen/v1`), and **OpenCode Go** (`https://opencode.ai/zen/go/v1`).
 
@@ -76,6 +78,8 @@ A dynamic `srx-hub` server binary in `SharbhDev/hub` becomes active only after c
 
 In `v0.2.0` (`FF-173`), `SharbhDev/hub` emits static HTML display shards at `hub.sharbh.dev/marketplace/` (`0 B JS`, `0 B WASM`, `connect-src 'none'`). Each shard caps at `100` rows and `120 KiB` gzip, with inline `<details id="<slug>">` and CSS `:target`. Display shard metadata stays separate from the `< 2 MiB` trust snapshot, which commits shard digests only; see [marketplace.md](./marketplace.md).
 
+`SharbhDev/hub` builds six static Trinity origins (`hub.{sharbh,shulni,prangri}.dev` and `market.{sharbh,shulni,prangri}.dev`) from `SharbhDev/catalog`. Every CI run verifies ephemeral-key publish and `0 B JS` invariants across `catalog.json`, `shulni.json`, and `prangri.json`.
+
 `SharbhDev/hub` also builds dedicated `0 B JS`, `0 B WASM`, `connect-src 'none'` Cloudflare Pages origins for the Sharbh Trinity: `hub.sharbh.dev` (`sharbh-hub`), `market.sharbh.dev` (`sharbh-market`), `hub.shulni.dev` (`shulni-hub`), `market.shulni.dev` (`shulni-market`), `hub.prangri.dev` (`prangri-hub`), and `market.prangri.dev` (`prangri-market`). These static mirrors share zero cookies and zero Web Storage, and fresh installs stay in `AirgapLocal`.
 
 ### 4.2 `TUF`-Aligned Hierarchy and Single Wire Signature
@@ -131,7 +135,7 @@ To avoid name collisions with `OpenCode Zen`, `OpenCode Go`, and ASD-STE100 rule
 
 ### 5.3 Sibling Repository Governance
 
-`SharbhDev/hub` and `SharbhDev/gateway` build independently with pure-Rust `hyper 1.x`, `rustls`, `ring`, clean-room SigV4 (`hmac` + `sha2`), and Ed25519 DSSE (`ed25519-dalek`). Both share `#![no_std]` DTOs from `srx-proto` and verify parity with canonical RFC 8785 JCS golden vectors.
+`SharbhDev/hub` and `SharbhDev/gateway` build independently with pure-Rust `hyper 1.x`, `rustls`, `ring`, clean-room SigV4 (`hmac` + `sha2`), and Ed25519 DSSE (`ed25519-dalek`). Both share `#![no_std]` DTOs from `srx-proto` and verify parity with canonical RFC 8785 JCS golden vectors. `SharbhDev/catalog` holds zero private keys and verifies every manifest digest and byte size in CI.
 
 ---
 
@@ -221,7 +225,7 @@ Rolling-window depletion differs from both transient HTTP `429` bursts and perma
 | :--- | :--- | :--- |
 | **Phase 0 (Landed)** | `v0.0.1` | `design/platforms.md`, `adr/0014-platforms.md`, Track 9 `Interop` dossiers (`huggingface`, `opencode-zen`), `features/ledger.yaml` parity, `srx-proto`/`srx-policy`/`srx-kernel`/`srx-llm` hardening. |
 | **Phase 1 (Landed)** | `v0.1.0` | `srx-proxy` outbound `tokio-rustls`, dial-time DNS IP pinning, OS-keyring injection, and JSON-body `model`/`:subprovider` checks for `DeclassificationReceipt`s; `srx-llm` OpenAI Responses API (`/v1/responses`), `upstream_path`/`wire_protocol`, honest `User-Agent`/`X-Request-Id`, and rolling-window `429` mapping. |
-| **Phase 2 (Landed)** | `v0.1.x`–`v0.2.0` | Shared `TUF` + `DSSE` Ed25519 verifier in `srx-proto::hub` and `srx-policy::hub`, `4 MiB` chunk-verified streaming download in `srx-sandbox::hub_download`, sibling `provenance.json` in `srx-llm`, and `srx hub` CLI (`verify`, `list`, `search`, `pin-check`, `sync`, `pull`, `pin-pull`, `webseed-pull`) backed by isolated `srx-proxy --hub-fetch-json`. |
+| **Phase 2 (Landed)** | `v0.1.x`–`v0.2.0` | Shared `TUF` + `DSSE` Ed25519 verifier in `srx-proto::hub` and `srx-policy::hub`, `4 MiB` chunk-verified streaming download in `srx-sandbox::hub_download`, sibling `provenance.json` in `srx-llm`, `srx hub` CLI (`verify`, `list`, `search`, `pin-check`, `sync`, `pull`, `pin-pull`, `webseed-pull`) backed by isolated `srx-proxy --hub-fetch-json`, and `SharbhDev/catalog` (`catalog.json`, `shulni.json`, `prangri.json`) verified across all six Trinity Pages origins in `SharbhDev/hub` CI. |
 | **Phase 3 (Landed)** | `v0.2.0`–`v0.3.0+` | Phase 3A client contracts (`srx-proto::gateway`, `srx-policy::gateway`, `srx-llm::gateway`, provider slug `gateway`), `srx gateway` CLI (`verify-attestation`, `check-admission`, `parse-headers`, `probe`), and linked sibling submodule `SharbhDev/gateway` (`srx-gateway`: self-hostable `Apache-2.0`, blind streaming, pre-flight reservation, route attestations, canaries, native TLS, persistence, `/metrics`). Hosted `api.sharbh.dev` / `console.sharbh.dev` wait for post-`v0.1.0` sign-off. |
 | **Phase 4 (Landed)** | `v0.4.0` | Activated `WASI 0.3` plugin manifests and `Cedar` capability proofs (`WasiCapabilityProof`, `.wasm` mirror checks, `--allow-wasi-plugins` CLI flag) across `srx-proto`, `srx-policy`, `srx`, and linked sibling submodule `SharbhDev/hub`. |
 
