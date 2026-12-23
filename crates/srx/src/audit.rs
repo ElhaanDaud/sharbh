@@ -24,7 +24,7 @@ const EXPECTED_AUDIT_TRIGGERS: usize = 14;
 const MAX_ADVISORY_DB_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_REDACT_DEPTH: usize = 64;
 const MAX_EXPORT_TABLES: usize = 16;
-const MAX_SIGNING_KEY_BYTES: u64 = 256;
+pub(crate) const MAX_SIGNING_KEY_BYTES: u64 = 256;
 const MAX_BUNDLE_FILE_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_DSSE_STATEMENT_BYTES: usize = 2 * 1024 * 1024;
 const IN_TOTO_STATEMENT_V1: &str = "https://in-toto.io/Statement/v1";
@@ -602,7 +602,7 @@ pub(crate) fn read_bounded_nofollow(
     Ok(bytes)
 }
 
-fn decode_signing_seed(raw: &[u8]) -> Result<[u8; 32], String> {
+pub(crate) fn decode_signing_seed(raw: &[u8]) -> Result<[u8; 32], String> {
     if raw.len() == 32 {
         let mut seed = [0u8; 32];
         seed.copy_from_slice(raw);

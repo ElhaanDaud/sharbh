@@ -647,3 +647,155 @@ fn policy_validate_rejects_bad_cedar_tier3_override_wrong_key_and_symlinks() -> 
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn policy_sign_and_validate_round_trip_pilot_kit_org_mdm() -> TestResult {
+    use ed25519_dalek::SigningKey;
+
+    let pilot_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../design/pilot.md");
+    let md = std::fs::read_to_string(&pilot_path)?;
+    let org_mdm_json = extract_pilot_fenced_block(&md, "json");
+    let addon_cedar = extract_pilot_fenced_block(&md, "cedar");
+
+    let base = std::env::temp_dir().join(format!("srx-policy-sign-rt-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&base)?;
+    let mdm_path = base.join("org-mdm.json");
+    let key_path = base.join("ed25519.seed");
+    let sig_path = base.join("org-mdm.sig");
+    let cedar_path = base.join("org-addon.cedar");
+
+    std::fs::write(&mdm_path, org_mdm_json.as_bytes())?;
+    std::fs::write(&cedar_path, addon_cedar.as_bytes())?;
+    let seed = [0x66u8; 32];
+    let expected_vk = hex_lower(&SigningKey::from_bytes(&seed).verifying_key().to_bytes());
+    std::fs::write(&key_path, hex_lower(&seed))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&key_path, std::fs::Permissions::from_mode(0o600))?;
+    }
+
+    let sign_out = srx_bin()
+        .args(["policy", "sign", "--org-mdm"])
+        .arg(&mdm_path)
+        .arg("--signing-key")
+        .arg(&key_path)
+        .arg("--out")
+        .arg(&sig_path)
+        .arg("--json")
+        .output()?;
+    assert!(
+        sign_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&sign_out.stderr)
+    );
+    let sign_json: Value = serde_json::from_slice(&sign_out.stdout)?;
+    assert_eq!(sign_json["ok"], true);
+    assert_eq!(sign_json["verifying_key_hex"], expected_vk);
+    assert_eq!(sign_json["policy_sha256"].as_str().map(str::len), Some(64));
+    assert!(sig_path.is_file());
+
+    let val_out = srx_bin()
+        .args(["policy", "validate", "--org-mdm"])
+        .arg(&mdm_path)
+        .arg("--org-mdm-sig")
+        .arg(&sig_path)
+        .args(["--verifying-key-hex", &expected_vk, "--cedar"])
+        .arg(&cedar_path)
+        .arg("--json")
+        .output()?;
+    assert!(
+        val_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&val_out.stderr)
+    );
+    let val_json: Value = serde_json::from_slice(&val_out.stdout)?;
+    assert_eq!(val_json["ok"], true);
+    assert_eq!(val_json["org_mdm"]["signature_verified"], true);
+    assert_eq!(val_json["cedar"]["policy_count"], 2);
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}
+
+#[test]
+fn policy_sign_rejects_invalid_org_mdm_permissive_key_and_symlinks() -> TestResult {
+    let base = std::env::temp_dir().join(format!("srx-policy-sign-bad-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&base)?;
+
+    let valid_mdm = base.join("valid-mdm.json");
+    let bad_mdm = base.join("bad-mdm.json");
+    let key_path = base.join("ed25519.seed");
+    let out_bad = base.join("bad.sig");
+
+    std::fs::write(
+        &valid_mdm,
+        r#"{"autonomy":"Manual","sandbox":"Tier1MicroVm","egress":"AirgapLocal"}"#,
+    )?;
+    std::fs::write(&bad_mdm, r#"{"autonomy":"Manual","tier3_override":false}"#)?;
+    std::fs::write(&key_path, hex_lower(&[0x77u8; 32]))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&key_path, std::fs::Permissions::from_mode(0o600))?;
+    }
+
+    // 1. Invalid OrgMdm (tier3_override) rejected before writing signature.
+    assert!(
+        !srx_bin()
+            .args(["policy", "sign", "--org-mdm"])
+            .arg(&bad_mdm)
+            .arg("--signing-key")
+            .arg(&key_path)
+            .arg("--out")
+            .arg(&out_bad)
+            .output()?
+            .status
+            .success()
+    );
+    assert!(!out_bad.exists());
+
+    // 2. Permissive 0644 signing key and symlinked --out rejected on Unix.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let out_perm = base.join("perm.sig");
+        let weak_key = base.join("weak.seed");
+        std::fs::write(&weak_key, hex_lower(&[0x77u8; 32]))?;
+        std::fs::set_permissions(&weak_key, std::fs::Permissions::from_mode(0o644))?;
+        assert!(
+            !srx_bin()
+                .args(["policy", "sign", "--org-mdm"])
+                .arg(&valid_mdm)
+                .arg("--signing-key")
+                .arg(&weak_key)
+                .arg("--out")
+                .arg(&out_perm)
+                .output()?
+                .status
+                .success()
+        );
+        assert!(!out_perm.exists());
+
+        let target = base.join("target.sig");
+        std::fs::write(&target, b"keep")?;
+        let sym_out = base.join("sym.sig");
+        std::os::unix::fs::symlink(&target, &sym_out)?;
+        assert!(
+            !srx_bin()
+                .args(["policy", "sign", "--org-mdm"])
+                .arg(&valid_mdm)
+                .arg("--signing-key")
+                .arg(&key_path)
+                .arg("--out")
+                .arg(&sym_out)
+                .output()?
+                .status
+                .success()
+        );
+        assert_eq!(std::fs::read(&target)?, b"keep");
+    }
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}

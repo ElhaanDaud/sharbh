@@ -1037,6 +1037,20 @@ enum PolicyAction {
         #[arg(long)]
         json: bool,
     },
+    /// Sign a validated OrgMdm JSON policy with a local Ed25519 key (sharbh-org-mdm-v1).
+    Sign {
+        /// Path to the OrgMdm JSON policy file to validate and sign.
+        #[arg(long)]
+        org_mdm: PathBuf,
+        /// Path to a 32-byte raw or 64-hex Ed25519 signing seed (mode 0600 on Unix).
+        #[arg(long)]
+        signing_key: PathBuf,
+        /// Output path for the detached 128-hex Ed25519 signature file.
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -3627,7 +3641,91 @@ fn cmd_policy(action: PolicyAction, theme_ctx: &CliThemeContext) -> Result<(), S
             verifying_key_hex,
             json,
         } => cmd_policy_validate(cedar, org_mdm, org_mdm_sig, verifying_key_hex, json),
+        PolicyAction::Sign {
+            org_mdm,
+            signing_key,
+            out,
+            json,
+        } => cmd_policy_sign(org_mdm, signing_key, out, json),
     }
+}
+
+fn encode_hex_lower_bytes(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn cmd_policy_sign(
+    org_mdm: PathBuf,
+    signing_key: PathBuf,
+    out: PathBuf,
+    json: bool,
+) -> Result<(), String> {
+    use ed25519_dalek::SigningKey;
+
+    let raw_mdm = audit::read_bounded_nofollow(
+        &org_mdm,
+        srx_kernel::MAX_ORG_MDM_POLICY_BYTES as u64,
+        false,
+        "--org-mdm",
+    )?;
+    let src = std::str::from_utf8(&raw_mdm)
+        .map_err(|e| format!("OrgMdm policy {} is not UTF-8: {e}", org_mdm.display()))?;
+    let axes = DefaultConfigResolver
+        .resolve(Some(src), None, None, None, false)
+        .map_err(|e| format!("OrgMdm validation failed before signing: {e}"))?;
+
+    let mut key_bytes = audit::read_bounded_nofollow(
+        &signing_key,
+        audit::MAX_SIGNING_KEY_BYTES,
+        true,
+        "--signing-key",
+    )?;
+    let mut seed = audit::decode_signing_seed(&key_bytes)?;
+    key_bytes.fill(0);
+    let sk = SigningKey::from_bytes(&seed);
+    seed.fill(0);
+
+    let sig = srx_kernel::sign_mdm_policy_payload(&raw_mdm, &sk);
+    let sig_hex = encode_hex_lower_bytes(&sig);
+    let vk_hex = encode_hex_lower_bytes(&sk.verifying_key().to_bytes());
+    let policy_sha256 = srx_policy::sha256_hex_lower(&raw_mdm);
+
+    let sig_payload = format!("{sig_hex}\n");
+    diag::write_bundle_nofollow(&out, sig_payload.as_bytes())?;
+
+    if json {
+        let doc = serde_json::json!({
+            "ok": true,
+            "policy_path": org_mdm.display().to_string(),
+            "policy_sha256": policy_sha256,
+            "signature_path": out.display().to_string(),
+            "verifying_key_hex": vk_hex,
+            "autonomy": format!("{:?}", axes.autonomy),
+            "sandbox": format!("{:?}", axes.sandbox),
+            "egress": format!("{:?}", axes.egress),
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
+        );
+    } else {
+        println!("OK: signed OrgMdm policy ({})", org_mdm.display());
+        println!("  policy_sha256:     {policy_sha256}");
+        println!("  signature_path:    {}", out.display());
+        println!("  verifying_key_hex: {vk_hex}");
+        println!(
+            "  Verify: srx policy validate --org-mdm {} --org-mdm-sig {} --verifying-key-hex {vk_hex} --json",
+            org_mdm.display(),
+            out.display()
+        );
+    }
+    Ok(())
 }
 
 fn decode_hex_bytes(hex: &str, label: &str) -> Result<Vec<u8>, String> {

@@ -83,9 +83,10 @@ Keep every `OrgMdm` file at or below `256 KiB` (`262,144` bytes). Deploy via Jam
 
 For detached Ed25519 signature pinning, sign the domain prefix `sharbh-org-mdm-v1\n` concatenated with the raw policy payload. Sharbh rejects unsigned or tampered files when a pinned key is configured.
 
-Validate custom policies offline before deployment:
+Sign and validate custom policies offline before deployment:
 
 ```text
+srx policy sign --org-mdm org-mdm.json --signing-key /path/to/ed25519.seed --out org-mdm.sig --json
 srx policy validate --org-mdm org-mdm.json --cedar org-addon.cedar --json
 srx policy validate --org-mdm org-mdm.json --org-mdm-sig org-mdm.sig --verifying-key-hex "$ORG_MDM_PK_HEX" --json
 ```
