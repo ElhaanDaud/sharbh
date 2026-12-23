@@ -36,8 +36,6 @@ pub use daemon_rpc::*;
 pub use gateway::*;
 pub use hub::*;
 pub use ids::*;
-#[cfg(all(feature = "std", windows))]
-pub use ipc::WindowsPipeTransport;
 #[cfg(feature = "std")]
 pub use ipc::{
     KIND_CLIENT_HELLO, KIND_READY, KIND_SERVER_HELLO, LocalIpcTransport, OwnedIpcHandle,
@@ -45,6 +43,8 @@ pub use ipc::{
 };
 #[cfg(all(feature = "std", unix))]
 pub use ipc::{LocalRpcClient, UnixUdsTransport};
+#[cfg(all(feature = "std", windows))]
+pub use ipc::{WindowsPipeTransport, verify_windows_admin_owned_handle};
 pub use llm::*;
 pub use offsets::*;
 pub use osc::{MAX_OSC_BYTES, Osc133Marker, Osc7501State, OscEvent, parse_osc_sequence};

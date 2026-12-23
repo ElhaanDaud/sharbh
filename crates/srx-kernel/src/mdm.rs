@@ -91,14 +91,24 @@ pub fn sign_mdm_policy_payload(payload: &[u8], signing_key: &SigningKey) -> [u8;
     signing_key.sign(&msg).to_bytes()
 }
 
-/// Filesystem `OrgMdm` policy loader enforcing `O_NOFOLLOW`, owner UID, non-writable mode,
-/// bounded reads, and optional detached Ed25519 signature verification (`FF-011`).
+#[cfg(windows)]
+const WIN_FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+#[cfg(windows)]
+const WIN_FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+#[cfg(windows)]
+const WIN_FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+#[cfg(windows)]
+const WIN_READ_CONTROL: u32 = 0x0002_0000;
+
+/// Filesystem `OrgMdm` policy loader enforcing `O_NOFOLLOW`, owner UID / Windows admin SID & DACL,
+/// non-writable mode, bounded reads, and optional detached Ed25519 signature verification (`FF-011`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FsMdmPolicyLoader {
     path: PathBuf,
     sig_path: Option<PathBuf>,
     pinned_verifying_key: Option<[u8; 32]>,
     required_uid: Option<u32>,
+    enforce_owner_acl: bool,
     max_bytes: usize,
 }
 
@@ -108,7 +118,8 @@ impl FsMdmPolicyLoader {
         Self::new(default_os_mdm_path())
     }
 
-    /// Constructs a loader for `path` requiring root UID (`0`) on Unix and safe modes.
+    /// Constructs a loader for `path` requiring root UID (`0`) on Unix or `SYSTEM`/Administrators
+    /// ownership and non-writable DACL on Windows.
     pub fn new(path: impl Into<PathBuf>) -> Self {
         #[cfg(unix)]
         let required_uid = Some(0);
@@ -119,6 +130,7 @@ impl FsMdmPolicyLoader {
             sig_path: None,
             pinned_verifying_key: None,
             required_uid,
+            enforce_owner_acl: true,
             max_bytes: MAX_ORG_MDM_POLICY_BYTES,
         }
     }
@@ -199,6 +211,11 @@ fn open_mdm_nofollow(path: &Path, label: &str) -> Result<Option<File>, KernelErr
         use std::os::unix::fs::OpenOptionsExt;
         opts.custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK);
     }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        opts.custom_flags(WIN_FILE_FLAG_OPEN_REPARSE_POINT);
+    }
     match opts.open(path) {
         Ok(file) => Ok(Some(file)),
         Err(err) => {
@@ -222,6 +239,7 @@ fn open_mdm_nofollow(path: &Path, label: &str) -> Result<Option<File>, KernelErr
 fn read_confined_mdm_file(
     path: &Path,
     required_uid: Option<u32>,
+    enforce_owner_acl: bool,
     max_bytes: usize,
     label: &str,
 ) -> Result<Option<Vec<u8>>, KernelError> {
@@ -297,10 +315,53 @@ fn read_confined_mdm_file(
                 meta.mode() & 0o7777
             )));
         }
+        let _ = enforce_owner_acl;
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+        use std::os::windows::io::AsHandle;
+        let _ = required_uid;
+        let _ = &pre_meta;
+        if (meta.file_attributes() & WIN_FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+            return Err(KernelError::PolicyDenied(format!(
+                "{label} must not be a reparse point"
+            )));
+        }
+        if enforce_owner_acl {
+            srx_proto::verify_windows_admin_owned_handle(file.as_handle()).map_err(|e| {
+                KernelError::PolicyDenied(format!("{label} windows acl check failed: {e}"))
+            })?;
+            if let Some(parent) = path.parent() {
+                let parent_file = OpenOptions::new()
+                    .access_mode(WIN_READ_CONTROL)
+                    .custom_flags(WIN_FILE_FLAG_BACKUP_SEMANTICS | WIN_FILE_FLAG_OPEN_REPARSE_POINT)
+                    .open(parent)
+                    .map_err(|e| {
+                        KernelError::PolicyDenied(format!("failed to open {label} parent: {e}"))
+                    })?;
+                let parent_meta = parent_file.metadata().map_err(|e| {
+                    KernelError::PolicyDenied(format!("failed to stat {label} parent: {e}"))
+                })?;
+                if (parent_meta.file_attributes() & WIN_FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+                    return Err(KernelError::PolicyDenied(format!(
+                        "{label} parent must not be a reparse point"
+                    )));
+                }
+                srx_proto::verify_windows_admin_owned_handle(parent_file.as_handle()).map_err(
+                    |e| {
+                        KernelError::PolicyDenied(format!(
+                            "{label} parent windows acl check failed: {e}"
+                        ))
+                    },
+                )?;
+            }
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = required_uid;
+        let _ = enforce_owner_acl;
         let _ = &pre_meta;
     }
 
@@ -368,6 +429,7 @@ impl MdmPolicyLoader for FsMdmPolicyLoader {
         let Some(bytes) = read_confined_mdm_file(
             &self.path,
             self.required_uid,
+            self.enforce_owner_acl,
             self.max_bytes,
             "org mdm policy",
         )?
@@ -387,6 +449,7 @@ impl MdmPolicyLoader for FsMdmPolicyLoader {
             let Some(sig_raw) = read_confined_mdm_file(
                 sig_path,
                 self.required_uid,
+                self.enforce_owner_acl,
                 MAX_ORG_MDM_SIG_BYTES,
                 "org mdm signature",
             )?

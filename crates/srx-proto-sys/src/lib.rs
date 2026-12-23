@@ -65,6 +65,8 @@ pub enum SysIpcError {
         expected_uid: u32,
         actual_uid: u32,
     },
+    /// Rejected a Windows file or directory whose owner SID or DACL allows non-admin mutation.
+    InsecureWindowsAcl(String),
     /// Ancillary descriptor count exceeded [`MAX_ANCILLARY_FDS`].
     TooManyFds { count: usize, limit: usize },
     /// Operating system I/O error.
@@ -95,6 +97,9 @@ impl fmt::Display for SysIpcError {
                 "directory owned by uid {actual_uid}, expected {expected_uid}: {}",
                 sanitize_display_path(path)
             ),
+            Self::InsecureWindowsAcl(msg) => {
+                write!(f, "insecure windows acl: {}", sanitize_display_path(msg))
+            }
             Self::TooManyFds { count, limit } => {
                 write!(f, "descriptor count {count} exceeds limit {limit}")
             }
@@ -119,6 +124,13 @@ impl From<io::Error> for SysIpcError {
     }
 }
 
+pub mod mdm_acl;
+pub use mdm_acl::{
+    MAX_WINDOWS_ACL_ENTRIES, MAX_WINDOWS_SID_BYTES, WINDOWS_SID_BUILTIN_ADMINS,
+    WINDOWS_SID_LOCAL_SYSTEM, WINDOWS_WRITE_ACCESS_MASK, WindowsAceEntry, WindowsAclSnapshot,
+    is_trusted_windows_admin_sid, validate_windows_admin_acl,
+};
+
 #[cfg(unix)]
 mod unix;
 #[cfg(unix)]
@@ -130,7 +142,9 @@ pub use unix::{
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use windows::{probe_windows_pipe_owner, query_windows_pipe_peer};
+pub use windows::{
+    probe_windows_pipe_owner, query_windows_pipe_peer, verify_windows_admin_owned_handle,
+};
 
 #[cfg(test)]
 mod tests {

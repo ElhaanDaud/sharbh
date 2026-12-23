@@ -178,6 +178,16 @@ impl LocalIpcTransport for WindowsPipeTransport {
     }
 }
 
+/// Verifies that an open Windows handle is owned by `SYSTEM` or `BUILTIN\Administrators`
+/// and grants no write, delete, or ACL-modification rights to non-admin principals.
+#[cfg(windows)]
+pub fn verify_windows_admin_owned_handle(
+    handle: std::os::windows::io::BorrowedHandle<'_>,
+) -> Result<(), ProtoError> {
+    srx_proto_sys::verify_windows_admin_owned_handle(handle)
+        .map_err(|e| ProtoError::Io(e.to_string()))
+}
+
 /// Wire kind tag for [`crate::ClientHello`] handshake frames.
 pub const KIND_CLIENT_HELLO: u16 = 0x0001;
 /// Wire kind tag for [`crate::ServerHello`] handshake frames.

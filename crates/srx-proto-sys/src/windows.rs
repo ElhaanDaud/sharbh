@@ -1,11 +1,19 @@
 //! Windows Named Pipe peer credential and ownership probes.
 
-use crate::{OsPeerCred, OsSocketProbe, SysIpcError};
+use crate::{
+    MAX_WINDOWS_ACL_ENTRIES, MAX_WINDOWS_SID_BYTES, OsPeerCred, OsSocketProbe, SysIpcError,
+    WindowsAceEntry, WindowsAclSnapshot,
+};
+use std::ffi::c_void;
 use std::io;
 use std::os::windows::io::{AsRawHandle, BorrowedHandle};
-use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+use windows_sys::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HANDLE, LocalFree};
+use windows_sys::Win32::Security::Authorization::{GetSecurityInfo, SE_FILE_OBJECT};
 use windows_sys::Win32::Security::{
-    GetLengthSid, GetTokenInformation, IsValidSid, TOKEN_QUERY, TOKEN_USER, TokenUser,
+    ACCESS_ALLOWED_ACE, ACCESS_DENIED_ACE, ACE_HEADER, ACL, ACL_SIZE_INFORMATION,
+    AclSizeInformation, DACL_SECURITY_INFORMATION, GetAce, GetAclInformation, GetLengthSid,
+    GetTokenInformation, IsValidSid, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+    TOKEN_QUERY, TOKEN_USER, TokenUser,
 };
 use windows_sys::Win32::System::Pipes::GetNamedPipeClientProcessId;
 use windows_sys::Win32::System::Threading::{
@@ -138,4 +146,167 @@ pub fn probe_windows_pipe_owner(_handle: BorrowedHandle<'_>) -> Result<OsSocketP
     Err(SysIpcError::Unsupported(
         "windows pipe owner SID probe lands in 0B",
     ))
+}
+
+struct LocalFreeGuard(PSECURITY_DESCRIPTOR);
+
+impl Drop for LocalFreeGuard {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            #[allow(unsafe_code)]
+            // SAFETY: `self.0` was allocated by `GetSecurityInfo` and must be released with `LocalFree`.
+            unsafe {
+                LocalFree(self.0.cast());
+            }
+        }
+    }
+}
+
+fn copy_validated_sid(sid_ptr: PSID) -> Result<Vec<u8>, SysIpcError> {
+    #[allow(unsafe_code)]
+    // SAFETY: Checks non-null before passing `sid_ptr` to `IsValidSid`.
+    let valid = !sid_ptr.is_null() && unsafe { IsValidSid(sid_ptr) } != 0;
+    if !valid {
+        return Err(SysIpcError::InsecureWindowsAcl(
+            "invalid Windows SID pointer".to_owned(),
+        ));
+    }
+    #[allow(unsafe_code)]
+    // SAFETY: `sid_ptr` passed `IsValidSid`.
+    let len = unsafe { GetLengthSid(sid_ptr) } as usize;
+    if len == 0 || len > MAX_WINDOWS_SID_BYTES {
+        return Err(SysIpcError::InsecureWindowsAcl(
+            "Windows SID byte length out of range".to_owned(),
+        ));
+    }
+    let mut out = vec![0u8; len];
+    #[allow(unsafe_code)]
+    // SAFETY: `sid_ptr` holds `len` readable bytes as confirmed by `IsValidSid` and `GetLengthSid`.
+    unsafe {
+        std::ptr::copy_nonoverlapping(sid_ptr.cast::<u8>(), out.as_mut_ptr(), len);
+    }
+    Ok(out)
+}
+
+/// Verifies that an open file or directory handle is owned by `SYSTEM` or `BUILTIN\Administrators`
+/// and that its DACL grants no write, delete, or ACL-modification rights to non-admin principals.
+pub fn verify_windows_admin_owned_handle(handle: BorrowedHandle<'_>) -> Result<(), SysIpcError> {
+    let mut owner_sid: PSID = std::ptr::null_mut();
+    let mut dacl: *mut ACL = std::ptr::null_mut();
+    let mut sd_ptr: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+
+    #[allow(unsafe_code)]
+    // SAFETY: `handle` is a valid borrowed OS handle and output pointers reference writable stack slots.
+    let status = unsafe {
+        GetSecurityInfo(
+            handle.as_raw_handle() as HANDLE,
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+            &mut owner_sid,
+            std::ptr::null_mut(),
+            &mut dacl,
+            std::ptr::null_mut(),
+            &mut sd_ptr,
+        )
+    };
+    let _guard = LocalFreeGuard(sd_ptr);
+    if status != ERROR_SUCCESS {
+        return Err(SysIpcError::Io(io::Error::from_raw_os_error(status as i32)));
+    }
+
+    let owner_bytes = copy_validated_sid(owner_sid)?;
+    if dacl.is_null() {
+        return crate::validate_windows_admin_acl(&WindowsAclSnapshot {
+            owner_sid: owner_bytes,
+            dacl_present: true,
+            dacl_is_null: true,
+            aces: Vec::new(),
+        });
+    }
+
+    let mut size_info = ACL_SIZE_INFORMATION {
+        AceCount: 0,
+        AclBytesInUse: 0,
+        AclBytesFree: 0,
+    };
+    #[allow(unsafe_code)]
+    // SAFETY: `dacl` points inside `sd_ptr` and `size_info` is writable stack storage.
+    let info_ok = unsafe {
+        GetAclInformation(
+            dacl,
+            (&mut size_info as *mut ACL_SIZE_INFORMATION).cast::<c_void>(),
+            std::mem::size_of::<ACL_SIZE_INFORMATION>() as u32,
+            AclSizeInformation,
+        )
+    };
+    if info_ok == 0 {
+        return Err(SysIpcError::Io(io::Error::last_os_error()));
+    }
+    if size_info.AceCount as usize > MAX_WINDOWS_ACL_ENTRIES {
+        return Err(SysIpcError::InsecureWindowsAcl(
+            "DACL entry count exceeds limit".to_owned(),
+        ));
+    }
+
+    let mut aces = Vec::with_capacity(size_info.AceCount as usize);
+    for idx in 0..size_info.AceCount {
+        let mut ace_ptr: *mut c_void = std::ptr::null_mut();
+        #[allow(unsafe_code)]
+        // SAFETY: `idx < size_info.AceCount` for valid `dacl` buffer inside `sd_ptr`.
+        let ace_ok = unsafe { GetAce(dacl, idx, &mut ace_ptr) };
+        if ace_ok == 0 || ace_ptr.is_null() {
+            return Err(SysIpcError::Io(io::Error::last_os_error()));
+        }
+        #[allow(unsafe_code)]
+        // SAFETY: Every Windows ACE begins with an `ACE_HEADER` within the `dacl` buffer.
+        let ace_type = unsafe { (*(ace_ptr.cast::<ACE_HEADER>())).AceType };
+        match ace_type {
+            0 => {
+                // ACCESS_ALLOWED_ACE_TYPE
+                #[allow(unsafe_code)]
+                // SAFETY: `ace_type == 0` identifies an `ACCESS_ALLOWED_ACE` structure.
+                let (mask, sid_ptr) = unsafe {
+                    let ace = ace_ptr.cast::<ACCESS_ALLOWED_ACE>();
+                    (
+                        (*ace).Mask,
+                        std::ptr::addr_of!((*ace).SidStart).cast::<c_void>() as PSID,
+                    )
+                };
+                aces.push(WindowsAceEntry {
+                    is_allow: true,
+                    access_mask: mask,
+                    sid: copy_validated_sid(sid_ptr)?,
+                });
+            }
+            1 => {
+                // ACCESS_DENIED_ACE_TYPE
+                #[allow(unsafe_code)]
+                // SAFETY: `ace_type == 1` identifies an `ACCESS_DENIED_ACE` structure.
+                let (mask, sid_ptr) = unsafe {
+                    let ace = ace_ptr.cast::<ACCESS_DENIED_ACE>();
+                    (
+                        (*ace).Mask,
+                        std::ptr::addr_of!((*ace).SidStart).cast::<c_void>() as PSID,
+                    )
+                };
+                aces.push(WindowsAceEntry {
+                    is_allow: false,
+                    access_mask: mask,
+                    sid: copy_validated_sid(sid_ptr)?,
+                });
+            }
+            other => {
+                return Err(SysIpcError::InsecureWindowsAcl(format!(
+                    "unsupported Windows ACE type {other}"
+                )));
+            }
+        }
+    }
+
+    crate::validate_windows_admin_acl(&WindowsAclSnapshot {
+        owner_sid: owner_bytes,
+        dacl_present: true,
+        dacl_is_null: false,
+        aces,
+    })
 }
