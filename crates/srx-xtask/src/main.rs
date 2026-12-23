@@ -46,7 +46,9 @@ fn print_usage() {
     println!(
         "  bench soak [--mode smoke|soak-72h] [flags...]  Run multi-surface soak and RSS slope harness"
     );
-    println!("  hook <name> [args...]  Run Git hook (pre-commit, pre-push, reference-transaction)");
+    println!(
+        "  hook <name> [args...]  Run Git hook (pre-commit, commit-msg, pre-push, reference-transaction)"
+    );
     println!("  validate               Check pure-Rust layout, TOML, WiX, SVGs, and hooks");
     println!("  install-hooks          Set core.hooksPath=.githooks");
     println!("  install-tools          Build and install srx tool binaries into ~/.local/bin");

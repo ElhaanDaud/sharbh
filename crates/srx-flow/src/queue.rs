@@ -13,7 +13,7 @@ use std::process::{Command, Stdio};
 
 pub const QUEUE_FILE_NAME: &str = "queue.tsv";
 pub const EVENTS_FILE_NAME: &str = "events.jsonl";
-pub const VERIFIED_REF: &str = "refs/heads/refinery/verified";
+pub const VERIFIED_REF: &str = "refs/refinery/staging/verified";
 pub const STAGE_WORKTREE_NAME: &str = "sharbh-refinery-stage";
 pub const REFINERY_TARGET_DIR_NAME: &str = ".srx-target-refinery";
 
@@ -883,8 +883,9 @@ pub fn step_queue(
 }
 
 pub fn promote_manifest(repo: &Path, json: bool) -> Result<String, String> {
-    let tip = git_output(repo, &["rev-parse", "--verify", VERIFIED_REF])
-        .map_err(|_| "no refs/heads/refinery/verified tip found. Run `srx-flow step` first.")?;
+    let tip = git_output(repo, &["rev-parse", "--verify", VERIFIED_REF]).map_err(|_| {
+        "no refs/refinery/staging/verified tip found. Run `srx-flow step` first."
+    })?;
     let tip = tip.trim();
     let tree = git_output(repo, &["rev-parse", &format!("{tip}^{{tree}}")])?
         .trim()
@@ -946,8 +947,8 @@ pub fn promote_manifest(repo: &Path, json: bool) -> Result<String, String> {
     }
     out.push_str("  sign_and_push:\n");
     out.push_str(&format!(
-        "    git commit-tree {tree} -p origin/main -S -m \"chore(wave): promote verified Refinery batch\"  # or rebase + sign interactively\n"
+        "    PROMOTED=$(git commit-tree {tree} -p origin/main -S -m \"chore(wave): promote verified Refinery batch\" -m \"Signed-off-by: <Name> <email>\" -m \"Refinery-Attestation: sha256:{manifest_sha256}\")\n"
     ));
-    out.push_str(&format!("    git push origin {VERIFIED_REF}:main\n"));
+    out.push_str("    git push origin \"$PROMOTED\":refs/heads/main\n");
     Ok(out.trim_end().to_owned())
 }

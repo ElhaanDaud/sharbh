@@ -155,6 +155,15 @@ fn commit_env_guard_blocks_identity_override_and_allows_xdg() -> TestResult {
         check_commit_env_with(&fix.repo, false, |k| env_ok.get(k).map(|s| (*s).to_owned())).is_ok()
     );
 
+    let mut env_ws = HashMap::new();
+    env_ws.insert("GIT_AUTHOR_EMAIL", "   ");
+    assert!(
+        check_commit_env_with(&fix.repo, false, |k| env_ws
+            .get(k)
+            .map(|s| (*s).to_owned()))
+        .is_err()
+    );
+
     let mut env_bad = HashMap::new();
     env_bad.insert("GIT_AUTHOR_EMAIL", "spoof@evil.test");
     assert!(
@@ -502,6 +511,15 @@ fn pre_push_and_ref_transaction_guards() -> TestResult {
     let other_del = format!("(delete) {zeros} refs/heads/feature {side_oid}\n");
     assert!(check_pre_push(&fix.repo, &other_del).is_ok());
 
+    // Refinery staging refs are blocked from push.
+    let staging_push = format!("refs/refinery/staging/foo {side_oid} refs/heads/main {main_oid}\n");
+    assert!(check_pre_push(&fix.repo, &staging_push).is_err());
+    let staging_dst = format!("refs/heads/main {main_oid} refs/refinery/staging/foo {base_oid}\n");
+    assert!(check_pre_push(&fix.repo, &staging_dst).is_err());
+    let legacy_refinery =
+        format!("refs/heads/refinery/verified {side_oid} refs/heads/main {main_oid}\n");
+    assert!(check_pre_push(&fix.repo, &legacy_refinery).is_err());
+
     // reference-transaction blocks main deletion only in prepared phase.
     let tx_del = format!("{main_oid} {zeros} refs/heads/main\n");
     assert!(check_ref_transaction("prepared", &tx_del).is_err());
@@ -669,6 +687,11 @@ fn promote_manifest_deterministic_sha256_and_json() -> TestResult {
     assert!(json.contains("\"tree_oid\":\""));
     assert!(json.contains("\"head_oid\":\""));
     assert!(json.contains(hex));
+    assert!(text1.contains("Signed-off-by:"));
+    assert!(text1.contains(&format!("Refinery-Attestation: sha256:{hex}")));
+    assert!(!text1.contains("git push origin refs/refinery/staging/verified:main"));
+    assert!(!text1.contains("git push origin refs/heads/refinery/verified:main"));
+    assert!(text1.contains("git commit-tree"));
     Ok(())
 }
 

@@ -619,7 +619,7 @@ fn has_inline_svg_event_handler(lower: &str) -> bool {
 }
 
 fn check_git_hooks(repo_root: &Path, errors: &mut Vec<String>) {
-    for name in ["pre-commit", "pre-push", "reference-transaction"] {
+    for name in crate::hook::HOOK_NAMES {
         let rel = format!(".githooks/{name}");
         let path = repo_root.join(&rel);
         let Ok(content) = fs::read_to_string(&path) else {
@@ -637,6 +637,7 @@ fn check_git_hooks(repo_root: &Path, errors: &mut Vec<String>) {
 fn check_allowed_signers(repo_root: &Path, errors: &mut Vec<String>) {
     let path = repo_root.join(".srx/allowed_signers");
     let Ok(meta) = fs::symlink_metadata(&path) else {
+        errors.push("Missing required .srx/allowed_signers file.".to_owned());
         return;
     };
     if meta.file_type().is_symlink() || !meta.file_type().is_file() {

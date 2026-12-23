@@ -54,7 +54,16 @@ fn seed_valid_repo(root: &Path) {
     let _ = fs::write(root.join("scripts/sharbh.wxs"), "<Wix></Wix>\n");
     let _ = fs::write(root.join("scripts/README.md"), "# Scripts\n");
     let _ = fs::write(root.join("brand/assets/mark.svg"), "<svg></svg>\n");
-    for hook in ["pre-commit", "pre-push", "reference-transaction"] {
+    let _ = fs::write(
+        root.join(".srx/allowed_signers"),
+        "sarvex@sharbh,sarvex.jatasra@gmail.com namespaces=\"file,git\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEho9NXaCEGrhxrVVn6V+h+SkdGWmdD835KFNn+YcHVp\n",
+    );
+    for hook in [
+        "pre-commit",
+        "commit-msg",
+        "pre-push",
+        "reference-transaction",
+    ] {
         let _ = fs::write(
             root.join(".githooks").join(hook),
             format!("#!/bin/sh\nexec cargo xtask hook {hook} \"$@\"\n"),

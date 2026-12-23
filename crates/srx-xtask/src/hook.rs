@@ -4,19 +4,28 @@ use std::fs;
 use std::path::{Component, Path};
 use std::process::Command;
 
+pub const HOOK_NAMES: &[&str] = &[
+    "pre-commit",
+    "commit-msg",
+    "pre-push",
+    "reference-transaction",
+];
+
 pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
     let Some(sub) = args.first().map(String::as_str) else {
         return Err(
-            "Missing hook name. Use pre-commit, pre-push, or reference-transaction.".to_owned(),
+            "Missing hook name. Use pre-commit, commit-msg, pre-push, or reference-transaction."
+                .to_owned(),
         );
     };
     let rest = &args[1..];
     match sub {
         "pre-commit" => pre_commit(repo_root),
+        "commit-msg" => commit_msg(repo_root, rest),
         "pre-push" => pre_push(repo_root),
         "reference-transaction" => reference_transaction(repo_root, rest),
         other => Err(format!(
-            "Unknown hook '{other}'. Use pre-commit, pre-push, or reference-transaction."
+            "Unknown hook '{other}'. Use pre-commit, commit-msg, pre-push, or reference-transaction."
         )),
     }
 }
@@ -33,7 +42,7 @@ pub fn install_hooks(repo_root: &Path) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        for name in ["pre-commit", "pre-push", "reference-transaction"] {
+        for name in HOOK_NAMES {
             let path = repo_root.join(".githooks").join(name);
             match fs::symlink_metadata(&path) {
                 Ok(meta) if meta.file_type().is_symlink() => {
@@ -155,6 +164,56 @@ fn pre_commit(repo_root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn validate_dco_message(text: &str) -> Result<(), String> {
+    let mut has_valid_sob = false;
+    for line in text.lines() {
+        if line == "# ------------------------ >8 ------------------------" {
+            break;
+        }
+        if line.starts_with('#') {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("Signed-off-by:") {
+            let value = rest.trim();
+            if value.chars().any(|c| c.is_control() || is_bidi_control(c)) {
+                return Err(
+                    "Signed-off-by trailer contains control or Unicode BiDi characters.".to_owned(),
+                );
+            }
+            if let Some((name, email_part)) = value.rsplit_once('<')
+                && let Some(email) = email_part.strip_suffix('>')
+            {
+                let name = name.trim();
+                let email = email.trim();
+                if !name.is_empty() && email.contains('@') && !email.contains(' ') {
+                    has_valid_sob = true;
+                }
+            }
+        }
+    }
+    if !has_valid_sob {
+        return Err(
+            "Missing valid DCO 1.1 `Signed-off-by: Name <email>` trailer. Commit with `git commit -s`."
+                .to_owned(),
+        );
+    }
+    Ok(())
+}
+
+fn commit_msg(repo_root: &Path, args: &[String]) -> Result<(), String> {
+    let Some(msg_path) = args.first() else {
+        return Err("Missing commit message file path for commit-msg hook.".to_owned());
+    };
+    let path = if Path::new(msg_path).is_absolute() {
+        Path::new(msg_path).to_path_buf()
+    } else {
+        repo_root.join(msg_path)
+    };
+    let content = fs::read_to_string(&path)
+        .map_err(|e| format!("Failed to read commit message '{}': {e}", path.display()))?;
+    validate_dco_message(&content)
+}
+
 fn pre_push(repo_root: &Path) -> Result<(), String> {
     let repo_arg = repo_root.to_string_lossy().into_owned();
     run_tool(
@@ -176,4 +235,41 @@ fn reference_transaction(repo_root: &Path, args: &[String]) -> Result<(), String
         "crates/srx-flow",
         &["check-ref-tx".to_owned(), phase.to_owned()],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_dco_message;
+
+    #[test]
+    fn dco_accepts_valid_and_noreply_trailers() {
+        assert!(
+            validate_dco_message("feat(core): demo\n\nSigned-off-by: Dev <dev@example.com>\n")
+                .is_ok()
+        );
+        assert!(
+            validate_dco_message(
+                "fix(ci): demo\n\nSigned-off-by: Dev <123+dev@users.noreply.github.com>\n# comment\n"
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn dco_rejects_missing_commented_scissors_and_bidi() {
+        assert!(validate_dco_message("feat: missing trailer\n").is_err());
+        assert!(validate_dco_message("feat: x\n# Signed-off-by: Dev <dev@example.com>\n").is_err());
+        assert!(
+            validate_dco_message(
+                "feat: x\n# ------------------------ >8 ------------------------\nSigned-off-by: Dev <dev@example.com>\n"
+            )
+            .is_err()
+        );
+        assert!(validate_dco_message("feat: x\n\nSigned-off-by: <dev@example.com>\n").is_err());
+        assert!(validate_dco_message("feat: x\n\nSigned-off-by: Dev <invalid>\n").is_err());
+        assert!(
+            validate_dco_message("feat: x\n\nSigned-off-by: Dev\u{202E} <dev@example.com>\n")
+                .is_err()
+        );
+    }
 }

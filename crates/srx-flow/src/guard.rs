@@ -234,14 +234,42 @@ where
         }
     }
 
+    // Fail closed when repo-local user.email is missing or empty.
+    let repo_email = git_output(repo, &["config", "--get", "user.email"])
+        .map(|s| s.trim().to_owned())
+        .unwrap_or_default();
+    if repo_email.is_empty() {
+        return Err(
+            "user.email is missing or empty. Run `git config user.email <your-email>`.".to_owned(),
+        );
+    }
+
+    // Enforce founder email strictly when user.signingkey matches the founder entry in .srx/allowed_signers.
+    let using_founder_key = is_using_founder_signing_key(repo);
+    if using_founder_key && repo_email != REQUIRED_SHARBH_EMAIL {
+        return Err(format!(
+            "user.email is '{repo_email}'; expected '{REQUIRED_SHARBH_EMAIL}' for the founder signing key."
+        ));
+    }
+
     // Git exports GIT_AUTHOR_EMAIL / GIT_COMMITTER_EMAIL into pre-commit hooks from repo config.
-    // Allow matching Sharbh email, reject any spoofed override.
+    // Fail closed on whitespace-only values or spoofed overrides disagreeing with user.email.
+    let expected_email = if using_founder_key {
+        REQUIRED_SHARBH_EMAIL
+    } else {
+        repo_email.as_str()
+    };
     for var in ["GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL", "EMAIL"] {
         if let Some(val) = get_env(var) {
             let trimmed = val.trim();
-            if !trimmed.is_empty() && trimmed != REQUIRED_SHARBH_EMAIL {
+            if trimmed.is_empty() {
                 return Err(format!(
-                    "IDENTITY_OVERRIDE: {var} is '{trimmed}'; expected '{REQUIRED_SHARBH_EMAIL}'."
+                    "IDENTITY_OVERRIDE: {var} is empty or whitespace-only."
+                ));
+            }
+            if trimmed != expected_email {
+                return Err(format!(
+                    "IDENTITY_OVERRIDE: {var} is '{trimmed}'; expected '{expected_email}'."
                 ));
             }
         }
@@ -284,16 +312,48 @@ where
         }
     }
 
-    if let Ok(email) = git_output(repo, &["config", "--get", "user.email"]) {
-        let trimmed = email.trim();
-        if !trimmed.is_empty() && trimmed != REQUIRED_SHARBH_EMAIL {
-            return Err(format!(
-                "user.email is '{trimmed}'; expected '{REQUIRED_SHARBH_EMAIL}'. Run `git config user.email {REQUIRED_SHARBH_EMAIL}`."
-            ));
-        }
-    }
-
     Ok(())
+}
+
+fn is_using_founder_signing_key(repo: &Path) -> bool {
+    let Ok(signing_key) = git_output(repo, &["config", "--get", "user.signingkey"]) else {
+        return false;
+    };
+    let key = signing_key.trim();
+    if key.is_empty() {
+        return false;
+    }
+    let signers_path = repo.join(".srx/allowed_signers");
+    let Ok(signers) = std::fs::read_to_string(&signers_path) else {
+        return false;
+    };
+    let key_payload = if let Some(b64) = key.split_whitespace().nth(1) {
+        b64.to_owned()
+    } else {
+        let expanded = if let Some(rest) = key.strip_prefix("~/") {
+            env::var_os("HOME")
+                .map(|h| PathBuf::from(h).join(rest))
+                .unwrap_or_else(|| PathBuf::from(key))
+        } else {
+            PathBuf::from(key)
+        };
+        let pub_path = if expanded.extension().is_some_and(|e| e == "pub") {
+            expanded
+        } else {
+            PathBuf::from(format!("{}.pub", expanded.display()))
+        };
+        let Ok(pub_text) = std::fs::read_to_string(&pub_path) else {
+            return false;
+        };
+        let Some(b64) = pub_text.split_whitespace().nth(1) else {
+            return false;
+        };
+        b64.to_owned()
+    };
+    signers.lines().any(|line| {
+        let t = line.trim();
+        !t.starts_with('#') && t.contains("sarvex@sharbh") && t.contains(&key_payload)
+    })
 }
 
 pub fn check_commit_env(repo: &Path, require_worktree: bool) -> Result<(), String> {
@@ -316,9 +376,19 @@ pub fn check_pre_push(repo: &Path, stdin_text: &str) -> Result<(), String> {
         if cols.len() < 4 {
             continue;
         }
+        let local_ref = cols[0];
         let local_oid = cols[1];
         let remote_ref = cols[2];
         let remote_oid = cols[3];
+        if remote_ref.starts_with("refs/refinery/staging/")
+            || remote_ref.starts_with("refs/heads/refinery/")
+            || local_ref.starts_with("refs/refinery/staging/")
+            || local_ref.starts_with("refs/heads/refinery/")
+        {
+            return Err(format!(
+                "Pushing Refinery staging ref ({local_ref} -> {remote_ref}) is blocked. Run `cargo xtask flow promote` to sign and promote."
+            ));
+        }
         if remote_ref != "refs/heads/main" {
             continue;
         }

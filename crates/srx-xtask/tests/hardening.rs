@@ -54,7 +54,16 @@ fn seed_repo(root: &Path) {
         root.join("crates/a/Cargo.toml"),
         "[package]\nname = \"a\"\nversion = \"0.0.1\"\n[lints]\nworkspace = true\n",
     );
-    for hook in ["pre-commit", "pre-push", "reference-transaction"] {
+    let _ = fs::write(
+        root.join(".srx/allowed_signers"),
+        "sarvex@sharbh,sarvex.jatasra@gmail.com namespaces=\"file,git\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEho9NXaCEGrhxrVVn6V+h+SkdGWmdD835KFNn+YcHVp\n",
+    );
+    for hook in [
+        "pre-commit",
+        "commit-msg",
+        "pre-push",
+        "reference-transaction",
+    ] {
         let _ = fs::write(
             root.join(".githooks").join(hook),
             format!("#!/bin/sh\nexec cargo xtask hook {hook} \"$@\"\n"),
@@ -759,5 +768,14 @@ fn hook_install_refuses_symlinked_hook() {
     let _ = symlink(&outside, hooks.join("pre-commit"));
 
     assert!(srx_xtask::hook::install_hooks(&dir).is_err());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn validate_fails_closed_when_allowed_signers_is_missing() {
+    let dir = temp_dir("missing-signers");
+    seed_repo(&dir);
+    let _ = fs::remove_file(dir.join(".srx/allowed_signers"));
+    assert!(validate::run(&dir).is_err());
     let _ = fs::remove_dir_all(&dir);
 }
