@@ -141,6 +141,57 @@ pub fn is_vault_url_blocked(url: &str) -> Result<bool, DaemonError> {
     }))
 }
 
+fn resolve_browser_ips(url: &str) -> Vec<std::net::IpAddr> {
+    use std::net::{IpAddr, ToSocketAddrs};
+
+    let trimmed = url.trim();
+    let Some((scheme, rest)) = trimmed.split_once("://") else {
+        return Vec::new();
+    };
+    let default_port: u16 = if scheme.eq_ignore_ascii_case("https") {
+        443
+    } else {
+        80
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host_port = authority.rsplit('@').next().unwrap_or(authority);
+    let (host, port) = if let Some(after_open) = host_port.strip_prefix('[') {
+        let Some((h, tail)) = after_open.split_once(']') else {
+            return Vec::new();
+        };
+        let p = tail
+            .strip_prefix(':')
+            .and_then(|s| s.parse::<u16>().ok())
+            .unwrap_or(default_port);
+        (h, p)
+    } else if let Some((h, p_raw)) = host_port.rsplit_once(':') {
+        let p = p_raw.parse::<u16>().unwrap_or(default_port);
+        (h, p)
+    } else {
+        (host_port, default_port)
+    };
+    let clean = host.trim_end_matches('.');
+    if clean.is_empty() {
+        return Vec::new();
+    }
+    if let Ok(ip) = clean.parse::<IpAddr>() {
+        return vec![ip];
+    }
+    let mut out = Vec::new();
+    if let Ok(addrs) = (clean, port).to_socket_addrs() {
+        for addr in addrs {
+            let ip = addr.ip();
+            if !out.contains(&ip) {
+                out.push(ip);
+            }
+            if out.len() >= 8 {
+                break;
+            }
+        }
+    }
+    out
+}
+
 fn to_schedule_record(rec: LocalAutomationRecord) -> ScheduleRecord {
     ScheduleRecord {
         automation_id: uuid::Uuid::from_bytes(rec.automation_id).to_string(),
@@ -321,6 +372,15 @@ impl DaemonRuntime {
         Ok(to_schedule_record(rec))
     }
 
+    fn record_schedule_run(&self, automation_id: &str) {
+        let short_id = &automation_id[..automation_id.len().min(8)];
+        let _ = self.orch.run_create(&srx_proto::RunCreateReq {
+            name: format!("schedule:{short_id}"),
+            worktree_id: None,
+            max_depth: None,
+        });
+    }
+
     /// Marks one `/schedule` automation as triggered now (`CMD_SCHEDULE_RUN_NOW`).
     pub fn handle_schedule_run_now(
         &self,
@@ -348,6 +408,7 @@ impl DaemonRuntime {
                     DaemonError::BadRequest(format!("Schedule '{}' not found.", req.automation_id))
                 })?
         };
+        self.record_schedule_run(&req.automation_id);
         self.append_ag_audit(
             "srxd:schedule",
             "schedule_run_now",
@@ -521,11 +582,13 @@ impl DaemonRuntime {
                         .map_err(|e| DaemonError::Store(e.to_string()))?;
                 }
             }
+            let aid = uuid::Uuid::from_bytes(rec.automation_id).to_string();
+            self.record_schedule_run(&aid);
             self.append_ag_audit(
                 "srxd:scheduler",
                 "schedule_tick_fired",
                 &serde_json::json!({
-                    "automation_id": uuid::Uuid::from_bytes(rec.automation_id).to_string(),
+                    "automation_id": aid,
                     "cron_expr": rec.cron_expr,
                     "fired_ns": now_ns,
                 })
@@ -586,7 +649,7 @@ impl DaemonRuntime {
             "op": "Navigate",
             "profile": req.profile,
             "url": req.url,
-            "resolved_ips": [],
+            "resolved_ips": resolve_browser_ips(&req.url),
             "elements": req.elements,
         });
         if let Some(payload) = self.forward_webview_json(&ipc)? {
@@ -1177,6 +1240,138 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert!(!rows[0].enabled);
         assert!(rows[0].last_run_ns.is_some());
+        let runs = runtime.orch.run_list()?;
+        assert!(
+            runs.iter()
+                .any(|r| r.name == format!("schedule:{}", &created.automation_id[..8])),
+            "expected tracked schedule RunRecord in run_list"
+        );
+
+        let _ = std::fs::remove_dir_all(&base);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn live_webview_ipc_roundtrip_and_vault_block() -> Result<(), Box<dyn std::error::Error>> {
+        use std::process::{Child, Command, Stdio};
+        use std::time::{Duration, Instant};
+
+        struct ChildGuard(Child);
+        impl Drop for ChildGuard {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+
+        let exe = std::env::current_exe()?;
+        let webview_bin = exe
+            .ancestors()
+            .map(|dir| dir.join("srx-webview"))
+            .find(|p| p.is_file())
+            .ok_or("missing srx-webview binary near test exe; run `cargo build -p srx-webview --bin srx-webview`")?;
+
+        let short = &uuid::Uuid::now_v7().simple().to_string()[..12];
+        let base = PathBuf::from(format!("/tmp/srxd-wv-{short}"));
+        let state_dir = base.join("s");
+        let ws_dir = base.join("w");
+        std::fs::create_dir_all(&state_dir)?;
+        std::fs::create_dir_all(&ws_dir)?;
+        let sock = state_dir.join("srx-webview.sock");
+
+        let mut child = Command::new(webview_bin)
+            .args([
+                "serve",
+                "--sock",
+                &sock.to_string_lossy(),
+                "--requests",
+                "0",
+                "--egress",
+                "relay",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()?;
+
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !sock.exists() {
+            if let Some(status) = child.try_wait()? {
+                use std::io::Read;
+                let mut err = String::new();
+                if let Some(mut stderr) = child.stderr.take() {
+                    let _ = stderr.read_to_string(&mut err);
+                }
+                let _ = std::fs::remove_dir_all(&base);
+                return Err(format!("srx-webview exited early ({status}): {err}").into());
+            }
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = std::fs::remove_dir_all(&base);
+                return Err("timed out waiting for srx-webview.sock".into());
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let _guard = ChildGuard(child);
+
+        let runtime = DaemonRuntime::open(DaemonConfig::zero_config(state_dir, ws_dir))?;
+        let _opened = runtime.handle_browser_open(&BrowserOpenReq {
+            profile: "default".to_owned(),
+            user_agent_override: None,
+            allow_downloads: false,
+            preview_proxy_only: false,
+        })?;
+        let _nav = runtime.handle_browser_navigate(&BrowserNavigateReq {
+            profile: "default".to_owned(),
+            url: "https://93.184.216.34/".to_owned(),
+            elements: vec![srx_proto::BrowserElementSeedDto {
+                role: "button".to_owned(),
+                accessible_name: "Run".to_owned(),
+            }],
+        })?;
+        let snap = runtime.handle_browser_snapshot(&BrowserSnapshotReq {
+            profile: "default".to_owned(),
+            max_tokens: 512,
+        })?;
+        let e1 = snap
+            .elements
+            .iter()
+            .find(|e| e.handle == "@e1")
+            .ok_or("snapshot missing @e1 element")?;
+        assert!(e1.frame_epoch >= 1);
+
+        let _acted = runtime.handle_browser_act(&BrowserActReq {
+            profile: "default".to_owned(),
+            target: e1.clone(),
+            action_json: r#"{"kind":"Click"}"#.to_owned(),
+        })?;
+        let sel = runtime.handle_browser_add_to_chat(&BrowserAddToChatReq {
+            profile: "default".to_owned(),
+            handle: "@e1".to_owned(),
+            frame_epoch: e1.frame_epoch,
+        })?;
+        assert_eq!(sel.element_handle, "@e1");
+
+        let logs = runtime.handle_browser_logs(&BrowserLogsReq {
+            profile: "default".to_owned(),
+        })?;
+        assert_eq!(logs.profile, "default");
+
+        let ssrf_err = runtime.handle_browser_navigate(&BrowserNavigateReq {
+            profile: "default".to_owned(),
+            url: "http://169.254.169.254/latest".to_owned(),
+            elements: Vec::new(),
+        });
+        assert!(ssrf_err.is_err(), "metadata SSRF target must be denied");
+
+        let vault_err = runtime.handle_browser_navigate(&BrowserNavigateReq {
+            profile: "default".to_owned(),
+            url: "https://1password.com/signin".to_owned(),
+            elements: Vec::new(),
+        });
+        assert!(matches!(vault_err, Err(DaemonError::Policy(_))));
 
         let _ = std::fs::remove_dir_all(&base);
         Ok(())
