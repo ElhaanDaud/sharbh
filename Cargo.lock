@@ -10083,6 +10083,7 @@ dependencies = [
  "srx-kit",
  "srx-policy",
  "srx-proto",
+ "srx-sys",
  "thiserror 2.0.21",
 ]
 
