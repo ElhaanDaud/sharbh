@@ -607,4 +607,95 @@ done\n",
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);
     }
+
+    #[test]
+    fn live_srxd_tui_plugin_list_explain_and_slot_render() {
+        let Some(srxd_bin) = find_srxd() else {
+            return;
+        };
+        let state_dir = temp_dir("ts");
+        let work_dir = temp_dir("tw");
+        let _srxd = ChildGuard(
+            Command::new(&srxd_bin)
+                .args([
+                    "--state-dir",
+                    &state_dir.to_string_lossy(),
+                    "--workspace",
+                    &work_dir.to_string_lossy(),
+                ])
+                .spawn()
+                .unwrap_or_else(|e| panic!("spawn srxd: {e}")),
+        );
+        let sock_path = state_dir.join("client.sock");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !sock_path.exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(50));
+        }
+        assert!(sock_path.exists(), "srxd client.sock did not appear");
+
+        let mut rpc = LocalRpcClient::connect(&sock_path, SocketPlane::Client)
+            .unwrap_or_else(|e| panic!("connect srxd client.sock: {e}"));
+        let install_body = serde_json::to_vec(&srx_proto::PluginInstallReq {
+            plugin_id: "acme/tui-live".to_owned(),
+            bundle_cas_digest: format!("blake3:{}", "aa".repeat(32)),
+            manifest_jcs_sha256: format!("sha256:{}", "bb".repeat(32)),
+            scope: "UserGlobal".to_owned(),
+            trust_rank: srx_proto::TrustRank::VerifiedArtifact,
+            license_spdx: "MIT".to_owned(),
+            source_uri: "file:///tmp/acme-tui-live".to_owned(),
+            tap_id: None,
+            activate: true,
+        })
+        .unwrap_or_default();
+        rpc.call_raw(srx_proto::rpc_kind::PLUGIN_INSTALL, install_body)
+            .unwrap_or_else(|e| panic!("PLUGIN_INSTALL: {e}"));
+
+        let bridge = DaemonBridge::new(state_dir.clone());
+        let list = bridge
+            .list_plugins()
+            .unwrap_or_else(|e| panic!("list_plugins: {e}"));
+        assert!(!list.safe_mode);
+        assert!(list.plugins.iter().any(|p| p.plugin_id == "acme/tui-live"));
+
+        let explain = bridge
+            .explain_plugin("acme/tui-live")
+            .unwrap_or_else(|e| panic!("explain_plugin: {e}"));
+        assert_eq!(explain.plugin.plugin_id, "acme/tui-live");
+        assert!(!explain.cedar_decision.is_empty());
+
+        let dirty_tree = srx_proto::UiSlotTree {
+            schema_version: 1,
+            plugin_id: "acme/tui-live".to_owned(),
+            slot_id: "status".to_owned(),
+            title: "TUI \u{001b}[31mLive\u{001b}[0m \u{202E}Slot".to_owned(),
+            nodes: vec![srx_proto::UiSlotNode::Text("OK".to_owned())],
+        };
+        assert!(srx_tui::render_plugin_slot_lines(&dirty_tree).is_err());
+
+        let clean_tree = srx_proto::UiSlotTree {
+            title: "TUI Live Slot".to_owned(),
+            ..dirty_tree
+        };
+        let slot_lines = srx_tui::render_plugin_slot_lines(&clean_tree)
+            .unwrap_or_else(|e| panic!("render_plugin_slot_lines: {e}"));
+        assert!(slot_lines.iter().all(|l| !l.contains('\u{001b}')));
+        assert!(slot_lines.iter().all(|l| !l.contains('\u{202E}')));
+
+        let prompt = srx_kit::PluginApprovalPrompt {
+            plugin_id: "acme/tui-live".to_owned(),
+            bundle_cas_digest: format!("blake3:{}", "aa".repeat(32)),
+            license_spdx: "MIT".to_owned(),
+            trust_rank: srx_proto::TrustRank::VerifiedArtifact,
+            crl_state: srx_proto::PluginCrlState::UnboundLocal,
+            publisher_age_summary: "local".to_owned(),
+            buckets: srx_kit::PluginApprovalBuckets::default(),
+        };
+        let approval_lines = srx_tui::render_plugin_approval_lines(&prompt, true);
+        let joined = approval_lines.join("\n");
+        assert!(joined.contains("Alt+A"), "approval_lines={joined}");
+
+        drop(_srxd);
+        let _ = fs::remove_dir_all(&state_dir);
+        let _ = fs::remove_dir_all(&work_dir);
+    }
 }

@@ -30,9 +30,10 @@ pub use security::{
 pub use srx_proto::{MAX_PUSH_BOX_TTL_NS, clear_event_signing_bytes_v2};
 pub use types::{
     ApprovalCard, ApprovalDecision, ApprovalReceipt, BiometricAssertion, DpadDirection,
-    EncryptedPushBox, HardwareSig, LifecyclePhase, MAX_PUSH_BOX_BYTES, MobileApprovalCard,
-    MobileError, MobileEvent, MobileRequest, MobileResponse, PairingTicket, PeerRole, ProtoVersion,
-    PushEventKind, SRX_MOBILE_ABI_VERSION, StylusPoint, StylusStroke, SurfaceKind,
-    TransferManifest, TvResolution, TvSafeArea,
+    EncryptedPushBox, HardwareSig, LifecyclePhase, MAX_PLUGIN_PUSH_PAYLOAD_BYTES,
+    MAX_PUSH_BOX_BYTES, MobileApprovalCard, MobileError, MobileEvent, MobileRequest,
+    MobileResponse, PairingTicket, PeerRole, PluginPushApprovalCard, ProtoVersion, PushEventKind,
+    SRX_MOBILE_ABI_VERSION, StylusPoint, StylusStroke, SurfaceKind, TransferManifest, TvResolution,
+    TvSafeArea, decode_plugin_push_payload, encode_plugin_push_payload,
 };
 pub use x25519::{DeviceX25519Key, StaticX25519Key};

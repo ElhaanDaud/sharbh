@@ -6,8 +6,9 @@ use thiserror::Error;
 
 pub use srx_proto::{
     ApprovalCard, ApprovalDecision, ApprovalReceipt, EncryptedPushBox, HardwareSig,
-    MAX_PUSH_BOX_BYTES, PairingTicket, PeerRole, ProtoVersion, PushEventKind, SurfaceKind,
-    TransferManifest,
+    MAX_PLUGIN_PUSH_PAYLOAD_BYTES, MAX_PUSH_BOX_BYTES, PairingTicket, PeerRole,
+    PluginPushApprovalCard, ProtoVersion, PushEventKind, SurfaceKind, TransferManifest,
+    decode_plugin_push_payload, encode_plugin_push_payload,
 };
 
 /// Frozen C-ABI version integer returned by `srx_abi_version()`.

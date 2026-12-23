@@ -601,4 +601,91 @@ done\n",
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);
     }
+
+    #[test]
+    fn live_srxd_ui_plugin_poll_list_explain_and_approval_plan() {
+        let Some(srxd_bin) = find_srxd() else {
+            return;
+        };
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let state_dir = std::env::temp_dir().join(format!("srx-us-{:x}", nanos & 0xFFFF_FFFF));
+        let work_dir = std::env::temp_dir().join(format!("srx-uw-{:x}", nanos & 0xFFFF_FFFF));
+        let _ = fs::remove_dir_all(&state_dir);
+        let _ = fs::remove_dir_all(&work_dir);
+        fs::create_dir_all(&state_dir).unwrap_or_else(|e| panic!("mkdir us: {e}"));
+        fs::create_dir_all(&work_dir).unwrap_or_else(|e| panic!("mkdir uw: {e}"));
+
+        let _srxd = ChildGuard(
+            Command::new(&srxd_bin)
+                .args([
+                    "--state-dir",
+                    &state_dir.to_string_lossy(),
+                    "--workspace",
+                    &work_dir.to_string_lossy(),
+                ])
+                .spawn()
+                .unwrap_or_else(|e| panic!("spawn srxd: {e}")),
+        );
+        let sock_path = state_dir.join("client.sock");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !sock_path.exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(50));
+        }
+        assert!(sock_path.exists(), "srxd client.sock did not appear");
+
+        let mut rpc =
+            srx_proto::LocalRpcClient::connect(&sock_path, srx_proto::SocketPlane::Client)
+                .unwrap_or_else(|e| panic!("connect srxd client.sock: {e}"));
+        let install_body = serde_json::to_vec(&srx_proto::PluginInstallReq {
+            plugin_id: "acme/ui-live".to_owned(),
+            bundle_cas_digest: format!("blake3:{}", "aa".repeat(32)),
+            manifest_jcs_sha256: format!("sha256:{}", "bb".repeat(32)),
+            scope: "UserGlobal".to_owned(),
+            trust_rank: srx_proto::TrustRank::VerifiedArtifact,
+            license_spdx: "MIT".to_owned(),
+            source_uri: "file:///tmp/acme-ui-live".to_owned(),
+            tap_id: None,
+            activate: true,
+        })
+        .unwrap_or_default();
+        rpc.call_raw(srx_proto::rpc_kind::PLUGIN_INSTALL, install_body)
+            .unwrap_or_else(|e| panic!("PLUGIN_INSTALL: {e}"));
+
+        let bridge = srx_ui::UiDaemonBridge::new(state_dir.clone());
+        let snap = bridge.poll();
+        assert!(snap.connected);
+        assert!(!snap.plugins_safe_mode);
+        assert!(snap.plugins.iter().any(|p| p.plugin_id == "acme/ui-live"));
+
+        let list = bridge
+            .list_plugins()
+            .unwrap_or_else(|e| panic!("list_plugins: {e}"));
+        assert!(list.plugins.iter().any(|p| p.plugin_id == "acme/ui-live"));
+
+        let explain = bridge
+            .explain_plugin("acme/ui-live")
+            .unwrap_or_else(|e| panic!("explain_plugin: {e}"));
+        assert_eq!(explain.plugin.plugin_id, "acme/ui-live");
+        assert!(!explain.cedar_decision.is_empty());
+
+        let prompt = srx_kit::PluginApprovalPrompt {
+            plugin_id: "acme/ui-live".to_owned(),
+            bundle_cas_digest: format!("blake3:{}", "aa".repeat(32)),
+            license_spdx: "MIT".to_owned(),
+            trust_rank: srx_proto::TrustRank::VerifiedArtifact,
+            crl_state: srx_proto::PluginCrlState::UnboundLocal,
+            publisher_age_summary: "local".to_owned(),
+            buckets: srx_kit::PluginApprovalBuckets::default(),
+        };
+        let plan = srx_ui::desktop_plugin_approval_plan(&prompt, true);
+        assert!(plan.can_approve);
+        assert!(plan.requires_non_voice_confirm);
+
+        drop(_srxd);
+        let _ = fs::remove_dir_all(&state_dir);
+        let _ = fs::remove_dir_all(&work_dir);
+    }
 }

@@ -902,3 +902,40 @@ async fn g17_7_mtu_1280_and_1500_multi_segment_and_multi_record_pqc_relay()
     never_task.abort();
     Ok(())
 }
+
+#[tokio::test]
+async fn relay_enqueues_plugin_push_approval_box_under_2600_bytes() {
+    let now_ns = 2_000_000_000i64;
+    let hub = InMemoryRelayHub::with_clock(1024, Arc::new(move || now_ns));
+    let sender = SigningKey::from_bytes(&[11u8; 32]);
+    let device_id = [4u8; 16];
+    let card = srx_proto::PluginPushApprovalCard {
+        request_id: [0x24; 16],
+        plugin_id: "acme/relay-plugin".to_owned(),
+        bundle_cas_digest: format!("blake3:{}", "cd".repeat(32)),
+        license_spdx: "MIT".to_owned(),
+        trust_rank: srx_proto::TrustRank::VerifiedArtifact,
+        crl_state: srx_proto::PluginCrlState::Fresh,
+        bucket_summary: vec!["Tools: 1 read-only MCP tool".to_owned()],
+        expires_ns: now_ns + 60_000_000_000,
+    };
+    let payload = srx_proto::encode_plugin_push_payload(&card)
+        .unwrap_or_else(|e| panic!("encode plugin push payload: {e}"));
+    let device_pk = [7u8; 32];
+    let push_box = srx_relay::seal_push_box_x25519(
+        [0x55; 16],
+        device_id,
+        &sender,
+        &device_pk,
+        now_ns + 60_000_000_000,
+        PushEventKind::Plugin,
+        &payload,
+    )
+    .unwrap_or_else(|e| panic!("seal plugin push box v2: {e}"));
+    let encoded_len = postcard::to_allocvec(&push_box)
+        .unwrap_or_else(|e| panic!("encode box: {e}"))
+        .len();
+    assert!(encoded_len <= srx_proto::MAX_PUSH_BOX_BYTES);
+    assert!(hub.enqueue_push_box(device_id, &push_box).await.is_ok());
+    assert_eq!(hub.queued_for_device(device_id).await.len(), 1);
+}

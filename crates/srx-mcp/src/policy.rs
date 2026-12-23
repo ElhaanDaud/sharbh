@@ -804,6 +804,40 @@ pub struct McpAppManifest {
     pub schema_digest: ContentDigest,
 }
 
+impl McpAppManifest {
+    /// Projects this MCP policy manifest into the canonical wire DTO (`FF-169`).
+    pub fn to_proto(
+        &self,
+        mcp_server_id: &str,
+        max_payload_bytes: u32,
+    ) -> srx_proto::McpAppManifest {
+        srx_proto::McpAppManifest {
+            mcp_server_id: mcp_server_id.to_owned(),
+            widget_uri: self.uri.clone(),
+            title: self.title.clone(),
+            max_payload_bytes,
+            requires_iframe: true,
+            fallback_schema_ver: 1,
+        }
+    }
+
+    /// Reconstructs and validates an MCP policy manifest from the canonical wire DTO (`FF-169`).
+    pub fn from_proto(
+        proto: &srx_proto::McpAppManifest,
+        tui_fallback: String,
+        schema_digest: ContentDigest,
+    ) -> Result<Self, McpError> {
+        let manifest = Self {
+            uri: proto.widget_uri.clone(),
+            title: proto.title.clone(),
+            tui_fallback,
+            schema_digest,
+        };
+        validate_app_manifest(&manifest)?;
+        Ok(manifest)
+    }
+}
+
 /// Validates an [`McpAppManifest`]: requires `ui://` scheme, title, and non-empty TUI fallback.
 pub fn validate_app_manifest(manifest: &McpAppManifest) -> Result<(), McpError> {
     if manifest.uri.len() > 256 {

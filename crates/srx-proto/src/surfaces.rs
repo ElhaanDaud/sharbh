@@ -854,6 +854,123 @@ pub struct PluginActionResp {
     pub revoked_count: u64,
 }
 
+/// Maximum encoded plaintext byte length for `PushEventKind::Plugin` (`4`) inside a `2,600 B` box.
+pub const MAX_PLUGIN_PUSH_PAYLOAD_BYTES: usize = 2_048;
+/// Maximum capability summary buckets carried inside [`PluginPushApprovalCard`].
+pub const MAX_PLUGIN_PUSH_BUCKETS: usize = 8;
+/// Maximum UTF-8 byte length per capability summary bucket inside [`PluginPushApprovalCard`].
+pub const MAX_PLUGIN_PUSH_BUCKET_BYTES: usize = 160;
+
+/// Compact `PushEventKind::Plugin = 4` approval card sealed inside `EncryptedPushBox` (`FF-169`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginPushApprovalCard {
+    pub request_id: [u8; 16],
+    pub plugin_id: String,
+    pub bundle_cas_digest: String,
+    pub license_spdx: String,
+    pub trust_rank: TrustRank,
+    pub crl_state: PluginCrlState,
+    pub bucket_summary: Vec<String>,
+    pub expires_ns: i64,
+}
+
+fn has_unsafe_push_chars(text: &str) -> bool {
+    text.chars().any(|c| {
+        c.is_control()
+            || matches!(
+                c,
+                '\u{061C}'
+                    | '\u{200E}'
+                    | '\u{200F}'
+                    | '\u{202A}'..='\u{202E}'
+                    | '\u{2066}'..='\u{2069}'
+                    | '\u{FEFF}'
+            )
+    })
+}
+
+fn validate_plugin_push_card(card: &PluginPushApprovalCard) -> Result<(), ProtoError> {
+    use alloc::string::ToString;
+    if card.request_id == [0u8; 16] || card.expires_ns <= 0 {
+        return Err(ProtoError::Codec(
+            "plugin push card requires non-zero request_id and positive expires_ns".to_string(),
+        ));
+    }
+    if card.plugin_id.is_empty()
+        || card.plugin_id.len() > 128
+        || !card.plugin_id.contains('/')
+        || card.plugin_id.contains("..")
+        || has_unsafe_push_chars(&card.plugin_id)
+    {
+        return Err(ProtoError::Codec(
+            "invalid plugin_id in push card".to_string(),
+        ));
+    }
+    if card.bundle_cas_digest.len() > 256
+        || (!card.bundle_cas_digest.starts_with("blake3:")
+            && !card.bundle_cas_digest.starts_with("sha256:"))
+        || has_unsafe_push_chars(&card.bundle_cas_digest)
+    {
+        return Err(ProtoError::Codec(
+            "invalid bundle_cas_digest in push card".to_string(),
+        ));
+    }
+    if card.license_spdx.trim().is_empty()
+        || card.license_spdx.len() > 128
+        || has_unsafe_push_chars(&card.license_spdx)
+    {
+        return Err(ProtoError::Codec(
+            "invalid license_spdx in push card".to_string(),
+        ));
+    }
+    if card.bucket_summary.len() > MAX_PLUGIN_PUSH_BUCKETS {
+        return Err(ProtoError::Codec(
+            "plugin push card exceeds bucket count cap".to_string(),
+        ));
+    }
+    for bucket in &card.bucket_summary {
+        if bucket.trim().is_empty()
+            || bucket.len() > MAX_PLUGIN_PUSH_BUCKET_BYTES
+            || has_unsafe_push_chars(bucket)
+        {
+            return Err(ProtoError::Codec(
+                "invalid capability bucket entry in push card".to_string(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Validates and encodes a [`PluginPushApprovalCard`] with `postcard` under `2,048 B`.
+pub fn encode_plugin_push_payload(card: &PluginPushApprovalCard) -> Result<Vec<u8>, ProtoError> {
+    use alloc::string::ToString;
+    validate_plugin_push_card(card)?;
+    let bytes = postcard::to_allocvec(card).map_err(|e| ProtoError::Codec(e.to_string()))?;
+    if bytes.len() > MAX_PLUGIN_PUSH_PAYLOAD_BYTES {
+        return Err(ProtoError::FrameTooLarge {
+            len: bytes.len(),
+            cap: MAX_PLUGIN_PUSH_PAYLOAD_BYTES,
+        });
+    }
+    Ok(bytes)
+}
+
+/// Decodes and validates a [`PluginPushApprovalCard`] from a `PushEventKind::Plugin` payload.
+pub fn decode_plugin_push_payload(bytes: &[u8]) -> Result<PluginPushApprovalCard, ProtoError> {
+    use alloc::string::ToString;
+    if bytes.len() > MAX_PLUGIN_PUSH_PAYLOAD_BYTES {
+        return Err(ProtoError::FrameTooLarge {
+            len: bytes.len(),
+            cap: MAX_PLUGIN_PUSH_PAYLOAD_BYTES,
+        });
+    }
+    let card: PluginPushApprovalCard =
+        postcard::from_bytes(bytes).map_err(|e| ProtoError::Codec(e.to_string()))?;
+    validate_plugin_push_card(&card)?;
+    Ok(card)
+}
+
 #[cfg(test)]
 mod plugin_tests {
     use super::*;

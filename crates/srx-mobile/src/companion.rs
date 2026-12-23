@@ -104,6 +104,19 @@ impl PushBoxDecryptor {
         Ok((kind, payload.to_vec()))
     }
 
+    /// Decodes and validates a `PushEventKind::Plugin` (`4`) approval card payload (`FF-169`).
+    pub fn decode_plugin_approval_payload(
+        payload: &[u8],
+    ) -> Result<srx_proto::PluginPushApprovalCard, MobileError> {
+        if payload.len() > srx_proto::MAX_PLUGIN_PUSH_PAYLOAD_BYTES {
+            return Err(MobileError::PushBoxTooLarge {
+                bytes: payload.len(),
+            });
+        }
+        srx_proto::decode_plugin_push_payload(payload)
+            .map_err(|e| MobileError::Codec(e.to_string()))
+    }
+
     /// Verifies sender and device binding, TTL, replay uniqueness, and signature before decryption.
     pub fn decrypt_verified(
         &mut self,

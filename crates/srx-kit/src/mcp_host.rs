@@ -72,6 +72,66 @@ pub struct McpAppManifest {
     pub tui_fallback: Vec<TuiFallbackNode>,
 }
 
+impl McpAppManifest {
+    /// Projects this rich host manifest into the canonical wire DTO (`FF-169`).
+    pub fn to_proto(&self, mcp_server_id: &str) -> srx_proto::McpAppManifest {
+        srx_proto::McpAppManifest {
+            mcp_server_id: mcp_server_id.to_owned(),
+            widget_uri: self.uri.0.clone(),
+            title: self.title.clone(),
+            max_payload_bytes: u32::try_from(self.max_payload_bytes).unwrap_or(u32::MAX),
+            requires_iframe: self.mime_type == "text/html",
+            fallback_schema_ver: 1,
+        }
+    }
+
+    /// Reconstructs and validates a host manifest from the canonical wire DTO (`FF-169`).
+    pub fn from_proto(
+        proto: &srx_proto::McpAppManifest,
+        tui_fallback: Vec<TuiFallbackNode>,
+    ) -> Result<Self, SurfaceError> {
+        validate_widget_uri(&proto.widget_uri)?;
+        if proto.title.trim().is_empty()
+            || proto.title.len() > MAX_WIDGET_TITLE_BYTES
+            || proto
+                .title
+                .chars()
+                .any(|c| c.is_control() || crate::overlay::is_bidi_or_invisible_control(c))
+        {
+            return Err(SurfaceError::Platform(
+                "widget title is empty, oversized, or contains unsafe characters".to_owned(),
+            ));
+        }
+        let max_bytes = proto.max_payload_bytes as usize;
+        if max_bytes == 0 || max_bytes > MAX_WIDGET_FRAME_BYTES {
+            return Err(SurfaceError::WidgetFrameTooLarge {
+                bytes: max_bytes,
+                cap: MAX_WIDGET_FRAME_BYTES,
+            });
+        }
+        if tui_fallback.is_empty() || tui_fallback.len() > MAX_WIDGET_FALLBACK_NODES {
+            return Err(SurfaceError::Platform(
+                "widget manifest requires 1..=256 fallback nodes".to_owned(),
+            ));
+        }
+        for node in &tui_fallback {
+            validate_tui_fallback_node(node)?;
+        }
+        Ok(Self {
+            uri: McpAppUri(proto.widget_uri.clone()),
+            title: proto.title.clone(),
+            mime_type: if proto.requires_iframe {
+                "text/html".to_owned()
+            } else {
+                "text/plain".to_owned()
+            },
+            max_payload_bytes: max_bytes,
+            requested_caps: Vec::new(),
+            tui_fallback,
+        })
+    }
+}
+
 /// Capability-gated host trait for `MCP Apps` widgets.
 pub trait McpAppHost: Send + Sync {
     fn mount(&mut self, manifest: McpAppManifest) -> Result<u64, SurfaceError>;
@@ -946,5 +1006,31 @@ mod ui_slot_tests {
         assert!(tab.can_approve && tab.requires_biometric && !tab.requires_non_voice_confirm);
         let tv = plan_plugin_approval_for_surface(&prompt, SurfaceKind::TvKiosk, false);
         assert!(!tv.can_approve && tv.read_only_tv_chip.is_some());
+    }
+
+    #[test]
+    fn mcp_app_manifest_roundtrips_with_srx_proto() {
+        let rich = McpAppManifest {
+            uri: McpAppUri("ui://acme/panel".to_owned()),
+            title: "Acme Panel".to_owned(),
+            mime_type: "text/html".to_owned(),
+            max_payload_bytes: 8 * 1024,
+            requested_caps: vec![McpAppCapability::ReadScopedResource],
+            tui_fallback: vec![TuiFallbackNode::Text("Ready".to_owned())],
+        };
+        let wire = rich.to_proto("acme-mcp");
+        assert_eq!(wire.mcp_server_id, "acme-mcp");
+        assert!(wire.requires_iframe);
+        let round = McpAppManifest::from_proto(&wire, rich.tui_fallback.clone())
+            .unwrap_or_else(|e| panic!("from_proto failed: {e}"));
+        assert_eq!(round.uri.0, rich.uri.0);
+        assert_eq!(round.title, rich.title);
+        assert_eq!(round.mime_type, "text/html");
+        assert_eq!(round.max_payload_bytes, rich.max_payload_bytes);
+        assert!(tui_fallback_to_ui_slot_tree("acme/panel", "main", &round).is_ok());
+
+        let mut bad_wire = wire;
+        bad_wire.widget_uri = "https://evil.example".to_owned();
+        assert!(McpAppManifest::from_proto(&bad_wire, rich.tui_fallback).is_err());
     }
 }

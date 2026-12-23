@@ -693,6 +693,49 @@ fn mobile_x25519_rfc7748_ring_interop_and_v2_push_box() -> Result<(), Box<dyn st
         clear_id, &sender_pk, &sender_pk, clear_exp, &clear_sig, now_ns,
     )?;
     assert!(dec.is_dismissed(&clear_id));
+
+    // PushEventKind::Plugin = 4 approval card fits under 2,600 B wire ceiling and rejects BiDi/oversize.
+    let card = srx_mobile::PluginPushApprovalCard {
+        request_id: [0x42; 16],
+        plugin_id: "acme/lint".to_owned(),
+        bundle_cas_digest: format!("blake3:{}", "ab".repeat(32)),
+        license_spdx: "Apache-2.0".to_owned(),
+        trust_rank: srx_proto::TrustRank::VerifiedArtifact,
+        crl_state: srx_proto::PluginCrlState::Fresh,
+        bucket_summary: vec![
+            "Files: read-only workspace".to_owned(),
+            "UI: UiSlotTree status chip".to_owned(),
+        ],
+        expires_ns: now_ns + 60_000_000_000,
+    };
+    let encoded_card = srx_mobile::encode_plugin_push_payload(&card)?;
+    assert!(encoded_card.len() <= srx_mobile::MAX_PLUGIN_PUSH_PAYLOAD_BYTES);
+    let plugin_box = seal_v2(
+        [0xEE; 16],
+        [4u8; 12],
+        now_ns + 60_000_000_000,
+        PushEventKind::Plugin,
+        &encoded_card,
+    )?;
+    assert!(postcard::to_allocvec(&plugin_box)?.len() <= srx_mobile::MAX_PUSH_BOX_BYTES);
+    let (p_kind, p_body) =
+        dec.decrypt_x25519(&plugin_box, &device_key, &sender_pk, device_id, now_ns)?;
+    assert_eq!(p_kind, PushEventKind::Plugin);
+    let decoded_card = PushBoxDecryptor::decode_plugin_approval_payload(&p_body)?;
+    assert_eq!(decoded_card, card);
+
+    let mut bidi_card = card;
+    bidi_card.plugin_id = "acme/\u{202E}evil".to_owned();
+    assert!(srx_mobile::encode_plugin_push_payload(&bidi_card).is_err());
+    assert!(matches!(
+        PushBoxDecryptor::decode_plugin_approval_payload(&vec![
+            0u8;
+            srx_mobile::MAX_PLUGIN_PUSH_PAYLOAD_BYTES
+                + 1
+        ]),
+        Err(MobileError::PushBoxTooLarge { .. })
+    ));
+
     dec.clear_sensitive();
     assert!(!dec.is_dismissed(&clear_id));
     Ok(())

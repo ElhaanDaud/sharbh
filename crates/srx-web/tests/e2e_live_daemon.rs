@@ -1766,6 +1766,9 @@ done\n",
         let op_page = send_http(addr, "POST", "/pair/local", &[], "");
         let _ = h.join();
         assert_eq!(op_page.status, 200);
+        assert!(op_page.body.contains("data-panel=\"plugins\""));
+        assert!(!op_page.body.to_ascii_lowercase().contains("<script"));
+        assert!(!op_page.body.to_ascii_lowercase().contains("style=\""));
         let op_bearer = format!("Bearer {}", extract_form_token(&op_page.body));
 
         let h = spawn_one_shot(Arc::clone(&server));
@@ -1893,6 +1896,16 @@ done\n",
         assert!(!lower.contains("<script"));
         assert!(!lower.contains("style=\""));
         assert!(!lower.contains("<button"));
+
+        // 6b. Freshly paired workspace page embeds the read-only plugin panel with demo/web-e2e.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let ws_after = send_http(addr, "POST", "/pair/local", &[], "");
+        let _ = h.join();
+        assert_eq!(ws_after.status, 200);
+        assert!(ws_after.body.contains("data-panel=\"plugins\""));
+        assert!(ws_after.body.contains("demo/web-e2e"));
+        assert!(!ws_after.body.to_ascii_lowercase().contains("<script"));
+        assert!(!ws_after.body.to_ascii_lowercase().contains("style=\""));
 
         // 7. query_daemon_snapshot exposes installed plugin.
         let snap = srx_web::query_daemon_snapshot(Some(&state_dir));

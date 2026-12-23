@@ -225,6 +225,18 @@ fn app_manifest_and_wire_validation() {
     };
     assert!(validate_app_manifest(&good).is_ok());
 
+    let wire = good.to_proto("diff-server", 16_384);
+    assert_eq!(wire.mcp_server_id, "diff-server");
+    assert_eq!(wire.widget_uri, good.uri);
+    let round = McpAppManifest::from_proto(&wire, good.tui_fallback.clone(), good.schema_digest)
+        .unwrap_or_else(|e| panic!("from_proto failed: {e}"));
+    assert_eq!(round, good);
+    let bad_wire = bad.to_proto("bad-server", 4_096);
+    assert!(matches!(
+        McpAppManifest::from_proto(&bad_wire, bad.tui_fallback, bad.schema_digest),
+        Err(McpError::InvalidAppManifest { .. })
+    ));
+
     assert_eq!(McpMethod::ToolsCall.as_str(), "tools/call");
     let _unused: Option<PolicyContext> = None;
 }

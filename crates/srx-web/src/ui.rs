@@ -2042,9 +2042,13 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         view.daemon.subagent_count,
         view.daemon.customization_count
     );
+    let plugins_panel_html = format!(
+        "<div class=\"card-spacer\">{}</div>",
+        render_plugin_catalog_html(view.daemon.plugins_safe_mode, &view.daemon.plugins, &[])
+    );
     let worker_summary_html = format!(
         "<div class=\"card-spacer\"><h3>{ic_cpu}Workers</h3>{worker_actions_html}\
-<div class=\"audit-list\">{index_row}{verify_row}{relay_row}{mcp_row}</div></div>{ade_summary_html}"
+<div class=\"audit-list\">{index_row}{verify_row}{relay_row}{mcp_row}</div></div>{ade_summary_html}{plugins_panel_html}"
     );
     let swarm_rows = if view.daemon.swarm_events.is_empty() {
         "<div class=\"audit-row\"><span class=\"badge\">No recent swarm events.</span></div>"
