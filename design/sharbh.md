@@ -36,7 +36,7 @@ Note: `TRIZ` means Theory of Inventive Problem Solving. `IFR` means Ideal Final 
 
 ## Overview
 
-Sharbh is a modular, local-first, pure-Rust ADE (`MIT` core). It covers 16 research tracks:
+Sharbh is a modular, local-first, pure-Rust ADE (`Apache-2.0` core). It covers 16 research tracks:
 
 1. Agentic terminals, multiplexers, and persistent session daemons
 2. Multi-agent orchestrators and worktree control planes
@@ -59,7 +59,7 @@ Sharbh is a modular, local-first, pure-Rust ADE (`MIT` core). It covers 16 resea
 
 Per [AGENTS.md](../AGENTS.md), Sharbh performs clean-room analysis of public specs, wire protocols, and observable UX. It builds lower idle-RSS, lower-latency, memory-safe pure-Rust replacements. It does not wrap competitors as its primary runtime. Sharbh follows the principle of sensible defaults with zero-config startup, fail-closed security, and progressive disclosure (see [defaults.md](../features/defaults.md)).
 
-Core code stays `MIT`. Sharbh copies zero source code, prompts, templates, or verbatim schemas from restricted repositories. Excluded licenses include proprietary, copyleft (`GPL`, `AGPL`, `LGPL`, `MPL`, `EPL`), source-available (`SUL-1.0`, `FSL`, `BSL`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`), `BSD-4-Clause`, and all-rights-reserved repos.
+Core code stays `Apache-2.0` ([ADR-0019](../adr/0019-licensing.md)). Sharbh copies zero source code, prompts, templates, or verbatim schemas from restricted repositories. Excluded licenses include proprietary, copyleft (`GPL`, `AGPL`, `LGPL`, `MPL`, `EPL`), source-available (`SUL-1.0`, `FSL`, `BSL`, `ELv2`, `Commons Clause`, `Semgrep Rules License v1.0`), `BSD-4-Clause`, and all-rights-reserved repos.
 
 Across **450** dossiers (7 manual source-level audits and 443 track dossiers) in [INDEX.md](../dossiers/README.md):
 

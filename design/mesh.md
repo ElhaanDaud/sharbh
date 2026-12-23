@@ -14,7 +14,7 @@
 
 Developers who run Sharbh on a `16 GiB` laptop hit strict RAM, GPU, and CPU limits during Rust builds, test runs, and local LLM inference. Many of those developers also own a desktop, Mac Studio, or Linux GPU box, or work near teammates with idle hardware. Today Sharbh cannot pool those machines without manual SSH target lists or external cluster infrastructure.
 
-This design defines a coordinator-less peer-to-peer (P2P) compute and inference mesh that lets users add local and paired machines over authenticated `iroh` QUIC without a central master server. It stays inside the frozen `44`-crate workspace cap, `#![forbid(unsafe_code)]`, `MIT` dependency allowlist, `0 MiB` idle RSS when disabled, and `P-02` confinement rules.
+This design defines a coordinator-less peer-to-peer (P2P) compute and inference mesh that lets users add local and paired machines over authenticated `iroh` QUIC without a central master server. It stays inside the frozen `44`-crate workspace cap, `#![forbid(unsafe_code)]`, `Apache-2.0` license boundary and allowlisted deps, `0 MiB` idle RSS when disabled, and `P-02` confinement rules.
 
 Delivery is split into three gated phases so users get high-value offload first without inheriting broken multi-laptop pipeline physics:
 

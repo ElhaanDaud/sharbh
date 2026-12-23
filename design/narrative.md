@@ -30,7 +30,7 @@ This document defines the **Six-Document Strategic Split**. It delegates commerc
 | [sharbh.md](./sharbh.md) | Technical concept, 16-track architecture, idle-RAM budgets, and local threat model. |
 | [gtm.md](./gtm.md) | Acquisition channels, product-led growth loop, and 16-track displacement matrix. |
 | [platforms.md](./platforms.md) | Wire contracts, `TUF` and `DSSE` manifest trust, and six-origin isolation. |
-| [business.md](./business.md) | `MIT` vs. commercial boundary, pricing bands, pilot credit, and legal setup. |
+| [business.md](./business.md) | `Apache-2.0` vs. commercial boundary, pricing bands, pilot credit, and legal setup. |
 | [venture.md](./venture.md) | Trinity `90/10` priority, `M0`–`M4` proof gates, and bus-factor controls. |
 | `narrative.md` (this doc) | Spine, headline order, phonetics, cultural airlock, visual registers, and copy projection. |
 
@@ -94,7 +94,7 @@ Five concrete defects weaken public comprehension and trust across Sharbh front 
 
 * **Given:** A tech writer prepares a brief on local AI containment and sees the name `Sharbh`.
 * **When:** The writer checks the `M0` factual boilerplate and cultural airlock.
-* **Then:** The writer gets `SHAR-buh` phonetics, a one-paragraph universal origin fable, Register A geometric assets, and accurate `MIT` vs. `Apache-2.0` license facts.
+* **Then:** The writer gets `SHAR-buh` phonetics, a one-paragraph universal origin fable, Register A geometric assets, and accurate sole `Apache-2.0` Trinity license facts (plus `LLVM-exception` on `sn-base`).
 
 ### CUJ 4: CISO or Lead Audits Brand Safety and Honesty
 
@@ -122,10 +122,10 @@ A **3-Stage Cultural Airlock** protects five-second clarity while it preserves p
 
 | Name | Pronunciation | Subtitle (First Mention) | License | Scope and Trademark Rule |
 | :--- | :--- | :--- | :--- | :--- |
-| **Sharbh** | `SHAR-buh` | Local workspace for isolated code agents | `MIT` (core) | Act-1 `90%` core; coined mark only (no deity trademark). |
+| **Sharbh** | `SHAR-buh` | Local workspace for isolated code agents | `Apache-2.0` (core) | Act-1 `90%` core; coined mark only (no deity trademark). |
 | **Shulni** | `SHOOL-nee` | Low-memory edge systems language (`.sn`) | `Apache-2.0` (`sn-base`: `LLVM-exception`) | Act-2 gated R&D; coined mark only. |
 | **Prangri** | `PRAHN-gree` | Shulni-exclusive low-memory UI toolkit (`pn`) | `Apache-2.0` | Act-2 gated R&D per `prangri/adr/0003-shulni-exclusive.md`. |
-| `srx` / `srxd` | Tech prefix only | CLI binary and local daemon prefix | `MIT` | Never promote `SRX` as a consumer brand (Juniper overlap, `OQ-S3`). |
+| `srx` / `srxd` | Tech prefix only | CLI binary and local daemon prefix | `Apache-2.0` | Never promote `SRX` as a consumer brand (Juniper overlap, `OQ-S3`). |
 
 * **Two-Zone Terminology Boundary:** Zone 1 (all front doors, social cards, and press text) forbids `Vamacara`, `Dakshinacara`, `Aghora`, `Sharabheshwara`, `Kampaharesvara`, `Ugra-Shulini`, `Maha-Pratyangira`, `Mundamala`, public `Shulini` spelling, `pg`, `prx`, and consumer `SRX` branding. Zone 2 (`brand/ICONOGRAPHY.md`, `brand/DESIGN.md`, `brand/tokens.toml`) keeps legacy references intact.
 * **IP anchor:** Tie ownership statements solely to first-party geometric vector marks (`mark.svg`, `mono.svg`, `srx-icons`), never AI-generated raster images ([Sovereignty](./sovereignty.md)).
@@ -169,7 +169,7 @@ Sharbh uses the **Two-Ledger Present Tense** so every audience gets verifiable t
 
 | Bucket | Status Label | Exact Examples and Guardrails |
 | :--- | :--- | :--- |
-| **Ledger A (`shipped_0_0_1`)** | Built and verifiable today | `CEDAR: BREACH` trainer, `0 B` non-arcade JS `sharbh.dev`, `MIT` `srx-font`, `648`-tool audit, `219` papers, `cargo xtask validate`. |
+| **Ledger A (`shipped_0_0_1`)** | Built and verifiable today | `CEDAR: BREACH` trainer, `0 B` non-arcade JS `sharbh.dev`, `Apache-2.0` `srx-font`, `648`-tool audit, `219` papers, `cargo xtask validate`. |
 | **Access-Gated Preview** | Live Preview (Access-Gated) | `app.sharbh.dev` behind Cloudflare Zero Trust Access (no public login claim before `v0.3.0`, matching [portal.md](./portal.md)). |
 | **Ledger B (`budget_v0_1_0`)** | Target Budget (`Unmeasured`) | `<50 MB` `srxd`, `<15 MB` `srx-pty`, `<= 180 MiB` `srx-ui` PSS, `<1k`-token base prompt. Never print as measured results. |
 
@@ -358,7 +358,7 @@ This specification contains zero implementation code. Execute the file edits bel
 #### 8. `README.md` (Modify)
 
 * **Scope:** Primary GitHub front door.
-* **Change:** Apply the 10-word category headline plus `"Calm Power, Owned Locally"` sub-tagline, add `SHAR-buh` phonetics, correct Prangri wording to match `prangri/adr/0003-shulni-exclusive.md` and per-repo `MIT`/`Apache-2.0` licenses, rename `Quick Start` to **Verify Locally**, label `app.sharbh.dev` **Live Preview (Access-Gated)**, and place `hero.jpg`, `face.jpg`, and `trinity-banner.jpg` inside the framed origin-story section only.
+* **Change:** Apply the 10-word category headline plus `"Calm Power, Owned Locally"` sub-tagline, add `SHAR-buh` phonetics, correct Prangri wording to match `prangri/adr/0003-shulni-exclusive.md` and sole `Apache-2.0` Trinity licenses (`sn-base` adds `LLVM-exception`), rename `Quick Start` to **Verify Locally**, label `app.sharbh.dev` **Live Preview (Access-Gated)**, and place `hero.jpg`, `face.jpg`, and `trinity-banner.jpg` inside the framed origin-story section only.
 
 #### 9. `brand/ICONOGRAPHY.md` and `brand/social/README.md` (Modify)
 

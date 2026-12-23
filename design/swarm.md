@@ -69,7 +69,7 @@ Sharbh developers and end users face five operational gaps today:
    * `features/freeze.md` omits reconciliation between `FF-017` (`srx-index` `v0.2.0`) and `0F`, and between `FF-023` (`/goal`) and `/loop`.
    * `specs/agent.md:891` and `specs/agent.md:914` disagree on the canonical `Auto-Wiki` Git reference prefix.
 
-This design fixes those gaps with a clean-room `MIT` lifecycle and six functional roles plus two opt-in roles. Frozen crate and table counts do not change.
+This design fixes those gaps with a clean-room `Apache-2.0` lifecycle and six functional roles plus two opt-in roles. Frozen crate and table counts do not change.
 
 ---
 
@@ -393,7 +393,7 @@ File-level plans for `v0.2.0` wait until `v0.1.0` ships and `--council` benchmar
 
 ## Additional Resources
 
-* [AGENTS.md](../AGENTS.md) — clean-room `MIT` license allowlist, ASD-STE100 Issue 9 standard, and Git workflow rules.
+* [AGENTS.md](../AGENTS.md) — clean-room `Apache-2.0` license allowlist, ASD-STE100 Issue 9 standard, and Git workflow rules.
 * [.agents/README.md](../.agents/README.md) — canonical agent instructions, doors, skills, and Core 6 projections.
 * [orchestration.md](../features/orchestration.md) — Task DAG orchestration, single-active leases, and cold-context audit posture.
 * [plan.md](../features/plan.md) — Git-native `plan/` format, `<!-- srx:plan:meta -->`, and `Cedar` Invariants `3c`, `3e`, `4`, `8`, and `9`.
@@ -466,7 +466,7 @@ Scope covers **Phase 1 (`v0.0.1`)** and **Phase 2 (`v0.1.0`)** only. `v0.2.0` in
 * **Proposed Changes:** Replace the hardcoded 9-door table in `.agents/README.md` with `<!-- srx:sync:start:agent_doors_summary -->` (`12` doors). Update door count and graduation rows in `design/workflows.md`, and keep its separate 4-column table intact.
 
 ##### 11. `dossiers/oh-my-opencode-slim/README.md` (Create)
-* **Type and Scope:** 12-section clean-room `MIT` `Supersede` dossier.
+* **Type and Scope:** 12-section clean-room `Apache-2.0` `Supersede` dossier.
 * **Proposed Changes:** Document `alvinunreal/oh-my-opencode-slim`: `6+2` role compression, dynamic `councillor-*` seats, `Observer`, `codemap.md`, `/interview`, `/preset`, `_modelArray` fallbacks, and Rust `oh-my-opencode-companion` monitor under `## How Sharbh Surpasses or Uses This`.
 
 ##### 12. `dossiers/omo/README.md`, `design/sharbh.md`, `design/roadmap.md`, `dossiers/README.md`, and Synced Docs (Modify)

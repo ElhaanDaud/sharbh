@@ -54,7 +54,7 @@ Six defects block content-verified blob and torrent distribution in Sharbh today
 
 * **No consumer BitTorrent GUI client:** Sharbh does not replace Transmission or qBittorrent on desktop, web, mobile, or TV.
 * **No `librqbit 9.1.0` linkage:** Sharbh excludes `librqbit 9.1.0` from default and feature builds per [ADR-0016](../adr/0016-blobs.md).
-* **No clean-room BitTorrent wire engine in `v0.3.0`:** A native `MIT` `BEP 52` peer-wire engine stays a gated Phase 5 option behind `--features blob-bt`.
+* **No clean-room BitTorrent wire engine in `v0.3.0`:** A native `Apache-2.0` `BEP 52` peer-wire engine stays a gated Phase 5 option behind `--features blob-bt`.
 * **No multi-KiB `.torrent` files or binary weights in Git:** `.git/objects` never stores binary blobs or large piece arrays.
 * **No autonomous agent fetches of arbitrary magnets or trackers:** AI agents never dial unverified `magnet:` URIs or untrusted repository trackers.
 * **No 45th runtime crate:** `srx-blob` compiles as a feature-gated `[[bin]]` inside `crates/srx-collab`.
@@ -453,7 +453,7 @@ Config follows the `LlmConfig` / `PartialLlmConfig` pattern with `BlobConfig`, `
 
 ## Future Improvements
 
-* **Phase 5 `--features blob-bt` peer-wire engine:** Implement a clean-room `MIT` pure-Rust `BEP 52` peer-wire engine (or adopt a compliant upstream release passing all Phase 0 gates).
+* **Phase 5 `--features blob-bt` peer-wire engine:** Implement a clean-room `Apache-2.0` pure-Rust `BEP 52` peer-wire engine (or adopt a compliant upstream release passing all Phase 0 gates).
 * **Windows AppContainer network filtering:** Upgrade Windows `srx-blob` from `EgressEnforcement::BestEffort` to kernel-level WFP / AppContainer egress rules.
 * **Dedicated team seed anchor mode (`srx-blob --anchor`):** Provide a headless NAS/CI container profile for persistent `LanVpnMesh` pinning and warn on `import --private` when no anchor is configured.
 * **Multi-file safetensors model indexing:** Extend `WeightCasStore` beyond single-file `.gguf` weights so multi-shard safetensors bundles in CAS bind to local inference engines.
@@ -503,7 +503,7 @@ Reproducible scratch crate preserved outside the workspace verified:
 
 ### Phase 5 (Optional / Default-Off `--features blob-bt`): Future BitTorrent Peer-Wire Backend
 
-16. Only after a clean-room `MIT` engine or compliant upstream release passes all Phase 0 gates (`cargo deny --features blob-bt check`, post-DNS IP-class dialer, piece rejection before `Have`), add `crates/srx-collab/src/bt.rs` with `dht = None` and `disable_local_service_discovery = true` on all `private = true` swarms, disabling `udp://` trackers unless socket-verified.
+16. Only after a clean-room `Apache-2.0` engine or compliant upstream release passes all Phase 0 gates (`cargo deny --features blob-bt check`, post-DNS IP-class dialer, piece rejection before `Have`), add `crates/srx-collab/src/bt.rs` with `dht = None` and `disable_local_service_discovery = true` on all `private = true` swarms, disabling `udp://` trackers unless socket-verified.
 
 ### Verification Plan
 

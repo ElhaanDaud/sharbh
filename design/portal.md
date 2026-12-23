@@ -233,7 +233,7 @@ Each surface owns disjoint routes and distinct `<link rel="canonical">` URLs. Al
 | `/tools/` | Pure-CSS radio-pill Verdict/Track filter over `450`-row table (`Cmd+F` searches visible rows) + `24` static `/tools/verdict/<tier>/` and `/tools/track/<id>/` pages; pinned 4-tier verdict legend. | Links rows to `/audit/<slug>/` on GitHub Pages (with GitHub fallback). | `srx-docgen`, `features/ledger.yaml` |
 | `/matrix/` | Sticky-first-column scrollable tables (`106` rows across `3` matrices: capability, token-saving, auth-rotation). | Same. | `features/matrix.md` |
 | `/roadmap/` and `/downloads/` | `44`-crate milestone timeline; pre-GA `/downloads/` card when `--release-manifest` is absent. | Signed OS download cards (`SHA256SUMS` + `ssh-keygen -Y verify`) linked to GitHub Releases. | `design/roadmap.md`, verified `--release-manifest` |
-| `/brand/` | Side-by-side dark/light 10-token swatches + pure-CSS `:has(:checked)` preview toggle, `brand/assets/*` downloads, Sharbh `MIT` vector IR icon grid. | Migrates token source to `brand/tokens.toml` once [brand.md](./brand.md) lands. | `brand/ICONOGRAPHY.md`, `brand/assets/*` |
+| `/brand/` | Side-by-side dark/light 10-token swatches + pure-CSS `:has(:checked)` preview toggle, `brand/assets/*` downloads, Sharbh `Apache-2.0` vector IR icon grid. | Migrates token source to `brand/tokens.toml` once [brand.md](./brand.md) lands. | `brand/ICONOGRAPHY.md`, `brand/assets/*` |
 | `/learn/` and `/learn/<persona>/` | Four role reading tracks (`intern`, `developer`, `architect`, `manager`) over canonical docs. | Complete chapters from `learn/{intern,developer,architect,manager}.md`. | Compiled track manifest (Phase 1); `learn/*.md` (Phase 2) |
 | `/learn/play/` and `/learn/play/<game>/` | Four pure-HTML/CSS interactive drills (`cedar`, `tokens`, `lattice`, `undo`) with `:checked`/`:has()` feedback, CSS score counter, and `<details><summary>` fallback. Optional `--arcade-dir` adds progressive WebGL2 enhancement on `cedar` ([arcade.md](./arcade.md)). | Links to live kernel labs on `app.sharbh.dev` at `v0.3.0`. | `crates/srx-site/scenarios/*.json` |
 | `/404.html`, `/robots.txt`, `/sitemap.xml`, `/_headers`, `/build-manifest.json` | Emitted in Phase 1 with rooted asset paths and strict `script-src 'none'` `_headers`. | Same. | `srx-site` |
@@ -335,7 +335,7 @@ Each surface owns disjoint routes and distinct `<link rel="canonical">` URLs. Al
 
 ### Accessibility and Rollback
 
-* Enforce [brand/ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) Section 2 dark/light tokens (`>= 4.5:1` text, `>= 3:1` icons, `>= 7:1` focus rings, `prefers-reduced-motion`, `prefers-contrast: more`), pairing every badge with a first-party `MIT` icon and text label.
+* Enforce [brand/ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) Section 2 dark/light tokens (`>= 4.5:1` text, `>= 3:1` icons, `>= 7:1` focus rings, `prefers-reduced-motion`, `prefers-contrast: more`), pairing every badge with a first-party `Apache-2.0` icon and text label.
 * Frame dark-only raster banners (`hero.jpg`, `face.jpg`) in dark containers in light mode; wrap wide tables in `<div class="table-scroll" tabindex="0">` with sticky first column.
 * Roll back `sharbhdev.github.io/sharbh` by re-running `pages.yml` on the prior passing commit; roll back `sharbh.dev` via Cloudflare Pages deployment rollback or re-running `website.yml` on the prior passing commit.
 
@@ -419,7 +419,7 @@ Existing repository files use relative Markdown links; new files use exact repos
 
 ##### 9. `crates/srx-site/src/theme.rs` and `crates/srx-site/assets/tokens.css` (Create)
 * Check in `crates/srx-site/assets/tokens.css` defining all 10 dark/light tokens from [brand/ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) Section 2 plus derived `--srx-border` (`#30363D` / `#D0D7DE`), WCAG AA CTA contrast (`#0D1117` on `#EA580C`, `#FFFFFF` on `#C2410C`), focus rings, reduced motion, and pure-CSS `:checked`/`:has()` rules for `/tools/`, `/research/`, `/brand/`, and `/learn/play/*`.
-* Render the `24` portal icons (`check`, `x`, `shield`, `shield-alert`, `layers`, `book-open`, `gamepad-2`, `search`, `external-link`, `github`, `download`, `sun`, `moon`, `sun-moon`, `terminal`, `cpu`, `arrow-right`, `palette`, `file-text`, `compass`, `lock`, `git-branch`, `zap`, and `sparkles`) from the shared `MIT` vector IR (`crates/srx-icons/src/{ir,ui_icons}.rs`), superseding the initial Phase 0 `Lucide` `v0.511.0` vendoring.
+* Render the `24` portal icons (`check`, `x`, `shield`, `shield-alert`, `layers`, `book-open`, `gamepad-2`, `search`, `external-link`, `github`, `download`, `sun`, `moon`, `sun-moon`, `terminal`, `cpu`, `arrow-right`, `palette`, `file-text`, `compass`, `lock`, `git-branch`, `zap`, and `sparkles`) from the shared `Apache-2.0` vector IR (`crates/srx-icons/src/{ir,ui_icons}.rs`), superseding the initial Phase 0 `Lucide` `v0.511.0` vendoring.
 * Copy `brand/assets/*` into `<out>/assets/brand/`.
 
 ##### 10. `crates/srx-site/src/learn.rs` and `crates/srx-site/scenarios/{cedar,tokens,lattice,undo}.json` (Create)

@@ -11,7 +11,7 @@
 
 ## Overview
 
-Sharbh is a modular, local-first, pure-Rust Agentic Development Environment (ADE) under the `MIT` license. It unifies terminal multiplexing, code editing, multi-agent orchestration, verification, version control, collaboration, and voice input in one runtime.
+Sharbh is a modular, local-first, pure-Rust Agentic Development Environment (ADE) under the `Apache-2.0` license. It unifies terminal multiplexing, code editing, multi-agent orchestration, verification, version control, collaboration, and voice input in one runtime.
 
 One resident daemon (`srxd`) coordinates crash-isolated OS peers (`srx-pty`, `srx-oracle`) and lazy workers. It serves six client surfaces: `CLI`/`TUI`, desktop `GUI` (macOS, Windows, Linux), `Web`, `Mobile`, `Tablet`, and `TV`. Default startup needs no configuration, Docker, Kubernetes, or SaaS accounts.
 
@@ -48,7 +48,7 @@ Audits of 433 dossiers ([INDEX.md](../dossiers/README.md)), three checked-out re
 * **Parallel worktree collisions:** Concurrent agents collide on fixed localhost ports (`EADDRINUSE`), shared databases, untracked `.env` files, and interface conflicts.
 * **Fragile terminal and review UX:** Daemon restarts terminate live shells, and `tmux` layers break Kitty protocols. Stale review banners remain after commits, and mobile approvals omit impact scope.
 * **Vendor lock-in and paid SaaS:** Tools route BYOK keys through vendor clouds and block `localhost` models. They swap models without notice and lock issues behind paid servers.
-* **License contamination:** Common tools mix `AGPL`, `GPL`, `MPL-2.0`, `ELv2`, and `SUL-1.0` code that blocks `MIT` redistribution.
+* **License contamination:** Common tools mix `AGPL`, `GPL`, `MPL-2.0`, `ELv2`, and `SUL-1.0` code that blocks `Apache-2.0` redistribution.
 
 Sharbh replaces these separate stacks with clean-room pure-Rust binaries under a permissive SPDX allowlist, `Cedar` policy, and deterministic verification lanes.
 
@@ -59,7 +59,7 @@ Sharbh replaces these separate stacks with clean-room pure-Rust binaries under a
 * **Zero secret exposure:** Inject API credentials only at the scoped reverse proxy (`ScopedReverseProxy` default; opt-in `OptInLocalCaMitm`) with IPv4/IPv6 SSRF guards. Pass zero long-lived bearer keys to child environments.
 * **Deterministic verification precedence:** Isolate blind holdouts in `srx-oracle` under `SHA-384` read-only custody. Enforce `Bucket D` over `Bucket N`, `DiffScopeCeiling`, `AssertionBalanceGate`, and `VerifyLane 2` mutations.
 * **Fail-closed sensible defaults:** Start in `PairXp` × `SandboxTier 2` × `AirgapLocal` with `telemetry.otlp.enabled = false`. Report OS airgap capability explicitly via `EgressEnforcement`.
-* **Clean license and safety boundary:** Keep core code under single `MIT` `LICENSE`. Permit only allowlisted SPDX crates and ban `MPL-2.0` (`UniFFI`, `cbindgen`).
+* **Clean license and safety boundary:** Keep core code under sole `Apache-2.0` `LICENSE` ([ADR-0019](../adr/0019-licensing.md)). Permit only allowlisted SPDX crates and ban `MPL-2.0` (`UniFFI`, `cbindgen`).
 * **Six-surface parity without SaaS:** Support six client surfaces over one framed `srx-proto` contract. Sync docs and issues in Git and transfer blobs with `BEP 52`/`BEP 27`.
 * **Wishlist completeness:** Address all 14 new internet gaps (`W-01`–`W-14`) and 12 upgrades (`U-01`–`U-12`) from [wishlist.md](../features/wishlist.md).
 * **Offline no-dependency startup:** Run local workflows with zero Docker, zero Kubernetes, zero `NATS`, and zero cloud logins.
@@ -84,7 +84,7 @@ Each open question lists its structural disposition and blocked plan item. `VERS
 * **Q3 — `Seatbelt` vs `apple/containerization` [blocks macOS default]:** Dispatch by workload: Linux/untrusted jobs use `Tier1MicroVm` (`Strict`). Native Xcode/Metal uses `Tier2OsSandbox` (`BestEffort`).
 * **Q4 — `libghostty-vt` prebuilt archives [`ADR-0005`, blocks `ci.yml`]:** Unify optional C-ABI archives (`libghostty-vt`, `libonnxruntime`, and `cvc5` `BSD-3-Clause` binary) under one SHA-256 and `sigstore` manifest.
 * **Q5 — `Unicode-3.0` SPDX allowlist [Resolved]:** [AGENTS.md](../AGENTS.md) permits `Unicode-3.0` strictly for transitive data-table crates with `NOTICE` attribution via `[[licenses.exceptions]]`.
-* **Q6 — C-ABI binding drift [blocks `srx-mobile`]:** Limit `srx-mobile` to coarse length-prefixed `srx-proto` `postcard` frames plus `srx_abi_version() -> u32`. Verify headers with a `MIT` `build.rs` test.
+* **Q6 — C-ABI binding drift [blocks `srx-mobile`]:** Limit `srx-mobile` to coarse length-prefixed `srx-proto` `postcard` frames plus `srx_abi_version() -> u32`. Verify headers with an `Apache-2.0` `build.rs` test.
 * **Q7 — `16 GB` local LLM weights [blocks `srx-llm` manifest]:** Use mutually exclusive `ResourceLeaseBroker` slots (`embed_small <= 150 MB`, `predict_tiny <= 1.5 GB`, `compact_small <= 4 GB`, `voice_stt <= 2 GB`).
 
 ## Critical User Journeys (CUJs)
@@ -337,7 +337,7 @@ Each rationale states concrete technical, license, or scope trade-offs grounded 
 * **I. Global mutable shared agent memory:** Rejected because parallel writers cause races, stale reads, and `409`-conflict loops ([wishlist.md](../features/wishlist.md)).
 * **J. UI, CRDT, VT, and transport defaults:** `ADR-0001` defers `iced`/`floem`/`rune` behind `gpui`. `ADR-0002` replaces custom CRDTs with `loro`. `ADR-0005` uses `alacritty_terminal` and optional `libghostty-vt`. `ADR-0006` selects `opencode-ai` over `LiteLLM` (2026 CVEs).
 * **K. Disqualified external projects:** Excluded projects include `LiteLLM` (2026 CVEs), `CodeQL` (OSI-only CI), and `DoltgreSQL` (no C extensions). Copyleft or `BlueOak` exclusions include `Smithery`, `Renovate`, `bacon`, `unsloth_cli`, `Piper TTS`, `espeak-ng`, and `ste_checker`. Note: `agentgateway` (`Apache-2.0`, binary-only) is **optional `Interop`**, not disqualified ([agentgateway dossier](../dossiers/agentgateway/README.md)).
-* **L. Dual `MIT OR Apache-2.0` root license:** Rejected to keep one root `LICENSE` (`MIT`) matching [AGENTS.md](../AGENTS.md) and simple contributor terms, trading off Apache-2.0's explicit patent clause.
+* **L. Dual `MIT OR Apache-2.0` root license:** Rejected to keep one root `LICENSE` (sole `Apache-2.0` per [ADR-0019](../adr/0019-licensing.md)) matching [AGENTS.md](../AGENTS.md) with an explicit patent grant and simple DCO contributor terms.
 * **M. Python monolith core:** Rejected because large Python trees suffer dependency cycles, GIL contention, slow startup, and non-constant-time crypto paths.
 
 ## Risks, Limits, and Mitigations
@@ -381,7 +381,7 @@ Each rationale states concrete technical, license, or scope trade-offs grounded 
 
 ## Detailed Implementation Plan
 
-This plan lists every crate, binary, config, and test file for Sharbh under `MIT`, Rust Edition `2024`, Cargo resolver `3`, stable `1.100.x`, and MSRV `1.92.0+`. No code appears here; normative signatures live in [specs/README.md](../specs/README.md).
+This plan lists every crate, binary, config, and test file for Sharbh under `Apache-2.0`, Rust Edition `2024`, Cargo resolver `3`, stable `1.100.x`, and MSRV `1.92.0+`. No code appears here; normative signatures live in [specs/README.md](../specs/README.md).
 
 ### Incremental Topological Build Order (Concentric Rings)
 
@@ -398,7 +398,7 @@ All items in Sections 2–9 are `(Create)` unless marked `(Existing)` or `(Modif
 
 #### 1. Workspace Root, Policy, Supply Chain, and CI
 
-* `Cargo.toml` (Create) — Resolver `3`, incremental Ring 0–3 `members`, metadata (`0.0.1`, `MIT`, Edition `2024`), strict lints, pinned allowlisted deps.
+* `Cargo.toml` (Create) — Resolver `3`, incremental Ring 0–3 `members`, metadata (`0.0.1`, `Apache-2.0`, Edition `2024`), strict lints, pinned allowlisted deps.
 * `Cargo.lock` (Create, generated) — Offline lockfile including `gpui` pin (`Q2`).
 * `deny.toml` (Create) — SPDX allowlist (`Unicode-3.0` scoped exception per `Q5`, `ring` clarify, scoped `CDLA-Permissive-2.0` for `webpki-roots >= 0.26.11`), bans `openssl-sys`/`webpki-roots <0.26`/`uniffi`/`cbindgen`/`bolero-kani`/`z3-sys/gh-release`.
 * `rustfmt.toml` (Create) — Edition `2024`, `max_width = 100`, Unix newlines.
@@ -474,7 +474,7 @@ All items in Sections 2–9 are `(Create)` unless marked `(Existing)` or `(Modif
 
 #### 9. Six Client Surfaces, Editor, Design Host, and Icons ([specs/surfaces.md](../specs/surfaces.md))
 
-* `crates/srx-icons/Cargo.toml` and `src/{ir,trinity_vectors,ui_icons,file_icons,nerd_vectors,lib}.rs` — First-party `MIT` `0.25 px` vector IR (`734` icons), SVG marks, ASCII/BMP fallbacks.
+* `crates/srx-icons/Cargo.toml` and `src/{ir,trinity_vectors,ui_icons,file_icons,nerd_vectors,lib}.rs` — First-party `Apache-2.0` `0.25 px` vector IR (`734` icons), SVG marks, ASCII/BMP fallbacks.
 * `crates/srx-editor/Cargo.toml` and `src/{lib,buffer,height,cursor,modal,which_key,goto,syntax,diff,tab_policy}.rs` — `ropey` (`u64`), ported `rscode/diff`, native `tree-sitter` `TokenStore` (zero `wasmtime`), optional `syntect` (zero `onig`), `CUA`/`Vim`/`Helix`, `TabArbitrationPolicy` (`U-03`).
 * `crates/srx-tui/Cargo.toml` and `src/{main,lib,sparkline,context_view}.rs` — `Ratatui`, `ResourceSparkline` (`U-10`), `/context` (`U-07`).
 * `crates/srx-webview/Cargo.toml` and `src/{main,lib,ipc,preview}.rs` — Lazy `v0.2.0` out-of-process OS WebView worker (visual PDF, embedded browser, zero `libwebkit`/`libgtk`/`WebView2` in `srx-ui`).

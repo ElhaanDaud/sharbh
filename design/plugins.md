@@ -48,7 +48,7 @@ Sharbh stages delivery without manifest rewrites:
 Sharbh currently splits extensibility across four competing schemas and runtimes:
 
 1. **Schema fragmentation:** On `origin/main`, the workspace already holds `srx_mcp::customizations::PluginBundleManifest` (`plugin.json`), `srx_wit::manifest::PluginManifest` (`Ed25519` + `SigstorePin`), `srx_proto::hub::HubManifest`/`HubDsseEnvelope`, and `srx_verify::dsse::DsseEnvelope`.
-2. **Runtime and license constraints:** Rival hosts rely on Node/Bun JavaScript processes, native `.dylib`/`.so` libraries, or mandatory SaaS marketplaces. Those choices violate Sharbh's `<50 MiB` `srxd` idle-RSS budget, `AirgapLocal` default, clean-room `MIT` boundary, and `Cedar` confinement rules.
+2. **Runtime and license constraints:** Rival hosts rely on Node/Bun JavaScript processes, native `.dylib`/`.so` libraries, or mandatory SaaS marketplaces. Those choices violate Sharbh's `<50 MiB` `srxd` idle-RSS budget, `AirgapLocal` default, clean-room `Apache-2.0` boundary, and `Cedar` confinement rules.
 3. **Supply-chain exposure (`OWASP ASI04`):** Unpinned packages, forgeable Git commit dates, unsafe archive extraction, raw YAML ambiguity, and auto-activated repo files create prompt-injection, TOCTOU, and revocation-rollback defects.
 4. **Live codebase gaps:** `crates/srx-policy/src/engine.rs` overloads `peer_verified` on `Srx::Plugin` principals (lines `328`–`339`, line `336`) and hardcodes `signed = false` on `Srx::Plugin` resources (line `385`, line `391`). `crates/srx-proto/src/version.rs` allocates `CapFlags` bits `16` and `17`, which [specs/proto.md](../specs/proto.md) omits. [specs/kernel.md](../specs/kernel.md) has no plugin trust tables and drifts on table count (`54` vs. live `57`).
 
@@ -316,7 +316,7 @@ flowchart LR
 
 ### Go-to-Market (GTM) Strategy
 
-* **Phase 1 (`v0.1.0` Developer Wedge):** Ship zero-config `srx plugin init/validate/install` for solo developers migrating `SKILL.md` and `MCP` packs with `0 MiB` idle RAM and clean-room `MIT` licensing.
+* **Phase 1 (`v0.1.0` Developer Wedge):** Ship zero-config `srx plugin init/validate/install` for solo developers migrating `SKILL.md` and `MCP` packs with `0 MiB` idle RAM and clean-room `Apache-2.0` licensing.
 * **Phase 2 (`v0.2.0` Team and Airgap Adoption):** Ship `.srx/plugins.toml` committed-`HEAD` sharing, `Sharbh Hub` static Git sparse-index (`ADR-0014`), `[plugins.mirrors]`, and declarative `srx plugin import` (`--from claude|cursor|antigravity|codex`) to reduce migration friction.
 * **Phase 3 (`v0.4.0` Enterprise Platform):** Unlock signed `WASI 0.3` `HubArtifactClass::WasiPlugin` distribution, OCI mirrors, and offline Sigstore roots for regulated engineering organizations.
 

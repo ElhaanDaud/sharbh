@@ -11,7 +11,7 @@
 
 ## 1. Purpose and Scope
 
-Sharbh ships a first-party, clean-room `MIT` Nerd Font suite built in pure Rust (`crates/srx-font`). The suite generates both **Normal** (proportional UI sans) and **Mono** (fixed-width coding monospace) TrueType (`.ttf`) fonts. It also emits standalone `Symbols` fallback fonts and provides a pure-Rust `.ttf` patcher for permissive base fonts such as `BSD-3-Clause` `Go` and `Go Mono`.
+Sharbh ships a first-party, clean-room `Apache-2.0` Nerd Font suite built in pure Rust (`crates/srx-font`). The suite generates both **Normal** (proportional UI sans) and **Mono** (fixed-width coding monospace) TrueType (`.ttf`) fonts. It also emits standalone `Symbols` fallback fonts and provides a pure-Rust `.ttf` patcher for permissive base fonts such as `BSD-3-Clause` `Go` and `Go Mono`.
 
 Core rules govern this suite:
 
@@ -128,9 +128,9 @@ All 14 binaries emit TrueType hinting tables (`gasp` v1, `cvt ` with 9 entries i
 ## 5.1 Desktop Sidecar Loading and Packaging (`VER-SURF-64`)
 
 * **`srx-ui` runtime audit (`crates/srx-kit/src/fonts.rs`, re-exported in `crates/srx-ui/src/fonts.rs`):** Loads `sharbh-nf`, `sharbh-nf-mono`, and `sharbh-go` sidecars on demand (honoring `SRX_FONT_DIR` first), checks `SFNT` checksums and `name` IDs (`0`, `8`, `10`, `13`, `14`), verifies optional `MANIFEST.toml` SHA-256 digests, and falls back to `system-native` on failure.
-* **`srx` CLI and `srx-tui` integration:** `srx doctor` reports `font_profile`, `effective_font_profile`, `verified_sidecar_count`, `font_fallback_reason`, and `icon_mode` without logging raw OS font names. `srx font {status,check,preview,install,specimen}` audits, previews, and installs verified `MIT` sidecars. `srx-tui::verify_nerd_font_glyph_palette` checks all `55` unique `U+E900..=U+E936` PUA specs while `--ascii-icons`, `NO_COLOR`, and `TERM=dumb` force `IconMode::AsciiOnly`.
-* **Cross-OS desktop packagers:** `crates/srx-xtask/src/package/` stages all 14 `MIT` `.ttf` files plus `MANIFEST.toml` into macOS `Contents/Resources/Fonts/` (`ATSApplicationFontsPath`), Linux `usr/share/fonts/sharbh/`, and Windows `fonts\` (`scripts/sharbh.wxs` `SharbhFontFiles`). `srx-web`, `srx-cli`, `srx-mobile`, and `srx-relay` stay at `0 B`.
-* **Standalone font release archive:** `cargo xtask package --target fonts` (and `cargo xtask release dist` unless `--skip-fonts` is set) builds `sharbh-fonts-v<VERSION>.tar.gz` (plus `.zip` when `zip` is available) with all 14 `MIT` `.ttf` files, `MANIFEST.toml`, `specimen.html`, `LICENSE`, `NOTICE`, and `README.md`. `release assemble` records it in `SHA256SUMS`, `release-manifest.yaml`, `release-v<VERSION>.json`, and `manifests/homebrew/Casks/font-sharbh-nerd-font.rb`.
+* **`srx` CLI and `srx-tui` integration:** `srx doctor` reports `font_profile`, `effective_font_profile`, `verified_sidecar_count`, `font_fallback_reason`, and `icon_mode` without logging raw OS font names. `srx font {status,check,preview,install,specimen}` audits, previews, and installs verified `Apache-2.0` sidecars. `srx-tui::verify_nerd_font_glyph_palette` checks all `55` unique `U+E900..=U+E936` PUA specs while `--ascii-icons`, `NO_COLOR`, and `TERM=dumb` force `IconMode::AsciiOnly`.
+* **Cross-OS desktop packagers:** `crates/srx-xtask/src/package/` stages all 14 `Apache-2.0` `.ttf` files plus `MANIFEST.toml` into macOS `Contents/Resources/Fonts/` (`ATSApplicationFontsPath`), Linux `usr/share/fonts/sharbh/`, and Windows `fonts\` (`scripts/sharbh.wxs` `SharbhFontFiles`). `srx-web`, `srx-cli`, `srx-mobile`, and `srx-relay` stay at `0 B`.
+* **Standalone font release archive:** `cargo xtask package --target fonts` (and `cargo xtask release dist` unless `--skip-fonts` is set) builds `sharbh-fonts-v<VERSION>.tar.gz` (plus `.zip` when `zip` is available) with all 14 `Apache-2.0` `.ttf` files, `MANIFEST.toml`, `specimen.html`, `LICENSE`, `NOTICE`, and `README.md`. `release assemble` records it in `SHA256SUMS`, `release-manifest.yaml`, `release-v<VERSION>.json`, and `manifests/homebrew/Casks/font-sharbh-nerd-font.rb`.
 * **End-to-end `BSD-3-Clause` `Go` / `Go Mono` patcher (`patch-go`):** `cargo xtask font patch-go --input-dir <dir> --out-dir <dir> [--emit-pairs]` patches `Go-Regular.ttf`, `Go-Bold.ttf`, `Go-Mono.ttf`, and `Go-Mono-Bold.ttf` with strict license checks, emits a `VER-SURF-64`-compatible `MANIFEST.toml`, preserves `BSD-3-Clause` attribution and `post.italicAngle`, and optionally writes all 8 paired outputs.
 
 ---
@@ -149,7 +149,7 @@ All 14 binaries emit TrueType hinting tables (`gasp` v1, `cvt ` with 9 entries i
 
 ### SWOT Analysis
 
-* **Strengths:** Pure `MIT` ownership, zero external crates, bit-for-bit reproducible builds, dual `Normal` and `Mono` outputs, per-glyph Y-axis hinting, `GDEF` v1.0, multi-script `GSUB` (`akhn`, `rphf`, `blwf`, `half`, `vatu`, `cjct`, `pres`), `GPOS` (`kern`, `mark`, `mkmk`), `harfrust`/`skrifa` shaping tests, `516` PUA icons, and built-in `.ttf` patcher.
+* **Strengths:** Pure `Apache-2.0` ownership, zero external crates, bit-for-bit reproducible builds, dual `Normal` and `Mono` outputs, per-glyph Y-axis hinting, `GDEF` v1.0, multi-script `GSUB` (`akhn`, `rphf`, `blwf`, `half`, `vatu`, `cjct`, `pres`), `GPOS` (`kern`, `mark`, `mkmk`), `harfrust`/`skrifa` shaping tests, `516` PUA icons, and built-in `.ttf` patcher.
 * **Weaknesses:** Hand-drawn geometric outlines lack diagonal stem delta tuning and cover a core subset of Nerd Font v3 icon codepoints.
 * **Opportunities:** Expand glyph-level diagonal hinting, add two-consonant Devanagari half-forms, and audit real-device legibility across OSes at Checkpoint `0D`.
 * **Threats:** Terminal emulators with custom cell-height clipping can clip tall Powerline dividers; mitigate with exact `ASCENDER`/`DESCENDER` bounds.
@@ -189,9 +189,9 @@ All 14 binaries emit TrueType hinting tables (`gasp` v1, `cvt ` with 9 entries i
 | GTM Dimension | Strategy Analysis |
 | :--- | :--- |
 | **Target ICP & Buyer** | Terminal and `srx-tui`/`srx-ui` engineers, license-strict maintainers, and `Shulni` (`.sn`) authors needing crisp pipe ligatures. |
-| **Positioning & Messaging** | First-party clean-room `MIT` Nerd Font suite (`Normal`, `Mono`, `Symbols`, `516` PUA icons) with zero `OFL-1.1`, Python, or FontForge debt. |
+| **Positioning & Messaging** | First-party clean-room `Apache-2.0` Nerd Font suite (`Normal`, `Mono`, `Symbols`, `516` PUA icons) with zero `OFL-1.1`, Python, or FontForge debt. |
 | **Distribution & Acquisition Channels** | Versioned `sharbh-fonts` release tarballs, Homebrew font cask, `SHA256SUMS` manifests, `sharbh.dev` Brand Studio showcase, and `srx font` CLI subcommands. |
-| **Pricing, Packaging & Monetization** | Free `MIT` sidecar assets (`0 B` in core crates and `srx-web`). Commercial support or revenue is `Undisclosed` (none). |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` sidecar assets (`0 B` in core crates and `srx-web`). Commercial support or revenue is `Undisclosed` (none). |
 | **Sales Motion & Adoption Loop** | Zero-friction opt-in alongside `system-native` defaults; one config key enables `sharbh-nf` or `sharbh-nf-mono` with `VER-SURF-64` checks. |
 | **Ecosystem, Partnerships & Moats** | Pure-Rust zero-dependency `.ttf` patcher (`srx-font`), exact `U+E900..=U+E936` `srx-icons` parity, and bit-for-bit reproducible builds. |
 | **Retention, Expansion & Risks** | Custom terminal cell clipping and diagonal hinting gaps create adoption friction; mitigate with exact `ASCENDER`/`DESCENDER` bounds and `Checkpoint 0D` audits. |

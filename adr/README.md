@@ -63,8 +63,8 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | [ADR-0014](./0014-platforms.md) | Dedicated Platforms, Signed Hub, and Aggregator Interop | **Accepted** | Sibling-repo `Sharbh Hub` + `Sharbh Gateway` (`metered`/`pack`), `DSSE`+`TUF`, HF & OpenCode Zen/Go `Interop` | `Apache-2.0` | [design/platforms.md](../design/platforms.md) |
 | [ADR-0015](./0015-plugin.md) | Unified Plugin Ecosystem | **Accepted** | `plugin.toml` + `JCS` + `BLAKE3`, `srx-mcp`, `Cedar`, `UiSlotTree`, `ADR-0014` `DSSE`/`TUF`, `WASI 0.3` (`0G`/`v0.4.0`) | `Apache-2.0` / `LLVM-exception` deps | [design/plugins.md](../design/plugins.md) |
 | [ADR-0016](./0016-blobs.md) | Content-Verified Blob and Torrent Distribution | **Accepted** | `iroh 1.7.0` + `iroh-blobs 0.105.0` (`ring`), `hub_download.rs`, `BEP 52` codec (`librqbit 9.1.0` excluded) | `Apache-2.0` / `MIT` deps | [design/blobs.md](../design/blobs.md) |
-| [ADR-0017](./0017-airgap.md) | Zero-RF Air-Gap Operation and Offline Transfer Bundles | **Accepted** | `.srx-depot/` slices (`srx-sys --features depot`), `G17.5` (`3,405 B`), `StreamingSecretScrubber`, `srx-kernel.db` `v6`, `Shulni`/`Prangri` walls | `MIT` | [design/airgap.md](../design/airgap.md) |
-| [ADR-0018](./0018-proximity.md) | Orthogonal BLE 5 Proximity Mesh | **Accepted** | Desktop GATT-only `srx-proximity` (`--features proximity-ble`), `zbus` (`BlueZ`), `WanFrame`/`x25519`/`bao-tree`, `Shulni`/`Prangri` walls | `MIT` | [design/proximity.md](../design/proximity.md) |
+| [ADR-0017](./0017-airgap.md) | Zero-RF Air-Gap Operation and Offline Transfer Bundles | **Accepted** | `.srx-depot/` slices (`srx-sys --features depot`), `G17.5` (`3,405 B`), `StreamingSecretScrubber`, `srx-kernel.db` `v6`, `Shulni`/`Prangri` walls | `Apache-2.0` | [design/airgap.md](../design/airgap.md) |
+| [ADR-0018](./0018-proximity.md) | Orthogonal BLE 5 Proximity Mesh | **Accepted** | Desktop GATT-only `srx-proximity` (`--features proximity-ble`), `zbus` (`BlueZ`), `WanFrame`/`x25519`/`bao-tree`, `Shulni`/`Prangri` walls | `Apache-2.0` / `MIT` deps | [design/proximity.md](../design/proximity.md) |
 | [ADR-0019](./0019-licensing.md) | Sole Apache-2.0 Licensing and Sovereignty | **Accepted** | Sole `Apache-2.0`, `sn-base` `LLVM-exception`, DCO 1.1, explicit `REUSE.toml`, 4-repo HTTPS allowlist | `Apache-2.0` | [design/sovereignty.md](../design/sovereignty.md) |
 | [ADR-0020](./0020-commercial.md) | Commercial Boundary and Zero-Entitlement Open Core | **Accepted** | Zero-entitlement `validate` gate, one-way `sharbh-enterprise`, Phase-1 seams (`0x0076`/`0x0077`, `DSSE`), Act-2 `M4`/`G14` stop-loss | `Apache-2.0` | [design/business.md](../design/business.md) |
 
@@ -108,7 +108,7 @@ flowchart LR
     ADR9["ADR-0009: Two-Track Shulini"] --> S9["Excluded Track B (srx-sn + srx-sbc)"]
     ADR10["ADR-0010: Track A PQC"] --> S10["ring + libcrux + srx-pqc-sys (.a)"]
     ADR11["ADR-0011: Local-First Inference"] --> S11["srxd leases + Phase 1 Interop + Phase 2 srx-llm-local"]
-    ADR12["ADR-0012: MIT Nerd Font Suite"] --> S12["srx-font + Normal/Mono/Symbols TTFs + srx-icons PUA"]
+    ADR12["ADR-0012: Apache-2.0 Nerd Font Suite"] --> S12["srx-font + Normal/Mono/Symbols TTFs + srx-icons PUA"]
     ADR13["ADR-0013: Procedural 3D Arcade"] --> S13["srx-arcade + srx-arcade-sys (WebGL2 airlock)"]
     ADR14["ADR-0014: Dedicated Platforms"] --> S14["Sharbh Hub + Gateway + HF/OpenCode Interop"]
     ADR15["ADR-0015: Unified Plugin Ecosystem"] --> S15["plugin.toml + JCS + UiSlotTree + DSSE/TUF + WASI 0.3"]

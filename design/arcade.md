@@ -292,7 +292,7 @@ The command buffer starts with a fixed `#[repr(C)]` `ArcadeHeader` (`magic: u32`
 
 * **Pros:** Supports pre-authored meshes and baked audio.
 * **Cons:** Breaks the `<= 163_840 B` gzip budget, slows loads, and expands third-party IP license checks.
-* **Decision Trade-Off:** Use procedural geometry and WebAudio oscillator cues for fast loads and clean-room `MIT` provenance.
+* **Decision Trade-Off:** Use procedural geometry and WebAudio oscillator cues for fast loads and clean-room `Apache-2.0` provenance.
 
 ### Alternative C: `Bevy` or `wgpu` Engine Dependencies
 
