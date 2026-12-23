@@ -302,6 +302,8 @@ pub enum LlmError {
     InsufficientMemory { required_mb: u32, budget_mb: u32 },
     #[error("unsupported KV quantization {quant}; expected Q8_0 or Q4_0")]
     UnsupportedKvQuant { quant: String },
+    #[error("unsupported GGUF architecture: {arch}")]
+    UnsupportedModelArch { arch: String },
     #[error("residency transition blocked; retry after {retry_after_ms} ms")]
     ResidencyHysteresisActive { retry_after_ms: u64 },
     #[error("prompt length {bytes} exceeds cap {cap_bytes}")]

@@ -394,11 +394,17 @@ async fn main() -> ExitCode {
                                         *g = None;
                                     }
                                 }
+                                let code = match &err {
+                                    LlmError::UnsupportedModelArch { .. } => {
+                                        "unsupported_model_arch"
+                                    }
+                                    _ => "load_failed",
+                                };
                                 st.send(
                                     CMD_WORKER_LOAD,
                                     Some(req_id),
                                     WorkerEvent::Error {
-                                        code: "load_failed".to_owned(),
+                                        code: code.to_owned(),
                                         message: err.to_string(),
                                     },
                                 )

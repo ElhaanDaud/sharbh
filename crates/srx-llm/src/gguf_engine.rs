@@ -40,6 +40,10 @@ const INSTRUCT_EOT_TOKENS: &[&str] = &[
     "<|end|>",
 ];
 
+fn is_supported_gguf_arch(arch: &str) -> bool {
+    matches!(arch, "llama" | "mistral" | "qwen2" | "qwen3")
+}
+
 /// Returns `true` when `path` is missing or smaller than a real GGUF file (`< 64` bytes).
 ///
 /// Tiny test fixtures stay on `LocalStubEngine`; any real GGUF (`>= 64` bytes) loads strictly
@@ -213,6 +217,9 @@ impl LoadedGgufModel {
             .ok_or_else(|| LlmError::TransportFailed {
                 detail: "gguf missing general.architecture metadata".to_owned(),
             })?;
+        if !is_supported_gguf_arch(&arch) {
+            return Err(LlmError::UnsupportedModelArch { arch });
+        }
 
         let tokenizer = Tokenizer::from_gguf(&ct).map_err(|e| LlmError::TransportFailed {
             detail: format!("load gguf tokenizer: {e}"),
@@ -287,6 +294,7 @@ impl LoadedGgufModel {
                     });
             match metal_res {
                 Ok(w) => (device, w),
+                Err(err @ LlmError::UnsupportedModelArch { .. }) => return Err(err),
                 Err(err) => {
                     eprintln!("srx-llm-local: metal warmup failed ({err}); falling back to cpu");
                     file.seek(SeekFrom::Start(0))
@@ -1044,8 +1052,8 @@ fn load_weights_on_device(
             })?;
             Ok(QuantizedModel::Qwen3(w))
         }
-        other => Err(LlmError::TransportFailed {
-            detail: format!("unsupported GGUF architecture: {other}"),
+        other => Err(LlmError::UnsupportedModelArch {
+            arch: other.to_owned(),
         }),
     }
 }

@@ -702,6 +702,13 @@ fn map_worker_error(code: &str, message: &str) -> LlmError {
             bytes: 0,
             cap_bytes: MAX_WORKER_PROMPT_BYTES,
         },
+        "unsupported_model_arch" => LlmError::UnsupportedModelArch {
+            arch: message
+                .strip_prefix("unsupported GGUF architecture: ")
+                .unwrap_or(message)
+                .to_owned(),
+        },
+        "grammar_rejected" => LlmError::GrammarRejected,
         _ => LlmError::TransportFailed {
             detail: format!("{code}: {message}"),
         },

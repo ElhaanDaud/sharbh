@@ -2326,3 +2326,50 @@ async fn pipe_cli_kv_quant_q4_0_overrides_default_and_reports_telemetry() {
     let _ = child.wait();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn local_worker_returns_unsupported_model_arch_without_crashing() {
+    let dir = temp_test_dir("unsupported-arch");
+    let gguf_path = dir.join("gemma2.gguf");
+    let mut buf = Vec::new();
+    buf.extend_from_slice(b"GGUF");
+    buf.extend_from_slice(&3u32.to_le_bytes()); // version 3
+    buf.extend_from_slice(&0u64.to_le_bytes()); // tensor_count = 0
+    buf.extend_from_slice(&1u64.to_le_bytes()); // kv_count = 1
+    let key = b"general.architecture";
+    buf.extend_from_slice(&(key.len() as u64).to_le_bytes());
+    buf.extend_from_slice(key);
+    buf.extend_from_slice(&8u32.to_le_bytes()); // GGUF_TYPE_STRING
+    let arch = b"gemma2";
+    buf.extend_from_slice(&(arch.len() as u64).to_le_bytes());
+    buf.extend_from_slice(arch);
+    if buf.len() < 128 {
+        buf.resize(128, 0);
+    }
+    std::fs::write(&gguf_path, buf).unwrap_or_else(|e| panic!("write minimal gguf: {e}"));
+
+    let (mut child, client) = spawn_local_worker();
+    let load_res = tokio::time::timeout(
+        Duration::from_secs(15),
+        client.load(gguf_path.to_string_lossy().into_owned()),
+    )
+    .await
+    .unwrap_or_else(|_| panic!("unsupported arch load timed out"));
+    assert!(
+        matches!(load_res, Err(LlmError::UnsupportedModelArch { ref arch }) if arch == "gemma2"),
+        "expected UnsupportedModelArch(gemma2), got {load_res:?}"
+    );
+
+    // Worker stays alive and serves subsequent requests without crash or quarantine.
+    let stub_ok = client
+        .load("nonexistent-stub.gguf".to_owned())
+        .await
+        .unwrap_or_else(|e| panic!("stub load after unsupported arch failed: {e}"));
+    assert!(stub_ok);
+
+    drop(client);
+    let _ = child.kill();
+    let _ = child.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+}

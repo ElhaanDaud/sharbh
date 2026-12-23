@@ -6,6 +6,7 @@
 
 use candle_core::quantized::{GgmlDType, QTensor, gguf_file};
 use candle_core::{DType, Device, Tensor};
+use srx_llm::LlmError;
 use srx_llm::gguf_engine::{KvBackend, LoadedGgufModel};
 use srx_llm::kv::{KvQuant, SLOT_EDIT_PREDICT, SLOT_FOREGROUND};
 use srx_llm::{
@@ -686,5 +687,38 @@ fn gqa_q4_0_kv_runs_cleanly_across_arches_and_reduces_bytes() {
             unc_stats.kv_cache_bytes
         );
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn write_minimal_gguf_with_arch(path: &std::path::Path, arch: &str) {
+    let mut buf = Vec::new();
+    buf.extend_from_slice(b"GGUF");
+    buf.extend_from_slice(&3u32.to_le_bytes()); // version 3
+    buf.extend_from_slice(&0u64.to_le_bytes()); // tensor_count = 0
+    buf.extend_from_slice(&1u64.to_le_bytes()); // kv_count = 1
+    let key = b"general.architecture";
+    buf.extend_from_slice(&(key.len() as u64).to_le_bytes());
+    buf.extend_from_slice(key);
+    buf.extend_from_slice(&8u32.to_le_bytes()); // GGUF_TYPE_STRING
+    buf.extend_from_slice(&(arch.len() as u64).to_le_bytes());
+    buf.extend_from_slice(arch.as_bytes());
+    if buf.len() < 128 {
+        buf.resize(128, 0);
+    }
+    std::fs::write(path, buf).unwrap_or_else(|e| panic!("write minimal gguf: {e}"));
+}
+
+#[test]
+fn gguf_load_fast_fails_unsupported_arch_with_typed_error() {
+    let dir = temp_dir("unsupported-arch");
+    let gguf_path = dir.join("gemma2.gguf");
+    write_minimal_gguf_with_arch(&gguf_path, "gemma2");
+
+    let res = LoadedGgufModel::load(&gguf_path);
+    assert!(
+        matches!(res, Err(LlmError::UnsupportedModelArch { ref arch }) if arch == "gemma2"),
+        "expected UnsupportedModelArch(gemma2), got {:?}",
+        res.err()
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
