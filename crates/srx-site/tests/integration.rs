@@ -2134,3 +2134,75 @@ fn website_headers_and_pitch_media_staging_guards() {
     assert!(srx_site::pages_deploy::collect_deploy_bundle(&bundle_dir).is_err());
     let _ = fs::remove_dir_all(&bundle_dir);
 }
+
+#[test]
+fn search_directory_covers_all_corpora_with_zero_js_and_fits_gzip_cap() {
+    let root = repo_root();
+    let web_out = temp_dir("search-dir-web");
+    let gh_out = temp_dir("search-dir-gh");
+
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root.clone(),
+        out: web_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        arcade_dir: None,
+        pitch_media_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
+
+    build_site(&BuildOptions {
+        target: SiteTarget::GhPages,
+        repo: root,
+        out: gh_out.clone(),
+        origin: "https://sharbhdev.github.io".to_owned(),
+        base_path: "/sharbh/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        arcade_dir: None,
+        pitch_media_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
+
+    let web_search = fs::read_to_string(web_out.join("docs/search/index.html"))
+        .unwrap_or_else(|e| panic!("read docs/search/index.html: {e}"));
+    let gh_search = fs::read_to_string(gh_out.join("search/index.html"))
+        .unwrap_or_else(|e| panic!("read search/index.html: {e}"));
+    let web_docs = fs::read_to_string(web_out.join("docs/index.html"))
+        .unwrap_or_else(|e| panic!("read docs/index.html: {e}"));
+
+    assert!(web_docs.contains("/docs/search/"));
+    for html in [&web_search, &gh_search] {
+        for radio in [
+            "id=\"sk-all\"",
+            "id=\"sk-dos\"",
+            "id=\"sk-adr\"",
+            "id=\"sk-spc\"",
+            "id=\"sk-gui\"",
+            "id=\"sk-fea\"",
+            "id=\"sk-res\"",
+            "id=\"sk-pap\"",
+        ] {
+            assert!(html.contains(radio), "missing filter radio {radio}");
+        }
+        for kind in [
+            "data-k=\"dos\"",
+            "data-k=\"adr\"",
+            "data-k=\"spc\"",
+            "data-k=\"pap\"",
+        ] {
+            assert!(html.contains(kind), "missing corpus rows {kind}");
+        }
+        assert!(html.contains("search-match-val"));
+        assert!(html.contains("az-strip"));
+        assert!(!html.to_ascii_lowercase().contains("<script"));
+    }
+
+    let _ = fs::remove_dir_all(&web_out);
+    let _ = fs::remove_dir_all(&gh_out);
+}

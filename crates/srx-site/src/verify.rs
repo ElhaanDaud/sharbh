@@ -241,7 +241,8 @@ pub fn verify_site(
             || rel_out.starts_with("tools/")
             || rel_out.starts_with("matrix/")
             || rel_out.starts_with("roadmap/")
-            || rel_out.starts_with("research/");
+            || rel_out.starts_with("research/")
+            || rel_out.starts_with("search/");
         if !is_raw_corpus_page {
             let visible = strip_style_and_svg(&html);
             let jargon = check_public_jargon_text(&rel_out, &visible);

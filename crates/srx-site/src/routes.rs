@@ -935,11 +935,16 @@ fn render_docs_hub(
         + data.adr_docs.len()
         + data.feature_docs.len()
         + data.research_briefs.len();
+    let search_route = match target {
+        SiteTarget::Website => "/docs/search/",
+        SiteTarget::GhPages => "/search/",
+    };
     let mut s = format!(
         "<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Docs</p>\n\
 <div class=\"eyebrow\">{} FULL IN-SITE DOCUMENTATION &middot; {total_docs} RENDERED PAGES</div>\n\
 <h1>Sharbh Documentation Hub</h1>\n\
 <p class=\"lead\">Filter by role lens below. Every guide, crate spec, ADR, feature spec, and research brief renders in-site with syntax highlighting, compiled Mermaid SVGs, and TOC sidebars.</p>\n\
+<div class=\"btn-row docs-search-cta\"><a class=\"btn btn-primary\" href=\"{}\">{} Search All Corpora</a></div>\n\
 <input class=\"filter-input\" type=\"radio\" name=\"rl\" id=\"rl-all\" checked>\
 <input class=\"filter-input\" type=\"radio\" name=\"rl\" id=\"rl-intern\">\
 <input class=\"filter-input\" type=\"radio\" name=\"rl\" id=\"rl-dev\">\
@@ -953,7 +958,9 @@ fn render_docs_hub(
 <label class=\"filter-pill\" for=\"rl-pm\">Product Manager</label>\
 </div>\n<div class=\"grid grid-3 docs-lens-grid spotlight-grid\">\n",
         resolver.href("/"),
-        icon("book-open")
+        icon("book-open"),
+        resolver.href(search_route),
+        icon("search")
     );
     let sections: &[(&str, &str, &str, &[DocPage])] = &[
         ("Guide", p.guides, "intern dev arch pm", &data.guide_docs),
@@ -1402,6 +1409,12 @@ fn build_gh_pages(
         "research/references.bib".to_owned(),
         build_references_bib(data),
     );
+    insert(
+        "/search/",
+        "Search Directory",
+        "Zero-JavaScript cross-corpus directory across dossiers, ADRs, specs, guides, features, and verified papers.",
+        &render_search_directory(SiteTarget::GhPages, data, &p, resolver, dossier_link_mode),
+    );
 
     let audit_body = render_tool_explorer(
         data,
@@ -1781,6 +1794,12 @@ fn build_website(
         "Documentation Hub",
         "Read every Sharbh guide, spec, ADR, feature doc, and research brief in-site.",
         &render_docs_hub(SiteTarget::Website, data, &p, resolver),
+    );
+    insert(
+        "/docs/search/",
+        "Search Directory",
+        "Zero-JavaScript cross-corpus directory across dossiers, ADRs, specs, guides, features, and verified papers.",
+        &render_search_directory(SiteTarget::Website, data, &p, resolver, dossier_link_mode),
     );
     insert(
         &format!("{}/", p.guides),
@@ -2375,6 +2394,233 @@ fn render_tools_table(
     link_mode: DossierLinkMode,
 ) -> String {
     render_tools_table_indexed(rows, resolver, link_mode, false).0
+}
+
+fn truncate_chars(raw: &str, max: usize) -> String {
+    let trimmed = raw.trim();
+    if trimmed.chars().count() > max {
+        let mut out: String = trimmed.chars().take(max).collect();
+        out.push_str("...");
+        out
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+struct SearchEntry {
+    kind_code: &'static str,
+    kind_label: &'static str,
+    pill_class: &'static str,
+    title: String,
+    meta: String,
+    href: String,
+    external: bool,
+}
+
+fn render_search_directory(
+    target: SiteTarget,
+    data: &SiteData,
+    p: &DocPrefix,
+    resolver: &UrlResolver,
+    link_mode: DossierLinkMode,
+) -> String {
+    let mut entries = Vec::with_capacity(
+        data.tools.len()
+            + data.adr_docs.len()
+            + data.specs_docs.len()
+            + data.guide_docs.len()
+            + data.feature_docs.len()
+            + data.research_briefs.len()
+            + data.catalog.papers.len(),
+    );
+
+    for r in &data.tools {
+        let (href, external) = match link_mode {
+            DossierLinkMode::GitHub => (
+                format!(
+                    "https://github.com/SharbhDev/sharbh/blob/main/{}",
+                    r.dossier_path
+                ),
+                true,
+            ),
+            DossierLinkMode::LocalAudit => (resolver.href(&format!("/audit/{}/", r.slug)), false),
+            DossierLinkMode::LocalTools => (resolver.href(&format!("/tools/{}/", r.slug)), false),
+        };
+        entries.push(SearchEntry {
+            kind_code: "dos",
+            kind_label: "Dossier",
+            pill_class: "status-pill--accent",
+            title: r.name.clone(),
+            meta: format!("{} · {}", r.verdict, r.subtrack_id),
+            href,
+            external,
+        });
+    }
+    for d in &data.adr_docs {
+        entries.push(SearchEntry {
+            kind_code: "adr",
+            kind_label: "ADR",
+            pill_class: "status-pill--info",
+            title: d.title.clone(),
+            meta: truncate_chars(&d.summary, 64),
+            href: resolver.href(&format!("{}/{}/", p.adr, d.slug)),
+            external: false,
+        });
+    }
+    for d in &data.specs_docs {
+        entries.push(SearchEntry {
+            kind_code: "spc",
+            kind_label: "Spec",
+            pill_class: "status-pill--ok",
+            title: d.title.clone(),
+            meta: truncate_chars(&d.summary, 64),
+            href: resolver.href(&format!("{}/{}/", p.specs, d.slug)),
+            external: false,
+        });
+    }
+    for d in &data.guide_docs {
+        let route = if target == SiteTarget::Website && d.slug == "roadmap" {
+            "/roadmap/".to_owned()
+        } else {
+            format!("{}/{}/", p.guides, d.slug)
+        };
+        entries.push(SearchEntry {
+            kind_code: "gui",
+            kind_label: "Guide",
+            pill_class: "status-pill--info",
+            title: d.title.clone(),
+            meta: truncate_chars(&d.summary, 64),
+            href: resolver.href(&route),
+            external: false,
+        });
+    }
+    for d in &data.feature_docs {
+        let route = if target == SiteTarget::Website && d.slug == "matrix" {
+            "/matrix/".to_owned()
+        } else {
+            format!("{}/{}/", p.features, d.slug)
+        };
+        entries.push(SearchEntry {
+            kind_code: "fea",
+            kind_label: "Feature",
+            pill_class: "status-pill--ok",
+            title: d.title.clone(),
+            meta: truncate_chars(&d.summary, 64),
+            href: resolver.href(&route),
+            external: false,
+        });
+    }
+    for d in &data.research_briefs {
+        entries.push(SearchEntry {
+            kind_code: "res",
+            kind_label: "Brief",
+            pill_class: "status-pill--info",
+            title: d.title.clone(),
+            meta: truncate_chars(&d.summary, 64),
+            href: resolver.href(&format!("{}/{}/", p.research, d.slug)),
+            external: false,
+        });
+    }
+    for paper in &data.catalog.papers {
+        let year: String = paper.published.chars().take(4).collect();
+        entries.push(SearchEntry {
+            kind_code: "pap",
+            kind_label: "Paper",
+            pill_class: "status-pill--info",
+            title: paper.title.clone(),
+            meta: format!("{} · {year}", paper.domain),
+            href: sanitize_external_url(&paper.abs_url),
+            external: true,
+        });
+    }
+
+    entries.sort_by(|a, b| {
+        a.title
+            .to_ascii_lowercase()
+            .cmp(&b.title.to_ascii_lowercase())
+            .then_with(|| a.kind_code.cmp(b.kind_code))
+            .then_with(|| a.href.cmp(&b.href))
+    });
+
+    let total = entries.len();
+    let breadcrumb = match target {
+        SiteTarget::Website => format!(
+            "<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / <a href=\"{}\">Docs</a> / Search</p>\n",
+            resolver.href("/"),
+            resolver.href("/docs/")
+        ),
+        SiteTarget::GhPages => format!(
+            "<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Search</p>\n",
+            resolver.href("/")
+        ),
+    };
+
+    let mut s = format!(
+        "{breadcrumb}\
+<h1>Unified Corpus Search Directory ({total} Items)</h1>\n\
+<p class=\"lead\">Filter across dossiers, ADRs, specs, guides, features, and verified papers with pure CSS and zero JavaScript. Use browser find (Ctrl+F or Cmd+F) for instant text search.</p>\n\
+<div class=\"search-stage\">\n"
+    );
+
+    let filters: [(&str, &str, usize); 8] = [
+        ("all", "All", total),
+        ("dos", "Dossiers", data.tools.len()),
+        ("adr", "ADRs", data.adr_docs.len()),
+        ("spc", "Specs", data.specs_docs.len()),
+        ("gui", "Guides", data.guide_docs.len()),
+        ("fea", "Features", data.feature_docs.len()),
+        ("res", "Briefs", data.research_briefs.len()),
+        ("pap", "Papers", data.catalog.papers.len()),
+    ];
+    for (idx, (code, _, _)) in filters.iter().enumerate() {
+        let checked = if idx == 0 { " checked" } else { "" };
+        s.push_str(&format!(
+            "<input class=\"filter-input\" type=\"radio\" name=\"sk\" id=\"sk-{code}\"{checked}>"
+        ));
+    }
+    s.push_str("<div class=\"filter-bar\">");
+    for (code, label, count) in filters {
+        s.push_str(&format!(
+            "<label class=\"filter-pill\" for=\"sk-{code}\">{label} ({count})</label>"
+        ));
+    }
+    s.push_str("</div>\n<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Kind</th><th>Title</th><th>Summary</th></tr></thead><tbody>\n");
+
+    let mut seen_letters = std::collections::BTreeSet::new();
+    for e in &entries {
+        let row_id = e
+            .title
+            .chars()
+            .find(|c| c.is_ascii_alphabetic())
+            .map(|c| c.to_ascii_lowercase())
+            .filter(|c| seen_letters.insert(*c))
+            .map(|c| format!(" id=\"letter-{c}\""))
+            .unwrap_or_default();
+        let rel = if e.external {
+            " rel=\"noopener noreferrer\""
+        } else {
+            ""
+        };
+        s.push_str(&format!(
+            "<tr{row_id} data-k=\"{}\"><td><span class=\"status-pill {}\">{}</span></td><td><a href=\"{}\"{rel}>{}</a></td><td>{}</td></tr>\n",
+            e.kind_code,
+            e.pill_class,
+            e.kind_label,
+            html_escape(&e.href),
+            html_escape(&e.title),
+            html_escape(&e.meta)
+        ));
+    }
+    s.push_str("</tbody></table></div>\n");
+    s.push_str("<div class=\"tools-match-bar\"><span>Showing <span class=\"search-match-val\"></span> items &middot; Press Ctrl+F or Cmd+F to filter</span><nav class=\"az-strip\" aria-label=\"Jump by letter\">");
+    for ch in seen_letters {
+        s.push_str(&format!(
+            "<a class=\"az-link\" href=\"#letter-{ch}\">{}</a>",
+            ch.to_ascii_uppercase()
+        ));
+    }
+    s.push_str("</nav></div>\n</div>\n");
+    s
 }
 
 fn render_tools_table_indexed(
