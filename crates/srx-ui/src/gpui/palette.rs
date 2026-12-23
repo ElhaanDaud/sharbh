@@ -94,6 +94,7 @@ pub fn render_palette(
         .child(
             div()
                 .id("palette-card")
+                .debug_selector(|| "palette-card".to_owned())
                 .flex()
                 .flex_col()
                 .w(px(560.0))
@@ -104,7 +105,9 @@ pub fn render_palette(
                 .border_color(rgba8(border))
                 .when(shadows_allowed, |el| el.shadow_lg())
                 .overflow_hidden()
-                .on_click(|_, _, _| {})
+                .on_click(|_, _, cx| {
+                    cx.stop_propagation();
+                })
                 .child(
                     div()
                         .flex()
@@ -1014,6 +1017,7 @@ pub fn render_settings(
         .child(
             div()
                 .id("settings-card")
+                .debug_selector(|| "settings-card".to_owned())
                 .flex()
                 .flex_col()
                 .w(px(680.0))
@@ -1025,7 +1029,9 @@ pub fn render_settings(
                 .border_color(rgba8(border))
                 .when(shadows_allowed, |el| el.shadow_lg())
                 .overflow_hidden()
-                .on_click(|_, _, _| {})
+                .on_click(|_, _, cx| {
+                    cx.stop_propagation();
+                })
                 .child(
                     div()
                         .flex()

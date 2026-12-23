@@ -33,6 +33,8 @@ pub const FORBIDDEN_GPUI_NATIVE_CRATES: &[&str] = &[
     "rune",
     "libduckdb-sys",
     "wasmtime",
+    "postage",
+    "futures-concurrency",
 ];
 
 /// Browser storage tokens forbidden inside `crates/srx-web/src` (`INV-SURF-06`).
@@ -180,6 +182,19 @@ pub fn check_dependency_tree_against(
     }
 }
 
+/// Checks `cargo tree --prefix none -f "{p} {f}"` output to ensure `gpui` never enables `test-support`.
+pub fn check_gpui_native_features_text(tree_stdout: &str) -> Result<(), String> {
+    for raw_line in tree_stdout.lines() {
+        let trimmed = raw_line.trim();
+        if trimmed.starts_with("gpui ") && trimmed.contains("test-support") {
+            return Err(format!(
+                "Forbidden feature 'test-support' enabled on gpui in srx-ui[gpui-native]: {trimmed}"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Checks exact crate names emitted by `cargo tree --prefix none` against [`FORBIDDEN_SURFACE_CRATES`].
 pub fn check_dependency_tree_text(pkg: &str, tree_stdout: &str) -> Result<(), String> {
     check_dependency_tree_against(pkg, tree_stdout, FORBIDDEN_SURFACE_CRATES)
@@ -241,6 +256,30 @@ pub fn run_wall(repo_root: &Path) -> Result<(), String> {
         &gpui_stdout,
         FORBIDDEN_GPUI_NATIVE_CRATES,
     )?;
+
+    let gpui_feat_out = Command::new("cargo")
+        .args([
+            "tree",
+            "--prefix",
+            "none",
+            "-f",
+            "{p} {f}",
+            "-p",
+            "srx-ui",
+            "--features",
+            "gpui-native",
+        ])
+        .current_dir(repo_root)
+        .output()
+        .map_err(|e| format!("Failed running cargo tree features for srx-ui[gpui-native]: {e}"))?;
+    if !gpui_feat_out.status.success() {
+        return Err(format!(
+            "cargo tree features failed for srx-ui[gpui-native]: {}",
+            String::from_utf8_lossy(&gpui_feat_out.stderr).trim()
+        ));
+    }
+    let gpui_feat_stdout = String::from_utf8_lossy(&gpui_feat_out.stdout);
+    check_gpui_native_features_text(&gpui_feat_stdout)?;
 
     let tui_out = Command::new("cargo")
         .args(["tree", "--prefix", "none", "-p", "srx-tui"])
@@ -623,5 +662,18 @@ pub fn run_workloads(repo_root: &Path) -> Result<(), String> {
         Ok(())
     } else {
         Err("srx-drive workloads JSON did not report \"all_passed\":true.".to_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gpui_native_feature_check_rejects_test_support_on_gpui() {
+        let dirty = "srx-ui v0.0.1 gpui-native\ngpui v0.3.0 default,test-support,wayland\n";
+        assert!(check_gpui_native_features_text(dirty).is_err());
+        let clean = "srx-ui v0.0.1 gpui-native\ngpui v0.3.0 font-kit,wayland,x11\n";
+        assert!(check_gpui_native_features_text(clean).is_ok());
     }
 }

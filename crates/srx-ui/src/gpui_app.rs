@@ -6,9 +6,11 @@
 
 use crate::backend::GpuiSurfaceBackend;
 use crate::daemon::{DesktopDaemonClient, DesktopLiveAction, DesktopLiveResult};
+#[cfg(feature = "gpui-native")]
+use crate::fonts::resolve_desktop_font_profile;
 use crate::fonts::{
     DesktopFontProfile, ResolvedFontProfile, default_sidecar_font_dirs,
-    load_verified_sidecar_font_bytes, resolve_desktop_font_profile,
+    load_verified_sidecar_font_bytes,
 };
 use crate::security::PreviewRenderOutput;
 use crate::shell::DesktopShell;
@@ -29,12 +31,15 @@ use crate::zed_runtime::{
     DapBreakpointKind, DapStepAction, DapWorkbenchModel, ExtensionWorkbenchModel,
     RemoteWorkbenchModel, ReplWorkbenchModel,
 };
+#[cfg(any(feature = "gpui-native", test))]
+use gpui::point;
 use gpui::{
     App, AsyncApp, Bounds, ClipboardItem, Context, FocusHandle, KeyDownEvent, MouseButton,
     MouseMoveEvent, MouseUpEvent, Pixels, Rgba, ScrollHandle, ScrollStrategy, SharedString,
-    TitlebarOptions, UniformListScrollHandle, WeakEntity, Window, WindowBounds, WindowOptions,
-    canvas, div, point, prelude::*, px, relative, size,
+    UniformListScrollHandle, WeakEntity, Window, canvas, div, prelude::*, px, relative,
 };
+#[cfg(feature = "gpui-native")]
+use gpui::{TitlebarOptions, WindowBounds, WindowOptions, size};
 use sha2::{Digest, Sha256};
 use srx_editor::{KeymapMode, ModalEngine, ModalKey, TextBuffer};
 use srx_icons::theme::{Rgba8, ThemeId, ThemePolarity};
@@ -11444,6 +11449,7 @@ impl Render for SharbhDesktopView {
                     ks.modifiers.shift,
                     ks.modifiers.alt,
                 ) {
+                    cx.stop_propagation();
                     cx.notify();
                 }
             }));
@@ -11491,6 +11497,22 @@ impl Render for SharbhDesktopView {
             .child(middle)
             .child(crate::gpui::chrome::render_status_bar(self, cx));
 
+        if let Some(handle) = self.focus_handle.clone() {
+            let entity = cx.entity();
+            let bounds_cell = self.ime_state.bounds_cell();
+            root = root.child(div().absolute().top_0().left_0().w_0().h_0().child(canvas(
+                |_, _, _| {},
+                move |bounds, (), window, cx| {
+                    bounds_cell.set(Some(bounds));
+                    window.handle_input(
+                        &handle,
+                        gpui::ElementInputHandler::new(bounds, entity.clone()),
+                        cx,
+                    );
+                },
+            )));
+        }
+
         if self.approval_capsule_open {
             root = root.child(crate::gpui::capsule::render_approval_capsule(self, cx));
         } else if self.palette_open {
@@ -11520,6 +11542,7 @@ fn register_verified_sidecar_fonts(
 }
 
 /// Launches the native GPUI desktop window connected to optional `state_dir` and `workspace_root`.
+#[cfg(feature = "gpui-native")]
 pub fn run_native_window(
     state_dir: Option<PathBuf>,
     workspace_root: Option<PathBuf>,
@@ -11538,6 +11561,7 @@ pub fn run_native_window(
 }
 
 /// Launches the native GPUI desktop window and registers verified sidecar fonts when requested.
+#[cfg(feature = "gpui-native")]
 pub fn run_native_window_with_fonts(
     state_dir: Option<PathBuf>,
     workspace_root: Option<PathBuf>,
@@ -11615,7 +11639,7 @@ pub fn run_native_window_with_fonts(
     Ok(())
 }
 
-#[cfg(feature = "gpui-native")]
+#[cfg(any(feature = "gpui-native", feature = "gpui-headless"))]
 fn scrub_mcp_text_bounded(text: &str, max_bytes: usize) -> String {
     use srx_policy::{LinearSecretMatcher, SecretMatcher};
     let (clean, _) = LinearSecretMatcher::new().redact(text);
@@ -11633,7 +11657,7 @@ fn scrub_mcp_text_bounded(text: &str, max_bytes: usize) -> String {
     stripped[..end].to_owned()
 }
 
-#[cfg(feature = "gpui-native")]
+#[cfg(any(feature = "gpui-native", feature = "gpui-headless"))]
 fn scrub_mcp_grant_dto(mut grant: McpGrantDto) -> McpGrantDto {
     grant.session_id = scrub_mcp_text_bounded(&grant.session_id, 96);
     grant.server_id = scrub_mcp_text_bounded(&grant.server_id, 96);
@@ -11643,7 +11667,7 @@ fn scrub_mcp_grant_dto(mut grant: McpGrantDto) -> McpGrantDto {
     grant
 }
 
-#[cfg(feature = "gpui-native")]
+#[cfg(any(feature = "gpui-native", feature = "gpui-headless"))]
 fn scrub_mcp_call_resp(mut resp: McpCallResp) -> McpCallResp {
     resp.session_id = scrub_mcp_text_bounded(&resp.session_id, 96);
     resp.server_id = scrub_mcp_text_bounded(&resp.server_id, 96);

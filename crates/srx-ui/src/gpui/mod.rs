@@ -1,4 +1,4 @@
-//! Modular native GPUI desktop presenters (`design/workbench.md`, `#[cfg(feature = "gpui-native")]`).
+//! Modular GPUI desktop presenters (`design/workbench.md`, `gpui-native` or `gpui-headless`).
 
 pub mod assets;
 pub mod capsule;

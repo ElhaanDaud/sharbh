@@ -7,9 +7,9 @@ pub mod antigravity;
 pub mod backend;
 pub mod daemon;
 pub mod fonts;
-#[cfg(feature = "gpui-native")]
+#[cfg(any(feature = "gpui-native", feature = "gpui-headless"))]
 pub mod gpui;
-#[cfg(feature = "gpui-native")]
+#[cfg(any(feature = "gpui-native", feature = "gpui-headless"))]
 pub mod gpui_app;
 pub mod icons;
 pub mod ide;

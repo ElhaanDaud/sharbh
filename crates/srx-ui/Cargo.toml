@@ -21,6 +21,8 @@ path = "src/main.rs"
 default = []
 # Enables native GPUI desktop windowing using vendored zero-cbindgen gpui_platform_apple (ADR-0001).
 gpui-native = ["dep:gpui", "dep:gpui_platform"]
+# Enables headless GPUI VisualTestContext testing without gpui_platform (design/testing.md).
+gpui-headless = ["dep:gpui", "gpui/test-support"]
 
 [dependencies]
 srx-proto = { workspace = true, features = ["std"] }
@@ -42,6 +44,7 @@ gpui_platform = { version = "=0.3.0", default-features = false, features = ["fon
 srx-font = { path = "../srx-font" }
 harfrust = "0.12"
 skrifa = "0.44"
+proptest.workspace = true
 
 [lints]
 workspace = true

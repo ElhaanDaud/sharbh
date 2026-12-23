@@ -52,6 +52,7 @@ pub fn render_code_pane(
         let name = rel.rsplit('/').next().unwrap_or(rel.as_str()).to_owned();
         let rel_open = rel.clone();
         let rel_close = rel.clone();
+        let rel_dbg = rel.clone();
         let is_dirty = is_active && view.workspace.active_doc.as_ref().is_some_and(|d| d.dirty);
         tab_strip = tab_strip.child(
             div()
@@ -90,10 +91,12 @@ pub fn render_code_pane(
                 .child(
                     div()
                         .id(SharedString::from(format!("code-tab-close-{rel}")))
+                        .debug_selector(move || format!("code-tab-close-{rel_dbg}"))
                         .p_1()
                         .rounded_sm()
                         .hover(|s| s.bg(rgba8(chrome.bg_hover)))
                         .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
                             this.close_editor_tab(&rel_close);
                             cx.notify();
                         }))

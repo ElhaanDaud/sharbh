@@ -1,0 +1,444 @@
+#![cfg(feature = "gpui-headless")]
+#![forbid(unsafe_code)]
+
+//! Red-First headless GPUI `VisualTestContext` integration tests (`design/testing.md`).
+
+use gpui::{
+    Bounds, EntityInputHandler, Modifiers, Pixels, Point, TestAppContext, VisualTestContext, point,
+    px, size,
+};
+use proptest::prelude::*;
+use srx_icons::theme::ThemeId;
+use srx_kit::WorkspaceMode;
+use srx_ui::gpui::input::{
+    TextInputImeState, byte_to_utf16_offset, utf16_len, utf16_to_byte_offset,
+};
+use srx_ui::gpui_app::{DesktopTab, InputTarget, SharbhDesktopView};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+fn make_temp_workspace(tag: &str) -> PathBuf {
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!(
+        "srx-ui-gpui-headless-{tag}-{}-{seq}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        std::fs::create_dir_all(&dir).is_ok(),
+        "create temp workspace"
+    );
+    assert!(
+        std::fs::write(dir.join("a.rs"), "fn alpha() {}\n").is_ok(),
+        "write a.rs"
+    );
+    assert!(
+        std::fs::write(dir.join("b.rs"), "fn beta() {}\n").is_ok(),
+        "write b.rs"
+    );
+    dir
+}
+
+fn bounds_center(bounds: Bounds<Pixels>) -> Point<Pixels> {
+    point(
+        bounds.origin.x + bounds.size.width * 0.5,
+        bounds.origin.y + bounds.size.height * 0.5,
+    )
+}
+
+fn must_some<T>(value: Option<T>, label: &str) -> T {
+    match value {
+        Some(v) => v,
+        None => panic!("expected Some for {label}"),
+    }
+}
+
+fn open_test_view(
+    cx: &mut TestAppContext,
+    workspace: Option<PathBuf>,
+) -> (gpui::Entity<SharbhDesktopView>, &mut VisualTestContext) {
+    let (view, vcx) = cx.add_window_view(|window, cx| {
+        let handle = cx.focus_handle();
+        let mut view =
+            SharbhDesktopView::with_workspace(None, workspace, false, ThemeId::SharbhDark, false);
+        view.set_focus_handle(handle.clone());
+        window.focus(&handle, cx);
+        view
+    });
+    vcx.simulate_resize(size(px(1360.0), px(860.0)));
+    vcx.run_until_parked();
+    let _ = vcx.refresh();
+    (view, vcx)
+}
+
+#[test]
+fn palette_card_click_does_not_close_palette() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_test_view(&mut cx, None);
+
+    view.update(vcx, |v, cx| {
+        v.palette_open = true;
+        cx.notify();
+    });
+    vcx.run_until_parked();
+    let _ = vcx.refresh();
+
+    let card_bounds = must_some(
+        vcx.debug_bounds("palette-card"),
+        "palette-card bounds recorded",
+    );
+    // Click inside the search header (non-actionable chrome) rather than an action row in `list`.
+    let header_pt = point(
+        card_bounds.origin.x + px(40.0),
+        card_bounds.origin.y + px(20.0),
+    );
+    vcx.simulate_click(header_pt, Modifiers::none());
+    vcx.run_until_parked();
+
+    let still_open = view.read_with(vcx, |v, _| v.palette_open);
+    assert!(
+        still_open,
+        "clicking inside palette-card must not bubble to palette-scrim and close the modal"
+    );
+
+    vcx.simulate_click(point(px(20.0), px(20.0)), Modifiers::none());
+    vcx.run_until_parked();
+    let closed = view.read_with(vcx, |v, _| !v.palette_open);
+    assert!(
+        closed,
+        "clicking palette-scrim outside card must close palette"
+    );
+}
+
+#[test]
+fn settings_card_click_does_not_close_settings() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_test_view(&mut cx, None);
+
+    view.update(vcx, |v, cx| {
+        v.settings_open = true;
+        cx.notify();
+    });
+    vcx.run_until_parked();
+    let _ = vcx.refresh();
+
+    let card_bounds = must_some(
+        vcx.debug_bounds("settings-card"),
+        "settings-card bounds recorded",
+    );
+    vcx.simulate_click(bounds_center(card_bounds), Modifiers::none());
+    vcx.run_until_parked();
+
+    let still_open = view.read_with(vcx, |v, _| v.settings_open);
+    assert!(
+        still_open,
+        "clicking inside settings-card must not bubble to settings-scrim and close the modal"
+    );
+
+    vcx.simulate_click(point(px(20.0), px(20.0)), Modifiers::none());
+    vcx.run_until_parked();
+    let closed = view.read_with(vcx, |v, _| !v.settings_open);
+    assert!(
+        closed,
+        "clicking settings-scrim outside card must close settings"
+    );
+}
+
+#[test]
+fn code_tab_close_click_does_not_reopen_tab() {
+    let ws = make_temp_workspace("tab-close");
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_test_view(&mut cx, Some(ws.clone()));
+
+    view.update(vcx, |v, cx| {
+        assert!(v.open_workspace_file("a.rs").is_ok(), "open a.rs");
+        assert!(v.open_workspace_file("b.rs").is_ok(), "open b.rs");
+        v.set_workspace_mode(WorkspaceMode::IdeFull);
+        v.select_tab(DesktopTab::Editor);
+        cx.notify();
+    });
+    vcx.run_until_parked();
+    let _ = vcx.refresh();
+
+    let close_bounds = must_some(
+        vcx.debug_bounds("code-tab-close-a.rs"),
+        "code-tab-close-a.rs bounds recorded",
+    );
+    vcx.simulate_click(bounds_center(close_bounds), Modifiers::none());
+    vcx.run_until_parked();
+
+    let (still_listed, active_rel) = view.read_with(vcx, |v, _| {
+        (
+            v.open_tabs.iter().any(|t| t == "a.rs"),
+            v.workspace.active_doc.as_ref().map(|d| d.rel_path.clone()),
+        )
+    });
+    let _ = std::fs::remove_dir_all(&ws);
+    assert!(
+        !still_listed,
+        "clicking code-tab-close-a.rs must not bubble to code-tab-a.rs and reopen a.rs"
+    );
+    assert_ne!(
+        active_rel.as_deref(),
+        Some("a.rs"),
+        "active document must not be a.rs after closing its tab"
+    );
+}
+
+#[test]
+fn ime_input_reaches_window_and_all_input_targets() {
+    let ws = make_temp_workspace("ime");
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_test_view(&mut cx, Some(ws.clone()));
+
+    let string_targets = [
+        InputTarget::QuickOpen,
+        InputTarget::WorkspaceSearch,
+        InputTarget::EditorFind,
+        InputTarget::EditorLine,
+        InputTarget::SessionCommand,
+        InputTarget::ChatComposer,
+        InputTarget::InlineCommand,
+        InputTarget::BrowserUrl,
+        InputTarget::SettingsSearch,
+        InputTarget::SchedulePrompt,
+        InputTarget::ScheduleCron,
+    ];
+
+    for target in string_targets {
+        view.update(vcx, |v, cx| {
+            v.palette_open = false;
+            v.settings_open = false;
+            v.approval_capsule_open = false;
+            assert!(v.focus_input(target).is_ok(), "focus {target:?}");
+            match target {
+                InputTarget::QuickOpen => v.workspace.quick_open_query.clear(),
+                InputTarget::WorkspaceSearch => v.workspace.workspace_search_query.clear(),
+                InputTarget::EditorFind => v.editor_find_buf.clear(),
+                InputTarget::EditorLine => v.editor_line_buf.clear(),
+                InputTarget::SessionCommand => v.session_input_buf.clear(),
+                InputTarget::ChatComposer => v.ag.chat_composer.input.clear(),
+                InputTarget::InlineCommand => v.ag.inline_cmd_prompt.clear(),
+                InputTarget::BrowserUrl => v.ag.browser_url.clear(),
+                InputTarget::SettingsSearch => v.ag.settings_search.clear(),
+                InputTarget::SchedulePrompt => v.ag.schedule_prompt.clear(),
+                InputTarget::ScheduleCron => v.ag.schedule_cron.clear(),
+                _ => {}
+            }
+            cx.notify();
+        });
+        vcx.run_until_parked();
+        let _ = vcx.refresh();
+
+        vcx.update(|window, cx| {
+            view.update(cx, |v, cx| {
+                v.replace_text_in_range(None, "hello", window, cx);
+            });
+        });
+
+        let value = view.read_with(vcx, |v, _| match target {
+            InputTarget::QuickOpen => v.workspace.quick_open_query.clone(),
+            InputTarget::WorkspaceSearch => v.workspace.workspace_search_query.clone(),
+            InputTarget::EditorFind => v.editor_find_buf.clone(),
+            InputTarget::EditorLine => v.editor_line_buf.clone(),
+            InputTarget::SessionCommand => v.session_input_buf.clone(),
+            InputTarget::ChatComposer => v.ag.chat_composer.input.clone(),
+            InputTarget::InlineCommand => v.ag.inline_cmd_prompt.clone(),
+            InputTarget::BrowserUrl => v.ag.browser_url.clone(),
+            InputTarget::SettingsSearch => v.ag.settings_search.clone(),
+            InputTarget::SchedulePrompt => v.ag.schedule_prompt.clone(),
+            InputTarget::ScheduleCron => v.ag.schedule_cron.clone(),
+            _ => String::new(),
+        });
+        assert_eq!(
+            value, "hello",
+            "EntityInputHandler IME input must commit into {target:?}"
+        );
+    }
+
+    // Keystroke simulation on ChatComposer must insert exactly once (no double insertion).
+    view.update(vcx, |v, cx| {
+        assert!(
+            v.focus_input(InputTarget::ChatComposer).is_ok(),
+            "focus ChatComposer"
+        );
+        v.ag.chat_composer.input.clear();
+        cx.notify();
+    });
+    vcx.run_until_parked();
+    let _ = vcx.refresh();
+    vcx.simulate_input("x");
+    let once = view.read_with(vcx, |v, _| v.ag.chat_composer.input.clone());
+    assert_eq!(once, "x", "simulate_input must insert exactly once");
+
+    // Palette modal override.
+    view.update(vcx, |v, cx| {
+        v.palette_open = true;
+        v.palette_query.clear();
+        cx.notify();
+    });
+    vcx.run_until_parked();
+    let _ = vcx.refresh();
+    vcx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            v.replace_text_in_range(None, "open", window, cx);
+        });
+    });
+    let pal = view.read_with(vcx, |v, _| v.palette_query.clone());
+    assert_eq!(pal, "open", "palette_open must receive IME input");
+
+    // EditorCanvas (rope-backed TextBuffer).
+    view.update(vcx, |v, cx| {
+        v.palette_open = false;
+        assert!(v.open_workspace_file("a.rs").is_ok(), "open a.rs");
+        v.set_workspace_mode(WorkspaceMode::IdeFull);
+        v.select_tab(DesktopTab::Editor);
+        assert!(
+            v.focus_input(InputTarget::EditorCanvas).is_ok(),
+            "focus EditorCanvas"
+        );
+        cx.notify();
+    });
+    vcx.run_until_parked();
+    let _ = vcx.refresh();
+    vcx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            v.replace_text_in_range(None, "Z", window, cx);
+        });
+    });
+    let doc_text = view.read_with(vcx, |v, _| {
+        v.workspace
+            .active_doc
+            .as_ref()
+            .map(|d| {
+                d.visible_lines(0, 1)
+                    .into_iter()
+                    .map(|(_, s)| s)
+                    .collect::<String>()
+            })
+            .unwrap_or_default()
+    });
+    assert!(
+        doc_text.contains('Z'),
+        "EditorCanvas must receive committed IME text, got: {doc_text:?}"
+    );
+
+    // TerminalLive accepts IME preedit and commit without panic.
+    view.update(vcx, |v, cx| {
+        assert!(
+            v.focus_input(InputTarget::TerminalLive).is_ok(),
+            "focus TerminalLive"
+        );
+        cx.notify();
+    });
+    vcx.run_until_parked();
+    let _ = vcx.refresh();
+    vcx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            v.replace_text_in_range(None, "ls", window, cx);
+        });
+    });
+    let (registered, term_commit) = view.read_with(vcx, |v, _| {
+        (
+            v.ime_state.has_registered_bounds(),
+            v.ime_state.last_terminal_commit.clone(),
+        )
+    });
+    assert!(
+        registered,
+        "window.handle_input must register bounds during paint"
+    );
+    assert_eq!(
+        term_commit.as_deref(),
+        Some("ls"),
+        "TerminalLive must record committed IME text"
+    );
+
+    // Verify shaped glyph metrics on bounds_for_range and character_index_for_point.
+    view.update(vcx, |v, cx| {
+        assert!(
+            v.focus_input(InputTarget::ChatComposer).is_ok(),
+            "focus ChatComposer"
+        );
+        v.ag.chat_composer.input = "abcdef".to_owned();
+        cx.notify();
+    });
+    vcx.run_until_parked();
+    let _ = vcx.refresh();
+
+    let (b0, b1, idx_start, idx_end) = vcx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            let elem = Bounds::new(point(px(10.0), px(20.0)), size(px(300.0), px(24.0)));
+            let b0 = must_some(
+                v.bounds_for_range(0..1, elem, window, cx),
+                "bounds for 0..1",
+            );
+            let b1 = must_some(
+                v.bounds_for_range(1..2, elem, window, cx),
+                "bounds for 1..2",
+            );
+            let idx_start = must_some(
+                v.character_index_for_point(point(b0.origin.x, b0.origin.y + px(2.0)), window, cx),
+                "char index at start",
+            );
+            let idx_end = must_some(
+                v.character_index_for_point(
+                    point(elem.origin.x + elem.size.width, b0.origin.y + px(2.0)),
+                    window,
+                    cx,
+                ),
+                "char index at end",
+            );
+            (b0, b1, idx_start, idx_end)
+        })
+    });
+    assert!(
+        b1.origin.x > b0.origin.x,
+        "bounds_for_range must advance origin.x across characters: b0={b0:?} b1={b1:?}"
+    );
+    assert!(
+        idx_end > idx_start,
+        "character_index_for_point must distinguish line start ({idx_start}) vs end ({idx_end})"
+    );
+
+    // Approval capsule blocks IME input.
+    view.update(vcx, |v, cx| {
+        v.approval_capsule_open = true;
+        v.ag.chat_composer.input = "keep".to_owned();
+        cx.notify();
+    });
+    vcx.run_until_parked();
+    let _ = vcx.refresh();
+    let accepts =
+        vcx.update(|window, cx| view.update(cx, |v, cx| v.accepts_text_input(window, cx)));
+    assert!(!accepts, "approval_capsule_open must disable IME input");
+    vcx.simulate_input("blocked");
+    let kept = view.read_with(vcx, |v, _| v.ag.chat_composer.input.clone());
+    let _ = std::fs::remove_dir_all(&ws);
+    assert_eq!(kept, "keep", "approval_capsule_open must block IME commits");
+}
+
+proptest! {
+    #[test]
+    fn proptest_ime_utf16_and_headless_render_smoke(sample in ".*") {
+        let len_u16 = utf16_len(&sample);
+        let end_byte = utf16_to_byte_offset(&sample, len_u16);
+        prop_assert_eq!(end_byte, sample.len());
+        prop_assert_eq!(byte_to_utf16_offset(&sample, sample.len()), len_u16);
+        let ime = TextInputImeState::default();
+        prop_assert_eq!(ime.display_with_preedit(&sample), sample);
+    }
+}
+
+#[test]
+fn headless_render_smoke_across_viewports() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = open_test_view(&mut cx, None);
+    for (w, h) in [(320.0, 240.0), (800.0, 600.0), (1360.0, 860.0)] {
+        vcx.simulate_resize(size(px(w), px(h)));
+        vcx.run_until_parked();
+        assert!(vcx.refresh().is_ok(), "render must succeed at {w}x{h}");
+    }
+}

@@ -1008,7 +1008,7 @@ impl AntigravityDeskState {
     }
 }
 
-#[cfg(feature = "gpui-native")]
+#[cfg(any(feature = "gpui-native", feature = "gpui-headless"))]
 mod gpui_views {
     use crate::daemon::{DesktopLiveAction, DesktopLiveResult};
     use crate::gpui_app::{DesktopTab, InputTarget, SharbhDesktopView, rgba8_to_gpui};

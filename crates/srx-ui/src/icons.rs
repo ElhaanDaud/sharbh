@@ -86,7 +86,7 @@ impl IconPathCache {
 }
 
 /// Builds a native GPUI vector element backed by cached tessellated paths.
-#[cfg(feature = "gpui-native")]
+#[cfg(any(feature = "gpui-native", feature = "gpui-headless"))]
 pub fn build_gpui_icon_element(
     cache: &mut IconPathCache,
     key: IconCacheKey,
