@@ -13,6 +13,7 @@ pub mod formatter;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod fs_source;
 pub mod height;
+pub mod ide;
 pub mod json_edit;
 pub mod markdown;
 pub mod modal;
@@ -40,6 +41,13 @@ pub use formatter::{
 #[cfg(not(target_arch = "wasm32"))]
 pub use fs_source::{DEFAULT_MAX_WALK_DEPTH, FsWorkspaceSource, search_workspace_fs};
 pub use height::{FenwickHeightIndex, HeightIndex};
+pub use ide::{
+    AutoImportEdit, CodeLensAction, CodeLensItem, DiagnosticAutoFixPlan, DiagnosticSeverity,
+    EditorDiagnostic, IdeCompletionState, IdeError, InlineCommandSession, InlineCommandStatus,
+    InlineCommandTarget, InlineDiffHunkState, InlineDiffOverlay, JumpTarget, MAX_CODE_LENSES,
+    MAX_DIAGNOSTIC_CONTEXT_LINES, OverlayDiffHunk, SupercompleteEdit, TabAcceptOutcome,
+    TabSuggestionKind, build_diagnostic_autofix, extract_code_lenses,
+};
 pub use json_edit::{
     JsonEditError, JsonFieldSchema, JsonValueKind, JsoncDocument, MAX_JSONC_BYTES, MAX_JSONC_DEPTH,
 };
