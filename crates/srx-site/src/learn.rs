@@ -706,7 +706,8 @@ pub fn render_drill(
     let spec_url = resolve_doc_ref(&scenario.spec_ref, doc_route_map, href);
     let (category, eyebrow_word, ic, _chip_cls) = game_meta(&scenario.game);
     let use_arcade = arcade_enabled && ARCADE_ENABLED_GAMES.contains(&scenario.game.as_str());
-    let mut switcher = String::from("<nav class=\"arcade-switcher\" aria-label=\"Switch arcade game\">");
+    let mut switcher =
+        String::from("<nav class=\"arcade-switcher\" aria-label=\"Switch arcade game\">");
     for (slug, label) in [
         ("cedar", "CEDAR: BREACH"),
         ("undo", "UNDO: REWIND"),

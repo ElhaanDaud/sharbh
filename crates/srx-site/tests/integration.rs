@@ -581,9 +581,17 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
     ] {
         assert!(css.contains(needle), "site.css missing '{needle}'");
     }
+    let html_rule = css
+        .lines()
+        .find(|line| line.trim_start().starts_with("html {"))
+        .unwrap_or_else(|| panic!("site.css missing html root rule"));
     assert!(
-        !css.contains("scroll-behavior: smooth"),
-        "site.css should not use smooth scrolling (breaks long /tools/#letter-* anchor jumps)"
+        !html_rule.contains("scroll-behavior: smooth"),
+        "html root rule should not use smooth scrolling (breaks long /tools/#letter-* anchor jumps)"
+    );
+    assert!(
+        css.contains(".carousel-viewport { scroll-behavior: auto; }"),
+        "site.css reduced-motion block must override carousel smooth scrolling"
     );
     for needle in [
         "cvd-safe",

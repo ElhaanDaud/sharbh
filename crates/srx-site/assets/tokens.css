@@ -261,6 +261,7 @@ body {
   *, *::before, *::after { transition: none !important; animation: none !important; }
   .sparks { display: none !important; }
   .btn:hover, .card:hover, .card-link:hover, .game-card:hover { transform: none; }
+  .carousel-viewport { scroll-behavior: auto; }
 }
 .btn, .filter-pill, .mode-opt, .framework-pill { min-height: 24px; min-width: 24px; }
 @media (pointer: coarse) {
