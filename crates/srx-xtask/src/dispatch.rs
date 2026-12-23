@@ -202,6 +202,8 @@ pub fn prebuilt_is_fresh(bin: &Path, crate_dir: &Path) -> bool {
         for shared_rel in [
             "srx-icons/src/ir.rs",
             "srx-icons/src/trinity_vectors.rs",
+            "srx-icons/src/nerd_vectors.rs",
+            "srx-icons/src/ui_icons.rs",
         ] {
             let shared = crates_dir.join(shared_rel);
             if let Ok(meta) = fs::metadata(&shared)

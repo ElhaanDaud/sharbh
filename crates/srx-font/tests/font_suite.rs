@@ -936,10 +936,15 @@ fn stage7_pres_matra_i_wide_and_gpos_mkmk_tables_verify_cleanly() {
 
 #[test]
 fn trinity_vectors_compile_and_render_offline_contact_sheet() {
-    use srx_font::{IconWidthMode, TRINITY_VECTORS, compile_ir_icon, validate_bytecode};
+    use srx_font::{
+        IconWidthMode, NERD_V3_COMPAT_VECTORS, TRINITY_VECTORS, UI_ICON_SPECS, compile_ir_icon,
+        validate_bytecode,
+    };
 
     assert_eq!(TRINITY_VECTORS.len(), 55);
     assert_eq!(SHARBH_PUA_SPECS.len(), 55);
+    assert_eq!(UI_ICON_SPECS.len(), 150);
+    assert_eq!(NERD_V3_COMPAT_VECTORS.len(), 421);
 
     for &(cp, name, bytecode) in TRINITY_VECTORS {
         assert!((SHARBH_PUA_START..=SHARBH_PUA_END).contains(&cp));
@@ -951,6 +956,33 @@ fn trinity_vectors_compile_and_render_offline_contact_sheet() {
             assert!(
                 !outline.contours.is_empty(),
                 "empty outline for {name} in {mode:?}"
+            );
+        }
+    }
+
+    for spec in UI_ICON_SPECS {
+        let cmds = validate_bytecode(spec.vector)
+            .unwrap_or_else(|e| panic!("invalid UI IR for {}: {e}", spec.id));
+        assert!(cmds >= 1);
+        for mode in [IconWidthMode::Normal, IconWidthMode::Mono] {
+            let outline = compile_ir_icon(spec.vector, mode, 1.5);
+            assert!(
+                !outline.contours.is_empty(),
+                "empty outline for UI icon {} in {mode:?}",
+                spec.id
+            );
+        }
+    }
+
+    for &(cp, name, bytecode) in NERD_V3_COMPAT_VECTORS {
+        let cmds = validate_bytecode(bytecode)
+            .unwrap_or_else(|e| panic!("invalid Nerd v3 IR for U+{cp:04X} ({name}): {e}"));
+        assert!(cmds >= 1);
+        for mode in [IconWidthMode::Normal, IconWidthMode::Mono] {
+            let outline = compile_ir_icon(bytecode, mode, 1.5);
+            assert!(
+                !outline.contours.is_empty(),
+                "empty outline for Nerd v3 U+{cp:04X} ({name}) in {mode:?}"
             );
         }
     }
@@ -967,10 +999,17 @@ fn trinity_vectors_compile_and_render_offline_contact_sheet() {
         todo_outline.contours.len()
     );
 
-    // Offline HTML contact sheet contains all 55 IDs and zero external URLs (beyond SVG xmlns).
+    // Offline HTML contact sheet contains all 55 Trinity + 150 UI IDs and zero external URLs.
     let html = render_icon_preview_html();
     for &(_, name, _) in TRINITY_VECTORS {
-        assert!(html.contains(name), "contact sheet missing {name}");
+        assert!(html.contains(name), "contact sheet missing Trinity {name}");
+    }
+    for spec in UI_ICON_SPECS {
+        assert!(
+            html.contains(spec.id),
+            "contact sheet missing UI icon {}",
+            spec.id
+        );
     }
     let scrubbed = html.replace("http://www.w3.org/2000/svg", "");
     assert!(

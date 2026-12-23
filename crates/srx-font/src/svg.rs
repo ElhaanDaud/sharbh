@@ -338,6 +338,35 @@ pub fn compile_ir_icon(bytecode: &[u8], mode: IconWidthMode, stroke_px: f64) -> 
                 let (mcx, mcy) = map(f64::from(dcx), f64::from(dcy));
                 outline.add_circle(mcx, mcy, (stroke_w * 0.55).max(1.0), true);
             }
+            VectorCmd::Ellipse {
+                cx: ecx,
+                cy: ecy,
+                rx,
+                ry,
+            } => {
+                flush(&mut cur, false, paint, &mut outline);
+                let (mcx, mcy) = map(f64::from(ecx), f64::from(ecy));
+                let mrx = f64::from(rx) * scale;
+                let mry = f64::from(ry) * scale;
+                match paint {
+                    PaintMode::FillCw => outline.add_ellipse(mcx, mcy, mrx, mry, true),
+                    PaintMode::FillCcw => outline.add_ellipse(mcx, mcy, mrx, mry, false),
+                    PaintMode::Stroke | PaintMode::StrokeDashed { .. } => {
+                        let mut pts = Vec::with_capacity(24);
+                        for i in 0..24usize {
+                            let a = 2.0 * PI * (i as f64) / 24.0;
+                            pts.push((mcx + mrx * a.cos(), mcy + mry * a.sin()));
+                        }
+                        if let PaintMode::StrokeDashed { dash_q, gap_q } = paint {
+                            let dash = f64::from(decode_len(dash_q)) * scale;
+                            let gap = f64::from(decode_len(gap_q)) * scale;
+                            stroke_dashed_polyline(&pts, stroke_w, dash, gap, true, &mut outline);
+                        } else {
+                            outline.add_stroke_polyline(&pts, stroke_w, true);
+                        }
+                    }
+                }
+            }
         }
     }
 

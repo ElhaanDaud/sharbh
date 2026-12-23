@@ -10,6 +10,8 @@ pub mod ir;
 pub mod latin;
 pub mod ligatures;
 pub mod nerd;
+#[path = "../../srx-icons/src/nerd_vectors.rs"]
+pub mod nerd_vectors;
 pub mod outline;
 pub mod patch;
 pub mod scripts;
@@ -19,6 +21,8 @@ pub mod specimen;
 pub mod svg;
 #[path = "../../srx-icons/src/trinity_vectors.rs"]
 pub mod trinity_vectors;
+#[path = "../../srx-icons/src/ui_icons.rs"]
+pub mod ui_icons;
 pub mod variants;
 
 pub use devanagari::{
@@ -46,6 +50,8 @@ pub use sfnt::{
 pub use specimen::render_specimen_html;
 pub use svg::{IconWidthMode, compile_ir_icon};
 pub use trinity_vectors::{TRINITY_VECTORS, total_trinity_vector_bytes};
+pub use nerd_vectors::{NERD_V3_COMPAT_VECTORS, total_nerd_vector_bytes, unique_nerd_vector_bytes};
+pub use ui_icons::{UI_ICON_SPECS, UiIcon, UiIconSpec, total_ui_vector_bytes};
 pub use variants::{
     BuiltVariant, FONT_VARIANTS, FontVariantSpec, build_all_variants, build_variant,
     parse_manifest_hashes, render_manifest_toml,
