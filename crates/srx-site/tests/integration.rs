@@ -1238,3 +1238,90 @@ fn dual_targets_emit_gtm_guide_page() {
     assert!(web_html.contains("PLG Flywheel"));
     let _ = fs::remove_dir_all(&web_out);
 }
+
+#[test]
+fn tool_pages_and_explorer_surface_six_framework_badges_and_gtm_callout() {
+    let root = repo_root();
+
+    let web_out = temp_dir("frameworks-website-full");
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root.clone(),
+        out: web_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Full,
+        release_manifest: None,
+        arcade_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("website full build_site failed: {e}"));
+
+    let web_tools = fs::read_to_string(web_out.join("tools/index.html"))
+        .unwrap_or_else(|e| panic!("read tools/index.html failed: {e}"));
+    assert!(web_tools.contains("6 Strategic Frameworks"));
+    assert!(web_tools.contains("Master GTM Strategy"));
+    assert!(web_tools.contains("/docs/guides/gtm/"));
+    assert!(web_tools.contains("<th>Frameworks</th>"));
+    assert!(web_tools.contains(">6/6</td>"));
+
+    let web_warp = fs::read_to_string(web_out.join("tools/warp/index.html"))
+        .unwrap_or_else(|e| panic!("read tools/warp/index.html failed: {e}"));
+    assert!(web_warp.contains("class=\"framework-strip\""));
+    assert!(web_warp.contains("6/6 Frameworks"));
+    for label in ["SWOT", "STRIDE", "TCO", "JTBD", "FMEA", "GTM"] {
+        assert!(
+            web_warp.contains(&format!(">{label}</a>")),
+            "missing framework anchor badge {label} in tools/warp/index.html"
+        );
+    }
+    assert!(web_warp.contains("class=\"gtm-callout\""));
+    assert!(web_warp.contains("Read full GTM section"));
+    assert!(web_warp.contains("/docs/guides/gtm/"));
+
+    let web_home = fs::read_to_string(web_out.join("index.html"))
+        .unwrap_or_else(|e| panic!("read website index.html failed: {e}"));
+    assert!(web_home.contains("/docs/guides/gtm/"));
+    assert!(web_home.contains("Go-to-Market Strategy"));
+
+    let web_docs = fs::read_to_string(web_out.join("docs/index.html"))
+        .unwrap_or_else(|e| panic!("read docs/index.html failed: {e}"));
+    assert!(web_docs.contains("Guide &middot; GTM Strategy"));
+    assert!(web_docs.contains("/docs/guides/gtm/"));
+    let _ = fs::remove_dir_all(&web_out);
+
+    let gh_out = temp_dir("frameworks-gh-pages-full");
+    build_site(&BuildOptions {
+        target: SiteTarget::GhPages,
+        repo: root,
+        out: gh_out.clone(),
+        origin: "https://sharbhdev.github.io".to_owned(),
+        base_path: "/sharbh/".to_owned(),
+        mode: BuildMode::Full,
+        release_manifest: None,
+        arcade_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("gh-pages full build_site failed: {e}"));
+
+    let gh_home = fs::read_to_string(gh_out.join("index.html"))
+        .unwrap_or_else(|e| panic!("read gh-pages index.html failed: {e}"));
+    assert!(gh_home.contains("/sharbh/guides/gtm/"));
+    assert!(gh_home.contains("Master GTM Strategy"));
+
+    let gh_audit = fs::read_to_string(gh_out.join("audit/index.html"))
+        .unwrap_or_else(|e| panic!("read audit/index.html failed: {e}"));
+    assert!(gh_audit.contains("6 Strategic Frameworks"));
+    assert!(gh_audit.contains("/sharbh/guides/gtm/"));
+    assert!(gh_audit.contains(">6/6</td>"));
+
+    let gh_warp = fs::read_to_string(gh_out.join("audit/warp/index.html"))
+        .unwrap_or_else(|e| panic!("read audit/warp/index.html failed: {e}"));
+    assert!(gh_warp.contains("class=\"framework-strip\""));
+    assert!(gh_warp.contains("6/6 Frameworks"));
+    assert!(gh_warp.contains("class=\"gtm-callout\""));
+    assert!(gh_warp.contains("/sharbh/guides/gtm/"));
+
+    let gh_docs = fs::read_to_string(gh_out.join("docs/index.html"))
+        .unwrap_or_else(|e| panic!("read gh-pages docs/index.html failed: {e}"));
+    assert!(gh_docs.contains("Guide &middot; GTM Strategy"));
+    let _ = fs::remove_dir_all(&gh_out);
+}

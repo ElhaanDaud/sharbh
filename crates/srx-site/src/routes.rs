@@ -3,13 +3,16 @@ use crate::diagrams::{
     render_ipc_topology_svg, render_subtrack_heatmap_svg, render_verdict_bar_svg,
 };
 use crate::error::SiteError;
-use crate::ingest::{DocPage, SUBTRACK_DEFS, SiteData, ToolRow, strip_front_matter};
+use crate::ingest::{
+    DocPage, SUBTRACK_DEFS, SiteData, ToolRow, extract_gtm_summary, strip_front_matter,
+};
 use crate::learn::{
     PERSONA_TRACKS, render_drill, render_games_arcade, render_home_micro_playground,
     render_learn_hub, render_persona_track, render_play_hub,
 };
 use crate::markdown::{
-    brand_asset_dimensions, html_escape, render_markdown_doc_with_assets, sanitize_external_url,
+    TocItem, brand_asset_dimensions, html_escape, render_markdown_doc_with_assets,
+    sanitize_external_url,
 };
 use crate::theme::{ArcadeIntegrity, THEME_FAMILIES, icon};
 use std::collections::BTreeMap;
@@ -909,8 +912,13 @@ fn render_docs_hub(
     ];
     for (badge, base, roles, docs) in sections {
         for d in *docs {
+            let eyebrow = if *badge == "Guide" && d.slug == "gtm" {
+                "Guide &middot; GTM Strategy"
+            } else {
+                badge
+            };
             s.push_str(&format!(
-                "<a class=\"card-link\" data-roles=\"{roles}\" href=\"{}\"><div><div class=\"eyebrow\">{badge}</div><h3>{}</h3><p class=\"muted\">{}</p></div><span class=\"card-foot\">Read Doc {}</span></a>\n",
+                "<a class=\"card-link\" data-roles=\"{roles}\" href=\"{}\"><div><div class=\"eyebrow\">{eyebrow}</div><h3>{}</h3><p class=\"muted\">{}</p></div><span class=\"card-foot\">Read Doc {}</span></a>\n",
                 resolver.href(&doc_route(target, base, d)),
                 html_escape(&d.title),
                 html_escape(&d.summary),
@@ -1157,6 +1165,7 @@ fn build_gh_pages(
 <a class=\"legend-item\" href=\"{}\"><span class=\"legend-dot legend-dot--int\"></span><strong>{}</strong> Interop</a>\
 <a class=\"legend-item\" href=\"{}\"><span class=\"legend-dot legend-dot--dis\"></span><strong>{}</strong> Disqualified</a>\
 </div>\n\
+<p class=\"muted gtm-home-note\"><strong>{}/{} tools</strong> audited across 6 strategic frameworks (SWOT, STRIDE, TCO, JTBD, FMEA, GTM). <a href=\"{}\">Master GTM Strategy {}</a></p>\n\
 </section>\n\
 <section class=\"verdict-card reveal-item\">\n\
 <div class=\"eyebrow\">CLICKABLE 20-SUBTRACK HEATMAP</div>\n\
@@ -1205,6 +1214,10 @@ fn build_gh_pages(
         data.facts.dossiers.interop,
         resolver.href("/audit/verdict/disqualified/"),
         data.facts.dossiers.disqualified,
+        data.six_framework_tool_count,
+        data.tools.len(),
+        resolver.href("/guides/gtm/"),
+        icon("arrow-right"),
         resolver.href("/docs/"),
         icon("arrow-right"),
         resolver.href("/guides/"),
@@ -1321,6 +1334,7 @@ fn build_gh_pages(
         data,
         resolver,
         "/audit",
+        "/guides/gtm/",
         "Clean-Room Tool Audit",
         "All analyzed tools grouped by verdict tier and 20 canonical sub-tracks.",
         dossier_link_mode,
@@ -1456,7 +1470,7 @@ fn build_gh_pages(
         pages,
     );
     if mode == BuildMode::Full {
-        emit_audit_dossiers(&ctx, data, &route_map, "/audit", pages)?;
+        emit_audit_dossiers(&ctx, data, &route_map, "/audit", "/guides/gtm/", pages)?;
     }
     Ok(())
 }
@@ -1587,6 +1601,7 @@ fn build_website(
 <a class=\"audit-row\" href=\"{}\"><span class=\"audit-row-l\"><span class=\"legend-dot legend-dot--fnd\"></span><span><strong>Foundation</strong> &mdash; Permissive crates &amp; open specs</span></span><span class=\"audit-row-count\">{}</span></a>\
 <a class=\"audit-row\" href=\"{}\"><span class=\"audit-row-l\"><span class=\"legend-dot legend-dot--int\"></span><span><strong>Interop</strong> &mdash; Optional external targets</span></span><span class=\"audit-row-count\">{}</span></a>\
 <a class=\"audit-row\" href=\"{}\"><span class=\"audit-row-l\"><span class=\"legend-dot legend-dot--dis\"></span><span><strong>Disqualified</strong> &mdash; Clean-room study only</span></span><span class=\"audit-row-count\">{}</span></a>\
+<a class=\"audit-row\" href=\"{}\"><span class=\"audit-row-l\"><span class=\"legend-dot legend-dot--fnd\"></span><span><strong>Go-to-Market Strategy</strong> &mdash; {}/{} tools with 6 frameworks</span></span><span class=\"audit-row-count\">GTM {}</span></a>\
 </div></div>\
 </div>\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">BUILD MATURITY LEDGER</div><h2>Built Today vs. Spec &amp; Planned Capabilities</h2></div><a class=\"btn\" href=\"{}\">Release Roadmap {}</a></div>\
@@ -1659,6 +1674,10 @@ fn build_website(
         data.facts.dossiers.interop,
         resolver.href("/tools/verdict/disqualified/"),
         data.facts.dossiers.disqualified,
+        resolver.href("/docs/guides/gtm/"),
+        data.six_framework_tool_count,
+        data.tools.len(),
+        icon("arrow-right"),
         resolver.href("/roadmap/"),
         icon("arrow-right"),
         data.workspace_crate_count,
@@ -1791,6 +1810,7 @@ fn build_website(
         data,
         resolver,
         "/tools",
+        "/docs/guides/gtm/",
         "Tool Verdict Explorer",
         "Filter analyzed tools by verdict tier or sub-track with pure CSS.",
         dossier_link_mode,
@@ -2051,7 +2071,7 @@ fn build_website(
         pages,
     );
     if mode == BuildMode::Full {
-        emit_audit_dossiers(&ctx, data, &route_map, "/tools", pages)?;
+        emit_audit_dossiers(&ctx, data, &route_map, "/tools", "/docs/guides/gtm/", pages)?;
     }
     Ok(())
 }
@@ -2060,6 +2080,7 @@ fn render_tool_explorer(
     data: &SiteData,
     resolver: &UrlResolver,
     prefix: &str,
+    gtm_guide_route: &str,
     heading: &str,
     lead: &str,
     link_mode: DossierLinkMode,
@@ -2076,6 +2097,17 @@ fn render_tool_explorer(
 <div class=\"card\"><span class=\"status-pill status-pill--ok\">Interop</span><p class=\"muted\">Optional external target only.</p></div>\n\
 <div class=\"card\"><span class=\"status-pill status-pill--danger\">Disqualified</span><p class=\"muted\">Excluded from code/runtime linkage.</p></div>\n\
 </div>\n");
+    s.push_str(&format!(
+        "<div class=\"card gtm-banner\">\
+<div><strong>{}/{} Tools Audited Across 6 Strategic Frameworks</strong>\
+<p class=\"muted\">SWOT, STRIDE, TCO, JTBD, FMEA, and Go-to-Market (GTM).</p></div>\
+<a class=\"btn\" href=\"{}\">Master GTM Strategy {}</a>\
+</div>\n",
+        data.six_framework_tool_count,
+        data.tools.len(),
+        resolver.href(gtm_guide_route),
+        icon("arrow-right"),
+    ));
     s.push_str("<div class=\"tools-stage\">\n");
     s.push_str("<input class=\"filter-input\" type=\"radio\" name=\"v\" id=\"v-all\" checked>");
     for id in ["sup", "fnd", "int", "dis"] {
@@ -2147,7 +2179,7 @@ fn render_tools_table_indexed(
     emit_anchors: bool,
 ) -> (String, Vec<char>) {
     let mut s = String::from(
-        "<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Tool</th><th>Verdict</th><th>Track</th><th>License</th><th>Dossier</th></tr></thead><tbody>\n",
+        "<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Tool</th><th>Verdict</th><th>Track</th><th>Frameworks</th><th>License</th><th>Dossier</th></tr></thead><tbody>\n",
     );
     let mut seen_letters = std::collections::BTreeSet::new();
     for r in rows {
@@ -2184,12 +2216,13 @@ fn render_tools_table_indexed(
             String::new()
         };
         s.push_str(&format!(
-            "<tr{row_id} data-v=\"{}\" data-t=\"{}\"><td>{}</td><td><span class=\"status-pill {pill}\">{}</span></td><td>{}</td><td>{}</td><td><a href=\"{}\">{label}</a></td></tr>\n",
+            "<tr{row_id} data-v=\"{}\" data-t=\"{}\"><td>{}</td><td><span class=\"status-pill {pill}\">{}</span></td><td>{}</td><td class=\"nowrap\">{}/6</td><td>{}</td><td><a href=\"{}\">{label}</a></td></tr>\n",
             r.verdict_code,
             r.subtrack_id,
             html_escape(&r.name),
             html_escape(&r.verdict),
             html_escape(r.subtrack_id),
+            r.framework_count,
             html_escape(&r.license),
             html_escape(&href)
         ));
@@ -2270,14 +2303,129 @@ fn insert_facet_pages(
     }
 }
 
+fn render_dossier_framework_header(toc: &[TocItem], md: &str, gtm_guide_href: &str) -> String {
+    let mut swot_slug: Option<&str> = None;
+    let mut stride_slug: Option<&str> = None;
+    let mut tco_slug: Option<&str> = None;
+    let mut jtbd_slug: Option<&str> = None;
+    let mut fmea_slug: Option<&str> = None;
+    let mut gtm_slug: Option<&str> = None;
+
+    for item in toc {
+        if item.level != 2 {
+            continue;
+        }
+        let lower = item.text.to_ascii_lowercase();
+        if swot_slug.is_none() && lower.contains("swot") {
+            swot_slug = Some(&item.slug);
+        }
+        if stride_slug.is_none() && (lower.contains("stride") || lower.contains("threat model")) {
+            stride_slug = Some(&item.slug);
+        }
+        if tco_slug.is_none()
+            && (lower.contains("competitive positioning")
+                || lower.contains("unit economics")
+                || lower.contains("tco"))
+        {
+            tco_slug = Some(&item.slug);
+        }
+        if jtbd_slug.is_none()
+            && (lower.contains("jobs-to-be-done")
+                || lower.contains("jtbd")
+                || lower.contains("switching cost")
+                || lower.contains("personas"))
+        {
+            jtbd_slug = Some(&item.slug);
+        }
+        if fmea_slug.is_none()
+            && (lower.contains("failure-mode")
+                || lower.contains("failure mode")
+                || lower.contains("fmea")
+                || lower.contains("risk matrix"))
+        {
+            fmea_slug = Some(&item.slug);
+        }
+        if gtm_slug.is_none()
+            && (lower.contains("go-to-market")
+                || lower.contains("gtm strategy")
+                || lower.contains("gtm"))
+        {
+            gtm_slug = Some(&item.slug);
+        }
+    }
+
+    let matched = [
+        ("SWOT", swot_slug),
+        ("STRIDE", stride_slug),
+        ("TCO", tco_slug),
+        ("JTBD", jtbd_slug),
+        ("FMEA", fmea_slug),
+        ("GTM", gtm_slug),
+    ];
+    let count = matched.iter().filter(|(_, s)| s.is_some()).count();
+    let count_pill = if count == 6 {
+        "status-pill--ok"
+    } else {
+        "status-pill--warn"
+    };
+
+    let mut out = format!(
+        "<div class=\"framework-strip\" aria-label=\"Strategic frameworks\">\
+<span class=\"status-pill {count_pill}\">{count}/6 Frameworks</span>"
+    );
+    for (label, slug) in matched {
+        if let Some(s) = slug {
+            out.push_str(&format!(
+                "<a class=\"badge-pill framework-pill\" href=\"#{}\">{label}</a>",
+                html_escape(s)
+            ));
+        }
+    }
+    out.push_str("</div>\n");
+
+    if let Some(slug) = gtm_slug {
+        let gtm = extract_gtm_summary(md);
+        out.push_str("<aside class=\"gtm-callout\" aria-label=\"Go-to-Market summary\">\n");
+        out.push_str("<div class=\"gtm-callout-head\">GO-TO-MARKET (GTM) SUMMARY</div>\n");
+        if gtm.icp_or_positioning.is_some() || gtm.counter_playbook.is_some() {
+            out.push_str("<ul class=\"gtm-callout-list\">");
+            if let Some(pos) = gtm.icp_or_positioning {
+                out.push_str(&format!(
+                    "<li><strong>Positioning:</strong> {}</li>",
+                    html_escape(&pos)
+                ));
+            }
+            if let Some(counter) = gtm.counter_playbook {
+                out.push_str(&format!(
+                    "<li><strong>Sharbh Counter-GTM:</strong> {}</li>",
+                    html_escape(&counter)
+                ));
+            }
+            out.push_str("</ul>\n");
+        }
+        out.push_str(&format!(
+            "<div class=\"gtm-callout-links\">\
+<a href=\"#{}\">Read full GTM section</a>\
+<a href=\"{}\">Master GTM Strategy {}</a>\
+</div>\n</aside>\n",
+            html_escape(slug),
+            html_escape(gtm_guide_href),
+            icon("arrow-right"),
+        ));
+    }
+    out
+}
+
 fn emit_audit_dossiers(
     ctx: &ShellCtx<'_>,
     data: &SiteData,
     route_map: &BTreeMap<String, String>,
     prefix: &str,
+    gtm_guide_route: &str,
     pages: &mut BTreeMap<String, String>,
 ) -> Result<(), SiteError> {
     let resolver = ctx.resolver;
+    let gtm_guide_href = resolver.href(gtm_guide_route);
     let index_label = if prefix == "/tools" { "Tools" } else { "Audit" };
     for tool in &data.tools {
         let path = data.repo_root.join(&tool.dossier_path);
@@ -2302,6 +2450,7 @@ fn emit_audit_dossiers(
             "int" => "status-pill--ok",
             _ => "status-pill--danger",
         };
+        let framework_header = render_dossier_framework_header(&rendered.toc, &md, &gtm_guide_href);
         let route = format!("{prefix}/{}/", tool.slug);
         let desc = format!(
             "Clean-room audit dossier for {} ({}, {}).",
@@ -2316,7 +2465,7 @@ fn emit_audit_dossiers(
 <span class=\"badge-pill\">{}</span>\
 <span>{} min read</span>\
 <span>Source: <a href=\"https://github.com/SharbhDev/sharbh/blob/main/{}\"><code>{}</code></a></span>\
-</div>\n{}\n</article>\n",
+</div>\n{framework_header}{}\n</article>\n",
             resolver.href("/"),
             resolver.href(&format!("{prefix}/")),
             html_escape(&tool.name),

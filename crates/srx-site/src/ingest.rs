@@ -32,6 +32,12 @@ pub const SUBTRACK_DEFS: &[(&str, &str)] = &[
     ("16b", "16B. CNCF & Cloud-Native"),
 ];
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DossierGtmSummary {
+    pub icp_or_positioning: Option<String>,
+    pub counter_playbook: Option<String>,
+}
+
 #[derive(Debug, Clone)]
 pub struct ToolRow {
     pub slug: String,
@@ -43,6 +49,7 @@ pub struct ToolRow {
     pub license: String,
     pub dossier_path: String,
     pub summary: String,
+    pub framework_count: u8,
 }
 
 #[derive(Debug, Clone)]
@@ -100,6 +107,7 @@ pub struct SiteData {
     pub ledger: Ledger,
     pub catalog: Catalog,
     pub tools: Vec<ToolRow>,
+    pub six_framework_tool_count: usize,
     pub scenarios: Vec<GameScenario>,
     pub specs_docs: Vec<DocPage>,
     pub adr_docs: Vec<DocPage>,
@@ -286,6 +294,14 @@ pub fn ingest_repo(
             let (verdict_code, verdict_label) = normalize_verdict(&s.verdict);
             let (subtrack_id, subtrack_label) = normalize_subtrack(&s.track);
             let summary = summary_map.get(&s.slug).cloned().unwrap_or_default();
+            let dossier_full = root.join(&s.dossier_path);
+            let framework_count = if dossier_full.is_file() {
+                fs::read_to_string(&dossier_full)
+                    .map(|md| count_dossier_frameworks(&md))
+                    .unwrap_or(0)
+            } else {
+                0
+            };
             ToolRow {
                 slug: s.slug.clone(),
                 name: s.name.clone(),
@@ -296,10 +312,12 @@ pub fn ingest_repo(
                 license: clean_inline_md(&s.license),
                 dossier_path: s.dossier_path.clone(),
                 summary,
+                framework_count,
             }
         })
         .collect();
     tools.sort_by(|a, b| a.slug.cmp(&b.slug));
+    let six_framework_tool_count = tools.iter().filter(|t| t.framework_count == 6).count();
 
     let scenarios = load_scenarios(root)?;
     let specs_docs = scan_dir_md_docs(root, "specs", true, false)?;
@@ -333,6 +351,7 @@ pub fn ingest_repo(
         ledger,
         catalog,
         tools,
+        six_framework_tool_count,
         scenarios,
         specs_docs,
         adr_docs,
@@ -737,4 +756,220 @@ fn truncate_chars(s: &str, max_chars: usize) -> String {
     }
     let prefix: String = s.chars().take(max_chars.saturating_sub(3)).collect();
     format!("{prefix}...")
+}
+
+/// Counts how many of the 6 canonical strategic frameworks appear as non-fenced `## ` headings.
+pub fn count_dossier_frameworks(md: &str) -> u8 {
+    let mut in_fence = false;
+    let mut swot = false;
+    let mut stride = false;
+    let mut tco = false;
+    let mut jtbd = false;
+    let mut fmea = false;
+    let mut gtm = false;
+
+    for line in md.lines() {
+        if line.trim_start().starts_with("```") {
+            in_fence = !in_fence;
+            continue;
+        }
+        if in_fence {
+            continue;
+        }
+        let Some(h2) = line.trim().strip_prefix("## ") else {
+            continue;
+        };
+        let lower = h2.to_ascii_lowercase();
+        if lower.contains("swot") {
+            swot = true;
+        }
+        if lower.contains("stride") || lower.contains("threat model") {
+            stride = true;
+        }
+        if lower.contains("competitive positioning")
+            || lower.contains("unit economics")
+            || lower.contains("tco")
+        {
+            tco = true;
+        }
+        if lower.contains("jobs-to-be-done")
+            || lower.contains("jtbd")
+            || lower.contains("switching cost")
+            || lower.contains("personas")
+        {
+            jtbd = true;
+        }
+        if lower.contains("failure-mode")
+            || lower.contains("failure mode")
+            || lower.contains("fmea")
+            || lower.contains("risk matrix")
+        {
+            fmea = true;
+        }
+        if lower.contains("go-to-market") || lower.contains("gtm strategy") || lower.contains("gtm")
+        {
+            gtm = true;
+        }
+    }
+
+    u8::from(swot)
+        + u8::from(stride)
+        + u8::from(tco)
+        + u8::from(jtbd)
+        + u8::from(fmea)
+        + u8::from(gtm)
+}
+
+/// Extracts concise Positioning/ICP and Sharbh Counter-GTM highlights from a dossier GTM section.
+pub fn extract_gtm_summary(md: &str) -> DossierGtmSummary {
+    let mut in_fence = false;
+    let mut in_gtm = false;
+    let mut in_counter = false;
+    let mut positioning: Option<String> = None;
+    let mut target_icp: Option<String> = None;
+    let mut counter_playbook: Option<String> = None;
+
+    for line in md.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("```") {
+            in_fence = !in_fence;
+            continue;
+        }
+        if in_fence {
+            continue;
+        }
+        if let Some(h2) = trimmed.strip_prefix("## ") {
+            let lower = h2.to_ascii_lowercase();
+            in_gtm = lower.contains("go-to-market")
+                || lower.contains("gtm strategy")
+                || lower.contains("gtm");
+            in_counter = false;
+            continue;
+        }
+        if !in_gtm {
+            continue;
+        }
+        if let Some(h3) = trimmed.strip_prefix("### ") {
+            let lower = h3.to_ascii_lowercase();
+            in_counter = lower.contains("counter-gtm") || lower.contains("sharbh");
+            continue;
+        }
+        if in_counter {
+            if counter_playbook.is_none()
+                && let Some(bullet) = trimmed
+                    .strip_prefix("* ")
+                    .or_else(|| trimmed.strip_prefix("- "))
+            {
+                let cleaned = clean_inline_md(bullet.trim());
+                if !cleaned.is_empty() {
+                    counter_playbook = Some(truncate_chars(&cleaned, 180));
+                }
+            }
+            continue;
+        }
+        if trimmed.starts_with('|') {
+            let mut cols = trimmed.split('|').skip(1);
+            let Some(raw_key) = cols.next() else {
+                continue;
+            };
+            let Some(raw_val) = cols.next() else {
+                continue;
+            };
+            let key = raw_key.replace(['*', '`'], "").trim().to_ascii_lowercase();
+            let val = clean_inline_md(raw_val.trim());
+            if val.is_empty() || val.chars().all(|c| matches!(c, '-' | ':' | ' ')) {
+                continue;
+            }
+            if positioning.is_none() && key.contains("positioning") {
+                positioning = Some(truncate_chars(&val, 160));
+            } else if target_icp.is_none() && key.contains("target icp") {
+                target_icp = Some(truncate_chars(&val, 160));
+            }
+        }
+    }
+
+    DossierGtmSummary {
+        icp_or_positioning: positioning.or(target_icp),
+        counter_playbook,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{count_dossier_frameworks, extract_gtm_summary};
+
+    #[test]
+    fn count_frameworks_ignores_fenced_headings() {
+        let md = "\
+# Sample
+
+```markdown
+## SWOT Analysis
+## STRIDE Threat Model
+```
+
+## SWOT Analysis
+## STRIDE Threat Model
+## Competitive Positioning and TCO
+## Jobs-to-be-Done, Personas, and Switching Costs
+## Failure-Mode and Effects Analysis (FMEA)
+## Go-to-Market (GTM) Strategy
+";
+        assert_eq!(count_dossier_frameworks(md), 6);
+
+        let only_fenced = "\
+```markdown
+## SWOT Analysis
+## Go-to-Market (GTM) Strategy
+```
+";
+        assert_eq!(count_dossier_frameworks(only_fenced), 0);
+    }
+
+    #[test]
+    fn extract_gtm_summary_prefers_positioning_and_strips_inline_md() {
+        let md = "\
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal engineers running **local** agents. |
+| **Positioning & Messaging** | Markets as a **fast** Rust terminal with `SumTree` blocks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Target teams blocked by `AGPL-3.0` licensing and account gates.
+* **Second bullet:** Ignored.
+
+## Primary Sources
+";
+        let summary = extract_gtm_summary(md);
+        assert_eq!(
+            summary.icp_or_positioning.as_deref(),
+            Some("Markets as a fast Rust terminal with SumTree blocks.")
+        );
+        assert_eq!(
+            summary.counter_playbook.as_deref(),
+            Some(
+                "Displacement wedge: Target teams blocked by AGPL-3.0 licensing and account gates."
+            )
+        );
+    }
+
+    #[test]
+    fn extract_gtm_summary_falls_back_to_target_icp() {
+        let md = "\
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform teams building internal tooling. |
+";
+        let summary = extract_gtm_summary(md);
+        assert_eq!(
+            summary.icp_or_positioning.as_deref(),
+            Some("Platform teams building internal tooling.")
+        );
+        assert_eq!(summary.counter_playbook, None);
+    }
 }

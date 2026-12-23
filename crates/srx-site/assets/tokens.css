@@ -291,7 +291,7 @@ body {
 
 @media (forced-colors: active) {
   .gradient-text, .mega-stat { background: none; color: CanvasText; -webkit-text-fill-color: CanvasText; }
-  .status-pill, .badge-pill, .btn, .filter-pill { border: 1px solid ButtonText; }
+  .status-pill, .badge-pill, .framework-pill, .btn, .filter-pill { border: 1px solid ButtonText; }
 }
 
 /* --- Cross-document View Transition Names --- */
@@ -1228,6 +1228,24 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 .doc-article img { max-width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--srx-border); }
 .doc-meta-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.85rem; padding-bottom: 0.95rem; margin-bottom: 1.2rem; border-bottom: 1px solid var(--srx-border); font-size: 0.8rem; color: var(--srx-muted); }
 .doc-meta-bar .badge-pill, .doc-meta-bar .status-pill, .game-meta .status-pill { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.framework-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.55rem; margin: 0 0 1rem; }
+.framework-pill { text-decoration: none; transition: border-color 140ms ease, color 140ms ease; }
+.framework-pill:hover { border-color: var(--srx-border-strong); color: var(--srx-ink); }
+.gtm-callout {
+  background: var(--srx-elevated); border: 1px solid var(--srx-border);
+  border-left: 3px solid var(--srx-accent-hi); border-radius: 12px;
+  padding: 0.9rem 1.05rem; margin: 0 0 1.35rem;
+}
+.gtm-callout-head { font-family: var(--srx-font-mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--srx-muted); margin: 0 0 0.45rem; }
+.gtm-callout-list { margin: 0 0 0.65rem; padding-left: 1.15rem; font-size: 0.88rem; color: var(--srx-ink); }
+.gtm-callout-list li + li { margin-top: 0.3rem; }
+.gtm-callout-links { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; font-size: 0.85rem; }
+.gtm-banner {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 0.75rem 1rem; margin: 0 0 1.15rem; border-left: 3px solid var(--srx-accent-hi);
+}
+.gtm-banner p { margin: 0.2rem 0 0; font-size: 0.86rem; }
+.gtm-home-note { margin: 0.85rem 0 0; font-size: 0.86rem; }
 .doc-pager { display: grid; grid-template-columns: 1fr; gap: 0.75rem; margin-top: 2rem; padding-top: 1.2rem; border-top: 1px solid var(--srx-border); }
 @media (min-width: 640px) { .doc-pager { grid-template-columns: 1fr 1fr; } }
 .doc-pager a { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.8rem 1rem; border-radius: 10px; border: 1px solid var(--srx-border); background: var(--srx-elevated); text-decoration: none; color: var(--srx-ink); }
