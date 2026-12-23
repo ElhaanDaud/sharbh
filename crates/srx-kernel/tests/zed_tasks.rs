@@ -88,3 +88,86 @@ fn rejects_shell_wrappers_forbidden_env_and_bidi_context() -> Result<(), TaskErr
     assert!(expand_zed_task_variables(&manifest.tasks[0], &bad_ctx).is_err());
     Ok(())
 }
+
+#[test]
+fn single_pass_var_expansion_shell_wrappers_json_depth_and_trust_bounds() -> Result<(), TaskError> {
+    // 1. Single-pass non-re-expansion and identifier boundary preservation.
+    let manifest = parse_srx_tasks_toml(
+        "version = 1\n[[tasks]]\nlabel = \"ok\"\ncommand = \"cargo\"\nargs = [\"$ZED_SELECTED_TEXT\", \"$ZED_FILE_EXT\"]\n",
+    )?;
+    let ctx = ZedTaskContext {
+        file: Some("src/main.rs".to_owned()),
+        selected_text: Some("$ZED_FILE".to_owned()),
+        ..ZedTaskContext::default()
+    };
+    let expanded = expand_zed_task_variables(&manifest.tasks[0], &ctx)?;
+    assert_eq!(expanded, vec!["$ZED_FILE", "$ZED_FILE_EXT"]);
+
+    // 2. Traversal in context file/worktree_root rejected.
+    let bad_file = ZedTaskContext {
+        file: Some("../secret.rs".to_owned()),
+        ..ZedTaskContext::default()
+    };
+    assert!(expand_zed_task_variables(&manifest.tasks[0], &bad_file).is_err());
+
+    // 3. Expanded arg byte cap enforced.
+    let big_manifest = parse_srx_tasks_toml(
+        "version = 1\n[[tasks]]\nlabel = \"big\"\ncommand = \"cargo\"\nargs = [\"$ZED_SELECTED_TEXT$ZED_SELECTED_TEXT$ZED_SELECTED_TEXT\"]\n",
+    )?;
+    let big_ctx = ZedTaskContext {
+        selected_text: Some("a".repeat(3_500)),
+        ..ZedTaskContext::default()
+    };
+    assert!(expand_zed_task_variables(&big_manifest.tasks[0], &big_ctx).is_err());
+
+    // 4. Shell wrappers rejected in TOML too.
+    for cmd in ["bash", "sh", "cmd.exe", "pwsh", "env", "sudo", "script.bat"] {
+        let toml_raw = format!("version = 1\n[[tasks]]\nlabel = \"bad\"\ncommand = \"{cmd}\"\n");
+        assert!(
+            parse_srx_tasks_toml(&toml_raw).is_err(),
+            "expected shell wrapper rejection for {cmd}"
+        );
+    }
+
+    // 5. JSON depth, embedded NUL, strict field types, and new forbidden env keys.
+    let deep = format!("{}{}", "[".repeat(33), "]".repeat(33));
+    assert!(import_zed_tasks_jsonc(&deep).is_err());
+    assert!(import_zed_tasks_jsonc("[{\"label\":\"a\",\"command\":\"c\0d\"}]").is_err());
+    for bad_json in [
+        r#"[{"label":"a","command":"cargo","args":"not-array"}]"#,
+        r#"[{"label":"a","command":"cargo","env":["not-obj"]}]"#,
+        r#"[{"label":"a","command":"cargo","cwd":123}]"#,
+        r#"[{"label":"a","command":"cargo","env":{"GIT_CONFIG_PARAMETERS":"x"}}]"#,
+        r#"[{"label":"a","command":"cargo","env":{"CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER":"sh"}}]"#,
+        r#"[{"label":"a","command":"cargo","env":{"JAVA_TOOL_OPTIONS":"-javaagent:/x.jar"}}]"#,
+    ] {
+        assert!(
+            import_zed_tasks_jsonc(bad_json).is_err(),
+            "expected rejection for {bad_json}"
+        );
+    }
+
+    // 6. Trust store rejects invisible chars and oversized reason.
+    let mut trust = WorkspaceTrustStore::new();
+    assert!(
+        trust
+            .set_decision(
+                "/repo",
+                WorkspaceTrustDecision::Trusted,
+                true,
+                "bad\u{2028}r"
+            )
+            .is_err()
+    );
+    assert!(
+        trust
+            .set_decision(
+                "/repo",
+                WorkspaceTrustDecision::Trusted,
+                true,
+                "x".repeat(513)
+            )
+            .is_err()
+    );
+    Ok(())
+}
