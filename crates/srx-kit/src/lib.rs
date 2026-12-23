@@ -3,6 +3,7 @@
 
 //! Headless `wasm32`-clean UI models, layout, TV grid, plan DAG, MCP host, and `.srxcap`.
 
+pub mod airgap;
 pub mod breakpoints;
 pub mod fonts;
 pub mod i18n;
@@ -19,6 +20,12 @@ pub mod vscode_import;
 pub mod workbench;
 pub mod workspace_layout;
 
+pub use airgap::{
+    AIRGAP_BADGE_LOCAL, AirgapExportReceiptView, AirgapSurfaceView, PROXIMITY_BADGE_ACTIVE,
+    PROXIMITY_CONTROLLER_POWER_DISCLOSURE, PROXIMITY_HOSTNAME_EXPOSURE_WARNING,
+    PROXIMITY_OVERSIZE_FALLBACK_HINT, ProximityPairingSheetView, ProximitySurfaceView,
+    sanitize_lane_b_display,
+};
 pub use breakpoints::{BreakpointClass, LayoutMetrics, LayoutPane, LayoutTree};
 pub use fonts::{
     DesktopFontProfile, FontFallbackReason, MAX_SIDECAR_FONT_BYTES, ResolvedFontProfile,

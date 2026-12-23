@@ -174,6 +174,8 @@ fn bundle_inspect_validates_manifest_and_sig_length() -> Result<(), String> {
         .unwrap_or(1_000_000_000);
     let created = now_ns - 5_000_000_000;
     let commitment = "ab".repeat(48);
+    let slice_b3 = "11".repeat(32);
+    let slice_sha = "22".repeat(32);
     let manifest = format!(
         r#"format_version = 1
 bundle_id = "bnd-inspect-1"
@@ -182,8 +184,13 @@ export_ttl_ns = 3600000000000
 export_scan_class = "Clean"
 manifest_commitment_xof48 = "{commitment}"
 crl_epoch = 1
-slices = []
 entries = []
+
+[[slices]]
+name = "part-0001.bin"
+byte_len = 16
+blake3_hex = "{slice_b3}"
+sha256_hex = "{slice_sha}"
 "#
     );
     fs::write(depot.join("manifest.toml"), manifest).map_err(|e| e.to_string())?;

@@ -18,7 +18,7 @@ use srx_sandbox::{
 };
 use srx_sandbox_sys::pqc::{
     PQC_BUNDLE_DOMAIN, PQC_COMPSIG_SIGN_RAND_BYTES, PQC_COMPSIG_SK_BYTES, PQC_COMPSIG_VK_BYTES,
-    compsig_sign, compsig_verify,
+    compsig_sign, compsig_verify, is_pqc_archive_linked,
 };
 use srx_store::{ConsumedReceiptRecord, KernelStore, QuarantineImportRecord};
 use srx_sys::{
@@ -373,7 +373,7 @@ pub fn cmd_doctor_airgap(json: bool, sarif: bool, advisory: bool) -> ExitCode {
 
 /// Fail-closed `G17.5` signer adapter backed by `srx-sandbox-sys::pqc`.
 pub struct PqcCompsigSigner {
-    sk: [u8; PQC_COMPSIG_SK_BYTES],
+    sk: Option<[u8; PQC_COMPSIG_SK_BYTES]>,
 }
 
 impl PqcCompsigSigner {
@@ -383,7 +383,7 @@ impl PqcCompsigSigner {
         let sk: [u8; PQC_COMPSIG_SK_BYTES] = bytes
             .try_into()
             .map_err(|_| format!("signing key must be exactly {PQC_COMPSIG_SK_BYTES} bytes"))?;
-        Ok(Self { sk })
+        Ok(Self { sk: Some(sk) })
     }
 }
 
@@ -394,8 +394,20 @@ impl DepotSigSigner for PqcCompsigSigner {
         rand64[..32].copy_from_slice(digest.as_bytes());
         let nonce = Uuid::now_v7();
         rand64[32..48].copy_from_slice(nonce.as_bytes());
-        compsig_sign(&self.sk, manifest_bytes, PQC_BUNDLE_DOMAIN, &rand64)
-            .map_err(|e| SysError::Unsupported(e.to_string()))
+        match self.sk.as_ref() {
+            Some(sk) => compsig_sign(sk, manifest_bytes, PQC_BUNDLE_DOMAIN, &rand64)
+                .map_err(|e| SysError::Unsupported(e.to_string())),
+            None if is_pqc_archive_linked() => Err(SysError::Unsupported(
+                "--signing-key is required when srx-pqc-sys G17.5 archive is linked".to_owned(),
+            )),
+            None => compsig_sign(
+                &[0u8; PQC_COMPSIG_SK_BYTES],
+                manifest_bytes,
+                PQC_BUNDLE_DOMAIN,
+                &rand64,
+            )
+            .map_err(|e| SysError::Unsupported(e.to_string())),
+        }
     }
 }
 
@@ -1198,9 +1210,7 @@ pub fn cmd_bundle(cmd: BundleCommand) -> ExitCode {
                         return ExitCode::FAILURE;
                     }
                 },
-                None => PqcCompsigSigner {
-                    sk: [0u8; PQC_COMPSIG_SK_BYTES],
-                },
+                None => PqcCompsigSigner { sk: None },
             };
             match run_bundle_export_with_signer(
                 &ExportRequest {

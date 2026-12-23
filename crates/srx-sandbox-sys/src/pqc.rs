@@ -209,4 +209,32 @@ mod tests {
             ));
         }
     }
+
+    #[test]
+    #[cfg(srx_pqc_sys_linked)]
+    fn live_archive_compsig_roundtrip_and_tamper_rejection() -> Result<(), SandboxSysError> {
+        assert!(is_pqc_archive_linked());
+        let seed = [0x42u8; PQC_COMPSIG_KEYGEN_SEED_BYTES];
+        let rand = [0x77u8; PQC_COMPSIG_SIGN_RAND_BYTES];
+        let msg = b"format_version = 1\nbundle_id = \"live-g17-5\"\n";
+
+        let (vk, sk) = compsig_keypair(&seed)?;
+        let sig = compsig_sign(&sk, msg, PQC_BUNDLE_DOMAIN, &rand)?;
+        assert_eq!(sig.len(), PQC_COMPSIG_SIG_BYTES);
+        assert!(sig.iter().any(|&b| b != 0));
+        assert!(compsig_verify(&vk, msg, PQC_BUNDLE_DOMAIN, &sig)?);
+
+        let mut bad_msg = msg.to_vec();
+        bad_msg[0] ^= 0x01;
+        assert!(!compsig_verify(&vk, &bad_msg, PQC_BUNDLE_DOMAIN, &sig)?);
+
+        let mut bad_ctx = PQC_BUNDLE_DOMAIN.to_vec();
+        bad_ctx[0] ^= 0x01;
+        assert!(!compsig_verify(&vk, msg, &bad_ctx, &sig)?);
+
+        let mut bad_sig = sig;
+        bad_sig[17] ^= 0x01;
+        assert!(!compsig_verify(&vk, msg, PQC_BUNDLE_DOMAIN, &bad_sig)?);
+        Ok(())
+    }
 }

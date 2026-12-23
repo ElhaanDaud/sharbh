@@ -5,14 +5,14 @@
 //! `ABORT` triggers, `AuditCategory::OfflineTransfer`, and `AirgapExportReceipt::validate_timing`.
 
 use rusqlite::Connection;
-use srx_kernel::{AuditCategory, BreakerConfig, OutboxRelay};
+use srx_kernel::{AuditCategory, BreakerConfig, CheckpointCoordinator, OutboxRelay};
 use srx_proto::AirgapExportReceipt;
 use srx_store::{
     AuditStore, ConsumedReceiptRecord, KERNEL_SCHEMA_VERSION, KERNEL_V1_DDL, KERNEL_V2_DDL,
     KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL, KERNEL_V3_DDL, KERNEL_V4_DDL, KERNEL_V5_DDL,
     KERNEL_V5_USER_VERSION, KERNEL_V6_TABLE_COUNT, KERNEL_V6_USER_VERSION, KernelStore,
-    MIGRATION_BACKUP_HOLD_NS, QuarantineImportRecord, SqliteOutboxRelay, migration_backup_path,
-    migration_backup_path_for,
+    MIGRATION_BACKUP_HOLD_NS, QuarantineImportRecord, STAGING_ORPHAN_TTL_NS, SqliteOutboxRelay,
+    migration_backup_path, migration_backup_path_for,
 };
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -207,4 +207,43 @@ fn airgap_export_receipt_validate_timing_bounds() {
         ..base
     };
     assert!(!overflow.validate_timing(i64::MAX));
+}
+
+#[test]
+fn orphan_gc_cleans_unlocked_stale_staging_dirs_and_preserves_locked()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = temp_dir("staging-gc")?;
+    let db_path = dir.join("srx-kernel.db");
+    let staging = dir.join(".staging");
+    let fresh_unlocked = staging.join("fresh-unlocked");
+    let stale_locked = staging.join("stale-locked");
+    std::fs::create_dir_all(&fresh_unlocked)?;
+    std::fs::create_dir_all(&stale_locked)?;
+    std::fs::write(stale_locked.join(".lock"), b"held")?;
+
+    let fresh_now_ns = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos())?;
+    let kernel = KernelStore::open_at(&db_path, fresh_now_ns)?;
+
+    // Fresh unlocked directory stays intact; locked directory counts as skipped_active.
+    let first = kernel.run_orphan_gc(fresh_now_ns)?;
+    assert!(fresh_unlocked.is_dir());
+    assert!(stale_locked.is_dir());
+    assert_eq!(first.removed_shadow_trees, 0);
+    assert!(first.skipped_active >= 1);
+
+    // Once past STAGING_ORPHAN_TTL_NS, unlocked dir is removed while locked dir remains.
+    let stale_unlocked = staging.join("stale-unlocked");
+    std::fs::create_dir_all(&stale_unlocked)?;
+    let future_now_ns = fresh_now_ns
+        .saturating_add(STAGING_ORPHAN_TTL_NS)
+        .saturating_add(1_000_000_000);
+    let second = kernel.run_orphan_gc(future_now_ns)?;
+    assert!(!fresh_unlocked.exists());
+    assert!(!stale_unlocked.exists());
+    assert!(stale_locked.is_dir());
+    assert!(second.removed_shadow_trees >= 2);
+    assert!(second.skipped_active >= 1);
+
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
 }

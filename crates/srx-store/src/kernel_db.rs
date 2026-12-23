@@ -38,6 +38,8 @@ use uuid::Uuid;
 const AGED_BATCH_PROMOTE_NS: i64 = 30_000_000_000;
 /// Minimum hold duration (`10 s`) before a migration `VACUUM INTO` backup may be deleted.
 pub const MIGRATION_BACKUP_HOLD_NS: i64 = 10_000_000_000;
+/// TTL (`24 h`) before unlocked `.staging/` subdirectories are swept by `run_orphan_gc`.
+pub const STAGING_ORPHAN_TTL_NS: i64 = 24 * 60 * 60 * 1_000_000_000;
 const MIGRATION_BACKUP_PATH_KEY: &str = "migration_backup_path";
 const MIGRATION_COMPLETED_NS_KEY: &str = "migration_completed_ns";
 const MAX_AUTOMATION_PROMPT_BYTES: usize = 16 * 1024;
@@ -2546,13 +2548,15 @@ impl CheckpointCoordinator for KernelStore {
                 .map_err(|e| KernelError::Storage(format!("orphan gc cas_pins: {e}")))?;
             removed_pins += n as u64;
         }
+        let (removed_staging, skipped_locked_staging) =
+            sweep_stale_staging_dirs(self.db_path.as_deref(), now_ns);
         let report = GcReport {
             removed_db_branches: 0,
             removed_sqlite_snapshots: cleaned as u64,
-            removed_shadow_trees: 0,
+            removed_shadow_trees: removed_staging,
             removed_cas_blobs: removed_pins,
             marked_degraded: 0,
-            skipped_active,
+            skipped_active: skipped_active.saturating_add(skipped_locked_staging),
         };
         Self::enqueue_outbox_tx(
             &tx,
@@ -2561,7 +2565,9 @@ impl CheckpointCoordinator for KernelStore {
             json!({
                 "event": "orphan_gc",
                 "removed_snapshots": report.removed_sqlite_snapshots,
-                "removed_cas_blobs": report.removed_cas_blobs
+                "removed_shadow_trees": report.removed_shadow_trees,
+                "removed_cas_blobs": report.removed_cas_blobs,
+                "skipped_active": report.skipped_active
             }),
             now_ns,
         )?;
@@ -2569,6 +2575,52 @@ impl CheckpointCoordinator for KernelStore {
             .map_err(|e| KernelError::Storage(format!("commit gc tx: {e}")))?;
         Ok(report)
     }
+}
+
+fn sweep_stale_staging_dirs(db_path: Option<&Path>, now_ns: i64) -> (u64, u64) {
+    let Some(parent) = db_path.and_then(Path::parent) else {
+        return (0, 0);
+    };
+    let staging_root = parent.join(".staging");
+    let Ok(root_meta) = std::fs::symlink_metadata(&staging_root) else {
+        return (0, 0);
+    };
+    if root_meta.file_type().is_symlink() || !root_meta.file_type().is_dir() {
+        return (0, 0);
+    }
+    let Ok(entries) = std::fs::read_dir(&staging_root) else {
+        return (0, 0);
+    };
+    let mut removed_dirs = 0u64;
+    let mut skipped_locked = 0u64;
+    for entry in entries.flatten() {
+        let child = entry.path();
+        let Ok(meta) = std::fs::symlink_metadata(&child) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+            continue;
+        }
+        if std::fs::symlink_metadata(child.join(".lock")).is_ok() {
+            skipped_locked = skipped_locked.saturating_add(1);
+            continue;
+        }
+        let Ok(modified) = meta.modified() else {
+            continue;
+        };
+        let Ok(elapsed) = modified.duration_since(UNIX_EPOCH) else {
+            continue;
+        };
+        let Ok(modified_ns) = i64::try_from(elapsed.as_nanos()) else {
+            continue;
+        };
+        if now_ns.saturating_sub(modified_ns) >= STAGING_ORPHAN_TTL_NS
+            && std::fs::remove_dir_all(&child).is_ok()
+        {
+            removed_dirs = removed_dirs.saturating_add(1);
+        }
+    }
+    (removed_dirs, skipped_locked)
 }
 
 fn load_checkpoint(conn: &Connection, id: CheckpointId) -> Result<HolisticCheckpoint, KernelError> {

@@ -28,8 +28,8 @@ pub use kernel_db::{
     LocalUsageEventRecord, LocalUsageTotals, MIGRATION_BACKUP_HOLD_NS, PairedDeviceRow,
     PlanExecLinkRecord, PluginHealthRecord, PluginInstalledRecord, PluginReconcileReport,
     PluginRepoApprovalRecord, PluginRevocationRecord, PluginTapRecord, QuarantineImportRecord,
-    ResourceGrantRow, SessionInboxRow, SessionNodeRow, SessionRow, ThreadPinRow,
-    UnifiedLoopRunRecord, migration_backup_path, migration_backup_path_for,
+    ResourceGrantRow, STAGING_ORPHAN_TTL_NS, SessionInboxRow, SessionNodeRow, SessionRow,
+    ThreadPinRow, UnifiedLoopRunRecord, migration_backup_path, migration_backup_path_for,
 };
 pub use outbox::{MAX_OUTBOX_DRAIN_BATCH, SqliteOutboxRelay};
 pub use srx_kernel::{SyncQueueEnqueueOutcome, SyncQueueEntry, SyncQueueState, SyncQueueStore};
