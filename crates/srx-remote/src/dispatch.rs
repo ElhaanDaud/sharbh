@@ -1,15 +1,36 @@
 //! Federated `--on <server>` dispatch router (`FF-122`, `task_leases.target_host_id`).
 
-use crate::{RemoteError, validate_cli_identifier, validate_short_id};
+use crate::{RemoteError, hex_encode, validate_cli_identifier, validate_short_id};
 use serde::{Deserialize, Serialize};
-use srx_proto::EgressTier;
-use std::collections::BTreeMap;
+use sha2::{Digest, Sha256};
+use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
+use srx_proto::{
+    CapacityProbeReq, CapacityProbeResp, DEFAULT_MAX_MESH_RETRIES, DonorProfile, EgressTier,
+    HoldReason, MAX_MESH_TRAILER_BYTES, MeshHopTrailer, MeshTrustTier, PressureLevel, SandboxTier,
+    ToolchainCapabilityManifest,
+};
+use srx_store::CacheLedgerRecord;
+use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 /// Maximum federated remote hosts registered inside one router.
 pub const MAX_FEDERATED_HOSTS: usize = 256;
 /// Allowlisted authenticated transports for federated `--on <server>` dispatch.
 pub const ALLOWED_FEDERATED_TRANSPORTS: &[&str] = &["ssh", "vsock", "iroh", "quic"];
+/// Maximum paired peers probed per compute-mesh offload request (`design/mesh.md`).
+pub const MAX_MESH_PROBE_PEERS: usize = 16;
+/// Minimum donor RAM headroom required after admission (`1024 MiB`).
+pub const MIN_DONOR_FREE_RAM_HEADROOM_MIB: u32 = 1024;
+/// Default token-bucket probe rate limit per peer per second.
+pub const DEFAULT_PROBE_RATE_PER_SEC: u32 = 10;
+/// Default token-bucket reserve rate limit per peer per second.
+pub const DEFAULT_RESERVE_RATE_PER_SEC: u32 = 4;
+/// Ownership marker written to `cache_ledger.owner_marker` for compute-mesh caches.
+pub const MESH_CACHE_OWNER_MARKER: &str = "srx-compute-v1";
+/// Default per-target remote cache quota (`16 GiB`).
+pub const DEFAULT_MESH_CACHE_QUOTA_BYTES: u64 = 16 * 1024 * 1024 * 1024;
+/// High-water LRU eviction threshold percentage (`90%`).
+pub const MESH_CACHE_EVICT_HIGH_WATER_PCT: u64 = 90;
 
 /// Registered remote host eligible for federated `--on <server>` task dispatch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,4 +117,448 @@ impl FederatedDispatchRouter {
             assigned_ns: now_ns,
         })
     }
+
+    /// Deduplicates, sorts deterministically, and caps paired peer IDs at [`MAX_MESH_PROBE_PEERS`].
+    pub fn select_mesh_probe_peers(&self, peer_ids: &[String]) -> Vec<String> {
+        let mut unique = BTreeSet::new();
+        for id in peer_ids {
+            if !id.is_empty() {
+                unique.insert(id.clone());
+            }
+        }
+        unique.into_iter().take(MAX_MESH_PROBE_PEERS).collect()
+    }
+
+    /// Filters and ranks probed donor candidates for one mesh offload request.
+    #[allow(clippy::too_many_arguments)]
+    pub fn rank_mesh_candidates(
+        &self,
+        req: &CapacityProbeReq,
+        candidates: &[PeerProbeCandidate],
+        requester_toolchain: Option<&ToolchainCapabilityManifest>,
+        requested_cpu_bytes: u64,
+        requested_vram_mib: u32,
+        timeout_ms: u32,
+    ) -> Result<Vec<PeerProbeCandidate>, RemoteError> {
+        let mut eligible = Vec::new();
+        let mut saw_cooldown = false;
+        let mut saw_platform_mismatch = false;
+
+        for cand in candidates {
+            if cand.rtt_ms > timeout_ms {
+                continue;
+            }
+            if cand.probe_resp.donor_profile == DonorProfile::Off {
+                continue;
+            }
+            if cand.probe_resp.cooldown_remaining_ms > 0 {
+                saw_cooldown = true;
+                continue;
+            }
+            if check_donor_ram_prefilter(cand.probe_resp.free_ram_mib, requested_cpu_bytes).is_err()
+            {
+                continue;
+            }
+            if req.want_infer && cand.probe_resp.free_vram_mib < requested_vram_mib {
+                continue;
+            }
+            if req.want_compute
+                && let Some(req_tc) = requester_toolchain
+            {
+                match cand.toolchain.as_ref() {
+                    Some(donor_tc) => {
+                        if verify_toolchain_parity(req_tc, donor_tc).is_err() {
+                            saw_platform_mismatch = true;
+                            continue;
+                        }
+                    }
+                    None => {
+                        saw_platform_mismatch = true;
+                        continue;
+                    }
+                }
+            }
+            eligible.push(cand.clone());
+        }
+
+        if eligible.is_empty() {
+            let reason = if saw_platform_mismatch && !saw_cooldown {
+                HoldReason::PlatformUnavailable
+            } else if saw_cooldown && !saw_platform_mismatch {
+                HoldReason::DonorCooldown
+            } else {
+                HoldReason::PoolSaturated
+            };
+            return Err(RemoteError::Hold {
+                reason,
+                detail: "no eligible mesh donor peer satisfied probe constraints".to_owned(),
+            });
+        }
+
+        let prefer_prefix = req.prefix_hash.is_some();
+        eligible.sort_by(|a, b| {
+            let a_prefix = !(prefer_prefix && a.probe_resp.prefix_warm);
+            let b_prefix = !(prefer_prefix && b.probe_resp.prefix_warm);
+            a_prefix
+                .cmp(&b_prefix)
+                .then_with(|| trust_tier_rank(a.trust_tier).cmp(&trust_tier_rank(b.trust_tier)))
+                .then_with(|| {
+                    pressure_rank(a.probe_resp.pressure_level)
+                        .cmp(&pressure_rank(b.probe_resp.pressure_level))
+                })
+                .then_with(|| {
+                    if req.want_infer {
+                        b.probe_resp.free_vram_mib.cmp(&a.probe_resp.free_vram_mib)
+                    } else {
+                        b.probe_resp.free_ram_mib.cmp(&a.probe_resp.free_ram_mib)
+                    }
+                })
+                .then_with(|| b.last_used_ns.cmp(&a.last_used_ns))
+                .then_with(|| a.peer_id.cmp(&b.peer_id))
+        });
+
+        Ok(eligible)
+    }
+}
+
+const fn trust_tier_rank(tier: MeshTrustTier) -> u8 {
+    match tier {
+        MeshTrustTier::PersonalFleet => 0,
+        MeshTrustTier::TeamPeer => 1,
+    }
+}
+
+const fn pressure_rank(level: PressureLevel) -> u8 {
+    match level {
+        PressureLevel::Nominal => 0,
+        PressureLevel::Elevated => 1,
+        PressureLevel::Critical => 2,
+    }
+}
+
+/// Candidate donor reply evaluated by [`FederatedDispatchRouter::rank_mesh_candidates`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PeerProbeCandidate {
+    pub peer_id: String,
+    pub probe_resp: CapacityProbeResp,
+    pub toolchain: Option<ToolchainCapabilityManifest>,
+    pub trust_tier: MeshTrustTier,
+    pub rtt_ms: u32,
+    pub last_used_ns: i64,
+}
+
+/// Enforces OS, architecture, and target parity before compute offload (`CMP-02`).
+pub fn verify_toolchain_parity(
+    requester: &ToolchainCapabilityManifest,
+    donor: &ToolchainCapabilityManifest,
+) -> Result<(), RemoteError> {
+    if requester.os != donor.os || requester.arch != donor.arch {
+        return Err(RemoteError::Hold {
+            reason: HoldReason::PlatformUnavailable,
+            detail: format!(
+                "toolchain OS/arch mismatch: requester {}/{} vs donor {}/{}",
+                requester.os, requester.arch, donor.os, donor.arch
+            ),
+        });
+    }
+    let has_target = donor.target_triple == requester.target_triple
+        || donor
+            .installed_targets
+            .iter()
+            .any(|t| t == &requester.target_triple);
+    if !has_target {
+        return Err(RemoteError::Hold {
+            reason: HoldReason::PlatformUnavailable,
+            detail: format!(
+                "donor missing required target triple '{}'",
+                requester.target_triple
+            ),
+        });
+    }
+    Ok(())
+}
+
+/// Rejects admissions leaving fewer than [`MIN_DONOR_FREE_RAM_HEADROOM_MIB`] free on the donor.
+pub fn check_donor_ram_prefilter(
+    free_ram_mib: u32,
+    requested_cpu_bytes: u64,
+) -> Result<(), RemoteError> {
+    let req_mib_u64 = requested_cpu_bytes.div_ceil(1024 * 1024);
+    let req_mib = u32::try_from(req_mib_u64).unwrap_or(u32::MAX);
+    let remaining = free_ram_mib.saturating_sub(req_mib);
+    if remaining < MIN_DONOR_FREE_RAM_HEADROOM_MIB {
+        return Err(RemoteError::Hold {
+            reason: HoldReason::PoolSaturated,
+            detail: format!(
+                "donor free RAM {free_ram_mib} MiB minus {req_mib} MiB leaves {remaining} MiB < {MIN_DONOR_FREE_RAM_HEADROOM_MIB} MiB"
+            ),
+        });
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone)]
+struct TokenBucket {
+    tokens_milli: u64,
+    capacity_milli: u64,
+    refill_per_sec: u64,
+    last_ms: u64,
+}
+
+impl TokenBucket {
+    fn new(capacity_per_sec: u32, now_ms: u64) -> Self {
+        let cap = u64::from(capacity_per_sec).saturating_mul(1_000);
+        Self {
+            tokens_milli: cap,
+            capacity_milli: cap,
+            refill_per_sec: u64::from(capacity_per_sec),
+            last_ms: now_ms,
+        }
+    }
+
+    fn try_consume_one(&mut self, now_ms: u64) -> bool {
+        let elapsed_ms = now_ms.saturating_sub(self.last_ms);
+        if elapsed_ms > 0 {
+            let add = elapsed_ms.saturating_mul(self.refill_per_sec);
+            self.tokens_milli = self
+                .tokens_milli
+                .saturating_add(add)
+                .min(self.capacity_milli);
+            self.last_ms = now_ms;
+        }
+        if self.tokens_milli >= 1_000 {
+            self.tokens_milli -= 1_000;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// Per-peer token-bucket rate limiter protecting donor SQLite admission from request floods.
+#[derive(Debug, Clone)]
+pub struct PeerRateLimiter {
+    probe_rate: u32,
+    reserve_rate: u32,
+    probes: BTreeMap<String, TokenBucket>,
+    reserves: BTreeMap<String, TokenBucket>,
+}
+
+impl Default for PeerRateLimiter {
+    fn default() -> Self {
+        Self::new(DEFAULT_PROBE_RATE_PER_SEC, DEFAULT_RESERVE_RATE_PER_SEC)
+    }
+}
+
+impl PeerRateLimiter {
+    /// Creates a limiter allowing `probe_rate` probes/s and `reserve_rate` reserves/s per peer.
+    pub fn new(probe_rate: u32, reserve_rate: u32) -> Self {
+        Self {
+            probe_rate,
+            reserve_rate,
+            probes: BTreeMap::new(),
+            reserves: BTreeMap::new(),
+        }
+    }
+
+    /// Checks and consumes one probe token for `peer_id` at `now_ms`.
+    pub fn check_probe(&mut self, peer_id: &str, now_ms: u64) -> Result<(), RemoteError> {
+        let bucket = self
+            .probes
+            .entry(peer_id.to_owned())
+            .or_insert_with(|| TokenBucket::new(self.probe_rate, now_ms));
+        if bucket.try_consume_one(now_ms) {
+            Ok(())
+        } else {
+            Err(RemoteError::Hold {
+                reason: HoldReason::QuotaExhausted,
+                detail: format!(
+                    "probe rate limit ({}/s) exceeded for '{peer_id}'",
+                    self.probe_rate
+                ),
+            })
+        }
+    }
+
+    /// Checks and consumes one reserve token for `peer_id` at `now_ms`.
+    pub fn check_reserve(&mut self, peer_id: &str, now_ms: u64) -> Result<(), RemoteError> {
+        let bucket = self
+            .reserves
+            .entry(peer_id.to_owned())
+            .or_insert_with(|| TokenBucket::new(self.reserve_rate, now_ms));
+        if bucket.try_consume_one(now_ms) {
+            Ok(())
+        } else {
+            Err(RemoteError::Hold {
+                reason: HoldReason::QuotaExhausted,
+                detail: format!(
+                    "reserve rate limit ({}/s) exceeded for '{peer_id}'",
+                    self.reserve_rate
+                ),
+            })
+        }
+    }
+}
+
+/// Computes the canonical `cache_ledger` key `sha256(peer_pubkey || 0x00 || repo_id || 0x00 || toolchain_hash)`.
+pub fn compute_mesh_cache_key(
+    peer_pubkey: &[u8; 32],
+    repo_id: &str,
+    toolchain_hash: &str,
+) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(peer_pubkey);
+    hasher.update([0x00]);
+    hasher.update(repo_id.as_bytes());
+    hasher.update([0x00]);
+    hasher.update(toolchain_hash.as_bytes());
+    let digest: [u8; 32] = hasher.finalize().into();
+    hex_encode(&digest)
+}
+
+/// Selects oldest `srx-compute-v1` cache keys to evict when total bytes exceed `90%` of `quota_bytes`.
+pub fn plan_mesh_cache_lru_eviction(
+    entries: &[CacheLedgerRecord],
+    quota_bytes: u64,
+) -> Vec<String> {
+    let high_water = quota_bytes.saturating_mul(MESH_CACHE_EVICT_HIGH_WATER_PCT) / 100;
+    let mut owned: Vec<&CacheLedgerRecord> = entries
+        .iter()
+        .filter(|e| e.owner_marker == MESH_CACHE_OWNER_MARKER)
+        .collect();
+    let mut total: u64 = owned
+        .iter()
+        .fold(0u64, |acc, r| acc.saturating_add(r.bytes));
+    if total <= high_water {
+        return Vec::new();
+    }
+    owned.sort_by(|a, b| {
+        a.last_used_ns
+            .cmp(&b.last_used_ns)
+            .then_with(|| a.cache_key.cmp(&b.cache_key))
+    });
+    let mut evict = Vec::new();
+    for rec in owned {
+        if total <= high_water {
+            break;
+        }
+        evict.push(rec.cache_key.clone());
+        total = total.saturating_sub(rec.bytes);
+    }
+    evict
+}
+
+/// Pure two-phase Cargo build plan executed by `srxd` inside `Tier2OsSandbox`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CargoOffloadPlan {
+    pub phase1_fetch_args: Vec<String>,
+    pub phase2_offline_args: Vec<String>,
+    pub isolated_target_dir: String,
+    pub sandbox_tier: SandboxTier,
+    pub clear_ambient_secrets: bool,
+}
+
+impl CargoOffloadPlan {
+    /// Builds a two-phase offline Cargo offload descriptor (`cargo fetch --locked`, then `--offline`).
+    pub fn new(mut build_args: Vec<String>, isolated_target_dir: String) -> Self {
+        if !build_args.iter().any(|a| a == "--offline") {
+            build_args.push("--offline".to_owned());
+        }
+        Self {
+            phase1_fetch_args: vec!["fetch".to_owned(), "--locked".to_owned()],
+            phase2_offline_args: build_args,
+            isolated_target_dir,
+            sandbox_tier: SandboxTier::Tier2OsSandbox,
+            clear_ambient_secrets: true,
+        }
+    }
+}
+
+/// Scrubbed `TeamPeer` `ModelIntent::Verify` payload derived strictly from clean committed `HEAD`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeamVerifyPayload {
+    pub scrubbed_prompt: String,
+    pub scrubbed_diff: String,
+}
+
+/// Enforces clean committed `HEAD` and linear-time secret blocking for `TeamPeer` `Verify`.
+pub fn prepare_team_verify_payload(
+    dirty_roots: &[String],
+    prompt: &str,
+    diff_from_head: &str,
+) -> Result<TeamVerifyPayload, RemoteError> {
+    if !dirty_roots.is_empty() {
+        return Err(RemoteError::Hold {
+            reason: HoldReason::DirtyWorktree,
+            detail: format!(
+                "dirty roots block TeamPeer verify: {}",
+                dirty_roots.join(", ")
+            ),
+        });
+    }
+    let matcher = LinearSecretMatcher::new();
+    if let ScrubStatus::SecretFound { match_count } = matcher.scan(prompt.as_bytes()) {
+        return Err(RemoteError::SecretRejected(format!(
+            "prompt contains {match_count} secret match(es)"
+        )));
+    }
+    if let ScrubStatus::SecretFound { match_count } = matcher.scan(diff_from_head.as_bytes()) {
+        return Err(RemoteError::SecretRejected(format!(
+            "HEAD diff contains {match_count} secret match(es)"
+        )));
+    }
+    Ok(TeamVerifyPayload {
+        scrubbed_prompt: prompt.to_owned(),
+        scrubbed_diff: diff_from_head.to_owned(),
+    })
+}
+
+/// Requester-side per-peer retry tracker enforcing `max_mesh_retries` (default `2`).
+#[derive(Debug, Clone)]
+pub struct MeshRetryTracker {
+    max_retries: u8,
+    failures: BTreeMap<String, u8>,
+}
+
+impl Default for MeshRetryTracker {
+    fn default() -> Self {
+        Self::new(DEFAULT_MAX_MESH_RETRIES)
+    }
+}
+
+impl MeshRetryTracker {
+    /// Creates a tracker allowing up to `max_retries` retries per peer.
+    pub fn new(max_retries: u8) -> Self {
+        Self {
+            max_retries,
+            failures: BTreeMap::new(),
+        }
+    }
+
+    /// Returns whether `peer_id` still has remaining retry budget.
+    pub fn can_try(&self, peer_id: &str) -> bool {
+        self.failures.get(peer_id).copied().unwrap_or(0) < self.max_retries
+    }
+
+    /// Records one failure for `peer_id` and returns `true` if another attempt is allowed.
+    pub fn record_failure(&mut self, peer_id: &str) -> bool {
+        let count = self.failures.entry(peer_id.to_owned()).or_insert(0);
+        *count = count.saturating_add(1);
+        *count < self.max_retries
+    }
+}
+
+/// Serializes one [`MeshHopTrailer`] as compact JSON strictly capped at `256` bytes.
+pub fn encode_hop_trailer(trailer: &MeshHopTrailer) -> Result<Vec<u8>, RemoteError> {
+    let encoded = serde_json::to_vec(trailer)
+        .map_err(|e| RemoteError::InvalidInput(format!("encode MeshHopTrailer: {e}")))?;
+    if encoded.len() > MAX_MESH_TRAILER_BYTES {
+        return Err(RemoteError::InvalidInput(format!(
+            "MeshHopTrailer size {} exceeds cap {MAX_MESH_TRAILER_BYTES} bytes",
+            encoded.len()
+        )));
+    }
+    Ok(encoded)
 }

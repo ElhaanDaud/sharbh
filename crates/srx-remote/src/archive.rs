@@ -1,0 +1,549 @@
+//! Pure-Rust deterministic POSIX ustar/PAX archive builder and validator (`design/mesh.md`).
+
+use crate::{RemoteError, sha256_bytes};
+use srx_proto::{HoldReason, TransferCaps};
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::Path;
+
+const TAR_BLOCK_SIZE: usize = 512;
+const USTAR_MAGIC: &[u8; 6] = b"ustar\0";
+const USTAR_VERSION: &[u8; 2] = b"00";
+const TYPEFLAG_REGULAR: u8 = b'0';
+const TYPEFLAG_REGULAR_ALT: u8 = 0;
+const TYPEFLAG_HARDLINK: u8 = b'1';
+const TYPEFLAG_SYMLINK: u8 = b'2';
+const TYPEFLAG_CHARDEV: u8 = b'3';
+const TYPEFLAG_BLOCKDEV: u8 = b'4';
+const TYPEFLAG_FIFO: u8 = b'6';
+const TYPEFLAG_PAX_EXT: u8 = b'x';
+
+/// One regular file entry packed into or parsed from a [`DeterministicTarArchive`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArchiveEntry {
+    pub rel_path: String,
+    pub contents: Vec<u8>,
+    pub executable: bool,
+}
+
+/// Deterministic, confinement-validated POSIX ustar/PAX tar archive (`mtime=0`, `uid/gid=0`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeterministicTarArchive {
+    bytes: Vec<u8>,
+    file_count: u32,
+}
+
+/// Validates that an archive entry path is relative, normalized, and free of traversal or BiDi chars.
+pub fn validate_archive_rel_path(rel_path: &str) -> Result<(), RemoteError> {
+    if rel_path.is_empty()
+        || rel_path.starts_with('/')
+        || rel_path.ends_with('/')
+        || rel_path.contains('\\')
+        || rel_path.contains("//")
+        || rel_path
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || crate::is_bidi_or_invisible(c))
+    {
+        return Err(RemoteError::InvalidInput(format!(
+            "invalid archive path '{rel_path}'"
+        )));
+    }
+    let bytes = rel_path.as_bytes();
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        return Err(RemoteError::InvalidInput(format!(
+            "drive-prefixed archive path rejected: '{rel_path}'"
+        )));
+    }
+    for seg in rel_path.split('/') {
+        if seg.is_empty() || seg == "." || seg == ".." {
+            return Err(RemoteError::InvalidInput(format!(
+                "path traversal or dot segment rejected: '{rel_path}'"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn write_octal_field(field: &mut [u8], value: u64) -> Result<(), RemoteError> {
+    let digits = field.len().saturating_sub(1);
+    let max_val = if digits >= 21 {
+        u64::MAX
+    } else {
+        (1u64 << (digits * 3)).saturating_sub(1)
+    };
+    if value > max_val {
+        return Err(RemoteError::InvalidInput(
+            "tar octal field overflow".to_owned(),
+        ));
+    }
+    let formatted = format!("{value:0width$o}", width = digits);
+    field[..digits].copy_from_slice(formatted.as_bytes());
+    field[digits] = 0;
+    Ok(())
+}
+
+fn parse_octal_field(field: &[u8]) -> Result<u64, RemoteError> {
+    let trimmed: Vec<u8> = field
+        .iter()
+        .copied()
+        .take_while(|&b| b != 0)
+        .filter(|&b| b != b' ')
+        .collect();
+    if trimmed.is_empty() {
+        return Ok(0);
+    }
+    let s = std::str::from_utf8(&trimmed)
+        .map_err(|_| RemoteError::InvalidInput("non-ASCII tar octal field".to_owned()))?;
+    u64::from_str_radix(s, 8)
+        .map_err(|_| RemoteError::InvalidInput(format!("invalid tar octal value '{s}'")))
+}
+
+fn compute_header_checksum(header: &[u8; TAR_BLOCK_SIZE]) -> u32 {
+    header
+        .iter()
+        .enumerate()
+        .map(|(idx, &b)| {
+            if (148..156).contains(&idx) {
+                u32::from(b' ')
+            } else {
+                u32::from(b)
+            }
+        })
+        .sum()
+}
+
+fn build_ustar_header(
+    name: &str,
+    mode: u64,
+    size: u64,
+    typeflag: u8,
+) -> Result<[u8; TAR_BLOCK_SIZE], RemoteError> {
+    if name.len() > 100 {
+        return Err(RemoteError::InvalidInput(
+            "ustar header name exceeds 100 bytes".to_owned(),
+        ));
+    }
+    let mut hdr = [0u8; TAR_BLOCK_SIZE];
+    hdr[..name.len()].copy_from_slice(name.as_bytes());
+    write_octal_field(&mut hdr[100..108], mode)?;
+    write_octal_field(&mut hdr[108..116], 0)?; // uid = 0
+    write_octal_field(&mut hdr[116..124], 0)?; // gid = 0
+    write_octal_field(&mut hdr[124..136], size)?;
+    write_octal_field(&mut hdr[136..148], 0)?; // mtime = 0
+    hdr[148..156].fill(b' ');
+    hdr[156] = typeflag;
+    hdr[257..263].copy_from_slice(USTAR_MAGIC);
+    hdr[263..265].copy_from_slice(USTAR_VERSION);
+    let cksum = compute_header_checksum(&hdr);
+    let cksum_str = format!("{cksum:06o}\0 ");
+    hdr[148..156].copy_from_slice(cksum_str.as_bytes());
+    Ok(hdr)
+}
+
+fn build_pax_path_record(rel_path: &str) -> Vec<u8> {
+    let tail = format!(" path={rel_path}\n");
+    let mut total_len = tail.len() + 1;
+    loop {
+        let len_str = total_len.to_string();
+        let candidate = len_str.len() + tail.len();
+        if candidate == total_len {
+            let mut out = Vec::with_capacity(candidate);
+            out.extend_from_slice(len_str.as_bytes());
+            out.extend_from_slice(tail.as_bytes());
+            return out;
+        }
+        total_len = candidate;
+    }
+}
+
+fn parse_pax_path(data: &[u8]) -> Result<Option<String>, RemoteError> {
+    let mut pos = 0usize;
+    let mut found_path: Option<String> = None;
+    while pos < data.len() {
+        let rest = &data[pos..];
+        let Some(space_rel) = rest.iter().position(|&b| b == b' ') else {
+            return Err(RemoteError::InvalidInput(
+                "malformed PAX extended record (missing space)".to_owned(),
+            ));
+        };
+        let len_str = std::str::from_utf8(&rest[..space_rel])
+            .map_err(|_| RemoteError::InvalidInput("invalid PAX record length".to_owned()))?;
+        let rec_len: usize = len_str
+            .parse()
+            .map_err(|_| RemoteError::InvalidInput("non-numeric PAX record length".to_owned()))?;
+        if rec_len == 0 || rec_len > rest.len() || rec_len <= space_rel + 1 {
+            return Err(RemoteError::InvalidInput(
+                "out-of-bounds PAX record length".to_owned(),
+            ));
+        }
+        let kv = &rest[space_rel + 1..rec_len];
+        let kv = kv.strip_suffix(b"\n").unwrap_or(kv);
+        if let Some(val) = kv.strip_prefix(b"path=") {
+            let path = std::str::from_utf8(val)
+                .map_err(|_| RemoteError::InvalidInput("non-UTF8 PAX path".to_owned()))?;
+            found_path = Some(path.to_owned());
+        }
+        pos += rec_len;
+    }
+    Ok(found_path)
+}
+
+fn pad_to_block(buf: &mut Vec<u8>, data_len: usize) {
+    let rem = data_len % TAR_BLOCK_SIZE;
+    if rem != 0 {
+        buf.resize(buf.len() + (TAR_BLOCK_SIZE - rem), 0);
+    }
+}
+
+fn is_all_zero_block(block: &[u8]) -> bool {
+    block.iter().all(|&b| b == 0)
+}
+
+fn collect_dir_entries(
+    root: &Path,
+    current: &Path,
+    caps: TransferCaps,
+    out: &mut Vec<ArchiveEntry>,
+) -> Result<(), RemoteError> {
+    let mut items: Vec<_> = fs::read_dir(current)
+        .map_err(|e| RemoteError::Io(format!("read_dir {}: {e}", current.display())))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| RemoteError::Io(format!("read_dir entry: {e}")))?;
+    items.sort_by_key(|e| e.file_name());
+
+    for item in items {
+        let path = item.path();
+        let name = item.file_name();
+        if name == ".git" {
+            continue;
+        }
+        let meta = fs::symlink_metadata(&path)
+            .map_err(|e| RemoteError::Io(format!("symlink_metadata {}: {e}", path.display())))?;
+        let ftype = meta.file_type();
+        if ftype.is_symlink() {
+            return Err(RemoteError::InvalidInput(format!(
+                "symlink rejected in DeterministicTarArchive: {}",
+                path.display()
+            )));
+        }
+        if ftype.is_dir() {
+            collect_dir_entries(root, &path, caps, out)?;
+            continue;
+        }
+        if !ftype.is_file() {
+            return Err(RemoteError::InvalidInput(format!(
+                "non-regular file rejected in DeterministicTarArchive: {}",
+                path.display()
+            )));
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if meta.nlink() > 1 {
+                return Err(RemoteError::InvalidInput(format!(
+                    "hardlink rejected in DeterministicTarArchive: {}",
+                    path.display()
+                )));
+            }
+        }
+        let rel = path
+            .strip_prefix(root)
+            .map_err(|_| RemoteError::InvalidInput("archive entry escaped root".to_owned()))?;
+        let rel_str = rel
+            .to_str()
+            .ok_or_else(|| RemoteError::InvalidInput("non-UTF8 archive path".to_owned()))?
+            .to_owned();
+        validate_archive_rel_path(&rel_str)?;
+        if out.len() >= caps.max_file_count as usize {
+            return Err(RemoteError::Hold {
+                reason: HoldReason::TransferCapExceeded,
+                detail: format!("archive file count exceeds cap {}", caps.max_file_count),
+            });
+        }
+        if meta.len() > caps.max_single_file_bytes {
+            return Err(RemoteError::Hold {
+                reason: HoldReason::TransferCapExceeded,
+                detail: format!(
+                    "file '{rel_str}' size {} exceeds cap {}",
+                    meta.len(),
+                    caps.max_single_file_bytes
+                ),
+            });
+        }
+        let contents = fs::read(&path)
+            .map_err(|e| RemoteError::Io(format!("read {}: {e}", path.display())))?;
+        #[cfg(unix)]
+        let executable = {
+            use std::os::unix::fs::PermissionsExt;
+            (meta.permissions().mode() & 0o111) != 0
+        };
+        #[cfg(not(unix))]
+        let executable = false;
+        out.push(ArchiveEntry {
+            rel_path: rel_str,
+            contents,
+            executable,
+        });
+    }
+    Ok(())
+}
+
+impl DeterministicTarArchive {
+    /// Builds a sorted, zero-timestamp POSIX ustar/PAX archive enforcing `caps`.
+    pub fn from_entries(
+        mut entries: Vec<ArchiveEntry>,
+        caps: TransferCaps,
+    ) -> Result<Self, RemoteError> {
+        if entries.len() > caps.max_file_count as usize {
+            return Err(RemoteError::Hold {
+                reason: HoldReason::TransferCapExceeded,
+                detail: format!(
+                    "archive file count {} exceeds cap {}",
+                    entries.len(),
+                    caps.max_file_count
+                ),
+            });
+        }
+        entries.sort_by(|a, b| a.rel_path.as_bytes().cmp(b.rel_path.as_bytes()));
+
+        let mut seen = BTreeSet::new();
+        let mut buf = Vec::new();
+        for entry in &entries {
+            validate_archive_rel_path(&entry.rel_path)?;
+            if !seen.insert(entry.rel_path.as_str()) {
+                return Err(RemoteError::InvalidInput(format!(
+                    "duplicate archive path '{}'",
+                    entry.rel_path
+                )));
+            }
+            let size = entry.contents.len() as u64;
+            if size > caps.max_single_file_bytes {
+                return Err(RemoteError::Hold {
+                    reason: HoldReason::TransferCapExceeded,
+                    detail: format!(
+                        "file '{}' size {size} exceeds cap {}",
+                        entry.rel_path, caps.max_single_file_bytes
+                    ),
+                });
+            }
+            let header_name = if entry.rel_path.len() > 100 {
+                let pax = build_pax_path_record(&entry.rel_path);
+                let pax_hdr = build_ustar_header(
+                    "PaxHeaders/entry",
+                    0o644,
+                    pax.len() as u64,
+                    TYPEFLAG_PAX_EXT,
+                )?;
+                buf.extend_from_slice(&pax_hdr);
+                buf.extend_from_slice(&pax);
+                pad_to_block(&mut buf, pax.len());
+                &entry.rel_path[..100]
+            } else {
+                entry.rel_path.as_str()
+            };
+            let mode = if entry.executable { 0o755 } else { 0o644 };
+            let hdr = build_ustar_header(header_name, mode, size, TYPEFLAG_REGULAR)?;
+            buf.extend_from_slice(&hdr);
+            buf.extend_from_slice(&entry.contents);
+            pad_to_block(&mut buf, entry.contents.len());
+
+            if buf.len() as u64 + (2 * TAR_BLOCK_SIZE) as u64 > caps.max_archive_bytes {
+                return Err(RemoteError::Hold {
+                    reason: HoldReason::TransferCapExceeded,
+                    detail: format!("archive size exceeds cap {} bytes", caps.max_archive_bytes),
+                });
+            }
+        }
+        buf.resize(buf.len() + 2 * TAR_BLOCK_SIZE, 0);
+        if buf.len() as u64 > caps.max_archive_bytes {
+            return Err(RemoteError::Hold {
+                reason: HoldReason::TransferCapExceeded,
+                detail: format!(
+                    "archive size {} exceeds cap {}",
+                    buf.len(),
+                    caps.max_archive_bytes
+                ),
+            });
+        }
+        let file_count = u32::try_from(entries.len()).unwrap_or(u32::MAX);
+        Ok(Self {
+            bytes: buf,
+            file_count,
+        })
+    }
+
+    /// Walks `root` without following symlinks, rejects special files/hardlinks, and packs entries.
+    pub fn from_directory(root: &Path, caps: TransferCaps) -> Result<Self, RemoteError> {
+        let root_meta = fs::symlink_metadata(root)
+            .map_err(|e| RemoteError::Io(format!("stat archive root: {e}")))?;
+        if root_meta.file_type().is_symlink() || !root_meta.file_type().is_dir() {
+            return Err(RemoteError::InvalidInput(
+                "archive root must be a non-symlink directory".to_owned(),
+            ));
+        }
+        let mut entries = Vec::new();
+        collect_dir_entries(root, root, caps, &mut entries)?;
+        Self::from_entries(entries, caps)
+    }
+
+    /// Returns the deterministic raw tar archive bytes.
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    /// Returns the number of regular files in this archive.
+    pub fn file_count(&self) -> u32 {
+        self.file_count
+    }
+
+    /// Returns the canonical SHA-256 digest of the deterministic archive bytes.
+    pub fn sha256_digest(&self) -> [u8; 32] {
+        sha256_bytes(&self.bytes)
+    }
+
+    /// Parses and strictly validates an untrusted ustar/PAX archive against `caps`.
+    ///
+    /// Rejects symlinks, hardlinks, FIFOs, device nodes, traversal paths, duplicates, and caps.
+    pub fn parse_and_validate(
+        archive_bytes: &[u8],
+        caps: TransferCaps,
+    ) -> Result<Vec<ArchiveEntry>, RemoteError> {
+        if archive_bytes.len() as u64 > caps.max_archive_bytes {
+            return Err(RemoteError::Hold {
+                reason: HoldReason::TransferCapExceeded,
+                detail: format!(
+                    "archive size {} exceeds cap {}",
+                    archive_bytes.len(),
+                    caps.max_archive_bytes
+                ),
+            });
+        }
+        if !archive_bytes.len().is_multiple_of(TAR_BLOCK_SIZE) {
+            return Err(RemoteError::InvalidInput(
+                "archive length is not a multiple of 512 bytes".to_owned(),
+            ));
+        }
+
+        let mut offset = 0usize;
+        let mut pending_pax_path: Option<String> = None;
+        let mut seen = BTreeSet::new();
+        let mut entries = Vec::new();
+
+        while offset + TAR_BLOCK_SIZE <= archive_bytes.len() {
+            let hdr_slice = &archive_bytes[offset..offset + TAR_BLOCK_SIZE];
+            offset += TAR_BLOCK_SIZE;
+            if is_all_zero_block(hdr_slice) {
+                break;
+            }
+            let hdr: [u8; TAR_BLOCK_SIZE] = hdr_slice
+                .try_into()
+                .map_err(|_| RemoteError::InvalidInput("truncated tar header".to_owned()))?;
+            let stored_cksum = parse_octal_field(&hdr[148..156])?;
+            let computed_cksum = u64::from(compute_header_checksum(&hdr));
+            if stored_cksum != computed_cksum {
+                return Err(RemoteError::InvalidInput(
+                    "tar header checksum mismatch".to_owned(),
+                ));
+            }
+            let typeflag = hdr[156];
+            let size = parse_octal_field(&hdr[124..136])?;
+            let size_usize = usize::try_from(size)
+                .map_err(|_| RemoteError::InvalidInput("tar entry size overflow".to_owned()))?;
+            let padded_size = size_usize.div_ceil(TAR_BLOCK_SIZE) * TAR_BLOCK_SIZE;
+            let data_end = offset
+                .checked_add(size_usize)
+                .ok_or_else(|| RemoteError::InvalidInput("tar data offset overflow".to_owned()))?;
+            let next_offset = offset
+                .checked_add(padded_size)
+                .ok_or_else(|| RemoteError::InvalidInput("tar next offset overflow".to_owned()))?;
+            if next_offset > archive_bytes.len() {
+                return Err(RemoteError::InvalidInput(
+                    "truncated tar entry payload".to_owned(),
+                ));
+            }
+            let payload = &archive_bytes[offset..data_end];
+            offset = next_offset;
+
+            match typeflag {
+                TYPEFLAG_PAX_EXT => {
+                    pending_pax_path = parse_pax_path(payload)?;
+                }
+                TYPEFLAG_HARDLINK => {
+                    return Err(RemoteError::InvalidInput(
+                        "hardlink entry rejected in tar archive".to_owned(),
+                    ));
+                }
+                TYPEFLAG_SYMLINK => {
+                    return Err(RemoteError::InvalidInput(
+                        "symlink entry rejected in tar archive".to_owned(),
+                    ));
+                }
+                TYPEFLAG_CHARDEV => {
+                    return Err(RemoteError::InvalidInput(
+                        "character device entry rejected in tar archive".to_owned(),
+                    ));
+                }
+                TYPEFLAG_BLOCKDEV => {
+                    return Err(RemoteError::InvalidInput(
+                        "block device entry rejected in tar archive".to_owned(),
+                    ));
+                }
+                TYPEFLAG_FIFO => {
+                    return Err(RemoteError::InvalidInput(
+                        "FIFO entry rejected in tar archive".to_owned(),
+                    ));
+                }
+                TYPEFLAG_REGULAR | TYPEFLAG_REGULAR_ALT => {
+                    if entries.len() >= caps.max_file_count as usize {
+                        return Err(RemoteError::Hold {
+                            reason: HoldReason::TransferCapExceeded,
+                            detail: format!(
+                                "archive file count exceeds cap {}",
+                                caps.max_file_count
+                            ),
+                        });
+                    }
+                    if size > caps.max_single_file_bytes {
+                        return Err(RemoteError::Hold {
+                            reason: HoldReason::TransferCapExceeded,
+                            detail: format!(
+                                "archive entry size {size} exceeds cap {}",
+                                caps.max_single_file_bytes
+                            ),
+                        });
+                    }
+                    let rel_path = if let Some(pax_path) = pending_pax_path.take() {
+                        pax_path
+                    } else {
+                        let raw_name = hdr[..100]
+                            .iter()
+                            .copied()
+                            .take_while(|&b| b != 0)
+                            .collect::<Vec<u8>>();
+                        String::from_utf8(raw_name).map_err(|_| {
+                            RemoteError::InvalidInput("non-UTF8 tar entry name".to_owned())
+                        })?
+                    };
+                    validate_archive_rel_path(&rel_path)?;
+                    if !seen.insert(rel_path.clone()) {
+                        return Err(RemoteError::InvalidInput(format!(
+                            "duplicate archive path '{rel_path}'"
+                        )));
+                    }
+                    let mode = parse_octal_field(&hdr[100..108])?;
+                    entries.push(ArchiveEntry {
+                        rel_path,
+                        contents: payload.to_vec(),
+                        executable: (mode & 0o111) != 0,
+                    });
+                }
+                other => {
+                    return Err(RemoteError::InvalidInput(format!(
+                        "unsupported tar entry typeflag {other:#04x}"
+                    )));
+                }
+            }
+        }
+        Ok(entries)
+    }
+}

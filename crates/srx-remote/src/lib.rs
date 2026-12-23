@@ -5,6 +5,7 @@
 //! sanitized remote layout snapshots, loopback `host-oauth` PKCE `S256` broker, and federated
 //! `--on <server>` dispatch (`specs/compute.md` §6, `FF-110..113`, `FF-118`, `FF-122`).
 
+pub mod archive;
 pub mod cloud;
 pub mod devcontainer;
 pub mod dispatch;
@@ -16,6 +17,7 @@ pub mod wsl;
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
+pub use archive::{ArchiveEntry, DeterministicTarArchive, validate_archive_rel_path};
 pub use cloud::{
     CloudLeaseManager, CloudVmApproval, EnvironmentRecipe, MAX_CLOUD_CPU_CORES,
     MAX_CLOUD_MEMORY_MIB, MAX_CLOUD_TTL_SECS, MAX_ENVIRONMENT_RECIPES, MAX_RECIPES_TOML_BYTES,
@@ -26,8 +28,13 @@ pub use devcontainer::{
     MAX_FORWARD_PORTS, parse_devcontainer_jsonc, plan_devcontainer_session,
 };
 pub use dispatch::{
-    ALLOWED_FEDERATED_TRANSPORTS, FederatedDispatchRouter, FederatedHostSpec,
-    FederatedLeaseAssignment, MAX_FEDERATED_HOSTS,
+    ALLOWED_FEDERATED_TRANSPORTS, CargoOffloadPlan, DEFAULT_MESH_CACHE_QUOTA_BYTES,
+    DEFAULT_PROBE_RATE_PER_SEC, DEFAULT_RESERVE_RATE_PER_SEC, FederatedDispatchRouter,
+    FederatedHostSpec, FederatedLeaseAssignment, MAX_FEDERATED_HOSTS, MAX_MESH_PROBE_PEERS,
+    MESH_CACHE_EVICT_HIGH_WATER_PCT, MESH_CACHE_OWNER_MARKER, MIN_DONOR_FREE_RAM_HEADROOM_MIB,
+    MeshRetryTracker, PeerProbeCandidate, PeerRateLimiter, TeamVerifyPayload,
+    check_donor_ram_prefilter, compute_mesh_cache_key, encode_hop_trailer,
+    plan_mesh_cache_lru_eviction, prepare_team_verify_payload, verify_toolchain_parity,
 };
 pub use layout::{
     MAX_LAYOUT_DEPTH, MAX_LAYOUT_JSON_BYTES, MAX_LAYOUT_PANES, PaneLayoutNode, PaneSplitDirection,
@@ -91,6 +98,11 @@ pub enum RemoteError {
     AirgapBlocked(String),
     #[error("federated target host unavailable: {0}")]
     HostNotFound(String),
+    #[error("mesh availability hold ({reason:?}): {detail}")]
+    Hold {
+        reason: srx_proto::HoldReason,
+        detail: String,
+    },
     #[error("storage error: {0}")]
     Storage(String),
     #[error("io error: {0}")]
