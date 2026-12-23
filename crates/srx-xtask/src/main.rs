@@ -42,6 +42,7 @@ fn print_usage() {
     println!(
         "  sn <check|test|deny|probe|bench>  Run Track B srx-sn checks (probe --require-hardware, bench --require-models)"
     );
+    println!("  mesh <deny|bench>      Run compute-mesh license, wall, and benchmark gates");
     println!("  bench local-16gb [flags...]  Run local 16 GiB inference soak harness");
     println!(
         "  bench hooks [--json] [--skip-build] [--bin-dir <dir>] [--out <path>]  Run out-of-process benchmark hooks (V-TEST-26)"
@@ -99,6 +100,7 @@ fn run() -> Result<(), String> {
         "gui" => gui::run(&repo_root, rest),
         "pqc" => pqc::run(&repo_root, rest),
         "sn" => sn::run(&repo_root, rest),
+        "mesh" => run_mesh(&repo_root, rest),
         "bench" => bench::run(&repo_root, rest),
         "hook" => hook::run(&repo_root, rest),
         "validate" => validate::run(&repo_root),
@@ -378,6 +380,127 @@ fn run_scout(repo_root: &std::path::Path, args: &[String]) -> Result<(), String>
             "Unknown scout subcommand '{other}'. Use status|queue|discover|scaffold|sync|check."
         )),
     }
+}
+
+fn run_mesh(repo_root: &std::path::Path, args: &[String]) -> Result<(), String> {
+    let sub = args.first().map(String::as_str).unwrap_or("help");
+    match sub {
+        "deny" => {
+            run_cargo_step(
+                repo_root,
+                &[
+                    "deny",
+                    "--config",
+                    "deny.toml",
+                    "check",
+                    "--manifest-path",
+                    "crates/srx-collab/Cargo.toml",
+                ],
+                "cargo deny srx-collab",
+            )?;
+            let default_tree = capture_cargo_stdout(
+                repo_root,
+                &["tree", "--no-default-features", "-p", "srx-collab"],
+            )?;
+            for banned in [
+                "tokio",
+                "rustls",
+                "native-tls",
+                "reqwest",
+                "hyper",
+                "iroh",
+                "openssl-sys",
+                "srxd",
+            ] {
+                if tree_contains_crate(&default_tree, banned) {
+                    return Err(format!(
+                        "Forbidden crate '{banned}' found in srx-collab --no-default-features."
+                    ));
+                }
+            }
+            let mesh_tree = capture_cargo_stdout(
+                repo_root,
+                &["tree", "--features", "compute-mesh", "-p", "srx-collab"],
+            )?;
+            for banned in [
+                "srxd",
+                "candle-core",
+                "ort",
+                "llguidance",
+                "openssl-sys",
+                "aws-lc-rs",
+                "srx-sn",
+                "pn-sbc",
+            ] {
+                if tree_contains_crate(&mesh_tree, banned) {
+                    return Err(format!(
+                        "Forbidden crate '{banned}' found in srx-collab --features compute-mesh."
+                    ));
+                }
+            }
+            println!("OK: srx-collab compute-mesh license and dependency wall passed.");
+            Ok(())
+        }
+        "bench" => run_cargo_step(
+            repo_root,
+            &[
+                "test",
+                "-p",
+                "srx-collab",
+                "--features",
+                "compute-mesh",
+                "--test",
+                "mesh_bench",
+                "--",
+                "--ignored",
+                "--nocapture",
+            ],
+            "mesh_bench",
+        ),
+        "-h" | "--help" | "help" => {
+            println!("Usage: cargo xtask mesh <deny|bench>");
+            Ok(())
+        }
+        other => Err(format!(
+            "Unknown mesh subcommand '{other}'. Use deny|bench."
+        )),
+    }
+}
+
+fn run_cargo_step(repo_root: &std::path::Path, args: &[&str], label: &str) -> Result<(), String> {
+    let status = std::process::Command::new("cargo")
+        .current_dir(repo_root)
+        .args(args)
+        .status()
+        .map_err(|e| format!("Failed to run {label}: {e}"))?;
+    if !status.success() {
+        return Err(format!("{label} exited with status {status}."));
+    }
+    Ok(())
+}
+
+fn capture_cargo_stdout(repo_root: &std::path::Path, args: &[&str]) -> Result<String, String> {
+    let output = std::process::Command::new("cargo")
+        .current_dir(repo_root)
+        .args(args)
+        .output()
+        .map_err(|e| format!("Failed to run cargo {:?}: {e}", args))?;
+    if !output.status.success() {
+        return Err(format!(
+            "cargo {:?} failed: {}",
+            args,
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+fn tree_contains_crate(tree: &str, name: &str) -> bool {
+    tree.lines().any(|line| {
+        let trimmed = line.trim_start_matches(|c: char| !c.is_ascii_alphanumeric());
+        let pkg = trimmed.split_whitespace().next().unwrap_or("");
+        pkg == name
+    })
 }
 
 fn main() -> ExitCode {

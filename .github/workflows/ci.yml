@@ -134,7 +134,7 @@ jobs:
         run: |
           set -euo pipefail
           for pkg in srx-proto-sys srx-proto srx-policy srx-sys srx-kernel srx-store srx-sandbox-sys srx-sandbox srx-pty-sys srx-pty srxd srx srx-icons srx-editor srx-lint srx-vcs srx-mcp srx-llm srx-agent srx-tui srx-relay srx-mobile srx-kit srx-ui srx-drive srx-web srx-verify srx-oracle srx-dream srx-voice srx-computer srx-bots srx-webview srx-collab srx-design srx-remote srx-cluster srx-telemetry srx-wasm srx-wit srx-debug srx-index-sys srx-onnx srx-index; do
-            if [ "$pkg" = "srxd" ] || [ "$pkg" = "srx-sandbox" ] || [ "$pkg" = "srx-ui" ] || [ "$pkg" = "srx-llm" ]; then
+            if [ "$pkg" = "srxd" ] || [ "$pkg" = "srx-sandbox" ] || [ "$pkg" = "srx-ui" ] || [ "$pkg" = "srx-llm" ] || [ "$pkg" = "srx-collab" ]; then
               MODES="--no-default-features"
             else
               MODES="--no-default-features --all-features"
@@ -297,6 +297,11 @@ jobs:
               fi
             done
           done
+          TREE_MESH="$(cargo tree --features compute-mesh -p srx-collab)"
+          if echo "$TREE_MESH" | grep -Eq '(^|[^[:alnum:]_-])(srxd|candle-core|ort|llguidance|openssl-sys|aws-lc-rs|srx-sn|pn-sbc)([^[:alnum:]_-]|$)'; then
+            echo "Forbidden crate detected in srx-collab (--features compute-mesh)"
+            exit 1
+          fi
           TREE_GPUI="$(cargo tree -p srx-ui --features gpui-native)"
           if echo "$TREE_GPUI" | grep -Eq '(^|[^[:alnum:]_-])(cbindgen|option-ext|uniffi|openssl-sys|native-tls|aws-lc-rs|onig|onig_sys|gtk4-sys|webkit2gtk-sys|fltk-sys|mupdf|wry|tao|rusqlite|srxd|tokio|reqwest|hyper|iced|floem|rune|libduckdb-sys|wasmtime)([^[:alnum:]_-]|$)'; then
             echo "Forbidden crate detected in srx-ui (--features gpui-native)"
@@ -361,6 +366,14 @@ jobs:
           arguments: --config deny.toml
           command-arguments: ""
           manifest-path: Cargo.toml
+
+      - name: Check srx-collab compute-mesh against root deny.toml
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          command: check
+          arguments: --config deny.toml
+          command-arguments: ""
+          manifest-path: crates/srx-collab/Cargo.toml
 
   pqc-archive:
     name: pqc-archive (${{ matrix.os }})

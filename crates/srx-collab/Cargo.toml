@@ -13,6 +13,7 @@ default = []
 blob-iroh = ["dep:iroh", "dep:iroh-blobs", "dep:tokio", "dep:srx-sandbox-sys"]
 blob-bt = ["dep:tokio", "dep:srx-sandbox", "dep:srx-sandbox-sys"]
 blob-swarm = ["blob-iroh"]
+compute-mesh = ["blob-iroh"]
 proximity-ble = ["dep:bao-tree", "dep:ring", "dep:postcard", "dep:tokio", "dep:srx-sandbox-sys"]
 
 [[bin]]

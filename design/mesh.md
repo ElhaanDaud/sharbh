@@ -477,9 +477,9 @@ Build Phase 1 whole-job and whole-request offload solely on `ssh` and direct TLS
 
 * **What:**
   * Add `srx-remote = { path = "crates/srx-remote", version = "0.0.1" }` to `[workspace.dependencies]` in `Cargo.toml`.
-  * Add explicit `cargo deny` feature checks for `srx-collab` (`compute-mesh`) in `crates/srx-xtask/src/main.rs` and `.github/workflows/ci.yml`. (Root `deny.toml` sets `all-features = true` and lacks per-feature syntax.)
+  * Add explicit `cargo deny` and `K-INV-15` feature checks for `srx-collab` (`compute-mesh`) via `cargo xtask mesh deny` in `crates/srx-xtask/src/main.rs` and `.github/workflows/ci.yml`. (Root `deny.toml` sets `all-features = true` and lacks per-feature syntax.)
   * Update the `K-INV-15` check in `.github/workflows/ci.yml` to run `srx-collab` with `--no-default-features` separately from `--features compute-mesh`. Confirm `srx-collab --features compute-mesh` excludes `srxd` and `candle`.
-  * Create `crates/srx-collab/tests/mesh_bench.rs` as an `#[ignore]` harness. Run it with `cargo test -p srx-collab --features compute-mesh --test mesh_bench -- --ignored --nocapture`.
+  * Create `crates/srx-collab/tests/mesh_bench.rs` as an `#[ignore]` harness. Run it with `cargo xtask mesh bench` (`cargo test -p srx-collab --features compute-mesh --test mesh_bench -- --ignored --nocapture`).
   * Measure idle RSS of `srx-mesh` with `VmRSS` on Linux or `ps -o rss=` on macOS. Fail the gate at `40 MiB` or above.
   * Stream `100 MiB` `BLAKE3` loopback transfers for `10 s` at `1` and `4` concurrent streams. Measure CPU as a share of all logical CPU cores. Fail the gate at `5%` or above.
   * Send concurrent `< 100 B` `CapacityProbe` frames during the stream test. Fail the gate if p99 RTT reaches `20 ms`.
@@ -694,7 +694,7 @@ Build Phase 1 whole-job and whole-request offload solely on `ssh` and direct TLS
 #### 11. Docs, ADR, Specs, and Freeze Ledger (`Create` / `Modify`)
 
 * `design/mesh.md` and `design/README.md` (`Modify`): Keep the proposed design and index entry aligned.
-* `adr/0022-mesh.md` (`Create`) and `adr/README.md` (`Modify`): Record `ADR-0011` and `ADR-0016` amendments, `srx-mesh`, and the zero-cycle crate graph. Also record the `v7` schema, preemption outside `srx-store`, and `handshake` fix.
+* `adr/0022-mesh.md` (`Create`, after `adr/0021-morph.md` lands) and `adr/README.md` (`Modify`): Record `ADR-0011` and `ADR-0016` amendments, `srx-mesh`, and the zero-cycle crate graph. Also record the `v7` schema, preemption outside `srx-store`, and `handshake` fix.
 * `specs/compute.md` (`Modify`): Update `HoldReason` (`HOLD_EXIT_CODE: i32 = 75`), `TransferCaps`, and `MeshPeer` contracts.
 * `specs/collab.md` (`Modify`): Update `sharbh/mesh/1` frame format and persistent `srx-mesh` lifecycle.
 * `specs/proto.md` (`Modify`): Update `CapFlags`, `EXT_TAG_MESH_JOB_CTX`, `0x0B00..=0x0B0F`, and `WORKER_ID_MESH_NET_BYTES`.
