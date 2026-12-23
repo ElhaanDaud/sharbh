@@ -101,6 +101,7 @@ async fn pipe_cancel_under_max_prompt() {
             grammar: GrammarConstraint::None,
             intent: ModelIntent::Quick,
             cache_retention: CacheRetention::Default,
+            trace_ctx: None,
         })
         .await
         .unwrap_or_else(|e| panic!("infer_stream: {e}"));
@@ -175,6 +176,7 @@ async fn prompt_too_large_above_cap() {
         grammar: GrammarConstraint::None,
         intent: ModelIntent::Quick,
         cache_retention: CacheRetention::Default,
+        trace_ctx: None,
     };
     assert!(matches!(
         client.infer_stream(over_prompt.clone()).await,
@@ -199,6 +201,7 @@ async fn prompt_too_large_above_cap() {
         grammar: GrammarConstraint::JsonSchema("g".repeat(MAX_GRAMMAR_BYTES + 1)),
         intent: ModelIntent::Quick,
         cache_retention: CacheRetention::Default,
+        trace_ctx: None,
     };
     assert!(matches!(
         client.infer_stream(over_grammar).await,
@@ -1316,6 +1319,7 @@ async fn e2e_candle_qwen2_and_qwen3_gguf_and_fit_header() {
             grammar: GrammarConstraint::JsonSchema(schema.to_owned()),
             intent: ModelIntent::Quick,
             cache_retention: CacheRetention::Default,
+            trace_ctx: None,
         })
         .await
         .unwrap_or_else(|e| panic!("infer qwen2: {e}"));
@@ -1357,6 +1361,7 @@ async fn e2e_candle_qwen2_and_qwen3_gguf_and_fit_header() {
             grammar: GrammarConstraint::JsonSchema(schema.to_owned()),
             intent: ModelIntent::Quick,
             cache_retention: CacheRetention::Default,
+            trace_ctx: None,
         })
         .await
         .unwrap_or_else(|e| panic!("infer qwen3: {e}"));
@@ -1447,6 +1452,7 @@ async fn e2e_candle_real_gguf_quantized_infer_and_llguidance_mask() {
             grammar: GrammarConstraint::None,
             intent: ModelIntent::Quick,
             cache_retention: CacheRetention::Default,
+            trace_ctx: None,
         })
         .await
         .unwrap_or_else(|e| panic!("infer A: {e}"));
@@ -1479,6 +1485,7 @@ async fn e2e_candle_real_gguf_quantized_infer_and_llguidance_mask() {
             grammar: GrammarConstraint::JsonSchema(schema.to_owned()),
             intent: ModelIntent::Quick,
             cache_retention: CacheRetention::Default,
+            trace_ctx: None,
         })
         .await
         .unwrap_or_else(|e| panic!("infer B: {e}"));
@@ -1522,6 +1529,7 @@ async fn e2e_candle_real_gguf_quantized_infer_and_llguidance_mask() {
             grammar: GrammarConstraint::JsonSchema(schema.to_owned()),
             intent: ModelIntent::Quick,
             cache_retention: CacheRetention::Default,
+            trace_ctx: None,
         })
         .await
         .unwrap_or_else(|e| panic!("infer B2 after advisory revoke: {e}"));
@@ -2030,6 +2038,7 @@ async fn local_worker_rejects_bad_model_paths_symlinks_and_duplicate_stream_ids(
             grammar: GrammarConstraint::None,
             intent: ModelIntent::Quick,
             cache_retention: CacheRetention::Default,
+            trace_ctx: None,
         },
     };
     send_req(&mut stdin, 42, out_seq, &infer_req);
@@ -2100,6 +2109,7 @@ fn wave1_exact_append_prefix_kv_reuse_and_chunked_prefill() {
         grammar: GrammarConstraint::None,
         intent: ModelIntent::EditPredict,
         cache_retention: CacheRetention::Default,
+        trace_ctx: None,
     };
 
     // Turn 1: cold prompt with max_tokens=1 leaves only prompt tokens in the KV cache.
@@ -2236,6 +2246,7 @@ async fn pipe_cli_kv_quant_q8_0_overrides_default_and_reports_telemetry() {
             grammar: GrammarConstraint::None,
             intent: ModelIntent::Quick,
             cache_retention: CacheRetention::Default,
+            trace_ctx: None,
         })
         .await
         .unwrap_or_else(|e| panic!("infer_stream (q8_0): {e}"));
@@ -2308,6 +2319,7 @@ async fn pipe_cli_kv_quant_q4_0_overrides_default_and_reports_telemetry() {
             grammar: GrammarConstraint::None,
             intent: ModelIntent::Quick,
             cache_retention: CacheRetention::Default,
+            trace_ctx: None,
         })
         .await
         .unwrap_or_else(|e| panic!("infer_stream (q4_0): {e}"));
@@ -2421,6 +2433,7 @@ async fn pipe_infer_updates_kv_cache_bytes_q4_lt_q8() {
                 grammar: GrammarConstraint::None,
                 intent: ModelIntent::Quick,
                 cache_retention: CacheRetention::Default,
+                trace_ctx: None,
             })
             .await
             .unwrap_or_else(|e| panic!("infer_stream {flag_val}: {e}"));

@@ -23,6 +23,7 @@ fn sample_req(model: &str) -> LlmRequest {
         upstream_scheme: None,
         upstream_path: None,
         wire_protocol: None,
+        trace_ctx: None,
     }
 }
 

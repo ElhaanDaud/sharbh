@@ -184,6 +184,7 @@ async fn run_chat(args: &[String]) -> Result<(), String> {
         upstream_scheme: None,
         upstream_path: None,
         wire_protocol: None,
+        trace_ctx: None,
     };
     let acct = AccountHandle("local".to_owned());
 
@@ -964,6 +965,7 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
                                 grammar,
                                 intent,
                                 cache_retention,
+                                trace_ctx: None,
                             })
                             .await;
                         match infer_res {
@@ -1690,6 +1692,7 @@ mod serve_impl {
                     has_distinct,
                     None,
                     state.standard_profile,
+                    srx_proto::MeshPrivateScope::LocalOnly,
                 );
                 let (dec_str, reason) = match decision {
                     RouteDecision::Local(class, eng) => (
@@ -1701,6 +1704,9 @@ mod serve_impl {
                     }
                     RouteDecision::CloudProxy => {
                         ("cloud_proxy".to_owned(), "remote proxy fallback".to_owned())
+                    }
+                    RouteDecision::AvailabilityHold { reason } => {
+                        ("availability_hold".to_owned(), format!("hold:{reason:?}"))
                     }
                     RouteDecision::Hold(r) => ("hold".to_owned(), r),
                     RouteDecision::Deny(r) => ("deny".to_owned(), r),
@@ -2140,10 +2146,12 @@ mod serve_impl {
             has_distinct,
             None,
             state.standard_profile,
+            srx_proto::MeshPrivateScope::LocalOnly,
         );
 
         let transport = match decision {
-            RouteDecision::Local(RuntimeClass::SupervisedAirgap, _) => {
+            RouteDecision::Local(RuntimeClass::SupervisedAirgap, _)
+            | RouteDecision::Local(RuntimeClass::PersonalMeshSupervised, _) => {
                 match ensure_supervised_worker(&state, &req.model_id).await {
                     Ok(t) => t,
                     Err((code, msg)) => {
@@ -2263,6 +2271,26 @@ mod serve_impl {
                     }
                 }
             }
+            RouteDecision::AvailabilityHold { reason } => {
+                if state
+                    .active_cancels
+                    .lock()
+                    .ok()
+                    .and_then(|mut m| m.remove(&req_id))
+                    .is_some()
+                {
+                    send_err_reply(
+                        &state.client,
+                        CMD_LLM_INFER,
+                        Some(req_id),
+                        "availability_hold",
+                        &format!("{reason:?}"),
+                    )
+                    .await;
+                }
+                clear_fg_if_active(&state, req.intent);
+                return;
+            }
             RouteDecision::Hold(reason) | RouteDecision::Deny(reason) => {
                 if state
                     .active_cancels
@@ -2335,6 +2363,7 @@ mod serve_impl {
                     upstream_scheme: req.upstream_scheme,
                     upstream_path: None,
                     wire_protocol: None,
+                    trace_ctx: None,
                 };
                 let mut rx = match transport_client
                     .stream(
@@ -2449,6 +2478,7 @@ mod serve_impl {
                     max_tokens: req.max_tokens,
                     intent: req.intent,
                     cache_retention: req.cache_retention,
+                    trace_ctx: None,
                 };
                 let mut pipe_stream = match state.client.call_worker_infer_stream(worker_req).await
                 {

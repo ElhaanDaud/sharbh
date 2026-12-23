@@ -229,12 +229,20 @@ async fn v_llm_05_and_12_vram_unload_and_16gb_residency() {
 fn v_llm_07_08_grammar_and_airgap_gate() {
     let gate = AirgapLlmGate::new(EgressTier::AirgapLocal);
     assert!(matches!(
-        gate.check_remote_allowed(ModelIntent::Standard, None),
+        gate.check_remote_allowed(
+            ModelIntent::Standard,
+            None,
+            srx_proto::MeshPrivateScope::LocalOnly
+        ),
         Err(LlmError::AirgapBlocked)
     ));
     assert!(
-        gate.check_remote_allowed(ModelIntent::Standard, Some(RuntimeClass::SupervisedAirgap))
-            .is_ok()
+        gate.check_remote_allowed(
+            ModelIntent::Standard,
+            Some(RuntimeClass::SupervisedAirgap),
+            srx_proto::MeshPrivateScope::LocalOnly,
+        )
+        .is_ok()
     );
     assert_eq!(
         gate.route_intent(ModelIntent::Deep),
@@ -321,6 +329,7 @@ async fn v_llm_11_and_13_stream_cancel_and_local_probe() {
         upstream_scheme: None,
         upstream_path: None,
         wire_protocol: None,
+        trace_ctx: None,
     };
     let cancel = CancelToken::new();
     assert!(matches!(
@@ -390,6 +399,7 @@ async fn loopback_http_hardening_grammar_and_pool_safety() {
         upstream_scheme: None,
         upstream_path: None,
         wire_protocol: None,
+        trace_ctx: None,
     };
 
     let bad_acct = AccountHandle("a\r\nX-Injected: 1".to_owned());
@@ -560,6 +570,7 @@ fn make_req(
         upstream_scheme: None,
         upstream_path: None,
         wire_protocol: None,
+        trace_ctx: None,
     }
 }
 

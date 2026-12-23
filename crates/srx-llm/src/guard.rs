@@ -26,17 +26,22 @@ impl AirgapLlmGate {
         Self { egress_tier }
     }
 
-    /// Rejects non-supervised calls under `AirgapLocal` and `LocalPrivate`.
+    /// Rejects non-supervised calls under `AirgapLocal` and `LocalPrivate` unless
+    /// `PersonalMeshSupervised` is explicitly opted in via `MeshPrivateScope::PersonalFleet`.
     pub fn check_remote_allowed(
         &self,
         intent: ModelIntent,
         class: Option<crate::RuntimeClass>,
+        scope: srx_proto::MeshPrivateScope,
     ) -> Result<(), LlmError> {
-        let is_supervised = class == Some(crate::RuntimeClass::SupervisedAirgap);
-        if intent == ModelIntent::LocalPrivate && !is_supervised {
+        let is_local_supervised = class == Some(crate::RuntimeClass::SupervisedAirgap);
+        let is_personal_mesh_ok = self.egress_tier != EgressTier::AirgapLocal
+            && scope == srx_proto::MeshPrivateScope::PersonalFleet
+            && class == Some(crate::RuntimeClass::PersonalMeshSupervised);
+        if self.egress_tier == EgressTier::AirgapLocal && !is_local_supervised {
             return Err(LlmError::AirgapBlocked);
         }
-        if self.egress_tier == EgressTier::AirgapLocal && !is_supervised {
+        if intent == ModelIntent::LocalPrivate && !(is_local_supervised || is_personal_mesh_ok) {
             return Err(LlmError::AirgapBlocked);
         }
         Ok(())

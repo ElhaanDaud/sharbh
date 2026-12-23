@@ -369,6 +369,7 @@ fn gqa_native_matches_legacy_across_llama_qwen2_qwen3() {
             grammar: GrammarConstraint::None,
             intent: ModelIntent::EditPredict,
             cache_retention: CacheRetention::Default,
+            trace_ctx: None,
         };
         let mut n_text = String::new();
         let mut l_text = String::new();
@@ -414,6 +415,7 @@ fn native_partial_prefix_lcp_rewind_and_two_slot_isolation() {
                     grammar: GrammarConstraint::None,
                     intent,
                     cache_retention: CacheRetention::Default,
+                    trace_ctx: None,
                 },
                 &CancelToken::new(),
                 |ch| {
@@ -508,6 +510,7 @@ fn cache_retention_none_preserves_slot1_kv_and_prefix_hit() {
                 grammar: GrammarConstraint::None,
                 intent: ModelIntent::Quick,
                 cache_retention: retention,
+                trace_ctx: None,
             },
             &CancelToken::new(),
             |ch| {
@@ -580,6 +583,7 @@ fn gqa_q8_0_kv_matches_uncompressed_generation_and_reduces_bytes() {
                     grammar: GrammarConstraint::None,
                     intent: ModelIntent::Quick,
                     cache_retention: CacheRetention::Default,
+                    trace_ctx: None,
                 },
                 &CancelToken::new(),
                 |ch| {
@@ -666,6 +670,7 @@ fn gqa_q4_0_kv_runs_cleanly_across_arches_and_reduces_bytes() {
                     grammar: GrammarConstraint::None,
                     intent: ModelIntent::Quick,
                     cache_retention: CacheRetention::Default,
+                    trace_ctx: None,
                 },
                 &CancelToken::new(),
                 |ch| {

@@ -8,7 +8,7 @@ use crate::{
     RotationStrategy, RuntimeClass, StreamChunk, has_dynamic_aggregator_suffix, quota_key,
 };
 use serde::{Deserialize, Serialize};
-use srx_proto::{EgressTier, StandardProfile};
+use srx_proto::{EgressTier, HoldReason, MeshPrivateScope, StandardProfile};
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::sync::{Arc, Mutex};
@@ -95,6 +95,7 @@ pub enum RouteDecision {
     Local(RuntimeClass, EngineKind),
     LanVpn(String),
     CloudProxy,
+    AvailabilityHold { reason: HoldReason },
     Hold(String),
     Deny(String),
 }
@@ -117,7 +118,18 @@ impl RouterState {
     }
 }
 
-/// Pure local-first route selector enforcing `RuntimeClass`, `EgressTier`, and `StandardProfile`.
+/// Emits a typed [`RouteDecision::AvailabilityHold`] for donor preemption with zero silent downgrade.
+pub fn donor_preemption_hold(local_model: &str) -> (RouteDecision, String) {
+    (
+        RouteDecision::AvailabilityHold {
+            reason: HoldReason::DonorPreempted,
+        },
+        format!("[Retry on mesh] [Run on local {local_model}] [Cancel]"),
+    )
+}
+
+/// Pure local-first route selector enforcing `RuntimeClass`, `EgressTier`, `StandardProfile`,
+/// and opt-in [`MeshPrivateScope`].
 pub fn select_route(
     intent: ModelIntent,
     tier: EgressTier,
@@ -125,6 +137,7 @@ pub fn select_route(
     has_distinct_local: bool,
     lan_endpoint: Option<&str>,
     profile: StandardProfile,
+    scope: MeshPrivateScope,
 ) -> RouteDecision {
     let eligible_local = available_local.filter(|(class, _)| {
         !(*class == RuntimeClass::DiscoveredBestEffort
@@ -132,9 +145,33 @@ pub fn select_route(
     });
 
     if intent == ModelIntent::LocalPrivate {
+        if tier == EgressTier::AirgapLocal {
+            return match eligible_local {
+                Some((RuntimeClass::SupervisedAirgap, kind)) => {
+                    RouteDecision::Local(RuntimeClass::SupervisedAirgap, kind)
+                }
+                _ => RouteDecision::Hold("no supervised airgap engine available".to_owned()),
+            };
+        }
         return match eligible_local {
-            Some((class, kind)) => RouteDecision::Local(class, kind),
-            None => RouteDecision::Hold("no supervised local engine available".to_owned()),
+            Some((RuntimeClass::SupervisedAirgap, kind)) => {
+                RouteDecision::Local(RuntimeClass::SupervisedAirgap, kind)
+            }
+            Some((RuntimeClass::PersonalMeshSupervised, kind))
+                if scope == MeshPrivateScope::PersonalFleet =>
+            {
+                RouteDecision::Local(RuntimeClass::PersonalMeshSupervised, kind)
+            }
+            _ if scope == MeshPrivateScope::PersonalFleet => match lan_endpoint {
+                Some(ep) if !ep.is_empty() => RouteDecision::LanVpn(ep.to_owned()),
+                _ => RouteDecision::Hold(
+                    "LocalPrivate requires supervised local or PersonalFleet mesh peer".to_owned(),
+                ),
+            },
+            _ => RouteDecision::Hold(
+                "LocalPrivate requires local-only supervised engine or opt-in personal-fleet scope"
+                    .to_owned(),
+            ),
         };
     }
 
@@ -627,7 +664,9 @@ impl LlmRouter {
                 continue;
             }
             let class = candidate.is_local.then_some(RuntimeClass::SupervisedAirgap);
-            if let Err(err) = gate.check_remote_allowed(effective_intent, class) {
+            if let Err(err) =
+                gate.check_remote_allowed(effective_intent, class, MeshPrivateScope::LocalOnly)
+            {
                 set_root_error(&mut last_root_error, err);
                 continue;
             }

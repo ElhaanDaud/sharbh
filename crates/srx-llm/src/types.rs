@@ -67,6 +67,14 @@ impl Drop for AccountLeaseGuard {
 pub enum RuntimeClass {
     SupervisedAirgap,
     DiscoveredBestEffort,
+    PersonalMeshSupervised,
+}
+
+/// Static JSON-schema enforcement tier for each local or proxy [`EngineKind`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GrammarTier {
+    JsonSchemaConstrained,
+    JsonSchemaPostValidated,
 }
 
 /// Capabilities reported by an [`LlmTransport`] engine.
@@ -138,6 +146,8 @@ pub struct WorkerInferReq {
         skip_serializing_if = "is_default_cache_retention"
     )]
     pub cache_retention: CacheRetention,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trace_ctx: Option<[u8; 24]>,
 }
 
 /// Wire request revoking a worker GPU/memory lease (`0x0321`).
@@ -271,6 +281,8 @@ pub struct LlmRequest {
     pub upstream_path: Option<String>,
     #[serde(default)]
     pub wire_protocol: Option<crate::sse::WireProtocol>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trace_ctx: Option<[u8; 24]>,
 }
 
 /// Typed errors emitted by `srx-llm`.
@@ -312,6 +324,8 @@ pub enum LlmError {
     WeightDigestMismatch { expected: String, actual: String },
     #[error("airgap policy blocked remote provider")]
     AirgapBlocked,
+    #[error("availability hold ({reason:?})")]
+    AvailabilityHold { reason: srx_proto::HoldReason },
     #[error("stream cancelled before completion")]
     StreamCancelled,
     #[error("non-loopback endpoint rejected: {endpoint}")]

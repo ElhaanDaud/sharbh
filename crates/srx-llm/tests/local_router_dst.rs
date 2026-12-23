@@ -59,6 +59,7 @@ fn sample_req(model: &str, grammar: GrammarConstraint) -> LlmRequest {
         upstream_scheme: None,
         upstream_path: None,
         wire_protocol: None,
+        trace_ctx: None,
     }
 }
 
@@ -304,6 +305,7 @@ fn lan_vpn_and_verify_hold() {
             false,
             None,
             StandardProfile::Hybrid,
+            srx_proto::MeshPrivateScope::LocalOnly,
         ),
         RouteDecision::Deny(_)
     ));
@@ -315,6 +317,7 @@ fn lan_vpn_and_verify_hold() {
             false,
             Some("http://10.0.0.5:8080"),
             StandardProfile::Hybrid,
+            srx_proto::MeshPrivateScope::LocalOnly,
         ),
         RouteDecision::LanVpn(ep) if ep == "http://10.0.0.5:8080"
     ));
@@ -326,6 +329,7 @@ fn lan_vpn_and_verify_hold() {
             false,
             None,
             StandardProfile::LocalOnly,
+            srx_proto::MeshPrivateScope::LocalOnly,
         ),
         RouteDecision::Hold(_)
     ));
@@ -337,6 +341,7 @@ fn lan_vpn_and_verify_hold() {
             false,
             None,
             StandardProfile::Hybrid,
+            srx_proto::MeshPrivateScope::LocalOnly,
         ),
         RouteDecision::Hold(_)
     ));
@@ -348,6 +353,7 @@ fn lan_vpn_and_verify_hold() {
             false,
             None,
             StandardProfile::LocalOnly,
+            srx_proto::MeshPrivateScope::LocalOnly,
         ),
         RouteDecision::Hold(_)
     ));

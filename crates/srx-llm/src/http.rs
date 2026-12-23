@@ -157,6 +157,41 @@ fn validate_upstream_path(path: &str) -> Result<&str, LlmError> {
     Ok(path)
 }
 
+/// Derives a W3C `traceparent` header preserving `TraceId` and generating a fresh child `SpanId`.
+pub fn derive_child_traceparent(trace_ctx: [u8; 24], hop_nonce: u64) -> String {
+    let mut trace_hex = String::with_capacity(32);
+    for &b in &trace_ctx[..16] {
+        use std::fmt::Write;
+        let _ = write!(&mut trace_hex, "{b:02x}");
+    }
+    let parent_span = u64::from_be_bytes([
+        trace_ctx[16],
+        trace_ctx[17],
+        trace_ctx[18],
+        trace_ctx[19],
+        trace_ctx[20],
+        trace_ctx[21],
+        trace_ctx[22],
+        trace_ctx[23],
+    ]);
+    let mut child_span = parent_span ^ hop_nonce.rotate_left(13) ^ 0x9E37_79B9_7F4A_7C15;
+    if child_span == 0 || child_span == parent_span {
+        child_span = child_span.wrapping_add(1).max(1);
+    }
+    format!("00-{trace_hex}-{child_span:016x}-01")
+}
+
+/// Removes untrusted `srx.policy_applied` headers at ingress (`CMP-18`).
+pub fn strip_untrusted_policy_headers(headers: &mut hyper::HeaderMap) {
+    headers.remove("srx.policy_applied");
+    headers.remove("x-srx-policy-applied");
+}
+
+/// Removes untrusted `srx.policy_applied` attributes at ingress (`CMP-18`).
+pub fn strip_untrusted_policy_attributes(attrs: &mut serde_json::Map<String, serde_json::Value>) {
+    attrs.remove("srx.policy_applied");
+}
+
 fn format_hex_16(bytes: &[u8; 16]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(32);
@@ -315,10 +350,11 @@ impl HyperLocalClient {
         host_override: Option<&str>,
         receipt_hdr: Option<&str>,
     ) -> Result<hyper::Response<hyper::body::Incoming>, LlmError> {
-        self.send_request_with_id(method, path, body, host_override, receipt_hdr, None)
+        self.send_request_with_id(method, path, body, host_override, receipt_hdr, None, None)
             .await
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn send_request_with_id(
         &self,
         method: Method,
@@ -327,6 +363,7 @@ impl HyperLocalClient {
         host_override: Option<&str>,
         receipt_hdr: Option<&str>,
         request_id: Option<&str>,
+        traceparent: Option<&str>,
     ) -> Result<hyper::Response<hyper::body::Incoming>, LlmError> {
         reject_control_chars(path, "request path")?;
         if !path.starts_with('/') || path.chars().any(char::is_whitespace) {
@@ -373,6 +410,10 @@ impl HyperLocalClient {
         }
         if let Some(receipt) = receipt_hdr {
             builder = builder.header("x-srx-declassification-receipt", receipt);
+        }
+        if let Some(tp) = traceparent {
+            reject_control_chars(tp, "traceparent")?;
+            builder = builder.header("traceparent", tp);
         }
         let req =
             builder
@@ -453,6 +494,15 @@ impl HyperLocalClient {
             })?
     }
 
+    /// Encodes the provider-specific JSON chat request body (`LlamaServer`, OpenAI-compatible, Ollama).
+    pub fn build_chat_body_bytes(
+        &self,
+        req: &LlmRequest,
+        stream: bool,
+    ) -> Result<Vec<u8>, LlmError> {
+        self.build_chat_body(req, stream)
+    }
+
     fn build_chat_body(&self, req: &LlmRequest, stream: bool) -> Result<Vec<u8>, LlmError> {
         let proto = self.effective_wire_protocol(req);
         if matches!(
@@ -526,7 +576,11 @@ impl HyperLocalClient {
                             "response_format".to_owned(),
                             serde_json::json!({
                                 "type": "json_schema",
-                                "json_schema": { "schema": schema },
+                                "json_schema": {
+                                    "name": "srx_structured_output",
+                                    "strict": true,
+                                    "schema": schema,
+                                },
                             }),
                         );
                     }
@@ -577,7 +631,11 @@ impl HyperLocalClient {
                             "response_format".to_owned(),
                             serde_json::json!({
                                 "type": "json_schema",
-                                "json_schema": { "schema": schema },
+                                "json_schema": {
+                                    "name": "srx_structured_output",
+                                    "strict": true,
+                                    "schema": schema,
+                                },
                             }),
                         );
                     }
@@ -642,6 +700,7 @@ impl LlmTransport for HyperLocalClient {
         let payload = self.build_chat_body(&req, false)?;
         let req_id_hex =
             (self.kind == EngineKind::Proxy).then(|| format_hex_16(&req.idempotency_key.0));
+        let traceparent = req.trace_ctx.map(|ctx| derive_child_traceparent(ctx, 1));
         let resp = self
             .send_request_with_id(
                 Method::POST,
@@ -650,6 +709,7 @@ impl LlmTransport for HyperLocalClient {
                 host_ov,
                 receipt_hdr,
                 req_id_hex.as_deref(),
+                traceparent.as_deref(),
             )
             .await?;
         let status = resp.status().as_u16();
@@ -717,6 +777,7 @@ impl LlmTransport for HyperLocalClient {
         let payload = self.build_chat_body(&req, true)?;
         let req_id_hex =
             (self.kind == EngineKind::Proxy).then(|| format_hex_16(&req.idempotency_key.0));
+        let traceparent = req.trace_ctx.map(|ctx| derive_child_traceparent(ctx, 1));
         let resp = self
             .send_request_with_id(
                 Method::POST,
@@ -725,6 +786,7 @@ impl LlmTransport for HyperLocalClient {
                 host_ov,
                 receipt_hdr,
                 req_id_hex.as_deref(),
+                traceparent.as_deref(),
             )
             .await?;
         let status = resp.status().as_u16();

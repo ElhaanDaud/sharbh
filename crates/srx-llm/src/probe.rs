@@ -1,6 +1,6 @@
 //! Parallel `<150 ms` loopback engine probe with HTTP fingerprinting (`V-LLM-13`).
 
-use crate::RuntimeClass;
+use crate::{EngineKind, GrammarConstraint, GrammarTier, GrammarValidator, LlmError, RuntimeClass};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -8,6 +8,36 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::Instant;
+
+/// Static lookup table mapping every [`EngineKind`] to its grammar enforcement tier
+/// without performing cold-load probes (`design/mesh.md`).
+pub const fn engine_grammar_capability(kind: EngineKind) -> GrammarTier {
+    match kind {
+        EngineKind::LlamaServer
+        | EngineKind::Vllm
+        | EngineKind::Sglang
+        | EngineKind::MistralRs
+        | EngineKind::LmStudio
+        | EngineKind::DockerModelRunner
+        | EngineKind::Ktransformers => GrammarTier::JsonSchemaConstrained,
+        EngineKind::Ollama
+        | EngineKind::MlxLm
+        | EngineKind::Omlx
+        | EngineKind::VllmMlx
+        | EngineKind::Proxy => GrammarTier::JsonSchemaPostValidated,
+    }
+}
+
+/// Performs single-shot fail-closed grammar validation for post-validated backends
+/// (and when explicitly invoked by callers).
+pub fn validate_engine_grammar_output(
+    kind: EngineKind,
+    constraint: &GrammarConstraint,
+    payload: &str,
+) -> Result<(), LlmError> {
+    let _tier = engine_grammar_capability(kind);
+    GrammarValidator::validate(constraint, payload)
+}
 
 /// Default loopback ports that [`LocalEndpointProbe`] probes in parallel.
 pub const DEFAULT_PROBE_PORTS: &[(&str, u16)] = &[

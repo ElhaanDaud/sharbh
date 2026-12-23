@@ -198,6 +198,7 @@ fn cas_calibration_and_uds_reject_symlinks() {
             upstream_scheme: None,
             upstream_path: None,
             wire_protocol: None,
+            trace_ctx: None,
         };
         let account = AccountHandle("test-acct".to_owned());
         let cancel = CancelToken::new();
@@ -651,6 +652,7 @@ async fn hyper_local_client_anthropic_proxy_complete_stream_and_host_spoof_guard
         upstream_scheme: Some("https".to_owned()),
         upstream_path: None,
         wire_protocol: None,
+        trace_ctx: None,
     };
 
     // 1. Complete() against Anthropic proxy parses content[].text + cache token counts.
@@ -901,6 +903,7 @@ async fn sse_and_calibration_profile_and_probe_hardening_guards() {
             upstream_scheme: None,
             upstream_path: None,
             wire_protocol: None,
+            trace_ctx: None,
         };
         assert!(build_provider_request_body(WireProtocol::OpenAiChat, &req, false).is_err());
         assert!(build_provider_request_body(WireProtocol::AnthropicMessages, &req, false).is_err());
@@ -1141,6 +1144,7 @@ async fn proxy_routing_rejects_anthropic_spoof_host_and_bidi_model_id() {
         upstream_scheme: None,
         upstream_path: None,
         wire_protocol: None,
+        trace_ctx: None,
     };
     let _ = client
         .complete(&acct, spoof_req)
@@ -1167,6 +1171,7 @@ async fn proxy_routing_rejects_anthropic_spoof_host_and_bidi_model_id() {
         upstream_scheme: None,
         upstream_path: None,
         wire_protocol: None,
+        trace_ctx: None,
     };
     assert!(client.complete(&acct, bad_model_req).await.is_err());
 }

@@ -55,7 +55,8 @@ pub use guard::{
 };
 pub use http::{
     DEFAULT_HTTP_TIMEOUT_MS, DEFAULT_STREAM_IDLE_TIMEOUT_MS, EngineKind, HyperLocalClient,
-    parse_gateway_headers_from_map,
+    derive_child_traceparent, parse_gateway_headers_from_map, strip_untrusted_policy_attributes,
+    strip_untrusted_policy_headers,
 };
 pub use ipc::{
     MAX_WORKER_MODEL_PATH_BYTES, WorkerEvent, WorkerPipeClient, WorkerRequest, decode_worker_event,
@@ -72,6 +73,7 @@ pub use pool::{
 pub use probe::{
     DEFAULT_PROBE_PORTS, DiscoveredLocalEngine, LocalEndpointProbe, MAX_HTTP_HEADER_BYTES,
     MAX_HTTP_HEADER_COUNT, MAX_HTTP_RESPONSE_BYTES, MAX_PROBE_BUDGET_MS, MAX_PROBE_TARGETS,
+    engine_grammar_capability, validate_engine_grammar_output,
 };
 pub use quota::{
     DEFAULT_FALLBACK_RESET_MS, DEFAULT_LOW_RATIO_BPS, DEFAULT_MAX_PAUSE_MS,
@@ -84,7 +86,8 @@ pub use router::{
     CacheSwitchEstimate, DEFAULT_CACHE_WRITE_SURCHARGE_BPS, DEFAULT_CACHED_INPUT_DISCOUNT_BPS,
     DEFAULT_TTL_EXPIRY_NS, FallbackLadder, LlmRouter, MAX_POOL_ROTATIONS_PER_CANDIDATE,
     MAX_ROUTE_ATTEMPTS, MAX_TRACKED_SESSIONS, RouteCandidate, RouteDecision, RouteOutcome,
-    RouterState, estimate_cost_micros, estimate_cost_micros_with_cache_write, select_route,
+    RouterState, donor_preemption_hold, estimate_cost_micros,
+    estimate_cost_micros_with_cache_write, select_route,
 };
 pub use srx_proto::{HubTrustTier, WeightProvenance};
 pub use sse::{
@@ -95,8 +98,8 @@ pub use sse::{
 pub use types::{
     AccountHandle, AccountLeaseGuard, AuthKind, BillingClass, BlobDigest, CacheMissReason,
     CacheRetention, CancelToken, CredentialPool, EngineCapabilities, GrammarConstraint,
-    KvResidencyStats, LeaseRevoke, LeaseRevokeAck, LlmAttachment, LlmError, LlmRequest,
-    LlmRequestExtras, LlmTransport, LlmUsage, MAX_ATTACHMENT_BASE64_BYTES, ModelCatalog,
-    ModelIntent, QuarantineState, QuotaWindowKind, RotationStrategy, RuntimeClass, StreamChunk,
-    WorkerInferReq, ZdrAssurance,
+    GrammarTier, KvResidencyStats, LeaseRevoke, LeaseRevokeAck, LlmAttachment, LlmError,
+    LlmRequest, LlmRequestExtras, LlmTransport, LlmUsage, MAX_ATTACHMENT_BASE64_BYTES,
+    ModelCatalog, ModelIntent, QuarantineState, QuotaWindowKind, RotationStrategy, RuntimeClass,
+    StreamChunk, WorkerInferReq, ZdrAssurance,
 };

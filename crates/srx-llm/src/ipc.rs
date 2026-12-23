@@ -9,9 +9,9 @@ use srx_proto::rpc_kind::{
     CMD_WORKER_LOAD,
 };
 use srx_proto::{
-    EXT_TAG_REQ_ID, ErrorPayload, ExtTlvEntry, FRAME_HEADER_LEN, FrameFlags, HeadroomReport,
-    MAX_FRAME_BYTES, MAX_GRAMMAR_BYTES, MAX_WORKER_PROMPT_BYTES, ProtoVersion, RpcEnvelope,
-    StreamSeqTracker, decode_ext_tlv, decode_worker_frame, decode_worker_frame_header,
+    EXT_TAG_REQ_ID, EXT_TAG_TRACE_CTX, ErrorPayload, ExtTlvEntry, FRAME_HEADER_LEN, FrameFlags,
+    HeadroomReport, MAX_FRAME_BYTES, MAX_GRAMMAR_BYTES, MAX_WORKER_PROMPT_BYTES, ProtoVersion,
+    RpcEnvelope, StreamSeqTracker, decode_ext_tlv, decode_worker_frame, decode_worker_frame_header,
     encode_ext_tlv, encode_worker_frame,
 };
 use std::collections::HashMap;
@@ -162,24 +162,45 @@ pub fn validate_worker_infer_caps(req: &WorkerInferReq) -> Result<(), LlmError> 
 }
 
 /// Encodes `EXT_TAG_REQ_ID` TLV bytes.
-fn encode_req_id_tlv(req_id: u64) -> Vec<u8> {
-    encode_ext_tlv(&[ExtTlvEntry {
+fn encode_worker_ext_tlv(req_id: u64, trace_ctx: Option<[u8; 24]>) -> Vec<u8> {
+    let mut entries = Vec::with_capacity(2);
+    entries.push(ExtTlvEntry {
         tag: EXT_TAG_REQ_ID,
         flags: 0,
         value: req_id.to_le_bytes().to_vec(),
-    }])
-    .unwrap_or_default()
+    });
+    if let Some(ctx) = trace_ctx {
+        entries.push(ExtTlvEntry {
+            tag: EXT_TAG_TRACE_CTX,
+            flags: 0,
+            value: ctx.to_vec(),
+        });
+    }
+    encode_ext_tlv(&entries).unwrap_or_default()
 }
 
-/// Extracts `EXT_TAG_REQ_ID` from TLV bytes if present.
-fn extract_req_id_tlv(ext_bytes: &[u8]) -> Option<u64> {
+/// Extracts `EXT_TAG_REQ_ID` and optional `EXT_TAG_TRACE_CTX` from TLV bytes.
+fn extract_worker_ext_tlv(ext_bytes: &[u8]) -> (u64, Option<[u8; 24]>) {
     if ext_bytes.is_empty() {
-        return None;
+        return (0, None);
     }
-    let entries = decode_ext_tlv(ext_bytes, &[EXT_TAG_REQ_ID]).ok()?;
-    let entry = entries.into_iter().find(|e| e.tag == EXT_TAG_REQ_ID)?;
-    let arr: [u8; 8] = entry.value.as_slice().try_into().ok()?;
-    Some(u64::from_le_bytes(arr))
+    let Ok(entries) = decode_ext_tlv(ext_bytes, &[EXT_TAG_REQ_ID, EXT_TAG_TRACE_CTX]) else {
+        return (0, None);
+    };
+    let mut req_id = 0u64;
+    let mut trace_ctx = None;
+    for entry in entries {
+        if entry.tag == EXT_TAG_REQ_ID
+            && let Ok(arr) = <[u8; 8]>::try_from(entry.value.as_slice())
+        {
+            req_id = u64::from_le_bytes(arr);
+        } else if entry.tag == EXT_TAG_TRACE_CTX
+            && let Ok(arr) = <[u8; 24]>::try_from(entry.value.as_slice())
+        {
+            trace_ctx = Some(arr);
+        }
+    }
+    (req_id, trace_ctx)
 }
 
 /// Encodes one [`WorkerRequest`] into a binary `srx_proto` worker frame (enforcing prompt/grammar caps).
@@ -213,11 +234,15 @@ pub fn encode_worker_request(
     let body_bytes = body_bytes.map_err(|e| LlmError::TransportFailed {
         detail: format!("encode worker request: {e}"),
     })?;
+    let trace_ctx = match req {
+        WorkerRequest::Infer { req: infer } => infer.trace_ctx,
+        _ => None,
+    };
     let env = RpcEnvelope {
         proto_version: ProtoVersion::CURRENT,
         kind,
         body_bytes,
-        ext_bytes: encode_req_id_tlv(req_id),
+        ext_bytes: encode_worker_ext_tlv(req_id, trace_ctx),
     };
     encode_worker_frame(FrameFlags::empty(), seq_id, &env).map_err(|e| LlmError::TransportFailed {
         detail: format!("encode worker frame: {e}"),
@@ -233,7 +258,7 @@ pub fn decode_worker_request(
         decode_worker_frame(frame, recv_seq).map_err(|e| LlmError::TransportFailed {
             detail: format!("decode worker request frame: {e}"),
         })?;
-    let req_id = extract_req_id_tlv(&env.ext_bytes).unwrap_or(0);
+    let (req_id, tlv_trace_ctx) = extract_worker_ext_tlv(&env.ext_bytes);
     let parsed = match env.kind {
         CMD_WORKER_LOAD => {
             let body: LoadReqBody =
@@ -246,10 +271,13 @@ pub fn decode_worker_request(
             }
         }
         CMD_WORKER_INFER => {
-            let infer: WorkerInferReq =
+            let mut infer: WorkerInferReq =
                 serde_json::from_slice(&env.body_bytes).map_err(|e| LlmError::TransportFailed {
                     detail: format!("decode CMD_WORKER_INFER: {e}"),
                 })?;
+            if infer.trace_ctx.is_none() {
+                infer.trace_ctx = tlv_trace_ctx;
+            }
             validate_worker_infer_caps(&infer)?;
             WorkerRequest::Infer { req: infer }
         }
@@ -325,7 +353,9 @@ pub fn encode_worker_event(
         proto_version: ProtoVersion::CURRENT,
         kind,
         body_bytes,
-        ext_bytes: req_id.map(encode_req_id_tlv).unwrap_or_default(),
+        ext_bytes: req_id
+            .map(|id| encode_worker_ext_tlv(id, None))
+            .unwrap_or_default(),
     };
     encode_worker_frame(flags, seq_id, &env).map_err(|e| LlmError::TransportFailed {
         detail: format!("encode worker event frame: {e}"),
@@ -341,7 +371,12 @@ pub fn decode_worker_event(
         decode_worker_frame(frame, recv_seq).map_err(|e| LlmError::TransportFailed {
             detail: format!("decode worker event frame: {e}"),
         })?;
-    let req_id = extract_req_id_tlv(&env.ext_bytes);
+    let (req_id_val, _trace_ctx) = extract_worker_ext_tlv(&env.ext_bytes);
+    let req_id = if env.ext_bytes.is_empty() {
+        None
+    } else {
+        Some(req_id_val)
+    };
     if hdr.flags.contains(FrameFlags::ERROR) {
         let payload: ErrorPayload =
             serde_json::from_slice(&env.body_bytes).unwrap_or_else(|_| ErrorPayload {
