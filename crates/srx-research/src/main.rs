@@ -41,7 +41,7 @@ fn print_help() {
     );
     println!("  srx-research audit-citations [--repo <path>]");
     println!(
-        "  srx-research audit-coverage [--repo <path>] [--require-spec-evidence] [--require-feature-evidence] [--require-adr-evidence] [--min-cited-pct <n>] [--min-domain-cited-pct <n>] [--strict] [--json]"
+        "  srx-research audit-coverage [--repo <path>] [--require-spec-evidence] [--require-feature-evidence] [--require-adr-evidence] [--require-principle-evidence] [--min-cited-pct <n>] [--min-domain-cited-pct <n>] [--strict] [--json]"
     );
     println!("  srx-research sync [--repo <path>]");
     println!("  srx-research stats [--repo <path>] [--json]");
@@ -667,6 +667,7 @@ fn cmd_audit_coverage(args: &[String]) -> Result<(), String> {
             "--require-spec-evidence" => opts.require_spec_evidence = true,
             "--require-feature-evidence" => opts.require_feature_evidence = true,
             "--require-adr-evidence" => opts.require_adr_evidence = true,
+            "--require-principle-evidence" => opts.require_principle_evidence = true,
             "--min-cited-pct" => {
                 let raw = next_val(args, &mut i, "--min-cited-pct")?;
                 opts.min_cited_pct = Some(
@@ -726,6 +727,18 @@ fn cmd_audit_coverage(args: &[String]) -> Result<(), String> {
             "adrs_missing_evidence",
             JsonValue::string_array(&report.adrs_missing_evidence),
         );
+        root.set(
+            "active_principles",
+            JsonValue::Int(report.active_principles as i64),
+        );
+        root.set(
+            "principles_with_evidence",
+            JsonValue::Int(report.principles_with_evidence as i64),
+        );
+        root.set(
+            "principles_missing_evidence",
+            JsonValue::string_array(&report.principles_missing_evidence),
+        );
         let mut dom_obj = JsonValue::empty_object();
         for (dom, cov) in &report.by_domain {
             let mut row = JsonValue::empty_object();
@@ -742,7 +755,7 @@ fn cmd_audit_coverage(args: &[String]) -> Result<(), String> {
             (report.cited_papers as f64) * 100.0 / (report.total_papers as f64)
         };
         println!(
-            "OK: coverage cited={}/{} ({pct:.1}%) active_specs={}/{} subsystem_features={}/{} active_adrs={}/{}",
+            "OK: coverage cited={}/{} ({pct:.1}%) active_specs={}/{} subsystem_features={}/{} active_adrs={}/{} active_principles={}/{}",
             report.cited_papers,
             report.total_papers,
             report.specs_with_evidence,
@@ -751,6 +764,8 @@ fn cmd_audit_coverage(args: &[String]) -> Result<(), String> {
             report.subsystem_features,
             report.adrs_with_evidence,
             report.active_adrs,
+            report.principles_with_evidence,
+            report.active_principles,
         );
         for (dom, cov) in &report.by_domain {
             println!("  {dom}: {}/{}", cov.cited, cov.total);

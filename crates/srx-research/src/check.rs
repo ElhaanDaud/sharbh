@@ -891,6 +891,7 @@ pub struct CoverageCheckOptions {
     pub require_spec_evidence: bool,
     pub require_feature_evidence: bool,
     pub require_adr_evidence: bool,
+    pub require_principle_evidence: bool,
     pub min_cited_pct: Option<usize>,
     pub min_domain_cited_pct: Option<usize>,
 }
@@ -901,6 +902,7 @@ impl CoverageCheckOptions {
             require_spec_evidence: true,
             require_feature_evidence: true,
             require_adr_evidence: true,
+            require_principle_evidence: true,
             min_cited_pct: Some(85),
             min_domain_cited_pct: Some(75),
         }
@@ -922,6 +924,9 @@ pub struct CoverageReport {
     pub active_adrs: usize,
     pub adrs_with_evidence: usize,
     pub adrs_missing_evidence: Vec<String>,
+    pub active_principles: usize,
+    pub principles_with_evidence: usize,
+    pub principles_missing_evidence: Vec<String>,
 }
 
 /// Audit bidirectional coverage from `research/catalog.yaml` into normative docs
@@ -1011,14 +1016,19 @@ pub fn audit_repo_coverage_with_options(
             let mut fence_char: Option<char> = None;
             let mut fence_len = 0usize;
             let mut has_evidence_heading = false;
+            let mut has_principle_evidence_heading = false;
             let mut has_catalog_citation = false;
             for line in text.lines() {
                 if update_fence_state(line, &mut fence_char, &mut fence_len) || fence_char.is_some()
                 {
                     continue;
                 }
-                if line.trim() == "## Research Evidence Base" {
+                let trimmed = line.trim();
+                if trimmed == "## Research Evidence Base" {
                     has_evidence_heading = true;
+                    has_principle_evidence_heading = true;
+                } else if trimmed == "## 6. Evidence Base" {
+                    has_principle_evidence_heading = true;
                 }
                 for cid in extract_citation_ids(line) {
                     let norm = normalize_canonical_id(&cid);
@@ -1072,6 +1082,20 @@ pub fn audit_repo_coverage_with_options(
                             code: "ADR_MISSING_EVIDENCE_BASE",
                             file: rel,
                             message: "Active ADR requires `## Research Evidence Base` with at least one catalog citation.".to_owned(),
+                        });
+                    }
+                }
+            } else if dir_name == "principles" && file_name != "README.md" && !is_pointer_stub {
+                report.active_principles += 1;
+                if has_principle_evidence_heading && has_catalog_citation {
+                    report.principles_with_evidence += 1;
+                } else {
+                    report.principles_missing_evidence.push(rel.clone());
+                    if opts.require_principle_evidence {
+                        violations.push(Violation {
+                            code: "PRINCIPLE_MISSING_EVIDENCE_BASE",
+                            file: rel,
+                            message: "Core principle requires `## 6. Evidence Base` or `## Research Evidence Base` with at least one catalog citation.".to_owned(),
                         });
                     }
                 }

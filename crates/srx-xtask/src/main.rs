@@ -212,6 +212,13 @@ fn run_scout(repo_root: &std::path::Path, args: &[String]) -> Result<(), String>
                 "srx-research",
                 "crates/srx-research",
                 &["stats".to_owned()],
+            )?;
+            println!("---");
+            dispatch::run_tool(
+                repo_root,
+                "srx-research",
+                "crates/srx-research",
+                &["audit-coverage".to_owned(), "--strict".to_owned()],
             )
         }
         "queue" => {
@@ -280,6 +287,18 @@ fn run_scout(repo_root: &std::path::Path, args: &[String]) -> Result<(), String>
                 "srx-research",
                 "crates/srx-research",
                 &["check".to_owned(), "--strict".to_owned()],
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-research",
+                "crates/srx-research",
+                &["audit-citations".to_owned()],
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-research",
+                "crates/srx-research",
+                &["audit-coverage".to_owned(), "--strict".to_owned()],
             )?;
             println!("---");
             dispatch::run_tool(
