@@ -35,6 +35,7 @@ This directory contains Sharbh architecture and technical design documents. Exte
 | [settings.md](./settings.md) | Cross-ADE settings, precedence, fail-closed defaults, and keybindings matrix. |
 | [journeys.md](./journeys.md) | End-to-end developer workflow and journey analysis. |
 | [workflows.md](./workflows.md) | Parallel agentic workflow brief and Refinery rules. |
+| [testing.md](./testing.md) | Unified Trinity TDD and real-surface UI testing architecture (stateless CI differential replay, gpui-headless, Structural Frame Auditor, loopback CDP, CiTier 1/2). |
 | [inference.md](./inference.md) | Local-first hybrid inference architecture design. |
 | [swarm.md](./swarm.md) | Multi-agent swarm execution and coordination design. |
 | [blobs.md](./blobs.md) | Content-verified blob and BitTorrent distribution design (`srx-blob`, `BlobSwarm`). |
