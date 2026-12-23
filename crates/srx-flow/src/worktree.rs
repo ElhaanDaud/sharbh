@@ -59,8 +59,41 @@ pub fn resolve_worktree_root(repo: &Path) -> Result<PathBuf, String> {
 fn is_bidi_override(c: char) -> bool {
     matches!(
         c,
-        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}'
+        '\u{202A}'..='\u{202E}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{200E}'
+            | '\u{200F}'
+            | '\u{061C}'
+            | '\u{200B}'..='\u{200D}'
+            | '\u{FEFF}'
     )
+}
+
+pub(crate) fn is_valid_git_hex_oid(s: &str) -> bool {
+    (7..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+pub(crate) fn hardened_git_cmd(repo: &Path) -> Command {
+    #[cfg(windows)]
+    const NULL_DEV: &str = "NUL";
+    #[cfg(not(windows))]
+    const NULL_DEV: &str = "/dev/null";
+
+    let mut cmd = Command::new("git");
+    cmd.arg("-C")
+        .arg(repo)
+        .args([
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            &format!("core.hooksPath={NULL_DEV}"),
+            "-c",
+            "protocol.ext.allow=never",
+        ])
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", NULL_DEV)
+        .env("GIT_TERMINAL_PROMPT", "0");
+    cmd
 }
 
 pub fn validate_git_ref(git_ref: &str) -> Result<(), String> {
@@ -68,8 +101,9 @@ pub fn validate_git_ref(git_ref: &str) -> Result<(), String> {
         || git_ref.len() > 256
         || git_ref.starts_with('-')
         || git_ref.contains("..")
-        || git_ref.contains(':')
-        || git_ref.contains('\\')
+        || git_ref.contains("@{")
+        || git_ref.contains("//")
+        || git_ref.contains([':', '\\', '*', '?', '['])
         || git_ref
             .chars()
             .any(|c| c == '\0' || c.is_control() || c.is_whitespace() || is_bidi_override(c))
@@ -192,13 +226,22 @@ pub fn start_worktree(
     let meta = format!(
         "slug={slug}\nowner={owner_val}\npid={pid}\ncreated_epoch={ts}\nbase_ref={base_ref}\n"
     );
+    if let Ok(m) = fs::symlink_metadata(&dst)
+        && (m.file_type().is_symlink() || !m.file_type().is_dir())
+    {
+        return Err(format!(
+            "refusing symlink or non-directory worktree '{}'",
+            dst.display()
+        ));
+    }
     let meta_path = dst.join(META_FILE_NAME);
     let mut opts = fs::OpenOptions::new();
     opts.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
+        opts.mode(0o600)
+            .custom_flags(crate::lock::unix_o_nofollow());
     }
     use std::io::Write as _;
     let mut file = opts
@@ -323,18 +366,11 @@ pub fn sweep_worktrees(
         let Some(created) = wt.created_epoch else {
             continue;
         };
-        if wt.dirty || created > cutoff {
+        if wt.dirty || created > cutoff || !is_valid_git_hex_oid(&wt.head_oid) {
             continue;
         }
-        let merged = Command::new("git")
-            .args([
-                "-C",
-                &repo.to_string_lossy(),
-                "merge-base",
-                "--is-ancestor",
-                &wt.head_oid,
-                base_ref,
-            ])
+        let merged = hardened_git_cmd(repo)
+            .args(["merge-base", "--is-ancestor", &wt.head_oid, base_ref])
             .status()
             .map(|s| s.success())
             .unwrap_or(false);
@@ -375,7 +411,7 @@ fn write_ghost_snapshot(wt: &Path, slug: &str) -> Result<String, String> {
 }
 
 pub fn read_meta_field(wt: &Path, key: &str) -> Option<String> {
-    let text = fs::read_to_string(wt.join(META_FILE_NAME)).ok()?;
+    let text = crate::lock::read_regular_utf8_capped(&wt.join(META_FILE_NAME), 4_096).ok()?;
     let prefix = format!("{key}=");
     for line in text.lines() {
         if let Some(val) = line.strip_prefix(&prefix) {
@@ -386,8 +422,8 @@ pub fn read_meta_field(wt: &Path, key: &str) -> Option<String> {
 }
 
 pub fn is_worktree_dirty(wt: &Path) -> bool {
-    let Ok(out) = Command::new("git")
-        .args(["-C", &wt.to_string_lossy(), "status", "--porcelain"])
+    let Ok(out) = hardened_git_cmd(wt)
+        .args(["status", "--porcelain"])
         .output()
     else {
         return false;
@@ -406,9 +442,7 @@ pub fn is_worktree_dirty(wt: &Path) -> bool {
 }
 
 pub fn git_output(repo: &Path, args: &[&str]) -> Result<String, String> {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(repo)
+    let out = hardened_git_cmd(repo)
         .args(args)
         .output()
         .map_err(|e| format!("failed to execute git {:?}: {e}", args))?;

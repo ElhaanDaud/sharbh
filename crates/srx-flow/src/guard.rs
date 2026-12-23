@@ -22,13 +22,14 @@ const IDENTITY_OVERRIDE_CONFIG_KEYS: &[&str] = &[
     "include.path",
 ];
 
-/// Redact common API tokens and credentials per K-INV-12.
+/// Redact common API tokens, private keys, and credentials per K-INV-12.
 pub fn redact_secrets(input: &str) -> String {
     const PREFIXES: &[(&str, &str)] = &[
         ("Bearer ", "Bearer [REDACTED]"),
         ("SRX-PQC-WRAP1:", "SRX-PQC-WRAP1:[REDACTED]"),
         ("SRX-PQC-SK1:", "SRX-PQC-SK1:[REDACTED]"),
         ("github_pat_", "github_pat_[REDACTED]"),
+        ("glpat-", "glpat-[REDACTED]"),
         ("sk-proj-", "sk-proj-[REDACTED]"),
         ("sk-ant-", "sk-ant-[REDACTED]"),
         ("sk_live_", "sk_live_[REDACTED]"),
@@ -38,14 +39,43 @@ pub fn redact_secrets(input: &str) -> String {
         ("ghs_", "ghs_[REDACTED]"),
         ("ghu_", "ghu_[REDACTED]"),
         ("ghr_", "ghr_[REDACTED]"),
+        ("npm_", "npm_[REDACTED]"),
+        ("hf_", "hf_[REDACTED]"),
+        ("AIza", "AIza[REDACTED]"),
         ("xoxb-", "xoxb-[REDACTED]"),
         ("xoxp-", "xoxp-[REDACTED]"),
         ("xoxa-", "xoxa-[REDACTED]"),
         ("xoxs-", "xoxs-[REDACTED]"),
+        ("xoxe-", "xoxe-[REDACTED]"),
         ("AKIA", "AKIA[REDACTED]"),
         ("ASIA", "ASIA[REDACTED]"),
         ("sk-", "sk-[REDACTED]"),
     ];
+
+    let mut pem_scrubbed = String::with_capacity(input.len());
+    let mut cursor = input;
+    while let Some(begin) = cursor.find("-----BEGIN ") {
+        pem_scrubbed.push_str(&cursor[..begin]);
+        let after_begin = &cursor[begin..];
+        if let Some(end_head) = after_begin.find("PRIVATE KEY-----") {
+            let body = &after_begin[end_head + "PRIVATE KEY-----".len()..];
+            if let Some(end_marker) = body.find("-----END ")
+                && let Some(end_tail) = body[end_marker..].find("-----")
+                && let Some(final_dash) = body[end_marker + end_tail + 5..].find("-----")
+            {
+                pem_scrubbed.push_str("[REDACTED PRIVATE KEY]");
+                cursor = &body[end_marker + end_tail + 5 + final_dash + 5..];
+                continue;
+            }
+            pem_scrubbed.push_str("[REDACTED PRIVATE KEY]");
+            cursor = "";
+            break;
+        }
+        pem_scrubbed.push_str("-----BEGIN ");
+        cursor = &after_begin["-----BEGIN ".len()..];
+    }
+    pem_scrubbed.push_str(cursor);
+    let input = pem_scrubbed.as_str();
 
     let mut out = String::with_capacity(input.len());
     let mut i = 0usize;

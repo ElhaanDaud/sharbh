@@ -19,6 +19,18 @@ pub(crate) const fn unix_o_nofollow() -> i32 {
     0x0100
 }
 
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+pub(crate) const fn unix_o_nonblock() -> i32 {
+    0x0004
+}
+
 #[cfg(all(
     unix,
     not(any(
@@ -49,6 +61,75 @@ pub(crate) const fn unix_o_nofollow() -> i32 {
 ))]
 pub(crate) const fn unix_o_nofollow() -> i32 {
     0o400000
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) const fn unix_o_nonblock() -> i32 {
+    0x0800
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+pub(crate) const fn unix_o_nonblock() -> i32 {
+    0
+}
+
+pub(crate) fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, String> {
+    let meta = fs::symlink_metadata(path)
+        .map_err(|e| format!("failed to stat {}: {e}", path.display()))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!(
+            "path {} must be a regular non-symlink file",
+            path.display()
+        ));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+    }
+    let file = opts
+        .open(path)
+        .map_err(|e| format!("failed to open {}: {e}", path.display()))?;
+    let fmeta = file
+        .metadata()
+        .map_err(|e| format!("failed to stat {}: {e}", path.display()))?;
+    if !fmeta.file_type().is_file() {
+        return Err(format!("path {} must be a regular file", path.display()));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (fmeta.dev(), fmeta.ino()) != (meta.dev(), meta.ino()) {
+            return Err(format!(
+                "path {} changed between stat and open",
+                path.display()
+            ));
+        }
+    }
+    let mut buf = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+    if (buf.len() as u64) > max_bytes {
+        return Err(format!(
+            "path {} exceeds {max_bytes} byte cap",
+            path.display()
+        ));
+    }
+    String::from_utf8(buf).map_err(|e| format!("invalid UTF-8 in {}: {e}", path.display()))
 }
 
 pub(crate) fn reject_if_symlink_or_nonfile(path: &Path) -> Result<(), String> {
@@ -127,27 +208,7 @@ impl FlowLock {
 
     pub fn try_read_holder(common_git_dir: &Path) -> Option<String> {
         let path = common_git_dir.join("srx-flow").join(HOLDER_FILE_NAME);
-        if reject_if_symlink_or_nonfile(&path).is_err() {
-            return None;
-        }
-        #[cfg(unix)]
-        let file = {
-            use std::os::unix::fs::OpenOptionsExt;
-            OpenOptions::new()
-                .read(true)
-                .custom_flags(unix_o_nofollow())
-                .open(&path)
-                .ok()?
-        };
-        #[cfg(not(unix))]
-        let file = File::open(&path).ok()?;
-        let meta = file.metadata().ok()?;
-        if !meta.file_type().is_file() {
-            return None;
-        }
-        let mut buf = Vec::new();
-        file.take(MAX_HOLDER_BYTES).read_to_end(&mut buf).ok()?;
-        let text = String::from_utf8(buf).ok()?;
+        let text = read_regular_utf8_capped(&path, MAX_HOLDER_BYTES).ok()?;
         let compact = text.lines().collect::<Vec<_>>().join(" ");
         if compact.is_empty() {
             None
@@ -167,7 +228,7 @@ fn write_holder_nofollow(path: &Path, body: &[u8]) -> Result<(), String> {
             .write(true)
             .truncate(true)
             .mode(0o600)
-            .custom_flags(unix_o_nofollow())
+            .custom_flags(unix_o_nofollow() | unix_o_nonblock())
             .open(path)
             .map_err(|e| format!("failed to open {}: {e}", path.display()))?
     };

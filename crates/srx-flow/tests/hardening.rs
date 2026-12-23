@@ -313,3 +313,63 @@ fn json_issue_worktree_and_doors_hardening_guards() {
         let _ = fs::remove_dir_all(&dir);
     }
 }
+
+#[test]
+fn worktree_meta_read_rejects_symlinks_and_git_ref_blocks_glob_reflog_and_zwsp() {
+    use srx_flow::worktree::{META_FILE_NAME, read_meta_field, validate_git_ref};
+
+    for bad in [
+        "HEAD@{0}",
+        "refs//heads/main",
+        "a*b",
+        "a?b",
+        "a[0]",
+        "main\u{200B}",
+    ] {
+        assert!(validate_git_ref(bad).is_err(), "git ref reject: {bad:?}");
+    }
+    assert!(validate_git_ref("refs/heads/main").is_ok());
+
+    #[cfg(unix)]
+    {
+        let dir = unique_dir("meta-sym");
+        let real = dir.join("secret.txt");
+        fs::write(&real, b"owner=spoof\n").unwrap_or_else(|e| panic!("write real: {e}"));
+        std::os::unix::fs::symlink(&real, dir.join(META_FILE_NAME))
+            .unwrap_or_else(|e| panic!("symlink meta: {e}"));
+        assert_eq!(read_meta_field(&dir, "owner"), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn issue_comment_ci_status_and_guard_redaction_block_bidi_oversized_flags_and_pem() {
+    use srx_flow::issue::{CommentMode, MAX_ISSUE_COMMENT_BYTES, ci_status, prepare_comment_body};
+
+    assert!(prepare_comment_body("ok\u{202E}note", CommentMode::Plain).is_err());
+    assert!(
+        prepare_comment_body(&"x".repeat(MAX_ISSUE_COMMENT_BYTES + 1), CommentMode::Plain).is_err()
+    );
+    assert!(ci_status(std::path::Path::new("."), Some("SharbhDev/sharbh"), "--all").is_err());
+
+    for tok in [
+        "glpat-abcdef123456",
+        "npm_abcdef123456",
+        "hf_abcdef123456",
+        "AIzaSyABCDEF123456",
+        "xoxe-abcdef123456",
+    ] {
+        let out = redact_secrets(&format!("token={tok}"));
+        assert!(
+            out.contains("[REDACTED]"),
+            "expected redaction for {tok}: {out}"
+        );
+    }
+    let pem = "hdr -----BEGIN OPENSSH PRIVATE KEY----- MIIEvgIBADANBgk -----END OPENSSH PRIVATE KEY----- trl";
+    let scrubbed = redact_secrets(pem);
+    assert!(
+        scrubbed.contains("[REDACTED PRIVATE KEY]"),
+        "got {scrubbed}"
+    );
+    assert!(!scrubbed.contains("MIIEvgIBADANBgk"), "got {scrubbed}");
+}

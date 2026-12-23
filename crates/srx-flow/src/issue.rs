@@ -1,10 +1,12 @@
 use crate::json::{JsonValue, parse_json};
 use crate::report::scan_secret_residue;
-use crate::worktree::git_output;
+use crate::worktree::{git_output, hardened_git_cmd, is_valid_git_hex_oid, validate_git_ref};
 use std::path::Path;
 use std::process::Command;
 
 const WORKFLOW_LABELS: &[&str] = &["claimed", "verifying", "clarify", "blocked"];
+/// Maximum byte length allowed for issue comment bodies and close summaries (`64 KiB`).
+pub const MAX_ISSUE_COMMENT_BYTES: usize = 65_536;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommentMode {
@@ -167,6 +169,14 @@ pub fn prepare_comment_body(body: &str, mode: CommentMode) -> Result<String, Str
     if trimmed.is_empty() {
         return Err("comment body cannot be empty.".to_owned());
     }
+    if trimmed.len() > MAX_ISSUE_COMMENT_BYTES {
+        return Err(format!(
+            "comment body exceeds {MAX_ISSUE_COMMENT_BYTES} byte limit."
+        ));
+    }
+    if trimmed.chars().any(|c| c == '\0' || is_bidi_override(c)) {
+        return Err("comment body contains forbidden NUL or BiDi characters.".to_owned());
+    }
     let formatted = match mode {
         CommentMode::Decision => {
             if trimmed.starts_with("Decision:") {
@@ -323,7 +333,7 @@ pub fn claim_issue(
     }
     if reclaim {
         for old in &current_assignees {
-            if old != chosen_assignee {
+            if old != chosen_assignee && validate_gh_assignee(old).is_ok() {
                 args.push("--remove-assignee".to_owned());
                 args.push(old.clone());
             }
@@ -398,13 +408,15 @@ pub fn ci_status(
     target_repo: Option<&str>,
     commit_ref: &str,
 ) -> Result<CiStatusReport, String> {
+    validate_git_ref(commit_ref)?;
     let target = resolve_target_repo(repo, target_repo)?;
     let sha = git_output(repo, &["rev-parse", commit_ref])?
         .trim()
         .to_owned();
-    let on_origin_main = Command::new("git")
-        .arg("-C")
-        .arg(repo)
+    if !is_valid_git_hex_oid(&sha) {
+        return Err(format!("invalid resolved commit SHA '{sha}'"));
+    }
+    let on_origin_main = hardened_git_cmd(repo)
         .args(["merge-base", "--is-ancestor", &sha, "origin/main"])
         .status()
         .map(|s| s.success())
@@ -486,6 +498,17 @@ pub fn close_issue(
     let clean_summary = summary.trim();
     if clean_summary.is_empty() {
         return Err("--summary cannot be empty.".to_owned());
+    }
+    if clean_summary.len() > MAX_ISSUE_COMMENT_BYTES {
+        return Err(format!(
+            "--summary exceeds {MAX_ISSUE_COMMENT_BYTES} byte limit."
+        ));
+    }
+    if clean_summary
+        .chars()
+        .any(|c| c == '\0' || is_bidi_override(c))
+    {
+        return Err("--summary contains forbidden NUL or BiDi characters.".to_owned());
     }
     let hits = scan_secret_residue(clean_summary);
     if !hits.is_empty() {
