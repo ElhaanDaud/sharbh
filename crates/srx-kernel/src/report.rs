@@ -256,9 +256,36 @@ fn validate_audit_issue_url(url: &str) -> Result<(), KernelError> {
         )
     })?;
     let host_end = rest.find('/').unwrap_or(rest.len());
-    let host = &rest[..host_end];
+    let authority = &rest[..host_end];
+    let host_ok = if let Some(after_open) = authority.strip_prefix('[') {
+        if let Some((v6, tail)) = after_open.split_once(']') {
+            let v6_ok = !v6.contains('%') && v6.parse::<std::net::Ipv6Addr>().is_ok();
+            let port_ok = if tail.is_empty() {
+                true
+            } else if let Some(p) = tail.strip_prefix(':') {
+                !p.is_empty()
+                    && p.bytes().all(|b| b.is_ascii_digit())
+                    && matches!(p.parse::<u16>(), Ok(1..=u16::MAX))
+            } else {
+                false
+            };
+            v6_ok && port_ok
+        } else {
+            false
+        }
+    } else if let Some((h, p)) = authority.split_once(':') {
+        !h.is_empty()
+            && h != "."
+            && h != ".."
+            && !p.contains(':')
+            && !p.is_empty()
+            && p.bytes().all(|b| b.is_ascii_digit())
+            && matches!(p.parse::<u16>(), Ok(1..=u16::MAX))
+    } else {
+        !authority.is_empty() && authority != "." && authority != ".."
+    };
     let lower = url.to_ascii_lowercase();
-    if host.is_empty()
+    if !host_ok
         || url.len() > 512
         || url
             .bytes()
@@ -266,9 +293,13 @@ fn validate_audit_issue_url(url: &str) -> Result<(), KernelError> {
         || lower.contains("%40")
         || lower.contains("%3f")
         || lower.contains("%23")
+        || lower.contains("%00")
+        || lower.contains("%0a")
+        || lower.contains("%0d")
+        || lower.contains("%5c")
     {
         return Err(KernelError::PolicyDenied(
-            "issue_url must be https://<host>/... (<= 512 bytes) without userinfo, query, fragment, or backslash"
+            "issue_url must be https://<host>/... (<= 512 bytes) without userinfo, query, fragment, control, or backslash"
                 .into(),
         ));
     }

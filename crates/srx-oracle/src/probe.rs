@@ -151,26 +151,44 @@ impl HoldoutProbe for BoundedCommandProbe {
         target_root: &Path,
         view: &AuthorView,
     ) -> Result<ProbeRunOutcome, OracleError> {
+        let safe_prog = crate::sanitize_oracle_text(&self.program, 128);
         if self.program.trim().is_empty()
             || self.program.len() > MAX_PROBE_PROGRAM_BYTES
-            || self.program.chars().any(char::is_control)
+            || self
+                .program
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
         {
             return Err(OracleError::IsolationCheckFailed {
                 reason: format!(
-                    "probe program must be 1..={MAX_PROBE_PROGRAM_BYTES} bytes without control chars"
+                    "probe program must be 1..={MAX_PROBE_PROGRAM_BYTES} bytes without control or invisible chars"
                 ),
             });
         }
         if self.args.len() > MAX_PROBE_ARGS
-            || self
-                .args
-                .iter()
-                .any(|a| a.len() > MAX_PROBE_ARG_BYTES || a.contains('\0'))
+            || self.args.iter().any(|a| {
+                a.len() > MAX_PROBE_ARG_BYTES
+                    || a.contains('\0')
+                    || a.chars().any(crate::is_invisible_format)
+            })
         {
             return Err(OracleError::IsolationCheckFailed {
                 reason: format!(
-                    "probe args must be <= {MAX_PROBE_ARGS} entries of <= {MAX_PROBE_ARG_BYTES} bytes without NUL"
+                    "probe args must be <= {MAX_PROBE_ARGS} entries of <= {MAX_PROBE_ARG_BYTES} bytes without NUL or invisible chars"
                 ),
+            });
+        }
+        if target_root.as_os_str().is_empty()
+            || target_root
+                .components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+            || target_root
+                .to_string_lossy()
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
+        {
+            return Err(OracleError::IsolationCheckFailed {
+                reason: "probe target_root must be non-empty without parent traversal, control, or invisible chars".to_owned(),
             });
         }
         let root_meta = std::fs::symlink_metadata(target_root).map_err(|e| {
@@ -206,20 +224,20 @@ impl HoldoutProbe for BoundedCommandProbe {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| OracleError::IsolationCheckFailed {
-                reason: format!("probe command '{}' failed to spawn: {e}", self.program),
+                reason: format!("probe command '{safe_prog}' failed to spawn: {e}"),
             })?;
 
         let stdout = child
             .stdout
             .take()
             .ok_or_else(|| OracleError::IsolationCheckFailed {
-                reason: format!("probe command '{}' missing stdout pipe", self.program),
+                reason: format!("probe command '{safe_prog}' missing stdout pipe"),
             })?;
         let stderr = child
             .stderr
             .take()
             .ok_or_else(|| OracleError::IsolationCheckFailed {
-                reason: format!("probe command '{}' missing stderr pipe", self.program),
+                reason: format!("probe command '{safe_prog}' missing stderr pipe"),
             })?;
 
         let stdout_exceeded = Arc::new(AtomicBool::new(false));
@@ -239,8 +257,8 @@ impl HoldoutProbe for BoundedCommandProbe {
                 let _ = stderr_handle.join();
                 return Err(OracleError::IsolationCheckFailed {
                     reason: format!(
-                        "probe command '{}' exceeded output limit of {} bytes",
-                        self.program, self.max_output_bytes
+                        "probe command '{safe_prog}' exceeded output limit of {} bytes",
+                        self.max_output_bytes
                     ),
                 });
             }
@@ -251,8 +269,8 @@ impl HoldoutProbe for BoundedCommandProbe {
                 let _ = stderr_handle.join();
                 return Err(OracleError::IsolationCheckFailed {
                     reason: format!(
-                        "probe command '{}' timed out after {} ms",
-                        self.program, self.timeout_ms
+                        "probe command '{safe_prog}' timed out after {} ms",
+                        self.timeout_ms
                     ),
                 });
             }
@@ -265,7 +283,7 @@ impl HoldoutProbe for BoundedCommandProbe {
                     let _ = stdout_handle.join();
                     let _ = stderr_handle.join();
                     return Err(OracleError::IsolationCheckFailed {
-                        reason: format!("wait probe command '{}' failed: {e}", self.program),
+                        reason: format!("wait probe command '{safe_prog}' failed: {e}"),
                     });
                 }
             }
@@ -278,8 +296,8 @@ impl HoldoutProbe for BoundedCommandProbe {
         if stdout_exceeded.load(Ordering::Relaxed) || stderr_exceeded.load(Ordering::Relaxed) {
             return Err(OracleError::IsolationCheckFailed {
                 reason: format!(
-                    "probe command '{}' exceeded output limit of {} bytes",
-                    self.program, self.max_output_bytes
+                    "probe command '{safe_prog}' exceeded output limit of {} bytes",
+                    self.max_output_bytes
                 ),
             });
         }

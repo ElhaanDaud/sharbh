@@ -26,6 +26,16 @@ pub const ABC_COLD_AUDIT_RESERVE_PCT: u64 = 30;
 pub const ABC_MAX_COLD_AUDIT_RESERVE_PCT: u64 = 90;
 /// Maximum allowed bounded capacity for [`MmasStigmergy`] and [`TabuMemory`].
 pub const MAX_SWARM_BOUNDED_ENTRIES: usize = 256;
+const MAX_SWARM_KEY_BYTES: usize = 128;
+const MAX_QUORUM_SIGNALS: usize = 1_024;
+
+fn is_valid_swarm_key(s: &str) -> bool {
+    !s.trim().is_empty()
+        && s.len() <= MAX_SWARM_KEY_BYTES
+        && !s
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+}
 
 /// Opt-in configuration governing Operations Research swarm primitives.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -168,7 +178,7 @@ impl MmasStigmergy {
     /// Reinforces `key`, evicting the weakest (then oldest, then lexicographic) trail when full.
     pub fn reinforce(&mut self, key: impl Into<String>, delta_milli: u32) {
         let key = key.into();
-        if key.trim().is_empty() {
+        if !is_valid_swarm_key(&key) {
             return;
         }
         self.seq = self.seq.saturating_add(1);
@@ -287,6 +297,12 @@ impl RcpspScheduler {
                 "RCPSP task list must not be empty".to_owned(),
             ));
         }
+        if tasks.len() > MAX_SWARM_BOUNDED_ENTRIES {
+            return Err(KernelError::PlanInvalid(format!(
+                "RCPSP task count {} exceeds {MAX_SWARM_BOUNDED_ENTRIES}",
+                tasks.len()
+            )));
+        }
         if capacity_units == 0 {
             return Err(KernelError::PlanInvalid(
                 "RCPSP capacity_units must be at least 1".to_owned(),
@@ -301,10 +317,17 @@ impl RcpspScheduler {
         let mut by_key: BTreeMap<&str, &RcpspTask> = BTreeMap::new();
         for task in tasks {
             let key = task.key.trim();
-            if key.is_empty() {
+            if !is_valid_swarm_key(key) {
                 return Err(KernelError::PlanInvalid(
-                    "RCPSP task key must not be empty".to_owned(),
+                    "RCPSP task key must be valid, bounded, and free of control or invisible chars"
+                        .to_owned(),
                 ));
+            }
+            if task.owned_globs.len() > crate::MAX_OWNED_GLOBS_PER_TASK {
+                return Err(KernelError::PlanInvalid(format!(
+                    "task `{key}` exceeds owned_globs cap ({})",
+                    crate::MAX_OWNED_GLOBS_PER_TASK
+                )));
             }
             if task.duration_ticks == 0 {
                 return Err(KernelError::PlanInvalid(format!(
@@ -549,6 +572,12 @@ impl QuorumSensor {
                 "quorum min_voters must be at least 1".to_owned(),
             ));
         }
+        if signals.len() > MAX_QUORUM_SIGNALS {
+            return Err(KernelError::PlanInvalid(format!(
+                "quorum signal count {} exceeds {MAX_QUORUM_SIGNALS}",
+                signals.len()
+            )));
+        }
 
         let mut seen_voters: BTreeSet<[u8; 32]> = BTreeSet::new();
         let mut weights_by_digest: BTreeMap<[u8; 32], u64> = BTreeMap::new();
@@ -746,10 +775,16 @@ impl Ucb1Router {
         local_airgap_ok: bool,
     ) -> Result<(), KernelError> {
         let arm_id = arm_id.into();
-        if arm_id.trim().is_empty() {
+        if !is_valid_swarm_key(&arm_id) {
             return Err(KernelError::PlanInvalid(
-                "bandit arm_id must not be empty".to_owned(),
+                "bandit arm_id must be valid, bounded, and free of control or invisible chars"
+                    .to_owned(),
             ));
+        }
+        if !self.arms.contains_key(&arm_id) && self.arms.len() >= MAX_SWARM_BOUNDED_ENTRIES {
+            return Err(KernelError::PlanInvalid(format!(
+                "bandit arm count exceeds {MAX_SWARM_BOUNDED_ENTRIES}"
+            )));
         }
         self.arms.entry(arm_id.clone()).or_insert(BanditArmStats {
             arm_id,
@@ -875,12 +910,19 @@ impl AbcBudgetAllocator {
                 "abandonment_limit must be at least 1".to_owned(),
             ));
         }
+        if sources.len() > MAX_SWARM_BOUNDED_ENTRIES {
+            return Err(KernelError::PlanInvalid(format!(
+                "ABC source count {} exceeds {MAX_SWARM_BOUNDED_ENTRIES}",
+                sources.len()
+            )));
+        }
 
         let mut seen = BTreeSet::new();
         for src in sources {
-            if src.key.trim().is_empty() {
+            if !is_valid_swarm_key(&src.key) {
                 return Err(KernelError::PlanInvalid(
-                    "ABC source key must not be empty".to_owned(),
+                    "ABC source key must be valid, bounded, and free of control or invisible chars"
+                        .to_owned(),
                 ));
             }
             if !seen.insert(src.key.as_str()) {

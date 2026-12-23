@@ -48,6 +48,11 @@ impl<P: HoldoutProbe> OracleBarrier for LocalOracleBarrier<P> {
 
         // 1. Two-halves liveness self-test before grading any candidate.
         let liveness = self.probe.run_liveness()?;
+        if !is_valid_identifier(&liveness.detector_id)
+            || !is_valid_identifier(&liveness.detector_version)
+        {
+            return Err(OracleError::BarrierSchemaViolation);
+        }
         self.store.record_liveness(&liveness, now_ns)?;
         if !liveness.clean_control_ok || !liveness.planted_positive_ok {
             return Err(OracleError::DetectorInert {
@@ -73,11 +78,12 @@ impl<P: HoldoutProbe> OracleBarrier for LocalOracleBarrier<P> {
         let mut outcome = match self.probe.run_probe(&self.target_root, &view) {
             Ok(outcome) => outcome,
             Err(err) => {
+                let safe_detail = crate::sanitize_oracle_text(&err.to_string(), 256);
                 let _ = self.store.fail_probe(
                     receipt_id,
                     &view.eval_utc.0,
                     "OracleProbeError",
-                    &err.to_string(),
+                    &safe_detail,
                     now_ns,
                 );
                 return Err(err);
@@ -88,16 +94,18 @@ impl<P: HoldoutProbe> OracleBarrier for LocalOracleBarrier<P> {
         let (post_sha, _) = match walk_tree_custody(&self.target_root) {
             Ok(res) => res,
             Err(err) => {
+                let safe_detail = crate::sanitize_oracle_text(&err.to_string(), 256);
                 let _ = self.store.fail_probe(
                     receipt_id,
                     &view.eval_utc.0,
                     "OraclePostCustodyError",
-                    &err.to_string(),
+                    &safe_detail,
                     now_ns,
                 );
                 return Err(err);
             }
         };
+        outcome.envelope.summary = crate::sanitize_oracle_text(&outcome.envelope.summary, 256);
         outcome.envelope.bucket = outcome.bucket;
         if outcome.bucket == Bucket::NonDeterministic {
             outcome.envelope.tier = outcome.envelope.tier.min(EvidenceTier::Heuristic);

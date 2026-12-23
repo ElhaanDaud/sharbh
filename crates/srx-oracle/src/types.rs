@@ -9,7 +9,11 @@ use thiserror::Error;
 pub const MAX_AUTHOR_VIEW_BYTES: usize = 16 * 1024;
 
 pub(crate) fn is_valid_identifier(s: &str) -> bool {
-    !s.trim().is_empty() && s.len() <= 256 && !s.chars().any(char::is_control)
+    !s.trim().is_empty()
+        && s.len() <= 256
+        && !s
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
 }
 
 /// Explicit RFC 3339 UTC timestamp supplied by callers (zero ambient clock reads inside verifiers).
@@ -119,7 +123,10 @@ pub fn decode_author_view_json(bytes: &[u8]) -> Result<AuthorView, OracleError> 
     }
     let view = serde_json::from_slice::<AuthorView>(bytes)
         .map_err(|_| OracleError::BarrierSchemaViolation)?;
-    if !is_valid_identifier(&view.task_id) || !is_valid_identifier(&view.requested_suite_id) {
+    if !is_valid_identifier(&view.task_id)
+        || !is_valid_identifier(&view.requested_suite_id)
+        || !view.eval_utc.is_valid_utc()
+    {
         return Err(OracleError::BarrierSchemaViolation);
     }
     Ok(view)

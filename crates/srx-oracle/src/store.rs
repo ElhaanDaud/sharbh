@@ -27,6 +27,43 @@ fn reject_if_symlink_or_nonfile(path: &Path) -> Result<(), OracleError> {
     Ok(())
 }
 
+fn validate_db_path(path: &Path) -> Result<(), OracleError> {
+    if path.as_os_str().is_empty()
+        || path
+            .to_string_lossy()
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+        || path
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(OracleError::IsolationCheckFailed {
+            reason: "oracle db path must be non-empty without parent traversal, control, or invisible chars".to_owned(),
+        });
+    }
+    Ok(())
+}
+
+fn verify_oracle_tables(conn: &Connection) -> Result<(), OracleError> {
+    let table_count: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master
+             WHERE type = 'table'
+               AND name IN ('probe_budgets', 'probe_executions', 'detector_liveness')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(|e| OracleError::IsolationCheckFailed {
+            reason: format!("verify oracle schema tables failed: {e}"),
+        })?;
+    if table_count != 3 {
+        return Err(OracleError::IsolationCheckFailed {
+            reason: format!("corrupt srx-oracle.db schema: expected 3 tables, found {table_count}"),
+        });
+    }
+    Ok(())
+}
+
 /// Exact 3-table `STRICT` schema for `srx-oracle.db` (`specs/pty.md` Section 3.5).
 pub const ORACLE_V1_DDL: &str = r#"
 CREATE TABLE probe_budgets (
@@ -88,11 +125,14 @@ fn resolve_nofollow_db_path(path: &Path) -> std::path::PathBuf {
 impl OracleStore {
     /// Opens or initializes an on-disk `srx-oracle.db` (`0600` on Unix) and recovers stale rows.
     pub fn open(path: &Path, now_ns: i64) -> Result<Self, OracleError> {
+        validate_db_path(path)?;
         let wal_path = sidecar_path(path, "-wal");
         let shm_path = sidecar_path(path, "-shm");
+        let journal_path = sidecar_path(path, "-journal");
         reject_if_symlink_or_nonfile(path)?;
         reject_if_symlink_or_nonfile(&wal_path)?;
         reject_if_symlink_or_nonfile(&shm_path)?;
+        reject_if_symlink_or_nonfile(&journal_path)?;
 
         let resolved = resolve_nofollow_db_path(path);
         let conn = Connection::open_with_flags(
@@ -118,7 +158,7 @@ impl OracleStore {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            for sidecar in [&wal_path, &shm_path] {
+            for sidecar in [&wal_path, &shm_path, &journal_path] {
                 if let Ok(meta) = std::fs::symlink_metadata(sidecar)
                     && meta.file_type().is_file()
                 {
@@ -137,6 +177,7 @@ impl OracleStore {
 
     /// Opens an existing on-disk `srx-oracle.db` in strict read-only mode without creating files.
     pub fn open_read_only(path: &Path) -> Result<Self, OracleError> {
+        validate_db_path(path)?;
         let meta =
             std::fs::symlink_metadata(path).map_err(|e| OracleError::IsolationCheckFailed {
                 reason: format!("inspect srx-oracle.db failed: {e}"),
@@ -148,8 +189,10 @@ impl OracleStore {
         }
         let wal_path = sidecar_path(path, "-wal");
         let shm_path = sidecar_path(path, "-shm");
+        let journal_path = sidecar_path(path, "-journal");
         reject_if_symlink_or_nonfile(&wal_path)?;
         reject_if_symlink_or_nonfile(&shm_path)?;
+        reject_if_symlink_or_nonfile(&journal_path)?;
 
         let resolved = resolve_nofollow_db_path(path);
         let conn = Connection::open_with_flags(
@@ -187,24 +230,7 @@ impl OracleStore {
                 reason: format!("unsupported future oracle user_version {ver}"),
             });
         }
-        let table_count: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM sqlite_master
-                 WHERE type = 'table'
-                   AND name IN ('probe_budgets', 'probe_executions', 'detector_liveness')",
-                [],
-                |r| r.get(0),
-            )
-            .map_err(|e| OracleError::IsolationCheckFailed {
-                reason: format!("verify oracle schema tables failed: {e}"),
-            })?;
-        if table_count != 3 {
-            return Err(OracleError::IsolationCheckFailed {
-                reason: format!(
-                    "corrupt srx-oracle.db schema: expected 3 tables, found {table_count}"
-                ),
-            });
-        }
+        verify_oracle_tables(&conn)?;
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -257,6 +283,8 @@ impl OracleStore {
             tx.commit().map_err(|e| OracleError::IsolationCheckFailed {
                 reason: format!("commit oracle v1 migration: {e}"),
             })?;
+        } else {
+            verify_oracle_tables(&conn)?;
         }
         let store = Self {
             conn: Mutex::new(conn),
@@ -397,6 +425,9 @@ impl OracleStore {
 
     /// Returns `(probes_consumed, probes_remaining)` for `suite_id`.
     pub fn budget_status(&self, suite_id: &str) -> Result<(u32, u32), OracleError> {
+        if !is_valid_identifier(suite_id) {
+            return Err(OracleError::BarrierSchemaViolation);
+        }
         let conn = self.lock()?;
         let row: Option<(i64, i64)> = conn
             .query_row(
@@ -435,6 +466,11 @@ impl OracleStore {
         liveness: &ProbeLiveness,
         now_ns: i64,
     ) -> Result<(), OracleError> {
+        if !is_valid_identifier(&liveness.detector_id)
+            || !is_valid_identifier(&liveness.detector_version)
+        {
+            return Err(OracleError::BarrierSchemaViolation);
+        }
         let conn = self.lock()?;
         conn.execute(
             "INSERT INTO detector_liveness

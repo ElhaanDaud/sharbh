@@ -198,7 +198,9 @@ pub(crate) fn is_plan_dir_glob(glob: &str) -> bool {
     let trimmed = glob.trim();
     if trimmed.is_empty()
         || trimmed.len() > MAX_OWNED_GLOB_BYTES
-        || trimmed.chars().any(char::is_control)
+        || trimmed
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
     {
         return true;
     }
@@ -286,10 +288,13 @@ impl WorkDagPlanner {
             }
             if task.verify_cmd.trim().is_empty()
                 || task.verify_cmd.len() > MAX_VERIFY_CMD_BYTES
-                || task.verify_cmd.chars().any(char::is_control)
+                || task
+                    .verify_cmd
+                    .chars()
+                    .any(|c| c.is_control() || crate::is_invisible_format(c))
             {
                 return Err(KernelError::PlanInvalid(format!(
-                    "task `{}` requires non-empty verify_cmd (<= {MAX_VERIFY_CMD_BYTES} bytes, no control chars)",
+                    "task `{}` requires non-empty verify_cmd (<= {MAX_VERIFY_CMD_BYTES} bytes, no control or invisible chars)",
                     task.key
                 )));
             }
@@ -319,8 +324,21 @@ impl WorkDagPlanner {
         let mut dependents: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
         let mut indegree: BTreeMap<&str, usize> = by_key.keys().map(|&k| (k, 0)).collect();
         for task in &manifest.tasks {
+            if task.depends_on.len() > MAX_WORK_DISPATCH_TASKS {
+                return Err(KernelError::PlanInvalid(format!(
+                    "task `{}` exceeds depends_on cap ({MAX_WORK_DISPATCH_TASKS})",
+                    task.key
+                )));
+            }
+            let mut seen_deps: BTreeSet<&str> = BTreeSet::new();
             let mut task_deps = Vec::new();
             for dep in &task.depends_on {
+                if !seen_deps.insert(dep.as_str()) {
+                    return Err(KernelError::PlanInvalid(format!(
+                        "task `{}` has duplicate dependency `{dep}`",
+                        task.key
+                    )));
+                }
                 if dep == &task.key {
                     return Err(KernelError::PlanInvalid(format!(
                         "task `{}` cannot depend on itself",

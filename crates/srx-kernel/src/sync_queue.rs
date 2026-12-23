@@ -73,6 +73,7 @@ pub fn parse_conflict_policy(s: &str) -> Result<ConflictPolicy, KernelError> {
 
 /// Durable offline mutation queued in `sync_queue` inside `srx-kernel.db`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SyncQueueEntry {
     pub queue_id: Uuid,
     pub idempotency_key: IdempotencyKey,
@@ -96,10 +97,13 @@ pub enum SyncQueueEnqueueOutcome {
 pub fn validate_sync_queue_entry(entry: &SyncQueueEntry) -> Result<(), KernelError> {
     if entry.target_kind.trim().is_empty()
         || entry.target_kind.len() > MAX_SYNC_QUEUE_TARGET_KIND_BYTES
-        || entry.target_kind.chars().any(char::is_control)
+        || entry
+            .target_kind
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
     {
         return Err(KernelError::Storage(
-            "sync_queue target_kind must be non-empty, <= 64 bytes, and free of control chars"
+            "sync_queue target_kind must be non-empty, <= 64 bytes, and free of control or invisible chars"
                 .to_owned(),
         ));
     }
@@ -113,19 +117,32 @@ pub fn validate_sync_queue_entry(entry: &SyncQueueEntry) -> Result<(), KernelErr
             "sync_queue payload_json must not contain NUL bytes".to_owned(),
         ));
     }
-    serde_json::from_str::<serde_json::Value>(&entry.payload_json).map_err(|e| {
+    let parsed_val: serde_json::Value = serde_json::from_str(&entry.payload_json).map_err(|e| {
         KernelError::Storage(format!("sync_queue payload_json is invalid JSON: {e}"))
     })?;
+    let _ = crate::to_jcs(&parsed_val)?;
 
     let matcher = LinearSecretMatcher::new();
+    let kind_clean: String = entry
+        .target_kind
+        .chars()
+        .filter(|c| !crate::is_invisible_format(*c))
+        .collect();
     let (_, kind_hits) = matcher.redact(&entry.target_kind);
-    if kind_hits > 0 {
+    let (_, kind_clean_hits) = matcher.redact(&kind_clean);
+    if kind_hits > 0 || kind_clean_hits > 0 {
         return Err(KernelError::Storage(
             "sync_queue target_kind rejected by secret matcher".to_owned(),
         ));
     }
+    let payload_clean: String = entry
+        .payload_json
+        .chars()
+        .filter(|c| !crate::is_invisible_format(*c))
+        .collect();
     let (_, payload_hits) = matcher.redact(&entry.payload_json);
-    if payload_hits > 0 {
+    let (_, payload_clean_hits) = matcher.redact(&payload_clean);
+    if payload_hits > 0 || payload_clean_hits > 0 {
         return Err(KernelError::Storage(
             "sync_queue payload_json rejected by secret matcher".to_owned(),
         ));

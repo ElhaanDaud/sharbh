@@ -7,8 +7,8 @@
 use sha2::{Digest, Sha256};
 use srx_oracle::{
     AuthorView, BoundedCommandProbe, DEFAULT_PROBE_OUTPUT_BYTES, DEFAULT_PROBE_TIMEOUT_MS, EvalUtc,
-    HoldoutProbe, LocalOracleBarrier, MAX_RECEIPT_QUERY_LIMIT, OracleBarrier, OracleStore,
-    ProbeLiveness, decode_author_view_json, walk_tree_custody,
+    HoldoutProbe, LocalOracleBarrier, MAX_PROBE_ARGS, MAX_RECEIPT_QUERY_LIMIT, OracleBarrier,
+    OracleStore, ProbeLiveness, decode_author_view_json, walk_tree_custody,
 };
 use srx_proto::{Sha256Digest, Sha384Digest, Verdict};
 use std::collections::BTreeSet;
@@ -72,7 +72,48 @@ fn parse_hex_16(raw: &str) -> Result<[u8; 16], String> {
     Ok(out)
 }
 
+fn sanitize_cli_err(raw: &str) -> String {
+    const MAX_ERR_BYTES: usize = 512;
+    let mut out = String::with_capacity(raw.len().min(MAX_ERR_BYTES));
+    for ch in raw.chars() {
+        let mapped = match ch {
+            '\r' | '\n' | '\t' => ' ',
+            c if c.is_control()
+                || matches!(
+                    c,
+                    '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+                ) =>
+            {
+                continue;
+            }
+            c => c,
+        };
+        if out.len().saturating_add(mapped.len_utf8()) > MAX_ERR_BYTES {
+            break;
+        }
+        out.push(mapped);
+    }
+    out
+}
+
 fn ensure_existing_regular_db(path: &Path) -> Result<(), String> {
+    if path.as_os_str().is_empty()
+        || path
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+        || path.to_string_lossy().chars().any(|c| {
+            c.is_control()
+                || matches!(
+                    c,
+                    '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+                )
+        })
+    {
+        return Err(
+            "srx-oracle.db path must be non-empty without parent traversal, control, or bidi chars"
+                .to_owned(),
+        );
+    }
     let meta = std::fs::symlink_metadata(path)
         .map_err(|e| format!("inspect srx-oracle.db '{}' failed: {e}", path.display()))?;
     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
@@ -302,7 +343,12 @@ fn cmd_eval(args: &[String]) -> Result<ExitCode, String> {
                 next_flag(args, &mut i, "--cmd")?.to_owned(),
                 "--cmd",
             )?,
-            "--arg" => cmd_args.push(next_flag(args, &mut i, "--arg")?.to_owned()),
+            "--arg" => {
+                if cmd_args.len() >= MAX_PROBE_ARGS {
+                    return Err(format!("too many --arg entries (max {MAX_PROBE_ARGS})"));
+                }
+                cmd_args.push(next_flag(args, &mut i, "--arg")?.to_owned());
+            }
             "--eval-utc" => set_once(
                 &mut eval_utc_arg,
                 next_flag(args, &mut i, "--eval-utc")?.to_owned(),
@@ -617,54 +663,57 @@ fn main() -> ExitCode {
                 ExitCode::SUCCESS
             }
             Err(e) => {
-                eprintln!("ERROR: {e}");
+                eprintln!("ERROR: {}", sanitize_cli_err(&e));
                 ExitCode::FAILURE
             }
         },
         ["hash", ..] => match cmd_hash(&args[1..]) {
             Ok(code) => code,
             Err(e) => {
-                eprintln!("ERROR: {e}");
+                eprintln!("ERROR: {}", sanitize_cli_err(&e));
                 ExitCode::FAILURE
             }
         },
         ["init-budget", ..] => match cmd_init_budget(&args[1..]) {
             Ok(code) => code,
             Err(e) => {
-                eprintln!("ERROR: {e}");
+                eprintln!("ERROR: {}", sanitize_cli_err(&e));
                 ExitCode::FAILURE
             }
         },
         ["status", ..] => match cmd_status(&args[1..]) {
             Ok(code) => code,
             Err(e) => {
-                eprintln!("ERROR: {e}");
+                eprintln!("ERROR: {}", sanitize_cli_err(&e));
                 ExitCode::FAILURE
             }
         },
         ["eval", ..] => match cmd_eval(&args[1..]) {
             Ok(code) => code,
             Err(e) => {
-                eprintln!("ERROR: {e}");
+                eprintln!("ERROR: {}", sanitize_cli_err(&e));
                 ExitCode::FAILURE
             }
         },
         ["receipts", ..] => match cmd_receipts(&args[1..]) {
             Ok(code) => code,
             Err(e) => {
-                eprintln!("ERROR: {e}");
+                eprintln!("ERROR: {}", sanitize_cli_err(&e));
                 ExitCode::FAILURE
             }
         },
         ["ack-receipts", ..] => match cmd_ack_receipts(&args[1..]) {
             Ok(code) => code,
             Err(e) => {
-                eprintln!("ERROR: {e}");
+                eprintln!("ERROR: {}", sanitize_cli_err(&e));
                 ExitCode::FAILURE
             }
         },
         _ => {
-            eprintln!("ERROR: invalid arguments: {}", args.join(" "));
+            eprintln!(
+                "ERROR: invalid arguments: {}",
+                sanitize_cli_err(&args.join(" "))
+            );
             ExitCode::FAILURE
         }
     }

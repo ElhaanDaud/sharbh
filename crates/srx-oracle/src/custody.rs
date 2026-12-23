@@ -19,6 +19,17 @@ pub const MAX_CUSTODY_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
 /// Walks `root` rejecting symlinks, FIFOs, sockets, and devices, returning a sorted
 /// deterministic SHA-384 aggregate digest and per-file [`CustodyEntry`] list.
 pub fn walk_tree_custody(root: &Path) -> Result<(Sha384Digest, Vec<CustodyEntry>), OracleError> {
+    if root.as_os_str().is_empty()
+        || root
+            .to_string_lossy()
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+    {
+        return Err(OracleError::IsolationCheckFailed {
+            reason: "custody root path must be non-empty and free of control or invisible chars"
+                .to_owned(),
+        });
+    }
     let mut entries = Vec::new();
     let mut total_bytes = 0u64;
     imp::walk_root(root, &mut entries, &mut total_bytes)?;
@@ -150,6 +161,18 @@ mod imp {
                 std::str::from_utf8(raw).map_err(|_| OracleError::CustodySymlinkRejected {
                     rel_path: format!("{prefix}<non-utf8>"),
                 })?;
+            if name
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
+            {
+                return Err(OracleError::CustodySymlinkRejected {
+                    rel_path: if prefix.is_empty() {
+                        "<control-or-invisible>".to_owned()
+                    } else {
+                        format!("{prefix}/<control-or-invisible>")
+                    },
+                });
+            }
             names.push(name.to_owned());
         }
         names.sort();
@@ -251,6 +274,18 @@ mod imp {
                     rel_path: format!("{prefix}<non-utf8>"),
                 })?
                 .to_owned();
+            if name
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
+            {
+                return Err(OracleError::CustodySymlinkRejected {
+                    rel_path: if prefix.is_empty() {
+                        "<control-or-invisible>".to_owned()
+                    } else {
+                        format!("{prefix}/<control-or-invisible>")
+                    },
+                });
+            }
             children.push((name, entry.path()));
         }
         children.sort_by(|a, b| a.0.cmp(&b.0));
@@ -280,6 +315,14 @@ mod imp {
                     File::open(&path).map_err(|e| OracleError::IsolationCheckFailed {
                         reason: format!("open {rel_path}: {e}"),
                     })?;
+                let fmeta = file
+                    .metadata()
+                    .map_err(|e| OracleError::IsolationCheckFailed {
+                        reason: format!("stat {rel_path}: {e}"),
+                    })?;
+                if !fmeta.file_type().is_file() {
+                    return Err(OracleError::CustodySymlinkRejected { rel_path });
+                }
                 let (size, sha384) = stream_sha384(&mut file, total_bytes)?;
                 let mtime_ns = meta
                     .modified()

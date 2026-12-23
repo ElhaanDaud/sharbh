@@ -152,13 +152,6 @@ impl FsMdmPolicyLoader {
     }
 }
 
-const fn is_bidi_override(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-    )
-}
-
 fn validate_mdm_path(path: &Path, label: &str) -> Result<(), KernelError> {
     if path.as_os_str().is_empty() || !path.is_absolute() {
         return Err(KernelError::PolicyDenied(format!(
@@ -168,10 +161,10 @@ fn validate_mdm_path(path: &Path, label: &str) -> Result<(), KernelError> {
     if path
         .to_string_lossy()
         .chars()
-        .any(|c| c.is_control() || is_bidi_override(c))
+        .any(|c| c.is_control() || crate::is_invisible_format(c))
     {
         return Err(KernelError::PolicyDenied(format!(
-            "{label} path must not contain control or bidi characters"
+            "{label} path must not contain control or invisible characters"
         )));
     }
     let raw = path.to_string_lossy();
@@ -233,6 +226,20 @@ fn read_confined_mdm_file(
     label: &str,
 ) -> Result<Option<Vec<u8>>, KernelError> {
     validate_mdm_path(path, label)?;
+    let pre_meta = match std::fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => {
+            return Err(KernelError::PolicyDenied(format!(
+                "failed to stat {label}: {err}"
+            )));
+        }
+    };
+    if pre_meta.file_type().is_symlink() || !pre_meta.file_type().is_file() {
+        return Err(KernelError::PolicyDenied(format!(
+            "{label} must be a regular non-symlink file"
+        )));
+    }
     let Some(file) = open_mdm_nofollow(path, label)? else {
         return Ok(None);
     };
@@ -247,6 +254,11 @@ fn read_confined_mdm_file(
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
+        if meta.dev() != pre_meta.dev() || meta.ino() != pre_meta.ino() {
+            return Err(KernelError::PolicyDenied(format!(
+                "{label} changed during open"
+            )));
+        }
         if let Some(parent) = path.parent() {
             let parent_meta = std::fs::symlink_metadata(parent).map_err(|e| {
                 KernelError::PolicyDenied(format!("failed to stat {label} parent: {e}"))
@@ -287,7 +299,10 @@ fn read_confined_mdm_file(
         }
     }
     #[cfg(not(unix))]
-    let _ = required_uid;
+    {
+        let _ = required_uid;
+        let _ = &pre_meta;
+    }
 
     if meta.len() > max_bytes as u64 {
         return Err(KernelError::PolicyDenied(format!(
@@ -410,6 +425,7 @@ impl MdmPolicyLoader for FsMdmPolicyLoader {
                 "org mdm policy json must be an object".to_owned(),
             ));
         }
+        let _ = crate::to_jcs(&parsed)?;
         Ok(Some(raw))
     }
 }

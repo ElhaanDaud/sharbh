@@ -501,3 +501,129 @@ fn cli_receipts_ack_read_only_status_and_strict_flags() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn deep_oracle_bidi_sidecar_schema_and_probe_hardening() {
+    use srx_oracle::{HoldoutProbe, ProbeLiveness, decode_author_view_json};
+
+    // decode_author_view_json rejects BiDi/ZWSP identifiers and invalid eval_utc.
+    for (task_id, suite_id, eval_utc) in [
+        ("task\u{202E}1", "s1", "2026-12-23T00:00:00Z"),
+        ("task-1", "s\u{200B}1", "2026-12-23T00:00:00Z"),
+        ("task-1", "s1", "2026-02-30T00:00:00Z"),
+        ("task-1", "s1", "not-rfc3339"),
+    ] {
+        let payload = serde_json::json!({
+            "run_id": vec![1u8; 16],
+            "task_id": task_id,
+            "candidate_bundle_sha256": vec![0u8; 32],
+            "candidate_tree_sha384": vec![0u8; 48],
+            "eval_utc": eval_utc,
+            "requested_suite_id": suite_id,
+        });
+        let raw = serde_json::to_vec(&payload).unwrap_or_else(|e| panic!("ser: {e}"));
+        assert_eq!(
+            decode_author_view_json(&raw),
+            Err(OracleError::BarrierSchemaViolation),
+            "expected BarrierSchemaViolation for ({task_id:?}, {suite_id:?}, {eval_utc:?})"
+        );
+    }
+
+    let dir = make_temp_dir("deep");
+
+    // OracleStore::open and open_read_only reject parent traversal and BiDi paths.
+    assert!(OracleStore::open(std::path::Path::new("../bad.db"), 1).is_err());
+    assert!(OracleStore::open_read_only(std::path::Path::new("../bad.db")).is_err());
+    assert!(OracleStore::open(&dir.join("bad\u{202E}.db"), 1).is_err());
+    assert!(OracleStore::open_read_only(&dir.join("bad\u{202E}.db")).is_err());
+
+    // Tampered user_version = 1 DB missing a table fails closed on OracleStore::open too.
+    let valid_db = dir.join("valid.db");
+    let store = OracleStore::open(&valid_db, 100).unwrap_or_else(|e| panic!("open valid: {e}"));
+    assert_eq!(
+        store.budget_status("suite\u{202E}bad"),
+        Err(OracleError::BarrierSchemaViolation)
+    );
+    assert_eq!(
+        store.record_liveness(
+            &ProbeLiveness {
+                detector_id: "det\u{200B}1".to_owned(),
+                detector_version: "1.0.0".to_owned(),
+                clean_control_ok: true,
+                planted_positive_ok: true,
+            },
+            100
+        ),
+        Err(OracleError::BarrierSchemaViolation)
+    );
+    drop(store);
+
+    let tampered_db = dir.join("tampered.db");
+    std::fs::copy(&valid_db, &tampered_db).unwrap_or_else(|e| panic!("copy tampered: {e}"));
+    let conn = rusqlite::Connection::open(&tampered_db).unwrap_or_else(|e| panic!("open rw: {e}"));
+    conn.execute_batch("DROP TABLE detector_liveness;")
+        .unwrap_or_else(|e| panic!("drop table: {e}"));
+    drop(conn);
+    assert!(matches!(
+        OracleStore::open(&tampered_db, 101),
+        Err(OracleError::IsolationCheckFailed { .. })
+    ));
+
+    // Symlink -journal sidecar is rejected on open and open_read_only (Unix).
+    #[cfg(unix)]
+    {
+        let target = dir.join("journal_target");
+        std::fs::write(&target, b"fake").unwrap_or_else(|e| panic!("write target: {e}"));
+        let journal_link = dir.join("valid.db-journal");
+        std::os::unix::fs::symlink(&target, &journal_link)
+            .unwrap_or_else(|e| panic!("symlink journal: {e}"));
+        assert!(matches!(
+            OracleStore::open(&valid_db, 102),
+            Err(OracleError::CustodySymlinkRejected { .. })
+        ));
+        assert!(matches!(
+            OracleStore::open_read_only(&valid_db),
+            Err(OracleError::CustodySymlinkRejected { .. })
+        ));
+        let _ = std::fs::remove_file(&journal_link);
+    }
+
+    // walk_tree_custody rejects BiDi in root path and BiDi filename inside workspace.
+    assert!(srx_oracle::walk_tree_custody(&dir.join("ws\u{202E}bad")).is_err());
+    let ws = dir.join("ws_bidi");
+    std::fs::create_dir_all(&ws).unwrap_or_else(|e| panic!("mkdir ws_bidi: {e}"));
+    std::fs::write(ws.join("a\u{202E}txt"), b"x").unwrap_or_else(|e| panic!("write bidi: {e}"));
+    assert!(matches!(
+        srx_oracle::walk_tree_custody(&ws),
+        Err(OracleError::CustodySymlinkRejected { .. })
+    ));
+
+    // BoundedCommandProbe rejects BiDi/ZWSP in program/args and parent traversal in target_root.
+    let view = srx_oracle::AuthorView {
+        run_id: [2u8; 16],
+        task_id: "t-1".to_owned(),
+        candidate_bundle_sha256: srx_proto::Sha256Digest([0u8; 32]),
+        candidate_tree_sha384: srx_proto::Sha384Digest([0u8; 48]),
+        eval_utc: srx_oracle::EvalUtc("2026-12-23T00:00:00Z".to_owned()),
+        requested_suite_id: "s1".to_owned(),
+    };
+    let clean_ws = dir.join("ws_clean");
+    std::fs::create_dir_all(&clean_ws).unwrap_or_else(|e| panic!("mkdir clean_ws: {e}"));
+    assert!(
+        BoundedCommandProbe::new("tr\u{202E}ue".to_owned(), Vec::new())
+            .run_probe(&clean_ws, &view)
+            .is_err()
+    );
+    assert!(
+        BoundedCommandProbe::new("true".to_owned(), vec!["a\u{200B}b".to_owned()])
+            .run_probe(&clean_ws, &view)
+            .is_err()
+    );
+    assert!(
+        BoundedCommandProbe::new("true".to_owned(), Vec::new())
+            .run_probe(std::path::Path::new("../outside"), &view)
+            .is_err()
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

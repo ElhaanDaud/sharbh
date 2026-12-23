@@ -12,13 +12,8 @@ const MAX_MODEL_PRESETS: usize = 64;
 const MAX_ALIAS_EXPANSION_BYTES: usize = 512;
 const MAX_PRESET_ROTATION: usize = 16;
 const MAX_LLAMA_SERVER_PATH_BYTES: usize = 1_024;
-
-const fn is_bidi_override(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-    )
-}
+const MAX_CONFIG_TOML_BYTES: usize = 256 * 1024;
+const MAX_STYLE_IDENT_BYTES: usize = 64;
 
 /// Built-in slash command names that user aliases cannot shadow.
 pub const RESERVED_SWARM_COMMANDS: &[&str] = &[
@@ -52,8 +47,13 @@ const FORBIDDEN_ALIAS_FLAGS: &[&str] = &[
     "--tier3-override",
     "--tier3_override",
     "--no-verify",
+    "--skip-verify",
     "--no-gpg-sign",
     "--allow-untrusted",
+    "--dangerously-skip-permissions",
+    "--yolo",
+    "--disable-sandbox",
+    "--no-sandbox",
 ];
 
 /// Named `ModelIntent` preset profile under `ConfigLayer::UserGlobal`.
@@ -109,7 +109,7 @@ fn is_valid_model_id(model: &str) -> bool {
         && model.len() <= 128
         && !model
             .chars()
-            .any(|c| c.is_whitespace() || c.is_control() || is_bidi_override(c))
+            .any(|c| c.is_whitespace() || c.is_control() || crate::is_invisible_format(c))
 }
 
 fn alias_target_head(expansion: &str) -> Option<&str> {
@@ -152,10 +152,10 @@ pub fn validate_user_global_swarm_config(cfg: &UserGlobalSwarmConfig) -> Result<
         }
         if trimmed
             .chars()
-            .any(|c| c.is_control() || is_bidi_override(c))
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
         {
             return Err(KernelError::ConfigWeakenDenied(format!(
-                "alias `{name}` contains control or bidi character"
+                "alias `{name}` contains control or invisible character"
             )));
         }
         if !trimmed.starts_with('/') {
@@ -203,7 +203,7 @@ pub fn validate_user_global_swarm_config(cfg: &UserGlobalSwarmConfig) -> Result<
             || preset_name.len() > 64
             || preset_name
                 .chars()
-                .any(|c| c.is_whitespace() || c.is_control() || is_bidi_override(c))
+                .any(|c| c.is_whitespace() || c.is_control() || crate::is_invisible_format(c))
             || !is_valid_model_id(&profile.primary)
         {
             return Err(KernelError::ConfigWeakenDenied(format!(
@@ -444,9 +444,12 @@ fn apply_llm_layer(
         let p = Path::new(&path);
         if path.trim().is_empty()
             || path.len() > MAX_LLAMA_SERVER_PATH_BYTES
-            || path.chars().any(|c| c.is_control() || is_bidi_override(c))
+            || path
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
             || !p.is_absolute()
-            || p.components().any(|c| matches!(c, Component::ParentDir))
+            || p.components()
+                .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
         {
             return Err(KernelError::ConfigWeakenDenied(
                 "llm.llama_server_path".into(),
@@ -460,6 +463,11 @@ fn apply_llm_layer(
 
 /// Flattens nested `[llm]` TOML keys into dotted canonical RFC 8785 JCS JSON.
 pub fn toml_to_jcs(raw_toml: &str) -> Result<String, KernelError> {
+    if raw_toml.len() > MAX_CONFIG_TOML_BYTES {
+        return Err(KernelError::ConfigWeakenDenied(format!(
+            "TOML config exceeds {MAX_CONFIG_TOML_BYTES} byte limit"
+        )));
+    }
     let val = toml::from_str::<toml::Value>(raw_toml)
         .map_err(|e| KernelError::ConfigWeakenDenied(format!("malformed TOML: {e}")))?;
     let mut map = serde_json::Map::new();
@@ -878,6 +886,19 @@ impl Default for StyleConfig {
     }
 }
 
+fn sanitize_style_ident(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > MAX_STYLE_IDENT_BYTES
+        || trimmed
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+    {
+        return None;
+    }
+    Some(trimmed.to_owned())
+}
+
 /// Parses `OrgMdm`, `UserGlobal`, and untrusted repo TOML layers into a [`StyleConfig`].
 ///
 /// Repo style keys are always rejected and scrubbed with [`LinearSecretMatcher`].
@@ -893,8 +914,12 @@ pub fn parse_style_config_layers(
         && let Ok(val) = toml::from_str::<toml::Value>(raw)
         && let Some(theme_tbl) = val.get("theme").and_then(toml::Value::as_table)
     {
-        if let Some(s) = theme_tbl.get("locked").and_then(toml::Value::as_str) {
-            cfg.org_mdm_locked = Some(s.to_owned());
+        if let Some(s) = theme_tbl
+            .get("locked")
+            .and_then(toml::Value::as_str)
+            .and_then(sanitize_style_ident)
+        {
+            cfg.org_mdm_locked = Some(s);
         }
         if let Some(b) = theme_tbl
             .get("locked_cvd_safe")
@@ -908,8 +933,12 @@ pub fn parse_style_config_layers(
         {
             cfg.org_mdm_locked_auto_hc = Some(b);
         }
-        if let Some(s) = theme_tbl.get("theme").and_then(toml::Value::as_str) {
-            cfg.org_mdm_default = Some(s.to_owned());
+        if let Some(s) = theme_tbl
+            .get("theme")
+            .and_then(toml::Value::as_str)
+            .and_then(sanitize_style_ident)
+        {
+            cfg.org_mdm_default = Some(s);
         }
     }
 
@@ -919,8 +948,12 @@ pub fn parse_style_config_layers(
         let mut has_theme_table_entry = false;
         if let Some(theme_tbl) = val.get("theme").and_then(toml::Value::as_table) {
             has_theme_table_entry = !theme_tbl.is_empty();
-            if let Some(s) = theme_tbl.get("theme").and_then(toml::Value::as_str) {
-                cfg.user_global_theme = Some(s.to_owned());
+            if let Some(s) = theme_tbl
+                .get("theme")
+                .and_then(toml::Value::as_str)
+                .and_then(sanitize_style_ident)
+            {
+                cfg.user_global_theme = Some(s);
             }
             if let Some(b) = theme_tbl.get("cvd_safe").and_then(toml::Value::as_bool) {
                 cfg.user_cvd_safe = Some(b);
@@ -931,9 +964,12 @@ pub fn parse_style_config_layers(
         }
         if !has_theme_table_entry
             && let Some(icons_tbl) = val.get("icons").and_then(toml::Value::as_table)
-            && let Some(legacy) = icons_tbl.get("theme").and_then(toml::Value::as_str)
+            && let Some(legacy) = icons_tbl
+                .get("theme")
+                .and_then(toml::Value::as_str)
+                .and_then(sanitize_style_ident)
         {
-            cfg.user_global_theme = Some(legacy.to_owned());
+            cfg.user_global_theme = Some(legacy);
             cfg.legacy_icons_theme_warning = true;
         }
         if let Some(icons_tbl) = val.get("icons").and_then(toml::Value::as_table)
@@ -1007,7 +1043,9 @@ pub fn validate_workspace_env_ref(
     }
     if secret_ref.is_empty()
         || secret_ref.len() > 256
-        || secret_ref.contains(char::is_whitespace)
+        || secret_ref
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || crate::is_invisible_format(c))
         || secret_ref.contains('=')
         || secret_ref.contains('\0')
     {
@@ -1016,7 +1054,13 @@ pub fn validate_workspace_env_ref(
         ));
     }
     let matcher = LinearSecretMatcher::new();
-    if matcher.scan(secret_ref.as_bytes()) != ScrubStatus::Clean {
+    let stripped: String = secret_ref
+        .chars()
+        .filter(|c| !crate::is_invisible_format(*c))
+        .collect();
+    if matcher.scan(secret_ref.as_bytes()) != ScrubStatus::Clean
+        || matcher.scan(stripped.as_bytes()) != ScrubStatus::Clean
+    {
         return Err(KernelError::ConfigWeakenDenied(
             "plaintext secret detected in secret_ref".into(),
         ));
