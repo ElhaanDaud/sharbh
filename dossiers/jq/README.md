@@ -37,11 +37,15 @@
 ## Core Concepts and Technical Mechanisms
 
 * **Streaming functional JSON filter DSL:** Evaluates composable generators, pipes, array/object constructors, and conditionals over JSON streams via a custom bytecode VM (`libjq`).
-* **C memory-managed `jv` value runtime:** Implements reference-counted JSON values in C — the exact root cause of repeated heap overflow, stack overflow, and UAF CVEs (`jq-1.8.1`–`jq-1.8.2`).
-* **Hardened parser fixes (`jq-1.8.2`):** Added explicit path-depth caps (`CVE-2026-33947`) and fixed NUL byte truncation (`CVE-2026-33948`), addressing classic hostile-JSON parsing bugs.
-* **Embedded `libjq` ABI:** Exposes `libjq.pc.in` for C/C++ and foreign-function bindings, pulling C build/security maintenance into host apps.
-* **Autotools & vendored build:** Uses `configure.ac`, `Makefile.am`, `vendor/`, and `.gitmodules` (requiring careful supply-chain tracking).
-* **Why Sharbh supersedes `jq`:** Sharbh parses, validates, and transforms JSON, YAML, and TOML **natively in memory-safe pure Rust** (`serde_json`, `srx-xtask`, bounded recursion depth) with zero C `libjq` memory-safety exposure and zero subprocess spawning.
+* **C memory-managed `jv` value runtime:** Implements reference-counted JSON values in C — the exact root cause of repeated heap overflow, stack overflow, and UAF CVEs (`jq-1.8.1` to `jq-1.8.2`).
+* **Path-depth and mutation primitives:** Implements `jv_setpath`, `jv_getpath`, and `jv_delpaths` for nested document traversal and updates (`CVE-2026-33947` added path-depth caps).
+* **String repair and parser bounds:** Fixes NUL byte truncation (`CVE-2026-33948`) and heap buffer overflows inside `jvp_string_append` and `jvp_string_copy_replace_bad` (`CVE-2026-32316`).
+* **Builtin type validation:** Guards `_strindices` against missing type checks (`CVE-2026-39956`) and patches `f_strftime` / `f_strflocaltime` heap UAF paths (`CVE-2025-49014`).
+* **Embedded `libjq` ABI:** Exposes `libjq.pc.in` for C/C++ and foreign-function bindings, pulling C build and security maintenance into host applications.
+* **Autotools and vendored build:** Uses `configure.ac`, `Makefile.am`, `vendor/`, and `.gitmodules`, adding supply-chain review overhead across releases.
+* **Cross-platform release matrix:** Ships `src/` C binaries across Linux, macOS, and Windows (including `windows/arm64` and Docker `arm/v7` in `jq-1.8.2`) plus `compile-ios.sh`.
+* **Mixed licensing layout (`COPYING`):** Licenses code under `MIT` and `docs/` under `CC-BY-3.0`, causing GitHub SPDX detection to emit `NOASSERTION`.
+* **Why Sharbh supersedes `jq`:** Sharbh parses, validates, and transforms JSON, YAML, and TOML natively in memory-safe pure Rust (`serde_json`, `srx-xtask`, bounded recursion depth) with zero C `libjq` exposure and zero subprocess spawning.
 
 ```mermaid
 flowchart LR

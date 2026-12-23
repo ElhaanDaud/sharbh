@@ -36,12 +36,16 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Value-only structural encryption:** Encrypts leaf secret values in YAML/JSON/ENV/INI while leaving keys and structure readable in Git diffs.
-* **Integrity MAC verification:** Stores a SHA-512 MAC over all plaintext values inside the `sops` metadata block to detect tampering or partial edits.
-* **Multi-KMS envelope encryption:** Wraps one data encryption key (DEK) with multiple recipients (`age v1.4.0`, AWS KMS, GCP KMS, Azure Key Vault, OpenBao/Vault, PGP).
-* **GitOps-native secret workflow:** Integrates cleanly with declarative repositories where encrypted secret files live beside application manifests.
-* **Decrypted-temp-file editor flow:** Standard `sops <file>` decrypts into a temporary file for `$EDITOR`, which requires strict temp-dir permissions and cleanup hygiene.
-* **Why Sharbh uses it as Interop:** Sharbh keeps core licensing strictly `MIT` and pure Rust, invoking external `sops` (`MPL-2.0`) strictly out-of-process as an optional `Interop` CLI when user repositories commit `.sops.yaml`-managed secrets.
+* **Value-only structural encryption:** Encrypts leaf secret values inside YAML, JSON, ENV, INI, and binary files while keeping keys readable in Git diffs.
+* **Integrity MAC verification:** Stores a SHA-512 MAC over plaintext values inside the `sops` metadata block to detect tampering or partial edits.
+* **Multi-KMS envelope encryption:** Wraps one data encryption key (DEK) with multiple recipients including `filippo.io/age v1.4.0`, AWS KMS, GCP KMS (`cloud.google.com/go/kms v1.38.0`), Azure Key Vault (`azkeys v1.6.0`), Vault/OpenBao, and PGP (`ProtonMail/go-crypto v1.5.2`).
+* **Declarative `.sops.yaml` policy rules:** Matches target files with `creation_rules`, `path_regex`, and `encrypted_regex` keys alongside recipient URIs (`age`, `kms`, `gcp_kms`, `azure_kv`, `hc_vault_transit_uri`, `pgp`).
+* **Format examples and regression tests:** Ships `example.{ini,json,txt,yaml}` fixtures and `functional-tests/` inside `github.com/getsops/sops/v3` (`go 1.26.0`).
+* **GitOps-native workflow:** Pairs cleanly with Flux and Argo repositories where encrypted secret manifests live beside application configs.
+* **Decrypted-temp-file editor flow:** Standard `sops` edit spawns `$EDITOR` on a temporary decrypted file, requiring strict temp-dir permissions and cleanup after crashes.
+* **Read-only pipe decryption:** Supports `sops -d` stdout decryption so callers can read secret values into memory without writing plaintext files to disk.
+* **Strict `MPL-2.0` external boundary:** Keeps `getsops/sops` (`mozilla/sops` redirect) strictly out-of-process with zero source or Go-module linkage into Sharbh core (`MIT`).
+* **Why Sharbh uses it as Interop:** Sharbh keeps core licensing strictly `MIT` and pure Rust, invoking external `sops` (`MPL-2.0`) out-of-process inside `srx-sandbox` when repositories commit `.sops.yaml` secrets.
 
 ```mermaid
 flowchart LR

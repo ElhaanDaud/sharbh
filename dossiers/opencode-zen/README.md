@@ -38,11 +38,16 @@
 
 OpenCode Console offers two hosted inference profiles under one provider ecosystem:
 
-* **OpenCode Zen (Pay-As-You-Go Console Credits):** Curated model gateway providing on-demand access to frontier models (for example Claude, GPT, and Gemini families) plus select open-weight and free models under one API key.
-* **OpenCode Go (Flat-Rate Monthly Subscription):** Fixed monthly plan targeting daily open-weight coding traffic (for example DeepSeek and Qwen families) with rolling usage limits rather than unbounded per-token billing.
-* **Single-key billing consolidation:** Replaces separate vendor accounts with one Console credential billed per token (`Zen`) or monthly (`Go`).
-* **Rolling-window limits:** When a Go subscription hits a rolling window cap, requests return rate-limit responses until the window resets rather than deleting account validity.
-* **Zero local inference:** Both services operate strictly as cloud HTTPS endpoints and fail offline.
+* **OpenCode Zen (`opencode.ai/zen/v1`):** Pay-as-you-go curated model gateway serving frontier families (Claude, GPT, Gemini) plus select open-weight and free models under one Console API key.
+* **OpenCode Go (`opencode.ai/zen/go/v1`):** Flat-rate monthly subscription targeting daily open-weight coding traffic (DeepSeek, Qwen) with rolling usage caps (`~$10/mo` Go, `~$40/mo` Go Plus, `~$20/member/mo` Go Teams).
+* **Multi-dialect API routing:** Routes Anthropic models on `/zen/v1/messages`, reasoning/Codex models on `/zen/v1/responses`, and other models on `/zen/v1/chat/completions`.
+* **Single-key billing consolidation:** Replaces separate vendor accounts with one Console credential classified as `BillingClass::MeteredPayg` (`Zen`) or `BillingClass::QuotaPack` (`Go`).
+* **Rolling-window quota model:** Tracks `QuotaWindowKind` caps (`Burst`, `Rolling5h`, `Rolling7d`, `Rolling30d`); hitting a cap returns `429` cooldown responses until reset instead of revoking credentials.
+* **Fail-closed spillover protection:** Keeps `allow_paid_spillover = false` inside `LlmRouter` so an exhausted `Go` window falls back to `LocalFree` rather than burning `Zen` credits silently.
+* **Keyring-scoped `UserGlobal` auth:** Stores Console keys inside the OS keyring via `srx-proxy` and blocks untrusted repository `.srx/config.toml` overrides with `ConfigWeakenDenied`.
+* **Honest `User-Agent` policy:** Sends an honest Sharbh `User-Agent` without spoofing and surfaces upstream `403` `PermissionDenied` responses clearly under third-party ToS constraints.
+* **Verdict-homogeneity separation:** Keeps the `MIT` OpenCode CLI/ADE audited in `dossiers/opencode/README.md` (`Supersede`) separate from this proprietary hosted gateway (`Interop`).
+* **Zero local inference:** Both `opencode-zen` and `opencode-go` operate strictly as cloud HTTPS endpoints and fail offline under `AirgapLocal`.
 
 ```mermaid
 flowchart LR
@@ -175,6 +180,26 @@ flowchart LR
 | **Upstream `403` blocks third-party client** | Medium | Medium | `opencode-go` unavailable | `PermissionDenied { status: 403 }` | Show ToS disclosure; switch to direct BYOK or local |
 | **Missing `/v1/responses` breaks GPT-5 route** | Medium | Medium | Route error on Zen OpenAI models | Dialect check | Stage `/v1/responses` parser in `sse.rs` post-Phase 0 |
 | **Parallel `Refinery` wave drains `Go` window** | Medium | High | Active wave pauses | `QuotaWindowExhausted` | Emit `AvailabilityHold`; finish locally or approve `metered` |
+
+---
+
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual CLI/TUI developers and small engineering teams seeking one Console key for frontier (`Zen`) and flat-rate open-weight coding (`Go`). |
+| **Positioning & Messaging** | Markets Console as a low-friction unified gateway offering pay-as-you-go frontier access plus predictable monthly open-weight plans. |
+| **Distribution & Acquisition Channels** | Built into OpenCode CLI, `OpenTUI`, `OpenCode Desktop`, and `OpenCode Mobile`, promoted via `opencode.ai`, `opencode.ai/docs/zen`, and `opencode.ai/go`. |
+| **Pricing, Packaging & Monetization** | `Zen` bills per-token Console credits (`Undisclosed` fixed markup); `Go` lists `~$10/mo`, Go Plus `~$40/mo`, and Go Teams `~$20/member/mo` (`Undisclosed` rolling token ceilings). |
+| **Sales Motion & Adoption Loop** | Product-led growth funnels free `MIT` OpenCode CLI users into Console keys, select free models, and then paid `Go` subscriptions or `Zen` top-ups. |
+| **Ecosystem, Partnerships & Moats** | Tight UX integration across OpenCode surfaces and consolidated multi-dialect billing (`/messages`, `/responses`, `/chat/completions`) anchor retention. |
+| **Retention, Expansion & Risks** | Opaque rolling caps, `/v1/responses` dialect variance, third-party client ToS blocks, and lack of wire-verifiable `ZDR` or offline execution limit enterprise expansion. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Interop wedge & trigger:** Offer clean `UserGlobal` `Interop` for existing `opencode-zen` and `opencode-go` subscribers who hit harsh `429` quarantines or worry about silent paid overage (`ADR-0014`).
+* **Migration & proof-of-value:** Enforce `QuotaDepleted` auto-recovery (`status = 'cooldown'`), `allow_paid_spillover = false`, and honest `User-Agent` headers inside `srx-proxy` with local fallback under `AirgapLocal`.
+* **Counter-messaging:** Ship the self-hostable `MIT` `Sharbh Gateway` (`metered` and `pack` modes) with transparent `wholesale_usd_micros` caps, zero payload logging, and signed `X-Srx-Route-Attestation` headers.
 
 ---
 

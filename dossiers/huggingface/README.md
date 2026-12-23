@@ -182,6 +182,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | ML engineers, open-weight builders, and teams downloading `GGUF`/`safetensors` models or testing serverless partners under one Hub token. |
+| **Positioning & Messaging** | Markets the Hub as the central open-weight registry and `router.huggingface.co/v1` as a zero-markup multi-partner inference gateway. |
+| **Distribution & Acquisition Channels** | Self-serve web platform (`huggingface.co`), open-source Python `hf` / `huggingface-cli` tooling, model cards, and partner integrations. |
+| **Pricing, Packaging & Monetization** | `0%` Inference Providers markup over partner token rates; Pro, Team, and Enterprise plans bundle monthly credits (`Undisclosed` live model schedule). |
+| **Sales Motion & Adoption Loop** | Bottom-up developer adoption starts with free public weight downloads, then converts users into Inference Playground credits and Team/Enterprise plans. |
+| **Ecosystem, Partnerships & Moats** | Network effects across public models, datasets, and serverless partners (`:together`, `:cerebras`, `:fireworks`, `:novita`, `:fal`) create high catalog pull. |
+| **Retention, Expansion & Risks** | Saved repos and org access tokens hold teams. Opacity of `auto` routing, unverified wire-level `ZDR`, and missing upstream `DSSE` signatures limit regulated enterprise adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Interop wedge & trigger:** Keep Hugging Face as an optional `UserGlobal` `Interop` mirror and pinned `:provider` endpoint for developers already holding `hf_` tokens (`ADR-0014`).
+* **Migration & proof-of-value:** Split `hf-weights` (passive `4 MiB` Range download) from `hf-inference` (cloud prompt egress), exclude `hf-hub` and `reqwest` from `srx-llm` (`ADR-0011`), and pair mirrors with `WeightCasStore` offline imports.
+* **Counter-messaging:** Offer verified `TUF` + `DSSE` Ed25519 manifests via `Sharbh Hub` with canonical `chat_template` overrides and `AirgapLocal` defaults under clean-room `MIT` core code.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

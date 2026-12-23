@@ -36,12 +36,16 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Pull-based scrape & OTLP ingestion:** Scrapes HTTP `/metrics` endpoints and supports OpenTelemetry/remote-write ingestion for flexible Kubernetes and cloud telemetry.
-* **PromQL query & alerting engine:** Evaluates vectorized time-series expressions, recording rules, and alert rules routed to Alertmanager.
-* **Local block TSDB:** Compacts high-throughput float/native-histogram samples into immutable time-partitioned blocks on disk.
-* **Multi-cloud service discovery:** Bundles discovery adapters (`azure-sdk-for-go`, Kubernetes, EC2, Consul, DNS, static configs) — driving a large Go dependency tree (`go.mod`).
-* **Distroless hardening:** Publishes `Dockerfile.distroless` to minimize container attack surface in production clusters.
-* **Why Sharbh uses it as Interop:** Sharbh collects local worker/daemon metrics natively in pure Rust (`srx diag top` and OTLP emitters) and exposes optional Prometheus-compatible scrape/PromQL `Interop` (`Apache-2.0`) rather than bundling a Go TSDB server.
+* **Pull-based scrape and OTLP ingestion:** Scrapes HTTP `/metrics` endpoints and accepts OpenTelemetry and remote-write payloads for Kubernetes and cloud telemetry.
+* **PromQL query and alerting engine:** Evaluates vectorized time-series expressions, recording rules, and alert rules routed to Alertmanager over the `:9090` HTTP API.
+* **Local block TSDB:** Compacts float and native-histogram samples into immutable time-partitioned blocks on disk with head-block memory buffering.
+* **Offline config validator (`promtool`):** Runs `promtool check config` and `promtool test rules` from `cmd/` against `prometheus.yml` without starting the TSDB daemon.
+* **Multi-cloud service discovery:** Bundles discovery adapters (`azure-sdk-for-go`, Kubernetes, EC2, Consul, DNS, and static configs) inside a large `go.mod` dependency tree (`go 1.26.10`).
+* **Container memory auto-tuning:** Integrates `github.com/KimMachineGun/automemlimit` (`v1.0.2`) to align Go garbage-collection limits with container cgroups.
+* **Multi-arch container builds:** Fixes `--platform` Docker image publishing (`#19437` in `v3.13.7`) so non-`amd64` architectures ship cleanly.
+* **Distroless and security metadata:** Publishes `Dockerfile.distroless`, `SECURITY-INSIGHTS.yml`, `Makefile.common`, `LICENSE` (`Apache-2.0`), and `NOTICE`.
+* **Built-in web UI and agent guidance:** Serves a browser console for targets, rules, and alerts while tracking repository guidance under `.agents`, `AGENTS.md`, and `CLAUDE.md`.
+* **Why Sharbh uses it as Interop:** Sharbh collects local worker and daemon metrics natively in pure Rust (`srx diag top` and OTLP emitters) and exposes optional Prometheus-compatible `/metrics` `Interop` (`Apache-2.0`) rather than bundling a Go TSDB server.
 
 ```mermaid
 flowchart LR

@@ -38,22 +38,22 @@
 
 `xInfer` (`v0.14.8`, `MIT`, `364` stars) is a Rust LLM inference server with zero Python or PyTorch runtime dependencies.
 
-* **Compact Rust core:** Keeps core request scheduling and attention dispatch under `5,000` lines of Rust.
-* **Multi-backend execution:** Targets CUDA on Linux/Windows (with FlashAttention, FlashInfer, and CUDA Graphs) and Metal on macOS.
-* **TurboQuant KV cache:** Compresses KV cache tensors with `fp8` (`2x`), `turbo8` (`2.6x`), `turbo4` (`3.7x`), and `turbo3` (`4.7x`).
-* **Legacy GPU NVFP4 path:** Runs NVFP4 weights and low-bit KV cache on NVIDIA V100 GPUs without hardware FP4 units.
+* **Compact Rust core:** Keeps core request scheduling and attention dispatch under `5,000` lines of Rust using the `Candle` tensor backend (`--m` model path or Hugging Face ID).
+* **Multi-backend execution:** Targets CUDA (`--d 0,1` with NCCL TP, FlashAttention, FlashInfer, and CUDA Graphs) on Linux/Windows and Metal on macOS.
+* **TurboQuant KV cache:** Compresses KV cache tensors via `--kvcache-dtype` using `fp8` (`2x`), `turbo8` (`2.6x`), `turbo4` (`3.7x`), and `turbo3` (`4.7x`).
+* **Legacy GPU NVFP4 path:** Runs NVFP4 weights and low-bit KV cache on NVIDIA V100 (`SM70+`) GPUs without hardware FP4 units.
 * **Continuous batching and prefix reuse:** Shares KV prefix blocks across concurrent requests and supports PD disaggregation.
-* **CUDA MoE expert offload:** Keeps a configured fraction of experts on GPU while host RAM stores remaining experts (`XINFER_MOE_OFFLOAD`).
-* **Multi-token prediction (MTP):** Supports built-in MTP heads and external DFlash2 draft models for speculative acceleration.
+* **CUDA MoE expert offload:** Keeps a configured fraction of experts on GPU while host RAM stores remaining experts (`XINFER_MOE_OFFLOAD=0.2` or `auto`).
+* **Multi-token prediction (MTP):** Supports built-in MTP heads (`--num-speculative-tokens`) and external DFlash2 draft models (`--draft-model`).
 * **OpenAI and Anthropic APIs:** Serves chat, embeddings, tokenizer endpoints, structured outputs, and MCP tool calls on `:8000/v1/`.
 * **Integrated web UI:** Exposes a browser chat interface on `:8001` when `--ui-server` is set.
-* **Optional Python bindings:** Provides a PyO3 wheel for Python callers without requiring PyTorch in the hot path.
+* **Optional Python and npm wrappers:** Provides a PyO3 wheel (`xinfer.server`, `xinfer.chat`) and `xinfer-ai` npm package without requiring PyTorch in the hot path.
 
 ```mermaid
 flowchart LR
     Srx["Sharbh srx-llm (http.rs)"] -.->|"OpenAI HTTP Interop (:8000/v1)"| Api["xInfer Server (v0.14.8)"]
     Api --> Ui["Optional --ui-server (:8001)"]
-    Api --> Sched["Rust Scheduler (<5,000 LOC)"]
+    Api --> Sched["Rust Scheduler (under 5,000 LOC)"]
     Sched --> Kv["TurboQuant KV (fp8 / turbo8 / turbo4 / turbo3)"]
     Sched --> Spec["MTP / DFlash2 Speculative Decode"]
     Sched --> Back["CUDA Graphs / FlashInfer | Metal"]
