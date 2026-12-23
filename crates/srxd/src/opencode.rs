@@ -86,7 +86,9 @@ fn hex_encode(bytes: &[u8]) -> String {
 fn hex_decode(raw: &str) -> Result<Vec<u8>, DaemonError> {
     let trimmed = raw.trim();
     if !trimmed.len().is_multiple_of(2) {
-        return Err(DaemonError::BadRequest("hex string must have even length".to_owned()));
+        return Err(DaemonError::BadRequest(
+            "hex string must have even length".to_owned(),
+        ));
     }
     let mut out = Vec::with_capacity(trimmed.len() / 2);
     let bytes = trimmed.as_bytes();
@@ -134,21 +136,14 @@ fn scrub_text(input: &str) -> String {
 }
 
 fn is_non_reversible_scope(scope: &str, title: &str) -> bool {
-    let lower = format!("{} {}", scope.to_ascii_lowercase(), title.to_ascii_lowercase());
+    let lower = format!(
+        "{} {}",
+        scope.to_ascii_lowercase(),
+        title.to_ascii_lowercase()
+    );
     [
-        "force",
-        "push",
-        "delete",
-        "rm ",
-        "tier3",
-        "egress",
-        "write",
-        "exec",
-        "shell",
-        "merge",
-        "drop",
-        "publish",
-        "deploy",
+        "force", "push", "delete", "rm ", "tier3", "egress", "write", "exec", "shell", "merge",
+        "drop", "publish", "deploy",
     ]
     .iter()
     .any(|kw| lower.contains(kw))
@@ -227,7 +222,12 @@ fn read_state_json<T: for<'de> Deserialize<'de> + Default>(path: &Path) -> Resul
     serde_json::from_slice(&bytes).map_err(|e| DaemonError::Io(e.to_string()))
 }
 
-fn canonical_approval_bytes(approval_id: &str, allow: bool, device_id: &str, nonce: &str) -> Vec<u8> {
+fn canonical_approval_bytes(
+    approval_id: &str,
+    allow: bool,
+    device_id: &str,
+    nonce: &str,
+) -> Vec<u8> {
     format!("srx-approve-v1|{approval_id}|{allow}|{device_id}|{nonce}").into_bytes()
 }
 
@@ -261,7 +261,9 @@ impl DaemonRuntime {
     }
 
     fn read_chat_cas(&self, digest: &[u8; 32]) -> StoredNodePayload {
-        let path = self.chat_cas_dir().join(format!("{}.json", hex_encode(digest)));
+        let path = self
+            .chat_cas_dir()
+            .join(format!("{}.json", hex_encode(digest)));
         if let Ok(meta) = fs::symlink_metadata(&path)
             && meta.file_type().is_file()
             && let Ok(bytes) = fs::read(&path)
@@ -289,10 +291,8 @@ impl DaemonRuntime {
             created_ns: now_ns,
         };
         if let Ok(audit) = self.audit_db.lock() {
-            let _ = audit.append_event_with_ext(
-                &entry,
-                &serde_json::json!({ "event": event }).to_string(),
-            );
+            let _ = audit
+                .append_event_with_ext(&entry, &serde_json::json!({ "event": event }).to_string());
         }
     }
 
@@ -378,7 +378,9 @@ impl DaemonRuntime {
             let sess = db
                 .get_chat_session(sid)
                 .map_err(|e| DaemonError::Store(e.to_string()))?
-                .ok_or_else(|| DaemonError::BadRequest(format!("session not found: {}", req.session_id)))?;
+                .ok_or_else(|| {
+                    DaemonError::BadRequest(format!("session not found: {}", req.session_id))
+                })?;
             let nodes = db
                 .list_session_nodes(sid)
                 .map_err(|e| DaemonError::Store(e.to_string()))?;
@@ -522,7 +524,9 @@ impl DaemonRuntime {
             return Err(DaemonError::BadRequest("prompt cannot be empty".to_owned()));
         }
         if req.prompt.len() > MAX_CHAT_PROMPT_BYTES {
-            return Err(DaemonError::BadRequest("prompt exceeds 256 KiB cap".to_owned()));
+            return Err(DaemonError::BadRequest(
+                "prompt exceeds 256 KiB cap".to_owned(),
+            ));
         }
         let sid = parse_uuid16(&req.session_id, "session_id")?;
         let model_id = req
@@ -581,7 +585,9 @@ impl DaemonRuntime {
             let existing = db
                 .list_session_nodes(sid)
                 .map_err(|e| DaemonError::Store(e.to_string()))?;
-            let next_turn = existing.last().map_or(0, |n| n.turn_index.saturating_add(1));
+            let next_turn = existing
+                .last()
+                .map_or(0, |n| n.turn_index.saturating_add(1));
             let parent_nid = existing.last().map(|n| n.node_id);
             (inbox_id, next_turn, parent_nid)
         };
@@ -615,8 +621,10 @@ impl DaemonRuntime {
                 .kernel_db
                 .lock()
                 .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
-            db.append_session_node(user_nid, sid, parent_nid, next_turn, 3, false, user_cas, now_ns)
-                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            db.append_session_node(
+                user_nid, sid, parent_nid, next_turn, 3, false, user_cas, now_ns,
+            )
+            .map_err(|e| DaemonError::Store(e.to_string()))?;
             db.append_session_node(
                 asst_nid,
                 sid,
@@ -658,10 +666,7 @@ impl DaemonRuntime {
     }
 
     /// Cancels a pending `session_inbox` entry (`CMD_CHAT_INBOX_CANCEL`).
-    pub fn handle_chat_inbox_cancel(
-        &self,
-        req: &ChatInboxCancelReq,
-    ) -> Result<bool, DaemonError> {
+    pub fn handle_chat_inbox_cancel(&self, req: &ChatInboxCancelReq) -> Result<bool, DaemonError> {
         let sid = parse_uuid16(&req.session_id, "session_id")?;
         let db = self
             .kernel_db
@@ -740,7 +745,10 @@ impl DaemonRuntime {
     }
 
     /// Compacts older turns in a chat session (`CMD_CHAT_COMPACT`, `FF-026`).
-    pub fn handle_chat_compact(&self, req: &ChatCompactReq) -> Result<ChatCompactResp, DaemonError> {
+    pub fn handle_chat_compact(
+        &self,
+        req: &ChatCompactReq,
+    ) -> Result<ChatCompactResp, DaemonError> {
         let sid = parse_uuid16(&req.session_id, "session_id")?;
         let now_ns = SystemClock.now_ns();
         let nodes = {
@@ -851,10 +859,9 @@ impl DaemonRuntime {
                 })
             }
             PinSyncAction::Toggle => {
-                let target = req
-                    .session_ids
-                    .first()
-                    .ok_or_else(|| DaemonError::BadRequest("toggle requires session_id".to_owned()))?;
+                let target = req.session_ids.first().ok_or_else(|| {
+                    DaemonError::BadRequest("toggle requires session_id".to_owned())
+                })?;
                 let tid = parse_uuid16(target, "session_id")?;
                 let mut ordered: Vec<[u8; 16]> = db
                     .list_thread_pins(wid)
@@ -897,7 +904,9 @@ impl DaemonRuntime {
         }
         let body = scrub_text(req.body.trim());
         let oid = sha256_bytes(req.content_hash.as_bytes());
-        let b3 = blake3::hash(format!("{}:{}:{}", req.file_path, req.line_start, req.content_hash).as_bytes());
+        let b3 = blake3::hash(
+            format!("{}:{}:{}", req.file_path, req.line_start, req.content_hash).as_bytes(),
+        );
         let mut prefix = [0u8; 8];
         prefix.copy_from_slice(&b3.as_bytes()[..8]);
         let aid = *uuid::Uuid::now_v7().as_bytes();
@@ -963,17 +972,25 @@ impl DaemonRuntime {
     }
 
     /// Exchanges a single-use pairing ticket for a revocable device session token (`CMD_PAIR_EXCHANGE`).
-    pub fn handle_pair_exchange(&self, req: &PairExchangeReq) -> Result<PairExchangeResp, DaemonError> {
+    pub fn handle_pair_exchange(
+        &self,
+        req: &PairExchangeReq,
+    ) -> Result<PairExchangeResp, DaemonError> {
         let now_ns = SystemClock.now_ns();
         let pairs = self.orch.pair_list()?;
         let ticket = pairs
             .iter()
-            .find(|p| p.ticket_code == req.ticket_code.trim() && !p.revoked && p.expires_ns >= now_ns)
-            .ok_or_else(|| DaemonError::BadRequest("invalid, expired, or revoked pairing ticket".to_owned()))?;
+            .find(|p| {
+                p.ticket_code == req.ticket_code.trim() && !p.revoked && p.expires_ns >= now_ns
+            })
+            .ok_or_else(|| {
+                DaemonError::BadRequest("invalid, expired, or revoked pairing ticket".to_owned())
+            })?;
         let pubkey = hex_decode(&req.device_pubkey_hex)?;
         if pubkey.len() != 32 && pubkey.len() != 65 {
             return Err(DaemonError::BadRequest(
-                "device_pubkey_hex must be 32-byte Ed25519 or 65-byte P-256 uncompressed key".to_owned(),
+                "device_pubkey_hex must be 32-byte Ed25519 or 65-byte P-256 uncompressed key"
+                    .to_owned(),
             ));
         }
         let mut node_id = [0u8; 32];
@@ -999,11 +1016,22 @@ impl DaemonRuntime {
                 .kernel_db
                 .lock()
                 .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
-            db.upsert_paired_device_key(device_id_bytes, node_id, spki_opt, surface_kind, 1, now_ns)
-                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            db.upsert_paired_device_key(
+                device_id_bytes,
+                node_id,
+                spki_opt,
+                surface_kind,
+                1,
+                now_ns,
+            )
+            .map_err(|e| DaemonError::Store(e.to_string()))?;
         }
         let raw_tok = uuid::Uuid::now_v7();
-        let token_secret = format!("srxdv_{}{}", hex_encode(raw_tok.as_bytes()), hex_encode(&sha256_bytes(req.device_name.as_bytes())[..8]));
+        let token_secret = format!(
+            "srxdv_{}{}",
+            hex_encode(raw_tok.as_bytes()),
+            hex_encode(&sha256_bytes(req.device_name.as_bytes())[..8])
+        );
         let expires_at_unix = (now_ns / 1_000_000_000).saturating_add(30 * 24 * 3600);
         let sessions_path = self.config.state_dir.join("device-sessions.json");
         let mut sessions: Vec<DeviceSessionEntry> = read_state_json(&sessions_path)?;
@@ -1058,15 +1086,21 @@ impl DaemonRuntime {
             let dev = db
                 .get_paired_device_key(did)
                 .map_err(|e| DaemonError::Store(e.to_string()))?
-                .ok_or_else(|| DaemonError::BadRequest("paired device key not registered".to_owned()))?;
+                .ok_or_else(|| {
+                    DaemonError::BadRequest("paired device key not registered".to_owned())
+                })?;
             if dev.revoked {
-                return Err(DaemonError::BadRequest("paired device is revoked".to_owned()));
+                return Err(DaemonError::BadRequest(
+                    "paired device is revoked".to_owned(),
+                ));
             }
             let fresh = db
                 .consume_approval_nonce(nonce_hash, aid, did, now_ns)
                 .map_err(|e| DaemonError::Store(e.to_string()))?;
             if !fresh {
-                return Err(DaemonError::BadRequest("replayed approval nonce".to_owned()));
+                return Err(DaemonError::BadRequest(
+                    "replayed approval nonce".to_owned(),
+                ));
             }
             dev
         };
@@ -1125,7 +1159,10 @@ impl DaemonRuntime {
             approval_id: req.approval_id.clone(),
             allow: req.allow,
             actor: req.actor.clone(),
-            note: Some(format!("signed:{}:bio={}", req.key_alg, req.biometric_verified)),
+            note: Some(format!(
+                "signed:{}:bio={}",
+                req.key_alg, req.biometric_verified
+            )),
         })?;
         self.append_oc_audit(
             "srxd:approval",
@@ -1187,7 +1224,10 @@ impl DaemonRuntime {
     }
 
     /// Enforces the voice safety gate on mobile/desktop voice-log transcripts (`CMD_VOICE_SESSION`).
-    pub fn handle_voice_session(&self, req: &VoiceSessionReq) -> Result<VoiceSessionResp, DaemonError> {
+    pub fn handle_voice_session(
+        &self,
+        req: &VoiceSessionReq,
+    ) -> Result<VoiceSessionResp, DaemonError> {
         let raw = req.transcript_utf8.as_deref().unwrap_or("");
         let sanitized = scrub_text(raw);
         if is_destructive_voice_command(&sanitized) {
@@ -1196,7 +1236,8 @@ impl DaemonRuntime {
                 requires_confirmation: true,
                 sanitized_transcript: sanitized,
                 blocked_reason: Some(
-                    "Voice-only confirmation of destructive or Tier 3 actions is forbidden.".to_owned(),
+                    "Voice-only confirmation of destructive or Tier 3 actions is forbidden."
+                        .to_owned(),
                 ),
             });
         }
@@ -1220,7 +1261,10 @@ impl DaemonRuntime {
     }
 
     /// Manages OS-keychain provider account references (refuses raw secrets) (`CMD_AUTH_PROVIDER`).
-    pub fn handle_auth_provider(&self, req: &AuthProviderReq) -> Result<AuthProviderResp, DaemonError> {
+    pub fn handle_auth_provider(
+        &self,
+        req: &AuthProviderReq,
+    ) -> Result<AuthProviderResp, DaemonError> {
         let now_ns = SystemClock.now_ns();
         let db = self
             .kernel_db
@@ -1243,7 +1287,9 @@ impl DaemonRuntime {
                     .keyring_ref
                     .as_deref()
                     .filter(|s| !s.trim().is_empty())
-                    .ok_or_else(|| DaemonError::BadRequest("keyring_ref required (no raw keys)".to_owned()))?;
+                    .ok_or_else(|| {
+                        DaemonError::BadRequest("keyring_ref required (no raw keys)".to_owned())
+                    })?;
                 if !ALLOWED_KEYRING_PREFIXES
                     .iter()
                     .any(|pfx| keyring_ref.starts_with(pfx))
@@ -1253,8 +1299,14 @@ impl DaemonRuntime {
                     ));
                 }
                 let aid = *uuid::Uuid::now_v7().as_bytes();
-                db.upsert_llm_account_ref(aid, provider.trim(), label.trim(), keyring_ref.trim(), now_ns)
-                    .map_err(|e| DaemonError::Store(e.to_string()))?;
+                db.upsert_llm_account_ref(
+                    aid,
+                    provider.trim(),
+                    label.trim(),
+                    keyring_ref.trim(),
+                    now_ns,
+                )
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
                 "stored_ref"
             }
             "logout" | "remove" => {
@@ -1310,7 +1362,10 @@ impl DaemonRuntime {
     }
 
     /// Adds or removes a remote SSH/WSL machine (`CMD_MACHINE_MANAGE`).
-    pub fn handle_machine_manage(&self, req: &MachineManageReq) -> Result<Vec<MachineRecord>, DaemonError> {
+    pub fn handle_machine_manage(
+        &self,
+        req: &MachineManageReq,
+    ) -> Result<Vec<MachineRecord>, DaemonError> {
         let path = self.config.state_dir.join("machines.json");
         let mut machines: Vec<MachineRecord> = read_state_json(&path)?;
         match req.action.to_ascii_lowercase().as_str() {
@@ -1320,7 +1375,10 @@ impl DaemonRuntime {
                         "machine label and host are required".to_owned(),
                     ));
                 }
-                if !matches!(req.transport.to_ascii_lowercase().as_str(), "ssh" | "wsl" | "relay") {
+                if !matches!(
+                    req.transport.to_ascii_lowercase().as_str(),
+                    "ssh" | "wsl" | "relay"
+                ) {
                     return Err(DaemonError::BadRequest(
                         "transport must be ssh, wsl, or relay".to_owned(),
                     ));
@@ -1336,7 +1394,11 @@ impl DaemonRuntime {
                 });
             }
             "remove" => {
-                let target = req.machine_id.as_deref().unwrap_or(req.label.as_str()).trim();
+                let target = req
+                    .machine_id
+                    .as_deref()
+                    .unwrap_or(req.label.as_str())
+                    .trim();
                 machines.retain(|m| m.machine_id != target && m.label != target);
             }
             other => {

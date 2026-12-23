@@ -4698,14 +4698,19 @@ fn validate_agent_mode_sql(mode: &str) -> Result<&'static str, KernelError> {
         "Plan" | "plan" => Ok("Plan"),
         "General" | "general" => Ok("General"),
         "Explore" | "explore" => Ok("Explore"),
-        other => Err(KernelError::Storage(format!("invalid agent_mode '{other}'"))),
+        other => Err(KernelError::Storage(format!(
+            "invalid agent_mode '{other}'"
+        ))),
     }
 }
 
 fn bytes_to_arr16(v: &[u8]) -> Result<[u8; 16], KernelError> {
     let mut out = [0u8; 16];
     if v.len() != 16 {
-        return Err(KernelError::Storage(format!("expected 16-byte BLOB, got {}", v.len())));
+        return Err(KernelError::Storage(format!(
+            "expected 16-byte BLOB, got {}",
+            v.len()
+        )));
     }
     out.copy_from_slice(v);
     Ok(out)
@@ -4714,7 +4719,10 @@ fn bytes_to_arr16(v: &[u8]) -> Result<[u8; 16], KernelError> {
 fn bytes_to_arr32(v: &[u8]) -> Result<[u8; 32], KernelError> {
     let mut out = [0u8; 32];
     if v.len() != 32 {
-        return Err(KernelError::Storage(format!("expected 32-byte BLOB, got {}", v.len())));
+        return Err(KernelError::Storage(format!(
+            "expected 32-byte BLOB, got {}",
+            v.len()
+        )));
     }
     out.copy_from_slice(v);
     Ok(out)
@@ -4723,7 +4731,10 @@ fn bytes_to_arr32(v: &[u8]) -> Result<[u8; 32], KernelError> {
 fn bytes_to_arr8(v: &[u8]) -> Result<[u8; 8], KernelError> {
     let mut out = [0u8; 8];
     if v.len() != 8 {
-        return Err(KernelError::Storage(format!("expected 8-byte BLOB, got {}", v.len())));
+        return Err(KernelError::Storage(format!(
+            "expected 8-byte BLOB, got {}",
+            v.len()
+        )));
     }
     out.copy_from_slice(v);
     Ok(out)
@@ -4856,7 +4867,10 @@ impl KernelStore {
     }
 
     /// Reads one chat session row by ID.
-    pub fn get_chat_session(&self, session_id: [u8; 16]) -> Result<Option<SessionRow>, KernelError> {
+    pub fn get_chat_session(
+        &self,
+        session_id: [u8; 16],
+    ) -> Result<Option<SessionRow>, KernelError> {
         let conn = self.lock()?;
         let row = conn
             .query_row(
@@ -5000,7 +5014,10 @@ impl KernelStore {
     }
 
     /// Lists turn nodes for a session ordered by `turn_index ASC`.
-    pub fn list_session_nodes(&self, session_id: [u8; 16]) -> Result<Vec<SessionNodeRow>, KernelError> {
+    pub fn list_session_nodes(
+        &self,
+        session_id: [u8; 16],
+    ) -> Result<Vec<SessionNodeRow>, KernelError> {
         let conn = self.lock()?;
         let mut stmt = conn
             .prepare(
@@ -5170,7 +5187,10 @@ impl KernelStore {
     }
 
     /// Lists pinned session/thread order synced across desktop and mobile (`thread_pins`).
-    pub fn list_thread_pins(&self, workspace_id: [u8; 16]) -> Result<Vec<ThreadPinRow>, KernelError> {
+    pub fn list_thread_pins(
+        &self,
+        workspace_id: [u8; 16],
+    ) -> Result<Vec<ThreadPinRow>, KernelError> {
         let conn = self.lock()?;
         let mut stmt = conn
             .prepare(
@@ -5632,7 +5652,10 @@ mod local_automation_tests {
         store.upsert_paired_device_key(did, [0x44; 32], Some(&[0x04; 65]), 1, 2, 270)?;
         assert!(store.get_paired_device_key(did)?.is_some());
         assert!(store.revoke_paired_device_key(did, 280)?);
-        assert_eq!(store.get_paired_device_key(did)?.map(|d| d.revoked), Some(true));
+        assert_eq!(
+            store.get_paired_device_key(did)?.map(|d| d.revoked),
+            Some(true)
+        );
 
         let nonce = [0x55; 32];
         assert!(store.consume_approval_nonce(nonce, did, sid, 290)?);

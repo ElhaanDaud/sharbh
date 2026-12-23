@@ -69,7 +69,7 @@ pub use srx_proto::{
     CMD_INDEX_STATUS, CMD_LEARN_APPLY, CMD_LEARN_DRAFT, CMD_MACHINE_LIST, CMD_MACHINE_MANAGE,
     CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST,
     CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_EXCHANGE,
-    CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PIN_SYNC, CMD_PLAN_GRAPH, CMD_POLICY_EVAL,
+    CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PIN_SYNC, CMD_PING, CMD_PLAN_GRAPH, CMD_POLICY_EVAL,
     CMD_PUSH_CLEAR, CMD_PUSH_REGISTER, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE,
     CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST,
     CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_SESSION_KILL,
@@ -924,7 +924,9 @@ impl DaemonRuntime {
             }
             CMD_CHAT_SESSION_DELETE => {
                 let req: srx_proto::ChatSessionIdReq = decode_json(&env.body_bytes)?;
-                encode_json(&serde_json::json!({ "deleted": self.handle_chat_session_delete(&req)? }))
+                encode_json(
+                    &serde_json::json!({ "deleted": self.handle_chat_session_delete(&req)? }),
+                )
             }
             CMD_CHAT_SESSION_MOVE => {
                 let req: srx_proto::ChatSessionMoveReq = decode_json(&env.body_bytes)?;
@@ -944,11 +946,15 @@ impl DaemonRuntime {
             }
             CMD_CHAT_INBOX_CANCEL => {
                 let req: srx_proto::ChatInboxCancelReq = decode_json(&env.body_bytes)?;
-                encode_json(&serde_json::json!({ "cancelled": self.handle_chat_inbox_cancel(&req)? }))
+                encode_json(
+                    &serde_json::json!({ "cancelled": self.handle_chat_inbox_cancel(&req)? }),
+                )
             }
             CMD_CHAT_INTERRUPT => {
                 let req: srx_proto::ChatSessionIdReq = decode_json(&env.body_bytes)?;
-                encode_json(&serde_json::json!({ "interrupted": self.handle_chat_interrupt(&req)? }))
+                encode_json(
+                    &serde_json::json!({ "interrupted": self.handle_chat_interrupt(&req)? }),
+                )
             }
             CMD_CHAT_REVERT => {
                 let req: srx_proto::ChatRevertReq = decode_json(&env.body_bytes)?;

@@ -356,12 +356,8 @@ pub fn run_sessions(action: SessionsAction) -> Result<(), String> {
             let payload: ChatSessionExportResp =
                 serde_json::from_str(&raw).map_err(|e| e.to_string())?;
             let dir = default_state_dir(state_dir);
-            let imported: ChatSessionRecord = client::rpc_call(
-                &dir,
-                SocketPlane::Client,
-                CMD_CHAT_SESSION_IMPORT,
-                &payload,
-            )?;
+            let imported: ChatSessionRecord =
+                client::rpc_call(&dir, SocketPlane::Client, CMD_CHAT_SESSION_IMPORT, &payload)?;
             println!(
                 "Imported session {} (trust_rank=0, tainted={})",
                 imported.session_id, imported.tainted
@@ -565,9 +561,16 @@ pub fn run_auth(action: AuthAction) -> Result<(), String> {
             serde_json::to_string_pretty(&resp).map_err(|e| e.to_string())?
         );
     } else {
-        println!("Auth status: {} ({} account ref(s))", resp.status, resp.accounts.len());
+        println!(
+            "Auth status: {} ({} account ref(s))",
+            resp.status,
+            resp.accounts.len()
+        );
         for a in &resp.accounts {
-            println!("  {} / {} ({}) [{}]", a.provider, a.handle_label, a.auth_kind, a.status);
+            println!(
+                "  {} / {} ({}) [{}]",
+                a.provider, a.handle_label, a.auth_kind, a.status
+            );
         }
     }
     Ok(())
@@ -682,7 +685,9 @@ pub fn run_skill(action: SkillAction) -> Result<(), String> {
             let matcher = srx_policy::LinearSecretMatcher::new();
             let (_, hits) = srx_policy::SecretMatcher::redact(&matcher, &text);
             if hits > 0 {
-                return Err(format!("SKILL.md contains {hits} detected secret pattern(s)"));
+                return Err(format!(
+                    "SKILL.md contains {hits} detected secret pattern(s)"
+                ));
             }
             println!("OK: {} ({} bytes, 0 secrets)", path.display(), bytes.len());
         }
@@ -691,7 +696,11 @@ pub fn run_skill(action: SkillAction) -> Result<(), String> {
 }
 
 /// Renders a deterministic UTF-8 block QR-style pairing card (`srx pair-qr`).
-pub fn run_pair_qr(surface: String, ttl_secs: u32, state_dir: Option<PathBuf>) -> Result<(), String> {
+pub fn run_pair_qr(
+    surface: String,
+    ttl_secs: u32,
+    state_dir: Option<PathBuf>,
+) -> Result<(), String> {
     let dir = default_state_dir(state_dir);
     let rec: PairedDeviceRecord = client::rpc_call(
         &dir,
@@ -707,7 +716,11 @@ pub fn run_pair_qr(surface: String, ttl_secs: u32, state_dir: Option<PathBuf>) -
         rec.id, rec.ticket_code, surface
     );
     println!("Pairing URI: {uri}");
-    println!("Code: {}  (TTL {}s)", rec.ticket_code, ttl_secs.clamp(30, 120));
+    println!(
+        "Code: {}  (TTL {}s)",
+        rec.ticket_code,
+        ttl_secs.clamp(30, 120)
+    );
     println!("{}", render_ascii_matrix(&uri));
     Ok(())
 }
@@ -754,7 +767,10 @@ pub fn run_uninstall(dry_run: bool, state_dir: Option<PathBuf>) -> Result<(), St
 fn verify_not_symlink_dir(path: &Path) -> Result<(), String> {
     let meta = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
     if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
-        return Err(format!("UnverifiedTerminalDaemonError: {} is not a regular directory", path.display()));
+        return Err(format!(
+            "UnverifiedTerminalDaemonError: {} is not a regular directory",
+            path.display()
+        ));
     }
     Ok(())
 }
@@ -763,7 +779,9 @@ fn verify_not_symlink_dir(path: &Path) -> Result<(), String> {
 pub fn run_upgrade_check(manifest_path: Option<PathBuf>) -> Result<(), String> {
     match manifest_path {
         None => {
-            println!("Auto-update is opt-in and disabled by default. Supply --manifest <path> to verify an ocpatch-v1 bundle.");
+            println!(
+                "Auto-update is opt-in and disabled by default. Supply --manifest <path> to verify an ocpatch-v1 bundle."
+            );
         }
         Some(path) => {
             let raw = std::fs::read(&path).map_err(|e| e.to_string())?;

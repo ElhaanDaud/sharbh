@@ -47,22 +47,62 @@ impl PickerModal {
     pub fn open(kind: PickerKind, sessions: &[String]) -> Self {
         let items = match kind {
             PickerKind::CommandPalette => vec![
-                item("/btw", "Side Question (/btw)", "Read-only query without mutating history"),
-                item("/undo", "Undo Last Turn", "Revert the last turn via ghost commit"),
-                item("/compact", "Compact Context", "Summarize older turns (20% buffer)"),
+                item(
+                    "/btw",
+                    "Side Question (/btw)",
+                    "Read-only query without mutating history",
+                ),
+                item(
+                    "/undo",
+                    "Undo Last Turn",
+                    "Revert the last turn via ghost commit",
+                ),
+                item(
+                    "/compact",
+                    "Compact Context",
+                    "Summarize older turns (20% buffer)",
+                ),
                 item("/models", "Switch Model", "Pick from 39 offline providers"),
-                item("/agents", "Switch Agent Mode", "Build / Plan / General / Explore"),
+                item(
+                    "/agents",
+                    "Switch Agent Mode",
+                    "Build / Plan / General / Explore",
+                ),
                 item("/themes", "Switch Theme", "All 36 WCAG JSON themes"),
-                item("/sessions", "Switch Session", "Resume or pin a chat session"),
-                item("/report", "Report Bug / Feedback", "Open secret-scrubbed report modal"),
+                item(
+                    "/sessions",
+                    "Switch Session",
+                    "Resume or pin a chat session",
+                ),
+                item(
+                    "/report",
+                    "Report Bug / Feedback",
+                    "Open secret-scrubbed report modal",
+                ),
             ],
             PickerKind::ModelPicker => vec![
-                item("claude-sonnet-4", "Claude Sonnet 4", "anthropic · 200k · tools/vision/reason"),
+                item(
+                    "claude-sonnet-4",
+                    "Claude Sonnet 4",
+                    "anthropic · 200k · tools/vision/reason",
+                ),
                 item("gpt-5", "GPT-5", "openai · 200k · tools/vision/reason"),
-                item("gemini-2.5-pro", "Gemini 2.5 Pro", "google · 1M · tools/vision/reason"),
+                item(
+                    "gemini-2.5-pro",
+                    "Gemini 2.5 Pro",
+                    "google · 1M · tools/vision/reason",
+                ),
                 item("deepseek-r1", "DeepSeek R1", "deepseek · 128k · reasoning"),
-                item("qwen3-coder-plus", "Qwen3 Coder Plus", "qwen · 262k · tools/reason"),
-                item("qwen2.5-coder:7b", "Qwen2.5 Coder 7B", "ollama · local · 32k"),
+                item(
+                    "qwen3-coder-plus",
+                    "Qwen3 Coder Plus",
+                    "qwen · 262k · tools/reason",
+                ),
+                item(
+                    "qwen2.5-coder:7b",
+                    "Qwen2.5 Coder 7B",
+                    "ollama · local · 32k",
+                ),
                 item("local-gguf", "Local GGUF", "llama-cpp · airgap · 32k"),
             ],
             PickerKind::AgentPicker => vec![

@@ -365,10 +365,8 @@ pub unsafe extern "C" fn srx_mobile_send_frame(
                 device_id,
                 nonce,
             } => Ok(MobileResponse::CanonicalApprovalPayload {
-                bytes_to_sign: format!(
-                    "srx-approve-v1|{approval_id}|{allow}|{device_id}|{nonce}"
-                )
-                .into_bytes(),
+                bytes_to_sign: format!("srx-approve-v1|{approval_id}|{allow}|{device_id}|{nonce}")
+                    .into_bytes(),
             }),
         };
 
@@ -552,7 +550,9 @@ pub unsafe extern "C" fn srx_mobile_free_buf(ptr: *mut u8, len: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{DeviceX25519Key, EncryptedPushBox, MobileApprovalCard, PushEventKind, StaticX25519Key};
+    use crate::{
+        DeviceX25519Key, EncryptedPushBox, MobileApprovalCard, PushEventKind, StaticX25519Key,
+    };
     use ed25519_dalek::{Signer, SigningKey};
     use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, Nonce, UnboundKey};
     use ring::hkdf::{HKDF_SHA256, KeyType, Salt};
@@ -644,7 +644,8 @@ mod tests {
         }
         // SAFETY: `srx_mobile_send_frame` returned OK with an allocated `(out_ptr, out_len)` buffer.
         let slice = unsafe { std::slice::from_raw_parts(out_ptr, out_len) };
-        let resp: MobileResponse = postcard::from_bytes(slice).map_err(|_| SRX_MOBILE_ERR_DECODE)?;
+        let resp: MobileResponse =
+            postcard::from_bytes(slice).map_err(|_| SRX_MOBILE_ERR_DECODE)?;
         // SAFETY: `(out_ptr, out_len)` was returned by `srx_mobile_send_frame` and is freed once here.
         unsafe { srx_mobile_free_buf(out_ptr, out_len) };
         Ok(resp)

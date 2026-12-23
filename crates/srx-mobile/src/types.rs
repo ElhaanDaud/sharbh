@@ -188,11 +188,21 @@ pub enum MobileRequest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum MobileResponse {
-    Pong { abi_version: u32 },
-    VersionNegotiated { version: ProtoVersion },
-    ApprovalCardAccepted { request_id: [u8; 16] },
-    DraftQueued { count: usize },
-    SurfaceAck { surface: SurfaceKind },
+    Pong {
+        abi_version: u32,
+    },
+    VersionNegotiated {
+        version: ProtoVersion,
+    },
+    ApprovalCardAccepted {
+        request_id: [u8; 16],
+    },
+    DraftQueued {
+        count: usize,
+    },
+    SurfaceAck {
+        surface: SurfaceKind,
+    },
     DecryptedPushSummary {
         kind: u8,
         bytes: usize,
@@ -204,8 +214,12 @@ pub enum MobileResponse {
         alt_latched: bool,
         meta_latched: bool,
     },
-    OfflineDraftCount { count: usize },
-    CanonicalApprovalPayload { bytes_to_sign: Vec<u8> },
+    OfflineDraftCount {
+        count: usize,
+    },
+    CanonicalApprovalPayload {
+        bytes_to_sign: Vec<u8>,
+    },
 }
 
 /// Event emitted to host UIs via `srx_mobile_poll_event`.

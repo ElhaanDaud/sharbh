@@ -92,11 +92,7 @@ fn format_request_id(bytes: [u8; 16]) -> String {
     )
 }
 
-fn handle_approval_modal_key(
-    app: &mut TuiApp,
-    key: KeyEvent,
-    bridge: Option<&DaemonBridge>,
-) {
+fn handle_approval_modal_key(app: &mut TuiApp, key: KeyEvent, bridge: Option<&DaemonBridge>) {
     let Some(modal) = app.approval_modal.as_mut() else {
         return;
     };

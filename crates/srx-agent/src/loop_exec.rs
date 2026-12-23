@@ -523,7 +523,10 @@ impl BuiltinWorkspaceTools {
 
     fn tool_webfetch(&self, args: &serde_json::Value) -> (bool, String) {
         if self.egress_tier == EgressTier::AirgapLocal {
-            return (false, "webfetch denied in AirgapLocal egress tier".to_owned());
+            return (
+                false,
+                "webfetch denied in AirgapLocal egress tier".to_owned(),
+            );
         }
         let Some(url) = args.get("url").and_then(serde_json::Value::as_str) else {
             return (false, "missing required string argument 'url'".to_owned());
@@ -548,7 +551,10 @@ impl BuiltinWorkspaceTools {
             || host.starts_with("192.168.")
             || host == "::1"
         {
-            return (false, "webfetch SSRF guard blocked local/private host".to_owned());
+            return (
+                false,
+                "webfetch SSRF guard blocked local/private host".to_owned(),
+            );
         }
         (
             false,
@@ -558,7 +564,10 @@ impl BuiltinWorkspaceTools {
 
     fn tool_websearch(&self, args: &serde_json::Value) -> (bool, String) {
         if self.egress_tier == EgressTier::AirgapLocal {
-            return (false, "websearch denied in AirgapLocal egress tier".to_owned());
+            return (
+                false,
+                "websearch denied in AirgapLocal egress tier".to_owned(),
+            );
         }
         if args
             .get("query")
@@ -906,7 +915,10 @@ impl BuiltinWorkspaceTools {
             for hunk in hunks {
                 let (ok, msg) = self.apply_single_patch_hunk(turn, hunk);
                 if !ok {
-                    return (false, format!("multi-hunk patch halted after {applied}: {msg}"));
+                    return (
+                        false,
+                        format!("multi-hunk patch halted after {applied}: {msg}"),
+                    );
                 }
                 applied += 1;
             }

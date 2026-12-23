@@ -8,16 +8,7 @@ use std::sync::{Arc, Mutex};
 
 /// Allowlisted external editor executables for `ExternalLauncher` (`FF-075`).
 pub const ALLOWED_EXTERNAL_EDITORS: &[&str] = &[
-    "code",
-    "cursor",
-    "zed",
-    "nvim",
-    "vim",
-    "helix",
-    "hx",
-    "emacs",
-    "subl",
-    "idea",
+    "code", "cursor", "zed", "nvim", "vim", "helix", "hx", "emacs", "subl", "idea",
 ];
 
 /// Notification payload scrubbed of control characters before OS dispatch.
@@ -53,7 +44,9 @@ impl DesktopNotifier {
         let clean_title = sanitize_notice_text(title, 128);
         let clean_body = sanitize_notice_text(body, 512);
         if clean_title.is_empty() {
-            return Err(SysError::Io("notification title must be non-empty".to_owned()));
+            return Err(SysError::Io(
+                "notification title must be non-empty".to_owned(),
+            ));
         }
         self.sink.send(&DesktopNotification {
             title: clean_title,
@@ -92,10 +85,15 @@ pub struct KeepAwakeGuard {
 
 impl KeepAwakeGuard {
     /// Acquires a sleep-inhibition assertion tied to this guard's lifetime.
-    pub fn acquire(backend: Arc<dyn PowerAssertionBackend>, reason: &str) -> Result<Self, SysError> {
+    pub fn acquire(
+        backend: Arc<dyn PowerAssertionBackend>,
+        reason: &str,
+    ) -> Result<Self, SysError> {
         let clean = sanitize_notice_text(reason, 128);
         if clean.is_empty() {
-            return Err(SysError::Io("keep-awake reason must be non-empty".to_owned()));
+            return Err(SysError::Io(
+                "keep-awake reason must be non-empty".to_owned(),
+            ));
         }
         let token = backend.acquire(&clean)?;
         Ok(Self {
@@ -142,7 +140,9 @@ impl ClipboardBackend for MemoryClipboard {
 
     fn write_text(&self, text: &str) -> Result<(), SysError> {
         if text.len() > 256 * 1024 {
-            return Err(SysError::Io("clipboard payload exceeds 256 KiB cap".to_owned()));
+            return Err(SysError::Io(
+                "clipboard payload exceeds 256 KiB cap".to_owned(),
+            ));
         }
         let mut g = self
             .buf
@@ -202,10 +202,7 @@ impl ExternalLauncher {
             )));
         }
         let target = confine_target(workspace_root, rel_path)?;
-        Ok((
-            bin.to_owned(),
-            vec![target.to_string_lossy().into_owned()],
-        ))
+        Ok((bin.to_owned(), vec![target.to_string_lossy().into_owned()]))
     }
 
     /// Builds a safe OS reveal command (`open -R`, `xdg-open`, or `explorer /select,`).
@@ -236,13 +233,18 @@ impl ExternalLauncher {
 
 fn confine_target(workspace_root: &Path, rel_path: &str) -> Result<PathBuf, SysError> {
     if rel_path.trim().is_empty() || rel_path.contains('\0') {
-        return Err(SysError::PathTraversal("empty or NUL target path".to_owned()));
+        return Err(SysError::PathTraversal(
+            "empty or NUL target path".to_owned(),
+        ));
     }
     let rel = Path::new(rel_path);
     if rel.is_absolute()
-        || rel
-            .components()
-            .any(|c| matches!(c, Component::ParentDir | Component::Prefix(_) | Component::RootDir))
+        || rel.components().any(|c| {
+            matches!(
+                c,
+                Component::ParentDir | Component::Prefix(_) | Component::RootDir
+            )
+        })
     {
         return Err(SysError::PathTraversal(rel_path.to_owned()));
     }
@@ -294,7 +296,10 @@ mod tests {
         let notifier = DesktopNotifier::new(sink.clone());
         assert!(!notifier.notify("Build\nDone", "ok", false)?);
         assert!(notifier.notify("Alert\t!", "urgent", true)?);
-        let guard = sink.sent.lock().map_err(|_| SysError::Io("lock".to_owned()))?;
+        let guard = sink
+            .sent
+            .lock()
+            .map_err(|_| SysError::Io("lock".to_owned()))?;
         assert_eq!(guard.len(), 1);
         assert_eq!(guard[0].title, "Alert!");
         Ok(())

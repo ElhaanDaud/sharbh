@@ -12,7 +12,7 @@ use srx_proto::{
     CMD_DIFF_COMMENT_LIST, CMD_GATE_CREATE, CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_INDEX_STATUS,
     CMD_MACHINE_LIST, CMD_MACHINE_MANAGE, CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_MCP_CALL,
     CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS,
-    CMD_PAIR_CREATE, CMD_PAIR_EXCHANGE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PIN_SYNC,
+    CMD_PAIR_CREATE, CMD_PAIR_EXCHANGE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PIN_SYNC, CMD_PING,
     CMD_PLAN_GRAPH, CMD_PUSH_CLEAR, CMD_PUSH_REGISTER, CMD_RELAY_PROBE, CMD_RELAY_STATUS,
     CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST,
     CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_TASK_CREATE,
@@ -553,34 +553,34 @@ async fn handle_client(
         let signed_req: ApprovalDecideSignedReq = match serde_json::from_slice(&req.body) {
             Ok(v) => v,
             Err(e) => {
-                let err = serde_json::json!({ "error": format!("invalid signed approval payload: {e}") });
+                let err =
+                    serde_json::json!({ "error": format!("invalid signed approval payload: {e}") });
                 return write_json(&mut stream, 400, "Bad Request", &err, origin.as_deref()).await;
             }
         };
         if signed_req.key_alg.eq_ignore_ascii_case("p256") {
-            let pair_bytes = match daemon_rpc(
-                config.state_dir.clone(),
-                CMD_PAIR_LIST,
-                Vec::new(),
-            )
-            .await
+            let pair_bytes = match daemon_rpc(config.state_dir.clone(), CMD_PAIR_LIST, Vec::new())
+                .await
             {
                 Ok(b) => b,
                 Err(err) => {
                     let payload =
                         serde_json::json!({ "error": sanitize_gateway_error(&err.to_string()) });
-                    return write_json(&mut stream, 502, "Bad Gateway", &payload, origin.as_deref())
-                        .await;
+                    return write_json(
+                        &mut stream,
+                        502,
+                        "Bad Gateway",
+                        &payload,
+                        origin.as_deref(),
+                    )
+                    .await;
                 }
             };
-            let pairs: Vec<PairedDeviceRecord> = serde_json::from_slice(&pair_bytes)
-                .unwrap_or_default();
+            let pairs: Vec<PairedDeviceRecord> =
+                serde_json::from_slice(&pair_bytes).unwrap_or_default();
             let paired_ok = pairs.iter().any(|p| {
                 let surf = p.surface.to_ascii_lowercase();
-                p.id == signed_req.device_id
-                    && !p.revoked
-                    && surf != "tv"
-                    && surf != "tv_kiosk"
+                p.id == signed_req.device_id && !p.revoked && surf != "tv" && surf != "tv_kiosk"
             });
             if !paired_ok {
                 let err = serde_json::json!({ "error": "device is not an active non-kiosk paired device" });
@@ -600,15 +600,25 @@ async fn handle_client(
                 Ok(b) => b,
                 Err(e) => {
                     let err = serde_json::json!({ "error": e.to_string() });
-                    return write_json(&mut stream, 500, "Internal Server Error", &err, origin.as_deref()).await;
+                    return write_json(
+                        &mut stream,
+                        500,
+                        "Internal Server Error",
+                        &err,
+                        origin.as_deref(),
+                    )
+                    .await;
                 }
             };
-            return match daemon_rpc(config.state_dir.clone(), CMD_APPROVAL_DECIDE, forward_bytes).await {
+            return match daemon_rpc(config.state_dir.clone(), CMD_APPROVAL_DECIDE, forward_bytes)
+                .await
+            {
                 Ok(resp_bytes) => {
                     write_raw_json(&mut stream, 200, "OK", &resp_bytes, origin.as_deref()).await
                 }
                 Err(err) => {
-                    let payload = serde_json::json!({ "error": sanitize_gateway_error(&err.to_string()) });
+                    let payload =
+                        serde_json::json!({ "error": sanitize_gateway_error(&err.to_string()) });
                     write_json(&mut stream, 502, "Bad Gateway", &payload, origin.as_deref()).await
                 }
             };
@@ -1027,7 +1037,10 @@ fn verify_p256_approval(req: &ApprovalDecideSignedReq) -> Result<(), &'static st
             pins.insert(req.device_id.clone(), pubkey);
         }
     }
-    let nonce_digest = digest(&SHA256, format!("{}|{}", req.device_id, req.nonce).as_bytes());
+    let nonce_digest = digest(
+        &SHA256,
+        format!("{}|{}", req.device_id, req.nonce).as_bytes(),
+    );
     let mut key = [0u8; 32];
     key.copy_from_slice(nonce_digest.as_ref());
     let mut seen = p256_seen_nonces()
@@ -1729,7 +1742,11 @@ mod opencode_tests {
             ("GET", "/api/v1/diffs/comments", CMD_DIFF_COMMENT_LIST),
             ("POST", "/api/v1/diffs/comments", CMD_DIFF_COMMENT_ADD),
             ("POST", "/api/v1/pairs/exchange", CMD_PAIR_EXCHANGE),
-            ("POST", "/api/v1/approvals/decide-signed", CMD_APPROVAL_DECIDE_SIGNED),
+            (
+                "POST",
+                "/api/v1/approvals/decide-signed",
+                CMD_APPROVAL_DECIDE_SIGNED,
+            ),
             ("POST", "/api/v1/push/register", CMD_PUSH_REGISTER),
             ("POST", "/api/v1/push/clear", CMD_PUSH_CLEAR),
             ("POST", "/api/v1/voice/session", CMD_VOICE_SESSION),
@@ -1739,7 +1756,11 @@ mod opencode_tests {
         ];
         for (method, path, expected_cmd) in cases {
             let mapped = route_rest(&make_req(method, path, Vec::new()));
-            assert_eq!(mapped.map(|(c, _)| c), Some(expected_cmd), "{method} {path}");
+            assert_eq!(
+                mapped.map(|(c, _)| c),
+                Some(expected_cmd),
+                "{method} {path}"
+            );
         }
     }
 
@@ -1749,29 +1770,21 @@ mod opencode_tests {
         let rng = SystemRandom::new();
         let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng)
             .map_err(|_| "generate pkcs8 failed")?;
-        let kp = EcdsaKeyPair::from_pkcs8(
-            &ECDSA_P256_SHA256_ASN1_SIGNING,
-            pkcs8.as_ref(),
-            &rng,
-        )
-        .map_err(|_| "from_pkcs8 failed")?;
+        let kp = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, pkcs8.as_ref(), &rng)
+            .map_err(|_| "from_pkcs8 failed")?;
         let pk_hex = to_hex(kp.public_key().as_ref());
 
         let pkcs8_other = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng)
             .map_err(|_| "generate other pkcs8 failed")?;
-        let kp_other = EcdsaKeyPair::from_pkcs8(
-            &ECDSA_P256_SHA256_ASN1_SIGNING,
-            pkcs8_other.as_ref(),
-            &rng,
-        )
-        .map_err(|_| "from_pkcs8 other failed")?;
+        let kp_other =
+            EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, pkcs8_other.as_ref(), &rng)
+                .map_err(|_| "from_pkcs8 other failed")?;
         let other_pk_hex = to_hex(kp_other.public_key().as_ref());
 
         let device_id = format!("test-dev-{}", std::process::id());
         let sign = |pair: &EcdsaKeyPair, approval_id: &str, allow: bool, nonce: &str| {
             let msg = format!("srx-approve-v1|{approval_id}|{allow}|{device_id}|{nonce}");
-            pair.sign(&rng, msg.as_bytes())
-                .map(|s| to_hex(s.as_ref()))
+            pair.sign(&rng, msg.as_bytes()).map(|s| to_hex(s.as_ref()))
         };
 
         // Missing biometric verification must fail on allow.

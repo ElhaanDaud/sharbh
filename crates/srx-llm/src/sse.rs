@@ -553,7 +553,9 @@ pub fn build_provider_request_body_ext(
                 }
             }
             if !extras.attachments.is_empty()
-                && let Some(last_obj) = messages.last_mut().and_then(serde_json::Value::as_object_mut)
+                && let Some(last_obj) = messages
+                    .last_mut()
+                    .and_then(serde_json::Value::as_object_mut)
             {
                 let text = last_obj
                     .get("content")
