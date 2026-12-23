@@ -1932,6 +1932,10 @@ impl SharbhDesktopView {
             ("Editor: Split Group Vertical", "Split", "split-v"),
             ("Cycle Color Theme", "Appearance", "refresh"),
             ("Toggle CVD-Safe Palette", "Accessibility", "shield"),
+            ("Morph Level: Auto", "Fidelity", "layers"),
+            ("Morph Level: Flat (F2)", "Fidelity", "layers"),
+            ("Morph Level: Balanced (F3)", "Fidelity", "layers"),
+            ("Morph Level: Full (F4)", "Fidelity", "layers"),
             ("Sync Daemon State", "srxd", "refresh"),
             ("Editor: Undo", "Cmd+Z", "undo"),
             ("Editor: Redo", "Cmd+Shift+Z", "redo"),
@@ -2200,6 +2204,35 @@ impl SharbhDesktopView {
             }
             "Toggle CVD-Safe Palette" => {
                 self.toggle_cvd_safe();
+            }
+            "Morph Level: Auto" => {
+                let res = self.shell.set_morph_slider(true, 100, None, 0).map(|_| ());
+                self.apply_action_status(res);
+                self.status_message = self.shell.morph_status_chip(false);
+            }
+            "Morph Level: Flat (F2)" => {
+                let res = self
+                    .shell
+                    .set_morph_slider(false, 0, Some(srx_proto::FidelityProfile::Flat), 0)
+                    .map(|_| ());
+                self.apply_action_status(res);
+                self.status_message = self.shell.morph_status_chip(false);
+            }
+            "Morph Level: Balanced (F3)" => {
+                let res = self
+                    .shell
+                    .set_morph_slider(false, 60, Some(srx_proto::FidelityProfile::Balanced), 0)
+                    .map(|_| ());
+                self.apply_action_status(res);
+                self.status_message = self.shell.morph_status_chip(false);
+            }
+            "Morph Level: Full (F4)" => {
+                let res = self
+                    .shell
+                    .set_morph_slider(false, 100, Some(srx_proto::FidelityProfile::Full), 0)
+                    .map(|_| ());
+                self.apply_action_status(res);
+                self.status_message = self.shell.morph_status_chip(false);
             }
             "Sync Daemon State" => self.refresh_daemon(),
             "Editor: Undo" => {

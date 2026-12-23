@@ -676,6 +676,39 @@ pub fn render_status_bar(
                 .child(cursor_meta)
                 .child("UTF-8 · LF · 4")
                 .child(locale_tag)
+                .child(
+                    div()
+                        .id("status-morph-chip")
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .px_2()
+                        .rounded_sm()
+                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if !this.shell.is_kiosk_tv() {
+                                let (auto, pct, pref) = if this.shell.morph_slider.auto {
+                                    (false, 0, Some(srx_proto::FidelityProfile::Flat))
+                                } else {
+                                    match this.shell.morph_slider.preferred_profile {
+                                        Some(srx_proto::FidelityProfile::Flat) => {
+                                            (false, 60, Some(srx_proto::FidelityProfile::Balanced))
+                                        }
+                                        Some(srx_proto::FidelityProfile::Balanced) => {
+                                            (false, 100, Some(srx_proto::FidelityProfile::Full))
+                                        }
+                                        _ => (true, 100, None),
+                                    }
+                                };
+                                if this.shell.set_morph_slider(auto, pct, pref, 0).is_ok() {
+                                    this.status_message = this.shell.morph_status_chip(false);
+                                }
+                                cx.notify();
+                            }
+                        }))
+                        .child(view.shell.morph_status_chip(false)),
+                )
                 .child(view.shell.theme_id().slug())
                 .child("Cmd+K  Cmd+\\"),
         )

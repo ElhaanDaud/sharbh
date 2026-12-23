@@ -348,6 +348,25 @@ impl DesktopShell {
         Some(self.evaluate_morph(now_ms))
     }
 
+    /// Polls live `CMD_UI_PRESSURE_SUBSCRIBE` push frames from the attached `srxd` client.
+    pub fn poll_ui_pressure(
+        &mut self,
+        timeout: std::time::Duration,
+        now_ms: u64,
+    ) -> Result<usize, SurfaceError> {
+        let Some(client) = self.daemon_client.clone() else {
+            return Err(SurfaceError::Platform("daemon not attached".to_owned()));
+        };
+        let events = client.subscribe_ui_pressure(timeout)?;
+        let mut applied = 0usize;
+        for ev in events {
+            if self.apply_ui_pressure_push(ev, now_ms).is_some() {
+                applied = applied.saturating_add(1);
+            }
+        }
+        Ok(applied)
+    }
+
     /// Formats the compact status-bar fidelity chip for wide or narrow desktop viewports.
     pub fn morph_status_chip(&self, narrow_desktop: bool) -> String {
         let profile = self.morph_engine.active_profile();

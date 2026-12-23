@@ -1028,6 +1028,50 @@ mod unix_desktop_tests {
                                 }
                                 continue;
                             }
+                            rpc_kind::CMD_UI_PRESSURE_SUBSCRIBE => {
+                                let ack = RpcEnvelope {
+                                    proto_version: ProtoVersion::CURRENT,
+                                    kind: env.kind,
+                                    body_bytes: br#"{"subscribed":true}"#.to_vec(),
+                                    ext_bytes: Vec::new(),
+                                };
+                                if write_wire_frame(
+                                    &mut stream,
+                                    SocketPlane::Client,
+                                    FrameFlags::RESPONSE,
+                                    send_seq,
+                                    &ack,
+                                    false,
+                                )
+                                .is_err()
+                                {
+                                    break;
+                                }
+                                send_seq = send_seq.saturating_add(1);
+                                let push_ev = srx_proto::UiPressurePush {
+                                    seq: 1,
+                                    pressure: srx_proto::PressureLevel::Critical,
+                                    psi_some_avg10_bps: 3_000,
+                                    available_bytes: 512 * 1024 * 1024,
+                                    llm_active: true,
+                                };
+                                let push = RpcEnvelope {
+                                    proto_version: ProtoVersion::CURRENT,
+                                    kind: rpc_kind::CMD_UI_PRESSURE_PUSH,
+                                    body_bytes: serde_json::to_vec(&push_ev).unwrap_or_default(),
+                                    ext_bytes: Vec::new(),
+                                };
+                                let _ = write_wire_frame(
+                                    &mut stream,
+                                    SocketPlane::Client,
+                                    FrameFlags::empty(),
+                                    send_seq,
+                                    &push,
+                                    false,
+                                );
+                                send_seq = send_seq.saturating_add(1);
+                                continue;
+                            }
                             rpc_kind::PLAN_PROPOSE => {
                                 let req: PlanProposeRequest = serde_json::from_slice(
                                     &env.body_bytes,
@@ -2191,6 +2235,33 @@ mod unix_desktop_tests {
             Err(SurfaceError::TvKioskReadOnly)
         );
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn desktop_shell_polls_live_ui_pressure_push_over_uds() {
+        let dir = temp_dir("ui-live-pressure");
+        spawn_mock_daemon(dir.clone());
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::SharbhDark,
+        );
+        shell.attach_daemon(dir.clone());
+        let applied = shell
+            .poll_ui_pressure(std::time::Duration::from_millis(200), 1_000)
+            .unwrap_or_else(|e| panic!("poll_ui_pressure failed: {e}"));
+        assert_eq!(applied, 1);
+        assert_eq!(shell.last_ui_pressure.as_ref().map(|p| p.seq), Some(1));
+        assert_eq!(
+            shell.morph_engine.active_profile(),
+            srx_proto::FidelityProfile::Flat
+        );
+        // Re-polling the identical seq=1 push is deduplicated.
+        let dup = shell
+            .poll_ui_pressure(std::time::Duration::from_millis(200), 1_100)
+            .unwrap_or_else(|e| panic!("second poll failed: {e}"));
+        assert_eq!(dup, 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

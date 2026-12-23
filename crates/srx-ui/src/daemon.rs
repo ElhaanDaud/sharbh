@@ -726,6 +726,50 @@ impl DesktopDaemonClient {
         ))
     }
 
+    /// Subscribes to `CMD_UI_PRESSURE_SUBSCRIBE` (`0x0329`) and drains up to 16 push frames.
+    #[cfg(unix)]
+    pub fn subscribe_ui_pressure(
+        &self,
+        timeout: std::time::Duration,
+    ) -> Result<Vec<srx_proto::UiPressurePush>, SurfaceError> {
+        const MAX_UI_PRESSURE_DRAIN: usize = 16;
+        let mut client = self.connect()?;
+        let _ack = client
+            .call_raw(rpc_kind::CMD_UI_PRESSURE_SUBSCRIBE, Vec::new())
+            .map_err(|e| SurfaceError::Platform(format!("ui pressure subscribe failed: {e}")))?;
+        client
+            .set_read_timeout(Some(timeout))
+            .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        let mut events = Vec::new();
+        while events.len() < MAX_UI_PRESSURE_DRAIN {
+            match client.try_recv_push() {
+                Ok(Some((_hdr, env))) if env.kind == rpc_kind::CMD_UI_PRESSURE_PUSH => {
+                    let ev: srx_proto::UiPressurePush = serde_json::from_slice(&env.body_bytes)
+                        .map_err(|e| {
+                            SurfaceError::Platform(format!("invalid ui pressure push JSON: {e}"))
+                        })?;
+                    events.push(ev);
+                }
+                Ok(Some(_)) => continue,
+                Ok(None) => break,
+                Err(_) if !events.is_empty() => break,
+                Err(e) => return Err(SurfaceError::Platform(e.to_string())),
+            }
+        }
+        Ok(events)
+    }
+
+    /// Non-Unix stub for [`Self::subscribe_ui_pressure`].
+    #[cfg(not(unix))]
+    pub fn subscribe_ui_pressure(
+        &self,
+        _timeout: std::time::Duration,
+    ) -> Result<Vec<srx_proto::UiPressurePush>, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
     /// Executes one typed [`DesktopLiveAction`] against `client.sock`.
     #[cfg(unix)]
     pub fn execute(&self, action: DesktopLiveAction) -> Result<DesktopLiveResult, SurfaceError> {
