@@ -598,11 +598,11 @@ jobs:
           git push origin HEAD
 
       - name: Install stable Rust toolchain for crates.io publish
-        if: false # Disabled until v0.1.0 GA and OQ-S4 close (ADR-0019)
+        if: false # Disabled until v0.1.0 GA (OQ-S4 closed: srx-ui and srx-drive set publish = false per ADR-0019)
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Publish workspace crates to crates.io (stable only)
-        if: false # Disabled until v0.1.0 GA and OQ-S4 close (ADR-0019)
+        if: false # Disabled until v0.1.0 GA (OQ-S4 closed: srx-ui and srx-drive set publish = false per ADR-0019)
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         shell: bash
@@ -617,9 +617,9 @@ jobs:
             srx-onnx srx-proto srx-editor srx-lint srx-oracle srx-policy \
             srx-relay srx-voice srx-wit srx-index srx-kernel srx-kit \
             srx-mobile srx-pty srx-sandbox srx-telemetry srx-vcs srx-verify \
-            srx-wasm srx-agent srx-store srx-computer srx-ui srx-web \
+            srx-wasm srx-agent srx-store srx-computer srx-web \
             srx-llm srx-mcp srx-webview srx-cluster srx-dream srx-bots \
             srx-collab srx-debug srx-remote srx-tui srxd srx-design \
-            srx-drive srx; do
+            srx; do
             cargo publish --locked -p "${crate}"
           done

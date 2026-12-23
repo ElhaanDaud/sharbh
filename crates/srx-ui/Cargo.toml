@@ -7,6 +7,8 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 description = "Desktop and TV kiosk StranglerSeam shell for Sharbh"
+# Binary-only via StranglerSeam (ADR-0001, P-12, OQ-S4); keeps [patch.crates-io] off crates.io.
+publish = false
 
 [lib]
 path = "src/lib.rs"

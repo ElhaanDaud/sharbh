@@ -20,6 +20,7 @@ At the same time, rival submodules (`zed` `GPL-3.0`, `rscode`, `opencode`, `orca
    * Do not use `MIT OR Apache-2.0` dual licensing.
    * Keep `shulni/crates/sn-base` under `Apache-2.0 WITH LLVM-exception` for runtime library linking parity.
    * Keep vendored third-party directories under upstream licenses with `publish = false` and Section 4(b) modification headers (`vendor/gpui_platform_apple` `Apache-2.0`, `vendor/zed-font-kit` `MIT OR Apache-2.0`).
+   * Keep `srx-ui` (`StranglerSeam`, [ADR-0001](./0001-ui.md), `P-12`) and `srx-drive` at `publish = false` so `[patch.crates-io]` never leaks to `crates.io` (`OQ-S4` closed).
 2. **DCO-only contributor IP (`OQ-S5`):** Require Developer Certificate of Origin 1.1 (`DCO`) with `Signed-off-by:` trailers on every commit. Do not require a relicensing CLA. Enterprise value in [design/business.md](../design/business.md) shifts to indemnity, warranty, SLA, and escrow.
 3. **Explicit `REUSE.toml` and `NOTICE`:** Maintain explicit path rules in `REUSE.toml` with zero bare `**` catch-all. Keep `NOTICE` focused on Section 4(d) attributions (`rscode`, `Orca` clean-room study, `Unicode-3.0`, `Zlib`, vendored crates).
 4. **Trademark carve-out (`TRADEMARKS.md`):** Rely on `Apache-2.0` Section 6 to exclude brand rights. Anchor marks on `Sharbh`, `Shulni`, `Prangri`, and human-authored geometric SVG masters. Keep `srx` strictly as a technical prefix pending Juniper Networks Class 9/42 clearance (`OQ-S3`), with a pre-`v0.1.0` rename trigger on conflict.

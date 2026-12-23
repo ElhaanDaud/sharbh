@@ -7,6 +7,8 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 description = "Dev and CI headless UI pixeldiff and swatch audit harness for Sharbh"
+# Dev/CI harness depending on srx-ui (OQ-S4); not published to crates.io.
+publish = false
 
 [lib]
 path = "src/lib.rs"

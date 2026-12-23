@@ -2360,9 +2360,10 @@ fn release_workflow_crates_io_publish_order_and_provenance_are_valid() {
         out
     }
 
-    fn parse_crate_name_and_deps(toml_text: &str) -> (String, BTreeSet<String>) {
+    fn parse_crate_name_and_deps(toml_text: &str) -> (String, bool, BTreeSet<String>) {
         let mut section = String::new();
         let mut pkg_name = String::new();
+        let mut publishable = true;
         let mut deps = BTreeSet::new();
         for raw in toml_text.lines() {
             let line = strip_toml_comment(raw).trim();
@@ -2373,14 +2374,22 @@ fn release_workflow_crates_io_publish_order_and_provenance_are_valid() {
                 section = line[1..line.len() - 1].trim().to_owned();
                 continue;
             }
-            if section == "package"
-                && let Some(rest) = line.strip_prefix("name")
-                && let Some(after_eq) = rest.trim_start().strip_prefix('=')
-                && let Some(quoted) = after_eq.trim().strip_prefix('"')
-                && let Some(end) = quoted.find('"')
-            {
-                pkg_name = quoted[..end].to_owned();
-                continue;
+            if section == "package" {
+                if let Some(rest) = line.strip_prefix("name")
+                    && let Some(after_eq) = rest.trim_start().strip_prefix('=')
+                    && let Some(quoted) = after_eq.trim().strip_prefix('"')
+                    && let Some(end) = quoted.find('"')
+                {
+                    pkg_name = quoted[..end].to_owned();
+                    continue;
+                }
+                if let Some(rest) = line.strip_prefix("publish")
+                    && let Some(after_eq) = rest.trim_start().strip_prefix('=')
+                    && after_eq.trim() == "false"
+                {
+                    publishable = false;
+                    continue;
+                }
             }
             let is_publish_dep_section = section == "dependencies"
                 || section == "build-dependencies"
@@ -2398,7 +2407,7 @@ fn release_workflow_crates_io_publish_order_and_provenance_are_valid() {
                 }
             }
         }
-        (pkg_name, deps)
+        (pkg_name, publishable, deps)
     }
 
     let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -2438,12 +2447,33 @@ fn release_workflow_crates_io_publish_order_and_provenance_are_valid() {
     assert!(!members.is_empty(), "parsed zero workspace members");
 
     let mut ws_deps: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut unpublished: BTreeSet<String> = BTreeSet::new();
     for member in &members {
         let text = fs::read_to_string(repo_root.join(member).join("Cargo.toml"))
             .unwrap_or_else(|e| panic!("read {member}/Cargo.toml: {e}"));
-        let (name, deps) = parse_crate_name_and_deps(&text);
+        let (name, publishable, deps) = parse_crate_name_and_deps(&text);
         assert!(!name.is_empty(), "missing package name in {member}");
-        ws_deps.insert(name, deps);
+        if publishable {
+            ws_deps.insert(name, deps);
+        } else {
+            unpublished.insert(name);
+        }
+    }
+    assert!(
+        unpublished.contains("srx-ui"),
+        "OQ-S4 requires srx-ui to set publish = false"
+    );
+    assert!(
+        unpublished.contains("srx-drive"),
+        "OQ-S4 requires srx-drive to set publish = false"
+    );
+    for (crate_name, deps) in &ws_deps {
+        for dep in deps {
+            assert!(
+                !unpublished.contains(dep),
+                "publishable crate '{crate_name}' must not depend on unpublished crate '{dep}'"
+            );
+        }
     }
 
     let marker = "for crate in \\";
