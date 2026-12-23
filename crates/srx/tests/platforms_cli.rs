@@ -1,0 +1,387 @@
+#![forbid(unsafe_code)]
+
+//! Cross-repo CLI integration tests verifying `srx hub` and `srx gateway` against
+//! deterministic wire artifacts emitted by `SharbhDev/hub` and `SharbhDev/gateway`.
+
+use serde_json::Value;
+use std::process::Command;
+use uuid::Uuid;
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+/// Exact `root.json` emitted by `srx-hub demo-publish` (`SharbhDev/hub`).
+const HUB_DEMO_ROOT_JSON: &str = r#"{
+  "schema_version": 1,
+  "version": 1,
+  "expires_utc_secs": 2000000000,
+  "keys": {
+    "demo-1": "c6822637c7d310ec57627be00ba259d253749f4aaf644470cffbe53a35f73242"
+  },
+  "root": { "threshold": 1, "key_ids": ["demo-1"] },
+  "timestamp": { "threshold": 1, "key_ids": ["demo-1"] },
+  "snapshot": { "threshold": 1, "key_ids": ["demo-1"] },
+  "revocation": { "threshold": 1, "key_ids": ["demo-1"] },
+  "targets": {
+    "wasi_plugin": { "threshold": 1, "key_ids": ["demo-1"] }
+  }
+}"#;
+
+/// Exact `snapshot.json` (`4,004 B`) emitted by `srx-hub demo-publish` (`SharbhDev/hub`).
+const HUB_DEMO_SNAPSHOT_JSON: &str = r#"{"schema_version":1,"generated_utc_secs":1800000000,"root_envelope":{"payloadType":"application/vnd.sharbh.hub.tuf.root.v1+json","payload":"eyJzY2hlbWFfdmVyc2lvbiI6MSwidmVyc2lvbiI6MSwiZXhwaXJlc191dGNfc2VjcyI6MjAwMDAwMDAwMCwia2V5cyI6eyJkZW1vLTEiOiJjNjgyMjYzN2M3ZDMxMGVjNTc2MjdiZTAwYmEyNTlkMjUzNzQ5ZjRhYWY2NDQ0NzBjZmZiZTUzYTM1ZjczMjQyIn0sInJvb3QiOnsidGhyZXNob2xkIjoxLCJrZXlfaWRzIjpbImRlbW8tMSJdfSwidGltZXN0YW1wIjp7InRocmVzaG9sZCI6MSwia2V5X2lkcyI6WyJkZW1vLTEiXX0sInNuYXBzaG90Ijp7InRocmVzaG9sZCI6MSwia2V5X2lkcyI6WyJkZW1vLTEiXX0sInJldm9jYXRpb24iOnsidGhyZXNob2xkIjoxLCJrZXlfaWRzIjpbImRlbW8tMSJdfSwidGFyZ2V0cyI6eyJ3YXNpX3BsdWdpbiI6eyJ0aHJlc2hvbGQiOjEsImtleV9pZHMiOlsiZGVtby0xIl19fX0=","signatures":[{"keyid":"demo-1","sig":"n1Zfjg+D6mfmXWVYdHvAMre/mF9+ZvR+UtHsmQ+UqvNT5Lys4/jzNC99++kKlXdCyGD6z0X5bZ0bArnpzUsnAQ=="}]},"timestamp_envelope":{"payloadType":"application/vnd.sharbh.hub.tuf.timestamp.v1+json","payload":"eyJ2ZXJzaW9uIjoxLCJleHBpcmVzX3V0Y19zZWNzIjoyMDAwMDAwMDAwLCJzbmFwc2hvdF92ZXJzaW9uIjoxLCJzbmFwc2hvdF9zaGEyNTYiOiJjMWY5YjllYTU4MDE1MzY0NjEwNmM0YTUyNTc2NmU4MTAzZmQ5MjI4MDhmMjliYWY4MmMzMmFmYmZhOGM1MWYxIiwicmV2b2NhdGlvbl9lcG9jaCI6MX0=","signatures":[{"keyid":"demo-1","sig":"arCsjZl0tS2Wj7toUXcGiRWOkFwianLHEHIFhRyXkI+YF+sA9PlfdBvWV4boR3hdAj6c8iAUFCyTQ/iSDfPPCA=="}]},"snapshot_envelope":{"payloadType":"application/vnd.sharbh.hub.tuf.snapshot.v1+json","payload":"eyJ2ZXJzaW9uIjoxLCJleHBpcmVzX3V0Y19zZWNzIjoyMDAwMDAwMDAwLCJ0YXJnZXRzX3ZlcnNpb25zIjp7Indhc2lfcGx1Z2luIjp7InZlcnNpb24iOjEsInNoYTI1NiI6IjQ3OWM0YzJhYmNkMDA0OTI0ODFkYTNhNWVkY2IyZGRlM2YxMDVkN2ZlZmFkMDZlNDJkZDBhNDFmMDMxNmJiNWUiLCJieXRlcyI6MjIyfX0sInJldm9jYXRpb25fZXBvY2giOjEsInJldm9jYXRpb25fc2hhMjU2IjoiZmEyNmZjYmQxZTVlNjRjYmFmMGI1ZmJkYTllZTEwMjc0MDQ3YzQ5OTRlMTA4YTIxY2Y3ZWNkNjk3ZjViZTJiNiJ9","signatures":[{"keyid":"demo-1","sig":"6JnIFuGE9tPVOeQd9y+h8meqUjNBJs5RKgSUvlmNmQBs1mxU7vyvftRAlIz2C95LTErvnCTlhvbcfZ+ZpznNCQ=="}]},"revocation_envelope":{"payloadType":"application/vnd.sharbh.hub.tuf.revocation.v1+json","payload":"eyJlcG9jaCI6MSwiZXhwaXJlc191dGNfc2VjcyI6MjAwMDAwMDAwMCwicmV2b2tlZF9rZXlfaWRzIjpbXSwicmV2b2tlZF9tYW5pZmVzdF9zaGEyNTZzIjpbXX0=","signatures":[{"keyid":"demo-1","sig":"/NdmKqMVtNQ74xo/uuwGI/RVnHGDyggg4i8ZBZ62tqSjOoDVBJhv/5ssRYdo7HrkVaIv+Ma9I9YFbEe6KEKBAg=="}]},"targets_envelopes":{"wasi_plugin":{"payloadType":"application/vnd.sharbh.hub.tuf.targets.v1+json","payload":"eyJjbGFzcyI6Indhc2lfcGx1Z2luIiwidmVyc2lvbiI6MSwiZXhwaXJlc191dGNfc2VjcyI6MjAwMDAwMDAwMCwibWFuaWZlc3RzIjp7InBsdWdpbnMtd2FzaS9lY2hvIjp7InNoYTI1NiI6IjI2M2RkYzM5MzNlZGVjYzM0MzljNTJlODBiZmE0OTQzYWI5ODY1OWZjNzllMGUxMTg3OWUxZTJiN2M4NGU1ODUiLCJieXRlX3NpemUiOjQwOTYsImxpY2Vuc2Vfc3BkeCI6IkFwYWNoZS0yLjAifX19","signatures":[{"keyid":"demo-1","sig":"OaL+8BPx5AqScGufeGqYUXVcTFWf7VIAKfutPINrTs73+JPiGTZWWroAtc1gUrcew7QI9wEd+xb8xWpxyPVSBw=="}]}},"manifest_envelopes":{"plugins-wasi/echo":{"payloadType":"application/vnd.sharbh.hub.manifest.v1+json","payload":"eyJzY2hlbWFfdmVyc2lvbiI6MSwiaWQiOiJwbHVnaW5zLXdhc2kvZWNobyIsImNsYXNzIjoid2FzaV9wbHVnaW4iLCJ2ZXJzaW9uIjoiMC4xLjAiLCJsaWNlbnNlX3NwZHgiOiJBcGFjaGUtMi4wIiwic2hhMjU2IjoiMTExOTZhMWFhYWExNGZlYzhlZDg1NTFkNjk4MjMzNTZmYjQ2OTBmM2M4ZmRhYTBhYTI3NDE1MjgzYjUxODNmOSIsImJ5dGVfc2l6ZSI6NDA5NiwiY2h1bmtfc2l6ZSI6MCwiY2h1bmtfc2hhMjU2cyI6W10sIm1pcnJvcnMiOlt7InVybCI6Imh0dHBzOi8vaHViLnNoYXJiaC5kZXYvb2JqZWN0cy9wbHVnaW5zLXdhc2kvZWNoby53YXNtIiwiY29tbWl0X29pZCI6bnVsbCwicHJvdmlkZXIiOiJyMiJ9XSwiY2Fub25pY2FsX2NoYXRfdGVtcGxhdGUiOm51bGwsImlzX2JsaW5kX2hvbGRvdXQiOmZhbHNlLCJ3YXNpX2NhcGFiaWxpdHlfcHJvb2YiOnsid2l0X3dvcmxkIjoic2hhcmJoOmNvcmUvdG9vbC1ob3N0QDEuMC4wIiwiZGVjbGFyZWRfY2FwYWJpbGl0aWVzIjpbImJsb2JfcmVhZCIsImNsb2NrX3JlYWQiXSwiY2VkYXJfcG9saWN5X3NoYTI1NiI6ImJhY2ZhM2ZhYjhiMzRhODdmYmU2OGQyYjk0OWI4ZmI2MmJjMDkzOTQyYTg0ZmQ5YTA4NTQzZjE1YTBiNjNlZTIiLCJtYXhfZnVlbF9idWRnZXQiOjEwMDAwMCwibWF4X2xpbmVhcl9tZW1vcnlfYnl0ZXMiOjE2Nzc3MjE2LCJtYXhfd2FsbF90aW1lb3V0X21zIjo1MDAwLCJtYXhfdGFibGVfZWxlbWVudHMiOjEwMjR9fQ==","signatures":[{"keyid":"demo-1","sig":"ST2PlKgT0FARqWcRZZIRHM6grixZ3g7HdMx5ZpyQMUifg0UjvLo9iYwZkV0tzpZnDdbcJ28GI6Fqvbi8+xOZBQ=="}]}}}"#;
+
+/// Deterministic Ed25519 + RFC 8785 JCS attestation vector matching `SharbhDev/gateway`.
+const GATEWAY_GOLDEN_PUBKEY: &str =
+    "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737";
+const GATEWAY_GOLDEN_HEADER: &str = "eyJrZXlfaWQiOiJndy0xIiwicGF5bG9hZCI6eyJyZXF1ZXN0X2lkIjoicmVxXzAxOTQiLCJ1cHN0cmVhbV9wcm92aWRlciI6InRvZ2V0aGVyIiwibW9kZWxfaWQiOiJkZWVwc2Vlay1haS9EZWVwU2Vlay1WMyIsInpkcl9jb250cmFjdF9pZCI6ImRwYS0yMDI2LTAxIiwiY2FjaGVfaGl0X3Rva2VucyI6NDA5NiwiY29zdF9taWNyb3MiOjE4NTB9LCJzaWduYXR1cmVfYjY0IjoiTkhMZVRtVDJKbVlMWEJNdTZZeUZKcnZYdGV6T1l4cnZrRk9wQVZjWWs2Q0RjK2VBYzV4ek1oMVhXUFZWdk1wOGNFNVUxNHhxNldPMlRQemVhcGlEQnc9PSJ9";
+
+fn srx_bin() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_srx"))
+}
+
+#[test]
+fn srx_hub_cli_verifies_cross_repo_snapshot_lists_wasi_and_guards_pin_check() -> TestResult {
+    let dir = std::env::temp_dir().join(format!("srx-platforms-hub-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&dir)?;
+    let root_path = dir.join("root.json");
+    let snap_path = dir.join("snapshot.json");
+    let state_path = dir.join("state.json");
+    std::fs::write(&root_path, HUB_DEMO_ROOT_JSON)?;
+    std::fs::write(&snap_path, HUB_DEMO_SNAPSHOT_JSON)?;
+
+    // Fail-closed: WASI 0.3 plugin manifests rejected without --allow-wasi-plugins.
+    let denied = srx_bin()
+        .args(["hub", "verify", "--snapshot"])
+        .arg(&snap_path)
+        .arg("--root")
+        .arg(&root_path)
+        .args(["--now-utc", "1800000001"])
+        .output()?;
+    assert!(
+        !denied.status.success(),
+        "expected verify without --allow-wasi-plugins to fail"
+    );
+
+    // Passing --allow-wasi-plugins verifies cross-repo fixture and persists monotonic state.
+    let ok = srx_bin()
+        .args(["hub", "verify", "--snapshot"])
+        .arg(&snap_path)
+        .arg("--root")
+        .arg(&root_path)
+        .arg("--state")
+        .arg(&state_path)
+        .args(["--now-utc", "1800000001", "--allow-wasi-plugins", "--json"])
+        .output()?;
+    assert!(
+        ok.status.success(),
+        "hub verify failed: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let parsed: Value = serde_json::from_slice(&ok.stdout)?;
+    assert_eq!(
+        parsed.get("status").and_then(Value::as_str),
+        Some("verified")
+    );
+    assert_eq!(
+        parsed.get("manifest_count").and_then(Value::as_u64),
+        Some(1)
+    );
+    assert!(state_path.is_file(), "expected monotonic state.json file");
+
+    // Listing wasi_plugin returns plugins-wasi/echo.
+    let list_out = srx_bin()
+        .args(["hub", "list", "--snapshot"])
+        .arg(&snap_path)
+        .arg("--root")
+        .arg(&root_path)
+        .args([
+            "--class",
+            "wasi_plugin",
+            "--now-utc",
+            "1800000001",
+            "--allow-wasi-plugins",
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        list_out.status.success(),
+        "hub list failed: {}",
+        String::from_utf8_lossy(&list_out.stderr)
+    );
+    assert!(String::from_utf8_lossy(&list_out.stdout).contains("plugins-wasi/echo"));
+
+    // pin-check allows passive .gguf weight, blocks under --org-mdm, and rejects .wasm.
+    let commit = "a".repeat(40);
+    let sha = "b".repeat(64);
+    let pin_ok = srx_bin()
+        .args([
+            "hub",
+            "pin-check",
+            "--url",
+            "https://huggingface.co/org/model/resolve/main/model.gguf",
+            "--commit",
+            &commit,
+            "--sha256",
+            &sha,
+            "--bytes",
+            "4096",
+            "--license",
+            "Apache-2.0",
+        ])
+        .output()?;
+    assert!(
+        pin_ok.status.success(),
+        "pin-check failed: {}",
+        String::from_utf8_lossy(&pin_ok.stderr)
+    );
+
+    let pin_mdm = srx_bin()
+        .args([
+            "hub",
+            "pin-check",
+            "--url",
+            "https://huggingface.co/org/model/resolve/main/model.gguf",
+            "--commit",
+            &commit,
+            "--sha256",
+            &sha,
+            "--bytes",
+            "4096",
+            "--license",
+            "Apache-2.0",
+            "--org-mdm",
+        ])
+        .output()?;
+    assert!(!pin_mdm.status.success(), "expected --org-mdm denial");
+
+    let pin_wasm = srx_bin()
+        .args([
+            "hub",
+            "pin-check",
+            "--url",
+            "https://hub.sharbh.dev/objects/plugins-wasi/echo.wasm",
+            "--commit",
+            &commit,
+            "--sha256",
+            &sha,
+            "--bytes",
+            "4096",
+            "--license",
+            "Apache-2.0",
+        ])
+        .output()?;
+    assert!(!pin_wasm.status.success(), "expected .wasm denial");
+
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+#[test]
+fn srx_gateway_cli_verifies_attestations_parses_headers_and_enforces_pack_admission() -> TestResult
+{
+    // Valid attestation succeeds with expected JSON payload and ext_jcs.
+    let ver_ok = srx_bin()
+        .args([
+            "gateway",
+            "verify-attestation",
+            "--header",
+            GATEWAY_GOLDEN_HEADER,
+            "--key-id",
+            "gw-1",
+            "--pubkey",
+            GATEWAY_GOLDEN_PUBKEY,
+            "--request-id",
+            "req_0194",
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        ver_ok.status.success(),
+        "verify-attestation failed: {}",
+        String::from_utf8_lossy(&ver_ok.stderr)
+    );
+    let ver_val: Value = serde_json::from_slice(&ver_ok.stdout)?;
+    assert_eq!(ver_val.get("ok").and_then(Value::as_bool), Some(true));
+    assert_eq!(ver_val.get("key_id").and_then(Value::as_str), Some("gw-1"));
+    assert_eq!(
+        ver_val
+            .get("payload")
+            .and_then(|p| p.get("cost_micros"))
+            .and_then(Value::as_u64),
+        Some(1850)
+    );
+    assert!(
+        ver_val
+            .get("ext_jcs")
+            .and_then(Value::as_str)
+            .is_some_and(|s| s.contains("dpa-2026-01"))
+    );
+
+    // Revoked key and mismatched request ID must fail closed.
+    let revoked = srx_bin()
+        .args([
+            "gateway",
+            "verify-attestation",
+            "--header",
+            GATEWAY_GOLDEN_HEADER,
+            "--key-id",
+            "gw-1",
+            "--pubkey",
+            GATEWAY_GOLDEN_PUBKEY,
+            "--revoked-key",
+            "gw-1",
+        ])
+        .output()?;
+    assert!(!revoked.status.success(), "expected revoked key denial");
+
+    let mismatch = srx_bin()
+        .args([
+            "gateway",
+            "verify-attestation",
+            "--header",
+            GATEWAY_GOLDEN_HEADER,
+            "--key-id",
+            "gw-1",
+            "--pubkey",
+            GATEWAY_GOLDEN_PUBKEY,
+            "--request-id",
+            "req_wrong",
+        ])
+        .output()?;
+    assert!(!mismatch.status.success(), "expected request-id mismatch");
+
+    // Admission checks for pack vs metered modes.
+    for (args, expect_ok) in [
+        (
+            &[
+                "gateway",
+                "check-admission",
+                "--mode",
+                "pack",
+                "--active-streams",
+                "1",
+                "--json",
+            ][..],
+            true,
+        ),
+        (
+            &[
+                "gateway",
+                "check-admission",
+                "--mode",
+                "pack",
+                "--bulk-wave",
+                "--json",
+            ][..],
+            false,
+        ),
+        (
+            &[
+                "gateway",
+                "check-admission",
+                "--mode",
+                "pack",
+                "--active-streams",
+                "2",
+                "--json",
+            ][..],
+            false,
+        ),
+        (
+            &[
+                "gateway",
+                "check-admission",
+                "--mode",
+                "metered",
+                "--bulk-wave",
+                "--active-streams",
+                "10",
+                "--json",
+            ][..],
+            true,
+        ),
+    ] {
+        let out = srx_bin().args(args).output()?;
+        assert_eq!(
+            out.status.success(),
+            expect_ok,
+            "unexpected exit for {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let v: Value = serde_json::from_slice(&out.stdout)?;
+        assert_eq!(v.get("allowed").and_then(Value::as_bool), Some(expect_ok));
+    }
+
+    // Parse full canonical X-Srx-* response header file with embedded attestation verification.
+    let dir = std::env::temp_dir().join(format!("srx-platforms-gw-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&dir)?;
+    let good_headers = dir.join("headers.txt");
+    std::fs::write(
+        &good_headers,
+        format!(
+            "HTTP/1.1 200 OK\n\
+             X-Srx-Upstream-Provider: together\n\
+             x-srx-sticky-hit: true\n\
+             x-srx-zdr-assurance: contractual_dpa_pinned\n\
+             x-srx-cost-micros: 1850\n\
+             x-srx-quota-remaining-micros: 998150\n\
+             x-srx-quota-reset-at: 1800003600\n\
+             x-srx-quota-state: amber\n\
+             x-srx-limit-kind: rolling_5h\n\
+             x-srx-route-attestation: {GATEWAY_GOLDEN_HEADER}\n"
+        ),
+    )?;
+    let parse_ok = srx_bin()
+        .args(["gateway", "parse-headers", "--file"])
+        .arg(&good_headers)
+        .args([
+            "--key-id",
+            "gw-1",
+            "--pubkey",
+            GATEWAY_GOLDEN_PUBKEY,
+            "--request-id",
+            "req_0194",
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        parse_ok.status.success(),
+        "parse-headers failed: {}",
+        String::from_utf8_lossy(&parse_ok.stderr)
+    );
+    let meta: Value = serde_json::from_slice(&parse_ok.stdout)?;
+    assert_eq!(
+        meta.get("upstream_provider").and_then(Value::as_str),
+        Some("together")
+    );
+    assert_eq!(meta.get("sticky_hit").and_then(Value::as_bool), Some(true));
+    assert_eq!(meta.get("zdr_assurance").and_then(Value::as_u64), Some(0));
+    assert_eq!(meta.get("cost_micros").and_then(Value::as_u64), Some(1850));
+    assert_eq!(
+        meta.get("quota_state").and_then(Value::as_str),
+        Some("amber")
+    );
+    assert_eq!(meta.get("limit_kind").and_then(Value::as_u64), Some(1));
+
+    // Tampered attestation inside headers file must fail closed.
+    let mut bad_att = GATEWAY_GOLDEN_HEADER.to_owned();
+    if let Some(last) = bad_att.pop() {
+        bad_att.push(if last == '9' { '8' } else { '9' });
+    }
+    let bad_headers = dir.join("bad_headers.txt");
+    std::fs::write(
+        &bad_headers,
+        format!("x-srx-route-attestation: {bad_att}\n"),
+    )?;
+    let parse_bad = srx_bin()
+        .args(["gateway", "parse-headers", "--file"])
+        .arg(&bad_headers)
+        .args(["--key-id", "gw-1", "--pubkey", GATEWAY_GOLDEN_PUBKEY])
+        .output()?;
+    assert!(
+        !parse_bad.status.success(),
+        "expected tampered attestation header denial"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}
