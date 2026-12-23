@@ -8,16 +8,20 @@ use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::{
     ApprovalDecideReq, BrowserActReq, BrowserAddToChatReq, BrowserLogsPayload, BrowserLogsReq,
     BrowserNavigateReq, BrowserOpenReq, BrowserSelectionPayload, BrowserSnapshotPayload,
-    BrowserSnapshotReq, CustomizationEntryDto, CustomizationListResp, GateRecord, GateResolveReq,
-    GateResolveResp, IndexStatusResp, LearnApplyReq, LearnApplyResp, LearnDraftReq, LearnDraftResp,
-    LiveSessionInfo, LoopStartRequest, LoopStartResponse, McpCallReq, McpCallResp, McpGrantDto,
-    McpGrantReq, McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq,
-    McpRevokeResp, McpStatusResp, PairApproveReq, PairCreateReq, PairRevokeReq, PairedDeviceRecord,
-    PendingApprovalRecord, PlanGetResponse, PlanListResponse, PlanMutationOp, PlanMutationResponse,
-    RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq, ScheduleCreateReq,
-    ScheduleIdReq, ScheduleRecord, ScheduleToggleReq, SessionForkReq, SessionForkResp,
-    SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SubagentDto,
-    SubagentKillReq, SubagentKillResp, SubagentMessageReq, SubagentMessageResp, SubagentSpawnReq,
+    BrowserSnapshotReq, ChatCompactReq, ChatCompactResp, ChatPromptReq, ChatPromptResp,
+    ChatRevertReq, ChatRevertResp, ChatSessionCreateReq, ChatSessionDetailResp, ChatSessionIdReq,
+    ChatSessionRecord, CustomizationEntryDto, CustomizationListResp, DiffCommentAddReq,
+    DiffCommentListReq, DiffCommentRecord, GateRecord, GateResolveReq, GateResolveResp,
+    IndexStatusResp, LearnApplyReq, LearnApplyResp, LearnDraftReq, LearnDraftResp, LiveSessionInfo,
+    LoopStartRequest, LoopStartResponse, MachineManageReq, MachineRecord, McpCallReq, McpCallResp,
+    McpGrantDto, McpGrantReq, McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp,
+    McpRevokeReq, McpRevokeResp, McpStatusResp, PairApproveReq, PairCreateReq, PairRevokeReq,
+    PairedDeviceRecord, PendingApprovalRecord, PinSyncReq, PinSyncResp, PlanGetResponse,
+    PlanListResponse, PlanMutationOp, PlanMutationResponse, RelayProbeResp, RelayStatusResp,
+    RunCreateReq, RunRecord, RunUpdateReq, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord,
+    ScheduleToggleReq, SessionForkReq, SessionForkResp, SessionKillReq, SessionReadReq,
+    SessionReadResp, SessionSpawnReq, SessionWriteReq, SubagentDto, SubagentKillReq,
+    SubagentKillResp, SubagentMessageReq, SubagentMessageResp, SubagentSpawnReq,
     SwarmEventSubscribeRequest, SwarmPushEvent, ThreadArchiveReq, ThreadCheckpointCreateReq,
     ThreadCheckpointListReq, ThreadCheckpointRecord, ThreadCheckpointRevertReq,
     ThreadCheckpointRevertResp, ThreadCreateReq, ThreadHandoffReq, ThreadHandoffResp,
@@ -931,7 +935,7 @@ mod unix {
         sanitize_mcp_grant, sanitize_mcp_grants_list, sanitize_mcp_probe, sanitize_mcp_status,
         sanitize_pair_record, sanitize_schedule_record, sanitize_session_fork,
         sanitize_subagent_dto, sanitize_terminal_output, sanitize_usage_summary,
-        truncate_utf8_bytes,
+        truncate_utf8_bytes, validate_identifier,
     };
     use crate::error::WebError;
     use serde::de::DeserializeOwned;
@@ -955,17 +959,20 @@ mod unix {
         CMD_THREAD_SWITCH_MODEL, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS,
         CMD_WORKTREE_COMMIT, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
         CMD_WORKTREE_PR_DRAFT, CMD_WORKTREE_PUSH, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD,
-        CustomizationListResp, GateListReq, GateRecord, GateResolveReq, GateResolveResp,
+        ChatCompactReq, ChatCompactResp, ChatPromptReq, ChatPromptResp, ChatRevertReq,
+        ChatRevertResp, ChatSessionCreateReq, ChatSessionDetailResp, ChatSessionIdReq,
+        ChatSessionRecord, CustomizationListResp, DiffCommentAddReq, DiffCommentListReq,
+        DiffCommentRecord, GateListReq, GateRecord, GateResolveReq, GateResolveResp,
         IndexStatusResp, LearnApplyReq, LearnApplyResp, LearnDraftReq, LearnDraftResp,
-        LiveSessionInfo, LocalRpcClient, McpCallReq, McpCallResp, McpGrantDto, McpGrantReq,
-        McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq,
-        McpRevokeResp, McpStatusResp, PairApproveReq, PairCreateReq, PairRevokeReq,
-        PairedDeviceRecord, PendingApprovalRecord, PlanGetRequest, PlanGetResponse,
-        PlanListResponse, PlanMutationOp, PlanMutationResponse, RelayProbeResp, RelayStatusResp,
-        RunCreateReq, RunRecord, RunUpdateReq, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord,
-        ScheduleToggleReq, SessionForkReq, SessionForkResp, SessionKillReq, SessionReadReq,
-        SessionReadResp, SessionSpawnReq, SessionWriteReq, SocketPlane, SubagentDto,
-        SubagentKillReq, SubagentKillResp, SubagentMessageReq, SubagentMessageResp,
+        LiveSessionInfo, LocalRpcClient, MachineManageReq, MachineRecord, McpCallReq, McpCallResp,
+        McpGrantDto, McpGrantReq, McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp,
+        McpRevokeReq, McpRevokeResp, McpStatusResp, PairApproveReq, PairCreateReq, PairRevokeReq,
+        PairedDeviceRecord, PendingApprovalRecord, PinSyncReq, PinSyncResp, PlanGetRequest,
+        PlanGetResponse, PlanListResponse, PlanMutationOp, PlanMutationResponse, RelayProbeResp,
+        RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq, ScheduleCreateReq, ScheduleIdReq,
+        ScheduleRecord, ScheduleToggleReq, SessionForkReq, SessionForkResp, SessionKillReq,
+        SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SocketPlane,
+        SubagentDto, SubagentKillReq, SubagentKillResp, SubagentMessageReq, SubagentMessageResp,
         SubagentSpawnReq, ThreadArchiveReq, ThreadCheckpointCreateReq, ThreadCheckpointListReq,
         ThreadCheckpointRecord, ThreadCheckpointRevertReq, ThreadCheckpointRevertResp,
         ThreadCreateReq, ThreadHandoffReq, ThreadHandoffResp, ThreadQueueItem, ThreadQueueListReq,
@@ -2181,6 +2188,121 @@ mod unix {
         let mut rec: PairedDeviceRecord = call_json(&mut client, CMD_PAIR_APPROVE, &body)?;
         sanitize_pair_record(&mut rec, true);
         Ok(rec)
+    }
+
+    pub fn list_chat_sessions(state_dir: &Path) -> Result<Vec<ChatSessionRecord>, WebError> {
+        let mut client = connect(state_dir)?;
+        let mut rows: Vec<ChatSessionRecord> =
+            call_json(&mut client, srx_proto::CMD_CHAT_SESSION_LIST, &[])?;
+        rows.truncate(MAX_DAEMON_ITEMS);
+        Ok(rows)
+    }
+
+    pub fn create_chat_session(
+        state_dir: &Path,
+        req: &ChatSessionCreateReq,
+    ) -> Result<ChatSessionRecord, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid chat session payload: {e}")))?;
+        call_json(&mut client, srx_proto::CMD_CHAT_SESSION_CREATE, &body)
+    }
+
+    pub fn get_chat_session(
+        state_dir: &Path,
+        req: &ChatSessionIdReq,
+    ) -> Result<ChatSessionDetailResp, WebError> {
+        validate_identifier(&req.session_id, "session_id")?;
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid chat session id payload: {e}")))?;
+        call_json(&mut client, srx_proto::CMD_CHAT_SESSION_GET, &body)
+    }
+
+    pub fn chat_prompt(state_dir: &Path, req: &ChatPromptReq) -> Result<ChatPromptResp, WebError> {
+        validate_identifier(&req.session_id, "session_id")?;
+        let matcher = LinearSecretMatcher::new();
+        let mut clean = req.clone();
+        clean.prompt = matcher.redact(&req.prompt).0;
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(&clean)
+            .map_err(|e| WebError::BadRequest(format!("Invalid chat prompt payload: {e}")))?;
+        let mut resp: ChatPromptResp = call_json(&mut client, srx_proto::CMD_CHAT_PROMPT, &body)?;
+        resp.assistant_text = matcher.redact(&resp.assistant_text).0;
+        Ok(resp)
+    }
+
+    pub fn chat_revert(state_dir: &Path, req: &ChatRevertReq) -> Result<ChatRevertResp, WebError> {
+        validate_identifier(&req.session_id, "session_id")?;
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid chat revert payload: {e}")))?;
+        call_json(&mut client, srx_proto::CMD_CHAT_REVERT, &body)
+    }
+
+    pub fn chat_compact(
+        state_dir: &Path,
+        req: &ChatCompactReq,
+    ) -> Result<ChatCompactResp, WebError> {
+        validate_identifier(&req.session_id, "session_id")?;
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid chat compact payload: {e}")))?;
+        call_json(&mut client, srx_proto::CMD_CHAT_COMPACT, &body)
+    }
+
+    pub fn sync_pins(state_dir: &Path, req: &PinSyncReq) -> Result<PinSyncResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid pin sync payload: {e}")))?;
+        call_json(&mut client, srx_proto::CMD_PIN_SYNC, &body)
+    }
+
+    pub fn list_diff_comments(
+        state_dir: &Path,
+        req: &DiffCommentListReq,
+    ) -> Result<Vec<DiffCommentRecord>, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid diff comment list payload: {e}")))?;
+        let mut rows: Vec<DiffCommentRecord> =
+            call_json(&mut client, srx_proto::CMD_DIFF_COMMENT_LIST, &body)?;
+        rows.truncate(MAX_DAEMON_ITEMS);
+        Ok(rows)
+    }
+
+    pub fn add_diff_comment(
+        state_dir: &Path,
+        req: &DiffCommentAddReq,
+    ) -> Result<DiffCommentRecord, WebError> {
+        let matcher = LinearSecretMatcher::new();
+        let mut clean = req.clone();
+        clean.body = matcher.redact(&req.body).0;
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(&clean)
+            .map_err(|e| WebError::BadRequest(format!("Invalid diff comment payload: {e}")))?;
+        call_json(&mut client, srx_proto::CMD_DIFF_COMMENT_ADD, &body)
+    }
+
+    pub fn list_machines(state_dir: &Path) -> Result<Vec<MachineRecord>, WebError> {
+        let mut client = connect(state_dir)?;
+        let mut rows: Vec<MachineRecord> =
+            call_json(&mut client, srx_proto::CMD_MACHINE_LIST, &[])?;
+        rows.truncate(MAX_DAEMON_ITEMS);
+        Ok(rows)
+    }
+
+    pub fn manage_machine(
+        state_dir: &Path,
+        req: &MachineManageReq,
+    ) -> Result<Vec<MachineRecord>, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid machine manage payload: {e}")))?;
+        let mut rows: Vec<MachineRecord> =
+            call_json(&mut client, srx_proto::CMD_MACHINE_MANAGE, &body)?;
+        rows.truncate(MAX_DAEMON_ITEMS);
+        Ok(rows)
     }
 }
 
@@ -3451,6 +3573,195 @@ pub fn apply_daemon_learn(
     #[cfg(unix)]
     {
         unix::apply_learn(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Lists durable OpenCode chat sessions (`0x0081`).
+pub fn list_daemon_chat_sessions(state_dir: &Path) -> Result<Vec<ChatSessionRecord>, WebError> {
+    #[cfg(unix)]
+    {
+        unix::list_chat_sessions(state_dir)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = state_dir;
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Creates a durable OpenCode chat session (`0x0080`).
+pub fn create_daemon_chat_session(
+    state_dir: &Path,
+    req: &ChatSessionCreateReq,
+) -> Result<ChatSessionRecord, WebError> {
+    #[cfg(unix)]
+    {
+        unix::create_chat_session(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Reads one durable OpenCode chat session with nodes and inbox (`0x0082`).
+pub fn get_daemon_chat_session(
+    state_dir: &Path,
+    req: &ChatSessionIdReq,
+) -> Result<ChatSessionDetailResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::get_chat_session(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Sends a secret-redacted OpenCode prompt or read-only `/btw` query (`0x0087`).
+pub fn send_daemon_chat_prompt(
+    state_dir: &Path,
+    req: &ChatPromptReq,
+) -> Result<ChatPromptResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::chat_prompt(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Executes two-phase OpenCode chat revert (`0x008A`).
+pub fn revert_daemon_chat(
+    state_dir: &Path,
+    req: &ChatRevertReq,
+) -> Result<ChatRevertResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::chat_revert(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Compacts older OpenCode chat turns (`0x008B`).
+pub fn compact_daemon_chat(
+    state_dir: &Path,
+    req: &ChatCompactReq,
+) -> Result<ChatCompactResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::chat_compact(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Synchronizes pinned session order across desktop, web, and mobile (`0x008C`).
+pub fn sync_daemon_pins(state_dir: &Path, req: &PinSyncReq) -> Result<PinSyncResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::sync_pins(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Lists hash-anchored diff comments (`0x008E`).
+pub fn list_daemon_diff_comments(
+    state_dir: &Path,
+    req: &DiffCommentListReq,
+) -> Result<Vec<DiffCommentRecord>, WebError> {
+    #[cfg(unix)]
+    {
+        unix::list_diff_comments(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Adds one secret-redacted hash-anchored diff comment (`0x008D`).
+pub fn add_daemon_diff_comment(
+    state_dir: &Path,
+    req: &DiffCommentAddReq,
+) -> Result<DiffCommentRecord, WebError> {
+    #[cfg(unix)]
+    {
+        unix::add_diff_comment(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Lists configured remote SSH/WSL/relay machines (`0x0095`).
+pub fn list_daemon_machines(state_dir: &Path) -> Result<Vec<MachineRecord>, WebError> {
+    #[cfg(unix)]
+    {
+        unix::list_machines(state_dir)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = state_dir;
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Adds, updates, or removes a remote SSH/WSL/relay machine (`0x0096`).
+pub fn manage_daemon_machine(
+    state_dir: &Path,
+    req: &MachineManageReq,
+) -> Result<Vec<MachineRecord>, WebError> {
+    #[cfg(unix)]
+    {
+        unix::manage_machine(state_dir, req)
     }
     #[cfg(not(unix))]
     {

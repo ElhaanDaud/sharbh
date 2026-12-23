@@ -2523,4 +2523,274 @@ done\n",
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);
     }
+
+    #[test]
+    fn opencode_web_routes_rbac_chat_btw_pins_diffs_and_machines() {
+        let srxd_bin = find_srxd();
+        let state_dir = temp_dir("oc-web-s");
+        let work_dir = temp_dir("oc-web-w");
+
+        let _srxd = ChildGuard(
+            Command::new(&srxd_bin)
+                .args([
+                    "--state-dir",
+                    &state_dir.to_string_lossy(),
+                    "--workspace",
+                    &work_dir.to_string_lossy(),
+                ])
+                .spawn()
+                .unwrap_or_else(|e| panic!("spawn srxd: {e}")),
+        );
+        let sock_path = state_dir.join("client.sock");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !sock_path.exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(25));
+        }
+        assert!(sock_path.exists(), "srxd client.sock did not appear");
+
+        let server = Arc::new(
+            WebServer::bind(WebSecurityConfig {
+                bind: "127.0.0.1:0".to_owned(),
+                root_dir: None,
+                workspace_dir: Some(work_dir.clone()),
+                state_dir: Some(state_dir.clone()),
+                relay_urls: Vec::new(),
+                egress: EgressTier::AirgapLocal,
+                allow_remote: false,
+            })
+            .unwrap_or_else(|e| panic!("bind web server: {e}")),
+        );
+        let addr = server.local_addr();
+
+        // Operator + Observer sessions.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let op_page = send_http(addr, "POST", "/pair/local", &[], "");
+        let _ = h.join();
+        assert_eq!(op_page.status, 200);
+        let op_bearer = format!("Bearer {}", extract_form_token(&op_page.body));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let inv = send_http(
+            addr,
+            "POST",
+            "/api/v1/workspace/invite",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"role":"Observer"}"#,
+        );
+        let _ = h.join();
+        let inv_json: Value = serde_json::from_str(&inv.body).unwrap_or_default();
+        let handoff = inv_json["handoff_path"].as_str().unwrap_or("").to_owned();
+        let h = spawn_one_shot(Arc::clone(&server));
+        let obs_page = send_http(addr, "POST", &handoff, &[], "");
+        let _ = h.join();
+        let obs_bearer = format!("Bearer {}", extract_form_token(&obs_page.body));
+
+        // Observer denied on mutating routes (403).
+        for (path, body) in [
+            ("/api/v1/daemon/chat/sessions", "{}"),
+            (
+                "/api/v1/daemon/chat/prompt",
+                r#"{"session_id":"00000000-0000-0000-0000-000000000001","prompt":"hi"}"#,
+            ),
+            (
+                "/api/v1/daemon/chat/revert",
+                r#"{"session_id":"00000000-0000-0000-0000-000000000001","phase":3}"#,
+            ),
+            (
+                "/api/v1/daemon/chat/compact",
+                r#"{"session_id":"00000000-0000-0000-0000-000000000001"}"#,
+            ),
+            ("/api/v1/daemon/pins", r#"{"action":1,"session_ids":[]}"#),
+            (
+                "/api/v1/daemon/diffs/comments",
+                r#"{"file_path":"a.rs","content_hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","line_start":1,"line_end":1,"author":"u","body":"x"}"#,
+            ),
+            (
+                "/api/v1/daemon/machines",
+                r#"{"action":"add","label":"m1","transport":"ssh","host":"m1.local"}"#,
+            ),
+        ] {
+            let h = spawn_one_shot(Arc::clone(&server));
+            let r = send_http(
+                addr,
+                "POST",
+                path,
+                &[
+                    ("Content-Type", "application/json"),
+                    ("Authorization", &obs_bearer),
+                ],
+                body,
+            );
+            let _ = h.join();
+            assert_eq!(r.status, 403, "{path}: {}", r.body);
+        }
+
+        // Operator creates session, sends secret-scrubbed prompt, checks /btw zero mutation.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let created = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/chat/sessions",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            "{}",
+        );
+        let _ = h.join();
+        assert_eq!(created.status, 200, "{}", created.body);
+        let sid = serde_json::from_str::<Value>(&created.body).unwrap_or_default()["session_id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        assert!(!sid.is_empty());
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let prompted = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/chat/prompt",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            &json!({
+                "session_id": sid,
+                "prompt": "test sk-1234567890abcdefghijklmnop"
+            })
+            .to_string(),
+        );
+        let _ = h.join();
+        assert_eq!(prompted.status, 200, "{}", prompted.body);
+        assert!(
+            !prompted.body.contains("sk-1234567890abcdefghijklmnop"),
+            "secret leaked in prompt response"
+        );
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let before = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/chat/sessions/get",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            &json!({ "session_id": sid }).to_string(),
+        );
+        let _ = h.join();
+        let before_nodes = serde_json::from_str::<Value>(&before.body).unwrap_or_default()["nodes"]
+            .as_array()
+            .map_or(0, Vec::len);
+
+        // Observer IS allowed read-only `btw: true` prompt with zero mutation.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let btw = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/chat/prompt",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &obs_bearer),
+            ],
+            &json!({
+                "session_id": sid,
+                "prompt": "read only question",
+                "btw": true
+            })
+            .to_string(),
+        );
+        let _ = h.join();
+        assert_eq!(btw.status, 200, "{}", btw.body);
+        assert!(btw.body.contains("\"btw\":true"));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let after = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/chat/sessions/get",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            &json!({ "session_id": sid }).to_string(),
+        );
+        let _ = h.join();
+        let after_nodes = serde_json::from_str::<Value>(&after.body).unwrap_or_default()["nodes"]
+            .as_array()
+            .map_or(0, Vec::len);
+        assert_eq!(after_nodes, before_nodes);
+
+        // Compact, revert, pins, diffs, machines.
+        for (method, path, body) in [
+            ("GET", "/api/v1/daemon/chat/sessions", String::new()),
+            (
+                "POST",
+                "/api/v1/daemon/chat/compact",
+                json!({ "session_id": sid }).to_string(),
+            ),
+            (
+                "POST",
+                "/api/v1/daemon/chat/revert",
+                json!({ "session_id": sid, "phase": 3 }).to_string(),
+            ),
+            (
+                "POST",
+                "/api/v1/daemon/pins",
+                json!({ "action": 1, "session_ids": [sid] }).to_string(),
+            ),
+            ("GET", "/api/v1/daemon/pins", String::new()),
+            (
+                "POST",
+                "/api/v1/daemon/diffs/comments",
+                json!({
+                    "file_path": "src/main.rs",
+                    "content_hash": "b".repeat(64),
+                    "line_start": 2,
+                    "line_end": 4,
+                    "author": "op",
+                    "body": "ok sk-1234567890abcdefghijklmnop"
+                })
+                .to_string(),
+            ),
+            ("GET", "/api/v1/daemon/diffs/comments", String::new()),
+            (
+                "POST",
+                "/api/v1/daemon/machines",
+                json!({
+                    "action": "add",
+                    "label": "box1",
+                    "transport": "ssh",
+                    "host": "box1.local"
+                })
+                .to_string(),
+            ),
+            ("GET", "/api/v1/daemon/machines", String::new()),
+        ] {
+            let h = spawn_one_shot(Arc::clone(&server));
+            let r = send_http(
+                addr,
+                method,
+                path,
+                &[
+                    ("Content-Type", "application/json"),
+                    ("Authorization", &op_bearer),
+                ],
+                &body,
+            );
+            let _ = h.join();
+            assert_eq!(r.status, 200, "{method} {path}: {}", r.body);
+            assert!(
+                !r.body.contains("sk-1234567890abcdefghijklmnop"),
+                "secret leaked on {method} {path}"
+            );
+        }
+
+        drop(_srxd);
+        let _ = fs::remove_dir_all(&state_dir);
+        let _ = fs::remove_dir_all(&work_dir);
+    }
 }
