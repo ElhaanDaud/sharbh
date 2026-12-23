@@ -960,3 +960,7 @@ pub trait RelayPushTransport: Send + Sync {
 | [`10.21437/interspeech.2025-2660`](https://doi.org/10.21437/interspeech.2025-2660) | `validate` | [voice](../research/voice.md) | Triadic multi-party VAP guides multi-speaker `srx-vad` turn-taking evaluation. |
 | [`10.1109/vlhcc.2006.9`](https://doi.org/10.1109/vlhcc.2006.9) | `counterpoint` | [voice](../research/voice.md) | Speech-programming friction limits `srx-voice` to high-level commands and intent review. |
 | [`10.1109/milcom67113.2026.11820137`](https://doi.org/10.1109/milcom67113.2026.11820137) | `threat` | [transport](../research/transport.md) | Hub key-swapping risks require untrusted `srx-relay` with pinned `NodeID` and `SAS` checks. |
+| [`2304.06795`](https://arxiv.org/abs/2304.06795) | `adopt` | [voice](../research/voice.md) | Token-and-Duration Transducers accelerate local `Parakeet` streaming speech decoding. |
+| [`2410.00037v2`](https://arxiv.org/abs/2410.00037v2) | `adopt` | [voice](../research/voice.md) | Moshi full-duplex speech-text modeling sets real-time dialogue latency targets. |
+| [`2005.08100v1`](https://arxiv.org/abs/2005.08100v1) | `adopt` | [voice](../research/voice.md) | Conformer encoder blocks underpin low-WER local speech recognition workers. |
+| [`2612.05869v1`](https://arxiv.org/abs/2612.05869v1) | `counterpoint` | [voice](../research/voice.md) | TurnBench v1 audit requires validating `srx-vad` barge-in on held-out multi-speaker flows. |

@@ -71,3 +71,16 @@ See [voice.md](./voice.md) for full `srx-voice` (`v0.4.0`) contracts. Default ac
 * Run `turmoil` partition tests proving deterministic `loro` convergence across offline edits to docs, issues, and boards.
 * Confirm `BlobSwarm` rejects any private manifest missing `private=1` and emits zero public DHT packets under `Airgap-Local`.
 * Verify `srx-voice` stays under `15 MB` RSS while idle on VAD and blocks unconfirmed `Non-Reversible` actions.
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Feature Grounding |
+| :--- | :--- | :--- | :--- |
+| [`2305.00583v3`](https://arxiv.org/abs/2305.00583v3) | `adopt` | [crdt](../research/crdt.md) | Fugue maximal non-interleaving guides concurrent collaborative text inserts in `loro`. |
+| [`10.1109/TPDS.2021.3118603`](https://doi.org/10.1109/tpds.2021.3118603) | `adopt` | [crdt](../research/crdt.md) | Cycle-free replicated tree moves ground collaborative workspace layout sync. |
+| [`10.1145/3517209.3524041`](https://doi.org/10.1145/3517209.3524041) | `validate` | [crdt](../research/crdt.md) | Invariant-preserving merge-or-fork boundaries pair CRDT sync with Git and `Refinery`. |
+| [`2606.31759v2`](https://arxiv.org/abs/2606.31759v2) | `threat` | [crdt](../research/crdt.md) | Post-compromise revocation uses epoch keys without breaking shared causal history. |
+| [`2604.23560v1`](https://arxiv.org/abs/2604.23560v1) | `validate` | [crdt](../research/crdt.md) | Local-first access-control verification maps epoch rules to `Cedar` policies and property tests. |
+| [`10.1016/j.jpdc.2017.08.003`](https://doi.org/10.1016/j.jpdc.2017.08.003) | `adopt` | [crdt](../research/crdt.md) | Delta-state CRDTs ground compact incremental `DeltaDB` synchronization. |

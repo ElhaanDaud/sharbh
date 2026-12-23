@@ -60,6 +60,9 @@ Re-open this decision for `srx-search` or an isolated `tantivy` worker if FTS5 p
 | [`10.1145/1571941.1572114`](https://doi.org/10.1145/1571941.1572114) | `adopt` | [memory](../research/memory.md) | Reciprocal Rank Fusion merges lexical, vector, and symbol rankings without score calibration. |
 | [`2303.12570v3`](https://arxiv.org/abs/2303.12570v3) | `baseline` | [memory](../research/memory.md) | RepoCoder defines iterative repository retrieval baselines for code completion tasks. |
 | [`2612.21797v1`](https://arxiv.org/abs/2612.21797v1) | `validate` | [memory](../research/memory.md) | Retrieval-to-prompt diagnostics expose context loss between ranked chunks and final prompts. |
+| [`10.1561/1500000019`](https://doi.org/10.1561/1500000019) | `adopt` | [memory](../research/memory.md) | BM25 probabilistic lexical scoring grounds SQLite `FTS5` code and doc search. |
+| [`10.1109/TSE.2005.72`](https://doi.org/10.1109/tse.2005.72) | `adopt` | [memory](../research/memory.md) | Version-history co-change mining guides symbol and file retrieval ranking. |
+| [`2611.20455v1`](https://arxiv.org/abs/2611.20455v1) | `counterpoint` | [memory](../research/memory.md) | Embeddings-vs-grep audit keeps lexical grep and `FTS5` first-class alongside vectors. |
 
 ## Cross-References
 

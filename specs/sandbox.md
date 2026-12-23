@@ -1065,3 +1065,5 @@ CI enforces every row below before merging changes to `srx-policy`, `srx-sandbox
 | [`2611.29546v1`](https://arxiv.org/abs/2611.29546v1) | `threat` | [terminal](../research/terminal.md) | ParseGap requires eliminating double-parsing inside `AgentPolicyGate` and shell execution. |
 | [`2402.01030v4`](https://arxiv.org/abs/2402.01030v4) | `adopt` | [agents](../research/agents.md) | CodeAct requires isolating programmatic tool calling inside capability-gated `srx-wasm`. |
 | [`2407.16741v3`](https://arxiv.org/abs/2407.16741v3) | `adopt` | [agents](../research/agents.md) | OpenHands grounds strict separation between agent logic and sandboxed execution lanes. |
+| [`2612.13381v1`](https://arxiv.org/abs/2612.13381v1) | `threat` | [memory](../research/memory.md) | Stealthily poisoned memory motivates provenance tagging and taint-aware memory isolation. |
+| [`2612.21492v1`](https://arxiv.org/abs/2612.21492v1) | `threat` | [memory](../research/memory.md) | Uproot re-derivation attacks require redacting sensitive facts across all derived caches. |

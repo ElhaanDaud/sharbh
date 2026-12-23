@@ -1171,3 +1171,6 @@ pub trait ForgeProvider: Send + Sync + 'static {
 | [`2405.15793v3`](https://arxiv.org/abs/2405.15793v3) | `adopt` | [agents](../research/agents.md) | SWE-agent grounds compact file-view, AST-skeleton, and edit-feedback agent interfaces. |
 | [`2402.01030v4`](https://arxiv.org/abs/2402.01030v4) | `adopt` | [agents](../research/agents.md) | CodeAct motivates composable programmatic tool calls inside sandboxed workers. |
 | [`2407.16741v3`](https://arxiv.org/abs/2407.16741v3) | `adopt` | [agents](../research/agents.md) | OpenHands guides decoupled action and observation envelopes between agent and sandbox. |
+| [`2501.13956`](https://arxiv.org/abs/2501.13956) | `adopt` | [memory](../research/memory.md) | Zep temporal knowledge graph informs event-timestamped agent memory in `srx-kernel.db`. |
+| [`2310.08560v2`](https://arxiv.org/abs/2310.08560v2) | `baseline` | [memory](../research/memory.md) | MemGPT hierarchical memory paging provides an OS-style context management baseline. |
+| [`2611.36401v1`](https://arxiv.org/abs/2611.36401v1) | `validate` | [memory](../research/memory.md) | Provenance-gated memory benchmarks guide forgetting and repair overhead budgets. |

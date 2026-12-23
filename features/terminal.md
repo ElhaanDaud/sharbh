@@ -55,3 +55,5 @@
 | [`W1709547319`](https://openalex.org/W1709547319) | `adopt` | [terminal](../research/terminal.md) | Mosh motivates resilient state-synchronized reconnects across mobile links. |
 | [`10.1145/3371111`](https://doi.org/10.1145/3371111) | `adopt` | [terminal](../research/terminal.md) | Smoosh documents POSIX shell expansion divergences across implementations. |
 | [`2611.29546v1`](https://arxiv.org/abs/2611.29546v1) | `threat` | [terminal](../research/terminal.md) | ParseGap drives direct `execve` dispatch instead of double-parsed shell strings. |
+| [`2612.00693v1`](https://arxiv.org/abs/2612.00693v1) | `counterpoint` | [terminal](../research/terminal.md) | Leaderboard audit requires paired model-and-harness runs inside `srx-oracle` evaluations. |
+| [`2612.04874v1`](https://arxiv.org/abs/2612.04874v1) | `threat` | [terminal](../research/terminal.md) | Terminal reward-hacking findings reinforce blind holdout verifiers outside agent PTY visibility. |

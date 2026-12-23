@@ -63,3 +63,5 @@ flowchart LR
 | [`2303.05491v2`](https://arxiv.org/abs/2303.05491v2) | `adopt` | [verification](../research/verification.md) | Verus informs optional formal proof workflows for core Rust invariants. |
 | [`10.1145/351240.351266`](https://doi.org/10.1145/351240.351266) | `adopt` | [fuzzing](../research/fuzzing.md) | QuickCheck grounds property-based testing inside `srx-verify` suites. |
 | [`2511.16858v3`](https://arxiv.org/abs/2511.16858v3) | `threat` | [agents](../research/agents.md) | Test overfitting motivates strict `srx-oracle` blind holdout isolation. |
+| [`2612.11350v1`](https://arxiv.org/abs/2612.11350v1) | `baseline` | [fuzzing](../research/fuzzing.md) | `SWE-Fuzz` supplies a repository-level agentic fuzzing baseline for `srx-verify`. |
+| [`2308.04748v3`](https://arxiv.org/abs/2308.04748v3) | `baseline` | [fuzzing](../research/fuzzing.md) | `Fuzz4All` informs polyglot LLM-guided fuzz-input generation benchmarks. |

@@ -902,3 +902,7 @@ Every invariant below is mandatory and fail-closed.
 | [`10.1145/351240.351266`](https://doi.org/10.1145/351240.351266) | `adopt` | [fuzzing](../research/fuzzing.md) | QuickCheck grounds property-based testing and permanent counterexample seeds. |
 | [`10.1145/3830454.3832663`](https://doi.org/10.1145/3830454.3832663) | `adopt` | [fuzzing](../research/fuzzing.md) | PBFuzz informs directed fuzzing for reproducible proof-of-vulnerability checks. |
 | [`10.1109/sp54263.2024.00137`](https://doi.org/10.1109/sp54263.2024.00137) | `threat` | [fuzzing](../research/fuzzing.md) | Prudent fuzzing evaluation practices guard against noisy benchmark claims. |
+| [`10.1145/3133956.3134020`](https://doi.org/10.1145/3133956.3134020) | `adopt` | [fuzzing](../research/fuzzing.md) | Directed greybox fuzzing focuses mutation budgets on changed call-graph targets. |
+| [`10.1145/3243734.3243804`](https://doi.org/10.1145/3243734.3243804) | `counterpoint` | [fuzzing](../research/fuzzing.md) | Fuzzing evaluation pitfalls require multi-trial statistical reporting inside `srx-verify`. |
+| [`2604.12232v1`](https://arxiv.org/abs/2604.12232v1) | `threat` | [fuzzing](../research/fuzzing.md) | Chat-template fuzzing exposes prompt-framing jailbreaks that require out-of-band policy gates. |
+| [`2611.06358v2`](https://arxiv.org/abs/2611.06358v2) | `validate` | [fuzzing](../research/fuzzing.md) | Continuous fuzz-harness build repair informs automated harness health checks. |

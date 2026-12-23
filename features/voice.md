@@ -74,3 +74,5 @@ Full pass criteria live in [specs/collab.md](../specs/collab.md). Key gates test
 | [`10.1162/tacl.a.628`](https://doi.org/10.1162/tacl.a.628) | `validate` | [voice](../research/voice.md) | `VoiceBench` evaluates voice-assistant accuracy across spoken tasks. |
 | [`10.21437/interspeech.2025-2660`](https://doi.org/10.21437/interspeech.2025-2660) | `validate` | [voice](../research/voice.md) | Triadic multi-party VAP validates `srx-vad` turn-taking across multiple speakers. |
 | [`10.1109/vlhcc.2006.9`](https://doi.org/10.1109/vlhcc.2006.9) | `counterpoint` | [voice](../research/voice.md) | Empirical speech-programming friction favors high-level voice commands over character dictation. |
+| [`2612.10316v1`](https://arxiv.org/abs/2612.10316v1) | `threat` | [voice](../research/voice.md) | Cloak acoustic jailbreaks require tagging voice transcripts as low-trust input. |
+| [`2608.10405v1`](https://arxiv.org/abs/2608.10405v1) | `threat` | [voice](../research/voice.md) | Unbounded speech-generation DoS requires strict per-turn duration and wall-time caps. |

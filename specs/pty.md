@@ -836,3 +836,5 @@ These rules align `srx-pty` with Section 3.3.1, `PTY-18`, and [features/freeze.m
 | [`2511.16858v3`](https://arxiv.org/abs/2511.16858v3) | `threat` | [agents](../research/agents.md) | Test overfitting motivates blind holdout isolation outside agent PTY visibility. |
 | [`10.1145/3371111`](https://doi.org/10.1145/3371111) | `adopt` | [terminal](../research/terminal.md) | Smoosh shows POSIX quoting divergences and motivates typed plans over regex checks. |
 | [`2611.29546v1`](https://arxiv.org/abs/2611.29546v1) | `threat` | [terminal](../research/terminal.md) | ParseGap motivates single-interpretation typed argv dispatch via `execve` behind sandboxes. |
+| [`2608.03743v1`](https://arxiv.org/abs/2608.03743v1) | `adopt` | [terminal](../research/terminal.md) | Empirical TUI testing study motivates headless interactive keyboard regression suites. |
+| [`2507.05445v1`](https://arxiv.org/abs/2507.05445v1) | `threat` | [terminal](../research/terminal.md) | Computer-use vulnerability systematization backs OS isolation and approval gates around shells. |
