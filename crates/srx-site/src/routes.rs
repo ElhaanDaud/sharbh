@@ -460,6 +460,7 @@ fn page_shell_compact_with_meta(
 <span class=\"morph-cap morph-cap--f3\">F3 Balanced keeps subtle depth with static borders.</span>\
 <span class=\"morph-cap morph-cap--f4\">F4 Full unlocks frosted glass cards, specular highlights, radiant auras, and fast orbital glow.</span>\
 </p>\
+<a class=\"morph-pop-link\" href=\"{}\">Open Interactive Showcase &rarr;</a>\
 </div>\n\
 <main id=\"content\"><div class=\"container\">\n{body_html}\n</div></main>\n\
 <footer class=\"site-footer\"><div class=\"footer-bottom\"><div class=\"footer-inner\">\
@@ -486,6 +487,7 @@ fn page_shell_compact_with_meta(
         icon("moon"),
         icon("eye"),
         icon("github"),
+        html_escape(&resolver.href("/showcase/")),
         html_escape(&data.facts.version),
         html_escape(&short_sha),
         html_escape(&resolver.href(index_href.0)),
@@ -850,6 +852,7 @@ fn page_shell_with_meta(
 <span class=\"morph-cap morph-cap--f3\">F3 Balanced keeps subtle depth with static borders.</span>\n\
 <span class=\"morph-cap morph-cap--f4\">F4 Full unlocks frosted glass cards, specular highlights, radiant auras, and fast orbital glow.</span>\n\
 </p>\n\
+<a class=\"morph-pop-link\" href=\"{}\">Open Interactive Showcase &rarr;</a>\n\
 </div>\n\
 <main id=\"content\"><div class=\"container\">\n\
 {body_html}\n\
@@ -878,6 +881,7 @@ fn page_shell_with_meta(
         icon("moon"),
         icon("eye"),
         icon("github"),
+        html_escape(&resolver.href("/showcase/")),
     )
 }
 
@@ -1330,6 +1334,7 @@ fn build_llms_txt(data: &SiteData, p: &DocPrefix, resolver: &UrlResolver) -> Str
     for (route, label) in [
         ("/models/", "42-Provider Model Catalog"),
         ("/workflows/", "Multi-Surface Workflows"),
+        ("/showcase/", "Morph Fidelity Showcase"),
         ("/config/", "Settings & DX Reference"),
         ("/migrate/opencode/", "OpenCode Migration Guide"),
         ("/migrate/t3code/", "T3 Code Migration Guide"),
@@ -1374,6 +1379,38 @@ fn build_llms_full_txt(data: &SiteData) -> String {
         ));
     }
     llms_full
+}
+
+fn emit_showcase_route(
+    ctx: &ShellCtx<'_>,
+    data: &SiteData,
+    p: &DocPrefix,
+    pages: &mut BTreeMap<String, String>,
+) {
+    let morph_doc_href = ctx.resolver.href(&format!("{}/morph/", p.guides));
+    let adr_slug = data
+        .adr_docs
+        .iter()
+        .find(|d| d.rel_path == "adr/0021-morph.md")
+        .map_or("0021-morph", |d| d.slug.as_str());
+    let adr_href = ctx.resolver.href(&format!("{}/{adr_slug}/", p.adr));
+    let surfaces_href = ctx.resolver.href(&format!("{}/surfaces/", p.specs));
+    let body = crate::showcase::render_showcase_page(
+        ctx.resolver,
+        &morph_doc_href,
+        &adr_href,
+        &surfaces_href,
+    );
+    pages.insert(
+        "/showcase/".to_owned(),
+        page_shell(
+            ctx,
+            "/showcase/",
+            "Morph Fidelity Showcase",
+            "Interactive zero-JS showcase of Sharbh F0-F4 adaptive fidelity, Three-Zone Optical Graph, and uncapped VRR pacing.",
+            &body,
+        ),
+    );
 }
 
 fn emit_contain_routes(
@@ -1826,6 +1863,7 @@ fn build_gh_pages(
         emit_audit_dossiers(&ctx, data, &route_map, "/audit", "/guides/gtm/", pages)?;
     }
     emit_contain_routes(&ctx, data, &p, pages);
+    emit_showcase_route(&ctx, data, &p, pages);
     Ok(())
 }
 
@@ -3099,6 +3137,7 @@ fn build_website(
         emit_audit_dossiers(&ctx, data, &route_map, "/tools", "/docs/guides/gtm/", pages)?;
     }
     emit_contain_routes(&ctx, data, &p, pages);
+    emit_showcase_route(&ctx, data, &p, pages);
     Ok(())
 }
 

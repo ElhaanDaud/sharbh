@@ -16,6 +16,7 @@ pub mod manifest;
 pub mod markdown;
 pub mod pages_deploy;
 pub mod routes;
+pub mod showcase;
 pub mod theme;
 #[allow(dead_code)]
 #[path = "../../srx-icons/src/trinity_vectors.rs"]
