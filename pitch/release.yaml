@@ -1,0 +1,13 @@
+schema_version: 1
+tag: "pitch-v0.0.1-r1"
+version: "0.0.1"
+revision: 1
+sha256sums_digest: "df194596fbdc2cf23cd526a781a91d4ab37e82b1076f3b6bcea2f88935111502"
+pptx_file: "sharbh-pitch-0.0.1.pptx"
+pdf_file: "sharbh-pitch-0.0.1.pdf"
+narration_source: "Kokoro-82M INT8 (Apache-2.0) local neural narration"
+video_mp4: "a17bae610047153ae4bb8acc0793662104ae8916d5131e784988aa19e51dfc78-sharbh-pitch.mp4"
+audio_m4a: "153284bc4d2c1aa90a51af49688daf636ceff1bfb452937568c17ca83c0a1f6b-sharbh-pitch.m4a"
+audio_opus: "99251e309e03d24e13b59f3f5c3eefe6031c32732a3b331559acc7b44cfb195b-sharbh-pitch.opus"
+captions_vtt: "3534084e53544d48d5c1044e7dff56d68e6a82b83b3cb06ce9282c9178d233b5-captions.vtt"
+poster_png: "870e416d4b4c43ae5bb2bb163629adf2f32d56ac29a7f36f3ae4dead338cea50-poster.png"
