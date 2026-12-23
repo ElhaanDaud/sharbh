@@ -33,7 +33,7 @@ use sha2::{Digest, Sha256};
 use srx_editor::{KeymapMode, ModalEngine, ModalKey, TextBuffer};
 use srx_icons::theme::{Rgba8, ThemeId, ThemePolarity};
 use srx_kit::{
-    DiffReviewController, DiffScopeMode, PlanDagLayout, ReviewHunkEntry, SurfaceError,
+    DiffReviewController, DiffScopeMode, OverlayKind, PlanDagLayout, ReviewHunkEntry, SurfaceError,
     SwarmSlashCommand, UiIntent, WorkspaceMode, parse_mermaid_flowchart_to_board,
     parse_swarm_slash_command,
 };
@@ -409,6 +409,8 @@ pub enum InspectorTab {
 pub enum SettingsSection {
     #[default]
     Appearance,
+    Editor,
+    Agent,
     Pairing,
     Diagnostics,
     Report,
@@ -444,6 +446,9 @@ pub struct SharbhDesktopView {
     pub palette_selected: usize,
     pub settings_open: bool,
     pub settings_section: SettingsSection,
+    pub approval_capsule_open: bool,
+    pub approval_esc_hint_visible: bool,
+    pub ime_state: crate::gpui::input::TextInputImeState,
     pub term_selection: Option<((usize, usize), (usize, usize))>,
     pub term_dragging: bool,
     term_scroll_accum_px: f32,
@@ -602,6 +607,9 @@ impl SharbhDesktopView {
             palette_selected: 0,
             settings_open: false,
             settings_section: SettingsSection::Appearance,
+            approval_capsule_open: false,
+            approval_esc_hint_visible: false,
+            ime_state: crate::gpui::input::TextInputImeState::default(),
             term_selection: None,
             term_dragging: false,
             term_scroll_accum_px: 0.0,
@@ -1404,32 +1412,92 @@ impl SharbhDesktopView {
 
     /// Opens the `Cmd+K` Command Palette overlay while remembering prior focus.
     pub fn open_palette(&mut self) {
+        if self.approval_capsule_open {
+            return;
+        }
         if !self.palette_open && !self.settings_open {
             self.prior_input = self.active_input;
+        }
+        self.shell.overlays.dismiss(OverlayKind::Modal);
+        if !self.shell.overlays.contains(OverlayKind::Palette) {
+            self.shell.overlays.push(OverlayKind::Palette);
         }
         self.settings_open = false;
         self.palette_open = true;
         self.palette_query.clear();
         self.palette_selected = 0;
+        self.ime_state.clear();
         self.active_input = InputTarget::None;
     }
 
     /// Opens the `Settings` modal overlay while remembering prior focus.
     pub fn open_settings(&mut self) {
+        if self.approval_capsule_open {
+            return;
+        }
         if !self.palette_open && !self.settings_open {
             self.prior_input = self.active_input;
         }
+        self.shell.overlays.dismiss(OverlayKind::Palette);
+        if !self.shell.overlays.contains(OverlayKind::Modal) {
+            self.shell.overlays.push(OverlayKind::Modal);
+        }
         self.palette_open = false;
         self.settings_open = true;
-        self.active_input = InputTarget::None;
+        self.ime_state.clear();
+        self.active_input = InputTarget::SettingsSearch;
     }
 
     /// Closes palette and settings overlays and restores prior keyboard focus.
+    ///
+    /// Never dismisses a sealed `OverlayKind::ApprovalCard` (`VER-SURF-27`).
     pub fn close_overlays(&mut self) {
         if self.palette_open || self.settings_open {
+            self.shell.overlays.dismiss(OverlayKind::Palette);
+            self.shell.overlays.dismiss(OverlayKind::Modal);
             self.palette_open = false;
             self.settings_open = false;
+            self.ime_state.clear();
             self.active_input = self.prior_input;
+        }
+    }
+
+    /// Opens the sealed `Cedar` approval overlay (`SafetyCapsule`) without stealing prior focus.
+    pub fn open_approval_capsule(&mut self) {
+        if !self.palette_open && !self.settings_open && !self.approval_capsule_open {
+            self.prior_input = self.active_input;
+        }
+        self.shell.overlays.dismiss(OverlayKind::Palette);
+        self.shell.overlays.dismiss(OverlayKind::Modal);
+        self.palette_open = false;
+        self.settings_open = false;
+        if !self.shell.overlays.contains(OverlayKind::ApprovalCard) {
+            self.shell.overlays.push(OverlayKind::ApprovalCard);
+        }
+        self.approval_capsule_open = true;
+        self.approval_esc_hint_visible = false;
+        self.ime_state.clear();
+        self.active_input = InputTarget::None;
+    }
+
+    /// Minimizes the approval capsule back to the titlebar beacon without approving or denying.
+    pub fn minimize_approval_capsule(&mut self) {
+        if self.approval_capsule_open {
+            self.shell.overlays.dismiss(OverlayKind::ApprovalCard);
+            self.approval_capsule_open = false;
+            self.approval_esc_hint_visible = false;
+            self.ime_state.clear();
+            self.active_input = self.prior_input;
+            self.status_message = "Approval minimized to titlebar beacon (Alt+A).".to_owned();
+        }
+    }
+
+    /// Toggles the sealed `Cedar` approval overlay (`Alt+A`).
+    pub fn toggle_approval_capsule(&mut self) {
+        if self.approval_capsule_open {
+            self.minimize_approval_capsule();
+        } else {
+            self.open_approval_capsule();
         }
     }
 
@@ -2357,6 +2425,14 @@ impl SharbhDesktopView {
         let verb = if allow { "Approved" } else { "Denied" };
         self.status_message = format!("{verb} {approval_id}.");
         self.refresh_daemon();
+        let remaining = self
+            .shell
+            .live_state()
+            .pending_approval_count
+            .saturating_add(self.shell.live_state().open_gate_count);
+        if remaining == 0 && self.approval_capsule_open {
+            self.minimize_approval_capsule();
+        }
         Ok(())
     }
 
@@ -2372,6 +2448,14 @@ impl SharbhDesktopView {
             }))?;
         self.status_message = format!("Resolved gate {gate_id}: {decision}.");
         self.refresh_daemon();
+        let remaining = self
+            .shell
+            .live_state()
+            .pending_approval_count
+            .saturating_add(self.shell.live_state().open_gate_count);
+        if remaining == 0 && self.approval_capsule_open {
+            self.minimize_approval_capsule();
+        }
         Ok(())
     }
 
@@ -3434,7 +3518,36 @@ impl SharbhDesktopView {
         platform: bool,
         shift: bool,
     ) -> bool {
+        self.handle_key_input_full(key, key_char, ctrl, platform, shift, false)
+    }
+
+    /// Processes a normalized keystroke including `Shift` and `Alt` (`Alt+A` approval capsule).
+    pub fn handle_key_input_full(
+        &mut self,
+        key: &str,
+        key_char: Option<&str>,
+        ctrl: bool,
+        platform: bool,
+        shift: bool,
+        alt: bool,
+    ) -> bool {
         let lower_key = key.to_ascii_lowercase();
+
+        // Alt+A opens or minimizes the non-stealing Cedar approval capsule without deciding.
+        if alt && !ctrl && !platform && lower_key == "a" {
+            self.toggle_approval_capsule();
+            return true;
+        }
+
+        // Sealed ApprovalCard strictly blocks Esc (`VER-SURF-27`) and traps non-Alt+A focus.
+        if self.approval_capsule_open {
+            if lower_key == "escape" {
+                let _ = self.shell.overlays.handle_escape();
+                self.approval_esc_hint_visible = true;
+                self.status_message = crate::gpui::capsule::APPROVAL_ESC_MICRO_HINT.to_owned();
+            }
+            return true;
+        }
 
         // Modal overlays own keyboard input until dismissed with Escape.
         if self.palette_open {
@@ -3474,11 +3587,35 @@ impl SharbhDesktopView {
             return true;
         }
         if self.settings_open {
-            if lower_key == "escape" {
-                self.close_overlays();
-                return true;
+            match lower_key.as_str() {
+                "escape" => {
+                    self.close_overlays();
+                    return true;
+                }
+                "backspace" => {
+                    self.ag.settings_search.pop();
+                    return true;
+                }
+                _ if !ctrl && !platform => {
+                    let ch = match key_char {
+                        Some(c) if !c.is_empty() && !c.chars().any(char::is_control) => Some(c),
+                        _ if lower_key == "space" => Some(" "),
+                        _ if key.chars().count() == 1 && !key.chars().any(char::is_control) => {
+                            Some(key)
+                        }
+                        _ => None,
+                    };
+                    if let Some(chunk) = ch
+                        && self.ag.settings_search.len().saturating_add(chunk.len())
+                            <= MAX_INPUT_BUF_BYTES
+                    {
+                        self.ag.settings_search.push_str(chunk);
+                        return true;
+                    }
+                    return false;
+                }
+                _ => return false,
             }
-            return false;
         }
 
         // On macOS, Cmd (`platform`) drives workbench chrome so Ctrl+* reaches PTY raw.
@@ -8778,12 +8915,13 @@ impl Render for SharbhDesktopView {
                         return;
                     }
                 }
-                if this.handle_key_input_with_modifiers(
+                if this.handle_key_input_full(
                     &ks.key,
                     ks.key_char.as_deref(),
                     ks.modifiers.control,
                     ks.modifiers.platform,
                     ks.modifiers.shift,
+                    ks.modifiers.alt,
                 ) {
                     cx.notify();
                 }
@@ -8832,7 +8970,9 @@ impl Render for SharbhDesktopView {
             .child(middle)
             .child(crate::gpui::chrome::render_status_bar(self, cx));
 
-        if self.palette_open {
+        if self.approval_capsule_open {
+            root = root.child(crate::gpui::capsule::render_approval_capsule(self, cx));
+        } else if self.palette_open {
             root = root.child(crate::gpui::palette::render_palette(self, cx));
         } else if self.settings_open {
             root = root.child(crate::gpui::palette::render_settings(self, cx));
@@ -9898,5 +10038,56 @@ diff --git a/src/net.rs b/src/net.rs
         assert_eq!(view.selected_session.as_deref(), Some("sess-1"));
         assert!(view.collapsed_dirs.contains("crates"));
         assert_eq!(view.ag.thread_cards.len(), card_count);
+    }
+
+    #[test]
+    fn approval_capsule_blocks_escape_with_hint_and_minimizes_on_alt_a() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        view.active_input = InputTarget::TerminalLive;
+
+        assert!(view.handle_key_input_full("a", Some("a"), false, false, false, true));
+        assert!(view.approval_capsule_open);
+        assert!(view.shell.overlays.contains(OverlayKind::ApprovalCard));
+        assert!(!view.approval_esc_hint_visible);
+
+        // Esc MUST stay blocked and surface the ASD-STE100 micro-hint.
+        assert!(view.handle_key_input_full("escape", None, false, false, false, false));
+        assert!(view.approval_capsule_open);
+        assert!(view.approval_esc_hint_visible);
+        assert_eq!(
+            view.status_message,
+            crate::gpui::capsule::APPROVAL_ESC_MICRO_HINT
+        );
+
+        // Alt+A minimizes back to the beacon and restores prior terminal focus.
+        assert!(view.handle_key_input_full("a", Some("a"), false, false, false, true));
+        assert!(!view.approval_capsule_open);
+        assert!(!view.shell.overlays.contains(OverlayKind::ApprovalCard));
+        assert_eq!(view.active_input, InputTarget::TerminalLive);
+    }
+
+    #[test]
+    fn settings_modal_search_filters_entries_and_restores_focus_on_escape() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        view.active_input = InputTarget::ChatComposer;
+        view.open_settings();
+        assert!(view.settings_open);
+        assert!(view.shell.overlays.contains(OverlayKind::Modal));
+        assert_eq!(view.active_input, InputTarget::SettingsSearch);
+
+        for ch in "sandbox".chars() {
+            let s = ch.to_string();
+            assert!(view.handle_key_input_full(&s, Some(&s), false, false, false, false));
+        }
+        assert_eq!(view.ag.settings_search, "sandbox");
+        assert_eq!(view.ag.filtered_settings().len(), 1);
+
+        assert!(view.handle_key_input_full("backspace", None, false, false, false, false));
+        assert_eq!(view.ag.settings_search, "sandbo");
+
+        assert!(view.handle_key_input_full("escape", None, false, false, false, false));
+        assert!(!view.settings_open);
+        assert!(!view.shell.overlays.contains(OverlayKind::Modal));
+        assert_eq!(view.active_input, InputTarget::ChatComposer);
     }
 }

@@ -5,7 +5,7 @@ use crate::gpui::tokens::{
     MACOS_TRAFFIC_LIGHT_INSET, STATUSBAR_H, TITLEBAR_H, cedar_capsule, chrome_border, rgba8,
     tv_capsule,
 };
-use crate::gpui_app::{CenterSplitMode, InspectorTab, SharbhDesktopView, native_backend_label};
+use crate::gpui_app::{CenterSplitMode, SharbhDesktopView, native_backend_label};
 use gpui::{
     Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, WindowControlArea, div, prelude::FluentBuilder, px,
@@ -244,6 +244,33 @@ pub fn render_titlebar(
                             ),
                     )
                 })
+                .when(pending > 0, |el| {
+                    let cap = cedar_capsule(spec);
+                    el.child(
+                        div()
+                            .id("btn-titlebar-approval-beacon")
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .h(px(28.0))
+                            .px_2()
+                            .rounded_md()
+                            .bg(rgba8(cap.bg()))
+                            .border_1()
+                            .border_color(rgba8(cap.border()))
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgba8(cap.fg()))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.open_approval_capsule();
+                                cx.notify();
+                            }))
+                            .child(icon("shield", 12.0, cap.fg()))
+                            .child(format!("{pending} pending · Alt+A")),
+                    )
+                })
                 .child(icon_btn(
                     "btn-rail-toggle",
                     "panel-left",
@@ -447,7 +474,7 @@ pub fn render_status_bar(
                             .text_color(rgba8(cap.fg()))
                             .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.toggle_inspector(Some(InspectorTab::Approvals));
+                                this.open_approval_capsule();
                                 cx.notify();
                             }))
                             .child(icon("shield", 11.0, cap.fg()))

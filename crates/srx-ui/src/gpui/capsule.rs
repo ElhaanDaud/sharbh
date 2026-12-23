@@ -1,0 +1,250 @@
+//! Sealed non-stealing `Cedar` Approval SafetyCapsule overlay (`brand/DESIGN.md` §5,
+//! `VER-SURF-27`). Uses strictly hoisted `SAFETY_CAPSULES` colors and blocks `Esc`.
+
+use crate::gpui::assets::icon;
+use crate::gpui::tokens::{cedar_capsule, rgba8};
+use crate::gpui_app::SharbhDesktopView;
+use gpui::{
+    Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
+};
+use srx_proto::GateStatus;
+
+/// Normative ASD-STE100 micro-hint displayed when `Esc` is pressed on an open approval capsule.
+pub const APPROVAL_ESC_MICRO_HINT: &str =
+    "Approval pending. Press Alt+A to minimize, or choose Allow or Deny.";
+
+/// Renders the sealed `Cedar` approval overlay (`SafetyCapsule`) with `Esc` blocked.
+pub fn render_approval_capsule(
+    view: &SharbhDesktopView,
+    cx: &mut Context<'_, SharbhDesktopView>,
+) -> impl IntoElement {
+    let theme_id = view.shell.theme_id();
+    let spec = view.shell.active_theme();
+    let cap = cedar_capsule(spec);
+    let hc = theme_id.is_high_contrast();
+    let live = view.shell.live_state();
+    let kiosk = view.shell.is_kiosk_tv();
+    let scrim_alpha = (f32::from(cap.scrim_min_alpha()) / 255.0).max(0.55);
+
+    let mut items = div().flex().flex_col().gap_2();
+    if live.approvals.is_empty() && live.gates.is_empty() {
+        items = items.child(
+            div()
+                .text_xs()
+                .text_color(rgba8(cap.fg()))
+                .child("No pending approvals or decision gates."),
+        );
+    }
+
+    for ap in &live.approvals {
+        let id_ok = ap.id.clone();
+        let id_deny = ap.id.clone();
+        items = items.child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_3()
+                .rounded_md()
+                .bg(rgba8(cap.bg()))
+                .when(hc, |el| el.border_2())
+                .when(!hc, |el| el.border_1())
+                .border_color(rgba8(cap.border()))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgba8(cap.fg()))
+                        .child(icon("shield", 13.0, cap.fg()))
+                        .child(format!("[APPROVAL] {}", ap.title)),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8(cap.fg()))
+                        .child(format!("{} · {}", ap.scope, ap.status)),
+                )
+                .when(!kiosk && ap.status == "pending", |el| {
+                    el.child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!("cap-ap-ok-{}", ap.id)))
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8(cap.fg()))
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgba8(cap.bg()))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        let res = this.decide_approval(id_ok.clone(), true);
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child("Allow"),
+                            )
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!("cap-ap-deny-{}", ap.id)))
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8(cap.bg()))
+                                    .border_1()
+                                    .border_color(rgba8(cap.border()))
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgba8(cap.fg()))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        let res = this.decide_approval(id_deny.clone(), false);
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child("Deny"),
+                            ),
+                    )
+                }),
+        );
+    }
+
+    for gate in &live.gates {
+        let gid = gate.id.clone();
+        items = items.child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_3()
+                .rounded_md()
+                .bg(rgba8(cap.bg()))
+                .when(hc, |el| el.border_2())
+                .when(!hc, |el| el.border_1())
+                .border_color(rgba8(cap.border()))
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgba8(cap.fg()))
+                        .child(format!("[GATE] {}", gate.question)),
+                )
+                .when(!kiosk && gate.status == GateStatus::Open, |el| {
+                    el.child(
+                        div()
+                            .id(SharedString::from(format!("cap-gate-ok-{}", gate.id)))
+                            .px_3()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(cap.fg()))
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgba8(cap.bg()))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let res = this.resolve_gate(gid.clone(), "approve".to_owned());
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child("Approve Gate"),
+                    )
+                }),
+        );
+    }
+
+    div()
+        .id("safety-capsule-scrim")
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(Rgba {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+            a: scrim_alpha,
+        })
+        // Swallow backdrop clicks so approvals never auto-dismiss or auto-deny.
+        .on_click(|_, _, _| {})
+        .child(
+            div()
+                .id("safety-capsule-card")
+                .flex()
+                .flex_col()
+                .w(px(560.0))
+                .gap_3()
+                .p_4()
+                .rounded_lg()
+                .bg(rgba8(cap.bg()))
+                .when(hc, |el| el.border_2())
+                .when(!hc, |el| el.border_1())
+                .border_color(rgba8(cap.border()))
+                .on_click(|_, _, _| {})
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_2()
+                                .text_sm()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgba8(cap.fg()))
+                                .child(icon("shield", 16.0, cap.fg()))
+                                .child("Sealed Cedar Approvals"),
+                        )
+                        .child(
+                            div()
+                                .id("capsule-btn-minimize")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8(cap.bg()))
+                                .border_1()
+                                .border_color(rgba8(cap.border()))
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(rgba8(cap.fg()))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.minimize_approval_capsule();
+                                    cx.notify();
+                                }))
+                                .child("Minimize (Alt+A)"),
+                        ),
+                )
+                .when(view.approval_esc_hint_visible, |el| {
+                    el.child(
+                        div()
+                            .id("capsule-esc-hint")
+                            .px_3()
+                            .py_2()
+                            .rounded_sm()
+                            .bg(rgba8(cap.bg()))
+                            .border_1()
+                            .border_color(rgba8(cap.border()))
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgba8(cap.fg()))
+                            .child(APPROVAL_ESC_MICRO_HINT),
+                    )
+                })
+                .child(items),
+        )
+}

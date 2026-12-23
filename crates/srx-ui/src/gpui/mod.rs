@@ -1,8 +1,10 @@
 //! Modular native GPUI desktop presenters (`design/workbench.md`, `#[cfg(feature = "gpui-native")]`).
 
 pub mod assets;
+pub mod capsule;
 pub mod chrome;
 pub mod code;
+pub mod input;
 pub mod inspector;
 pub mod palette;
 pub mod pty;

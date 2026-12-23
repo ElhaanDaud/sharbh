@@ -97,6 +97,33 @@ impl OverlayDispatcher {
         }
     }
 
+    /// Returns the topmost active overlay, if any.
+    #[must_use]
+    pub fn top(&self) -> Option<OverlayKind> {
+        self.stack.last().copied()
+    }
+
+    /// Returns `true` when `kind` is currently present on the overlay stack.
+    #[must_use]
+    pub fn contains(&self, kind: OverlayKind) -> bool {
+        self.stack.contains(&kind)
+    }
+
+    /// Explicitly removes the topmost matching `kind` after an intentional user action.
+    pub fn dismiss(&mut self, kind: OverlayKind) -> bool {
+        if let Some(idx) = self.stack.iter().rposition(|k| *k == kind) {
+            self.stack.remove(idx);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Pops the topmost overlay regardless of `ignores_escape()` after explicit confirmation.
+    pub fn pop_protected(&mut self) -> Option<OverlayKind> {
+        self.stack.pop()
+    }
+
     /// Returns the current stack depth.
     pub fn len(&self) -> usize {
         self.stack.len()
@@ -932,4 +959,36 @@ pub enum IntentEffect {
         tripped: bool,
     },
     WebFallbackForced(WebRenderBackend),
+}
+
+#[cfg(test)]
+mod overlay_phase8_tests {
+    use super::*;
+
+    #[test]
+    fn overlay_dispatcher_dismiss_and_pop_protected_preserve_esc_guard() {
+        let mut disp = OverlayDispatcher::new();
+        assert_eq!(disp.top(), None);
+        assert!(!disp.contains(OverlayKind::ApprovalCard));
+        assert!(!disp.dismiss(OverlayKind::Modal));
+
+        disp.push(OverlayKind::Modal);
+        disp.push(OverlayKind::ApprovalCard);
+        assert_eq!(disp.top(), Some(OverlayKind::ApprovalCard));
+        assert!(disp.contains(OverlayKind::ApprovalCard));
+        assert!(disp.contains(OverlayKind::Modal));
+
+        // Esc cannot dismiss ApprovalCard or reach behind it.
+        assert_eq!(disp.handle_escape(), None);
+        assert_eq!(disp.len(), 2);
+
+        // Explicit dismiss removes targeted overlay without bypassing Esc rule.
+        assert!(disp.dismiss(OverlayKind::Modal));
+        assert!(!disp.contains(OverlayKind::Modal));
+        assert_eq!(disp.top(), Some(OverlayKind::ApprovalCard));
+
+        // Explicit pop_protected closes the active ApprovalCard.
+        assert_eq!(disp.pop_protected(), Some(OverlayKind::ApprovalCard));
+        assert!(disp.is_empty());
+    }
 }
