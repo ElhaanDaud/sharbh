@@ -31,7 +31,7 @@
     <tspan fill="#475569"> · </tspan>
     <tspan font-weight="700" font-style="italic">BoldItalic</tspan>
   </text>
-  <text x="44" y="146" class="sans" font-size="12.5" fill="#475569">AV To Wa Yo · GDEF+GPOS kern/mark · Latin-Ext · Greek · Math · Deva rphf/vatu · 1,209 glyphs</text>
+  <text x="44" y="146" class="sans" font-size="12.5" fill="#475569">AV To Wa Yo · GDEF+GPOS kern/mark/mkmk · Deva pres/rphf/vatu · 1,210 glyphs</text>
 
   <!-- Section 2: Coding Monospace -->
   <rect x="28" y="174" width="824" height="92" rx="8" fill="#EEF2F6" stroke="#D0D7DE" stroke-width="1" />
@@ -46,7 +46,7 @@
   </text>
   <text x="44" y="248" class="mono" font-size="12.5" fill="#475569">
     <tspan fill="#92400E">=&gt;  -&gt;  !=  ==  &lt;=  &gt;=  ::  |&gt;  &amp;&amp;  ||</tspan>
-    <tspan>  ·  per-glyph hinted  ·  1,228 glyphs</tspan>
+    <tspan>  ·  per-glyph hinted  ·  1,229 glyphs</tspan>
   </text>
 
   <!-- Section 3: Symbols & Coverage Cards -->
