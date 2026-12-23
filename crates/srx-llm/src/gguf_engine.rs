@@ -7,7 +7,7 @@
 //! masks logits per token with `llguidance::Constraint`.
 
 use crate::gqa::GqaModel;
-use crate::kv::{KvArena, KvSlot, SLOT_EDIT_PREDICT};
+use crate::kv::{KvArena, KvQuant, KvSlot, SLOT_EDIT_PREDICT, parse_kv_quant_env};
 use crate::{
     CacheMissReason, CacheRetention, CancelToken, GrammarConstraint, KvResidencyStats, LlmError,
     LlmUsage, ModelIntent, StreamChunk, WorkerInferReq,
@@ -156,8 +156,17 @@ impl LoadedGgufModel {
         Self::load_with_backend(path, selected_kv_backend())
     }
 
-    /// Loads a local quantized GGUF file with an explicit [`KvBackend`] (`Native` or `Legacy`).
+    /// Loads a local quantized GGUF file with an explicit [`KvBackend`] and env-selected [`KvQuant`].
     pub fn load_with_backend(path: &Path, backend: KvBackend) -> Result<Self, LlmError> {
+        Self::load_with_backend_and_quant(path, backend, parse_kv_quant_env())
+    }
+
+    /// Loads a local quantized GGUF file with explicit [`KvBackend`] and [`KvQuant`].
+    pub fn load_with_backend_and_quant(
+        path: &Path,
+        backend: KvBackend,
+        quant: KvQuant,
+    ) -> Result<Self, LlmError> {
         if path.to_string_lossy().chars().any(char::is_control) {
             return Err(LlmError::TransportFailed {
                 detail: "gguf path contains control characters".to_owned(),
@@ -271,7 +280,7 @@ impl LoadedGgufModel {
         let (device, model) = if device.is_metal() {
             let warmup_tok = bos_token.unwrap_or(eos_token);
             let metal_res =
-                load_weights_on_device(&arch, ct, &mut file, &device, backend, weight_bytes)
+                load_weights_on_device(&arch, ct, &mut file, &device, backend, quant, weight_bytes)
                     .and_then(|mut w| {
                         prewarm_model(&mut w, &device, warmup_tok)?;
                         Ok(w)
@@ -296,13 +305,22 @@ impl LoadedGgufModel {
                         &mut file,
                         &cpu_dev,
                         backend,
+                        quant,
                         weight_bytes,
                     )?;
                     (cpu_dev, w)
                 }
             }
         } else {
-            let w = load_weights_on_device(&arch, ct, &mut file, &device, backend, weight_bytes)?;
+            let w = load_weights_on_device(
+                &arch,
+                ct,
+                &mut file,
+                &device,
+                backend,
+                quant,
+                weight_bytes,
+            )?;
             (device, w)
         };
 
@@ -969,6 +987,7 @@ fn load_weights_on_device(
     file: &mut File,
     device: &Device,
     backend: KvBackend,
+    quant: KvQuant,
     weight_bytes: u64,
 ) -> Result<QuantizedModel, LlmError> {
     let prefix = match arch {
@@ -994,7 +1013,7 @@ fn load_weights_on_device(
             recommended_working_set_mib()
         };
         let budget_bytes = u64::from(budget_mib) * 1024 * 1024;
-        let kv = model.create_kv_arena(weight_bytes, budget_bytes);
+        let kv = model.create_kv_arena_with_quant(weight_bytes, budget_bytes, quant);
         return Ok(QuantizedModel::Native {
             model: Box::new(model),
             kv,

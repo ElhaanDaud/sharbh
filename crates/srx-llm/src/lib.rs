@@ -54,6 +54,8 @@ pub use ipc::{
     decode_worker_request, encode_worker_event, encode_worker_request, validate_worker_infer_caps,
     validate_worker_model_path,
 };
+#[cfg(feature = "local-infer")]
+pub use kv::KvQuant;
 pub use pool::{
     DEFAULT_REFRESH_TIMEOUT_MS, MAX_ACCOUNTS_PER_PROVIDER, MAX_CONSECUTIVE_FAULTS, MAX_PROVIDERS,
     MAX_RETRY_ATTEMPTS, MAX_RETRY_WALL_MS, MAX_STICKY_PINS, PoolSyncSink, PoolSyncUpdate,

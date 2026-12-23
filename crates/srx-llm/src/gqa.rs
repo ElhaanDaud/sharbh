@@ -10,7 +10,8 @@
 //! - Shares tied `output.weight` / `token_embd.weight` via `Arc<QTensor>` without duplicate loads.
 
 use crate::kv::{
-    KvArena, KvSlot, SLOT_EDIT_MAX_TOKENS, SLOT_FG_MAX_CAP_TOKENS, compute_slot1_max_tokens,
+    KvArena, KvQuant, KvSlot, SLOT_EDIT_MAX_TOKENS, SLOT_FG_MAX_CAP_TOKENS,
+    compute_slot1_max_tokens_with_quant, parse_kv_quant_env,
 };
 use candle_core::quantized::{QMatMul, QTensor, gguf_file};
 use candle_core::{DType, Device, Module, Tensor};
@@ -352,8 +353,18 @@ impl GqaModel {
         &self.spec
     }
 
-    /// Allocates a lazy two-slot [`KvArena`] bounded by `weight_bytes` and `budget_bytes`.
+    /// Allocates a lazy two-slot [`KvArena`] using `SRX_LLM_LOCAL_KV_QUANT`.
     pub fn create_kv_arena(&self, weight_bytes: u64, budget_bytes: u64) -> KvArena {
+        self.create_kv_arena_with_quant(weight_bytes, budget_bytes, parse_kv_quant_env())
+    }
+
+    /// Allocates a lazy two-slot [`KvArena`] bounded by `weight_bytes`, `budget_bytes`, and [`KvQuant`].
+    pub fn create_kv_arena_with_quant(
+        &self,
+        weight_bytes: u64,
+        budget_bytes: u64,
+        quant: KvQuant,
+    ) -> KvArena {
         let kv_dtype = if self.device.is_metal() {
             DType::F16
         } else {
@@ -362,22 +373,24 @@ impl GqaModel {
         let slot0_max = SLOT_EDIT_MAX_TOKENS
             .min(self.spec.context_length)
             .min(self.max_rope_len);
-        let slot1_max = compute_slot1_max_tokens(
+        let slot1_max = compute_slot1_max_tokens_with_quant(
             self.spec.block_count,
             self.spec.head_count_kv,
             self.spec.head_dim,
             kv_dtype,
+            quant,
             weight_bytes,
             budget_bytes,
             self.spec.context_length.min(self.max_rope_len),
         );
-        KvArena::new(
+        KvArena::new_with_quant(
             self.spec.block_count,
             self.spec.head_count_kv,
             self.spec.head_dim,
             slot0_max,
             slot1_max,
             kv_dtype,
+            quant,
             self.device.clone(),
         )
     }

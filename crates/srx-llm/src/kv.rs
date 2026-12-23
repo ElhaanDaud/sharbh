@@ -36,6 +36,83 @@ const INITIAL_SLOT_CAPACITY: usize = 512;
 const OVERHEAD_RESERVE_BYTES: u64 = 256 * 1024 * 1024;
 const MIN_SLOT_TOKENS: usize = 512;
 
+/// KV-cache element quantization mode for the native GQA arena.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum KvQuant {
+    /// Native compute dtype (`F16` on Metal, `F32` on CPU).
+    #[default]
+    Uncompressed,
+    /// Symmetric per-head-token 8-bit quantization (`U8` shifted by `+128` plus per-token scale).
+    Q8_0,
+}
+
+impl KvQuant {
+    /// Parses a KV quantization mode string (`q8_0` or `q8`; anything else selects `Uncompressed`).
+    pub fn parse_str(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "q8_0" | "q8" => Self::Q8_0,
+            _ => Self::Uncompressed,
+        }
+    }
+}
+
+/// Selects KV quantization mode from `SRX_LLM_LOCAL_KV_QUANT` (defaults to `Uncompressed`).
+pub fn parse_kv_quant_env() -> KvQuant {
+    std::env::var("SRX_LLM_LOCAL_KV_QUANT")
+        .map(|v| KvQuant::parse_str(&v))
+        .unwrap_or(KvQuant::Uncompressed)
+}
+
+fn bytes_per_token(
+    n_layers: usize,
+    n_kv_head: usize,
+    head_dim: usize,
+    kv_dtype: DType,
+    quant: KvQuant,
+) -> Option<u64> {
+    let per_vec_bytes: u64 = match quant {
+        KvQuant::Uncompressed => (head_dim as u64).checked_mul(kv_dtype.size_in_bytes() as u64)?,
+        KvQuant::Q8_0 => (head_dim as u64).checked_add(kv_dtype.size_in_bytes() as u64)?,
+    };
+    (2u64)
+        .checked_mul(n_layers as u64)?
+        .checked_mul(n_kv_head as u64)?
+        .checked_mul(per_vec_bytes)
+}
+
+fn quantize_q8_0(t: &Tensor, scale_dtype: DType) -> candle_core::Result<(Tensor, Tensor)> {
+    let t_f32 = if t.dtype() == DType::F32 {
+        t.clone()
+    } else {
+        t.to_dtype(DType::F32)?
+    };
+    let min_scale = if scale_dtype == DType::F16 {
+        6.5e-5f32
+    } else {
+        1e-8f32
+    };
+    let abs_max = t_f32.abs()?.max_keepdim(3)?;
+    let scale_f32 = (abs_max / 127.0)?.clamp(min_scale, f32::MAX)?;
+    let q_u8 = (t_f32
+        .broadcast_div(&scale_f32)?
+        .round()?
+        .clamp(-127.0f32, 127.0f32)?
+        + 128.0)?
+        .to_dtype(DType::U8)?
+        .contiguous()?;
+    let scale = if scale_dtype == DType::F32 {
+        scale_f32.contiguous()?
+    } else {
+        scale_f32.to_dtype(scale_dtype)?.contiguous()?
+    };
+    Ok((q_u8, scale))
+}
+
+fn dequantize_q8_0(q_u8: &Tensor, scale: &Tensor, out_dtype: DType) -> candle_core::Result<Tensor> {
+    let centered = (q_u8.to_dtype(out_dtype)? - 128.0)?;
+    centered.broadcast_mul(scale)
+}
+
 /// Computes a memory-bounded `Slot 1` maximum token count from model geometry and host budget.
 pub fn compute_slot1_max_tokens(
     n_layers: usize,
@@ -46,15 +123,38 @@ pub fn compute_slot1_max_tokens(
     budget_bytes: u64,
     model_context_length: usize,
 ) -> usize {
+    compute_slot1_max_tokens_with_quant(
+        n_layers,
+        n_kv_head,
+        head_dim,
+        kv_dtype,
+        KvQuant::Uncompressed,
+        weight_bytes,
+        budget_bytes,
+        model_context_length,
+    )
+}
+
+/// Computes a memory-bounded `Slot 1` maximum token count accounting for [`KvQuant`].
+#[allow(clippy::too_many_arguments)]
+pub fn compute_slot1_max_tokens_with_quant(
+    n_layers: usize,
+    n_kv_head: usize,
+    head_dim: usize,
+    kv_dtype: DType,
+    quant: KvQuant,
+    weight_bytes: u64,
+    budget_bytes: u64,
+    model_context_length: usize,
+) -> usize {
     let model_ctx = model_context_length.max(1);
     let hard_cap = model_ctx.min(SLOT_FG_MAX_CAP_TOKENS);
     let min_tokens = MIN_SLOT_TOKENS.min(hard_cap);
 
-    let bytes_per_tok = (2u64)
-        .saturating_mul(n_layers as u64)
-        .saturating_mul(n_kv_head as u64)
-        .saturating_mul(head_dim as u64)
-        .saturating_mul(kv_dtype.size_in_bytes() as u64);
+    let Some(bytes_per_tok) = bytes_per_token(n_layers, n_kv_head, head_dim, kv_dtype, quant)
+    else {
+        return SLOT_FG_DEFAULT_MAX_TOKENS.min(hard_cap);
+    };
     if bytes_per_tok == 0 {
         return SLOT_FG_DEFAULT_MAX_TOKENS.min(hard_cap);
     }
@@ -73,6 +173,8 @@ pub fn compute_slot1_max_tokens(
 struct LayerKv {
     k: Tensor,
     v: Tensor,
+    k_scale: Option<Tensor>,
+    v_scale: Option<Tensor>,
 }
 
 /// One preallocated, volatile per-layer KV-cache slot paired with its committed token prefix.
@@ -85,19 +187,42 @@ pub struct KvSlot {
     capacity: usize,
     valid_len: usize,
     dtype: DType,
+    quant: KvQuant,
     device: Device,
     layers: Vec<LayerKv>,
     tokens: Vec<u32>,
 }
 
 impl KvSlot {
-    /// Creates an empty slot with lazy buffer allocation capped at `max_tokens`.
+    /// Creates an empty uncompressed slot with lazy buffer allocation capped at `max_tokens`.
     pub fn new(
         n_layers: usize,
         n_kv_head: usize,
         head_dim: usize,
         max_tokens: usize,
         dtype: DType,
+        device: Device,
+    ) -> Self {
+        Self::new_with_quant(
+            n_layers,
+            n_kv_head,
+            head_dim,
+            max_tokens,
+            dtype,
+            KvQuant::Uncompressed,
+            device,
+        )
+    }
+
+    /// Creates an empty slot with lazy buffer allocation and explicit [`KvQuant`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_with_quant(
+        n_layers: usize,
+        n_kv_head: usize,
+        head_dim: usize,
+        max_tokens: usize,
+        dtype: DType,
+        quant: KvQuant,
         device: Device,
     ) -> Self {
         Self {
@@ -108,6 +233,7 @@ impl KvSlot {
             capacity: 0,
             valid_len: 0,
             dtype,
+            quant,
             device,
             layers: Vec::new(),
             tokens: Vec::new(),
@@ -149,13 +275,15 @@ impl KvSlot {
             .min(self.max_tokens)
             .max(needed_len);
 
-        let total_bytes = (2u64)
-            .checked_mul(self.n_layers as u64)
-            .and_then(|v| v.checked_mul(self.n_kv_head as u64))
-            .and_then(|v| v.checked_mul(new_cap as u64))
-            .and_then(|v| v.checked_mul(self.head_dim as u64))
-            .and_then(|v| v.checked_mul(self.dtype.size_in_bytes() as u64))
-            .ok_or_else(|| candle_core::Error::Msg("kv allocation size overflow".to_owned()))?;
+        let total_bytes = bytes_per_token(
+            self.n_layers,
+            self.n_kv_head,
+            self.head_dim,
+            self.dtype,
+            self.quant,
+        )
+        .and_then(|v| v.checked_mul(new_cap as u64))
+        .ok_or_else(|| candle_core::Error::Msg("kv allocation size overflow".to_owned()))?;
         if total_bytes > MAX_KV_SLOT_BYTES {
             candle_core::bail!(
                 "kv allocation {total_bytes} bytes exceeds safety cap {MAX_KV_SLOT_BYTES}"
@@ -164,16 +292,44 @@ impl KvSlot {
 
         let mut next_layers = Vec::with_capacity(self.n_layers);
         for layer_idx in 0..self.n_layers {
-            let k = Tensor::zeros(
-                (1, self.n_kv_head, new_cap, self.head_dim),
-                self.dtype,
-                &self.device,
-            )?;
-            let v = Tensor::zeros(
-                (1, self.n_kv_head, new_cap, self.head_dim),
-                self.dtype,
-                &self.device,
-            )?;
+            let (k, v, k_scale, v_scale) = match self.quant {
+                KvQuant::Uncompressed => (
+                    Tensor::zeros(
+                        (1, self.n_kv_head, new_cap, self.head_dim),
+                        self.dtype,
+                        &self.device,
+                    )?,
+                    Tensor::zeros(
+                        (1, self.n_kv_head, new_cap, self.head_dim),
+                        self.dtype,
+                        &self.device,
+                    )?,
+                    None,
+                    None,
+                ),
+                KvQuant::Q8_0 => (
+                    Tensor::zeros(
+                        (1, self.n_kv_head, new_cap, self.head_dim),
+                        DType::U8,
+                        &self.device,
+                    )?,
+                    Tensor::zeros(
+                        (1, self.n_kv_head, new_cap, self.head_dim),
+                        DType::U8,
+                        &self.device,
+                    )?,
+                    Some(Tensor::zeros(
+                        (1, self.n_kv_head, new_cap, 1),
+                        self.dtype,
+                        &self.device,
+                    )?),
+                    Some(Tensor::zeros(
+                        (1, self.n_kv_head, new_cap, 1),
+                        self.dtype,
+                        &self.device,
+                    )?),
+                ),
+            };
             if self.valid_len > 0
                 && let Some(old) = self.layers.get(layer_idx)
             {
@@ -181,8 +337,21 @@ impl KvSlot {
                 let old_v = old.v.narrow(2, 0, self.valid_len)?.contiguous()?;
                 k.slice_set(&old_k, 2, 0)?;
                 v.slice_set(&old_v, 2, 0)?;
+                if let (Some(new_ks), Some(old_ks)) = (&k_scale, &old.k_scale) {
+                    let s = old_ks.narrow(2, 0, self.valid_len)?.contiguous()?;
+                    new_ks.slice_set(&s, 2, 0)?;
+                }
+                if let (Some(new_vs), Some(old_vs)) = (&v_scale, &old.v_scale) {
+                    let s = old_vs.narrow(2, 0, self.valid_len)?.contiguous()?;
+                    new_vs.slice_set(&s, 2, 0)?;
+                }
             }
-            next_layers.push(LayerKv { k, v });
+            next_layers.push(LayerKv {
+                k,
+                v,
+                k_scale,
+                v_scale,
+            });
         }
         self.layers = next_layers;
         self.capacity = new_cap;
@@ -234,13 +403,37 @@ impl KvSlot {
         let Some(layer) = self.layers.get(layer_idx) else {
             candle_core::bail!("kv layer index {layer_idx} out of range");
         };
-        let k_src = k.contiguous()?;
-        let v_src = v.contiguous()?;
-        layer.k.slice_set(&k_src, 2, offset)?;
-        layer.v.slice_set(&v_src, 2, offset)?;
-        let k_view = layer.k.narrow(2, 0, end)?;
-        let v_view = layer.v.narrow(2, 0, end)?;
-        Ok((k_view, v_view))
+        match self.quant {
+            KvQuant::Uncompressed => {
+                let k_src = k.contiguous()?;
+                let v_src = v.contiguous()?;
+                layer.k.slice_set(&k_src, 2, offset)?;
+                layer.v.slice_set(&v_src, 2, offset)?;
+                let k_view = layer.k.narrow(2, 0, end)?;
+                let v_view = layer.v.narrow(2, 0, end)?;
+                Ok((k_view, v_view))
+            }
+            KvQuant::Q8_0 => {
+                let (Some(k_scale_buf), Some(v_scale_buf)) = (&layer.k_scale, &layer.v_scale)
+                else {
+                    candle_core::bail!("q8_0 kv layer {layer_idx} missing scale buffer");
+                };
+                let (q_k, s_k) = quantize_q8_0(k, self.dtype)?;
+                let (q_v, s_v) = quantize_q8_0(v, self.dtype)?;
+                layer.k.slice_set(&q_k, 2, offset)?;
+                layer.v.slice_set(&q_v, 2, offset)?;
+                k_scale_buf.slice_set(&s_k, 2, offset)?;
+                v_scale_buf.slice_set(&s_v, 2, offset)?;
+                let k_q_view = layer.k.narrow(2, 0, end)?;
+                let v_q_view = layer.v.narrow(2, 0, end)?;
+                let k_s_view = k_scale_buf.narrow(2, 0, end)?;
+                let v_s_view = v_scale_buf.narrow(2, 0, end)?;
+                Ok((
+                    dequantize_q8_0(&k_q_view, &k_s_view, self.dtype)?,
+                    dequantize_q8_0(&v_q_view, &v_s_view, self.dtype)?,
+                ))
+            }
+        }
     }
 
     /// Atomically updates the committed logical token prefix after all layers finish forward.
@@ -282,12 +475,15 @@ impl KvSlot {
         if self.layers.is_empty() || self.capacity == 0 {
             return 0;
         }
-        (2u64)
-            .saturating_mul(self.layers.len() as u64)
-            .saturating_mul(self.n_kv_head as u64)
-            .saturating_mul(self.capacity as u64)
-            .saturating_mul(self.head_dim as u64)
-            .saturating_mul(self.dtype.size_in_bytes() as u64)
+        bytes_per_token(
+            self.layers.len(),
+            self.n_kv_head,
+            self.head_dim,
+            self.dtype,
+            self.quant,
+        )
+        .unwrap_or(0)
+        .saturating_mul(self.capacity as u64)
     }
 
     /// Returns the committed valid token count.
@@ -320,8 +516,16 @@ impl KvSlot {
         self.head_dim
     }
 
+    /// Returns the configured quantization mode.
+    pub fn quant(&self) -> KvQuant {
+        self.quant
+    }
+
     /// Returns the telemetry label for this slot's KV element dtype.
     pub fn quant_label(&self) -> &'static str {
+        if self.quant == KvQuant::Q8_0 {
+            return "Q8_0";
+        }
         match self.dtype {
             DType::F16 => "F16",
             DType::BF16 => "BF16",
@@ -338,7 +542,7 @@ pub struct KvArena {
 }
 
 impl KvArena {
-    /// Creates a new two-slot KV arena sized for `slot0_max_tokens` and `slot1_max_tokens`.
+    /// Creates a new uncompressed two-slot KV arena sized for `slot0_max_tokens` and `slot1_max_tokens`.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         n_layers: usize,
@@ -349,20 +553,46 @@ impl KvArena {
         dtype: DType,
         device: Device,
     ) -> Self {
-        let slot0 = KvSlot::new(
+        Self::new_with_quant(
+            n_layers,
+            n_kv_head,
+            head_dim,
+            slot0_max_tokens,
+            slot1_max_tokens,
+            dtype,
+            KvQuant::Uncompressed,
+            device,
+        )
+    }
+
+    /// Creates a new two-slot KV arena with explicit [`KvQuant`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_with_quant(
+        n_layers: usize,
+        n_kv_head: usize,
+        head_dim: usize,
+        slot0_max_tokens: usize,
+        slot1_max_tokens: usize,
+        dtype: DType,
+        quant: KvQuant,
+        device: Device,
+    ) -> Self {
+        let slot0 = KvSlot::new_with_quant(
             n_layers,
             n_kv_head,
             head_dim,
             slot0_max_tokens,
             dtype,
+            quant,
             device.clone(),
         );
-        let slot1 = KvSlot::new(
+        let slot1 = KvSlot::new_with_quant(
             n_layers,
             n_kv_head,
             head_dim,
             slot1_max_tokens,
             dtype,
+            quant,
             device,
         );
         Self {
@@ -379,15 +609,16 @@ impl KvArena {
         }
     }
 
-    /// Creates an isolated lazy ephemeral slot matching this arena's geometry and dtype.
+    /// Creates an isolated lazy ephemeral slot matching this arena's geometry, dtype, and quant.
     pub fn new_ephemeral_slot(&self, max_tokens: usize) -> KvSlot {
         let proto = &self.slots[SLOT_FOREGROUND];
-        KvSlot::new(
+        KvSlot::new_with_quant(
             proto.n_layers,
             proto.n_kv_head,
             proto.head_dim,
             max_tokens,
             proto.dtype,
+            proto.quant,
             proto.device.clone(),
         )
     }
@@ -530,5 +761,115 @@ mod tests {
 
         arena.clear_all();
         assert_eq!(arena.stats().kv_cache_bytes, 0);
+    }
+
+    #[test]
+    fn compute_slot1_q8_0_nearly_doubles_qwen3_4b_context_budget() {
+        let budget = (4_500u64) * 1024 * 1024;
+        let weights = (2_450u64) * 1024 * 1024;
+        let uncompressed =
+            compute_slot1_max_tokens(36, 8, 128, DType::F16, weights, budget, 32_768);
+        let q8 = super::compute_slot1_max_tokens_with_quant(
+            36,
+            8,
+            128,
+            DType::F16,
+            super::KvQuant::Q8_0,
+            weights,
+            budget,
+            32_768,
+        );
+        assert!(uncompressed < SLOT_FG_MAX_CAP_TOKENS);
+        assert_eq!(q8, SLOT_FG_MAX_CAP_TOKENS);
+        let f32_unc = super::bytes_per_token(36, 8, 128, DType::F32, super::KvQuant::Uncompressed)
+            .unwrap_or_else(|| panic!("f32_unc overflow"));
+        let f32_q8 = super::bytes_per_token(36, 8, 128, DType::F32, super::KvQuant::Q8_0)
+            .unwrap_or_else(|| panic!("f32_q8 overflow"));
+        assert!(f32_q8 * 3 < f32_unc);
+    }
+
+    #[test]
+    fn kv_slot_q8_0_roundtrip_growth_truncate_and_ephemeral() {
+        #[cfg(feature = "local-infer-metal")]
+        let (dev, dtype, tol) = (
+            Device::new_metal(0).unwrap_or(Device::Cpu),
+            DType::F16,
+            0.03f32,
+        );
+        #[cfg(not(feature = "local-infer-metal"))]
+        let (dev, dtype, tol) = (Device::Cpu, DType::F32, 0.025f32);
+
+        let mut unc_slot = KvSlot::new(1, 2, 4, 1_024, dtype, dev.clone());
+        let mut q8_slot =
+            KvSlot::new_with_quant(1, 2, 4, 1_024, dtype, super::KvQuant::Q8_0, dev.clone());
+        assert_eq!(q8_slot.quant_label(), "Q8_0");
+        assert!(unc_slot.ensure_capacity(2).is_ok());
+        assert!(q8_slot.ensure_capacity(2).is_ok());
+        if dtype == DType::F32 {
+            assert!(q8_slot.allocated_bytes() * 2 <= unc_slot.allocated_bytes());
+        } else {
+            assert!(q8_slot.allocated_bytes() < unc_slot.allocated_bytes());
+        }
+
+        // Token 0 is all zeros (must stay exact 0.0); token 1 spans [-2.0, 2.0].
+        let vals: Vec<f32> = vec![
+            0.0, 0.0, 0.0, 0.0, -2.0, -0.5, 0.75, 2.0, 0.0, 0.0, 0.0, 0.0, 1.25, -1.5, 0.1, -0.9,
+        ];
+        let k_in = Tensor::from_vec(vals.clone(), (1, 2, 2, 4), &dev)
+            .unwrap_or_else(|e| panic!("k_in: {e}"))
+            .to_dtype(dtype)
+            .unwrap_or_else(|e| panic!("k_in cast: {e}"));
+        let v_in = k_in.clone();
+
+        let (k_out, _) = q8_slot
+            .append_layer(0, &k_in, &v_in, 0)
+            .unwrap_or_else(|e| panic!("q8 append: {e}"));
+        q8_slot.commit_tokens(&[11, 22], 0);
+        let got: Vec<f32> = k_out
+            .to_dtype(DType::F32)
+            .unwrap_or_else(|e| panic!("k_out f32: {e}"))
+            .flatten_all()
+            .unwrap_or_else(|e| panic!("k_out flat: {e}"))
+            .to_vec1()
+            .unwrap_or_else(|e| panic!("k_out vec: {e}"));
+        for (idx, (a, b)) in vals.iter().zip(got.iter()).enumerate() {
+            if *a == 0.0 {
+                assert_eq!(*b, 0.0, "zero element {idx} drifted to {b}");
+            } else {
+                assert!((a - b).abs() < tol, "idx {idx}: {a} vs {b} (tol {tol})");
+            }
+        }
+
+        // Geometric growth must preserve quantized values and scales.
+        assert!(q8_slot.ensure_capacity(600).is_ok());
+        let extra =
+            Tensor::ones((1, 2, 1, 4), dtype, &dev).unwrap_or_else(|e| panic!("extra: {e}"));
+        let (k_after, _) = q8_slot
+            .append_layer(0, &extra, &extra, 2)
+            .unwrap_or_else(|e| panic!("q8 append after grow: {e}"));
+        let got_after: Vec<f32> = k_after
+            .narrow(2, 0, 2)
+            .unwrap_or_else(|e| panic!("narrow: {e}"))
+            .to_dtype(DType::F32)
+            .unwrap_or_else(|e| panic!("f32: {e}"))
+            .flatten_all()
+            .unwrap_or_else(|e| panic!("flat: {e}"))
+            .to_vec1()
+            .unwrap_or_else(|e| panic!("vec: {e}"));
+        for (idx, (a, b)) in vals.iter().zip(got_after.iter()).enumerate() {
+            assert!((a - b).abs() < tol, "post-grow idx {idx}: {a} vs {b}");
+        }
+
+        // O(1) truncate keeps allocated capacity intact.
+        let bytes_before = q8_slot.allocated_bytes();
+        q8_slot.truncate(1);
+        assert_eq!(q8_slot.valid_len(), 1);
+        assert_eq!(q8_slot.allocated_bytes(), bytes_before);
+
+        // Ephemeral slot preserves Q8_0 mode.
+        let arena = KvArena::new_with_quant(1, 2, 4, 128, 256, dtype, super::KvQuant::Q8_0, dev);
+        let eph = arena.new_ephemeral_slot(64);
+        assert_eq!(eph.quant(), super::KvQuant::Q8_0);
+        assert_eq!(eph.quant_label(), "Q8_0");
     }
 }

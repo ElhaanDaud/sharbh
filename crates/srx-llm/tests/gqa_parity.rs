@@ -7,7 +7,7 @@
 use candle_core::quantized::{GgmlDType, QTensor, gguf_file};
 use candle_core::{DType, Device, Tensor};
 use srx_llm::gguf_engine::{KvBackend, LoadedGgufModel};
-use srx_llm::kv::{SLOT_EDIT_PREDICT, SLOT_FOREGROUND};
+use srx_llm::kv::{KvQuant, SLOT_EDIT_PREDICT, SLOT_FOREGROUND};
 use srx_llm::{
     CacheMissReason, CacheRetention, CancelToken, GrammarConstraint, ModelIntent, WorkerInferReq,
 };
@@ -519,5 +519,85 @@ fn cache_retention_none_preserves_slot1_kv_and_prefix_hit() {
     );
     assert_eq!(u3.cache_miss_reason, None);
 
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn gqa_q8_0_kv_matches_uncompressed_generation_and_reduces_bytes() {
+    let dir = temp_dir("q8-0");
+    for arch in ["llama", "qwen2", "qwen3"] {
+        let gguf_path = dir.join(format!("{arch}.gguf"));
+        write_synthetic_gguf(&gguf_path, arch);
+
+        let mut unc = LoadedGgufModel::load_with_backend_and_quant(
+            &gguf_path,
+            KvBackend::Native,
+            KvQuant::Uncompressed,
+        )
+        .unwrap_or_else(|e| panic!("load unc {arch}: {e}"));
+        let mut q8 = LoadedGgufModel::load_with_backend_and_quant(
+            &gguf_path,
+            KvBackend::Native,
+            KvQuant::Q8_0,
+        )
+        .unwrap_or_else(|e| panic!("load q8 {arch}: {e}"));
+
+        let run = |m: &mut LoadedGgufModel, req_id: u64, prompt: &str| {
+            let mut text = String::new();
+            let mut usage = None;
+            m.generate_stream(
+                &WorkerInferReq {
+                    req_id,
+                    model_label: arch.to_owned(),
+                    prompt: prompt.to_owned(),
+                    max_tokens: 4,
+                    grammar: GrammarConstraint::None,
+                    intent: ModelIntent::Quick,
+                    cache_retention: CacheRetention::Default,
+                },
+                &CancelToken::new(),
+                |ch| {
+                    text.push_str(&ch.text_delta);
+                    if let Some(u) = ch.usage {
+                        usage = Some(u);
+                    }
+                },
+            )
+            .unwrap_or_else(|e| panic!("run {arch} req {req_id}: {e}"));
+            (
+                text,
+                usage.unwrap_or_else(|| panic!("missing usage {arch} req {req_id}")),
+            )
+        };
+
+        let (unc_t1, unc_u1) = run(&mut unc, 1, "hello_world");
+        let (q8_t1, q8_u1) = run(&mut q8, 1, "hello_world");
+        assert_eq!(q8_t1, unc_t1, "{arch} turn1 greedy mismatch");
+
+        let (unc_t2, unc_u2) = run(&mut unc, 2, "hello_worlda");
+        let (q8_t2, q8_u2) = run(&mut q8, 2, "hello_worlda");
+        assert_eq!(q8_t2, unc_t2, "{arch} turn2 greedy mismatch");
+        assert_eq!(q8_u2.cached_input_tokens, q8_u1.input_tokens);
+        assert_eq!(unc_u2.cached_input_tokens, unc_u1.input_tokens);
+
+        let unc_stats = unc
+            .kv_stats()
+            .unwrap_or_else(|| panic!("missing unc kv_stats {arch}"));
+        let q8_stats = q8
+            .kv_stats()
+            .unwrap_or_else(|| panic!("missing q8 kv_stats {arch}"));
+        assert_eq!(q8_stats.kv_quant, "Q8_0");
+        assert!(
+            q8_stats.kv_cache_bytes < unc_stats.kv_cache_bytes,
+            "{arch}: expected q8 bytes < unc ({} vs {})",
+            q8_stats.kv_cache_bytes,
+            unc_stats.kv_cache_bytes
+        );
+        if unc_stats.kv_quant == "F32" {
+            assert!(q8_stats.kv_cache_bytes * 2 < unc_stats.kv_cache_bytes);
+        } else {
+            assert!(q8_stats.kv_cache_bytes * 2 < unc_stats.kv_cache_bytes * 11 / 10);
+        }
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
