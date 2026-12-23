@@ -13,7 +13,7 @@ use srx_proto::{
     SurfaceKind, TrustRank,
 };
 use srx_store::AuditStore;
-use srx_sys::{ConfinedDir, NativeFs};
+use srx_sys::{ConfinedDir, NativeFs, OsFs};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -27,6 +27,9 @@ const PROXIMITY_DEFAULT_MAX_BYTES: u64 = 64 * 1024;
 const PROXIMITY_HARD_MAX_BYTES: u64 = 256 * 1024;
 const PROXIMITY_MAX_TTL_SECS: u64 = 86_400;
 const HASH_CHUNK_BYTES: usize = 64 * 1024;
+const MAX_PROXIMITY_STATE_BYTES: u64 = 256 * 1024;
+const MAX_PAIRED_PEERS: usize = 256;
+const MAX_QUEUED_ITEMS: usize = 256;
 
 /// Required plain-English pre-session disclosure (`ADR-0018`).
 pub const PROXIMITY_DISCLOSURE: &str = "OS 0x2A00 Device Name may expose host name during foreground BLE session. Stopping srx-proximity stops Sharbh listeners only, not OS Bluetooth controller power.";
@@ -149,23 +152,25 @@ pub fn parse_ttl_secs(raw: &str) -> Result<u64, String> {
     if trimmed.is_empty() {
         return Err("TTL must not be empty".to_owned());
     }
+    let parse_digits = |s: &str| -> Result<u64, String> {
+        if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(format!("invalid TTL `{trimmed}`"));
+        }
+        s.parse::<u64>()
+            .map_err(|_| format!("invalid TTL `{trimmed}`"))
+    };
     let secs = if let Some(h) = trimmed.strip_suffix('h') {
-        h.parse::<u64>()
-            .map_err(|_| format!("invalid TTL `{trimmed}`"))?
+        parse_digits(h)?
             .checked_mul(3_600)
             .ok_or_else(|| format!("TTL overflow `{trimmed}`"))?
     } else if let Some(m) = trimmed.strip_suffix('m') {
-        m.parse::<u64>()
-            .map_err(|_| format!("invalid TTL `{trimmed}`"))?
+        parse_digits(m)?
             .checked_mul(60)
             .ok_or_else(|| format!("TTL overflow `{trimmed}`"))?
     } else if let Some(s) = trimmed.strip_suffix('s') {
-        s.parse::<u64>()
-            .map_err(|_| format!("invalid TTL `{trimmed}`"))?
+        parse_digits(s)?
     } else {
-        trimmed
-            .parse::<u64>()
-            .map_err(|_| format!("invalid TTL `{trimmed}`"))?
+        parse_digits(trimmed)?
     };
     if secs == 0 || secs > PROXIMITY_MAX_TTL_SECS {
         return Err(format!(
@@ -173,6 +178,59 @@ pub fn parse_ttl_secs(raw: &str) -> Result<u64, String> {
         ));
     }
     Ok(secs)
+}
+
+fn validate_change_id(raw: &str) -> Result<(), String> {
+    if raw.is_empty()
+        || raw.len() > 64
+        || raw.starts_with('.')
+        || raw.ends_with('.')
+        || raw.contains("..")
+        || !raw
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    {
+        return Err(
+            "invalid --change identifier (expected 1..=64 ASCII [A-Za-z0-9._-] without leading/trailing '.' or '..')"
+                .to_owned(),
+        );
+    }
+    Ok(())
+}
+
+fn is_local_unix_socket(path: &Path) -> bool {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return false;
+    };
+    if meta.file_type().is_symlink() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::FileTypeExt;
+        meta.file_type().is_socket()
+    }
+    #[cfg(not(unix))]
+    {
+        false
+    }
+}
+
+fn resolve_checked_state_dir(override_dir: Option<PathBuf>) -> Result<PathBuf, String> {
+    if let Some(dir) = &override_dir {
+        if dir.as_os_str().is_empty()
+            || dir
+                .to_string_lossy()
+                .chars()
+                .any(crate::audit::is_unsafe_path_char)
+        {
+            return Err("invalid --state-dir path".to_owned());
+        }
+        let _ = crate::audit::check_optional_state_dir(dir)?;
+    }
+    let dir = override_dir.unwrap_or_else(crate::default_state_dir);
+    let _ = crate::audit::check_optional_state_dir(&dir)?;
+    Ok(dir)
 }
 
 fn now_ns() -> i64 {
@@ -194,25 +252,48 @@ fn parse_egress(raw: &str) -> Result<EgressTier, String> {
 }
 
 fn load_state(state_dir: &Path) -> Result<PersistedProximityState, String> {
-    let path = state_dir.join(SESSION_FILE);
-    if !path.exists() {
+    if !crate::audit::check_optional_state_dir(state_dir)? {
         return Ok(PersistedProximityState::default());
     }
-    let text = fs::read_to_string(&path).map_err(|e| format!("read proximity state: {e}"))?;
-    serde_json::from_str(&text).map_err(|e| format!("parse proximity state: {e}"))
+    let path = state_dir.join(SESSION_FILE);
+    match fs::symlink_metadata(&path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err("proximity state file must be a regular non-symlink file".to_owned());
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(PersistedProximityState::default());
+        }
+        Err(e) => return Err(format!("stat proximity state: {e}")),
+    }
+    let root = ConfinedDir::open(state_dir).map_err(|e| e.to_string())?;
+    let raw = NativeFs
+        .read_capped_under(&root, SESSION_FILE, MAX_PROXIMITY_STATE_BYTES + 1)
+        .map_err(|e| format!("read proximity state: {e}"))?;
+    if raw.len() as u64 > MAX_PROXIMITY_STATE_BYTES {
+        return Err("proximity state file exceeds 256 KiB limit".to_owned());
+    }
+    serde_json::from_slice(&raw).map_err(|e| format!("parse proximity state: {e}"))
 }
 
 fn save_state(state_dir: &Path, state: &PersistedProximityState) -> Result<(), String> {
-    fs::create_dir_all(state_dir).map_err(|e| format!("create state dir: {e}"))?;
-    let path = state_dir.join(SESSION_FILE);
-    let text = serde_json::to_string_pretty(state).map_err(|e| e.to_string())?;
-    fs::write(&path, text).map_err(|e| format!("write proximity state: {e}"))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+    if !crate::audit::check_optional_state_dir(state_dir)? {
+        fs::create_dir_all(state_dir).map_err(|e| format!("create state dir: {e}"))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(state_dir, fs::Permissions::from_mode(0o700));
+        }
     }
-    Ok(())
+    let text = serde_json::to_string_pretty(state).map_err(|e| e.to_string())?;
+    if text.len() as u64 > MAX_PROXIMITY_STATE_BYTES {
+        return Err("proximity state exceeds 256 KiB limit".to_owned());
+    }
+    let root = ConfinedDir::open(state_dir).map_err(|e| e.to_string())?;
+    NativeFs
+        .write_atomic_under(&root, SESSION_FILE, text.as_bytes())
+        .map_err(|e| format!("write proximity state: {e}"))
 }
 
 fn append_audit(state_dir: &Path, event: &str, bytes: u64, now: i64) {
@@ -354,7 +435,7 @@ fn try_daemon_rpc<Req: Serialize, Resp: serde::de::DeserializeOwned>(
     req: Option<&Req>,
 ) -> Option<Result<Resp, String>> {
     let sock = state_dir.join("client.sock");
-    if !sock.exists() {
+    if !is_local_unix_socket(&sock) {
         return None;
     }
     let body = match req {
@@ -401,7 +482,9 @@ fn print_view(view: &StatusView, json: bool) -> ExitCode {
             }
         }
     } else {
-        let badge = view.badge.as_deref().unwrap_or("BLE:OFF");
+        let badge =
+            crate::audit::sanitize_terminal_text(view.badge.as_deref().unwrap_or("BLE:OFF"));
+        let disclosure = crate::audit::sanitize_terminal_text(&view.disclosure);
         println!(
             "[{badge}] active={} posture={:?} remaining_ttl_secs={} peers={} queued={}",
             view.active,
@@ -410,7 +493,7 @@ fn print_view(view: &StatusView, json: bool) -> ExitCode {
             view.paired_peers,
             view.queued_payloads
         );
-        println!("  {}", view.disclosure);
+        println!("  {disclosure}");
         ExitCode::SUCCESS
     }
 }
@@ -424,7 +507,13 @@ pub fn cmd_proximity(cmd: ProximityCommand) -> ExitCode {
             state_dir,
             json,
         } => {
-            let state_path = state_dir.unwrap_or_else(crate::default_state_dir);
+            let state_path = match resolve_checked_state_dir(state_dir) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
             let ttl_secs = match parse_ttl_secs(&ttl) {
                 Ok(v) => v,
                 Err(e) => {
@@ -540,7 +629,13 @@ pub fn cmd_proximity(cmd: ProximityCommand) -> ExitCode {
             print_view(&make_view(&state, now), json)
         }
         ProximityCommand::Disable { state_dir, json } => {
-            let state_path = state_dir.unwrap_or_else(crate::default_state_dir);
+            let state_path = match resolve_checked_state_dir(state_dir) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
             #[derive(Serialize)]
             struct DisableBody<'a> {
                 reason: Option<&'a str>,
@@ -584,7 +679,13 @@ pub fn cmd_proximity(cmd: ProximityCommand) -> ExitCode {
             state_dir,
             json,
         } => {
-            let state_path = state_dir.unwrap_or_else(crate::default_state_dir);
+            let state_path = match resolve_checked_state_dir(state_dir) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
             if now_unix_ns.is_none()
                 && let Some(res) = try_daemon_rpc::<serde_json::Value, DaemonStatusDto>(
                     &state_path,
@@ -624,15 +725,27 @@ pub fn cmd_proximity(cmd: ProximityCommand) -> ExitCode {
             state_dir,
             json,
         } => {
-            if peer_id.len() != 64 || !peer_id.bytes().all(|b| b.is_ascii_hexdigit()) {
-                eprintln!("error: --peer-id must be 64 ASCII hex chars");
+            if peer_id.len() != 64
+                || !peer_id.bytes().all(|b| b.is_ascii_hexdigit())
+                || !peer_id.bytes().any(|b| b != b'0')
+            {
+                eprintln!("error: --peer-id must be 64 non-zero ASCII hex chars");
                 return ExitCode::FAILURE;
             }
-            if label.is_empty() || label.len() > 64 || label.chars().any(|c| c.is_control()) {
+            if label.is_empty()
+                || label.len() > 64
+                || label.chars().any(crate::audit::is_unsafe_path_char)
+            {
                 eprintln!("error: --label must be 1..=64 printable chars");
                 return ExitCode::FAILURE;
             }
-            let state_path = state_dir.unwrap_or_else(crate::default_state_dir);
+            let state_path = match resolve_checked_state_dir(state_dir) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
             let now = now_ns();
             let normalized = peer_id.to_ascii_lowercase();
             #[derive(Serialize)]
@@ -681,6 +794,10 @@ pub fn cmd_proximity(cmd: ProximityCommand) -> ExitCode {
                 }
             };
             state.paired_peers.retain(|p| p.node_id_hex != normalized);
+            if state.paired_peers.len() >= MAX_PAIRED_PEERS {
+                eprintln!("error: paired peer limit ({MAX_PAIRED_PEERS}) exceeded");
+                return ExitCode::FAILURE;
+            }
             state.paired_peers.push(PairedPeerRecord {
                 node_id_hex: normalized,
                 label,
@@ -699,9 +816,19 @@ pub fn cmd_proximity(cmd: ProximityCommand) -> ExitCode {
             state_dir,
             json,
         } => {
-            let state_path = state_dir.unwrap_or_else(crate::default_state_dir);
+            if let Err(e) = validate_change_id(&change) {
+                eprintln!("error: {e}");
+                return ExitCode::FAILURE;
+            }
+            let state_path = match resolve_checked_state_dir(state_dir) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
             let now = now_ns();
-            if state_path.join("client.sock").exists() {
+            if is_local_unix_socket(&state_path.join("client.sock")) {
                 let (byte_len, _) = match hash_regular_file_nofollow(&path) {
                     Ok(v) => v,
                     Err(e) => {
@@ -761,6 +888,10 @@ pub fn cmd_proximity(cmd: ProximityCommand) -> ExitCode {
                 eprintln!(
                     "error: payload {byte_len} bytes exceeds 64 KiB default; pass --confirm-large to allow up to 256 KiB"
                 );
+                return ExitCode::FAILURE;
+            }
+            if state.queued_items.len() >= MAX_QUEUED_ITEMS {
+                eprintln!("error: queued proximity item limit ({MAX_QUEUED_ITEMS}) exceeded");
                 return ExitCode::FAILURE;
             }
             state.queued_items.push(QueuedPayloadRecord {
@@ -896,6 +1027,46 @@ mod daemon_rpc_tests {
         assert_eq!(dto.session_id.as_deref(), Some("sess-live-1"));
         assert_eq!(dto.remaining_ttl_secs, 300);
         assert_eq!(dto.badge.as_deref(), Some("BLE:ACTIVE"));
+        Ok(())
+    }
+
+    #[test]
+    fn hardens_ttl_change_id_state_symlinks_and_socket_checks()
+    -> Result<(), Box<dyn std::error::Error>> {
+        assert!(parse_ttl_secs("+4h").is_err());
+        assert!(parse_ttl_secs("+60").is_err());
+        assert!(parse_ttl_secs("4h").is_ok());
+
+        assert!(validate_change_id("chg-01_a.b").is_ok());
+        assert!(validate_change_id("chg;rm -rf /").is_err());
+        assert!(validate_change_id("chg\u{202E}bad").is_err());
+        assert!(validate_change_id("../escape").is_err());
+        assert!(validate_change_id(".hidden").is_err());
+
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+        let dir = std::env::temp_dir().join(format!("srx-prox-sec-{}-{nanos}", std::process::id()));
+        fs::create_dir_all(&dir)?;
+
+        let outside = dir.join("outside.json");
+        fs::write(&outside, b"{}")?;
+        let sym_state = dir.join(SESSION_FILE);
+        std::os::unix::fs::symlink(&outside, &sym_state)?;
+        assert!(load_state(&dir).is_err());
+        assert!(save_state(&dir, &PersistedProximityState::default()).is_err());
+        let _ = fs::remove_file(&sym_state);
+
+        // Oversized state rejected.
+        let huge = vec![b' '; (MAX_PROXIMITY_STATE_BYTES + 16) as usize];
+        fs::write(&sym_state, huge)?;
+        assert!(load_state(&dir).is_err());
+        let _ = fs::remove_file(&sym_state);
+
+        // Symlink socket rejected by is_local_unix_socket.
+        let sym_sock = dir.join("client.sock");
+        std::os::unix::fs::symlink(&outside, &sym_sock)?;
+        assert!(!is_local_unix_socket(&sym_sock));
+
+        let _ = fs::remove_dir_all(&dir);
         Ok(())
     }
 }

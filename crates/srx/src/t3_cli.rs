@@ -1021,6 +1021,121 @@ pub fn cmd_thread(action: ThreadAction) -> Result<(), String> {
     }
 }
 
+fn validate_cli_file_path(path: &Path, label: &str) -> Result<(), String> {
+    if path.as_os_str().is_empty()
+        || path
+            .to_string_lossy()
+            .chars()
+            .any(crate::audit::is_unsafe_path_char)
+    {
+        return Err(format!("invalid {label}"));
+    }
+    Ok(())
+}
+
+fn read_t3_file_bounded(path: &Path) -> Result<String, String> {
+    use std::io::Read as _;
+    validate_cli_file_path(path, "t3.json path")?;
+    let meta = std::fs::symlink_metadata(path)
+        .map_err(|e| format!("failed stating {}: {e}", path.display()))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!(
+            "refusing non-regular or symlink t3.json path {}",
+            path.display()
+        ));
+    }
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(crate::audit::unix_o_nofollow() | crate::audit::unix_o_nonblock());
+    }
+    let file = opts
+        .open(path)
+        .map_err(|e| format!("failed opening {}: {e}", path.display()))?;
+    let fmeta = file
+        .metadata()
+        .map_err(|e| format!("failed fstat {}: {e}", path.display()))?;
+    if !fmeta.is_file() {
+        return Err(format!(
+            "refusing non-regular t3.json path {}",
+            path.display()
+        ));
+    }
+    let cap = srx_kernel::MAX_T3_CONFIG_BYTES;
+    let mut buf = Vec::new();
+    file.take((cap as u64).saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("failed reading {}: {e}", path.display()))?;
+    if buf.len() > cap {
+        return Err(format!("t3.json exceeds {cap} byte limit"));
+    }
+    String::from_utf8(buf).map_err(|_| "t3.json must be valid UTF-8".to_owned())
+}
+
+fn write_tasks_file_nofollow(out_path: &Path, text: &str) -> Result<(), String> {
+    use std::io::Write as _;
+    validate_cli_file_path(out_path, "--write-tasks path")?;
+    if let Some(parent) = out_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        match std::fs::symlink_metadata(parent) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    return Err(format!(
+                        "output parent {} must be a regular non-symlink directory",
+                        parent.display()
+                    ));
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                std::fs::create_dir_all(parent)
+                    .map_err(|err| format!("failed creating {}: {err}", parent.display()))?;
+            }
+            Err(e) => return Err(format!("failed stating {}: {e}", parent.display())),
+        }
+    }
+    if let Ok(meta) = std::fs::symlink_metadata(out_path)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+    {
+        return Err(format!(
+            "refusing to write non-regular or symlink target {}",
+            out_path.display()
+        ));
+    }
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(crate::audit::unix_o_nofollow() | crate::audit::unix_o_nonblock())
+            .mode(0o600);
+    }
+    let mut file = opts
+        .open(out_path)
+        .map_err(|e| format!("failed creating {}: {e}", out_path.display()))?;
+    let fmeta = file
+        .metadata()
+        .map_err(|e| format!("failed fstat {}: {e}", out_path.display()))?;
+    if !fmeta.is_file() {
+        return Err(format!(
+            "refusing non-regular output target {}",
+            out_path.display()
+        ));
+    }
+    file.set_len(0)
+        .map_err(|e| format!("failed truncating {}: {e}", out_path.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
+    }
+    file.write_all(text.as_bytes())
+        .and_then(|()| file.sync_all())
+        .map_err(|e| format!("failed writing {}: {e}", out_path.display()))
+}
+
 /// Executes `srx import-t3 <path>`.
 pub fn cmd_import_t3(
     path: &Path,
@@ -1028,8 +1143,7 @@ pub fn cmd_import_t3(
     write_tasks: Option<&Path>,
     json: bool,
 ) -> Result<(), String> {
-    let raw = std::fs::read_to_string(path)
-        .map_err(|e| format!("failed reading {}: {e}", path.display()))?;
+    let raw = read_t3_file_bounded(path)?;
     let decision = if trust {
         WorkspaceTrustDecision::Trusted
     } else {
@@ -1039,19 +1153,12 @@ pub fn cmd_import_t3(
     if let Some(out_path) = write_tasks {
         let toml_text = toml::to_string_pretty(&report.manifest)
             .map_err(|e| format!("failed serializing tasks manifest: {e}"))?;
-        if let Some(parent) = out_path.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("failed creating {}: {e}", parent.display()))?;
-        }
-        std::fs::write(out_path, toml_text)
-            .map_err(|e| format!("failed writing {}: {e}", out_path.display()))?;
+        write_tasks_file_nofollow(out_path, &toml_text)?;
     }
+    let safe_path = crate::audit::sanitize_terminal_text(&path.display().to_string());
     let human = format!(
-        "imported {} script(s) from {} (trust={:?}, hooks_neutralized={}, warnings={})",
+        "imported {} script(s) from {safe_path} (trust={:?}, hooks_neutralized={}, warnings={})",
         report.scripts.len(),
-        path.display(),
         report.trust,
         report.lifecycle.auto_hooks_neutralized,
         report.warnings.len()
@@ -1119,5 +1226,44 @@ mod tests {
         let card = render_pairing_qr_card("dev-1", "123456");
         assert!(card.contains("+----------------+"));
         assert!(card.contains("sharbh://pair?id=dev-1&code=123456"));
+    }
+
+    #[test]
+    fn t3_file_io_rejects_oversize_and_symlinks_and_sets_0600() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("srx-t3-io-{}-{nanos}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+
+        let big = dir.join("big.json");
+        let _ = std::fs::write(&big, vec![b' '; srx_kernel::MAX_T3_CONFIG_BYTES + 8]);
+        assert!(read_t3_file_bounded(&big).is_err());
+
+        let ok_out = dir.join("tasks.toml");
+        assert!(write_tasks_file_nofollow(&ok_out, "version = 1\n").is_ok());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&ok_out)
+                .map(|m| m.permissions().mode() & 0o777)
+                .unwrap_or(0);
+            assert_eq!(mode, 0o600);
+
+            let outside = dir.join("outside.toml");
+            let _ = std::fs::write(&outside, b"keep-me");
+            let sym_in = dir.join("sym.json");
+            let _ = std::os::unix::fs::symlink(&outside, &sym_in);
+            assert!(read_t3_file_bounded(&sym_in).is_err());
+
+            let sym_out = dir.join("sym-out.toml");
+            let _ = std::os::unix::fs::symlink(&outside, &sym_out);
+            assert!(write_tasks_file_nofollow(&sym_out, "overwrite").is_err());
+            assert_eq!(std::fs::read(&outside).ok(), Some(b"keep-me".to_vec()));
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
