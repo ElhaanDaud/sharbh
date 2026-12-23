@@ -444,6 +444,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: argo-rollouts
+    name: Argo Rollouts
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/argo-rollouts/README.md
+    local_checkout: null
+    upstream_repo: argoproj/argo-rollouts
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: argo-workflows
     name: Argo Workflows
     track: "Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)"
@@ -1424,6 +1436,18 @@ sources:
     dossier_path: dossiers/cloudflare-os/README.md
     local_checkout: null
     upstream_repo: cloudflare/cloudflare-os
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: cloudnative-pg
+    name: CloudNativePG
+    track: "Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/cloudnative-pg/README.md
+    local_checkout: null
+    upstream_repo: cloudnative-pg/cloudnative-pg
     poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
@@ -3408,6 +3432,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: helmfile
+    name: Helmfile
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source, MIT (LICENSE)"
+    dossier_path: dossiers/helmfile/README.md
+    local_checkout: null
+    upstream_repo: helmfile/helmfile
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: herdr
     name: Herdr
     track: "Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons"
@@ -4017,6 +4053,18 @@ sources:
     local_checkout: null
     upstream_repo: ahmetb/kubectx
     poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: kubescape
+    name: Kubescape
+    track: "Section 6. Security, Vulnerability & Code-Review Agentic Harnesses"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/kubescape/README.md
+    local_checkout: null
+    upstream_repo: kubescape/kubescape
+    poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -4752,6 +4800,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: 2026-12-20
+  - slug: mirrord
+    name: mirrord
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source, MIT (LICENSE)"
+    dossier_path: dossiers/mirrord/README.md
+    local_checkout: null
+    upstream_repo: metalbear-co/mirrord
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: mise
     name: mise
     track: "Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)"
@@ -6216,6 +6276,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: rancher-desktop
+    name: Rancher Desktop
+    track: "Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives"
+    verdict: Supersede
+    license: "Open-source, Apache-2.0 (package.json \"license\": \"Apache-2.0\")"
+    dossier_path: dossiers/rancher-desktop/README.md
+    local_checkout: null
+    upstream_repo: rancher-sandbox/rancher-desktop
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: ratatui
     name: Ratatui
     track: "Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons"
@@ -6513,6 +6585,18 @@ sources:
     local_checkout: null
     upstream_repo: imbue-ai/sculptor
     poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: sealed-secrets
+    name: Sealed Secrets
+    track: "Section 6. Security, Vulnerability & Code-Review Agentic Harnesses"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/sealed-secrets/README.md
+    local_checkout: null
+    upstream_repo: bitnami/sealed-secrets
+    poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -7124,6 +7208,18 @@ sources:
     dossier_path: dossiers/tekton/README.md
     local_checkout: null
     upstream_repo: tektoncd/pipeline
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: telepresence
+    name: Telepresence
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/telepresence/README.md
+    local_checkout: null
+    upstream_repo: telepresenceio/telepresence
     poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
@@ -20941,6 +21037,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 7ddf22384ff55927
+  - id: FEAT-ARGO-ROLLOUTS-001
+    kind: feature
+    source_slug: argo-rollouts
+    source_name: Argo Rollouts
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Progressive delivery CRDs (rollout/, analysis/)"
+    summary: "Replaces standard Deployment rollouts with Rollout, AnalysisTemplate, ClusterAnalysisTemplate, and Experiment resources."
+    origin: dossier
+    origin_ref: dossiers/argo-rollouts/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c257eea34f7d67d9
+  - id: FEAT-ARGO-ROLLOUTS-002
+    kind: feature
+    source_slug: argo-rollouts
+    source_name: Argo Rollouts
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Canary and blue-green strategies
+    summary: "Automates weighted traffic shifting, pause gates, header/shadow routing, and instant blue-green cutovers across ingress/ and service meshes."
+    origin: dossier
+    origin_ref: dossiers/argo-rollouts/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f74b4203f4bc637c
+  - id: FEAT-ARGO-ROLLOUTS-003
+    kind: feature
+    source_slug: argo-rollouts
+    source_name: Argo Rollouts
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Metric-driven analysis (metricproviders/)
+    summary: Queries external telemetry providers (including CloudWatch and Prometheus) to promote or abort rollouts automatically.
+    origin: dossier
+    origin_ref: dossiers/argo-rollouts/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 65fdd5213aa896ff
+  - id: FEAT-ARGO-ROLLOUTS-004
+    kind: feature
+    source_slug: argo-rollouts
+    source_name: Argo Rollouts
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Canary weight cleanup (v1.11.0, #5238)"
+    summary: Clears leftover canary traffic weights after switching a Rollout strategy to blueGreen (#4223).
+    origin: dossier
+    origin_ref: dossiers/argo-rollouts/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 691f4d93b0b13532
+  - id: FEAT-ARGO-ROLLOUTS-005
+    kind: feature
+    source_slug: argo-rollouts
+    source_name: Argo Rollouts
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Targeted ReplicaSet patching (v1.11.0, #5276)"
+    summary: Patches ReplicaSet scale and ephemeral metadata directly rather than executing full object Update calls (#5227).
+    origin: dossier
+    origin_ref: dossiers/argo-rollouts/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3629711743c76260
+  - id: FEAT-ARGO-ROLLOUTS-006
+    kind: feature
+    source_slug: argo-rollouts
+    source_name: Argo Rollouts
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Notification engine integration (go.mod)
+    summary: Uses github.com/argoproj/notifications-engine (v0.5.1-0.20260503100631-0cff13b8a717) for rollout state alerts.
+    origin: dossier
+    origin_ref: dossiers/argo-rollouts/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e49d5d85a64f98e0
+  - id: FEAT-ARGO-ROLLOUTS-007
+    kind: feature
+    source_slug: argo-rollouts
+    source_name: Argo Rollouts
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Dependency CVE bumps (v1.11.0, #5268)"
+    summary: Updated indirect golang.org/x/net and otel/trace dependencies for CVE fixes (#5249).
+    origin: dossier
+    origin_ref: dossiers/argo-rollouts/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4a04ae0cb2fb7ba5
+  - id: FEAT-ARGO-ROLLOUTS-008
+    kind: feature
+    source_slug: argo-rollouts
+    source_name: Argo Rollouts
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "PR workflow hardening (v1.11.0, #5254)"
+    summary: Eliminated pull_request_target usage for PR title checks.
+    origin: dossier
+    origin_ref: dossiers/argo-rollouts/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4b44677920eb5a37
+  - id: FEAT-ARGO-ROLLOUTS-009
+    kind: feature
+    source_slug: argo-rollouts
+    source_name: Argo Rollouts
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Dashboard UI and plugin (server/, ui/, rolloutplugin/)"
+    summary: Exposes visual rollout progress graphs alongside the kubectl argo rollouts CLI plugin.
+    origin: dossier
+    origin_ref: dossiers/argo-rollouts/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 42b79525d442bba4
+  - id: FEAT-ARGO-ROLLOUTS-010
+    kind: feature
+    source_slug: argo-rollouts
+    source_name: Argo Rollouts
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh reviews Rollout and AnalysisTemplate manifests offline inside srx-sandbox (srx-verify, srx-policy, srxd, ADR-0008), requiring human gates before live promote, abort, or t..."
+    origin: dossier
+    origin_ref: dossiers/argo-rollouts/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 10ffaa8528ea0869
+  - id: FEAT-ARGO-ROLLOUTS-011
+    kind: feature
+    source_slug: argo-rollouts
+    source_name: Argo Rollouts
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Leads argoproj progressive delivery (3,663 stars, Apache-2.0, v1.11.0) with canary/blue..."
+    summary: "Leads argoproj progressive delivery (3,663 stars, Apache-2.0, v1.11.0) with canary/blue-green traffic control, metric analysis, and Argo CD integration."
+    origin: dossier
+    origin_ref: dossiers/argo-rollouts/README.md#L196
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f588c6ced1bed651
   - id: FEAT-ARGO-WORKFLOWS-001
     kind: feature
     source_slug: argo-workflows
@@ -48781,6 +49097,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: d27eefb379bbcca8
+  - id: FEAT-CLOUDNATIVE-PG-001
+    kind: feature
+    source_slug: cloudnative-pg
+    source_name: CloudNativePG
+    verdict: Interop
+    domain: Database and Telemetry
+    title: "Declarative PostgreSQL CRDs (api/, config/)"
+    summary: "Manages HA primaries, streaming replicas, backups, Pooler, and Database objects natively via the Kubernetes API without Patroni."
+    origin: dossier
+    origin_ref: dossiers/cloudnative-pg/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 957fab7822cf5b5d
+  - id: FEAT-CLOUDNATIVE-PG-002
+    kind: feature
+    source_slug: cloudnative-pg
+    source_name: CloudNativePG
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Formal failover verification (tla/)
+    summary: "Models primary election, fencing, and split-brain avoidance in TLA+ alongside Go reconciliation code."
+    origin: dossier
+    origin_ref: dossiers/cloudnative-pg/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d43dba1f0f2ee874
+  - id: FEAT-CLOUDNATIVE-PG-003
+    kind: feature
+    source_slug: cloudnative-pg
+    source_name: CloudNativePG
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Default PUBLIC CONNECT revocation (v1.31.0)
+    summary: "Revokes CONNECT from PUBLIC on newly created postgres, template1, and app DBs while keeping cnpg_metrics_exporter and streaming_replica access."
+    origin: dossier
+    origin_ref: dossiers/cloudnative-pg/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4bed883369c139c4
+  - id: FEAT-CLOUDNATIVE-PG-004
+    kind: feature
+    source_slug: cloudnative-pg
+    source_name: CloudNativePG
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Explicit role grants (.spec.permissions)
+    summary: Requires managed roles to own a database or receive explicit CONNECT grants in v1.31.0+.
+    origin: dossier
+    origin_ref: dossiers/cloudnative-pg/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b49a18c6965cf935
+  - id: FEAT-CLOUDNATIVE-PG-005
+    kind: feature
+    source_slug: cloudnative-pg
+    source_name: CloudNativePG
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Instance manager status server (pkg/)
+    summary: Coordinates pod health and control endpoints (GHSA-7qwx-x8ff-3px9 noted historical reliance on network isolation rather than operator auth).
+    origin: dossier
+    origin_ref: dossiers/cloudnative-pg/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5c9afa50cb740f2a
+  - id: FEAT-CLOUDNATIVE-PG-006
+    kind: feature
+    source_slug: cloudnative-pg
+    source_name: CloudNativePG
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Metrics exporter RCE fix (CVE-2026-44477)
+    summary: Critical GHSA-423p-g724-fr39 (2026-05-08) advisory reports the metrics exporter allowed privilege escalation to PostgreSQL superuser and OS RCE.
+    origin: dossier
+    origin_ref: dossiers/cloudnative-pg/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 944a7a1e400c2b0e
+  - id: FEAT-CLOUDNATIVE-PG-007
+    kind: feature
+    source_slug: cloudnative-pg
+    source_name: CloudNativePG
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Fixed search_path fix (CVE-2026-55769)
+    summary: Critical GHSA-x8c2-3p4r-v9r6 (2026-06-29) advisory documents overriding operators escalating privileges on SQL queries without a fixed search_path.
+    origin: dossier
+    origin_ref: dossiers/cloudnative-pg/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6b382e2d0e67d32b
+  - id: FEAT-CLOUDNATIVE-PG-008
+    kind: feature
+    source_slug: cloudnative-pg
+    source_name: CloudNativePG
+    verdict: Interop
+    domain: Database and Telemetry
+    title: "Password logging fixes (CVE-2026-55765, GHSA-725c-v6f3-3fwv)"
+    summary: High advisory GHSA-w3gf-xc94-wvmj (2026-06-29) caught cleartext role passwords in pg_stat_statements; Low GHSA-725c-v6f3-3fwv (2026-12-10) flagged monolith import logging source...
+    origin: dossier
+    origin_ref: dossiers/cloudnative-pg/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 02136507dec19f8f
+  - id: FEAT-CLOUDNATIVE-PG-009
+    kind: feature
+    source_slug: cloudnative-pg
+    source_name: CloudNativePG
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Rolling maintenance train
+    summary: Published v1.31.0 and v1.30.3 simultaneously on 2026-12-10.
+    origin: dossier
+    origin_ref: dossiers/cloudnative-pg/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 052c5f8911c4a4fb
+  - id: FEAT-CLOUDNATIVE-PG-010
+    kind: feature
+    source_slug: cloudnative-pg
+    source_name: CloudNativePG
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh stores local ADE state in pure-Rust SQLite WAL (srxd) and audits external CloudNativePG (Apache-2.0, v1.31.0+) CRDs offline inside srx-sandbox (srx-verify, srx-policy, AD..."
+    origin: dossier
+    origin_ref: dossiers/cloudnative-pg/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8d35f737c2ce7b11
+  - id: FEAT-CLOUDNATIVE-PG-011
+    kind: feature
+    source_slug: cloudnative-pg
+    source_name: CloudNativePG
+    verdict: Interop
+    domain: Database and Telemetry
+    title: "Leads Kubernetes PostgreSQL operators (9,771 stars, Apache-2.0, v1.31.0) with formal tl..."
+    summary: "Leads Kubernetes PostgreSQL operators (9,771 stars, Apache-2.0, v1.31.0) with formal tla/ failover models and secure-by-default PUBLIC CONNECT revocation."
+    origin: dossier
+    origin_ref: dossiers/cloudnative-pg/README.md#L198
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 86e438c3dd0b44d8
   - id: FEAT-CMUX-001
     kind: feature
     source_slug: cmux
@@ -103921,6 +104457,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 9aaaf90ab24c38de
+  - id: FEAT-HELMFILE-001
+    kind: feature
+    source_slug: helmfile
+    source_name: Helmfile
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Declarative multi-release specs (helmfile.yaml)
+    summary: "Orchestrates dozens of Helm charts, Kustomize directories, and raw Kubernetes manifests as cohesive environments."
+    origin: dossier
+    origin_ref: dossiers/helmfile/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8e28bb020ff66d5c
+  - id: FEAT-HELMFILE-002
+    kind: feature
+    source_slug: helmfile
+    source_name: Helmfile
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Argo CD manifest generation
+    summary: "Compiles complex multi-chart release trees into flat Kubernetes YAML consumable by GitOps controllers (Argo CD, Flux)."
+    origin: dossier
+    origin_ref: dossiers/helmfile/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9656595bcb12ccd0
+  - id: FEAT-HELMFILE-003
+    kind: feature
+    source_slug: helmfile
+    source_name: Helmfile
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Chartify integration (go.mod)
+    summary: Uses github.com/helmfile/chartify (v0.31.0 in v1.9.0) to wrap Kustomize overlays and plain manifests into Helm-compatible charts.
+    origin: dossier
+    origin_ref: dossiers/helmfile/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bbed1356c19077cb
+  - id: FEAT-HELMFILE-004
+    kind: feature
+    source_slug: helmfile
+    source_name: Helmfile
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Lockfile resolution (v1.9.0, #2935)"
+    summary: "Selects the highest locked chart version that satisfies a release's semver constraint (Masterminds/semver/v3 v3.5.0)."
+    origin: dossier
+    origin_ref: dossiers/helmfile/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9170f084729bdf87
+  - id: FEAT-HELMFILE-005
+    kind: feature
+    source_slug: helmfile
+    source_name: Helmfile
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Go template rendering (go.mod)
+    summary: Evaluates Masterminds/sprig/v3 (v3.3.0) templates across environment values and state files.
+    origin: dossier
+    origin_ref: dossiers/helmfile/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1d6bc6d2ff0baee5
+  - id: FEAT-HELMFILE-006
+    kind: feature
+    source_slug: helmfile
+    source_name: Helmfile
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Environment missing-file handling (v1.9.0, #2940)"
+    summary: Properly honors missingFileHandlerConfig when resolving environment values files.
+    origin: dossier
+    origin_ref: dossiers/helmfile/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 16c123665083b324
+  - id: FEAT-HELMFILE-007
+    kind: feature
+    source_slug: helmfile
+    source_name: Helmfile
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Observability dependency updates (v1.9.0)
+    summary: "Upgraded go.opentelemetry.io/otel/sdk and otel/metric to v1.48.0 (#2944, #2945)."
+    origin: dossier
+    origin_ref: dossiers/helmfile/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2f9f111f071a31bb
+  - id: FEAT-HELMFILE-008
+    kind: feature
+    source_slug: helmfile
+    source_name: Helmfile
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Cloud secret/S3 backend support (go.mod)
+    summary: Pulls aws-sdk-go-v2/config (v1.34.2) and aws-sdk-go-v2/service/s3 (v1.119.2) for remote state/values retrieval.
+    origin: dossier
+    origin_ref: dossiers/helmfile/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e30e9a0f6b9df6f9
+  - id: FEAT-HELMFILE-009
+    kind: feature
+    source_slug: helmfile
+    source_name: Helmfile
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Helm diff and template workflow
+    summary: Pairs cleanly with offline helmfile template / diff checks before mutating clusters via apply or sync.
+    origin: dossier
+    origin_ref: dossiers/helmfile/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 616b0f779434ee18
+  - id: FEAT-HELMFILE-010
+    kind: feature
+    source_slug: helmfile
+    source_name: Helmfile
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh runs offline helmfile template/diff inside srx-sandbox (srx-verify, srx-policy, srxd, ADR-0008), blocking arbitrary shell hooks/exec functions on untrusted repos and huma..."
+    origin: dossier
+    origin_ref: dossiers/helmfile/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: eb39b158f6f3c38f
+  - id: FEAT-HELMFILE-011
+    kind: feature
+    source_slug: helmfile
+    source_name: Helmfile
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Simplifies multi-release Helm + Kustomize (chartify v0.31.0) orchestration (5,250 stars..."
+    summary: "Simplifies multi-release Helm + Kustomize (chartify v0.31.0) orchestration (5,250 stars, MIT, v1.9.0) with helmfile.lock pinning and Argo CD manifest generation."
+    origin: dossier
+    origin_ref: dossiers/helmfile/README.md#L196
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5b8063c2893595ed
   - id: FEAT-HERDR-001
     kind: feature
     source_slug: herdr
@@ -119801,6 +120557,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: b372f6d7cea30d1c
+  - id: FEAT-KUBESCAPE-001
+    kind: feature
+    source_slug: kubescape
+    source_name: Kubescape
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Multi-framework compliance scanner (rules/, core/)"
+    summary: "Evaluates Kubernetes YAML, Helm charts, Kustomize overlays, and live clusters against NSA, MITRE, and CIS security frameworks."
+    origin: dossier
+    origin_ref: dossiers/kubescape/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ac031874efc6a980
+  - id: FEAT-KUBESCAPE-002
+    kind: feature
+    source_slug: kubescape
+    source_name: Kubescape
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Cloud and container analysis SDKs (go.mod)
+    summary: "Pulls cloud.google.com/go/containeranalysis (v0.22.0), grafeas (v0.6.1), and Azure SDKs (azidentity v1.15.0, armresourcegraph) on go 1.27.5."
+    origin: dossier
+    origin_ref: dossiers/kubescape/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dd59697af690bf62
+  - id: FEAT-KUBESCAPE-003
+    kind: feature
+    source_slug: kubescape
+    source_name: Kubescape
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Manifest auto-remediation (fixhandler)
+    summary: Applies automated patches onto local YAML files from scan report findings.
+    origin: dossier
+    origin_ref: dossiers/kubescape/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 94da4070db41523e
+  - id: FEAT-KUBESCAPE-004
+    kind: feature
+    source_slug: kubescape
+    source_name: Kubescape
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: In-cluster HTTP scanning API (httphandler/)
+    summary: Exposes HTTP endpoints to trigger cluster scans and fetch cluster inventory.
+    origin: dossier
+    origin_ref: dossiers/kubescape/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a9040cff1cee1afe
+  - id: FEAT-KUBESCAPE-005
+    kind: feature
+    source_slug: kubescape
+    source_name: Kubescape
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: SARIF and structured output
+    summary: Produces machine-readable reports consumable directly inside CI gates and srx-verify.
+    origin: dossier
+    origin_ref: dossiers/kubescape/README.md#L43
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d81c99bb9d3cb710
+  - id: FEAT-KUBESCAPE-006
+    kind: feature
+    source_slug: kubescape
+    source_name: Kubescape
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "fixhandler path traversal (GHSA-fhcc-6356-rphg, 2026-11-11)"
+    summary: "Medium-severity advisory reports sourcePath from a scan report is joined into localBasePath without traversal checks, enabling arbitrary file write."
+    origin: dossier
+    origin_ref: dossiers/kubescape/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6b681edb8df72a46
+  - id: FEAT-KUBESCAPE-007
+    kind: feature
+    source_slug: kubescape
+    source_name: Kubescape
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Unauthenticated HTTP API (GHSA-7rhh-3x88-rq4q, 2026-11-11)"
+    summary: Medium-severity advisory reports an unauthenticated in-cluster HTTP API letting any pod trigger cluster scans and read full cluster inventory across namespaces.
+    origin: dossier
+    origin_ref: dossiers/kubescape/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 248c76e2b8ff7b29
+  - id: FEAT-KUBESCAPE-008
+    kind: feature
+    source_slug: kubescape
+    source_name: Kubescape
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Downloader and plugin extensibility (downloader/, plugins/)"
+    summary: Fetches remote rule/control definitions and extends CLI verbs.
+    origin: dossier
+    origin_ref: dossiers/kubescape/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6fc9e5d78066ea0b
+  - id: FEAT-KUBESCAPE-009
+    kind: feature
+    source_slug: kubescape
+    source_name: Kubescape
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Heavy cloud SDK footprint (go.mod)
+    summary: "Exceeds minimal local ADE crate budgets, reinforcing external CLI Interop."
+    origin: dossier
+    origin_ref: dossiers/kubescape/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 42bbbcd89ba71e15
+  - id: FEAT-KUBESCAPE-010
+    kind: feature
+    source_slug: kubescape
+    source_name: Kubescape
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh runs offline read-only kubescape scan inside srx-sandbox (srx-verify, srx-policy, srxd, ADR-0008), parses structured SARIF output, disables auto-fix writes on untrusted r..."
+    origin: dossier
+    origin_ref: dossiers/kubescape/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 32c9ed8d44dc7a66
+  - id: FEAT-KUBESCAPE-011
+    kind: feature
+    source_slug: kubescape
+    source_name: Kubescape
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Leads Kubernetes compliance scanning (12,076 stars, Apache-2.0, v4.0.23) across NSA, MI..."
+    summary: "Leads Kubernetes compliance scanning (12,076 stars, Apache-2.0, v4.0.23) across NSA, MITRE, and CIS frameworks with SARIF reporting."
+    origin: dossier
+    origin_ref: dossiers/kubescape/README.md#L196
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 97937863e056bfa0
   - id: FEAT-KUSTOMIZE-001
     kind: feature
     source_slug: kustomize
@@ -139081,6 +140057,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 85cf077a789d3e15
+  - id: FEAT-MIRRORD-001
+    kind: feature
+    source_slug: mirrord
+    source_name: mirrord
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Local-to-pod syscall interception (mirrord/)
+    summary: "Injects a Rust layer into a local process to mirror or steal incoming traffic, resolve cluster DNS, read target env vars, and proxy file I/O against a pod."
+    origin: dossier
+    origin_ref: dossiers/mirrord/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 884b12b0b78ff9bb
+  - id: FEAT-MIRRORD-002
+    kind: feature
+    source_slug: mirrord
+    source_name: mirrord
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Ephemeral mirrord-agent pod
+    summary: Spawns a temporary in-cluster Rust agent communicating with the local CLI over Kubernetes port-forward or operator channels.
+    origin: dossier
+    origin_ref: dossiers/mirrord/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 482344da9ed6c700
+  - id: FEAT-MIRRORD-003
+    kind: feature
+    source_slug: mirrord
+    source_name: mirrord
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: HTTP header and queue filtering (3.299.0)
+    summary: "Runs header_jq and queue-splitting jq_filter rules using jaq 3 (note semantic shifts such as null indexing returning null, fromjson emitting multiple outputs, and stopping at fi..."
+    origin: dossier
+    origin_ref: dossiers/mirrord/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: da1e4174245f67ec
+  - id: FEAT-MIRRORD-004
+    kind: feature
+    source_slug: mirrord
+    source_name: mirrord
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Child-process filter sandboxing (3.299.0)
+    summary: "Isolates untrusted header_filter_jq execution in separate processes capped at 4 KiB filter size, 250 ms CPU, and 16 MiB memory."
+    origin: dossier
+    origin_ref: dossiers/mirrord/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f36db599e2e6e6d1
+  - id: FEAT-MIRRORD-005
+    kind: feature
+    source_slug: mirrord
+    source_name: mirrord
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Target path resolution (InTargetPathResolver)
+    summary: Intends to confine remote file reads/writes inside the target container filesystem rather than the underlying Kubernetes node.
+    origin: dossier
+    origin_ref: dossiers/mirrord/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 11c34f929d477391
+  - id: FEAT-MIRRORD-006
+    kind: feature
+    source_slug: mirrord
+    source_name: mirrord
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Node filesystem escape fix (GHSA-v4pw-79wr-gqw2, 2026-11-25)"
+    summary: "High-severity advisory reports mirrord-agent OpenRelative/MakeDirAt bypassed InTargetPathResolver, letting absolute paths reach the host node filesystem with read/write access."
+    origin: dossier
+    origin_ref: dossiers/mirrord/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fa69e6ded2964bb6
+  - id: FEAT-MIRRORD-007
+    kind: feature
+    source_slug: mirrord
+    source_name: mirrord
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Traffic mirror vs. steal modes
+    summary: "Mirror duplicates inbound requests safely without disturbing staging, whereas steal redirects live traffic to the developer laptop or agent."
+    origin: dossier
+    origin_ref: dossiers/mirrord/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b82fead3fac367bc
+  - id: FEAT-MIRRORD-008
+    kind: feature
+    source_slug: mirrord
+    source_name: mirrord
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Daily rapid release train
+    summary: "Publishes frequent 3.x releases (3.297.0 2026-12-14, 3.298.0 2026-12-16, 3.299.0 2026-12-17)."
+    origin: dossier
+    origin_ref: dossiers/mirrord/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 70a32da701870170
+  - id: FEAT-MIRRORD-009
+    kind: feature
+    source_slug: mirrord
+    source_name: mirrord
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Bundled agent skills dir (skills/)
+    summary: Ships agent workflow guides alongside the Rust codebase.
+    origin: dossier
+    origin_ref: dossiers/mirrord/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 41ccc652a8ddb328
+  - id: FEAT-MIRRORD-010
+    kind: feature
+    source_slug: mirrord
+    source_name: mirrord
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh executes local agents inside srx-sandbox (Landlock/seccomp/microVM) and treats external mirrord (MIT, 3.299.0+) strictly as opt-in remote cluster Interop with mirror-only..."
+    origin: dossier
+    origin_ref: dossiers/mirrord/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5981cb687ffa506a
+  - id: FEAT-MIRRORD-011
+    kind: feature
+    source_slug: mirrord
+    source_name: mirrord
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Delivers a pure-Rust MIT Kubernetes inner-loop tool (5,473 stars, 3.299.0) with jaq 3 c..."
+    summary: "Delivers a pure-Rust MIT Kubernetes inner-loop tool (5,473 stars, 3.299.0) with jaq 3 child-process filter sandboxing and AI-agent targeting."
+    origin: dossier
+    origin_ref: dossiers/mirrord/README.md#L197
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e4ae393035c82c2c
   - id: FEAT-MISE-001
     kind: feature
     source_slug: mise
@@ -181381,6 +182577,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 79b44ec36acaba3e
+  - id: FEAT-RANCHER-DESKTOP-001
+    kind: feature
+    source_slug: rancher-desktop
+    source_name: Rancher Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Electron desktop shell (src/)
+    summary: "Wraps container, image, volume, preference, and Kubernetes cluster dashboards in an Electron + Node.js (26.13.0) GUI."
+    origin: dossier
+    origin_ref: dossiers/rancher-desktop/README.md#L39
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8a96f12f17abda41
+  - id: FEAT-RANCHER-DESKTOP-002
+    kind: feature
+    source_slug: rancher-desktop
+    source_name: Rancher Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Embedded k3s Kubernetes cluster
+    summary: Boots a selectable local k3s Kubernetes version inside the VM for laptop-scale manifest testing.
+    origin: dossier
+    origin_ref: dossiers/rancher-desktop/README.md#L40
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9aa5d22f95c9e608
+  - id: FEAT-RANCHER-DESKTOP-003
+    kind: feature
+    source_slug: rancher-desktop
+    source_name: Rancher Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Dual container-engine backend
+    summary: Switches between containerd + nerdctl and moby + dockerd without forcing paid Docker Desktop licensing.
+    origin: dossier
+    origin_ref: dossiers/rancher-desktop/README.md#L41
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e12f85e8a3e9327c
+  - id: FEAT-RANCHER-DESKTOP-004
+    kind: feature
+    source_slug: rancher-desktop
+    source_name: Rancher Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: VM abstraction (Lima / WSL)
+    summary: "Uses Lima on macOS/Linux and WSL on Windows to host the Linux kernel, networking, and filesystem mounts."
+    origin: dossier
+    origin_ref: dossiers/rancher-desktop/README.md#L42
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 17f24a0f1659d109
+  - id: FEAT-RANCHER-DESKTOP-005
+    kind: feature
+    source_slug: rancher-desktop
+    source_name: Rancher Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Companion CLI (rdctl)
+    summary: "Automates start, stop, snapshot, reset, and preference changes from scripts and CI checks."
+    origin: dossier
+    origin_ref: dossiers/rancher-desktop/README.md#L43
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 339d9edbaa5be276
+  - id: FEAT-RANCHER-DESKTOP-006
+    kind: feature
+    source_slug: rancher-desktop
+    source_name: Rancher Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Container and volume cleanup UX (v1.25.0)
+    summary: Expands desktop controls for deleting containers and volumes cleanly.
+    origin: dossier
+    origin_ref: dossiers/rancher-desktop/README.md#L44
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d9d27f8c7794b51a
+  - id: FEAT-RANCHER-DESKTOP-007
+    kind: feature
+    source_slug: rancher-desktop
+    source_name: Rancher Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: "Localization expansion (v1.25.0, #11004)"
+    summary: "Adds experimental Vietnamese UI support joining eight languages added in v1.24.0, falling back to system fonts for accented glyphs."
+    origin: dossier
+    origin_ref: dossiers/rancher-desktop/README.md#L45
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0d162e66e1124753
+  - id: FEAT-RANCHER-DESKTOP-008
+    kind: feature
+    source_slug: rancher-desktop
+    source_name: Rancher Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Bundled CLI shim ecosystem (pkg/)
+    summary: "Packages and stubs nerdctl, docker, kubectl, and helm binaries into user PATH."
+    origin: dossier
+    origin_ref: dossiers/rancher-desktop/README.md#L46
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3c974b6b94ad8bde
+  - id: FEAT-RANCHER-DESKTOP-009
+    kind: feature
+    source_slug: rancher-desktop
+    source_name: Rancher Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Historical Dashboard API exposure (CVE-2022-21947)
+    summary: High-severity advisory GHSA-x5mj-x8h3-9pcc (2022-03-24) records a Dashboard API that was network accessible instead of strictly loopback-bound.
+    origin: dossier
+    origin_ref: dossiers/rancher-desktop/README.md#L47
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: aecb3526c03efd1f
+  - id: FEAT-RANCHER-DESKTOP-010
+    kind: feature
+    source_slug: rancher-desktop
+    source_name: Rancher Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Why Sharbh supersedes Rancher Desktop
+    summary: "Sharbh replaces Electron + Node.js (26.13.0) + heavy multi-tool VM desktop wrappers with a pure-Rust srx-ui panel backed by srxd, srx-sandbox, and srx-policy (ADR-0008) within <..."
+    origin: dossier
+    origin_ref: dossiers/rancher-desktop/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1f68d851fc62abed
+  - id: FEAT-RANCHER-DESKTOP-011
+    kind: feature
+    source_slug: rancher-desktop
+    source_name: Rancher Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: "Offers a mature Apache-2.0 desktop bundle (7,451 stars, v1.25.0) pairing selectable con..."
+    summary: "Offers a mature Apache-2.0 desktop bundle (7,451 stars, v1.25.0) pairing selectable containerd/moby engines with embedded k3s over Lima and WSL."
+    origin: dossier
+    origin_ref: dossiers/rancher-desktop/README.md#L195
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e36ac77ceea514ef
   - id: FEAT-RATATUI-001
     kind: feature
     source_slug: ratatui
@@ -191081,6 +192497,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 27ea45a4ce0b53fe
+  - id: FEAT-SEALED-SECRETS-001
+    kind: feature
+    source_slug: sealed-secrets
+    source_name: Sealed Secrets
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: One-way asymmetric SealedSecret CRD (pkg/)
+    summary: "Encrypts Kubernetes Secret values client-side using the controller's public key so ciphertext can be committed safely to Git."
+    origin: dossier
+    origin_ref: dossiers/sealed-secrets/README.md#L39
+    sharbh_owner: srx-cluster
+    sharbh_spec: features/compute.md
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d3a19abd1d393fd3
+  - id: FEAT-SEALED-SECRETS-002
+    kind: feature
+    source_slug: sealed-secrets
+    source_name: Sealed Secrets
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: In-cluster decryption controller (kube-system)
+    summary: Holds the private sealing key inside the cluster and reconciles SealedSecret objects into standard Kubernetes Secret objects.
+    origin: dossier
+    origin_ref: dossiers/sealed-secrets/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: adb16f78d70681c5
+  - id: FEAT-SEALED-SECRETS-003
+    kind: feature
+    source_slug: sealed-secrets
+    source_name: Sealed Secrets
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Strict, namespace-wide, and cluster-wide scopes"
+    summary: Default strict scope binds ciphertext cryptographically to a specific secret name and namespace to prevent cross-namespace replay.
+    origin: dossier
+    origin_ref: dossiers/sealed-secrets/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d510a485ca5a80a1
+  - id: FEAT-SEALED-SECRETS-004
+    kind: feature
+    source_slug: sealed-secrets
+    source_name: Sealed Secrets
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Client-side kubeseal CLI (cmd/)
+    summary: Supports offline certificate pinning (--cert) for air-gapped CI and developer workstations.
+    origin: dossier
+    origin_ref: dossiers/sealed-secrets/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0f9adadb6b0c2d45
+  - id: FEAT-SEALED-SECRETS-005
+    kind: feature
+    source_slug: sealed-secrets
+    source_name: Sealed Secrets
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Template rendering (go.mod)
+    summary: Pulls github.com/Masterminds/sprig/v3 (v3.3.0) to construct target Secret metadata and template fields.
+    origin: dossier
+    origin_ref: dossiers/sealed-secrets/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7a7aca79f6cd594f
+  - id: FEAT-SEALED-SECRETS-006
+    kind: feature
+    source_slug: sealed-secrets
+    source_name: Sealed Secrets
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Key rotation and /v1/rotate
+    summary: Periodically re-encrypts secrets under newer sealing keys so compromised historical keys lose utility.
+    origin: dossier
+    origin_ref: dossiers/sealed-secrets/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d079180d6cfd579f
+  - id: FEAT-SEALED-SECRETS-007
+    kind: feature
+    source_slug: sealed-secrets
+    source_name: Sealed Secrets
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Template-injection plaintext leak (CVE-2026-59341)
+    summary: Medium-severity GHSA-qj4p-m373-p2wg (2026-09-11) reports internal POST endpoints leaking sealed-secret plaintext through a template-injection oracle.
+    origin: dossier
+    origin_ref: dossiers/sealed-secrets/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8870f6f90e35276e
+  - id: FEAT-SEALED-SECRETS-008
+    kind: feature
+    source_slug: sealed-secrets
+    source_name: Sealed Secrets
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: /v1/rotate scope widening (CVE-2026-22728)
+    summary: Medium-severity GHSA-465p-v42x-3fmj (2026-02-25) documents /v1/rotate widening sealing scope to cluster-wide via attacker-controlled template annotations.
+    origin: dossier
+    origin_ref: dossiers/sealed-secrets/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 077fcacec162fe85
+  - id: FEAT-SEALED-SECRETS-009
+    kind: feature
+    source_slug: sealed-secrets
+    source_name: Sealed Secrets
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Packaging breadth (helm/, carvel/)"
+    summary: "Distributes raw controller.yaml, Helm charts (helm-v2.22.0), Carvel packages, Homebrew, MacPorts, and Nixpkgs (unofficial)."
+    origin: dossier
+    origin_ref: dossiers/sealed-secrets/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 749b6b16054f73bf
+  - id: FEAT-SEALED-SECRETS-010
+    kind: feature
+    source_slug: sealed-secrets
+    source_name: Sealed Secrets
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh runs offline kubeseal with pinned public certs inside srx-sandbox (srx-verify, srx-policy, srxd, ADR-0008), enforcing strict scope, requiring v0.41.2+, and never exposing..."
+    origin: dossier
+    origin_ref: dossiers/sealed-secrets/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dd3e3a2683c9d1a1
+  - id: FEAT-SEALED-SECRETS-011
+    kind: feature
+    source_slug: sealed-secrets
+    source_name: Sealed Secrets
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Offers the simplest GitOps-native one-way Kubernetes Secret encryption (9,391 stars, Ap..."
+    summary: "Offers the simplest GitOps-native one-way Kubernetes Secret encryption (9,391 stars, Apache-2.0, v0.41.2) with zero external vault dependency."
+    origin: dossier
+    origin_ref: dossiers/sealed-secrets/README.md#L196
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f63bdcbfc6bea173
   - id: FEAT-SEAORM-001
     kind: feature
     source_slug: seaorm
@@ -208201,6 +209837,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: d49fd084fa9949c0
+  - id: FEAT-TELEPRESENCE-001
+    kind: feature
+    source_slug: telepresence
+    source_name: Telepresence
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Dual-daemon architecture (cmd/, pkg/)"
+    summary: Splits local execution into a user daemon and a privileged root daemon handling TUN/DNS routing into remote clusters.
+    origin: dossier
+    origin_ref: dossiers/telepresence/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5c7de46aff548085
+  - id: FEAT-TELEPRESENCE-002
+    kind: feature
+    source_slug: telepresence
+    source_name: Telepresence
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "In-cluster Traffic Manager (charts/, k8s/)"
+    summary: Coordinates gRPC tunnel sessions (rpc/) and injects Traffic Agents alongside target services.
+    origin: dossier
+    origin_ref: dossiers/telepresence/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0f851fb36a40f762
+  - id: FEAT-TELEPRESENCE-003
+    kind: feature
+    source_slug: telepresence
+    source_name: Telepresence
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Traffic intercept and routing
+    summary: Redirects selected Kubernetes or OpenShift service requests over the encrypted tunnel to a process running on the developer laptop.
+    origin: dossier
+    origin_ref: dossiers/telepresence/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 96898c73b5bd1c1e
+  - id: FEAT-TELEPRESENCE-004
+    kind: feature
+    source_slug: telepresence
+    source_name: Telepresence
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Local Compose integration (go.mod)
+    summary: Imports github.com/compose-spec/compose-go/v2 (v2.17.0) for bridging Compose-defined local services against remote clusters.
+    origin: dossier
+    origin_ref: dossiers/telepresence/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 52a6bb444583fa7f
+  - id: FEAT-TELEPRESENCE-005
+    kind: feature
+    source_slug: telepresence
+    source_name: Telepresence
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Cross-platform system installers (v2.35.0)
+    summary: Packages Linux .deb/.rpm and macOS .pkg installers for both amd64 and arm64.
+    origin: dossier
+    origin_ref: dossiers/telepresence/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9069d9944b0d7dab
+  - id: FEAT-TELEPRESENCE-006
+    kind: feature
+    source_slug: telepresence
+    source_name: Telepresence
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Traffic Manager auth flaw (CVE-2026-102340)
+    summary: "High-severity GHSA-j8j4-rw65-56r6 (2026-07-22) reports Traffic Manager gRPC had no authentication — any pod could claim an arbitrary namespace, intercept services, and receive v..."
+    origin: dossier
+    origin_ref: dossiers/telepresence/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7571e316df952a38
+  - id: FEAT-TELEPRESENCE-007
+    kind: feature
+    source_slug: telepresence
+    source_name: Telepresence
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Tunnel session hijack flaw (CVE-2026-102339)
+    summary: "High-severity GHSA-6j3h-rp73-6rvf (2026-07-22) reports the tunnel endpoint accepted a caller-supplied session ID with zero ownership proof, letting attackers hijack active clien..."
+    origin: dossier
+    origin_ref: dossiers/telepresence/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 79bdb39cea0208f2
+  - id: FEAT-TELEPRESENCE-008
+    kind: feature
+    source_slug: telepresence
+    source_name: Telepresence
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: CI pull_request_target RCE (GHSA-gc3r-m7gq-495f)
+    summary: Critical 2025-12-21 advisory documents unsafe pull_request_target CI execution via Makefile granting arbitrary code execution and write access.
+    origin: dossier
+    origin_ref: dossiers/telepresence/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9a95a1d753c00601
+  - id: FEAT-TELEPRESENCE-009
+    kind: feature
+    source_slug: telepresence
+    source_name: Telepresence
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Rapid 2.34–2.35 cadence
+    summary: "Shipped v2.34.0 (2026-11-25), v2.34.1 (2026-12-02), and v2.35.0 (2026-12-17)."
+    origin: dossier
+    origin_ref: dossiers/telepresence/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a1c758a309821e42
+  - id: FEAT-TELEPRESENCE-010
+    kind: feature
+    source_slug: telepresence
+    source_name: Telepresence
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh keeps local development isolated inside srx-sandbox and treats external Telepresence (Apache-2.0, v2.35.0+) strictly as opt-in dev-cluster Interop requiring human approva..."
+    origin: dossier
+    origin_ref: dossiers/telepresence/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 88999f42fe035d10
+  - id: FEAT-TELEPRESENCE-011
+    kind: feature
+    source_slug: telepresence
+    source_name: Telepresence
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Provides language-agnostic OS-level DNS and network bridging (7,341 stars, Apache-2.0, ..."
+    summary: "Provides language-agnostic OS-level DNS and network bridging (7,341 stars, Apache-2.0, v2.35.0) between local processes and remote Kubernetes/OpenShift clusters."
+    origin: dossier
+    origin_ref: dossiers/telepresence/README.md#L197
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2cbe90f2e6eef75e
   - id: FEAT-TEMPEST-001
     kind: feature
     source_slug: tempest
@@ -242021,6 +243877,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 532ecd4872a2fd8b
+  - id: PAIN-ARGO-ROLLOUTS-001
+    kind: pain-point
+    source_slug: argo-rollouts
+    source_name: Argo Rollouts
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Advanced canary/blue-green control vs. CRD lock-in
+    summary: "Replacing standard Deployment objects with Rollout CRDs gives rich automated rollback and Experiment support, at the cost of extra controller/mesh dependencies."
+    origin: dossier
+    origin_ref: dossiers/argo-rollouts/README.md#L102
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fac00808e2088116
+  - id: PAIN-ARGO-ROLLOUTS-002
+    kind: pain-point
+    source_slug: argo-rollouts
+    source_name: Argo Rollouts
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: In-cluster AnalysisTemplate power vs. credential scope
+    summary: Metric providers require read credentials to observability backends; keep credentials strictly read-only and separate from agent prompts.
+    origin: dossier
+    origin_ref: dossiers/argo-rollouts/README.md#L103
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 979243bf73eea59e
+  - id: PAIN-ARGO-ROLLOUTS-003
+    kind: pain-point
+    source_slug: argo-rollouts
+    source_name: Argo Rollouts
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: External scope
+    summary: Sharbh embeds zero Go progressive-delivery controllers inside srxd.
+    origin: dossier
+    origin_ref: dossiers/argo-rollouts/README.md#L104
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 74c42995e8e70e2b
+  - id: PAIN-ARGO-ROLLOUTS-004
+    kind: pain-point
+    source_slug: argo-rollouts
+    source_name: Argo Rollouts
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Letting unattended agents shift live production traffic weights or skip metric gates.
+    summary: Letting unattended agents shift live production traffic weights or skip metric gates.
+    origin: dossier
+    origin_ref: dossiers/argo-rollouts/README.md#L206
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6cc092fb0b5cd0ac
+  - id: PAIN-ARGO-ROLLOUTS-005
+    kind: pain-point
+    source_slug: argo-rollouts
+    source_name: Argo Rollouts
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Embedding multi-cloud Go rollout controllers inside the local ADE daemon.
+    summary: Embedding multi-cloud Go rollout controllers inside the local ADE daemon.
+    origin: dossier
+    origin_ref: dossiers/argo-rollouts/README.md#L207
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: af4f52af33a4df71
+  - id: PAIN-ARGO-ROLLOUTS-006
+    kind: pain-point
+    source_slug: argo-rollouts
+    source_name: Argo Rollouts
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Running unisolated pull_request_target checks on contributor pull requests (#5254).
+    summary: Running unisolated pull_request_target checks on contributor pull requests (#5254).
+    origin: dossier
+    origin_ref: dossiers/argo-rollouts/README.md#L208
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f931e16dad3cb600
   - id: PAIN-ARGO-WORKFLOWS-001
     kind: pain-point
     source_slug: argo-workflows
@@ -258461,6 +260437,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: c1fb1974a2252d52
+  - id: PAIN-CLOUDNATIVE-PG-001
+    kind: pain-point
+    source_slug: cloudnative-pg
+    source_name: CloudNativePG
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Kubernetes-native HA vs. local embedded state
+    summary: "CloudNativePG removes Patroni/etcd sidecars for production Postgres on K8s (even verifying failover with tla/), yet requires full cluster storage, backups, and Pod-restart hygie..."
+    origin: dossier
+    origin_ref: dossiers/cloudnative-pg/README.md#L104
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 711b7113ccda7f33
+  - id: PAIN-CLOUDNATIVE-PG-002
+    kind: pain-point
+    source_slug: cloudnative-pg
+    source_name: CloudNativePG
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Least-privilege DB defaults (v1.31.0) vs. upgrade friction
+    summary: Revoking CONNECT from PUBLIC improves baseline security but breaks apps/poolers relying on implicit connection grants.
+    origin: dossier
+    origin_ref: dossiers/cloudnative-pg/README.md#L105
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bcd13b3477ebf604
+  - id: PAIN-CLOUDNATIVE-PG-003
+    kind: pain-point
+    source_slug: cloudnative-pg
+    source_name: CloudNativePG
+    verdict: Interop
+    domain: Database and Telemetry
+    title: External scope
+    summary: Sharbh stores zero local state in Postgres; srxd uses embedded SQLite WAL.
+    origin: dossier
+    origin_ref: dossiers/cloudnative-pg/README.md#L106
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 517cadb2773ed095
+  - id: PAIN-CLOUDNATIVE-PG-004
+    kind: pain-point
+    source_slug: cloudnative-pg
+    source_name: CloudNativePG
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Exposing unauthenticated instance-manager control endpoints (GHSA-7qwx-x8ff-3px9).
+    summary: Exposing unauthenticated instance-manager control endpoints (GHSA-7qwx-x8ff-3px9).
+    origin: dossier
+    origin_ref: dossiers/cloudnative-pg/README.md#L208
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bb7161e4734c46a8
+  - id: PAIN-CLOUDNATIVE-PG-005
+    kind: pain-point
+    source_slug: cloudnative-pg
+    source_name: CloudNativePG
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Running SQL queries with mutable search_path (CVE-2026-55769) or logging cleartext pass...
+    summary: Running SQL queries with mutable search_path (CVE-2026-55769) or logging cleartext passwords (CVE-2026-55765).
+    origin: dossier
+    origin_ref: dossiers/cloudnative-pg/README.md#L209
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 512ca784b21638cd
+  - id: PAIN-CLOUDNATIVE-PG-006
+    kind: pain-point
+    source_slug: cloudnative-pg
+    source_name: CloudNativePG
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Allowing unattended agents to trigger production DB failovers or deletions.
+    summary: Allowing unattended agents to trigger production DB failovers or deletions.
+    origin: dossier
+    origin_ref: dossiers/cloudnative-pg/README.md#L210
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7da94ee172bce098
   - id: PAIN-CMUX-001
     kind: pain-point
     source_slug: cmux
@@ -289301,6 +291397,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: a1e42be4be96737b
+  - id: PAIN-HELMFILE-001
+    kind: pain-point
+    source_slug: helmfile
+    source_name: Helmfile
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Expressive Go templating vs. untrusted-repo safety
+    summary: "helmfile.yaml.gotmpl + hooks + exec automate sophisticated multi-env stacks cleanly, yet make running untrusted PRs unsafe without srx-sandbox confinement."
+    origin: dossier
+    origin_ref: dossiers/helmfile/README.md#L102
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3e3078e70ed8cf7c
+  - id: PAIN-HELMFILE-002
+    kind: pain-point
+    source_slug: helmfile
+    source_name: Helmfile
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Imperative CLI orchestration vs. continuous GitOps
+    summary: "helmfile apply is pull/push CLI-driven, whereas Argo CD and Flux continuously reconcile drift; many teams pair Helmfile output into Argo CD."
+    origin: dossier
+    origin_ref: dossiers/helmfile/README.md#L103
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f53696f51f896f0d
+  - id: PAIN-HELMFILE-003
+    kind: pain-point
+    source_slug: helmfile
+    source_name: Helmfile
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: External CLI scope
+    summary: Sharbh keeps Helmfile and its cloud/Helm plugins strictly external MIT Interop.
+    origin: dossier
+    origin_ref: dossiers/helmfile/README.md#L104
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fdb8b5d16e6347b1
+  - id: PAIN-HELMFILE-004
+    kind: pain-point
+    source_slug: helmfile
+    source_name: Helmfile
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Executing arbitrary shell hooks or exec templates when evaluating untrusted repository ...
+    summary: Executing arbitrary shell hooks or exec templates when evaluating untrusted repository YAML.
+    origin: dossier
+    origin_ref: dossiers/helmfile/README.md#L206
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1fc049fea12d0e2d
+  - id: PAIN-HELMFILE-005
+    kind: pain-point
+    source_slug: helmfile
+    source_name: Helmfile
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Trusting ambient global ~/.kube/config contexts during automated release renders.
+    summary: Trusting ambient global ~/.kube/config contexts during automated release renders.
+    origin: dossier
+    origin_ref: dossiers/helmfile/README.md#L207
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0d4153379796b9b7
+  - id: PAIN-HELMFILE-006
+    kind: pain-point
+    source_slug: helmfile
+    source_name: Helmfile
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Printing unredacted secret values inside diff or template stdout logs.
+    summary: Printing unredacted secret values inside diff or template stdout logs.
+    origin: dossier
+    origin_ref: dossiers/helmfile/README.md#L208
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9d559f4434759f16
   - id: PAIN-HERDR-001
     kind: pain-point
     source_slug: herdr
@@ -298781,6 +300997,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 674726d23fb572ef
+  - id: PAIN-KUBESCAPE-001
+    kind: pain-point
+    source_slug: kubescape
+    source_name: Kubescape
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: All-in-one security suite vs. lean local linters
+    summary: "Kubescape covers RBAC, manifests, compliance frameworks, and image metadata in one Go binary, at the cost of large cloud SDK dependencies and HTTP/auto-fix attack surface."
+    origin: dossier
+    origin_ref: dossiers/kubescape/README.md#L102
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8802ee167f36ff9a
+  - id: PAIN-KUBESCAPE-002
+    kind: pain-point
+    source_slug: kubescape
+    source_name: Kubescape
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Static scan vs. runtime enforcement
+    summary: "Manifest compliance checks pair well with srx-verify, yet do not replace runtime isolation (srx-sandbox, Tetragon, Cilium)."
+    origin: dossier
+    origin_ref: dossiers/kubescape/README.md#L103
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4847132d408ba7c1
+  - id: PAIN-KUBESCAPE-003
+    kind: pain-point
+    source_slug: kubescape
+    source_name: Kubescape
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: External CLI scope
+    summary: Sharbh never embeds Go compliance scanners inside srxd.
+    origin: dossier
+    origin_ref: dossiers/kubescape/README.md#L104
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bab6732b226ed240
+  - id: PAIN-KUBESCAPE-004
+    kind: pain-point
+    source_slug: kubescape
+    source_name: Kubescape
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Joining report-supplied sourcePath fields into local directories without canonical path...
+    summary: Joining report-supplied sourcePath fields into local directories without canonical path checks (GHSA-fhcc-6356-rphg).
+    origin: dossier
+    origin_ref: dossiers/kubescape/README.md#L206
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a54cf227fb3d40f3
+  - id: PAIN-KUBESCAPE-005
+    kind: pain-point
+    source_slug: kubescape
+    source_name: Kubescape
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Exposing unauthenticated in-cluster HTTP APIs disclosing cross-namespace inventory (GHS...
+    summary: Exposing unauthenticated in-cluster HTTP APIs disclosing cross-namespace inventory (GHSA-7rhh-3x88-rq4q).
+    origin: dossier
+    origin_ref: dossiers/kubescape/README.md#L207
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d6abc2e541db19fc
+  - id: PAIN-KUBESCAPE-006
+    kind: pain-point
+    source_slug: kubescape
+    source_name: Kubescape
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Bundling cloud-vendor SDK trees inside the local ADE daemon.
+    summary: Bundling cloud-vendor SDK trees inside the local ADE daemon.
+    origin: dossier
+    origin_ref: dossiers/kubescape/README.md#L208
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 66e9dc99673081f2
   - id: PAIN-KUSTOMIZE-001
     kind: pain-point
     source_slug: kustomize
@@ -309221,6 +311557,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 7846d98bf953e7c5
+  - id: PAIN-MIRRORD-001
+    kind: pain-point
+    source_slug: mirrord
+    source_name: mirrord
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Zero-rebuild pod fidelity vs. host/node blast radius
+    summary: "Running local code against real cluster env/DNS/traffic accelerates debugging dramatically, yet demands privileged agent pods where resolver bugs (GHSA-v4pw-79wr-gqw2) reach nod..."
+    origin: dossier
+    origin_ref: dossiers/mirrord/README.md#L103
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: df90d12bfba20204
+  - id: PAIN-MIRRORD-002
+    kind: pain-point
+    source_slug: mirrord
+    source_name: mirrord
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Child-process jaq 3 sandboxing
+    summary: "Mirrord's 3.299.0 pattern (separate process, 4 KiB / 250 ms / 16 MiB caps) is a strong clean-room lesson that Sharbh mirrors for untrusted filters."
+    origin: dossier
+    origin_ref: dossiers/mirrord/README.md#L104
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e6c5a3cb33cbbbbe
+  - id: PAIN-MIRRORD-003
+    kind: pain-point
+    source_slug: mirrord
+    source_name: mirrord
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: External cluster scope
+    summary: Sharbh never injects syscall-interception hooks into srxd itself.
+    origin: dossier
+    origin_ref: dossiers/mirrord/README.md#L105
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bb94d12409be3350
+  - id: PAIN-MIRRORD-004
+    kind: pain-point
+    source_slug: mirrord
+    source_name: mirrord
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Running OpenRelative/MakeDirAt handlers without strict container-root confinement (GHSA...
+    summary: Running OpenRelative/MakeDirAt handlers without strict container-root confinement (GHSA-v4pw-79wr-gqw2).
+    origin: dossier
+    origin_ref: dossiers/mirrord/README.md#L207
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fe8d943458b32512
+  - id: PAIN-MIRRORD-005
+    kind: pain-point
+    source_slug: mirrord
+    source_name: mirrord
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Copying raw staging/production pod env vars directly into autonomous agent prompts.
+    summary: Copying raw staging/production pod env vars directly into autonomous agent prompts.
+    origin: dossier
+    origin_ref: dossiers/mirrord/README.md#L208
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9829e5db2347fe7a
+  - id: PAIN-MIRRORD-006
+    kind: pain-point
+    source_slug: mirrord
+    source_name: mirrord
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Injecting LD_PRELOAD/DYLD_INSERT_LIBRARIES hooks into core ADE processes.
+    summary: Injecting LD_PRELOAD/DYLD_INSERT_LIBRARIES hooks into core ADE processes.
+    origin: dossier
+    origin_ref: dossiers/mirrord/README.md#L209
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f3851dfdbf960266
   - id: PAIN-MISE-001
     kind: pain-point
     source_slug: mise
@@ -332961,6 +335417,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: c1abea2b08929b76
+  - id: PAIN-RANCHER-DESKTOP-001
+    kind: pain-point
+    source_slug: rancher-desktop
+    source_name: Rancher Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: All-in-one desktop VM bundle vs. modular ADE
+    summary: "Shipping k3s, containerd, moby, Lima, and Electron simplifies initial onboarding for Docker Desktop refugees, yet adds heavy disk/RAM overhead and bundled dependency drift."
+    origin: dossier
+    origin_ref: dossiers/rancher-desktop/README.md#L101
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9f2d950452e3c3b8
+  - id: PAIN-RANCHER-DESKTOP-002
+    kind: pain-point
+    source_slug: rancher-desktop
+    source_name: Rancher Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Electron GUI vs. pure-Rust srx-ui
+    summary: "Web UI lowers contributor barrier, but sacrifices native latency, memory budget (<= 180 MiB PSS), and strict zero-Chromium posture."
+    origin: dossier
+    origin_ref: dossiers/rancher-desktop/README.md#L102
+    sharbh_owner: srx-ui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c78efe9fe154414d
+  - id: PAIN-RANCHER-DESKTOP-003
+    kind: pain-point
+    source_slug: rancher-desktop
+    source_name: Rancher Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: PATH shim friction
+    summary: Writing bundled CLI shims into user PATH risks overriding system-installed kubectl or docker versions unexpectedly.
+    origin: dossier
+    origin_ref: dossiers/rancher-desktop/README.md#L103
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 84c68edb5aa1eef8
+  - id: PAIN-RANCHER-DESKTOP-004
+    kind: pain-point
+    source_slug: rancher-desktop
+    source_name: Rancher Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Shipping Electron and Node.js (26.13.0) to supervise local container VMs.
+    summary: Shipping Electron and Node.js (26.13.0) to supervise local container VMs.
+    origin: dossier
+    origin_ref: dossiers/rancher-desktop/README.md#L205
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 80d3670d5f36da79
+  - id: PAIN-RANCHER-DESKTOP-005
+    kind: pain-point
+    source_slug: rancher-desktop
+    source_name: Rancher Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Bundling stale monolithic copies of k3s/containerd/helm inside one desktop installer.
+    summary: Bundling stale monolithic copies of k3s/containerd/helm inside one desktop installer.
+    origin: dossier
+    origin_ref: dossiers/rancher-desktop/README.md#L206
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: da1f84be69628532
+  - id: PAIN-RANCHER-DESKTOP-006
+    kind: pain-point
+    source_slug: rancher-desktop
+    source_name: Rancher Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Writing implicit PATH shims that shadow verified system CLIs.
+    summary: Writing implicit PATH shims that shadow verified system CLIs.
+    origin: dossier
+    origin_ref: dossiers/rancher-desktop/README.md#L207
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cc6553a8436b851f
   - id: PAIN-RATATUI-001
     kind: pain-point
     source_slug: ratatui
@@ -338001,6 +340577,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 32292db6ea159f06
+  - id: PAIN-SEALED-SECRETS-001
+    kind: pain-point
+    source_slug: sealed-secrets
+    source_name: Sealed Secrets
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Simple GitOps encryption vs. external vault lifecycle
+    summary: "Sealed Secrets needs zero external cloud KMS or Vault cluster, yet lacks dynamic short-lived leases, automatic secret rotation from upstream providers, and audit trails per read..."
+    origin: dossier
+    origin_ref: dossiers/sealed-secrets/README.md#L102
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bb2ea7a69805fcc3
+  - id: PAIN-SEALED-SECRETS-002
+    kind: pain-point
+    source_slug: sealed-secrets
+    source_name: Sealed Secrets
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Single cluster private key risk
+    summary: Compromising the kube-system sealing key decrypts the entire Git history of SealedSecret manifests.
+    origin: dossier
+    origin_ref: dossiers/sealed-secrets/README.md#L103
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6b588477a63dbbbf
+  - id: PAIN-SEALED-SECRETS-003
+    kind: pain-point
+    source_slug: sealed-secrets
+    source_name: Sealed Secrets
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: External scope
+    summary: Sharbh treats kubeseal strictly as optional external Apache-2.0 Interop and embeds zero controller code.
+    origin: dossier
+    origin_ref: dossiers/sealed-secrets/README.md#L104
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 64893194ce3ce5dd
+  - id: PAIN-SEALED-SECRETS-004
+    kind: pain-point
+    source_slug: sealed-secrets
+    source_name: Sealed Secrets
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Widening cryptographic sealing scope via untrusted template annotations (CVE-2026-22728).
+    summary: Widening cryptographic sealing scope via untrusted template annotations (CVE-2026-22728).
+    origin: dossier
+    origin_ref: dossiers/sealed-secrets/README.md#L206
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 833735bc428c2900
+  - id: PAIN-SEALED-SECRETS-005
+    kind: pain-point
+    source_slug: sealed-secrets
+    source_name: Sealed Secrets
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Exposing internal controller POST template oracles (CVE-2026-59341).
+    summary: Exposing internal controller POST template oracles (CVE-2026-59341).
+    origin: dossier
+    origin_ref: dossiers/sealed-secrets/README.md#L207
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0aa19157cb430e01
+  - id: PAIN-SEALED-SECRETS-006
+    kind: pain-point
+    source_slug: sealed-secrets
+    source_name: Sealed Secrets
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Relying on a single static cluster key for multi-team dynamic secret rotation.
+    summary: Relying on a single static cluster key for multi-team dynamic secret rotation.
+    origin: dossier
+    origin_ref: dossiers/sealed-secrets/README.md#L208
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 74410ee518ed69d7
   - id: PAIN-SEAORM-001
     kind: pain-point
     source_slug: seaorm
@@ -348141,6 +350837,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 3b65b99bc9ef50fa
+  - id: PAIN-TELEPRESENCE-001
+    kind: pain-point
+    source_slug: telepresence
+    source_name: Telepresence
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Full network/DNS transparency vs. root daemon complexity
+    summary: "Virtualizing cluster DNS and routing at the OS TUN layer works across any language without LD_PRELOAD, yet requires a privileged root daemon and central Traffic Manager."
+    origin: dossier
+    origin_ref: dossiers/telepresence/README.md#L103
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3875366c1448fbcc
+  - id: PAIN-TELEPRESENCE-002
+    kind: pain-point
+    source_slug: telepresence
+    source_name: Telepresence
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Central Traffic Manager blast radius
+    summary: Unauthenticated gRPC inside one shared cluster manager turned any compromised pod into a cross-namespace secret/traffic interceptor (CVE-2026-102340).
+    origin: dossier
+    origin_ref: dossiers/telepresence/README.md#L104
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 871556858d8fa584
+  - id: PAIN-TELEPRESENCE-003
+    kind: pain-point
+    source_slug: telepresence
+    source_name: Telepresence
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: External scope
+    summary: Sharbh refuses to run privileged TUN/DNS daemons inside srxd.
+    origin: dossier
+    origin_ref: dossiers/telepresence/README.md#L105
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9547ac7596206552
+  - id: PAIN-TELEPRESENCE-004
+    kind: pain-point
+    source_slug: telepresence
+    source_name: Telepresence
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Shipping unauthenticated gRPC control-plane endpoints (CVE-2026-102340).
+    summary: Shipping unauthenticated gRPC control-plane endpoints (CVE-2026-102340).
+    origin: dossier
+    origin_ref: dossiers/telepresence/README.md#L207
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d5247306831b0362
+  - id: PAIN-TELEPRESENCE-005
+    kind: pain-point
+    source_slug: telepresence
+    source_name: Telepresence
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Accepting caller-supplied session IDs without cryptographic ownership proof (CVE-2026-1...
+    summary: Accepting caller-supplied session IDs without cryptographic ownership proof (CVE-2026-102339).
+    origin: dossier
+    origin_ref: dossiers/telepresence/README.md#L208
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cfa9809726475db3
+  - id: PAIN-TELEPRESENCE-006
+    kind: pain-point
+    source_slug: telepresence
+    source_name: Telepresence
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Installing persistent root system services for routine local developer tasks.
+    summary: Installing persistent root system services for routine local developer tasks.
+    origin: dossier
+    origin_ref: dossiers/telepresence/README.md#L209
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f7317c4e4ddaf8e4
   - id: PAIN-TEMPEST-001
     kind: pain-point
     source_slug: tempest

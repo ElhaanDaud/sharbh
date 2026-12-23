@@ -171,6 +171,8 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `headlamp-k8s/headlamp` | [headlamp](./headlamp/README.md) | Transferred to `kubernetes-sigs/headlamp` (verified 2026-12-24) |
 | `argoproj/argo` | [argo-workflows](./argo-workflows/README.md) | Renamed to `argoproj/argo-workflows` (verified 2026-12-24) |
 | `aws/karpenter-core` | [karpenter](./karpenter/README.md) | Transferred to `kubernetes-sigs/karpenter` (verified 2026-12-24) |
+| `bitnami-labs/sealed-secrets` | [sealed-secrets](./sealed-secrets/README.md) | Transferred to `bitnami/sealed-secrets` (verified 2026-12-24) |
+| `armosec/kubescape` | [kubescape](./kubescape/README.md) | Transferred to `kubescape/kubescape` (verified 2026-12-24) |
 
 ---
 

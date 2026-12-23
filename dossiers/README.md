@@ -348,6 +348,7 @@
 | nerdctl | [nerdctl](./nerdctl/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Podman Desktop | [podman-desktop](./podman-desktop/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | Vagrant | [vagrant](./vagrant/README.md) | Open-source, **MIT** | **Interop** |
+| Rancher Desktop | [rancher-desktop](./rancher-desktop/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | Finch | [finch](./finch/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 6. Security, Vulnerability & Code-Review Agentic Harnesses
@@ -387,6 +388,8 @@
 | Kyverno | [kyverno](./kyverno/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Vault | [vault](./vault/README.md) | Source-available, **`BSL-1.1`** *(IBM Corp.)* | **Disqualified** |
 | External Secrets Operator | [external-secrets](./external-secrets/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Sealed Secrets | [sealed-secrets](./sealed-secrets/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Kubescape | [kubescape](./kubescape/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Syft / Grype | [syft-grype](./syft-grype/README.md) | **`Apache-2.0`** *(separate Grype DB terms)* | **Interop** |
 | Gitleaks | [gitleaks](./gitleaks/README.md) | **`MIT`** *(v2+ Action commercial; `p/gitleaks` excluded)* | **Interop** |
 | Checkov | [checkov](./checkov/README.md) | **`Apache-2.0`** | **Interop** |
@@ -640,6 +643,7 @@
 | Dragonfly | [dragonfly](./dragonfly/README.md) | Source-available, **`DSAL`** *(`100`-vCPU Production Use cap)* | **Disqualified** |
 | Valkey | [valkey](./valkey/README.md) | Open-source, **BSD-3-Clause** | **Interop** |
 | ClickHouse | [clickhouse](./clickhouse/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| CloudNativePG | [cloudnative-pg](./cloudnative-pg/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
 
@@ -879,3 +883,7 @@
 | Dapr | [dapr](./dapr/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Karpenter | [karpenter](./karpenter/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | vCluster | [vcluster](./vcluster/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| mirrord | [mirrord](./mirrord/README.md) | Open-source, **MIT** | **Interop** |
+| Telepresence | [telepresence](./telepresence/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Helmfile | [helmfile](./helmfile/README.md) | Open-source, **MIT** | **Interop** |
+| Argo Rollouts | [argo-rollouts](./argo-rollouts/README.md) | Open-source, **Apache-2.0** | **Interop** |
