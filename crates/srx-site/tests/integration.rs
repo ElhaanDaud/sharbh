@@ -2826,6 +2826,9 @@ fn layer_a_morph_slider_renders_zero_js_on_website_and_gh_pages() {
     for html in [&web_home, &web_docs] {
         assert!(html.contains("name=\"srx-morph\""));
         assert!(html.contains("class=\"morph-slider\""));
+        assert!(html.contains("id=\"morph-popover\""));
+        assert!(html.contains("class=\"morph-trigger\""));
+        assert!(html.contains("popovertarget=\"morph-popover\""));
         assert!(!html.contains("<script"));
     }
     let _ = fs::remove_dir_all(&web_out);
@@ -2863,6 +2866,9 @@ fn layer_a_morph_slider_renders_zero_js_on_website_and_gh_pages() {
     for html in [&gh_home, &gh_docs] {
         assert!(html.contains("name=\"srx-morph\""));
         assert!(html.contains("class=\"morph-slider\""));
+        assert!(html.contains("id=\"morph-popover\""));
+        assert!(html.contains("class=\"morph-trigger\""));
+        assert!(html.contains("popovertarget=\"morph-popover\""));
         assert!(!html.contains("<script"));
     }
     let _ = fs::remove_dir_all(&gh_out);

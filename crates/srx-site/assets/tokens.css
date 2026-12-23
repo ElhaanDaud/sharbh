@@ -1639,30 +1639,55 @@ table code { overflow-wrap: normal; white-space: nowrap; }
   .contain-result-card { border: 2px solid #0F172A; break-inside: avoid; }
 }
 
-/* --- Layer A Pure-CSS Adaptive Fidelity & Zero-JS Stepped Morph Slider --- */
+/* --- Layer A Pure-CSS Adaptive Fidelity & Compact FX Popover Morph Slider --- */
+.morph-trigger {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.34rem;
+  height: 36px; padding: 0 0.66rem; border-radius: var(--srx-r-pill);
+  border: 1px solid var(--srx-border); background: var(--srx-panel);
+  color: var(--srx-muted); font-family: var(--srx-font-mono); font-size: 0.72rem; font-weight: 700;
+  cursor: pointer; white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.morph-trigger:hover { color: var(--srx-ink); border-color: var(--srx-border-strong); background: var(--srx-elevated); }
+.morph-trigger-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--srx-accent); flex-shrink: 0; }
+.morph-trigger-val { color: var(--srx-ink); }
+:root:has(#morph-auto:checked) .morph-trigger-val::after { content: "Auto"; }
+:root:has(#morph-f0:checked) .morph-trigger-val::after { content: "F0"; }
+:root:has(#morph-f1:checked) .morph-trigger-val::after { content: "F1"; }
+:root:has(#morph-f2:checked) .morph-trigger-val::after { content: "F2"; }
+:root:has(#morph-f3:checked) .morph-trigger-val::after { content: "F3"; }
+:root:has(#morph-f4:checked) .morph-trigger-val::after { content: "F4"; }
+.morph-popover { width: min(360px, calc(100vw - 24px)); }
 .morph-slider {
-  position: relative; display: inline-flex; align-items: center; gap: 1px; height: 36px; padding: 3px;
-  border-radius: var(--srx-r-pill); border: 1px solid var(--srx-border); background: var(--srx-panel);
+  position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: center; height: 40px; padding: 4px;
+  border-radius: var(--srx-r-pill); border: 1px solid var(--srx-border); background: var(--srx-band);
 }
 .morph-thumb {
-  position: absolute; inset: 0; border-radius: inherit;
-  border: 1px solid transparent; pointer-events: none;
-  opacity: 0; transition: opacity 140ms ease, border-color 140ms ease;
+  position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 6);
+  border-radius: var(--srx-r-pill); background: var(--srx-cta-bg); pointer-events: none;
+  transition: transform 180ms var(--srx-ease);
 }
+:root:has(#morph-auto:checked) .morph-thumb { transform: translateX(0%); }
+:root:has(#morph-f0:checked) .morph-thumb { transform: translateX(100%); }
+:root:has(#morph-f1:checked) .morph-thumb { transform: translateX(200%); }
+:root:has(#morph-f2:checked) .morph-thumb { transform: translateX(300%); }
+:root:has(#morph-f3:checked) .morph-thumb { transform: translateX(400%); }
+:root:has(#morph-f4:checked) .morph-thumb { transform: translateX(500%); }
 .morph-opt {
   position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center;
-  min-width: 24px; height: 28px; padding: 0 0.34rem; border-radius: var(--srx-r-pill);
-  font-family: var(--srx-font-mono); font-size: 0.68rem; font-weight: 700; color: var(--srx-muted);
-  cursor: pointer; white-space: nowrap; transition: background-color 140ms ease, color 140ms ease;
+  height: 30px; border-radius: var(--srx-r-pill); background: transparent;
+  font-family: var(--srx-font-mono); font-size: 0.72rem; font-weight: 700; color: var(--srx-muted);
+  cursor: pointer; white-space: nowrap; transition: color 140ms ease;
 }
-.morph-opt:hover { color: var(--srx-ink); background: var(--srx-elevated); }
+.morph-opt:hover { color: var(--srx-ink); }
 :root:has(#morph-auto:checked) .morph-opt[for="morph-auto"],
 :root:has(#morph-f0:checked) .morph-opt[for="morph-f0"],
 :root:has(#morph-f1:checked) .morph-opt[for="morph-f1"],
 :root:has(#morph-f2:checked) .morph-opt[for="morph-f2"],
 :root:has(#morph-f3:checked) .morph-opt[for="morph-f3"],
 :root:has(#morph-f4:checked) .morph-opt[for="morph-f4"] {
-  background: var(--srx-cta-bg); color: var(--srx-cta-ink);
+  background: transparent; color: var(--srx-cta-ink);
 }
 :root:has(#morph-auto:focus-visible) .morph-opt[for="morph-auto"],
 :root:has(#morph-f0:focus-visible) .morph-opt[for="morph-f0"],
@@ -1672,8 +1697,16 @@ table code { overflow-wrap: normal; white-space: nowrap; }
 :root:has(#morph-f4:focus-visible) .morph-opt[for="morph-f4"] {
   outline: 2px solid var(--srx-focus); outline-offset: 2px;
 }
-@media (max-width: 900px) {
-  .nav-actions .morph-slider { display: none; }
+.morph-caption { margin: 0.7rem 0 0; font-size: 0.8rem; line-height: 1.45; color: var(--srx-muted); }
+.morph-cap { display: none; }
+:root:has(#morph-auto:checked) .morph-cap--auto,
+:root:has(#morph-f0:checked) .morph-cap--f0,
+:root:has(#morph-f1:checked) .morph-cap--f1,
+:root:has(#morph-f2:checked) .morph-cap--f2,
+:root:has(#morph-f3:checked) .morph-cap--f3,
+:root:has(#morph-f4:checked) .morph-cap--f4 { display: inline; }
+@media (prefers-reduced-motion: reduce) {
+  .morph-thumb { transition: none; }
 }
 @supports (backdrop-filter: blur(1px)) {
   @media (prefers-reduced-motion: no-preference) {
