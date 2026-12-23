@@ -23,3 +23,7 @@
   url = git@github.com:SharbhDev/prangri.git
   branch = main
   update = merge
+[submodule "zed"]
+	path = zed
+	url = git@github.com:zed-industries/zed.git
+	branch = main

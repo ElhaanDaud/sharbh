@@ -49,3 +49,5 @@ app/apple/.build/
 app/android/.gradle/
 app/android/build/
 app/android/app/build/
+
+.DS_Store
