@@ -76,6 +76,8 @@ A dynamic `srx-hub` server binary in `SharbhDev/hub` becomes active only after c
 
 In `v0.2.0` (`FF-173`), `SharbhDev/hub` emits static HTML display shards at `hub.sharbh.dev/marketplace/` (`0 B JS`, `0 B WASM`, `connect-src 'none'`). Each shard caps at `100` rows and `120 KiB` gzip, with inline `<details id="<slug>">` and CSS `:target`. Display shard metadata stays separate from the `< 2 MiB` trust snapshot, which commits shard digests only; see [marketplace.md](./marketplace.md).
 
+`SharbhDev/hub` also builds dedicated `0 B JS`, `0 B WASM`, `connect-src 'none'` Cloudflare Pages origins for the Sharbh Trinity: `hub.sharbh.dev` (`sharbh-hub`), `market.sharbh.dev` (`sharbh-market`), `hub.shulni.dev` (`shulni-hub`), `market.shulni.dev` (`shulni-market`), `hub.prangri.dev` (`prangri-hub`), and `market.prangri.dev` (`prangri-market`). These static mirrors share zero cookies and zero Web Storage, and fresh installs stay in `AirgapLocal`.
+
 ### 4.2 `TUF`-Aligned Hierarchy and Single Wire Signature
 
 Sharbh locks one signature wire format across Hub manifests and local verification: **DSSE v1 PAE with Ed25519**, implemented in shared `srx-policy` and `srx-proto` (generalized from `crates/srx-verify/src/dsse.rs`).

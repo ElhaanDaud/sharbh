@@ -20,7 +20,7 @@
 
 This document defines **Sharbh Marketplace** as **Layer 3** catalog discovery over **Layer 1** (`Sharbh Hub`, `hub.sharbh.dev`, `SharbhDev/hub`, [ADR-0014](../adr/0014-platforms.md)) and **Layer 2** (Unified Plugin Ecosystem, [plugins.md](./plugins.md), [ADR-0015](../adr/0015-plugin.md)).
 
-Layer 3 adds static web discovery at `hub.sharbh.dev/marketplace/`, canonical browse coordinates, and in-memory catalog search over cached `Sharbh Hub` snapshots.
+Layer 3 adds static web discovery at `hub.sharbh.dev/marketplace/` and dedicated Trinity origins (`market.sharbh.dev`, `hub.shulni.dev`, `market.shulni.dev`, `hub.prangri.dev`, `market.prangri.dev`), canonical browse coordinates, and in-memory catalog search over cached `Sharbh Hub` snapshots.
 
 This design keeps `v0.1.0` free of extra runtime work beyond [ADR-0015](../adr/0015-plugin.md). It preserves the frozen `44`-crate partition (`38 + 3 + 0 + 3 = 44`), the six-origin matrix in [platforms.md](./platforms.md), `AirgapLocal` defaults, and zero Sharbh billing or DRM custody.
 

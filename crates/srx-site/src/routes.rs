@@ -653,6 +653,8 @@ fn page_shell(
 {footer_investors_li}\
 <li><a href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">Prangri (GUI)</a></li>\
 <li><a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni (.sn)</a></li>\
+<li><a href=\"https://hub.sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh Hub</a></li>\
+<li><a href=\"https://market.sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh Marketplace</a></li>\
 <li><a href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\">GitHub Source</a></li>\
 <li><a href=\"{}\">llms.txt</a></li>\
 <li><a href=\"{}\">RSS Changelog</a></li>\
@@ -1168,7 +1170,7 @@ fn build_llms_txt(data: &SiteData, p: &DocPrefix, resolver: &UrlResolver) -> Str
     ] {
         llms.push_str(&format!("- [{label}]({})\n", resolver.canonical(route)));
     }
-    llms.push_str("\n## Sharbh Trinity Websites\n- [Sharbh (sharbh.dev)](https://sharbh.dev/)\n- [Prangri (prangri.dev)](https://prangri.dev/)\n- [Shulni (shulni.dev)](https://shulni.dev/)\n");
+    llms.push_str("\n## Sharbh Trinity Websites\n- [Sharbh (sharbh.dev)](https://sharbh.dev/)\n- [Prangri (prangri.dev)](https://prangri.dev/)\n- [Shulni (shulni.dev)](https://shulni.dev/)\n- [Sharbh Hub (hub.sharbh.dev)](https://hub.sharbh.dev/)\n- [Sharbh Marketplace (market.sharbh.dev)](https://market.sharbh.dev/)\n- [Shulni Hub (hub.shulni.dev)](https://hub.shulni.dev/)\n- [Shulni Marketplace (market.shulni.dev)](https://market.shulni.dev/)\n- [Prangri Hub (hub.prangri.dev)](https://hub.prangri.dev/)\n- [Prangri Marketplace (market.prangri.dev)](https://market.prangri.dev/)\n");
     llms
 }
 
