@@ -2822,3 +2822,66 @@ fn web_workspace_relay_url_and_ticket_hardening() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn ver_surf_67_icons_svg_sprite_route_csp_hygiene_and_use_sanitizer() {
+    let server = std::sync::Arc::new(
+        WebServer::bind(WebSecurityConfig {
+            bind: "127.0.0.1:0".to_owned(),
+            ..WebSecurityConfig::default()
+        })
+        .unwrap_or_else(|e| panic!("bind failed: {e}")),
+    );
+    let addr = server.local_addr();
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let resp = send_http(addr, "GET", "/assets/icons.svg", &[], "");
+    let _ = h.join();
+    assert_eq!(resp.status, 200);
+    assert_eq!(
+        resp.headers.get("content-type").map(String::as_str),
+        Some("image/svg+xml; charset=utf-8")
+    );
+    assert_eq!(
+        resp.headers
+            .get("x-content-type-options")
+            .map(String::as_str),
+        Some("nosniff")
+    );
+    assert_eq!(
+        resp.headers
+            .get("cross-origin-resource-policy")
+            .map(String::as_str),
+        Some("same-origin")
+    );
+    assert!(resp.body.contains(r#"id="srx-i-sharbh-mark""#));
+    assert!(resp.body.contains(r#"id="srx-i-git-branch""#));
+    assert!(resp.body.contains(r#"id="srx-i-terminal""#));
+    assert!(!resp.body.contains("<script"));
+    assert!(!resp.body.contains("style="));
+    let scrubbed = resp.body.replace("http://www.w3.org/2000/svg", "");
+    assert!(!scrubbed.contains("http://") && !scrubbed.contains("https://"));
+    assert!(
+        srx_icons::validate_repo_icon("icons.svg", resp.body.as_bytes()).is_ok(),
+        "sprite failed validate_repo_icon (len={})",
+        resp.body.len()
+    );
+
+    let safe_use = srx_web::render_icon_use(
+        "git-branch\" onclick=\"alert(1)",
+        srx_icons::OpticalSize::Size16,
+        "muted\"><script>",
+    );
+    assert!(!safe_use.contains("onclick=\""));
+    assert!(!safe_use.contains("<script>"));
+    assert!(safe_use.contains("srx-icon-16"));
+    assert!(safe_use.contains(r#"<use href="/assets/icons.svg#srx-i-git-branchonclickalert1"/>"#));
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let css = send_http(addr, "GET", "/assets/app.css", &[], "");
+    let _ = h.join();
+    assert_eq!(css.status, 200);
+    for needle in [".srx-icon", ".srx-icon-16", ".srx-icon-24", ".srx-icon-sprite"] {
+        assert!(css.body.contains(needle), "app.css missing '{needle}'");
+    }
+}

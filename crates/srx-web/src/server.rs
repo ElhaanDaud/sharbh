@@ -18,8 +18,9 @@ use crate::security::{
     system_now_ns, validate_config, worker_headers,
 };
 use crate::ui::{
-    PolicyProbeInput, TvWallboardView, WorkspaceView, build_app_css, render_error_page,
-    render_pairing_page, render_slug_page, render_tv_wallboard, render_workspace_page,
+    PolicyProbeInput, TvWallboardView, WorkspaceView, build_app_css, build_icons_sprite_svg,
+    render_error_page, render_pairing_page, render_slug_page, render_tv_wallboard,
+    render_workspace_page,
 };
 use crate::workspace::{
     WorkspaceDiffView, WorkspaceEntry, WorkspacePlanBoard, WorkspaceSearchHit,
@@ -126,6 +127,7 @@ pub struct WebServer {
     active_conns: Arc<AtomicUsize>,
     active_sse: Arc<AtomicUsize>,
     app_css: Arc<Vec<u8>>,
+    icons_sprite: Arc<Vec<u8>>,
 }
 
 impl WebServer {
@@ -142,6 +144,7 @@ impl WebServer {
             active_conns: Arc::new(AtomicUsize::new(0)),
             active_sse: Arc::new(AtomicUsize::new(0)),
             app_css: Arc::new(build_app_css().into_bytes()),
+            icons_sprite: Arc::new(build_icons_sprite_svg().into_bytes()),
         })
     }
 
@@ -160,6 +163,7 @@ impl WebServer {
             &self.auth,
             &self.active_sse,
             &self.app_css,
+            &self.icons_sprite,
         );
         Ok(())
     }
@@ -187,9 +191,18 @@ impl WebServer {
                     let auth = Arc::clone(&self.auth);
                     let active_sse = Arc::clone(&self.active_sse);
                     let app_css = Arc::clone(&self.app_css);
+                    let icons_sprite = Arc::clone(&self.icons_sprite);
                     let _ = thread::spawn(move || {
                         let _guard = guard;
-                        handle_connection(stream, peer, &cfg, &auth, &active_sse, &app_css);
+                        handle_connection(
+                            stream,
+                            peer,
+                            &cfg,
+                            &auth,
+                            &active_sse,
+                            &app_css,
+                            &icons_sprite,
+                        );
                     });
                 }
                 Err(e) => return Err(WebError::Io(e)),
@@ -283,6 +296,7 @@ fn handle_connection(
     auth: &Mutex<WebAuthState>,
     active_sse: &Arc<AtomicUsize>,
     app_css: &[u8],
+    icons_sprite: &[u8],
 ) {
     let Ok(mut write_stream) = stream.try_clone() else {
         return;
@@ -293,7 +307,7 @@ fn handle_connection(
             handle_sse_connection(&req, &mut write_stream, cfg, auth, active_sse);
             return;
         }
-        Ok(req) => dispatch(&req, peer, cfg, auth, app_css),
+        Ok(req) => dispatch(&req, peer, cfg, auth, app_css, icons_sprite),
         Err(err) => HttpResponse::err_json(&err),
     };
     let _ = write_response(&mut write_stream, &resp);
@@ -890,6 +904,7 @@ fn dispatch(
     cfg: &WebSecurityConfig,
     auth: &Mutex<WebAuthState>,
     app_css: &[u8],
+    icons_sprite: &[u8],
 ) -> HttpResponse {
     let client_ip = peer.ip().to_string();
     let now_ns = system_now_ns();
@@ -1016,6 +1031,17 @@ fn dispatch(
                 ("Cache-Control", "no-store".to_owned()),
             ],
             body: app_css.to_vec(),
+        },
+        ("GET", "/assets/icons.svg") => HttpResponse {
+            status: 200,
+            reason: "OK",
+            content_type: "image/svg+xml; charset=utf-8",
+            headers: vec![
+                ("X-Content-Type-Options", "nosniff".to_owned()),
+                ("Cross-Origin-Resource-Policy", "same-origin".to_owned()),
+                ("Cache-Control", "no-store".to_owned()),
+            ],
+            body: icons_sprite.to_vec(),
         },
         ("GET", "/worker") | ("GET", "/worker.js") => match worker_headers(cfg) {
             Ok(headers) => HttpResponse {

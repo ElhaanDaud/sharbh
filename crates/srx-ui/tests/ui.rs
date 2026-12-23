@@ -1545,3 +1545,50 @@ fn desktop_shell_cycles_font_profiles_and_loads_verified_sidecar_bytes() {
     assert!(joined.contains("requested=sharbh-nf effective=sharbh-nf sidecars=14"));
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn desktop_shell_icon_path_cache_hits_and_evicts_bounded() {
+    use srx_icons::{IconId, IconStyle, OpticalSize, TrinityIcon, UiIcon};
+    use srx_ui::{IconCacheKey, MAX_CACHED_ICONS};
+
+    let mut shell = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        false,
+        ThemeId::SharbhDark,
+    );
+    let sample_keys = [
+        IconCacheKey::new(IconId::Trinity(TrinityIcon::SharbhMark), OpticalSize::Size16, IconStyle::Outline),
+        IconCacheKey::new(IconId::Trinity(TrinityIcon::TaskTodo), OpticalSize::Size20, IconStyle::Outline),
+        IconCacheKey::new(IconId::Trinity(TrinityIcon::AgentCompleted), OpticalSize::Size24, IconStyle::Filled),
+        IconCacheKey::new(IconId::Ui(UiIcon::Folder), OpticalSize::Size16, IconStyle::Outline),
+        IconCacheKey::new(IconId::Ui(UiIcon::FolderOpen), OpticalSize::Size16, IconStyle::Filled),
+        IconCacheKey::new(IconId::Ui(UiIcon::FileCode), OpticalSize::Size16, IconStyle::Outline),
+        IconCacheKey::new(IconId::Ui(UiIcon::GitBranch), OpticalSize::Size16, IconStyle::Outline),
+        IconCacheKey::new(IconId::Ui(UiIcon::Terminal), OpticalSize::Size20, IconStyle::Outline),
+        IconCacheKey::new(IconId::Ui(UiIcon::Search), OpticalSize::Size20, IconStyle::Outline),
+        IconCacheKey::new(IconId::Ui(UiIcon::Settings), OpticalSize::Size24, IconStyle::Outline),
+    ];
+
+    // Simulate 200 file-tree rows cycling over 10 distinct icons.
+    for row in 0..200usize {
+        let key = sample_keys[row % sample_keys.len()];
+        let tess = shell.icon_cache.get_or_tessellate(key);
+        assert!(
+            !tess.strokes.is_empty() || !tess.fills.is_empty(),
+            "empty tessellation for {:?}",
+            key.id
+        );
+    }
+    assert_eq!(shell.icon_cache.misses(), 10);
+    assert_eq!(shell.icon_cache.hits(), 190);
+    assert_eq!(shell.icon_cache.len(), 10);
+
+    // Bounded eviction when exceeding MAX_CACHED_ICONS (150 * 4 = 600 distinct keys).
+    for &ui_icon in &UiIcon::ALL {
+        for size in OpticalSize::ALL {
+            let key = IconCacheKey::new(IconId::Ui(ui_icon), size, IconStyle::Outline);
+            let _ = shell.icon_cache.get_or_tessellate(key);
+        }
+    }
+    assert!(shell.icon_cache.len() <= MAX_CACHED_ICONS);
+}

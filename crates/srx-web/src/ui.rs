@@ -642,7 +642,61 @@ pub fn build_app_css() -> String {
             ":root:has(#fam-{slug}:checked) .fam-pill[for=\"fam-{slug}\"] {{ border-color: var(--border-hi); background: var(--elev); color: var(--ink); }}\n"
         ));
     }
+    out.push_str(
+        "/* --- Vector icon sprite utility classes --- */\n\
+.srx-icon { display: inline-block; vertical-align: middle; flex-shrink: 0; fill: none; stroke: currentColor; }\n\
+.srx-icon-16 { width: 16px; height: 16px; }\n\
+.srx-icon-20 { width: 20px; height: 20px; }\n\
+.srx-icon-24 { width: 24px; height: 24px; }\n\
+.srx-icon-48 { width: 48px; height: 48px; }\n\
+.srx-icon-sprite { display: none; }\n",
+    );
     out
+}
+
+/// Builds the `/assets/icons.svg` sprite sheet covering all `55` Trinity and `150` UI Chrome icons.
+#[must_use]
+pub fn build_icons_sprite_svg() -> String {
+    let reg = srx_icons::DefaultIconRegistry::new();
+    let specs = srx_icons::IconRegistry::all_specs(&reg);
+    let mut owned: Vec<(String, &'static [u8])> =
+        Vec::with_capacity(specs.len() + srx_icons::UI_ICON_SPECS.len());
+    for spec in specs {
+        owned.push((format!("srx-i-{}", spec.id), spec.vector));
+    }
+    for spec in srx_icons::UI_ICON_SPECS {
+        owned.push((format!("srx-i-{}", spec.id), spec.vector));
+    }
+    let pairs: Vec<(&str, &[u8])> = owned.iter().map(|(id, b)| (id.as_str(), *b)).collect();
+    srx_icons::render_svg_sprite(
+        &pairs,
+        srx_icons::OpticalSize::Size24,
+        srx_icons::IconStyle::Outline,
+    )
+}
+
+/// Renders a zero-JS, zero-inline-style `<svg><use .../></svg>` reference into `/assets/icons.svg`.
+#[must_use]
+pub fn render_icon_use(id: &str, size: srx_icons::OpticalSize, extra_class: &str) -> String {
+    let safe_id: String = id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    let safe_cls: String = extra_class
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ' '))
+        .collect();
+    let px = size.px();
+    let cls = safe_cls.trim();
+    if cls.is_empty() {
+        format!(
+            r#"<svg class="srx-icon srx-icon-{px}" width="{px}" height="{px}" aria-hidden="true"><use href="/assets/icons.svg#srx-i-{safe_id}"/></svg>"#
+        )
+    } else {
+        format!(
+            r#"<svg class="srx-icon srx-icon-{px} {cls}" width="{px}" height="{px}" aria-hidden="true"><use href="/assets/icons.svg#srx-i-{safe_id}"/></svg>"#
+        )
+    }
 }
 
 /// Renders a zero-JS, zero-inline-style bounded inline SVG DAG and sanitized Mermaid source.

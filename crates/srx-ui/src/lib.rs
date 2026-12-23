@@ -11,6 +11,7 @@ pub mod fonts;
 pub mod gpui;
 #[cfg(feature = "gpui-native")]
 pub mod gpui_app;
+pub mod icons;
 pub mod media;
 pub mod security;
 pub mod shell;
@@ -36,6 +37,7 @@ pub use fonts::{
     default_sidecar_font_dirs, load_verified_sidecar_font_bytes, read_user_global_font_profile,
     read_user_global_font_profile_from_text, resolve_desktop_font_profile,
 };
+pub use icons::{IconCacheKey, IconPathCache, MAX_CACHED_ICONS};
 pub use media::{
     MAX_MEDIA_CHUNK_BYTES, MAX_MEDIA_FILE_BYTES, MediaByteRange, MediaCapabilityToken,
     MediaRangeResponse, MediaStreamError, MediaStreamRegistry, parse_range_header,
