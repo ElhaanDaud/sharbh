@@ -13,6 +13,8 @@ pub const MAX_PREVIEW_TITLE_BYTES: usize = 160;
 pub const MAX_PREVIEW_DESC_BYTES: usize = 320;
 /// Maximum byte length allowed for one preview or navigation URL.
 pub const MAX_URL_BYTES: usize = 4_096;
+/// Maximum number of pre-resolved DNS IP addresses accepted per hop.
+pub const MAX_RESOLVED_IPS: usize = 64;
 
 /// Single redirect hop `(url, resolved_ips)` validated before dialing.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,6 +63,26 @@ fn is_valid_port(port: &str) -> bool {
         && port.parse::<u16>().is_ok_and(|p| p > 0)
 }
 
+fn is_non_canonical_numeric_ipv4(host: &str) -> bool {
+    let trimmed = host.trim_end_matches('.');
+    if trimmed.is_empty() || trimmed.parse::<std::net::Ipv4Addr>().is_ok() {
+        return false;
+    }
+    trimmed.split('.').all(|label| {
+        if label.is_empty() {
+            return false;
+        }
+        if let Some(hex) = label
+            .strip_prefix("0x")
+            .or_else(|| label.strip_prefix("0X"))
+        {
+            !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit())
+        } else {
+            label.bytes().all(|b| b.is_ascii_digit())
+        }
+    })
+}
+
 fn validate_authority(authority: &str, raw: &str) -> Result<(), WebviewError> {
     if authority.is_empty() || authority.contains('@') {
         return Err(WebviewError::SsrfDenied {
@@ -75,10 +97,10 @@ fn validate_authority(authority: &str, raw: &str) -> Result<(), WebviewError> {
                 rule: "malformed_ipv6_host".to_owned(),
             });
         };
-        if v6.is_empty() {
+        if v6.is_empty() || v6.contains('%') || v6.parse::<std::net::Ipv6Addr>().is_err() {
             return Err(WebviewError::SsrfDenied {
                 target: raw.to_owned(),
-                rule: "empty_ipv6_host".to_owned(),
+                rule: "malformed_ipv6_host".to_owned(),
             });
         }
         if !rest.is_empty() {
@@ -97,7 +119,7 @@ fn validate_authority(authority: &str, raw: &str) -> Result<(), WebviewError> {
         }
         return Ok(());
     }
-    match authority.split_once(':') {
+    let host = match authority.split_once(':') {
         Some((host, port)) => {
             if host.is_empty() || port.contains(':') || !is_valid_port(port) {
                 return Err(WebviewError::SsrfDenied {
@@ -105,15 +127,27 @@ fn validate_authority(authority: &str, raw: &str) -> Result<(), WebviewError> {
                     rule: "invalid_host_or_port".to_owned(),
                 });
             }
+            host
         }
-        None => {
-            if authority.is_empty() {
-                return Err(WebviewError::SsrfDenied {
-                    target: raw.to_owned(),
-                    rule: "empty_host".to_owned(),
-                });
-            }
-        }
+        None => authority,
+    };
+    if host.is_empty()
+        || host.starts_with('.')
+        || host.contains("..")
+        || !host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+    {
+        return Err(WebviewError::SsrfDenied {
+            target: raw.to_owned(),
+            rule: "invalid_host_characters".to_owned(),
+        });
+    }
+    if is_non_canonical_numeric_ipv4(host) {
+        return Err(WebviewError::SsrfDenied {
+            target: raw.to_owned(),
+            rule: "non_canonical_numeric_host".to_owned(),
+        });
     }
     Ok(())
 }
@@ -124,7 +158,7 @@ pub fn extract_url_origin(raw: &str) -> Result<String, WebviewError> {
         || raw.contains('\\')
         || raw
             .chars()
-            .any(|c| c.is_control() || c.is_ascii_whitespace())
+            .any(|c| c.is_control() || c.is_whitespace() || crate::is_bidi_override(c))
     {
         return Err(WebviewError::SsrfDenied {
             target: raw.chars().take(128).collect(),
@@ -224,11 +258,31 @@ fn validate_single_hop(
             rule: "airgap_local_denied".to_owned(),
         });
     }
+    if resolved_ips.len() > MAX_RESOLVED_IPS {
+        return Err(WebviewError::SsrfDenied {
+            target: url.to_owned(),
+            rule: format!("resolved_ips_exceeded_max_{MAX_RESOLVED_IPS}"),
+        });
+    }
     if resolved_ips.is_empty() {
         return Err(WebviewError::SsrfDenied {
             target: url.to_owned(),
             rule: "missing_pinned_dns_ips".to_owned(),
         });
+    }
+    if let Ok(literal_ip) = lower_host.parse::<IpAddr>() {
+        check_ip_allowed(literal_ip, egress_tier, allow_lan_rfc1918).map_err(|e| {
+            WebviewError::SsrfDenied {
+                target: literal_ip.to_string(),
+                rule: e.to_string(),
+            }
+        })?;
+        if !resolved_ips.iter().all(|ip| *ip == literal_ip) {
+            return Err(WebviewError::SsrfDenied {
+                target: url.to_owned(),
+                rule: "literal_ip_resolved_mismatch".to_owned(),
+            });
+        }
     }
     for ip in resolved_ips {
         check_ip_allowed(*ip, egress_tier, allow_lan_rfc1918).map_err(|e| {
@@ -372,7 +426,7 @@ fn strip_html_and_scrub(raw: &str, max_bytes: usize) -> String {
         i += ch.len_utf8();
         if ch.is_ascii_whitespace() {
             push_single_space(&mut out);
-        } else if !ch.is_control() {
+        } else if !ch.is_control() && !crate::is_invisible_format(ch) {
             out.push(ch);
         }
     }
@@ -390,8 +444,13 @@ fn strip_html_and_scrub(raw: &str, max_bytes: usize) -> String {
 }
 
 fn scrub_url_bounded(raw: &str, max_bytes: usize) -> String {
-    let cleaned: String = raw.chars().filter(|c| !c.is_control()).collect();
-    let trimmed = cleaned.trim();
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| !c.is_control() && !crate::is_invisible_format(*c))
+        .collect();
+    let matcher = LinearSecretMatcher::new();
+    let (redacted, _) = matcher.redact(&cleaned);
+    let trimmed = redacted.trim();
     if trimmed.len() <= max_bytes {
         return trimmed.to_owned();
     }

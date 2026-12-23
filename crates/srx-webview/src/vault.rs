@@ -16,6 +16,8 @@ pub const MAX_VAULT_ORIGIN_BYTES: usize = 256;
 pub const MAX_VAULT_ENTRIES: usize = 1_024;
 /// Maximum unexpired consumed gesture identifiers retained for replay protection.
 pub const MAX_CONSUMED_GESTURES: usize = 4_096;
+/// Maximum byte length allowed for one vault username or password.
+pub const MAX_VAULT_CREDENTIAL_BYTES: usize = 4_096;
 
 /// Verified top-frame origin key (`https://host[:port]` or flat `.localhost`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -38,7 +40,7 @@ impl VaultOrigin {
             || raw.contains('\\')
             || raw
                 .chars()
-                .any(|c| c.is_control() || c.is_ascii_whitespace())
+                .any(|c| c.is_control() || c.is_whitespace() || crate::is_bidi_override(c))
         {
             return Err(WebviewError::InvalidVaultOrigin(raw.to_owned()));
         }
@@ -53,7 +55,7 @@ impl VaultOrigin {
             let Some((v6, trailing)) = after_open.split_once(']') else {
                 return Err(WebviewError::InvalidVaultOrigin(raw.to_owned()));
             };
-            if v6.is_empty() {
+            if v6.is_empty() || v6.contains('%') || v6.parse::<std::net::Ipv6Addr>().is_err() {
                 return Err(WebviewError::InvalidVaultOrigin(raw.to_owned()));
             }
             if !trailing.is_empty() {
@@ -66,7 +68,7 @@ impl VaultOrigin {
             }
             v6
         } else {
-            match rest.split_once(':') {
+            let h = match rest.split_once(':') {
                 Some((h, port)) => {
                     if h.is_empty() || port.contains(':') || !is_valid_vault_port(port) {
                         return Err(WebviewError::InvalidVaultOrigin(raw.to_owned()));
@@ -74,9 +76,20 @@ impl VaultOrigin {
                     h
                 }
                 None => rest,
+            };
+            if h.is_empty()
+                || h.starts_with('.')
+                || h.ends_with('.')
+                || h.contains("..")
+                || !h
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+            {
+                return Err(WebviewError::InvalidVaultOrigin(raw.to_owned()));
             }
+            h
         };
-        let host = raw_host.trim_end_matches('.').to_ascii_lowercase();
+        let host = raw_host.to_ascii_lowercase();
         let is_flat_local = LoopbackPreviewProxy::is_valid_flat_localhost(&host);
         if lower_scheme != "https" && !(lower_scheme == "http" && is_flat_local) {
             return Err(WebviewError::InvalidVaultOrigin(format!(
@@ -186,10 +199,19 @@ impl TrustedChromeVault {
         password: String,
     ) -> Result<(), WebviewError> {
         let validated = BrowserProfileId::parse(profile.as_str())?;
-        if password.is_empty() {
+        if username.len() > MAX_VAULT_CREDENTIAL_BYTES
+            || username
+                .chars()
+                .any(|c| c.is_control() || crate::is_bidi_override(c))
+        {
             return Err(WebviewError::Storage(
-                "vault password must not be empty".to_owned(),
+                "vault username exceeds limit or contains control/BiDi chars".to_owned(),
             ));
+        }
+        if password.is_empty() || password.len() > MAX_VAULT_CREDENTIAL_BYTES {
+            return Err(WebviewError::Storage(format!(
+                "vault password must be 1..={MAX_VAULT_CREDENTIAL_BYTES} bytes"
+            )));
         }
         let key = (validated, origin);
         if !self.entries.contains_key(&key) && self.entries.len() >= MAX_VAULT_ENTRIES {
@@ -237,7 +259,8 @@ impl TrustedChromeVault {
         if self.consumed_gestures.contains_key(&gesture.id) {
             return Err(WebviewError::HumanGestureRequired);
         }
-        let key = (profile.clone(), top_frame_origin.clone());
+        let validated_profile = BrowserProfileId::parse(profile.as_str())?;
+        let key = (validated_profile, top_frame_origin.clone());
         let entry = self.entries.get(&key).ok_or_else(|| {
             WebviewError::VaultEntryNotFound(top_frame_origin.as_str().to_owned())
         })?;

@@ -55,6 +55,7 @@ impl ProfileStorageLayout {
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
+                reject_symlink_or_non_dir(dir)?;
                 let perms = fs::Permissions::from_mode(0o700);
                 fs::set_permissions(dir, perms).map_err(|e| {
                     WebviewError::Storage(format!("chmod 0700 {} failed: {e}", dir.display()))
@@ -90,7 +91,10 @@ fn reject_symlink_or_non_dir(path: &Path) -> Result<(), WebviewError> {
 }
 
 fn sanitize_label(raw: &str, max_bytes: usize) -> String {
-    let cleaned: String = raw.chars().filter(|c| !c.is_control()).collect();
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| !c.is_control() && !crate::is_invisible_format(*c))
+        .collect();
     let matcher = LinearSecretMatcher::new();
     let (redacted, _) = matcher.redact(&cleaned);
     let trimmed = redacted.trim();
@@ -115,6 +119,7 @@ pub struct FrameElementSpec {
 struct ProfileState {
     policy: WebviewPolicy,
     frame_epoch: u64,
+    last_nav_ns: Option<i64>,
     active_url: Option<String>,
     active_origin: Option<String>,
     cookies: BTreeMap<String, String>,
@@ -164,7 +169,9 @@ impl IsolatedWebviewEngine {
         if let Some(ref ua) = policy.user_agent_override
             && (ua.trim().is_empty()
                 || ua.len() > MAX_USER_AGENT_BYTES
-                || ua.chars().any(char::is_control))
+                || ua
+                    .chars()
+                    .any(|c| c.is_control() || crate::is_bidi_override(c)))
         {
             return Err(WebviewError::InvalidUserAgent(
                 "user agent must be 1..=256 printable bytes".to_owned(),
@@ -207,6 +214,15 @@ impl IsolatedWebviewEngine {
             return Err(WebviewError::PreviewProxyRequired(url.to_owned()));
         }
 
+        if resolved_ips.len() > crate::preview::MAX_RESOLVED_IPS {
+            return Err(WebviewError::SsrfDenied {
+                target: url.to_owned(),
+                rule: format!(
+                    "resolved_ips_exceeded_max_{}",
+                    crate::preview::MAX_RESOLVED_IPS
+                ),
+            });
+        }
         let req = LinkPreviewRequest {
             url: url.to_owned(),
             resolved_ips: resolved_ips.to_vec(),
@@ -236,6 +252,7 @@ impl IsolatedWebviewEngine {
                 ProfileState {
                     policy,
                     frame_epoch: 1,
+                    last_nav_ns: None,
                     active_url: None,
                     active_origin: None,
                     cookies: BTreeMap::new(),
@@ -264,6 +281,7 @@ impl IsolatedWebviewEngine {
         let origin = self.validate_navigation_url(&state.policy, url, resolved_ips, now_ns)?;
         state.frame_epoch = state.frame_epoch.saturating_add(1);
         let epoch = state.frame_epoch;
+        state.last_nav_ns = Some(now_ns);
         state.active_url = Some(url.to_owned());
         state.active_origin = Some(origin);
         state.elements = elements
@@ -290,9 +308,18 @@ impl IsolatedWebviewEngine {
         if name.is_empty()
             || name.len() > MAX_PROFILE_KV_BYTES
             || value.len() > MAX_PROFILE_KV_BYTES
+            || name.chars().any(|c| {
+                c.is_control()
+                    || c.is_whitespace()
+                    || crate::is_bidi_override(c)
+                    || matches!(c, ';' | '=')
+            })
+            || value
+                .chars()
+                .any(|c| c.is_control() || crate::is_bidi_override(c))
         {
             return Err(WebviewError::Storage(format!(
-                "cookie name/value must be <= {MAX_PROFILE_KV_BYTES} bytes (name non-empty)"
+                "cookie name/value must be <= {MAX_PROFILE_KV_BYTES} bytes without control, BiDi, or delimiter chars"
             )));
         }
         let mut profiles = self.lock_profiles()?;
@@ -328,10 +355,18 @@ impl IsolatedWebviewEngine {
         key: &str,
         value: &str,
     ) -> Result<(), WebviewError> {
-        if key.is_empty() || key.len() > MAX_PROFILE_KV_BYTES || value.len() > MAX_PROFILE_KV_BYTES
+        if key.is_empty()
+            || key.len() > MAX_PROFILE_KV_BYTES
+            || value.len() > MAX_PROFILE_KV_BYTES
+            || key
+                .chars()
+                .any(|c| c.is_control() || crate::is_bidi_override(c))
+            || value
+                .chars()
+                .any(|c| c.is_control() || crate::is_bidi_override(c))
         {
             return Err(WebviewError::Storage(format!(
-                "storage key/value must be <= {MAX_PROFILE_KV_BYTES} bytes (key non-empty)"
+                "storage key/value must be <= {MAX_PROFILE_KV_BYTES} bytes without control or BiDi chars"
             )));
         }
         let mut profiles = self.lock_profiles()?;
@@ -452,10 +487,14 @@ impl IsolatedWebviewEngine {
             } => {
                 if file_name.is_empty()
                     || file_name.len() > 255
+                    || file_name == "."
+                    || file_name.trim() != file_name
                     || file_name.contains('/')
                     || file_name.contains('\\')
                     || file_name.contains("..")
-                    || file_name.chars().any(char::is_control)
+                    || file_name
+                        .chars()
+                        .any(|c| c.is_control() || crate::is_invisible_format(c))
                 {
                     return Err(WebviewError::Ipc(
                         "invalid file_name for FileUpload".to_owned(),
@@ -479,17 +518,43 @@ impl IsolatedWebviewEngine {
                 let lower_host = host.trim_end_matches('.').to_ascii_lowercase();
                 let is_local =
                     lower_host.ends_with(".localhost") || is_loopback_host_or_ip(&lower_host);
-                if is_local && !LoopbackPreviewProxy::is_valid_flat_localhost(&lower_host) {
+                if is_local {
+                    if !LoopbackPreviewProxy::is_valid_flat_localhost(&lower_host) {
+                        return Err(WebviewError::PreviewProxyRequired(url));
+                    }
+                    let Some(ref proxy) = self.preview_proxy else {
+                        return Err(WebviewError::PreviewProxyRequired(url));
+                    };
+                    let routes = proxy
+                        .list_routes(state.last_nav_ns.unwrap_or(0))
+                        .map_err(|e| WebviewError::Storage(e.to_string()))?;
+                    if !routes
+                        .iter()
+                        .any(|r| r.loopback_host.eq_ignore_ascii_case(&lower_host))
+                    {
+                        return Err(WebviewError::PreviewProxyRequired(url));
+                    }
+                    return Ok(format!("navigate requested via {}", target.handle));
+                }
+                if state.policy.preview_proxy_only {
                     return Err(WebviewError::PreviewProxyRequired(url));
                 }
-                if !is_local && state.policy.preview_proxy_only {
-                    return Err(WebviewError::PreviewProxyRequired(url));
-                }
-                if !is_local && self.egress_tier == EgressTier::AirgapLocal {
+                if self.egress_tier == EgressTier::AirgapLocal {
                     return Err(WebviewError::SsrfDenied {
                         target: url,
                         rule: "airgap_local_denied".to_owned(),
                     });
+                }
+                if let Ok(literal_ip) = lower_host.parse::<IpAddr>() {
+                    srx_sandbox::check_ip_allowed(
+                        literal_ip,
+                        self.egress_tier,
+                        self.allow_lan_rfc1918,
+                    )
+                    .map_err(|e| WebviewError::SsrfDenied {
+                        target: literal_ip.to_string(),
+                        rule: e.to_string(),
+                    })?;
                 }
                 Ok(format!("navigate requested via {}", target.handle))
             }

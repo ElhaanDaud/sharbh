@@ -10,9 +10,24 @@ pub mod profile;
 pub mod types;
 pub mod vault;
 
+pub(crate) const fn is_bidi_override(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+pub(crate) const fn is_invisible_format(ch: char) -> bool {
+    is_bidi_override(ch)
+        || matches!(
+            ch,
+            '\u{200B}'..='\u{200D}' | '\u{2060}'..='\u{2064}' | '\u{FEFF}' | '\u{00AD}'
+        )
+}
+
 pub use ipc::{
-    IpcElementSeed, MAX_IPC_FRAME_BYTES, WebviewIpcRequest, WebviewIpcResponse, dispatch_ipc_json,
-    dispatch_ipc_request,
+    IpcElementSeed, MAX_IPC_FRAME_BYTES, MAX_IPC_IO_TIMEOUT_SECS, WebviewIpcRequest,
+    WebviewIpcResponse, dispatch_ipc_json, dispatch_ipc_request,
 };
 #[cfg(unix)]
 pub use ipc::{WebviewIpcClient, WebviewIpcServer};
@@ -22,8 +37,9 @@ pub use pdf::{
 };
 pub use preview::{
     LinkPreviewCard, LinkPreviewRequest, MAX_PREVIEW_DESC_BYTES, MAX_PREVIEW_TITLE_BYTES,
-    MAX_URL_BYTES, PinnedPreviewTarget, PreviewRedirectHop, extract_url_host, extract_url_origin,
-    is_loopback_host_or_ip, sanitize_link_preview_card, validate_link_preview_request,
+    MAX_RESOLVED_IPS, MAX_URL_BYTES, PinnedPreviewTarget, PreviewRedirectHop, extract_url_host,
+    extract_url_origin, is_loopback_host_or_ip, sanitize_link_preview_card,
+    validate_link_preview_request,
 };
 pub use profile::{
     FrameElementSpec, IsolatedWebviewEngine, MAX_PROFILE_KV_BYTES, MAX_PROFILE_KV_ENTRIES,
@@ -36,5 +52,6 @@ pub use types::{
 };
 pub use vault::{
     AutofillLease, FrameContext, HumanGestureToken, MAX_CONSUMED_GESTURES, MAX_GESTURE_TTL_MS,
-    MAX_VAULT_ENTRIES, MAX_VAULT_ORIGIN_BYTES, TrustedChromeVault, VaultOrigin,
+    MAX_VAULT_CREDENTIAL_BYTES, MAX_VAULT_ENTRIES, MAX_VAULT_ORIGIN_BYTES, TrustedChromeVault,
+    VaultOrigin,
 };

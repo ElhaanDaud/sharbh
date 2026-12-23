@@ -1000,3 +1000,163 @@ async fn worker_client_connect_rejects_traversal_bidi_regular_and_symlink_paths(
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn probe_rejects_overflow_chunked_smuggling_headers_and_bad_status() {
+    use srx_llm::{LocalEndpointProbe, MAX_HTTP_HEADER_COUNT, MAX_PROBE_TARGETS};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    async fn serve_raw(resp: String) -> (u16, tokio::task::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap_or_else(|e| panic!("bind: {e}"));
+        let port = listener
+            .local_addr()
+            .unwrap_or_else(|e| panic!("local_addr: {e}"))
+            .port();
+        let task = tokio::spawn(async move {
+            loop {
+                let Ok((mut s, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut buf = [0u8; 1024];
+                let _ = s.read(&mut buf).await;
+                let _ = s.write_all(resp.as_bytes()).await;
+            }
+        });
+        (port, task)
+    }
+
+    let too_many_headers = {
+        let mut h = String::from("HTTP/1.1 200 OK\r\n");
+        for i in 0..=MAX_HTTP_HEADER_COUNT {
+            h.push_str(&format!("X-H-{i}: v\r\n"));
+        }
+        h.push_str("Content-Length: 11\r\n\r\n{\"data\":[]}");
+        h
+    };
+    let cases = vec![
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nffffffffffffffff\r\n".to_owned(),
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n+10\r\n{\"data\":[]}\r\n0\r\n\r\n"
+            .to_owned(),
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: 11\r\n\r\nb\r\n{\"data\":[]}\r\n0\r\n\r\n"
+            .to_owned(),
+        too_many_headers,
+        "NOTHTTP 200 OK\r\nContent-Length: 11\r\n\r\n{\"data\":[]}".to_owned(),
+        "HTTP/1.1 200 OK\r\nContent-Length: 99\r\n\r\n{\"data\":[]}".to_owned(),
+    ];
+
+    let mut targets = Vec::new();
+    let mut handles = Vec::new();
+    for raw in cases {
+        let (port, task) = serve_raw(raw).await;
+        targets.push(("sglang".to_owned(), port));
+        handles.push(task);
+    }
+
+    targets.push(("sglang\u{202E}".to_owned(), 49999));
+    for i in 0..MAX_PROBE_TARGETS {
+        targets.push((format!("sglang-{i}"), (40000 + i) as u16));
+    }
+
+    let probe = LocalEndpointProbe::with_targets(150, targets);
+    let found = probe.probe_all().await;
+    for h in handles {
+        h.abort();
+    }
+    assert!(
+        found.is_empty(),
+        "expected malformed probe responses to be rejected, got {found:?}"
+    );
+}
+
+#[tokio::test]
+async fn proxy_routing_rejects_anthropic_spoof_host_and_bidi_model_id() {
+    use srx_llm::{
+        AccountHandle, BlobDigest, CacheRetention, GrammarConstraint, LlmRequest, LlmTransport,
+        ModelIntent,
+    };
+    use srx_proto::{ContentDigest, IdempotencyKey, SessionId};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind: {e}"));
+    let port = listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("local_addr: {e}"))
+        .port();
+    let srv = tokio::spawn(async move {
+        let (mut s, _) = listener
+            .accept()
+            .await
+            .unwrap_or_else(|e| panic!("accept: {e}"));
+        let mut buf = [0u8; 4096];
+        let n = s.read(&mut buf).await.unwrap_or(0);
+        let req_line = String::from_utf8_lossy(&buf[..n])
+            .lines()
+            .next()
+            .unwrap_or("")
+            .to_owned();
+        let body = r#"{"choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}"#;
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let _ = s.write_all(resp.as_bytes()).await;
+        req_line
+    });
+
+    let client = HyperLocalClient::new(
+        format!("http://127.0.0.1:{port}"),
+        EngineKind::Proxy,
+        None,
+        None,
+        None,
+        0,
+    )
+    .unwrap_or_else(|e| panic!("client: {e}"));
+    let acct = AccountHandle("local".to_owned());
+
+    let spoof_req = LlmRequest {
+        session: SessionId([1u8; 16]),
+        idempotency_key: IdempotencyKey([2u8; 16]),
+        prefix_hash: BlobDigest(ContentDigest([3u8; 32])),
+        model_id: "gpt-4o".to_owned(),
+        intent: ModelIntent::LocalPrivate,
+        cache_retention: CacheRetention::None,
+        grammar: GrammarConstraint::None,
+        max_output_tokens: 16,
+        messages_json: r#"[{"role":"user","content":"hi"}]"#.to_owned(),
+        declassification_receipt_b64: Some("cmVjZWlwdA==".to_owned()),
+        upstream_host: Some("anthropic.evil.com".to_owned()),
+        upstream_scheme: None,
+    };
+    let _ = client
+        .complete(&acct, spoof_req)
+        .await
+        .unwrap_or_else(|e| panic!("complete: {e}"));
+    let req_line = srv.await.unwrap_or_else(|e| panic!("join: {e}"));
+    assert!(
+        req_line.starts_with("POST /v1/chat/completions "),
+        "spoofed host routed unexpectedly: {req_line}"
+    );
+
+    let bad_model_req = LlmRequest {
+        session: SessionId([1u8; 16]),
+        idempotency_key: IdempotencyKey([3u8; 16]),
+        prefix_hash: BlobDigest(ContentDigest([4u8; 32])),
+        model_id: "bad\u{202E}model".to_owned(),
+        intent: ModelIntent::LocalPrivate,
+        cache_retention: CacheRetention::None,
+        grammar: GrammarConstraint::None,
+        max_output_tokens: 16,
+        messages_json: r#"[{"role":"user","content":"hi"}]"#.to_owned(),
+        declassification_receipt_b64: Some("cmVjZWlwdA==".to_owned()),
+        upstream_host: Some("api.example.com".to_owned()),
+        upstream_scheme: None,
+    };
+    assert!(client.complete(&acct, bad_model_req).await.is_err());
+}

@@ -34,6 +34,7 @@ pub const MAX_HTTP_HEADER_COUNT: usize = 128;
 pub const MAX_PROBE_TARGETS: usize = 64;
 
 const MAX_PROBE_BODY_BYTES: usize = 256 * 1024;
+const MAX_PROBE_CHUNKS: usize = 4_096;
 
 /// One local engine discovered and fingerprinted on loopback.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,13 +73,27 @@ impl LocalEndpointProbe {
 
     /// Creates a probe targeting custom loopback `(engine, port)` entries for tests.
     pub fn with_targets(timeout_ms: u64, targets: Vec<(String, u16)>) -> Self {
+        let mut seen = BTreeSet::new();
+        let mut filtered = Vec::new();
+        for (name, port) in targets {
+            if port == 0
+                || name.trim().is_empty()
+                || name
+                    .chars()
+                    .any(|c| c.is_control() || crate::http::is_bidi_override(c))
+            {
+                continue;
+            }
+            if seen.insert((name.to_ascii_lowercase(), port)) {
+                filtered.push((name, port));
+                if filtered.len() >= MAX_PROBE_TARGETS {
+                    break;
+                }
+            }
+        }
         Self {
             timeout_ms: timeout_ms.min(MAX_PROBE_BUDGET_MS),
-            targets: targets
-                .into_iter()
-                .filter(|(_, port)| *port > 0)
-                .take(MAX_PROBE_TARGETS)
-                .collect(),
+            targets: filtered,
         }
     }
 
@@ -262,6 +277,9 @@ fn detect_owned_by_runner(data: &[serde_json::Value], candidates: &[&str]) -> Op
 }
 
 async fn http_get_bounded(ip: IpAddr, port: u16, path: &str) -> Option<(u16, Vec<u8>)> {
+    if !path.starts_with('/') || path.bytes().any(|b| b <= 0x20 || b == 0x7F) {
+        return None;
+    }
     let addr = SocketAddr::new(ip, port);
     let mut stream = TcpStream::connect(addr).await.ok()?;
     let host_hdr = match ip {
@@ -273,12 +291,13 @@ async fn http_get_bounded(ip: IpAddr, port: u16, path: &str) -> Option<(u16, Vec
 
     let mut raw = Vec::new();
     let mut chunk = [0u8; 4096];
+    let max_raw = MAX_HTTP_HEADER_BYTES.saturating_add(MAX_PROBE_BODY_BYTES);
     loop {
         let n = stream.read(&mut chunk).await.ok()?;
         if n == 0 {
             break;
         }
-        let remaining = MAX_PROBE_BODY_BYTES.saturating_sub(raw.len());
+        let remaining = max_raw.saturating_sub(raw.len());
         if remaining == 0 {
             return None;
         }
@@ -290,21 +309,78 @@ async fn http_get_bounded(ip: IpAddr, port: u16, path: &str) -> Option<(u16, Vec
         return None;
     }
     let head = std::str::from_utf8(&raw[..split]).ok()?;
-    if head.lines().count() > MAX_HTTP_HEADER_COUNT {
+    let mut lines = head.split("\r\n");
+    let status_line = lines.next()?;
+    if status_line.contains(['\r', '\n']) {
         return None;
     }
-    let status_line = head.lines().next()?;
-    let status: u16 = status_line.split_whitespace().nth(1)?.parse().ok()?;
-    let is_chunked = head.lines().any(|line| {
-        line.split_once(':').is_some_and(|(k, v)| {
-            k.trim().eq_ignore_ascii_case("transfer-encoding")
-                && v.to_ascii_lowercase().contains("chunked")
-        })
-    });
+    let rest_status = status_line
+        .strip_prefix("HTTP/1.0 ")
+        .or_else(|| status_line.strip_prefix("HTTP/1.1 "))?;
+    let code_str = rest_status.split(' ').next()?;
+    if code_str.len() != 3 || !code_str.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let status: u16 = code_str.parse().ok()?;
+    if !(100..=599).contains(&status) {
+        return None;
+    }
+
+    let mut header_count = 0usize;
+    let mut is_chunked = false;
+    let mut has_te = false;
+    let mut content_length: Option<usize> = None;
+    for line in lines {
+        if line.contains(['\r', '\n']) {
+            return None;
+        }
+        header_count += 1;
+        if header_count > MAX_HTTP_HEADER_COUNT {
+            return None;
+        }
+        let (k, v) = line.split_once(':')?;
+        if k.is_empty() || k.bytes().any(|b| b <= 0x20 || b == 0x7F) {
+            return None;
+        }
+        let val = v.trim();
+        if k.eq_ignore_ascii_case("transfer-encoding") {
+            if has_te || !val.eq_ignore_ascii_case("chunked") {
+                return None;
+            }
+            has_te = true;
+            is_chunked = true;
+        } else if k.eq_ignore_ascii_case("content-length") {
+            if val.is_empty() || !val.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            let parsed = val.parse::<usize>().ok()?;
+            if parsed > MAX_PROBE_BODY_BYTES {
+                return None;
+            }
+            if let Some(prev) = content_length
+                && prev != parsed
+            {
+                return None;
+            }
+            content_length = Some(parsed);
+        }
+    }
+    if has_te && content_length.is_some() {
+        return None;
+    }
+
     let body_bytes = &raw[split + 4..];
     let body = if is_chunked {
         decode_simple_chunked(body_bytes)?
     } else {
+        if let Some(cl) = content_length
+            && body_bytes.len() != cl
+        {
+            return None;
+        }
+        if body_bytes.len() > MAX_PROBE_BODY_BYTES {
+            return None;
+        }
         body_bytes.to_vec()
     };
     Some((status, body))
@@ -313,25 +389,45 @@ async fn http_get_bounded(ip: IpAddr, port: u16, path: &str) -> Option<(u16, Vec
 fn decode_simple_chunked(data: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     let mut pos = 0usize;
+    let mut chunks = 0usize;
     while pos < data.len() {
-        let line_end = data[pos..].windows(2).position(|w| w == b"\r\n")? + pos;
+        let rel_end = data[pos..].windows(2).position(|w| w == b"\r\n")?;
+        let line_end = pos.checked_add(rel_end)?;
         let size_str = std::str::from_utf8(&data[pos..line_end]).ok()?.trim();
         let size_hex = size_str.split(';').next()?.trim();
+        if size_hex.is_empty()
+            || size_hex.len() > 16
+            || !size_hex.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return None;
+        }
         let len = usize::from_str_radix(size_hex, 16).ok()?;
-        pos = line_end + 2;
+        pos = line_end.checked_add(2)?;
         if len == 0 {
-            return Some(out);
+            let tail = &data[pos..];
+            if tail == b"\r\n" || tail.ends_with(b"\r\n\r\n") {
+                return Some(out);
+            }
+            return None;
+        }
+        chunks += 1;
+        if chunks > MAX_PROBE_CHUNKS || len > MAX_PROBE_BODY_BYTES {
+            return None;
+        }
+        let new_total = out.len().checked_add(len)?;
+        if new_total > MAX_PROBE_BODY_BYTES {
+            return None;
         }
         let end = pos.checked_add(len)?;
-        if end > data.len() || out.len().saturating_add(len) > MAX_PROBE_BODY_BYTES {
+        if end > data.len() {
             return None;
         }
         out.extend_from_slice(&data[pos..end]);
         pos = end;
-        if data.get(pos..pos + 2) != Some(b"\r\n") {
+        if data.get(pos..pos.checked_add(2)?) != Some(b"\r\n") {
             return None;
         }
-        pos += 2;
+        pos = pos.checked_add(2)?;
     }
     None
 }

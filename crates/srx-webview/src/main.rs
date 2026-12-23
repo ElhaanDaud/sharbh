@@ -182,6 +182,17 @@ fn run_serve(args: &[String]) -> Result<(), String> {
     }
     let sock_path =
         sock.ok_or_else(|| "usage: srx-webview serve --sock <path> [--requests <N>]".to_owned())?;
+    if sock_path.is_empty()
+        || sock_path.chars().any(|c| {
+            c.is_control()
+                || matches!(
+                    c,
+                    '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+                )
+        })
+    {
+        return Err("invalid --sock path: empty, control, or BiDi override character".to_owned());
+    }
     let server = WebviewIpcServer::bind(Path::new(sock_path)).map_err(|e| e.to_string())?;
     let engine = IsolatedWebviewEngine::default();
     for _ in 0..requests {

@@ -24,6 +24,13 @@ const FORBIDDEN_PDF_ACTIONS: &[&str] = &[
     "/RichMedia",
     "/XFA",
     "/GoToR",
+    "/GoToE",
+    "/AcroForm",
+    "/Sound",
+    "/Movie",
+    "/Rendition",
+    "/ResetForm",
+    "/Named",
     "/SubmitForm",
     "/ImportData",
 ];
@@ -109,7 +116,7 @@ pub struct PdfPreviewOutput {
 fn scrub_bounded(raw: &str, max_bytes: usize) -> String {
     let cleaned: String = raw
         .chars()
-        .filter(|c| !c.is_control() || *c == ' ')
+        .filter(|c| (!c.is_control() || *c == ' ') && !crate::is_invisible_format(*c))
         .collect();
     let matcher = LinearSecretMatcher::new();
     let (redacted, _) = matcher.redact(&cleaned);
@@ -124,11 +131,35 @@ fn scrub_bounded(raw: &str, max_bytes: usize) -> String {
     trimmed[..end].to_owned()
 }
 
+fn find_unescaped_close_paren(s: &str) -> Option<usize> {
+    let bytes = s.as_bytes();
+    let mut depth = 0usize;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => {
+                i = i.saturating_add(2);
+                continue;
+            }
+            b'(' => depth = depth.saturating_add(1),
+            b')' => {
+                if depth == 0 {
+                    return Some(i);
+                }
+                depth -= 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
 fn extract_pdf_title(text: &str) -> String {
     if let Some(pos) = text.find("/Title") {
         let rest = text[pos + 6..].trim_start();
         if let Some(inner) = rest.strip_prefix('(')
-            && let Some(end) = inner.find(')')
+            && let Some(end) = find_unescaped_close_paren(inner)
         {
             return scrub_bounded(&inner[..end], 128);
         }
@@ -155,7 +186,7 @@ fn extract_text_excerpt(text: &str) -> String {
     let mut cursor = text;
     while let Some(open) = cursor.find('(') {
         let inner = &cursor[open + 1..];
-        let Some(close) = inner.find(')') else {
+        let Some(close) = find_unescaped_close_paren(inner) else {
             break;
         };
         let chunk = &inner[..close];
@@ -234,8 +265,25 @@ pub fn render_pdf_visual_preview(
             "render dimensions must be 1..={MAX_PDF_RENDER_DIM}"
         )));
     }
-    if !pdf_bytes.starts_with(b"%PDF-") {
+    if pdf_bytes.len() < 8 || !pdf_bytes.starts_with(b"%PDF-") {
         return Err(WebviewError::PdfRejected("missing %PDF- header".to_owned()));
+    }
+    let ver_bytes = &pdf_bytes[5..8];
+    let version = std::str::from_utf8(ver_bytes)
+        .map_err(|_| WebviewError::PdfRejected("invalid PDF version bytes".to_owned()))?
+        .to_owned();
+    if (!version.starts_with("1.") && !version.starts_with("2.")) || !ver_bytes[2].is_ascii_digit()
+    {
+        return Err(WebviewError::PdfRejected(format!(
+            "unsupported PDF version: {version}"
+        )));
+    }
+    if let Some(rest_after_ver) = pdf_bytes.get(8)
+        && !matches!(rest_after_ver, b'\r' | b'\n' | b' ' | b'\t')
+    {
+        return Err(WebviewError::PdfRejected(
+            "malformed PDF version header".to_owned(),
+        ));
     }
     let lossy = String::from_utf8_lossy(pdf_bytes);
     if let Some(forbidden) = find_forbidden_pdf_action(&lossy) {
@@ -243,12 +291,6 @@ pub fn render_pdf_visual_preview(
             "active directive {forbidden} is forbidden"
         )));
     }
-    let version = lossy
-        .lines()
-        .next()
-        .and_then(|l| l.strip_prefix("%PDF-"))
-        .map(|v| scrub_bounded(v, 16))
-        .unwrap_or_else(|| "unknown".to_owned());
     let page_count = count_pdf_pages(&lossy);
     if page_count > MAX_PDF_PAGES {
         return Err(WebviewError::PdfRejected(format!(

@@ -10,6 +10,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Hard maximum byte size for one IPC request or response frame (`1 MiB`).
 pub const MAX_IPC_FRAME_BYTES: usize = 1_048_576;
+/// Maximum read/write timeout in seconds for Unix domain socket IPC calls.
+pub const MAX_IPC_IO_TIMEOUT_SECS: u64 = 30;
 
 /// Tagged IPC request envelope accepted by `srx-webview`.
 ///
@@ -132,6 +134,21 @@ pub fn dispatch_ipc_request(
             resolved_ips,
             elements,
         } => {
+            if resolved_ips.len() > crate::preview::MAX_RESOLVED_IPS {
+                return WebviewIpcResponse::failure(WebviewError::SsrfDenied {
+                    target: url,
+                    rule: format!(
+                        "resolved_ips_exceeded_max_{}",
+                        crate::preview::MAX_RESOLVED_IPS
+                    ),
+                });
+            }
+            if elements.len() > crate::profile::MAX_SNAPSHOT_REFS {
+                return WebviewIpcResponse::failure(WebviewError::Ipc(format!(
+                    "navigate element seed count exceeds {}",
+                    crate::profile::MAX_SNAPSHOT_REFS
+                )));
+            }
             let specs: Vec<FrameElementSpec> = elements
                 .into_iter()
                 .map(|s| FrameElementSpec {
@@ -195,7 +212,24 @@ mod unix_uds {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::os::unix::fs::{FileTypeExt, PermissionsExt};
     use std::os::unix::net::{UnixListener, UnixStream};
-    use std::path::{Path, PathBuf};
+    use std::path::{Component, Path, PathBuf};
+    use std::time::Duration;
+
+    fn validate_sock_path(path: &Path) -> Result<(), WebviewError> {
+        if path.as_os_str().is_empty()
+            || path.components().any(|c| matches!(c, Component::ParentDir))
+            || path
+                .to_string_lossy()
+                .chars()
+                .any(|c| c.is_control() || crate::is_bidi_override(c))
+        {
+            return Err(WebviewError::Ipc(format!(
+                "invalid IPC socket path: {}",
+                path.display()
+            )));
+        }
+        Ok(())
+    }
 
     fn read_bounded_line(
         reader: &mut BufReader<UnixStream>,
@@ -241,6 +275,7 @@ mod unix_uds {
     impl WebviewIpcServer {
         /// Binds a `0600` UDS socket at `path`, refusing symlinks and non-socket regular files.
         pub fn bind(path: &Path) -> Result<Self, WebviewError> {
+            validate_sock_path(path)?;
             match fs::symlink_metadata(path) {
                 Ok(meta) => {
                     if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
@@ -270,6 +305,15 @@ mod unix_uds {
                     path.display()
                 ))
             })?;
+            let bound_meta = fs::symlink_metadata(path).map_err(|e| {
+                WebviewError::Ipc(format!("stat bound socket {} failed: {e}", path.display()))
+            })?;
+            if bound_meta.file_type().is_symlink() || !bound_meta.file_type().is_socket() {
+                return Err(WebviewError::Ipc(format!(
+                    "bound path is not a socket: {}",
+                    path.display()
+                )));
+            }
             fs::set_permissions(path, fs::Permissions::from_mode(0o600)).map_err(|e| {
                 WebviewError::Ipc(format!("chmod 0600 {} failed: {e}", path.display()))
             })?;
@@ -285,6 +329,13 @@ mod unix_uds {
                 .listener
                 .accept()
                 .map_err(|e| WebviewError::Ipc(format!("accept failed: {e}")))?;
+            let io_timeout = Some(Duration::from_secs(MAX_IPC_IO_TIMEOUT_SECS));
+            stream
+                .set_read_timeout(io_timeout)
+                .map_err(|e| WebviewError::Ipc(format!("set read timeout failed: {e}")))?;
+            stream
+                .set_write_timeout(io_timeout)
+                .map_err(|e| WebviewError::Ipc(format!("set write timeout failed: {e}")))?;
             let mut reader = BufReader::new(
                 stream
                     .try_clone()
@@ -326,6 +377,7 @@ mod unix_uds {
             sock_path: &Path,
             req: &WebviewIpcRequest,
         ) -> Result<WebviewIpcResponse, WebviewError> {
+            validate_sock_path(sock_path)?;
             let meta = fs::symlink_metadata(sock_path).map_err(|e| {
                 WebviewError::Ipc(format!("stat socket {} failed: {e}", sock_path.display()))
             })?;
@@ -341,6 +393,13 @@ mod unix_uds {
                     sock_path.display()
                 ))
             })?;
+            let io_timeout = Some(Duration::from_secs(MAX_IPC_IO_TIMEOUT_SECS));
+            stream
+                .set_read_timeout(io_timeout)
+                .map_err(|e| WebviewError::Ipc(format!("set read timeout failed: {e}")))?;
+            stream
+                .set_write_timeout(io_timeout)
+                .map_err(|e| WebviewError::Ipc(format!("set write timeout failed: {e}")))?;
             let mut encoded = serde_json::to_vec(req)
                 .map_err(|e| WebviewError::Ipc(format!("encode request failed: {e}")))?;
             if encoded.len() > MAX_IPC_FRAME_BYTES {

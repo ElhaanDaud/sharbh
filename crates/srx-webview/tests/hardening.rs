@@ -6,10 +6,11 @@
 use srx_proto::EgressTier;
 use srx_sandbox::{LoopbackPreviewProxy, PreviewProxy, PreviewRoute};
 use srx_webview::{
-    BrowserProfileId, FrameContext, FrameElementSpec, HumanGestureToken, IsolatedWebviewEngine,
-    LinkPreviewRequest, MAX_GESTURE_TTL_MS, MAX_IPC_FRAME_BYTES, ProfileStorageLayout,
-    TrustedChromeVault, VaultOrigin, WebviewAction, WebviewError, WebviewPolicy,
-    extract_url_origin, is_loopback_host_or_ip, render_pdf_visual_preview,
+    BrowserProfileId, FrameContext, FrameElementSpec, HumanGestureToken, IpcElementSeed,
+    IsolatedWebviewEngine, LinkPreviewRequest, MAX_GESTURE_TTL_MS, MAX_IPC_FRAME_BYTES,
+    MAX_RESOLVED_IPS, MAX_SNAPSHOT_REFS, MAX_VAULT_CREDENTIAL_BYTES, ProfileStorageLayout,
+    TrustedChromeVault, VaultOrigin, WebviewAction, WebviewError, WebviewIpcRequest, WebviewPolicy,
+    dispatch_ipc_request, extract_url_origin, is_loopback_host_or_ip, render_pdf_visual_preview,
     sanitize_link_preview_card, validate_link_preview_request,
 };
 use std::fs;
@@ -257,12 +258,273 @@ fn vault_and_profile_enforce_origin_ports_zero_gesture_ttl_pruning_and_action_gu
     let _ = fs::remove_file(&file_path);
 }
 
+#[test]
+fn ssrf_action_pdf_vault_and_ipc_deep_hardening() {
+    use std::net::{IpAddr, Ipv4Addr};
+
+    // 1. URL origin rejects BiDi, Unicode whitespace, malformed IPv6, zone IDs, and non-canonical IPv4.
+    for bad_url in [
+        "https://example.org/\u{202E}evil",
+        "https://example.org/\u{00A0}space",
+        "https://[not-an-ip]/",
+        "https://[::1%25lo0]/",
+        "https://2130706433/",
+        "https://0x7f000001/",
+        "https://0177.0.0.1/",
+        "https://127.1/",
+    ] {
+        assert!(
+            matches!(
+                extract_url_origin(bad_url),
+                Err(WebviewError::SsrfDenied { .. })
+            ),
+            "expected SsrfDenied for {bad_url:?}"
+        );
+    }
+
+    // 2. Literal IP / resolved_ips mismatch and MAX_RESOLVED_IPS cap.
+    let public_ip = IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34));
+    let mismatch_req = LinkPreviewRequest {
+        url: "https://169.254.169.254/latest/meta-data/".to_owned(),
+        resolved_ips: vec![public_ip],
+        egress_tier: EgressTier::InternetRelay,
+        allow_lan_rfc1918: false,
+        redirect_hops: Vec::new(),
+    };
+    assert!(matches!(
+        validate_link_preview_request(&mismatch_req, None, 1_000),
+        Err(WebviewError::SsrfDenied { .. })
+    ));
+    let too_many_ips = LinkPreviewRequest {
+        url: "https://example.org/".to_owned(),
+        resolved_ips: vec![public_ip; MAX_RESOLVED_IPS + 1],
+        egress_tier: EgressTier::InternetRelay,
+        allow_lan_rfc1918: false,
+        redirect_hops: Vec::new(),
+    };
+    assert!(matches!(
+        validate_link_preview_request(&too_many_ips, None, 1_000),
+        Err(WebviewError::SsrfDenied { .. })
+    ));
+
+    // 3. Card sanitization strips invisible/BiDi chars before secret redaction and scrubs URL.
+    let card = sanitize_link_preview_card(
+        "https://example.org/?t=AKIAIOSFODNN7EXAMPLE123456",
+        "A\u{200B}KIAIOSFODNN7EXAMPLE123456",
+        "ghp_\u{202E}abcdefghijklmnopqrstuvwxyz1234567890",
+    );
+    assert!(!card.url.contains("AKIAIOSFODNN7"));
+    assert!(!card.title.contains("AKIAIOSFODNN7"));
+    assert!(!card.title.contains('\u{200B}'));
+    assert!(!card.description.contains("ghp_"));
+    assert!(!card.description.contains('\u{202E}'));
+
+    // 4. WebviewAction::Navigate enforces registered PreviewProxy routes & literal IP SSRF checks,
+    // and FileUpload blocks BiDi / ".".
+    let now_ns = 1_000_000_000i64;
+    let proxy = Arc::new(LoopbackPreviewProxy::new());
+    let host = LoopbackPreviewProxy::format_loopback_host("main", "wt-d");
+    proxy
+        .register_route(
+            &PreviewRoute {
+                branch_slug: "main".to_owned(),
+                worktree_id: "wt-d".to_owned(),
+                leased_port: 4173,
+                loopback_host: host.clone(),
+                expires_ns: now_ns + 60_000_000_000,
+            },
+            now_ns,
+        )
+        .unwrap_or_else(|e| panic!("register route: {e}"));
+    let prof = BrowserProfileId::parse("deep-prof").unwrap_or_else(|e| panic!("prof: {e}"));
+    let engine = IsolatedWebviewEngine::new(Some(proxy), EgressTier::InternetRelay, false);
+    assert!(matches!(
+        engine.open_profile_sync(WebviewPolicy {
+            profile: prof.clone(),
+            user_agent_override: Some("UA\u{202E}bad".to_owned()),
+            allow_downloads: false,
+            preview_proxy_only: false,
+        }),
+        Err(WebviewError::InvalidUserAgent(_))
+    ));
+    engine
+        .open_profile_sync(WebviewPolicy {
+            profile: prof.clone(),
+            user_agent_override: None,
+            allow_downloads: false,
+            preview_proxy_only: false,
+        })
+        .unwrap_or_else(|e| panic!("open: {e}"));
+    for (k, v) in [
+        ("bad\r\n", "v"),
+        ("a;b", "v"),
+        ("a=b", "v"),
+        ("k", "v\u{202E}"),
+    ] {
+        assert!(matches!(
+            engine.set_cookie(&prof, k, v),
+            Err(WebviewError::Storage(_))
+        ));
+    }
+    assert!(matches!(
+        engine.set_storage(&prof, "k\u{202E}", "v"),
+        Err(WebviewError::Storage(_))
+    ));
+    assert!(matches!(
+        engine.set_storage(&prof, "k", "v\x07"),
+        Err(WebviewError::Storage(_))
+    ));
+    let _ = engine
+        .navigate(
+            &prof,
+            &format!("http://{host}/"),
+            &[],
+            &[FrameElementSpec {
+                role: "button".to_owned(),
+                accessible_name: "Go".to_owned(),
+            }],
+            now_ns,
+        )
+        .unwrap_or_else(|e| panic!("nav: {e}"));
+    let target = engine
+        .snapshot_refs_sync(&prof, 64)
+        .unwrap_or_else(|e| panic!("snap: {e}"))
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| panic!("missing @e1"));
+
+    let unreg_local = serde_json::to_string(&WebviewAction::Navigate {
+        url: "http://evil-deadbeef.localhost/".to_owned(),
+    })
+    .unwrap_or_else(|e| panic!("ser: {e}"));
+    assert!(matches!(
+        engine.invoke_ref_sync(&prof, &target, &unreg_local),
+        Err(WebviewError::PreviewProxyRequired(_))
+    ));
+
+    let meta_ip = serde_json::to_string(&WebviewAction::Navigate {
+        url: "http://169.254.169.254/latest/meta-data/".to_owned(),
+    })
+    .unwrap_or_else(|e| panic!("ser: {e}"));
+    assert!(matches!(
+        engine.invoke_ref_sync(&prof, &target, &meta_ip),
+        Err(WebviewError::SsrfDenied { .. })
+    ));
+
+    for bad_name in ["report\u{202E}exe.pdf", "."] {
+        let upload = serde_json::to_string(&WebviewAction::FileUpload {
+            file_name: bad_name.to_owned(),
+            target_origin: format!("http://{host}"),
+            user_approved: true,
+        })
+        .unwrap_or_else(|e| panic!("ser: {e}"));
+        assert!(matches!(
+            engine.invoke_ref_sync(&prof, &target, &upload),
+            Err(WebviewError::Ipc(_))
+        ));
+    }
+
+    // 5. PDF rejects invalid version and newly blocked active directives; strips BiDi before redaction.
+    for bad_pdf in [
+        b"%PDF-9.9\n1 0 obj << /Type /Page >> endobj\n".as_slice(),
+        b"%PDF-1.7\n/AcroForm << >>".as_slice(),
+        b"%PDF-1.7\n/GoToE << >>".as_slice(),
+        b"%PDF-1.7\n/Sound << >>".as_slice(),
+        b"%PDF-1.7\n/ResetForm << >>".as_slice(),
+    ] {
+        assert!(
+            matches!(
+                render_pdf_visual_preview(bad_pdf, 0, 64, 64),
+                Err(WebviewError::PdfRejected(_))
+            ),
+            "expected PdfRejected for {:?}",
+            String::from_utf8_lossy(bad_pdf)
+        );
+    }
+    let bidi_pdf =
+        b"%PDF-1.7\n1 0 obj << /Type /Catalog /Title (A\xe2\x80\x8bKIAIOSFODNN7EXAMPLE123456) >> endobj\n2 0 obj << /Type /Page >> endobj\n(ghp_\xe2\x80\xaeabcdefghijklmnopqrstuvwxyz1234567890)\n";
+    let rendered =
+        render_pdf_visual_preview(bidi_pdf, 0, 64, 64).unwrap_or_else(|e| panic!("pdf: {e}"));
+    assert!(!rendered.title.contains("AKIAIOSFODNN7"));
+    assert!(!rendered.rendered_page.text_excerpt.contains("ghp_"));
+
+    // 6. VaultOrigin and credential length/BiDi bounds.
+    for bad_origin in [
+        "https://[not-an-ip]",
+        "https://[::1%25lo0]",
+        "https://example.org.",
+        "https://example.org\u{202E}",
+    ] {
+        assert!(
+            matches!(
+                VaultOrigin::parse(bad_origin),
+                Err(WebviewError::InvalidVaultOrigin(_))
+            ),
+            "expected InvalidVaultOrigin for {bad_origin:?}"
+        );
+    }
+    let origin =
+        VaultOrigin::parse("https://vault.example.org").unwrap_or_else(|e| panic!("origin: {e}"));
+    let mut vault = TrustedChromeVault::new();
+    assert!(matches!(
+        vault.store_credential(
+            prof.clone(),
+            origin.clone(),
+            "alice\u{202E}".to_owned(),
+            "pw".to_owned(),
+        ),
+        Err(WebviewError::Storage(_))
+    ));
+    assert!(matches!(
+        vault.store_credential(
+            prof.clone(),
+            origin,
+            "alice".to_owned(),
+            "x".repeat(MAX_VAULT_CREDENTIAL_BYTES + 1),
+        ),
+        Err(WebviewError::Storage(_))
+    ));
+
+    // 7. dispatch_ipc_request rejects Navigate with > MAX_SNAPSHOT_REFS elements.
+    let too_many_elems: Vec<IpcElementSeed> = (0..=MAX_SNAPSHOT_REFS)
+        .map(|i| IpcElementSeed {
+            role: "button".to_owned(),
+            accessible_name: format!("b{i}"),
+        })
+        .collect();
+    let resp = dispatch_ipc_request(
+        &engine,
+        WebviewIpcRequest::Navigate {
+            profile: prof,
+            url: format!("http://{host}/"),
+            resolved_ips: Vec::new(),
+            elements: too_many_elems,
+        },
+    );
+    assert!(!resp.ok);
+}
+
 #[cfg(unix)]
 #[test]
 fn uds_ipc_rejects_oversized_frame_and_non_socket_client_target() {
-    use srx_webview::{WebviewIpcClient, WebviewIpcRequest, WebviewIpcServer};
+    use srx_webview::{WebviewIpcClient, WebviewIpcServer};
     use std::io::Write;
     use std::os::unix::net::UnixStream;
+    use std::path::Path;
+
+    for bad_sock in [
+        Path::new("/tmp/../evil.sock"),
+        Path::new("/tmp/bad\u{202E}.sock"),
+    ] {
+        assert!(matches!(
+            WebviewIpcServer::bind(bad_sock),
+            Err(WebviewError::Ipc(_))
+        ));
+        assert!(matches!(
+            WebviewIpcClient::send(bad_sock, &WebviewIpcRequest::Ping),
+            Err(WebviewError::Ipc(_))
+        ));
+    }
 
     let sock_path = std::env::temp_dir().join(format!("srx-wv-big-{}.sock", Uuid::now_v7()));
     let server = WebviewIpcServer::bind(&sock_path).unwrap_or_else(|e| panic!("bind: {e}"));
