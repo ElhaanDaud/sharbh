@@ -5,6 +5,7 @@
 
 use crate::daemon::{DaemonSnapshot, sanitize_terminal_output};
 use crate::highlight::highlight_line;
+use crate::market::MarketCatalogPage;
 use crate::security::{WebAuditEvent, WebSessionSummary};
 use crate::workspace::{
     DiffLineKind, WorkspaceDiffView, WorkspaceEntry, WorkspaceFileView, WorkspacePlanBoard,
@@ -2478,6 +2479,183 @@ pub fn render_error_page(egress: EgressTier, code: &str, message: &str) -> Strin
         html_escape(message)
     );
     page_shell(code, egress, &body)
+}
+
+fn sanitize_dom_slug(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+            out.push(ch.to_ascii_lowercase());
+        } else {
+            out.push('-');
+        }
+    }
+    let trimmed = out.trim_matches('-');
+    if trimmed.is_empty() {
+        "entry".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+/// Renders a read-only `0 B JS` Sharbh Marketplace catalog page (`FF-174`).
+///
+/// Uses `GET /marketplace` with `<input type="text">`, zero `<input type="search">`,
+/// zero inline `style=""` attributes, zero JavaScript, and inline `<details id="pkg-...">`.
+pub fn render_marketplace_page(
+    egress: EgressTier,
+    page: Option<&MarketCatalogPage>,
+    query: &str,
+    class_filter: &str,
+    active_shard: Option<&str>,
+    error_msg: Option<&str>,
+) -> String {
+    let ic_pkg = render_icon_use("box", OpticalSize::Size20, "srx-icon-accent");
+    let shard_input = active_shard
+        .map(|s| {
+            format!(
+                "<input type=\"hidden\" name=\"shard\" value=\"{}\">",
+                html_escape(s)
+            )
+        })
+        .unwrap_or_default();
+    let mut body = format!(
+        "<section class=\"hero\">\n\
+<div class=\"pills\"><span class=\"badge badge-ok\">READ-ONLY</span><span class=\"badge badge-info\">0 B JS</span><span class=\"badge\">{}</span></div>\n\
+<h1>{ic_pkg} Sharbh Marketplace</h1>\n\
+<p>Verified offline catalog browse over cached Sharbh Hub snapshots and digest-committed display shards.</p>\n\
+</section>\n\
+<section class=\"card\">\n\
+<form method=\"get\" action=\"/marketplace\">\n\
+{shard_input}\
+<div class=\"btn-row\">\
+<label class=\"sr-only\" for=\"market-q\">Query</label>\
+<input id=\"market-q\" type=\"text\" name=\"q\" value=\"{}\" placeholder=\"Filter by id, class, version, or SPDX\">\
+<label class=\"sr-only\" for=\"market-class\">Class</label>\
+<input id=\"market-class\" type=\"text\" name=\"class\" value=\"{}\" placeholder=\"Class (e.g. skill)\">\
+<button class=\"btn btn-primary\" type=\"submit\">Filter</button>\
+<a class=\"btn\" href=\"/marketplace\">Reset</a>\
+</div>\n\
+</form>\n\
+</section>\n",
+        html_escape(&format!("{egress:?}")),
+        html_escape(query),
+        html_escape(class_filter),
+    );
+
+    if let Some(msg) = error_msg {
+        body.push_str(&format!(
+            "<section class=\"card card-spacer\"><div class=\"alert alert-bad\"><p>{}</p></div></section>\n",
+            html_escape(msg)
+        ));
+    }
+
+    let Some(cat) = page else {
+        body.push_str(
+            "<section class=\"card card-spacer\"><p>No verified Sharbh Hub snapshot is cached under this state directory.</p></section>\n",
+        );
+        return page_shell("Marketplace", egress, &body);
+    };
+
+    body.push_str(&format!(
+        "<section class=\"card card-spacer\">\n\
+<div class=\"pills\">\
+<span class=\"badge badge-info\">snapshot v{}</span>\
+<span class=\"badge\">crl epoch {}</span>\
+<span class=\"badge\">tap {}</span>\
+<span class=\"badge\">{} matched</span>\
+<span class=\"badge\">{}</span>\
+</div>\n",
+        cat.snapshot_version,
+        cat.revocation_epoch,
+        html_escape(&cat.tap),
+        cat.total_matched,
+        html_escape(&cat.source),
+    ));
+
+    if !cat.shards.is_empty() {
+        body.push_str("<div class=\"pills\" aria-label=\"Display shards\">");
+        body.push_str("<a class=\"badge\" href=\"/marketplace\">All Verified Manifests</a>");
+        for shard in &cat.shards {
+            let active_cls = if active_shard == Some(shard.shard_id.as_str()) {
+                "badge badge-ok"
+            } else {
+                "badge"
+            };
+            body.push_str(&format!(
+                "<a class=\"{active_cls}\" href=\"/marketplace?shard={}\">{} ({} · p{})</a>",
+                html_escape(&shard.shard_id),
+                html_escape(&shard.shard_id),
+                html_escape(&shard.facet),
+                shard.page,
+            ));
+        }
+        body.push_str("</div>\n");
+    }
+    body.push_str("</section>\n");
+
+    if cat.rows.is_empty() {
+        body.push_str(
+            "<section class=\"card card-spacer\"><p>No catalog entries matched this filter.</p></section>\n",
+        );
+    } else {
+        body.push_str("<section class=\"grid card-spacer\">\n");
+        for row in &cat.rows {
+            let status_cls = match row.status.as_str() {
+                "active" => "badge-ok",
+                "yanked" => "badge-warn",
+                "tombstone" => "badge-bad",
+                _ => "badge-info",
+            };
+            let tier_cls = match row.trust_tier.as_str() {
+                "signed_manifest" => "badge-ok",
+                "blocked" => "badge-bad",
+                _ => "badge-warn",
+            };
+            let dom_id = sanitize_dom_slug(&row.coordinate);
+            let install_html = match row.install_command.as_deref() {
+                Some(cmd) => format!(
+                    "<p>Install command: <code>{}</code></p>",
+                    html_escape(cmd)
+                ),
+                None => "<p class=\"badge badge-bad\">Install disabled for revoked or blocked entry.</p>".to_owned(),
+            };
+            let summary_html = if row.summary.is_empty() {
+                String::new()
+            } else {
+                format!("<p>{}</p>", html_escape(&row.summary))
+            };
+            body.push_str(&format!(
+                "<details class=\"card\" id=\"pkg-{dom_id}\">\n\
+<summary><strong>{}</strong> <span class=\"badge\">{}</span> <span class=\"badge {tier_cls}\">{}</span> <span class=\"badge {status_cls}\">{}</span> <span class=\"badge\">{}</span></summary>\n\
+{summary_html}\
+<dl class=\"kv\">\
+<dt>coordinate</dt><dd>{}</dd>\
+<dt>class</dt><dd>{}</dd>\
+<dt>version</dt><dd>{}</dd>\
+<dt>license_spdx</dt><dd>{}</dd>\
+<dt>byte_size</dt><dd>{}</dd>\
+<dt>sha256</dt><dd><code>{}</code></dd>\
+</dl>\n\
+{install_html}\
+</details>\n",
+                html_escape(&row.id),
+                html_escape(&row.class),
+                html_escape(&row.trust_tier),
+                html_escape(&row.status),
+                html_escape(&row.license_spdx),
+                html_escape(&row.coordinate),
+                html_escape(&row.class),
+                html_escape(&row.version),
+                html_escape(&row.license_spdx),
+                row.byte_size,
+                html_escape(&row.sha256),
+            ));
+        }
+        body.push_str("</section>\n");
+    }
+
+    page_shell("Marketplace", egress, &body)
 }
 
 /// Renders a read-only plugin catalog panel and validated `UiSlotTree` fragments (`FF-174`, `FF-169`).

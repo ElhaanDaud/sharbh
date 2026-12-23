@@ -6,6 +6,7 @@
 pub mod daemon;
 pub mod error;
 pub mod highlight;
+pub mod market;
 pub mod security;
 pub mod server;
 pub mod ui;
@@ -31,6 +32,13 @@ pub use daemon::{
 
 pub use error::WebError;
 pub use highlight::highlight_line;
+pub use market::{
+    DEFAULT_MARKET_LIMIT, HUB_CACHE_SUBDIR, HUB_SHARDS_SUBDIR, MAX_MARKET_LIMIT,
+    MAX_MARKET_QUERY_BYTES, MAX_MARKET_ROOT_BYTES, MAX_MARKET_SHARD_JSON_BYTES, MarketCatalogPage,
+    MarketCatalogRow, MarketQuery, MarketShardInfo, browse_state_dir_marketplace,
+    filter_verified_display_shard, load_verified_hub_snapshot_from_state_dir,
+    sanitize_catalog_text, search_verified_snapshot, validate_market_query, validate_shard_id,
+};
 pub use security::{
     DOCUMENT_CSP, MAX_AUDIT_EVENTS, MAX_PAIRING_PER_IP, MAX_PAIRING_TTL_NS, MAX_SLUG_ENTRIES,
     WebAuditEvent, WebAuthState, WebSecurityConfig, WebSession, WebSessionKey, WebSessionSummary,
@@ -41,8 +49,8 @@ pub use security::{
 pub use server::WebServer;
 pub use ui::{
     PolicyProbeInput, TRINITY_FAMILIES, TvWallboardView, WorkspaceView, build_app_css,
-    build_icons_sprite_svg, render_file_icon_use, render_icon_use, render_plugin_catalog_html,
-    render_tv_plugin_approval_chip_html, render_tv_wallboard,
+    build_icons_sprite_svg, render_file_icon_use, render_icon_use, render_marketplace_page,
+    render_plugin_catalog_html, render_tv_plugin_approval_chip_html, render_tv_wallboard,
 };
 pub use wasm_client::{
     Canvas2dDrawOp, FORBIDDEN_WASM_RUNTIME_TOKENS, GLYPH_FLAG_BOLD, GLYPH_FLAG_ITALIC,

@@ -18,14 +18,18 @@ use crate::daemon::{
     update_daemon_run, update_daemon_worktree_card, write_daemon_session,
 };
 use crate::error::WebError;
+use crate::market::{
+    DEFAULT_MARKET_LIMIT, MarketQuery, browse_state_dir_marketplace,
+    load_verified_hub_snapshot_from_state_dir, sanitize_catalog_text, validate_market_query,
+};
 use crate::security::{
     WebAuthState, WebSecurityConfig, WebSessionSummary, document_headers, is_loopback_bind,
     system_now_ns, validate_config, worker_headers,
 };
 use crate::ui::{
     PolicyProbeInput, TvWallboardView, WorkspaceView, build_app_css, build_icons_sprite_svg,
-    render_error_page, render_pairing_page, render_plugin_catalog_html, render_slug_page,
-    render_tv_wallboard, render_workspace_page,
+    render_error_page, render_marketplace_page, render_pairing_page, render_plugin_catalog_html,
+    render_slug_page, render_tv_wallboard, render_workspace_page,
 };
 use crate::workspace::{
     WorkspaceDiffView, WorkspaceEntry, WorkspacePlanBoard, WorkspaceSearchHit,
@@ -906,6 +910,33 @@ fn render_ws_html(
     HttpResponse::html(200, render_workspace_page(&view))
 }
 
+fn parse_market_query(query: &BTreeMap<String, String>) -> Result<MarketQuery, WebError> {
+    let limit = match query.get("limit") {
+        Some(raw) => raw
+            .parse::<usize>()
+            .map_err(|_| WebError::BadRequest("Invalid marketplace limit value.".to_owned()))?,
+        None => DEFAULT_MARKET_LIMIT,
+    };
+    let include_tombstone = matches!(
+        query.get("include_tombstone").map(String::as_str),
+        Some("1") | Some("true")
+    );
+    let mq = MarketQuery {
+        query: query.get("q").cloned().unwrap_or_default(),
+        class: query.get("class").filter(|s| !s.is_empty()).cloned(),
+        facet: query.get("facet").filter(|s| !s.is_empty()).cloned(),
+        tap: query
+            .get("tap")
+            .filter(|s| !s.is_empty())
+            .cloned()
+            .unwrap_or_else(|| srx_proto::HUB_DEFAULT_TAP_ID.to_owned()),
+        limit,
+        include_tombstone,
+    };
+    validate_market_query(&mq)?;
+    Ok(mq)
+}
+
 fn dispatch(
     req: &HttpRequest,
     peer: SocketAddr,
@@ -1027,6 +1058,97 @@ fn dispatch(
                 &WebError::Forbidden(
                     "TV kiosk mode is strictly read-only (INV-SURF-10).".to_owned(),
                 ),
+            )
+        }
+        ("GET", "/marketplace") => {
+            if !loopback || !peer_loopback {
+                let authed = bearer_token(&req.headers)
+                    .and_then(|tok| {
+                        auth.lock()
+                            .ok()
+                            .and_then(|mut a| a.get_session(tok, now_ns))
+                    })
+                    .is_some();
+                if !authed {
+                    return HttpResponse::err_html(
+                        cfg.egress,
+                        &WebError::Unauthorized(
+                            "Marketplace requires authenticated session on remote bind.".to_owned(),
+                        ),
+                    );
+                }
+            }
+            let mq = match parse_market_query(&req.query) {
+                Ok(q) => q,
+                Err(err) => return HttpResponse::err_html(cfg.egress, &err),
+            };
+            let shard_id = req
+                .query
+                .get("shard")
+                .map(String::as_str)
+                .filter(|s| !s.is_empty());
+            let q_disp = sanitize_catalog_text(&mq.query);
+            let cls_disp = mq
+                .class
+                .as_deref()
+                .map(sanitize_catalog_text)
+                .unwrap_or_default();
+            let Some(sd) = cfg.state_dir.as_deref() else {
+                return HttpResponse::html(
+                    200,
+                    render_marketplace_page(
+                        cfg.egress,
+                        None,
+                        &q_disp,
+                        &cls_disp,
+                        shard_id,
+                        Some("No --state-dir configured; offline Hub cache is unavailable."),
+                    ),
+                );
+            };
+            let now_utc_secs = now_ns / 1_000_000_000;
+            match browse_state_dir_marketplace(sd, &mq, shard_id, now_utc_secs) {
+                Ok(page) => HttpResponse::html(
+                    200,
+                    render_marketplace_page(
+                        cfg.egress,
+                        Some(&page),
+                        &q_disp,
+                        &cls_disp,
+                        shard_id,
+                        None,
+                    ),
+                ),
+                Err(err @ WebError::BadRequest(_))
+                    if err.to_string().contains("not found") && shard_id.is_none() =>
+                {
+                    HttpResponse::html(
+                        200,
+                        render_marketplace_page(
+                            cfg.egress,
+                            None,
+                            &q_disp,
+                            &cls_disp,
+                            shard_id,
+                            Some("No verified Sharbh Hub snapshot cached yet."),
+                        ),
+                    )
+                }
+                Err(err) => HttpResponse::err_html(cfg.egress, &err),
+            }
+        }
+        ("POST", "/marketplace") => {
+            record_audit(
+                auth,
+                now_ns,
+                "marketplace_mutation",
+                "Client",
+                "/marketplace",
+                "DENY",
+            );
+            HttpResponse::err_html(
+                cfg.egress,
+                &WebError::Forbidden("Marketplace surface is strictly read-only.".to_owned()),
             )
         }
         ("GET", "/assets/app.css") => HttpResponse {
@@ -6186,6 +6308,127 @@ fn dispatch(
                 Ok(resp) => HttpResponse::json(200, json!(resp)),
                 Err(err) => HttpResponse::err_json(&err),
             }
+        }
+        ("GET", "/api/v1/marketplace/search") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            let Some(sd) = cfg.state_dir.as_deref() else {
+                return HttpResponse::err_json(&WebError::BadRequest(
+                    "No --state-dir configured.".to_owned(),
+                ));
+            };
+            let mq = match parse_market_query(&req.query) {
+                Ok(q) => q,
+                Err(err) => return HttpResponse::err_json(&err),
+            };
+            let shard_id = req
+                .query
+                .get("shard")
+                .map(String::as_str)
+                .filter(|s| !s.is_empty());
+            let now_utc_secs = now_ns / 1_000_000_000;
+            match browse_state_dir_marketplace(sd, &mq, shard_id, now_utc_secs) {
+                Ok(page) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "marketplace_search",
+                        &session.role,
+                        "/api/v1/marketplace/search",
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(page))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "marketplace_search",
+                        &session.role,
+                        "/api/v1/marketplace/search",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("GET", "/api/v1/marketplace/shards") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            let Some(sd) = cfg.state_dir.as_deref() else {
+                return HttpResponse::err_json(&WebError::BadRequest(
+                    "No --state-dir configured.".to_owned(),
+                ));
+            };
+            let now_utc_secs = now_ns / 1_000_000_000;
+            match load_verified_hub_snapshot_from_state_dir(sd, now_utc_secs) {
+                Ok(verified) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "marketplace_shards",
+                        &session.role,
+                        "/api/v1/marketplace/shards",
+                        "OK",
+                    );
+                    HttpResponse::json(
+                        200,
+                        json!({
+                            "snapshot_version": verified.snapshot.version,
+                            "revocation_epoch": verified.revocation.epoch,
+                            "shards": verified.snapshot.display_shards,
+                        }),
+                    )
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "marketplace_shards",
+                        &session.role,
+                        "/api/v1/marketplace/shards",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/marketplace/search") | ("POST", "/api/v1/marketplace/shards") => {
+            record_audit(
+                auth,
+                now_ns,
+                "marketplace_mutation",
+                "Client",
+                &req.path,
+                "DENY",
+            );
+            HttpResponse::err_json(&WebError::Forbidden(
+                "Marketplace API is strictly read-only.".to_owned(),
+            ))
         }
         ("POST", "/api/v1/daemon/session/fork") => {
             let Some(token) = bearer_token(&req.headers) else {
