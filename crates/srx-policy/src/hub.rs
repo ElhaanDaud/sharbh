@@ -1,6 +1,8 @@
 //! Shared `TUF` + `DSSE` v1.0 Ed25519 verifier and trust lattice for Sharbh Hub (`ADR-0014`).
 
 use crate::is_invisible_format;
+/// Ed25519 signing key type accepted by [`sign_dsse_envelope`] and [`HubSnapshotSigningKeys`].
+pub use ed25519_dalek::SigningKey as HubSigningKey;
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
 use srx_proto::{
