@@ -60,6 +60,8 @@ pub struct DepotEntry {
     pub path: String,
     pub license_spdx: String,
     pub slice_ref: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_slices: Vec<String>,
 }
 
 /// Parsed `.srx-depot/manifest.toml` (`format_version = 1`).
@@ -194,6 +196,22 @@ impl DepotManifest {
                     entry.path, entry.slice_ref
                 )));
             }
+            let mut entry_seen = BTreeSet::new();
+            entry_seen.insert(entry.slice_ref.as_str());
+            for extra in &entry.extra_slices {
+                if !is_safe_slice_name(extra) || !seen_slices_exact.contains(extra.as_str()) {
+                    return Err(SysError::Io(format!(
+                        "entry `{}` references unknown extra slice `{extra}`",
+                        entry.path
+                    )));
+                }
+                if !entry_seen.insert(extra.as_str()) {
+                    return Err(SysError::Io(format!(
+                        "entry `{}` references duplicate slice `{extra}`",
+                        entry.path
+                    )));
+                }
+            }
         }
         Ok(total_bytes)
     }
@@ -267,6 +285,13 @@ pub fn compute_manifest_commitment_xof48(
         feed_lp(&mut hasher, entry.path.as_bytes());
         feed_lp(&mut hasher, entry.license_spdx.as_bytes());
         feed_lp(&mut hasher, entry.slice_ref.as_bytes());
+        if !entry.extra_slices.is_empty() {
+            hasher.update(&[0xFFu8]);
+            hasher.update(&(entry.extra_slices.len() as u64).to_le_bytes());
+            for extra in &entry.extra_slices {
+                feed_lp(&mut hasher, extra.as_bytes());
+            }
+        }
     }
 
     match receipt_id {
@@ -312,6 +337,26 @@ pub fn compute_manifest_commitment_xof48_hex(
 
 /// Seals a `.srx-depot/` bundle into a local `0700` staging directory before any media copy.
 /// Uses `O_NOFOLLOW` on every input file and removes `stage_dir` on error.
+/// Parses a newline-delimited offline revoked verifying-key fingerprint list (`SHA-256` hex).
+/// Blank lines and `#` comments are skipped; malformed entries fail closed.
+pub fn parse_revoked_key_fingerprints(text: &str) -> Result<BTreeSet<String>, SysError> {
+    let mut set = BTreeSet::new();
+    for (idx, line) in text.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if !is_nonzero_hex(trimmed, 64) {
+            return Err(SysError::Io(format!(
+                "invalid revoked key SHA-256 fingerprint on line {}",
+                idx + 1
+            )));
+        }
+        set.insert(trimmed.to_ascii_lowercase());
+    }
+    Ok(set)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn export_depot_local(
     inputs: &[DepotInputSpec<'_>],
@@ -324,6 +369,40 @@ pub fn export_depot_local(
     receipt_id: Option<&str>,
     signer: &dyn DepotSigSigner,
 ) -> Result<(DepotManifest, [u8; DEPOT_COMPSIG_BYTES]), SysError> {
+    export_depot_local_with_slice_cap(
+        inputs,
+        stage_dir,
+        bundle_id,
+        export_scan_class,
+        crl_epoch,
+        now_ns,
+        export_ttl_ns,
+        receipt_id,
+        DEPOT_MAX_SLICE_BYTES,
+        signer,
+    )
+}
+
+/// Streams `inputs` into a local `.srx-depot/` staging directory, splitting any input across
+/// multiple `part-NNNN.bin` slices whenever a slice reaches `max_slice_bytes`.
+#[allow(clippy::too_many_arguments)]
+pub fn export_depot_local_with_slice_cap(
+    inputs: &[DepotInputSpec<'_>],
+    stage_dir: &Path,
+    bundle_id: &str,
+    export_scan_class: &str,
+    crl_epoch: u64,
+    now_ns: i64,
+    export_ttl_ns: i64,
+    receipt_id: Option<&str>,
+    max_slice_bytes: u64,
+    signer: &dyn DepotSigSigner,
+) -> Result<(DepotManifest, [u8; DEPOT_COMPSIG_BYTES]), SysError> {
+    if max_slice_bytes == 0 || max_slice_bytes > DEPOT_MAX_SLICE_BYTES {
+        return Err(SysError::Io(format!(
+            "max_slice_bytes {max_slice_bytes} outside 1..={DEPOT_MAX_SLICE_BYTES}"
+        )));
+    }
     validate_clean_dir_path(stage_dir, "stage_dir")?;
     if fs::symlink_metadata(stage_dir).is_ok() {
         return Err(SysError::Io(format!(
@@ -341,8 +420,24 @@ pub fn export_depot_local(
         let mut buf = vec![0u8; DEPOT_STREAM_BUF_BYTES];
         let mut slices = Vec::with_capacity(inputs.len());
         let mut entries = Vec::with_capacity(inputs.len());
+        let mut slice_seq = 0usize;
 
-        for (idx, spec) in inputs.iter().enumerate() {
+        let open_next_slice = |seq: &mut usize| -> Result<(String, File), SysError> {
+            *seq = seq
+                .checked_add(1)
+                .ok_or_else(|| SysError::Io("slice sequence overflow".to_owned()))?;
+            if *seq > DEPOT_MAX_SLICES {
+                return Err(SysError::Io(format!(
+                    "slice count exceeds {DEPOT_MAX_SLICES}"
+                )));
+            }
+            let slice_name = format!("part-{:04}.bin", *seq);
+            let dst_path = slices_dir.join(&slice_name);
+            let dst_file = open_new_private_file(&dst_path, &slice_name)?;
+            Ok((slice_name, dst_file))
+        };
+
+        for spec in inputs {
             let parent = spec.source_path.parent().ok_or_else(|| {
                 SysError::PathTraversal(format!(
                     "input path has no parent directory: {}",
@@ -367,49 +462,120 @@ pub fn export_depot_local(
             let parent_root = ConfinedDir::open(parent_dir)?;
             let mut src_file = nfs.open_read_nofollow_under(&parent_root, file_name)?;
 
-            let slice_name = format!("part-{:04}.bin", idx + 1);
-            let dst_path = slices_dir.join(&slice_name);
-            let mut dst_file = open_new_private_file(&dst_path, &slice_name)?;
+            let mut entry_slice_names: Vec<String> = Vec::new();
+            let mut active: Option<(String, File, blake3::Hasher, Sha256, u64)> = None;
 
-            let mut blake = blake3::Hasher::new();
-            let mut sha = Sha256::new();
-            let mut seen = 0u64;
             loop {
+                let remaining = match active.as_ref() {
+                    Some((_, _, _, _, seen)) => max_slice_bytes.saturating_sub(*seen),
+                    None => max_slice_bytes,
+                };
+                let max_read = (buf.len() as u64).min(remaining.max(1)) as usize;
                 let n = src_file
-                    .read(&mut buf)
+                    .read(&mut buf[..max_read])
                     .map_err(|e| SysError::Io(format!("read input `{file_name}` failed: {e}")))?;
                 if n == 0 {
+                    if let Some((slice_name, dst_file, blake, sha, seen)) = active.take() {
+                        dst_file.sync_all().map_err(|e| {
+                            SysError::Io(format!("sync slice `{slice_name}` failed: {e}"))
+                        })?;
+                        slices.push(DepotSlice {
+                            name: slice_name.clone(),
+                            byte_len: seen,
+                            blake3_hex: blake.finalize().to_hex().to_string(),
+                            sha256_hex: lower_hex(&sha.finalize()),
+                        });
+                        entry_slice_names.push(slice_name);
+                    } else if entry_slice_names.is_empty() {
+                        let (slice_name, dst_file) = open_next_slice(&mut slice_seq)?;
+                        dst_file.sync_all().map_err(|e| {
+                            SysError::Io(format!("sync slice `{slice_name}` failed: {e}"))
+                        })?;
+                        slices.push(DepotSlice {
+                            name: slice_name.clone(),
+                            byte_len: 0,
+                            blake3_hex: blake3::hash(&[]).to_hex().to_string(),
+                            sha256_hex: lower_hex(&Sha256::digest([])),
+                        });
+                        entry_slice_names.push(slice_name);
+                    }
                     break;
                 }
-                seen = seen
-                    .checked_add(n as u64)
-                    .ok_or_else(|| SysError::Io("slice length overflow".to_owned()))?;
-                if seen > DEPOT_MAX_SLICE_BYTES {
-                    return Err(SysError::Io(format!(
-                        "input `{file_name}` exceeds {DEPOT_MAX_SLICE_BYTES} bytes"
-                    )));
-                }
-                blake.update(&buf[..n]);
-                sha.update(&buf[..n]);
-                dst_file
-                    .write_all(&buf[..n])
-                    .map_err(|e| SysError::Io(format!("write slice `{slice_name}` failed: {e}")))?;
-            }
-            dst_file
-                .sync_all()
-                .map_err(|e| SysError::Io(format!("sync slice `{slice_name}` failed: {e}")))?;
 
-            slices.push(DepotSlice {
-                name: slice_name.clone(),
-                byte_len: seen,
-                blake3_hex: blake.finalize().to_hex().to_string(),
-                sha256_hex: lower_hex(&sha.finalize()),
-            });
+                if active.is_none() {
+                    let (slice_name, dst_file) = open_next_slice(&mut slice_seq)?;
+                    active = Some((
+                        slice_name,
+                        dst_file,
+                        blake3::Hasher::new(),
+                        Sha256::new(),
+                        0,
+                    ));
+                }
+
+                let mut written = 0usize;
+                while written < n {
+                    let Some((slice_name, mut dst_file, mut blake, mut sha, seen)) = active.take()
+                    else {
+                        break;
+                    };
+                    let space = max_slice_bytes.saturating_sub(seen);
+                    let take = ((n - written) as u64).min(space) as usize;
+                    if take > 0 {
+                        blake.update(&buf[written..written + take]);
+                        sha.update(&buf[written..written + take]);
+                        dst_file
+                            .write_all(&buf[written..written + take])
+                            .map_err(|e| {
+                                SysError::Io(format!("write slice `{slice_name}` failed: {e}"))
+                            })?;
+                        written += take;
+                    }
+                    let new_seen = seen
+                        .checked_add(take as u64)
+                        .ok_or_else(|| SysError::Io("slice length overflow".to_owned()))?;
+                    if new_seen >= max_slice_bytes {
+                        dst_file.sync_all().map_err(|e| {
+                            SysError::Io(format!("sync slice `{slice_name}` failed: {e}"))
+                        })?;
+                        slices.push(DepotSlice {
+                            name: slice_name.clone(),
+                            byte_len: new_seen,
+                            blake3_hex: blake.finalize().to_hex().to_string(),
+                            sha256_hex: lower_hex(&sha.finalize()),
+                        });
+                        entry_slice_names.push(slice_name);
+                        if written < n {
+                            let (next_name, next_file) = open_next_slice(&mut slice_seq)?;
+                            active = Some((
+                                next_name,
+                                next_file,
+                                blake3::Hasher::new(),
+                                Sha256::new(),
+                                0,
+                            ));
+                        }
+                    } else {
+                        active = Some((slice_name, dst_file, blake, sha, new_seen));
+                    }
+                }
+            }
+
+            let primary_slice = entry_slice_names
+                .first()
+                .cloned()
+                .ok_or_else(|| SysError::Io("entry missing primary slice".to_owned()))?;
+            let extra_slices = if entry_slice_names.len() > 1 {
+                entry_slice_names[1..].to_vec()
+            } else {
+                Vec::new()
+            };
             entries.push(DepotEntry {
                 kind: spec.kind.to_owned(),
                 path: spec.logical_path.to_owned(),
                 license_spdx: spec.license_spdx.to_owned(),
-                slice_ref: slice_name,
+                slice_ref: primary_slice,
+                extra_slices,
             });
         }
 

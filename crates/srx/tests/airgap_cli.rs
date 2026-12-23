@@ -657,6 +657,7 @@ fn bundle_export_live_g17_5_tainted_single_use_receipt_and_replay_rejection() ->
         path: "tainted.txt".to_owned(),
         license_spdx: "Apache-2.0".to_owned(),
         slice_ref: "part-0001.bin".to_owned(),
+        extra_slices: Vec::new(),
     };
     let commitment = srx_sys::compute_manifest_commitment_xof48(
         bundle_id,
@@ -789,6 +790,198 @@ fn bundle_export_live_g17_5_tainted_single_use_receipt_and_replay_rejection() ->
     assert!(
         replay_err.contains("already consumed"),
         "expected already consumed error, got: {replay_err}"
+    );
+
+    let _ = fs::remove_dir_all(&base);
+    Ok(())
+}
+
+#[test]
+fn bundle_live_g17_5_multi_slice_split_and_byte_exact_reassembly() -> Result<(), String> {
+    if !srx_sandbox_sys::pqc::is_pqc_archive_linked() {
+        eprintln!("skipping live G17.5 multi-slice test: srx-pqc-sys archive is not linked");
+        return Ok(());
+    }
+
+    let base = temp_dir("g17-multi-slice");
+    let src_state = base.join("src_state");
+    let dst_state = base.join("dst_state");
+    let depot = base.join("depot");
+    let promoted = base.join("promoted");
+    let vk_path = base.join("vk.bin");
+    let sk_path = base.join("sk.bin");
+    let input_path = base.join("large_notes.txt");
+
+    let seed = [0x8Du8; srx_sandbox_sys::pqc::PQC_COMPSIG_KEYGEN_SEED_BYTES];
+    let (vk, sk) = srx_sandbox_sys::pqc::compsig_keypair(&seed)
+        .map_err(|e| format!("compsig_keypair failed: {e}"))?;
+    fs::write(&vk_path, vk).map_err(|e| e.to_string())?;
+    fs::write(&sk_path, sk).map_err(|e| e.to_string())?;
+
+    let mut payload = String::with_capacity(14_000);
+    for i in 0..700 {
+        payload.push_str(&format!("line-{i:04}-0123456789\n"));
+    }
+    fs::write(&input_path, payload.as_bytes()).map_err(|e| e.to_string())?;
+
+    let exp_out = Command::new(SRX_BIN)
+        .args(["bundle", "export", "--out"])
+        .arg(&depot)
+        .arg("--input")
+        .arg(&input_path)
+        .args([
+            "--kind",
+            "text",
+            "--license",
+            "Apache-2.0",
+            "--crl-epoch",
+            "5",
+            "--max-slice-bytes",
+            "4096",
+        ])
+        .arg("--signing-key")
+        .arg(&sk_path)
+        .arg("--state-dir")
+        .arg(&src_state)
+        .arg("--json")
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(
+        exp_out.status.success(),
+        "export stderr: {}",
+        String::from_utf8_lossy(&exp_out.stderr)
+    );
+    let exp_json: serde_json::Value =
+        serde_json::from_slice(&exp_out.stdout).map_err(|e| format!("export JSON: {e}"))?;
+    assert_eq!(exp_json["slices"], 4);
+
+    let insp_out = Command::new(SRX_BIN)
+        .args(["bundle", "inspect", "--in"])
+        .arg(&depot)
+        .arg("--verifying-key")
+        .arg(&vk_path)
+        .arg("--json")
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(insp_out.status.success());
+    let insp_json: serde_json::Value =
+        serde_json::from_slice(&insp_out.stdout).map_err(|e| format!("inspect JSON: {e}"))?;
+    assert_eq!(insp_json["sig_verified"], true);
+    assert_eq!(insp_json["slices"], 4);
+
+    let imp_out = Command::new(SRX_BIN)
+        .args(["bundle", "import", "--in"])
+        .arg(&depot)
+        .arg("--verifying-key")
+        .arg(&vk_path)
+        .args(["--min-crl-epoch", "5"])
+        .arg("--state-dir")
+        .arg(&dst_state)
+        .arg("--json")
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(
+        imp_out.status.success(),
+        "import stderr: {}",
+        String::from_utf8_lossy(&imp_out.stderr)
+    );
+    let imp_json: serde_json::Value =
+        serde_json::from_slice(&imp_out.stdout).map_err(|e| format!("import JSON: {e}"))?;
+    let import_id = imp_json["import_id"]
+        .as_str()
+        .ok_or_else(|| "missing import_id".to_owned())?
+        .to_owned();
+
+    let prom_out = Command::new(SRX_BIN)
+        .args(["bundle", "promote", &import_id, "--to"])
+        .arg(&promoted)
+        .arg("--human-approved")
+        .arg("--state-dir")
+        .arg(&dst_state)
+        .arg("--json")
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(
+        prom_out.status.success(),
+        "promote stderr: {}",
+        String::from_utf8_lossy(&prom_out.stderr)
+    );
+
+    let reassembled = fs::read_to_string(promoted.join("large_notes.txt"))
+        .map_err(|e| format!("read promoted multi-slice file: {e}"))?;
+    assert_eq!(reassembled, payload);
+
+    let _ = fs::remove_dir_all(&base);
+    Ok(())
+}
+
+#[test]
+fn bundle_live_g17_5_revoked_verifying_key_rejected_fail_closed() -> Result<(), String> {
+    if !srx_sandbox_sys::pqc::is_pqc_archive_linked() {
+        eprintln!("skipping live G17.5 revoked key test: srx-pqc-sys archive is not linked");
+        return Ok(());
+    }
+
+    let base = temp_dir("g17-revoked-vk");
+    let src_state = base.join("src_state");
+    let dst_state = base.join("dst_state");
+    let depot = base.join("depot");
+    let vk_path = base.join("vk.bin");
+    let sk_path = base.join("sk.bin");
+    let input_path = base.join("notes.txt");
+    let revoked_path = base.join("revoked_keys.txt");
+
+    let seed = [0x9Eu8; srx_sandbox_sys::pqc::PQC_COMPSIG_KEYGEN_SEED_BYTES];
+    let (vk, sk) = srx_sandbox_sys::pqc::compsig_keypair(&seed)
+        .map_err(|e| format!("compsig_keypair failed: {e}"))?;
+    fs::write(&vk_path, vk).map_err(|e| e.to_string())?;
+    fs::write(&sk_path, sk).map_err(|e| e.to_string())?;
+    fs::write(&input_path, b"signed offline note\n").map_err(|e| e.to_string())?;
+
+    let exp_out = Command::new(SRX_BIN)
+        .args(["bundle", "export", "--out"])
+        .arg(&depot)
+        .arg("--input")
+        .arg(&input_path)
+        .args([
+            "--kind",
+            "text",
+            "--license",
+            "Apache-2.0",
+            "--crl-epoch",
+            "1",
+        ])
+        .arg("--signing-key")
+        .arg(&sk_path)
+        .arg("--state-dir")
+        .arg(&src_state)
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(exp_out.status.success());
+
+    let vk_fp = sha256_lower_hex(&vk);
+    fs::write(
+        &revoked_path,
+        format!("# Compromised signing key\n{vk_fp}\n"),
+    )
+    .map_err(|e| e.to_string())?;
+
+    let imp_out = Command::new(SRX_BIN)
+        .args(["bundle", "import", "--in"])
+        .arg(&depot)
+        .arg("--verifying-key")
+        .arg(&vk_path)
+        .arg("--revoked-keys")
+        .arg(&revoked_path)
+        .arg("--state-dir")
+        .arg(&dst_state)
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(!imp_out.status.success());
+    let stderr = String::from_utf8_lossy(&imp_out.stderr);
+    assert!(
+        stderr.contains("revoked"),
+        "expected revoked key error, got: {stderr}"
     );
 
     let _ = fs::remove_dir_all(&base);

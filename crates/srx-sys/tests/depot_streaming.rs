@@ -277,6 +277,7 @@ fn valid_manifest() -> DepotManifest {
             path: "repo.bundle".to_owned(),
             license_spdx: "MIT".to_owned(),
             slice_ref: "part-0001.bin".to_owned(),
+            extra_slices: Vec::new(),
         }],
     }
 }

@@ -55,7 +55,8 @@ pub use depot::{
     DepotDigest, DepotEntry, DepotImportReport, DepotInputSpec, DepotManifest, DepotSigSigner,
     DepotSigVerifier, DepotSlice, cleanup_stale_staging_dirs, compute_manifest_commitment_xof48,
     compute_manifest_commitment_xof48_hex, copy_depot_dir, export_depot_local,
-    import_depot_manifest_first, parse_manifest_capped, stream_digest_pair,
+    export_depot_local_with_slice_cap, import_depot_manifest_first, parse_manifest_capped,
+    parse_revoked_key_fingerprints, stream_digest_pair,
 };
 pub use fs::{ConfinedDir, NativeFs, write_atomic_batch_under};
 pub use hardware::{

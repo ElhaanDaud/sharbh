@@ -23,8 +23,9 @@ use srx_sandbox_sys::pqc::{
 use srx_store::{ConsumedReceiptRecord, KernelStore, QuarantineImportRecord};
 use srx_sys::{
     ConfinedDir, DEPOT_COMPSIG_BYTES, DEPOT_SIG_FILE, DepotInputSpec, DepotManifest,
-    DepotSigSigner, DepotSigVerifier, NativeFs, SysError, copy_depot_dir, export_depot_local,
-    import_depot_manifest_first, parse_manifest_capped,
+    DepotSigSigner, DepotSigVerifier, NativeFs, SysError, copy_depot_dir,
+    export_depot_local_with_slice_cap, import_depot_manifest_first, parse_manifest_capped,
+    parse_revoked_key_fingerprints,
 };
 use std::collections::BTreeSet;
 use std::fs;
@@ -86,6 +87,9 @@ pub enum BundleCommand {
         /// Optional explicit bundle identifier (required when matching precomputed receipts).
         #[arg(long)]
         bundle_id: Option<String>,
+        /// Optional maximum byte size per split-media slice (`1..=3.5 GiB`).
+        #[arg(long)]
+        max_slice_bytes: Option<u64>,
         /// Path to 4,064-byte raw `G17.5` signing key file.
         #[arg(long)]
         signing_key: Option<PathBuf>,
@@ -125,6 +129,9 @@ pub enum BundleCommand {
         /// Optional local pre-import `Cargo.lock` path for Lane A checks.
         #[arg(long)]
         local_cargo_lock: Option<PathBuf>,
+        /// Optional path to newline-delimited revoked verifying-key SHA-256 fingerprints.
+        #[arg(long)]
+        revoked_keys: Option<PathBuf>,
         /// Override free disk quota check in bytes.
         #[arg(long, default_value_t = DEFAULT_FREE_QUOTA_BYTES)]
         quota_bytes: u64,
@@ -188,6 +195,9 @@ pub enum DepotCommand {
         /// Local pre-import `Cargo.lock` path for Lane A checks.
         #[arg(long)]
         local_cargo_lock: Option<PathBuf>,
+        /// Optional path to newline-delimited revoked verifying-key SHA-256 fingerprints.
+        #[arg(long)]
+        revoked_keys: Option<PathBuf>,
         /// Override Sharbh state directory.
         #[arg(long)]
         state_dir: Option<PathBuf>,
@@ -427,6 +437,27 @@ impl PqcCompsigVerifier {
             .try_into()
             .map_err(|_| format!("verifying key must be exactly {PQC_COMPSIG_VK_BYTES} bytes"))?;
         Ok(Self { vk })
+    }
+
+    /// Returns lowercase hex SHA-256 fingerprint of this verifying key.
+    pub fn fingerprint_sha256_hex(&self) -> String {
+        lower_hex(&Sha256::digest(self.vk))
+    }
+
+    /// Fails closed if this key fingerprint appears in the offline revocation list at `path`.
+    pub fn ensure_not_revoked(&self, revoked_keys_path: Option<&Path>) -> Result<(), String> {
+        let Some(path) = revoked_keys_path else {
+            return Ok(());
+        };
+        let text = fs::read_to_string(path).map_err(|e| format!("read revoked keys list: {e}"))?;
+        let revoked = parse_revoked_key_fingerprints(&text).map_err(|e| e.to_string())?;
+        let fp = self.fingerprint_sha256_hex();
+        if revoked.contains(&fp) {
+            return Err(format!(
+                "verifying key fingerprint `{fp}` is revoked by offline revocation list"
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -755,6 +786,7 @@ pub struct ExportRequest<'a> {
     pub org_mdm_override: bool,
     pub receipt_path: Option<&'a Path>,
     pub bundle_id: Option<&'a str>,
+    pub max_slice_bytes: Option<u64>,
     pub now_ns: i64,
 }
 
@@ -870,7 +902,10 @@ pub fn run_bundle_export_with_signer(
         });
     }
     let receipt_id_ref = receipt.as_ref().map(|r| r.receipt_id.as_str());
-    let (manifest, _sig) = export_depot_local(
+    let slice_cap = req
+        .max_slice_bytes
+        .unwrap_or(srx_sys::DEPOT_MAX_SLICE_BYTES);
+    let (manifest, _sig) = export_depot_local_with_slice_cap(
         &specs,
         &staging_dir,
         &bundle_id,
@@ -879,6 +914,7 @@ pub fn run_bundle_export_with_signer(
         export_created_ns,
         export_ttl_ns,
         receipt_id_ref,
+        slice_cap,
         signer,
     )
     .map_err(|e| e.to_string())?;
@@ -1100,18 +1136,54 @@ pub fn run_bundle_promote(
     fs::create_dir_all(dst_dir).map_err(|e| format!("create destination dir: {e}"))?;
     let q_slices = q_dir.join("slices");
     if q_slices.is_dir() {
-        for entry in fs::read_dir(&q_slices).map_err(|e| format!("read quarantine slices: {e}"))? {
-            let entry = entry.map_err(|e| format!("read slice entry: {e}"))?;
-            let dst_file = dst_dir.join(entry.file_name());
-            if rec.lane == QuarantineLane::HumanReview as u8
-                && let Ok(text) = fs::read_to_string(entry.path())
+        let q_root = ConfinedDir::open(&q_dir).map_err(|e| e.to_string())?;
+        let manifest_opt = parse_manifest_capped(&q_root).ok().map(|(_, m)| m);
+        if let Some(manifest) = manifest_opt
+            && !manifest.entries.is_empty()
+        {
+            for entry in &manifest.entries {
+                let safe_name = Path::new(&entry.path)
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .filter(|s| !s.is_empty() && *s != "." && *s != "..")
+                    .ok_or_else(|| format!("unsafe entry destination `{}`", entry.path))?;
+                let dst_file = dst_dir.join(safe_name);
+                let mut combined = Vec::new();
+                let mut slice_names = vec![entry.slice_ref.as_str()];
+                slice_names.extend(entry.extra_slices.iter().map(String::as_str));
+                for sname in slice_names {
+                    let s_path = q_slices.join(sname);
+                    let chunk = fs::read(&s_path)
+                        .map_err(|e| format!("read quarantine slice `{sname}`: {e}"))?;
+                    combined.extend_from_slice(&chunk);
+                }
+                if rec.lane == QuarantineLane::HumanReview as u8
+                    && let Ok(text) = std::str::from_utf8(&combined)
+                {
+                    let sanitized = strip_terminal_hazards(text);
+                    fs::write(&dst_file, sanitized)
+                        .map_err(|e| format!("write sanitized file: {e}"))?;
+                } else {
+                    fs::write(&dst_file, &combined)
+                        .map_err(|e| format!("write promoted file: {e}"))?;
+                }
+            }
+        } else {
+            for entry in
+                fs::read_dir(&q_slices).map_err(|e| format!("read quarantine slices: {e}"))?
             {
-                let sanitized = strip_terminal_hazards(&text);
-                fs::write(&dst_file, sanitized)
-                    .map_err(|e| format!("write sanitized file: {e}"))?;
-            } else {
-                fs::copy(entry.path(), &dst_file)
-                    .map_err(|e| format!("copy promoted file: {e}"))?;
+                let entry = entry.map_err(|e| format!("read slice entry: {e}"))?;
+                let dst_file = dst_dir.join(entry.file_name());
+                if rec.lane == QuarantineLane::HumanReview as u8
+                    && let Ok(text) = fs::read_to_string(entry.path())
+                {
+                    let sanitized = strip_terminal_hazards(&text);
+                    fs::write(&dst_file, sanitized)
+                        .map_err(|e| format!("write sanitized file: {e}"))?;
+                } else {
+                    fs::copy(entry.path(), &dst_file)
+                        .map_err(|e| format!("copy promoted file: {e}"))?;
+                }
             }
         }
     }
@@ -1210,6 +1282,7 @@ pub fn cmd_bundle(cmd: BundleCommand) -> ExitCode {
             org_mdm_override,
             receipt,
             bundle_id,
+            max_slice_bytes,
             signing_key,
             state_dir,
             json,
@@ -1237,6 +1310,7 @@ pub fn cmd_bundle(cmd: BundleCommand) -> ExitCode {
                     org_mdm_override,
                     receipt_path: receipt.as_deref(),
                     bundle_id: bundle_id.as_deref(),
+                    max_slice_bytes,
                     now_ns: now,
                 },
                 &signer,
@@ -1297,6 +1371,7 @@ pub fn cmd_bundle(cmd: BundleCommand) -> ExitCode {
             min_crl_epoch,
             crl_fresh,
             local_cargo_lock,
+            revoked_keys,
             quota_bytes,
             state_dir,
             json,
@@ -1309,6 +1384,10 @@ pub fn cmd_bundle(cmd: BundleCommand) -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             };
+            if let Err(e) = verifier.ensure_not_revoked(revoked_keys.as_deref()) {
+                eprintln!("error: {e}");
+                return ExitCode::FAILURE;
+            }
             match run_bundle_import_with_verifier(
                 &src,
                 &state,
@@ -1386,6 +1465,7 @@ pub fn cmd_depot(cmd: DepotCommand) -> ExitCode {
             min_crl_epoch,
             crl_fresh,
             local_cargo_lock,
+            revoked_keys,
             state_dir,
             json,
         } => {
@@ -1397,6 +1477,10 @@ pub fn cmd_depot(cmd: DepotCommand) -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             };
+            if let Err(e) = verifier.ensure_not_revoked(revoked_keys.as_deref()) {
+                eprintln!("error: {e}");
+                return ExitCode::FAILURE;
+            }
             match run_depot_sync_with_verifier(
                 &src,
                 &to,
@@ -1599,6 +1683,7 @@ mod tests {
                 path: "foo.crate".to_owned(),
                 license_spdx: "MIT".to_owned(),
                 slice_ref: "part-0001.bin".to_owned(),
+                extra_slices: Vec::new(),
             }],
         };
         assert_eq!(
@@ -1653,6 +1738,7 @@ mod tests {
                 org_mdm_override: false,
                 receipt_path: None,
                 bundle_id: None,
+                max_slice_bytes: None,
                 now_ns: now,
             },
             &TestSigner,
@@ -1712,6 +1798,7 @@ mod tests {
             path: "blob.bin".to_owned(),
             license_spdx: "Apache-2.0".to_owned(),
             slice_ref: "part-0001.bin".to_owned(),
+            extra_slices: Vec::new(),
         };
         let commit_dummy = compute_manifest_commitment_xof48(
             "rcpt-preserve-1",
@@ -1748,6 +1835,7 @@ mod tests {
                 org_mdm_override: true,
                 receipt_path: Some(&rcpt_path),
                 bundle_id: Some("rcpt-preserve-1"),
+                max_slice_bytes: None,
                 now_ns: now,
             },
             &TestSigner,
@@ -1795,6 +1883,7 @@ mod tests {
                 org_mdm_override: false,
                 receipt_path: None,
                 bundle_id: None,
+                max_slice_bytes: None,
                 now_ns: now,
             },
             &TestSigner,
