@@ -104,6 +104,7 @@ pub fn canonical_wallboard_grid() -> NormalizedTileGrid {
 pub struct TvFocusProfile {
     pub grid: NormalizedTileGrid,
     pub active_tile: u64,
+    pub row_memory: BTreeMap<u8, u64>,
     pub screen_w: u32,
     pub screen_h: u32,
     pub minute_tick: u64,
@@ -122,12 +123,21 @@ impl TvFocusProfile {
         } else {
             grid.tiles.first().map(|t| t.id).unwrap_or(initial_tile)
         };
-        Self {
+        let mut profile = Self {
             grid,
             active_tile,
+            row_memory: BTreeMap::new(),
             screen_w,
             screen_h,
             minute_tick: 0,
+        };
+        profile.record_active_row();
+        profile
+    }
+
+    fn record_active_row(&mut self) {
+        if let Some(slot) = self.grid.tiles.iter().find(|t| t.id == self.active_tile) {
+            self.row_memory.insert(slot.row, slot.id);
         }
     }
 
@@ -146,6 +156,7 @@ impl TvFocusProfile {
     pub fn focus_tile(&mut self, tile_id: u64) -> bool {
         if self.grid.tiles.iter().any(|t| t.id == tile_id) {
             self.active_tile = tile_id;
+            self.record_active_row();
             true
         } else {
             false
@@ -156,7 +167,81 @@ impl TvFocusProfile {
     pub fn step(&mut self, dir: DpadDir) -> Option<u64> {
         let next = self.grid.navigate(self.active_tile, dir)?;
         self.active_tile = next;
+        self.record_active_row();
         Some(next)
+    }
+
+    /// Returns the row index of the currently focused tile.
+    pub fn active_row(&self) -> Option<u8> {
+        self.grid
+            .tiles
+            .iter()
+            .find(|t| t.id == self.active_tile)
+            .map(|t| t.row)
+    }
+
+    /// Returns the remembered tile on `row`, or its leftmost tile when unset or stale.
+    pub fn last_focused_in_row(&self, row: u8) -> Option<u64> {
+        if let Some(&tile_id) = self.row_memory.get(&row)
+            && self
+                .grid
+                .tiles
+                .iter()
+                .any(|t| t.id == tile_id && t.row == row)
+        {
+            return Some(tile_id);
+        }
+        self.grid
+            .tiles
+            .iter()
+            .filter(|t| t.row == row)
+            .min_by_key(|t| (t.col, t.id))
+            .map(|t| t.id)
+    }
+
+    /// Focuses the remembered tile on `row`, falling back to its leftmost tile.
+    pub fn focus_row(&mut self, row: u8) -> Option<u64> {
+        let target = self.last_focused_in_row(row)?;
+        self.active_tile = target;
+        self.record_active_row();
+        Some(target)
+    }
+
+    /// Steps across tiles while restoring the last focused tile when moving vertically between rails.
+    pub fn step_rail(&mut self, dir: DpadDir) -> Option<u64> {
+        match dir {
+            DpadDir::Left | DpadDir::Right => self.step(dir),
+            DpadDir::Up | DpadDir::Down => {
+                let spatial = self.grid.navigate(self.active_tile, dir)?;
+                let target_row = self
+                    .grid
+                    .tiles
+                    .iter()
+                    .find(|t| t.id == spatial)
+                    .map(|t| t.row)?;
+                let target = match self.row_memory.get(&target_row).copied() {
+                    Some(remembered)
+                        if self
+                            .grid
+                            .tiles
+                            .iter()
+                            .any(|t| t.id == remembered && t.row == target_row) =>
+                    {
+                        remembered
+                    }
+                    _ => spatial,
+                };
+                self.active_tile = target;
+                self.record_active_row();
+                Some(target)
+            }
+        }
+    }
+
+    /// Clears saved focus memory for inactive rows while preserving the active row entry.
+    pub fn clear_row_memory(&mut self) {
+        self.row_memory.clear();
+        self.record_active_row();
     }
 
     /// Returns all four cardinal neighbors reachable from `tile_id`.

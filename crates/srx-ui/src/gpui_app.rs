@@ -682,6 +682,46 @@ impl SharbhDesktopView {
         self.mark_region_dirty(PartRegion::TopBar);
     }
 
+    /// Docks a legacy secondary tab into the unified Inspector or Settings overlay.
+    pub fn dock_secondary_tab_to_workbench(&mut self, tab: DesktopTab) -> bool {
+        match tab {
+            DesktopTab::Diff => {
+                self.inspector_open = true;
+                self.inspector_tab = InspectorTab::Diff;
+                self.select_tab(DesktopTab::Editor);
+                true
+            }
+            DesktopTab::Approvals => {
+                self.inspector_open = true;
+                self.inspector_tab = InspectorTab::Approvals;
+                self.select_tab(DesktopTab::Editor);
+                true
+            }
+            DesktopTab::Proposals | DesktopTab::Roadmap => {
+                self.inspector_open = true;
+                self.inspector_tab = InspectorTab::Plan;
+                self.select_tab(DesktopTab::Editor);
+                true
+            }
+            DesktopTab::Settings => {
+                self.open_settings_section(SettingsSection::Appearance);
+                self.select_tab(DesktopTab::Editor);
+                true
+            }
+            DesktopTab::Pairing => {
+                self.open_settings_section(SettingsSection::Pairing);
+                self.select_tab(DesktopTab::Editor);
+                true
+            }
+            DesktopTab::Report => {
+                self.open_settings_section(SettingsSection::Report);
+                self.select_tab(DesktopTab::Editor);
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Marks one workbench [`PartRegion`] dirty for the next `RenderGuard`-checked flush.
     pub fn mark_region_dirty(&mut self, region: PartRegion) {
         self.shell.mark_part_dirty(region);
@@ -9629,6 +9669,16 @@ impl Render for SharbhDesktopView {
                     DesktopTab::Settings => self.render_settings_tab(cx).into_any_element(),
                     DesktopTab::Editor | DesktopTab::Sessions => div().into_any_element(),
                 };
+                let dock_label = match other {
+                    DesktopTab::Diff
+                    | DesktopTab::Approvals
+                    | DesktopTab::Proposals
+                    | DesktopTab::Roadmap => Some("Dock in Inspector"),
+                    DesktopTab::Settings | DesktopTab::Pairing | DesktopTab::Report => {
+                        Some("Open in Settings Overlay")
+                    }
+                    _ => None,
+                };
                 div()
                     .flex()
                     .flex_col()
@@ -9639,23 +9689,80 @@ impl Render for SharbhDesktopView {
                     .gap_2()
                     .child(
                         div()
-                            .id("btn-back-to-workbench")
+                            .id("workbench-subview-header")
                             .flex()
                             .flex_row()
                             .items_center()
-                            .gap_1()
-                            .px_2()
-                            .py_1()
-                            .rounded_sm()
-                            .bg(rgba8_to_gpui(chrome.bg_elevated))
-                            .text_xs()
-                            .text_color(rgba8_to_gpui(chrome.accent_primary))
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.select_tab(DesktopTab::Editor);
-                                cx.notify();
-                            }))
-                            .child("<- Back to Workbench"),
+                            .justify_between()
+                            .gap_2()
+                            .pb_2()
+                            .border_b_1()
+                            .border_color(rgba8_to_gpui(sash_line))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .id("btn-back-to-workbench")
+                                            .flex()
+                                            .flex_row()
+                                            .items_center()
+                                            .gap_1()
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_sm()
+                                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                            .hover(|s| s.bg(rgba8_to_gpui(chrome.bg_hover)))
+                                            .text_xs()
+                                            .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.select_tab(DesktopTab::Editor);
+                                                cx.notify();
+                                            }))
+                                            .child(crate::gpui::assets::icon(
+                                                "chevron-left",
+                                                12.0,
+                                                chrome.accent_primary,
+                                            ))
+                                            .child("Workbench"),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(rgba8_to_gpui(chrome.fg_muted))
+                                            .child("/"),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                            .child(other.label()),
+                                    ),
+                            )
+                            .when_some(dock_label, |el, label| {
+                                el.child(
+                                    div()
+                                        .id("btn-dock-secondary-tab")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                        .hover(|s| s.bg(rgba8_to_gpui(chrome.bg_hover)))
+                                        .text_xs()
+                                        .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.dock_secondary_tab_to_workbench(other);
+                                            cx.notify();
+                                        }))
+                                        .child(label),
+                                )
+                            }),
                     )
                     .child(div().flex().flex_col().flex_1().min_h_0().child(secondary))
                     .into_any_element()
@@ -11377,5 +11484,43 @@ diff --git a/src/net.rs b/src/net.rs
         assert_eq!(view.status_message, "Proposal selection: 2/2.");
         view.discard_active_proposal();
         assert!(view.shell.proposal_review.is_none());
+    }
+
+    #[test]
+    fn dock_secondary_tab_routes_legacy_views_to_inspector_and_settings_overlay() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+
+        for (tab, expected_insp) in [
+            (DesktopTab::Diff, InspectorTab::Diff),
+            (DesktopTab::Approvals, InspectorTab::Approvals),
+            (DesktopTab::Proposals, InspectorTab::Plan),
+            (DesktopTab::Roadmap, InspectorTab::Plan),
+        ] {
+            view.inspector_open = false;
+            view.select_tab(tab);
+            assert!(view.dock_secondary_tab_to_workbench(tab));
+            assert!(view.inspector_open);
+            assert_eq!(view.inspector_tab, expected_insp);
+            assert_eq!(view.active_tab, DesktopTab::Editor);
+        }
+
+        for (tab, expected_section) in [
+            (DesktopTab::Settings, SettingsSection::Appearance),
+            (DesktopTab::Pairing, SettingsSection::Pairing),
+            (DesktopTab::Report, SettingsSection::Report),
+        ] {
+            view.settings_open = false;
+            view.select_tab(tab);
+            assert!(view.dock_secondary_tab_to_workbench(tab));
+            assert!(view.settings_open);
+            assert_eq!(view.settings_section, expected_section);
+            assert_eq!(view.active_tab, DesktopTab::Editor);
+        }
+
+        for tab in [DesktopTab::Board, DesktopTab::Browser] {
+            view.select_tab(tab);
+            assert!(!view.dock_secondary_tab_to_workbench(tab));
+            assert_eq!(view.active_tab, tab);
+        }
     }
 }
