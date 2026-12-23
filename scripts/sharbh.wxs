@@ -16,7 +16,7 @@
       </Directory>
     </StandardDirectory>
 
-    <!-- 14 v0.1.0 desktop runtime binaries (excludes dev/CI srx-drive.exe; v0.2.0 expands to 16). -->
+    <!-- 15 v0.1.0 desktop runtime binaries (excludes dev/CI srx-drive.exe; v0.2.0 expands to 16). -->
     <ComponentGroup Id="SharbhRuntimeFiles" Directory="INSTALLFOLDER">
       <Component Id="CompSrxd" Guid="*">
         <File Id="FileSrxd" Source="$(var.SourceDir)\srxd.exe" KeyPath="yes" />
@@ -59,6 +59,9 @@
       </Component>
       <Component Id="CompSrxWebview" Guid="*">
         <File Id="FileSrxWebview" Source="$(var.SourceDir)\srx-webview.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="CompSrxWasm" Guid="*">
+        <File Id="FileSrxWasm" Source="$(var.SourceDir)\srx-wasm.exe" KeyPath="yes" />
       </Component>
       <Component Id="CompDocs" Guid="*">
         <File Id="FileLicense" Source="$(var.SourceDir)\LICENSE" KeyPath="yes" />
