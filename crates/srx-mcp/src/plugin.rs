@@ -1660,6 +1660,191 @@ pub fn parse_oci_plugin_ref(raw: &str) -> Result<OciPluginRef, McpError> {
     })
 }
 
+/// Hard maximum archive expansion ratio (`100:1`, `FF-164`, `design/plugins.md` §8).
+pub const MAX_ARCHIVE_COMPRESSION_RATIO: u64 = 100;
+/// Hard maximum byte size of a plugin LSP profile TOML file (`64 KiB`).
+pub const MAX_LSP_PROFILE_BYTES: usize = 64 * 1024;
+/// Hard maximum argument entries inside a plugin LSP profile.
+pub const MAX_LSP_ARGS: usize = 32;
+/// Hard maximum byte length of a single argument inside a plugin LSP profile.
+pub const MAX_LSP_ARG_BYTES: usize = 256;
+/// Hard maximum stdio RSS ceiling for a plugin LSP process (`128 MiB`).
+pub const MAX_LSP_STDIO_RSS_BYTES: u64 = 128 * 1024 * 1024;
+
+const FORBIDDEN_LSP_WRAPPERS: &[&str] = &[
+    "sh",
+    "bash",
+    "zsh",
+    "dash",
+    "fish",
+    "cmd",
+    "cmd.exe",
+    "powershell",
+    "pwsh",
+    "npx",
+    "uvx",
+    "bunx",
+    "pnpx",
+    "dlx",
+];
+
+/// Validates plugin `languages` contributions against `NG-7` (declarative syntax overlays only).
+///
+/// Rejects compiled Tree-sitter grammars and executable binaries (`.so`, `.dylib`, `.dll`,
+/// `.wasm`, `.cwasm`, `.node`, `.exe`, `.sh`, `.js`, `.py`).
+pub fn validate_language_plugin_manifest(parsed: &ParsedPluginManifest) -> Result<(), McpError> {
+    for rel in &parsed.manifest.languages {
+        let lower = rel.to_ascii_lowercase();
+        if !(lower.ends_with(".scm")
+            || lower.ends_with(".sublime-syntax")
+            || lower.ends_with(".toml"))
+        {
+            return Err(deny(format!(
+                "NG-7 violation: language contribution '{rel}' must be .scm, .sublime-syntax, or .toml"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Operator-approved `SandboxTier` LSP profile shipped inside a declarative language plugin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginLspProfile {
+    pub language_id: String,
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    pub file_extensions: Vec<String>,
+    pub sandbox_tier: String,
+    pub max_rss_bytes: u64,
+}
+
+/// Parses and validates a declarative plugin LSP profile TOML document.
+pub fn parse_plugin_lsp_profile(raw: &str) -> Result<PluginLspProfile, McpError> {
+    if raw.len() > MAX_LSP_PROFILE_BYTES {
+        return Err(deny("plugin LSP profile exceeds 64 KiB"));
+    }
+    if raw.chars().any(is_bidi_or_invisible_control) {
+        return Err(deny(
+            "plugin LSP profile contains forbidden control or invisible characters",
+        ));
+    }
+    let val: toml::Value =
+        toml::from_str(raw).map_err(|e| deny(format!("invalid plugin LSP profile TOML: {e}")))?;
+    let _ = toml_to_json_no_floats_or_dates(&val, 0)?;
+    let profile: PluginLspProfile =
+        toml::from_str(raw).map_err(|e| deny(format!("invalid plugin LSP profile schema: {e}")))?;
+
+    if profile.language_id.is_empty()
+        || profile.language_id.len() > 64
+        || !profile
+            .language_id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+    {
+        return Err(deny(
+            "plugin LSP language_id must be 1..=64 lowercase [a-z0-9_-] bytes",
+        ));
+    }
+    if profile.command.is_empty()
+        || profile.command.len() > 256
+        || profile
+            .command
+            .chars()
+            .any(|c| c.is_whitespace() || is_bidi_or_invisible_control(c))
+    {
+        return Err(deny("plugin LSP command is empty, oversized, or unsafe"));
+    }
+    let base = profile
+        .command
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(&profile.command)
+        .to_ascii_lowercase();
+    if FORBIDDEN_LSP_WRAPPERS.contains(&base.as_str()) {
+        return Err(deny(format!(
+            "plugin LSP command forbids shell or dynamic package wrapper '{base}'"
+        )));
+    }
+    if profile.args.len() > MAX_LSP_ARGS {
+        return Err(deny(format!(
+            "plugin LSP args count {} exceeds {MAX_LSP_ARGS}",
+            profile.args.len()
+        )));
+    }
+    for arg in &profile.args {
+        if arg.len() > MAX_LSP_ARG_BYTES || arg.chars().any(is_bidi_or_invisible_control) {
+            return Err(deny("plugin LSP arg is oversized or contains unsafe chars"));
+        }
+    }
+    if profile.file_extensions.is_empty() || profile.file_extensions.len() > 32 {
+        return Err(deny(
+            "plugin LSP file_extensions must contain 1..=32 entries",
+        ));
+    }
+    for ext in &profile.file_extensions {
+        if ext.len() < 2
+            || ext.len() > 32
+            || !ext.starts_with('.')
+            || !ext[1..]
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+        {
+            return Err(deny(format!("invalid plugin LSP file extension '{ext}'")));
+        }
+    }
+    if profile.sandbox_tier != "Tier2OsSandbox" && profile.sandbox_tier != "Tier1MicroVm" {
+        return Err(deny(
+            "plugin LSP sandbox_tier must be Tier2OsSandbox or Tier1MicroVm",
+        ));
+    }
+    if profile.max_rss_bytes == 0 || profile.max_rss_bytes > MAX_LSP_STDIO_RSS_BYTES {
+        return Err(deny(format!(
+            "plugin LSP max_rss_bytes must be in 1..={MAX_LSP_STDIO_RSS_BYTES}"
+        )));
+    }
+    Ok(profile)
+}
+
+/// Validates extracted archive size, entry count, directory depth, and `100:1` expansion cap.
+pub fn validate_archive_expansion_bounds(
+    compressed_bytes: u64,
+    uncompressed_bytes: u64,
+    entry_count: usize,
+    max_depth: usize,
+) -> Result<(), McpError> {
+    if uncompressed_bytes > MAX_BUNDLE_TOTAL_BYTES {
+        return Err(deny(format!(
+            "archive uncompressed size {uncompressed_bytes} exceeds {MAX_BUNDLE_TOTAL_BYTES}"
+        )));
+    }
+    if entry_count > MAX_BUNDLE_FILES {
+        return Err(deny(format!(
+            "archive entry count {entry_count} exceeds {MAX_BUNDLE_FILES}"
+        )));
+    }
+    if max_depth > MAX_BUNDLE_DEPTH {
+        return Err(deny(format!(
+            "archive nesting depth {max_depth} exceeds {MAX_BUNDLE_DEPTH}"
+        )));
+    }
+    if uncompressed_bytes > 0 {
+        if compressed_bytes == 0 {
+            return Err(deny(
+                "archive reports non-zero uncompressed bytes with zero compressed bytes",
+            ));
+        }
+        let max_allowed = compressed_bytes.saturating_mul(MAX_ARCHIVE_COMPRESSION_RATIO);
+        if uncompressed_bytes > max_allowed {
+            return Err(deny(format!(
+                "archive expansion ratio exceeds {MAX_ARCHIVE_COMPRESSION_RATIO}:1"
+            )));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2223,5 +2408,82 @@ skills = ["SKILL.md"]
                 "expected rejection for '{bad}'"
             );
         }
+    }
+
+    #[test]
+    fn language_plugin_manifest_enforces_ng7_declarative_only() {
+        let ok_toml = r#"
+schema_version = 1
+id = "acme/lang-ok"
+name = "Lang OK"
+version = "0.1.0"
+spdx_license = "MIT"
+languages = ["queries/highlights.scm", "syntax/lang.sublime-syntax", "lsp.toml"]
+"#;
+        let ok = match parse_plugin_toml(ok_toml, &known(), false) {
+            Ok(p) => p,
+            Err(e) => panic!("parse ok lang failed: {e}"),
+        };
+        assert!(validate_language_plugin_manifest(&ok).is_ok());
+
+        for bad_file in [
+            "grammars/rust.so",
+            "grammars/rust.dylib",
+            "grammars/rust.wasm",
+            "grammars/rust.cwasm",
+            "scripts/parse.sh",
+        ] {
+            let bad_toml = format!(
+                "schema_version = 1\nid = \"acme/lang-bad\"\nname = \"Bad\"\nversion = \"0.1.0\"\nspdx_license = \"MIT\"\nlanguages = [\"{bad_file}\"]\n"
+            );
+            let parsed = match parse_plugin_toml(&bad_toml, &known(), false) {
+                Ok(p) => p,
+                Err(e) => panic!("parse bad lang failed: {e}"),
+            };
+            assert!(
+                validate_language_plugin_manifest(&parsed).is_err(),
+                "expected NG-7 rejection for '{bad_file}'"
+            );
+        }
+    }
+
+    #[test]
+    fn parse_plugin_lsp_profile_enforces_sandbox_wrappers_and_rss() {
+        let good = r#"
+language_id = "rust_extra"
+command = "/usr/local/bin/rust-analyzer"
+args = ["--stdio"]
+file_extensions = [".rs", ".ron"]
+sandbox_tier = "Tier2OsSandbox"
+max_rss_bytes = 67108864
+"#;
+        assert!(parse_plugin_lsp_profile(good).is_ok());
+
+        let wrapper = good.replace("/usr/local/bin/rust-analyzer", "npx");
+        assert!(parse_plugin_lsp_profile(&wrapper).is_err());
+
+        let unsandboxed = good.replace("Tier2OsSandbox", "Tier0Unsandboxed");
+        assert!(parse_plugin_lsp_profile(&unsandboxed).is_err());
+
+        let too_big = good.replace("67108864", "268435456");
+        assert!(parse_plugin_lsp_profile(&too_big).is_err());
+    }
+
+    #[test]
+    fn archive_expansion_bounds_rejects_zip_bombs_and_caps() {
+        assert!(validate_archive_expansion_bounds(1024, 1024 * 100, 100, 4).is_ok());
+        assert!(validate_archive_expansion_bounds(1024, 1024 * 100 + 1, 100, 4).is_err());
+        assert!(validate_archive_expansion_bounds(0, 10, 1, 1).is_err());
+        assert!(
+            validate_archive_expansion_bounds(
+                MAX_BUNDLE_TOTAL_BYTES,
+                MAX_BUNDLE_TOTAL_BYTES + 1,
+                1,
+                1
+            )
+            .is_err()
+        );
+        assert!(validate_archive_expansion_bounds(1024, 1024, MAX_BUNDLE_FILES + 1, 1).is_err());
+        assert!(validate_archive_expansion_bounds(1024, 1024, 1, MAX_BUNDLE_DEPTH + 1).is_err());
     }
 }

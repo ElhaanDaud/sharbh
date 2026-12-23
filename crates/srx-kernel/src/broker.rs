@@ -142,6 +142,105 @@ pub fn ui_effects_request(
     }
 }
 
+/// Idle RSS budget for unloaded plugins (`0 MiB`, `G-6`, `design/plugins.md` §8).
+pub const PLUGIN_IDLE_RSS_BYTES: u64 = 0;
+/// Default RSS ceiling for generic active plugins (`100 MiB`).
+pub const PLUGIN_DEFAULT_MAX_RSS_BYTES: u64 = 100 * 1024 * 1024;
+/// Default RSS ceiling for active stdio `MCP` plugin servers (`128 MiB`).
+pub const PLUGIN_STDIO_MCP_MAX_RSS_BYTES: u64 = 128 * 1024 * 1024;
+/// Aggregate active plugin RSS cap across all simultaneously loaded plugins (`512 MiB`).
+pub const PLUGIN_AGGREGATE_MAX_RSS_BYTES: u64 = 512 * 1024 * 1024;
+/// Maximum disk cache budget per installed plugin (`100 MiB`).
+pub const PLUGIN_CACHE_MAX_BYTES_PER_PLUGIN: u64 = 100 * 1024 * 1024;
+/// Maximum total disk cache budget across all installed plugins (`1 GiB`).
+pub const PLUGIN_CACHE_MAX_TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
+/// Lease priority matching Eviction Rank `0` (`BackgroundIo = 0`, evicted before `Batch`).
+pub const PLUGIN_LEASE_PRIORITY: ResourcePriority = ResourcePriority::BackgroundIo;
+
+/// Resource class for active plugin worker leases (`G-6`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PluginResourceKind {
+    Generic,
+    StdioMcp,
+}
+
+impl PluginResourceKind {
+    /// Returns the per-plugin RSS ceiling in bytes for this plugin resource kind.
+    pub const fn max_rss_bytes(self) -> u64 {
+        match self {
+            Self::Generic => PLUGIN_DEFAULT_MAX_RSS_BYTES,
+            Self::StdioMcp => PLUGIN_STDIO_MCP_MAX_RSS_BYTES,
+        }
+    }
+}
+
+/// Builds a Rank-`0` (`BackgroundIo`) [`ResourceRequest`] bounded by per-plugin RSS limits.
+pub fn plugin_lease_request(
+    holder_id: WorkerId,
+    kind: PluginResourceKind,
+    requested_rss_bytes: u64,
+    ttl_ns: i64,
+    now_ns: i64,
+    pid: Option<u32>,
+) -> Result<ResourceRequest, KernelError> {
+    if ttl_ns <= 0 || now_ns <= 0 {
+        return Err(KernelError::PolicyDenied(
+            "plugin lease ttl_ns and now_ns must be positive".to_owned(),
+        ));
+    }
+    let cap = kind.max_rss_bytes();
+    if requested_rss_bytes > cap {
+        return Err(KernelError::PolicyDenied(format!(
+            "plugin requested_rss_bytes {requested_rss_bytes} exceeds cap {cap}"
+        )));
+    }
+    Ok(ResourceRequest {
+        holder_id,
+        task_id: None,
+        priority: PLUGIN_LEASE_PRIORITY,
+        cpu_rss_bytes: requested_rss_bytes,
+        gpu_vram_bytes: 0,
+        codec_slots: 0,
+        ttl_ns,
+        parent_grant_id: None,
+        enqueued_ns: now_ns,
+        pid,
+        single_gpu_cap: false,
+    })
+}
+
+/// Validates that total active plugin RSS does not exceed [`PLUGIN_AGGREGATE_MAX_RSS_BYTES`].
+pub fn validate_plugin_aggregate_rss(active_rss_bytes: &[u64]) -> Result<u64, KernelError> {
+    let mut total = 0u64;
+    for &rss in active_rss_bytes {
+        total = total.saturating_add(rss);
+    }
+    if total > PLUGIN_AGGREGATE_MAX_RSS_BYTES {
+        return Err(KernelError::PolicyDenied(format!(
+            "aggregate plugin RSS {total} exceeds cap {PLUGIN_AGGREGATE_MAX_RSS_BYTES}"
+        )));
+    }
+    Ok(total)
+}
+
+/// Validates per-plugin (`100 MiB`) and total (`1 GiB`) plugin disk cache budgets.
+pub fn validate_plugin_cache_budget(
+    plugin_bytes: u64,
+    total_cache_bytes: u64,
+) -> Result<(), KernelError> {
+    if plugin_bytes > PLUGIN_CACHE_MAX_BYTES_PER_PLUGIN {
+        return Err(KernelError::PolicyDenied(format!(
+            "plugin cache size {plugin_bytes} exceeds per-plugin cap {PLUGIN_CACHE_MAX_BYTES_PER_PLUGIN}"
+        )));
+    }
+    if total_cache_bytes > PLUGIN_CACHE_MAX_TOTAL_BYTES {
+        return Err(KernelError::PolicyDenied(format!(
+            "total plugin cache size {total_cache_bytes} exceeds cap {PLUGIN_CACHE_MAX_TOTAL_BYTES}"
+        )));
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InboxSource {
     ScheduledBrief,
@@ -220,5 +319,72 @@ mod tests {
             classify_pressure(&sample(8192, 2500)),
             PressureLevel::Critical
         );
+    }
+
+    #[test]
+    fn plugin_lease_budgets_and_eviction_rank_enforced() -> Result<(), KernelError> {
+        assert!(PLUGIN_LEASE_PRIORITY < ResourcePriority::Batch);
+        assert_eq!(crate::PLUGIN_EVICTION_RANK, 0);
+        assert_eq!(PLUGIN_IDLE_RSS_BYTES, 0);
+
+        let holder = WorkerId(Uuid::from_u128(0xABCD));
+        let generic = plugin_lease_request(
+            holder,
+            PluginResourceKind::Generic,
+            PLUGIN_DEFAULT_MAX_RSS_BYTES,
+            60_000_000_000,
+            1_000_000_000,
+            Some(42),
+        )?;
+        assert_eq!(generic.priority, ResourcePriority::BackgroundIo);
+        assert_eq!(generic.gpu_vram_bytes, 0);
+        assert_eq!(generic.codec_slots, 0);
+
+        let mcp = plugin_lease_request(
+            holder,
+            PluginResourceKind::StdioMcp,
+            PLUGIN_STDIO_MCP_MAX_RSS_BYTES,
+            60_000_000_000,
+            1_000_000_000,
+            None,
+        )?;
+        assert_eq!(mcp.cpu_rss_bytes, PLUGIN_STDIO_MCP_MAX_RSS_BYTES);
+
+        assert!(
+            plugin_lease_request(
+                holder,
+                PluginResourceKind::Generic,
+                PLUGIN_DEFAULT_MAX_RSS_BYTES + 1,
+                60_000_000_000,
+                1_000_000_000,
+                None,
+            )
+            .is_err()
+        );
+        assert!(
+            plugin_lease_request(
+                holder,
+                PluginResourceKind::StdioMcp,
+                PLUGIN_STDIO_MCP_MAX_RSS_BYTES + 1,
+                60_000_000_000,
+                1_000_000_000,
+                None,
+            )
+            .is_err()
+        );
+
+        assert_eq!(
+            validate_plugin_aggregate_rss(&[256 * 1024 * 1024, 256 * 1024 * 1024])?,
+            PLUGIN_AGGREGATE_MAX_RSS_BYTES
+        );
+        assert!(validate_plugin_aggregate_rss(&[300 * 1024 * 1024, 300 * 1024 * 1024]).is_err());
+
+        validate_plugin_cache_budget(
+            PLUGIN_CACHE_MAX_BYTES_PER_PLUGIN,
+            PLUGIN_CACHE_MAX_TOTAL_BYTES,
+        )?;
+        assert!(validate_plugin_cache_budget(PLUGIN_CACHE_MAX_BYTES_PER_PLUGIN + 1, 1024).is_err());
+        assert!(validate_plugin_cache_budget(1024, PLUGIN_CACHE_MAX_TOTAL_BYTES + 1).is_err());
+        Ok(())
     }
 }

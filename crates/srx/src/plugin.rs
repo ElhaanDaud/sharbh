@@ -496,6 +496,9 @@ fn load_and_verify_bundle(path: &Path) -> Result<(srx_mcp::ParsedPluginManifest,
     let known = BTreeSet::new();
     let parsed =
         parse_plugin_toml(&raw, &known, false).map_err(|e| format!("invalid plugin.toml: {e}"))?;
+    if !parsed.manifest.languages.is_empty() {
+        srx_mcp::validate_language_plugin_manifest(&parsed).map_err(|e| format!("{e}"))?;
+    }
     let merkle =
         compute_bundle_merkle_blake3(path).map_err(|e| format!("merkle check failed: {e}"))?;
     Ok((parsed, merkle))

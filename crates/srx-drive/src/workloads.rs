@@ -6214,6 +6214,51 @@ pub fn run_ver_plug_01_plugin_ecosystem() -> PluginEcosystemReport {
         "https://github.com/".to_owned(),
         "https://mirror.corp/gh/".to_owned(),
     );
+    let lease_budgets_ok = {
+        srx_kernel::PLUGIN_LEASE_PRIORITY < srx_kernel::ResourcePriority::Batch
+            && srx_kernel::PLUGIN_EVICTION_RANK == 0
+            && srx_kernel::plugin_lease_request(
+                srx_kernel::WORKER_ID_UI_EFFECTS,
+                srx_kernel::PluginResourceKind::Generic,
+                srx_kernel::PLUGIN_DEFAULT_MAX_RSS_BYTES,
+                60_000_000_000,
+                1_000_000_000,
+                None,
+            )
+            .is_ok_and(|r| r.priority == srx_kernel::ResourcePriority::BackgroundIo)
+            && srx_kernel::plugin_lease_request(
+                srx_kernel::WORKER_ID_UI_EFFECTS,
+                srx_kernel::PluginResourceKind::StdioMcp,
+                srx_kernel::PLUGIN_STDIO_MCP_MAX_RSS_BYTES,
+                60_000_000_000,
+                1_000_000_000,
+                None,
+            )
+            .is_ok()
+            && srx_kernel::plugin_lease_request(
+                srx_kernel::WORKER_ID_UI_EFFECTS,
+                srx_kernel::PluginResourceKind::StdioMcp,
+                srx_kernel::PLUGIN_STDIO_MCP_MAX_RSS_BYTES + 1,
+                60_000_000_000,
+                1_000_000_000,
+                None,
+            )
+            .is_err()
+            && srx_kernel::validate_plugin_aggregate_rss(&[256 * 1024 * 1024, 256 * 1024 * 1024])
+                .is_ok()
+            && srx_kernel::validate_plugin_aggregate_rss(&[300 * 1024 * 1024, 300 * 1024 * 1024])
+                .is_err()
+            && srx_kernel::validate_plugin_cache_budget(
+                srx_kernel::PLUGIN_CACHE_MAX_BYTES_PER_PLUGIN,
+                srx_kernel::PLUGIN_CACHE_MAX_TOTAL_BYTES,
+            )
+            .is_ok()
+            && srx_kernel::validate_plugin_cache_budget(
+                srx_kernel::PLUGIN_CACHE_MAX_BYTES_PER_PLUGIN + 1,
+                srx_kernel::PLUGIN_CACHE_MAX_TOTAL_BYTES,
+            )
+            .is_err()
+    };
     let kernel_fsm_and_mirror_ok = validate_plugin_transition(
         PluginLifecycleState::Active,
         PluginLifecycleState::Quarantined,
@@ -6228,7 +6273,8 @@ pub fn run_ver_plug_01_plugin_ecosystem() -> PluginEcosystemReport {
             ActionRisk::LocalReversible,
         )
         && resolve_plugin_mirror_url("https://github.com/SharbhDev/hub.git", &mirrors).ok()
-            == Some("https://mirror.corp/gh/SharbhDev/hub.git".to_owned());
+            == Some("https://mirror.corp/gh/SharbhDev/hub.git".to_owned())
+        && lease_budgets_ok;
 
     let push_card = PluginPushApprovalCard {
         request_id: [0x12; 16],
