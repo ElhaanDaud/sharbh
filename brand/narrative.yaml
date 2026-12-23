@@ -71,7 +71,7 @@ trinity:
       url: "https://prangri.dev/"
       repo: "https://github.com/SharbhDev/prangri"
       role: "SHARBH LABS · ACT-2 R&D"
-      blurb: "Shulni-exclusive (.sn) UI toolkit for desktops, thin browsers, TVs, and 512 MiB ARM boards."
+      blurb: "Security-hardened Apache-2.0 Shulni (.sn) UI toolkit for 512 MiB boards, mobile, tablet, desktop, web, and TV with Safety Capsules."
     - id: "shulni"
       name: "Shulni"
       code: "sn / .sn"

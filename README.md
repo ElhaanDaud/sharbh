@@ -206,7 +206,7 @@ Sharbh (Track A) builds and ships in pure Rust with zero dependency on Track B r
 | Track / Wing | Repository | Role |
 | :--- | :--- | :--- |
 | **ACT-1 PRODUCT** (`sr / srx`) | [SharbhDev/sharbh](https://github.com/SharbhDev/sharbh) | Local-first pure-Rust runtime that isolates code agents with OS sandboxes, Cedar policies, and instant /undo rollback. |
-| **SHARBH LABS · ACT-2 R&D** (`pn`) | [SharbhDev/prangri](https://github.com/SharbhDev/prangri) | Shulni-exclusive (.sn) UI toolkit for desktops, thin browsers, TVs, and 512 MiB ARM boards. |
+| **SHARBH LABS · ACT-2 R&D** (`pn`) | [SharbhDev/prangri](https://github.com/SharbhDev/prangri) | Security-hardened Apache-2.0 Shulni (.sn) UI toolkit for 512 MiB boards, mobile, tablet, desktop, web, and TV with Safety Capsules. |
 | **SHARBH LABS · ACT-2 R&D** (`sn / .sn`) | [SharbhDev/shulni](https://github.com/SharbhDev/shulni) | Independent systems language that compiles explicit effects to strict ISO C11 for constrained hardware. |
 <!-- srx:sync:end:narrative_trinity -->
 
