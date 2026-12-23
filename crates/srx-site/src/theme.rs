@@ -681,6 +681,26 @@ pub fn icon(name: &str) -> &'static str {
     cache.get(name).map_or(FALLBACK, String::as_str)
 }
 
+/// Renders a showcase `<svg>` from the shared `MIT` vector IR across Trinity, UI, and File icons.
+#[must_use]
+pub fn showcase_icon(id: &str) -> Option<String> {
+    use crate::file_icons::lookup_file_icon;
+    use crate::ir::{IconStyle, OpticalSize, render_svg_inner};
+    use crate::trinity_vectors::TRINITY_VECTORS;
+    use crate::ui_icons::lookup_ui_icon;
+
+    let bytes = TRINITY_VECTORS
+        .iter()
+        .find(|&&(_, name, _)| name == id)
+        .map(|&(_, _, b)| b)
+        .or_else(|| lookup_ui_icon(id).map(|s| s.vector))
+        .or_else(|| lookup_file_icon(id).map(|s| s.vector))?;
+    let inner = render_svg_inner(bytes, OpticalSize::Size24, IconStyle::Outline);
+    Some(format!(
+        r#"<svg class="icon icon--lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{inner}</svg>"#
+    ))
+}
+
 pub const ICON_NAMES: &[&str] = &[
     "check",
     "x",

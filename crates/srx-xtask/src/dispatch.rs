@@ -205,7 +205,12 @@ pub fn prebuilt_is_fresh(bin: &Path, crate_dir: &Path) -> bool {
                 "srx-icons/src/ui_icons.rs",
                 "srx-icons/src/file_icons.rs",
             ],
-            Some("srx-site") => &["srx-icons/src/ir.rs", "srx-icons/src/ui_icons.rs"],
+            Some("srx-site") => &[
+                "srx-icons/src/ir.rs",
+                "srx-icons/src/trinity_vectors.rs",
+                "srx-icons/src/ui_icons.rs",
+                "srx-icons/src/file_icons.rs",
+            ],
             _ => &[],
         };
         for shared_rel in shared_files {

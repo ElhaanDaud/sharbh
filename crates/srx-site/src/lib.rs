@@ -1,6 +1,9 @@
 pub mod cli;
 pub mod diagrams;
 pub mod error;
+#[allow(dead_code)]
+#[path = "../../srx-icons/src/file_icons.rs"]
+pub(crate) mod file_icons;
 pub mod highlight;
 pub mod ingest;
 #[allow(dead_code)]
@@ -12,6 +15,9 @@ pub mod markdown;
 pub mod pages_deploy;
 pub mod routes;
 pub mod theme;
+#[allow(dead_code)]
+#[path = "../../srx-icons/src/trinity_vectors.rs"]
+pub(crate) mod trinity_vectors;
 #[allow(dead_code)]
 #[path = "../../srx-icons/src/ui_icons.rs"]
 pub(crate) mod ui_icons;

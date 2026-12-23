@@ -2722,7 +2722,7 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix, target: SiteTarget) 
         "<div class=\"eyebrow\">{} DESIGN SYSTEM &amp; VISUAL GALLERY</div>\n\
 <h1>Brand Kit &amp; 10-Family Trinity Studio</h1>\n\
 <p class=\"lead\">Preview every Trinity theme family and the CVD-Safe overlay from <code>brand/tokens.toml</code> (10 symmetric families plus High Contrast, 22 themes, 44 states) strictly on this studio page.</p>\n\
-<div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"{}\">Design System Spec {}</a><a class=\"btn\" href=\"{}\">Iconography Spec {}</a><a class=\"btn\" href=\"{}\">Font Guide {}</a></div>\n\
+<div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"{}\">Design System Spec {}</a><a class=\"btn\" href=\"{}\">Iconography Spec {}</a><a class=\"btn\" href=\"{}\">Icon System Spec {}</a><a class=\"btn\" href=\"{}\">Font Guide {}</a></div>\n\
 <input class=\"filter-input\" type=\"checkbox\" id=\"brand-preview-light\">\
 <label class=\"btn\" for=\"brand-preview-light\">Toggle Light / Dark Card Preview</label>\
 <div class=\"brand-preview-box\"><strong>Sharbh Preview Card</strong><p>Primary CTA contrast passes WCAG AA/AAA in both modes.</p><span class=\"preview-cta\">Explore Tools</span></div>\n\
@@ -2732,6 +2732,8 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix, target: SiteTarget) 
         resolver.href(&format!("{}/design-system/", p.guides)),
         icon("arrow-right"),
         resolver.href(&format!("{}/iconography/", p.guides)),
+        icon("arrow-right"),
+        resolver.href(&format!("{}/icons/", p.guides)),
         icon("arrow-right"),
         resolver.href(&format!("{}/fonts/", p.guides)),
         icon("arrow-right")
@@ -2778,8 +2780,35 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix, target: SiteTarget) 
 <tr><td><code>system-native</code></td><td><code>os</code></td><td><code>Host OS</code></td><td><code>system-ui</code></td><td><code>ui-monospace</code></td></tr>\n\
 </tbody></table></div>\n\
 <div class=\"brand-preview-box font-specimen-sans\"><strong>Sharbh Nerd Font — Normal UI Sans</strong><p>Regular, <strong>Bold</strong>, and <em>Italic</em> proportional text with OpenType <code>GDEF</code> + <code>GPOS</code> (<code>kern</code> + <code>mark</code> + <code>mkmk</code>), per-glyph bytecode hinting, <code>1,210</code> / <code>1,229</code> glyphs, and <code>516</code> PUA icons.</p><p><code class=\"font-specimen-mono\">fn main() -&gt; Result&lt;(), Error&gt; { a != b &amp;&amp; c &gt;= d }</code></p><p class=\"muted\">Devanagari <code>GSUB</code> <code>dev2</code>/<code>deva</code> (<code>akhn</code>, <code>rphf</code>, <code>blwf</code>, <code>half</code>, <code>vatu</code>, <code>cjct</code>, <code>pres</code>): शर्भ · धर्म · धर्में · स्वि · अग्नि · प्रत्यङ्गिरा</p></div>\n\
-<h2>Brand Asset Gallery</h2>\n<div class=\"grid grid-2\">\n",
+<h2>Sharbh Clean-Room MIT Icon System</h2>\n\
+<p class=\"muted\">First-party clean-room <code>MIT</code> icon system (<code>734</code> total icons: <code>55</code> Trinity <code>U+E900..=U+E936</code>, <code>158</code> ADE UI, <code>100</code> File/Folder, and <code>421</code> Nerd v3 in <code>14.8 KiB</code> zero-dependency <code>0.25 px</code> packed vector IR; zero third-party Lucide assets). Preview locally with <code>cargo xtask icons preview</code>.</p>\n\
+<div class=\"grid-5\">\n",
     );
+    let showcase_icons: &[(&str, &str)] = &[
+        ("sharbh-mark", "Trinity"),
+        ("sharbh-trishula", "Trinity"),
+        ("shulni-lang", "Trinity"),
+        ("prangri-gui", "Trinity"),
+        ("sharbh-checkpoint", "Trinity"),
+        ("git-branch", "ADE UI"),
+        ("terminal", "ADE UI"),
+        ("shield", "ADE UI"),
+        ("palette", "ADE UI"),
+        ("sun-moon", "ADE UI"),
+        ("file-rust", "File"),
+        ("file-shulni", "File"),
+        ("folder-src", "Folder"),
+        ("file-markdown", "File"),
+        ("file-toml", "File"),
+    ];
+    for &(id, tier) in showcase_icons {
+        if let Some(svg) = crate::theme::showcase_icon(id) {
+            s.push_str(&format!(
+                "<div class=\"icon-tile\">{svg}<div class=\"icon-tile-meta\"><code>{id}</code><span class=\"icon-tile-tier\">{tier}</span></div></div>\n"
+            ));
+        }
+    }
+    s.push_str("</div>\n<h2>Brand Asset Gallery</h2>\n<div class=\"grid grid-2\">\n");
     let wide_gallery: &[(&str, &str, &str, bool)] = &[
         (
             "trinity-banner.jpg",

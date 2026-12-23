@@ -670,6 +670,7 @@ fn load_guide_docs(root: &Path) -> Result<Vec<DocPage>, SiteError> {
         ("iconography", "brand/ICONOGRAPHY.md"),
         ("fonts", "brand/fonts/README.md"),
         ("font-suite", "design/font.md"),
+        ("icons", "design/icons.md"),
         ("agents", "AGENTS.md"),
     ];
     let mut out = Vec::new();

@@ -150,6 +150,23 @@ fn all_site_icons_render_from_shared_ir() {
             );
         }
     }
+
+    for id in [
+        "sharbh-mark",
+        "shulni-lang",
+        "git-branch",
+        "palette",
+        "file-rust",
+        "folder-src",
+    ] {
+        let svg = srx_site::theme::showcase_icon(id)
+            .unwrap_or_else(|| panic!("showcase_icon missing {id}"));
+        assert!(
+            svg.starts_with(r#"<svg class="icon icon--lg""#) && svg.ends_with("</svg>"),
+            "invalid showcase_icon SVG for {id}: {svg}"
+        );
+    }
+    assert!(srx_site::theme::showcase_icon("does-not-exist").is_none());
 }
 
 #[test]
