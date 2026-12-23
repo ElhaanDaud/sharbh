@@ -782,10 +782,19 @@ pub fn render_drill(
 <span>Integrity <strong id=\"arcade-hp\">100</strong></span>\
 <span>Score <strong id=\"arcade-score\">0</strong></span>\
 <span>Focus <strong id=\"arcade-focus\">0</strong></span>\
+<span>Streak <strong id=\"arcade-streak\">0</strong></span>\
+<span>Grade <strong id=\"arcade-grade\">D</strong></span>\
 </div>\
 <span class=\"status-pill status-pill--warn\">Daily Seed (UTC)</span>\
 </div>\n\
 <p id=\"arcade-status\" class=\"arcade-status\" aria-live=\"polite\">{start_note}</p>\n\
+<div class=\"arcade-controls\" role=\"group\" aria-label=\"Tactical actions\">\
+<button type=\"button\" class=\"btn\" data-act=\"4\">Forbid (F)</button>\
+<button type=\"button\" class=\"btn\" data-act=\"8\">Permit (P)</button>\
+<button type=\"button\" class=\"btn\" data-act=\"16\">Approval (E)</button>\
+<button type=\"button\" class=\"btn\" data-act=\"32\">Focus (Space)</button>\
+<button type=\"button\" id=\"arcade-cvd\" class=\"btn\" aria-pressed=\"false\">CVD-Safe</button>\
+</div>\n\
 <div class=\"arcade-controls\">\
 <button type=\"button\" id=\"arcade-start\" class=\"btn btn-primary\">{start_btn}</button>\
 <button type=\"button\" id=\"arcade-xray-btn\" class=\"btn\">X-Ray Blueprint (X)</button>\
@@ -799,6 +808,7 @@ pub fn render_drill(
 <aside id=\"arcade-xray\" class=\"arcade-xray\" aria-label=\"X-Ray Blueprint\">\n\
 <strong>{xray_head}</strong>\n\
 <p>{xray_body}</p>\n\
+<p><strong>Active Rule:</strong> <code id=\"arcade-rule\"></code></p>\n\
 <p><a href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\">sharbh source</a> &middot; <a href=\"https://github.com/SharbhDev/shulni\" rel=\"noopener noreferrer\">SharbhDev/shulni</a> &middot; <a href=\"https://github.com/SharbhDev/prangri\" rel=\"noopener noreferrer\">SharbhDev/prangri</a></p>\n\
 </aside>\n\
 </section>\n\
