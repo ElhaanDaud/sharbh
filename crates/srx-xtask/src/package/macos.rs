@@ -10,6 +10,49 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
+fn is_bidi_control(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn validate_apple_env_arg(name: &str, value: &str) -> Result<(), String> {
+    if value.trim().is_empty() {
+        return Err(format!("{name} must not be blank."));
+    }
+    if value.starts_with('-') {
+        return Err(format!("{name} must not start with '-'."));
+    }
+    if value.chars().any(|c| c.is_control() || is_bidi_control(c)) {
+        return Err(format!(
+            "{name} contains forbidden control or Bidi characters."
+        ));
+    }
+    Ok(())
+}
+
+pub fn validate_tar_listing(listing: &str) -> Result<(), String> {
+    for raw in listing.lines() {
+        let entry = raw.trim_end_matches('\r');
+        if entry.is_empty() {
+            continue;
+        }
+        if entry.starts_with('/') || entry.starts_with('\\') {
+            return Err(format!("Tar archive entry uses absolute path: '{entry}'."));
+        }
+        if entry.chars().any(|c| c == '\0' || c.is_ascii_control()) {
+            return Err("Tar archive entry contains control characters.".to_owned());
+        }
+        if entry.split(['/', '\\']).any(|seg| seg == "..") {
+            return Err(format!(
+                "Tar archive entry attempts parent traversal: '{entry}'."
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub fn package_single_triple(
     repo_root: &Path,
     version: &str,
@@ -18,6 +61,7 @@ pub fn package_single_triple(
     builder: CargoBuilder,
     already_built: bool,
 ) -> Result<(), String> {
+    deb::validate_package_version(version)?;
     if env::consts::OS != "macos" {
         return Err("macOS packaging requires a macOS host.".to_owned());
     }
@@ -63,6 +107,7 @@ pub fn package_single_triple(
 }
 
 pub fn merge_universal(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), String> {
+    deb::validate_package_version(version)?;
     let has_desktop = has_desktop_crates(repo_root);
     if opts.dry_run {
         println!("[macos-universal v{version}] Dry-run plan:");
@@ -218,6 +263,7 @@ pub fn merge_universal(repo_root: &Path, version: &str, opts: &PackageOpts) -> R
 }
 
 pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), String> {
+    deb::validate_package_version(version)?;
     let app_dir = opts.out_dir.join("Sharbh.app");
     let dmg_path = opts
         .out_dir
@@ -369,6 +415,7 @@ fn assemble_desktop_app_bundle(
     dmg_path: &Path,
     pkg_path: &Path,
 ) -> Result<(), String> {
+    deb::validate_package_version(version)?;
     let macos_dir = app_dir.join("Contents/MacOS");
     let res_dir = app_dir.join("Contents/Resources");
     reset_dir(app_dir)?;
@@ -425,6 +472,7 @@ fn assemble_desktop_app_bundle(
     if let Ok(identity) = env::var("APPLE_SIGN_IDENTITY")
         && !identity.is_empty()
     {
+        validate_apple_env_arg("APPLE_SIGN_IDENTITY", &identity)?;
         let mut cs_app = Command::new("codesign");
         cs_app
             .args([
@@ -464,12 +512,16 @@ fn sign_binaries_if_configured(bin_dir: &Path) -> Result<(), String> {
     if let Ok(identity) = env::var("APPLE_SIGN_IDENTITY")
         && !identity.is_empty()
     {
+        validate_apple_env_arg("APPLE_SIGN_IDENTITY", &identity)?;
         for entry in fs::read_dir(bin_dir)
             .map_err(|e| format!("Cannot read {}: {e}", bin_dir.display()))?
             .flatten()
         {
             let path = entry.path();
-            if path.is_file() {
+            if fs::symlink_metadata(&path)
+                .map(|m| m.file_type().is_file())
+                .unwrap_or(false)
+            {
                 let mut cs = Command::new("codesign");
                 cs.args([
                     "--force",
@@ -522,6 +574,7 @@ fn notarize_if_configured(dmg_path: &Path) -> Result<(), String> {
     if let Ok(profile) = env::var("APPLE_NOTARY_PROFILE")
         && !profile.is_empty()
     {
+        validate_apple_env_arg("APPLE_NOTARY_PROFILE", &profile)?;
         let mut notary = Command::new("xcrun");
         notary.args(["notarytool", "submit"]).arg(dmg_path).args([
             "--keychain-profile",
@@ -538,6 +591,19 @@ fn notarize_if_configured(dmg_path: &Path) -> Result<(), String> {
 }
 
 fn extract_tar_gz(archive: &Path, dst_dir: &Path) -> Result<(), String> {
+    let list_out = Command::new("tar")
+        .arg("-tzf")
+        .arg(archive)
+        .output()
+        .map_err(|e| format!("Failed to list tar archive {}: {e}", archive.display()))?;
+    if !list_out.status.success() {
+        return Err(format!(
+            "tar -tzf failed for {}: {}",
+            archive.display(),
+            String::from_utf8_lossy(&list_out.stderr).trim()
+        ));
+    }
+    validate_tar_listing(&String::from_utf8_lossy(&list_out.stdout))?;
     let mut cmd = Command::new("tar");
     cmd.arg("-xzf").arg(archive).arg("-C").arg(dst_dir);
     run_cmd(cmd, "tar")

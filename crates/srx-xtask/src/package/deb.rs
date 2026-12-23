@@ -61,6 +61,48 @@ pub fn rpm_arch_for_triple(triple: &str) -> &'static str {
     }
 }
 
+const MAX_RECURSION_DEPTH: usize = 32;
+
+pub(super) fn validate_package_version(version: &str) -> Result<(), String> {
+    if version != version.trim() {
+        return Err(format!(
+            "Package version '{version}' must not have leading or trailing whitespace."
+        ));
+    }
+    crate::release::parse_semver(version)?;
+    Ok(())
+}
+
+pub(super) fn validate_arch_token(arch: &str) -> Result<(), String> {
+    if arch.is_empty() || arch.len() > 32 || arch.starts_with('-') {
+        return Err(format!("Invalid package architecture token '{arch}'."));
+    }
+    if !arch
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return Err(format!(
+            "Package architecture token '{arch}' contains invalid characters."
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn validate_bin_name(bin: &str) -> Result<(), String> {
+    if bin.is_empty() || bin.len() > 64 || bin.starts_with('-') || bin.starts_with('.') {
+        return Err(format!("Invalid package binary name '{bin}'."));
+    }
+    if !bin
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-')
+    {
+        return Err(format!(
+            "Package binary name '{bin}' contains invalid characters."
+        ));
+    }
+    Ok(())
+}
+
 pub fn write_ar_archive(out_path: &Path, members: &[(&str, &[u8])]) -> Result<(), String> {
     if let Some(parent) = out_path.parent() {
         fs::create_dir_all(parent)
@@ -69,8 +111,21 @@ pub fn write_ar_archive(out_path: &Path, members: &[(&str, &[u8])]) -> Result<()
     let mut buf = Vec::new();
     buf.extend_from_slice(b"!<arch>\n");
     for (name, data) in members {
-        if name.len() > 16 {
-            return Err(format!("ar member name '{name}' exceeds 16 bytes."));
+        if name.is_empty() || name.len() > 16 {
+            return Err(format!(
+                "ar member name '{name}' must be between 1 and 16 ASCII bytes."
+            ));
+        }
+        if !name.bytes().all(|b| b.is_ascii_graphic()) {
+            return Err(format!(
+                "ar member name '{name}' must contain only printable ASCII non-whitespace bytes."
+            ));
+        }
+        if data.len() > 9_999_999_999 {
+            return Err(format!(
+                "ar member '{name}' size {} exceeds 10-digit header limit.",
+                data.len()
+            ));
         }
         let header = format!(
             "{name:<16}{mtime:<12}{uid:<6}{gid:<6}{mode:<8}{size:<10}`\n",
@@ -80,6 +135,12 @@ pub fn write_ar_archive(out_path: &Path, members: &[(&str, &[u8])]) -> Result<()
             mode = "100644",
             size = data.len()
         );
+        if header.len() != 60 {
+            return Err(format!(
+                "ar member '{name}' produced malformed header length {}.",
+                header.len()
+            ));
+        }
         buf.extend_from_slice(header.as_bytes());
         buf.extend_from_slice(data);
         if data.len() % 2 == 1 {
@@ -95,6 +156,8 @@ pub fn build_deb(
     version: &str,
     deb_arch: &str,
 ) -> Result<(), String> {
+    validate_package_version(version)?;
+    validate_arch_token(deb_arch)?;
     let deb_ver = semver_to_deb_version(version);
     let installed_kib = dir_size_bytes(stage_root).div_ceil(1024).max(1);
     let work_dir = out_deb
@@ -163,6 +226,8 @@ pub fn build_arch_pkg(
     version: &str,
     arch: &str,
 ) -> Result<(), String> {
+    validate_package_version(version)?;
+    validate_arch_token(arch)?;
     if !command_exists("zstd") {
         return Err("zstd not found; cannot create Arch .pkg.tar.zst package.".to_owned());
     }
@@ -226,6 +291,11 @@ pub fn build_rpm(
     rpm_arch: &str,
     bin_names: &[&str],
 ) -> Result<bool, String> {
+    validate_package_version(version)?;
+    validate_arch_token(rpm_arch)?;
+    for bin in bin_names {
+        validate_bin_name(bin)?;
+    }
     if !command_exists("rpmbuild") {
         return Ok(false);
     }
@@ -236,7 +306,7 @@ pub fn build_rpm(
     for sub in ["BUILD", "RPMS", "SOURCES/root", "SPECS", "SRPMS"] {
         reset_dir(&topdir.join(sub))?;
     }
-    copy_dir_recursive(stage_root, &topdir.join("SOURCES/root"))?;
+    copy_dir_recursive(stage_root, &topdir.join("SOURCES/root"), 0)?;
 
     let spec_path = topdir.join("SPECS/sharbh.spec");
     fs::write(&spec_path, render_rpm_spec(version, rpm_arch, bin_names))
@@ -254,7 +324,7 @@ pub fn build_rpm(
         return Err(err);
     }
 
-    let rpm_file = find_first_with_ext(&topdir.join("RPMS"), "rpm")
+    let rpm_file = find_first_with_ext(&topdir.join("RPMS"), "rpm", 0)
         .ok_or_else(|| "rpmbuild succeeded but no .rpm file was found.".to_owned())?;
     if let Some(parent) = out_rpm.parent() {
         fs::create_dir_all(parent)
@@ -266,17 +336,30 @@ pub fn build_rpm(
     Ok(true)
 }
 
-fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
+fn copy_dir_recursive(src: &Path, dst: &Path, depth: usize) -> Result<(), String> {
+    if depth > MAX_RECURSION_DEPTH {
+        return Err(format!(
+            "Directory recursion limit ({MAX_RECURSION_DEPTH}) exceeded at {}.",
+            src.display()
+        ));
+    }
     fs::create_dir_all(dst).map_err(|e| format!("Cannot create {}: {e}", dst.display()))?;
     for entry in fs::read_dir(src)
         .map_err(|e| format!("Cannot read {}: {e}", src.display()))?
         .flatten()
     {
         let from = entry.path();
+        let meta = match fs::symlink_metadata(&from) {
+            Ok(m) => m,
+            Err(_) => continue,
+        };
+        if meta.file_type().is_symlink() {
+            continue;
+        }
         let to = dst.join(entry.file_name());
-        if from.is_dir() {
-            copy_dir_recursive(&from, &to)?;
-        } else {
+        if meta.file_type().is_dir() {
+            copy_dir_recursive(&from, &to, depth + 1)?;
+        } else if meta.file_type().is_file() {
             fs::copy(&from, &to)
                 .map_err(|e| format!("Cannot copy {} to {}: {e}", from.display(), to.display()))?;
         }
@@ -284,14 +367,26 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn find_first_with_ext(dir: &Path, ext: &str) -> Option<PathBuf> {
+fn find_first_with_ext(dir: &Path, ext: &str, depth: usize) -> Option<PathBuf> {
+    if depth > MAX_RECURSION_DEPTH {
+        return None;
+    }
     for entry in fs::read_dir(dir).ok()?.flatten() {
         let path = entry.path();
-        if path.is_dir() {
-            if let Some(found) = find_first_with_ext(&path, ext) {
+        let meta = match fs::symlink_metadata(&path) {
+            Ok(m) => m,
+            Err(_) => continue,
+        };
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.file_type().is_dir() {
+            if let Some(found) = find_first_with_ext(&path, ext, depth + 1) {
                 return Some(found);
             }
-        } else if path.extension().and_then(|e| e.to_str()) == Some(ext) {
+        } else if meta.file_type().is_file()
+            && path.extension().and_then(|e| e.to_str()) == Some(ext)
+        {
             return Some(path);
         }
     }

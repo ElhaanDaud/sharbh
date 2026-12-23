@@ -15,6 +15,7 @@ pub fn package_triple(
     builder: CargoBuilder,
     suffixed: bool,
 ) -> Result<(), String> {
+    super::deb::validate_package_version(version)?;
     ensure_runtime_crate(repo_root, "srx-relay")?;
     run_cargo_build_profile(
         repo_root,
@@ -64,6 +65,7 @@ pub fn package_triple(
 }
 
 pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), String> {
+    super::deb::validate_package_version(version)?;
     if opts.dry_run {
         println!("[relay v{version}] Dry-run plan:");
         println!("  - cargo build --profile {} -p srx-relay", opts.profile);

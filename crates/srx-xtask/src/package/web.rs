@@ -10,6 +10,7 @@ use std::process::{Command, Stdio};
 
 pub const WEB_PAYLOAD_WARN_BYTES: usize = 1_572_864;
 pub const WEB_PAYLOAD_CAP_BYTES: usize = 2_097_152;
+const MAX_WEB_RAW_PAYLOAD_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Budget verdict returned by [`evaluate_web_payload_budget`] and [`verify_web_stage_bundle`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,11 +73,18 @@ pub fn check_web_failover_markers(bundle_text: &str) -> Result<(), String> {
 
 pub fn has_forbidden_web_deps(cargo_tree_output: &str) -> bool {
     cargo_tree_output.lines().any(|line| {
-        let trimmed = line.trim();
-        trimmed.starts_with("wgpu ")
-            || trimmed.starts_with("naga ")
-            || trimmed.starts_with("vello ")
-            || trimmed.starts_with("tree-sitter ")
+        let Some(pkg) = line.split_whitespace().next() else {
+            return false;
+        };
+        pkg == "wgpu"
+            || pkg.starts_with("wgpu-")
+            || pkg == "naga"
+            || pkg.starts_with("naga-")
+            || pkg == "vello"
+            || pkg.starts_with("vello-")
+            || pkg.starts_with("vello_")
+            || pkg == "tree-sitter"
+            || pkg.starts_with("tree-sitter-")
     })
 }
 
@@ -120,6 +128,7 @@ pub fn package_web(
     out_dir: &Path,
     stage_dir: Option<&Path>,
 ) -> Result<(), String> {
+    super::deb::validate_package_version(version)?;
     ensure_runtime_crate(repo_root, "srx-web")?;
     if !command_exists("cargo") {
         return Err("cargo not found.".to_owned());
@@ -191,7 +200,11 @@ pub fn package_web(
             .flatten()
         {
             let path = entry.path();
-            if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("wasm") {
+            if fs::symlink_metadata(&path)
+                .map(|m| m.file_type().is_file())
+                .unwrap_or(false)
+                && path.extension().and_then(|e| e.to_str()) == Some("wasm")
+            {
                 let mut opt = Command::new("wasm-opt");
                 opt.args([
                     "-Oz",
@@ -249,17 +262,36 @@ pub fn package_web(
 
 pub fn measure_gzip_payload(stage: &Path) -> Result<usize, String> {
     let mut files = Vec::new();
+    let mut total_raw_bytes = 0u64;
     for entry in fs::read_dir(stage)
         .map_err(|e| format!("Cannot read {}: {e}", stage.display()))?
         .flatten()
     {
         let path = entry.path();
-        if path.is_file()
-            && matches!(
-                path.extension().and_then(|e| e.to_str()),
-                Some("wasm" | "js" | "html")
-            )
-        {
+        let is_payload_ext = matches!(
+            path.extension().and_then(|e| e.to_str()),
+            Some("wasm" | "js" | "html")
+        );
+        if !is_payload_ext {
+            continue;
+        }
+        let meta = fs::symlink_metadata(&path)
+            .map_err(|e| format!("Cannot stat {}: {e}", path.display()))?;
+        if meta.file_type().is_symlink() {
+            return Err(format!(
+                "srx-web payload entry '{}' must not be a symlink.",
+                path.display()
+            ));
+        }
+        if meta.file_type().is_file() {
+            total_raw_bytes = total_raw_bytes
+                .checked_add(meta.len())
+                .ok_or_else(|| "srx-web raw payload size overflow.".to_owned())?;
+            if total_raw_bytes > MAX_WEB_RAW_PAYLOAD_BYTES {
+                return Err(format!(
+                    "srx-web raw payload ({total_raw_bytes} B) exceeds {MAX_WEB_RAW_PAYLOAD_BYTES} B cap."
+                ));
+            }
             files.push(path);
         }
     }
@@ -275,6 +307,7 @@ pub fn measure_gzip_payload(stage: &Path) -> Result<usize, String> {
         .args(["-9", "-c"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("Failed to start gzip: {e}"))?;
     let mut stdin = gzip
@@ -300,7 +333,10 @@ pub fn measure_gzip_payload(stage: &Path) -> Result<usize, String> {
         .join()
         .map_err(|_| "gzip writer thread panicked.".to_owned())??;
     if !out.status.success() {
-        return Err("gzip failed while measuring srx-web payload.".to_owned());
+        return Err(format!(
+            "gzip failed while measuring srx-web payload: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
     }
     Ok(out.stdout.len())
 }

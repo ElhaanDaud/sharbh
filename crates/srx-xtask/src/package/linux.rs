@@ -27,8 +27,15 @@ pub fn parse_glibc_violations(objdump_output: &str) -> Vec<String> {
         let Some(minor_s) = parts.next() else {
             continue;
         };
+        let patch = match parts.next() {
+            Some(p) => match p.parse::<u32>() {
+                Ok(n) => n,
+                Err(_) => continue,
+            },
+            None => 0,
+        };
         if let (Ok(major), Ok(minor)) = (major_s.parse::<u32>(), minor_s.parse::<u32>())
-            && (major > 2 || (major == 2 && minor > 35))
+            && (major > 2 || (major == 2 && (minor > 35 || (minor == 35 && patch > 0))))
         {
             bad.insert(token.to_owned());
         }
@@ -37,9 +44,11 @@ pub fn parse_glibc_violations(objdump_output: &str) -> Vec<String> {
 }
 
 pub fn has_forbidden_ldd_libs(ldd_output: &str) -> bool {
-    ldd_output.contains("libwebkit")
-        || ldd_output.contains("libgtk")
-        || ldd_output.contains("libssl")
+    let lower = ldd_output.to_ascii_lowercase();
+    lower.contains("libwebkit")
+        || lower.contains("libgtk")
+        || lower.contains("libssl")
+        || lower.contains("libcrypto")
 }
 
 pub fn package_triple(
@@ -88,10 +97,17 @@ pub fn package_triple(
                 .arg(&check_bin)
                 .output()
                 .map_err(|e| format!("Failed to run ldd: {e}"))?;
+            if !out.status.success() {
+                return Err(format!(
+                    "ldd failed for {}: {}",
+                    check_bin.display(),
+                    String::from_utf8_lossy(&out.stderr).trim()
+                ));
+            }
             let text = String::from_utf8_lossy(&out.stdout);
             if has_forbidden_ldd_libs(&text) {
                 return Err(format!(
-                    "{} links forbidden library (libwebkit*, libgtk*, or libssl*).",
+                    "{} links forbidden library (libwebkit*, libgtk*, libssl*, or libcrypto*).",
                     check_bin.display()
                 ));
             }
@@ -102,6 +118,13 @@ pub fn package_triple(
                 .arg(&check_bin)
                 .output()
                 .map_err(|e| format!("Failed to run objdump: {e}"))?;
+            if !out.status.success() {
+                return Err(format!(
+                    "objdump -T failed for {}: {}",
+                    check_bin.display(),
+                    String::from_utf8_lossy(&out.stderr).trim()
+                ));
+            }
             let text = String::from_utf8_lossy(&out.stdout);
             let bad = parse_glibc_violations(&text);
             if !bad.is_empty() {

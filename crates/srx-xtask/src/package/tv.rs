@@ -10,10 +10,32 @@ use std::process::Command;
 
 pub fn parse_rustc_minor(rustc_version_out: &str) -> Option<u32> {
     let ver = rustc_version_out.split_whitespace().nth(1)?;
-    ver.split('.').nth(1)?.parse::<u32>().ok()
+    let minor = ver.split('.').nth(1)?;
+    minor.split('-').next()?.parse::<u32>().ok()
+}
+
+pub fn rustc_meets_min_version(rustc_version_out: &str, min_major: u32, min_minor: u32) -> bool {
+    let Some(ver) = rustc_version_out.split_whitespace().nth(1) else {
+        return false;
+    };
+    let mut parts = ver.split('.');
+    let Some(major_s) = parts.next() else {
+        return false;
+    };
+    let Some(minor_s) = parts.next() else {
+        return false;
+    };
+    let Ok(major) = major_s.parse::<u32>() else {
+        return false;
+    };
+    let Ok(minor) = minor_s.split('-').next().unwrap_or("").parse::<u32>() else {
+        return false;
+    };
+    major > min_major || (major == min_major && minor >= min_minor)
 }
 
 pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), String> {
+    super::deb::validate_package_version(version)?;
     let headers_dir = repo_root.join("crates/srx-mobile/include");
     if opts.dry_run {
         println!("[tv v{version}] Dry-run plan:");
@@ -42,11 +64,16 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
         .arg("--version")
         .output()
         .map_err(|e| format!("Failed to run rustc --version: {e}"))?;
+    if !ver_out.status.success() {
+        return Err(format!(
+            "rustc --version failed: {}",
+            String::from_utf8_lossy(&ver_out.stderr).trim()
+        ));
+    }
     let ver_str = String::from_utf8_lossy(&ver_out.stdout);
-    let minor = parse_rustc_minor(&ver_str).unwrap_or(0);
 
     if env::consts::OS == "macos" && command_exists("xcodebuild") {
-        if minor >= 95 {
+        if rustc_meets_min_version(&ver_str, 1, 95) {
             run_cargo_build(
                 repo_root,
                 "cargo",

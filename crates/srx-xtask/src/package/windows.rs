@@ -18,9 +18,10 @@ fn selected_targets(arch: &str) -> Vec<&'static str> {
     }
 }
 
-fn render_cli_wxs(bins: &[&str]) -> String {
+fn render_cli_wxs(bins: &[&str]) -> Result<String, String> {
     let mut components = String::new();
     for bin in bins {
+        deb::validate_bin_name(bin)?;
         let id_stem: String = bin.chars().filter(char::is_ascii_alphanumeric).collect();
         components.push_str(&format!(
             r#"      <Component Id="Comp{id_stem}" Guid="*">
@@ -29,7 +30,7 @@ fn render_cli_wxs(bins: &[&str]) -> String {
 "#
         ));
     }
-    format!(
+    Ok(format!(
         r#"<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package
       Name="Sharbh"
@@ -57,7 +58,7 @@ fn render_cli_wxs(bins: &[&str]) -> String {
   </Package>
 </Wix>
 "#
-    )
+    ))
 }
 
 pub fn package_triple(
@@ -68,6 +69,7 @@ pub fn package_triple(
     builder: CargoBuilder,
     already_built: bool,
 ) -> Result<(), String> {
+    deb::validate_package_version(version)?;
     if !already_built {
         run_three_pass_cli_build(repo_root, builder, &opts.profile, triple, false)?;
     }
@@ -93,6 +95,17 @@ pub fn package_triple(
         && !pfx.is_empty()
         && command_exists("signtool")
     {
+        if pfx.chars().any(char::is_control) {
+            return Err("SHARBH_PFX_PATH contains control characters.".to_owned());
+        }
+        let pfx_meta = fs::symlink_metadata(Path::new(&pfx))
+            .map_err(|e| format!("Cannot stat SHARBH_PFX_PATH '{pfx}': {e}"))?;
+        if !pfx_meta.file_type().is_file() {
+            return Err(
+                "SHARBH_PFX_PATH must point to a regular file (not a symlink or directory)."
+                    .to_owned(),
+            );
+        }
         let pass = env::var("SHARBH_PFX_PASS").unwrap_or_default();
         for bin in bins {
             let mut cs = Command::new("signtool");
@@ -105,7 +118,7 @@ pub fn package_triple(
                 "/p",
                 &pass,
                 "/tr",
-                "http://timestamp.digicert.com",
+                "https://timestamp.digicert.com",
                 "/td",
                 "SHA256",
             ])
@@ -127,7 +140,7 @@ pub fn package_triple(
         } else {
             // Stage CLI-only WiX manifest outside scripts/ to keep repo layout clean.
             let tmp_wxs = opts.out_dir.join(format!(".tmp-sharbh-cli-{triple}.wxs"));
-            fs::write(&tmp_wxs, render_cli_wxs(bins))
+            fs::write(&tmp_wxs, render_cli_wxs(bins)?)
                 .map_err(|e| format!("Cannot write {}: {e}", tmp_wxs.display()))?;
             tmp_wxs
         };
@@ -171,6 +184,7 @@ pub fn package_triple(
 }
 
 pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), String> {
+    deb::validate_package_version(version)?;
     let desktop = has_desktop_crates(repo_root);
     let bins_list = if desktop {
         V01_DESKTOP_BINS.join(" ")

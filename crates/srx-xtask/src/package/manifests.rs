@@ -80,6 +80,7 @@ pub fn assemble_dir_with_published_at(
         return Ok(());
     }
 
+    deb::validate_package_version(version)?;
     fs::create_dir_all(out_dir).map_err(|e| format!("Cannot create {}: {e}", out_dir.display()))?;
     let artifacts = scan_artifacts(out_dir)?;
 
@@ -150,6 +151,12 @@ pub fn assemble_dir_with_published_at(
                 .map(str::to_owned)
         })
         .unwrap_or_else(|| "unreleased".to_owned());
+    if published_at
+        .chars()
+        .any(|c| c.is_control() || is_bidi_control(c))
+    {
+        return Err("published_at contains forbidden control or Bidi characters.".to_owned());
+    }
     let release_json = render_release_manifest_json(version, &artifacts, &published_at);
     let releases_dir = out_dir.join("releases");
     fs::create_dir_all(&releases_dir)
@@ -216,7 +223,11 @@ pub fn scan_artifacts(out_dir: &Path) -> Result<BTreeMap<String, ArtifactEntry>,
         fs::read_dir(out_dir).map_err(|e| format!("Cannot read {}: {e}", out_dir.display()))?;
     for entry in entries.flatten() {
         let path = entry.path();
-        if !path.is_file() {
+        let meta = match fs::symlink_metadata(&path) {
+            Ok(m) => m,
+            Err(_) => continue,
+        };
+        if !meta.file_type().is_file() {
             continue;
         }
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
@@ -235,7 +246,7 @@ pub fn scan_artifacts(out_dir: &Path) -> Result<BTreeMap<String, ArtifactEntry>,
         {
             continue;
         }
-        let bytes = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        let bytes = meta.len();
         let sha256 =
             sha256_file(&path).map_err(|e| format!("Cannot hash {}: {e}", path.display()))?;
         let (kind, target) = classify_artifact(name);
@@ -754,23 +765,52 @@ pub fn render_release_manifest_yaml(
 ) -> String {
     let mut out = String::new();
     out.push_str("schema_version: 1\n");
-    out.push_str(&format!("version: \"{version}\"\n"));
-    out.push_str(&format!("tag: \"v{version}\"\n"));
-    out.push_str(&format!("repository: \"{REPO_URL}\"\n"));
+    out.push_str(&format!("version: \"{}\"\n", yaml_escape(version)));
+    out.push_str(&format!("tag: \"v{}\"\n", yaml_escape(version)));
+    out.push_str(&format!("repository: \"{}\"\n", yaml_escape(REPO_URL)));
     out.push_str("binaries:\n");
     for bin in V01_CLI_BINS {
-        out.push_str(&format!("  - \"{bin}\"\n"));
+        out.push_str(&format!("  - \"{}\"\n", yaml_escape(bin)));
     }
     out.push_str("artifacts:\n");
     for entry in artifacts.values() {
         out.push_str(&format!(
             "  - name: \"{}\"\n    kind: \"{}\"\n    target: \"{}\"\n    bytes: {}\n    sha256: \"{}\"\n",
-            entry.name, entry.kind, entry.target, entry.bytes, entry.sha256
+            yaml_escape(&entry.name),
+            yaml_escape(&entry.kind),
+            yaml_escape(&entry.target),
+            entry.bytes,
+            yaml_escape(&entry.sha256)
         ));
     }
     out.push_str("manifests:\n");
     for rel in manifest_paths {
-        out.push_str(&format!("  - \"{rel}\"\n"));
+        out.push_str(&format!("  - \"{}\"\n", yaml_escape(rel)));
+    }
+    out
+}
+
+fn is_bidi_control(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn yaml_escape(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) <= 0x1F => {
+                out.push_str(&format!("\\x{:02x}", c as u32));
+            }
+            c => out.push(c),
+        }
     }
     out
 }
@@ -784,6 +824,11 @@ fn json_escape(input: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
+            '\u{2028}' => out.push_str("\\u2028"),
+            '\u{2029}' => out.push_str("\\u2029"),
+            c if (c as u32) <= 0x1F => {
+                out.push_str(&format!("\\u{:04x}", c as u32));
+            }
             c => out.push(c),
         }
     }

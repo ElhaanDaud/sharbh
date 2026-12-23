@@ -449,3 +449,197 @@ fn bench_http_json_and_file_hardening() {
         let _ = fs::remove_dir_all(&dir);
     }
 }
+
+#[test]
+fn package_deb_and_rpm_hardening() {
+    use srx_xtask::package::deb::{build_deb, write_ar_archive};
+    use srx_xtask::package::rpm::build_rpm_pure_rust;
+
+    let dir = temp_dir("deb-rpm");
+    let ar_out = dir.join("test.ar");
+    for bad_name in ["", "this-name-is-way-too-long", "bad name", "a\nb", "café"] {
+        assert!(
+            write_ar_archive(&ar_out, &[(bad_name, b"ok")]).is_err(),
+            "expected ar member rejection for {bad_name:?}"
+        );
+    }
+    if let Err(e) = write_ar_archive(&ar_out, &[("debian-binary", b"2.0\n"), ("odd", b"1")]) {
+        panic!("valid write_ar_archive failed: {e}");
+    }
+    let ar_bytes = fs::read(&ar_out).unwrap_or_default();
+    // 8-byte magic + (60 + 4) + (60 + 1 + 1 pad) = 134
+    assert_eq!(ar_bytes.len(), 134);
+    assert_eq!(&ar_bytes[..8], b"!<arch>\n");
+    assert_eq!(&ar_bytes[66..68], b"`\n");
+    assert_eq!(&ar_bytes[130..132], b"`\n");
+
+    let stage = dir.join("stage");
+    let _ = fs::create_dir_all(stage.join("usr/bin"));
+    let _ = fs::write(stage.join("usr/bin/srx"), b"binary-bytes");
+
+    for bad_ver in ["0.0.1\nEvil: 1", "0.0.1\"foo", " 0.0.1", "01.0.0"] {
+        assert!(build_deb(&stage, &dir.join("bad.deb"), bad_ver, "amd64").is_err());
+        assert!(build_rpm_pure_rust(&stage, &dir.join("bad.rpm"), bad_ver, "x86_64").is_err());
+    }
+    for bad_arch in ["", "-evil", "amd64\nProvides: root", "x86 64"] {
+        assert!(build_deb(&stage, &dir.join("bad.deb"), "0.0.1", bad_arch).is_err());
+        assert!(build_rpm_pure_rust(&stage, &dir.join("bad.rpm"), "0.0.1", bad_arch).is_err());
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+
+        let secret = dir.join("SECRET_SENTINEL");
+        let _ = fs::write(&secret, b"TOP_SECRET_VALUE");
+        let _ = symlink(&secret, stage.join("usr/bin/leaked"));
+
+        let rpm_out = dir.join("clean.rpm");
+        if let Err(e) = build_rpm_pure_rust(&stage, &rpm_out, "0.0.1", "x86_64") {
+            panic!("build_rpm_pure_rust failed: {e}");
+        }
+        let rpm_bytes = fs::read(&rpm_out).unwrap_or_default();
+        assert!(!rpm_bytes.windows(6).any(|w| w == b"leaked"));
+
+        let deb_out = dir.join("clean.deb");
+        if let Err(e) = build_deb(&stage, &deb_out, "0.0.1", "amd64") {
+            panic!("build_deb failed: {e}");
+        }
+        assert!(deb_out.is_file());
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn package_linux_macos_tv_web_hardening() {
+    use srx_xtask::package::linux::{has_forbidden_ldd_libs, parse_glibc_violations};
+    use srx_xtask::package::macos::validate_tar_listing;
+    use srx_xtask::package::tv::rustc_meets_min_version;
+    use srx_xtask::package::web::has_forbidden_web_deps;
+
+    let bad_glibc = parse_glibc_violations("GLIBC_2.35 GLIBC_2.35.0 GLIBC_2.35.1 GLIBC_3.0");
+    assert_eq!(
+        bad_glibc,
+        vec!["GLIBC_2.35.1".to_owned(), "GLIBC_3.0".to_owned()]
+    );
+    assert!(parse_glibc_violations("GLIBC_2.17 GLIBC_2.35 GLIBC_2.35.0").is_empty());
+
+    assert!(has_forbidden_ldd_libs(
+        "libcrypto.so.3 => /lib/libcrypto.so.3"
+    ));
+    assert!(has_forbidden_ldd_libs("LibSSL.so.3 => /lib/LibSSL.so.3"));
+    assert!(!has_forbidden_ldd_libs("libc.so.6 => /lib/libc.so.6"));
+
+    assert!(validate_tar_listing("srx\nshare/doc/NOTICE\n").is_ok());
+    for bad_tar in ["/etc/passwd\n", "../evil\n", "a/../../b\n", "ok\x00evil\n"] {
+        assert!(
+            validate_tar_listing(bad_tar).is_err(),
+            "expected tar rejection for {bad_tar:?}"
+        );
+    }
+
+    assert!(rustc_meets_min_version(
+        "rustc 1.95.0 (abcd 2026-01-01)",
+        1,
+        95
+    ));
+    assert!(rustc_meets_min_version("rustc 1.96.0-nightly", 1, 95));
+    assert!(rustc_meets_min_version("rustc 2.0.0", 1, 95));
+    assert!(!rustc_meets_min_version("rustc 1.94.9", 1, 95));
+    assert!(!rustc_meets_min_version("invalid output", 1, 95));
+
+    assert!(has_forbidden_web_deps("wgpu-core v24.0.0\n"));
+    assert!(has_forbidden_web_deps("tree-sitter-rust v0.23.0\n"));
+    assert!(has_forbidden_web_deps("vello_encoding v0.1.0\n"));
+    assert!(!has_forbidden_web_deps("web-sys v0.3.77\nsrx-web v0.0.1\n"));
+
+    #[cfg(unix)]
+    {
+        use srx_xtask::package::web::measure_gzip_payload;
+        use std::os::unix::fs::symlink;
+
+        let dir = temp_dir("web-symlink");
+        let real = dir.join("real.js");
+        let _ = fs::write(&real, b"console.log('ok');");
+        let _ = symlink(&real, dir.join("evil.js"));
+        assert!(measure_gzip_payload(&dir).is_err());
+
+        let wasm_dir = temp_dir("web-wasm-symlink");
+        let real_w = wasm_dir.join("real.wasm");
+        let _ = fs::write(&real_w, b"\x00asm\x01\x00\x00\x00");
+        let _ = symlink(&real_w, wasm_dir.join("evil.wasm"));
+        assert!(measure_gzip_payload(&wasm_dir).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&wasm_dir);
+    }
+}
+
+#[test]
+fn package_manifests_escaping_and_symlink_hardening() {
+    use srx_xtask::package::manifests::{
+        ArtifactEntry, assemble_dir_with_published_at, render_release_manifest_json,
+        render_release_manifest_yaml,
+    };
+    use std::collections::BTreeMap;
+
+    let mut artifacts = BTreeMap::new();
+    artifacts.insert(
+        "evil".to_owned(),
+        ArtifactEntry {
+            name: "srx\"\n\x00\x1b\x08\u{2028}\\.tar.gz".to_owned(),
+            kind: "cli-archive".to_owned(),
+            target: "x86_64-unknown-linux-gnu".to_owned(),
+            bytes: 42,
+            sha256: "abc123".to_owned(),
+        },
+    );
+
+    let json = render_release_manifest_json("0.0.1", &artifacts, "2026-12-23\x1b\u{2028}");
+    assert!(json.contains("\\u0000"));
+    assert!(json.contains("\\u001b"));
+    assert!(json.contains("\\u0008"));
+    assert!(json.contains("\\u2028"));
+    assert!(json.contains("\\\""));
+    assert!(json.contains("\\\\"));
+    assert!(!json.contains('\x00'));
+    assert!(!json.contains('\x1b'));
+
+    let yaml = render_release_manifest_yaml("0.0.1", &artifacts, &["manifests/\"bad\n\\path"]);
+    assert!(yaml.contains("\\\""));
+    assert!(yaml.contains("\\\\"));
+    assert!(yaml.contains("\\n"));
+    assert!(yaml.contains("\\x00"));
+    assert!(yaml.contains("\\x1b"));
+
+    let dir = temp_dir("manifests");
+    assert!(
+        assemble_dir_with_published_at("0.0.1\"\nRUN evil", &dir, false, Some("2026-12-23"))
+            .is_err()
+    );
+    assert!(
+        assemble_dir_with_published_at("0.0.1", &dir, false, Some("2026-12-23\x1b[31m")).is_err()
+    );
+
+    #[cfg(unix)]
+    {
+        use srx_xtask::package::manifests::scan_artifacts;
+        use std::os::unix::fs::symlink;
+
+        let scan_dir = dir.join("scan");
+        let _ = fs::create_dir_all(&scan_dir);
+        let reg = scan_dir.join("sharbh-cli-v0.0.1-x86_64-unknown-linux-gnu.tar.gz");
+        let _ = fs::write(&reg, b"archive");
+        let _ = symlink(&reg, scan_dir.join("escaped.tar.gz"));
+
+        let scanned = match scan_artifacts(&scan_dir) {
+            Ok(s) => s,
+            Err(e) => panic!("scan_artifacts failed: {e}"),
+        };
+        assert!(scanned.contains_key("sharbh-cli-v0.0.1-x86_64-unknown-linux-gnu.tar.gz"));
+        assert!(!scanned.contains_key("escaped.tar.gz"));
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}

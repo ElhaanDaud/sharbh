@@ -45,6 +45,7 @@ const RPMTAG_PAYLOADFLAGS: u32 = 1126;
 const RPMTAG_FILEDIGESTALGO: u32 = 5011;
 
 const PGPHASHALGO_SHA256: i32 = 8;
+const MAX_RPM_DEPTH: usize = 32;
 
 #[derive(Clone)]
 struct Entry {
@@ -78,7 +79,7 @@ impl HeaderBuilder {
         self.tags.insert(tag, val);
     }
 
-    fn encode(&self) -> Vec<u8> {
+    fn encode(&self) -> Result<Vec<u8>, String> {
         let mut index = Vec::with_capacity(self.tags.len() * 16);
         let mut store = Vec::new();
 
@@ -86,42 +87,67 @@ impl HeaderBuilder {
             let (ty, count) = match val {
                 HeaderVal::Int16Array(vals) => {
                     pad_to_align(&mut store, 2);
-                    let offset = store.len() as u32;
+                    let offset = u32::try_from(store.len())
+                        .map_err(|_| "RPM header store exceeds u32 limit.".to_owned())?;
                     for v in vals {
                         store.extend_from_slice(&v.to_be_bytes());
                     }
-                    (RPM_TYPE_INT16, vals.len() as u32).pipe_entry(&mut index, tag, offset)
+                    let count = u32::try_from(vals.len())
+                        .map_err(|_| "RPM INT16 array exceeds u32 limit.".to_owned())?;
+                    (RPM_TYPE_INT16, count).pipe_entry(&mut index, tag, offset)
                 }
                 HeaderVal::Int32(v) => {
                     pad_to_align(&mut store, 4);
-                    let offset = store.len() as u32;
+                    let offset = u32::try_from(store.len())
+                        .map_err(|_| "RPM header store exceeds u32 limit.".to_owned())?;
                     store.extend_from_slice(&v.to_be_bytes());
                     (RPM_TYPE_INT32, 1u32).pipe_entry(&mut index, tag, offset)
                 }
                 HeaderVal::Int32Array(vals) => {
                     pad_to_align(&mut store, 4);
-                    let offset = store.len() as u32;
+                    let offset = u32::try_from(store.len())
+                        .map_err(|_| "RPM header store exceeds u32 limit.".to_owned())?;
                     for v in vals {
                         store.extend_from_slice(&v.to_be_bytes());
                     }
-                    (RPM_TYPE_INT32, vals.len() as u32).pipe_entry(&mut index, tag, offset)
+                    let count = u32::try_from(vals.len())
+                        .map_err(|_| "RPM INT32 array exceeds u32 limit.".to_owned())?;
+                    (RPM_TYPE_INT32, count).pipe_entry(&mut index, tag, offset)
                 }
                 HeaderVal::String(s) => {
-                    let offset = store.len() as u32;
+                    if s.as_bytes().contains(&0) {
+                        return Err(format!("RPM string tag {tag} contains embedded NUL byte."));
+                    }
+                    let offset = u32::try_from(store.len())
+                        .map_err(|_| "RPM header store exceeds u32 limit.".to_owned())?;
                     store.extend_from_slice(s.as_bytes());
                     store.push(0);
                     (RPM_TYPE_STRING, 1u32).pipe_entry(&mut index, tag, offset)
                 }
                 HeaderVal::StringArray(vals) => {
-                    let offset = store.len() as u32;
+                    let offset = u32::try_from(store.len())
+                        .map_err(|_| "RPM header store exceeds u32 limit.".to_owned())?;
                     for s in vals {
+                        if s.as_bytes().contains(&0) {
+                            return Err(format!(
+                                "RPM string array tag {tag} contains embedded NUL byte."
+                            ));
+                        }
                         store.extend_from_slice(s.as_bytes());
                         store.push(0);
                     }
-                    (RPM_TYPE_STRING_ARRAY, vals.len() as u32).pipe_entry(&mut index, tag, offset)
+                    let count = u32::try_from(vals.len())
+                        .map_err(|_| "RPM string array exceeds u32 limit.".to_owned())?;
+                    (RPM_TYPE_STRING_ARRAY, count).pipe_entry(&mut index, tag, offset)
                 }
                 HeaderVal::I18nString(s) => {
-                    let offset = store.len() as u32;
+                    if s.as_bytes().contains(&0) {
+                        return Err(format!(
+                            "RPM i18n string tag {tag} contains embedded NUL byte."
+                        ));
+                    }
+                    let offset = u32::try_from(store.len())
+                        .map_err(|_| "RPM header store exceeds u32 limit.".to_owned())?;
                     store.extend_from_slice(s.as_bytes());
                     store.push(0);
                     (RPM_TYPE_I18NSTRING, 1u32).pipe_entry(&mut index, tag, offset)
@@ -130,13 +156,17 @@ impl HeaderBuilder {
             let _ = (ty, count);
         }
 
+        let tag_count = u32::try_from(self.tags.len())
+            .map_err(|_| "RPM header tag count exceeds u32 limit.".to_owned())?;
+        let store_len = u32::try_from(store.len())
+            .map_err(|_| "RPM header store exceeds u32 limit.".to_owned())?;
         let mut out = Vec::with_capacity(16 + index.len() + store.len());
         out.extend_from_slice(&RPM_HEADER_MAGIC);
-        out.extend_from_slice(&(self.tags.len() as u32).to_be_bytes());
-        out.extend_from_slice(&(store.len() as u32).to_be_bytes());
+        out.extend_from_slice(&tag_count.to_be_bytes());
+        out.extend_from_slice(&store_len.to_be_bytes());
         out.extend_from_slice(&index);
         out.extend_from_slice(&store);
-        out
+        Ok(out)
     }
 }
 
@@ -161,7 +191,18 @@ fn pad_to_align(buf: &mut Vec<u8>, align: usize) {
     }
 }
 
-fn collect_entries(root: &Path, current: &Path, out: &mut Vec<Entry>) -> Result<(), String> {
+fn collect_entries(
+    root: &Path,
+    current: &Path,
+    depth: usize,
+    out: &mut Vec<Entry>,
+) -> Result<(), String> {
+    if depth > MAX_RPM_DEPTH {
+        return Err(format!(
+            "RPM stage directory depth limit ({MAX_RPM_DEPTH}) exceeded at {}.",
+            current.display()
+        ));
+    }
     let mut dir_items: Vec<_> = fs::read_dir(current)
         .map_err(|e| format!("Cannot read {}: {e}", current.display()))?
         .flatten()
@@ -173,25 +214,35 @@ fn collect_entries(root: &Path, current: &Path, out: &mut Vec<Entry>) -> Result<
         let rel = path
             .strip_prefix(root)
             .map_err(|e| format!("Cannot strip prefix {}: {e}", path.display()))?;
-        let rel_str = rel
-            .components()
-            .map(|c| c.as_os_str().to_string_lossy().into_owned())
-            .collect::<Vec<_>>()
-            .join("/");
+        let mut parts = Vec::new();
+        for comp in rel.components() {
+            let s = comp.as_os_str().to_string_lossy();
+            if s.as_bytes().contains(&0) || s == ".." {
+                return Err(format!(
+                    "RPM stage contains invalid path component in {}.",
+                    rel.display()
+                ));
+            }
+            parts.push(s.into_owned());
+        }
+        let rel_str = parts.join("/");
         if rel_str.is_empty() {
             continue;
         }
         let meta = fs::symlink_metadata(&path)
             .map_err(|e| format!("Cannot stat {}: {e}", path.display()))?;
-        if meta.is_dir() {
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.file_type().is_dir() {
             out.push(Entry {
                 rel_path: rel_str,
                 is_dir: true,
                 mode: 0o040755,
                 data: Vec::new(),
             });
-            collect_entries(root, &path, out)?;
-        } else if meta.is_file() {
+            collect_entries(root, &path, depth + 1, out)?;
+        } else if meta.file_type().is_file() {
             let mode = if rel_str.starts_with("usr/bin/") {
                 0o100755
             } else {
@@ -210,14 +261,26 @@ fn collect_entries(root: &Path, current: &Path, out: &mut Vec<Entry>) -> Result<
     Ok(())
 }
 
-fn write_cpio_entry(out: &mut Vec<u8>, ino: u32, mode: u32, nlink: u32, name: &str, data: &[u8]) {
-    let namesize = name.len() + 1;
+fn write_cpio_entry(
+    out: &mut Vec<u8>,
+    ino: u32,
+    mode: u32,
+    nlink: u32,
+    name: &str,
+    data: &[u8],
+) -> Result<(), String> {
+    if name.as_bytes().contains(&0) {
+        return Err("CPIO entry name contains embedded NUL byte.".to_owned());
+    }
+    let namesize = u32::try_from(name.len().saturating_add(1))
+        .map_err(|_| "CPIO entry name exceeds u32 limit.".to_owned())?;
+    let filesize = u32::try_from(data.len())
+        .map_err(|_| format!("CPIO entry '{name}' exceeds u32 size limit."))?;
     let header = format!(
         "070701{ino:08X}{mode:08X}{uid:08X}{gid:08X}{nlink:08X}{mtime:08X}{filesize:08X}{devmaj:08X}{devmin:08X}{rdevmaj:08X}{rdevmin:08X}{namesize:08X}{check:08X}",
         uid = 0u32,
         gid = 0u32,
         mtime = 0u32,
-        filesize = data.len() as u32,
         devmaj = 0u32,
         devmin = 0u32,
         rdevmaj = 0u32,
@@ -230,12 +293,14 @@ fn write_cpio_entry(out: &mut Vec<u8>, ino: u32, mode: u32, nlink: u32, name: &s
     pad_to_align(out, 4);
     out.extend_from_slice(data);
     pad_to_align(out, 4);
+    Ok(())
 }
 
-fn build_cpio_payload(entries: &[Entry]) -> Vec<u8> {
+fn build_cpio_payload(entries: &[Entry]) -> Result<Vec<u8>, String> {
     let mut cpio = Vec::new();
     for (idx, entry) in entries.iter().enumerate() {
-        let ino = (idx + 1) as u32;
+        let ino = u32::try_from(idx.saturating_add(1))
+            .map_err(|_| "CPIO inode counter exceeds u32 limit.".to_owned())?;
         let name = format!("./{}", entry.rel_path);
         let nlink = if entry.is_dir { 2 } else { 1 };
         write_cpio_entry(
@@ -245,10 +310,10 @@ fn build_cpio_payload(entries: &[Entry]) -> Vec<u8> {
             nlink,
             &name,
             &entry.data,
-        );
+        )?;
     }
-    write_cpio_entry(&mut cpio, 0, 0, 1, "TRAILER!!!", &[]);
-    cpio
+    write_cpio_entry(&mut cpio, 0, 0, 1, "TRAILER!!!", &[])?;
+    Ok(cpio)
 }
 
 fn gzip_compress(data: &[u8]) -> Result<Vec<u8>, String> {
@@ -309,9 +374,11 @@ pub fn build_rpm_pure_rust(
     version: &str,
     rpm_arch: &str,
 ) -> Result<(), String> {
+    super::deb::validate_package_version(version)?;
+    super::deb::validate_arch_token(rpm_arch)?;
     let (rpm_ver, rpm_rel) = semver_to_rpm_version_release(version);
     let mut entries = Vec::new();
-    collect_entries(stage_root, stage_root, &mut entries)?;
+    collect_entries(stage_root, stage_root, 0, &mut entries)?;
     if entries.is_empty() {
         return Err(format!(
             "Cannot build RPM from empty stage directory {}.",
@@ -319,7 +386,7 @@ pub fn build_rpm_pure_rust(
         ));
     }
 
-    let cpio_raw = build_cpio_payload(&entries);
+    let cpio_raw = build_cpio_payload(&entries)?;
     let payload_gz = gzip_compress(&cpio_raw)?;
 
     let mut dir_map: BTreeMap<String, i32> = BTreeMap::new();
@@ -342,7 +409,8 @@ pub fn build_rpm_pure_rust(
         let dir_idx = match dir_map.get(&dir_str) {
             Some(&idx) => idx,
             None => {
-                let idx = dir_names.len() as i32;
+                let idx = i32::try_from(dir_names.len())
+                    .map_err(|_| "RPM directory count exceeds i32 limit.".to_owned())?;
                 dir_names.push(dir_str.clone());
                 dir_map.insert(dir_str, idx);
                 idx
@@ -354,9 +422,17 @@ pub fn build_rpm_pure_rust(
             file_sizes.push(0);
             file_digests.push(String::new());
         } else {
-            let sz = entry.data.len() as i64;
-            total_size += sz;
-            file_sizes.push(i32::try_from(entry.data.len()).unwrap_or(i32::MAX));
+            let sz = i64::try_from(entry.data.len())
+                .map_err(|_| format!("RPM entry '{}' exceeds i64 size limit.", entry.rel_path))?;
+            total_size = total_size
+                .checked_add(sz)
+                .ok_or_else(|| "RPM total size overflows i64.".to_owned())?;
+            file_sizes.push(i32::try_from(entry.data.len()).map_err(|_| {
+                format!(
+                    "RPM entry '{}' exceeds 32-bit header size limit.",
+                    entry.rel_path
+                )
+            })?);
             file_digests.push(sha256_hex(&entry.data));
         }
         file_modes.push(entry.mode);
@@ -364,6 +440,9 @@ pub fn build_rpm_pure_rust(
         file_users.push("root".to_owned());
         file_groups.push("root".to_owned());
     }
+
+    let total_size_i32 = i32::try_from(total_size)
+        .map_err(|_| "RPM total size exceeds 32-bit header limit.".to_owned())?;
 
     let mut hdr = HeaderBuilder::new();
     hdr.insert(RPMTAG_NAME, HeaderVal::String("sharbh".to_owned()));
@@ -379,10 +458,7 @@ pub fn build_rpm_pure_rust(
             "Pure-Rust daemon, sandbox, PTY, CLI, TUI, and agent workspace binaries.".to_owned(),
         ),
     );
-    hdr.insert(
-        RPMTAG_SIZE,
-        HeaderVal::Int32(i32::try_from(total_size).unwrap_or(i32::MAX)),
-    );
+    hdr.insert(RPMTAG_SIZE, HeaderVal::Int32(total_size_i32));
     hdr.insert(RPMTAG_LICENSE, HeaderVal::String("MIT".to_owned()));
     hdr.insert(
         RPMTAG_GROUP,
@@ -410,17 +486,23 @@ pub fn build_rpm_pure_rust(
     );
     hdr.insert(RPMTAG_PAYLOADFLAGS, HeaderVal::String("9".to_owned()));
     hdr.insert(RPMTAG_FILEDIGESTALGO, HeaderVal::Int32(PGPHASHALGO_SHA256));
-    let header_bytes = hdr.encode();
+    let header_bytes = hdr.encode()?;
 
     let header_sha256 = sha256_hex(&header_bytes);
-    let combined_size = i32::try_from(header_bytes.len() + payload_gz.len()).unwrap_or(i32::MAX);
-    let payload_size = i32::try_from(cpio_raw.len()).unwrap_or(i32::MAX);
+    let combined_len = header_bytes
+        .len()
+        .checked_add(payload_gz.len())
+        .ok_or_else(|| "RPM combined size overflows usize.".to_owned())?;
+    let combined_size = i32::try_from(combined_len)
+        .map_err(|_| "RPM combined size exceeds 32-bit header limit.".to_owned())?;
+    let payload_size = i32::try_from(cpio_raw.len())
+        .map_err(|_| "RPM payload size exceeds 32-bit header limit.".to_owned())?;
 
     let mut sig = HeaderBuilder::new();
     sig.insert(RPMSIGTAG_SHA256, HeaderVal::String(header_sha256));
     sig.insert(RPMSIGTAG_SIZE, HeaderVal::Int32(combined_size));
     sig.insert(RPMSIGTAG_PAYLOADSIZE, HeaderVal::Int32(payload_size));
-    let mut sig_bytes = sig.encode();
+    let mut sig_bytes = sig.encode()?;
     pad_to_align(&mut sig_bytes, 8);
 
     let nevra = format!("sharbh-{rpm_ver}-{rpm_rel}.{rpm_arch}");
