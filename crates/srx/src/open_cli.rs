@@ -6,9 +6,12 @@
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::io::Read;
+use srx_policy::{ActorPrincipal, FileMeta, PathCheckFs, PathPolicyError};
+use srx_sys::{ConfinedDir, NativeFs, OsFs};
+use std::io::{IsTerminal, Read};
 use std::net::Ipv6Addr;
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 /// Maximum UTF-8 bytes read from stdin when `-` is passed (`4 MiB`).
 pub const MAX_OPEN_STDIN_BYTES: usize = 4 * 1024 * 1024;
@@ -75,6 +78,368 @@ pub struct OpenDispatchPlan {
     pub new_window: bool,
     pub diff_pair: Option<(OpenTarget, OpenTarget)>,
     pub diff_pairs: Vec<(OpenTarget, OpenTarget)>,
+}
+
+/// Exit outcome returned when `srx --wait` completes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaitCloseOutcome {
+    CleanClose,
+    ForcedDiscard,
+    Signaled(i32),
+    Crashed,
+}
+
+impl WaitCloseOutcome {
+    /// Maps a `--wait` completion state to a distinct POSIX exit code.
+    pub const fn exit_code(self) -> u8 {
+        match self {
+            Self::CleanClose => 0,
+            Self::ForcedDiscard => 3,
+            Self::Crashed => 70,
+            Self::Signaled(sig) => {
+                let raw = 128i32.saturating_add(sig);
+                if raw > 0 && raw <= 255 {
+                    raw as u8
+                } else {
+                    130
+                }
+            }
+        }
+    }
+
+    /// Maps an `srxd` `EditorOpenResponse.error_code` to an initial wait outcome.
+    pub const fn from_open_error_code(code: u32) -> Self {
+        match code {
+            0 => Self::CleanClose,
+            3 => Self::ForcedDiscard,
+            70 => Self::Crashed,
+            c if c >= 128 => Self::Signaled((c - 128) as i32),
+            _ => Self::Crashed,
+        }
+    }
+}
+
+/// Pure-Rust OS adapter implementing [`PathCheckFs`] via `srx-sys`.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct OsPathCheckFs;
+
+impl PathCheckFs for OsPathCheckFs {
+    fn open_nofollow_nonblock_regular(&self, path: &Path) -> Result<FileMeta, PathPolicyError> {
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let file_name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .ok_or_else(|| PathPolicyError::Denied("invalid target file name".to_owned()))?;
+        let confined =
+            ConfinedDir::open(parent).map_err(|_| PathPolicyError::SymlinkOrTraversal)?;
+        let meta =
+            std::fs::symlink_metadata(path).map_err(|e| PathPolicyError::Io(e.to_string()))?;
+        if meta.file_type().is_symlink() {
+            return Err(PathPolicyError::SymlinkOrTraversal);
+        }
+        let file = NativeFs
+            .open_read_nofollow_under(&confined, file_name)
+            .map_err(|_| PathPolicyError::NotRegularFile)?;
+        let fmeta = file
+            .metadata()
+            .map_err(|e| PathPolicyError::Io(e.to_string()))?;
+        #[cfg(unix)]
+        let (owner_uid, dev, ino) = {
+            use std::os::unix::fs::MetadataExt;
+            (fmeta.uid(), fmeta.dev(), fmeta.ino())
+        };
+        #[cfg(not(unix))]
+        let (owner_uid, dev, ino) = (0u32, 0u64, 0u64);
+        Ok(FileMeta {
+            is_regular: fmeta.file_type().is_file(),
+            owner_uid,
+            dev,
+            ino,
+            size: fmeta.len(),
+        })
+    }
+
+    fn read_small_regular(
+        &self,
+        path: &Path,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>, PathPolicyError> {
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let file_name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .ok_or_else(|| PathPolicyError::Denied("invalid target file name".to_owned()))?;
+        let confined =
+            ConfinedDir::open(parent).map_err(|_| PathPolicyError::SymlinkOrTraversal)?;
+        NativeFs
+            .read_capped_under(&confined, file_name, max_bytes as u64)
+            .map_err(|e| PathPolicyError::Io(e.to_string()))
+    }
+
+    fn current_uid(&self) -> u32 {
+        #[cfg(unix)]
+        {
+            srx_sandbox::current_euid().unwrap_or(u32::MAX)
+        }
+        #[cfg(not(unix))]
+        {
+            0
+        }
+    }
+}
+
+fn rel_for_policy(path: &Path) -> String {
+    let raw = path.to_string_lossy();
+    let trimmed = raw.trim();
+    if let Some(idx) = trimmed.find("/.git/") {
+        return trimmed[idx + 1..].to_owned();
+    }
+    if let Some(idx) = trimmed.find("/.ssh/") {
+        return trimmed[idx + 1..].to_owned();
+    }
+    if let Some(rest) = trimmed.strip_prefix("./") {
+        return rest.to_owned();
+    }
+    trimmed.to_owned()
+}
+
+fn check_linked_worktree_ancestor(path: &Path) -> Result<(), String> {
+    let raw = path.to_string_lossy();
+    let Some(idx) = raw.find("/.git/") else {
+        return Ok(());
+    };
+    let dot_git = Path::new(&raw[..idx + 5]);
+    let target_rel = &raw[idx + 6..];
+    if let Ok(meta) = std::fs::symlink_metadata(dot_git)
+        && meta.file_type().is_file()
+    {
+        srx_policy::validate_linked_worktree_gitfile(&OsPathCheckFs, dot_git, target_rel).map_err(
+            |e| {
+                format!(
+                    "linked worktree validation failed for `{}`: {e}",
+                    path.display()
+                )
+            },
+        )?;
+    }
+    Ok(())
+}
+
+/// Validates one local open target with `O_NOFOLLOW | O_NONBLOCK`, regular-file, and policy checks.
+pub fn validate_local_open_target(path: &Path) -> Result<(), String> {
+    let policy_rel = rel_for_policy(path);
+    if srx_policy::is_protected_write_path(&policy_rel, ActorPrincipal::HumanExplicitCli) {
+        return Err(format!(
+            "protected path rejected for CLI open: `{}`",
+            path.display()
+        ));
+    }
+    check_linked_worktree_ancestor(path)?;
+
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() {
+                return Err(format!("symlink target rejected: `{}`", path.display()));
+            }
+            if meta.file_type().is_dir() {
+                return Ok(());
+            }
+            let parent = path
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."));
+            let file_name = path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .ok_or_else(|| format!("invalid target file name: `{}`", path.display()))?;
+            let confined = ConfinedDir::open(parent)
+                .map_err(|e| format!("invalid target parent `{}`: {e}", parent.display()))?;
+            let file = NativeFs
+                .open_read_nofollow_under(&confined, file_name)
+                .map_err(|e| format!("cannot open regular target `{}`: {e}", path.display()))?;
+            let fmeta = file
+                .metadata()
+                .map_err(|e| format!("stat target `{}`: {e}", path.display()))?;
+            if !fmeta.file_type().is_file() {
+                return Err(format!("non-regular target rejected: `{}`", path.display()));
+            }
+            Ok(())
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty())
+                && let Ok(pmeta) = std::fs::symlink_metadata(parent)
+                && pmeta.file_type().is_symlink()
+            {
+                return Err(format!(
+                    "symlink parent directory rejected: `{}`",
+                    parent.display()
+                ));
+            }
+            Ok(())
+        }
+        Err(err) => Err(format!("cannot inspect target `{}`: {err}", path.display())),
+    }
+}
+
+fn collect_open_request_paths(plan: &OpenDispatchPlan) -> (Vec<String>, Option<u32>, Option<u32>) {
+    let mut paths = Vec::new();
+    let mut first_line = None;
+    let mut first_col = None;
+    for target in &plan.targets {
+        match target {
+            OpenTarget::LocalFile { path, line, col } => {
+                if first_line.is_none() {
+                    first_line = line.and_then(|v| u32::try_from(v).ok());
+                }
+                if first_col.is_none() {
+                    first_col = col.and_then(|v| u32::try_from(v).ok());
+                }
+                paths.push(path.clone());
+            }
+            OpenTarget::Stdin => paths.push("-".to_owned()),
+            OpenTarget::SshRemote { host, path, .. } => paths.push(format!("ssh://{host}{path}")),
+        }
+    }
+    for (left, right) in &plan.diff_pairs {
+        if let OpenTarget::LocalFile { path, .. } = left {
+            paths.push(path.clone());
+        }
+        if let OpenTarget::LocalFile { path, .. } = right {
+            paths.push(path.clone());
+        }
+    }
+    paths.truncate(srx_proto::MAX_EDITOR_OPEN_PATHS);
+    (paths, first_line, first_col)
+}
+
+fn format_wait_handle_hex(id: srx_proto::WaitHandleId) -> String {
+    let mut out = String::with_capacity(32);
+    for b in id.0 {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+/// Validates every target, reads bounded stdin if requested, and optionally dispatches
+/// `CMD_EDITOR_OPEN` to a live `srxd` daemon.
+pub fn execute_open_plan(
+    plan: &OpenDispatchPlan,
+    opts: &UiLaunchOptions,
+    output_format: &str,
+    dispatch_to_daemon: bool,
+) -> Result<ExitCode, String> {
+    for target in &plan.targets {
+        if let OpenTarget::LocalFile { path, .. } = target
+            && let Err(msg) = validate_local_open_target(Path::new(path))
+        {
+            eprintln!("ERROR: {msg}");
+            return Ok(ExitCode::from(2));
+        }
+    }
+    for (left, right) in &plan.diff_pairs {
+        for side in [left, right] {
+            if let OpenTarget::LocalFile { path, .. } = side
+                && let Err(msg) = validate_local_open_target(Path::new(path))
+            {
+                eprintln!("ERROR: {msg}");
+                return Ok(ExitCode::from(2));
+            }
+        }
+    }
+
+    let stdin_capture = if plan.targets.iter().any(|t| matches!(t, OpenTarget::Stdin))
+        && !std::io::stdin().is_terminal()
+    {
+        match read_bounded_stdin() {
+            Ok(cap) => Some(cap),
+            Err(msg) => {
+                eprintln!("ERROR: {msg}");
+                return Ok(ExitCode::from(2));
+            }
+        }
+    } else {
+        None
+    };
+
+    let mut wait_handle_hex = None;
+    let mut exit_code = WaitCloseOutcome::CleanClose.exit_code();
+    if dispatch_to_daemon
+        && let Some(ref state_dir) = opts.state_dir
+        && state_dir.join("client.sock").exists()
+    {
+        let (paths, line, col) = collect_open_request_paths(plan);
+        let req = srx_proto::EditorOpenRequest {
+            paths,
+            line,
+            col,
+            diff: !plan.diff_pairs.is_empty(),
+            add_folder: plan.add_to_window,
+            new_window: plan.new_window,
+            wait: plan.wait,
+            actor_principal: srx_proto::EDITOR_ACTOR_HUMAN_EXPLICIT_CLI,
+        };
+        let resp: srx_proto::EditorOpenResponse = crate::client::rpc_call_structured(
+            state_dir,
+            srx_proto::SocketPlane::Client,
+            srx_proto::CMD_EDITOR_OPEN,
+            &req,
+        )
+        .map_err(|e| format!("editor open RPC failed: {e}"))?;
+        if resp.error_code != 0 {
+            exit_code = WaitCloseOutcome::from_open_error_code(resp.error_code).exit_code();
+        }
+        if let Some(id) = resp.wait_handle_id {
+            wait_handle_hex = Some(format_wait_handle_hex(id));
+        }
+    }
+
+    let ui_argv = build_ui_launch_argv(plan, opts);
+    if output_format.eq_ignore_ascii_case("json") {
+        let mut value =
+            serde_json::to_value(plan).map_err(|e| format!("JSON encode error: {e}"))?;
+        if let Some(obj) = value.as_object_mut() {
+            obj.insert("ui_argv".to_owned(), serde_json::json!(ui_argv));
+            if let Some(ref cap) = stdin_capture {
+                obj.insert("stdin_bytes".to_owned(), serde_json::json!(cap.bytes));
+                obj.insert("stdin_lines".to_owned(), serde_json::json!(cap.lines));
+                obj.insert("stdin_sha256".to_owned(), serde_json::json!(cap.sha256));
+            }
+            if let Some(ref handle) = wait_handle_hex {
+                obj.insert("wait_handle_id".to_owned(), serde_json::json!(handle));
+            }
+        }
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&value).map_err(|e| format!("JSON encode error: {e}"))?
+        );
+    } else {
+        let wait_suffix = wait_handle_hex
+            .map(|h| format!(" wait_handle={h}"))
+            .unwrap_or_default();
+        println!(
+            "open plan: targets={} diffs={} wait={} add={} new={}{}{}",
+            plan.targets.len(),
+            plan.diff_pairs.len(),
+            plan.wait,
+            plan.add_to_window,
+            plan.new_window,
+            stdin_capture
+                .map(|c| format!(
+                    " stdin_bytes={} stdin_lines={} stdin_sha256={}",
+                    c.bytes, c.lines, c.sha256
+                ))
+                .unwrap_or_default(),
+            wait_suffix
+        );
+    }
+    Ok(ExitCode::from(exit_code))
 }
 
 fn is_bidi_or_invisible(c: char) -> bool {
@@ -619,6 +984,67 @@ mod tests {
         assert!(read_bounded_stdin_from(Cursor::new(b"0123456789"), 4).is_err());
         assert!(read_bounded_stdin_from(Cursor::new(b"bad\0byte"), 64).is_err());
         assert!(read_bounded_stdin_from(Cursor::new([0xff_u8, 0xfe]), 64).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn wait_close_outcomes_emit_distinct_exit_codes() {
+        assert_eq!(WaitCloseOutcome::CleanClose.exit_code(), 0);
+        assert_eq!(WaitCloseOutcome::ForcedDiscard.exit_code(), 3);
+        assert_eq!(WaitCloseOutcome::Crashed.exit_code(), 70);
+        assert_eq!(WaitCloseOutcome::Signaled(2).exit_code(), 130);
+    }
+
+    #[test]
+    fn local_open_validation_enforces_regular_file_and_policy_rules() -> Result<(), String> {
+        let dir = std::env::temp_dir().join(format!(
+            "srx-open-cli-test-{}-{}",
+            std::process::id(),
+            uuid::Uuid::now_v7()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".git")).map_err(|e| e.to_string())?;
+        let regular = dir.join("note.txt");
+        std::fs::write(&regular, b"hello").map_err(|e| e.to_string())?;
+        let commit_msg = dir.join(".git").join("COMMIT_EDITMSG");
+        std::fs::write(&commit_msg, b"feat: ok").map_err(|e| e.to_string())?;
+        let git_cfg = dir.join(".git").join("config");
+        std::fs::write(&git_cfg, b"[core]\n").map_err(|e| e.to_string())?;
+
+        assert!(validate_local_open_target(&regular).is_ok());
+        assert!(validate_local_open_target(&dir).is_ok());
+        assert!(validate_local_open_target(&dir.join("new-file.txt")).is_ok());
+        assert!(validate_local_open_target(&commit_msg).is_ok());
+        assert!(validate_local_open_target(&git_cfg).is_err());
+
+        #[cfg(unix)]
+        {
+            let link = dir.join("link.txt");
+            std::os::unix::fs::symlink(&regular, &link).map_err(|e| e.to_string())?;
+            assert!(validate_local_open_target(&link).is_err());
+
+            let plan = build_open_dispatch_plan(
+                &[link.to_string_lossy().into_owned()],
+                false,
+                false,
+                false,
+                &[],
+            )?;
+            let code = execute_open_plan(&plan, &UiLaunchOptions::default(), "text", false)?;
+            assert_eq!(code, ExitCode::from(2));
+        }
+
+        let ok_plan = build_open_dispatch_plan(
+            &[regular.to_string_lossy().into_owned()],
+            false,
+            false,
+            false,
+            &[],
+        )?;
+        let ok_code = execute_open_plan(&ok_plan, &UiLaunchOptions::default(), "text", false)?;
+        assert_eq!(ok_code, ExitCode::SUCCESS);
+
+        let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }
 }

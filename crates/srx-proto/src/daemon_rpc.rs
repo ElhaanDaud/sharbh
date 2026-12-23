@@ -1,6 +1,6 @@
 //! Canonical live control-plane RPC commands and payloads for `srxd`, `srx`, `srx-tui`, and UIs.
 
-use crate::{ActionRisk, AutonomyMode, EgressTier, SandboxTier, TrustRank};
+use crate::{ActionRisk, AutonomyMode, EgressTier, SandboxTier, TrustRank, WaitHandleId};
 use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -97,6 +97,32 @@ pub const CMD_THREAD_CHECKPOINT_CREATE: u16 = 0x00A6;
 pub const CMD_THREAD_CHECKPOINT_LIST: u16 = 0x00A7;
 pub const CMD_THREAD_CHECKPOINT_REVERT: u16 = 0x00A8;
 pub const CMD_THREAD_ARCHIVE: u16 = 0x00A9;
+
+// Stateless editor open broker and protected-save audit opcodes (0x00B0..=0x00B2; 0x00B3..=0x00CF free).
+pub const CMD_EDITOR_OPEN: u16 = 0x00B0;
+pub const CMD_EDITOR_WAIT_EVENT: u16 = 0x00B1;
+pub const CMD_EDITOR_AUDIT_SAVE: u16 = 0x00B2;
+
+/// Maximum concurrent active wait handles brokered by `srxd` (disjoint from `MAX_CONCURRENT_CONNS`).
+pub const MAX_ACTIVE_WAIT_FDS: usize = 64;
+/// Milliseconds before an unattached wait handle expires in `srxd`.
+pub const WAIT_ATTACH_TIMEOUT_MS: u64 = 5_000;
+/// Maximum paths accepted in one `EditorOpenRequest`.
+pub const MAX_EDITOR_OPEN_PATHS: usize = 64;
+/// Maximum byte length of a single path in `EditorOpenRequest`.
+pub const MAX_EDITOR_OPEN_PATH_BYTES: usize = 4_096;
+
+/// Wire actor principal tags for editor open and protected-save RPCs.
+pub const EDITOR_ACTOR_HUMAN_EXPLICIT_CLI: u8 = 0;
+pub const EDITOR_ACTOR_AGENT_OR_SCAN: u8 = 1;
+pub const EDITOR_ACTOR_HUMAN_INTERACTIVE_UI: u8 = 2;
+
+/// Distinct CLI exit codes for `srx --wait` outcomes.
+pub const EDITOR_EXIT_CLEAN_CLOSE: i32 = 0;
+pub const EDITOR_EXIT_INVALID_TARGET: i32 = 2;
+pub const EDITOR_EXIT_DISCARDED: i32 = 3;
+pub const EDITOR_EXIT_CRASHED: i32 = 70;
+pub const EDITOR_EXIT_SIGNALED: i32 = 130;
 
 // Out-of-process worker RPC opcodes (scoped in reserved `rpc_kind` ranges).
 pub const CMD_MCP_STATUS: u16 = 0x0340;
@@ -2202,4 +2228,172 @@ pub struct AntigravitySettingsUpdateReq {
     pub project_scoped: bool,
     #[serde(default)]
     pub trusted_workspace: bool,
+}
+
+/// Request payload for `CMD_EDITOR_OPEN` (`0x00B0`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EditorOpenRequest {
+    pub paths: Vec<String>,
+    pub line: Option<u32>,
+    pub col: Option<u32>,
+    pub diff: bool,
+    pub add_folder: bool,
+    pub new_window: bool,
+    pub wait: bool,
+    pub actor_principal: u8,
+}
+
+/// Response payload for `CMD_EDITOR_OPEN` (`0x00B0`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EditorOpenResponse {
+    pub wait_handle_id: Option<WaitHandleId>,
+    pub error_code: u32,
+}
+
+/// Request payload for `CMD_EDITOR_WAIT_EVENT` (`0x00B1`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EditorWaitEventRequest {
+    pub wait_handle_id: WaitHandleId,
+    pub state: String,
+    pub exit_code: Option<i32>,
+}
+
+/// Response payload for `CMD_EDITOR_WAIT_EVENT` (`0x00B1`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EditorWaitEventResponse {
+    pub wait_handle_id: WaitHandleId,
+    pub active: bool,
+    pub exit_code: Option<i32>,
+}
+
+/// Request payload for `CMD_EDITOR_AUDIT_SAVE` (`0x00B2`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProtectedSaveAuditRequest {
+    pub path: String,
+    pub blake3_hex: String,
+    pub actor_principal: u8,
+    pub saved_unix_ms: u64,
+}
+
+/// Response payload for `CMD_EDITOR_AUDIT_SAVE` (`0x00B2`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProtectedSaveAuditResponse {
+    pub recorded: bool,
+    pub event_id: String,
+}
+
+#[cfg(test)]
+mod editor_tests {
+    use super::*;
+    use alloc::string::ToString;
+    use alloc::vec;
+
+    #[test]
+    fn editor_opcodes_stay_in_reserved_partition() {
+        assert_eq!(CMD_EDITOR_OPEN, 0x00B0);
+        assert_eq!(CMD_EDITOR_WAIT_EVENT, 0x00B1);
+        assert_eq!(CMD_EDITOR_AUDIT_SAVE, 0x00B2);
+        assert_eq!(MAX_ACTIVE_WAIT_FDS, 64);
+        assert_eq!(WAIT_ATTACH_TIMEOUT_MS, 5_000);
+        assert_eq!(EDITOR_ACTOR_HUMAN_EXPLICIT_CLI, 0);
+        assert_eq!(EDITOR_ACTOR_AGENT_OR_SCAN, 1);
+        assert_eq!(EDITOR_ACTOR_HUMAN_INTERACTIVE_UI, 2);
+    }
+
+    #[test]
+    fn editor_dtos_round_trip_postcard_and_deny_unknown_fields() {
+        let open_req = EditorOpenRequest {
+            paths: vec!["src/lib.rs".to_string()],
+            line: Some(12),
+            col: Some(4),
+            diff: false,
+            add_folder: false,
+            new_window: true,
+            wait: true,
+            actor_principal: EDITOR_ACTOR_HUMAN_EXPLICIT_CLI,
+        };
+        let encoded = match postcard::to_allocvec(&open_req) {
+            Ok(bytes) => bytes,
+            Err(err) => panic!("encode EditorOpenRequest: {err}"),
+        };
+        let decoded: EditorOpenRequest = match postcard::from_bytes(&encoded) {
+            Ok(val) => val,
+            Err(err) => panic!("decode EditorOpenRequest: {err}"),
+        };
+        assert_eq!(decoded, open_req);
+
+        let wait_id = WaitHandleId([7u8; 16]);
+        let open_resp = EditorOpenResponse {
+            wait_handle_id: Some(wait_id),
+            error_code: 0,
+        };
+        let resp_bytes = match postcard::to_allocvec(&open_resp) {
+            Ok(bytes) => bytes,
+            Err(err) => panic!("encode EditorOpenResponse: {err}"),
+        };
+        let resp_dec: EditorOpenResponse = match postcard::from_bytes(&resp_bytes) {
+            Ok(val) => val,
+            Err(err) => panic!("decode EditorOpenResponse: {err}"),
+        };
+        assert_eq!(resp_dec, open_resp);
+
+        let wait_req = EditorWaitEventRequest {
+            wait_handle_id: wait_id,
+            state: "attached".to_string(),
+            exit_code: None,
+        };
+        let wait_bytes = match postcard::to_allocvec(&wait_req) {
+            Ok(bytes) => bytes,
+            Err(err) => panic!("encode EditorWaitEventRequest: {err}"),
+        };
+        let wait_dec: EditorWaitEventRequest = match postcard::from_bytes(&wait_bytes) {
+            Ok(val) => val,
+            Err(err) => panic!("decode EditorWaitEventRequest: {err}"),
+        };
+        assert_eq!(wait_dec, wait_req);
+
+        let audit_req = ProtectedSaveAuditRequest {
+            path: ".git/COMMIT_EDITMSG".to_string(),
+            blake3_hex: "0".repeat(64),
+            actor_principal: EDITOR_ACTOR_HUMAN_INTERACTIVE_UI,
+            saved_unix_ms: 1_700_000_000_000,
+        };
+        let audit_bytes = match postcard::to_allocvec(&audit_req) {
+            Ok(bytes) => bytes,
+            Err(err) => panic!("encode ProtectedSaveAuditRequest: {err}"),
+        };
+        let audit_dec: ProtectedSaveAuditRequest = match postcard::from_bytes(&audit_bytes) {
+            Ok(val) => val,
+            Err(err) => panic!("decode ProtectedSaveAuditRequest: {err}"),
+        };
+        assert_eq!(audit_dec, audit_req);
+
+        #[cfg(feature = "std")]
+        {
+            let bad = r#"{"paths":["a"],"line":null,"col":null,"diff":false,"add_folder":false,"new_window":false,"wait":false,"actor_principal":0,"extra":1}"#;
+            assert!(serde_json::from_str::<EditorOpenRequest>(bad).is_err());
+
+            let bad_audit = r#"{"path":"a","blake3_hex":"00","actor_principal":2,"saved_unix_ms":1,"extra":true}"#;
+            assert!(serde_json::from_str::<ProtectedSaveAuditRequest>(bad_audit).is_err());
+
+            let bad_wait = r#"{"wait_handle_id":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"state":"closed","exit_code":0,"extra":true}"#;
+            assert!(serde_json::from_str::<EditorWaitEventRequest>(bad_wait).is_err());
+
+            let ok_json = match serde_json::to_string(&open_resp) {
+                Ok(s) => s,
+                Err(err) => panic!("json encode EditorOpenResponse: {err}"),
+            };
+            let ok_dec: EditorOpenResponse = match serde_json::from_str(&ok_json) {
+                Ok(v) => v,
+                Err(err) => panic!("json decode EditorOpenResponse: {err}"),
+            };
+            assert_eq!(ok_dec, open_resp);
+        }
+    }
 }

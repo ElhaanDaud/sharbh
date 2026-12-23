@@ -240,6 +240,10 @@ pub mod rpc_kind {
     // Note: `daemon_rpc.rs` reserves `0x0070..=0x007F` for subagent, `/learn`, audit export, and diag bundle RPCs.
     // Note: `daemon_rpc.rs` reserves `0x0080..=0x009F` for OpenCode chat, session, inbox, revert, pin-sync, diff-comment, signed-approval, push, voice, auth-ref, and remote-machine RPCs.
     // Note: `daemon_rpc.rs` reserves `0x00A0..=0x00AF` for T3-parity Thread Hub, prompt queue, handoff, and turn checkpoint RPCs.
+    // Note: `daemon_rpc.rs` reserves `0x00B0..=0x00B2` for stateless editor open broker and protected-save audit RPCs (`0x00B3..=0x00CF` free).
+    pub const CMD_EDITOR_OPEN: u16 = crate::daemon_rpc::CMD_EDITOR_OPEN;
+    pub const CMD_EDITOR_WAIT_EVENT: u16 = crate::daemon_rpc::CMD_EDITOR_WAIT_EVENT;
+    pub const CMD_EDITOR_AUDIT_SAVE: u16 = crate::daemon_rpc::CMD_EDITOR_AUDIT_SAVE;
 
     pub const PROJECT_ACTIVITY_START: u16 = 0x0110;
     pub const PROJECT_ACTIVITY_END: u16 = 0x0113;

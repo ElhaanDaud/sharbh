@@ -703,9 +703,63 @@ enum HostCommands {
     },
     /// Import a repository t3.json project config (fail-closed, one-way).
     ImportT3(Box<t3_cli::ImportT3Args>),
+    /// Open files, diffs, stdin, or remote URIs in the Sharbh editor.
+    Edit(Box<EditArgs>),
+    /// Import passive configuration files from other editors.
+    Import {
+        #[command(subcommand)]
+        action: Box<ImportAction>,
+    },
     /// Hidden pure-Rust loopback/fixture probe for `srx verify drill`.
     #[command(hide = true, name = "__drill-probe")]
     DrillProbe(Box<drill::DrillProbeArgs>),
+}
+
+#[derive(Debug, clap::Args)]
+struct EditArgs {
+    /// Wait for opened files to close before exiting.
+    #[arg(short = 'w', long = "wait")]
+    wait: bool,
+    /// Add paths to the open window.
+    #[arg(short = 'a', long = "add")]
+    add: bool,
+    /// Open paths in a new window.
+    #[arg(short = 'n', long = "new")]
+    new_window: bool,
+    /// Diff two local file paths side by side (repeatable).
+    #[arg(
+        long = "diff",
+        num_args = 2,
+        value_names = ["LEFT", "RIGHT"],
+        action = clap::ArgAction::Append
+    )]
+    diff: Vec<String>,
+    /// Override daemon state directory for live wait-handle dispatch.
+    #[arg(long)]
+    state_dir: Option<PathBuf>,
+    /// Files, `path[:line[:col]]`, `-` (stdin), or `ssh://...` remote URIs.
+    #[arg(value_name = "TARGET")]
+    targets: Vec<String>,
+}
+
+#[derive(Debug, Subcommand)]
+enum ImportAction {
+    /// Passively import a `.sublime-keymap`, `.sublime-project`, or `.sublime-macro` file.
+    Sublime {
+        path: PathBuf,
+        /// Write rendered `sublime.toml` into `config_dir`.
+        #[arg(long)]
+        write: bool,
+        /// Target configuration directory for `--write` (defaults to `.srx`).
+        #[arg(long)]
+        config_dir: Option<PathBuf>,
+        /// Allow project folders outside the project root directory.
+        #[arg(long)]
+        allow_external_roots: bool,
+        /// Print structured JSON output.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -1368,65 +1422,14 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                     return Ok(ExitCode::from(2));
                 }
             };
-            let stdin_capture = if plan
-                .targets
-                .iter()
-                .any(|t| matches!(t, open_cli::OpenTarget::Stdin))
-                && !std::io::stdin().is_terminal()
-            {
-                match open_cli::read_bounded_stdin() {
-                    Ok(cap) => Some(cap),
-                    Err(msg) => {
-                        eprintln!("ERROR: {msg}");
-                        return Ok(ExitCode::from(2));
-                    }
-                }
-            } else {
-                None
+            let opts = open_cli::UiLaunchOptions {
+                state_dir: cli.state_dir.clone(),
+                theme: cli.theme.clone(),
+                font_profile: cli.font_profile.clone(),
+                cvd_safe: cli.cvd_safe,
+                add_dirs: cli.add_dirs.clone(),
             };
-            let ui_argv = open_cli::build_ui_launch_argv(
-                &plan,
-                &open_cli::UiLaunchOptions {
-                    state_dir: cli.state_dir.clone(),
-                    theme: cli.theme.clone(),
-                    font_profile: cli.font_profile.clone(),
-                    cvd_safe: cli.cvd_safe,
-                    add_dirs: cli.add_dirs.clone(),
-                },
-            );
-            if cli.output_format.eq_ignore_ascii_case("json") {
-                let mut value =
-                    serde_json::to_value(&plan).map_err(|e| format!("JSON encode error: {e}"))?;
-                if let Some(obj) = value.as_object_mut() {
-                    obj.insert("ui_argv".to_owned(), serde_json::json!(ui_argv));
-                    if let Some(ref cap) = stdin_capture {
-                        obj.insert("stdin_bytes".to_owned(), serde_json::json!(cap.bytes));
-                        obj.insert("stdin_lines".to_owned(), serde_json::json!(cap.lines));
-                        obj.insert("stdin_sha256".to_owned(), serde_json::json!(cap.sha256));
-                    }
-                }
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&value)
-                        .map_err(|e| format!("JSON encode error: {e}"))?
-                );
-            } else {
-                println!(
-                    "open plan: targets={} diffs={} wait={} add={} new={}{}",
-                    plan.targets.len(),
-                    plan.diff_pairs.len(),
-                    plan.wait,
-                    plan.add_to_window,
-                    plan.new_window,
-                    stdin_capture
-                        .map(|c| format!(
-                            " stdin_bytes={} stdin_lines={} stdin_sha256={}",
-                            c.bytes, c.lines, c.sha256
-                        ))
-                        .unwrap_or_default()
-                );
-            }
-            return Ok(ExitCode::SUCCESS);
+            return open_cli::execute_open_plan(&plan, &opts, &cli.output_format, true);
         }
         if let Some(prompt_text) = cli.prompt {
             let trimmed = prompt_text.trim();
@@ -2074,9 +2077,154 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 )?;
                 Ok(ExitCode::SUCCESS)
             }
+            HostCommands::Edit(args) => {
+                let plan = match open_cli::build_open_dispatch_plan(
+                    &args.targets,
+                    args.wait,
+                    args.add,
+                    args.new_window,
+                    &args.diff,
+                ) {
+                    Ok(p) => p,
+                    Err(msg) => {
+                        eprintln!("ERROR: {msg}");
+                        return Ok(ExitCode::from(2));
+                    }
+                };
+                let opts = open_cli::UiLaunchOptions {
+                    state_dir: args.state_dir.or(cli.state_dir),
+                    theme: cli.theme,
+                    font_profile: cli.font_profile,
+                    cvd_safe: cli.cvd_safe,
+                    add_dirs: cli.add_dirs,
+                };
+                open_cli::execute_open_plan(&plan, &opts, &cli.output_format, true)
+            }
+            HostCommands::Import { action } => match *action {
+                ImportAction::Sublime {
+                    path,
+                    write,
+                    config_dir,
+                    allow_external_roots,
+                    json,
+                } => {
+                    let use_json = json || cli.output_format.eq_ignore_ascii_case("json");
+                    cmd_import_sublime(&path, write, config_dir, allow_external_roots, use_json)?;
+                    Ok(ExitCode::SUCCESS)
+                }
+            },
             HostCommands::DrillProbe(args) => drill::run_drill_probe(*args),
         },
     }
+}
+
+fn cmd_import_sublime(
+    path: &Path,
+    write: bool,
+    config_dir: Option<PathBuf>,
+    allow_external_roots: bool,
+    use_json: bool,
+) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let file_name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| format!("invalid Sublime import file path: `{}`", path.display()))?;
+    let confined = ConfinedDir::open(parent)
+        .map_err(|e| format!("cannot open import directory `{}`: {e}", parent.display()))?;
+    let raw_bytes = NativeFs
+        .read_capped_under(
+            &confined,
+            file_name,
+            (srx_kit::MAX_SUBLIME_IMPORT_BYTES as u64).saturating_add(1),
+        )
+        .map_err(|e| format!("cannot read `{}`: {e}", path.display()))?;
+    if raw_bytes.len() > srx_kit::MAX_SUBLIME_IMPORT_BYTES {
+        return Err(format!(
+            "Sublime file exceeds {} byte limit",
+            srx_kit::MAX_SUBLIME_IMPORT_BYTES
+        ));
+    }
+    let raw = String::from_utf8(raw_bytes)
+        .map_err(|_| "Sublime import file must be valid UTF-8".to_owned())?;
+
+    let mut rules = Vec::new();
+    let mut settings = std::collections::BTreeMap::new();
+    let mut macro_steps = 0usize;
+    let report = if file_name.ends_with(".sublime-keymap") {
+        let (r, rep) = srx_kit::import_sublime_keymap_jsonc(&raw)
+            .map_err(|e| format!("keymap import failed: {e}"))?;
+        rules = r;
+        rep
+    } else if file_name.ends_with(".sublime-project") {
+        let root_str = parent.to_string_lossy();
+        let (_folders, s, rep) =
+            srx_kit::import_sublime_project_jsonc(&raw, &root_str, allow_external_roots)
+                .map_err(|e| format!("project import failed: {e}"))?;
+        settings = s;
+        rep
+    } else if file_name.ends_with(".sublime-macro") {
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("imported");
+        let (m, rep) = srx_kit::import_sublime_macro_jsonc(&raw, stem)
+            .map_err(|e| format!("macro import failed: {e}"))?;
+        macro_steps = m.steps.len();
+        rep
+    } else {
+        return Err(
+            "unsupported Sublime file extension; use .sublime-keymap, .sublime-project, or .sublime-macro"
+                .to_owned(),
+        );
+    };
+
+    let rendered_toml = srx_kit::render_imported_sublime_toml(&rules, &settings);
+    let mut wrote_path = None;
+    if write {
+        let target_dir = config_dir.unwrap_or_else(|| PathBuf::from(".srx"));
+        std::fs::create_dir_all(&target_dir)
+            .map_err(|e| format!("create config dir `{}`: {e}", target_dir.display()))?;
+        let out_root = ConfinedDir::open(&target_dir)
+            .map_err(|e| format!("open config dir `{}`: {e}", target_dir.display()))?;
+        NativeFs
+            .write_atomic_under(&out_root, "sublime.toml", rendered_toml.as_bytes())
+            .map_err(|e| format!("write sublime.toml: {e}"))?;
+        wrote_path = Some(target_dir.join("sublime.toml").display().to_string());
+    }
+
+    if use_json {
+        let payload = serde_json::json!({
+            "source": path.display().to_string(),
+            "imported_count": report.imported_count,
+            "skipped_commands": report.skipped_commands,
+            "rejected_paths": report.rejected_paths,
+            "blocked_safety_chords": report.blocked_safety_chords,
+            "macro_steps": macro_steps,
+            "wrote_path": wrote_path,
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&payload)
+                .map_err(|e| format!("JSON encode error: {e}"))?
+        );
+    } else {
+        println!(
+            "sublime import: imported={} skipped={} rejected_paths={} blocked_chords={} macro_steps={}{}",
+            report.imported_count,
+            report.skipped_commands.len(),
+            report.rejected_paths.len(),
+            report.blocked_safety_chords.len(),
+            macro_steps,
+            wrote_path
+                .map(|p| format!(" wrote={p}"))
+                .unwrap_or_default()
+        );
+    }
+    Ok(())
 }
 
 fn cmd_web(action: WebAction) -> Result<(), String> {
@@ -5117,6 +5265,22 @@ mod tests {
         assert!(
             Cli::try_parse_from(["srx", "verify", "drill", "--json"]).is_ok(),
             "verify drill --json must parse on default thread stack"
+        );
+        assert!(
+            Cli::try_parse_from(["srx", "edit", "--wait", "--diff", "a.rs", "b.rs"]).is_ok(),
+            "edit --wait --diff must parse on default thread stack"
+        );
+        assert!(
+            Cli::try_parse_from([
+                "srx",
+                "import",
+                "sublime",
+                "user.sublime-keymap",
+                "--write",
+                "--json"
+            ])
+            .is_ok(),
+            "import sublime must parse on default thread stack"
         );
     }
 

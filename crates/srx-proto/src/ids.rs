@@ -115,6 +115,11 @@ pub struct ChangeId(pub [u8; 16]);
 #[repr(transparent)]
 pub struct SessionId(pub [u8; 16]);
 
+/// Opaque 128-bit wait handle identifier brokered by `srxd` for `srx --wait`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(transparent)]
+pub struct WaitHandleId(pub [u8; 16]);
+
 /// Opaque workspace-group identifier shared by `srxd` and `srx-pty`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(transparent)]

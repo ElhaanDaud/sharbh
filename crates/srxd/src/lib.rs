@@ -77,25 +77,31 @@ pub use srx_proto::{
     CMD_CHAT_SESSION_DELETE, CMD_CHAT_SESSION_EXPORT, CMD_CHAT_SESSION_GET,
     CMD_CHAT_SESSION_IMPORT, CMD_CHAT_SESSION_LIST, CMD_CHAT_SESSION_MOVE, CMD_CONFIG_SHOW,
     CMD_CUSTOMIZATION_LIST, CMD_DIAG_BUNDLE, CMD_DIFF_COMMENT_ADD, CMD_DIFF_COMMENT_LIST,
-    CMD_DOCTOR, CMD_GATE_CREATE, CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_HOOK_STATUS,
-    CMD_INDEX_STATUS, CMD_LEARN_APPLY, CMD_LEARN_DRAFT, CMD_MACHINE_LIST, CMD_MACHINE_MANAGE,
-    CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST,
-    CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_APPROVE, CMD_PAIR_CREATE,
-    CMD_PAIR_EXCHANGE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PIN_SYNC, CMD_PING, CMD_PLAN_GRAPH,
-    CMD_POLICY_EVAL, CMD_PUSH_CLEAR, CMD_PUSH_REGISTER, CMD_RELAY_PROBE, CMD_RELAY_STATUS,
-    CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE,
-    CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK,
-    CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN,
-    CMD_SESSION_WRITE, CMD_SETTINGS_GET, CMD_SETTINGS_UPDATE, CMD_SHUTDOWN, CMD_SUBAGENT_KILL,
-    CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN, CMD_TASK_CREATE, CMD_TASK_LIST,
-    CMD_TASK_UPDATE, CMD_THREAD_ARCHIVE, CMD_THREAD_CHECKPOINT_CREATE, CMD_THREAD_CHECKPOINT_LIST,
+    CMD_DOCTOR, CMD_EDITOR_AUDIT_SAVE, CMD_EDITOR_OPEN, CMD_EDITOR_WAIT_EVENT, CMD_GATE_CREATE,
+    CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_HOOK_STATUS, CMD_INDEX_STATUS, CMD_LEARN_APPLY,
+    CMD_LEARN_DRAFT, CMD_MACHINE_LIST, CMD_MACHINE_MANAGE, CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND,
+    CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE,
+    CMD_MCP_STATUS, CMD_PAIR_APPROVE, CMD_PAIR_CREATE, CMD_PAIR_EXCHANGE, CMD_PAIR_LIST,
+    CMD_PAIR_REVOKE, CMD_PIN_SYNC, CMD_PING, CMD_PLAN_GRAPH, CMD_POLICY_EVAL, CMD_PUSH_CLEAR,
+    CMD_PUSH_REGISTER, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST,
+    CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST,
+    CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_SESSION_KILL,
+    CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
+    CMD_SETTINGS_GET, CMD_SETTINGS_UPDATE, CMD_SHUTDOWN, CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST,
+    CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN, CMD_TASK_CREATE, CMD_TASK_LIST, CMD_TASK_UPDATE,
+    CMD_THREAD_ARCHIVE, CMD_THREAD_CHECKPOINT_CREATE, CMD_THREAD_CHECKPOINT_LIST,
     CMD_THREAD_CHECKPOINT_REVERT, CMD_THREAD_CREATE, CMD_THREAD_HANDOFF, CMD_THREAD_LIST,
     CMD_THREAD_QUEUE_LIST, CMD_THREAD_QUEUE_PUSH, CMD_THREAD_SWITCH_MODEL, CMD_USAGE_SUMMARY,
     CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_VOICE_SESSION, CMD_WORKER_DONE, CMD_WORKER_START,
     CMD_WORKTREE_APPLY_PATCH, CMD_WORKTREE_COMMIT, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF,
     CMD_WORKTREE_LIST, CMD_WORKTREE_PR_DRAFT, CMD_WORKTREE_PUSH, CMD_WORKTREE_REMOVE,
-    CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, DiagBundleDto, IndexStatusResp, RelayProbeResp,
-    RelayStatusResp, VerifySelfTestResp, VerifyStatusResp,
+    CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, DiagBundleDto, EDITOR_ACTOR_AGENT_OR_SCAN,
+    EDITOR_ACTOR_HUMAN_EXPLICIT_CLI, EDITOR_ACTOR_HUMAN_INTERACTIVE_UI, EDITOR_EXIT_CLEAN_CLOSE,
+    EDITOR_EXIT_CRASHED, EDITOR_EXIT_DISCARDED, EDITOR_EXIT_SIGNALED, EditorOpenRequest,
+    EditorOpenResponse, EditorWaitEventRequest, EditorWaitEventResponse, IndexStatusResp,
+    MAX_ACTIVE_WAIT_FDS, MAX_EDITOR_OPEN_PATH_BYTES, MAX_EDITOR_OPEN_PATHS,
+    ProtectedSaveAuditRequest, ProtectedSaveAuditResponse, RelayProbeResp, RelayStatusResp,
+    VerifySelfTestResp, VerifyStatusResp, WAIT_ATTACH_TIMEOUT_MS, WaitHandleId,
 };
 use srx_sandbox::{DoctorReport, LocalSandboxProvider, run_doctor_probes};
 use srx_store::{
@@ -281,6 +287,130 @@ pub struct DaemonRuntime {
     proximity: Mutex<proximity::ProximitySupervisor>,
     mesh_sup: Mutex<mesh::MeshSupervisor>,
     pub(crate) ag_settings: Mutex<srx_proto::AntigravitySettingsDto>,
+    wait_broker: Mutex<WaitHandleBroker>,
+}
+
+struct WaitHandleSlot {
+    created_at: Instant,
+    attached: bool,
+    settled_exit_code: Option<i32>,
+    #[cfg(any(unix, windows))]
+    _pipe_handle: Option<srx_proto::OwnedIpcHandle>,
+}
+
+/// Stateless broker for `srx --wait` handles (disjoint from `MAX_CONCURRENT_CONNS`).
+#[derive(Default)]
+struct WaitHandleBroker {
+    slots: BTreeMap<[u8; 16], WaitHandleSlot>,
+}
+
+impl WaitHandleBroker {
+    fn new() -> Self {
+        Self {
+            slots: BTreeMap::new(),
+        }
+    }
+
+    fn prune_expired(&mut self, now: Instant) {
+        let timeout = std::time::Duration::from_millis(WAIT_ATTACH_TIMEOUT_MS);
+        self.slots.retain(|_, slot| {
+            slot.attached || now.saturating_duration_since(slot.created_at) < timeout
+        });
+    }
+
+    fn allocate(
+        &mut self,
+        #[cfg(any(unix, windows))] pipe_handle: Option<srx_proto::OwnedIpcHandle>,
+        #[cfg(not(any(unix, windows)))] _pipe_handle: Option<()>,
+        now: Instant,
+    ) -> Result<WaitHandleId, DaemonError> {
+        self.prune_expired(now);
+        if self.slots.len() >= MAX_ACTIVE_WAIT_FDS {
+            return Err(DaemonError::BadRequest(format!(
+                "active wait handle cap reached ({MAX_ACTIVE_WAIT_FDS})"
+            )));
+        }
+        let raw = *uuid::Uuid::now_v7().as_bytes();
+        self.slots.insert(
+            raw,
+            WaitHandleSlot {
+                created_at: now,
+                attached: false,
+                settled_exit_code: None,
+                #[cfg(any(unix, windows))]
+                _pipe_handle: pipe_handle,
+            },
+        );
+        Ok(WaitHandleId(raw))
+    }
+
+    fn update(
+        &mut self,
+        id: WaitHandleId,
+        state: &str,
+        exit_code: Option<i32>,
+        now: Instant,
+    ) -> Result<EditorWaitEventResponse, DaemonError> {
+        self.prune_expired(now);
+        match state {
+            "attached" => {
+                let Some(slot) = self.slots.get_mut(&id.0) else {
+                    return Err(DaemonError::BadRequest(
+                        "wait handle not found or expired".to_owned(),
+                    ));
+                };
+                slot.attached = true;
+                Ok(EditorWaitEventResponse {
+                    wait_handle_id: id,
+                    active: true,
+                    exit_code: slot.settled_exit_code,
+                })
+            }
+            "closed" | "discarded" | "crashed" | "signaled" => {
+                let normalized = match state {
+                    "closed" => EDITOR_EXIT_CLEAN_CLOSE,
+                    "discarded" => EDITOR_EXIT_DISCARDED,
+                    "crashed" => EDITOR_EXIT_CRASHED,
+                    _ => exit_code.unwrap_or(EDITOR_EXIT_SIGNALED),
+                };
+                let removed = self.slots.remove(&id.0);
+                if removed.is_none() {
+                    return Err(DaemonError::BadRequest(
+                        "wait handle not found or expired".to_owned(),
+                    ));
+                }
+                Ok(EditorWaitEventResponse {
+                    wait_handle_id: id,
+                    active: false,
+                    exit_code: Some(normalized),
+                })
+            }
+            _ => Err(DaemonError::BadRequest(format!(
+                "invalid wait handle state `{state}`"
+            ))),
+        }
+    }
+
+    #[cfg(test)]
+    fn active_count(&mut self, now: Instant) -> usize {
+        self.prune_expired(now);
+        self.slots.len()
+    }
+}
+
+fn has_editor_forbidden_chars(s: &str) -> bool {
+    s.chars().any(|c| {
+        c == '\0'
+            || c.is_control()
+            || matches!(
+                c,
+                '\u{061C}'
+                    | '\u{200B}'..='\u{200F}'
+                    | '\u{202A}'..='\u{202E}'
+                    | '\u{2066}'..='\u{2069}'
+                    | '\u{FEFF}'
+            )
+    })
 }
 
 impl Drop for DaemonRuntime {
@@ -498,6 +628,7 @@ impl DaemonRuntime {
             proximity: Mutex::new(proximity::ProximitySupervisor::new()),
             mesh_sup: Mutex::new(mesh::MeshSupervisor::new()),
             ag_settings: Mutex::new(ag_settings),
+            wait_broker: Mutex::new(WaitHandleBroker::new()),
         })
     }
 
@@ -1032,6 +1163,18 @@ impl DaemonRuntime {
                 }
                 let req: srx_proto::ThreadArchiveReq = decode_json(&env.body_bytes)?;
                 encode_json(&self.orch.thread_archive(&req)?)
+            }
+            CMD_EDITOR_OPEN => {
+                let req: EditorOpenRequest = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_editor_open(plane, &req)?)
+            }
+            CMD_EDITOR_WAIT_EVENT => {
+                let req: EditorWaitEventRequest = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_editor_wait_event(plane, &req)?)
+            }
+            CMD_EDITOR_AUDIT_SAVE => {
+                let req: ProtectedSaveAuditRequest = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_editor_audit_save(plane, &req)?)
             }
             CMD_SCHEDULE_CREATE => {
                 if plane == SocketPlane::Worker {
@@ -4050,6 +4193,134 @@ impl DaemonRuntime {
         }
     }
 
+    /// Validates an editor open request and optionally allocates a bounded wait handle.
+    pub fn handle_editor_open(
+        &self,
+        plane: SocketPlane,
+        req: &EditorOpenRequest,
+    ) -> Result<EditorOpenResponse, DaemonError> {
+        if plane == SocketPlane::Worker {
+            return Err(DaemonError::UnauthorizedPlane(CMD_EDITOR_OPEN));
+        }
+        if !matches!(
+            req.actor_principal,
+            EDITOR_ACTOR_HUMAN_EXPLICIT_CLI | EDITOR_ACTOR_AGENT_OR_SCAN
+        ) {
+            return Err(DaemonError::BadRequest(format!(
+                "invalid editor open actor_principal {}",
+                req.actor_principal
+            )));
+        }
+        if req.paths.len() > MAX_EDITOR_OPEN_PATHS {
+            return Err(DaemonError::BadRequest(format!(
+                "path count exceeds cap ({MAX_EDITOR_OPEN_PATHS})"
+            )));
+        }
+        for path in &req.paths {
+            if path.is_empty()
+                || path.len() > MAX_EDITOR_OPEN_PATH_BYTES
+                || has_editor_forbidden_chars(path)
+            {
+                return Err(DaemonError::BadRequest(
+                    "invalid editor open path".to_owned(),
+                ));
+            }
+        }
+        let wait_handle_id = if req.wait {
+            let mut broker = self
+                .wait_broker
+                .lock()
+                .map_err(|_| DaemonError::Io("wait broker lock poisoned".to_owned()))?;
+            Some(broker.allocate(None, Instant::now())?)
+        } else {
+            None
+        };
+        Ok(EditorOpenResponse {
+            wait_handle_id,
+            error_code: 0,
+        })
+    }
+
+    /// Updates or releases a brokered wait handle.
+    pub fn handle_editor_wait_event(
+        &self,
+        plane: SocketPlane,
+        req: &EditorWaitEventRequest,
+    ) -> Result<EditorWaitEventResponse, DaemonError> {
+        if plane == SocketPlane::Worker {
+            return Err(DaemonError::UnauthorizedPlane(CMD_EDITOR_WAIT_EVENT));
+        }
+        let mut broker = self
+            .wait_broker
+            .lock()
+            .map_err(|_| DaemonError::Io("wait broker lock poisoned".to_owned()))?;
+        broker.update(
+            req.wait_handle_id,
+            &req.state,
+            req.exit_code,
+            Instant::now(),
+        )
+    }
+
+    /// Appends a verified `ProtectedHumanSave` record to `srx-audit.db`.
+    pub fn handle_editor_audit_save(
+        &self,
+        plane: SocketPlane,
+        req: &ProtectedSaveAuditRequest,
+    ) -> Result<ProtectedSaveAuditResponse, DaemonError> {
+        if plane == SocketPlane::Worker {
+            return Err(DaemonError::UnauthorizedPlane(CMD_EDITOR_AUDIT_SAVE));
+        }
+        if req.actor_principal != EDITOR_ACTOR_HUMAN_INTERACTIVE_UI {
+            return Err(DaemonError::BadRequest(
+                "protected human save requires actor_principal HumanInteractiveUi (2)".to_owned(),
+            ));
+        }
+        if req.path.is_empty()
+            || req.path.len() > MAX_EDITOR_OPEN_PATH_BYTES
+            || has_editor_forbidden_chars(&req.path)
+        {
+            return Err(DaemonError::BadRequest(
+                "invalid protected save path".to_owned(),
+            ));
+        }
+        if req.blake3_hex.len() != 64 || !req.blake3_hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(DaemonError::BadRequest(
+                "blake3_hex must contain 64 ASCII hex digits".to_owned(),
+            ));
+        }
+        let matcher = LinearSecretMatcher::default();
+        let (scrubbed_path, _) = matcher.redact(&req.path);
+        let payload_jcs = to_jcs(&serde_json::json!({
+            "actor_principal": "HumanInteractiveUi",
+            "blake3_hex": req.blake3_hex.to_ascii_lowercase(),
+            "path": scrubbed_path,
+            "saved_unix_ms": req.saved_unix_ms,
+        }))
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+        let event_id = uuid::Uuid::now_v7();
+        let seq = self.next_audit_seq.fetch_add(1, Ordering::AcqRel);
+        let entry = AuditOutboxEntry {
+            outbox_seq: OutboxSeq(seq),
+            event_id,
+            category: AuditCategory::ProtectedHumanSave,
+            actor: "human-interactive-ui".to_owned(),
+            payload_jcs,
+            created_ns: SystemClock.now_ns(),
+        };
+        let audit = self
+            .audit_db
+            .lock()
+            .map_err(|_| DaemonError::Store("audit lock poisoned".to_owned()))?;
+        audit
+            .append_idempotent(&entry)
+            .map_err(|e| DaemonError::Store(e.to_string()))?;
+        Ok(ProtectedSaveAuditResponse {
+            recorded: true,
+            event_id: event_id.to_string(),
+        })
+    }
+
     /// Drains pending `audit_outbox` rows from `srx-kernel.db` into `srx-audit.db`.
     pub fn drain_outbox(&self) -> Result<u64, DaemonError> {
         let kernel = self
@@ -6177,5 +6448,201 @@ mod worker_sanitize_tests {
         assert!(is_safe_executable(&bin));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod editor_broker_tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn test_runtime(tag: &str) -> (DaemonRuntime, PathBuf) {
+        let root = std::env::temp_dir().join(format!(
+            "srxd-editor-broker-{tag}-{}-{}",
+            std::process::id(),
+            uuid::Uuid::now_v7()
+        ));
+        let state_dir = root.join("state");
+        let ws_dir = root.join("ws");
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::create_dir_all(&state_dir);
+        let _ = std::fs::create_dir_all(&ws_dir);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&state_dir, std::fs::Permissions::from_mode(0o700));
+        }
+        let runtime = match DaemonRuntime::open(DaemonConfig::zero_config(state_dir, ws_dir)) {
+            Ok(rt) => rt,
+            Err(err) => panic!("open runtime: {err}"),
+        };
+        (runtime, root)
+    }
+
+    #[test]
+    fn wait_broker_enforces_cap_expiry_and_release() {
+        let mut broker = WaitHandleBroker::new();
+        let t0 = Instant::now();
+        let mut ids = Vec::new();
+        for _ in 0..MAX_ACTIVE_WAIT_FDS {
+            let id = match broker.allocate(None, t0) {
+                Ok(id) => id,
+                Err(err) => panic!("allocate wait handle: {err}"),
+            };
+            ids.push(id);
+        }
+        assert!(broker.allocate(None, t0).is_err());
+
+        // Attached handles survive expiry; unattached handles expire after timeout.
+        let attached_id = ids[0];
+        let att_resp = match broker.update(attached_id, "attached", None, t0) {
+            Ok(r) => r,
+            Err(err) => panic!("attach: {err}"),
+        };
+        assert!(att_resp.active);
+
+        let after_expiry = t0 + Duration::from_millis(WAIT_ATTACH_TIMEOUT_MS + 1);
+        assert_eq!(broker.active_count(after_expiry), 1);
+
+        let closed = match broker.update(attached_id, "closed", None, after_expiry) {
+            Ok(r) => r,
+            Err(err) => panic!("close: {err}"),
+        };
+        assert!(!closed.active);
+        assert_eq!(closed.exit_code, Some(EDITOR_EXIT_CLEAN_CLOSE));
+        assert_eq!(broker.active_count(after_expiry), 0);
+
+        let id_discard = match broker.allocate(None, after_expiry) {
+            Ok(id) => id,
+            Err(err) => panic!("alloc discard: {err}"),
+        };
+        let disc = match broker.update(id_discard, "discarded", None, after_expiry) {
+            Ok(r) => r,
+            Err(err) => panic!("discard: {err}"),
+        };
+        assert_eq!(disc.exit_code, Some(EDITOR_EXIT_DISCARDED));
+
+        let id_crash = match broker.allocate(None, after_expiry) {
+            Ok(id) => id,
+            Err(err) => panic!("alloc crash: {err}"),
+        };
+        let crash = match broker.update(id_crash, "crashed", None, after_expiry) {
+            Ok(r) => r,
+            Err(err) => panic!("crash: {err}"),
+        };
+        assert_eq!(crash.exit_code, Some(EDITOR_EXIT_CRASHED));
+    }
+
+    #[test]
+    fn editor_open_and_audit_save_enforce_actor_and_plane_rules() {
+        let (rt, root) = test_runtime("rpc");
+
+        let ok_req = EditorOpenRequest {
+            paths: vec!["src/main.rs".to_owned()],
+            line: Some(1),
+            col: Some(1),
+            diff: false,
+            add_folder: false,
+            new_window: false,
+            wait: true,
+            actor_principal: EDITOR_ACTOR_HUMAN_EXPLICIT_CLI,
+        };
+        let resp = match rt.handle_editor_open(SocketPlane::Client, &ok_req) {
+            Ok(r) => r,
+            Err(err) => panic!("editor open failed: {err}"),
+        };
+        let wait_id = match resp.wait_handle_id {
+            Some(id) => id,
+            None => panic!("expected wait_handle_id"),
+        };
+        assert_eq!(resp.error_code, 0);
+
+        let close_resp = match rt.handle_editor_wait_event(
+            SocketPlane::Client,
+            &EditorWaitEventRequest {
+                wait_handle_id: wait_id,
+                state: "closed".to_owned(),
+                exit_code: None,
+            },
+        ) {
+            Ok(r) => r,
+            Err(err) => panic!("wait close failed: {err}"),
+        };
+        assert!(!close_resp.active);
+
+        let no_wait_req = EditorOpenRequest {
+            wait: false,
+            ..ok_req.clone()
+        };
+        let no_wait_resp = match rt.handle_editor_open(SocketPlane::Client, &no_wait_req) {
+            Ok(r) => r,
+            Err(err) => panic!("no-wait open failed: {err}"),
+        };
+        assert!(no_wait_resp.wait_handle_id.is_none());
+
+        let bad_actor_ui = EditorOpenRequest {
+            actor_principal: EDITOR_ACTOR_HUMAN_INTERACTIVE_UI,
+            ..ok_req.clone()
+        };
+        assert!(
+            rt.handle_editor_open(SocketPlane::Client, &bad_actor_ui)
+                .is_err()
+        );
+
+        let bad_actor_unknown = EditorOpenRequest {
+            actor_principal: 99,
+            ..ok_req.clone()
+        };
+        assert!(
+            rt.handle_editor_open(SocketPlane::Client, &bad_actor_unknown)
+                .is_err()
+        );
+        assert!(matches!(
+            rt.handle_editor_open(SocketPlane::Worker, &ok_req),
+            Err(DaemonError::UnauthorizedPlane(CMD_EDITOR_OPEN))
+        ));
+
+        let audit_req = ProtectedSaveAuditRequest {
+            path: ".git/COMMIT_EDITMSG".to_owned(),
+            blake3_hex: "a".repeat(64),
+            actor_principal: EDITOR_ACTOR_HUMAN_INTERACTIVE_UI,
+            saved_unix_ms: 1_700_000_000_123,
+        };
+        let audit_resp = match rt.handle_editor_audit_save(SocketPlane::Client, &audit_req) {
+            Ok(r) => r,
+            Err(err) => panic!("audit save failed: {err}"),
+        };
+        assert!(audit_resp.recorded);
+        assert!(!audit_resp.event_id.is_empty());
+
+        let verified = match rt.verify_audit_chain() {
+            Ok(rows) => rows,
+            Err(err) => panic!("verify audit chain: {err}"),
+        };
+        assert!(verified >= 1);
+
+        let bad_audit_actor = ProtectedSaveAuditRequest {
+            actor_principal: EDITOR_ACTOR_AGENT_OR_SCAN,
+            ..audit_req.clone()
+        };
+        assert!(
+            rt.handle_editor_audit_save(SocketPlane::Client, &bad_audit_actor)
+                .is_err()
+        );
+        let bad_hex = ProtectedSaveAuditRequest {
+            blake3_hex: "not-hex".to_owned(),
+            ..audit_req.clone()
+        };
+        assert!(
+            rt.handle_editor_audit_save(SocketPlane::Client, &bad_hex)
+                .is_err()
+        );
+        assert!(matches!(
+            rt.handle_editor_audit_save(SocketPlane::Worker, &audit_req),
+            Err(DaemonError::UnauthorizedPlane(CMD_EDITOR_AUDIT_SAVE))
+        ));
+
+        drop(rt);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

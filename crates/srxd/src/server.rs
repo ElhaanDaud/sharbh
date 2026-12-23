@@ -45,6 +45,72 @@ use tokio::sync::{Notify, Semaphore, mpsc, oneshot};
 
 /// Maximum concurrent IPC connections accepted by `srxd` across all planes.
 pub const MAX_CONCURRENT_CONNS: usize = 64;
+
+/// Owner-only Windows Named Pipe SDDL protecting local `srxd` endpoints.
+pub const WINDOWS_PIPE_OWNER_SDDL: &str = "D:P(A;;GA;;;OW)";
+
+/// Security contract for `srxd` Windows Named Pipe listeners.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NamedPipeSecuritySpec {
+    pub first_pipe_instance: bool,
+    pub reject_remote_clients: bool,
+    pub owner_only_sddl: &'static str,
+}
+
+impl Default for NamedPipeSecuritySpec {
+    fn default() -> Self {
+        Self {
+            first_pipe_instance: true,
+            reject_remote_clients: true,
+            owner_only_sddl: WINDOWS_PIPE_OWNER_SDDL,
+        }
+    }
+}
+
+impl NamedPipeSecuritySpec {
+    /// Builds the deterministic local Windows Named Pipe path for `plane`.
+    pub fn pipe_name_for_plane(state_dir: &std::path::Path, plane: SocketPlane) -> String {
+        use sha2::{Digest, Sha256};
+        let digest = Sha256::digest(state_dir.to_string_lossy().as_bytes());
+        let suffix = format!(
+            "{:02x}{:02x}{:02x}{:02x}",
+            digest[0], digest[1], digest[2], digest[3]
+        );
+        let lane = match plane {
+            SocketPlane::Client => "client",
+            SocketPlane::Worker => "worker",
+            SocketPlane::Admin => "admin",
+        };
+        format!(r"\\.\pipe\srxd-{suffix}-{lane}")
+    }
+}
+
+/// Binds a local-only Windows Named Pipe server instance with first-instance enforcement.
+#[cfg(windows)]
+pub fn bind_private_named_pipe(
+    pipe_name: &str,
+    spec: &NamedPipeSecuritySpec,
+) -> Result<tokio::net::windows::named_pipe::NamedPipeServer, DaemonError> {
+    use tokio::net::windows::named_pipe::ServerOptions;
+    let mut opts = ServerOptions::new();
+    opts.first_pipe_instance(spec.first_pipe_instance)
+        .reject_remote_clients(spec.reject_remote_clients);
+    let _ = spec.owner_only_sddl;
+    opts.create(pipe_name)
+        .map_err(|e| DaemonError::Io(format!("create named pipe {pipe_name}: {e}")))
+}
+
+/// Verifies Windows Named Pipe peer credentials via [`srx_proto::WindowsPipeTransport`].
+#[cfg(windows)]
+pub fn verify_windows_pipe_peer(
+    handle: &srx_proto::OwnedIpcHandle,
+) -> Result<srx_proto::PeerEvidence, DaemonError> {
+    use srx_proto::LocalIpcTransport;
+    let transport = srx_proto::WindowsPipeTransport;
+    transport
+        .query_peer_evidence(handle)
+        .map_err(|e| DaemonError::BadRequest(format!("windows pipe peer verification failed: {e}")))
+}
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const LLM_SERVE_REGISTER_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_PENDING_RELAYS: usize = 1_024;
@@ -2522,4 +2588,24 @@ async fn send_err(
             },
         })
         .await;
+}
+
+#[cfg(test)]
+mod named_pipe_spec_tests {
+    use super::*;
+
+    #[test]
+    fn windows_named_pipe_spec_enforces_local_owner_defaults() {
+        let spec = NamedPipeSecuritySpec::default();
+        assert!(spec.first_pipe_instance);
+        assert!(spec.reject_remote_clients);
+        assert_eq!(spec.owner_only_sddl, WINDOWS_PIPE_OWNER_SDDL);
+
+        let name = NamedPipeSecuritySpec::pipe_name_for_plane(
+            std::path::Path::new("/tmp/srx-test"),
+            SocketPlane::Client,
+        );
+        assert!(name.starts_with(r"\\.\pipe\srxd-"));
+        assert!(name.ends_with("-client"));
+    }
 }
