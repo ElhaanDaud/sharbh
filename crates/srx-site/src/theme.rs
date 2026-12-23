@@ -639,7 +639,7 @@ fn emit_cvd_block(out: &mut String, selector: &str, theme: &ThemeResolved) {
     }
 }
 
-/// Sharbh clean-room `MIT` inline SVG icons rendered from the shared packed `0.25 px` vector IR.
+/// Sharbh clean-room `Apache-2.0` inline SVG icons rendered from the shared packed `0.25 px` vector IR.
 pub fn icon(name: &str) -> &'static str {
     use crate::ir::{IconStyle, OpticalSize, render_svg_inner};
     use crate::ui_icons::lookup_ui_icon;
@@ -681,7 +681,7 @@ pub fn icon(name: &str) -> &'static str {
     cache.get(name).map_or(FALLBACK, String::as_str)
 }
 
-/// Renders a showcase `<svg>` from the shared `MIT` vector IR across Trinity, UI, and File icons.
+/// Renders a showcase `<svg>` from the shared `Apache-2.0` vector IR across Trinity, UI, and File icons.
 #[must_use]
 pub fn showcase_icon(id: &str) -> Option<String> {
     use crate::file_icons::lookup_file_icon;
