@@ -17,6 +17,8 @@ pub const MAX_PLUGIN_UI_URI_BYTES: usize = 256;
 /// Hard maximum byte length for a plugin `ui://` widget title.
 pub const MAX_PLUGIN_UI_TITLE_BYTES: usize = 128;
 
+const MAX_PLUGIN_UI_PATH_SEGMENTS: usize = 8;
+
 /// Mount request metadata for an optional third-party plugin `ui://` frame.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -80,7 +82,7 @@ fn validate_plugin_id(plugin_id: &str) -> Result<(), WebviewError> {
     Ok(())
 }
 
-fn validate_plugin_ui_uri(uri: &str) -> Result<(), WebviewError> {
+fn validate_plugin_ui_uri(plugin_id: &str, uri: &str) -> Result<(), WebviewError> {
     if uri.len() > MAX_PLUGIN_UI_URI_BYTES {
         return Err(WebviewError::PluginFrameDenied(
             "widget_uri exceeds 256 bytes".to_owned(),
@@ -96,30 +98,49 @@ fn validate_plugin_ui_uri(uri: &str) -> Result<(), WebviewError> {
             "widget_uri path must be non-empty".to_owned(),
         ));
     }
-    if uri
-        .chars()
-        .any(|c| c.is_control() || crate::is_invisible_format(c) || c.is_whitespace())
-        || uri.bytes().any(|b| matches!(b, b'\\' | b'?' | b'#' | b'@'))
+    if !uri.is_ascii()
+        || uri
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c) || c.is_whitespace())
+        || uri
+            .bytes()
+            .any(|b| matches!(b, b'\\' | b'?' | b'#' | b'@' | b'%'))
+        || rest.contains(':')
     {
         return Err(WebviewError::PluginFrameDenied(
             "widget_uri contains forbidden characters".to_owned(),
         ));
     }
-    let lower = uri.to_ascii_lowercase();
-    for bad in ["%2e", "%2f", "%5c", "%00", "%25", "%0a", "%0d"] {
-        if lower.contains(bad) {
-            return Err(WebviewError::PluginFrameDenied(format!(
-                "widget_uri contains forbidden percent-escape '{bad}'"
-            )));
-        }
-    }
-    if rest
-        .split('/')
-        .any(|seg| seg.is_empty() || seg == "." || seg == "..")
-    {
+    // Enforce cross-plugin origin binding: ui://<plugin_id> or ui://<plugin_id>/...
+    let owned = rest == plugin_id
+        || rest
+            .strip_prefix(plugin_id)
+            .is_some_and(|tail| tail.starts_with('/'));
+    if !owned {
         return Err(WebviewError::PluginFrameDenied(
-            "widget_uri contains empty or traversal path segment".to_owned(),
+            "widget_uri must stay scoped to plugin_id origin".to_owned(),
         ));
+    }
+    let segments: Vec<&str> = rest.split('/').collect();
+    if segments.len() > MAX_PLUGIN_UI_PATH_SEGMENTS {
+        return Err(WebviewError::PluginFrameDenied(format!(
+            "widget_uri exceeds {MAX_PLUGIN_UI_PATH_SEGMENTS} path segments"
+        )));
+    }
+    for seg in segments {
+        if seg.is_empty()
+            || seg == "."
+            || seg == ".."
+            || seg.starts_with('.')
+            || seg.ends_with('.')
+            || !seg.bytes().all(|b| {
+                b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_' | b'.')
+            })
+        {
+            return Err(WebviewError::PluginFrameDenied(
+                "widget_uri contains empty, traversal, or disallowed path segment".to_owned(),
+            ));
+        }
     }
     Ok(())
 }
@@ -138,8 +159,13 @@ pub fn validate_plugin_ui_frame_mount(
             "inactive plugin cannot mount ui:// frames".to_owned(),
         ));
     }
+    if spec.trust_rank < TrustRank::VerifiedArtifact {
+        return Err(WebviewError::PluginFrameDenied(
+            "plugin trust_rank must be at least VerifiedArtifact to mount ui:// frames".to_owned(),
+        ));
+    }
     validate_plugin_id(&spec.plugin_id)?;
-    validate_plugin_ui_uri(&spec.widget_uri)?;
+    validate_plugin_ui_uri(&spec.plugin_id, &spec.widget_uri)?;
     if spec.title.trim().is_empty()
         || spec.title.len() > MAX_PLUGIN_UI_TITLE_BYTES
         || spec
@@ -244,5 +270,50 @@ mod tests {
             validate_plugin_ui_frame_mount(&oversize),
             Err(WebviewError::PluginFrameDenied(_))
         ));
+    }
+
+    #[test]
+    fn enforces_origin_binding_trust_rank_floor_and_strict_segments() {
+        // Exact root URI and OperatorSigned rank succeed.
+        let mut root = valid_spec();
+        root.widget_uri = "ui://acme/widget".to_owned();
+        root.trust_rank = TrustRank::OperatorSigned;
+        assert!(validate_plugin_ui_frame_mount(&root).is_ok());
+
+        // Cross-plugin hijack and prefix trick denied.
+        for bad_uri in [
+            "ui://other/widget/panel",
+            "ui://acme/widget2/panel",
+            "ui://acme/widget/p%20a",
+            "ui://acme/widget/p%3fq=1",
+            "ui://acme/widget/a:b",
+            "ui://acme/widget/trail.",
+            "ui://acme/widget/\u{0430}b",
+            "ui://acme/widget/s1/s2/s3/s4/s5/s6/s7",
+        ] {
+            let mut s = valid_spec();
+            s.widget_uri = bad_uri.to_owned();
+            assert!(
+                validate_plugin_ui_frame_mount(&s).is_err(),
+                "expected denial for '{bad_uri}'"
+            );
+        }
+
+        let mut hijack = valid_spec();
+        hijack.plugin_id = "evil/app".to_owned();
+        assert!(validate_plugin_ui_frame_mount(&hijack).is_err());
+
+        for rank in [
+            TrustRank::UntrustedExternal,
+            TrustRank::RepoUnverified,
+            TrustRank::ToolOutput,
+        ] {
+            let mut s = valid_spec();
+            s.trust_rank = rank;
+            assert!(
+                validate_plugin_ui_frame_mount(&s).is_err(),
+                "expected denial for rank {rank:?}"
+            );
+        }
     }
 }
