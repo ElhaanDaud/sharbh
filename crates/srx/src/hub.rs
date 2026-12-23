@@ -376,47 +376,47 @@ struct PinCheckSummary {
 }
 
 #[derive(Debug, Clone, Serialize)]
-struct ProxyHubFetchSpec {
-    mode: &'static str,
-    egress_tier: &'static str,
-    allow_lan_rfc1918: bool,
-    allowlist: Vec<PinnedAllowRule>,
-    redirect_host_allowlist: Vec<PinnedAllowRule>,
-    max_redirects: u8,
+pub(crate) struct ProxyHubFetchSpec {
+    pub(crate) mode: &'static str,
+    pub(crate) egress_tier: &'static str,
+    pub(crate) allow_lan_rfc1918: bool,
+    pub(crate) allowlist: Vec<PinnedAllowRule>,
+    pub(crate) redirect_host_allowlist: Vec<PinnedAllowRule>,
+    pub(crate) max_redirects: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
-    auth_bearer_env: Option<String>,
-    url: String,
-    dest_path: String,
+    pub(crate) auth_bearer_env: Option<String>,
+    pub(crate) url: String,
+    pub(crate) dest_path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    max_bytes: Option<u64>,
+    pub(crate) max_bytes: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    expected_sha256: Option<String>,
+    pub(crate) expected_sha256: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    expected_bytes: Option<u64>,
+    pub(crate) expected_bytes: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    chunk_size: Option<u32>,
+    pub(crate) chunk_size: Option<u32>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    chunk_sha256s: Vec<String>,
+    pub(crate) chunk_sha256s: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    piece_length: Option<u32>,
+    pub(crate) piece_length: Option<u32>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    piece_hashes: Vec<String>,
+    pub(crate) piece_hashes: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    expected_merkle_root: Option<String>,
+    pub(crate) expected_merkle_root: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-struct ProxyFetchSummary {
-    mode: String,
-    dest_path: String,
-    sha256: String,
-    bytes_written: u64,
+pub(crate) struct ProxyFetchSummary {
+    pub(crate) mode: String,
+    pub(crate) dest_path: String,
+    pub(crate) sha256: String,
+    pub(crate) bytes_written: u64,
     #[serde(default)]
-    chunks_verified: usize,
+    pub(crate) chunks_verified: usize,
     #[serde(default)]
-    chunks_resumed: usize,
-    redirects_followed: u8,
-    final_origin: String,
+    pub(crate) chunks_resumed: usize,
+    pub(crate) redirects_followed: u8,
+    pub(crate) final_origin: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -800,7 +800,10 @@ fn write_client_state_atomic(path: &Path, state: &TufClientState) -> Result<(), 
     write_bytes_atomic_mode(path, &bytes, 0o600, MAX_STATE_BYTES, "client state")
 }
 
-fn parse_hub_egress_tier(raw: &str, allow_lan_rfc1918: bool) -> Result<&'static str, String> {
+pub(crate) fn parse_hub_egress_tier(
+    raw: &str,
+    allow_lan_rfc1918: bool,
+) -> Result<&'static str, String> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "airgap_local" => Err(
             "airgap_local_denied: outbound Hub fetch blocked under AirgapLocal; pass --egress-tier internet_relay or lan_vpn_mesh"
@@ -822,7 +825,7 @@ fn parse_hub_egress_tier(raw: &str, allow_lan_rfc1918: bool) -> Result<&'static 
     }
 }
 
-fn parse_https_allow_rule(raw_url: &str) -> Result<PinnedAllowRule, String> {
+pub(crate) fn parse_https_allow_rule(raw_url: &str) -> Result<PinnedAllowRule, String> {
     if raw_url.is_empty()
         || raw_url.len() > MAX_HUB_URL_BYTES
         || raw_url
@@ -1002,7 +1005,7 @@ fn resolve_proxy_bin(explicit: Option<&Path>) -> Result<PathBuf, String> {
     Ok(PathBuf::from(bin_name))
 }
 
-fn invoke_srx_proxy_hub_fetch(
+pub(crate) fn invoke_srx_proxy_hub_fetch(
     proxy_bin: Option<&Path>,
     spec_dir: &Path,
     spec: &ProxyHubFetchSpec,

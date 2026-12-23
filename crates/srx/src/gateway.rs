@@ -1,6 +1,6 @@
 //! Offline `srx gateway` subcommands for route attestation verification and header inspection.
 
-use clap::Subcommand;
+use clap::{Args, Subcommand};
 use serde::Serialize;
 use srx_policy::gateway::{
     MAX_ROUTE_ATTESTATION_HEADER_BYTES, evaluate_pack_job_admission, format_attestation_ext_jcs,
@@ -17,9 +17,37 @@ use std::fs::OpenOptions;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 const MAX_HEADER_FILE_BYTES: usize = 64 * 1024;
 const MAX_HEADER_LINES: usize = 256;
+const MAX_GATEWAY_PROBE_URL_BYTES: usize = 2048;
+const MAX_GATEWAY_PROBE_JSON_BYTES: usize = 64 * 1024;
+const MAX_GATEWAY_METRICS_BYTES: usize = 256 * 1024;
+static PROBE_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// Boxed arguments for `srx gateway probe` to keep `clap` subcommand enum size small.
+#[derive(Args, Debug, Clone)]
+pub struct GatewayProbeArgs {
+    /// Base HTTPS URL of the srx-gateway instance (e.g. https://api.sharbh.dev).
+    #[arg(long)]
+    pub base_url: String,
+    /// Endpoint to probe (healthz, readyz, or metrics).
+    #[arg(long, default_value = "readyz")]
+    pub endpoint: String,
+    /// Outbound egress tier (airgap_local, lan_vpn_mesh, internet_relay).
+    #[arg(long, default_value = "airgap_local")]
+    pub egress_tier: String,
+    /// Allow RFC 1918 LAN IPs (valid only with --egress-tier lan_vpn_mesh).
+    #[arg(long)]
+    pub allow_lan_rfc1918: bool,
+    /// Optional explicit path to the isolated srx-proxy binary.
+    #[arg(long)]
+    pub proxy_bin: Option<PathBuf>,
+    /// Emit machine-readable JSON output.
+    #[arg(long)]
+    pub json: bool,
+}
 
 #[derive(Debug, Subcommand)]
 pub enum GatewayAction {
@@ -83,6 +111,84 @@ pub enum GatewayAction {
         #[arg(long)]
         json: bool,
     },
+    /// Probe live srx-gateway /healthz, /readyz, or /metrics strictly via isolated srx-proxy.
+    Probe(Box<GatewayProbeArgs>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GatewayProbeEndpoint {
+    Healthz,
+    Readyz,
+    Metrics,
+}
+
+impl GatewayProbeEndpoint {
+    fn parse(raw: &str) -> Result<Self, String> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "healthz" => Ok(Self::Healthz),
+            "readyz" => Ok(Self::Readyz),
+            "metrics" => Ok(Self::Metrics),
+            other => Err(format!(
+                "unknown probe endpoint '{other}' (expected healthz, readyz, or metrics)"
+            )),
+        }
+    }
+
+    const fn path(self) -> &'static str {
+        match self {
+            Self::Healthz => "/healthz",
+            Self::Readyz => "/readyz",
+            Self::Metrics => "/metrics",
+        }
+    }
+
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Healthz => "healthz",
+            Self::Readyz => "readyz",
+            Self::Metrics => "metrics",
+        }
+    }
+
+    const fn max_bytes(self) -> usize {
+        match self {
+            Self::Healthz | Self::Readyz => MAX_GATEWAY_PROBE_JSON_BYTES,
+            Self::Metrics => MAX_GATEWAY_METRICS_BYTES,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct GatewayProbeSummary {
+    ok: bool,
+    endpoint: &'static str,
+    url: String,
+    final_origin: String,
+    bytes_read: u64,
+    sha256: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ready: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    quarantined: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    upstream_provider: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    metric_lines: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    requests_total: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    metered_billed_micros_total: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pack_active_streams: Option<u64>,
+}
+
+struct GatewayProbeParams<'a> {
+    base_url: &'a str,
+    endpoint: &'a str,
+    egress_tier: &'a str,
+    allow_lan_rfc1918: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -262,6 +368,167 @@ fn load_header_value(
         }
         _ => Err("set strictly one of --header or --header-file".to_owned()),
     }
+}
+
+fn build_gateway_probe_url(
+    base_url: &str,
+    endpoint: GatewayProbeEndpoint,
+) -> Result<String, String> {
+    if base_url.is_empty()
+        || base_url.len() > MAX_GATEWAY_PROBE_URL_BYTES
+        || base_url
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || crate::audit::is_unsafe_path_char(c))
+    {
+        return Err("gateway --base-url is empty, too long, or contains invalid characters".into());
+    }
+    if base_url.contains('?') || base_url.contains('#') || base_url.contains('\\') {
+        return Err("gateway --base-url must not contain query, fragment, or backslash".into());
+    }
+    if !base_url.starts_with("https://") {
+        return Err("gateway --base-url must use https:// scheme".into());
+    }
+    let trimmed = base_url.trim_end_matches('/');
+    let full = format!("{trimmed}{}", endpoint.path());
+    let _ = crate::hub::parse_https_allow_rule(&full)?;
+    Ok(full)
+}
+
+fn parse_prometheus_u64(line: &str) -> Option<u64> {
+    let (_, value_part) = line.rsplit_once(' ')?;
+    value_part.trim().parse::<u64>().ok()
+}
+
+fn run_gateway_probe_with<F>(
+    params: &GatewayProbeParams<'_>,
+    fetcher: F,
+) -> Result<GatewayProbeSummary, String>
+where
+    F: FnOnce(&crate::hub::ProxyHubFetchSpec) -> Result<crate::hub::ProxyFetchSummary, String>,
+{
+    let endpoint = GatewayProbeEndpoint::parse(params.endpoint)?;
+    let tier = crate::hub::parse_hub_egress_tier(params.egress_tier, params.allow_lan_rfc1918)?;
+    let probe_url = build_gateway_probe_url(params.base_url, endpoint)?;
+    let mut allow_rule = crate::hub::parse_https_allow_rule(&probe_url)?;
+    allow_rule.max_redirects = 0;
+
+    let seq = PROBE_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let staged_path = std::env::temp_dir().join(format!(
+        ".srx-gateway-probe.{}.{seq}.tmp",
+        std::process::id()
+    ));
+    let spec = crate::hub::ProxyHubFetchSpec {
+        mode: "artifact",
+        egress_tier: tier,
+        allow_lan_rfc1918: params.allow_lan_rfc1918,
+        allowlist: vec![allow_rule],
+        redirect_host_allowlist: Vec::new(),
+        max_redirects: 0,
+        auth_bearer_env: None,
+        url: probe_url.clone(),
+        dest_path: staged_path.to_string_lossy().into_owned(),
+        max_bytes: Some(endpoint.max_bytes() as u64),
+        expected_sha256: None,
+        expected_bytes: None,
+        chunk_size: None,
+        chunk_sha256s: Vec::new(),
+        piece_length: None,
+        piece_hashes: Vec::new(),
+        expected_merkle_root: None,
+    };
+
+    let fetched = match fetcher(&spec) {
+        Ok(res) => res,
+        Err(err) => {
+            let _ = std::fs::remove_file(&staged_path);
+            return Err(err);
+        }
+    };
+    let read_res =
+        read_regular_bounded(&staged_path, endpoint.max_bytes(), "gateway probe response");
+    let _ = std::fs::remove_file(&staged_path);
+    let raw_bytes = read_res?;
+
+    let mut summary = GatewayProbeSummary {
+        ok: false,
+        endpoint: endpoint.as_str(),
+        url: probe_url,
+        final_origin: fetched.final_origin,
+        bytes_read: fetched.bytes_written,
+        sha256: fetched.sha256,
+        status: None,
+        ready: None,
+        quarantined: None,
+        upstream_provider: None,
+        metric_lines: None,
+        requests_total: None,
+        metered_billed_micros_total: None,
+        pack_active_streams: None,
+    };
+
+    match endpoint {
+        GatewayProbeEndpoint::Healthz => {
+            let val: serde_json::Value = serde_json::from_slice(&raw_bytes)
+                .map_err(|e| format!("invalid /healthz JSON: {e}"))?;
+            let status = val
+                .get("status")
+                .and_then(serde_json::Value::as_str)
+                .ok_or_else(|| "/healthz response missing string 'status'".to_owned())?
+                .to_owned();
+            let quarantined = val
+                .get("quarantined")
+                .and_then(serde_json::Value::as_bool)
+                .ok_or_else(|| "/healthz response missing boolean 'quarantined'".to_owned())?;
+            summary.ok = status == "ok" && !quarantined;
+            summary.status = Some(status);
+            summary.quarantined = Some(quarantined);
+        }
+        GatewayProbeEndpoint::Readyz => {
+            let val: serde_json::Value = serde_json::from_slice(&raw_bytes)
+                .map_err(|e| format!("invalid /readyz JSON: {e}"))?;
+            let ready = val
+                .get("ready")
+                .and_then(serde_json::Value::as_bool)
+                .ok_or_else(|| "/readyz response missing boolean 'ready'".to_owned())?;
+            summary.upstream_provider = val
+                .get("upstream_provider")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned);
+            summary.ok = ready;
+            summary.ready = Some(ready);
+        }
+        GatewayProbeEndpoint::Metrics => {
+            let text = std::str::from_utf8(&raw_bytes)
+                .map_err(|e| format!("/metrics response is not valid UTF-8: {e}"))?;
+            let mut metric_lines = 0usize;
+            for line in text.lines() {
+                let trimmed = line.trim();
+                if trimmed.is_empty() || trimmed.starts_with('#') {
+                    continue;
+                }
+                metric_lines += 1;
+                if trimmed.starts_with("srx_gateway_requests_total ") {
+                    summary.requests_total = parse_prometheus_u64(trimmed);
+                } else if trimmed.starts_with("srx_gateway_metered_billed_micros_total ") {
+                    summary.metered_billed_micros_total = parse_prometheus_u64(trimmed);
+                } else if trimmed.starts_with("srx_gateway_pack_active_streams ") {
+                    summary.pack_active_streams = parse_prometheus_u64(trimmed);
+                } else if (trimmed.starts_with("srx_gateway_upstream_quarantined{")
+                    || trimmed.starts_with("srx_gateway_upstream_quarantined "))
+                    && let Some(val) = parse_prometheus_u64(trimmed)
+                {
+                    summary.quarantined = Some(val != 0);
+                }
+            }
+            if metric_lines == 0 {
+                return Err("/metrics response contained no Prometheus metric lines".to_owned());
+            }
+            summary.metric_lines = Some(metric_lines);
+            summary.ok = !summary.quarantined.unwrap_or(false);
+        }
+    }
+
+    Ok(summary)
 }
 
 pub fn cmd_gateway(action: GatewayAction) -> ExitCode {
@@ -451,6 +718,58 @@ pub fn cmd_gateway(action: GatewayAction) -> ExitCode {
             }
             ExitCode::SUCCESS
         }
+        GatewayAction::Probe(args) => {
+            let GatewayProbeArgs {
+                base_url,
+                endpoint,
+                egress_tier,
+                allow_lan_rfc1918,
+                proxy_bin,
+                json,
+            } = *args;
+            let params = GatewayProbeParams {
+                base_url: &base_url,
+                endpoint: &endpoint,
+                egress_tier: &egress_tier,
+                allow_lan_rfc1918,
+            };
+            let spec_dir = std::env::temp_dir();
+            match run_gateway_probe_with(&params, |spec| {
+                crate::hub::invoke_srx_proxy_hub_fetch(proxy_bin.as_deref(), &spec_dir, spec)
+            }) {
+                Ok(summary) => {
+                    if json {
+                        match serde_json::to_string_pretty(&summary) {
+                            Ok(s) => println!("{s}"),
+                            Err(e) => {
+                                eprintln!("error: serialize output: {e}");
+                                return ExitCode::FAILURE;
+                            }
+                        }
+                    } else {
+                        println!(
+                            "gateway probe {}: endpoint={} origin={} bytes={} quarantined={:?} ready={:?} metrics={:?}",
+                            if summary.ok { "ok" } else { "degraded" },
+                            summary.endpoint,
+                            crate::audit::sanitize_terminal_text(&summary.final_origin),
+                            summary.bytes_read,
+                            summary.quarantined,
+                            summary.ready,
+                            summary.metric_lines
+                        );
+                    }
+                    if summary.ok {
+                        ExitCode::SUCCESS
+                    } else {
+                        ExitCode::FAILURE
+                    }
+                }
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
     }
 }
 
@@ -584,5 +903,153 @@ mod tests {
 
         // Traversal path rejected.
         assert!(read_regular_bounded(Path::new("../secret"), 64, "headers file").is_err());
+    }
+
+    #[test]
+    fn gateway_probe_parses_healthz_readyz_metrics_and_enforces_guards() {
+        let fake_fetch = |body: &'static [u8]| {
+            move |spec: &crate::hub::ProxyHubFetchSpec| {
+                assert_eq!(spec.mode, "artifact");
+                assert_eq!(spec.max_redirects, 0);
+                assert!(spec.redirect_host_allowlist.is_empty());
+                assert_eq!(spec.auth_bearer_env, None);
+                std::fs::write(&spec.dest_path, body)
+                    .map_err(|e| format!("fake probe write: {e}"))?;
+                Ok(crate::hub::ProxyFetchSummary {
+                    mode: "artifact".to_owned(),
+                    dest_path: spec.dest_path.clone(),
+                    sha256: "a".repeat(64),
+                    bytes_written: body.len() as u64,
+                    chunks_verified: 0,
+                    chunks_resumed: 0,
+                    redirects_followed: 0,
+                    final_origin: "https://api.sharbh.dev".to_owned(),
+                })
+            }
+        };
+
+        // 1. /healthz ok + quarantined.
+        let h_ok = run_gateway_probe_with(
+            &GatewayProbeParams {
+                base_url: "https://api.sharbh.dev/",
+                endpoint: "healthz",
+                egress_tier: "internet_relay",
+                allow_lan_rfc1918: false,
+            },
+            fake_fetch(br#"{"status":"ok","quarantined":false}"#),
+        )
+        .unwrap_or_else(|e| panic!("healthz ok: {e}"));
+        assert!(h_ok.ok);
+        assert_eq!(h_ok.url, "https://api.sharbh.dev/healthz");
+        assert_eq!(h_ok.quarantined, Some(false));
+
+        let h_bad = run_gateway_probe_with(
+            &GatewayProbeParams {
+                base_url: "https://api.sharbh.dev",
+                endpoint: "healthz",
+                egress_tier: "internet_relay",
+                allow_lan_rfc1918: false,
+            },
+            fake_fetch(br#"{"status":"ok","quarantined":true}"#),
+        )
+        .unwrap_or_else(|e| panic!("healthz quarantined: {e}"));
+        assert!(!h_bad.ok);
+        assert_eq!(h_bad.quarantined, Some(true));
+
+        // 2. /readyz ready + not ready.
+        let r_ok = run_gateway_probe_with(
+            &GatewayProbeParams {
+                base_url: "https://api.sharbh.dev",
+                endpoint: "readyz",
+                egress_tier: "internet_relay",
+                allow_lan_rfc1918: false,
+            },
+            fake_fetch(br#"{"ready":true,"upstream_provider":"together"}"#),
+        )
+        .unwrap_or_else(|e| panic!("readyz ok: {e}"));
+        assert!(r_ok.ok);
+        assert_eq!(r_ok.ready, Some(true));
+        assert_eq!(r_ok.upstream_provider.as_deref(), Some("together"));
+
+        let r_bad = run_gateway_probe_with(
+            &GatewayProbeParams {
+                base_url: "https://api.sharbh.dev",
+                endpoint: "readyz",
+                egress_tier: "internet_relay",
+                allow_lan_rfc1918: false,
+            },
+            fake_fetch(br#"{"ready":false,"upstream_provider":"together"}"#),
+        )
+        .unwrap_or_else(|e| panic!("readyz bad: {e}"));
+        assert!(!r_bad.ok);
+
+        // 3. /metrics healthy + quarantined.
+        let m_ok = run_gateway_probe_with(
+            &GatewayProbeParams {
+                base_url: "https://api.sharbh.dev",
+                endpoint: "metrics",
+                egress_tier: "internet_relay",
+                allow_lan_rfc1918: false,
+            },
+            fake_fetch(
+                b"# TYPE srx_gateway_requests_total counter\n\
+                  srx_gateway_requests_total 42\n\
+                  srx_gateway_metered_billed_micros_total 9500\n\
+                  srx_gateway_pack_active_streams 1\n\
+                  srx_gateway_upstream_quarantined{provider=\"together\"} 0\n",
+            ),
+        )
+        .unwrap_or_else(|e| panic!("metrics ok: {e}"));
+        assert!(m_ok.ok);
+        assert_eq!(m_ok.metric_lines, Some(4));
+        assert_eq!(m_ok.requests_total, Some(42));
+        assert_eq!(m_ok.metered_billed_micros_total, Some(9500));
+        assert_eq!(m_ok.pack_active_streams, Some(1));
+        assert_eq!(m_ok.quarantined, Some(false));
+
+        let m_bad = run_gateway_probe_with(
+            &GatewayProbeParams {
+                base_url: "https://api.sharbh.dev",
+                endpoint: "metrics",
+                egress_tier: "internet_relay",
+                allow_lan_rfc1918: false,
+            },
+            fake_fetch(b"srx_gateway_upstream_quarantined{provider=\"together\"} 1\n"),
+        )
+        .unwrap_or_else(|e| panic!("metrics quarantined: {e}"));
+        assert!(!m_bad.ok);
+        assert_eq!(m_bad.quarantined, Some(true));
+
+        // 4. Pre-flight fail-closed checks never invoke fetcher.
+        for bad_params in [
+            GatewayProbeParams {
+                base_url: "https://api.sharbh.dev",
+                endpoint: "readyz",
+                egress_tier: "airgap_local",
+                allow_lan_rfc1918: false,
+            },
+            GatewayProbeParams {
+                base_url: "https://api.sharbh.dev",
+                endpoint: "admin",
+                egress_tier: "internet_relay",
+                allow_lan_rfc1918: false,
+            },
+            GatewayProbeParams {
+                base_url: "http://api.sharbh.dev",
+                endpoint: "readyz",
+                egress_tier: "internet_relay",
+                allow_lan_rfc1918: false,
+            },
+            GatewayProbeParams {
+                base_url: "https://api.sharbh.dev?foo=bar",
+                endpoint: "readyz",
+                egress_tier: "internet_relay",
+                allow_lan_rfc1918: false,
+            },
+        ] {
+            assert!(
+                run_gateway_probe_with(&bad_params, |_| Err("must not fetch".to_owned())).is_err()
+            );
+        }
     }
 }

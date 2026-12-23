@@ -960,6 +960,33 @@ fn srx_hub_live_cross_binary_wire_parity_with_real_srx_proxy() -> TestResult {
     assert!(!ws_dest.exists());
     assert_no_hub_temp_files(&dir)?;
 
+    // Case 6: srx gateway probe -> srx-proxy mode=artifact (max_redirects=0).
+    let probe_out = srx_bin()
+        .args([
+            "gateway",
+            "probe",
+            "--base-url",
+            "https://127.0.0.1:8787",
+            "--endpoint",
+            "readyz",
+            "--egress-tier",
+            "internet_relay",
+            "--proxy-bin",
+        ])
+        .arg(&proxy_bin)
+        .output()?;
+    assert!(!probe_out.status.success());
+    let probe_err = String::from_utf8_lossy(&probe_out.stderr);
+    assert!(
+        !probe_err.contains("invalid --hub-fetch-json payload")
+            && !probe_err.contains("does not accept"),
+        "wire schema mismatch on gateway probe: {probe_err}"
+    );
+    assert!(
+        probe_err.contains("ipv4_loopback"),
+        "expected ipv4_loopback SSRF block on gateway probe: {probe_err}"
+    );
+
     // Case 5: symlinked --proxy-bin rejected before exec on Unix.
     #[cfg(unix)]
     {
@@ -988,6 +1015,80 @@ fn srx_hub_live_cross_binary_wire_parity_with_real_srx_proxy() -> TestResult {
     }
 
     let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+#[test]
+fn srx_gateway_probe_cli_enforces_airgap_and_input_guards() -> TestResult {
+    let help = srx_bin().args(["gateway", "probe", "--help"]).output()?;
+    assert!(
+        help.status.success(),
+        "srx gateway probe --help failed: {}",
+        String::from_utf8_lossy(&help.stderr)
+    );
+
+    // 1. Default airgap_local fails closed with airgap_local_denied.
+    let airgap = srx_bin()
+        .args([
+            "gateway",
+            "probe",
+            "--base-url",
+            "https://api.sharbh.dev",
+            "--endpoint",
+            "readyz",
+        ])
+        .output()?;
+    assert!(!airgap.status.success());
+    let airgap_err = String::from_utf8_lossy(&airgap.stderr);
+    assert!(
+        airgap_err.contains("airgap_local_denied"),
+        "expected airgap_local_denied in probe stderr: {airgap_err}"
+    );
+
+    // 2. Unknown endpoint rejected before fetch.
+    let bad_ep = srx_bin()
+        .args([
+            "gateway",
+            "probe",
+            "--base-url",
+            "https://api.sharbh.dev",
+            "--endpoint",
+            "evil",
+            "--egress-tier",
+            "internet_relay",
+        ])
+        .output()?;
+    assert!(!bad_ep.status.success());
+    assert!(String::from_utf8_lossy(&bad_ep.stderr).contains("unknown probe endpoint"));
+
+    // 3. Insecure http:// rejected before fetch.
+    let bad_scheme = srx_bin()
+        .args([
+            "gateway",
+            "probe",
+            "--base-url",
+            "http://api.sharbh.dev",
+            "--egress-tier",
+            "internet_relay",
+        ])
+        .output()?;
+    assert!(!bad_scheme.status.success());
+    assert!(String::from_utf8_lossy(&bad_scheme.stderr).contains("https://"));
+
+    // 4. Query string rejected before fetch.
+    let bad_query = srx_bin()
+        .args([
+            "gateway",
+            "probe",
+            "--base-url",
+            "https://api.sharbh.dev?token=secret",
+            "--egress-tier",
+            "internet_relay",
+        ])
+        .output()?;
+    assert!(!bad_query.status.success());
+    assert!(String::from_utf8_lossy(&bad_query.stderr).contains("query"));
+
     Ok(())
 }
 
