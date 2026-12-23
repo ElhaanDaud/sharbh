@@ -4,6 +4,8 @@
 #![deny(rust_2018_idioms)]
 
 pub mod devanagari;
+#[path = "../../srx-icons/src/file_icons.rs"]
+pub mod file_icons;
 pub mod icon_preview;
 #[path = "../../srx-icons/src/ir.rs"]
 pub mod ir;
@@ -31,8 +33,11 @@ pub use devanagari::{
     build_devanagari_matra_i_wide, build_devanagari_rakar_forms, build_devanagari_rakar_mark,
     build_devanagari_repha_mark,
 };
+pub use file_icons::{FILE_ICON_SPECS, FileIcon, FileIconSpec, total_file_vector_bytes};
 pub use icon_preview::render_icon_preview_html;
-pub use ir::{IconStyle, OpticalSize, render_svg, validate_bytecode};
+pub use ir::{
+    IconStyle, OpticalSize, render_android_vector_drawable, render_svg, validate_bytecode,
+};
 pub use latin::{FontStyle, FontWeight, GeneratedGlyph, GlyphMetricMode};
 pub use nerd::{NERD_V3_COMPAT_SPECS, SHARBH_PUA_END, SHARBH_PUA_SPECS, SHARBH_PUA_START};
 pub use outline::{

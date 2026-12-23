@@ -155,6 +155,7 @@ fn prebuilt_freshness_watches_shared_icon_ir_for_srx_font() {
     let vec_rs = icons_src.join("trinity_vectors.rs");
     let nerd_rs = icons_src.join("nerd_vectors.rs");
     let ui_rs = icons_src.join("ui_icons.rs");
+    let file_rs = icons_src.join("file_icons.rs");
     let bin = dir.join("srx-font-bin");
 
     let _ = fs::write(&manifest, "[package]\nname = \"srx-font\"\n");
@@ -163,6 +164,7 @@ fn prebuilt_freshness_watches_shared_icon_ir_for_srx_font() {
     let _ = fs::write(&vec_rs, "pub const Y: u8 = 2;\n");
     let _ = fs::write(&nerd_rs, "pub const Z: u8 = 3;\n");
     let _ = fs::write(&ui_rs, "pub const W: u8 = 4;\n");
+    let _ = fs::write(&file_rs, "pub const F: u8 = 5;\n");
     thread::sleep(Duration::from_millis(20));
     let _ = fs::write(&bin, "#!/bin/sh\nexit 0\n");
     #[cfg(unix)]
@@ -172,7 +174,7 @@ fn prebuilt_freshness_watches_shared_icon_ir_for_srx_font() {
     }
     assert!(prebuilt_is_fresh(&bin, &font_dir));
 
-    for shared in [&ir_rs, &vec_rs, &nerd_rs, &ui_rs] {
+    for shared in [&ir_rs, &vec_rs, &nerd_rs, &ui_rs, &file_rs] {
         thread::sleep(Duration::from_millis(20));
         let _ = fs::write(shared, "pub const UPDATED: u8 = 9;\n");
         assert!(!prebuilt_is_fresh(&bin, &font_dir));

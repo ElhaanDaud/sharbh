@@ -1,9 +1,10 @@
 use srx_font::sfnt::sanitize_terminal_display;
 use srx_font::{
-    GO_SIDECAR_FILES, IconStyle, IconWidthMode, NERD_V3_COMPAT_VECTORS, OpticalSize,
-    SHARBH_PUA_START, TRINITY_VECTORS, UI_ICON_SPECS, build_all_variants, compile_ir_icon,
-    parse_manifest_hashes, patch_go_suite, patch_ttf_pair, render_icon_preview_html,
-    render_manifest_toml, render_specimen_html, render_svg, total_trinity_vector_bytes,
+    FILE_ICON_SPECS, GO_SIDECAR_FILES, IconStyle, IconWidthMode, NERD_V3_COMPAT_VECTORS,
+    OpticalSize, SHARBH_PUA_START, TRINITY_VECTORS, UI_ICON_SPECS, build_all_variants,
+    compile_ir_icon, parse_manifest_hashes, patch_go_suite, patch_ttf_pair,
+    render_android_vector_drawable, render_icon_preview_html, render_manifest_toml,
+    render_specimen_html, render_svg, total_file_vector_bytes, total_trinity_vector_bytes,
     total_ui_vector_bytes, unique_nerd_vector_bytes, validate_bytecode, verify_ttf,
 };
 use std::collections::HashSet;
@@ -209,12 +210,12 @@ fn print_usage() {
         "  install [--dir <path>]                        Build and install all 14 TTFs locally"
     );
     println!("  specimen [--out <path.html>]                  Generate offline HTML specimen page");
-    println!("  icons check                                   Validate all 626 Trinity, UI, and Nerd v3 IR icons");
+    println!("  icons check                                   Validate all 726 Trinity, UI, File, and Nerd v3 IR icons");
     println!("  icons preview [--out <path.html>]             Generate offline HTML icon contact sheet");
     println!(
-        "  icons export [--out-dir <dir>] [--set trinity|ui|all] [--size 16|20|24|48] [--style outline|filled]"
+        "  icons export [--out-dir <dir>] [--target svg|mobile] [--set trinity|ui|file|all] [--size 16|20|24|48] [--style outline|filled]"
     );
-    println!("                                                Export individual semantic SVG files");
+    println!("                                                Export semantic SVGs or mobile VectorDrawables");
 }
 
 fn find_arg_value(args: &[String], flag: &str) -> Result<Option<String>, String> {
@@ -610,11 +611,21 @@ fn cmd_icons(args: &[String]) -> Result<(), String> {
                 None | Some("all") => "all",
                 Some("trinity") => "trinity",
                 Some("ui") => "ui",
+                Some("file") => "file",
                 Some(other) => {
-                    return Err(format!("Invalid --set `{other}`. Use trinity, ui, or all."));
+                    return Err(format!(
+                        "Invalid --set `{other}`. Use trinity, ui, file, or all."
+                    ));
                 }
             };
-            cmd_icons_export(&out_dir, set_name, size, style)
+            let target = match find_arg_value(rest, "--target")?.as_deref() {
+                None | Some("svg") => "svg",
+                Some("mobile") => "mobile",
+                Some(other) => {
+                    return Err(format!("Invalid --target `{other}`. Use svg or mobile."));
+                }
+            };
+            cmd_icons_export(&out_dir, target, set_name, size, style)
         }
         other => Err(format!(
             "Unknown icons subcommand `{other}`. Use check, preview, or export."
@@ -656,6 +667,10 @@ fn cmd_icons_check() -> Result<(), String> {
                 }
             }
         }
+        let vd = render_android_vector_drawable(bytecode, OpticalSize::Size24, IconStyle::Outline);
+        if !vd.starts_with("<vector") || !vd.ends_with("</vector>") {
+            return Err(format!("Invalid VectorDrawable for `{id}`."));
+        }
     }
 
     let mut ui_ids = HashSet::new();
@@ -681,6 +696,39 @@ fn cmd_icons_check() -> Result<(), String> {
                 ));
             }
         }
+        let vd = render_android_vector_drawable(spec.vector, OpticalSize::Size24, IconStyle::Outline);
+        if !vd.starts_with("<vector") || !vd.ends_with("</vector>") {
+            return Err(format!("Invalid VectorDrawable for UI icon `{}`.", spec.id));
+        }
+    }
+
+    let mut file_ids = HashSet::new();
+    for spec in FILE_ICON_SPECS {
+        if !file_ids.insert(spec.id) {
+            return Err(format!("Duplicate File icon id `{}`.", spec.id));
+        }
+        if trinity_ids.contains(spec.id) || ui_ids.contains(spec.id) {
+            return Err(format!(
+                "File icon id `{}` collides with Trinity or UI icon.",
+                spec.id
+            ));
+        }
+        let cmds = validate_bytecode(spec.vector)
+            .map_err(|e| format!("IR validation failed for File icon `{}`: {e}", spec.id))?;
+        total_cmds += cmds;
+        for mode in [IconWidthMode::Normal, IconWidthMode::Mono] {
+            let outline = compile_ir_icon(spec.vector, mode, 1.5);
+            if outline.contours.is_empty() {
+                return Err(format!(
+                    "Empty compiled outline for File icon `{}` in mode {mode:?}.",
+                    spec.id
+                ));
+            }
+        }
+        let vd = render_android_vector_drawable(spec.vector, OpticalSize::Size24, IconStyle::Outline);
+        if !vd.starts_with("<vector") || !vd.ends_with("</vector>") {
+            return Err(format!("Invalid VectorDrawable for File icon `{}`.", spec.id));
+        }
     }
 
     for &(cp, name, bytecode) in NERD_V3_COMPAT_VECTORS {
@@ -698,14 +746,19 @@ fn cmd_icons_check() -> Result<(), String> {
     }
 
     println!(
-        "OK: verified {} Trinity ({} B) + {} UI ({} B) + {} Nerd v3 ({} unique B) = {} total icons ({} IR cmds).",
+        "OK: verified {} Trinity ({} B) + {} UI ({} B) + {} File ({} B) + {} Nerd v3 ({} unique B) = {} total icons ({} IR cmds).",
         TRINITY_VECTORS.len(),
         total_trinity_vector_bytes(),
         UI_ICON_SPECS.len(),
         total_ui_vector_bytes(),
+        FILE_ICON_SPECS.len(),
+        total_file_vector_bytes(),
         NERD_V3_COMPAT_VECTORS.len(),
         unique_nerd_vector_bytes(),
-        TRINITY_VECTORS.len() + UI_ICON_SPECS.len() + NERD_V3_COMPAT_VECTORS.len(),
+        TRINITY_VECTORS.len()
+            + UI_ICON_SPECS.len()
+            + FILE_ICON_SPECS.len()
+            + NERD_V3_COMPAT_VECTORS.len(),
         total_cmds,
     );
     Ok(())
@@ -725,35 +778,68 @@ fn cmd_icons_preview(out_path: &Path) -> Result<(), String> {
 
 fn cmd_icons_export(
     out_dir: &Path,
+    target: &str,
     set_name: &str,
     size: OpticalSize,
     style: IconStyle,
 ) -> Result<(), String> {
-    fs::create_dir_all(out_dir).map_err(|e| format!("Cannot create {}: {e}", out_dir.display()))?;
-    let mut exported = 0usize;
+    let mut items: Vec<(&str, &[u8])> = Vec::new();
     if matches!(set_name, "trinity" | "all") {
         for &(_, id, bytecode) in TRINITY_VECTORS {
-            let filename = format!("{id}.svg");
-            validate_single_filename(&filename)?;
-            let svg = render_svg(bytecode, size, style);
-            write_regular_nofollow(&out_dir.join(filename), svg.as_bytes())?;
-            exported += 1;
+            items.push((id, bytecode));
         }
     }
     if matches!(set_name, "ui" | "all") {
         for spec in UI_ICON_SPECS {
-            let filename = format!("{}.svg", spec.id);
-            validate_single_filename(&filename)?;
-            let svg = render_svg(spec.vector, size, style);
-            write_regular_nofollow(&out_dir.join(filename), svg.as_bytes())?;
-            exported += 1;
+            items.push((spec.id, spec.vector));
         }
     }
-    println!(
-        "OK: exported {exported} SVGs (set={set_name}, {}, {style:?}) to {}.",
-        size.label(),
-        out_dir.display()
-    );
+    if matches!(set_name, "file" | "all") {
+        for spec in FILE_ICON_SPECS {
+            items.push((spec.id, spec.vector));
+        }
+    }
+
+    if target == "mobile" {
+        let android_dir = out_dir.join("android");
+        let apple_dir = out_dir.join("apple");
+        fs::create_dir_all(&android_dir)
+            .map_err(|e| format!("Cannot create {}: {e}", android_dir.display()))?;
+        fs::create_dir_all(&apple_dir)
+            .map_err(|e| format!("Cannot create {}: {e}", apple_dir.display()))?;
+        for &(id, bytecode) in &items {
+            let snake = id.replace('-', "_");
+            let android_name = format!("ic_srx_{snake}.xml");
+            let apple_name = format!("{id}.svg");
+            validate_single_filename(&android_name)?;
+            validate_single_filename(&apple_name)?;
+            let vd = render_android_vector_drawable(bytecode, size, style);
+            let svg = render_svg(bytecode, size, style);
+            write_regular_nofollow(&android_dir.join(android_name), vd.as_bytes())?;
+            write_regular_nofollow(&apple_dir.join(apple_name), svg.as_bytes())?;
+        }
+        println!(
+            "OK: exported {} mobile icon pairs (android XML + apple SVG, set={set_name}, {}, {style:?}) to {}.",
+            items.len(),
+            size.label(),
+            out_dir.display()
+        );
+    } else {
+        fs::create_dir_all(out_dir)
+            .map_err(|e| format!("Cannot create {}: {e}", out_dir.display()))?;
+        for &(id, bytecode) in &items {
+            let filename = format!("{id}.svg");
+            validate_single_filename(&filename)?;
+            let svg = render_svg(bytecode, size, style);
+            write_regular_nofollow(&out_dir.join(filename), svg.as_bytes())?;
+        }
+        println!(
+            "OK: exported {} SVGs (set={set_name}, {}, {style:?}) to {}.",
+            items.len(),
+            size.label(),
+            out_dir.display()
+        );
+    }
     Ok(())
 }
 

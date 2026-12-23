@@ -937,13 +937,15 @@ fn stage7_pres_matra_i_wide_and_gpos_mkmk_tables_verify_cleanly() {
 #[test]
 fn trinity_vectors_compile_and_render_offline_contact_sheet() {
     use srx_font::{
-        IconWidthMode, NERD_V3_COMPAT_VECTORS, TRINITY_VECTORS, UI_ICON_SPECS, compile_ir_icon,
+        FILE_ICON_SPECS, IconStyle, IconWidthMode, NERD_V3_COMPAT_VECTORS, OpticalSize,
+        TRINITY_VECTORS, UI_ICON_SPECS, compile_ir_icon, render_android_vector_drawable,
         validate_bytecode,
     };
 
     assert_eq!(TRINITY_VECTORS.len(), 55);
     assert_eq!(SHARBH_PUA_SPECS.len(), 55);
     assert_eq!(UI_ICON_SPECS.len(), 150);
+    assert_eq!(FILE_ICON_SPECS.len(), 100);
     assert_eq!(NERD_V3_COMPAT_VECTORS.len(), 421);
 
     for &(cp, name, bytecode) in TRINITY_VECTORS {
@@ -972,6 +974,22 @@ fn trinity_vectors_compile_and_render_offline_contact_sheet() {
                 spec.id
             );
         }
+    }
+
+    for spec in FILE_ICON_SPECS {
+        let cmds = validate_bytecode(spec.vector)
+            .unwrap_or_else(|e| panic!("invalid File IR for {}: {e}", spec.id));
+        assert!(cmds >= 1);
+        for mode in [IconWidthMode::Normal, IconWidthMode::Mono] {
+            let outline = compile_ir_icon(spec.vector, mode, 1.5);
+            assert!(
+                !outline.contours.is_empty(),
+                "empty outline for File icon {} in {mode:?}",
+                spec.id
+            );
+        }
+        let vd = render_android_vector_drawable(spec.vector, OpticalSize::Size24, IconStyle::Outline);
+        assert!(vd.starts_with("<vector") && vd.ends_with("</vector>"));
     }
 
     for &(cp, name, bytecode) in NERD_V3_COMPAT_VECTORS {
@@ -1008,6 +1026,13 @@ fn trinity_vectors_compile_and_render_offline_contact_sheet() {
         assert!(
             html.contains(spec.id),
             "contact sheet missing UI icon {}",
+            spec.id
+        );
+    }
+    for spec in FILE_ICON_SPECS {
+        assert!(
+            html.contains(spec.id),
+            "contact sheet missing File icon {}",
             spec.id
         );
     }

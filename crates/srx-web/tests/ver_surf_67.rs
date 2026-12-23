@@ -2857,6 +2857,9 @@ fn ver_surf_67_icons_svg_sprite_route_csp_hygiene_and_use_sanitizer() {
     assert!(resp.body.contains(r#"id="srx-i-sharbh-mark""#));
     assert!(resp.body.contains(r#"id="srx-i-git-branch""#));
     assert!(resp.body.contains(r#"id="srx-i-terminal""#));
+    assert!(resp.body.contains(r#"id="srx-i-file-rust""#));
+    assert!(resp.body.contains(r#"id="srx-i-file-shulni""#));
+    assert!(resp.body.contains(r#"id="srx-i-folder-src""#));
     assert!(!resp.body.contains("<script"));
     assert!(!resp.body.contains("style="));
     let scrubbed = resp.body.replace("http://www.w3.org/2000/svg", "");

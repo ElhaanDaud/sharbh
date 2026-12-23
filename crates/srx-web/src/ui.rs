@@ -654,17 +654,21 @@ pub fn build_app_css() -> String {
     out
 }
 
-/// Builds the `/assets/icons.svg` sprite sheet covering all `55` Trinity and `150` UI Chrome icons.
+/// Builds the `/assets/icons.svg` sprite sheet covering all `55` Trinity, `150` UI, and `100` File icons.
 #[must_use]
 pub fn build_icons_sprite_svg() -> String {
     let reg = srx_icons::DefaultIconRegistry::new();
     let specs = srx_icons::IconRegistry::all_specs(&reg);
-    let mut owned: Vec<(String, &'static [u8])> =
-        Vec::with_capacity(specs.len() + srx_icons::UI_ICON_SPECS.len());
+    let mut owned: Vec<(String, &'static [u8])> = Vec::with_capacity(
+        specs.len() + srx_icons::UI_ICON_SPECS.len() + srx_icons::FILE_ICON_SPECS.len(),
+    );
     for spec in specs {
         owned.push((format!("srx-i-{}", spec.id), spec.vector));
     }
     for spec in srx_icons::UI_ICON_SPECS {
+        owned.push((format!("srx-i-{}", spec.id), spec.vector));
+    }
+    for spec in srx_icons::FILE_ICON_SPECS {
         owned.push((format!("srx-i-{}", spec.id), spec.vector));
     }
     let pairs: Vec<(&str, &[u8])> = owned.iter().map(|(id, b)| (id.as_str(), *b)).collect();

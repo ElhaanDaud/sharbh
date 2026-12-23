@@ -1,5 +1,6 @@
 //! Offline self-contained HTML contact sheet generator for the Sharbh icon system.
 
+use crate::file_icons::{FILE_ICON_SPECS, total_file_vector_bytes};
 use crate::ir::{IconStyle, OpticalSize, render_svg};
 use crate::nerd_vectors::{NERD_V3_COMPAT_VECTORS, unique_nerd_vector_bytes};
 use crate::trinity_vectors::{
@@ -9,21 +10,25 @@ use crate::ui_icons::{UI_ICON_SPECS, total_ui_vector_bytes};
 use std::fmt::Write as _;
 
 /// Generates an offline HTML contact sheet for all `55` Trinity icons, `150` ADE UI Chrome
-/// icons, and a summary of the `421` unified Nerd v3 compatibility glyphs.
+/// icons, `100` File/Folder icons, and a summary of the `421` unified Nerd v3 compatibility glyphs.
 #[must_use]
 pub fn render_icon_preview_html() -> String {
     let trinity_bytes = total_trinity_vector_bytes();
     let ui_bytes = total_ui_vector_bytes();
+    let file_bytes = total_file_vector_bytes();
     let nerd_unique_bytes = unique_nerd_vector_bytes();
-    let total_entries = TRINITY_VECTORS.len() + UI_ICON_SPECS.len() + NERD_V3_COMPAT_VECTORS.len();
-    let mut out = String::with_capacity(256 * 1024);
+    let total_entries = TRINITY_VECTORS.len()
+        + UI_ICON_SPECS.len()
+        + FILE_ICON_SPECS.len()
+        + NERD_V3_COMPAT_VECTORS.len();
+    let mut out = String::with_capacity(384 * 1024);
     let _ = writeln!(
         out,
         r#"<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Sharbh Icon System — Phase 2 Contact Sheet</title>
+<title>Sharbh Icon System — Phase 3 Contact Sheet</title>
 <style>
 @font-face {{ font-family: 'Sharbh Symbols Nerd Font'; src: url('../fonts/SharbhSymbolsNerdFont-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; }}
 * {{ box-sizing: border-box; }}
@@ -50,8 +55,8 @@ section {{ background: #161D29; border: 1px solid #30363D; border-radius: 10px; 
 </style>
 </head>
 <body>
-<h1>Sharbh Icon System — Phase 2 Contact Sheet</h1>
-<p class="meta">Zero-dependency packed 0.25 px vector IR · {} total entries · {} Trinity ({} B, U+{:04X}..=U+{:04X}) · {} UI Chrome ({} B) · {} Nerd v3 ({} unique B)</p>
+<h1>Sharbh Icon System — Phase 3 Contact Sheet</h1>
+<p class="meta">Zero-dependency packed 0.25 px vector IR · {} total entries · {} Trinity ({} B, U+{:04X}..=U+{:04X}) · {} UI Chrome ({} B) · {} File/Folder ({} B) · {} Nerd v3 ({} unique B)</p>
 "#,
         total_entries,
         TRINITY_VECTORS.len(),
@@ -60,6 +65,8 @@ section {{ background: #161D29; border: 1px solid #30363D; border-radius: 10px; 
         SHARBH_PUA_END,
         UI_ICON_SPECS.len(),
         ui_bytes,
+        FILE_ICON_SPECS.len(),
+        file_bytes,
         NERD_V3_COMPAT_VECTORS.len(),
         nerd_unique_bytes
     );
@@ -176,10 +183,39 @@ section {{ background: #161D29; border: 1px solid #30363D; border-radius: 10px; 
     }
     out.push_str("</div>\n</section>\n");
 
-    // 4. Unified Nerd v3 summary
+    // 4. 100 Clean-room File & Folder icons
+    out.push_str(
+        "<section>\n<h2>4. File and Folder Icons (100 icons · Non-Alarm SyntaxTokens Tinting)</h2>\n<div class=\"grid\">\n",
+    );
+    for spec in FILE_ICON_SPECS {
+        let _ = writeln!(
+            out,
+            "<div class=\"card\"><div class=\"card-head\"><span class=\"card-id\">{}</span><span class=\"card-meta\">{:?} · {} B</span></div><div class=\"row\">",
+            spec.id,
+            spec.tint,
+            spec.vector.len()
+        );
+        for size in OpticalSize::ALL {
+            let _ = write!(
+                out,
+                "<div class=\"cell\">{}<span class=\"cell-lbl\">{}</span></div>",
+                render_svg(spec.vector, size, IconStyle::Outline),
+                size.label()
+            );
+        }
+        let _ = write!(
+            out,
+            "<div class=\"cell\">{}<span class=\"cell-lbl\">fill</span></div>",
+            render_svg(spec.vector, OpticalSize::Size24, IconStyle::Filled)
+        );
+        out.push_str("</div></div>\n");
+    }
+    out.push_str("</div>\n</section>\n");
+
+    // 5. Unified Nerd v3 summary
     let _ = writeln!(
         out,
-        "<section>\n<h2>4. Unified Nerd Font v3 Compatibility Pool</h2>\n<p class=\"meta\">All {} clean-room Nerd v3 glyphs are compiled directly from shared deduplicated IR (<code>{}</code> unique bytes across Seti-UI, Devicons, Octicons, Font Awesome, Codicons, Weather, Pomicons, Font Logos, and Material Design ranges). Zero SVG string parsing remains in <code>srx-font/src/nerd.rs</code>.</p>\n</section>\n</body>\n</html>\n",
+        "<section>\n<h2>5. Unified Nerd Font v3 Compatibility Pool</h2>\n<p class=\"meta\">All {} clean-room Nerd v3 glyphs are compiled directly from shared deduplicated IR (<code>{}</code> unique bytes across Seti-UI, Devicons, Octicons, Font Awesome, Codicons, Weather, Pomicons, Font Logos, and Material Design ranges). Zero SVG string parsing remains in <code>srx-font/src/nerd.rs</code>.</p>\n</section>\n</body>\n</html>\n",
         NERD_V3_COMPAT_VECTORS.len(),
         nerd_unique_bytes
     );

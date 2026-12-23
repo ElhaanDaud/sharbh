@@ -149,14 +149,7 @@ pub const MAX_OTL_RECORDS: usize = 4_096;
 /// Maximum lookup entries accepted in `GSUB`/`GPOS` `LookupList` tables.
 pub const MAX_OTL_LOOKUPS: usize = 4_096;
 
-/// Returns `true` for Unicode Bidirectional isolate/override control characters.
-#[must_use]
-pub fn is_bidi_control(c: char) -> bool {
-    matches!(
-        c,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-    )
-}
+pub use crate::ir::is_bidi_control;
 
 /// Strips ANSI escape sequences, C0/C1/DEL control chars, and Unicode Bidi controls.
 #[must_use]
