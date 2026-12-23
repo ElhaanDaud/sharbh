@@ -397,12 +397,18 @@ pub enum ApprovalAction {
 
 #[derive(Debug, Subcommand)]
 pub enum PairAction {
-    /// Create a short-lived QR pairing ticket for mobile, tablet, web, or TV.
+    /// Create a short-lived QR pairing ticket for mobile, tablet, web, TV, or mesh peers.
     Create {
         #[arg(long, default_value = "mobile")]
         surface: String,
         #[arg(long)]
         ttl_secs: Option<u32>,
+        /// Optional compute-mesh trust tier (`personal` or `team`).
+        #[arg(long)]
+        trust: Option<String>,
+        /// Optional comma-separated mesh capabilities (`compute,infer`).
+        #[arg(long)]
+        capabilities: Option<String>,
         #[arg(long)]
         state_dir: Option<PathBuf>,
         #[arg(long)]
@@ -1212,9 +1218,13 @@ pub fn cmd_pair(action: PairAction) -> Result<(), String> {
         PairAction::Create {
             surface,
             ttl_secs,
+            trust,
+            capabilities,
             state_dir,
             json,
         } => {
+            let mesh_flags =
+                crate::mesh::parse_pair_mesh_flags(trust.as_deref(), capabilities.as_deref())?;
             let dir = state_dir.unwrap_or_else(default_state_dir);
             let rec: PairedDeviceRecord = rpc_call(
                 &dir,
@@ -1222,6 +1232,23 @@ pub fn cmd_pair(action: PairAction) -> Result<(), String> {
                 CMD_PAIR_CREATE,
                 &PairCreateReq { surface, ttl_secs },
             )?;
+            if let Some((trust_tier, allow_compute, allow_infer)) = mesh_flags {
+                let device_id = uuid::Uuid::parse_str(&rec.id)
+                    .map(|u| *u.as_bytes())
+                    .unwrap_or([0u8; 16]);
+                let _resp: serde_json::Value = rpc_call(
+                    &dir,
+                    SocketPlane::Client,
+                    srx_proto::rpc_kind::CMD_MESH_UPDATE_PEER_TRUST,
+                    &srx_proto::MeshPeerTrustUpdateReq {
+                        device_id,
+                        trust_tier,
+                        allow_compute,
+                        allow_infer,
+                        max_cache_mib: 16_384,
+                    },
+                )?;
+            }
             emit(
                 &rec,
                 json,

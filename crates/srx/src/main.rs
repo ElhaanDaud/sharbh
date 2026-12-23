@@ -16,6 +16,7 @@ mod gateway;
 mod hub;
 mod icons;
 mod mcp;
+mod mesh;
 mod open_cli;
 mod opencode_cli;
 mod orca_cli;
@@ -428,6 +429,11 @@ enum PlatformCommands {
     Proximity {
         #[command(subcommand)]
         cmd: Box<proximity::ProximityCommand>,
+    },
+    /// Manage the opt-in compute and inference mesh over authenticated iroh QUIC.
+    Mesh {
+        #[command(subcommand)]
+        cmd: Box<mesh::MeshCommand>,
     },
     /// Verify Sharbh Gateway attestations, headers, and pack admission offline.
     Gateway {
@@ -1727,6 +1733,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             PlatformCommands::Bundle { cmd } => Ok(airgap::cmd_bundle(*cmd)),
             PlatformCommands::Depot { cmd } => Ok(airgap::cmd_depot(*cmd)),
             PlatformCommands::Proximity { cmd } => Ok(proximity::cmd_proximity(*cmd)),
+            PlatformCommands::Mesh { cmd } => mesh::cmd_mesh(*cmd).map(|()| ExitCode::SUCCESS),
             PlatformCommands::Gateway { action } => Ok(gateway::cmd_gateway(*action)),
             PlatformCommands::Route { action } => Ok(cmd_route(*action)),
             PlatformCommands::Llm { action } => Ok(cmd_llm(*action)),
