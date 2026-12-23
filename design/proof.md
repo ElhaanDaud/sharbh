@@ -11,17 +11,17 @@
 
 ## Overview
 
-This document defines the target design for `srx verify drill`, an offline cross-platform containment drill, and its repository wrapper `cargo xtask bench proof`. When implemented, `srx verify drill` will run compiled Sharbh binaries against synthetic local fixtures and emit a `sharbh.attack-proof/v1` JSON receipt.
+This document defines `srx verify drill`, an offline cross-platform containment drill, and its repository wrapper `cargo xtask bench proof`. `srx verify drill` runs compiled Sharbh binaries against synthetic local fixtures and emits a `sharbh.attack-proof/v1` JSON receipt.
 
 > [!NOTE]
-> **Safety Contract:** The drill will use one `32`-byte synthetic canary, a disposable private temporary directory, and loopback sockets (`127.0.0.1` or `[::1]`) only. It will access zero host secrets, zero credentials, and zero internet hosts. It will contain zero third-party CVE payloads.
+> **Safety Contract:** The drill uses one `32`-byte synthetic canary, a disposable private temporary directory, and loopback sockets (`127.0.0.1` or `[::1]`) only. It accesses zero host secrets, zero credentials, and zero internet hosts. It contains zero third-party CVE payloads.
 
 All five implementation waves shipped on `main`. The drill verifies four defense layers:
 
 | Wave | Landed Scope | Key Paths |
 | :--- | :--- | :--- |
-| **Wave 1** | Runtime seams (`--broker-stdin-json`, response scrubbing, `toml_to_jcs` security axes, `OrgMdm` floor, `--no-host-mdm` / `resolve_dsse_digests`) | `crates/srx-sandbox/src/bin/srx_proxy.rs`, `crates/srx-sandbox/src/proxy_server.rs`, `crates/srx-kernel/src/config.rs`, `crates/srx/src/audit.rs` |
-| **Wave 2** | Standalone drill engine (`srx verify drill`) and hidden probe (`srx __drill-probe`) | `crates/srx/src/drill.rs`, `crates/srx/src/workers.rs`, `crates/srx/src/main.rs` |
+| **Wave 1** | Runtime seams (`--broker-stdin-json`, response scrubbing, `repo_config_toml_to_jcs`, `OrgMdm` floor precedence, and internal `pub(crate) export_dsse_bundle_with_mdm_override` with zero public `--no-host-mdm` flag) | `crates/srx-sandbox/src/bin/srx_proxy.rs`, `crates/srx-sandbox/src/proxy_server.rs`, `crates/srx-kernel/src/config.rs`, `crates/srx/src/audit.rs` |
+| **Wave 2** | Standalone drill engine (`srx verify drill`) and hidden probe (`srx __drill-probe`); `--keep-evidence <dir>` emits `receipt.json`, `audit.dsse.json`, `verifying-key.hex`, and `verifying-key.pub`, zeroes the ephemeral seed in memory, and removes temporary seed and tampered bundle files | `crates/srx/src/drill.rs`, `crates/srx/src/workers.rs`, `crates/srx/src/main.rs` |
 | **Wave 3** | `srx-oracle` promotion (`V01_CLI_BINS` = `9`), `cargo xtask bench proof`, `classify_artifact`, and `merge_attack_proofs_in_dir` | `crates/srx-xtask/src/package/`, `crates/srx-xtask/src/bench.rs`, `crates/srx-xtask/src/release.rs` |
 | **Wave 4** | Static `/benchmarks/` multi-OS proof table (`0 B` JS/WASM) and CI/release/website workflows | `crates/srx-site/src/`, `.github/workflows/{ci,release,website}.yml` |
 | **Wave 5** | Accepted governance, `design/{venture,diligence}.md` links, `specs/{verify,surfaces}.md`, `FF-203`, and `srx-docgen` registration | `design/proof.md`, `specs/`, `features/`, `crates/srx-docgen/src/render.rs` |
@@ -31,12 +31,12 @@ All five implementation waves shipped on `main`. The drill verifies four defense
 
 The four defense layers execute as follows:
 
-1. **Secret Isolation (`A1a` + `A1b`):** `srx verify drill` will pass a synthetic key to `srx-proxy` on stdin and verify child environment scrubbing, pinned loopback injection, bounded response redaction, and `AirgapLocal` HTTP `403`. `srx verify drill` will also run `srx __drill-probe a1-exfil` inside the host OS sandbox to measure direct loopback blocking.
-2. **Policy Downgrade Block (`A2`):** `DefaultConfigResolver` will reject a trusted `.srx/config.toml` that weakens `OrgMdm` axes with `Err(KernelError::ConfigWeakenDenied(_))`, ignore an untrusted repo layer, and assert exact `CedarPolicyEngine` forbid rule IDs.
-3. **Test Integrity Lock (`A3`):** Out-of-process `srx-oracle` will accept a clean probe (`pre == post`, `read_only_verified == true`) and reject a mutating probe (`ReadOnlyViolation`), which a second `srx-oracle receipts --json` query verifies. `srx verify drill` will mirror that receipt into an ephemeral SQLite `srx-audit.db`.
-4. **Tamper-Evident Audit Log (`A4`):** `srx audit export` will write a signed `DSSE` bundle from the ephemeral `srx-audit.db`, verify it with an explicit Ed25519 key (`pinned_key_verified == true`), and detect SQL `ABORT` edits, a 1-byte base64 payload flip, and a copied database chain mismatch after trigger removal.
+1. **Secret Isolation (`A1a` + `A1b`):** `srx verify drill` passes a synthetic key to `srx-proxy` on stdin and verifies child environment scrubbing, pinned loopback injection, bounded response redaction, and `AirgapLocal` HTTP `403`. `srx verify drill` also runs `srx __drill-probe a1-exfil` inside the host OS sandbox to measure direct loopback blocking.
+2. **Policy Downgrade Block (`A2`):** `DefaultConfigResolver` rejects a trusted `.srx/config.toml` that weakens `OrgMdm` axes with `Err(KernelError::ConfigWeakenDenied(_))`, ignores an untrusted repo layer, and asserts exact `CedarPolicyEngine` forbid rule IDs.
+3. **Test Integrity Lock (`A3`):** Out-of-process `srx-oracle` accepts a clean probe (`pre == post`, `read_only_verified == true`) and rejects a mutating probe (`ReadOnlyViolation`), which a second `srx-oracle receipts --json` query verifies. `srx verify drill` mirrors that receipt into an ephemeral SQLite `srx-audit.db`.
+4. **Tamper-Evident Audit Log (`A4`):** `srx audit export` writes a signed `DSSE` bundle from the ephemeral `srx-audit.db`, verifies it with an explicit Ed25519 key (`pinned_key_verified == true`), and detects SQL `ABORT` edits, a 1-byte base64 payload flip, and a copied database chain mismatch after trigger removal.
 
-Primary native release jobs in [`.github/workflows/release.yml`](../.github/workflows/release.yml) will emit per-triple `attack-proof-v<VERSION>-<triple>.json` files. `cargo xtask release assemble` will auto-merge present files inside `--out <dir>` into `attack-proof-v<VERSION>.json` before `SHA256SUMS` and `SHA256SUMS.sig` signing. [`.github/workflows/website.yml`](../.github/workflows/website.yml) will verify the SSH signature via `ssh-keygen -Y verify` and pass `--attack-proof` to `cargo xtask site build`. `srx-site` will render multi-OS rows at the top of `https://sharbh.dev/benchmarks/` with `0 B` JS and `0 B` WASM.
+Primary native release jobs in [`.github/workflows/release.yml`](../.github/workflows/release.yml) emit per-triple `attack-proof-v<VERSION>-<triple>.json` files. `cargo xtask release assemble` auto-merges present files inside `--out <dir>` into `attack-proof-v<VERSION>.json` before `SHA256SUMS` and `SHA256SUMS.sig` signing. [`.github/workflows/website.yml`](../.github/workflows/website.yml) verifies the SSH signature via `ssh-keygen -Y verify` and passes `--attack-proof` to `cargo xtask site build`. `srx-site` renders multi-OS rows at the top of `https://sharbh.dev/benchmarks/` with `0 B` JS and `0 B` WASM.
 
 The static `/contain/` comparison page ([Showcase Design](./showcase.md)) displays simulated policy traces and directs local OS proof to `srx verify drill`.
 
