@@ -325,8 +325,10 @@ impl PreviewUrlGuard {
 
     /// Accepts only `<branch>-<hash>.localhost` origins and blocks raw loopback/metadata hosts.
     pub fn validate(&self, url: &str) -> Result<String, SurfaceError> {
-        if url.bytes().any(|b| b < 0x20 || b == 0x7F || b == b'\\')
-            || url.chars().any(char::is_whitespace)
+        if url.contains('\\')
+            || url
+                .chars()
+                .any(|c| c.is_control() || is_bidi_override(c) || c.is_whitespace())
         {
             return Err(SurfaceError::PreviewHostBlocked {
                 url: url.to_owned(),

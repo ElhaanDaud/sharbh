@@ -10,6 +10,27 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
+const MAX_CLI_VALUE_BYTES: usize = 4_096;
+
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn validate_cli_value(raw: &str, flag: &str) -> Result<(), String> {
+    if raw.is_empty()
+        || raw.len() > MAX_CLI_VALUE_BYTES
+        || raw.chars().any(|c| c.is_control() || is_bidi_override(c))
+    {
+        return Err(format!(
+            "invalid {flag} value: empty, oversized, or contains control/BiDi characters"
+        ));
+    }
+    Ok(())
+}
+
 fn print_help() {
     println!("srx-ui - Sharbh desktop and TV kiosk shell");
     println!("Usage:");
@@ -65,6 +86,7 @@ fn run() -> Result<(), String> {
                 let Some(raw) = args.get(i + 1) else {
                     return Err("missing value for --state-dir".to_owned());
                 };
+                validate_cli_value(raw, "--state-dir")?;
                 state_dir = Some(PathBuf::from(raw));
                 i += 1;
             }
@@ -72,6 +94,7 @@ fn run() -> Result<(), String> {
                 let Some(raw) = args.get(i + 1) else {
                     return Err("missing value for --workspace".to_owned());
                 };
+                validate_cli_value(raw, "--workspace")?;
                 workspace_root = Some(PathBuf::from(raw));
                 i += 1;
             }
@@ -101,6 +124,7 @@ fn run() -> Result<(), String> {
                 let Some(slug) = args.get(i + 1) else {
                     return Err("missing value for --font-profile".to_owned());
                 };
+                validate_cli_value(slug, "--font-profile")?;
                 cli_font_profile = Some(slug.clone());
                 i += 1;
             }
@@ -108,6 +132,7 @@ fn run() -> Result<(), String> {
                 let Some(path) = args.get(i + 1) else {
                     return Err("missing value for --ui-state".to_owned());
                 };
+                validate_cli_value(path, "--ui-state")?;
                 ui_state_path = Some(PathBuf::from(path));
                 i += 1;
             }
@@ -115,6 +140,7 @@ fn run() -> Result<(), String> {
                 let Some(dir) = args.get(i + 1) else {
                     return Err("missing value for --srxcap-dir".to_owned());
                 };
+                validate_cli_value(dir, "--srxcap-dir")?;
                 srxcap_dir = Some(PathBuf::from(dir));
                 i += 1;
             }

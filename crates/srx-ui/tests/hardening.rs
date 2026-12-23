@@ -144,3 +144,60 @@ fn ui_state_save_sets_0600_and_load_rejects_symlinks() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn media_rejects_bidi_query_fragment_and_plus_range() {
+    use srx_ui::{MediaStreamRegistry, parse_range_header};
+
+    let mut reg = MediaStreamRegistry::new([3u8; 32]);
+    for bad_path in [
+        "img/a?token=1.png",
+        "img/a#frag.png",
+        "img/a\u{202E}png",
+        "img/a\u{0085}.png",
+    ] {
+        assert!(
+            reg.issue_token(bad_path, "image/png", 100, 999).is_err(),
+            "expected media path reject for {bad_path:?}"
+        );
+    }
+    assert!(reg.issue_token("img/ok.png", "image/png", 100, 999).is_ok());
+
+    assert!(parse_range_header("bytes=+0-10", 100).is_err());
+    assert!(parse_range_header("bytes=0-+10", 100).is_err());
+    assert!(parse_range_header("bytes=-+10", 100).is_err());
+    assert!(parse_range_header("bytes=0-10", 100).is_ok());
+}
+
+#[test]
+fn preview_url_guard_blocks_c1_and_bidi_controls() {
+    use srx_ui::PreviewUrlGuard;
+
+    let guard = PreviewUrlGuard::new();
+    assert!(guard.validate("http://feat-abc123.localhost:3000/").is_ok());
+    assert!(
+        guard
+            .validate("http://feat-abc123.localhost:3000/\u{0085}")
+            .is_err()
+    );
+    assert!(
+        guard
+            .validate("http://feat-abc123.localhost:3000/\u{202E}")
+            .is_err()
+    );
+}
+
+#[test]
+fn ui_cli_rejects_control_and_bidi_paths() {
+    let bin = env!("CARGO_BIN_EXE_srx-ui");
+    for bad in ["/tmp/a\u{202E}b", "/tmp/a\u{0085}b", ""] {
+        let out = std::process::Command::new(bin)
+            .args(["--smoke-render", "--state-dir", bad])
+            .output()
+            .unwrap_or_else(|e| panic!("spawn srx-ui: {e}"));
+        assert!(
+            !out.status.success(),
+            "expected srx-ui to reject --state-dir={bad:?}"
+        );
+    }
+}

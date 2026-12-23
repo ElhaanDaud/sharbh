@@ -242,21 +242,52 @@ pub fn parse_unified_diff_hunks(diff_text: &str) -> Vec<ReviewHunkEntry> {
     parse_unified_diff_with_headers(diff_text).0
 }
 
+const MAX_GIT_APPLY_PATCH_BYTES: usize = 2 * 1024 * 1024;
+const MAX_UI_DIFF_BYTES: usize = 256 * 1024;
+
+fn hardened_git_cmd(wt_path: &Path) -> Result<Command, SurfaceError> {
+    let meta = std::fs::symlink_metadata(wt_path)
+        .map_err(|e| SurfaceError::Platform(format!("cannot stat worktree path: {e}")))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+        return Err(SurfaceError::Platform(
+            "refusing symlink or non-directory worktree path".to_owned(),
+        ));
+    }
+    #[cfg(windows)]
+    const NULL_DEV: &str = "NUL";
+    #[cfg(not(windows))]
+    const NULL_DEV: &str = "/dev/null";
+
+    let mut cmd = Command::new("git");
+    cmd.arg("-C")
+        .arg(wt_path)
+        .args([
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            &format!("core.hooksPath={NULL_DEV}"),
+            "-c",
+            "protocol.ext.allow=never",
+        ])
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", NULL_DEV)
+        .env("GIT_TERMINAL_PROMPT", "0");
+    Ok(cmd)
+}
+
 fn run_git_apply(
     wt_path: &Path,
     patch: &str,
     cached: bool,
     reverse: bool,
 ) -> Result<(), SurfaceError> {
-    let mut cmd = Command::new("git");
-    cmd.arg("-C").arg(wt_path).args([
-        "-c",
-        "core.fsmonitor=false",
-        "-c",
-        "core.hooksPath=/dev/null",
-        "apply",
-        "--unidiff-zero",
-    ]);
+    if patch.len() > MAX_GIT_APPLY_PATCH_BYTES {
+        return Err(SurfaceError::Platform(format!(
+            "patch exceeds {MAX_GIT_APPLY_PATCH_BYTES} byte limit"
+        )));
+    }
+    let mut cmd = hardened_git_cmd(wt_path)?;
+    cmd.args(["apply", "--unidiff-zero"]);
     if cached {
         cmd.arg("--cached");
     }
@@ -265,20 +296,36 @@ fn run_git_apply(
     }
     let mut child = cmd
         .arg("-")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| SurfaceError::Platform(format!("git apply failed to start: {e}")))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin
-            .write_all(patch.as_bytes())
-            .map_err(|e| SurfaceError::Platform(format!("git apply stdin write failed: {e}")))?;
-    }
+    let patch_bytes = patch.as_bytes().to_vec();
+    let writer_handle = child
+        .stdin
+        .take()
+        .map(|mut stdin| std::thread::spawn(move || stdin.write_all(&patch_bytes)));
     let output = child
         .wait_with_output()
         .map_err(|e| SurfaceError::Platform(format!("git apply wait failed: {e}")))?;
+    if let Some(handle) = writer_handle {
+        match handle.join() {
+            Ok(Ok(())) => {}
+            Ok(Err(e))
+                if e.kind() == std::io::ErrorKind::BrokenPipe && !output.status.success() => {}
+            Ok(Err(e)) => {
+                return Err(SurfaceError::Platform(format!(
+                    "git apply stdin write failed: {e}"
+                )));
+            }
+            Err(_) => {
+                return Err(SurfaceError::Platform(
+                    "git apply stdin writer thread panicked".to_owned(),
+                ));
+            }
+        }
+    }
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(SurfaceError::Platform(format!(
@@ -1081,17 +1128,17 @@ impl SharbhDesktopView {
             .or_else(|| self.shell.live_state().worktrees.first())
             .ok_or_else(|| SurfaceError::Platform("no worktree available for diff".to_owned()))?;
         let wt_path = Path::new(&wt.path);
-        if !wt_path.is_dir() {
-            return self.load_selected_worktree_diff_via_daemon(false);
+        match std::fs::symlink_metadata(wt_path) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                return Err(SurfaceError::Platform(
+                    "refusing symlink worktree path".to_owned(),
+                ));
+            }
+            Ok(meta) if meta.file_type().is_dir() => {}
+            _ => return self.load_selected_worktree_diff_via_daemon(false),
         }
-        let output = Command::new("git")
-            .arg("-C")
-            .arg(wt_path)
+        let output = hardened_git_cmd(wt_path)?
             .args([
-                "-c",
-                "core.fsmonitor=false",
-                "-c",
-                "core.hooksPath=/dev/null",
                 "-c",
                 "diff.external=",
                 "-c",
@@ -1102,7 +1149,6 @@ impl SharbhDesktopView {
                 "--no-textconv",
                 "--unified=3",
             ])
-            .env("GIT_CONFIG_NOSYSTEM", "1")
             .output()
             .map_err(|e| SurfaceError::Platform(format!("git diff failed: {e}")))?;
         if !output.status.success() {
@@ -1112,8 +1158,17 @@ impl SharbhDesktopView {
                 stderr.trim()
             )));
         }
-        let text = String::from_utf8_lossy(&output.stdout);
-        Ok(self.load_unified_diff(&text))
+        let raw_text = String::from_utf8_lossy(&output.stdout);
+        let text = if raw_text.len() > MAX_UI_DIFF_BYTES {
+            let mut end = MAX_UI_DIFF_BYTES;
+            while end > 0 && !raw_text.is_char_boundary(end) {
+                end -= 1;
+            }
+            &raw_text[..end]
+        } else {
+            &raw_text
+        };
+        Ok(self.load_unified_diff(text))
     }
 
     /// Loads a read-only unified diff (`working tree` or `staged`) over live `srxd` `CMD_WORKTREE_DIFF`.

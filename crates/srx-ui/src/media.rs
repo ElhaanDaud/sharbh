@@ -248,6 +248,11 @@ pub fn parse_range_header(header: &str, file_len: u64) -> Result<MediaByteRange,
             header: header.to_owned(),
         });
     };
+    if start_s.starts_with('+') || end_s.starts_with('+') {
+        return Err(MediaStreamError::InvalidRange {
+            header: header.to_owned(),
+        });
+    }
     let (start, end_inclusive) = if start_s.is_empty() && !end_s.is_empty() {
         let suffix = end_s
             .parse::<u64>()
@@ -319,7 +324,11 @@ fn validate_safe_rel_path(path: &str) -> Result<(), MediaStreamError> {
         || path.contains('\\')
         || path.contains('\0')
         || path.contains(':')
-        || path.chars().any(char::is_control)
+        || path.contains('?')
+        || path.contains('#')
+        || path
+            .chars()
+            .any(|c| c.is_control() || crate::workspace::is_bidi_override(c))
         || path
             .split('/')
             .any(|seg| seg.is_empty() || seg == "." || seg == "..")
