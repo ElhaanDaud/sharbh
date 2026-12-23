@@ -391,4 +391,239 @@ mod tests {
         assert!(encode_mesh_frame(&too_big).is_err());
         Ok(())
     }
+
+    #[test]
+    fn tensor_frame_enforces_32mib_cap_and_magic() -> Result<(), String> {
+        use srx_collab::compute::{
+            MAX_TENSOR_FRAME_BYTES, TENSOR_FRAME_MAGIC, TENSOR_FRAME_VERSION, TensorFrame,
+            TensorFrameKind, decode_tensor_frame, encode_tensor_frame,
+        };
+
+        for kind in [
+            TensorFrameKind::StageInit,
+            TensorFrameKind::ActivationChunk,
+            TensorFrameKind::FinalLogits,
+            TensorFrameKind::Abort,
+        ] {
+            let frame = TensorFrame {
+                kind,
+                flags: 1,
+                payload: vec![0x55; 128],
+            };
+            let wire = encode_tensor_frame(&frame).map_err(|e| e.to_string())?;
+            let decoded = decode_tensor_frame(&wire).map_err(|e| e.to_string())?;
+            assert_eq!(decoded, frame);
+        }
+
+        let max_ok = TensorFrame {
+            kind: TensorFrameKind::ActivationChunk,
+            flags: 0,
+            payload: vec![0x7E; MAX_TENSOR_FRAME_BYTES],
+        };
+        let encoded_max = encode_tensor_frame(&max_ok).map_err(|e| e.to_string())?;
+        let decoded_max = decode_tensor_frame(&encoded_max).map_err(|e| e.to_string())?;
+        assert_eq!(decoded_max.payload.len(), MAX_TENSOR_FRAME_BYTES);
+
+        let too_big = TensorFrame {
+            kind: TensorFrameKind::ActivationChunk,
+            flags: 0,
+            payload: vec![0x7E; MAX_TENSOR_FRAME_BYTES + 1],
+        };
+        assert!(encode_tensor_frame(&too_big).is_err());
+
+        let mut bad_magic = [0u8; 12];
+        bad_magic[0..4].copy_from_slice(b"NOPE");
+        bad_magic[4] = TENSOR_FRAME_VERSION;
+        assert!(decode_tensor_frame(&bad_magic).is_err());
+
+        let mut bad_ver = [0u8; 12];
+        bad_ver[0..4].copy_from_slice(&TENSOR_FRAME_MAGIC);
+        bad_ver[4] = 9;
+        assert!(decode_tensor_frame(&bad_ver).is_err());
+
+        let mut bad_kind = [0u8; 12];
+        bad_kind[0..4].copy_from_slice(&TENSOR_FRAME_MAGIC);
+        bad_kind[4] = TENSOR_FRAME_VERSION;
+        bad_kind[5] = 0x7F;
+        assert!(decode_tensor_frame(&bad_kind).is_err());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn single_endpoint_serves_blobs_mesh_and_tensor_alpn_and_rejects_unpaired_peer()
+    -> Result<(), String> {
+        use srx_collab::compute::{
+            DefaultTensorFrameHandler, TensorFrame, TensorFrameKind, TensorProtocolHandler,
+            read_tensor_frame, write_tensor_frame,
+        };
+        use srx_proto::PipelineStagePlan;
+
+        let root = unique_temp_dir("mux-3alpn")?;
+        let donor_dir = root.join("donor");
+        let client_a_dir = root.join("client-a");
+        let client_b_dir = root.join("client-b");
+        let stage_dir = root.join("stage");
+        fs::create_dir_all(&stage_dir).map_err(|e| format!("create stage: {e}"))?;
+
+        let client_a = IrohBlobNode::start(&client_a_dir)
+            .await
+            .map_err(|e| format!("start client_a: {e}"))?;
+        let client_b = IrohBlobNode::start(&client_b_dir)
+            .await
+            .map_err(|e| format!("start client_b: {e}"))?;
+
+        let mut allow = BTreeSet::new();
+        allow.insert(*client_a.endpoint_id().as_bytes());
+        let leases = Arc::new(MeshLeaseTracker::new());
+        let mesh_handler = MeshProtocolHandler::new(
+            leases,
+            Some(allow.clone()),
+            Arc::new(DefaultMeshFrameHandler),
+        );
+        let tensor_handler =
+            TensorProtocolHandler::new(allow, Arc::new(DefaultTensorFrameHandler));
+        let donor = IrohBlobNode::start_with_mesh_and_tensor(
+            &donor_dir,
+            mesh_handler,
+            tensor_handler,
+            RelayMode::Disabled,
+        )
+        .await
+        .map_err(|e| format!("start donor: {e}"))?;
+
+        // 1. iroh_blobs::ALPN works on the shared endpoint.
+        let src_blob = root.join("shard.bin");
+        let expected = b"sharbh-3alpn-tensor-mux-blob".repeat(32);
+        fs::write(&src_blob, &expected).map_err(|e| format!("write src_blob: {e}"))?;
+        let hash = donor
+            .import_file(&src_blob)
+            .await
+            .map_err(|e| format!("import_file: {e}"))?;
+        let staged = stage_dir.join("fetched.bin");
+        let fetched_len = client_a
+            .fetch_to_staging_slot(hash, donor.endpoint_addr(), &staged)
+            .await
+            .map_err(|e| format!("fetch_to_staging_slot: {e}"))?;
+        assert_eq!(fetched_len, expected.len() as u64);
+
+        // 2. sharbh/mesh/1 works on the shared endpoint.
+        let mesh_conn = client_a
+            .connect_mesh(donor.endpoint_addr())
+            .await
+            .map_err(|e| format!("connect_mesh: {e}"))?;
+        let probe_req = CapacityProbeReq {
+            probe_id: [0x44; 16],
+            want_compute: false,
+            want_infer: true,
+            model_id: None,
+            prefix_hash: None,
+        };
+        let (mut ms, mut mr) = mesh_conn
+            .open_bi()
+            .await
+            .map_err(|e| format!("open_bi mesh: {e}"))?;
+        write_mesh_frame(
+            &mut ms,
+            &MeshFrame {
+                kind: MeshFrameKind::CapacityProbe,
+                flags: 0,
+                payload: serde_json::to_vec(&probe_req).map_err(|e| e.to_string())?,
+            },
+        )
+        .await
+        .map_err(|e| format!("write probe: {e}"))?;
+        let _ = ms.finish();
+        let probe_resp = read_mesh_frame(&mut mr)
+            .await
+            .map_err(|e| format!("read probe: {e}"))?;
+        assert_eq!(probe_resp.kind, MeshFrameKind::CapacityProbe);
+
+        // 3. sharbh/tensor/1 StageInit and ActivationChunk work on the shared endpoint.
+        let tensor_conn = client_a
+            .connect_tensor(donor.endpoint_addr())
+            .await
+            .map_err(|e| format!("connect_tensor: {e}"))?;
+        let plan = PipelineStagePlan {
+            stage_index: 0,
+            stage_count: 2,
+            start_layer: 0,
+            end_layer: 16,
+            owns_embedding: true,
+            owns_lm_head: false,
+        };
+        let (mut ts, mut tr) = tensor_conn
+            .open_bi()
+            .await
+            .map_err(|e| format!("open_bi stage init: {e}"))?;
+        write_tensor_frame(
+            &mut ts,
+            &TensorFrame {
+                kind: TensorFrameKind::StageInit,
+                flags: 0,
+                payload: serde_json::to_vec(&plan).map_err(|e| e.to_string())?,
+            },
+        )
+        .await
+        .map_err(|e| format!("write stage init: {e}"))?;
+        let _ = ts.finish();
+        let init_resp = read_tensor_frame(&mut tr)
+            .await
+            .map_err(|e| format!("read stage init: {e}"))?;
+        assert_eq!(init_resp.kind, TensorFrameKind::StageInit);
+        assert_eq!(init_resp.flags, 1);
+
+        let chunk = vec![0x2A; 512];
+        let (mut ts, mut tr) = tensor_conn
+            .open_bi()
+            .await
+            .map_err(|e| format!("open_bi activation: {e}"))?;
+        write_tensor_frame(
+            &mut ts,
+            &TensorFrame {
+                kind: TensorFrameKind::ActivationChunk,
+                flags: 0,
+                payload: chunk.clone(),
+            },
+        )
+        .await
+        .map_err(|e| format!("write activation: {e}"))?;
+        let _ = ts.finish();
+        let chunk_resp = read_tensor_frame(&mut tr)
+            .await
+            .map_err(|e| format!("read activation: {e}"))?;
+        assert_eq!(chunk_resp.kind, TensorFrameKind::ActivationChunk);
+        assert_eq!(chunk_resp.flags, 1);
+        assert_eq!(chunk_resp.payload, (chunk.len() as u32).to_be_bytes());
+
+        // 4. Unpaired client_b is rejected on sharbh/tensor/1 (zero TOFU).
+        let rejected = match client_b.connect_tensor(donor.endpoint_addr()).await {
+            Err(_) => true,
+            Ok(b_conn) => match b_conn.open_bi().await {
+                Err(_) => true,
+                Ok((mut bs, mut br)) => {
+                    let write_res = write_tensor_frame(
+                        &mut bs,
+                        &TensorFrame {
+                            kind: TensorFrameKind::ActivationChunk,
+                            flags: 0,
+                            payload: vec![0x01; 16],
+                        },
+                    )
+                    .await;
+                    let _ = bs.finish();
+                    write_res.is_err() || read_tensor_frame(&mut br).await.is_err()
+                }
+            },
+        };
+        assert!(
+            rejected,
+            "unpaired peer must be rejected by TensorProtocolHandler"
+        );
+
+        let _ = client_b.shutdown().await;
+        let _ = client_a.shutdown().await;
+        let _ = donor.shutdown().await;
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
 }

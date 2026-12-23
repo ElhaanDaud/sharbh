@@ -552,6 +552,13 @@ impl KvSlot {
         self.valid_len = self.tokens.len();
     }
 
+    /// Advances committed KV length for intermediate pipeline stages without token IDs.
+    pub fn commit_hidden_positions(&mut self, seq_len: usize, expected_offset: usize) {
+        let keep = expected_offset.min(self.valid_len).min(self.max_tokens);
+        self.tokens.truncate(keep.min(self.tokens.len()));
+        self.valid_len = keep.saturating_add(seq_len).min(self.max_tokens);
+    }
+
     /// Returns the length of the leading token prefix matching `prompt_ids`.
     pub fn longest_common_prefix(&self, prompt_ids: &[u32]) -> usize {
         self.tokens

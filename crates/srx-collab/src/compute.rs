@@ -8,8 +8,9 @@ use serde::{Deserialize, Serialize};
 use srx_proto::{
     CapacityProbeReq, CapacityProbeResp, DEFAULT_RELAY_DAILY_CAP_MIB,
     DEFAULT_RELAY_TRANSFER_CAP_MIB, DonorProfile, HoldReason, MAX_MESH_CONTROL_FRAME_BYTES,
-    MAX_SPEC_DRAFT_FRAME_BYTES, MESH_FRAME_MAGIC, MESH_FRAME_VERSION, MeshFrameKind, PressureLevel,
-    SpecDraftBatchReq, SpecVerifyBatchResp, TryReserveReq, TryReserveResp,
+    MAX_SPEC_DRAFT_FRAME_BYTES, MESH_FRAME_MAGIC, MESH_FRAME_VERSION, MeshFrameKind,
+    PipelineStagePlan, PressureLevel, SpecDraftBatchReq, SpecVerifyBatchResp, TryReserveReq,
+    TryReserveResp,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -685,4 +686,263 @@ pub fn notify_staged_blob_ready(
     Err(CollabError::Transport(
         "UDS staged blob notification requires Unix".to_owned(),
     ))
+}
+
+/// Binary header magic for `sharbh/tensor/1` frames.
+pub const TENSOR_FRAME_MAGIC: [u8; 4] = *b"SRXT";
+
+/// Protocol version for `sharbh/tensor/1` frames.
+pub const TENSOR_FRAME_VERSION: u8 = 1;
+
+/// Binary header size for `sharbh/tensor/1` frames:
+/// `[magic: 4B "SRXT"][ver: u8 = 1][kind: u8][flags: u16 BE][len: u32 BE]`.
+pub const TENSOR_HEADER_LEN: usize = 12;
+
+/// Maximum activation or stage payload size on `sharbh/tensor/1` (`32 MiB`).
+pub const MAX_TENSOR_FRAME_BYTES: usize = 32 * 1024 * 1024;
+
+/// Discriminant for `sharbh/tensor/1` frames.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum TensorFrameKind {
+    StageInit = 0x00,
+    ActivationChunk = 0x01,
+    FinalLogits = 0x02,
+    Abort = 0x03,
+}
+
+/// Single framed message on the `sharbh/tensor/1` ALPN.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TensorFrame {
+    pub kind: TensorFrameKind,
+    pub flags: u16,
+    pub payload: Vec<u8>,
+}
+
+/// Parses a `sharbh/tensor/1` frame `kind` discriminant byte.
+pub const fn tensor_frame_kind_from_byte(byte: u8) -> Option<TensorFrameKind> {
+    match byte {
+        0x00 => Some(TensorFrameKind::StageInit),
+        0x01 => Some(TensorFrameKind::ActivationChunk),
+        0x02 => Some(TensorFrameKind::FinalLogits),
+        0x03 => Some(TensorFrameKind::Abort),
+        _ => None,
+    }
+}
+
+fn validate_tensor_payload_len(len: usize) -> Result<(), CollabError> {
+    if len > MAX_TENSOR_FRAME_BYTES {
+        return Err(CollabError::Transport(format!(
+            "tensor frame payload {len} exceeds cap {MAX_TENSOR_FRAME_BYTES}"
+        )));
+    }
+    Ok(())
+}
+
+fn decode_tensor_header(
+    header: &[u8; TENSOR_HEADER_LEN],
+) -> Result<(TensorFrameKind, u16, usize), CollabError> {
+    if header[0..4] != TENSOR_FRAME_MAGIC {
+        return Err(CollabError::Transport(
+            "invalid tensor frame magic".to_owned(),
+        ));
+    }
+    if header[4] != TENSOR_FRAME_VERSION {
+        return Err(CollabError::Transport(format!(
+            "unsupported tensor frame version {}",
+            header[4]
+        )));
+    }
+    let kind = tensor_frame_kind_from_byte(header[5]).ok_or_else(|| {
+        CollabError::Transport(format!("unknown tensor frame kind {:#04x}", header[5]))
+    })?;
+    let flags = u16::from_be_bytes([header[6], header[7]]);
+    let payload_len = u32::from_be_bytes([header[8], header[9], header[10], header[11]]) as usize;
+    validate_tensor_payload_len(payload_len)?;
+    Ok((kind, flags, payload_len))
+}
+
+/// Encodes one [`TensorFrame`] into its `sharbh/tensor/1` binary wire format.
+pub fn encode_tensor_frame(frame: &TensorFrame) -> Result<Vec<u8>, CollabError> {
+    validate_tensor_payload_len(frame.payload.len())?;
+    let len_u32 = u32::try_from(frame.payload.len())
+        .map_err(|_| CollabError::Transport("tensor frame payload exceeds u32".to_owned()))?;
+    let total = TENSOR_HEADER_LEN
+        .checked_add(frame.payload.len())
+        .ok_or_else(|| CollabError::Transport("tensor frame size overflow".to_owned()))?;
+    let mut out = Vec::with_capacity(total);
+    out.extend_from_slice(&TENSOR_FRAME_MAGIC);
+    out.push(TENSOR_FRAME_VERSION);
+    out.push(frame.kind as u8);
+    out.extend_from_slice(&frame.flags.to_be_bytes());
+    out.extend_from_slice(&len_u32.to_be_bytes());
+    out.extend_from_slice(&frame.payload);
+    Ok(out)
+}
+
+/// Decodes one complete `sharbh/tensor/1` frame from `bytes`.
+pub fn decode_tensor_frame(bytes: &[u8]) -> Result<TensorFrame, CollabError> {
+    if bytes.len() < TENSOR_HEADER_LEN {
+        return Err(CollabError::Transport(
+            "truncated tensor frame header".to_owned(),
+        ));
+    }
+    let header: [u8; TENSOR_HEADER_LEN] = bytes[..TENSOR_HEADER_LEN]
+        .try_into()
+        .map_err(|_| CollabError::Transport("truncated tensor frame header".to_owned()))?;
+    let (kind, flags, payload_len) = decode_tensor_header(&header)?;
+    let expected = TENSOR_HEADER_LEN
+        .checked_add(payload_len)
+        .ok_or_else(|| CollabError::Transport("tensor frame length overflow".to_owned()))?;
+    if bytes.len() != expected {
+        return Err(CollabError::Transport(format!(
+            "tensor frame length mismatch: expected {expected}, got {}",
+            bytes.len()
+        )));
+    }
+    Ok(TensorFrame {
+        kind,
+        flags,
+        payload: bytes[TENSOR_HEADER_LEN..].to_vec(),
+    })
+}
+
+/// Writes one framed `sharbh/tensor/1` message onto an `iroh` QUIC [`SendStream`].
+pub async fn write_tensor_frame(
+    send: &mut SendStream,
+    frame: &TensorFrame,
+) -> Result<(), CollabError> {
+    let wire = encode_tensor_frame(frame)?;
+    send.write_all(&wire)
+        .await
+        .map_err(|e| CollabError::Transport(format!("write tensor frame: {e}")))
+}
+
+/// Reads one framed `sharbh/tensor/1` message from an `iroh` QUIC [`RecvStream`].
+///
+/// Validates header magic, version, kind, and payload cap before allocating payload memory.
+pub async fn read_tensor_frame(recv: &mut RecvStream) -> Result<TensorFrame, CollabError> {
+    let mut header = [0u8; TENSOR_HEADER_LEN];
+    recv.read_exact(&mut header)
+        .await
+        .map_err(|e| CollabError::Transport(format!("read tensor header: {e}")))?;
+    let (kind, flags, payload_len) = decode_tensor_header(&header)?;
+    let mut payload = vec![0u8; payload_len];
+    if payload_len > 0 {
+        recv.read_exact(&mut payload)
+            .await
+            .map_err(|e| CollabError::Transport(format!("read tensor payload: {e}")))?;
+    }
+    Ok(TensorFrame {
+        kind,
+        flags,
+        payload,
+    })
+}
+
+/// Dispatches decoded `sharbh/tensor/1` request frames to a response frame.
+pub trait TensorFrameHandler: fmt::Debug + Send + Sync + 'static {
+    fn handle_frame(&self, peer_id: [u8; 32], frame: TensorFrame) -> TensorFrame;
+}
+
+/// Built-in handler validating `StageInit` plans and acknowledging `ActivationChunk` frames.
+#[derive(Debug, Default)]
+pub struct DefaultTensorFrameHandler;
+
+impl TensorFrameHandler for DefaultTensorFrameHandler {
+    fn handle_frame(&self, _peer_id: [u8; 32], frame: TensorFrame) -> TensorFrame {
+        match frame.kind {
+            TensorFrameKind::StageInit => {
+                match serde_json::from_slice::<PipelineStagePlan>(&frame.payload) {
+                    Ok(plan)
+                        if plan.start_layer < plan.end_layer
+                            && plan.stage_index < plan.stage_count =>
+                    {
+                        TensorFrame {
+                            kind: TensorFrameKind::StageInit,
+                            flags: 1,
+                            payload: frame.payload,
+                        }
+                    }
+                    _ => TensorFrame {
+                        kind: TensorFrameKind::Abort,
+                        flags: 1,
+                        payload: br#"{"hold":"PolicyDenied"}"#.to_vec(),
+                    },
+                }
+            }
+            TensorFrameKind::ActivationChunk => {
+                let len_be = u32::try_from(frame.payload.len())
+                    .unwrap_or(u32::MAX)
+                    .to_be_bytes();
+                TensorFrame {
+                    kind: TensorFrameKind::ActivationChunk,
+                    flags: 1,
+                    payload: len_be.to_vec(),
+                }
+            }
+            TensorFrameKind::FinalLogits | TensorFrameKind::Abort => TensorFrame {
+                kind: TensorFrameKind::Abort,
+                flags: 1,
+                payload: br#"{"hold":"PolicyDenied"}"#.to_vec(),
+            },
+        }
+    }
+}
+
+/// `iroh::protocol::ProtocolHandler` serving `sharbh/tensor/1` strictly to paired peers.
+#[derive(Debug, Clone)]
+pub struct TensorProtocolHandler {
+    allowed_peers: Arc<Mutex<BTreeSet<[u8; 32]>>>,
+    handler: Arc<dyn TensorFrameHandler>,
+}
+
+impl TensorProtocolHandler {
+    /// Creates a handler with an explicit paired-peer Ed25519 allowlist (fail-closed, zero TOFU).
+    pub fn new(allowed_peers: BTreeSet<[u8; 32]>, handler: Arc<dyn TensorFrameHandler>) -> Self {
+        Self {
+            allowed_peers: Arc::new(Mutex::new(allowed_peers)),
+            handler,
+        }
+    }
+
+    /// Adds a paired `PersonalFleet` peer Ed25519 public key to the allowlist.
+    pub fn allow_peer(&self, peer_id: [u8; 32]) {
+        if let Ok(mut guard) = self.allowed_peers.lock() {
+            guard.insert(peer_id);
+        }
+    }
+
+    fn is_peer_allowed(&self, peer_id: &[u8; 32]) -> bool {
+        self.allowed_peers
+            .lock()
+            .map(|guard| guard.contains(peer_id))
+            .unwrap_or(false)
+    }
+}
+
+impl ProtocolHandler for TensorProtocolHandler {
+    async fn accept(&self, connection: Connection) -> Result<(), AcceptError> {
+        let remote_id = *connection.remote_id().as_bytes();
+        if !self.is_peer_allowed(&remote_id) {
+            connection.close(1u32.into(), b"unpaired_tensor_peer");
+            return Ok(());
+        }
+        while let Ok((mut send, mut recv)) = connection.accept_bi().await {
+            let frame = match read_tensor_frame(&mut recv).await {
+                Ok(f) => f,
+                Err(_) => {
+                    let _ = send.finish();
+                    break;
+                }
+            };
+            let resp = self.handler.handle_frame(remote_id, frame);
+            if write_tensor_frame(&mut send, &resp).await.is_err() {
+                let _ = send.finish();
+                break;
+            }
+            let _ = send.finish();
+        }
+        Ok(())
+    }
 }

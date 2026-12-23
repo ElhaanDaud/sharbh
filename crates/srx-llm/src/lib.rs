@@ -66,6 +66,8 @@ pub use ipc::{
     validate_worker_model_path,
 };
 #[cfg(feature = "local-infer")]
+pub use gqa::{ArchSpec, GqaModel, GqaStage, validate_stage_plan};
+#[cfg(feature = "local-infer")]
 pub use kv::KvQuant;
 pub use pipeline::{
     PipelineRejectReason, QuantizedActivationBlock, check_wired_pipeline_gate,
