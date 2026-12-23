@@ -80,6 +80,8 @@ pub struct DesktopShell {
     live_state: DesktopLiveState,
     ide: crate::ide::IdeWorkbenchController,
     subsystems: crate::subsystems::IdeSubsystemsState,
+    pub airgap_view: srx_kit::AirgapSurfaceView,
+    pub proximity_view: srx_kit::ProximitySurfaceView,
 }
 
 fn default_tv_grid() -> NormalizedTileGrid {
@@ -141,7 +143,42 @@ impl DesktopShell {
             live_state: DesktopLiveState::default(),
             ide: crate::ide::IdeWorkbenchController::new(),
             subsystems: crate::subsystems::IdeSubsystemsState::new(),
+            airgap_view: srx_kit::AirgapSurfaceView::default(),
+            proximity_view: srx_kit::ProximitySurfaceView::disabled(),
         }
+    }
+
+    /// Updates air-gap posture and clears active proximity state under `AirgapLocal`.
+    pub fn set_airgap_posture(
+        &mut self,
+        egress_tier: srx_proto::EgressTier,
+        radio: srx_proto::HostRadioAdvisory,
+    ) {
+        self.airgap_view = srx_kit::AirgapSurfaceView::from_posture(egress_tier, radio);
+        if egress_tier == srx_proto::EgressTier::AirgapLocal {
+            self.proximity_view = srx_kit::ProximitySurfaceView::for_airgap_override();
+        }
+    }
+
+    /// Updates proximity posture while enforcing `AirgapLocal` fail-closed override.
+    pub fn set_proximity_view(&mut self, view: srx_kit::ProximitySurfaceView) {
+        if self.airgap_view.egress_tier == srx_proto::EgressTier::AirgapLocal {
+            self.proximity_view = srx_kit::ProximitySurfaceView::for_airgap_override();
+        } else {
+            self.proximity_view = view;
+        }
+    }
+
+    /// Returns active semantic posture badges (`AIRGAP:LOCAL`, `BLE:ACTIVE`).
+    pub fn posture_badges(&self) -> Vec<String> {
+        let mut badges = Vec::new();
+        if self.airgap_view.egress_tier == srx_proto::EgressTier::AirgapLocal {
+            badges.push(srx_kit::AIRGAP_BADGE_LOCAL.to_owned());
+        }
+        if self.proximity_view.radio_active && !self.proximity_view.badge_label.is_empty() {
+            badges.push(self.proximity_view.badge_label.clone());
+        }
+        badges
     }
 
     /// Resolves and verifies a desktop font profile against `search_dirs` (`VER-SURF-64`).

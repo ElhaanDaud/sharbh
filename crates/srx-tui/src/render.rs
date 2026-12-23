@@ -198,6 +198,20 @@ fn render_header(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         spans.push(Span::raw(" | "));
         spans.push(Span::styled(badge, style));
     }
+    if app.airgap_view.egress_tier == srx_proto::EgressTier::AirgapLocal {
+        spans.push(Span::raw(" | "));
+        spans.push(Span::styled(
+            "[AIRGAP:LOCAL]",
+            safety_badge_style(app.theme.spec, false, app.output_cap),
+        ));
+    }
+    if app.proximity_view.radio_active && !app.proximity_view.badge_label.is_empty() {
+        spans.push(Span::raw(" | "));
+        spans.push(Span::styled(
+            format!("[{}]", app.proximity_view.badge_label),
+            safety_badge_style(app.theme.spec, true, app.output_cap),
+        ));
+    }
     if app.has_pending_approval() {
         spans.push(Span::raw(" | "));
         spans.push(Span::styled(

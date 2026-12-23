@@ -14,6 +14,13 @@ pub mod pty_mgr;
 pub mod server;
 pub mod sup;
 
+pub use proximity::{
+    PROXIMITY_DEFAULT_TTL_SECS, PROXIMITY_DISCLOSURE, PROXIMITY_HARD_PAYLOAD_BYTES,
+    PROXIMITY_MAX_TTL_SECS, PROXIMITY_OVERSIZE_HINT, PROXIMITY_SOFT_PAYLOAD_BYTES,
+    ProximityDisableReq, ProximityEnableReq, ProximityEnqueueReq, ProximityPairReq,
+    ProximityPairResp, ProximityStatusDto, ProximitySupervisor,
+};
+
 use orchestration::OrchestrationStore;
 use pty_mgr::LivePtyManager;
 use serde::{Deserialize, Serialize};
@@ -40,8 +47,8 @@ use srx_proto::rpc_kind::{
     CMD_PRESSURE_UPDATE,
 };
 use srx_proto::{
-    ApprovalDecideReq, AutonomyMode, CapFlags, ClientHello, ComputeReceiptDto, EXT_TAG_TRACE_CTX, EgressTier,
-    GateCreateReq, GateListReq, GateResolveReq, HandshakeAuth, HyperplanWorkerRequest,
+    ApprovalDecideReq, AutonomyMode, CapFlags, ClientHello, ComputeReceiptDto, EXT_TAG_TRACE_CTX,
+    EgressTier, GateCreateReq, GateListReq, GateResolveReq, HandshakeAuth, HyperplanWorkerRequest,
     HyperplanWorkerResponse, LlmEngineMode, LoopStartRequest, LoopStartResponse,
     LoopTickWorkerRequest, LoopTickWorkerResponse, MailboxCheckReq, MailboxSendReq, MapRpcNode,
     MapRpcRequest, MapRpcResponse, McpCallReq, McpGrantReq, McpGrantsListReq, McpProbeReq,
@@ -266,10 +273,14 @@ pub struct DaemonRuntime {
     active_plugin_slots: Mutex<BTreeMap<(String, String), srx_proto::UiSlotTree>>,
     pub(crate) subagents: Mutex<Vec<antigravity::SubagentEntry>>,
     pub blob: blob::BlobRuntime,
+    proximity: Mutex<proximity::ProximitySupervisor>,
 }
 
 impl Drop for DaemonRuntime {
     fn drop(&mut self) {
+        if let Ok(mut sup) = self.proximity.lock() {
+            let _ = sup.disable(SystemClock.now_ns(), "daemon_shutdown", None);
+        }
         let _ = self.sup.tx.try_send(sup::SupCmd::Shutdown);
     }
 }
@@ -464,6 +475,7 @@ impl DaemonRuntime {
             active_plugin_slots: Mutex::new(BTreeMap::new()),
             subagents: Mutex::new(Vec::new()),
             blob,
+            proximity: Mutex::new(proximity::ProximitySupervisor::new()),
         })
     }
 
@@ -1241,6 +1253,119 @@ impl DaemonRuntime {
                 let resp = self
                     .blob
                     .explain_target(&req, self.axes.egress, &self.policy, SystemClock.now_ns())
+                    .map_err(DaemonError::BadRequest)?;
+                encode_json(&resp)
+            }
+            rpc_kind::CMD_PROXIMITY_ENABLE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(
+                        rpc_kind::CMD_PROXIMITY_ENABLE,
+                    ));
+                }
+                let req: ProximityEnableReq = if env.body_bytes.is_empty() {
+                    ProximityEnableReq::default()
+                } else {
+                    decode_json(&env.body_bytes)?
+                };
+                let ttl_secs = req.ttl_secs.unwrap_or(PROXIMITY_DEFAULT_TTL_SECS);
+                let now_mono = Instant::now();
+                let now_ns = SystemClock.now_ns();
+                let mut sup = self
+                    .proximity
+                    .lock()
+                    .map_err(|_| DaemonError::Io("proximity lock poisoned".to_owned()))?;
+                let audit = self
+                    .audit_db
+                    .lock()
+                    .map_err(|_| DaemonError::Io("audit_db lock poisoned".to_owned()))?;
+                let resp = sup
+                    .enable(self.axes.egress, ttl_secs, now_mono, now_ns, Some(&audit))
+                    .map_err(DaemonError::BadRequest)?;
+                encode_json(&resp)
+            }
+            rpc_kind::CMD_PROXIMITY_DISABLE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(
+                        rpc_kind::CMD_PROXIMITY_DISABLE,
+                    ));
+                }
+                let req: ProximityDisableReq = if env.body_bytes.is_empty() {
+                    ProximityDisableReq::default()
+                } else {
+                    decode_json(&env.body_bytes)?
+                };
+                let reason = req.reason.as_deref().unwrap_or("operator_disabled");
+                let now_ns = SystemClock.now_ns();
+                let mut sup = self
+                    .proximity
+                    .lock()
+                    .map_err(|_| DaemonError::Io("proximity lock poisoned".to_owned()))?;
+                let audit = self
+                    .audit_db
+                    .lock()
+                    .map_err(|_| DaemonError::Io("audit_db lock poisoned".to_owned()))?;
+                let resp = sup.disable(now_ns, reason, Some(&audit));
+                encode_json(&resp)
+            }
+            rpc_kind::CMD_PROXIMITY_STATUS => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(
+                        rpc_kind::CMD_PROXIMITY_STATUS,
+                    ));
+                }
+                let now_mono = Instant::now();
+                let now_ns = SystemClock.now_ns();
+                let mut sup = self
+                    .proximity
+                    .lock()
+                    .map_err(|_| DaemonError::Io("proximity lock poisoned".to_owned()))?;
+                let audit = self
+                    .audit_db
+                    .lock()
+                    .map_err(|_| DaemonError::Io("audit_db lock poisoned".to_owned()))?;
+                let _ = sup.on_egress_tier_change(self.axes.egress, now_ns, Some(&audit));
+                let _ = sup.poll_ttl(now_mono, now_ns, Some(&audit));
+                encode_json(&sup.status(now_mono, now_ns))
+            }
+            rpc_kind::CMD_PROXIMITY_ENQUEUE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(
+                        rpc_kind::CMD_PROXIMITY_ENQUEUE,
+                    ));
+                }
+                let req: ProximityEnqueueReq = decode_json(&env.body_bytes)?;
+                let now_mono = Instant::now();
+                let now_ns = SystemClock.now_ns();
+                let mut sup = self
+                    .proximity
+                    .lock()
+                    .map_err(|_| DaemonError::Io("proximity lock poisoned".to_owned()))?;
+                let audit = self
+                    .audit_db
+                    .lock()
+                    .map_err(|_| DaemonError::Io("audit_db lock poisoned".to_owned()))?;
+                let resp = sup
+                    .enqueue(self.axes.egress, &req, now_mono, now_ns, Some(&audit))
+                    .map_err(DaemonError::BadRequest)?;
+                encode_json(&resp)
+            }
+            rpc_kind::CMD_PROXIMITY_PAIR => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::CMD_PROXIMITY_PAIR));
+                }
+                let req: ProximityPairReq = decode_json(&env.body_bytes)?;
+                let now_mono = Instant::now();
+                let now_ns = SystemClock.now_ns();
+                let mut sup = self
+                    .proximity
+                    .lock()
+                    .map_err(|_| DaemonError::Io("proximity lock poisoned".to_owned()))?;
+                let audit = self
+                    .audit_db
+                    .lock()
+                    .map_err(|_| DaemonError::Io("audit_db lock poisoned".to_owned()))?;
+                let resp = sup
+                    .pair(self.axes.egress, &req, now_mono, now_ns, Some(&audit))
                     .map_err(DaemonError::BadRequest)?;
                 encode_json(&resp)
             }

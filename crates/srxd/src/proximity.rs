@@ -21,6 +21,62 @@ use uuid::Uuid;
 pub const PROXIMITY_DISCLOSURE: &str = "OS 0x2A00 Device Name may expose host name during foreground BLE session. Stopping srx-proximity stops Sharbh listeners only, not OS Bluetooth controller power.";
 /// Maximum permitted foreground session TTL (`24 h`).
 pub const PROXIMITY_MAX_TTL_SECS: u64 = 86_400;
+/// Default foreground session TTL (`4 h`).
+pub const PROXIMITY_DEFAULT_TTL_SECS: u64 = 14_400;
+/// Soft payload threshold requiring explicit `confirm_large = true` (`64 KiB`).
+pub const PROXIMITY_SOFT_PAYLOAD_BYTES: u64 = 64 * 1024;
+/// Hard proximity payload cap (`256 KiB`).
+pub const PROXIMITY_HARD_PAYLOAD_BYTES: u64 = 256 * 1024;
+/// CLI fallback hint emitted for payloads exceeding [`PROXIMITY_HARD_PAYLOAD_BYTES`].
+pub const PROXIMITY_OVERSIZE_HINT: &str = "srx bundle export --change <id>";
+
+/// Request payload for `CMD_PROXIMITY_ENABLE` (`0x0A09`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProximityEnableReq {
+    #[serde(default)]
+    pub ttl_secs: Option<u64>,
+}
+
+/// Request payload for `CMD_PROXIMITY_DISABLE` (`0x0A0A`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProximityDisableReq {
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+/// Request payload for `CMD_PROXIMITY_ENQUEUE` (`0x0A0C`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProximityEnqueueReq {
+    pub byte_len: u64,
+    #[serde(default)]
+    pub confirm_large: bool,
+    #[serde(default)]
+    pub change_id: Option<String>,
+}
+
+/// Request payload for `CMD_PROXIMITY_PAIR` (`0x0A0D`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProximityPairReq {
+    pub peer_short_fingerprint: String,
+    #[serde(default)]
+    pub foreground_manual: bool,
+}
+
+/// Response payload for `CMD_PROXIMITY_PAIR` (`0x0A0D`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProximityPairResp {
+    pub paired: bool,
+    pub session_id: String,
+    pub peer_short_fingerprint: String,
+    pub remaining_ttl_secs: u64,
+    pub foreground_manual_only: bool,
+    pub disclosure: String,
+}
 
 /// Resolves `srx-proximity` from validated `SRX_PROXIMITY_BIN` override or `srx_sys::resolve_helper_bin`.
 pub fn resolve_proximity_worker_bin() -> Result<PathBuf, String> {
@@ -229,6 +285,107 @@ impl ProximitySupervisor {
             return true;
         }
         false
+    }
+
+    /// Validates payload size gates and records one queued payload counter on the active session.
+    pub fn enqueue(
+        &mut self,
+        egress_tier: EgressTier,
+        req: &ProximityEnqueueReq,
+        now_mono: Instant,
+        now_wall_ns: i64,
+        audit: Option<&AuditStore>,
+    ) -> Result<ProximityStatusDto, String> {
+        let _ = self.on_egress_tier_change(egress_tier, now_wall_ns, audit);
+        let _ = self.poll_ttl(now_mono, now_wall_ns, audit);
+        let Some(sess) = self.active.as_mut() else {
+            return Err("proximity session is disabled".to_owned());
+        };
+        if req.byte_len == 0 {
+            return Err("payload byte_len must be > 0".to_owned());
+        }
+        if req.byte_len > PROXIMITY_HARD_PAYLOAD_BYTES {
+            let change_id = req
+                .change_id
+                .as_deref()
+                .filter(|id| {
+                    !id.is_empty()
+                        && id.len() <= 64
+                        && id
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+                })
+                .unwrap_or("<id>");
+            return Err(format!(
+                "payload {} bytes exceeds 256 KiB limit; use `srx bundle export --change {change_id}`",
+                req.byte_len
+            ));
+        }
+        if req.byte_len > PROXIMITY_SOFT_PAYLOAD_BYTES && !req.confirm_large {
+            return Err("payload exceeds 64 KiB; pass confirm_large=true (max 256 KiB)".to_owned());
+        }
+        sess.queued_payloads = sess.queued_payloads.saturating_add(1);
+        sess.queued_bytes = sess.queued_bytes.saturating_add(req.byte_len);
+        let session_id = sess.session_id.clone();
+        let ttl_secs = sess.ttl_secs;
+        let queued_bytes = sess.queued_bytes;
+        emit_rollup_audit(
+            audit,
+            "payload_enqueued",
+            &session_id,
+            ttl_secs,
+            queued_bytes,
+            now_wall_ns,
+        );
+        Ok(self.status(now_mono, now_wall_ns))
+    }
+
+    /// Validates foreground manual peer pairing against the active session.
+    pub fn pair(
+        &mut self,
+        egress_tier: EgressTier,
+        req: &ProximityPairReq,
+        now_mono: Instant,
+        now_wall_ns: i64,
+        audit: Option<&AuditStore>,
+    ) -> Result<ProximityPairResp, String> {
+        let _ = self.on_egress_tier_change(egress_tier, now_wall_ns, audit);
+        let _ = self.poll_ttl(now_mono, now_wall_ns, audit);
+        if !req.foreground_manual {
+            return Err("proximity pairing requires foreground_manual=true".to_owned());
+        }
+        let fp = req.peer_short_fingerprint.as_str();
+        if !(4..=64).contains(&fp.len())
+            || !fp.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        {
+            return Err("invalid peer_short_fingerprint".to_owned());
+        }
+        let Some(sess) = self.active.as_ref() else {
+            return Err("proximity session is disabled".to_owned());
+        };
+        let remaining_ttl_secs = remaining_ttl_secs(sess, now_mono, now_wall_ns);
+        if remaining_ttl_secs == 0 {
+            return Err("proximity session is disabled".to_owned());
+        }
+        let session_id = sess.session_id.clone();
+        let ttl_secs = sess.ttl_secs;
+        let queued_bytes = sess.queued_bytes;
+        emit_rollup_audit(
+            audit,
+            "peer_paired",
+            &session_id,
+            ttl_secs,
+            queued_bytes,
+            now_wall_ns,
+        );
+        Ok(ProximityPairResp {
+            paired: true,
+            session_id,
+            peer_short_fingerprint: fp.to_owned(),
+            remaining_ttl_secs,
+            foreground_manual_only: true,
+            disclosure: PROXIMITY_DISCLOSURE.to_owned(),
+        })
     }
 
     /// Returns the privacy-safe status snapshot without emitting MAC addresses or payloads.

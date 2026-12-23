@@ -709,6 +709,8 @@ pub struct TuiApp {
     pub icon_mode: IconMode,
     pub font_profile: ResolvedFontProfile,
     pub usage: Option<srx_proto::UsageSummaryResp>,
+    pub airgap_view: srx_kit::AirgapSurfaceView,
+    pub proximity_view: srx_kit::ProximitySurfaceView,
     secrets: LinearSecretMatcher,
 }
 
@@ -764,7 +766,30 @@ impl TuiApp {
             icon_mode: IconMode::BmpUnicode,
             font_profile: ResolvedFontProfile::default(),
             usage: None,
+            airgap_view: srx_kit::AirgapSurfaceView::default(),
+            proximity_view: srx_kit::ProximitySurfaceView::disabled(),
             secrets: LinearSecretMatcher::new(),
+        }
+    }
+
+    /// Updates air-gap egress and radio advisory posture, overriding proximity on `AirgapLocal`.
+    pub fn set_airgap_posture(
+        &mut self,
+        egress_tier: srx_proto::EgressTier,
+        radio: srx_proto::HostRadioAdvisory,
+    ) {
+        self.airgap_view = srx_kit::AirgapSurfaceView::from_posture(egress_tier, radio);
+        if egress_tier == srx_proto::EgressTier::AirgapLocal {
+            self.proximity_view = srx_kit::ProximitySurfaceView::for_airgap_override();
+        }
+    }
+
+    /// Updates the displayed proximity view while enforcing `AirgapLocal` precedence.
+    pub fn set_proximity_view(&mut self, view: srx_kit::ProximitySurfaceView) {
+        if self.airgap_view.egress_tier == srx_proto::EgressTier::AirgapLocal {
+            self.proximity_view = srx_kit::ProximitySurfaceView::for_airgap_override();
+        } else {
+            self.proximity_view = view;
         }
     }
 
