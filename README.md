@@ -140,7 +140,13 @@ Core `v0.1.0` scope and guardrails:
 
 </details>
 
-* **Investor thesis (informational only):** [pitch/README.md](./pitch/README.md) · [sharbh.dev/investors/](https://sharbh.dev/investors/) (zero-JS thesis deck, pre-revenue and pre-incorporation at `0.0.1`).
+* **Presentation video, audio, and thesis deck (informational only):** Watch the narrated `.mp4` walkthrough, listen to the `.m4a`/`.opus` audio briefing with `.vtt` captions, or read the `10`-slide zero-JS deck at [sharbh.dev/investors/](https://sharbh.dev/investors/). Download signed `.pptx`, `.pdf`, and media bundles from [pitch/README.md](./pitch/README.md) (pre-revenue and pre-incorporation at `0.0.1`).
+
+<p align="center">
+  <a href="https://sharbh.dev/investors/">
+    <img alt="Sharbh Trinity presentation slide preview linking to narrated video, audio briefing, captions, and zero-JS deck at sharbh.dev/investors/" src="./pitch/assets/slide-01.svg" width="720" />
+  </a>
+</p>
 
 ---
 
@@ -407,7 +413,7 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 
 </details>
 
-* **Investor thesis (informational only):** [pitch/README.md](./pitch/README.md) · [sharbh.dev/investors/](https://sharbh.dev/investors/) (zero-JS thesis deck, pre-revenue and pre-incorporation at `0.0.1`).
+* **Presentation video, audio, and thesis deck (informational only):** [sharbh.dev/investors/](https://sharbh.dev/investors/) (narrated `.mp4` video, `.m4a`/`.opus` audio, `.vtt` captions, and zero-JS deck) · [pitch/README.md](./pitch/README.md) (signed `.pptx`/`.pdf` and media downloads; pre-revenue and pre-incorporation at `0.0.1`).
 
 ---
 
