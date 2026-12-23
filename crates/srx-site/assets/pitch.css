@@ -37,6 +37,31 @@
   margin: 0 0 1.5rem;
 }
 
+.pitch-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.pitch-jump-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--border-default, #7E8C9E);
+  border-radius: 8px;
+  background: var(--bg-elevated, #161D29);
+  color: var(--fg-primary, #F8FAFC);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.pitch-jump-link:hover {
+  border-color: var(--accent-primary, #EA580C);
+}
+
 .pitch-toggle-label {
   display: inline-flex;
   align-items: center;

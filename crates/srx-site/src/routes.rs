@@ -3695,11 +3695,17 @@ fn render_investors_page(
 </div>\n\
 <input id=\"memo-toggle\" class=\"pitch-memo-toggle\" type=\"checkbox\">\n\
 <div class=\"pitch-controls\">\n\
-<label class=\"pitch-toggle-label\" for=\"memo-toggle\">Memo &amp; 16:9 Print View</label>\n\
-<nav class=\"pitch-nav-links\" aria-label=\"Slides\">",
+<div class=\"pitch-actions\">\n\
+<label class=\"pitch-toggle-label\" for=\"memo-toggle\">Memo &amp; 16:9 Print View</label>\n",
         html_escape(&deck.disclaimer),
         html_escape(&deck.legal_scope_note),
     ));
+    if data.pitch_release.is_some() {
+        out.push_str(
+            "<a class=\"pitch-jump-link\" href=\"#walkthrough\">Video &amp; Downloads</a>\n",
+        );
+    }
+    out.push_str("</div>\n<nav class=\"pitch-nav-links\" aria-label=\"Slides\">");
     for (idx, slide) in deck.slides.iter().enumerate() {
         out.push_str(&format!(
             "<a href=\"#{}\">{:02}</a>",
@@ -3777,7 +3783,7 @@ fn render_investors_page(
             html_escape(&rel.tag)
         );
         out.push_str(&format!(
-            "<section class=\"pitch-downloads\" aria-label=\"Downloads and Walkthrough\">\n\
+            "<section id=\"walkthrough\" class=\"pitch-downloads\" aria-label=\"Downloads and Walkthrough\">\n\
 <h2>Downloads &amp; Walkthrough</h2>\n\
 <p class=\"prose\">Signed release <code>{}</code> (<code>SHA256SUMS</code> digest <code>{}</code>):</p>\n\
 <ul class=\"pitch-download-links\">\n\
