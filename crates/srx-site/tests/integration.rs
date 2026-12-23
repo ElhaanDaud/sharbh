@@ -305,6 +305,9 @@ fn both_targets_render_full_docs_games_and_obsidian_theme() {
     assert!(web_home.contains("theme-obsidian"));
     assert!(!web_home.contains("theme-parchment"));
     assert!(web_home.contains("ade-pane-1"));
+    assert!(web_home.contains("ACT-1 PRODUCT"));
+    assert!(web_home.contains("SHARBH LABS"));
+    assert!(!web_home.contains("GUI TOOLKIT &middot; pn"));
     assert!(!web_home.contains("style=\""));
 
     for rel in [
