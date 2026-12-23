@@ -1299,21 +1299,217 @@ fn render_plugins_body(
                 .text_color(rgba8(chrome.fg_muted))
                 .child("No plugins listed. Signed manifests required before install."),
         );
-        return col;
+    } else {
+        for entry in plugins.into_iter().take(16) {
+            let pid = entry.plugin_id.clone();
+            let installed = entry.installed;
+            let enabled = entry.enabled;
+            let verified = entry.signature_verified;
+            let caps = if entry.capabilities.is_empty() {
+                "none".to_owned()
+            } else {
+                entry.capabilities.join(", ")
+            };
+            col = col.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .p_2()
+                    .rounded_sm()
+                    .bg(rgba8(chrome.bg_elevated))
+                    .text_xs()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgba8(chrome.fg_primary))
+                                    .child(format!("{} v{}", entry.display_name, entry.version)),
+                            )
+                            .child(
+                                div()
+                                    .text_color(rgba8(if verified {
+                                        chrome.status_pass
+                                    } else {
+                                        chrome.status_fail
+                                    }))
+                                    .child(if verified { "Signed" } else { "Unsigned" }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_color(rgba8(chrome.fg_muted))
+                            .child(format!("caps: {caps} · fuel: {}", entry.max_fuel)),
+                    )
+                    .when(!kiosk, |el| {
+                        let btn_label = if !installed {
+                            "Install"
+                        } else if enabled {
+                            "Disable"
+                        } else {
+                            "Enable"
+                        };
+                        el.child(
+                            div()
+                                .id(SharedString::from(format!("insp-plugin-{pid}")))
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8(chrome.bg_canvas))
+                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                .text_color(rgba8(chrome.accent_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    let action = if !installed {
+                                        crate::subsystems::SubsystemAction::PluginInstall {
+                                            plugin_id: pid.clone(),
+                                        }
+                                    } else {
+                                        crate::subsystems::SubsystemAction::PluginSetEnabled {
+                                            plugin_id: pid.clone(),
+                                            enabled: !enabled,
+                                        }
+                                    };
+                                    let res =
+                                        this.shell.dispatch_subsystem_action(action).map(|_| ());
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child(btn_label),
+                        )
+                    }),
+            );
+        }
     }
 
-    for entry in plugins.into_iter().take(16) {
-        let pid = entry.plugin_id.clone();
-        let installed = entry.installed;
-        let enabled = entry.enabled;
-        let verified = entry.signature_verified;
-        let caps = if entry.capabilities.is_empty() {
-            "none".to_owned()
-        } else {
-            entry.capabilities.join(", ")
-        };
+    let mkt = &view.shell.subsystems().marketplace;
+    let visible_rows = mkt.visible_rows();
+    let selected_shard = mkt.selected_shard.clone();
+    col = col.child(
+        div()
+            .mt_2()
+            .pt_2()
+            .border_t_1()
+            .border_color(rgba8(chrome.border_subtle))
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .child(
+                div()
+                    .text_xs()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgba8(chrome.fg_primary))
+                    .child(format!(
+                        "Verified Hub Marketplace ({} · v{} · rev {})",
+                        visible_rows.len(),
+                        mkt.snapshot_version,
+                        mkt.revocation_epoch
+                    )),
+            )
+            .child(
+                div()
+                    .id("insp-market-sync")
+                    .px_2()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8(chrome.bg_elevated))
+                    .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                    .text_xs()
+                    .text_color(rgba8(chrome.accent_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.refresh_marketplace();
+                        cx.notify();
+                    }))
+                    .child("Sync Hub"),
+            ),
+    );
+
+    if !mkt.shards.is_empty() {
+        let mut chip_row = div().flex().flex_row().flex_wrap().gap_1();
+        let all_active = selected_shard.is_none();
+        chip_row = chip_row.child(
+            div()
+                .id("insp-market-shard-all")
+                .px_2()
+                .py_1()
+                .rounded_sm()
+                .text_xs()
+                .bg(rgba8(if all_active {
+                    chrome.accent_primary
+                } else {
+                    chrome.bg_elevated
+                }))
+                .text_color(rgba8(if all_active {
+                    chrome.bg_canvas
+                } else {
+                    chrome.fg_muted
+                }))
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let _ = this.shell.dispatch_subsystem_action(
+                        crate::subsystems::SubsystemAction::MarketplaceSelectShard {
+                            shard_id: None,
+                        },
+                    );
+                    this.refresh_marketplace();
+                    cx.notify();
+                }))
+                .child("All"),
+        );
+        for shard in mkt.shards.iter().take(8) {
+            let sid = shard.shard_id.clone();
+            let active = selected_shard.as_deref() == Some(sid.as_str());
+            chip_row = chip_row.child(
+                div()
+                    .id(SharedString::from(format!("insp-market-shard-{sid}")))
+                    .px_2()
+                    .py_1()
+                    .rounded_sm()
+                    .text_xs()
+                    .bg(rgba8(if active {
+                        chrome.accent_primary
+                    } else {
+                        chrome.bg_elevated
+                    }))
+                    .text_color(rgba8(if active {
+                        chrome.bg_canvas
+                    } else {
+                        chrome.fg_muted
+                    }))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let _ = this.shell.dispatch_subsystem_action(
+                            crate::subsystems::SubsystemAction::MarketplaceSelectShard {
+                                shard_id: Some(sid.clone()),
+                            },
+                        );
+                        this.refresh_marketplace();
+                        cx.notify();
+                    }))
+                    .child(shard.shard_id.clone()),
+            );
+        }
+        col = col.child(chip_row);
+    }
+
+    if visible_rows.is_empty() {
         col = col.child(
             div()
+                .text_xs()
+                .text_color(rgba8(chrome.fg_muted))
+                .child("No verified Hub listings cached. Click Sync Hub or run srx hub search."),
+        );
+    } else {
+        for row in visible_rows.into_iter().take(12) {
+            let badge = format!("{} · {} · {}", row.trust_tier, row.status, row.license_spdx);
+            let mut card = div()
                 .flex()
                 .flex_col()
                 .gap_1()
@@ -1331,60 +1527,37 @@ fn render_plugins_body(
                             div()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgba8(chrome.fg_primary))
-                                .child(format!("{} v{}", entry.display_name, entry.version)),
+                                .child(format!("{} v{}", row.id, row.version)),
                         )
                         .child(
                             div()
-                                .text_color(rgba8(if verified {
-                                    chrome.status_pass
-                                } else {
+                                .text_color(rgba8(if row.trust_tier == "blocked" {
                                     chrome.status_fail
+                                } else if row.status == "yanked" {
+                                    chrome.status_warn
+                                } else {
+                                    chrome.status_pass
                                 }))
-                                .child(if verified { "Signed" } else { "Unsigned" }),
+                                .child(badge),
                         ),
-                )
-                .child(
+                );
+            if !row.summary.is_empty() {
+                card = card.child(
                     div()
                         .text_color(rgba8(chrome.fg_muted))
-                        .child(format!("caps: {caps} · fuel: {}", entry.max_fuel)),
-                )
-                .when(!kiosk, |el| {
-                    let btn_label = if !installed {
-                        "Install"
-                    } else if enabled {
-                        "Disable"
-                    } else {
-                        "Enable"
-                    };
-                    el.child(
-                        div()
-                            .id(SharedString::from(format!("insp-plugin-{pid}")))
-                            .px_2()
-                            .py_1()
-                            .rounded_sm()
-                            .bg(rgba8(chrome.bg_canvas))
-                            .hover(|s| s.bg(rgba8(chrome.bg_hover)))
-                            .text_color(rgba8(chrome.accent_primary))
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                let action = if !installed {
-                                    crate::subsystems::SubsystemAction::PluginInstall {
-                                        plugin_id: pid.clone(),
-                                    }
-                                } else {
-                                    crate::subsystems::SubsystemAction::PluginSetEnabled {
-                                        plugin_id: pid.clone(),
-                                        enabled: !enabled,
-                                    }
-                                };
-                                let res = this.shell.dispatch_subsystem_action(action).map(|_| ());
-                                this.apply_action_status(res);
-                                cx.notify();
-                            }))
-                            .child(btn_label),
-                    )
-                }),
-        );
+                        .child(row.summary.clone()),
+                );
+            }
+            card = card.child(match row.install_command.as_deref() {
+                Some(cmd) => div()
+                    .text_color(rgba8(chrome.accent_primary))
+                    .child(cmd.to_owned()),
+                None => div()
+                    .text_color(rgba8(chrome.status_fail))
+                    .child("Install blocked by policy".to_owned()),
+            });
+            col = col.child(card);
+        }
     }
     col
 }

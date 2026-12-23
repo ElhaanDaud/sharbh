@@ -932,9 +932,61 @@ impl SharbhDesktopView {
                         self.oc.machines = machines;
                     }
                 }
+                if self.inspector_tab == InspectorTab::Plugins {
+                    let _ = self.sync_marketplace_silent();
+                }
             }
             Err(err) => {
                 self.status_message = format!("Sync failed: {err}");
+            }
+        }
+    }
+
+    fn sync_marketplace_silent(&mut self) -> Result<(usize, u64, u64), String> {
+        #[cfg(unix)]
+        {
+            let Some(sd) = self.shell.daemon_state_dir() else {
+                return Err(
+                    "Marketplace browse requires live srxd (--state-dir) or srx hub search."
+                        .to_owned(),
+                );
+            };
+            let bridge = crate::UiDaemonBridge::new(sd);
+            let shards = bridge
+                .list_marketplace_shards()
+                .map_err(|e| format!("{e}"))?;
+            self.shell
+                .subsystems_mut()
+                .marketplace
+                .apply_shard_list(&shards);
+            let req = self.shell.subsystems().marketplace.build_search_request();
+            let resp = bridge
+                .search_marketplace(&req)
+                .map_err(|e| format!("{e}"))?;
+            let count = resp.rows.len();
+            let ver = resp.snapshot_version;
+            let epoch = resp.revocation_epoch;
+            self.shell
+                .subsystems_mut()
+                .marketplace
+                .apply_search_response(&resp);
+            Ok((count, ver, epoch))
+        }
+        #[cfg(not(unix))]
+        {
+            Err("Marketplace Unix IPC unavailable on this target.".to_owned())
+        }
+    }
+
+    /// Refreshes verified Hub marketplace shards and search rows from `srxd`.
+    pub fn refresh_marketplace(&mut self) {
+        match self.sync_marketplace_silent() {
+            Ok((rows, ver, epoch)) => {
+                self.status_message =
+                    format!("Marketplace synced: {rows} rows (v{ver}, rev {epoch}).");
+            }
+            Err(err) => {
+                self.status_message = format!("Marketplace: {err}");
             }
         }
     }
@@ -1655,6 +1707,7 @@ impl SharbhDesktopView {
             ("Open Test Explorer", "Tests", "check"),
             ("Open Notebooks Panel", "Notebooks", "code"),
             ("Open WASI Plugins Panel", "Extensions", "layers"),
+            ("Marketplace: Browse Verified Hub Catalog", "Hub", "layers"),
             ("Open Settings (Themes, Fonts, CVD)", "Cmd+,", "settings"),
             ("Toggle Approval Capsule", "Alt+A", "shield"),
             ("Switch to ThreadFirst Mode", "Mode", "chat"),
@@ -1717,8 +1770,10 @@ impl SharbhDesktopView {
                 srx_kit::QuickAccessPrefix::Extensions => {
                     lbl_lower.contains("extension")
                         || lbl_lower.contains("plugin")
+                        || lbl_lower.contains("marketplace")
                         || hint_lower.contains("ext")
                         || hint_lower.contains("wasi")
+                        || hint_lower.contains("hub")
                 }
                 srx_kit::QuickAccessPrefix::Terminal => {
                     lbl_lower.contains("terminal") || hint_lower.contains("term")
@@ -1802,6 +1857,11 @@ impl SharbhDesktopView {
             "Open WASI Plugins Panel" => {
                 self.inspector_tab = InspectorTab::Plugins;
                 self.inspector_open = true;
+            }
+            "Marketplace: Browse Verified Hub Catalog" => {
+                self.inspector_tab = InspectorTab::Plugins;
+                self.inspector_open = true;
+                self.refresh_marketplace();
             }
             "View: Toggle Zen Mode" => {
                 let res = self.toggle_zen_mode().map(|_| ());
@@ -11522,5 +11582,22 @@ diff --git a/src/net.rs b/src/net.rs
             assert!(!view.dock_secondary_tab_to_workbench(tab));
             assert_eq!(view.active_tab, tab);
         }
+    }
+
+    #[test]
+    fn palette_marketplace_entry_opens_plugins_inspector_offline() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        view.open_palette();
+        view.palette_query = "marketplace".to_owned();
+        let entries = view.filtered_palette_entries();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].0, "Marketplace: Browse Verified Hub Catalog");
+
+        view.inspector_open = false;
+        view.inspector_tab = InspectorTab::Approvals;
+        view.execute_palette_index(0);
+        assert!(view.inspector_open);
+        assert_eq!(view.inspector_tab, InspectorTab::Plugins);
+        assert!(view.status_message.starts_with("Marketplace:"));
     }
 }

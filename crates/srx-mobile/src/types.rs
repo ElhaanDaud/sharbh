@@ -137,6 +137,35 @@ pub enum MobileError {
     Codec(String),
 }
 
+/// Sanitized read-only catalog row surfaced to phone, tablet, and TV hosts.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MobileMarketplaceRow {
+    pub coordinate: String,
+    pub id: String,
+    pub class: String,
+    pub version: String,
+    pub summary: String,
+    pub license_spdx: String,
+    pub trust_tier: String,
+    pub status: String,
+    pub byte_size: u64,
+    pub sha256: String,
+    pub install_command: Option<String>,
+}
+
+/// Paginated read-only marketplace query result returned over the mobile C-ABI.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MobileMarketplacePage {
+    pub snapshot_version: u64,
+    pub revocation_epoch: u64,
+    pub source: String,
+    pub total_matched: u32,
+    pub rows: Vec<MobileMarketplaceRow>,
+    pub shard_ids: Vec<String>,
+}
+
 /// Coarse request envelope decoded by `srx_mobile_send_frame`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -183,6 +212,17 @@ pub enum MobileRequest {
         device_id: String,
         nonce: String,
     },
+    LoadVerifiedMarketplaceSnapshot {
+        snapshot_json: Vec<u8>,
+        root_json: Vec<u8>,
+        now_utc_secs: i64,
+    },
+    QueryMarketplace {
+        query: String,
+        class: Option<String>,
+        include_tombstone: bool,
+        limit: u16,
+    },
 }
 
 /// Coarse response envelope returned by `srx_mobile_send_frame`.
@@ -220,6 +260,15 @@ pub enum MobileResponse {
     },
     CanonicalApprovalPayload {
         bytes_to_sign: Vec<u8>,
+    },
+    MarketplaceSnapshotLoaded {
+        snapshot_version: u64,
+        revocation_epoch: u64,
+        row_count: usize,
+        shard_count: usize,
+    },
+    MarketplaceSearchResult {
+        page: MobileMarketplacePage,
     },
 }
 

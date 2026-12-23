@@ -10,9 +10,10 @@ pub mod x25519;
 
 pub use companion::{
     MAX_DRAFT_BODY_BYTES, MAX_DRAFT_KEYS, MAX_ENCRYPTED_DRAFT_STORE_BYTES,
-    MAX_PREDICTIVE_CONFIRMED_BYTES, MAX_PREDICTIVE_SPECULATIVE_BYTES, MAX_SEEN_PUSH_BOXES,
-    MAX_STYLUS_DOC_REF_BYTES, MAX_STYLUS_POINTS_PER_STROKE, MAX_STYLUS_STROKES,
-    MAX_TOTAL_DRAFT_BYTES, OfflineDraft, OfflineDraftQueue, PredictiveTerminalState,
+    MAX_MOBILE_MARKET_QUERY_BYTES, MAX_MOBILE_MARKET_ROWS, MAX_PREDICTIVE_CONFIRMED_BYTES,
+    MAX_PREDICTIVE_SPECULATIVE_BYTES, MAX_SEEN_PUSH_BOXES, MAX_STYLUS_DOC_REF_BYTES,
+    MAX_STYLUS_POINTS_PER_STROKE, MAX_STYLUS_STROKES, MAX_TOTAL_DRAFT_BYTES,
+    MobileMarketplaceCatalog, OfflineDraft, OfflineDraftQueue, PredictiveTerminalState,
     PushBoxDecryptor, StylusQueue, TvFocusController,
 };
 pub use ffi::{
@@ -31,9 +32,10 @@ pub use srx_proto::{MAX_PUSH_BOX_TTL_NS, clear_event_signing_bytes_v2};
 pub use types::{
     ApprovalCard, ApprovalDecision, ApprovalReceipt, BiometricAssertion, DpadDirection,
     EncryptedPushBox, HardwareSig, LifecyclePhase, MAX_PLUGIN_PUSH_PAYLOAD_BYTES,
-    MAX_PUSH_BOX_BYTES, MobileApprovalCard, MobileError, MobileEvent, MobileRequest,
-    MobileResponse, PairingTicket, PeerRole, PluginPushApprovalCard, ProtoVersion, PushEventKind,
-    SRX_MOBILE_ABI_VERSION, StylusPoint, StylusStroke, SurfaceKind, TransferManifest, TvResolution,
-    TvSafeArea, decode_plugin_push_payload, encode_plugin_push_payload,
+    MAX_PUSH_BOX_BYTES, MobileApprovalCard, MobileError, MobileEvent, MobileMarketplacePage,
+    MobileMarketplaceRow, MobileRequest, MobileResponse, PairingTicket, PeerRole,
+    PluginPushApprovalCard, ProtoVersion, PushEventKind, SRX_MOBILE_ABI_VERSION, StylusPoint,
+    StylusStroke, SurfaceKind, TransferManifest, TvResolution, TvSafeArea,
+    decode_plugin_push_payload, encode_plugin_push_payload,
 };
 pub use x25519::{DeviceX25519Key, StaticX25519Key};

@@ -926,3 +926,265 @@ impl TvFocusController {
         Ok(())
     }
 }
+
+/// Hard row and shard cap matching `HubDisplayShard` (`<= 100`).
+pub const MAX_MOBILE_MARKET_ROWS: usize = srx_proto::HUB_MAX_DISPLAY_SHARD_ROWS;
+/// Maximum UTF-8 byte length accepted for a mobile marketplace query.
+pub const MAX_MOBILE_MARKET_QUERY_BYTES: usize = 256;
+const MAX_MOBILE_ROOT_JSON_BYTES: usize = 256 * 1024;
+const MAX_MOBILE_MARKET_ID_BYTES: usize = 128;
+const MAX_MOBILE_MARKET_SUMMARY_BYTES: usize = 512;
+
+fn sanitize_market_text(raw: &str, max_bytes: usize) -> String {
+    let stripped: String = raw
+        .chars()
+        .filter(|&c| !c.is_control() && !crate::security::is_bidi_or_invisible_control(c))
+        .collect();
+    let (redacted, _) = srx_policy::LinearSecretMatcher::new().redact(&stripped);
+    if redacted.len() <= max_bytes {
+        return redacted;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !redacted.is_char_boundary(end) {
+        end -= 1;
+    }
+    redacted[..end].to_owned()
+}
+
+fn is_valid_class_slug(raw: &str) -> bool {
+    let bytes = raw.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 64
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(*b, b'-' | b'_'))
+}
+
+/// Verified, bounded, read-only Sharbh Marketplace catalog for mobile/tablet/TV companions.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MobileMarketplaceCatalog {
+    snapshot_version: u64,
+    revocation_epoch: u64,
+    source: String,
+    shard_ids: Vec<String>,
+    rows: Vec<crate::types::MobileMarketplaceRow>,
+}
+
+impl MobileMarketplaceCatalog {
+    /// Returns the verified snapshot version loaded into this catalog (`0` when empty).
+    pub const fn snapshot_version(&self) -> u64 {
+        self.snapshot_version
+    }
+
+    /// Returns the verified revocation epoch loaded into this catalog (`0` when empty).
+    pub const fn revocation_epoch(&self) -> u64 {
+        self.revocation_epoch
+    }
+
+    /// Returns the committed display shard identifiers advertised by the snapshot.
+    pub fn shard_ids(&self) -> &[String] {
+        &self.shard_ids
+    }
+
+    /// Verifies a signed static Hub snapshot against a pinned TUF root and populates the catalog.
+    pub fn load_verified_snapshot(
+        &mut self,
+        snapshot_json: &[u8],
+        root_json: &[u8],
+        now_utc_secs: i64,
+    ) -> Result<(usize, usize), MobileError> {
+        if snapshot_json.is_empty() || snapshot_json.len() > srx_proto::HUB_MAX_SNAPSHOT_BYTES {
+            return Err(MobileError::Codec(
+                "marketplace snapshot size out of bounds".to_owned(),
+            ));
+        }
+        if root_json.is_empty() || root_json.len() > MAX_MOBILE_ROOT_JSON_BYTES {
+            return Err(MobileError::Codec(
+                "marketplace root size out of bounds".to_owned(),
+            ));
+        }
+        let root: srx_proto::TufRootMetadata = serde_json::from_slice(root_json)
+            .map_err(|e| MobileError::Codec(format!("invalid hub root metadata: {e}")))?;
+        let verified = srx_policy::hub::verify_static_hub_snapshot(
+            snapshot_json,
+            &root,
+            &srx_proto::TufClientState::default(),
+            now_utc_secs,
+            srx_policy::hub::HubVerifyOptions::default(),
+        )
+        .map_err(|e| MobileError::Codec(format!("hub snapshot verification failed: {e}")))?;
+
+        let mut rows: Vec<crate::types::MobileMarketplaceRow> = verified
+            .manifests
+            .values()
+            .take(MAX_MOBILE_MARKET_ROWS)
+            .map(|entry| {
+                let m = &entry.manifest;
+                let id = sanitize_market_text(&m.id, MAX_MOBILE_MARKET_ID_BYTES);
+                let version = sanitize_market_text(&m.version, 64);
+                let coordinate = sanitize_market_text(
+                    &format!("{}/{id}@{version}", srx_proto::HUB_DEFAULT_TAP_ID),
+                    MAX_MOBILE_MARKET_QUERY_BYTES,
+                );
+                crate::types::MobileMarketplaceRow {
+                    install_command: Some(format!("srx plugin add {coordinate}")),
+                    coordinate,
+                    id,
+                    class: sanitize_market_text(m.class.as_str(), 64),
+                    version,
+                    summary: String::new(),
+                    license_spdx: sanitize_market_text(&m.license_spdx, MAX_MOBILE_MARKET_ID_BYTES),
+                    trust_tier: "signed_manifest".to_owned(),
+                    status: "active".to_owned(),
+                    byte_size: m.byte_size,
+                    sha256: sanitize_market_text(&m.sha256, 64),
+                }
+            })
+            .collect();
+        rows.sort_by(|a, b| a.id.cmp(&b.id));
+
+        let shard_ids: Vec<String> = verified
+            .snapshot
+            .display_shards
+            .iter()
+            .take(MAX_MOBILE_MARKET_ROWS)
+            .map(|s| sanitize_market_text(&s.shard_id, MAX_MOBILE_MARKET_ID_BYTES))
+            .collect();
+
+        let row_count = rows.len();
+        let shard_count = shard_ids.len();
+        self.snapshot_version = verified.snapshot.version;
+        self.revocation_epoch = verified.revocation.epoch;
+        self.source = "verified_snapshot".to_owned();
+        self.shard_ids = shard_ids;
+        self.rows = rows;
+        Ok((row_count, shard_count))
+    }
+
+    /// Loads a `MARKET_SEARCH` (`0x0F81`) response with fail-closed sanitization and caps.
+    pub fn load_search_response(&mut self, resp: &srx_proto::MarketSearchResp) {
+        self.snapshot_version = resp.snapshot_version;
+        self.revocation_epoch = resp.revocation_epoch;
+        self.source = sanitize_market_text(&resp.source, 64);
+        self.shard_ids = resp
+            .shards
+            .iter()
+            .take(MAX_MOBILE_MARKET_ROWS)
+            .map(|s| sanitize_market_text(&s.shard_id, MAX_MOBILE_MARKET_ID_BYTES))
+            .collect();
+        self.rows = resp
+            .rows
+            .iter()
+            .take(MAX_MOBILE_MARKET_ROWS)
+            .map(|r| {
+                let trust_tier = sanitize_market_text(&r.trust_tier, 32);
+                let status = sanitize_market_text(&r.status, 32);
+                let install_command = if trust_tier == "blocked" || status == "tombstone" {
+                    None
+                } else {
+                    r.install_command
+                        .as_deref()
+                        .map(|cmd| sanitize_market_text(cmd, MAX_MOBILE_MARKET_QUERY_BYTES))
+                };
+                crate::types::MobileMarketplaceRow {
+                    coordinate: sanitize_market_text(&r.coordinate, MAX_MOBILE_MARKET_QUERY_BYTES),
+                    id: sanitize_market_text(&r.id, MAX_MOBILE_MARKET_ID_BYTES),
+                    class: sanitize_market_text(&r.class, 64),
+                    version: sanitize_market_text(&r.version, 64),
+                    summary: sanitize_market_text(&r.summary, MAX_MOBILE_MARKET_SUMMARY_BYTES),
+                    license_spdx: sanitize_market_text(&r.license_spdx, MAX_MOBILE_MARKET_ID_BYTES),
+                    trust_tier,
+                    status,
+                    byte_size: r.byte_size,
+                    sha256: sanitize_market_text(&r.sha256, 64),
+                    install_command,
+                }
+            })
+            .collect();
+    }
+
+    /// Searches loaded catalog rows deterministically with prefix-first ranking.
+    pub fn query(
+        &self,
+        raw_query: &str,
+        class: Option<&str>,
+        include_tombstone: bool,
+        limit: u16,
+    ) -> Result<crate::types::MobileMarketplacePage, MobileError> {
+        if raw_query.len() > MAX_MOBILE_MARKET_QUERY_BYTES {
+            return Err(MobileError::Codec(format!(
+                "marketplace query exceeds {MAX_MOBILE_MARKET_QUERY_BYTES} bytes"
+            )));
+        }
+        if raw_query
+            .chars()
+            .any(|c| c.is_control() || crate::security::is_bidi_or_invisible_control(c))
+        {
+            return Err(MobileError::Codec(
+                "marketplace query contains control or BiDi characters".to_owned(),
+            ));
+        }
+        let max_rows = u16::try_from(MAX_MOBILE_MARKET_ROWS).unwrap_or(100);
+        if limit == 0 || limit > max_rows {
+            return Err(MobileError::Codec(format!(
+                "marketplace limit must be in 1..={max_rows}"
+            )));
+        }
+        if let Some(cls) = class
+            && (cls
+                .chars()
+                .any(|c| c.is_control() || crate::security::is_bidi_or_invisible_control(c))
+                || !is_valid_class_slug(cls))
+        {
+            return Err(MobileError::Codec(
+                "marketplace class filter must be lowercase ASCII slug".to_owned(),
+            ));
+        }
+
+        let needle = raw_query.trim().to_ascii_lowercase();
+        let mut ranked: Vec<(u8, String, crate::types::MobileMarketplaceRow)> = Vec::new();
+        for row in &self.rows {
+            if row.status == "tombstone" && !include_tombstone {
+                continue;
+            }
+            if let Some(cls) = class
+                && !row.class.eq_ignore_ascii_case(cls)
+            {
+                continue;
+            }
+            let id_l = row.id.to_ascii_lowercase();
+            let coord_l = row.coordinate.to_ascii_lowercase();
+            let rank = if needle.is_empty() || id_l == needle {
+                0
+            } else if id_l.starts_with(&needle) {
+                1
+            } else if id_l.contains(&needle) || coord_l.contains(&needle) {
+                2
+            } else if row.summary.to_ascii_lowercase().contains(&needle)
+                || row.class.to_ascii_lowercase().contains(&needle)
+                || row.version.to_ascii_lowercase().contains(&needle)
+                || row.license_spdx.to_ascii_lowercase().contains(&needle)
+            {
+                3
+            } else {
+                continue;
+            };
+            ranked.push((rank, row.id.clone(), row.clone()));
+        }
+        ranked.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+        let total_matched = u32::try_from(ranked.len()).unwrap_or(u32::MAX);
+        let rows = ranked
+            .into_iter()
+            .take(usize::from(limit))
+            .map(|(_, _, row)| row)
+            .collect();
+        Ok(crate::types::MobileMarketplacePage {
+            snapshot_version: self.snapshot_version,
+            revocation_epoch: self.revocation_epoch,
+            source: self.source.clone(),
+            total_matched,
+            rows,
+            shard_ids: self.shard_ids.clone(),
+        })
+    }
+}

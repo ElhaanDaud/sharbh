@@ -53,6 +53,7 @@ struct MobileSession {
     drafts: OfflineDraftQueue,
     terminal: crate::PredictiveTerminalState,
     push_decryptor: crate::PushBoxDecryptor,
+    marketplace: crate::MobileMarketplaceCatalog,
     events: VecDeque<MobileEvent>,
     last_error: Option<String>,
     lifecycle: LifecyclePhase,
@@ -72,6 +73,7 @@ impl MobileSession {
             drafts: OfflineDraftQueue::new(),
             terminal: crate::PredictiveTerminalState::default(),
             push_decryptor: crate::PushBoxDecryptor::new(),
+            marketplace: crate::MobileMarketplaceCatalog::default(),
             events: VecDeque::new(),
             last_error: None,
             lifecycle: LifecyclePhase::Foreground,
@@ -368,6 +370,30 @@ pub unsafe extern "C" fn srx_mobile_send_frame(
                 bytes_to_sign: format!("srx-approve-v1|{approval_id}|{allow}|{device_id}|{nonce}")
                     .into_bytes(),
             }),
+            MobileRequest::LoadVerifiedMarketplaceSnapshot {
+                snapshot_json,
+                root_json,
+                now_utc_secs,
+            } => session
+                .marketplace
+                .load_verified_snapshot(&snapshot_json, &root_json, now_utc_secs)
+                .map(
+                    |(row_count, shard_count)| MobileResponse::MarketplaceSnapshotLoaded {
+                        snapshot_version: session.marketplace.snapshot_version(),
+                        revocation_epoch: session.marketplace.revocation_epoch(),
+                        row_count,
+                        shard_count,
+                    },
+                ),
+            MobileRequest::QueryMarketplace {
+                query,
+                class,
+                include_tombstone,
+                limit,
+            } => session
+                .marketplace
+                .query(&query, class.as_deref(), include_tombstone, limit)
+                .map(|page| MobileResponse::MarketplaceSearchResult { page }),
         };
 
         match resp_res {
@@ -833,6 +859,322 @@ mod tests {
         );
 
         assert_eq!(srx_mobile_destroy(handle), SRX_MOBILE_OK);
+        Ok(())
+    }
+
+    #[test]
+    fn ffi_marketplace_snapshot_verify_query_tamper_and_sanitization() -> Result<(), String> {
+        use srx_policy::hub::{
+            HubSnapshotSigningKeys, HubSnapshotVersions, build_signed_hub_snapshot, mirror_locator,
+            sha256_hex_lower,
+        };
+        use srx_proto::{
+            HUB_SNAPSHOT_SCHEMA_VERSION, HubArtifactClass, HubManifest, MarketCatalogRowDto,
+            MarketSearchResp, MarketShardInfoDto, TufRevocationMetadata, TufRoleDelegation,
+            TufRootMetadata,
+        };
+        use std::collections::BTreeMap;
+
+        let key_hex = |sk: &ed25519_dalek::SigningKey| -> String {
+            sk.verifying_key()
+                .to_bytes()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect()
+        };
+        let root_a = ed25519_dalek::SigningKey::from_bytes(&[71u8; 32]);
+        let root_b = ed25519_dalek::SigningKey::from_bytes(&[72u8; 32]);
+        let ts = ed25519_dalek::SigningKey::from_bytes(&[73u8; 32]);
+        let snap = ed25519_dalek::SigningKey::from_bytes(&[74u8; 32]);
+        let rev_key = ed25519_dalek::SigningKey::from_bytes(&[75u8; 32]);
+        let skills = ed25519_dalek::SigningKey::from_bytes(&[76u8; 32]);
+
+        let mut keys = BTreeMap::new();
+        keys.insert("root-a".to_owned(), key_hex(&root_a));
+        keys.insert("root-b".to_owned(), key_hex(&root_b));
+        keys.insert("ts-1".to_owned(), key_hex(&ts));
+        keys.insert("snap-1".to_owned(), key_hex(&snap));
+        keys.insert("rev-1".to_owned(), key_hex(&rev_key));
+        keys.insert("skills-1".to_owned(), key_hex(&skills));
+        let mut target_deleg = BTreeMap::new();
+        target_deleg.insert(
+            HubArtifactClass::Skill,
+            TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["skills-1".to_owned()],
+            },
+        );
+        let now = 1_800_000_000i64;
+        let exp = now + 3600;
+        let root = TufRootMetadata {
+            schema_version: HUB_SNAPSHOT_SCHEMA_VERSION,
+            version: 1,
+            expires_utc_secs: exp,
+            keys,
+            root: TufRoleDelegation {
+                threshold: 2,
+                key_ids: vec!["root-a".to_owned(), "root-b".to_owned()],
+            },
+            timestamp: TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["ts-1".to_owned()],
+            },
+            snapshot: TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["snap-1".to_owned()],
+            },
+            revocation: TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["rev-1".to_owned()],
+            },
+            targets: target_deleg,
+        };
+        let rev = TufRevocationMetadata {
+            epoch: 9,
+            expires_utc_secs: exp,
+            revoked_key_ids: vec![],
+            revoked_manifest_sha256s: vec![],
+        };
+        let manifests = vec![
+            HubManifest {
+                schema_version: HUB_SNAPSHOT_SCHEMA_VERSION,
+                id: "skills/lint-fast".to_owned(),
+                class: HubArtifactClass::Skill,
+                version: "1.2.0".to_owned(),
+                license_spdx: "MIT".to_owned(),
+                sha256: sha256_hex_lower(b"lint-fast"),
+                byte_size: 1024,
+                chunk_size: 0,
+                chunk_sha256s: vec![],
+                mirrors: vec![mirror_locator(
+                    "https://hub.sharbh.dev/skills/lint-fast.tar",
+                    None,
+                    "r2",
+                )],
+                canonical_chat_template: None,
+                is_blind_holdout: false,
+                wasi_capability_proof: None,
+            },
+            HubManifest {
+                schema_version: HUB_SNAPSHOT_SCHEMA_VERSION,
+                id: "skills/alpha-lint".to_owned(),
+                class: HubArtifactClass::Skill,
+                version: "0.9.0".to_owned(),
+                license_spdx: "Apache-2.0".to_owned(),
+                sha256: sha256_hex_lower(b"alpha-lint"),
+                byte_size: 2048,
+                chunk_size: 0,
+                chunk_sha256s: vec![],
+                mirrors: vec![mirror_locator(
+                    "https://hub.sharbh.dev/skills/alpha-lint.tar",
+                    None,
+                    "r2",
+                )],
+                canonical_chat_template: None,
+                is_blind_holdout: false,
+                wasi_capability_proof: None,
+            },
+        ];
+        let mut t_keys = BTreeMap::new();
+        t_keys.insert(HubArtifactClass::Skill, vec![("skills-1", &skills)]);
+        let mut t_vers = BTreeMap::new();
+        t_vers.insert(HubArtifactClass::Skill, 1);
+        let snap_pkg = build_signed_hub_snapshot(
+            &root,
+            &rev,
+            &manifests,
+            &HubSnapshotVersions {
+                generated_utc_secs: now,
+                expires_utc_secs: exp,
+                timestamp_version: 2,
+                snapshot_version: 4,
+                targets_versions: t_vers,
+            },
+            &HubSnapshotSigningKeys {
+                root: vec![("root-a", &root_a), ("root-b", &root_b)],
+                timestamp: vec![("ts-1", &ts)],
+                snapshot: vec![("snap-1", &snap)],
+                revocation: vec![("rev-1", &rev_key)],
+                targets: t_keys,
+            },
+        )
+        .map_err(|e| format!("build snapshot: {e}"))?;
+        let root_json = serde_json::to_vec(&root).map_err(|e| format!("root json: {e}"))?;
+        let snap_json = serde_json::to_vec(&snap_pkg).map_err(|e| format!("snap json: {e}"))?;
+
+        let handle = srx_mobile_create();
+        assert_ne!(handle, 0);
+
+        let loaded = call_frame(
+            handle,
+            &MobileRequest::LoadVerifiedMarketplaceSnapshot {
+                snapshot_json: snap_json.clone(),
+                root_json: root_json.clone(),
+                now_utc_secs: now,
+            },
+        )
+        .map_err(|c| format!("load err {c}"))?;
+        assert!(matches!(
+            loaded,
+            MobileResponse::MarketplaceSnapshotLoaded {
+                snapshot_version: 4,
+                revocation_epoch: 9,
+                row_count: 2,
+                shard_count: 0,
+            }
+        ));
+
+        let queried = call_frame(
+            handle,
+            &MobileRequest::QueryMarketplace {
+                query: "lint".to_owned(),
+                class: Some("skill".to_owned()),
+                include_tombstone: false,
+                limit: 10,
+            },
+        )
+        .map_err(|c| format!("query err {c}"))?;
+        let MobileResponse::MarketplaceSearchResult { page } = queried else {
+            return Err("unexpected marketplace response variant".to_owned());
+        };
+        assert_eq!(page.total_matched, 2);
+        assert_eq!(page.rows[0].id, "skills/alpha-lint");
+        assert_eq!(
+            page.rows[0].install_command.as_deref(),
+            Some("srx plugin add hub/skills/alpha-lint@0.9.0")
+        );
+
+        // Expired snapshot rejected with non-empty last_error.
+        assert!(
+            call_frame(
+                handle,
+                &MobileRequest::LoadVerifiedMarketplaceSnapshot {
+                    snapshot_json: snap_json.clone(),
+                    root_json: root_json.clone(),
+                    now_utc_secs: exp + 60,
+                },
+            )
+            .is_err()
+        );
+        // Tampered snapshot rejected cleanly.
+        let mut tampered = snap_json;
+        tampered.push(b'X');
+        assert!(
+            call_frame(
+                handle,
+                &MobileRequest::LoadVerifiedMarketplaceSnapshot {
+                    snapshot_json: tampered,
+                    root_json,
+                    now_utc_secs: now,
+                },
+            )
+            .is_err()
+        );
+        assert_eq!(srx_mobile_destroy(handle), SRX_MOBILE_OK);
+
+        // Direct catalog sanitization, Blocked/Tombstone suppression, Yanked preservation, <= 100 cap.
+        let mut rows = vec![
+            MarketCatalogRowDto {
+                coordinate: "hub/skills/a@1.0.0".to_owned(),
+                id: "skills/a".to_owned(),
+                class: "skill".to_owned(),
+                version: "1.0.0".to_owned(),
+                summary: "Clean\u{202E}\x07 ok".to_owned(),
+                license_spdx: "MIT".to_owned(),
+                trust_tier: "signed_manifest".to_owned(),
+                status: "yanked".to_owned(),
+                byte_size: 10,
+                sha256: "aa".repeat(32),
+                install_command: Some("srx plugin add hub/skills/a@1.0.0".to_owned()),
+            },
+            MarketCatalogRowDto {
+                coordinate: "hub/skills/b@1.0.0".to_owned(),
+                id: "skills/b".to_owned(),
+                class: "skill".to_owned(),
+                version: "1.0.0".to_owned(),
+                summary: "Blocked".to_owned(),
+                license_spdx: "MIT".to_owned(),
+                trust_tier: "blocked".to_owned(),
+                status: "active".to_owned(),
+                byte_size: 10,
+                sha256: "bb".repeat(32),
+                install_command: Some("srx plugin add hub/skills/b@1.0.0".to_owned()),
+            },
+            MarketCatalogRowDto {
+                coordinate: "hub/skills/c@1.0.0".to_owned(),
+                id: "skills/c".to_owned(),
+                class: "skill".to_owned(),
+                version: "1.0.0".to_owned(),
+                summary: "Tomb".to_owned(),
+                license_spdx: "MIT".to_owned(),
+                trust_tier: "signed_manifest".to_owned(),
+                status: "tombstone".to_owned(),
+                byte_size: 10,
+                sha256: "cc".repeat(32),
+                install_command: Some("srx plugin add hub/skills/c@1.0.0".to_owned()),
+            },
+        ];
+        for i in 0..105 {
+            rows.push(MarketCatalogRowDto {
+                coordinate: format!("hub/skills/extra-{i}@1.0.0"),
+                id: format!("skills/extra-{i}"),
+                class: "skill".to_owned(),
+                version: "1.0.0".to_owned(),
+                summary: "Extra".to_owned(),
+                license_spdx: "MIT".to_owned(),
+                trust_tier: "signed_manifest".to_owned(),
+                status: "active".to_owned(),
+                byte_size: 10,
+                sha256: "dd".repeat(32),
+                install_command: None,
+            });
+        }
+        let mut catalog = crate::MobileMarketplaceCatalog::default();
+        catalog.load_search_response(&MarketSearchResp {
+            tap: "hub".to_owned(),
+            snapshot_version: 5,
+            revocation_epoch: 3,
+            total_matched: rows.len() as u32,
+            rows,
+            shards: vec![MarketShardInfoDto {
+                shard_id: "skills-p0".to_owned(),
+                facet: "skill".to_owned(),
+                page: 0,
+                row_count: 100,
+                gzip_bytes: 512,
+                sha256: "ee".repeat(32),
+            }],
+            source: "verified_display_shard".to_owned(),
+        });
+        let def_page = catalog
+            .query("", None, false, 100)
+            .map_err(|e| format!("def query: {e}"))?;
+        assert_eq!(def_page.total_matched, 99);
+        assert!(def_page.rows.iter().all(|r| r.status != "tombstone"));
+        let row_a = def_page
+            .rows
+            .iter()
+            .find(|r| r.id == "skills/a")
+            .ok_or_else(|| "missing skills/a".to_owned())?;
+        assert_eq!(row_a.summary, "Clean ok");
+        assert!(row_a.install_command.is_some());
+        let row_b = def_page
+            .rows
+            .iter()
+            .find(|r| r.id == "skills/b")
+            .ok_or_else(|| "missing skills/b".to_owned())?;
+        assert!(row_b.install_command.is_none());
+
+        let all_page = catalog
+            .query("", None, true, 100)
+            .map_err(|e| format!("all query: {e}"))?;
+        assert_eq!(all_page.total_matched, 100);
+        let row_c = all_page
+            .rows
+            .iter()
+            .find(|r| r.id == "skills/c")
+            .ok_or_else(|| "missing skills/c".to_owned())?;
+        assert!(row_c.install_command.is_none());
         Ok(())
     }
 }
