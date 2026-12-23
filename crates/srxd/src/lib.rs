@@ -85,12 +85,12 @@ pub use srx_proto::{
     CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE,
     CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK,
     CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN,
-    CMD_SESSION_WRITE, CMD_SHUTDOWN, CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE,
-    CMD_SUBAGENT_SPAWN, CMD_TASK_CREATE, CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_THREAD_ARCHIVE,
-    CMD_THREAD_CHECKPOINT_CREATE, CMD_THREAD_CHECKPOINT_LIST, CMD_THREAD_CHECKPOINT_REVERT,
-    CMD_THREAD_CREATE, CMD_THREAD_HANDOFF, CMD_THREAD_LIST, CMD_THREAD_QUEUE_LIST,
-    CMD_THREAD_QUEUE_PUSH, CMD_THREAD_SWITCH_MODEL, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST,
-    CMD_VERIFY_STATUS, CMD_VOICE_SESSION, CMD_WORKER_DONE, CMD_WORKER_START,
+    CMD_SESSION_WRITE, CMD_SETTINGS_GET, CMD_SETTINGS_UPDATE, CMD_SHUTDOWN, CMD_SUBAGENT_KILL,
+    CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN, CMD_TASK_CREATE, CMD_TASK_LIST,
+    CMD_TASK_UPDATE, CMD_THREAD_ARCHIVE, CMD_THREAD_CHECKPOINT_CREATE, CMD_THREAD_CHECKPOINT_LIST,
+    CMD_THREAD_CHECKPOINT_REVERT, CMD_THREAD_CREATE, CMD_THREAD_HANDOFF, CMD_THREAD_LIST,
+    CMD_THREAD_QUEUE_LIST, CMD_THREAD_QUEUE_PUSH, CMD_THREAD_SWITCH_MODEL, CMD_USAGE_SUMMARY,
+    CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_VOICE_SESSION, CMD_WORKER_DONE, CMD_WORKER_START,
     CMD_WORKTREE_APPLY_PATCH, CMD_WORKTREE_COMMIT, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF,
     CMD_WORKTREE_LIST, CMD_WORKTREE_PR_DRAFT, CMD_WORKTREE_PUSH, CMD_WORKTREE_REMOVE,
     CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, DiagBundleDto, IndexStatusResp, RelayProbeResp,
@@ -278,6 +278,7 @@ pub struct DaemonRuntime {
     pub(crate) subagents: Mutex<Vec<antigravity::SubagentEntry>>,
     pub blob: blob::BlobRuntime,
     proximity: Mutex<proximity::ProximitySupervisor>,
+    pub(crate) ag_settings: Mutex<srx_proto::AntigravitySettingsDto>,
 }
 
 impl Drop for DaemonRuntime {
@@ -454,6 +455,7 @@ impl DaemonRuntime {
         let blob =
             blob::BlobRuntime::open(config.state_dir.clone(), blob_cfg).map_err(DaemonError::Io)?;
         let (swarm_tx, _) = tokio::sync::broadcast::channel(256);
+        let ag_settings = antigravity::load_persisted_settings(&config.state_dir);
         Ok(Self {
             config,
             axes,
@@ -489,6 +491,7 @@ impl DaemonRuntime {
             subagents: Mutex::new(Vec::new()),
             blob,
             proximity: Mutex::new(proximity::ProximitySupervisor::new()),
+            ag_settings: Mutex::new(ag_settings),
         })
     }
 
@@ -1116,6 +1119,14 @@ impl DaemonRuntime {
                 }
                 let req: srx_proto::LearnApplyReq = decode_json(&env.body_bytes)?;
                 encode_json(&self.handle_learn_apply(&req)?)
+            }
+            CMD_SETTINGS_GET => encode_json(&self.handle_settings_get()?),
+            CMD_SETTINGS_UPDATE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_SETTINGS_UPDATE));
+                }
+                let req: srx_proto::AntigravitySettingsUpdateReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_settings_update(&req)?)
             }
             rpc_kind::PLUGIN_LIST => encode_json(&self.handle_plugin_list()?),
             rpc_kind::PLUGIN_INSTALL => {

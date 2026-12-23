@@ -7,18 +7,20 @@ use srx_kernel::{AuditCategory, AuditOutboxEntry, OutboxSeq};
 use srx_policy::hub::sha256_hex_lower;
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::{
-    BrowserActReq, BrowserAddToChatReq, BrowserConsoleLogDto, BrowserElementRefDto,
-    BrowserLogsPayload, BrowserLogsReq, BrowserNavigateReq, BrowserNetworkEventDto, BrowserOpenReq,
-    BrowserSelectionPayload, BrowserSnapshotPayload, BrowserSnapshotReq, CustomizationEntryDto,
-    CustomizationListResp, LearnApplyReq, LearnApplyResp, LearnDraftReq, LearnDraftResp,
-    LlmEngineMode, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq,
-    SessionForkReq, SessionForkResp, SubagentDto, SubagentKillReq, SubagentKillResp,
-    SubagentMessageReq, SubagentMessageResp, SubagentSpawnReq, TrustRank, UsageSummaryResp,
-    WorktreeCreateReq,
+    AntigravitySettingsDto, AntigravitySettingsUpdateReq, BrowserActReq, BrowserAddToChatReq,
+    BrowserConsoleLogDto, BrowserElementRefDto, BrowserLogsPayload, BrowserLogsReq,
+    BrowserNavigateReq, BrowserNetworkEventDto, BrowserOpenReq, BrowserSelectionPayload,
+    BrowserSnapshotPayload, BrowserSnapshotReq, CustomizationEntryDto, CustomizationListResp,
+    LearnApplyReq, LearnApplyResp, LearnDraftReq, LearnDraftResp, LlmEngineMode,
+    ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq, SessionForkReq,
+    SessionForkResp, SubagentDto, SubagentKillReq, SubagentKillResp, SubagentMessageReq,
+    SubagentMessageResp, SubagentSpawnReq, TrustRank, UsageSummaryResp, WorktreeCreateReq,
 };
 use srx_store::LocalAutomationRecord;
 use srx_sys::{OsClock, SystemClock};
+use std::collections::BTreeSet;
 use std::fs;
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::Ordering;
 
@@ -28,6 +30,286 @@ const MAX_ACTIVE_SUBAGENTS: usize = 16;
 const MAX_SUBAGENT_INBOX: usize = 64;
 /// Hard cap on `/learn` Markdown payload written to disk (`64 KiB`).
 const MAX_LEARN_MARKDOWN_BYTES: usize = 64 * 1024;
+/// Hard cap on entries per settings allowlist/denylist.
+const MAX_SETTINGS_LIST_ENTRIES: usize = 64;
+/// Hard cap on each settings list entry byte length.
+const MAX_SETTINGS_ITEM_BYTES: usize = 128;
+/// Hard cap on declared customization JSON manifests (`rules.json`, `skills.json`, `plugins.json`).
+const MAX_CUSTOMIZATION_MANIFEST_BYTES: u64 = 64 * 1024;
+/// Filename for persisted Antigravity ADE settings under `state_dir`.
+const SETTINGS_FILENAME: &str = "antigravity_settings.yaml";
+
+fn settings_file_path(state_dir: &Path) -> PathBuf {
+    state_dir.join(SETTINGS_FILENAME)
+}
+
+fn preset_rank(preset: &str) -> Option<u8> {
+    match preset {
+        "strict" => Some(0),
+        "request_review" => Some(1),
+        "proceed_in_sandbox" => Some(2),
+        "auto" => Some(3),
+        _ => None,
+    }
+}
+
+fn access_rank(mode: &str) -> Option<u8> {
+    match mode {
+        "deny" => Some(0),
+        "ask" => Some(1),
+        "allow" => Some(2),
+        _ => None,
+    }
+}
+
+fn is_valid_thinking(level: &str) -> bool {
+    matches!(level, "low" | "medium" | "high" | "xhigh")
+}
+
+fn validate_printable_field(val: &str, max_len: usize, label: &str) -> Result<String, DaemonError> {
+    let trimmed = val.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > max_len
+        || trimmed.chars().any(char::is_control)
+    {
+        return Err(DaemonError::BadRequest(format!(
+            "Invalid {label}: must be 1..={max_len} printable bytes."
+        )));
+    }
+    Ok(trimmed.to_owned())
+}
+
+fn validate_settings_list(items: &[String], label: &str) -> Result<Vec<String>, DaemonError> {
+    if items.len() > MAX_SETTINGS_LIST_ENTRIES {
+        return Err(DaemonError::BadRequest(format!(
+            "Too many entries in {label} (max {MAX_SETTINGS_LIST_ENTRIES})."
+        )));
+    }
+    let mut out = Vec::with_capacity(items.len());
+    for raw in items {
+        let s = validate_printable_field(raw, MAX_SETTINGS_ITEM_BYTES, label)?;
+        if !out.contains(&s) {
+            out.push(s);
+        }
+    }
+    Ok(out)
+}
+
+fn encode_yaml_scalar(value: &str) -> String {
+    let escaped = value.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("\"{escaped}\"")
+}
+
+fn decode_yaml_scalar(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Some(inner) = trimmed.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
+        let mut out = String::with_capacity(inner.len());
+        let mut chars = inner.chars();
+        while let Some(ch) = chars.next() {
+            if ch == '\\' {
+                if let Some(next) = chars.next() {
+                    out.push(next);
+                }
+            } else {
+                out.push(ch);
+            }
+        }
+        out
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+fn serialize_settings_yaml(s: &AntigravitySettingsDto) -> String {
+    let mut out = String::new();
+    out.push_str(&format!("active_model: {}\n", encode_yaml_scalar(&s.active_model)));
+    out.push_str(&format!("thinking_level: {}\n", s.thinking_level));
+    out.push_str(&format!("preset: {}\n", s.preset));
+    out.push_str(&format!("sandbox_enabled: {}\n", s.sandbox_enabled));
+    out.push_str(&format!(
+        "non_workspace_file_access: {}\n",
+        s.non_workspace_file_access
+    ));
+    out.push_str(&format!("internet_access: {}\n", s.internet_access));
+    out.push_str(&format!(
+        "notifications_enabled: {}\n",
+        s.notifications_enabled
+    ));
+    out.push_str(&format!("keep_awake: {}\n", s.keep_awake));
+    for (key, list) in [
+        ("command_allowlist", &s.command_allowlist),
+        ("command_denylist", &s.command_denylist),
+        ("browser_allowlist", &s.browser_allowlist),
+    ] {
+        if list.is_empty() {
+            out.push_str(&format!("{key}: []\n"));
+        } else {
+            out.push_str(&format!("{key}:\n"));
+            for item in list {
+                out.push_str(&format!("  - {}\n", encode_yaml_scalar(item)));
+            }
+        }
+    }
+    out
+}
+
+fn parse_settings_yaml(raw: &str) -> AntigravitySettingsDto {
+    let mut dto = AntigravitySettingsDto::default();
+    let mut active_list: Option<&'static str> = None;
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if let Some(item_raw) = trimmed.strip_prefix("- ") {
+            let item = decode_yaml_scalar(item_raw);
+            if !item.is_empty() && item.len() <= MAX_SETTINGS_ITEM_BYTES && !item.chars().any(char::is_control) {
+                let target = match active_list {
+                    Some("command_allowlist") => Some(&mut dto.command_allowlist),
+                    Some("command_denylist") => Some(&mut dto.command_denylist),
+                    Some("browser_allowlist") => Some(&mut dto.browser_allowlist),
+                    _ => None,
+                };
+                if let Some(list) = target
+                    && list.len() < MAX_SETTINGS_LIST_ENTRIES
+                    && !list.contains(&item)
+                {
+                    list.push(item);
+                }
+            }
+            continue;
+        }
+        active_list = None;
+        let Some((key, val_raw)) = trimmed.split_once(':') else {
+            continue;
+        };
+        let key = key.trim();
+        let val = val_raw.trim();
+        match key {
+            "active_model" => {
+                let decoded = decode_yaml_scalar(val);
+                if !decoded.is_empty() && decoded.len() <= 96 && !decoded.chars().any(char::is_control) {
+                    dto.active_model = decoded;
+                }
+            }
+            "thinking_level" if is_valid_thinking(val) => dto.thinking_level = val.to_owned(),
+            "preset" if preset_rank(val).is_some() => dto.preset = val.to_owned(),
+            "sandbox_enabled" => {
+                if let Ok(b) = val.parse::<bool>() {
+                    dto.sandbox_enabled = b;
+                }
+            }
+            "non_workspace_file_access" if access_rank(val).is_some() => {
+                dto.non_workspace_file_access = val.to_owned();
+            }
+            "internet_access" if access_rank(val).is_some() => {
+                dto.internet_access = val.to_owned();
+            }
+            "notifications_enabled" => {
+                if let Ok(b) = val.parse::<bool>() {
+                    dto.notifications_enabled = b;
+                }
+            }
+            "keep_awake" => {
+                if let Ok(b) = val.parse::<bool>() {
+                    dto.keep_awake = b;
+                }
+            }
+            "command_allowlist" if val.is_empty() => active_list = Some("command_allowlist"),
+            "command_denylist" if val.is_empty() => active_list = Some("command_denylist"),
+            "browser_allowlist" if val.is_empty() => active_list = Some("browser_allowlist"),
+            _ => {}
+        }
+    }
+    dto
+}
+
+/// Loads persisted Antigravity settings from `<state_dir>/antigravity_settings.yaml`,
+/// falling back to fail-closed defaults if missing or symlinked.
+pub(crate) fn load_persisted_settings(state_dir: &Path) -> AntigravitySettingsDto {
+    let path = settings_file_path(state_dir);
+    let Ok(meta) = fs::symlink_metadata(&path) else {
+        return AntigravitySettingsDto::default();
+    };
+    if meta.file_type().is_symlink() || !meta.is_file() || meta.len() > 64 * 1024 {
+        return AntigravitySettingsDto::default();
+    }
+    match fs::read_to_string(&path) {
+        Ok(raw) => parse_settings_yaml(&raw),
+        Err(_) => AntigravitySettingsDto::default(),
+    }
+}
+
+fn save_persisted_settings(
+    state_dir: &Path,
+    dto: &AntigravitySettingsDto,
+) -> Result<(), DaemonError> {
+    fs::create_dir_all(state_dir).map_err(|e| DaemonError::Io(e.to_string()))?;
+    let path = settings_file_path(state_dir);
+    if let Ok(meta) = fs::symlink_metadata(&path)
+        && meta.file_type().is_symlink()
+    {
+        return Err(DaemonError::Policy(
+            "Refusing to overwrite symlinked antigravity_settings.yaml.".to_owned(),
+        ));
+    }
+    let tmp = state_dir.join(format!("{SETTINGS_FILENAME}.tmp"));
+    let body = serialize_settings_yaml(dto);
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut file = fs::OpenOptions::new()
+            .create(true)
+            .truncate(true)
+            .write(true)
+            .mode(0o600)
+            .open(&tmp)
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+        file.write_all(body.as_bytes())
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+        file.sync_all()
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+    }
+    #[cfg(not(unix))]
+    {
+        fs::write(&tmp, body.as_bytes()).map_err(|e| DaemonError::Io(e.to_string()))?;
+    }
+    fs::rename(&tmp, &path).map_err(|e| DaemonError::Io(e.to_string()))?;
+    Ok(())
+}
+
+fn extract_url_host(url: &str) -> Option<String> {
+    let (_, rest) = url.trim().split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    let host_port = authority.rsplit('@').next().unwrap_or(authority);
+    let host = if let Some(stripped) = host_port.strip_prefix('[') {
+        stripped.split(']').next()?
+    } else {
+        host_port.split(':').next()?
+    };
+    let clean = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    if clean.is_empty() {
+        None
+    } else {
+        Some(clean)
+    }
+}
+
+fn is_host_allowlisted(host: &str, allowlist: &[String]) -> bool {
+    if allowlist.is_empty() {
+        return true;
+    }
+    allowlist.iter().any(|raw| {
+        let entry = raw
+            .trim()
+            .trim_start_matches("*.")
+            .trim_start_matches('.')
+            .trim_end_matches('.')
+            .to_ascii_lowercase();
+        !entry.is_empty() && (host == entry || host.ends_with(&format!(".{entry}")))
+    })
+}
 
 /// In-memory subagent instance tracked by `DaemonRuntime`.
 #[derive(Debug, Clone)]
@@ -679,7 +961,7 @@ impl DaemonRuntime {
         }))
     }
 
-    /// Handles `CMD_BROWSER_NAVIGATE` (`0x0069`), blocking password-manager vault domains.
+    /// Handles `CMD_BROWSER_NAVIGATE` (`0x0069`), blocking vault domains and enforcing `browser_allowlist`.
     pub fn handle_browser_navigate(
         &self,
         req: &BrowserNavigateReq,
@@ -694,6 +976,26 @@ impl DaemonRuntime {
                 "Navigation to password-manager vault domain is blocked: {}",
                 req.url
             )));
+        }
+        let allowlist = self
+            .ag_settings
+            .lock()
+            .map(|g| g.browser_allowlist.clone())
+            .unwrap_or_default();
+        if !allowlist.is_empty() {
+            let host = extract_url_host(&req.url).ok_or_else(|| {
+                DaemonError::Policy(format!("Invalid browser URL host: {}", req.url))
+            })?;
+            if !is_host_allowlisted(&host, &allowlist) {
+                self.append_ag_audit(
+                    "srxd:browser",
+                    "browser_allowlist_blocked",
+                    &serde_json::json!({ "profile": req.profile, "host": host }).to_string(),
+                );
+                return Err(DaemonError::Policy(format!(
+                    "Navigation host '{host}' is not in browser_allowlist."
+                )));
+            }
         }
         let ipc = serde_json::json!({
             "op": "Navigate",
@@ -825,7 +1127,7 @@ impl DaemonRuntime {
             .list()
             .map(|list| u32::try_from(list.len()).unwrap_or(u32::MAX))
             .unwrap_or(0);
-        let (active_schedules, total_usd_micros) = {
+        let (active_schedules, prompt_tokens, completion_tokens, total_usd_micros) = {
             let db = self
                 .kernel_db
                 .lock()
@@ -834,22 +1136,44 @@ impl DaemonRuntime {
                 .list_local_automations()
                 .map(|rows| rows.into_iter().filter(|r| r.enabled).count())
                 .unwrap_or(0);
-            (u32::try_from(schedules).unwrap_or(u32::MAX), 0u64)
+            let mut in_tok = 0u64;
+            let mut out_tok = 0u64;
+            let mut usd = 0u64;
+            if let Ok(totals) = db.query_local_usage_totals() {
+                for row in totals {
+                    in_tok = in_tok.saturating_add(row.input_tokens);
+                    out_tok = out_tok.saturating_add(row.output_tokens);
+                    usd = usd.saturating_add(row.estimated_usd_micros);
+                }
+            }
+            (
+                u32::try_from(schedules).unwrap_or(u32::MAX),
+                in_tok,
+                out_tok,
+                usd,
+            )
         };
-        let active_model = self
-            .llm_config
+        let settings_model = self
+            .ag_settings
             .lock()
             .ok()
-            .map(|cfg| match cfg.engine {
-                LlmEngineMode::Interop => "interop-http",
-                LlmEngineMode::LocalInfer => "local-infer",
-            })
-            .unwrap_or("local-default")
-            .to_owned();
+            .map(|s| s.active_model.clone())
+            .filter(|m| !m.is_empty() && m != "local-default");
+        let active_model = settings_model.unwrap_or_else(|| {
+            self.llm_config
+                .lock()
+                .ok()
+                .map(|cfg| match cfg.engine {
+                    LlmEngineMode::Interop => "interop-http",
+                    LlmEngineMode::LocalInfer => "local-infer",
+                })
+                .unwrap_or("local-default")
+                .to_owned()
+        });
         Ok(UsageSummaryResp {
             active_model,
-            prompt_tokens: 0,
-            completion_tokens: 0,
+            prompt_tokens,
+            completion_tokens,
             total_usd_micros,
             task_usd_cap_micros: 5_000_000,
             campaign_usd_cap_micros: 25_000_000,
@@ -859,16 +1183,135 @@ impl DaemonRuntime {
         })
     }
 
-    /// Handles `CMD_CUSTOMIZATION_LIST` (`0x006E`) with read-only `.agents/` hierarchy scan.
+    /// Handles `CMD_CUSTOMIZATION_LIST` (`0x006E`) with read-only hierarchy scan and deduplication.
     pub fn handle_customization_list(&self) -> Result<CustomizationListResp, DaemonError> {
         let mut resp = CustomizationListResp::default();
+        let mut seen = CustomizationSeen::default();
         let ws = &self.config.workspace_root;
-        scan_customizations_in_root(ws, "workspace", &mut resp);
+        scan_customizations_in_root(ws, "workspace", &mut resp, &mut seen);
         if let Ok(home) = std::env::var("HOME") {
-            let global_root = PathBuf::from(home).join(".gemini").join("config");
-            scan_customizations_in_root(&global_root, "global", &mut resp);
+            let home_path = PathBuf::from(home);
+            scan_customizations_in_root(
+                &home_path.join(".gemini").join("config"),
+                "global",
+                &mut resp,
+                &mut seen,
+            );
+            scan_customizations_in_root(&home_path.join(".srx"), "global", &mut resp, &mut seen);
         }
         Ok(resp)
+    }
+
+    /// Handles `CMD_SETTINGS_GET` (`0x0078`).
+    pub fn handle_settings_get(&self) -> Result<AntigravitySettingsDto, DaemonError> {
+        let guard = self
+            .ag_settings
+            .lock()
+            .map_err(|_| DaemonError::Store("ag_settings lock poisoned".to_owned()))?;
+        Ok(guard.clone())
+    }
+
+    /// Handles `CMD_SETTINGS_UPDATE` (`0x0079`) with validation, tighten-only project overrides, and atomic persistence.
+    pub fn handle_settings_update(
+        &self,
+        req: &AntigravitySettingsUpdateReq,
+    ) -> Result<AntigravitySettingsDto, DaemonError> {
+        let mut next = self
+            .ag_settings
+            .lock()
+            .map_err(|_| DaemonError::Store("ag_settings lock poisoned".to_owned()))?
+            .clone();
+        let tighten_only = req.project_scoped && !req.trusted_workspace;
+
+        if let Some(ref model) = req.active_model {
+            next.active_model = validate_printable_field(model, 96, "active_model")?;
+        }
+        if let Some(ref thinking) = req.thinking_level {
+            let norm = thinking.trim().to_ascii_lowercase();
+            if !is_valid_thinking(&norm) {
+                return Err(DaemonError::BadRequest(format!(
+                    "Invalid thinking_level '{norm}'; expected low, medium, high, or xhigh."
+                )));
+            }
+            next.thinking_level = norm;
+        }
+        if let Some(ref preset) = req.preset {
+            let norm = preset.trim().to_ascii_lowercase();
+            let Some(new_rank) = preset_rank(&norm) else {
+                return Err(DaemonError::BadRequest(format!(
+                    "Invalid preset '{norm}'; expected strict, request_review, proceed_in_sandbox, or auto."
+                )));
+            };
+            let cur_rank = preset_rank(&next.preset).unwrap_or(1);
+            if !tighten_only || new_rank <= cur_rank {
+                next.preset = norm;
+            }
+        }
+        if let Some(sandbox) = req.sandbox_enabled
+            && (!tighten_only || sandbox)
+        {
+            next.sandbox_enabled = sandbox;
+        }
+        if let Some(ref file_access) = req.non_workspace_file_access {
+            let norm = file_access.trim().to_ascii_lowercase();
+            let Some(new_rank) = access_rank(&norm) else {
+                return Err(DaemonError::BadRequest(format!(
+                    "Invalid non_workspace_file_access '{norm}'; expected deny, ask, or allow."
+                )));
+            };
+            let cur_rank = access_rank(&next.non_workspace_file_access).unwrap_or(1);
+            if !tighten_only || new_rank <= cur_rank {
+                next.non_workspace_file_access = norm;
+            }
+        }
+        if let Some(ref net_access) = req.internet_access {
+            let norm = net_access.trim().to_ascii_lowercase();
+            let Some(new_rank) = access_rank(&norm) else {
+                return Err(DaemonError::BadRequest(format!(
+                    "Invalid internet_access '{norm}'; expected deny, ask, or allow."
+                )));
+            };
+            let cur_rank = access_rank(&next.internet_access).unwrap_or(1);
+            if !tighten_only || new_rank <= cur_rank {
+                next.internet_access = norm;
+            }
+        }
+        if let Some(notify) = req.notifications_enabled {
+            next.notifications_enabled = notify;
+        }
+        if let Some(awake) = req.keep_awake {
+            next.keep_awake = awake;
+        }
+        if let Some(ref allow) = req.command_allowlist {
+            next.command_allowlist = validate_settings_list(allow, "command_allowlist")?;
+        }
+        if let Some(ref deny) = req.command_denylist {
+            next.command_denylist = validate_settings_list(deny, "command_denylist")?;
+        }
+        if let Some(ref browser_allow) = req.browser_allowlist {
+            next.browser_allowlist = validate_settings_list(browser_allow, "browser_allowlist")?;
+        }
+
+        save_persisted_settings(&self.config.state_dir, &next)?;
+        {
+            let mut guard = self
+                .ag_settings
+                .lock()
+                .map_err(|_| DaemonError::Store("ag_settings lock poisoned".to_owned()))?;
+            *guard = next.clone();
+        }
+        self.append_ag_audit(
+            "srxd:settings",
+            "settings_updated",
+            &serde_json::json!({
+                "preset": next.preset,
+                "sandbox_enabled": next.sandbox_enabled,
+                "project_scoped": req.project_scoped,
+                "trusted_workspace": req.trusted_workspace,
+            })
+            .to_string(),
+        );
+        Ok(next)
     }
 
     /// Handles `CMD_SUBAGENT_LIST` (`0x0070`).
@@ -1189,51 +1632,321 @@ impl DaemonRuntime {
     }
 }
 
-fn scan_customizations_in_root(root: &Path, scope: &str, out: &mut CustomizationListResp) {
+#[derive(Default)]
+struct CustomizationSeen {
+    rules: BTreeSet<String>,
+    skills: BTreeSet<String>,
+    plugins: BTreeSet<String>,
+    hooks: BTreeSet<String>,
+    mcp_servers: BTreeSet<String>,
+    sidecars: BTreeSet<String>,
+}
+
+fn push_unique_entry(
+    seen: &mut BTreeSet<String>,
+    out: &mut Vec<CustomizationEntryDto>,
+    entry: CustomizationEntryDto,
+) {
+    let key = fs::canonicalize(&entry.path)
+        .unwrap_or_else(|_| PathBuf::from(&entry.path))
+        .to_string_lossy()
+        .into_owned();
+    if seen.insert(key) {
+        out.push(entry);
+    }
+}
+
+fn parse_rule_trigger(path: &Path) -> String {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return "model_decision".to_owned();
+    };
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return "model_decision".to_owned();
+    }
+    let Ok(file) = fs::File::open(path) else {
+        return "model_decision".to_owned();
+    };
+    let mut buf = String::new();
+    let _ = file.take(4096).read_to_string(&mut buf);
+    let trimmed = buf.trim_start();
+    let Some(rest) = trimmed.strip_prefix("---") else {
+        return "model_decision".to_owned();
+    };
+    for line in rest.lines() {
+        let l = line.trim();
+        if l == "---" {
+            break;
+        }
+        if let Some(val) = l.strip_prefix("trigger:") {
+            let norm = val
+                .trim()
+                .trim_matches('"')
+                .trim_matches('\'')
+                .to_ascii_lowercase();
+            if matches!(norm.as_str(), "always_on" | "model_decision" | "glob" | "manual") {
+                return norm;
+            }
+        }
+    }
+    "model_decision".to_owned()
+}
+
+fn scan_declared_json_manifest(
+    manifest_path: &Path,
+    base_dir: &Path,
+    scope: &str,
+    default_trigger: Option<&str>,
+    seen: &mut BTreeSet<String>,
+    out: &mut Vec<CustomizationEntryDto>,
+) {
+    let Ok(meta) = fs::symlink_metadata(manifest_path) else {
+        return;
+    };
+    if meta.file_type().is_symlink()
+        || !meta.is_file()
+        || meta.len() > MAX_CUSTOMIZATION_MANIFEST_BYTES
+    {
+        return;
+    }
+    let Ok(raw) = fs::read_to_string(manifest_path) else {
+        return;
+    };
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return;
+    };
+    let entries = val
+        .as_array()
+        .or_else(|| val.get("entries").and_then(serde_json::Value::as_array))
+        .or_else(|| val.get("paths").and_then(serde_json::Value::as_array));
+    let Some(items) = entries else {
+        return;
+    };
+    for item in items.iter().take(128) {
+        let Some(rel) = item.as_str().or_else(|| item.get("path").and_then(serde_json::Value::as_str))
+        else {
+            continue;
+        };
+        let p = Path::new(rel);
+        if p.is_absolute() || !has_no_parent_traversal(p) {
+            continue;
+        }
+        let resolved = base_dir.join(p);
+        let Ok(rmeta) = fs::symlink_metadata(&resolved) else {
+            continue;
+        };
+        if rmeta.file_type().is_symlink() {
+            continue;
+        }
+        let name = item
+            .get("name")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+            .unwrap_or_else(|| {
+                resolved
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("declared")
+                    .to_owned()
+            });
+        let enabled = item
+            .get("enabled")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(true);
+        let trigger = if default_trigger == Some("model_decision")
+            && resolved.extension().and_then(|s| s.to_str()) == Some("md")
+        {
+            Some(parse_rule_trigger(&resolved))
+        } else {
+            default_trigger.map(str::to_owned)
+        };
+        push_unique_entry(
+            seen,
+            out,
+            CustomizationEntryDto {
+                name,
+                path: resolved.to_string_lossy().into_owned(),
+                scope: scope.to_owned(),
+                trigger,
+                enabled,
+            },
+        );
+    }
+}
+
+fn scan_sidecars_dir(
+    dir: &Path,
+    scope: &str,
+    seen: &mut BTreeSet<String>,
+    out: &mut Vec<CustomizationEntryDto>,
+) {
+    if !dir.is_dir() || !has_no_parent_traversal(dir) {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten().take(128) {
+        let p = entry.path();
+        if let Ok(meta) = fs::symlink_metadata(&p)
+            && meta.file_type().is_symlink()
+        {
+            continue;
+        }
+        if p.is_file() {
+            let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
+            if matches!(ext, "toml" | "yaml" | "json") {
+                let name = p
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("sidecar")
+                    .to_owned();
+                push_unique_entry(
+                    seen,
+                    out,
+                    CustomizationEntryDto {
+                        name,
+                        path: p.to_string_lossy().into_owned(),
+                        scope: scope.to_owned(),
+                        trigger: None,
+                        enabled: true,
+                    },
+                );
+            }
+        } else if p.is_dir() {
+            for manifest_name in ["sidecar.yaml", "sidecar.json", "sidecar.toml"] {
+                let candidate = p.join(manifest_name);
+                if candidate.is_file() {
+                    let name = p
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("sidecar")
+                        .to_owned();
+                    push_unique_entry(
+                        seen,
+                        out,
+                        CustomizationEntryDto {
+                            name,
+                            path: candidate.to_string_lossy().into_owned(),
+                            scope: scope.to_owned(),
+                            trigger: None,
+                            enabled: true,
+                        },
+                    );
+                    break;
+                }
+            }
+        }
+    }
+}
+
+fn scan_customizations_in_root(
+    root: &Path,
+    scope: &str,
+    out: &mut CustomizationListResp,
+    seen: &mut CustomizationSeen,
+) {
     if !root.is_dir() {
         return;
     }
     for rule_name in ["AGENTS.md", "GEMINI.md"] {
         let p = root.join(rule_name);
         if p.is_file() {
-            out.rules.push(CustomizationEntryDto {
-                name: rule_name.to_owned(),
-                path: p.to_string_lossy().into_owned(),
-                scope: scope.to_owned(),
-                trigger: Some("always_on".to_owned()),
-                enabled: true,
-            });
+            push_unique_entry(
+                &mut seen.rules,
+                &mut out.rules,
+                CustomizationEntryDto {
+                    name: rule_name.to_owned(),
+                    path: p.to_string_lossy().into_owned(),
+                    scope: scope.to_owned(),
+                    trigger: Some("always_on".to_owned()),
+                    enabled: true,
+                },
+            );
         }
     }
-    let agents_dir = if root.ends_with("config") {
-        root.to_path_buf()
+    let config_dirs: Vec<PathBuf> =
+        if root.ends_with("config") || root.file_name().and_then(|n| n.to_str()) == Some(".srx") {
+        vec![root.to_path_buf()]
     } else {
-        root.join(".agents")
+        vec![
+            root.join(".agents"),
+            root.join(".agent"),
+            root.join("_agents"),
+            root.join("_agent"),
+        ]
     };
-    scan_md_dir(&agents_dir.join("rules"), scope, &mut out.rules);
-    scan_skill_dir(&agents_dir.join("skills"), scope, &mut out.skills);
-    scan_plugin_dir(&agents_dir.join("plugins"), scope, &mut out.plugins);
-    for hooks_name in ["hooks.yaml", "hooks.json"] {
-        let p = agents_dir.join(hooks_name);
-        if p.is_file() {
-            out.hooks.push(CustomizationEntryDto {
-                name: hooks_name.to_owned(),
-                path: p.to_string_lossy().into_owned(),
-                scope: scope.to_owned(),
-                trigger: None,
-                enabled: true,
-            });
+    for agents_dir in config_dirs {
+        if !agents_dir.is_dir() {
+            continue;
         }
-    }
-    let mcp_cfg = agents_dir.join("mcp_config.json");
-    if mcp_cfg.is_file() {
-        out.mcp_servers.push(CustomizationEntryDto {
-            name: "mcp_config.json".to_owned(),
-            path: mcp_cfg.to_string_lossy().into_owned(),
-            scope: scope.to_owned(),
-            trigger: None,
-            enabled: true,
-        });
+        scan_md_dir(&agents_dir.join("rules"), scope, &mut seen.rules, &mut out.rules);
+        scan_skill_dir(&agents_dir.join("skills"), scope, &mut seen.skills, &mut out.skills);
+        scan_plugin_dir(
+            &agents_dir.join("plugins"),
+            scope,
+            &mut seen.plugins,
+            &mut out.plugins,
+        );
+        scan_sidecars_dir(
+            &agents_dir.join("sidecars"),
+            scope,
+            &mut seen.sidecars,
+            &mut out.sidecars,
+        );
+        scan_declared_json_manifest(
+            &agents_dir.join("rules.json"),
+            root,
+            scope,
+            Some("model_decision"),
+            &mut seen.rules,
+            &mut out.rules,
+        );
+        scan_declared_json_manifest(
+            &agents_dir.join("skills.json"),
+            root,
+            scope,
+            Some("on_demand"),
+            &mut seen.skills,
+            &mut out.skills,
+        );
+        scan_declared_json_manifest(
+            &agents_dir.join("plugins.json"),
+            root,
+            scope,
+            None,
+            &mut seen.plugins,
+            &mut out.plugins,
+        );
+        for hooks_name in ["hooks.yaml", "hooks.json"] {
+            let p = agents_dir.join(hooks_name);
+            if p.is_file() {
+                push_unique_entry(
+                    &mut seen.hooks,
+                    &mut out.hooks,
+                    CustomizationEntryDto {
+                        name: hooks_name.to_owned(),
+                        path: p.to_string_lossy().into_owned(),
+                        scope: scope.to_owned(),
+                        trigger: None,
+                        enabled: true,
+                    },
+                );
+            }
+        }
+        let mcp_cfg = agents_dir.join("mcp_config.json");
+        if mcp_cfg.is_file() {
+            push_unique_entry(
+                &mut seen.mcp_servers,
+                &mut out.mcp_servers,
+                CustomizationEntryDto {
+                    name: "mcp_config.json".to_owned(),
+                    path: mcp_cfg.to_string_lossy().into_owned(),
+                    scope: scope.to_owned(),
+                    trigger: None,
+                    enabled: true,
+                },
+            );
+        }
     }
 }
 
@@ -1241,7 +1954,12 @@ fn has_no_parent_traversal(path: &Path) -> bool {
     !path.components().any(|c| matches!(c, Component::ParentDir))
 }
 
-fn scan_md_dir(dir: &Path, scope: &str, out: &mut Vec<CustomizationEntryDto>) {
+fn scan_md_dir(
+    dir: &Path,
+    scope: &str,
+    seen: &mut BTreeSet<String>,
+    out: &mut Vec<CustomizationEntryDto>,
+) {
     if !dir.is_dir() || !has_no_parent_traversal(dir) {
         return;
     }
@@ -1256,18 +1974,28 @@ fn scan_md_dir(dir: &Path, scope: &str, out: &mut Vec<CustomizationEntryDto>) {
                 .and_then(|s| s.to_str())
                 .unwrap_or("rule")
                 .to_owned();
-            out.push(CustomizationEntryDto {
-                name,
-                path: p.to_string_lossy().into_owned(),
-                scope: scope.to_owned(),
-                trigger: Some("model_decision".to_owned()),
-                enabled: true,
-            });
+            let trigger = parse_rule_trigger(&p);
+            push_unique_entry(
+                seen,
+                out,
+                CustomizationEntryDto {
+                    name,
+                    path: p.to_string_lossy().into_owned(),
+                    scope: scope.to_owned(),
+                    trigger: Some(trigger),
+                    enabled: true,
+                },
+            );
         }
     }
 }
 
-fn scan_skill_dir(dir: &Path, scope: &str, out: &mut Vec<CustomizationEntryDto>) {
+fn scan_skill_dir(
+    dir: &Path,
+    scope: &str,
+    seen: &mut BTreeSet<String>,
+    out: &mut Vec<CustomizationEntryDto>,
+) {
     if !dir.is_dir() || !has_no_parent_traversal(dir) {
         return;
     }
@@ -1283,18 +2011,27 @@ fn scan_skill_dir(dir: &Path, scope: &str, out: &mut Vec<CustomizationEntryDto>)
                 .and_then(|s| s.to_str())
                 .unwrap_or("skill")
                 .to_owned();
-            out.push(CustomizationEntryDto {
-                name,
-                path: skill_md.to_string_lossy().into_owned(),
-                scope: scope.to_owned(),
-                trigger: Some("on_demand".to_owned()),
-                enabled: true,
-            });
+            push_unique_entry(
+                seen,
+                out,
+                CustomizationEntryDto {
+                    name,
+                    path: skill_md.to_string_lossy().into_owned(),
+                    scope: scope.to_owned(),
+                    trigger: Some("on_demand".to_owned()),
+                    enabled: true,
+                },
+            );
         }
     }
 }
 
-fn scan_plugin_dir(dir: &Path, scope: &str, out: &mut Vec<CustomizationEntryDto>) {
+fn scan_plugin_dir(
+    dir: &Path,
+    scope: &str,
+    seen: &mut BTreeSet<String>,
+    out: &mut Vec<CustomizationEntryDto>,
+) {
     if !dir.is_dir() || !has_no_parent_traversal(dir) {
         return;
     }
@@ -1310,13 +2047,17 @@ fn scan_plugin_dir(dir: &Path, scope: &str, out: &mut Vec<CustomizationEntryDto>
                 .and_then(|s| s.to_str())
                 .unwrap_or("plugin")
                 .to_owned();
-            out.push(CustomizationEntryDto {
-                name,
-                path: manifest.to_string_lossy().into_owned(),
-                scope: scope.to_owned(),
-                trigger: None,
-                enabled: true,
-            });
+            push_unique_entry(
+                seen,
+                out,
+                CustomizationEntryDto {
+                    name,
+                    path: manifest.to_string_lossy().into_owned(),
+                    scope: scope.to_owned(),
+                    trigger: None,
+                    enabled: true,
+                },
+            );
         }
     }
 }
@@ -1813,6 +2554,124 @@ mod tests {
                 .join(".agents/skills/audit-helper/SKILL.md")
                 .is_file()
         );
+
+        let _ = std::fs::remove_dir_all(&base);
+        Ok(())
+    }
+
+    #[test]
+    fn settings_persistence_tighten_only_usage_totals_and_customization_hierarchy()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let base = std::env::temp_dir().join(format!("srxd-p5-test-{}", uuid::Uuid::now_v7()));
+        let state_dir = base.join("state");
+        let ws_dir = base.join("ws");
+        std::fs::create_dir_all(ws_dir.join(".agent/rules"))?;
+        std::fs::create_dir_all(ws_dir.join("_agents/sidecars/linter"))?;
+        std::fs::create_dir_all(ws_dir.join(".agents/rules"))?;
+        std::fs::write(
+            ws_dir.join(".agent/rules/always.md"),
+            "---\ntrigger: always_on\n---\n# Always On\n",
+        )?;
+        std::fs::write(
+            ws_dir.join(".agents/rules.json"),
+            r#"[{"name":"always","path":".agent/rules/always.md"}]"#,
+        )?;
+        std::fs::write(
+            ws_dir.join("_agents/sidecars/linter/sidecar.yaml"),
+            "name: linter\n",
+        )?;
+
+        {
+            let runtime =
+                DaemonRuntime::open(DaemonConfig::zero_config(state_dir.clone(), ws_dir.clone()))?;
+
+            // Record live usage event and confirm handle_usage_summary sums tokens and cost.
+            {
+                let db = runtime
+                    .kernel_db
+                    .lock()
+                    .map_err(|_| "kernel_db lock poisoned")?;
+                db.record_local_usage_event(&srx_store::LocalUsageEventRecord {
+                    event_id: uuid::Uuid::now_v7(),
+                    source_tool: "claude".to_owned(),
+                    session_key: "p5-sess".to_owned(),
+                    model_id: "gemini-4-neon".to_owned(),
+                    input_tokens: 1200,
+                    output_tokens: 340,
+                    cache_read_tokens: 50,
+                    estimated_usd_micros: 42_000,
+                    redacted_summary: "phase5 telemetry".to_owned(),
+                    recorded_ns: 1_700_000_000_000_000_000,
+                })?;
+            }
+            let usage = runtime.handle_usage_summary()?;
+            assert!(usage.prompt_tokens >= 1200);
+            assert!(usage.completion_tokens >= 340);
+            assert!(usage.total_usd_micros >= 42_000);
+
+            // Customization scan finds .agent rule with frontmatter trigger, dedups rules.json, finds sidecar.
+            let custom = runtime.handle_customization_list()?;
+            let always_hits: Vec<_> = custom.rules.iter().filter(|r| r.name == "always").collect();
+            assert_eq!(always_hits.len(), 1);
+            assert_eq!(always_hits[0].trigger.as_deref(), Some("always_on"));
+            assert!(custom.sidecars.iter().any(|s| s.name == "linter"));
+
+            // Global settings update persists and enforces browser_allowlist.
+            let updated = runtime.handle_settings_update(&AntigravitySettingsUpdateReq {
+                active_model: Some("gemini-4-neon".to_owned()),
+                thinking_level: Some("xhigh".to_owned()),
+                preset: Some("request_review".to_owned()),
+                sandbox_enabled: Some(true),
+                non_workspace_file_access: Some("ask".to_owned()),
+                internet_access: Some("ask".to_owned()),
+                browser_allowlist: Some(vec!["example.com".to_owned()]),
+                ..AntigravitySettingsUpdateReq::default()
+            })?;
+            assert_eq!(updated.active_model, "gemini-4-neon");
+            assert_eq!(updated.thinking_level, "xhigh");
+
+            let blocked = runtime.handle_browser_navigate(&BrowserNavigateReq {
+                profile: "default".to_owned(),
+                url: "https://other.org/page".to_owned(),
+                elements: Vec::new(),
+            });
+            assert!(matches!(blocked, Err(DaemonError::Policy(_))));
+
+            // Untrusted project override cannot loosen sandbox, preset, or access modes.
+            let clamped = runtime.handle_settings_update(&AntigravitySettingsUpdateReq {
+                preset: Some("auto".to_owned()),
+                sandbox_enabled: Some(false),
+                non_workspace_file_access: Some("allow".to_owned()),
+                internet_access: Some("allow".to_owned()),
+                project_scoped: true,
+                trusted_workspace: false,
+                ..AntigravitySettingsUpdateReq::default()
+            })?;
+            assert_eq!(clamped.preset, "request_review");
+            assert!(clamped.sandbox_enabled);
+            assert_eq!(clamped.non_workspace_file_access, "ask");
+            assert_eq!(clamped.internet_access, "ask");
+
+            // Untrusted project override CAN tighten.
+            let tightened = runtime.handle_settings_update(&AntigravitySettingsUpdateReq {
+                preset: Some("strict".to_owned()),
+                non_workspace_file_access: Some("deny".to_owned()),
+                project_scoped: true,
+                trusted_workspace: false,
+                ..AntigravitySettingsUpdateReq::default()
+            })?;
+            assert_eq!(tightened.preset, "strict");
+            assert_eq!(tightened.non_workspace_file_access, "deny");
+        }
+
+        // Reload DaemonRuntime from disk and verify YAML persistence.
+        let reloaded = DaemonRuntime::open(DaemonConfig::zero_config(state_dir, ws_dir))?;
+        let s = reloaded.handle_settings_get()?;
+        assert_eq!(s.active_model, "gemini-4-neon");
+        assert_eq!(s.preset, "strict");
+        assert_eq!(s.non_workspace_file_access, "deny");
+        assert_eq!(s.browser_allowlist, vec!["example.com".to_owned()]);
+        assert_eq!(reloaded.handle_usage_summary()?.active_model, "gemini-4-neon");
 
         let _ = std::fs::remove_dir_all(&base);
         Ok(())

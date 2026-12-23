@@ -74,7 +74,7 @@ pub const CMD_USAGE_SUMMARY: u16 = 0x006D;
 pub const CMD_CUSTOMIZATION_LIST: u16 = 0x006E;
 pub const CMD_SESSION_FORK: u16 = 0x006F;
 
-// Subagent, `/learn` distiller, audit export, and diag bundle RPC opcodes (0x0070..=0x007F).
+// Subagent, `/learn` distiller, audit export, diag bundle, and settings RPC opcodes (0x0070..=0x007F).
 pub const CMD_SUBAGENT_LIST: u16 = 0x0070;
 pub const CMD_SUBAGENT_SPAWN: u16 = 0x0071;
 pub const CMD_SUBAGENT_MESSAGE: u16 = 0x0072;
@@ -83,6 +83,8 @@ pub const CMD_LEARN_DRAFT: u16 = 0x0074;
 pub const CMD_LEARN_APPLY: u16 = 0x0075;
 pub const CMD_AUDIT_EXPORT: u16 = 0x0076;
 pub const CMD_DIAG_BUNDLE: u16 = 0x0077;
+pub const CMD_SETTINGS_GET: u16 = 0x0078;
+pub const CMD_SETTINGS_UPDATE: u16 = 0x0079;
 
 // T3-parity Multi-Agent Thread Hub, prompt queue, handoff, and turn checkpoint opcodes (0x00A0..=0x00AF).
 pub const CMD_THREAD_CREATE: u16 = 0x00A0;
@@ -2133,4 +2135,71 @@ pub struct MarketShardListResp {
     pub snapshot_version: u64,
     pub revocation_epoch: u64,
     pub shards: Vec<MarketShardInfoDto>,
+}
+
+/// Persisted Antigravity ADE settings returned by `CMD_SETTINGS_GET` (`0x0078`) / `CMD_SETTINGS_UPDATE` (`0x0079`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AntigravitySettingsDto {
+    pub active_model: String,
+    pub thinking_level: String,
+    pub preset: String,
+    pub sandbox_enabled: bool,
+    pub non_workspace_file_access: String,
+    pub internet_access: String,
+    pub notifications_enabled: bool,
+    pub keep_awake: bool,
+    pub command_allowlist: Vec<String>,
+    pub command_denylist: Vec<String>,
+    pub browser_allowlist: Vec<String>,
+}
+
+impl Default for AntigravitySettingsDto {
+    fn default() -> Self {
+        Self {
+            active_model: String::from("local-default"),
+            thinking_level: String::from("high"),
+            preset: String::from("request_review"),
+            sandbox_enabled: true,
+            non_workspace_file_access: String::from("ask"),
+            internet_access: String::from("ask"),
+            notifications_enabled: true,
+            keep_awake: false,
+            command_allowlist: Vec::new(),
+            command_denylist: Vec::new(),
+            browser_allowlist: Vec::new(),
+        }
+    }
+}
+
+/// Partial update request for `CMD_SETTINGS_UPDATE` (`0x0079`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AntigravitySettingsUpdateReq {
+    #[serde(default)]
+    pub active_model: Option<String>,
+    #[serde(default)]
+    pub thinking_level: Option<String>,
+    #[serde(default)]
+    pub preset: Option<String>,
+    #[serde(default)]
+    pub sandbox_enabled: Option<bool>,
+    #[serde(default)]
+    pub non_workspace_file_access: Option<String>,
+    #[serde(default)]
+    pub internet_access: Option<String>,
+    #[serde(default)]
+    pub notifications_enabled: Option<bool>,
+    #[serde(default)]
+    pub keep_awake: Option<bool>,
+    #[serde(default)]
+    pub command_allowlist: Option<Vec<String>>,
+    #[serde(default)]
+    pub command_denylist: Option<Vec<String>>,
+    #[serde(default)]
+    pub browser_allowlist: Option<Vec<String>>,
+    #[serde(default)]
+    pub project_scoped: bool,
+    #[serde(default)]
+    pub trusted_workspace: bool,
 }
