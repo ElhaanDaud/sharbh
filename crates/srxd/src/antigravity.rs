@@ -359,6 +359,7 @@ impl DaemonRuntime {
         Ok(to_schedule_record(rec))
     }
 
+    #[cfg(unix)]
     fn webview_sock_path(&self) -> PathBuf {
         self.config.state_dir.join("srx-webview.sock")
     }
