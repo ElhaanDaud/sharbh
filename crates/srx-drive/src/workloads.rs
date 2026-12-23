@@ -785,6 +785,18 @@ pub struct VerSurf67Report {
     pub passed: bool,
 }
 
+/// Result of `VER-SURF-68` (Checkpoint `0G` complete pure-Rust RSCode IDE parity across `FF-145`–`FF-154`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf68Report {
+    pub editor_ergonomics_ok: bool,
+    pub lsp_client_ok: bool,
+    pub workbench_kit_and_tasks_ok: bool,
+    pub ui_subsystems_and_zero_webviews_ok: bool,
+    pub dap_webview_wasm_ok: bool,
+    pub zero_forbidden_ui_linkage: bool,
+    pub passed: bool,
+}
+
 /// Result of `VER-SURF-18` (unsafe repo `.srx/config.toml` override rejection, Cedar denial, and MDM lock precedence).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VerSurf18Report {
@@ -921,6 +933,7 @@ pub struct WorkloadsSuiteReport {
     pub ver_surf_65: VerSurf65Report,
     pub ver_surf_66: VerSurf66Report,
     pub ver_surf_67: VerSurf67Report,
+    pub ver_surf_68: VerSurf68Report,
     pub all_passed: bool,
 }
 
@@ -5065,6 +5078,297 @@ impl DriveRunner {
         })
     }
 
+    /// Runs `VER-SURF-68`: verifies Checkpoint `0G` complete pure-Rust RSCode IDE parity across
+    /// `srx-editor`, `srx-index`, `srx-kit`, `srx-kernel`, `srx-ui`, `srx-debug`, `srx-webview`,
+    /// `srx-wasm`, and `srx-wit`, with zero forbidden OS WebView linkage inside `srx-ui`.
+    pub fn run_ver_surf_68(&self) -> Result<VerSurf68Report, DriveError> {
+        use srx_debug::{DapMessage, decode_dap_frame, encode_dap_frame};
+        use srx_editor::{
+            BufferFindOptions, FoldState, MergeResolution, NotebookTrustGrant, TestCaseNode,
+            TestCaseStatus, UndoRedoStack, build_replace_edits, compute_bracket_colorization,
+            compute_indent_folds, compute_three_way_merge, find_in_buffer,
+        };
+        use srx_index::{InMemoryLspTransport, LspClient};
+        use srx_kernel::{WorkspaceTrustDecision, import_vscode_tasks_jsonc, resolve_task_order};
+        use srx_kit::{
+            EditorGrid, EditorGroupId, I18nCatalog, QuickAccessPrefix, QuickInputState,
+            QuickPickItem, import_vscode_settings_jsonc,
+        };
+        use srx_ui::{BreakpointKind, IdeAction, PluginListEntry, SubsystemAction};
+        use srx_wasm::{NullHostDispatcher, ParsedWasmModule, asm_fixture};
+        use srx_webview::{IsolatedWebviewEngine, dispatch_ipc_json};
+        use srx_wit::ExtensionLimits;
+
+        // 1. srx-editor ergonomics (FF-145, FF-146, FF-151)
+        let mut buf = RopeBuffer::from_str("fn f() {\n    let foo = 1;\n    let Foo = 2;\n}\n");
+        let mut hist = UndoRedoStack::new(buf.rev());
+        let opts = BufferFindOptions {
+            query: "foo".to_owned(),
+            case_sensitive: false,
+            whole_word: true,
+            selection_only: None,
+            max_matches: 16,
+        };
+        let matches = find_in_buffer(&buf, &opts);
+        let edits = build_replace_edits(&buf, &matches, "bar", true);
+        let cursors = MultiCursorState::new(CursorSelection::caret(CharOffset(0)));
+        let replace_ok = hist
+            .apply_and_record(&mut buf, &edits, cursors.clone(), cursors, None)
+            .is_ok();
+        let replaced_text = buf
+            .slice_utf8(ByteOffset(0)..buf.len_bytes())
+            .unwrap_or_default();
+        let undo_ok = hist.undo(&mut buf).ok().flatten().is_some();
+        let mut folds = FoldState::new();
+        folds.set_ranges(compute_indent_folds(&buf, 4));
+        let brackets_ok = !compute_bracket_colorization(&replaced_text).is_empty();
+        let mut merge = compute_three_way_merge("a\nb\nc\n", "a\nb1\nc\n", "a\nb2\nc\n");
+        let merge_ok = merge.unresolved_count() == 1
+            && merge.resolve_conflict(1, MergeResolution::Ours)
+            && merge.unresolved_count() == 0;
+        let editor_ergonomics_ok = replace_ok
+            && matches.len() == 2
+            && replaced_text.contains("let bar = 1;")
+            && replaced_text.contains("let Bar = 2;")
+            && undo_ok
+            && !folds.ranges().is_empty()
+            && brackets_ok
+            && merge_ok;
+
+        // 2. srx-index JSON-RPC 2.0 LSP client (FF-147)
+        let mut transport = InMemoryLspTransport::new();
+        transport.push_incoming(serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": { "capabilities": { "hoverProvider": true } }
+        }));
+        let mut lsp = LspClient::new(transport);
+        let init_ok = lsp.initialize("file:///workspace").is_ok() && lsp.is_initialized();
+        let open_ok = lsp
+            .did_open("file:///workspace/main.rs", "rust", 1, "fn main() {}")
+            .is_ok();
+        let lsp_client_ok = init_ok && open_ok;
+
+        // 3. srx-kit + srx-kernel workbench, importers, i18n, and trust-gated tasks (FF-070, FF-075, FF-148..FF-150, FF-152)
+        let mut grid = EditorGrid::new();
+        let grid_ok = grid
+            .open_tab(EditorGroupId(1), "src/lib.rs", "lib.rs", false)
+            .is_ok();
+        let mut qi = QuickInputState::new();
+        qi.set_items(vec![QuickPickItem {
+            id: "cmd.test".to_owned(),
+            label: "Test: Run All".to_owned(),
+            description: None,
+            detail: None,
+            prefix: QuickAccessPrefix::Command,
+            pinned: false,
+            selected: false,
+        }]);
+        qi.set_query(">run");
+        let palette_ok = qi.active_item().map(|i| i.id.as_str()) == Some("cmd.test");
+        let settings_ok = import_vscode_settings_jsonc(
+            r#"{ // comment
+                "editor.tabSize": 4,
+            }"#,
+        )
+        .is_ok();
+        let i18n_ok = I18nCatalog::new().t("workbench.explorer") == "Explorer";
+        let tasks_manifest = import_vscode_tasks_jsonc(
+            r#"{ "version": "2.0.0", "tasks": [ { "label": "build", "command": "cargo", "args": ["check"], "runOptions": { "runOn": "folderOpen" } } ] }"#,
+        )
+        .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let auto_run_denied = tasks_manifest
+            .get("build")
+            .is_some_and(|t| t.auto_run_denied);
+        let restricted_denied = resolve_task_order(
+            &tasks_manifest,
+            "build",
+            "repo",
+            WorkspaceTrustDecision::Restricted,
+        )
+        .is_err();
+        let trusted_ok = resolve_task_order(
+            &tasks_manifest,
+            "build",
+            "repo",
+            WorkspaceTrustDecision::Trusted,
+        )
+        .is_ok();
+        let workbench_kit_and_tasks_ok = grid_ok
+            && palette_ok
+            && settings_ok
+            && i18n_ok
+            && auto_run_denied
+            && restricted_denied
+            && trusted_ok;
+
+        // 4. srx-ui IdeWorkbenchController + IdeSubsystemsState + zero WebViews (FF-054..FF-056, FF-095, FF-116, FF-153, FF-154)
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::SharbhDark,
+        );
+        let ide_ok = shell
+            .dispatch_ide_action(IdeAction::OpenFile {
+                group_id: EditorGroupId(1),
+                path: "src/main.rs".to_owned(),
+                title: "main.rs".to_owned(),
+                content: "fn main() {}\n".to_owned(),
+                preview: false,
+            })
+            .is_ok();
+        let bp_ok = shell
+            .dispatch_subsystem_action(SubsystemAction::DebugAddBreakpoint {
+                path: "src/main.rs".to_owned(),
+                line: 1,
+                kind: BreakpointKind::Line,
+            })
+            .is_ok();
+        let _ = shell.dispatch_subsystem_action(SubsystemAction::DebugAppendConsole {
+            line: "key=sk-proj-1234567890abcdef1234567890abcdef".to_owned(),
+        });
+        let console_scrubbed = shell
+            .subsystems()
+            .debug
+            .console_lines
+            .first()
+            .is_some_and(|l| !l.contains("sk-proj-"));
+        let test_ok = shell
+            .dispatch_subsystem_action(SubsystemAction::TestUpsertCase {
+                case: TestCaseNode {
+                    id: "t1".to_owned(),
+                    suite: "core".to_owned(),
+                    name: "ok".to_owned(),
+                    file_path: "src/lib.rs".to_owned(),
+                    line: 1,
+                    status: TestCaseStatus::Passed,
+                    duration_ms: 1,
+                },
+            })
+            .is_ok();
+        let nb_open_ok = shell
+            .dispatch_subsystem_action(SubsystemAction::NotebookOpenIpynb {
+                raw_json: r#"{"nbformat":4,"metadata":{"kernelspec":{"name":"python3"}},"cells":[{"cell_type":"code","source":["1+1"],"outputs":[]}]}"#.to_owned(),
+            })
+            .is_ok();
+        let nb_no_grant_denied = shell
+            .subsystems()
+            .notebook
+            .authorize_kernel(None, 100)
+            .is_err();
+        let nb_grant_ok = shell
+            .subsystems()
+            .notebook
+            .document
+            .as_ref()
+            .is_some_and(|doc| {
+                let grant = NotebookTrustGrant {
+                    notebook_blake3: doc.content_blake3,
+                    granted_by: "user".to_owned(),
+                    issued_at_ns: 10,
+                    expires_at_ns: 1_000,
+                };
+                shell
+                    .subsystems()
+                    .notebook
+                    .authorize_kernel(Some(&grant), 100)
+                    .is_ok()
+            });
+        let wv_ipc_queued = shell
+            .dispatch_subsystem_action(SubsystemAction::WebviewSendJson {
+                panel_id: "docs".to_owned(),
+                payload_json: r#"{"op":"Ping"}"#.to_owned(),
+            })
+            .is_ok();
+        let _ = shell.subsystems_mut().plugins.register(PluginListEntry {
+            plugin_id: "unsigned.demo".to_owned(),
+            display_name: "Unsigned".to_owned(),
+            version: "0.1.0".to_owned(),
+            signature_verified: false,
+            installed: false,
+            enabled: false,
+            capabilities: Vec::new(),
+            max_fuel: 10_000,
+            max_memory_bytes: 65_536,
+        });
+        let unsigned_denied = shell
+            .dispatch_subsystem_action(SubsystemAction::PluginInstall {
+                plugin_id: "unsigned.demo".to_owned(),
+            })
+            .is_err();
+        let mut kiosk = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            true,
+            ThemeId::SharbhDark,
+        );
+        let kiosk_denied = matches!(
+            kiosk.dispatch_subsystem_action(SubsystemAction::TestToggleWatch),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        let ui_subsystems_and_zero_webviews_ok = ide_ok
+            && bp_ok
+            && console_scrubbed
+            && test_ok
+            && nb_open_ok
+            && nb_no_grant_denied
+            && nb_grant_ok
+            && wv_ipc_queued
+            && unsigned_denied
+            && kiosk_denied
+            && shell.webview_count() == 0;
+
+        // 5. srx-debug DAP frame + srx-webview out-of-process IPC + srx-wasm/srx-wit fuel bounds
+        let dap_msg = DapMessage::Request {
+            seq: 1,
+            command: "initialize".to_owned(),
+            arguments: None,
+        };
+        let dap_bytes =
+            encode_dap_frame(&dap_msg).map_err(|e| DriveError::Surface(e.to_string()))?;
+        let dap_ok = matches!(
+            decode_dap_frame(&dap_bytes).map_err(|e| DriveError::Surface(e.to_string()))?,
+            Some((msg, _)) if msg == dap_msg
+        );
+        let engine = IsolatedWebviewEngine::new(None, EgressTier::AirgapLocal, false);
+        let wv_resp = dispatch_ipc_json(&engine, br#"{"op":"Ping"}"#);
+        let add_mod = ParsedWasmModule::parse(&asm_fixture::add_module())
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let mut host = NullHostDispatcher;
+        let add_res = add_mod
+            .execute_export("add", &[2, 3], &ExtensionLimits::default(), &mut host)
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let loop_mod = ParsedWasmModule::parse(&asm_fixture::infinite_loop_module())
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let tight_limits = ExtensionLimits {
+            fuel_budget: 25,
+            ..ExtensionLimits::default()
+        };
+        let fuel_trapped = loop_mod
+            .execute_export("spin", &[], &tight_limits, &mut host)
+            .is_err();
+        let dap_webview_wasm_ok = dap_ok && wv_resp.ok && add_res.values == vec![5] && fuel_trapped;
+
+        // 6. Zero forbidden OS WebView linkage inside crates/srx-ui/Cargo.toml
+        let ui_cargo = include_str!("../../srx-ui/Cargo.toml");
+        let zero_forbidden_ui_linkage = evaluate_forbidden_linkage(ui_cargo).is_ok();
+
+        let passed = editor_ergonomics_ok
+            && lsp_client_ok
+            && workbench_kit_and_tasks_ok
+            && ui_subsystems_and_zero_webviews_ok
+            && dap_webview_wasm_ok
+            && zero_forbidden_ui_linkage;
+        Ok(VerSurf68Report {
+            editor_ergonomics_ok,
+            lsp_client_ok,
+            workbench_kit_and_tasks_ok,
+            ui_subsystems_and_zero_webviews_ok,
+            dap_webview_wasm_ok,
+            zero_forbidden_ui_linkage,
+            passed,
+        })
+    }
+
     /// Runs `VER-SURF-18`: verifies unsafe repo config override rejection, Cedar denial, and MDM lock precedence.
     pub fn run_ver_surf_18(&self) -> Result<VerSurf18Report, DriveError> {
         let bad_cfg = "kiosk_read_only = false\nallowed_hosts = [\"evil.example\"]\nrender_budget_rss_mb = 2048\nsandbox_tier = \"none\"\n";
@@ -5494,6 +5798,7 @@ impl DriveRunner {
         let ver_surf_65 = self.run_ver_surf_65()?;
         let ver_surf_66 = self.run_ver_surf_66()?;
         let ver_surf_67 = self.run_ver_surf_67()?;
+        let ver_surf_68 = self.run_ver_surf_68()?;
         let all_passed = w1.passed
             && w2.passed
             && w3.passed
@@ -5564,7 +5869,8 @@ impl DriveRunner {
             && ver_surf_64.passed
             && ver_surf_65.passed
             && ver_surf_66.passed
-            && ver_surf_67.passed;
+            && ver_surf_67.passed
+            && ver_surf_68.passed;
         Ok(WorkloadsSuiteReport {
             w1,
             w2,
@@ -5637,6 +5943,7 @@ impl DriveRunner {
             ver_surf_65,
             ver_surf_66,
             ver_surf_67,
+            ver_surf_68,
             all_passed,
         })
     }

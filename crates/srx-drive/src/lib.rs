@@ -47,5 +47,6 @@ pub use workloads::{
     VerSurf51Report, VerSurf52Report, VerSurf53Report, VerSurf54Report, VerSurf55Report,
     VerSurf56Report, VerSurf57Report, VerSurf58Report, VerSurf59Report, VerSurf60Report,
     VerSurf61Report, VerSurf62Report, VerSurf63Report, VerSurf64Report, VerSurf65Report,
-    VerSurf66Report, VerSurf67Report, W1Report, W2Report, W3Report, W4Report, WorkloadsSuiteReport,
+    VerSurf66Report, VerSurf67Report, VerSurf68Report, W1Report, W2Report, W3Report, W4Report,
+    WorkloadsSuiteReport,
 };

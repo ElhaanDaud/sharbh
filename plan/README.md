@@ -13,8 +13,8 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 18 | **Tasks:** 49 (`48` done, `0` in progress, `0` in review, `0` blocked, `1` todo, `0` backlog, `0` cancelled)
-* **Next Ready Feature:** [`t-rscode-w6-ui-debug-test-nb-ext`](./tasks/t-rscode-w6-ui-debug-test-nb-ext.md) (`p1`, Wire DAP debug, Test Explorer, Notebooks, out-of-process Webview, and WASI plugins into srx-ui)
+* **Epics:** 18 | **Tasks:** 49 (`49` done, `0` in progress, `0` in review, `0` blocked, `0` todo, `0` backlog, `0` cancelled)
+* **Next Ready Feature:** none
 <!-- srx:plan:end:summary -->
 
 ## Epics
@@ -28,7 +28,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 | [`e-cp0d-desktop`](./epics/e-cp0d-desktop.md) | `done` | `p1` | `v0.1.0-alpha.1` | `2/2` | 3-OS Native Desktop Workbench |
 | [`e-cp0e-mobile`](./epics/e-cp0e-mobile.md) | `done` | `p1` | `v0.1.0-rc.1` | `1/1` | Mobile Companion and Self-Hosted Relay |
 | [`e-cp0f-verify`](./epics/e-cp0f-verify.md) | `done` | `p1` | `v0.1.0` | `1/1` | Verification, Oracle, and Semantic Index GA |
-| [`e-cp0g-rscode-parity`](./epics/e-cp0g-rscode-parity.md) | `in_progress` | `p0` | `v0.1.0` | `5/6` | RSCode Complete Pure-Rust IDE Parity for v0.1.0 |
+| [`e-cp0g-rscode-parity`](./epics/e-cp0g-rscode-parity.md) | `done` | `p0` | `v0.1.0` | `6/6` | RSCode Complete Pure-Rust IDE Parity for v0.1.0 |
 | [`e-cp0h-zed-parity`](./epics/e-cp0h-zed-parity.md) | `done` | `p0` | `v0.1.0` | `4/4` | Complete Zed Editor Parity in v0.1.0 |
 | [`e-def-gates`](./epics/e-def-gates.md) | `done` | `p1` | `v0.1.0` | `2/2` | Close Deferred Enforcement Register (DEF-004 and DEF-005) |
 | [`e-v01-antigravity`](./epics/e-v01-antigravity.md) | `done` | `p0` | `v0.1.0` | `1/1` | Antigravity ADE, IDE, and CLI Parity for v0.1.0 |
@@ -79,7 +79,7 @@ flowchart TD
     n_t_rscode_w3_workbench_kit["[DONE] Implement srx-kit EditorGrid, QuickInput palette, panels, breadc"]
     n_t_rscode_w4_tasks_i18n_trust["[DONE] Implement Tasks runner, Output channels, Process Explorer, multi"]
     n_t_rscode_w5_ui_workbench_editor["[DONE] Wire full RSCode workbench, EditorGrid, LSP overlays, Find/Repla"]
-    n_t_rscode_w6_ui_debug_test_nb_ext["[TODO] Wire DAP debug, Test Explorer, Notebooks, out-of-process Webview"]
+    n_t_rscode_w6_ui_debug_test_nb_ext["[DONE] Wire DAP debug, Test Explorer, Notebooks, out-of-process Webview"]
     n_t_v01_antigravity_parity["[DONE] Implement Antigravity ADE, IDE, and CLI parity across v0.1.0 cra"]
     n_t_v02_editor_plan_ui["[DONE] Add interactive Plan DAG canvas, SCM swimlane, notebooks, and Te"]
     n_t_v02_forges_trackers["[DONE] Add GitLab, Bitbucket, Azure DevOps, Gitea, and bidirectional tr"]
@@ -160,7 +160,6 @@ Note: Mermaid DAG truncated to stay within 40 nodes and 32 KiB.
 | [`t-zed-wave1-editor-lsp`](./tasks/t-zed-wave1-editor-lsp.md) | `done` | `p0` | `e-cp0h-zed-parity` | `v0.1.0` | t-crate-srx-ui, t-crate-srx-editor, t-crate-srx-verify-index | Implement GPUI editor canvas, multibuffer, splits, palette, LSP, and Vim/Helix engine |
 | [`t-zed-wave2-tasks-git-ai`](./tasks/t-zed-wave2-tasks-git-ai.md) | `done` | `p0` | `e-cp0h-zed-parity` | `v0.1.0` | t-zed-wave1-editor-lsp | Implement Zed tasks runner, Git hunk UI, edit prediction, Agent Panel, and CLI flags |
 | [`t-zed-wave3-dap-remote-wasm`](./tasks/t-zed-wave3-dap-remote-wasm.md) | `done` | `p0` | `e-cp0h-zed-parity` | `v0.1.0` | t-zed-wave1-editor-lsp | Wire DAP debugger UI, REPL, SSH/WSL/DevContainer remote, and WASM extensions |
-| [`t-rscode-w6-ui-debug-test-nb-ext`](./tasks/t-rscode-w6-ui-debug-test-nb-ext.md) | `todo` (ready) | `p1` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w4-tasks-i18n-trust, t-rscode-w5-ui-workbench-editor, t-crate-srx-debug, t-crate-srx-webview, t-crate-srx-wasm-wit | Wire DAP debug, Test Explorer, Notebooks, out-of-process Webview, and WASI plugins into srx-ui |
 | [`t-crate-srx-bots`](./tasks/t-crate-srx-bots.md) | `done` | `p1` | `e-v02-bots-dream` | `v0.2.0` | t-v02-schema-v2-loop | Implement srx-bots runtime, SOUL/MEMORY upkeep, HMAC webhooks, and bridges |
 | [`t-crate-srx-design`](./tasks/t-crate-srx-design.md) | `done` | `p1` | `e-v02-browser-design` | `v0.2.0` | t-crate-srx-webview | Implement srx-design overlays, workspace source-map inspect, and DOM scrubbing |
 | [`t-crate-srx-dream`](./tasks/t-crate-srx-dream.md) | `done` | `p1` | `e-v02-bots-dream` | `v0.2.0` | t-crate-srx-verify-index, t-v02-schema-v2-loop | Implement srx-dream offline self-refine worker with Bucket D admission gates |
@@ -174,6 +173,7 @@ Note: Mermaid DAG truncated to stay within 40 nodes and 32 KiB.
 | [`t-def-004-cvc5-proofs`](./tasks/t-def-004-cvc5-proofs.md) | `done` | `p1` | `e-def-gates` | `v0.1.0` | t-crate-srx-verify-index | Close DEF-004 with optional cvc5 Cedar formal policy proofs |
 | [`t-def-005-gpu-a11y-gates`](./tasks/t-def-005-gpu-a11y-gates.md) | `done` | `p1` | `e-def-gates` | `v0.1.0` | t-crate-srx-ui | Close DEF-005 with real-GPU W1-W4, W5 Web, and AccessKit latency gates |
 | [`t-rscode-w4-tasks-i18n-trust`](./tasks/t-rscode-w4-tasks-i18n-trust.md) | `done` | `p1` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w3-workbench-kit | Implement Tasks runner, Output channels, Process Explorer, multi-root workspaces, profiles, trust, and i18n |
+| [`t-rscode-w6-ui-debug-test-nb-ext`](./tasks/t-rscode-w6-ui-debug-test-nb-ext.md) | `done` | `p1` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w4-tasks-i18n-trust, t-rscode-w5-ui-workbench-editor, t-crate-srx-debug, t-crate-srx-webview, t-crate-srx-wasm-wit | Wire DAP debug, Test Explorer, Notebooks, out-of-process Webview, and WASI plugins into srx-ui |
 | [`t-v02-forges-trackers`](./tasks/t-v02-forges-trackers.md) | `done` | `p1` | `e-v02-platform` | `v0.2.0` | t-v02-schema-v2-loop | Add GitLab, Bitbucket, Azure DevOps, Gitea, and bidirectional tracker providers |
 | [`t-v02-index-vault-graph`](./tasks/t-v02-index-vault-graph.md) | `done` | `p1` | `e-v02-platform` | `v0.2.0` | t-v02-schema-v2-loop | Expand srx-index SCIP semantic call graphs and ai-vault transcript search |
 | [`t-v02-schema-v2-loop`](./tasks/t-v02-schema-v2-loop.md) | `done` | `p1` | `e-v02-platform` | `v0.2.0` | t-crate-srx-verify-index | Migrate srx-kernel.db to user_version 2 with unified /loop and usage parsers |

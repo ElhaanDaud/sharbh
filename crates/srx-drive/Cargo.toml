@@ -24,6 +24,12 @@ srx-icons = { workspace = true }
 srx-web = { workspace = true }
 srx-mobile = { workspace = true }
 srx-policy = { workspace = true }
+srx-kernel = { workspace = true }
+srx-index = { path = "../srx-index" }
+srx-debug = { path = "../srx-debug" }
+srx-webview = { workspace = true }
+srx-wit = { workspace = true }
+srx-wasm = { path = "../srx-wasm" }
 ed25519-dalek = { workspace = true }
 serde = { workspace = true, features = ["std"] }
 serde_json = { workspace = true }

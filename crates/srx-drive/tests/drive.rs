@@ -1118,3 +1118,17 @@ fn drive_hardening_guards_reject_c1_bidi_backslash_synthetic_resp_and_empty_imag
         assert!(diff_images_visual(img, img, PixelDiffConfig::default()).is_err());
     }
 }
+
+#[test]
+fn ver_surf_68_rscode_complete_parity_gate() {
+    let report = DriveRunner::new()
+        .run_ver_surf_68()
+        .unwrap_or_else(|e| panic!("ver_surf_68: {e}"));
+    assert!(report.editor_ergonomics_ok);
+    assert!(report.lsp_client_ok);
+    assert!(report.workbench_kit_and_tasks_ok);
+    assert!(report.ui_subsystems_and_zero_webviews_ok);
+    assert!(report.dap_webview_wasm_ok);
+    assert!(report.zero_forbidden_ui_linkage);
+    assert!(report.passed);
+}

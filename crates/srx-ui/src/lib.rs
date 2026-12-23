@@ -18,6 +18,7 @@ pub mod security;
 pub mod shell;
 pub mod shm;
 pub mod state;
+pub mod subsystems;
 pub mod syntax;
 pub mod terminal;
 pub mod workspace;
@@ -75,6 +76,15 @@ pub use state::{
     WORKBENCH_LAYOUT_FILENAME, WORKBENCH_LAYOUT_SCHEMA_VER, WorkbenchLayoutLoadOutcome,
     WorkbenchLayoutV1, flush_srxcap_to_dir, load_or_rotate_ui_state_file,
     load_or_rotate_workbench_layout_file, save_ui_state_file, save_workbench_layout_file,
+};
+pub use subsystems::{
+    BreakpointKind, DebugPanelState, DebugSessionStatus, DebugStackFrame, DebugVariableEntry,
+    DisasmLine, IdeSubsystemsState, InlineDebugValue, MAX_BREAKPOINTS, MAX_PDF_ZOOM_PCT,
+    MAX_PLUGINS_LISTED, MAX_SUBSYSTEM_DEBUG_CONSOLE_LINES, MAX_WATCH_EXPRESSIONS, MIN_PDF_ZOOM_PCT,
+    MarkdownScrollSyncState, MediaCarouselItem, MediaCarouselState, NotebookOutlineEntry,
+    NotebookPanel, NotebookVariableEntry, PluginListEntry, PluginsPanelState, SimpleBrowserState,
+    SubsystemAction, TestExplorerPanel, TestPeekFailure, UiBreakpoint, VisualPdfViewerState,
+    WebviewIpcEnvelope, WebviewPanelBridge,
 };
 pub use syntax::{MAX_SYNTAX_LINE_BYTES, SyntaxRole, tokenize_line};
 pub use terminal::{

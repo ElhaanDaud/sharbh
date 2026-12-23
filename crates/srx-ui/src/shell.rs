@@ -79,6 +79,7 @@ pub struct DesktopShell {
     daemon_client: Option<DesktopDaemonClient>,
     live_state: DesktopLiveState,
     ide: crate::ide::IdeWorkbenchController,
+    subsystems: crate::subsystems::IdeSubsystemsState,
 }
 
 fn default_tv_grid() -> NormalizedTileGrid {
@@ -139,6 +140,7 @@ impl DesktopShell {
             daemon_client: None,
             live_state: DesktopLiveState::default(),
             ide: crate::ide::IdeWorkbenchController::new(),
+            subsystems: crate::subsystems::IdeSubsystemsState::new(),
         }
     }
 
@@ -743,6 +745,33 @@ impl DesktopShell {
         }
         let region = action.target_region();
         self.ide.apply(action)?;
+        self.parts.mark_dirty(region);
+        self.render_guard.reset_counters();
+        self.parts
+            .flush_dirty(&mut self.render_guard, &RenderBudget::default())
+    }
+
+    /// Returns an immutable reference to Checkpoint `0G` IDE subsystem views.
+    pub fn subsystems(&self) -> &crate::subsystems::IdeSubsystemsState {
+        &self.subsystems
+    }
+
+    /// Returns a mutable reference to Checkpoint `0G` IDE subsystem views.
+    pub fn subsystems_mut(&mut self) -> &mut crate::subsystems::IdeSubsystemsState {
+        &mut self.subsystems
+    }
+
+    /// Dispatches a [`crate::subsystems::SubsystemAction`] with kiosk-TV fail-closed guard
+    /// and single-region [`PartViewHost`] dirtying (`VER-SURF-68`).
+    pub fn dispatch_subsystem_action(
+        &mut self,
+        action: crate::subsystems::SubsystemAction,
+    ) -> Result<PartFlushReport, SurfaceError> {
+        if self.kiosk_tv && action.is_mutating() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let region = action.target_region();
+        self.subsystems.apply(action)?;
         self.parts.mark_dirty(region);
         self.render_guard.reset_counters();
         self.parts
