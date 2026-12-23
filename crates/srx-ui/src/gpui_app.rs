@@ -27,6 +27,7 @@ use crate::terminal::{
 use crate::workspace::{DEFAULT_EDITOR_PAGE_LINES, FilePreviewKind, WorkspaceWorkbenchState};
 use crate::zed_ai::{AgentPanelController, EditPredictionController, InlineAssistantController};
 use crate::zed_collab::CollabWorkbenchModel;
+use crate::zed_delta::{UiDeltaAuthor, ZedDeltaWorkbench};
 use crate::zed_runtime::{
     DapBreakpointKind, DapStepAction, DapWorkbenchModel, ExtensionWorkbenchModel,
     RemoteWorkbenchModel, ReplWorkbenchModel,
@@ -443,6 +444,7 @@ pub struct SharbhDesktopView {
     pub zed_remote: RemoteWorkbenchModel,
     pub zed_extensions: ExtensionWorkbenchModel,
     pub zed_collab: CollabWorkbenchModel,
+    pub zed_delta: ZedDeltaWorkbench,
     pub active_input: InputTarget,
     pub editor_line_buf: String,
     pub editor_find_buf: String,
@@ -493,7 +495,9 @@ impl SharbhDesktopView {
         };
 
         let mut workspace = WorkspaceWorkbenchState::new(workspace_root);
-        if workspace.root.is_some() {
+        let mut zed_delta = ZedDeltaWorkbench::default();
+        if let Some(root) = workspace.root.clone() {
+            let _ = zed_delta.load_workspace_zed_configs(&root);
             match workspace.rescan() {
                 Ok(count) => {
                     if status_message.starts_with("No daemon path set.") {
@@ -639,6 +643,7 @@ impl SharbhDesktopView {
             zed_remote: RemoteWorkbenchModel::default(),
             zed_extensions: ExtensionWorkbenchModel::default(),
             zed_collab: CollabWorkbenchModel::new("local-peer"),
+            zed_delta,
             active_input: InputTarget::None,
             editor_line_buf: String::new(),
             editor_find_buf: String::new(),
@@ -1890,6 +1895,49 @@ impl SharbhDesktopView {
     /// Returns filtered `(label, shortcut_or_hint, icon_name)` rows for the `Cmd+K` palette.
     pub fn filtered_palette_entries(&self) -> Vec<(String, String, &'static str)> {
         let (prefix, rest) = srx_kit::parse_quick_access_query(&self.palette_query);
+        if prefix == srx_kit::QuickAccessPrefix::GotoLine {
+            let trimmed = rest.trim();
+            if let Ok(line_no) = trimmed.parse::<usize>()
+                && line_no > 0
+            {
+                return vec![(
+                    format!("Go to Line {line_no}"),
+                    "Goto Line".to_owned(),
+                    "code",
+                )];
+            }
+            return vec![("Go to Line 1".to_owned(), "Goto Line".to_owned(), "code")];
+        }
+        if prefix == srx_kit::QuickAccessPrefix::DocSymbol {
+            let needle = rest.trim().to_ascii_lowercase();
+            let mut syms = Vec::new();
+            if let Some(doc) = &self.workspace.active_doc {
+                for seg in doc.breadcrumbs() {
+                    if needle.is_empty() || seg.to_ascii_lowercase().contains(&needle) {
+                        syms.push((seg, "Goto Symbol".to_owned(), "list"));
+                    }
+                }
+                for (ln, text) in doc.visible_lines(0, 64) {
+                    let t = text.trim();
+                    if (t.starts_with("fn ")
+                        || t.starts_with("pub fn ")
+                        || t.starts_with("struct ")
+                        || t.starts_with("pub struct ")
+                        || t.starts_with("enum ")
+                        || t.starts_with("pub enum "))
+                        && (needle.is_empty() || t.to_ascii_lowercase().contains(&needle))
+                    {
+                        let label =
+                            format!("L{}: {}", ln + 1, t.chars().take(48).collect::<String>());
+                        syms.push((label, "Goto Symbol".to_owned(), "list"));
+                        if syms.len() >= 18 {
+                            break;
+                        }
+                    }
+                }
+            }
+            return syms;
+        }
         let q = rest.trim().to_ascii_lowercase();
         let commands: &[(&str, &str, &str)] = &[
             ("New Interactive Terminal", "Cmd+T", "terminal"),
@@ -1997,6 +2045,24 @@ impl SharbhDesktopView {
             ("Worktree: Commit Staged Changes", "Git", "check"),
             ("Worktree: Draft Pull Request", "Git", "diff"),
             ("Pairing: Approve Pending Device", "Security", "shield"),
+            ("Zed: Toggle Relative Line Numbers", "Style", "list"),
+            ("Zed: Toggle Inline Blame", "Delta", "git-branch"),
+            ("Zed: Toggle Layout (Classic / Delta)", "Layout", "layers"),
+            ("Zed: Cycle Base Keymap", "Keymap", "code"),
+            ("Zed: Cycle Theme Mode", "Theme", "refresh"),
+            ("Zed: Import Workspace Config (.zed)", "Config", "settings"),
+            ("Task: Spawn", "Task", "play"),
+            ("Task: Rerun Last", "Task", "refresh"),
+            ("Debugger: Start (F4)", "Debug", "alert"),
+            ("Editor: Insert Snippet", "Snippet", "code"),
+            ("Editor: Inline Assistant Accept", "AI", "check"),
+            ("Editor: Inline Assistant Reject", "AI", "x"),
+            ("Edit Prediction: Accept Next Word", "Tab", "check"),
+            ("Delta: Fork Virtual Worktree", "Delta", "fork"),
+            ("Delta: Inspect Agent Blame", "Delta", "git-branch"),
+            ("Delta: Add Review Comment", "Delta", "chat"),
+            ("Delta: Share Self-Hosted Thread Link", "Delta", "globe"),
+            ("Delta: Toggle Embedded Preview", "Delta", "globe"),
         ];
         let mut out = Vec::new();
         for &(label, hint, glyph) in commands {
@@ -2052,6 +2118,27 @@ impl SharbhDesktopView {
         if hint == "Open File" {
             let res = self.open_workspace_file(&label);
             self.apply_action_status(res);
+            return;
+        }
+        if hint == "Goto Line" {
+            let line_1based = label
+                .strip_prefix("Go to Line ")
+                .and_then(|s| s.trim().parse::<usize>().ok())
+                .unwrap_or(1);
+            let res = self.select_editor_line(line_1based.saturating_sub(1));
+            self.apply_action_status(res);
+            return;
+        }
+        if hint == "Goto Symbol" {
+            if let Some(rest) = label.strip_prefix('L')
+                && let Some((num, _)) = rest.split_once(':')
+                && let Ok(line_1based) = num.trim().parse::<usize>()
+            {
+                let res = self.select_editor_line(line_1based.saturating_sub(1));
+                self.apply_action_status(res);
+            } else {
+                self.status_message = format!("Symbol: {label}.");
+            }
             return;
         }
         match label.as_str() {
@@ -2474,6 +2561,78 @@ impl SharbhDesktopView {
                     self.status_message = "No devices awaiting approval.".to_owned();
                 }
             }
+            "Zed: Toggle Relative Line Numbers" => {
+                let res = self.execute_palette_action("zed: toggle relative line numbers");
+                self.apply_action_status(res);
+            }
+            "Zed: Toggle Inline Blame" => {
+                let res = self.execute_palette_action("zed: toggle inline blame");
+                self.apply_action_status(res);
+            }
+            "Zed: Toggle Layout (Classic / Delta)" => {
+                let res = self.execute_palette_action("zed: toggle layout style");
+                self.apply_action_status(res);
+            }
+            "Zed: Cycle Base Keymap" => {
+                let res = self.execute_palette_action("zed: cycle base keymap");
+                self.apply_action_status(res);
+            }
+            "Zed: Cycle Theme Mode" => {
+                let res = self.execute_palette_action("zed: cycle theme mode");
+                self.apply_action_status(res);
+            }
+            "Zed: Import Workspace Config (.zed)" => {
+                let res = self.execute_palette_action("zed: import workspace config");
+                self.apply_action_status(res);
+            }
+            "Task: Spawn" => {
+                let res = self.execute_palette_action("task: spawn");
+                self.apply_action_status(res);
+            }
+            "Task: Rerun Last" => {
+                let res = self.execute_palette_action("task: rerun");
+                self.apply_action_status(res);
+            }
+            "Debugger: Start (F4)" => {
+                let res = self.execute_palette_action("debugger: start");
+                self.apply_action_status(res);
+            }
+            "Editor: Insert Snippet" => {
+                let res = self.execute_palette_action("editor: insert snippet");
+                self.apply_action_status(res);
+            }
+            "Editor: Inline Assistant Accept" => {
+                let res = self.execute_palette_action("editor: inline assistant accept");
+                self.apply_action_status(res);
+            }
+            "Editor: Inline Assistant Reject" => {
+                let res = self.execute_palette_action("editor: inline assistant reject");
+                self.apply_action_status(res);
+            }
+            "Edit Prediction: Accept Next Word" => {
+                let res = self.execute_palette_action("prediction: accept next word");
+                self.apply_action_status(res);
+            }
+            "Delta: Fork Virtual Worktree" => {
+                let res = self.execute_palette_action("delta: fork worktree");
+                self.apply_action_status(res);
+            }
+            "Delta: Inspect Agent Blame" => {
+                let res = self.execute_palette_action("delta: inspect blame");
+                self.apply_action_status(res);
+            }
+            "Delta: Add Review Comment" => {
+                let res = self.execute_palette_action("delta: add comment");
+                self.apply_action_status(res);
+            }
+            "Delta: Share Self-Hosted Thread Link" => {
+                let res = self.execute_palette_action("delta: share thread link");
+                self.apply_action_status(res);
+            }
+            "Delta: Toggle Embedded Preview" => {
+                let res = self.execute_palette_action("delta: toggle preview");
+                self.apply_action_status(res);
+            }
             _ => {}
         }
     }
@@ -2637,20 +2796,34 @@ impl SharbhDesktopView {
                     return Err(SurfaceError::TvKioskReadOnly);
                 }
                 if self.zed_prediction.active().is_some() {
-                    let applied_len = if let Some(doc) = self.workspace.active_doc.as_mut() {
+                    let applied_meta = if let Some(doc) = self.workspace.active_doc.as_mut() {
                         if let Some(applied) =
                             self.zed_prediction.accept_full(&mut doc.buffer, kiosk)?
                         {
                             doc.dirty = true;
+                            doc.refresh_derived();
                             let _ = self.zed_collab.on_local_edit();
-                            Some(applied.len())
+                            Some((doc.rel_path.clone(), doc.cursor_line + 1, applied.len()))
                         } else {
                             None
                         }
                     } else {
                         None
                     };
-                    if let Some(n) = applied_len {
+                    if let Some((path, line_no, n)) = applied_meta {
+                        let _ = self.zed_delta.record_edit_op(
+                            UiDeltaAuthor::Agent {
+                                model: "edit-prediction".to_owned(),
+                                profile: self.zed_agent.profile.label().to_ascii_lowercase(),
+                                acp_source: None,
+                            },
+                            &path,
+                            line_no,
+                            line_no,
+                            0,
+                            "Accepted edit prediction",
+                            kiosk,
+                        );
                         self.workspace.sync_active_doc_into_map();
                         self.refresh_active_code_lenses();
                         self.status_message = format!("Accepted edit prediction ({n} B).");
@@ -2912,6 +3085,216 @@ impl SharbhDesktopView {
                     crate::subsystems::SubsystemAction::ProfileSwitch(next.clone()),
                 )?;
                 self.status_message = format!("Active profile: {next}.");
+            }
+            "zed: toggle relative line numbers" => {
+                let on = self.zed_delta.toggle_relative_line_numbers(kiosk)?;
+                self.status_message = if on {
+                    "Relative line numbers enabled.".to_owned()
+                } else {
+                    "Relative line numbers disabled.".to_owned()
+                };
+            }
+            "zed: toggle inline blame" => {
+                let on = self.zed_delta.toggle_inline_blame();
+                self.status_message = if on {
+                    "Inline Agent Blame enabled.".to_owned()
+                } else {
+                    "Inline Agent Blame disabled.".to_owned()
+                };
+            }
+            "zed: toggle layout style" => {
+                let style = self.zed_delta.toggle_layout_style();
+                let mode = match style {
+                    srx_kit::ZedLayoutStyle::Classic => WorkspaceMode::IdeFull,
+                    srx_kit::ZedLayoutStyle::AgenticDelta => WorkspaceMode::ThreadFirst,
+                };
+                self.set_workspace_mode(mode);
+                self.status_message = format!("Layout style: {}.", style.label());
+            }
+            "zed: cycle base keymap" => {
+                let km = self.zed_delta.cycle_base_keymap(kiosk)?;
+                self.status_message = format!("Base keymap: {}.", km.label());
+            }
+            "zed: cycle theme mode" => {
+                let mode = self.zed_delta.cycle_theme_mode();
+                self.status_message = format!("Theme mode: {}.", mode.label());
+            }
+            "zed: import workspace config" => {
+                let Some(root) = self.workspace.root.clone() else {
+                    return Err(SurfaceError::Platform(
+                        "no workspace directory configured".to_owned(),
+                    ));
+                };
+                let count = self.zed_delta.load_workspace_zed_configs(&root);
+                self.status_message = format!("Loaded {count} passive .zed config file(s).");
+            }
+            "task: spawn" => {
+                let label = self.zed_delta.spawn_task(None, kiosk)?;
+                self.status_message = format!("Spawned Zed task: {label}.");
+            }
+            "task: rerun" => {
+                let label = self.zed_delta.rerun_last_task(kiosk)?;
+                self.status_message = format!("Reran Zed task: {label}.");
+            }
+            "debugger: start" => {
+                let label = self.zed_delta.start_debug_config(None, kiosk)?;
+                self.zed_dap.active = true;
+                self.zed_dap.paused = false;
+                self.status_message = format!("Started debugger target: {label}.");
+            }
+            "editor: insert snippet" => {
+                if kiosk {
+                    return Err(SurfaceError::TvKioskReadOnly);
+                }
+                let body = self
+                    .zed_delta
+                    .snippets
+                    .entries()
+                    .first()
+                    .map(|e| e.body.clone())
+                    .ok_or_else(|| SurfaceError::Platform("no snippets loaded".to_owned()))?;
+                let expanded = srx_editor::parse_and_expand_snippet(&body);
+                let Some(doc) = self.workspace.active_doc.as_mut() else {
+                    return Err(SurfaceError::Platform(
+                        "no active editor document".to_owned(),
+                    ));
+                };
+                doc.insert_text_at_cursor(&expanded.text, kiosk)?;
+                let rel = doc.rel_path.clone();
+                let ln = doc.cursor_line + 1;
+                let _ = self.zed_delta.record_edit_op(
+                    UiDeltaAuthor::Human("local-user".to_owned()),
+                    &rel,
+                    ln,
+                    ln,
+                    expanded.text.matches('\n').count() as isize,
+                    "Inserted snippet",
+                    kiosk,
+                );
+                self.workspace.sync_active_doc_into_map();
+                self.refresh_active_code_lenses();
+                self.status_message = format!("Inserted snippet ({} B).", expanded.text.len());
+            }
+            "editor: inline assistant accept" => {
+                if kiosk {
+                    return Err(SurfaceError::TvKioskReadOnly);
+                }
+                let Some(doc) = self.workspace.active_doc.as_mut() else {
+                    return Err(SurfaceError::Platform(
+                        "no active editor document".to_owned(),
+                    ));
+                };
+                self.zed_inline.accept(&mut doc.buffer, kiosk)?;
+                doc.dirty = true;
+                doc.refresh_derived();
+                let rel = doc.rel_path.clone();
+                let ln = doc.cursor_line + 1;
+                let _ = self.zed_delta.record_edit_op(
+                    UiDeltaAuthor::Agent {
+                        model: "inline-assistant".to_owned(),
+                        profile: self.zed_agent.profile.label().to_ascii_lowercase(),
+                        acp_source: None,
+                    },
+                    &rel,
+                    ln,
+                    ln,
+                    0,
+                    "Accepted Inline Assistant transform",
+                    kiosk,
+                );
+                self.workspace.sync_active_doc_into_map();
+                self.refresh_active_code_lenses();
+                self.status_message = "Accepted Inline Assistant draft.".to_owned();
+            }
+            "editor: inline assistant reject" => {
+                self.zed_inline.reject();
+                self.status_message = "Rejected Inline Assistant draft.".to_owned();
+            }
+            "prediction: accept next word" => {
+                if kiosk {
+                    return Err(SurfaceError::TvKioskReadOnly);
+                }
+                let Some(doc) = self.workspace.active_doc.as_mut() else {
+                    return Err(SurfaceError::Platform(
+                        "no active editor document".to_owned(),
+                    ));
+                };
+                if let Some(chunk) = self
+                    .zed_prediction
+                    .accept_next_word(&mut doc.buffer, kiosk)?
+                {
+                    doc.dirty = true;
+                    doc.refresh_derived();
+                    let _ = self.zed_collab.on_local_edit();
+                    self.workspace.sync_active_doc_into_map();
+                    self.refresh_active_code_lenses();
+                    self.status_message = format!("Accepted prediction word: {chunk}");
+                } else {
+                    self.status_message = "No active edit prediction word.".to_owned();
+                }
+            }
+            "delta: fork worktree" => {
+                let id = self.zed_delta.fork_virtual_worktree("branch-alt", kiosk)?;
+                self.status_message = format!("Forked virtual worktree {id}.");
+            }
+            "delta: inspect blame" => {
+                let Some((rel, ln)) = self
+                    .workspace
+                    .active_doc
+                    .as_ref()
+                    .map(|d| (d.rel_path.clone(), d.cursor_line + 1))
+                else {
+                    return Err(SurfaceError::Platform(
+                        "no active editor document".to_owned(),
+                    ));
+                };
+                if let Some(op) = self.zed_delta.agent_blame_at(&rel, ln) {
+                    self.status_message = format!(
+                        "Blame {rel}:{ln} -> {} ({}): {}",
+                        op.author.short_label(),
+                        op.change_id_hex,
+                        op.summary
+                    );
+                } else {
+                    self.status_message = format!("No Delta provenance recorded for {rel}:{ln}.");
+                }
+            }
+            "delta: add comment" => {
+                if kiosk {
+                    return Err(SurfaceError::TvKioskReadOnly);
+                }
+                let Some((rel, ln)) = self
+                    .workspace
+                    .active_doc
+                    .as_ref()
+                    .map(|d| (d.rel_path.clone(), d.cursor_line + 1))
+                else {
+                    return Err(SurfaceError::Platform(
+                        "no active editor document".to_owned(),
+                    ));
+                };
+                let cid = self.zed_delta.add_comment(
+                    &rel,
+                    ln,
+                    "local-peer",
+                    "Review note anchored to active line",
+                    kiosk,
+                )?;
+                self.status_message = format!("Added review comment #{cid} at {rel}:{ln}.");
+            }
+            "delta: share thread link" => {
+                let link = self
+                    .zed_delta
+                    .build_share_link("https://relay.local.sharbh", kiosk)?;
+                self.status_message = format!("Shared self-hosted thread: {link}");
+            }
+            "delta: toggle preview" => {
+                let open = self.zed_delta.toggle_embedded_preview(None, kiosk)?;
+                self.status_message = if open {
+                    "Opened embedded Delta preview.".to_owned()
+                } else {
+                    "Closed embedded Delta preview.".to_owned()
+                };
             }
             _ => {
                 return Err(SurfaceError::Platform(format!(
@@ -4674,8 +5057,18 @@ impl SharbhDesktopView {
             line_idx + 1,
             doc.rev()
         );
+        let rel_for_delta = doc.rel_path.clone();
         self.refresh_active_code_lenses();
         let _ = self.zed_collab.on_local_edit();
+        let _ = self.zed_delta.record_edit_op(
+            UiDeltaAuthor::Human("local-user".to_owned()),
+            &rel_for_delta,
+            line_idx + 1,
+            line_idx + 1,
+            0,
+            "Edited line",
+            kiosk,
+        );
         Ok(())
     }
 
@@ -5492,9 +5885,20 @@ impl SharbhDesktopView {
                     return true;
                 }
                 "enter" => {
+                    let ln = doc.cursor_line + 1;
+                    let rel = doc.rel_path.clone();
                     let res = doc.newline_with_auto_indent(kiosk);
                     if res.is_ok() {
                         let _ = self.zed_collab.on_local_edit();
+                        let _ = self.zed_delta.record_edit_op(
+                            UiDeltaAuthor::Human("local-user".to_owned()),
+                            &rel,
+                            ln,
+                            ln + 1,
+                            1,
+                            "Inserted newline",
+                            kiosk,
+                        );
                     }
                     self.workspace.sync_active_doc_into_map();
                     self.refresh_active_code_lenses();
@@ -13425,5 +13829,197 @@ diff --git a/src/net.rs b/src/net.rs
                 .execute_palette_action("view: toggle multi-file diff")
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn zed_delta_workflows_styles_configs_and_kiosk_guards() {
+        use srx_kit::{ZedBaseKeymap, ZedLayoutStyle, ZedThemeMode};
+
+        let unique = format!(
+            "srx-zed-delta-gpui-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        );
+        let dir = std::env::temp_dir().join(unique);
+        let zed_dir = dir.join(".zed");
+        if let Err(err) = std::fs::create_dir_all(&zed_dir) {
+            panic!("mkdir failed: {err}");
+        }
+        let sample = dir.join("app.rs");
+        if let Err(err) = std::fs::write(
+            &sample,
+            "// vim: set ts=2 et:\nfn alpha() {}\nfn beta() {}\n",
+        ) {
+            let _ = std::fs::remove_dir_all(&dir);
+            panic!("write sample failed: {err}");
+        }
+        let _ = std::fs::write(
+            zed_dir.join("snippets.json"),
+            r#"{ "Note": { "prefix": "note", "body": "// NOTE: ${1:msg}$0" } }"#,
+        );
+        let _ = std::fs::write(
+            zed_dir.join("tasks.json"),
+            r#"[{ "label": "build", "command": "cargo", "args": ["build"] }]"#,
+        );
+        let _ = std::fs::write(
+            zed_dir.join("debug.json"),
+            r#"[{ "label": "dbg", "adapter": "CodeLLDB" }]"#,
+        );
+
+        let mut view = SharbhDesktopView::with_workspace(
+            None,
+            Some(dir.clone()),
+            false,
+            ThemeId::SharbhDark,
+            false,
+        );
+        if let Err(err) = view.open_workspace_file("app.rs") {
+            let _ = std::fs::remove_dir_all(&dir);
+            panic!("open_workspace_file failed: {err}");
+        }
+        // Passive modeline parsed on open.
+        assert_eq!(
+            view.workspace
+                .active_doc
+                .as_ref()
+                .and_then(|d| d.modeline.as_ref())
+                .and_then(|m| m.tab_size),
+            Some(2)
+        );
+
+        // Quick-open prefixes (:line, @symbol, >cmd).
+        view.palette_query = ":3".to_owned();
+        let line_hits = view.filtered_palette_entries();
+        assert_eq!(line_hits.len(), 1);
+        assert_eq!(line_hits[0].1, "Goto Line");
+        view.execute_palette_index(0);
+        assert_eq!(
+            view.workspace.active_doc.as_ref().map(|d| d.cursor_line),
+            Some(2)
+        );
+
+        view.palette_query = "@alpha".to_owned();
+        let sym_hits = view.filtered_palette_entries();
+        assert!(!sym_hits.is_empty());
+        assert_eq!(sym_hits[0].1, "Goto Symbol");
+
+        view.palette_query = ">Delta: Fork".to_owned();
+        let cmd_hits = view.filtered_palette_entries();
+        assert!(
+            cmd_hits
+                .iter()
+                .any(|(l, _, _)| l.contains("Fork Virtual Worktree"))
+        );
+
+        // Style/layout/keymap/theme-mode actions.
+        assert!(
+            view.execute_palette_action("zed: toggle relative line numbers")
+                .is_ok()
+        );
+        assert!(view.zed_delta.settings.relative_line_numbers);
+        assert!(
+            view.execute_palette_action("zed: toggle inline blame")
+                .is_ok()
+        );
+        assert!(view.zed_delta.show_agent_blame);
+        assert!(
+            view.execute_palette_action("zed: toggle layout style")
+                .is_ok()
+        );
+        assert_eq!(
+            view.zed_delta.settings.layout_style,
+            ZedLayoutStyle::AgenticDelta
+        );
+        assert!(
+            view.execute_palette_action("zed: cycle base keymap")
+                .is_ok()
+        );
+        assert_eq!(
+            view.zed_delta.settings.base_keymap,
+            ZedBaseKeymap::JetBrains
+        );
+        assert!(view.execute_palette_action("zed: cycle theme mode").is_ok());
+        assert_eq!(view.zed_delta.settings.theme.mode, ZedThemeMode::Dark);
+
+        // Trust-gated task spawn/rerun and debug start.
+        assert!(view.execute_palette_action("task: spawn").is_err());
+        assert!(view.execute_palette_action("debugger: start").is_err());
+        assert!(view.zed_delta.grant_workspace_trust(false).is_ok());
+        assert!(view.execute_palette_action("task: spawn").is_ok());
+        assert!(view.execute_palette_action("task: rerun").is_ok());
+        assert!(view.execute_palette_action("debugger: start").is_ok());
+        assert!(view.zed_dap.active);
+
+        // Snippet expansion + Inline Assistant + partial Edit Prediction accept.
+        assert!(
+            view.execute_palette_action("editor: insert snippet")
+                .is_ok()
+        );
+        let Some(rev) = view.workspace.active_doc.as_ref().map(|d| d.buffer.rev()) else {
+            let _ = std::fs::remove_dir_all(&dir);
+            panic!("missing doc");
+        };
+        let _ = view
+            .zed_prediction
+            .propose(rev, "app.rs", 0, "pub fn hi() {}\n", "test");
+        assert!(
+            view.execute_palette_action("prediction: accept next word")
+                .is_ok()
+        );
+        assert!(view.zed_prediction.active().is_some());
+
+        let Some(rev2) = view.workspace.active_doc.as_ref().map(|d| d.buffer.rev()) else {
+            let _ = std::fs::remove_dir_all(&dir);
+            panic!("missing doc");
+        };
+        assert!(
+            view.zed_inline
+                .start("comment", rev2, 0, 0, "// AI\n", false)
+                .is_ok()
+        );
+        assert!(
+            view.execute_palette_action("editor: inline assistant accept")
+                .is_ok()
+        );
+        assert!(view.zed_inline.draft().is_none());
+
+        // Delta comment + blame + virtual worktree fork + self-hosted share link.
+        assert!(view.execute_palette_action("delta: add comment").is_ok());
+        assert_eq!(view.zed_delta.comments().len(), 1);
+        assert!(view.execute_palette_action("delta: inspect blame").is_ok());
+        assert!(view.execute_palette_action("delta: fork worktree").is_ok());
+        assert!(view.zed_delta.worktrees().len() >= 2);
+        assert!(
+            view.execute_palette_action("delta: share thread link")
+                .is_ok()
+        );
+        assert!(view.status_message.contains("srx://thread/"));
+
+        // TV kiosk blocks all mutating Zed/Delta actions.
+        let mut kiosk = SharbhDesktopView::new(None, true, ThemeId::SharbhDark, false);
+        for action in [
+            "zed: toggle relative line numbers",
+            "zed: cycle base keymap",
+            "task: spawn",
+            "debugger: start",
+            "editor: insert snippet",
+            "editor: inline assistant accept",
+            "prediction: accept next word",
+            "delta: fork worktree",
+            "delta: add comment",
+            "delta: share thread link",
+            "delta: toggle preview",
+        ] {
+            assert_eq!(
+                kiosk.execute_palette_action(action),
+                Err(SurfaceError::TvKioskReadOnly),
+                "expected TvKioskReadOnly for {action}"
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

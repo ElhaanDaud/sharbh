@@ -270,6 +270,7 @@ pub fn render_settings(
                             .child(label),
                     );
                 }
+                let kiosk = view.shell.is_kiosk_tv();
                 div()
                     .flex()
                     .flex_col()
@@ -284,6 +285,194 @@ pub fn render_settings(
                     .child(keymap_row)
                     .child(
                         div()
+                            .flex()
+                            .flex_row()
+                            .flex_wrap()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .id("set-zed-base-keymap")
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgba8(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8(border))
+                                    .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_primary))
+                                    .when(!kiosk, |el| {
+                                        el.cursor_pointer().on_click(cx.listener(
+                                            |this, _, _, cx| {
+                                                let res = this.execute_palette_action(
+                                                    "zed: cycle base keymap",
+                                                );
+                                                this.apply_action_status(res);
+                                                cx.notify();
+                                            },
+                                        ))
+                                    })
+                                    .child(format!(
+                                        "Base Keymap: {}",
+                                        view.zed_delta.settings.base_keymap.label()
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .id("set-zed-rel-lines")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgba8(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8(border))
+                                    .text_xs()
+                                    .text_color(rgba8(
+                                        if view.zed_delta.settings.relative_line_numbers {
+                                            chrome.accent_primary
+                                        } else {
+                                            chrome.fg_secondary
+                                        },
+                                    ))
+                                    .when(!kiosk, |el| {
+                                        el.cursor_pointer().on_click(cx.listener(
+                                            |this, _, _, cx| {
+                                                let res = this.execute_palette_action(
+                                                    "zed: toggle relative line numbers",
+                                                );
+                                                this.apply_action_status(res);
+                                                cx.notify();
+                                            },
+                                        ))
+                                    })
+                                    .child(if view.zed_delta.settings.relative_line_numbers {
+                                        "Rel#: On"
+                                    } else {
+                                        "Rel#: Off"
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .id("set-zed-blame")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgba8(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8(border))
+                                    .text_xs()
+                                    .text_color(rgba8(if view.zed_delta.show_agent_blame {
+                                        chrome.accent_primary
+                                    } else {
+                                        chrome.fg_secondary
+                                    }))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let res =
+                                            this.execute_palette_action("zed: toggle inline blame");
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child(if view.zed_delta.show_agent_blame {
+                                        "Blame: On"
+                                    } else {
+                                        "Blame: Off"
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .id("set-zed-layout")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgba8(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8(border))
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let res =
+                                            this.execute_palette_action("zed: toggle layout style");
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child(format!(
+                                        "Layout: {}",
+                                        view.zed_delta.settings.layout_style.label()
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .id("set-zed-tab-size")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgba8(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8(border))
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_primary))
+                                    .when(!kiosk, |el| {
+                                        el.cursor_pointer().on_click(cx.listener(
+                                            |this, _, _, cx| {
+                                                this.zed_delta.settings.tab_size =
+                                                    if this.zed_delta.settings.tab_size == 2 {
+                                                        4
+                                                    } else {
+                                                        2
+                                                    };
+                                                this.status_message = format!(
+                                                    "Tab size: {}",
+                                                    this.zed_delta.settings.tab_size
+                                                );
+                                                cx.notify();
+                                            },
+                                        ))
+                                    })
+                                    .child(format!("Tab: {}", view.zed_delta.settings.tab_size)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .id("set-zed-import")
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgba8(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8(border))
+                                    .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.accent_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let res = this
+                                            .execute_palette_action("zed: import workspace config");
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child("Import .zed/ Configs"),
+                            )
+                            .child(div().text_xs().text_color(rgba8(chrome.fg_muted)).child(
+                                format!(
+                                    "{} tasks · {} debug · {} snippets · {} keys · {} stripped",
+                                    view.zed_delta.tasks.len(),
+                                    view.zed_delta.debug_configs.len(),
+                                    view.zed_delta.snippets.entries().len(),
+                                    view.zed_delta.keymap_bindings.len(),
+                                    view.zed_delta.ignored_unsafe_keys.len()
+                                ),
+                            )),
+                    )
+                    .child(
+                        div()
                             .text_xs()
                             .text_color(rgba8(chrome.fg_secondary))
                             .child(format!(
@@ -293,7 +482,9 @@ pub fn render_settings(
                     )
                     .into_any_element()
             }
-            SettingsSection::Agent => div()
+            SettingsSection::Agent => {
+                let kiosk = view.shell.is_kiosk_tv();
+                div()
                 .flex()
                 .flex_col()
                 .gap_3()
@@ -546,7 +737,72 @@ pub fn render_settings(
                                 )),
                         ),
                 )
-                .into_any_element(),
+                .child(
+                    div()
+                        .id("set-zed-agent-profile")
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgba8(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8(border))
+                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                        .text_xs()
+                        .text_color(rgba8(chrome.fg_primary))
+                        .when(!kiosk, |el| {
+                            el.cursor_pointer().on_click(cx.listener(|this, _, _, cx| {
+                                let res = this.execute_palette_action("agent: cycle profile");
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                        })
+                        .child(format!(
+                            "Zed Agent Profile: {}",
+                            view.zed_agent.profile.label()
+                        )),
+                )
+                .child(
+                    div()
+                        .id("set-zed-trust")
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgba8(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8(border))
+                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                        .text_xs()
+                        .text_color(rgba8(if view.zed_delta.workspace_trusted {
+                            chrome.status_pass
+                        } else {
+                            chrome.status_warn
+                        }))
+                        .when(!kiosk, |el| {
+                            el.cursor_pointer().on_click(cx.listener(|this, _, _, cx| {
+                                let r1 = this.zed_delta.grant_workspace_trust(false);
+                                let r2 = this.zed_repl.grant_trust("settings", false);
+                                this.apply_action_status(r1.and(r2));
+                                cx.notify();
+                            }))
+                        })
+                        .child(if view.zed_delta.workspace_trusted {
+                            "Workspace Trust: Trusted"
+                        } else {
+                            "Workspace Trust: Untrusted (Fail-Closed)"
+                        }),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8(chrome.fg_muted))
+                        .child(format!(
+                            "Delta: {} · {} ops · Zero Zed/Delta Cloud",
+                            view.zed_delta.active_worktree_id,
+                            view.zed_delta.ops().len()
+                        )),
+                )
+                .into_any_element()
+            }
             SettingsSection::Appearance => {
                 let mut themes_grid = div().flex().flex_wrap().gap_1();
                 for tid in ThemeId::ALL {
@@ -623,6 +879,30 @@ pub fn render_settings(
                                     } else {
                                         "CVD-Safe: Off"
                                     }),
+                            )
+                            .child(
+                                div()
+                                    .id("set-zed-theme-mode")
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgba8(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8(border))
+                                    .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let res =
+                                            this.execute_palette_action("zed: cycle theme mode");
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child(format!(
+                                        "Zed Theme Mode: {}",
+                                        view.zed_delta.settings.theme.mode.label()
+                                    )),
                             )
                             .child(
                                 div()

@@ -321,6 +321,151 @@ pub fn render_thread_stage(
         composer_display
     };
 
+    let open_comments = view.zed_delta.open_comments_for_active_thread();
+    let mut delta_comments_box = div().flex().flex_col().gap_1();
+    for c in open_comments.iter().take(4) {
+        let cid = c.id;
+        delta_comments_box = delta_comments_box.child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .px_2()
+                .py_1()
+                .rounded_sm()
+                .bg(rgba8(chrome.bg_elevated))
+                .border_1()
+                .border_color(rgba8(border))
+                .text_xs()
+                .child(div().text_color(rgba8(chrome.fg_secondary)).child(format!(
+                    "{}:{} · {}: {}",
+                    c.file_path, c.line_1based, c.author, c.body
+                )))
+                .when(!kiosk, |el| {
+                    el.child(
+                        div()
+                            .id(SharedString::from(format!("delta-resolve-{cid}")))
+                            .px_1()
+                            .rounded_sm()
+                            .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                            .text_color(rgba8(chrome.accent_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let res = this.zed_delta.resolve_comment(cid, true, false);
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child("Resolve"),
+                    )
+                }),
+        );
+    }
+
+    let delta_bar = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_2()
+        .px_2()
+        .py_1()
+        .rounded_sm()
+        .bg(rgba8(chrome.bg_recessed))
+        .border_1()
+        .border_color(rgba8(border))
+        .text_xs()
+        .child(div().text_color(rgba8(chrome.fg_secondary)).child(format!(
+            "Delta · {} · {} ops · {} open comments",
+            view.zed_delta.active_worktree_id,
+            view.zed_delta.ops().len(),
+            open_comments.len()
+        )))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .when(!kiosk, |el| {
+                    el.child(
+                        div()
+                            .id("delta-btn-fork")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                            .text_color(rgba8(chrome.fg_secondary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let res = this.execute_palette_action("delta: fork worktree");
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child("Fork Worktree"),
+                    )
+                })
+                .child(
+                    div()
+                        .id("delta-btn-blame")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8(chrome.bg_elevated))
+                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                        .text_color(rgba8(chrome.fg_secondary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let res = this.execute_palette_action("delta: inspect blame");
+                            this.apply_action_status(res);
+                            cx.notify();
+                        }))
+                        .child("Agent Blame"),
+                )
+                .when(!kiosk, |el| {
+                    el.child(
+                        div()
+                            .id("delta-btn-share")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                            .text_color(rgba8(chrome.fg_secondary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let res = this.execute_palette_action("delta: share thread link");
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child("Share Link"),
+                    )
+                    .child(
+                        div()
+                            .id("delta-btn-preview")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                            .text_color(rgba8(if view.zed_delta.embedded_preview_open {
+                                chrome.accent_primary
+                            } else {
+                                chrome.fg_secondary
+                            }))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let res = this.execute_palette_action("delta: toggle preview");
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child("Preview"),
+                    )
+                }),
+        );
+
     div()
         .flex()
         .flex_col()
@@ -329,6 +474,8 @@ pub fn render_thread_stage(
         .min_h_0()
         .gap(px(gap))
         .child(header)
+        .child(delta_bar)
+        .when(!open_comments.is_empty(), |el| el.child(delta_comments_box))
         .child(artifacts_strip)
         .child(
             div()

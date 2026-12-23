@@ -25,6 +25,7 @@ pub mod terminal;
 pub mod workspace;
 pub mod zed_ai;
 pub mod zed_collab;
+pub mod zed_delta;
 pub mod zed_runtime;
 
 pub use antigravity::AntigravityDeskState;
@@ -116,6 +117,10 @@ pub use zed_ai::{
     MAX_PREDICTION_HISTORY,
 };
 pub use zed_collab::{CollabWorkbenchModel, UiCollabChannel, UiPeerPresence};
+pub use zed_delta::{
+    MAX_UI_ANCHORED_COMMENTS, MAX_UI_DELTA_OPS, MAX_UI_VIRTUAL_WORKTREES, UiAnchoredComment,
+    UiDeltaAuthor, UiDeltaOp, UiVirtualWorktree, UiZedTaskRecord, ZedDeltaWorkbench,
+};
 pub use zed_runtime::{
     DapBreakpoint, DapBreakpointKind, DapStackFrame, DapStepAction, DapVariable, DapWorkbenchModel,
     ExtensionWorkbenchModel, MAX_DEBUG_CONSOLE_LINES, MAX_REPL_OUTPUT_BYTES, RemoteSessionEntry,

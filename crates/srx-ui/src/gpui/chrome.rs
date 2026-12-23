@@ -12,6 +12,7 @@ use gpui::{
     Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, WindowControlArea, div, prelude::FluentBuilder, px,
 };
+use srx_editor::ModalEngine;
 use srx_icons::IconStyle;
 use srx_kit::WorkspaceMode;
 use std::path::Path;
@@ -708,6 +709,53 @@ pub fn render_status_bar(
                             }
                         }))
                         .child(view.shell.morph_status_chip(false)),
+                )
+                .when_some(view.workspace.active_doc.as_ref(), |el, doc| {
+                    let km = match doc.modal.mode() {
+                        srx_editor::KeymapMode::Cua => "Std",
+                        srx_editor::KeymapMode::Vim => "Vim",
+                        srx_editor::KeymapMode::Helix => "Helix",
+                    };
+                    el.child(div().text_color(rgba8(chrome.fg_secondary)).child(format!(
+                        "Ln {}, Col {} · {km}",
+                        doc.cursor_line + 1,
+                        doc.cursor_col + 1
+                    )))
+                })
+                .child(
+                    div()
+                        .id("status-zed-agent")
+                        .px_1()
+                        .rounded_sm()
+                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                        .text_color(rgba8(chrome.fg_secondary))
+                        .when(!view.shell.is_kiosk_tv(), |el| {
+                            el.cursor_pointer().on_click(cx.listener(|this, _, _, cx| {
+                                let res = this.execute_palette_action("agent: cycle profile");
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                        })
+                        .child(format!("Agent: {}", view.zed_agent.profile.label())),
+                )
+                .child(
+                    div()
+                        .id("status-zed-delta")
+                        .px_1()
+                        .rounded_sm()
+                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                        .text_color(rgba8(chrome.accent_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let res = this.execute_palette_action("zed: toggle layout style");
+                            this.apply_action_status(res);
+                            cx.notify();
+                        }))
+                        .child(format!(
+                            "Delta: {} ({} ops)",
+                            view.zed_delta.active_worktree_id,
+                            view.zed_delta.ops().len()
+                        )),
                 )
                 .child(view.shell.theme_id().slug())
                 .child("Cmd+K  Cmd+\\"),

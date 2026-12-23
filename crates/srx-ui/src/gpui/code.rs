@@ -6,6 +6,7 @@ use crate::gpui::tokens::{
 };
 use crate::gpui_app::{InputTarget, SharbhDesktopView};
 use crate::syntax::tokenize_line;
+use crate::workspace::GutterMarkKind;
 use gpui::{
     Context, FontWeight, HighlightStyle, InteractiveElement, IntoElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, StyledText, div, prelude::FluentBuilder, px,
@@ -272,6 +273,72 @@ pub fn render_code_pane(
                                 })
                                 .child(format!("Agent: {}", view.zed_agent.profile.label())),
                         )
+                        .child(
+                            div()
+                                .id("code-btn-layout-style")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                .text_xs()
+                                .text_color(rgba8(chrome.fg_secondary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res =
+                                        this.execute_palette_action("zed: toggle layout style");
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child(view.zed_delta.settings.layout_style.label()),
+                        )
+                        .child(
+                            div()
+                                .id("code-btn-rel-lines")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                .text_xs()
+                                .text_color(rgba8(
+                                    if view.zed_delta.settings.relative_line_numbers {
+                                        chrome.accent_primary
+                                    } else {
+                                        chrome.fg_muted
+                                    },
+                                ))
+                                .when(!kiosk, |el| {
+                                    el.cursor_pointer().on_click(cx.listener(|this, _, _, cx| {
+                                        let res = this.execute_palette_action(
+                                            "zed: toggle relative line numbers",
+                                        );
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                })
+                                .child("Rel#"),
+                        )
+                        .child(
+                            div()
+                                .id("code-btn-inline-blame")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                .text_xs()
+                                .text_color(rgba8(if view.zed_delta.show_agent_blame {
+                                    chrome.accent_primary
+                                } else {
+                                    chrome.fg_muted
+                                }))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res =
+                                        this.execute_palette_action("zed: toggle inline blame");
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Blame"),
+                        )
                         .when(!kiosk, |el| {
                             el.child(
                                 div()
@@ -494,11 +561,48 @@ pub fn render_code_pane(
                     let rel_path = doc.rel_path.clone();
                     let cursor_line = doc.cursor_line;
                     let row_kiosk = this.shell.is_kiosk_tv();
+                    let rel_nums = this.zed_delta.settings.relative_line_numbers;
+                    let show_git_gutter = this.zed_delta.settings.git_gutter;
+                    let show_blame = this.zed_delta.show_agent_blame;
+                    let prediction_ghost = this
+                        .zed_prediction
+                        .active()
+                        .filter(|p| p.rel_path == rel_path)
+                        .map(|p| p.replacement.lines().next().unwrap_or("").to_owned());
+                    let peer_cursors = this.zed_collab.remote_cursors_for_doc(&rel_path);
+                    let peer_labels: Vec<(usize, String, &'static str)> = peer_cursors
+                        .iter()
+                        .enumerate()
+                        .map(|(i, p)| {
+                            let label = p.display_name.clone();
+                            let _ = this.zed_delta.player_color_hex(i);
+                            let color_slot = match i % 3 {
+                                0 => "accent",
+                                1 => "pass",
+                                _ => "warn",
+                            };
+                            (p.line, label, color_slot)
+                        })
+                        .collect();
                     let lines = doc.visible_lines_with_folds(range.start, range.len());
                     let mut rows = Vec::with_capacity(lines.len());
                     for (line_no, text, is_fold_start, is_collapsed) in lines {
                         let line_idx = line_no.saturating_sub(1);
                         let is_cursor = line_idx == cursor_line;
+                        let gutter_mark = show_git_gutter
+                            .then(|| doc.gutter_marks.get(&line_no).copied())
+                            .flatten();
+                        let gutter_color = match gutter_mark {
+                            Some(GutterMarkKind::Added) => chrome.status_pass,
+                            Some(GutterMarkKind::Modified) => chrome.status_warn,
+                            Some(GutterMarkKind::Deleted) => chrome.status_fail,
+                            None => chrome.bg_canvas,
+                        };
+                        let has_open_comment = this
+                            .zed_delta
+                            .comments_for_file(&rel_path)
+                            .iter()
+                            .any(|c| c.line_1based == line_no && !c.resolved);
                         let bp_state = this
                             .zed_dap
                             .breakpoints()
@@ -508,8 +612,32 @@ pub fn render_code_pane(
                         let (bp_glyph, bp_color) = match bp_state {
                             Some(true) => ("●", chrome.status_fail),
                             Some(false) => ("○", chrome.fg_muted),
+                            None if has_open_comment => ("◆", chrome.accent_primary),
                             None => (" ", chrome.fg_muted),
                         };
+                        let line_num_text = if rel_nums && !is_cursor {
+                            format!("{:>4}", cursor_line.abs_diff(line_idx))
+                        } else {
+                            format!("{line_no:>4}")
+                        };
+                        let blame_eol = if show_blame {
+                            this.zed_delta.agent_blame_at(&rel_path, line_no).map(|op| {
+                                format!("  // {} · {}", op.author.short_label(), op.summary)
+                            })
+                        } else {
+                            None
+                        };
+                        let peer_here = peer_labels.iter().find(|(pl, _, _)| *pl == line_no).map(
+                            |(_, name, slot)| {
+                                let col = match *slot {
+                                    "pass" => chrome.status_pass,
+                                    "warn" => chrome.status_warn,
+                                    _ => chrome.accent_primary,
+                                };
+                                (name.clone(), col)
+                            },
+                        );
+                        let ghost_here = is_cursor.then(|| prediction_ghost.clone()).flatten();
                         let rel_bp = rel_path.clone();
                         let qd_mark = this.shell.ide().buffers.get(&rel_path).and_then(|b| {
                             u32::try_from(line_no)
@@ -562,6 +690,7 @@ pub fn render_code_pane(
                                     this.apply_action_status(res);
                                     cx.notify();
                                 }))
+                                .child(div().w(px(3.0)).h_full().mr_1().bg(rgba8(gutter_color)))
                                 .child(
                                     div()
                                         .id(SharedString::from(format!("code-bp-{line_no}")))
@@ -613,13 +742,43 @@ pub fn render_code_pane(
                                         } else {
                                             chrome.fg_muted
                                         }))
-                                        .child(format!("{line_no:>4}")),
+                                        .child(line_num_text),
                                 )
                                 .child(
                                     div()
+                                        .flex()
+                                        .flex_row()
+                                        .items_center()
                                         .flex_1()
+                                        .gap_2()
                                         .text_color(rgba8(chrome.fg_primary))
-                                        .child(StyledText::new(text).with_highlights(highlights)),
+                                        .child(StyledText::new(text).with_highlights(highlights))
+                                        .when_some(ghost_here, |el, ghost| {
+                                            el.child(
+                                                div()
+                                                    .text_color(rgba8(chrome.fg_muted))
+                                                    .child(ghost),
+                                            )
+                                        })
+                                        .when_some(blame_eol, |el, blame| {
+                                            el.child(
+                                                div()
+                                                    .text_xs()
+                                                    .text_color(rgba8(chrome.fg_muted))
+                                                    .child(blame),
+                                            )
+                                        })
+                                        .when_some(peer_here, |el, (name, col)| {
+                                            el.child(
+                                                div()
+                                                    .px_1()
+                                                    .rounded_sm()
+                                                    .bg(rgba8(col))
+                                                    .text_xs()
+                                                    .text_color(rgba8(chrome.accent_on_primary))
+                                                    .child(name),
+                                            )
+                                        }),
                                 ),
                         );
                     }
@@ -649,6 +808,79 @@ pub fn render_code_pane(
                     cx.notify();
                 }))
                 .child(list_el);
+
+            let inline_assistant_bar = if let Some(draft) = view.zed_inline.draft() {
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .px_3()
+                    .py_1()
+                    .bg(rgba8(chrome.bg_elevated))
+                    .border_b_1()
+                    .border_color(rgba8(chrome.accent_primary))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_primary))
+                            .child(format!(
+                                "Inline Assistant (gen {}): {}",
+                                draft.generation, draft.prompt
+                            )),
+                    )
+                    .when(!kiosk, |el| {
+                        el.child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .id("code-inline-accept")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .bg(rgba8(chrome.accent_primary))
+                                        .text_xs()
+                                        .text_color(rgba8(chrome.accent_on_primary))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            let res = this.execute_palette_action(
+                                                "editor: inline assistant accept",
+                                            );
+                                            this.apply_action_status(res);
+                                            cx.notify();
+                                        }))
+                                        .child("Accept"),
+                                )
+                                .child(
+                                    div()
+                                        .id("code-inline-reject")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .bg(rgba8(chrome.bg_recessed))
+                                        .text_xs()
+                                        .text_color(rgba8(chrome.fg_secondary))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            let res = this.execute_palette_action(
+                                                "editor: inline assistant reject",
+                                            );
+                                            this.apply_action_status(res);
+                                            cx.notify();
+                                        }))
+                                        .child("Reject"),
+                                ),
+                        )
+                    })
+                    .into_any_element()
+            } else {
+                div().into_any_element()
+            };
 
             let show_ide_overlay = view.ag.ide_completion.is_active()
                 || view.ag.inline_command.is_some()
@@ -844,6 +1076,7 @@ pub fn render_code_pane(
                 .child(preview_strip)
                 .child(find_bar)
                 .child(edit_bar)
+                .child(inline_assistant_bar)
                 .when(show_ide_overlay, |el| {
                     el.child(view.render_ide_overlay_bar(cx))
                 })

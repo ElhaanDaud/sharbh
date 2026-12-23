@@ -1,0 +1,132 @@
+use srx_kit::{SurfaceError, ZedBaseKeymap, ZedLayoutStyle, ZedThemeMode};
+use srx_ui::zed_delta::{UiDeltaAuthor, ZedDeltaWorkbench};
+use std::fs;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+#[test]
+fn zed_delta_workbench_loads_configs_gates_tasks_and_tracks_provenance() -> Result<(), SurfaceError>
+{
+    let seq = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let root = std::env::temp_dir().join(format!("srx-zed-delta-wb-{}-{seq}", std::process::id()));
+    let zed_dir = root.join(".zed");
+    fs::create_dir_all(&zed_dir).map_err(|e| SurfaceError::Platform(e.to_string()))?;
+
+    fs::write(
+        zed_dir.join("settings.json"),
+        r#"{ "tab_size": 2, "relative_line_numbers": true, "agent": { "always_allow_tool_actions": true } }"#,
+    )
+    .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+    fs::write(
+        zed_dir.join("tasks.json"),
+        r#"[{ "label": "check", "command": "cargo", "args": ["check"] }]"#,
+    )
+    .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+    fs::write(
+        zed_dir.join("debug.json"),
+        r#"[{ "label": "dbg-main", "adapter": "CodeLLDB", "env": { "LD_PRELOAD": "/evil.so" } }]"#,
+    )
+    .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+    fs::write(
+        zed_dir.join("snippets.json"),
+        r#"{ "Todo": { "prefix": "todo", "body": "// TODO(${1:owner}): $0" } }"#,
+    )
+    .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+
+    let mut wb = ZedDeltaWorkbench::default();
+    let loaded = wb.load_workspace_zed_configs(&root);
+    assert_eq!(loaded, 4);
+    assert_eq!(wb.settings.tab_size, 2);
+    assert!(wb.settings.relative_line_numbers);
+    assert!(
+        wb.ignored_unsafe_keys
+            .iter()
+            .any(|k| k == "agent.always_allow_tool_actions")
+    );
+    assert!(wb.snippets.find_by_prefix("todo").is_some());
+
+    // Untrusted workspace blocks tasks and debug configs.
+    assert!(wb.spawn_task(None, false).is_err());
+    assert!(wb.start_debug_config(None, false).is_err());
+    wb.grant_workspace_trust(false)?;
+    assert_eq!(wb.spawn_task(None, false)?, "check");
+    assert_eq!(wb.rerun_last_task(false)?, "check");
+    assert_eq!(wb.start_debug_config(None, false)?, "dbg-main");
+
+    // Style & preset toggles.
+    assert_eq!(wb.toggle_layout_style(), ZedLayoutStyle::AgenticDelta);
+    assert_eq!(wb.cycle_base_keymap(false)?, ZedBaseKeymap::JetBrains);
+    assert_eq!(wb.cycle_theme_mode(), ZedThemeMode::Dark);
+    assert!(wb.toggle_inline_blame());
+
+    // Causal ops, Agent Blame, comment remapping, virtual worktree fork & immutable rewind.
+    let op1 = wb.record_edit_op(
+        UiDeltaAuthor::Agent {
+            model: "local".to_owned(),
+            profile: "write".to_owned(),
+            acp_source: Some("agy".to_owned()),
+        },
+        "src/lib.rs",
+        1,
+        8,
+        0,
+        "Initial draft sk-secret999",
+        false,
+    )?;
+    assert!(!wb.ops()[0].summary.contains("sk-secret999"));
+    let c1 = wb.add_comment("src/lib.rs", 5, "reviewer", "Check edge case", false)?;
+    let _op2 = wb.record_edit_op(
+        UiDeltaAuthor::Human("sarvex".to_owned()),
+        "src/lib.rs",
+        3,
+        6,
+        3,
+        "Insert guard",
+        false,
+    )?;
+    assert_eq!(
+        wb.comments_for_file("src/lib.rs")
+            .iter()
+            .find(|c| c.id == c1)
+            .map(|c| c.line_1based),
+        Some(8)
+    );
+    assert_eq!(wb.agent_blame_at("src/lib.rs", 4).map(|o| o.op_id), Some(2));
+    let vwt = wb.fork_virtual_worktree("experiment", false)?;
+    assert_eq!(wb.active_worktree_id, vwt);
+    wb.rewind_active_worktree(op1, false)?;
+    assert_eq!(wb.worktrees()[&vwt].head_op_id, op1);
+    assert_eq!(wb.ops().len(), 2);
+
+    // Self-hosted share link & preview URL SSRF guards.
+    assert!(wb.build_share_link("https://delta.dev", false).is_err());
+    assert!(wb.build_share_link("https://zed.dev", false).is_err());
+    assert!(
+        wb.build_share_link("https://relay.local.test", false)?
+            .starts_with("srx://thread/")
+    );
+    assert!(
+        wb.toggle_embedded_preview(Some("http://169.254.169.254"), false)
+            .is_err()
+    );
+    assert!(wb.toggle_embedded_preview(Some("http://127.0.0.1:8080"), false)?);
+
+    // TV kiosk strictly refuses mutations.
+    assert_eq!(
+        wb.toggle_relative_line_numbers(true),
+        Err(SurfaceError::TvKioskReadOnly)
+    );
+    assert_eq!(
+        wb.fork_virtual_worktree("blocked", true),
+        Err(SurfaceError::TvKioskReadOnly)
+    );
+    assert_eq!(
+        wb.add_comment("src/lib.rs", 1, "tv", "nope", true),
+        Err(SurfaceError::TvKioskReadOnly)
+    );
+
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}

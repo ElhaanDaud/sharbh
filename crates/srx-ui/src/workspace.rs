@@ -5,12 +5,13 @@ use crate::security::{MAX_MARKDOWN_PREVIEW_BYTES, PreviewRenderOutput, PreviewRe
 use srx_editor::search_workspace_fs;
 use srx_editor::{
     BoundedFallbackHighlighter, ByteOffset, CursorSelection, DEFAULT_SYNTECT_MAX_LINE_BYTES,
-    DefaultModalEngine, EditorDiagnostic, FoldIndex, GitIgnoreRules, KeymapMode, LineEnding,
-    ModalEngine, ModalKey, ModalOutcome, MultiBuffer, MultiCursorState, ReplaceOptions,
-    ReplaceReport, RopeBuffer, SearchMatch, SearchQuery, SyntaxFallback, TextBuffer, TextEdit,
-    TokenQuality, TokenSpan, TokenStore, UndoTree, WorkspaceSearchConfig, WorkspaceSearchMatch,
-    WorkspaceSearchStats, auto_close_pair, compute_auto_indent, find_matching_bracket,
-    is_likely_binary, scope_id_for_name, score_fuzzy, search_buffer,
+    DefaultModalEngine, DiffOp, EditorDiagnostic, FoldIndex, GitIgnoreRules, KeymapMode,
+    LineEnding, ModalEngine, ModalKey, ModalOutcome, ModelineSettings, MultiBuffer,
+    MultiCursorState, ReplaceOptions, ReplaceReport, RopeBuffer, SearchMatch, SearchQuery,
+    SyntaxFallback, TextBuffer, TextEdit, TokenQuality, TokenSpan, TokenStore, UndoTree,
+    WorkspaceSearchConfig, WorkspaceSearchMatch, WorkspaceSearchStats, auto_close_pair,
+    compute_auto_indent, compute_line_diff, find_matching_bracket, is_likely_binary,
+    parse_modeline, scope_id_for_name, score_fuzzy, search_buffer,
 };
 use srx_kit::{SurfaceError, WorkspaceSplitState};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
@@ -490,6 +491,14 @@ impl WorkspaceExplorer {
     }
 }
 
+/// Inline Git gutter diff mark computed against the file's baseline bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GutterMarkKind {
+    Added,
+    Modified,
+    Deleted,
+}
+
 /// Active desktop editor document backed by `srx_editor::RopeBuffer`.
 #[derive(Debug, Clone)]
 pub struct EditorDocument {
@@ -507,6 +516,8 @@ pub struct EditorDocument {
     pub modal: DefaultModalEngine,
     pub token_store: TokenStore,
     pub diagnostics: Vec<EditorDiagnostic>,
+    pub modeline: Option<ModelineSettings>,
+    pub gutter_marks: BTreeMap<usize, GutterMarkKind>,
     edit_ts_seq: u64,
 }
 
@@ -525,6 +536,12 @@ impl EditorDocument {
                 "non-UTF8 file cannot open in editor '{rel_path}': {e}"
             ))
         })?;
+        let text_preview = String::from_utf8_lossy(&bytes);
+        let all_lines: Vec<&str> = text_preview.lines().collect();
+        let head_end = all_lines.len().min(5);
+        let tail_start = all_lines.len().saturating_sub(5);
+        let parsed_modeline = parse_modeline(&all_lines[..head_end], &all_lines[tail_start..]);
+        let modeline = (parsed_modeline != ModelineSettings::default()).then_some(parsed_modeline);
         let mut doc = Self {
             rel_path: rel_path.to_owned(),
             buffer,
@@ -540,6 +557,8 @@ impl EditorDocument {
             modal: DefaultModalEngine::new(),
             token_store: TokenStore::new(),
             diagnostics: Vec::new(),
+            modeline,
+            gutter_marks: BTreeMap::new(),
             edit_ts_seq: 1,
         };
         doc.refresh_derived();
@@ -581,6 +600,44 @@ impl EditorDocument {
         }
         store.apply_tokens(rev, TokenQuality::Heuristic, &spans);
         self.token_store = store;
+
+        let mut marks = BTreeMap::new();
+        let cur_len = self.buffer.len_bytes().0 as usize;
+        if self.original_bytes.len() <= 256 * 1024
+            && cur_len <= 256 * 1024
+            && let Ok(cur_text) = self
+                .buffer
+                .slice_utf8(ByteOffset(0)..ByteOffset(cur_len as u64))
+        {
+            let orig_text = String::from_utf8_lossy(&self.original_bytes);
+            if orig_text != cur_text {
+                let report = compute_line_diff(&orig_text, &cur_text);
+                for hunk in report.hunks {
+                    let has_del = hunk.lines.iter().any(|l| l.op == DiffOp::Delete);
+                    let has_ins = hunk.lines.iter().any(|l| l.op == DiffOp::Insert);
+                    if has_ins {
+                        for line in hunk.lines {
+                            if line.op == DiffOp::Insert
+                                && let Some(ln) = line.new_line
+                            {
+                                marks.insert(
+                                    ln as usize,
+                                    if has_del {
+                                        GutterMarkKind::Modified
+                                    } else {
+                                        GutterMarkKind::Added
+                                    },
+                                );
+                            }
+                        }
+                    } else if has_del {
+                        let ln = hunk.new_start.max(1) as usize;
+                        marks.insert(ln, GutterMarkKind::Deleted);
+                    }
+                }
+            }
+        }
+        self.gutter_marks = marks;
     }
 
     /// Returns syntax highlight token spans intersecting `line_idx` (`0`-based).

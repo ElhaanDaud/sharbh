@@ -863,8 +863,21 @@ fn render_agents_body(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgba8(chrome.fg_primary))
-                    .child("Zed Workbench"),
+                    .child("Zed & Delta Workbench"),
             )
+            .child(div().text_color(rgba8(chrome.fg_secondary)).child(format!(
+                "Keymap: {} · Theme: {} · Snippets: {}",
+                view.zed_delta.settings.base_keymap.label(),
+                view.zed_delta.settings.theme.mode.label(),
+                view.zed_delta.snippets.entries().len()
+            )))
+            .child(div().text_color(rgba8(chrome.fg_secondary)).child(format!(
+                "Delta: {} · {} ops · {} vwt · {} comments",
+                view.zed_delta.settings.layout_style.label(),
+                view.zed_delta.ops().len(),
+                view.zed_delta.worktrees().len(),
+                view.zed_delta.open_comments_for_active_thread().len()
+            )))
             .child(
                 div()
                     .flex()
@@ -981,7 +994,135 @@ fn render_agents_body(
                                 )
                             }),
                     ),
-            ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(div().text_color(rgba8(chrome.fg_secondary)).child(format!(
+                        "Tasks: {} · Debug: {} · {}",
+                        view.zed_delta.tasks.len(),
+                        view.zed_delta.debug_configs.len(),
+                        if view.zed_delta.workspace_trusted {
+                            "Trusted"
+                        } else {
+                            "Untrusted"
+                        }
+                    )))
+                    .when(!kiosk, |el| {
+                        el.child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .id("insp-zed-trust")
+                                        .px_1()
+                                        .rounded_sm()
+                                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                        .text_color(rgba8(chrome.accent_primary))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            let res = this.zed_delta.grant_workspace_trust(false);
+                                            this.apply_action_status(res);
+                                            cx.notify();
+                                        }))
+                                        .child("Trust"),
+                                )
+                                .child(
+                                    div()
+                                        .id("insp-zed-task")
+                                        .px_1()
+                                        .rounded_sm()
+                                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                        .text_color(rgba8(chrome.accent_primary))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            let res = this.execute_palette_action("task: spawn");
+                                            this.apply_action_status(res);
+                                            cx.notify();
+                                        }))
+                                        .child("Run Task"),
+                                )
+                                .child(
+                                    div()
+                                        .id("insp-zed-debug")
+                                        .px_1()
+                                        .rounded_sm()
+                                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                        .text_color(rgba8(chrome.accent_primary))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            let res =
+                                                this.execute_palette_action("debugger: start");
+                                            this.apply_action_status(res);
+                                            cx.notify();
+                                        }))
+                                        .child("Debug F4"),
+                                ),
+                        )
+                    }),
+            )
+            .when(!kiosk, |el| {
+                el.child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .child(
+                            div()
+                                .id("insp-delta-fork")
+                                .px_1()
+                                .rounded_sm()
+                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                .text_color(rgba8(chrome.accent_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.execute_palette_action("delta: fork worktree");
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Fork"),
+                        )
+                        .child(
+                            div()
+                                .id("insp-delta-comment")
+                                .px_1()
+                                .rounded_sm()
+                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                .text_color(rgba8(chrome.accent_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.execute_palette_action("delta: add comment");
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Comment"),
+                        )
+                        .child(
+                            div()
+                                .id("insp-delta-share")
+                                .px_1()
+                                .rounded_sm()
+                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                .text_color(rgba8(chrome.accent_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res =
+                                        this.execute_palette_action("delta: share thread link");
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Share"),
+                        ),
+                )
+            }),
     );
     col
 }
