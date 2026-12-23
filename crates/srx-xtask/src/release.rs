@@ -1110,7 +1110,7 @@ fn print_usage() {
     println!(
         "  dist [--out <dir>] [--triple <t>]... [--host-only] [--strict-all] [--profile dist|release] [--skip-manifests] [--skip-relay] [--publish] [--draft] [--dry-run]"
     );
-    println!("  assemble [--out <dir>] [--bundle] [--dry-run]");
+    println!("  assemble [--out <dir>] [--bundle] [--bench-receipt <path>] [--dry-run]");
     println!(
         "  attest [--out <dir>] [--verify-only] [--sigstore] [--signing-key-hex-env <VAR> | --ephemeral-test-key] [--dry-run]"
     );
@@ -1854,11 +1854,65 @@ fn publish_release_dir(
     Ok(())
 }
 
+const MAX_BENCH_RECEIPT_BYTES: u64 = 1_048_576;
+
+fn stage_bench_receipt(src: &Path, out_dir: &Path, version: &str) -> Result<PathBuf, String> {
+    let meta = fs::symlink_metadata(src)
+        .map_err(|e| format!("Cannot inspect bench receipt {}: {e}", src.display()))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!(
+            "Refusing symlink or non-regular bench receipt {}",
+            src.display()
+        ));
+    }
+    if meta.len() > MAX_BENCH_RECEIPT_BYTES {
+        return Err(format!(
+            "Bench receipt {} exceeds {MAX_BENCH_RECEIPT_BYTES} byte limit.",
+            src.display()
+        ));
+    }
+    let text = fs::read_to_string(src)
+        .map_err(|e| format!("Cannot read bench receipt {}: {e}", src.display()))?;
+    let val = crate::bench::parse_json(&text)
+        .map_err(|e| format!("Invalid JSON in bench receipt {}: {e}", src.display()))?;
+    let crate::bench::JsonVal::Obj(map) = val else {
+        return Err(format!(
+            "Bench receipt {} must be a JSON object.",
+            src.display()
+        ));
+    };
+    match map.get("schema") {
+        Some(crate::bench::JsonVal::Str(s)) if s == "sharbh.bench-hooks/v1" => {}
+        _ => {
+            return Err(format!(
+                "Bench receipt {} must have schema 'sharbh.bench-hooks/v1'.",
+                src.display()
+            ));
+        }
+    }
+    match map.get("passed") {
+        Some(crate::bench::JsonVal::Bool(true)) => {}
+        _ => {
+            return Err(format!(
+                "Bench receipt {} must have passed=true.",
+                src.display()
+            ));
+        }
+    }
+    fs::create_dir_all(out_dir).map_err(|e| format!("Cannot create {}: {e}", out_dir.display()))?;
+    let dst = out_dir.join(format!("bench-hooks-v{version}.json"));
+    if fs::canonicalize(src).ok() != fs::canonicalize(&dst).ok() {
+        package::copy_file(src, &dst)?;
+    }
+    Ok(dst)
+}
+
 fn cmd_assemble(repo_root: &Path, args: &[String]) -> Result<(), String> {
     let version = dispatch::read_version(repo_root)?;
     let mut out_dir = repo_root.join("dist").join(format!("v{version}"));
     let mut bundle = false;
     let mut dry_run = false;
+    let mut bench_receipt: Option<PathBuf> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -1867,11 +1921,27 @@ fn cmd_assemble(repo_root: &Path, args: &[String]) -> Result<(), String> {
                 let raw = next_val(args, &mut i, "--out")?;
                 out_dir = package::resolve_abs_path(Path::new(raw))?;
             }
+            "--bench-receipt" => {
+                let raw = next_val(args, &mut i, "--bench-receipt")?;
+                bench_receipt = Some(package::resolve_abs_path(Path::new(raw))?);
+            }
             "--bundle" => bundle = true,
             "--dry-run" => dry_run = true,
             other => return Err(format!("Unknown release assemble argument '{other}'.")),
         }
         i += 1;
+    }
+
+    if let Some(ref src) = bench_receipt {
+        if dry_run {
+            println!(
+                "[dry-run] Would validate and stage bench receipt {} -> {}/bench-hooks-v{version}.json",
+                src.display(),
+                out_dir.display()
+            );
+        } else {
+            stage_bench_receipt(src, &out_dir, &version)?;
+        }
     }
 
     if bundle {

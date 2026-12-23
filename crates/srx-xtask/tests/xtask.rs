@@ -1709,6 +1709,139 @@ fn bench_hooks_json_and_cli_validation() {
 }
 
 #[test]
+fn bench_hooks_out_and_release_assemble_receipt() {
+    use srx_xtask::bench::{
+        BenchHooksOpts, BenchHooksReport, parse_hooks_args, parse_json, write_hooks_receipt,
+    };
+    use srx_xtask::release::{self, verify_release_dir};
+
+    assert_eq!(
+        parse_hooks_args(&[]),
+        Ok(BenchHooksOpts {
+            as_json: false,
+            skip_build: false,
+            out_path: None,
+        })
+    );
+    assert_eq!(
+        parse_hooks_args(&[
+            "--json".to_owned(),
+            "--skip-build".to_owned(),
+            "--out".to_owned(),
+            "/tmp/a.json".to_owned(),
+        ]),
+        Ok(BenchHooksOpts {
+            as_json: true,
+            skip_build: true,
+            out_path: Some(PathBuf::from("/tmp/a.json")),
+        })
+    );
+    assert_eq!(
+        parse_hooks_args(&["--out=/tmp/b.json".to_owned()]),
+        Ok(BenchHooksOpts {
+            as_json: false,
+            skip_build: false,
+            out_path: Some(PathBuf::from("/tmp/b.json")),
+        })
+    );
+    assert!(parse_hooks_args(&["--out".to_owned()]).is_err());
+    assert!(parse_hooks_args(&["--out=".to_owned()]).is_err());
+    assert!(parse_hooks_args(&["--unknown".to_owned()]).is_err());
+
+    let dir = temp_dir("bench-hooks-assemble");
+    seed_valid_repo(&dir);
+    let receipt_path = dir.join("tmp-receipt/bench-hooks.json");
+    let report = BenchHooksReport {
+        hello_tax_tokens: 42,
+        hello_tax_limit: 1_000,
+        cold_start_ms: 18,
+        verify_self_test: "pass".to_owned(),
+        interop_ademark: "not_installed_interop",
+        interop_ade_bench: "not_installed_interop",
+        interop_adebench: "detected",
+        passed: true,
+    };
+    assert!(write_hooks_receipt(&receipt_path, &report).is_ok());
+    let written =
+        fs::read_to_string(&receipt_path).unwrap_or_else(|e| panic!("read receipt: {e}"));
+    assert!(written.ends_with('\n'));
+    assert!(written.contains("\"schema\":\"sharbh.bench-hooks/v1\""));
+    assert!(parse_json(&written).is_ok());
+
+    #[cfg(unix)]
+    {
+        let sym_target = dir.join("sym-receipt.json");
+        std::os::unix::fs::symlink(&receipt_path, &sym_target)
+            .unwrap_or_else(|e| panic!("symlink: {e}"));
+        assert!(write_hooks_receipt(&sym_target, &report).is_err());
+    }
+
+    let out_dir = dir.join("dist/v0.0.1");
+    let assemble_res = release::run(
+        &dir,
+        &[
+            "assemble".to_owned(),
+            "--out".to_owned(),
+            out_dir.to_string_lossy().into_owned(),
+            "--bench-receipt".to_owned(),
+            receipt_path.to_string_lossy().into_owned(),
+        ],
+    );
+    assert!(assemble_res.is_ok(), "assemble failed: {assemble_res:?}");
+
+    let staged = out_dir.join("bench-hooks-v0.0.1.json");
+    assert!(staged.is_file());
+    let yaml = fs::read_to_string(out_dir.join("release-manifest.yaml"))
+        .unwrap_or_else(|e| panic!("read release-manifest.yaml: {e}"));
+    assert!(yaml.contains("name: \"bench-hooks-v0.0.1.json\""));
+    assert!(yaml.contains("kind: \"bench-receipt\""));
+    let sums = fs::read_to_string(out_dir.join("SHA256SUMS"))
+        .unwrap_or_else(|e| panic!("read SHA256SUMS: {e}"));
+    assert!(sums.contains("bench-hooks-v0.0.1.json"));
+    let rel_json = fs::read_to_string(out_dir.join("release-v0.0.1.json"))
+        .unwrap_or_else(|e| panic!("read release-v0.0.1.json: {e}"));
+    assert!(!rel_json.contains("bench-hooks-v0.0.1.json"));
+    assert!(verify_release_dir(&out_dir, false, None).is_ok());
+
+    let bad_passed = dir.join("bad-passed.json");
+    let mut failed_report = report.clone();
+    failed_report.passed = false;
+    assert!(write_hooks_receipt(&bad_passed, &failed_report).is_ok());
+    assert!(
+        release::run(
+            &dir,
+            &[
+                "assemble".to_owned(),
+                "--out".to_owned(),
+                dir.join("dist-bad-1").to_string_lossy().into_owned(),
+                "--bench-receipt".to_owned(),
+                bad_passed.to_string_lossy().into_owned(),
+            ],
+        )
+        .is_err()
+    );
+
+    let bad_schema = dir.join("bad-schema.json");
+    fs::write(&bad_schema, r#"{"schema":"other/v1","passed":true}"#)
+        .unwrap_or_else(|e| panic!("write bad_schema: {e}"));
+    assert!(
+        release::run(
+            &dir,
+            &[
+                "assemble".to_owned(),
+                "--out".to_owned(),
+                dir.join("dist-bad-2").to_string_lossy().into_owned(),
+                "--bench-receipt".to_owned(),
+                bad_schema.to_string_lossy().into_owned(),
+            ],
+        )
+        .is_err()
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn release_verify_validates_checksums_magic_bytes_and_catches_tampering() {
     use srx_xtask::package::manifests;
     use srx_xtask::release::verify_release_dir;

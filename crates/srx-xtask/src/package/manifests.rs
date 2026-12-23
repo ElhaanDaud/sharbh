@@ -364,6 +364,8 @@ fn classify_artifact(name: &str) -> (&'static str, &'static str) {
         "fonts-archive"
     } else if name.starts_with("sharbh-relay-") {
         "relay-archive"
+    } else if name.starts_with("bench-hooks-") && name.ends_with(".json") {
+        "bench-receipt"
     } else if name.starts_with("Containerfile") {
         "containerfile"
     } else if name.ends_with(".tar.gz") || name.ends_with(".tar.zst") || name.ends_with(".zip") {

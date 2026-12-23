@@ -117,6 +117,12 @@ jobs:
           --skip-fonts
           --out dist/v${{ needs.plan.outputs.version }}
 
+      - name: Emit bench-hooks receipt (Bucket D) for signed release bundle
+        run: >
+          cargo xtask bench hooks
+          --json
+          --out dist/v${{ needs.plan.outputs.version }}/bench-hooks-v${{ needs.plan.outputs.version }}.json
+
       - name: Upload Linux and Windows artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

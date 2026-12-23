@@ -333,6 +333,35 @@ fn bench_receipt_rejects_bad_schema_bidi_and_symlinks() {
     .unwrap_or_else(|e| panic!("write good: {e}"));
     assert!(load_bench_receipt(&good).is_ok());
 
+    let enum_good = dir.join("enum-good.json");
+    std::fs::write(
+        &enum_good,
+        r#"{"schema":"sharbh.bench-hooks/v1","bucket":"Deterministic","hello_tax_tokens":42,"hello_tax_limit":1000,"cold_start_ms":18,"verify_self_test":"pass","interop_runners":{"ademark":"not_installed_interop","ade_bench":"not_installed_interop","adebench":"detected"},"passed":true}"#,
+    )
+    .unwrap_or_else(|e| panic!("write enum_good: {e}"));
+    let decoded =
+        load_bench_receipt(&enum_good).unwrap_or_else(|e| panic!("load enum_good failed: {e}"));
+    assert!(decoded.verify_self_test);
+    assert!(!decoded.ademark);
+    assert!(!decoded.ade_bench);
+    assert!(decoded.adebench);
+
+    let bad_verify_enum = dir.join("bad-verify-enum.json");
+    std::fs::write(
+        &bad_verify_enum,
+        r#"{"schema":"sharbh.bench-hooks/v1","bucket":"Deterministic","hello_tax_tokens":42,"hello_tax_limit":1000,"cold_start_ms":18,"verify_self_test":"maybe","interop_runners":{"ademark":"not_installed_interop","ade_bench":"not_installed_interop","adebench":"detected"},"passed":true}"#,
+    )
+    .unwrap_or_else(|e| panic!("write bad_verify_enum: {e}"));
+    assert!(load_bench_receipt(&bad_verify_enum).is_err());
+
+    let bad_runner_enum = dir.join("bad-runner-enum.json");
+    std::fs::write(
+        &bad_runner_enum,
+        r#"{"schema":"sharbh.bench-hooks/v1","bucket":"Deterministic","hello_tax_tokens":42,"hello_tax_limit":1000,"cold_start_ms":18,"verify_self_test":"pass","interop_runners":{"ademark":"yes","ade_bench":"not_installed_interop","adebench":"detected"},"passed":true}"#,
+    )
+    .unwrap_or_else(|e| panic!("write bad_runner_enum: {e}"));
+    assert!(load_bench_receipt(&bad_runner_enum).is_err());
+
     #[cfg(unix)]
     {
         let sym = dir.join("sym-bench.json");

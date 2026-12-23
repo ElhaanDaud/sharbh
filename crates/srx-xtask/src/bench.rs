@@ -364,21 +364,9 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
             }
         }
         "hooks" => {
-            let mut as_json = false;
-            let mut skip_build = false;
-            for arg in &args[1..] {
-                match arg.as_str() {
-                    "--json" => as_json = true,
-                    "--skip-build" => skip_build = true,
-                    other => {
-                        return Err(format!(
-                            "Unknown flag '{other}' for bench hooks. Use --json or --skip-build."
-                        ));
-                    }
-                }
-            }
-            let report = run_bench_hooks(repo_root, skip_build)?;
-            if as_json {
+            let opts = parse_hooks_args(&args[1..])?;
+            let report = run_bench_hooks(repo_root, opts.skip_build)?;
+            if opts.as_json {
                 println!("{}", format_hooks_json(&report));
             } else {
                 println!(
@@ -393,16 +381,18 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
                     report.interop_adebench,
                 );
             }
-            if report.passed {
-                Ok(())
-            } else {
-                Err("Out-of-process benchmark hook verification failed.".to_owned())
+            if !report.passed {
+                return Err("Out-of-process benchmark hook verification failed.".to_owned());
             }
+            if let Some(ref out_path) = opts.out_path {
+                write_hooks_receipt(out_path, &report)?;
+            }
+            Ok(())
         }
         "soak" => crate::soak::run(repo_root, &args[1..]),
         "-h" | "--help" | "help" => {
             println!(
-                "Usage:\n  cargo xtask bench local-16gb [--engine <llama-server|mlx-lm|srx-llm-local>] [--model <path>] [--worker-bin <path>] [--srx-llm-bin <path>] [--endpoint <url>] [--duration-secs <u64>] [--corpus <path>] [--calibration-file <path>] [--kv-quant <f16|q8_0|q4_0>] [--with-cargo-check|--no-cargo-check] [--erase-slots|--no-erase-slots] [--probe-cancel|--no-probe-cancel]\n  cargo xtask bench parity --candidate <report.json> --baseline <report.json>\n  cargo xtask bench hooks [--json] [--skip-build]\n  cargo xtask bench soak [--mode <smoke|soak-72h>] [--cycles <u32>] [--duration-secs <u64>] [--ops-per-cycle <u32>] [--sample-interval-secs <u64>] [--skip-build] [--json] [--out <path>]"
+                "Usage:\n  cargo xtask bench local-16gb [--engine <llama-server|mlx-lm|srx-llm-local>] [--model <path>] [--worker-bin <path>] [--srx-llm-bin <path>] [--endpoint <url>] [--duration-secs <u64>] [--corpus <path>] [--calibration-file <path>] [--kv-quant <f16|q8_0|q4_0>] [--with-cargo-check|--no-cargo-check] [--erase-slots|--no-erase-slots] [--probe-cancel|--no-probe-cancel]\n  cargo xtask bench parity --candidate <report.json> --baseline <report.json>\n  cargo xtask bench hooks [--json] [--skip-build] [--out <path>]\n  cargo xtask bench soak [--mode <smoke|soak-72h>] [--cycles <u32>] [--duration-secs <u64>] [--ops-per-cycle <u32>] [--sample-interval-secs <u64>] [--skip-build] [--json] [--out <path>]"
             );
             Ok(())
         }
@@ -410,6 +400,104 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
             "Unknown bench subcommand '{other}'. Use local-16gb, parity, hooks, or soak."
         )),
     }
+}
+
+/// Parsed CLI flags for `cargo xtask bench hooks`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BenchHooksOpts {
+    pub as_json: bool,
+    pub skip_build: bool,
+    pub out_path: Option<PathBuf>,
+}
+
+/// Parses CLI arguments for `cargo xtask bench hooks [--json] [--skip-build] [--out <path>]`.
+pub fn parse_hooks_args(args: &[String]) -> Result<BenchHooksOpts, String> {
+    let mut as_json = false;
+    let mut skip_build = false;
+    let mut out_path = None;
+    let mut i = 0usize;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if arg == "--json" {
+            as_json = true;
+        } else if arg == "--skip-build" {
+            skip_build = true;
+        } else if arg == "--out" {
+            let val = args
+                .get(i + 1)
+                .ok_or_else(|| "Missing path value for --out.".to_owned())?;
+            if val.is_empty() {
+                return Err("Empty path value for --out.".to_owned());
+            }
+            out_path = Some(PathBuf::from(val));
+            i += 1;
+        } else if let Some(val) = arg.strip_prefix("--out=") {
+            if val.is_empty() {
+                return Err("Empty path value for --out.".to_owned());
+            }
+            out_path = Some(PathBuf::from(val));
+        } else {
+            return Err(format!(
+                "Unknown flag '{arg}' for bench hooks. Use --json, --skip-build, or --out <path>."
+            ));
+        }
+        i += 1;
+    }
+    Ok(BenchHooksOpts {
+        as_json,
+        skip_build,
+        out_path,
+    })
+}
+
+/// Atomically writes a [`BenchHooksReport`] receipt JSON file, refusing symlink or non-file targets.
+pub fn write_hooks_receipt(out_path: &Path, report: &BenchHooksReport) -> Result<(), String> {
+    match std::fs::symlink_metadata(out_path) {
+        Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_file() => {
+            return Err(format!(
+                "Refusing to overwrite symlink or non-regular file {}",
+                out_path.display()
+            ));
+        }
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("Cannot stat {}: {e}", out_path.display())),
+    }
+    if let Some(parent) = out_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
+    }
+    let parent = out_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let seq = TEMP_DIR_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp_path = parent.join(format!(".bench-hooks.tmp.{}.{seq}", std::process::id()));
+    let content = format!("{}\n", format_hooks_json(report));
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp_path)
+        .map_err(|e| format!("Cannot create {}: {e}", tmp_path.display()))?;
+    if let Err(e) = file
+        .write_all(content.as_bytes())
+        .and_then(|()| file.sync_all())
+    {
+        drop(file);
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(format!("Cannot write {}: {e}", tmp_path.display()));
+    }
+    drop(file);
+    std::fs::rename(&tmp_path, out_path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp_path);
+        format!(
+            "Cannot rename {} to {}: {e}",
+            tmp_path.display(),
+            out_path.display()
+        )
+    })
 }
 
 /// Summary of out-of-process `Bucket D` benchmark hook probes (`V-TEST-26`, `V-AGT-01`).

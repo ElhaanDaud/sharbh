@@ -1712,7 +1712,7 @@ fn bench_receipt_activates_benchmarks_and_labs_routes() {
     assert!(!labs_html.contains("style=\""));
 
     let receipt_path = dir.join("bench-hooks.json");
-    let receipt_json = r#"{"schema":"sharbh.bench-hooks/v1","bucket":"Deterministic","hello_tax_tokens":1840,"hello_tax_limit":2500,"cold_start_ms":87,"verify_self_test":true,"interop_runners":{"ademark":true,"ade_bench":false,"adebench":false},"passed":true}"#;
+    let receipt_json = r#"{"schema":"sharbh.bench-hooks/v1","bucket":"Deterministic","hello_tax_tokens":1840,"hello_tax_limit":2500,"cold_start_ms":87,"verify_self_test":"pass","interop_runners":{"ademark":"detected","ade_bench":"not_installed_interop","adebench":"not_installed_interop"},"passed":true}"#;
     fs::write(&receipt_path, receipt_json).unwrap_or_else(|e| panic!("write receipt failed: {e}"));
 
     let post_out = dir.join("post");

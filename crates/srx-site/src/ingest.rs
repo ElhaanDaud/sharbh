@@ -589,26 +589,40 @@ pub fn load_bench_receipt(path: &Path) -> Result<BenchReceipt, SiteError> {
         )));
     }
     let cold_start_ms = req_u64(&val, "cold_start_ms", &label)?;
-    let verify_self_test = req_bool(&val, "verify_self_test", &label)?;
+    let verify_self_test = match val.get("verify_self_test") {
+        Some(JsonValue::Bool(b)) => *b,
+        Some(JsonValue::String(s)) if s == "pass" => true,
+        Some(JsonValue::String(s)) if s == "fail" => false,
+        _ => {
+            return Err(SiteError::InvalidManifest(format!(
+                "{label}: invalid 'verify_self_test' (expected bool or 'pass'|'fail')."
+            )));
+        }
+    };
     let passed = req_bool(&val, "passed", &label)?;
     let runners = val.get_object("interop_runners").ok_or_else(|| {
         SiteError::InvalidManifest(format!("{label}: missing 'interop_runners'."))
     })?;
-    let lookup_bool = |key: &str| -> Result<bool, SiteError> {
+    let lookup_runner = |key: &str| -> Result<bool, SiteError> {
         for (k, v) in runners {
-            if k == key
-                && let JsonValue::Bool(b) = v
-            {
-                return Ok(*b);
+            if k == key {
+                return match v {
+                    JsonValue::Bool(b) => Ok(*b),
+                    JsonValue::String(s) if s == "detected" => Ok(true),
+                    JsonValue::String(s) if s == "not_installed_interop" => Ok(false),
+                    _ => Err(SiteError::InvalidManifest(format!(
+                        "{label}: interop_runners invalid or missing field '{key}' (expected bool or 'detected'|'not_installed_interop')."
+                    ))),
+                };
             }
         }
         Err(SiteError::InvalidManifest(format!(
-            "{label}: interop_runners missing bool field '{key}'."
+            "{label}: interop_runners invalid or missing field '{key}' (expected bool or 'detected'|'not_installed_interop')."
         )))
     };
-    let ademark = lookup_bool("ademark")?;
-    let ade_bench = lookup_bool("ade_bench")?;
-    let adebench = lookup_bool("adebench")?;
+    let ademark = lookup_runner("ademark")?;
+    let ade_bench = lookup_runner("ade_bench")?;
+    let adebench = lookup_runner("adebench")?;
     Ok(BenchReceipt {
         schema,
         bucket,
