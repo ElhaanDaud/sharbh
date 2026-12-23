@@ -52,6 +52,21 @@ pub const CMD_PAIR_CREATE: u16 = 0x0052;
 pub const CMD_PAIR_LIST: u16 = 0x0053;
 pub const CMD_PAIR_REVOKE: u16 = 0x0054;
 
+// Schedule, browser, usage, customization, and fork RPC opcodes (0x0060..=0x006F).
+pub const CMD_SCHEDULE_CREATE: u16 = 0x0060;
+pub const CMD_SCHEDULE_LIST: u16 = 0x0061;
+pub const CMD_SCHEDULE_DELETE: u16 = 0x0062;
+pub const CMD_SCHEDULE_TOGGLE: u16 = 0x0063;
+pub const CMD_SCHEDULE_RUN_NOW: u16 = 0x0064;
+pub const CMD_BROWSER_OPEN: u16 = 0x0068;
+pub const CMD_BROWSER_NAVIGATE: u16 = 0x0069;
+pub const CMD_BROWSER_SNAPSHOT: u16 = 0x006A;
+pub const CMD_BROWSER_ACT: u16 = 0x006B;
+pub const CMD_BROWSER_ADD_TO_CHAT: u16 = 0x006C;
+pub const CMD_USAGE_SUMMARY: u16 = 0x006D;
+pub const CMD_CUSTOMIZATION_LIST: u16 = 0x006E;
+pub const CMD_SESSION_FORK: u16 = 0x006F;
+
 // Out-of-process worker RPC opcodes (scoped in reserved `rpc_kind` ranges).
 pub const CMD_MCP_STATUS: u16 = 0x0340;
 pub const CMD_MCP_PROBE: u16 = 0x0341;
@@ -702,4 +717,216 @@ pub struct McpCallResp {
     pub elapsed_ms: u64,
     pub error: Option<String>,
     pub stderr_tail: Option<String>,
+}
+
+/// Request payload for `CMD_SCHEDULE_CREATE` (`0x0060`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScheduleCreateReq {
+    pub repo_root: String,
+    #[serde(default)]
+    pub cron_expr: Option<String>,
+    #[serde(default)]
+    pub one_shot_delay_secs: Option<u64>,
+    pub prompt_text: String,
+    #[serde(default)]
+    pub autonomy_mode: Option<u8>,
+    #[serde(default)]
+    pub egress_tier: Option<u8>,
+    #[serde(default = "default_schedule_enabled")]
+    pub enabled: bool,
+}
+
+const fn default_schedule_enabled() -> bool {
+    true
+}
+
+/// Persisted scheduled automation summary returned by `CMD_SCHEDULE_*`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScheduleRecord {
+    pub automation_id: String,
+    pub repo_root: String,
+    pub cron_expr: String,
+    pub prompt_text: String,
+    pub autonomy_mode: u8,
+    pub egress_tier: u8,
+    pub enabled: bool,
+    pub last_run_ns: Option<i64>,
+    pub created_ns: i64,
+}
+
+/// Request payload for `CMD_SCHEDULE_TOGGLE` (`0x0063`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScheduleToggleReq {
+    pub automation_id: String,
+    pub enabled: bool,
+}
+
+/// Request payload identifying one schedule (`CMD_SCHEDULE_DELETE`, `CMD_SCHEDULE_RUN_NOW`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScheduleIdReq {
+    pub automation_id: String,
+}
+
+/// Request payload for `CMD_BROWSER_OPEN` (`0x0068`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrowserOpenReq {
+    pub profile: String,
+    #[serde(default)]
+    pub user_agent_override: Option<String>,
+    #[serde(default)]
+    pub preview_proxy_only: bool,
+    #[serde(default)]
+    pub allow_downloads: bool,
+}
+
+/// Request payload for `CMD_BROWSER_NAVIGATE` (`0x0069`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrowserNavigateReq {
+    pub profile: String,
+    pub url: String,
+    #[serde(default)]
+    pub elements: Vec<BrowserElementSeedDto>,
+}
+
+/// Optional seeded accessibility element for headless browser navigation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrowserElementSeedDto {
+    pub role: String,
+    pub accessible_name: String,
+}
+
+/// Accessibility element reference snapshot item (`@eN`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrowserElementRefDto {
+    pub handle: String,
+    pub frame_epoch: u64,
+    pub role: String,
+    pub accessible_name: String,
+}
+
+/// Snapshot request for `CMD_BROWSER_SNAPSHOT` (`0x006A`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrowserSnapshotReq {
+    pub profile: String,
+    #[serde(default = "default_snapshot_max_tokens")]
+    pub max_tokens: u32,
+}
+
+const fn default_snapshot_max_tokens() -> u32 {
+    1500
+}
+
+/// Snapshot response returned by `CMD_BROWSER_SNAPSHOT` (`0x006A`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrowserSnapshotPayload {
+    pub profile: String,
+    pub frame_epoch: u64,
+    pub trust_rank: TrustRank,
+    pub elements: Vec<BrowserElementRefDto>,
+}
+
+/// Request payload for `CMD_BROWSER_ACT` (`0x006B`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrowserActReq {
+    pub profile: String,
+    pub target: BrowserElementRefDto,
+    pub action_json: String,
+}
+
+/// Request payload for `CMD_BROWSER_ADD_TO_CHAT` (`0x006C`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrowserAddToChatReq {
+    pub profile: String,
+    pub handle: String,
+    pub frame_epoch: u64,
+}
+
+/// Secret-scrubbed browser element context attached to chat (`CMD_BROWSER_ADD_TO_CHAT`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrowserSelectionPayload {
+    pub profile: String,
+    pub origin: String,
+    pub frame_epoch: u64,
+    pub element_handle: String,
+    pub role: String,
+    pub text_snippet: String,
+    #[serde(default)]
+    pub screenshot_digest_hex: Option<String>,
+    pub trust_rank: TrustRank,
+}
+
+/// Response returned by `CMD_USAGE_SUMMARY` (`0x006D`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UsageSummaryResp {
+    pub active_model: String,
+    pub prompt_tokens: u64,
+    pub completion_tokens: u64,
+    pub total_usd_micros: u64,
+    pub task_usd_cap_micros: u64,
+    pub campaign_usd_cap_micros: u64,
+    pub active_sessions: u32,
+    pub active_schedules: u32,
+    pub circuit_breaker_state: String,
+}
+
+/// One discovered customization entry returned by `CMD_CUSTOMIZATION_LIST` (`0x006E`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CustomizationEntryDto {
+    pub name: String,
+    pub path: String,
+    pub scope: String,
+    #[serde(default)]
+    pub trigger: Option<String>,
+    pub enabled: bool,
+}
+
+/// Response returned by `CMD_CUSTOMIZATION_LIST` (`0x006E`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CustomizationListResp {
+    pub rules: Vec<CustomizationEntryDto>,
+    pub skills: Vec<CustomizationEntryDto>,
+    pub plugins: Vec<CustomizationEntryDto>,
+    pub mcp_servers: Vec<CustomizationEntryDto>,
+    pub hooks: Vec<CustomizationEntryDto>,
+    pub sidecars: Vec<CustomizationEntryDto>,
+}
+
+/// Request payload for `CMD_SESSION_FORK` (`0x006F`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionForkReq {
+    pub session_id: String,
+    #[serde(default)]
+    pub turn_index: Option<u32>,
+    #[serde(default)]
+    pub isolated_worktree: bool,
+    #[serde(default)]
+    pub worktree_slug: Option<String>,
+}
+
+/// Response returned by `CMD_SESSION_FORK` (`0x006F`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionForkResp {
+    pub new_session_id: String,
+    pub parent_session_id: String,
+    pub turn_index: Option<u32>,
+    pub workspace_path: String,
+    pub worktree_slug: Option<String>,
 }

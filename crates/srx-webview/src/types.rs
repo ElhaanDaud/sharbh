@@ -11,6 +11,50 @@ pub const MAX_PROFILE_ID_BYTES: usize = 64;
 pub const MAX_USER_AGENT_BYTES: usize = 256;
 /// Maximum length of an `ElementRef.accessible_name`.
 pub const MAX_ACCESSIBLE_NAME_BYTES: usize = 256;
+/// Maximum console or network log entries retained per browser profile.
+pub const MAX_LOG_ENTRIES: usize = 256;
+
+/// Bounded console log entry recorded per browser profile.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConsoleLogEntry {
+    pub level: String,
+    pub message: String,
+    pub timestamp_ns: i64,
+}
+
+/// Bounded network request summary recorded per browser profile.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NetworkRequestSummary {
+    pub method: String,
+    pub url_origin: String,
+    pub status: u16,
+    pub timestamp_ns: i64,
+}
+
+/// Console and network log snapshot returned by `InspectLogs`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrowserLogsSnapshot {
+    pub profile: String,
+    pub console: Vec<ConsoleLogEntry>,
+    pub network: Vec<NetworkRequestSummary>,
+}
+
+/// Secret-scrubbed DOM element selection attached to chat (`Add to Chat`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddToChatSelection {
+    pub profile_id: String,
+    pub origin: String,
+    pub frame_epoch: u64,
+    pub element_handle: String,
+    pub role: String,
+    pub text_snippet: String,
+    #[serde(default)]
+    pub screenshot_digest: Option<String>,
+}
 
 /// Opaque isolated browser profile identifier (`1..=64` ASCII `[a-z0-9_-]`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -134,6 +178,8 @@ pub enum WebviewError {
     VaultEntryNotFound(String),
     #[error("invalid vault origin: {0}")]
     InvalidVaultOrigin(String),
+    #[error("navigation to password-manager vault domain blocked: {0}")]
+    VaultDomainBlocked(String),
     #[error("PDF preview rejected: {0}")]
     PdfRejected(String),
     #[error("webview IPC error: {0}")]

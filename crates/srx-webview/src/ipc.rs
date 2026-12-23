@@ -49,6 +49,14 @@ pub enum WebviewIpcRequest {
     ValidateLinkPreview {
         request: LinkPreviewRequest,
     },
+    AddToChat {
+        profile: BrowserProfileId,
+        handle: String,
+        frame_epoch: u64,
+    },
+    InspectLogs {
+        profile: BrowserProfileId,
+    },
 }
 
 /// Seeded DOM element transmitted over IPC for headless tests and preview mounts.
@@ -202,6 +210,24 @@ pub fn dispatch_ipc_request(
                 Err(e) => WebviewIpcResponse::failure(e),
             }
         }
+        WebviewIpcRequest::AddToChat {
+            profile,
+            handle,
+            frame_epoch,
+        } => match engine.pick_element_for_chat(&profile, &handle, frame_epoch) {
+            Ok(selection) => match serde_json::to_value(selection) {
+                Ok(val) => WebviewIpcResponse::success(val),
+                Err(e) => WebviewIpcResponse::failure(WebviewError::Ipc(e.to_string())),
+            },
+            Err(e) => WebviewIpcResponse::failure(e),
+        },
+        WebviewIpcRequest::InspectLogs { profile } => match engine.inspect_logs(&profile) {
+            Ok(snapshot) => match serde_json::to_value(snapshot) {
+                Ok(val) => WebviewIpcResponse::success(val),
+                Err(e) => WebviewIpcResponse::failure(WebviewError::Ipc(e.to_string())),
+            },
+            Err(e) => WebviewIpcResponse::failure(e),
+        },
     }
 }
 

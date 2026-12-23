@@ -6,15 +6,17 @@ use crate::preview::{
     validate_link_preview_request,
 };
 use crate::types::{
-    BrowserProfileId, ElementRef, MAX_ACCESSIBLE_NAME_BYTES, MAX_USER_AGENT_BYTES, WebviewAction,
-    WebviewError, WebviewHost, WebviewPolicy, parse_element_handle_index,
+    AddToChatSelection, BrowserLogsSnapshot, BrowserProfileId, ConsoleLogEntry, ElementRef,
+    MAX_ACCESSIBLE_NAME_BYTES, MAX_LOG_ENTRIES, MAX_USER_AGENT_BYTES, NetworkRequestSummary,
+    WebviewAction, WebviewError, WebviewHost, WebviewPolicy, parse_element_handle_index,
 };
+use crate::vault::is_vault_domain_blocked;
 use async_trait::async_trait;
 use srx_kit::SurfaceError;
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::EgressTier;
 use srx_sandbox::{LoopbackPreviewProxy, PreviewProxy};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::fs;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
@@ -125,6 +127,8 @@ struct ProfileState {
     cookies: BTreeMap<String, String>,
     storage: BTreeMap<String, String>,
     elements: Vec<ElementRef>,
+    console_logs: VecDeque<ConsoleLogEntry>,
+    network_logs: VecDeque<NetworkRequestSummary>,
 }
 
 /// Pure-Rust isolated browser engine enforcing profile partitions, `PreviewProxy`, and `@eN` epochs.
@@ -133,6 +137,7 @@ pub struct IsolatedWebviewEngine {
     profiles: Mutex<BTreeMap<String, ProfileState>>,
     egress_tier: EgressTier,
     allow_lan_rfc1918: bool,
+    extra_vault_blocked: Vec<String>,
 }
 
 impl Default for IsolatedWebviewEngine {
@@ -153,7 +158,14 @@ impl IsolatedWebviewEngine {
             profiles: Mutex::new(BTreeMap::new()),
             egress_tier,
             allow_lan_rfc1918,
+            extra_vault_blocked: Vec::new(),
         }
+    }
+
+    /// Configures additional password-manager vault domains blocked from agent navigation.
+    pub fn with_extra_vault_blocked_domains(mut self, domains: Vec<String>) -> Self {
+        self.extra_vault_blocked = domains;
+        self
     }
 
     fn lock_profiles(
@@ -187,6 +199,9 @@ impl IsolatedWebviewEngine {
         resolved_ips: &[IpAddr],
         now_ns: i64,
     ) -> Result<String, WebviewError> {
+        if is_vault_domain_blocked(url, &self.extra_vault_blocked)? {
+            return Err(WebviewError::VaultDomainBlocked(url.to_owned()));
+        }
         let origin = extract_url_origin(url)?;
         let host = extract_url_host(url)?;
         let lower_host = host.trim_end_matches('.').to_ascii_lowercase();
@@ -258,6 +273,8 @@ impl IsolatedWebviewEngine {
                     cookies: BTreeMap::new(),
                     storage: BTreeMap::new(),
                     elements: Vec::new(),
+                    console_logs: VecDeque::new(),
+                    network_logs: VecDeque::new(),
                 },
             );
         }
@@ -402,6 +419,108 @@ impl IsolatedWebviewEngine {
             .get(profile.as_str())
             .ok_or_else(|| WebviewError::ProfileNotFound(profile.as_str().to_owned()))?;
         Ok(state.frame_epoch)
+    }
+
+    /// Appends one sanitized console log entry into the bounded profile ring buffer.
+    pub fn record_console_log(
+        &self,
+        profile: &BrowserProfileId,
+        level: &str,
+        message: &str,
+        timestamp_ns: i64,
+    ) -> Result<(), WebviewError> {
+        let mut profiles = self.lock_profiles()?;
+        let state = profiles
+            .get_mut(profile.as_str())
+            .ok_or_else(|| WebviewError::ProfileNotFound(profile.as_str().to_owned()))?;
+        if state.console_logs.len() >= MAX_LOG_ENTRIES {
+            state.console_logs.pop_front();
+        }
+        state.console_logs.push_back(ConsoleLogEntry {
+            level: sanitize_label(level, 32),
+            message: sanitize_label(message, MAX_ACCESSIBLE_NAME_BYTES),
+            timestamp_ns,
+        });
+        Ok(())
+    }
+
+    /// Appends one sanitized network request summary into the bounded profile ring buffer.
+    pub fn record_network_event(
+        &self,
+        profile: &BrowserProfileId,
+        method: &str,
+        url_origin: &str,
+        status: u16,
+        timestamp_ns: i64,
+    ) -> Result<(), WebviewError> {
+        let mut profiles = self.lock_profiles()?;
+        let state = profiles
+            .get_mut(profile.as_str())
+            .ok_or_else(|| WebviewError::ProfileNotFound(profile.as_str().to_owned()))?;
+        if state.network_logs.len() >= MAX_LOG_ENTRIES {
+            state.network_logs.pop_front();
+        }
+        state.network_logs.push_back(NetworkRequestSummary {
+            method: sanitize_label(method, 16),
+            url_origin: sanitize_label(url_origin, 256),
+            status,
+            timestamp_ns,
+        });
+        Ok(())
+    }
+
+    /// Returns bounded console and network logs for `profile`.
+    pub fn inspect_logs(
+        &self,
+        profile: &BrowserProfileId,
+    ) -> Result<BrowserLogsSnapshot, WebviewError> {
+        let profiles = self.lock_profiles()?;
+        let state = profiles
+            .get(profile.as_str())
+            .ok_or_else(|| WebviewError::ProfileNotFound(profile.as_str().to_owned()))?;
+        Ok(BrowserLogsSnapshot {
+            profile: profile.as_str().to_owned(),
+            console: state.console_logs.iter().cloned().collect(),
+            network: state.network_logs.iter().cloned().collect(),
+        })
+    }
+
+    /// Builds a secret-scrubbed [`AddToChatSelection`] anchored to `frame_epoch` and `@eN`.
+    pub fn pick_element_for_chat(
+        &self,
+        profile: &BrowserProfileId,
+        handle: &str,
+        frame_epoch: u64,
+    ) -> Result<AddToChatSelection, WebviewError> {
+        let _idx = parse_element_handle_index(handle)?;
+        let profiles = self.lock_profiles()?;
+        let state = profiles
+            .get(profile.as_str())
+            .ok_or_else(|| WebviewError::ProfileNotFound(profile.as_str().to_owned()))?;
+        if frame_epoch != state.frame_epoch {
+            return Err(WebviewError::StaleElementEpoch {
+                expected: state.frame_epoch,
+                got: frame_epoch,
+            });
+        }
+        let elem = state
+            .elements
+            .iter()
+            .find(|e| e.handle == handle)
+            .ok_or_else(|| WebviewError::ElementNotFound(handle.to_owned()))?;
+        let origin = state
+            .active_origin
+            .clone()
+            .unwrap_or_else(|| "about:blank".to_owned());
+        Ok(AddToChatSelection {
+            profile_id: profile.as_str().to_owned(),
+            origin,
+            frame_epoch: state.frame_epoch,
+            element_handle: elem.handle.clone(),
+            role: elem.role.clone(),
+            text_snippet: sanitize_label(&elem.accessible_name, MAX_ACCESSIBLE_NAME_BYTES),
+            screenshot_digest: None,
+        })
     }
 
     /// Snapshots bounded `@eN` accessibility references for `profile`.
@@ -586,6 +705,80 @@ impl WebviewHost for IsolatedWebviewEngine {
         let _ = self
             .invoke_ref_sync(profile, target, action_json)
             .map_err(SurfaceError::from)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::{IpAddr, Ipv4Addr};
+
+    #[test]
+    fn add_to_chat_scrubs_secrets_and_rejects_stale_epoch() -> Result<(), WebviewError> {
+        let engine = IsolatedWebviewEngine::new(None, EgressTier::InternetRelay, false);
+        let profile = BrowserProfileId::parse("chat-test")?;
+        engine.open_profile_sync(WebviewPolicy {
+            profile: profile.clone(),
+            user_agent_override: None,
+            allow_downloads: false,
+            preview_proxy_only: false,
+        })?;
+        let public_ip = IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34));
+        let epoch = engine.navigate(
+            &profile,
+            "https://example.com/docs",
+            &[public_ip],
+            &[FrameElementSpec {
+                role: "button".to_owned(),
+                accessible_name: "Token sk-1234567890abcdefghijklmnop".to_owned(),
+            }],
+            100,
+        )?;
+
+        let picked = engine.pick_element_for_chat(&profile, "@e1", epoch)?;
+        assert_eq!(picked.element_handle, "@e1");
+        assert_eq!(picked.origin, "https://example.com");
+        assert!(!picked.text_snippet.contains("sk-1234567890abcdefghijklmnop"));
+
+        let stale = engine.pick_element_for_chat(&profile, "@e1", epoch.saturating_sub(1));
+        assert!(matches!(stale, Err(WebviewError::StaleElementEpoch { .. })));
+
+        let blocked = engine.navigate(
+            &profile,
+            "https://vault.1password.com/",
+            &[public_ip],
+            &[],
+            200,
+        );
+        assert!(matches!(blocked, Err(WebviewError::VaultDomainBlocked(_))));
+        Ok(())
+    }
+
+    #[test]
+    fn logs_ring_buffer_is_bounded_and_sanitized() -> Result<(), WebviewError> {
+        let engine = IsolatedWebviewEngine::default();
+        let profile = BrowserProfileId::parse("log-test")?;
+        engine.open_profile_sync(WebviewPolicy {
+            profile: profile.clone(),
+            user_agent_override: None,
+            allow_downloads: false,
+            preview_proxy_only: false,
+        })?;
+        for i in 0..(MAX_LOG_ENTRIES + 10) {
+            engine.record_console_log(&profile, "info", &format!("msg-{i}"), i as i64)?;
+            engine.record_network_event(
+                &profile,
+                "GET",
+                "https://example.com",
+                200,
+                i as i64,
+            )?;
+        }
+        let snap = engine.inspect_logs(&profile)?;
+        assert_eq!(snap.console.len(), MAX_LOG_ENTRIES);
+        assert_eq!(snap.network.len(), MAX_LOG_ENTRIES);
+        assert_eq!(snap.console.first().map(|e| e.message.as_str()), Some("msg-10"));
         Ok(())
     }
 }

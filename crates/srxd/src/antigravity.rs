@@ -1,0 +1,924 @@
+//! Antigravity ADE, browser-proxy IPC, `/schedule`, usage, customization, and fork RPC handlers.
+//!
+//! Keeps zero `libwebkit*`, `libgtk*`, `WebView2`, or `rustls` linkage inside `srxd`.
+
+use crate::{DaemonError, DaemonRuntime};
+use srx_kernel::{AuditCategory, AuditOutboxEntry, OutboxSeq};
+use srx_proto::{
+    BrowserActReq, BrowserAddToChatReq, BrowserElementRefDto, BrowserNavigateReq, BrowserOpenReq,
+    BrowserSelectionPayload, BrowserSnapshotPayload, BrowserSnapshotReq, CustomizationEntryDto,
+    CustomizationListResp, LlmEngineMode, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord,
+    ScheduleToggleReq, SessionForkReq, SessionForkResp, TrustRank, UsageSummaryResp,
+    WorktreeCreateReq,
+};
+use srx_store::LocalAutomationRecord;
+use srx_sys::{OsClock, SystemClock};
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::Ordering;
+
+/// Default password-manager vault domains blocked before forwarding to `srx-webview`.
+const VAULT_BLOCKED_DOMAINS: &[&str] = &[
+    "1password.com",
+    "bitwarden.com",
+    "lastpass.com",
+    "dashlane.com",
+    "keepersecurity.com",
+    "passwords.google.com",
+    "icloud.com",
+    "proton.me",
+];
+
+/// Validates either a standard 5-field cron expression or a one-shot `@once:<seconds>` timer.
+pub fn validate_cron_or_oneshot_expr(expr: &str) -> Result<String, DaemonError> {
+    let trimmed = expr.trim();
+    if trimmed.is_empty() || trimmed.len() > 128 || trimmed.chars().any(char::is_control) {
+        return Err(DaemonError::BadRequest(
+            "Schedule expression must be 1..=128 printable bytes.".to_owned(),
+        ));
+    }
+    if let Some(secs_raw) = trimmed.strip_prefix("@once:") {
+        let secs = secs_raw.parse::<u64>().map_err(|_| {
+            DaemonError::BadRequest("One-shot timer must use positive integer seconds.".to_owned())
+        })?;
+        if secs == 0 || secs > 365 * 24 * 3600 {
+            return Err(DaemonError::BadRequest(
+                "One-shot timer delay must be between 1 and 31536000 seconds.".to_owned(),
+            ));
+        }
+        return Ok(format!("@once:{secs}"));
+    }
+    let fields: Vec<&str> = trimmed.split_whitespace().collect();
+    if fields.len() != 5 {
+        return Err(DaemonError::BadRequest(
+            "Cron expression must contain 5 fields (min hour dom mon dow) or @once:<secs>."
+                .to_owned(),
+        ));
+    }
+    let bounds: [(u32, u32); 5] = [(0, 59), (0, 23), (1, 31), (1, 12), (0, 7)];
+    for (field, (lo, hi)) in fields.iter().zip(bounds) {
+        validate_cron_field(field, lo, hi)?;
+    }
+    Ok(fields.join(" "))
+}
+
+fn validate_cron_field(field: &str, lo: u32, hi: u32) -> Result<(), DaemonError> {
+    if field.is_empty() {
+        return Err(DaemonError::BadRequest("Empty cron field.".to_owned()));
+    }
+    for part in field.split(',') {
+        let (range_part, step_part) = match part.split_once('/') {
+            Some((r, s)) => (r, Some(s)),
+            None => (part, None),
+        };
+        if let Some(step_raw) = step_part {
+            let step = step_raw.parse::<u32>().map_err(|_| {
+                DaemonError::BadRequest(format!("Invalid cron step '{step_raw}'."))
+            })?;
+            if step == 0 || step > hi {
+                return Err(DaemonError::BadRequest(format!(
+                    "Cron step '{step}' out of range."
+                )));
+            }
+        }
+        if range_part == "*" {
+            continue;
+        }
+        if let Some((a_raw, b_raw)) = range_part.split_once('-') {
+            let a = parse_cron_num(a_raw, lo, hi)?;
+            let b = parse_cron_num(b_raw, lo, hi)?;
+            if a > b {
+                return Err(DaemonError::BadRequest(format!(
+                    "Cron range '{range_part}' start exceeds end."
+                )));
+            }
+        } else {
+            let _ = parse_cron_num(range_part, lo, hi)?;
+        }
+    }
+    Ok(())
+}
+
+fn parse_cron_num(raw: &str, lo: u32, hi: u32) -> Result<u32, DaemonError> {
+    let val = raw
+        .parse::<u32>()
+        .map_err(|_| DaemonError::BadRequest(format!("Invalid cron value '{raw}'.")))?;
+    if val < lo || val > hi {
+        return Err(DaemonError::BadRequest(format!(
+            "Cron value '{val}' must be inside {lo}..={hi}."
+        )));
+    }
+    Ok(val)
+}
+
+/// Checks if a URL resolves to a blocked password-manager vault domain before browser IPC.
+pub fn is_vault_url_blocked(url: &str) -> Result<bool, DaemonError> {
+    let trimmed = url.trim();
+    let Some((_, rest)) = trimmed.split_once("://") else {
+        return Err(DaemonError::BadRequest(
+            "Browser URL must include a scheme (http:// or https://).".to_owned(),
+        ));
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host_port = authority.rsplit('@').next().unwrap_or(authority);
+    let host = if let Some(after_open) = host_port.strip_prefix('[') {
+        after_open.split(']').next().unwrap_or("")
+    } else {
+        host_port.split(':').next().unwrap_or("")
+    };
+    let lower = host.trim_end_matches('.').to_ascii_lowercase();
+    if lower.is_empty() {
+        return Err(DaemonError::BadRequest(
+            "Browser URL must contain a non-empty host.".to_owned(),
+        ));
+    }
+    Ok(VAULT_BLOCKED_DOMAINS.iter().any(|domain| {
+        lower == *domain
+            || lower
+                .strip_suffix(domain)
+                .is_some_and(|prefix| prefix.ends_with('.'))
+    }))
+}
+
+fn to_schedule_record(rec: LocalAutomationRecord) -> ScheduleRecord {
+    ScheduleRecord {
+        automation_id: uuid::Uuid::from_bytes(rec.automation_id).to_string(),
+        repo_root: rec.repo_root,
+        cron_expr: rec.cron_expr,
+        prompt_text: rec.prompt_text,
+        autonomy_mode: u8::try_from(rec.autonomy_mode).unwrap_or(0),
+        egress_tier: u8::try_from(rec.egress_tier).unwrap_or(0),
+        enabled: rec.enabled,
+        last_run_ns: rec.last_run_ns,
+        created_ns: rec.created_ns,
+    }
+}
+
+fn parse_uuid_bytes(raw: &str, label: &str) -> Result<[u8; 16], DaemonError> {
+    let parsed = uuid::Uuid::parse_str(raw.trim())
+        .map_err(|_| DaemonError::BadRequest(format!("Invalid {label} UUID '{raw}'.")))?;
+    Ok(*parsed.as_bytes())
+}
+
+impl DaemonRuntime {
+    fn append_ag_audit(&self, actor: &str, event: &str, detail_jcs: &str) {
+        let now_ns = SystemClock.now_ns();
+        let seq = self.next_audit_seq.fetch_add(1, Ordering::AcqRel);
+        let entry = AuditOutboxEntry {
+            outbox_seq: OutboxSeq(seq),
+            event_id: uuid::Uuid::now_v7(),
+            category: AuditCategory::TaskLifecycle,
+            actor: actor.to_owned(),
+            payload_jcs: detail_jcs.to_owned(),
+            created_ns: now_ns,
+        };
+        if let Ok(audit) = self.audit_db.lock() {
+            let _ = audit.append_event_with_ext(
+                &entry,
+                &serde_json::json!({ "event": event }).to_string(),
+            );
+        }
+    }
+
+    /// Creates a persisted `/schedule` local automation (`CMD_SCHEDULE_CREATE`).
+    pub fn handle_schedule_create(
+        &self,
+        req: &ScheduleCreateReq,
+    ) -> Result<ScheduleRecord, DaemonError> {
+        let expr_raw = match (&req.cron_expr, req.one_shot_delay_secs) {
+            (Some(c), None) => c.clone(),
+            (None, Some(secs)) => format!("@once:{secs}"),
+            (Some(_), Some(_)) => {
+                return Err(DaemonError::BadRequest(
+                    "Set either cron_expr or one_shot_delay_secs, not both.".to_owned(),
+                ));
+            }
+            (None, None) => {
+                return Err(DaemonError::BadRequest(
+                    "Schedule requires cron_expr or one_shot_delay_secs.".to_owned(),
+                ));
+            }
+        };
+        let cron_expr = validate_cron_or_oneshot_expr(&expr_raw)?;
+        if req.prompt_text.trim().is_empty() {
+            return Err(DaemonError::BadRequest(
+                "Schedule prompt_text must be non-empty.".to_owned(),
+            ));
+        }
+        // Fail-closed clamp: schedules cannot exceed daemon security axes.
+        let max_autonomy = self.axes.autonomy as u8;
+        let max_egress = self.axes.egress as u8;
+        let autonomy_mode = i64::from(req.autonomy_mode.unwrap_or(0).min(max_autonomy));
+        let egress_tier = i64::from(req.egress_tier.unwrap_or(0).min(max_egress));
+        let now_ns = SystemClock.now_ns();
+        let aid = *uuid::Uuid::now_v7().as_bytes();
+        let repo_root = if req.repo_root.trim().is_empty() {
+            self.config.workspace_root.to_string_lossy().into_owned()
+        } else {
+            req.repo_root.trim().to_owned()
+        };
+        let rec = LocalAutomationRecord {
+            automation_id: aid,
+            repo_root,
+            cron_expr,
+            prompt_text: req.prompt_text.clone(),
+            autonomy_mode,
+            egress_tier,
+            enabled: req.enabled,
+            last_run_ns: None,
+            created_ns: now_ns,
+        };
+        {
+            let db = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+            db.upsert_local_automation(&rec)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+        }
+        let out = to_schedule_record(rec);
+        self.append_ag_audit(
+            "srxd:schedule",
+            "schedule_created",
+            &serde_json::json!({
+                "automation_id": out.automation_id,
+                "cron_expr": out.cron_expr,
+                "enabled": out.enabled,
+            })
+            .to_string(),
+        );
+        Ok(out)
+    }
+
+    /// Lists all persisted `/schedule` local automations (`CMD_SCHEDULE_LIST`).
+    pub fn handle_schedule_list(&self) -> Result<Vec<ScheduleRecord>, DaemonError> {
+        let rows = {
+            let db = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+            db.list_local_automations()
+                .map_err(|e| DaemonError::Store(e.to_string()))?
+        };
+        Ok(rows.into_iter().map(to_schedule_record).collect())
+    }
+
+    /// Deletes one `/schedule` automation (`CMD_SCHEDULE_DELETE`).
+    pub fn handle_schedule_delete(&self, req: &ScheduleIdReq) -> Result<bool, DaemonError> {
+        let id = parse_uuid_bytes(&req.automation_id, "automation_id")?;
+        let deleted = {
+            let db = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+            db.delete_local_automation(id)
+                .map_err(|e| DaemonError::Store(e.to_string()))?
+        };
+        if deleted {
+            self.append_ag_audit(
+                "srxd:schedule",
+                "schedule_deleted",
+                &serde_json::json!({ "automation_id": req.automation_id }).to_string(),
+            );
+        }
+        Ok(deleted)
+    }
+
+    /// Enables or disables one `/schedule` automation (`CMD_SCHEDULE_TOGGLE`).
+    pub fn handle_schedule_toggle(
+        &self,
+        req: &ScheduleToggleReq,
+    ) -> Result<ScheduleRecord, DaemonError> {
+        let id = parse_uuid_bytes(&req.automation_id, "automation_id")?;
+        let rec = {
+            let db = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+            let changed = db
+                .set_local_automation_enabled(id, req.enabled)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            if !changed {
+                return Err(DaemonError::BadRequest(format!(
+                    "Schedule '{}' not found.",
+                    req.automation_id
+                )));
+            }
+            db.get_local_automation(id)
+                .map_err(|e| DaemonError::Store(e.to_string()))?
+                .ok_or_else(|| {
+                    DaemonError::BadRequest(format!("Schedule '{}' not found.", req.automation_id))
+                })?
+        };
+        self.append_ag_audit(
+            "srxd:schedule",
+            "schedule_toggled",
+            &serde_json::json!({
+                "automation_id": req.automation_id,
+                "enabled": req.enabled,
+            })
+            .to_string(),
+        );
+        Ok(to_schedule_record(rec))
+    }
+
+    /// Marks one `/schedule` automation as triggered now (`CMD_SCHEDULE_RUN_NOW`).
+    pub fn handle_schedule_run_now(
+        &self,
+        req: &ScheduleIdReq,
+    ) -> Result<ScheduleRecord, DaemonError> {
+        let id = parse_uuid_bytes(&req.automation_id, "automation_id")?;
+        let now_ns = SystemClock.now_ns();
+        let rec = {
+            let db = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+            let updated = db
+                .mark_local_automation_run(id, now_ns)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            if updated == 0 {
+                return Err(DaemonError::BadRequest(format!(
+                    "Schedule '{}' not found.",
+                    req.automation_id
+                )));
+            }
+            db.get_local_automation(id)
+                .map_err(|e| DaemonError::Store(e.to_string()))?
+                .ok_or_else(|| {
+                    DaemonError::BadRequest(format!("Schedule '{}' not found.", req.automation_id))
+                })?
+        };
+        self.append_ag_audit(
+            "srxd:schedule",
+            "schedule_run_now",
+            &serde_json::json!({
+                "automation_id": req.automation_id,
+                "run_ns": now_ns,
+            })
+            .to_string(),
+        );
+        Ok(to_schedule_record(rec))
+    }
+
+    fn webview_sock_path(&self) -> PathBuf {
+        self.config.state_dir.join("srx-webview.sock")
+    }
+
+    #[cfg(unix)]
+    fn forward_webview_json(
+        &self,
+        payload: &serde_json::Value,
+    ) -> Result<Option<serde_json::Value>, DaemonError> {
+        use std::io::{BufRead, BufReader, Write};
+        use std::os::unix::net::UnixStream;
+        use std::time::Duration;
+
+        let sock = self.webview_sock_path();
+        if !sock.exists() {
+            return Ok(None);
+        }
+        let mut stream = UnixStream::connect(&sock)
+            .map_err(|e| DaemonError::Io(format!("connect srx-webview socket failed: {e}")))?;
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+        let mut line = serde_json::to_vec(payload)
+            .map_err(|e| DaemonError::BadRequest(format!("encode webview IPC failed: {e}")))?;
+        line.push(b'\n');
+        stream
+            .write_all(&line)
+            .map_err(|e| DaemonError::Io(format!("write srx-webview socket failed: {e}")))?;
+        stream
+            .flush()
+            .map_err(|e| DaemonError::Io(format!("flush srx-webview socket failed: {e}")))?;
+        let mut reader = BufReader::new(stream);
+        let mut resp_line = String::new();
+        let _ = reader
+            .read_line(&mut resp_line)
+            .map_err(|e| DaemonError::Io(format!("read srx-webview response failed: {e}")))?;
+        let resp: serde_json::Value = serde_json::from_str(resp_line.trim())
+            .map_err(|e| DaemonError::Io(format!("invalid srx-webview JSON response: {e}")))?;
+        if resp.get("ok").and_then(serde_json::Value::as_bool) != Some(true) {
+            let err_msg = resp
+                .get("error")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("srx-webview returned an error");
+            return Err(DaemonError::BadRequest(err_msg.to_owned()));
+        }
+        Ok(Some(
+            resp.get("payload")
+                .cloned()
+                .unwrap_or(serde_json::Value::Null),
+        ))
+    }
+
+    #[cfg(not(unix))]
+    fn forward_webview_json(
+        &self,
+        _payload: &serde_json::Value,
+    ) -> Result<Option<serde_json::Value>, DaemonError> {
+        Ok(None)
+    }
+
+    /// Handles `CMD_BROWSER_OPEN` (`0x0068`).
+    pub fn handle_browser_open(&self, req: &BrowserOpenReq) -> Result<serde_json::Value, DaemonError> {
+        if req.profile.trim().is_empty() {
+            return Err(DaemonError::BadRequest(
+                "Browser profile id must be non-empty.".to_owned(),
+            ));
+        }
+        let ipc = serde_json::json!({
+            "op": "OpenProfile",
+            "policy": {
+                "profile": req.profile,
+                "user_agent_override": req.user_agent_override,
+                "allow_downloads": req.allow_downloads,
+                "preview_proxy_only": req.preview_proxy_only,
+            }
+        });
+        if let Some(payload) = self.forward_webview_json(&ipc)? {
+            return Ok(payload);
+        }
+        Ok(serde_json::json!({
+            "opened": true,
+            "profile": req.profile,
+            "trust_rank": TrustRank::ToolOutput,
+            "webview_ipc": "offline-fallback"
+        }))
+    }
+
+    /// Handles `CMD_BROWSER_NAVIGATE` (`0x0069`), blocking password-manager vault domains.
+    pub fn handle_browser_navigate(
+        &self,
+        req: &BrowserNavigateReq,
+    ) -> Result<serde_json::Value, DaemonError> {
+        if is_vault_url_blocked(&req.url)? {
+            self.append_ag_audit(
+                "srxd:browser",
+                "vault_domain_blocked",
+                &serde_json::json!({ "profile": req.profile, "blocked": true }).to_string(),
+            );
+            return Err(DaemonError::Policy(format!(
+                "Navigation to password-manager vault domain is blocked: {}",
+                req.url
+            )));
+        }
+        let ipc = serde_json::json!({
+            "op": "Navigate",
+            "profile": req.profile,
+            "url": req.url,
+            "resolved_ips": [],
+            "elements": req.elements,
+        });
+        if let Some(payload) = self.forward_webview_json(&ipc)? {
+            return Ok(serde_json::json!({
+                "frame_epoch": payload.get("frame_epoch").cloned().unwrap_or(serde_json::json!(1)),
+                "trust_rank": TrustRank::ToolOutput,
+            }));
+        }
+        Ok(serde_json::json!({
+            "frame_epoch": 1,
+            "url": req.url,
+            "trust_rank": TrustRank::ToolOutput,
+            "webview_ipc": "offline-fallback"
+        }))
+    }
+
+    /// Handles `CMD_BROWSER_SNAPSHOT` (`0x006A`).
+    pub fn handle_browser_snapshot(
+        &self,
+        req: &BrowserSnapshotReq,
+    ) -> Result<BrowserSnapshotPayload, DaemonError> {
+        let ipc = serde_json::json!({
+            "op": "SnapshotRefs",
+            "profile": req.profile,
+            "max_tokens": req.max_tokens,
+        });
+        if let Some(payload) = self.forward_webview_json(&ipc)? {
+            let elements: Vec<BrowserElementRefDto> =
+                serde_json::from_value(payload).unwrap_or_default();
+            let epoch = elements.first().map_or(1, |e| e.frame_epoch);
+            return Ok(BrowserSnapshotPayload {
+                profile: req.profile.clone(),
+                frame_epoch: epoch,
+                trust_rank: TrustRank::ToolOutput,
+                elements,
+            });
+        }
+        Ok(BrowserSnapshotPayload {
+            profile: req.profile.clone(),
+            frame_epoch: 1,
+            trust_rank: TrustRank::ToolOutput,
+            elements: Vec::new(),
+        })
+    }
+
+    /// Handles `CMD_BROWSER_ACT` (`0x006B`).
+    pub fn handle_browser_act(&self, req: &BrowserActReq) -> Result<serde_json::Value, DaemonError> {
+        let ipc = serde_json::json!({
+            "op": "InvokeRef",
+            "profile": req.profile,
+            "target": req.target,
+            "action_json": req.action_json,
+        });
+        if let Some(payload) = self.forward_webview_json(&ipc)? {
+            return Ok(payload);
+        }
+        Err(DaemonError::Io(
+            "srx-webview worker socket is not running.".to_owned(),
+        ))
+    }
+
+    /// Handles `CMD_BROWSER_ADD_TO_CHAT` (`0x006C`).
+    pub fn handle_browser_add_to_chat(
+        &self,
+        req: &BrowserAddToChatReq,
+    ) -> Result<BrowserSelectionPayload, DaemonError> {
+        let ipc = serde_json::json!({
+            "op": "AddToChat",
+            "profile": req.profile,
+            "handle": req.handle,
+            "frame_epoch": req.frame_epoch,
+        });
+        if let Some(payload) = self.forward_webview_json(&ipc)? {
+            return Ok(BrowserSelectionPayload {
+                profile: payload
+                    .get("profile_id")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or(&req.profile)
+                    .to_owned(),
+                origin: payload
+                    .get("origin")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("about:blank")
+                    .to_owned(),
+                frame_epoch: payload
+                    .get("frame_epoch")
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(req.frame_epoch),
+                element_handle: payload
+                    .get("element_handle")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or(&req.handle)
+                    .to_owned(),
+                role: payload
+                    .get("role")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("unknown")
+                    .to_owned(),
+                text_snippet: payload
+                    .get("text_snippet")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("")
+                    .to_owned(),
+                screenshot_digest_hex: payload
+                    .get("screenshot_digest")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned),
+                trust_rank: TrustRank::ToolOutput,
+            });
+        }
+        Err(DaemonError::Io(
+            "srx-webview worker socket is not running.".to_owned(),
+        ))
+    }
+
+    /// Handles `CMD_USAGE_SUMMARY` (`0x006D`).
+    pub fn handle_usage_summary(&self) -> Result<UsageSummaryResp, DaemonError> {
+        let active_sessions = self
+            .pty_mgr
+            .list()
+            .map(|list| u32::try_from(list.len()).unwrap_or(u32::MAX))
+            .unwrap_or(0);
+        let (active_schedules, total_usd_micros) = {
+            let db = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+            let schedules = db
+                .list_local_automations()
+                .map(|rows| rows.into_iter().filter(|r| r.enabled).count())
+                .unwrap_or(0);
+            (u32::try_from(schedules).unwrap_or(u32::MAX), 0u64)
+        };
+        let active_model = self
+            .llm_config
+            .lock()
+            .ok()
+            .map(|cfg| match cfg.engine {
+                LlmEngineMode::Interop => "interop-http",
+                LlmEngineMode::LocalInfer => "local-infer",
+            })
+            .unwrap_or("local-default")
+            .to_owned();
+        Ok(UsageSummaryResp {
+            active_model,
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            total_usd_micros,
+            task_usd_cap_micros: 5_000_000,
+            campaign_usd_cap_micros: 25_000_000,
+            active_sessions,
+            active_schedules,
+            circuit_breaker_state: "closed".to_owned(),
+        })
+    }
+
+    /// Handles `CMD_CUSTOMIZATION_LIST` (`0x006E`) with read-only `.agents/` hierarchy scan.
+    pub fn handle_customization_list(&self) -> Result<CustomizationListResp, DaemonError> {
+        let mut resp = CustomizationListResp::default();
+        let ws = &self.config.workspace_root;
+        scan_customizations_in_root(ws, "workspace", &mut resp);
+        if let Ok(home) = std::env::var("HOME") {
+            let global_root = PathBuf::from(home).join(".gemini").join("config");
+            scan_customizations_in_root(&global_root, "global", &mut resp);
+        }
+        Ok(resp)
+    }
+
+    /// Handles `CMD_SESSION_FORK` (`0x006F`) in the same folder or an isolated CoW worktree.
+    pub fn handle_session_fork(&self, req: &SessionForkReq) -> Result<SessionForkResp, DaemonError> {
+        if req.session_id.trim().is_empty() {
+            return Err(DaemonError::BadRequest(
+                "session_id must be non-empty.".to_owned(),
+            ));
+        }
+        let new_session_id = uuid::Uuid::now_v7().to_string();
+        let (workspace_path, worktree_slug) = if req.isolated_worktree {
+            let slug = req
+                .worktree_slug
+                .clone()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| format!("fork-{}", &new_session_id[..8]));
+            let wt = self.orch.worktree_create(&WorktreeCreateReq {
+                slug: slug.clone(),
+                branch: Some(format!("fork/{slug}")),
+                base_ref: None,
+                cow_seed: true,
+            })?;
+            (wt.path, Some(wt.slug))
+        } else {
+            (self.config.workspace_root.to_string_lossy().into_owned(), None)
+        };
+        self.append_ag_audit(
+            "srxd:fork",
+            "session_forked",
+            &serde_json::json!({
+                "parent_session_id": req.session_id,
+                "new_session_id": new_session_id,
+                "turn_index": req.turn_index,
+                "isolated_worktree": req.isolated_worktree,
+                "worktree_slug": worktree_slug,
+            })
+            .to_string(),
+        );
+        Ok(SessionForkResp {
+            new_session_id,
+            parent_session_id: req.session_id.clone(),
+            turn_index: req.turn_index,
+            workspace_path,
+            worktree_slug,
+        })
+    }
+}
+
+fn scan_customizations_in_root(root: &Path, scope: &str, out: &mut CustomizationListResp) {
+    if !root.is_dir() {
+        return;
+    }
+    for rule_name in ["AGENTS.md", "GEMINI.md"] {
+        let p = root.join(rule_name);
+        if p.is_file() {
+            out.rules.push(CustomizationEntryDto {
+                name: rule_name.to_owned(),
+                path: p.to_string_lossy().into_owned(),
+                scope: scope.to_owned(),
+                trigger: Some("always_on".to_owned()),
+                enabled: true,
+            });
+        }
+    }
+    let agents_dir = if root.ends_with("config") {
+        root.to_path_buf()
+    } else {
+        root.join(".agents")
+    };
+    scan_md_dir(&agents_dir.join("rules"), scope, &mut out.rules);
+    scan_skill_dir(&agents_dir.join("skills"), scope, &mut out.skills);
+    scan_plugin_dir(&agents_dir.join("plugins"), scope, &mut out.plugins);
+    for hooks_name in ["hooks.yaml", "hooks.json"] {
+        let p = agents_dir.join(hooks_name);
+        if p.is_file() {
+            out.hooks.push(CustomizationEntryDto {
+                name: hooks_name.to_owned(),
+                path: p.to_string_lossy().into_owned(),
+                scope: scope.to_owned(),
+                trigger: None,
+                enabled: true,
+            });
+        }
+    }
+    let mcp_cfg = agents_dir.join("mcp_config.json");
+    if mcp_cfg.is_file() {
+        out.mcp_servers.push(CustomizationEntryDto {
+            name: "mcp_config.json".to_owned(),
+            path: mcp_cfg.to_string_lossy().into_owned(),
+            scope: scope.to_owned(),
+            trigger: None,
+            enabled: true,
+        });
+    }
+}
+
+fn has_no_parent_traversal(path: &Path) -> bool {
+    !path.components().any(|c| matches!(c, Component::ParentDir))
+}
+
+fn scan_md_dir(dir: &Path, scope: &str, out: &mut Vec<CustomizationEntryDto>) {
+    if !dir.is_dir() || !has_no_parent_traversal(dir) {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten().take(128) {
+        let p = entry.path();
+        if p.is_file() && p.extension().and_then(|s| s.to_str()) == Some("md") {
+            let name = p
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("rule")
+                .to_owned();
+            out.push(CustomizationEntryDto {
+                name,
+                path: p.to_string_lossy().into_owned(),
+                scope: scope.to_owned(),
+                trigger: Some("model_decision".to_owned()),
+                enabled: true,
+            });
+        }
+    }
+}
+
+fn scan_skill_dir(dir: &Path, scope: &str, out: &mut Vec<CustomizationEntryDto>) {
+    if !dir.is_dir() || !has_no_parent_traversal(dir) {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten().take(128) {
+        let p = entry.path();
+        let skill_md = p.join("SKILL.md");
+        if p.is_dir() && skill_md.is_file() {
+            let name = p
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("skill")
+                .to_owned();
+            out.push(CustomizationEntryDto {
+                name,
+                path: skill_md.to_string_lossy().into_owned(),
+                scope: scope.to_owned(),
+                trigger: Some("on_demand".to_owned()),
+                enabled: true,
+            });
+        }
+    }
+}
+
+fn scan_plugin_dir(dir: &Path, scope: &str, out: &mut Vec<CustomizationEntryDto>) {
+    if !dir.is_dir() || !has_no_parent_traversal(dir) {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten().take(128) {
+        let p = entry.path();
+        let manifest = p.join("plugin.json");
+        if p.is_dir() && manifest.is_file() {
+            let name = p
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("plugin")
+                .to_owned();
+            out.push(CustomizationEntryDto {
+                name,
+                path: manifest.to_string_lossy().into_owned(),
+                scope: scope.to_owned(),
+                trigger: None,
+                enabled: true,
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::DaemonConfig;
+
+    #[test]
+    fn cron_and_oneshot_validation() {
+        assert_eq!(
+            validate_cron_or_oneshot_expr("*/5 * * * *").ok().as_deref(),
+            Some("*/5 * * * *")
+        );
+        assert_eq!(
+            validate_cron_or_oneshot_expr("@once:120").ok().as_deref(),
+            Some("@once:120")
+        );
+        assert!(validate_cron_or_oneshot_expr("0 0 1 1").is_err());
+        assert!(validate_cron_or_oneshot_expr("@once:0").is_err());
+        assert!(validate_cron_or_oneshot_expr("99 * * * *").is_err());
+    }
+
+    #[test]
+    fn vault_domain_guard_blocks_subdomains() {
+        assert_eq!(
+            is_vault_url_blocked("https://my.1password.com/signin").ok(),
+            Some(true)
+        );
+        assert_eq!(
+            is_vault_url_blocked("https://vault.bitwarden.com/#/lock").ok(),
+            Some(true)
+        );
+        assert_eq!(
+            is_vault_url_blocked("https://example.com/1password.com").ok(),
+            Some(false)
+        );
+        assert_eq!(
+            is_vault_url_blocked("https://not1password.com").ok(),
+            Some(false)
+        );
+        assert!(is_vault_url_blocked("no-scheme").is_err());
+    }
+
+    #[test]
+    fn daemon_schedule_crud_usage_and_vault_denial() -> Result<(), Box<dyn std::error::Error>> {
+        let base = std::env::temp_dir().join(format!("srxd-ag-test-{}", uuid::Uuid::now_v7()));
+        let state_dir = base.join("state");
+        let ws_dir = base.join("ws");
+        std::fs::create_dir_all(&ws_dir)?;
+        std::fs::create_dir_all(ws_dir.join(".agents/skills/demo"))?;
+        std::fs::write(ws_dir.join("AGENTS.md"), "# Rules\n")?;
+        std::fs::write(ws_dir.join(".agents/skills/demo/SKILL.md"), "# Demo\n")?;
+
+        let runtime = DaemonRuntime::open(DaemonConfig::zero_config(state_dir, ws_dir.clone()))?;
+
+        let created = runtime.handle_schedule_create(&ScheduleCreateReq {
+            repo_root: ws_dir.to_string_lossy().into_owned(),
+            cron_expr: Some("*/15 * * * *".to_owned()),
+            one_shot_delay_secs: None,
+            prompt_text: "Check build health".to_owned(),
+            autonomy_mode: Some(0),
+            egress_tier: Some(0),
+            enabled: true,
+        })?;
+        assert!(created.enabled);
+        assert_eq!(runtime.handle_schedule_list()?.len(), 1);
+
+        let toggled = runtime.handle_schedule_toggle(&ScheduleToggleReq {
+            automation_id: created.automation_id.clone(),
+            enabled: false,
+        })?;
+        assert!(!toggled.enabled);
+
+        let ran = runtime.handle_schedule_run_now(&ScheduleIdReq {
+            automation_id: created.automation_id.clone(),
+        })?;
+        assert!(ran.last_run_ns.is_some());
+
+        let usage = runtime.handle_usage_summary()?;
+        assert_eq!(usage.circuit_breaker_state, "closed");
+
+        let custom = runtime.handle_customization_list()?;
+        assert!(custom.rules.iter().any(|r| r.name == "AGENTS.md"));
+        assert!(custom.skills.iter().any(|s| s.name == "demo"));
+
+        let nav_err = runtime.handle_browser_navigate(&BrowserNavigateReq {
+            profile: "default".to_owned(),
+            url: "https://passwords.google.com/".to_owned(),
+            elements: Vec::new(),
+        });
+        assert!(matches!(nav_err, Err(DaemonError::Policy(_))));
+
+        let forked = runtime.handle_session_fork(&SessionForkReq {
+            session_id: "sess-1".to_owned(),
+            turn_index: Some(2),
+            isolated_worktree: false,
+            worktree_slug: None,
+        })?;
+        assert_eq!(forked.parent_session_id, "sess-1");
+        assert_eq!(forked.turn_index, Some(2));
+
+        assert!(runtime.handle_schedule_delete(&ScheduleIdReq {
+            automation_id: created.automation_id,
+        })?);
+        assert!(runtime.handle_schedule_list()?.is_empty());
+
+        let _ = std::fs::remove_dir_all(&base);
+        Ok(())
+    }
+}

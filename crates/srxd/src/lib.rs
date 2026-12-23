@@ -3,6 +3,7 @@
 
 //! Resident `srxd` control-plane daemon (`< 50 MiB` idle RSS, `< 150 ms` cold start).
 
+pub mod antigravity;
 pub mod mcp_diag;
 pub mod orchestration;
 pub mod pty_mgr;
@@ -54,15 +55,18 @@ use srx_proto::{
     rpc_kind,
 };
 pub use srx_proto::{
-    CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_CONFIG_SHOW, CMD_DOCTOR, CMD_GATE_CREATE,
-    CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_HOOK_STATUS, CMD_INDEX_STATUS, CMD_MAILBOX_CHECK,
-    CMD_MAILBOX_SEND, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE,
-    CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING,
-    CMD_PLAN_GRAPH, CMD_POLICY_EVAL, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE,
-    CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ,
+    CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_BROWSER_ACT, CMD_BROWSER_ADD_TO_CHAT,
+    CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN, CMD_BROWSER_SNAPSHOT, CMD_CONFIG_SHOW,
+    CMD_CUSTOMIZATION_LIST, CMD_DOCTOR, CMD_GATE_CREATE, CMD_GATE_LIST, CMD_GATE_RESOLVE,
+    CMD_HOOK_STATUS, CMD_INDEX_STATUS, CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_MCP_CALL,
+    CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS,
+    CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH, CMD_POLICY_EVAL,
+    CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE,
+    CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW,
+    CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ,
     CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_SHUTDOWN, CMD_TASK_CREATE,
-    CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKER_DONE,
-    CMD_WORKER_START, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
+    CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS,
+    CMD_WORKER_DONE, CMD_WORKER_START, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
     CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, IndexStatusResp,
     RelayProbeResp, RelayStatusResp, VerifySelfTestResp, VerifyStatusResp,
 };
@@ -640,6 +644,67 @@ impl DaemonRuntime {
                 let req: PairRevokeReq = decode_json(&env.body_bytes)?;
                 self.orch.pair_revoke(&req)?;
                 Ok((b"{\"revoked\":true}".to_vec(), false))
+            }
+            CMD_SCHEDULE_CREATE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_SCHEDULE_CREATE));
+                }
+                let req: srx_proto::ScheduleCreateReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_schedule_create(&req)?)
+            }
+            CMD_SCHEDULE_LIST => {
+                encode_json(&self.handle_schedule_list()?)
+            }
+            CMD_SCHEDULE_DELETE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_SCHEDULE_DELETE));
+                }
+                let req: srx_proto::ScheduleIdReq = decode_json(&env.body_bytes)?;
+                let deleted = self.handle_schedule_delete(&req)?;
+                encode_json(&serde_json::json!({ "deleted": deleted }))
+            }
+            CMD_SCHEDULE_TOGGLE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_SCHEDULE_TOGGLE));
+                }
+                let req: srx_proto::ScheduleToggleReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_schedule_toggle(&req)?)
+            }
+            CMD_SCHEDULE_RUN_NOW => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_SCHEDULE_RUN_NOW));
+                }
+                let req: srx_proto::ScheduleIdReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_schedule_run_now(&req)?)
+            }
+            CMD_BROWSER_OPEN => {
+                let req: srx_proto::BrowserOpenReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_browser_open(&req)?)
+            }
+            CMD_BROWSER_NAVIGATE => {
+                let req: srx_proto::BrowserNavigateReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_browser_navigate(&req)?)
+            }
+            CMD_BROWSER_SNAPSHOT => {
+                let req: srx_proto::BrowserSnapshotReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_browser_snapshot(&req)?)
+            }
+            CMD_BROWSER_ACT => {
+                let req: srx_proto::BrowserActReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_browser_act(&req)?)
+            }
+            CMD_BROWSER_ADD_TO_CHAT => {
+                let req: srx_proto::BrowserAddToChatReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_browser_add_to_chat(&req)?)
+            }
+            CMD_USAGE_SUMMARY => encode_json(&self.handle_usage_summary()?),
+            CMD_CUSTOMIZATION_LIST => encode_json(&self.handle_customization_list()?),
+            CMD_SESSION_FORK => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_SESSION_FORK));
+                }
+                let req: srx_proto::SessionForkReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_session_fork(&req)?)
             }
             rpc_kind::PLAN_LIST => encode_json(&self.handle_plan_list()?),
             rpc_kind::PLAN_GET => {

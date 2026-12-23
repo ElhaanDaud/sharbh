@@ -46,12 +46,13 @@ pub use profile::{
     MAX_SNAPSHOT_REFS, MAX_WEBVIEW_PROFILES, ProfileStorageLayout,
 };
 pub use types::{
-    BrowserProfileId, ElementRef, MAX_ACCESSIBLE_NAME_BYTES, MAX_PROFILE_ID_BYTES,
-    MAX_USER_AGENT_BYTES, WebviewAction, WebviewError, WebviewHost, WebviewPolicy,
+    AddToChatSelection, BrowserLogsSnapshot, BrowserProfileId, ConsoleLogEntry, ElementRef,
+    MAX_ACCESSIBLE_NAME_BYTES, MAX_LOG_ENTRIES, MAX_PROFILE_ID_BYTES, MAX_USER_AGENT_BYTES,
+    NetworkRequestSummary, WebviewAction, WebviewError, WebviewHost, WebviewPolicy,
     parse_element_handle_index,
 };
 pub use vault::{
-    AutofillLease, FrameContext, HumanGestureToken, MAX_CONSUMED_GESTURES, MAX_GESTURE_TTL_MS,
-    MAX_VAULT_CREDENTIAL_BYTES, MAX_VAULT_ENTRIES, MAX_VAULT_ORIGIN_BYTES, TrustedChromeVault,
-    VaultOrigin,
+    AutofillLease, DEFAULT_VAULT_BLOCKED_DOMAINS, FrameContext, HumanGestureToken,
+    MAX_CONSUMED_GESTURES, MAX_GESTURE_TTL_MS, MAX_VAULT_CREDENTIAL_BYTES, MAX_VAULT_ENTRIES,
+    MAX_VAULT_ORIGIN_BYTES, TrustedChromeVault, VaultOrigin, is_vault_domain_blocked,
 };

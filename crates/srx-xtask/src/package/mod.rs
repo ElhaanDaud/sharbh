@@ -52,6 +52,7 @@ pub const V01_DESKTOP_BINS: &[&str] = &[
     "srx-oracle",
     "srx-lint",
     "srx-relay",
+    "srx-webview",
 ];
 
 pub const PASS3_CLI_CRATES: &[&str] = &["srx-pty", "srx-llm", "srx-agent", "srx-lint", "srx"];
@@ -67,6 +68,7 @@ pub const PASS3_DESKTOP_CRATES: &[&str] = &[
     "srx-oracle",
     "srx-lint",
     "srx-relay",
+    "srx-webview",
 ];
 
 /// Canonical 14 clean-room MIT Sharbh Nerd Font desktop sidecar `.ttf` files (`VER-SURF-64`).

@@ -3118,6 +3118,93 @@ impl KernelStore {
         .map_err(|e| KernelError::Storage(format!("mark_local_automation_run failed: {e}")))
     }
 
+    /// Reads one [`LocalAutomationRecord`] by `automation_id`.
+    pub fn get_local_automation(
+        &self,
+        automation_id: [u8; 16],
+    ) -> Result<Option<LocalAutomationRecord>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT automation_id, repo_root, cron_expr, prompt_text, autonomy_mode,
+                        egress_tier, enabled, last_run_ns, created_ns
+                 FROM local_automations
+                 WHERE automation_id = ?1",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare get_local_automation: {e}")))?;
+        let mut rows = stmt
+            .query_map(params![automation_id.as_slice()], |r| {
+                Ok((
+                    r.get::<_, Vec<u8>>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, i64>(5)?,
+                    r.get::<_, i64>(6)?,
+                    r.get::<_, Option<i64>>(7)?,
+                    r.get::<_, i64>(8)?,
+                ))
+            })
+            .map_err(|e| KernelError::Storage(format!("query get_local_automation: {e}")))?;
+        let Some(row) = rows.next() else {
+            return Ok(None);
+        };
+        let (
+            aid,
+            repo_root,
+            cron_expr,
+            prompt_text,
+            autonomy_mode,
+            egress_tier,
+            enabled,
+            last_run_ns,
+            created_ns,
+        ) = row.map_err(|e| KernelError::Storage(format!("row get_local_automation: {e}")))?;
+        Ok(Some(LocalAutomationRecord {
+            automation_id: *bytes_to_uuid(&aid)?.as_bytes(),
+            repo_root,
+            cron_expr,
+            prompt_text,
+            autonomy_mode,
+            egress_tier,
+            enabled: enabled != 0,
+            last_run_ns,
+            created_ns,
+        }))
+    }
+
+    /// Enables or disables one local automation row. Returns `true` if a row changed.
+    pub fn set_local_automation_enabled(
+        &self,
+        automation_id: [u8; 16],
+        enabled: bool,
+    ) -> Result<bool, KernelError> {
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "UPDATE local_automations SET enabled = ?1 WHERE automation_id = ?2",
+                params![i64::from(enabled), automation_id.as_slice()],
+            )
+            .map_err(|e| KernelError::Storage(format!("set_local_automation_enabled failed: {e}")))?;
+        Ok(changed > 0)
+    }
+
+    /// Deletes one local automation row. Returns `true` if a row was removed.
+    pub fn delete_local_automation(
+        &self,
+        automation_id: [u8; 16],
+    ) -> Result<bool, KernelError> {
+        let conn = self.lock()?;
+        let deleted = conn
+            .execute(
+                "DELETE FROM local_automations WHERE automation_id = ?1",
+                params![automation_id.as_slice()],
+            )
+            .map_err(|e| KernelError::Storage(format!("delete_local_automation failed: {e}")))?;
+        Ok(deleted > 0)
+    }
+
     /// Saves a [`UnifiedLoopRunRecord`] with generation capped to `1..=50`.
     pub fn save_unified_loop_run(&self, rec: &UnifiedLoopRunRecord) -> Result<(), KernelError> {
         if rec.task_key.trim().is_empty() || rec.task_key.chars().any(char::is_control) {
@@ -4207,5 +4294,41 @@ impl KernelStore {
             out.push(row.map_err(|e| KernelError::Storage(format!("row list_debug_probes: {e}")))?);
         }
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod local_automation_tests {
+    use super::*;
+
+    #[test]
+    fn local_automation_get_toggle_delete_roundtrip() -> Result<(), KernelError> {
+        let tmp = std::env::temp_dir().join(format!("srx-store-auto-test-{}.db", Uuid::now_v7()));
+        let store = KernelStore::open(&tmp)?;
+        let aid = *Uuid::now_v7().as_bytes();
+        let rec = LocalAutomationRecord {
+            automation_id: aid,
+            repo_root: "/tmp/repo".to_owned(),
+            cron_expr: "*/5 * * * *".to_owned(),
+            prompt_text: "Run checks".to_owned(),
+            autonomy_mode: 0,
+            egress_tier: 0,
+            enabled: true,
+            last_run_ns: None,
+            created_ns: 1_000,
+        };
+        store.upsert_local_automation(&rec)?;
+        let loaded = store.get_local_automation(aid)?;
+        assert_eq!(loaded, Some(rec));
+
+        assert!(store.set_local_automation_enabled(aid, false)?);
+        assert_eq!(store.get_local_automation(aid)?.map(|r| r.enabled), Some(false));
+
+        assert!(store.delete_local_automation(aid)?);
+        assert_eq!(store.get_local_automation(aid)?, None);
+        assert!(!store.delete_local_automation(aid)?);
+
+        let _ = std::fs::remove_file(&tmp);
+        Ok(())
     }
 }
