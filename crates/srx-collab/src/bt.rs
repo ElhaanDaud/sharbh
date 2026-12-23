@@ -693,6 +693,212 @@ pub fn parse_compact_tracker_peers(bencoded_body: &[u8]) -> Result<Vec<SocketAdd
     Ok(out)
 }
 
+/// Maximum accepted HTTP tracker response size (`256 KiB`).
+pub const MAX_TRACKER_RESPONSE_BYTES: usize = 256 * 1024;
+
+/// Sanitized outcome returned by [`announce_http_tracker_checked`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackerAnnounceOutcome {
+    pub sanitized_url: String,
+    pub peers: Vec<SocketAddr>,
+    pub ssrf_peers_blocked: u64,
+}
+
+fn percent_encode_bytes(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = String::with_capacity(bytes.len() * 3);
+    for &b in bytes {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push('%');
+            out.push(HEX[(b >> 4) as usize] as char);
+            out.push(HEX[(b & 0x0F) as usize] as char);
+        }
+    }
+    out
+}
+
+fn decode_chunked_body(raw: &[u8]) -> Result<Vec<u8>, CollabError> {
+    let mut out = Vec::new();
+    let mut pos = 0usize;
+    loop {
+        let Some(rel_end) = raw[pos..].windows(2).position(|w| w == b"\r\n") else {
+            return Err(CollabError::Transport(
+                "truncated chunk size in tracker response".to_owned(),
+            ));
+        };
+        let size_line = std::str::from_utf8(&raw[pos..pos + rel_end])
+            .map_err(|_| CollabError::Transport("non-UTF-8 chunk size".to_owned()))?;
+        let hex_part = size_line.split(';').next().unwrap_or(size_line).trim();
+        let chunk_len = usize::from_str_radix(hex_part, 16)
+            .map_err(|_| CollabError::Transport("invalid hex chunk size".to_owned()))?;
+        pos += rel_end + 2;
+        if chunk_len == 0 {
+            break;
+        }
+        if out.len().saturating_add(chunk_len) > MAX_TRACKER_RESPONSE_BYTES {
+            return Err(CollabError::Transport(
+                "chunked tracker body exceeds 256 KiB limit".to_owned(),
+            ));
+        }
+        if pos.saturating_add(chunk_len + 2) > raw.len() {
+            return Err(CollabError::Transport(
+                "truncated chunk payload in tracker response".to_owned(),
+            ));
+        }
+        out.extend_from_slice(&raw[pos..pos + chunk_len]);
+        if &raw[pos + chunk_len..pos + chunk_len + 2] != b"\r\n" {
+            return Err(CollabError::Transport(
+                "missing CRLF after chunk payload".to_owned(),
+            ));
+        }
+        pos += chunk_len + 2;
+    }
+    Ok(out)
+}
+
+/// Announces to an `http://` BitTorrent tracker after post-DNS SSRF verification, rejects
+/// `udp://`, `https://` (must route via `srx-proxy`), redirects (`3xx`), and oversized bodies,
+/// and filters every returned peer IP through [`validate_peer_addr`].
+pub async fn announce_http_tracker_checked(
+    url: &str,
+    btmh_sha256: [u8; 32],
+    peer_id: [u8; 20],
+    port: u16,
+    left: u64,
+    config: &BtSessionConfig,
+) -> Result<TrackerAnnounceOutcome, CollabError> {
+    let (sanitized_url, addrs) = validate_and_resolve_tracker(url, config).await?;
+    let Some(rest) = url.strip_prefix("http://") else {
+        return Err(CollabError::Transport(
+            "https trackers must route via srx-proxy egress".to_owned(),
+        ));
+    };
+    let (authority, path_and_query) = match rest.find('/') {
+        Some(idx) => (&rest[..idx], &rest[idx..]),
+        None => (rest, "/"),
+    };
+    let host_header = authority.rsplit('@').next().unwrap_or(authority);
+    let sep = if path_and_query.contains('?') {
+        '&'
+    } else {
+        '?'
+    };
+    let info_hash_enc = percent_encode_bytes(&btmh_sha256[..20]);
+    let peer_id_enc = percent_encode_bytes(&peer_id);
+    let request_target = format!(
+        "{path_and_query}{sep}info_hash={info_hash_enc}&peer_id={peer_id_enc}&port={port}&uploaded=0&downloaded=0&left={left}&compact=1&event=started"
+    );
+
+    let mut last_err: Option<CollabError> = None;
+    let mut response_raw: Option<Vec<u8>> = None;
+    for addr in addrs {
+        let Ok(mut stream) = connect_peer_checked(addr, config).await else {
+            last_err = Some(CollabError::Transport(format!(
+                "failed to connect to tracker {addr}"
+            )));
+            continue;
+        };
+        let req_bytes = format!(
+            "GET {request_target} HTTP/1.1\r\nHost: {host_header}\r\nUser-Agent: Sharbh-srx-blob/0.0.1\r\nConnection: close\r\n\r\n"
+        );
+        if stream.write_all(req_bytes.as_bytes()).await.is_err() || stream.flush().await.is_err() {
+            last_err = Some(CollabError::Io("write tracker HTTP request".to_owned()));
+            continue;
+        }
+        let mut buf = Vec::new();
+        let read_res = tokio::time::timeout(
+            config.io_timeout,
+            stream
+                .take((MAX_TRACKER_RESPONSE_BYTES as u64).saturating_add(1))
+                .read_to_end(&mut buf),
+        )
+        .await;
+        match read_res {
+            Ok(Ok(_)) => {
+                if buf.len() > MAX_TRACKER_RESPONSE_BYTES {
+                    return Err(CollabError::Transport(
+                        "tracker response exceeds 256 KiB limit".to_owned(),
+                    ));
+                }
+                response_raw = Some(buf);
+                break;
+            }
+            Ok(Err(e)) => {
+                last_err = Some(CollabError::Io(format!("read tracker HTTP response: {e}")));
+            }
+            Err(_) => {
+                last_err = Some(CollabError::Transport(
+                    "tracker HTTP response timed out".to_owned(),
+                ));
+            }
+        }
+    }
+
+    let raw = response_raw.ok_or_else(|| {
+        last_err.unwrap_or_else(|| CollabError::Transport("tracker unreachable".to_owned()))
+    })?;
+    let Some(hdr_end) = raw.windows(4).position(|w| w == b"\r\n\r\n") else {
+        return Err(CollabError::Transport(
+            "malformed HTTP tracker response (missing header terminator)".to_owned(),
+        ));
+    };
+    let head = std::str::from_utf8(&raw[..hdr_end])
+        .map_err(|_| CollabError::Transport("non-UTF-8 tracker HTTP headers".to_owned()))?;
+    let mut lines = head.split("\r\n");
+    let status_line = lines
+        .next()
+        .ok_or_else(|| CollabError::Transport("empty tracker HTTP status line".to_owned()))?;
+    let status_code: u16 = status_line
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(|| CollabError::Transport("malformed tracker HTTP status code".to_owned()))?;
+    if (300..400).contains(&status_code) {
+        return Err(CollabError::Transport(
+            "tracker redirects rejected for SSRF safety".to_owned(),
+        ));
+    }
+    if status_code != 200 {
+        return Err(CollabError::Transport(format!(
+            "tracker returned HTTP status {status_code}"
+        )));
+    }
+
+    let is_chunked = lines.any(|line| {
+        line.split_once(':').is_some_and(|(k, v)| {
+            k.trim().eq_ignore_ascii_case("transfer-encoding")
+                && v.to_ascii_lowercase().contains("chunked")
+        })
+    });
+    let body_slice = &raw[hdr_end + 4..];
+    let body_owned;
+    let body: &[u8] = if is_chunked {
+        body_owned = decode_chunked_body(body_slice)?;
+        &body_owned
+    } else {
+        body_slice
+    };
+
+    let candidate_peers = parse_compact_tracker_peers(body)?;
+    let mut peers = Vec::with_capacity(candidate_peers.len());
+    let mut ssrf_peers_blocked = 0u64;
+    for peer in candidate_peers {
+        if validate_peer_addr(peer, config).is_ok() {
+            peers.push(peer);
+        } else {
+            ssrf_peers_blocked = ssrf_peers_blocked.saturating_add(1);
+        }
+    }
+
+    Ok(TrackerAnnounceOutcome {
+        sanitized_url,
+        peers,
+        ssrf_peers_blocked,
+    })
+}
+
 /// Upload budget enforcing public leech-then-stop (`public_inflight_upload_ratio_bps = 10_000`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UploadBudgetTracker {

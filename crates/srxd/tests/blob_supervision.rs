@@ -589,3 +589,251 @@ fn live_srxd_spawns_srx_blob_seed_and_fetch_with_trace_ctx_and_promotion() {
     let _ = fs::remove_dir_all(&seed_dir);
     let _ = fs::remove_dir_all(&fetch_dir);
 }
+
+#[test]
+fn public_swarm_policy_gate_and_live_bt_public_worker_round_trip() {
+    let dir = unique_temp_dir("bt-public-e2e");
+    let piece_len = 16_384usize;
+    let payload: Vec<u8> = (0..(piece_len * 2))
+        .map(|i| ((i * 19 + 7) & 0xFF) as u8)
+        .collect();
+    let b3_hex = blake3::hash(&payload).to_hex().to_string();
+    let merkle_hex = hex_lower(&compute_bep52_merkle_root(&payload, piece_len));
+
+    let p0_hex = hex_lower(&compute_bep52_merkle_root(&payload[..piece_len], piece_len));
+    let p1_hex = hex_lower(&compute_bep52_merkle_root(&payload[piece_len..], piece_len));
+
+    let pub_manifest = BlobPointerManifest {
+        schema_version: BLOB_POINTER_SCHEMA_VERSION,
+        name: "public-ds.bin".to_owned(),
+        private: false,
+        total_bytes: payload.len() as u64,
+        piece_length: piece_len as u32,
+        file_count: 1,
+        artifact_kind: BlobArtifactKind::Dataset,
+        digests: BlobDigestSet {
+            btmh_sha256: merkle_hex.clone(),
+            iroh_blake3: b3_hex.clone(),
+            btih_sha1: None,
+            file_sha256: None,
+        },
+        torrent_meta_blake3: None,
+        hints: BlobHints::default(),
+        sshsig: None,
+    };
+
+    let audit_db = Mutex::new(match AuditStore::open_in_memory(BreakerConfig::default()) {
+        Ok(a) => a,
+        Err(e) => panic!("open audit: {e}"),
+    });
+
+    // 1. enabled = false denies public manifest fetch.
+    let disabled_rt = match BlobRuntime::open(
+        dir.clone(),
+        BlobConfig {
+            enabled: false,
+            ..BlobConfig::default()
+        },
+    ) {
+        Ok(r) => r,
+        Err(e) => panic!("open disabled runtime: {e}"),
+    };
+    assert!(matches!(
+        disabled_rt.fetch_via_worker(
+            &BlobFetchRequest {
+                target: pub_manifest.name.clone(),
+                to_model: false,
+                seed_after: false,
+                approval_receipt_id: None,
+                peer_addr_json: Some("{}".to_owned()),
+                manifest: Some(pub_manifest.clone()),
+            },
+            EgressTier::InternetRelay,
+            &audit_db,
+            &[],
+            1_000,
+            false,
+        ),
+        Err(BlobError::PolicyDenied(_))
+    ));
+
+    // 2. enabled = true still denies LanVpnMesh and respects WORKER_ID_BLOB_BT quarantine.
+    let rt = match BlobRuntime::open(dir.clone(), BlobConfig::default()) {
+        Ok(r) => r,
+        Err(e) => panic!("open public runtime: {e}"),
+    };
+    assert!(matches!(
+        rt.fetch_via_worker(
+            &BlobFetchRequest {
+                target: pub_manifest.name.clone(),
+                to_model: false,
+                seed_after: false,
+                approval_receipt_id: None,
+                peer_addr_json: Some("{}".to_owned()),
+                manifest: Some(pub_manifest.clone()),
+            },
+            EgressTier::LanVpnMesh,
+            &audit_db,
+            &[],
+            1_000,
+            false,
+        ),
+        Err(BlobError::PolicyDenied(_))
+    ));
+
+    let q_dir = unique_temp_dir("bt-quarantine");
+    let q_rt = match BlobRuntime::open(q_dir.clone(), BlobConfig::default()) {
+        Ok(r) => r,
+        Err(e) => panic!("open q runtime: {e}"),
+    };
+    for i in 0..5 {
+        let _ = q_rt.record_worker_crash(WORKER_ID_BLOB_BT_BYTES, 10_000 + i);
+    }
+    assert!(q_rt.is_quarantined(WORKER_ID_BLOB_BT_BYTES, 10_010));
+    assert!(!q_rt.is_quarantined(WORKER_ID_BLOB_IROH_BYTES, 10_010));
+    assert!(matches!(
+        q_rt.fetch_via_worker(
+            &BlobFetchRequest {
+                target: pub_manifest.name.clone(),
+                to_model: false,
+                seed_after: false,
+                approval_receipt_id: None,
+                peer_addr_json: Some("{}".to_owned()),
+                manifest: Some(pub_manifest.clone()),
+            },
+            EgressTier::InternetRelay,
+            &audit_db,
+            &[],
+            10_010,
+            false,
+        ),
+        Err(BlobError::WorkerQuarantined)
+    ));
+    let _ = fs::remove_dir_all(&q_dir);
+
+    // 3. Live srxd -> srx-blob --mode bt-public round-trip when SRX_BLOB_BIN + SRX_BLOB_BT_ALLOW_LOOPBACK=1 are set.
+    if resolve_blob_worker_bin().is_err()
+        || std::env::var("SRX_BLOB_BT_ALLOW_LOOPBACK").as_deref() != Ok("1")
+    {
+        let _ = fs::remove_dir_all(&dir);
+        return;
+    }
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap_or_else(|e| panic!("bind raw bt peer: {e}"));
+    let peer_addr = listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("peer local_addr: {e}"));
+    let peer_payload = payload.clone();
+    let peer_merkle = hex_to_32(&merkle_hex);
+    let peer_thread = std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        let Ok((mut sock, _)) = listener.accept() else {
+            return;
+        };
+        let _ = sock.set_read_timeout(Some(Duration::from_secs(5)));
+        let mut hs_in = [0u8; 68];
+        if sock.read_exact(&mut hs_in).is_err() {
+            return;
+        }
+        let mut hs_out = [0u8; 68];
+        hs_out[0] = 19;
+        hs_out[1..20].copy_from_slice(b"BitTorrent protocol");
+        hs_out[27] = 0x10;
+        hs_out[28..48].copy_from_slice(&peer_merkle[..20]);
+        hs_out[48..68].copy_from_slice(b"-SRXTEST012345678901");
+        if sock.write_all(&hs_out).is_err() {
+            return;
+        }
+        // Send Unchoke (len=1, id=1).
+        if sock.write_all(&[0, 0, 0, 1, 1]).is_err() {
+            return;
+        }
+        let _ = sock.flush();
+        loop {
+            let mut len_buf = [0u8; 4];
+            if sock.read_exact(&mut len_buf).is_err() {
+                break;
+            }
+            let len = u32::from_be_bytes(len_buf) as usize;
+            if len == 0 {
+                continue;
+            }
+            let mut body = vec![0u8; len];
+            if sock.read_exact(&mut body).is_err() {
+                break;
+            }
+            if body[0] == 6 && body.len() == 13 {
+                let index = u32::from_be_bytes([body[1], body[2], body[3], body[4]]) as usize;
+                let begin = u32::from_be_bytes([body[5], body[6], body[7], body[8]]) as usize;
+                let req_len = u32::from_be_bytes([body[9], body[10], body[11], body[12]]) as usize;
+                let off = index * piece_len + begin;
+                let mut frame = Vec::with_capacity(13 + req_len);
+                frame.extend_from_slice(&((9 + req_len) as u32).to_be_bytes());
+                frame.push(7);
+                frame.extend_from_slice(&(index as u32).to_be_bytes());
+                frame.extend_from_slice(&(begin as u32).to_be_bytes());
+                frame.extend_from_slice(&peer_payload[off..off + req_len]);
+                if sock.write_all(&frame).is_err() {
+                    break;
+                }
+                let _ = sock.flush();
+            }
+        }
+    });
+
+    let peer_hint_json = serde_json::json!({
+        "peers": [peer_addr.to_string()],
+        "piece_hashes_hex": [p0_hex, p1_hex],
+        "seed_after": false,
+        "allow_loopback_for_tests": true
+    })
+    .to_string();
+
+    let resp = match rt.fetch_via_worker(
+        &BlobFetchRequest {
+            target: pub_manifest.name.clone(),
+            to_model: false,
+            seed_after: false,
+            approval_receipt_id: None,
+            peer_addr_json: Some(peer_hint_json),
+            manifest: Some(pub_manifest),
+        },
+        EgressTier::InternetRelay,
+        &audit_db,
+        &[],
+        2_000,
+        false,
+    ) {
+        Ok(r) => r,
+        Err(e) => panic!("bt-public fetch_via_worker: {e:?}"),
+    };
+    let _ = peer_thread.join();
+
+    let cas_file = Path::new(&resp.cas_dir).join(&b3_hex);
+    assert_eq!(fs::read(&cas_file).ok(), Some(payload));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(&cas_file)
+            .map(|m| m.permissions().mode() & 0o777)
+            .unwrap_or(0);
+        assert_eq!(mode, 0o400);
+    }
+    let audit_guard = audit_db.lock().unwrap_or_else(|_| panic!("audit lock"));
+    let events = audit_guard
+        .recent_events(10, Some(AuditCategory::BlobTransfer))
+        .unwrap_or_else(|e| panic!("recent_events: {e}"));
+    assert_eq!(events.len(), 1);
+    assert_eq!(audit_guard.verify_chain(1, None), Ok(1));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+fn hex_to_32(s: &str) -> [u8; 32] {
+    let mut out = [0u8; 32];
+    for (i, slot) in out.iter_mut().enumerate() {
+        *slot = u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).unwrap_or(0);
+    }
+    out
+}

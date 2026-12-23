@@ -5,9 +5,9 @@
 
 use srx_collab::bt::{
     BEP52_BLOCK_BYTES, BT_HANDSHAKE_LEN, BtHandshake, BtLeechClient, BtMessage, BtSessionConfig,
-    MAX_BT_MESSAGE_BYTES, compute_bep52_merkle_root_from_pieces, compute_bep52_piece_hash,
-    parse_compact_tracker_peers, read_bt_message, validate_and_resolve_tracker, validate_peer_addr,
-    write_bt_message,
+    MAX_BT_MESSAGE_BYTES, announce_http_tracker_checked, compute_bep52_merkle_root_from_pieces,
+    compute_bep52_piece_hash, parse_compact_tracker_peers, read_bt_message,
+    validate_and_resolve_tracker, validate_peer_addr, write_bt_message,
 };
 use srx_sandbox::SsrfPolicy;
 use std::fs;
@@ -435,4 +435,106 @@ async fn public_leech_then_stop_enforces_upload_ratio_cap_and_exits_at_completio
     assert_eq!(outcome.have_indices_broadcast, vec![0, 1]);
     assert_eq!(fs::read(&slot).ok(), Some(data));
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn http_tracker_announce_parses_peers_blocks_injected_ssrf_and_rejects_redirects() {
+    let tracker = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind tracker: {e}"));
+    let tracker_addr = tracker
+        .local_addr()
+        .unwrap_or_else(|e| panic!("tracker addr: {e}"));
+
+    // Compact peers: 93.184.216.34:6881 (allowed global unicast), 169.254.169.254:80 (IMDS blocked), 10.0.0.5:6881 (RFC1918 blocked).
+    let mut bencoded = Vec::new();
+    bencoded.extend_from_slice(b"d5:peers18:");
+    bencoded.extend_from_slice(&[93, 184, 216, 34, 0x1A, 0xE1]);
+    bencoded.extend_from_slice(&[169, 254, 169, 254, 0x00, 0x50]);
+    bencoded.extend_from_slice(&[10, 0, 0, 5, 0x1A, 0xE1]);
+    bencoded.push(b'e');
+
+    let body_clone = bencoded.clone();
+    let tracker_task = tokio::spawn(async move {
+        let Ok((mut sock, _)) = tracker.accept().await else {
+            return;
+        };
+        let mut req_buf = [0u8; 1024];
+        let _ = sock.read(&mut req_buf).await;
+        let header = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body_clone.len()
+        );
+        let _ = sock.write_all(header.as_bytes()).await;
+        let _ = sock.write_all(&body_clone).await;
+        let _ = sock.shutdown().await;
+    });
+
+    let redir = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind redir: {e}"));
+    let redir_addr = redir
+        .local_addr()
+        .unwrap_or_else(|e| panic!("redir addr: {e}"));
+    let redir_task = tokio::spawn(async move {
+        let Ok((mut sock, _)) = redir.accept().await else {
+            return;
+        };
+        let mut req_buf = [0u8; 1024];
+        let _ = sock.read(&mut req_buf).await;
+        let resp = "HTTP/1.1 302 Found\r\nLocation: http://169.254.169.254/latest/meta-data/\r\nConnection: close\r\n\r\n";
+        let _ = sock.write_all(resp.as_bytes()).await;
+        let _ = sock.shutdown().await;
+    });
+
+    let cfg = BtSessionConfig {
+        private: false,
+        ssrf_policy: SsrfPolicy::InternetRelay,
+        allow_loopback_for_tests: true,
+        ..BtSessionConfig::default()
+    };
+    let url = format!("http://{tracker_addr}/announce?passkey=secret");
+    let out = announce_http_tracker_checked(
+        &url,
+        [0x42u8; 32],
+        *b"-SRX001-012345678901",
+        6881,
+        32768,
+        &cfg,
+    )
+    .await
+    .unwrap_or_else(|e| panic!("announce_http_tracker_checked: {e}"));
+    assert!(!out.sanitized_url.contains("secret"));
+    assert_eq!(out.peers.len(), 1);
+    assert_eq!(
+        out.peers[0],
+        SocketAddr::new(IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34)), 6881)
+    );
+    assert_eq!(out.ssrf_peers_blocked, 2);
+
+    let redir_url = format!("http://{redir_addr}/announce");
+    let redir_res = announce_http_tracker_checked(
+        &redir_url,
+        [0x42u8; 32],
+        *b"-SRX001-012345678901",
+        6881,
+        32768,
+        &cfg,
+    )
+    .await;
+    assert!(redir_res.is_err());
+
+    let https_res = announce_http_tracker_checked(
+        "https://tracker.example/announce",
+        [0x42u8; 32],
+        *b"-SRX001-012345678901",
+        6881,
+        32768,
+        &cfg,
+    )
+    .await;
+    assert!(https_res.is_err());
+
+    let _ = tracker_task.await;
+    let _ = redir_task.await;
 }

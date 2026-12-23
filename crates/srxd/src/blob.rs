@@ -25,8 +25,8 @@ use srx_proto::{
     BlobWorkerFetchRequest, BlobWorkerMode, BlobWorkerSeedRequest, EXT_TAG_TRACE_CTX, EgressTier,
     FRAME_HEADER_LEN, FrameFlags, MAX_BLOB_POINTER_BYTES, MIN_BLOB_PIECE_LENGTH, ProtoVersion,
     RpcEnvelope, SandboxTier, SessionId, SoftUnloadRequest, StagedBlobReport, StreamSeqTracker,
-    SurfaceKind, TrustRank, WORKER_ID_BLOB_IROH_BYTES, decode_ext_tlv, decode_worker_frame,
-    decode_worker_frame_header, encode_worker_frame,
+    SurfaceKind, TrustRank, WORKER_ID_BLOB_BT_BYTES, WORKER_ID_BLOB_IROH_BYTES, decode_ext_tlv,
+    decode_worker_frame, decode_worker_frame_header, encode_worker_frame,
 };
 use srx_sandbox_sys::{
     ChildProcessHandle, JailPlan, apply_nocache_hint, flush_and_drop_page_cache,
@@ -81,6 +81,14 @@ pub fn build_worker_jail_plan(
         read_only_mounts.push(bin_parent.to_string_lossy().into_owned());
     }
     let allow_net = egress_tier != EgressTier::AirgapLocal;
+    let mut clean_env = BTreeMap::new();
+    if cfg!(debug_assertions)
+        && !use_seatbelt
+        && mode == BlobWorkerMode::BtPublic
+        && std::env::var("SRX_BLOB_BT_ALLOW_LOOPBACK").as_deref() == Ok("1")
+    {
+        clean_env.insert("SRX_BLOB_BT_ALLOW_LOOPBACK".to_owned(), "1".to_owned());
+    }
     JailPlan {
         worktree_root: staging_dir.to_string_lossy().into_owned(),
         read_only_mounts,
@@ -94,7 +102,7 @@ pub fn build_worker_jail_plan(
             "--cas-dir".to_owned(),
             cas_dir.to_string_lossy().into_owned(),
         ],
-        clean_env: BTreeMap::new(),
+        clean_env,
         deny_network: !allow_net,
         allow_loopback_port: None,
         allow_loopback_bind: false,
@@ -1015,9 +1023,6 @@ impl BlobRuntime {
                 "remote swarm fetch denied under EgressTier::AirgapLocal".to_owned(),
             ));
         }
-        if self.is_quarantined(WORKER_ID_BLOB_IROH_BYTES, now_ns) {
-            return Err(BlobError::WorkerQuarantined);
-        }
 
         let manifest = if let Some(m) = req.manifest.clone() {
             m
@@ -1042,6 +1047,25 @@ impl BlobRuntime {
             ));
         };
 
+        let (mode, worker_id) = if manifest.private {
+            (BlobWorkerMode::IrohPrivate, WORKER_ID_BLOB_IROH_BYTES)
+        } else {
+            if !self.config.enabled {
+                return Err(BlobError::PolicyDenied(
+                    "public swarms disabled by [collab.blob] enabled = false".to_owned(),
+                ));
+            }
+            if egress_tier != EgressTier::InternetRelay {
+                return Err(BlobError::PolicyDenied(
+                    "public swarm fetch requires EgressTier::InternetRelay".to_owned(),
+                ));
+            }
+            (BlobWorkerMode::BtPublic, WORKER_ID_BLOB_BT_BYTES)
+        };
+        if self.is_quarantined(worker_id, now_ns) {
+            return Err(BlobError::WorkerQuarantined);
+        }
+
         let Some(peer_addr_json) = req.peer_addr_json.clone() else {
             return Err(BlobError::V2WirePeersUnsupported);
         };
@@ -1053,7 +1077,7 @@ impl BlobRuntime {
         let summary = BlobSwarmSummary {
             name: manifest.name.clone(),
             root_digest: root_digest.clone(),
-            mode: BlobWorkerMode::IrohPrivate,
+            mode,
             state: BlobStageState::Staging,
             bytes_done: 0,
             total_bytes: manifest.total_bytes,
@@ -1078,7 +1102,7 @@ impl BlobRuntime {
             let bin_path = resolve_blob_worker_bin().map_err(BlobError::Io)?;
 
             let plan = build_worker_jail_plan(
-                BlobWorkerMode::IrohPrivate,
+                mode,
                 &bin_path,
                 &cas_root,
                 &staging_dir,
@@ -1118,7 +1142,7 @@ impl BlobRuntime {
             )
             .map_err(|e| {
                 let _ = terminate_process_group(&mut handle, Duration::from_millis(250));
-                let _ = self.record_worker_crash(WORKER_ID_BLOB_IROH_BYTES, now_ns);
+                let _ = self.record_worker_crash(worker_id, now_ns);
                 BlobError::Io(e)
             })?;
             drop(stdin);
@@ -1128,7 +1152,7 @@ impl BlobRuntime {
             let mut echoed_trace: Option<String> = None;
             while let Some(env) = recv_worker_frame(&mut stdout, &mut rx_tracker).map_err(|e| {
                 let _ = terminate_process_group(&mut handle, Duration::from_millis(250));
-                let _ = self.record_worker_crash(WORKER_ID_BLOB_IROH_BYTES, now_ns);
+                let _ = self.record_worker_crash(worker_id, now_ns);
                 BlobError::Io(e)
             })? {
                 if echoed_trace.is_none() {
@@ -1155,14 +1179,17 @@ impl BlobRuntime {
             let exit_code = handle
                 .wait()
                 .map_err(|e| BlobError::Io(format!("wait srx-blob exit: {e}")))?;
+            if exit_code == 3 && mode == BlobWorkerMode::BtPublic {
+                return Err(BlobError::V2WirePeersUnsupported);
+            }
             if exit_code != 0 {
-                let _ = self.record_worker_crash(WORKER_ID_BLOB_IROH_BYTES, now_ns);
+                let _ = self.record_worker_crash(worker_id, now_ns);
                 return Err(BlobError::Io(format!(
                     "srx-blob exited with status {exit_code}"
                 )));
             }
             let Some(report) = final_report else {
-                let _ = self.record_worker_crash(WORKER_ID_BLOB_IROH_BYTES, now_ns);
+                let _ = self.record_worker_crash(worker_id, now_ns);
                 return Err(BlobError::Io(
                     "srx-blob exited without StagedBlobReport".to_owned(),
                 ));
