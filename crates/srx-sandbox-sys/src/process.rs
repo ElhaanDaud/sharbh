@@ -32,6 +32,11 @@ pub struct JailPlan {
 struct JobObjectHandle(windows_sys::Win32::Foundation::HANDLE);
 
 #[cfg(windows)]
+#[allow(unsafe_code)]
+// SAFETY: Win32 Job Object HANDLEs are process-wide kernel handles safe to send across threads.
+unsafe impl Send for JobObjectHandle {}
+
+#[cfg(windows)]
 impl Drop for JobObjectHandle {
     fn drop(&mut self) {
         if !self.0.is_null() {
