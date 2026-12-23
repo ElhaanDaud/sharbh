@@ -278,8 +278,11 @@ pub const KERNEL_V5_USER_VERSION: u32 = 5;
 /// `srx-kernel.db` schema version for `ADR-0017` air-gap replay and quarantine tables.
 pub const KERNEL_V6_USER_VERSION: u32 = 6;
 
-/// Active `srx-kernel.db` schema version (`user_version = 6`).
-pub const KERNEL_SCHEMA_VERSION: u32 = KERNEL_V6_USER_VERSION;
+/// `srx-kernel.db` schema version for compute- and inference-mesh trust and lease origin (`design/mesh.md`).
+pub const KERNEL_V7_USER_VERSION: u32 = 7;
+
+/// Active `srx-kernel.db` schema version (`user_version = 7`).
+pub const KERNEL_SCHEMA_VERSION: u32 = KERNEL_V7_USER_VERSION;
 
 /// Expected total user table count in `srx-kernel.db` at `user_version = 2` (`46 + 6`).
 pub const KERNEL_V2_TABLE_COUNT: usize = 52;
@@ -295,6 +298,9 @@ pub const KERNEL_V5_TABLE_COUNT: usize = 62;
 
 /// Expected total user table count in `srx-kernel.db` at `user_version = 6` (`62 + 2`).
 pub const KERNEL_V6_TABLE_COUNT: usize = 64;
+
+/// Expected total user table count in `srx-kernel.db` at `user_version = 7` (`64 + 1`).
+pub const KERNEL_V7_TABLE_COUNT: usize = 65;
 
 /// `v1 -> v2` `ALTER TABLE` statements and additive `v0.2.0` `STRICT` tables.
 pub const KERNEL_V2_DDL: &str = r#"
@@ -555,6 +561,23 @@ CREATE TABLE quarantine_imports (
 ) STRICT;
 
 CREATE INDEX idx_quarantine_imports_state ON quarantine_imports (state);
+"#;
+
+/// Additive `v6 -> v7` compute- and inference-mesh lease provenance and peer trust table (`design/mesh.md`).
+pub const KERNEL_V7_DDL: &str = r#"
+ALTER TABLE resource_grants
+    ADD COLUMN lease_origin INTEGER NOT NULL DEFAULT 0 CHECK (lease_origin IN (0, 1, 2));
+
+CREATE TABLE mesh_peer_trust (
+    device_id BLOB PRIMARY KEY
+        CHECK (length(device_id) = 16)
+        REFERENCES paired_devices(device_id) ON DELETE RESTRICT,
+    trust_tier INTEGER NOT NULL CHECK (trust_tier IN (1, 2)),
+    allow_compute INTEGER NOT NULL DEFAULT 0 CHECK (allow_compute IN (0, 1)),
+    allow_infer INTEGER NOT NULL DEFAULT 0 CHECK (allow_infer IN (0, 1)),
+    max_cache_mib INTEGER NOT NULL DEFAULT 16384 CHECK (max_cache_mib >= 0),
+    updated_ns INTEGER NOT NULL
+) STRICT;
 "#;
 
 /// Opens connection pragmas mandated by `specs/kernel.md` Section 3.1.

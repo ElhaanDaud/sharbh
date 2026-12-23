@@ -24,6 +24,7 @@ pub enum AuditCategory {
     PluginEvent,
     OfflineTransfer,
     ProximityDtn,
+    MeshEvent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

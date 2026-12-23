@@ -54,10 +54,10 @@ pub use srx_policy::{
 };
 pub use srx_proto::{
     ApprovalReceipt, AutonomyMode, ByteOffset, ChangeId, CharOffset, ConfigLayer, ConflictPolicy,
-    ContentDigest, EgressTier, IdempotencyKey, IncidentAlert, OfflineMutationKind, Oid,
-    ProximityPosture, RepoHashAlgo, ReportDraft, ReportKind, ReportReceipt, ReportSymptomKind,
-    ReportValidationResult, SandboxTier, SessionId, SessionTierOverride, Sha256Digest,
-    Sha384Digest, SurfaceKind, TrustRank, Utf16UnitOffset,
+    ContentDigest, DonorProfile, EgressTier, IdempotencyKey, IncidentAlert, LeaseOrigin,
+    MeshPrivateScope, OfflineMutationKind, Oid, ProximityPosture, RepoHashAlgo, ReportDraft,
+    ReportKind, ReportReceipt, ReportSymptomKind, ReportValidationResult, SandboxTier, SessionId,
+    SessionTierOverride, Sha256Digest, Sha384Digest, SurfaceKind, TrustRank, Utf16UnitOffset,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

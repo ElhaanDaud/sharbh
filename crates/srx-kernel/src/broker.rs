@@ -2,7 +2,7 @@
 
 use crate::{IdempotencyKey, IncidentAlert, KernelError, Sha256Digest, TaskId, WorkerId};
 use serde::{Deserialize, Serialize};
-pub use srx_proto::{LeaseState, MemoryPressureSample, PressureLevel};
+pub use srx_proto::{LeaseOrigin, LeaseState, MemoryPressureSample, PressureLevel};
 use uuid::Uuid;
 
 const CRITICAL_AVAILABLE_BYTES: u64 = 1536 * 1024 * 1024;
@@ -74,12 +74,32 @@ pub struct ResourceGrant {
     pub state: LeaseState,
 }
 
+/// Outcome returned by [`ResourceLeaseBroker::request_slot_or_preempt`] (`design/mesh.md`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SlotDecision {
+    Granted(ResourceGrant),
+    Denied,
+    PreemptRequired { victims: Vec<ResourceGrant> },
+}
+
 pub trait ResourceLeaseBroker: Send + Sync {
     fn request_slot(
         &self,
         req: &ResourceRequest,
         now_ns: i64,
     ) -> Result<Option<ResourceGrant>, KernelError>;
+    /// Admits a lease tagged with `origin` or reports preemptible guest victims (`design/mesh.md`).
+    fn request_slot_or_preempt(
+        &self,
+        req: &ResourceRequest,
+        _origin: LeaseOrigin,
+        now_ns: i64,
+    ) -> Result<SlotDecision, KernelError> {
+        Ok(match self.request_slot(req, now_ns)? {
+            Some(grant) => SlotDecision::Granted(grant),
+            None => SlotDecision::Denied,
+        })
+    }
     fn release_slot(&self, grant_id: Uuid, now_ns: i64) -> Result<(), KernelError>;
     fn update_pressure(
         &self,

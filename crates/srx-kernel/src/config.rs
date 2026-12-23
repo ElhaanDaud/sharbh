@@ -1117,6 +1117,161 @@ fn apply_proximity_layer(
     Ok(())
 }
 
+/// Resolved `[mesh]` configuration (`schema_version == 1`, `design/mesh.md`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeshConfig {
+    pub schema_version: u32,
+    pub enabled: bool,
+    pub donor_profile: crate::DonorProfile,
+    pub private_scope: crate::MeshPrivateScope,
+    pub relay_transfer_cap_mib: u32,
+    pub relay_daily_cap_mib: u32,
+    pub probe_timeout_ms: u32,
+    pub max_mesh_retries: u8,
+    pub cooldown_secs: u32,
+}
+
+impl Default for MeshConfig {
+    fn default() -> Self {
+        Self {
+            schema_version: 1,
+            enabled: false,
+            donor_profile: crate::DonorProfile::Off,
+            private_scope: crate::MeshPrivateScope::LocalOnly,
+            relay_transfer_cap_mib: 16,
+            relay_daily_cap_mib: 256,
+            probe_timeout_ms: 250,
+            max_mesh_retries: 2,
+            cooldown_secs: 60,
+        }
+    }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PartialMeshConfig {
+    schema_version: Option<u32>,
+    enabled: Option<bool>,
+    donor_profile: Option<crate::DonorProfile>,
+    private_scope: Option<crate::MeshPrivateScope>,
+    relay_transfer_cap_mib: Option<u32>,
+    relay_daily_cap_mib: Option<u32>,
+    probe_timeout_ms: Option<u32>,
+    max_mesh_retries: Option<u8>,
+    cooldown_secs: Option<u32>,
+}
+
+fn donor_profile_rank(profile: crate::DonorProfile) -> u8 {
+    match profile {
+        crate::DonorProfile::Off => 0,
+        crate::DonorProfile::Opportunistic => 1,
+        crate::DonorProfile::Dedicated => 2,
+    }
+}
+
+fn apply_mesh_layer(
+    cfg: &mut MeshConfig,
+    raw_json: &str,
+    mode: LayerMode,
+) -> Result<(), KernelError> {
+    let parsed: PartialMeshConfig = serde_json::from_str(raw_json).map_err(|e| {
+        KernelError::ConfigWeakenDenied(format!("malformed mesh config layer: {e}"))
+    })?;
+    let tighten_only = mode != LayerMode::Unrestricted;
+    if parsed.schema_version.unwrap_or(1) != 1 {
+        return Err(KernelError::ConfigWeakenDenied(
+            "unsupported mesh schema_version".into(),
+        ));
+    }
+    if let Some(enabled) = parsed.enabled {
+        if tighten_only && !cfg.enabled && enabled {
+            return Err(KernelError::ConfigWeakenDenied("mesh.enabled".into()));
+        }
+        cfg.enabled = enabled;
+    }
+    if let Some(profile) = parsed.donor_profile {
+        if tighten_only && donor_profile_rank(profile) > donor_profile_rank(cfg.donor_profile) {
+            return Err(KernelError::ConfigWeakenDenied("mesh.donor_profile".into()));
+        }
+        cfg.donor_profile = profile;
+    }
+    if let Some(scope) = parsed.private_scope {
+        if tighten_only
+            && cfg.private_scope == crate::MeshPrivateScope::LocalOnly
+            && scope == crate::MeshPrivateScope::PersonalFleet
+        {
+            return Err(KernelError::ConfigWeakenDenied("mesh.private_scope".into()));
+        }
+        cfg.private_scope = scope;
+    }
+    if let Some(v) = parsed.relay_transfer_cap_mib {
+        if v == 0 || (tighten_only && v > cfg.relay_transfer_cap_mib) {
+            return Err(KernelError::ConfigWeakenDenied(
+                "mesh.relay_transfer_cap_mib".into(),
+            ));
+        }
+        cfg.relay_transfer_cap_mib = v;
+    }
+    if let Some(v) = parsed.relay_daily_cap_mib {
+        if v == 0 || (tighten_only && v > cfg.relay_daily_cap_mib) {
+            return Err(KernelError::ConfigWeakenDenied(
+                "mesh.relay_daily_cap_mib".into(),
+            ));
+        }
+        cfg.relay_daily_cap_mib = v;
+    }
+    if let Some(v) = parsed.probe_timeout_ms {
+        if v == 0 || (tighten_only && v > cfg.probe_timeout_ms) {
+            return Err(KernelError::ConfigWeakenDenied(
+                "mesh.probe_timeout_ms".into(),
+            ));
+        }
+        cfg.probe_timeout_ms = v;
+    }
+    if let Some(v) = parsed.max_mesh_retries {
+        if tighten_only && v > cfg.max_mesh_retries {
+            return Err(KernelError::ConfigWeakenDenied(
+                "mesh.max_mesh_retries".into(),
+            ));
+        }
+        cfg.max_mesh_retries = v;
+    }
+    if let Some(v) = parsed.cooldown_secs {
+        if tighten_only && v < cfg.cooldown_secs {
+            return Err(KernelError::ConfigWeakenDenied("mesh.cooldown_secs".into()));
+        }
+        cfg.cooldown_secs = v;
+    }
+    Ok(())
+}
+
+impl DefaultConfigResolver {
+    /// Resolves `[mesh]` settings with tighten-only enforcement for untrusted/repo and MDM layers.
+    pub fn resolve_mesh_config(
+        user_global_jcs: Option<&str>,
+        trusted_repo_head_jcs: Option<&str>,
+        repo_trusted: bool,
+        cli_jcs: Option<&str>,
+        org_mdm_jcs: Option<&str>,
+    ) -> Result<MeshConfig, KernelError> {
+        let mut cfg = MeshConfig::default();
+        if let Some(raw) = user_global_jcs {
+            apply_mesh_layer(&mut cfg, raw, LayerMode::Unrestricted)?;
+        }
+        if repo_trusted && let Some(raw) = trusted_repo_head_jcs {
+            apply_mesh_layer(&mut cfg, raw, LayerMode::TrustedRepoTightenOnly)?;
+        }
+        if let Some(raw) = cli_jcs {
+            apply_mesh_layer(&mut cfg, raw, LayerMode::Unrestricted)?;
+        }
+        if let Some(raw) = org_mdm_jcs {
+            apply_mesh_layer(&mut cfg, raw, LayerMode::OrgMdmTightenOnly)?;
+        }
+        Ok(cfg)
+    }
+}
+
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PartialConfig {

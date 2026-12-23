@@ -4,8 +4,9 @@ use crate::ddl::{
     KERNEL_SCHEMA_VERSION, KERNEL_V1_DDL, KERNEL_V1_USER_VERSION, KERNEL_V2_DDL,
     KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL, KERNEL_V2_USER_VERSION, KERNEL_V3_DDL,
     KERNEL_V3_USER_VERSION, KERNEL_V4_DDL, KERNEL_V4_USER_VERSION, KERNEL_V5_DDL,
-    KERNEL_V5_USER_VERSION, KERNEL_V6_DDL, KERNEL_V6_USER_VERSION, apply_pragmas,
-    chmod_sidecars_0600_nofollow, is_invisible_format, open_db_nofollow,
+    KERNEL_V5_USER_VERSION, KERNEL_V6_DDL, KERNEL_V6_USER_VERSION, KERNEL_V7_DDL,
+    KERNEL_V7_USER_VERSION, apply_pragmas, chmod_sidecars_0600_nofollow, is_invisible_format,
+    open_db_nofollow,
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::json;
@@ -13,14 +14,15 @@ use srx_kernel::{
     AuditOutboxEntry, ByteOffset, CampaignId, ChangeId, CheckpointCoordinator, CheckpointId,
     CheckpointPhase, ConflictPolicy, ContentDigest, DagEdge, DagNode, DagStore, EdgeKind,
     EffectClass, GcReport, Generation, HolisticCheckpoint, IdempotencyKey, IdempotencyOutcome,
-    KernelError, LeaseId, LeaseRecord, LeaseState, MAX_SYNC_QUEUE_LIST_LIMIT, MicroUsd, NodeKind,
-    NodeState, Oid, OutboxSeq, PluginFaultRecord, PortLease, PortLeaseRegistry, PressureLevel,
-    RepoHashAlgo, ResourceGrant, ResourceLeaseBroker, ResourcePriority, ResourceRequest,
-    ReworkPolicy, Sha256Digest, SyncQueueEnqueueOutcome, SyncQueueEntry, SyncQueueState,
-    SyncQueueStore, TaskId, TaskLeaseStore, TaskSubmission, WORKER_ID_UI_EFFECTS, WorkerHealth,
-    WorkerId, WorkerState, advance_loop_generation, apply_plugin_fault, apply_worker_crash,
-    conflict_policy_as_str, has_cycle, parse_conflict_policy, to_jcs, validate_plugin_transition,
-    validate_sync_queue_entry, validate_workspace_env_ref,
+    KernelError, LeaseId, LeaseOrigin, LeaseRecord, LeaseState, MAX_SYNC_QUEUE_LIST_LIMIT,
+    MicroUsd, NodeKind, NodeState, Oid, OutboxSeq, PluginFaultRecord, PortLease, PortLeaseRegistry,
+    PressureLevel, RepoHashAlgo, ResourceGrant, ResourceLeaseBroker, ResourcePriority,
+    ResourceRequest, ReworkPolicy, Sha256Digest, SlotDecision, SyncQueueEnqueueOutcome,
+    SyncQueueEntry, SyncQueueState, SyncQueueStore, TaskId, TaskLeaseStore, TaskSubmission,
+    WORKER_ID_UI_EFFECTS, WorkerHealth, WorkerId, WorkerState, advance_loop_generation,
+    apply_plugin_fault, apply_worker_crash, conflict_policy_as_str, has_cycle,
+    parse_conflict_policy, to_jcs, validate_plugin_transition, validate_sync_queue_entry,
+    validate_workspace_env_ref,
 };
 use srx_kernel::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::{
@@ -517,10 +519,10 @@ impl KernelStore {
                     }
                     if live_ver == 0 {
                         conn.execute_batch(&format!(
-                            "{KERNEL_V1_DDL}\n{KERNEL_V2_DDL}\n{KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL}\n{KERNEL_V3_DDL}\n{KERNEL_V4_DDL}\n{KERNEL_V5_DDL}\n{KERNEL_V6_DDL}\nPRAGMA user_version = {KERNEL_SCHEMA_VERSION};"
+                            "{KERNEL_V1_DDL}\n{KERNEL_V2_DDL}\n{KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL}\n{KERNEL_V3_DDL}\n{KERNEL_V4_DDL}\n{KERNEL_V5_DDL}\n{KERNEL_V6_DDL}\n{KERNEL_V7_DDL}\nPRAGMA user_version = {KERNEL_SCHEMA_VERSION};"
                         ))
                         .map_err(|e| {
-                            KernelError::Storage(format!("kernel v5 init failed: {e}"))
+                            KernelError::Storage(format!("kernel v7 init failed: {e}"))
                         })?;
                     }
                     Ok(())
@@ -934,6 +936,82 @@ impl KernelStore {
                                     backup_path_created,
                                     KernelError::Storage(format!(
                                         "kernel v5->v6 commit failed: {e}"
+                                    )),
+                                );
+                            }
+                        }
+                        Err(e) => return restore_backup(conn, backup_path_created, e),
+                    }
+                }
+                let ver_after_v6: u32 =
+                    match conn.pragma_query_value(None, "user_version", |row| row.get(0)) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            return restore_backup(
+                                conn,
+                                backup_path_created,
+                                KernelError::Storage(format!("read user_version failed: {e}")),
+                            );
+                        }
+                    };
+                if ver_after_v6 == KERNEL_V6_USER_VERSION {
+                    if let Err(e) = conn.execute_batch("BEGIN IMMEDIATE;") {
+                        return restore_backup(
+                            conn,
+                            backup_path_created,
+                            KernelError::Storage(format!("kernel v6->v7 begin failed: {e}")),
+                        );
+                    }
+                    let result = (|| -> Result<(), KernelError> {
+                        let live_ver: u32 = conn
+                            .pragma_query_value(None, "user_version", |row| row.get(0))
+                            .map_err(|e| {
+                                KernelError::Storage(format!("read user_version failed: {e}"))
+                            })?;
+                        if live_ver > KERNEL_SCHEMA_VERSION {
+                            return Err(KernelError::Storage(format!(
+                                "unsupported future user_version {live_ver} (max {KERNEL_SCHEMA_VERSION})"
+                            )));
+                        }
+                        if live_ver == KERNEL_V6_USER_VERSION {
+                            conn.execute_batch(&format!(
+                                "{KERNEL_V7_DDL}\nPRAGMA user_version = {KERNEL_V7_USER_VERSION};"
+                            ))
+                            .map_err(|e| {
+                                KernelError::Storage(format!("kernel v6->v7 ddl failed: {e}"))
+                            })?;
+                            if let Some(ref bpath) = backup_path_created {
+                                let bstr = bpath.to_string_lossy().into_owned();
+                                conn.execute(
+                                    "INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?1, ?2)",
+                                    params![MIGRATION_BACKUP_PATH_KEY, bstr],
+                                )
+                                .map_err(|e| {
+                                    KernelError::Storage(format!(
+                                        "store migration backup path: {e}"
+                                    ))
+                                })?;
+                                conn.execute(
+                                    "INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?1, ?2)",
+                                    params![MIGRATION_COMPLETED_NS_KEY, now_ns.to_string()],
+                                )
+                                .map_err(|e| {
+                                    KernelError::Storage(format!(
+                                        "store migration completed_ns: {e}"
+                                    ))
+                                })?;
+                            }
+                        }
+                        Ok(())
+                    })();
+                    match result {
+                        Ok(()) => {
+                            if let Err(e) = conn.execute_batch("COMMIT;") {
+                                return restore_backup(
+                                    conn,
+                                    backup_path_created,
+                                    KernelError::Storage(format!(
+                                        "kernel v6->v7 commit failed: {e}"
                                     )),
                                 );
                             }
@@ -2832,6 +2910,7 @@ fn audit_category_name(cat: srx_kernel::AuditCategory) -> &'static str {
         AuditCategory::PluginEvent => "PluginEvent",
         AuditCategory::OfflineTransfer => "OfflineTransfer",
         AuditCategory::ProximityDtn => "ProximityDtn",
+        AuditCategory::MeshEvent => "MeshEvent",
     }
 }
 
@@ -2854,10 +2933,103 @@ fn parse_audit_category(s: &str) -> Result<srx_kernel::AuditCategory, KernelErro
         "PluginEvent" => Ok(AuditCategory::PluginEvent),
         "OfflineTransfer" => Ok(AuditCategory::OfflineTransfer),
         "ProximityDtn" => Ok(AuditCategory::ProximityDtn),
+        "MeshEvent" => Ok(AuditCategory::MeshEvent),
         other => Err(KernelError::Storage(format!(
             "unknown AuditCategory `{other}`"
         ))),
     }
+}
+
+fn query_preemptible_guest_grants(
+    tx: &rusqlite::Transaction<'_>,
+) -> Result<Vec<ResourceGrant>, KernelError> {
+    let mut stmt = tx
+        .prepare(
+            "SELECT grant_id, holder_id, effective_priority, cpu_rss_bytes, gpu_vram_bytes,
+                    codec_slots, parent_grant_id, expires_ns, soft_unload_sent_ns,
+                    granted_ns, pid, state
+             FROM resource_grants
+             WHERE lease_origin != 0 AND effective_priority = 0 AND state IN ('Active','Revoking')
+             ORDER BY granted_ns ASC",
+        )
+        .map_err(|e| KernelError::Storage(format!("prepare guest victims: {e}")))?;
+    let rows = stmt
+        .query_map([], |r| {
+            let gid: Vec<u8> = r.get(0)?;
+            let hid: Vec<u8> = r.get(1)?;
+            let prio: i64 = r.get(2)?;
+            let cpu: i64 = r.get(3)?;
+            let gpu: i64 = r.get(4)?;
+            let codecs: i64 = r.get(5)?;
+            let parent: Option<Vec<u8>> = r.get(6)?;
+            let expires_ns: i64 = r.get(7)?;
+            let soft_unload_sent_ns: Option<i64> = r.get(8)?;
+            let granted_ns: i64 = r.get(9)?;
+            let pid: Option<i64> = r.get(10)?;
+            let state_s: String = r.get(11)?;
+            Ok((
+                gid,
+                hid,
+                prio,
+                cpu,
+                gpu,
+                codecs,
+                parent,
+                expires_ns,
+                soft_unload_sent_ns,
+                granted_ns,
+                pid,
+                state_s,
+            ))
+        })
+        .map_err(|e| KernelError::Storage(format!("query guest victims: {e}")))?;
+    let mut victims = Vec::new();
+    for row in rows {
+        let (
+            gid,
+            hid,
+            _prio,
+            cpu,
+            gpu,
+            codecs,
+            parent,
+            expires_ns,
+            soft_unload_sent_ns,
+            granted_ns,
+            pid,
+            state_s,
+        ) = row.map_err(|e| KernelError::Storage(format!("read guest victim row: {e}")))?;
+        let gid_arr: [u8; 16] = gid
+            .try_into()
+            .map_err(|_| KernelError::Storage("invalid grant_id length".into()))?;
+        let hid_arr: [u8; 16] = hid
+            .try_into()
+            .map_err(|_| KernelError::Storage("invalid holder_id length".into()))?;
+        let parent_grant_id = match parent {
+            Some(bytes) => {
+                let arr: [u8; 16] = bytes
+                    .try_into()
+                    .map_err(|_| KernelError::Storage("invalid parent_grant_id length".into()))?;
+                Some(Uuid::from_bytes(arr))
+            }
+            None => None,
+        };
+        victims.push(ResourceGrant {
+            grant_id: Uuid::from_bytes(gid_arr),
+            holder_id: WorkerId(Uuid::from_bytes(hid_arr)),
+            effective_priority: ResourcePriority::BackgroundIo,
+            cpu_rss_bytes: u64::try_from(cpu).unwrap_or(0),
+            gpu_vram_bytes: u64::try_from(gpu).unwrap_or(0),
+            codec_slots: u32::try_from(codecs).unwrap_or(0),
+            parent_grant_id,
+            expires_ns,
+            soft_unload_sent_ns,
+            granted_ns,
+            pid: pid.and_then(|p| u32::try_from(p).ok()),
+            state: parse_lease_state(&state_s)?,
+        });
+    }
+    Ok(victims)
 }
 
 fn parse_lease_state(s: &str) -> Result<LeaseState, KernelError> {
@@ -2889,9 +3061,22 @@ impl ResourceLeaseBroker for KernelStore {
         req: &ResourceRequest,
         now_ns: i64,
     ) -> Result<Option<ResourceGrant>, KernelError> {
+        match self.request_slot_or_preempt(req, LeaseOrigin::Local, now_ns)? {
+            SlotDecision::Granted(grant) => Ok(Some(grant)),
+            SlotDecision::Denied | SlotDecision::PreemptRequired { .. } => Ok(None),
+        }
+    }
+
+    fn request_slot_or_preempt(
+        &self,
+        req: &ResourceRequest,
+        origin: LeaseOrigin,
+        now_ns: i64,
+    ) -> Result<SlotDecision, KernelError> {
+        const LAPTOP_BUDGET_GATE_BYTES: u64 = 16 * 1024 * 1024 * 1024;
         let budget = self.host_budget_bytes.load(Ordering::Acquire);
         if budget == 0 {
-            return Ok(None);
+            return Ok(SlotDecision::Denied);
         }
         let cpu_i64 = i64::try_from(req.cpu_rss_bytes)
             .map_err(|_| KernelError::Storage("cpu_rss_bytes exceeds i64".into()))?;
@@ -2909,6 +3094,22 @@ impl ResourceLeaseBroker for KernelStore {
             params![now_ns],
         )
         .map_err(|e| KernelError::Storage(format!("expire resource_grants: {e}")))?;
+
+        if origin != LeaseOrigin::Local
+            && req.gpu_vram_bytes > 0
+            && budget <= LAPTOP_BUDGET_GATE_BYTES
+        {
+            let active_local: i64 = tx
+                .query_row(
+                    "SELECT COUNT(*) FROM resource_grants WHERE lease_origin = 0 AND state = 'Active'",
+                    [],
+                    |r| r.get(0),
+                )
+                .map_err(|e| KernelError::Storage(format!("count active local grants: {e}")))?;
+            if active_local > 0 {
+                return Ok(SlotDecision::Denied);
+            }
+        }
 
         let mut total_used: u128 = u128::from(req.cpu_rss_bytes)
             .checked_add(u128::from(req.gpu_vram_bytes))
@@ -2935,7 +3136,13 @@ impl ResourceLeaseBroker for KernelStore {
             }
         }
         if total_used > u128::from(budget) {
-            return Ok(None);
+            if origin == LeaseOrigin::Local {
+                let victims = query_preemptible_guest_grants(&tx)?;
+                if !victims.is_empty() {
+                    return Ok(SlotDecision::PreemptRequired { victims });
+                }
+            }
+            return Ok(SlotDecision::Denied);
         }
 
         let grant_id = Uuid::now_v7();
@@ -2950,8 +3157,8 @@ impl ResourceLeaseBroker for KernelStore {
             "INSERT INTO resource_grants (
                 grant_id, holder_id, effective_priority, cpu_rss_bytes, gpu_vram_bytes,
                 codec_slots, parent_grant_id, expires_ns, soft_unload_sent_ns,
-                granted_ns, pid, state, single_gpu_cap
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10, 'Active', ?11)",
+                granted_ns, pid, state, single_gpu_cap, lease_origin
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10, 'Active', ?11, ?12)",
             params![
                 grant_id.as_bytes().as_slice(),
                 req.holder_id.0.as_bytes().as_slice(),
@@ -2964,6 +3171,7 @@ impl ResourceLeaseBroker for KernelStore {
                 now_ns,
                 pid_i64,
                 single_gpu_cap,
+                i64::from(origin as u8),
             ],
         );
         match insert_res {
@@ -2971,7 +3179,13 @@ impl ResourceLeaseBroker for KernelStore {
             Err(rusqlite::Error::SqliteFailure(err, _))
                 if err.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE =>
             {
-                return Ok(None);
+                if origin == LeaseOrigin::Local {
+                    let victims = query_preemptible_guest_grants(&tx)?;
+                    if !victims.is_empty() {
+                        return Ok(SlotDecision::PreemptRequired { victims });
+                    }
+                }
+                return Ok(SlotDecision::Denied);
             }
             Err(e) => return Err(KernelError::Storage(format!("insert resource_grant: {e}"))),
         }
@@ -2979,7 +3193,7 @@ impl ResourceLeaseBroker for KernelStore {
         tx.commit()
             .map_err(|e| KernelError::Storage(format!("commit request_slot tx: {e}")))?;
 
-        Ok(Some(ResourceGrant {
+        Ok(SlotDecision::Granted(ResourceGrant {
             grant_id,
             holder_id: req.holder_id,
             effective_priority: req.priority,
