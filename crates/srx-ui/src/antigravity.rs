@@ -1774,6 +1774,120 @@ mod gpui_views {
                             )
                             .child(
                                 div()
+                                    .id("btn-oc-ask-btw")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.oc_send_prompt(
+                                            "Summarize current context.".to_owned(),
+                                            true,
+                                        );
+                                        cx.notify();
+                                    }))
+                                    .child("Ask /btw"),
+                            )
+                            .child(
+                                div()
+                                    .id("btn-oc-interrupt")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.status_warn))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.oc_interrupt();
+                                        cx.notify();
+                                    }))
+                                    .child("Interrupt"),
+                            )
+                            .child(
+                                div()
+                                    .id("btn-oc-export")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.oc_export_session();
+                                        cx.notify();
+                                    }))
+                                    .child("Export"),
+                            )
+                            .child(
+                                div()
+                                    .id("btn-oc-archive")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.status_fail))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.oc_archive_session();
+                                        cx.notify();
+                                    }))
+                                    .child("Archive"),
+                            )
+                            .child(
+                                div()
+                                    .id("btn-oc-voice-check")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.oc_voice_check("status check".to_owned());
+                                        cx.notify();
+                                    }))
+                                    .child("Voice Check"),
+                            )
+                            .child(
+                                div()
+                                    .id("btn-oc-add-note")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.oc_add_diff_comment(
+                                            "src/lib.rs".to_owned(),
+                                            "Verify boundary check.".to_owned(),
+                                        );
+                                        cx.notify();
+                                    }))
+                                    .child("Add Note"),
+                            )
+                            .child(
+                                div()
                                     .id("btn-oc-next-tip")
                                     .px_2()
                                     .py_1()
@@ -1934,6 +2048,62 @@ mod gpui_views {
                             );
                         }
                         el.child(node_list)
+                    })
+                    .when(!self.oc.diff_comments.is_empty(), |el| {
+                        let mut dc_list = div().flex().flex_col().gap_1();
+                        for c in self.oc.diff_comments.iter().take(4) {
+                            dc_list = dc_list.child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                                    .child(format!(
+                                        "{}:{}-{} [{}] {}",
+                                        c.file_path, c.line_start, c.line_end, c.author, c.body
+                                    )),
+                            );
+                        }
+                        el.child(dc_list)
+                    })
+                    .when(!self.oc.machines.is_empty(), |el| {
+                        let mut m_row = div().flex().flex_row().flex_wrap().items_center().gap_1();
+                        for m in self.oc.machines.iter().take(4) {
+                            let lbl = m.label.clone();
+                            let tr = m.transport.clone();
+                            let host = m.host.clone();
+                            let btn_id = SharedString::from(format!("oc-rm-machine-{lbl}"));
+                            m_row = m_row.child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_1()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .child(format!("{} ({})", m.label, m.transport))
+                                    .child(
+                                        div()
+                                            .id(btn_id)
+                                            .cursor_pointer()
+                                            .text_color(rgba8_to_gpui(chrome.status_fail))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.oc_remove_machine(
+                                                    lbl.clone(),
+                                                    tr.clone(),
+                                                    host.clone(),
+                                                );
+                                                cx.notify();
+                                            }))
+                                            .child("Remove"),
+                                    ),
+                            );
+                        }
+                        el.child(m_row)
                     })
                     .child(
                         div()

@@ -1243,6 +1243,178 @@ impl SharbhDesktopView {
         }
     }
 
+    pub(crate) fn oc_send_prompt(&mut self, prompt: String, btw: bool) {
+        #[cfg(unix)]
+        if let (Some(sd), Some(sid)) = (
+            self.shell.daemon_state_dir(),
+            self.oc.active_session_id.clone(),
+        ) {
+            let client = DesktopDaemonClient::new(sd);
+            match client.send_chat_prompt(&srx_proto::ChatPromptReq {
+                session_id: sid.clone(),
+                prompt,
+                delivery: self.oc.delivery_mode,
+                agent_mode: self.oc.agent_mode.clone(),
+                model_id: None,
+                attachments: Vec::new(),
+                btw,
+            }) {
+                Ok(resp) => {
+                    if btw {
+                        self.oc.btw_answer = Some(resp.assistant_text);
+                    } else if let Ok(detail) = client.get_chat_session(&sid) {
+                        self.oc.nodes = detail.nodes;
+                    }
+                    self.status_message = if btw {
+                        "Updated read-only /btw sidecar.".to_owned()
+                    } else {
+                        format!("Sent prompt to {sid}.")
+                    };
+                }
+                Err(e) => self.status_message = format!("Prompt failed: {e}"),
+            }
+            return;
+        }
+        self.status_message = "Offline: connect with --state-dir to send prompts.".to_owned();
+    }
+
+    pub(crate) fn oc_interrupt(&mut self) {
+        #[cfg(unix)]
+        if let (Some(sd), Some(sid)) = (
+            self.shell.daemon_state_dir(),
+            self.oc.active_session_id.clone(),
+        ) {
+            let client = DesktopDaemonClient::new(sd);
+            match client.interrupt_chat(&sid) {
+                Ok(()) => self.status_message = format!("Interrupted session {sid}."),
+                Err(e) => self.status_message = format!("Interrupt failed: {e}"),
+            }
+            return;
+        }
+        self.status_message = "Offline: select a live session to interrupt.".to_owned();
+    }
+
+    pub(crate) fn oc_export_session(&mut self) {
+        #[cfg(unix)]
+        if let (Some(sd), Some(sid)) = (
+            self.shell.daemon_state_dir(),
+            self.oc.active_session_id.clone(),
+        ) {
+            let client = DesktopDaemonClient::new(sd);
+            match client.export_chat_session(&sid) {
+                Ok(exp) => {
+                    self.status_message = format!(
+                        "Exported sanitized {sid} ({} nodes, sha256={}).",
+                        exp.nodes.len(),
+                        exp.sha256_hex
+                    );
+                }
+                Err(e) => self.status_message = format!("Export failed: {e}"),
+            }
+            return;
+        }
+        self.status_message = "Offline: select a live session to export.".to_owned();
+    }
+
+    pub(crate) fn oc_archive_session(&mut self) {
+        #[cfg(unix)]
+        if let (Some(sd), Some(sid)) = (
+            self.shell.daemon_state_dir(),
+            self.oc.active_session_id.clone(),
+        ) {
+            let client = DesktopDaemonClient::new(sd);
+            match client.delete_chat_session(&sid) {
+                Ok(()) => {
+                    self.oc.active_session_id = None;
+                    self.oc.nodes.clear();
+                    if let Ok(sessions) = client.list_chat_sessions() {
+                        self.oc.sessions = sessions;
+                    }
+                    self.status_message = format!("Archived session {sid}.");
+                }
+                Err(e) => self.status_message = format!("Archive failed: {e}"),
+            }
+            return;
+        }
+        self.status_message = "Offline: select a live session to archive.".to_owned();
+    }
+
+    pub(crate) fn oc_voice_check(&mut self, transcript: String) {
+        #[cfg(unix)]
+        if let Some(sd) = self.shell.daemon_state_dir() {
+            let client = DesktopDaemonClient::new(sd);
+            match client.voice_session(&srx_proto::VoiceSessionReq {
+                session_id: self.oc.active_session_id.clone(),
+                action: "dictate".to_owned(),
+                transcript_utf8: Some(transcript),
+                audio_digest_hex: None,
+                confidence_bps: 9_500,
+            }) {
+                Ok(v) => {
+                    self.status_message = if let Some(reason) = v.blocked_reason {
+                        format!("Voice BLOCKED: {reason}")
+                    } else if v.requires_confirmation {
+                        format!("Voice CONFIRM: {}", v.sanitized_transcript)
+                    } else {
+                        format!("Voice {}: {}", v.status, v.sanitized_transcript)
+                    };
+                }
+                Err(e) => self.status_message = format!("Voice check failed: {e}"),
+            }
+            return;
+        }
+        self.status_message = "Offline: connect with --state-dir for voice check.".to_owned();
+    }
+
+    pub(crate) fn oc_add_diff_comment(&mut self, file: String, body: String) {
+        #[cfg(unix)]
+        if let Some(sd) = self.shell.daemon_state_dir() {
+            let client = DesktopDaemonClient::new(sd);
+            match client.add_diff_comment(&srx_proto::DiffCommentAddReq {
+                worktree_id: None,
+                file_path: file,
+                content_hash: "0".repeat(64),
+                line_start: 1,
+                line_end: 1,
+                author: "desktop-reviewer".to_owned(),
+                body,
+            }) {
+                Ok(c) => {
+                    if let Ok(comments) = client.list_diff_comments(None) {
+                        self.oc.diff_comments = comments;
+                    }
+                    self.status_message = format!("Added diff comment {}.", c.annotation_id);
+                }
+                Err(e) => self.status_message = format!("Add diff comment failed: {e}"),
+            }
+            return;
+        }
+        self.status_message = "Offline: connect with --state-dir to comment.".to_owned();
+    }
+
+    pub(crate) fn oc_remove_machine(&mut self, label: String, transport: String, host: String) {
+        #[cfg(unix)]
+        if let Some(sd) = self.shell.daemon_state_dir() {
+            let client = DesktopDaemonClient::new(sd);
+            match client.manage_machine(&srx_proto::MachineManageReq {
+                action: "remove".to_owned(),
+                machine_id: None,
+                label: label.clone(),
+                transport,
+                host,
+                user: None,
+            }) {
+                Ok(machines) => {
+                    self.oc.machines = machines;
+                    self.status_message = format!("Removed machine {label}.");
+                }
+                Err(e) => self.status_message = format!("Remove machine failed: {e}"),
+            }
+            return;
+        }
+        self.status_message = "Offline: connect with --state-dir to manage machines.".to_owned();
+    }
+
     fn sync_marketplace_silent(&mut self) -> Result<(usize, u64, u64), String> {
         #[cfg(unix)]
         {

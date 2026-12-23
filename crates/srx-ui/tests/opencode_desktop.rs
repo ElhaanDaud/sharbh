@@ -204,6 +204,16 @@ mod unix_ui_opencode_tests {
             .unwrap_or_else(|e| panic!("auth_provider keychain ref: {e}"));
         assert_eq!(stored.accounts.len(), 1);
 
+        // Interrupt, export, and archive durable chat session.
+        client
+            .interrupt_chat(&sid)
+            .unwrap_or_else(|e| panic!("interrupt_chat: {e}"));
+        let exported = client
+            .export_chat_session(&sid)
+            .unwrap_or_else(|e| panic!("export_chat_session: {e}"));
+        assert!(exported.sanitized);
+        assert!(!exported.sha256_hex.is_empty());
+
         // Project into OpenCodeDeskState and verify full UX/settings parity helpers.
         let mut desk = OpenCodeDeskState {
             sessions: client.list_chat_sessions().unwrap_or_default(),
@@ -230,6 +240,11 @@ mod unix_ui_opencode_tests {
         assert!(desk.filtered_sessions().is_empty());
         assert!(!desk.toggle_archive_session(&sid));
         assert_eq!(desk.filtered_sessions().len(), 1);
+
+        client
+            .delete_chat_session(&sid)
+            .unwrap_or_else(|e| panic!("delete_chat_session: {e}"));
+        assert!(client.list_chat_sessions().unwrap_or_default().is_empty());
 
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);

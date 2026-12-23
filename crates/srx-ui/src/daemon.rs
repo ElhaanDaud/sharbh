@@ -1511,6 +1511,74 @@ impl DesktopDaemonClient {
         ))
     }
 
+    /// Interrupts a running durable chat turn (`CMD_CHAT_INTERRUPT`).
+    #[cfg(unix)]
+    pub fn interrupt_chat(&self, session_id: &str) -> Result<(), SurfaceError> {
+        let mut client = self.connect()?;
+        let _: serde_json::Value = call_json(
+            &mut client,
+            srx_proto::CMD_CHAT_INTERRUPT,
+            &srx_proto::ChatSessionIdReq {
+                session_id: session_id.to_owned(),
+            },
+        )?;
+        Ok(())
+    }
+
+    #[cfg(not(unix))]
+    pub fn interrupt_chat(&self, _session_id: &str) -> Result<(), SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
+    /// Exports a secret-sanitized chat session JSON snapshot (`CMD_CHAT_SESSION_EXPORT`).
+    #[cfg(unix)]
+    pub fn export_chat_session(
+        &self,
+        session_id: &str,
+    ) -> Result<srx_proto::ChatSessionExportResp, SurfaceError> {
+        let mut client = self.connect()?;
+        call_json(
+            &mut client,
+            srx_proto::CMD_CHAT_SESSION_EXPORT,
+            &srx_proto::ChatSessionIdReq {
+                session_id: session_id.to_owned(),
+            },
+        )
+    }
+
+    #[cfg(not(unix))]
+    pub fn export_chat_session(
+        &self,
+        _session_id: &str,
+    ) -> Result<srx_proto::ChatSessionExportResp, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
+    /// Archives/deletes a durable chat session (`CMD_CHAT_SESSION_DELETE`).
+    #[cfg(unix)]
+    pub fn delete_chat_session(&self, session_id: &str) -> Result<(), SurfaceError> {
+        let mut client = self.connect()?;
+        let _: serde_json::Value = call_json(
+            &mut client,
+            srx_proto::CMD_CHAT_SESSION_DELETE,
+            &srx_proto::ChatSessionIdReq {
+                session_id: session_id.to_owned(),
+            },
+        )?;
+        Ok(())
+    }
+
+    #[cfg(not(unix))]
+    pub fn delete_chat_session(&self, _session_id: &str) -> Result<(), SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
     #[cfg(not(unix))]
     pub fn list_chat_sessions(&self) -> Result<Vec<srx_proto::ChatSessionRecord>, SurfaceError> {
         Err(SurfaceError::Platform(
