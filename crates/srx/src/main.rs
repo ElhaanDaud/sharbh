@@ -129,11 +129,27 @@ struct Cli {
     #[arg(long = "agent", default_value = "Build")]
     agent_mode: String,
     #[command(subcommand)]
-    command: Option<Commands>,
+    command: Option<Box<Commands>>,
 }
 
 #[derive(Debug, Subcommand)]
 enum Commands {
+    #[command(flatten)]
+    Core(CoreCommands),
+    #[command(flatten)]
+    Orch(OrchCommands),
+    #[command(flatten)]
+    Platform(PlatformCommands),
+    #[command(flatten)]
+    Ops(OpsCommands),
+    #[command(flatten)]
+    Agent(AgentCommands),
+    #[command(flatten)]
+    Host(HostCommands),
+}
+
+#[derive(Debug, Subcommand)]
+enum CoreCommands {
     /// Run non-destructive host sandbox and policy diagnostics.
     Doctor {
         #[arg(long)]
@@ -152,22 +168,22 @@ enum Commands {
     /// Manage the local resident srxd daemon.
     Daemon {
         #[command(subcommand)]
-        action: DaemonAction,
+        action: Box<DaemonAction>,
     },
     /// Show resolved fail-closed configuration layers.
     Config {
         #[command(subcommand)]
-        action: ConfigAction,
+        action: Box<ConfigAction>,
     },
     /// Evaluate Cedar policy rules and show remediation cards.
     Policy {
         #[command(subcommand)]
-        action: PolicyAction,
+        action: Box<PolicyAction>,
     },
     /// Read Git-native Markdown plans under plan/.
     Plan {
         #[command(subcommand)]
-        action: PlanAction,
+        action: Box<PlanAction>,
     },
     /// Print zero-edit shell integration script for OSC 133 marks.
     ShellInit {
@@ -190,67 +206,71 @@ enum Commands {
     /// Draft, validate, redact, and file bug or feature reports.
     Report {
         #[command(subcommand)]
-        action: report::ReportAction,
+        action: Box<report::ReportAction>,
     },
     /// Manage isolated Git worktree cards.
     Worktree {
         #[command(subcommand)]
-        action: orca_cli::WorktreeAction,
+        action: Box<orca_cli::WorktreeAction>,
     },
     /// Manage multi-agent orchestration runs.
     Run {
         #[command(subcommand)]
-        action: orca_cli::RunAction,
+        action: Box<orca_cli::RunAction>,
     },
     /// Manage DAG tasks inside an orchestration run.
     Task {
         #[command(subcommand)]
-        action: orca_cli::TaskAction,
+        action: Box<orca_cli::TaskAction>,
     },
     /// Start or settle worker dispatches.
     Worker {
         #[command(subcommand)]
-        action: orca_cli::WorkerAction,
+        action: Box<orca_cli::WorkerAction>,
     },
+}
+
+#[derive(Debug, Subcommand)]
+enum OrchCommands {
     /// Exchange FIFO messages across workers.
     Inbox {
         #[command(subcommand)]
-        action: orca_cli::InboxAction,
+        action: Box<orca_cli::InboxAction>,
     },
     /// Create and resolve first-wins decision gates.
     Gate {
         #[command(subcommand)]
-        action: orca_cli::GateAction,
+        action: Box<orca_cli::GateAction>,
     },
     /// Spawn and control live OS PTY sessions.
     Session {
         #[command(subcommand)]
-        action: orca_cli::SessionAction,
+        action: Box<orca_cli::SessionAction>,
     },
     /// Review and decide pending approvals.
     Approval {
         #[command(subcommand)]
-        action: orca_cli::ApprovalAction,
+        action: Box<orca_cli::ApprovalAction>,
     },
     /// Manage paired mobile, tablet, web, and TV devices.
     Pair {
         #[command(subcommand)]
-        action: orca_cli::PairAction,
+        action: Box<orca_cli::PairAction>,
     },
     /// Manage self-hosted bots, imports, webhooks, upkeep, and offline bot-eval.
     Bots {
         #[command(subcommand)]
-        action: bots::BotsAction,
+        action: Box<bots::BotsAction>,
     },
     /// List, inspect, or preview built-in Sharbh Trinity themes.
     Theme {
         #[command(subcommand)]
-        action: ThemeAction,
+        action: Box<ThemeAction>,
     },
     /// Inspect, verify, preview, or install Sharbh Apache-2.0 Nerd Fonts.
     Font {
         #[command(subcommand)]
-        action: FontAction,
+        action: Box<FontAction>,
     },
     /// Run a read-only two-stage blind hyperplan over IPC (zero srx-agent linkage).
     Hyperplan {
@@ -332,6 +352,10 @@ enum Commands {
         max_rounds: Option<u32>,
         topic: Vec<String>,
     },
+}
+
+#[derive(Debug, Subcommand)]
+enum PlatformCommands {
     /// Query the offline code map over IPC (0x0800..=0x08FF).
     Map {
         #[arg(long)]
@@ -351,82 +375,86 @@ enum Commands {
     /// Serve the origin-isolated web workspace or mint a PairingTicket.
     Web {
         #[command(subcommand)]
-        action: WebAction,
+        action: Box<WebAction>,
     },
     /// Import or inspect local GGUF model weights via srxd.
     Model {
         #[command(subcommand)]
-        action: ModelAction,
+        action: Box<ModelAction>,
     },
     /// Verify static signed Sharbh Hub snapshots and UserPinned model specs offline.
     Hub {
         #[command(subcommand)]
-        action: hub::HubAction,
+        action: Box<hub::HubAction>,
     },
     /// Manage local plugins, approvals, revocations, and declarative imports.
     Plugin {
         #[command(subcommand)]
-        action: plugin::PluginAction,
+        action: Box<plugin::PluginAction>,
     },
     /// Import, export, fetch, seed, inspect, or explain content-verified blobs via srxd.
     Blob {
         #[command(subcommand)]
-        cmd: blob::BlobCommand,
+        cmd: Box<blob::BlobCommand>,
     },
     /// Export, inspect, import, promote, or discard offline `.srx-depot/` bundles.
     Bundle {
         #[command(subcommand)]
-        cmd: airgap::BundleCommand,
+        cmd: Box<airgap::BundleCommand>,
     },
     /// Synchronize offline `.srx-depot/` directories with Lane A pin auto-promotion.
     Depot {
         #[command(subcommand)]
-        cmd: airgap::DepotCommand,
+        cmd: Box<airgap::DepotCommand>,
     },
     /// Verify Sharbh Gateway attestations, headers, and pack admission offline.
     Gateway {
         #[command(subcommand)]
-        action: gateway::GatewayAction,
+        action: Box<gateway::GatewayAction>,
     },
     /// Inspect local-first routing decisions via srxd.
     Route {
         #[command(subcommand)]
-        action: RouteAction,
+        action: Box<RouteAction>,
     },
     /// Inspect and control the local LLM inference supervisor.
     Llm {
         #[command(subcommand)]
-        action: LlmAction,
+        action: Box<LlmAction>,
     },
     /// Inspect the out-of-process srx-index worker via srxd.
     Index {
         #[command(subcommand)]
-        action: workers::IndexAction,
+        action: Box<workers::IndexAction>,
     },
+}
+
+#[derive(Debug, Subcommand)]
+enum OpsCommands {
     /// Inspect and self-test the out-of-process srx-verify worker via srxd.
     Verify {
         #[command(subcommand)]
-        action: workers::VerifyAction,
+        action: Box<workers::VerifyAction>,
     },
     /// Inspect and probe the out-of-process srx-relay worker via srxd.
     Relay {
         #[command(subcommand)]
-        action: workers::RelayAction,
+        action: Box<workers::RelayAction>,
     },
     /// Register, pin, inspect, and probe stdio MCP servers via srxd.
     Mcp {
         #[command(subcommand)]
-        action: mcp::McpAction,
+        action: Box<mcp::McpAction>,
     },
     /// Verify and inspect the tamper-evident srx-audit.db ledger.
     Audit {
         #[command(subcommand)]
-        action: audit::AuditAction,
+        action: Box<audit::AuditAction>,
     },
     /// Emit strict-allowlist diagnostic bundles for air-gap inspection.
     Diag {
         #[command(subcommand)]
-        action: diag::DiagAction,
+        action: Box<diag::DiagAction>,
     },
     /// Run local 16 GiB inference verification benchmark inside the repository.
     Bench {
@@ -474,13 +502,17 @@ enum Commands {
     /// Manage cron and one-shot scheduled tasks.
     Schedule {
         #[command(subcommand)]
-        action: antigravity_cli::ScheduleAction,
+        action: Box<antigravity_cli::ScheduleAction>,
     },
     /// Control isolated out-of-process browser profiles (blocks password-manager vault domains).
     Browser {
         #[command(subcommand)]
-        action: antigravity_cli::BrowserAction,
+        action: Box<antigravity_cli::BrowserAction>,
     },
+}
+
+#[derive(Debug, Subcommand)]
+enum AgentCommands {
     /// Fork an active or completed session into the same folder or an isolated worktree.
     Fork {
         session_id: String,
@@ -496,12 +528,12 @@ enum Commands {
     /// Spawn, inspect, message, or stop bounded subagents via srxd.
     Agents {
         #[command(subcommand)]
-        action: antigravity_cli::AgentsAction,
+        action: Box<antigravity_cli::AgentsAction>,
     },
     /// Draft or digest-confirm `/learn` rules and skills under `.agents/`.
     Learn {
         #[command(subcommand)]
-        action: antigravity_cli::LearnAction,
+        action: Box<antigravity_cli::LearnAction>,
     },
     /// Check for or apply SSHSIG-verified Sharbh updates (origin-aware, explicit-only).
     Update(update::UpdateArgs),
@@ -529,7 +561,7 @@ enum Commands {
     /// Manage durable chat sessions (list, show, delete, move, export, import, revert, compact).
     Sessions {
         #[command(subcommand)]
-        action: opencode_cli::SessionsAction,
+        action: Box<opencode_cli::SessionsAction>,
     },
     /// Show token and spend usage statistics.
     Stats {
@@ -548,18 +580,22 @@ enum Commands {
     /// Manage OS-keychain-backed provider account references (never plaintext secrets).
     Auth {
         #[command(subcommand)]
-        action: opencode_cli::AuthAction,
+        action: Box<opencode_cli::AuthAction>,
     },
     /// Manage remote SSH, WSL, or relay machines.
     Machine {
         #[command(subcommand)]
-        action: opencode_cli::MachineAction,
+        action: Box<opencode_cli::MachineAction>,
     },
     /// List or verify local SKILL.md entries.
     Skill {
         #[command(subcommand)]
-        action: opencode_cli::SkillAction,
+        action: Box<opencode_cli::SkillAction>,
     },
+}
+
+#[derive(Debug, Subcommand)]
+enum HostCommands {
     /// Create a pairing ticket and render an ASCII/UTF-8 QR pairing block.
     PairQr {
         #[arg(long, default_value = "ios")]
@@ -1362,10 +1398,10 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         return Ok(ExitCode::SUCCESS);
     };
 
-    let repo_hint = match &command {
-        Commands::Config {
-            action: ConfigAction::Show { repo, .. },
-        } => repo.as_deref(),
+    let repo_hint = match command.as_ref() {
+        Commands::Core(CoreCommands::Config { action }) => match action.as_ref() {
+            ConfigAction::Show { repo, .. } => repo.as_deref(),
+        },
         _ => None,
     };
     let theme_ctx = resolve_cli_theme(
@@ -1376,409 +1412,422 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         cli.font_profile.as_deref(),
         repo_hint,
     );
-    match command {
-        Commands::Doctor {
-            json,
-            sarif,
-            verify_local,
-            airgap,
-            advisory,
-            state_dir,
-        } => {
-            if airgap {
-                Ok(airgap::cmd_doctor_airgap(json, sarif, advisory))
-            } else if verify_local {
-                Ok(cmd_doctor_verify_local(state_dir, json))
-            } else {
-                let plugin_summary = plugin::doctor_plugin_summary(
-                    &state_dir.unwrap_or_else(default_state_dir),
-                    cli.safe_mode || cli.no_plugins,
-                );
-                cmd_doctor(json, sarif, &theme_ctx, &plugin_summary)?;
+    match *command {
+        Commands::Core(core) => match core {
+            CoreCommands::Doctor {
+                json,
+                sarif,
+                verify_local,
+                airgap,
+                advisory,
+                state_dir,
+            } => {
+                if airgap {
+                    Ok(airgap::cmd_doctor_airgap(json, sarif, advisory))
+                } else if verify_local {
+                    Ok(cmd_doctor_verify_local(state_dir, json))
+                } else {
+                    let plugin_summary = plugin::doctor_plugin_summary(
+                        &state_dir.unwrap_or_else(default_state_dir),
+                        cli.safe_mode || cli.no_plugins,
+                    );
+                    cmd_doctor(json, sarif, &theme_ctx, &plugin_summary)?;
+                    Ok(ExitCode::SUCCESS)
+                }
+            }
+            CoreCommands::Daemon { action } => {
+                cmd_daemon(*action)?;
                 Ok(ExitCode::SUCCESS)
             }
-        }
-        Commands::Daemon { action } => {
-            cmd_daemon(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Config { action } => {
-            cmd_config(action, &theme_ctx)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Policy { action } => {
-            cmd_policy(action, &theme_ctx)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Plan { action } => cmd_plan(action),
-        Commands::ShellInit { shell } => {
-            print!("{}", shell_init_script(shell));
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Surface {
-            tui,
-            ui,
-            web,
-            kiosk_tv,
-            json,
-        } => {
-            cmd_surface(tui, ui, web, kiosk_tv, json)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Worktree { action } => {
-            orca_cli::cmd_worktree(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Run { action } => {
-            orca_cli::cmd_run(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Task { action } => {
-            orca_cli::cmd_task(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Worker { action } => {
-            orca_cli::cmd_worker(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Inbox { action } => {
-            orca_cli::cmd_inbox(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Gate { action } => {
-            orca_cli::cmd_gate(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Session { action } => {
-            orca_cli::cmd_session(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Approval { action } => {
-            orca_cli::cmd_approval(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Pair { action } => {
-            orca_cli::cmd_pair(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Index { action } => workers::cmd_index(action),
-        Commands::Verify { action } => workers::cmd_verify(action),
-        Commands::Relay { action } => workers::cmd_relay(action),
-        Commands::Mcp { action } => mcp::cmd_mcp(action),
-        Commands::Audit { action } => {
-            audit::cmd_audit(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Diag { action } => {
-            diag::cmd_diag(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Bots { action } => Ok(bots::handle_bots_command(action)),
-        Commands::Report { action } => {
-            report::cmd_report(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Theme { action } => cmd_theme(action, &theme_ctx),
-        Commands::Font { action } => cmd_font(action, &theme_ctx),
-        Commands::Hyperplan {
-            state_dir,
-            apply,
-            dry_run,
-            json,
-            epic,
-            budget,
-            max_rounds,
-            council,
-            preset,
-            topic,
-        } => cmd_swarm_slash(
-            "/hyperplan",
-            state_dir,
-            apply,
-            dry_run,
-            json,
-            epic,
-            budget,
-            max_rounds,
-            council,
-            preset,
-            &topic,
-        ),
-        Commands::Work {
-            state_dir,
-            epic,
-            verify_cmd,
-            budget,
-            max_concurrency,
-            preset,
-            dry_run,
-            json,
-            topic,
-        } => cmd_swarm_work(
-            state_dir,
-            epic,
-            verify_cmd,
-            budget,
-            max_concurrency,
-            preset,
-            dry_run,
-            json,
-            &topic,
-        ),
-        Commands::Loop {
-            state_dir,
-            task_key,
-            verify,
-            max_generations,
-            max_attempts,
-            budget,
-            preset,
-            dry_run,
-            json,
-            topic,
-        } => cmd_swarm_loop(
-            state_dir,
-            task_key,
-            verify,
-            max_generations,
-            max_attempts,
-            budget,
-            preset,
-            dry_run,
-            json,
-            &topic,
-        ),
-        Commands::Brainstorm {
-            state_dir,
-            dry_run,
-            json,
-            epic,
-            budget,
-            max_rounds,
-            topic,
-        } => cmd_swarm_slash(
-            "/brainstorm",
-            state_dir,
-            false,
-            dry_run,
-            json,
-            epic,
-            budget,
-            max_rounds,
-            false,
-            None,
-            &topic,
-        ),
-        Commands::Map {
-            state_dir,
-            dry_run,
-            json,
-            epic,
-            budget,
-            max_rounds,
-            topic,
-        } => cmd_swarm_slash(
-            "/map", state_dir, false, dry_run, json, epic, budget, max_rounds, false, None, &topic,
-        ),
-        Commands::Web { action } => cmd_web(action).map(|()| ExitCode::SUCCESS),
-        Commands::Model { action } => Ok(cmd_model(action)),
-        Commands::Hub { action } => Ok(hub::cmd_hub(action)),
-        Commands::Plugin { action } => {
-            Ok(plugin::cmd_plugin(action, cli.safe_mode || cli.no_plugins))
-        }
-        Commands::Blob { cmd } => Ok(blob::cmd_blob(cmd)),
-        Commands::Bundle { cmd } => Ok(airgap::cmd_bundle(cmd)),
-        Commands::Depot { cmd } => Ok(airgap::cmd_depot(cmd)),
-        Commands::Gateway { action } => Ok(gateway::cmd_gateway(action)),
-        Commands::Route { action } => Ok(cmd_route(action)),
-        Commands::Llm { action } => Ok(cmd_llm(action)),
-        Commands::Bench {
-            verify_16gb,
-            engine,
-            model,
-            worker_bin,
-            endpoint,
-            duration_secs,
-            corpus,
-            with_cargo_check,
-        } => Ok(cmd_bench(
-            verify_16gb,
-            &engine,
-            model,
-            worker_bin,
-            endpoint,
-            duration_secs,
-            corpus,
-            with_cargo_check,
-        )),
-        Commands::Research { args } => Ok(cmd_xtask_passthrough("research", &args)),
-        Commands::Scout { args } => Ok(cmd_xtask_passthrough("scout", &args)),
-        Commands::Acp { state_dir, sandbox } => {
-            acp::run_acp_stdio(acp::AcpServerConfig {
+            CoreCommands::Config { action } => {
+                cmd_config(*action, &theme_ctx)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            CoreCommands::Policy { action } => {
+                cmd_policy(*action, &theme_ctx)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            CoreCommands::Plan { action } => cmd_plan(*action),
+            CoreCommands::ShellInit { shell } => {
+                print!("{}", shell_init_script(shell));
+                Ok(ExitCode::SUCCESS)
+            }
+            CoreCommands::Surface {
+                tui,
+                ui,
+                web,
+                kiosk_tv,
+                json,
+            } => {
+                cmd_surface(tui, ui, web, kiosk_tv, json)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            CoreCommands::Report { action } => {
+                report::cmd_report(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            CoreCommands::Worktree { action } => {
+                orca_cli::cmd_worktree(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            CoreCommands::Run { action } => {
+                orca_cli::cmd_run(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            CoreCommands::Task { action } => {
+                orca_cli::cmd_task(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            CoreCommands::Worker { action } => {
+                orca_cli::cmd_worker(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+        },
+        Commands::Orch(orch) => match orch {
+            OrchCommands::Inbox { action } => {
+                orca_cli::cmd_inbox(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            OrchCommands::Gate { action } => {
+                orca_cli::cmd_gate(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            OrchCommands::Session { action } => {
+                orca_cli::cmd_session(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            OrchCommands::Approval { action } => {
+                orca_cli::cmd_approval(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            OrchCommands::Pair { action } => {
+                orca_cli::cmd_pair(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            OrchCommands::Bots { action } => Ok(bots::handle_bots_command(*action)),
+            OrchCommands::Theme { action } => cmd_theme(*action, &theme_ctx),
+            OrchCommands::Font { action } => cmd_font(*action, &theme_ctx),
+            OrchCommands::Hyperplan {
                 state_dir,
-                sandbox: sandbox || cli.sandbox,
-                add_dirs: cli.add_dirs,
-            })
-            .map_err(|e| format!("ACP server failed: {e}"))?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Usage { state_dir, json } => {
-            let use_json = json || cli.output_format.eq_ignore_ascii_case("json");
-            antigravity_cli::cmd_usage(state_dir, use_json)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Schedule { action } => {
-            antigravity_cli::cmd_schedule(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Browser { action } => {
-            antigravity_cli::cmd_browser(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Fork {
-            session_id,
-            turn,
-            worktree,
-            state_dir,
-            json,
-        } => {
-            let use_json = json || cli.output_format.eq_ignore_ascii_case("json");
-            antigravity_cli::cmd_fork(session_id, turn, worktree, state_dir, use_json)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Agents { action } => {
-            antigravity_cli::cmd_agents(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Learn { action } => {
-            antigravity_cli::cmd_learn(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Update(args) => update::cmd_update(args),
-        Commands::Chat {
-            prompt,
-            session,
-            continue_last,
-            model,
-            agent,
-            delivery,
-            btw,
-            state_dir,
-            json,
-        } => {
-            let text = prompt.join(" ");
-            let use_json = json || cli.output_format.eq_ignore_ascii_case("json");
-            opencode_cli::run_chat_prompt(
-                text,
-                session.or(cli.session_id),
-                continue_last || cli.continue_last,
-                model.or(cli.model),
+                apply,
+                dry_run,
+                json,
+                epic,
+                budget,
+                max_rounds,
+                council,
+                preset,
+                topic,
+            } => cmd_swarm_slash(
+                "/hyperplan",
+                state_dir,
+                apply,
+                dry_run,
+                json,
+                epic,
+                budget,
+                max_rounds,
+                council,
+                preset,
+                &topic,
+            ),
+            OrchCommands::Work {
+                state_dir,
+                epic,
+                verify_cmd,
+                budget,
+                max_concurrency,
+                preset,
+                dry_run,
+                json,
+                topic,
+            } => cmd_swarm_work(
+                state_dir,
+                epic,
+                verify_cmd,
+                budget,
+                max_concurrency,
+                preset,
+                dry_run,
+                json,
+                &topic,
+            ),
+            OrchCommands::Loop {
+                state_dir,
+                task_key,
+                verify,
+                max_generations,
+                max_attempts,
+                budget,
+                preset,
+                dry_run,
+                json,
+                topic,
+            } => cmd_swarm_loop(
+                state_dir,
+                task_key,
+                verify,
+                max_generations,
+                max_attempts,
+                budget,
+                preset,
+                dry_run,
+                json,
+                &topic,
+            ),
+            OrchCommands::Brainstorm {
+                state_dir,
+                dry_run,
+                json,
+                epic,
+                budget,
+                max_rounds,
+                topic,
+            } => cmd_swarm_slash(
+                "/brainstorm",
+                state_dir,
+                false,
+                dry_run,
+                json,
+                epic,
+                budget,
+                max_rounds,
+                false,
+                None,
+                &topic,
+            ),
+        },
+        Commands::Platform(platform) => match platform {
+            PlatformCommands::Map {
+                state_dir,
+                dry_run,
+                json,
+                epic,
+                budget,
+                max_rounds,
+                topic,
+            } => cmd_swarm_slash(
+                "/map", state_dir, false, dry_run, json, epic, budget, max_rounds, false, None,
+                &topic,
+            ),
+            PlatformCommands::Web { action } => cmd_web(*action).map(|()| ExitCode::SUCCESS),
+            PlatformCommands::Model { action } => Ok(cmd_model(*action)),
+            PlatformCommands::Hub { action } => Ok(hub::cmd_hub(*action)),
+            PlatformCommands::Plugin { action } => {
+                Ok(plugin::cmd_plugin(*action, cli.safe_mode || cli.no_plugins))
+            }
+            PlatformCommands::Blob { cmd } => Ok(blob::cmd_blob(*cmd)),
+            PlatformCommands::Bundle { cmd } => Ok(airgap::cmd_bundle(*cmd)),
+            PlatformCommands::Depot { cmd } => Ok(airgap::cmd_depot(*cmd)),
+            PlatformCommands::Gateway { action } => Ok(gateway::cmd_gateway(*action)),
+            PlatformCommands::Route { action } => Ok(cmd_route(*action)),
+            PlatformCommands::Llm { action } => Ok(cmd_llm(*action)),
+            PlatformCommands::Index { action } => workers::cmd_index(*action),
+        },
+        Commands::Ops(ops) => match ops {
+            OpsCommands::Verify { action } => workers::cmd_verify(*action),
+            OpsCommands::Relay { action } => workers::cmd_relay(*action),
+            OpsCommands::Mcp { action } => mcp::cmd_mcp(*action),
+            OpsCommands::Audit { action } => {
+                audit::cmd_audit(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            OpsCommands::Diag { action } => {
+                diag::cmd_diag(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            OpsCommands::Bench {
+                verify_16gb,
+                engine,
+                model,
+                worker_bin,
+                endpoint,
+                duration_secs,
+                corpus,
+                with_cargo_check,
+            } => Ok(cmd_bench(
+                verify_16gb,
+                &engine,
+                model,
+                worker_bin,
+                endpoint,
+                duration_secs,
+                corpus,
+                with_cargo_check,
+            )),
+            OpsCommands::Research { args } => Ok(cmd_xtask_passthrough("research", &args)),
+            OpsCommands::Scout { args } => Ok(cmd_xtask_passthrough("scout", &args)),
+            OpsCommands::Acp { state_dir, sandbox } => {
+                acp::run_acp_stdio(acp::AcpServerConfig {
+                    state_dir,
+                    sandbox: sandbox || cli.sandbox,
+                    add_dirs: cli.add_dirs,
+                })
+                .map_err(|e| format!("ACP server failed: {e}"))?;
+                Ok(ExitCode::SUCCESS)
+            }
+            OpsCommands::Usage { state_dir, json } => {
+                let use_json = json || cli.output_format.eq_ignore_ascii_case("json");
+                antigravity_cli::cmd_usage(state_dir, use_json)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            OpsCommands::Schedule { action } => {
+                antigravity_cli::cmd_schedule(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            OpsCommands::Browser { action } => {
+                antigravity_cli::cmd_browser(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+        },
+        Commands::Agent(agent_cmd) => match agent_cmd {
+            AgentCommands::Fork {
+                session_id,
+                turn,
+                worktree,
+                state_dir,
+                json,
+            } => {
+                let use_json = json || cli.output_format.eq_ignore_ascii_case("json");
+                antigravity_cli::cmd_fork(session_id, turn, worktree, state_dir, use_json)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            AgentCommands::Agents { action } => {
+                antigravity_cli::cmd_agents(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            AgentCommands::Learn { action } => {
+                antigravity_cli::cmd_learn(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            AgentCommands::Update(args) => update::cmd_update(args),
+            AgentCommands::Chat {
+                prompt,
+                session,
+                continue_last,
+                model,
                 agent,
-                &delivery,
+                delivery,
                 btw,
-                use_json,
-                state_dir.or(cli.state_dir),
-            )?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Sessions { action } => {
-            opencode_cli::run_sessions(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Stats { state_dir, json } => {
-            let use_json = json || cli.output_format.eq_ignore_ascii_case("json");
-            opencode_cli::run_stats(state_dir.or(cli.state_dir), use_json)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Models { provider, json } => {
-            let use_json = json || cli.output_format.eq_ignore_ascii_case("json");
-            opencode_cli::run_models(provider, use_json)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Auth { action } => {
-            opencode_cli::run_auth(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Machine { action } => {
-            opencode_cli::run_machine(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Skill { action } => {
-            opencode_cli::run_skill(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::PairQr {
-            surface,
-            ttl_secs,
-            state_dir,
-        } => {
-            opencode_cli::run_pair_qr(surface, ttl_secs, state_dir.or(cli.state_dir))?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Uninstall { dry_run, state_dir } => {
-            opencode_cli::run_uninstall(dry_run, state_dir.or(cli.state_dir))?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Upgrade { manifest } => {
-            opencode_cli::run_upgrade_check(manifest)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Up(args) => {
-            let use_json = args.json || cli.output_format.eq_ignore_ascii_case("json");
-            t3_cli::cmd_up(
-                args.connect,
-                args.lan,
-                args.port,
-                args.host,
-                args.no_browser,
-                args.state_dir,
-                args.dry_run,
-                use_json,
-            )?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Serve(args) => {
-            t3_cli::cmd_serve(
-                args.port,
-                args.host,
-                args.no_browser,
-                args.lan,
-                args.state_dir,
-                args.workspace,
-            )?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Status(args) => {
-            let use_json = args.json || cli.output_format.eq_ignore_ascii_case("json");
-            t3_cli::cmd_status(args.state_dir, use_json)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Connect(args) => {
-            let use_json = args.json || cli.output_format.eq_ignore_ascii_case("json");
-            t3_cli::cmd_connect(
-                args.target_label,
-                args.ttl_secs,
-                args.lan,
-                args.relay_hint,
-                args.state_dir,
-                use_json,
-            )?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Thread { action } => {
-            t3_cli::cmd_thread(*action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::ImportT3(args) => {
-            let use_json = args.json || cli.output_format.eq_ignore_ascii_case("json");
-            t3_cli::cmd_import_t3(
-                &args.path,
-                args.trust,
-                args.write_tasks.as_deref(),
-                use_json,
-            )?;
-            Ok(ExitCode::SUCCESS)
-        }
+                state_dir,
+                json,
+            } => {
+                let text = prompt.join(" ");
+                let use_json = json || cli.output_format.eq_ignore_ascii_case("json");
+                opencode_cli::run_chat_prompt(
+                    text,
+                    session.or(cli.session_id),
+                    continue_last || cli.continue_last,
+                    model.or(cli.model),
+                    agent,
+                    &delivery,
+                    btw,
+                    use_json,
+                    state_dir.or(cli.state_dir),
+                )?;
+                Ok(ExitCode::SUCCESS)
+            }
+            AgentCommands::Sessions { action } => {
+                opencode_cli::run_sessions(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            AgentCommands::Stats { state_dir, json } => {
+                let use_json = json || cli.output_format.eq_ignore_ascii_case("json");
+                opencode_cli::run_stats(state_dir.or(cli.state_dir), use_json)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            AgentCommands::Models { provider, json } => {
+                let use_json = json || cli.output_format.eq_ignore_ascii_case("json");
+                opencode_cli::run_models(provider, use_json)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            AgentCommands::Auth { action } => {
+                opencode_cli::run_auth(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            AgentCommands::Machine { action } => {
+                opencode_cli::run_machine(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            AgentCommands::Skill { action } => {
+                opencode_cli::run_skill(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+        },
+        Commands::Host(host) => match host {
+            HostCommands::PairQr {
+                surface,
+                ttl_secs,
+                state_dir,
+            } => {
+                opencode_cli::run_pair_qr(surface, ttl_secs, state_dir.or(cli.state_dir))?;
+                Ok(ExitCode::SUCCESS)
+            }
+            HostCommands::Uninstall { dry_run, state_dir } => {
+                opencode_cli::run_uninstall(dry_run, state_dir.or(cli.state_dir))?;
+                Ok(ExitCode::SUCCESS)
+            }
+            HostCommands::Upgrade { manifest } => {
+                opencode_cli::run_upgrade_check(manifest)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            HostCommands::Up(args) => {
+                let use_json = args.json || cli.output_format.eq_ignore_ascii_case("json");
+                t3_cli::cmd_up(
+                    args.connect,
+                    args.lan,
+                    args.port,
+                    args.host,
+                    args.no_browser,
+                    args.state_dir,
+                    args.dry_run,
+                    use_json,
+                )?;
+                Ok(ExitCode::SUCCESS)
+            }
+            HostCommands::Serve(args) => {
+                t3_cli::cmd_serve(
+                    args.port,
+                    args.host,
+                    args.no_browser,
+                    args.lan,
+                    args.state_dir,
+                    args.workspace,
+                )?;
+                Ok(ExitCode::SUCCESS)
+            }
+            HostCommands::Status(args) => {
+                let use_json = args.json || cli.output_format.eq_ignore_ascii_case("json");
+                t3_cli::cmd_status(args.state_dir, use_json)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            HostCommands::Connect(args) => {
+                let use_json = args.json || cli.output_format.eq_ignore_ascii_case("json");
+                t3_cli::cmd_connect(
+                    args.target_label,
+                    args.ttl_secs,
+                    args.lan,
+                    args.relay_hint,
+                    args.state_dir,
+                    use_json,
+                )?;
+                Ok(ExitCode::SUCCESS)
+            }
+            HostCommands::Thread { action } => {
+                t3_cli::cmd_thread(*action)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            HostCommands::ImportT3(args) => {
+                let use_json = args.json || cli.output_format.eq_ignore_ascii_case("json");
+                t3_cli::cmd_import_t3(
+                    &args.path,
+                    args.trust,
+                    args.write_tasks.as_deref(),
+                    use_json,
+                )?;
+                Ok(ExitCode::SUCCESS)
+            }
+        },
     }
 }
 
@@ -4424,6 +4473,24 @@ mod tests {
         assert_eq!(
             parse_egress("AirgapLocal").ok(),
             Some(EgressTier::AirgapLocal)
+        );
+    }
+
+    #[test]
+    fn cli_and_commands_stay_small_on_stack() {
+        let cli_size = std::mem::size_of::<Cli>();
+        let cmd_size = std::mem::size_of::<Commands>();
+        assert!(
+            cli_size <= 512,
+            "Cli grew too large for debug test stack: {cli_size} B (limit 512 B)"
+        );
+        assert!(
+            cmd_size <= 512,
+            "Commands grew too large for debug test stack: {cmd_size} B (limit 512 B)"
+        );
+        assert!(
+            Cli::try_parse_from(["srx", "audit", "report", "--via-daemon", "--json"]).is_ok(),
+            "audit report --via-daemon --json must parse on default thread stack"
         );
     }
 }
