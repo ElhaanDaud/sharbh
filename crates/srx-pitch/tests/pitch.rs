@@ -256,3 +256,27 @@ fn prepare_tts_text_and_scaled_webvtt_match_expected_output() {
     assert!(vtt.contains("00:00:00.000 --> "));
     assert!(vtt.contains("00:00:11.000 --> "));
 }
+
+#[test]
+fn slide_frame_png_is_deterministic_full_hd_1080p() {
+    use srx_pitch::svg_render::{FRAME_HEIGHT, FRAME_WIDTH, render_slide_frame_png};
+    let loaded = match load_pitch(&repo_root()) {
+        Ok(l) => l,
+        Err(e) => panic!("load_pitch failed: {e}"),
+    };
+    let slide = &loaded.deck.slides[0];
+    let a = match render_slide_frame_png(&loaded, slide, 1, loaded.deck.slides.len()) {
+        Ok(b) => b,
+        Err(e) => panic!("render_slide_frame_png A failed: {e}"),
+    };
+    let b = match render_slide_frame_png(&loaded, slide, 1, loaded.deck.slides.len()) {
+        Ok(b) => b,
+        Err(e) => panic!("render_slide_frame_png B failed: {e}"),
+    };
+    assert_eq!(sha256_hex(&a), sha256_hex(&b));
+    assert!(a.len() > 24 && a.starts_with(b"\x89PNG\r\n\x1a\n"));
+    let w = u32::from_be_bytes([a[16], a[17], a[18], a[19]]);
+    let h = u32::from_be_bytes([a[20], a[21], a[22], a[23]]);
+    assert_eq!(w, FRAME_WIDTH);
+    assert_eq!(h, FRAME_HEIGHT);
+}

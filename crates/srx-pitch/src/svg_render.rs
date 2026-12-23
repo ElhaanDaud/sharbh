@@ -1,11 +1,178 @@
 //! Clean-room pure-Rust `Register A` SVG-subset parser and `1280x720` RGBA rasterizer.
 
+use crate::deck::{LoadedPitch, PitchSlide, format_epistemic_label};
 use crate::error::PitchError;
 use crate::png::encode_rgba_png;
+use srx_font::latin::{FontStyle, FontWeight, GlyphMetricMode, build_latin_and_symbols};
+use srx_font::outline::{Contour, UPEM};
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 pub const HERO_WIDTH: u32 = 1280;
 pub const HERO_HEIGHT: u32 = 720;
+pub const FRAME_WIDTH: u32 = 1920;
+pub const FRAME_HEIGHT: u32 = 1080;
+
+#[derive(Debug, Clone)]
+struct FlattenedGlyph {
+    advance_em: f32,
+    bbox: [f32; 4], // min_x, min_y, max_x, max_y in em (screen-down Y)
+    rings: Vec<Vec<(f32, f32)>>,
+}
+
+struct FontFace {
+    glyphs: BTreeMap<char, FlattenedGlyph>,
+}
+
+struct FontAtlas {
+    sans_reg: FontFace,
+    sans_bold: FontFace,
+    mono_reg: FontFace,
+    mono_bold: FontFace,
+}
+
+impl FontAtlas {
+    fn face(&self, mono: bool, bold: bool) -> &FontFace {
+        match (mono, bold) {
+            (false, false) => &self.sans_reg,
+            (false, true) => &self.sans_bold,
+            (true, false) => &self.mono_reg,
+            (true, true) => &self.mono_bold,
+        }
+    }
+}
+
+fn font_atlas() -> &'static FontAtlas {
+    static ATLAS: OnceLock<FontAtlas> = OnceLock::new();
+    ATLAS.get_or_init(|| FontAtlas {
+        sans_reg: build_face(FontWeight::Regular, GlyphMetricMode::Proportional),
+        sans_bold: build_face(FontWeight::Bold, GlyphMetricMode::Proportional),
+        mono_reg: build_face(FontWeight::Regular, GlyphMetricMode::Mono),
+        mono_bold: build_face(FontWeight::Bold, GlyphMetricMode::Mono),
+    })
+}
+
+fn build_face(weight: FontWeight, mode: GlyphMetricMode) -> FontFace {
+    let upem = f32::from(UPEM);
+    let mut glyphs = BTreeMap::new();
+    for g in build_latin_and_symbols(weight, FontStyle::Upright, mode) {
+        let mut rings = Vec::new();
+        let mut min_x = f32::MAX;
+        let mut min_y = f32::MAX;
+        let mut max_x = f32::MIN;
+        let mut max_y = f32::MIN;
+        for c in &g.outline.contours {
+            let ring = flatten_contour(c, upem);
+            if ring.len() >= 3 {
+                for &(x, y) in &ring {
+                    min_x = min_x.min(x);
+                    min_y = min_y.min(y);
+                    max_x = max_x.max(x);
+                    max_y = max_y.max(y);
+                }
+                rings.push(ring);
+            }
+        }
+        let bbox = if rings.is_empty() {
+            [0.0, 0.0, 0.0, 0.0]
+        } else {
+            [min_x, min_y, max_x, max_y]
+        };
+        let flat = FlattenedGlyph {
+            advance_em: f32::from(g.advance) / upem,
+            bbox,
+            rings,
+        };
+        for cp in g.codepoints {
+            if let Some(ch) = char::from_u32(cp) {
+                glyphs.insert(ch, flat.clone());
+            }
+        }
+    }
+    FontFace { glyphs }
+}
+
+fn flatten_contour(contour: &Contour, upem: f32) -> Vec<(f32, f32)> {
+    let pts = &contour.0;
+    let n = pts.len();
+    if n < 2 {
+        return Vec::new();
+    }
+    let to_em = |x: f32, y: f32| -> (f32, f32) { (x / upem, -y / upem) };
+    let first_on = pts.iter().position(|p| p.on_curve);
+    let (start_pt, start_idx) = match first_on {
+        Some(idx) => ((f32::from(pts[idx].x), f32::from(pts[idx].y)), idx),
+        None => {
+            let a = pts[n - 1];
+            let b = pts[0];
+            (
+                (
+                    (f32::from(a.x) + f32::from(b.x)) * 0.5,
+                    (f32::from(a.y) + f32::from(b.y)) * 0.5,
+                ),
+                0,
+            )
+        }
+    };
+    let mut out = Vec::with_capacity(n * 4);
+    let mut cur = start_pt;
+    out.push(to_em(cur.0, cur.1));
+    let mut step = if first_on.is_some() { 1 } else { 0 };
+    while step < n {
+        let p = pts[(start_idx + step) % n];
+        let pf = (f32::from(p.x), f32::from(p.y));
+        if p.on_curve {
+            out.push(to_em(pf.0, pf.1));
+            cur = pf;
+            step += 1;
+        } else {
+            let next_p = pts[(start_idx + step + 1) % n];
+            let end_pf = if next_p.on_curve {
+                step += 2;
+                (f32::from(next_p.x), f32::from(next_p.y))
+            } else {
+                step += 1;
+                (
+                    (pf.0 + f32::from(next_p.x)) * 0.5,
+                    (pf.1 + f32::from(next_p.y)) * 0.5,
+                )
+            };
+            const SEGMENTS: usize = 6;
+            for s in 1..=SEGMENTS {
+                let t = s as f32 / SEGMENTS as f32;
+                let omt = 1.0 - t;
+                let qx = omt * omt * cur.0 + 2.0 * omt * t * pf.0 + t * t * end_pf.0;
+                let qy = omt * omt * cur.1 + 2.0 * omt * t * pf.1 + t * t * end_pf.1;
+                out.push(to_em(qx, qy));
+            }
+            cur = end_pf;
+        }
+    }
+    if first_on.is_none() {
+        let p = pts[(start_idx + n - 1) % n];
+        if !p.on_curve {
+            let pf = (f32::from(p.x), f32::from(p.y));
+            const SEGMENTS: usize = 6;
+            for s in 1..=SEGMENTS {
+                let t = s as f32 / SEGMENTS as f32;
+                let omt = 1.0 - t;
+                let qx = omt * omt * cur.0 + 2.0 * omt * t * pf.0 + t * t * start_pt.0;
+                let qy = omt * omt * cur.1 + 2.0 * omt * t * pf.1 + t * t * start_pt.1;
+                out.push(to_em(qx, qy));
+            }
+        }
+    }
+    out
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct TextStyle<'a> {
+    pub size: f32,
+    pub color: [u8; 4],
+    pub anchor: &'a str,
+    pub mono: bool,
+    pub bold: bool,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum SvgOp {
@@ -18,6 +185,7 @@ pub enum SvgOp {
         fill: Option<[u8; 4]>,
         stroke: Option<[u8; 4]>,
         stroke_w: f32,
+        dashed: bool,
     },
     Circle {
         cx: f32,
@@ -34,6 +202,7 @@ pub enum SvgOp {
         y2: f32,
         stroke: [u8; 4],
         stroke_w: f32,
+        dashed: bool,
     },
     Polygon {
         points: Vec<(f32, f32)>,
@@ -86,6 +255,7 @@ pub fn parse_svg_ops(svg: &str) -> Vec<SvgOp> {
                     fill: attrs.get("fill").and_then(|v| parse_color(v)),
                     stroke: attrs.get("stroke").and_then(|v| parse_color(v)),
                     stroke_w: parse_f32(&attrs, "stroke-width", 1.0),
+                    dashed: attrs.contains_key("stroke-dasharray"),
                 });
             }
             "circle" => {
@@ -110,6 +280,7 @@ pub fn parse_svg_ops(svg: &str) -> Vec<SvgOp> {
                     y2: parse_f32(&attrs, "y2", 0.0),
                     stroke,
                     stroke_w: parse_f32(&attrs, "stroke-width", 2.0),
+                    dashed: attrs.contains_key("stroke-dasharray"),
                 });
             }
             "polygon" => {
@@ -179,6 +350,13 @@ pub struct RectStyle {
     pub fill: Option<[u8; 4]>,
     pub stroke: Option<[u8; 4]>,
     pub stroke_w: f32,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct LineStyle {
+    pub color: [u8; 4],
+    pub width: f32,
+    pub dashed: bool,
 }
 
 impl Canvas {
@@ -280,23 +458,65 @@ impl Canvas {
     }
 
     pub fn draw_line(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, color: [u8; 4], width: f32) {
+        self.draw_line_styled(
+            x1,
+            y1,
+            x2,
+            y2,
+            LineStyle {
+                color,
+                width,
+                dashed: false,
+            },
+        );
+    }
+
+    pub fn draw_line_styled(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, style: LineStyle) {
         let dx = x2 - x1;
         let dy = y2 - y1;
-        let steps = dx.abs().max(dy.abs()).ceil().max(1.0) as i32;
-        let r = (width * 0.5).max(0.5);
+        let dist = (dx * dx + dy * dy).sqrt();
+        let steps = dist.ceil().max(1.0) as i32;
+        let r = (style.width * 0.5).max(0.5);
         for i in 0..=steps {
             let t = i as f32 / steps as f32;
+            if style.dashed && ((t * dist) % 16.0) > 9.0 {
+                continue;
+            }
             let px = x1 + dx * t;
             let py = y1 + dy * t;
             let ir = r.ceil() as i32;
             for oy in -ir..=ir {
                 for ox in -ir..=ir {
                     if ((ox * ox + oy * oy) as f32) <= r * r + 0.25 {
-                        self.blend_pixel(px.round() as i32 + ox, py.round() as i32 + oy, color);
+                        self.blend_pixel(
+                            px.round() as i32 + ox,
+                            py.round() as i32 + oy,
+                            style.color,
+                        );
                     }
                 }
             }
         }
+    }
+
+    pub fn stroke_dashed_rect(
+        &mut self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        color: [u8; 4],
+        width: f32,
+    ) {
+        let st = LineStyle {
+            color,
+            width,
+            dashed: true,
+        };
+        self.draw_line_styled(x, y, x + w, y, st);
+        self.draw_line_styled(x + w, y, x + w, y + h, st);
+        self.draw_line_styled(x + w, y + h, x, y + h, st);
+        self.draw_line_styled(x, y + h, x, y, st);
     }
 
     pub fn fill_polygon(&mut self, pts: &[(f32, f32)], fill: [u8; 4]) {
@@ -401,69 +621,613 @@ impl Canvas {
             cursor_x += adv;
         }
     }
-}
 
-/// Rasterizes a sanitized `Register A` pitch SVG into a `1280x720` RGBA buffer.
-pub fn rasterize_svg(svg: &str) -> Result<Canvas, PitchError> {
-    let mut canvas = Canvas::new(HERO_WIDTH, HERO_HEIGHT, [0x0D, 0x11, 0x17, 0xFF]);
-    for op in parse_svg_ops(svg) {
-        match op {
-            SvgOp::Rect {
-                x,
-                y,
-                w,
-                h,
-                rx,
-                fill,
-                stroke,
-                stroke_w,
-            } => {
-                canvas.fill_rounded_rect(
+    #[must_use]
+    pub fn measure_vector_text(text: &str, size: f32, mono: bool, bold: bool) -> f32 {
+        let face = font_atlas().face(mono, bold);
+        text.chars()
+            .map(|ch| {
+                face.glyphs
+                    .get(&ch)
+                    .map(|g| g.advance_em * size)
+                    .unwrap_or(size * 0.49)
+            })
+            .sum()
+    }
+
+    pub fn draw_vector_text(&mut self, text: &str, x: f32, y: f32, style: TextStyle<'_>) {
+        let face = font_atlas().face(style.mono, style.bold);
+        let total_w = Self::measure_vector_text(text, style.size, style.mono, style.bold);
+        let mut cursor_x = match style.anchor {
+            "middle" => x - total_w * 0.5,
+            "end" => x - total_w,
+            _ => x,
+        };
+        let mut xs: Vec<(f32, i32)> = Vec::with_capacity(32);
+        let mut cov_row: Vec<f32> = Vec::new();
+        let canvas_w = self.width as i32;
+        let canvas_h = self.height as i32;
+
+        for ch in text.chars() {
+            let Some(glyph) = face.glyphs.get(&ch) else {
+                let fallback = ch.to_string();
+                self.draw_text(&fallback, cursor_x, y, style.size, style.color, "start");
+                cursor_x += style.size * 0.49;
+                continue;
+            };
+            let adv = glyph.advance_em * style.size;
+            if !glyph.rings.is_empty() {
+                let ix0 = (cursor_x + glyph.bbox[0] * style.size).floor().max(0.0) as i32;
+                let ix1 = (cursor_x + glyph.bbox[2] * style.size)
+                    .ceil()
+                    .min(canvas_w as f32) as i32;
+                let iy0 = (y + glyph.bbox[1] * style.size).floor().max(0.0) as i32;
+                let iy1 = (y + glyph.bbox[3] * style.size).ceil().min(canvas_h as f32) as i32;
+                if ix1 > ix0 && iy1 > iy0 {
+                    let row_w = (ix1 - ix0) as usize;
+                    cov_row.resize(row_w, 0.0);
+                    for py in iy0..iy1 {
+                        cov_row.fill(0.0);
+                        for sub in 0..4 {
+                            let sy = py as f32 + (sub as f32 + 0.5) * 0.25;
+                            xs.clear();
+                            for ring in &glyph.rings {
+                                let rn = ring.len();
+                                for i in 0..rn {
+                                    let (ax, ay) = ring[i];
+                                    let (bx, by) = ring[(i + 1) % rn];
+                                    let y0 = y + ay * style.size;
+                                    let y1 = y + by * style.size;
+                                    if (y0 <= sy && y1 > sy) || (y1 <= sy && y0 > sy) {
+                                        let t = (sy - y0) / (y1 - y0);
+                                        let xi = cursor_x + (ax + t * (bx - ax)) * style.size;
+                                        let dir = if y0 <= sy && y1 > sy { 1 } else { -1 };
+                                        xs.push((xi, dir));
+                                    }
+                                }
+                            }
+                            xs.sort_by(|a, b| a.0.total_cmp(&b.0));
+                            let mut winding = 0i32;
+                            let mut span_start = 0.0f32;
+                            for &(xi, dir) in &xs {
+                                let prev = winding;
+                                winding += dir;
+                                if prev == 0 && winding != 0 {
+                                    span_start = xi;
+                                } else if prev != 0 && winding == 0 {
+                                    let s0 = span_start.max(ix0 as f32);
+                                    let s1 = xi.min(ix1 as f32);
+                                    if s1 > s0 {
+                                        let px_start = s0.floor() as i32;
+                                        let px_end = (s1.ceil() as i32).min(ix1);
+                                        for px in px_start..px_end {
+                                            let ov = (s1.min((px + 1) as f32) - s0.max(px as f32))
+                                                .max(0.0);
+                                            cov_row[(px - ix0) as usize] += ov * 0.25;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        for (dx, &cov) in cov_row.iter().enumerate() {
+                            if cov > 0.01 {
+                                let a =
+                                    (f32::from(style.color[3]) * cov.clamp(0.0, 1.0)).round() as u8;
+                                self.blend_pixel(
+                                    ix0 + dx as i32,
+                                    py,
+                                    [style.color[0], style.color[1], style.color[2], a],
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            cursor_x += adv;
+        }
+    }
+
+    pub fn draw_svg_ops_scaled(&mut self, ops: &[SvgOp], ox: f32, oy: f32, scale: f32) {
+        for op in ops {
+            match op {
+                SvgOp::Rect {
                     x,
                     y,
                     w,
                     h,
-                    RectStyle {
-                        rx,
-                        fill,
-                        stroke,
-                        stroke_w,
+                    rx,
+                    fill,
+                    stroke,
+                    stroke_w,
+                    dashed,
+                } => {
+                    let sx = ox + *x * scale;
+                    let sy = oy + *y * scale;
+                    let sw = *w * scale;
+                    let sh = *h * scale;
+                    if *dashed {
+                        if let Some(fc) = *fill {
+                            self.fill_rounded_rect(
+                                sx,
+                                sy,
+                                sw,
+                                sh,
+                                RectStyle {
+                                    rx: *rx * scale,
+                                    fill: Some(fc),
+                                    stroke: None,
+                                    stroke_w: 0.0,
+                                },
+                            );
+                        }
+                        if let Some(sc) = *stroke {
+                            self.stroke_dashed_rect(
+                                sx,
+                                sy,
+                                sw,
+                                sh,
+                                sc,
+                                (*stroke_w * scale).max(1.0),
+                            );
+                        }
+                    } else {
+                        self.fill_rounded_rect(
+                            sx,
+                            sy,
+                            sw,
+                            sh,
+                            RectStyle {
+                                rx: *rx * scale,
+                                fill: *fill,
+                                stroke: *stroke,
+                                stroke_w: if stroke.is_some() {
+                                    (*stroke_w * scale).max(1.5)
+                                } else {
+                                    0.0
+                                },
+                            },
+                        );
+                    }
+                }
+                SvgOp::Circle {
+                    cx,
+                    cy,
+                    r,
+                    fill,
+                    stroke,
+                    stroke_w,
+                } => self.fill_circle(
+                    ox + *cx * scale,
+                    oy + *cy * scale,
+                    *r * scale,
+                    *fill,
+                    *stroke,
+                    *stroke_w * scale,
+                ),
+                SvgOp::Line {
+                    x1,
+                    y1,
+                    x2,
+                    y2,
+                    stroke,
+                    stroke_w,
+                    dashed,
+                } => self.draw_line_styled(
+                    ox + *x1 * scale,
+                    oy + *y1 * scale,
+                    ox + *x2 * scale,
+                    oy + *y2 * scale,
+                    LineStyle {
+                        color: *stroke,
+                        width: (*stroke_w * scale).max(1.0),
+                        dashed: *dashed,
                     },
-                );
+                ),
+                SvgOp::Polygon { points, fill } => {
+                    let scaled: Vec<(f32, f32)> = points
+                        .iter()
+                        .map(|&(px, py)| (ox + px * scale, oy + py * scale))
+                        .collect();
+                    self.fill_polygon(&scaled, *fill);
+                }
+                SvgOp::Text {
+                    x,
+                    y,
+                    size,
+                    fill,
+                    anchor,
+                    font_family,
+                    font_weight,
+                    text,
+                } => {
+                    let mono = font_family.to_ascii_lowercase().contains("mono");
+                    let bold = *font_weight >= 600;
+                    self.draw_vector_text(
+                        text,
+                        ox + *x * scale,
+                        oy + *y * scale,
+                        TextStyle {
+                            size: *size * scale,
+                            color: *fill,
+                            anchor,
+                            mono,
+                            bold,
+                        },
+                    );
+                }
             }
-            SvgOp::Circle {
-                cx,
-                cy,
-                r,
-                fill,
-                stroke,
-                stroke_w,
-            } => canvas.fill_circle(cx, cy, r, fill, stroke, stroke_w),
-            SvgOp::Line {
-                x1,
-                y1,
-                x2,
-                y2,
-                stroke,
-                stroke_w,
-            } => canvas.draw_line(x1, y1, x2, y2, stroke, stroke_w),
-            SvgOp::Polygon { points, fill } => canvas.fill_polygon(&points, fill),
-            SvgOp::Text {
-                x,
-                y,
-                size,
-                fill,
-                anchor,
-                text,
-                ..
-            } => canvas.draw_text(&text, x, y, size, fill, &anchor),
         }
     }
+}
+
+/// Rasterizes a sanitized `Register A` pitch SVG into a `1280x720` RGBA buffer with `srx-font` typography.
+pub fn rasterize_svg(svg: &str) -> Result<Canvas, PitchError> {
+    let mut canvas = Canvas::new(HERO_WIDTH, HERO_HEIGHT, [0x0D, 0x11, 0x17, 0xFF]);
+    let ops = parse_svg_ops(svg);
+    canvas.draw_svg_ops_scaled(&ops, 0.0, 0.0, 1.0);
     Ok(canvas)
 }
 
 pub fn render_svg_to_png(svg: &str) -> Result<Vec<u8>, PitchError> {
     let canvas = rasterize_svg(svg)?;
+    encode_rgba_png(canvas.width, canvas.height, &canvas.rgba)
+}
+
+/// Renders a Full HD `1920x1080` Two-Zone Anatomy presentation frame with `srx-font` vector typography.
+pub fn render_slide_frame_png(
+    loaded: &LoadedPitch,
+    slide: &PitchSlide,
+    num: usize,
+    total: usize,
+) -> Result<Vec<u8>, PitchError> {
+    let mut canvas = Canvas::new(FRAME_WIDTH, FRAME_HEIGHT, [0x0D, 0x11, 0x17, 0xFF]);
+
+    // Top ember accent bar.
+    canvas.fill_rounded_rect(
+        0.0,
+        0.0,
+        FRAME_WIDTH as f32,
+        4.0,
+        RectStyle {
+            rx: 0.0,
+            fill: Some([0xEA, 0x58, 0x0C, 0xFF]),
+            stroke: None,
+            stroke_w: 0.0,
+        },
+    );
+
+    // Left Hero Zone (80% width): x=40, y=28, w=1528, h=972.
+    canvas.fill_rounded_rect(
+        40.0,
+        28.0,
+        1528.0,
+        972.0,
+        RectStyle {
+            rx: 16.0,
+            fill: Some([0x16, 0x1D, 0x29, 0xFF]),
+            stroke: Some([0x33, 0x41, 0x55, 0xFF]),
+            stroke_w: 2.0,
+        },
+    );
+
+    // Right Provenance Rail: x=1592, y=28, w=288, h=972.
+    canvas.fill_rounded_rect(
+        1592.0,
+        28.0,
+        288.0,
+        972.0,
+        RectStyle {
+            rx: 16.0,
+            fill: Some([0x07, 0x0A, 0x0F, 0xFF]),
+            stroke: Some([0x47, 0x55, 0x69, 0xFF]),
+            stroke_w: 2.0,
+        },
+    );
+
+    // Eyebrow.
+    let eyebrow = format!(
+        "SLIDE {num:02} / {total:02} · SHARBH TRINITY · VERSION {}",
+        loaded.facts.version
+    );
+    canvas.draw_vector_text(
+        &eyebrow,
+        76.0,
+        76.0,
+        TextStyle {
+            size: 16.0,
+            color: [0xEA, 0x58, 0x0C, 0xFF],
+            anchor: "start",
+            mono: true,
+            bold: true,
+        },
+    );
+
+    // Title with auto-fit so long titles never clip.
+    let mut title_size = 38.0f32;
+    while title_size > 26.0
+        && Canvas::measure_vector_text(&slide.title, title_size, false, true) > 1452.0
+    {
+        title_size -= 2.0;
+    }
+    canvas.draw_vector_text(
+        &slide.title,
+        76.0,
+        126.0,
+        TextStyle {
+            size: title_size,
+            color: [0xF8, 0xFA, 0xFC, 0xFF],
+            anchor: "start",
+            mono: false,
+            bold: true,
+        },
+    );
+
+    // Lead line with auto-fit.
+    let mut lead_size = 21.0f32;
+    while lead_size > 15.0
+        && Canvas::measure_vector_text(&slide.lead, lead_size, false, false) > 1452.0
+    {
+        lead_size -= 1.0;
+    }
+    canvas.draw_vector_text(
+        &slide.lead,
+        76.0,
+        164.0,
+        TextStyle {
+            size: lead_size,
+            color: [0xCB, 0xD5, 0xE1, 0xFF],
+            anchor: "start",
+            mono: false,
+            bold: false,
+        },
+    );
+
+    // Embedded 16:9 Register A diagram frame (1120x630 = 0.875x of 1280x720).
+    let diag_x = 244.0f32;
+    let diag_y = 188.0f32;
+    let diag_w = 1120.0f32;
+    let diag_h = 630.0f32;
+    canvas.fill_rounded_rect(
+        diag_x - 2.0,
+        diag_y - 2.0,
+        diag_w + 4.0,
+        diag_h + 4.0,
+        RectStyle {
+            rx: 18.0,
+            fill: Some([0x0D, 0x11, 0x17, 0xFF]),
+            stroke: Some([0x33, 0x41, 0x55, 0xFF]),
+            stroke_w: 2.0,
+        },
+    );
+    let ops = parse_svg_ops(&slide.svg_content);
+    canvas.draw_svg_ops_scaled(&ops, diag_x, diag_y, 0.875);
+
+    // Key bullets underneath the diagram.
+    let bullet_count = slide.bullets.len();
+    let (bullet_size, row_step, start_y) = if bullet_count >= 4 {
+        (18.0f32, 31.0f32, 862.0f32)
+    } else {
+        (20.0f32, 38.0f32, 870.0f32)
+    };
+    for (idx, bullet) in slide.bullets.iter().enumerate() {
+        let by = start_y + (idx as f32) * row_step;
+        canvas.fill_circle(
+            82.0,
+            by - 6.0,
+            4.5,
+            Some([0xEA, 0x58, 0x0C, 0xFF]),
+            None,
+            0.0,
+        );
+        let mut sz = bullet_size;
+        while sz > 14.0 && Canvas::measure_vector_text(bullet, sz, false, false) > 1420.0 {
+            sz -= 1.0;
+        }
+        canvas.draw_vector_text(
+            bullet,
+            100.0,
+            by,
+            TextStyle {
+                size: sz,
+                color: [0xF8, 0xFA, 0xFC, 0xFF],
+                anchor: "start",
+                mono: false,
+                bold: false,
+            },
+        );
+    }
+
+    // Provenance Rail header and epistemic badge.
+    canvas.draw_vector_text(
+        "PROVENANCE RAIL",
+        1616.0,
+        74.0,
+        TextStyle {
+            size: 14.0,
+            color: [0x94, 0xA3, 0xB8, 0xFF],
+            anchor: "start",
+            mono: true,
+            bold: true,
+        },
+    );
+    let (tier_fg, tier_bg) = match slide.epistemic_tier.as_str() {
+        "shipped_001" => ([0x4A, 0xDE, 0x80, 0xFF], [0x0A, 0x24, 0x16, 0xFF]),
+        "target_budget" => ([0xF5, 0x9E, 0x0B, 0xFF], [0x26, 0x1A, 0x06, 0xFF]),
+        "target_model_pre_revenue" => ([0xEA, 0x58, 0x0C, 0xFF], [0x2A, 0x11, 0x05, 0xFF]),
+        "product_concept" => ([0x38, 0xBD, 0xF8, 0xFF], [0x08, 0x20, 0x2E, 0xFF]),
+        _ => ([0xCB, 0xD5, 0xE1, 0xFF], [0x1E, 0x29, 0x3B, 0xFF]),
+    };
+    canvas.fill_rounded_rect(
+        1616.0,
+        94.0,
+        240.0,
+        44.0,
+        RectStyle {
+            rx: 10.0,
+            fill: Some(tier_bg),
+            stroke: Some(tier_fg),
+            stroke_w: 1.5,
+        },
+    );
+    let tier_label = format_epistemic_label(&slide.epistemic_tier);
+    let mut tier_size = 13.5f32;
+    while tier_size > 10.5 && Canvas::measure_vector_text(tier_label, tier_size, true, true) > 220.0
+    {
+        tier_size -= 0.5;
+    }
+    canvas.draw_vector_text(
+        tier_label,
+        1736.0,
+        121.0,
+        TextStyle {
+            size: tier_size,
+            color: tier_fg,
+            anchor: "middle",
+            mono: true,
+            bold: true,
+        },
+    );
+
+    // Live RepoFacts telemetry cards.
+    let mut card_y = 166.0f32;
+    for key in &slide.telemetry_refs {
+        let (lbl, val) = loaded.resolve_fact(key);
+        canvas.fill_rounded_rect(
+            1616.0,
+            card_y,
+            240.0,
+            80.0,
+            RectStyle {
+                rx: 10.0,
+                fill: Some([0x0D, 0x11, 0x17, 0xFF]),
+                stroke: Some([0x1E, 0x29, 0x3B, 0xFF]),
+                stroke_w: 1.5,
+            },
+        );
+        canvas.draw_vector_text(
+            &lbl.to_ascii_uppercase(),
+            1634.0,
+            card_y + 28.0,
+            TextStyle {
+                size: 12.0,
+                color: [0x94, 0xA3, 0xB8, 0xFF],
+                anchor: "start",
+                mono: true,
+                bold: true,
+            },
+        );
+        canvas.draw_vector_text(
+            &val,
+            1634.0,
+            card_y + 62.0,
+            TextStyle {
+                size: 26.0,
+                color: [0xF8, 0xFA, 0xFC, 0xFF],
+                anchor: "start",
+                mono: true,
+                bold: true,
+            },
+        );
+        card_y += 96.0;
+    }
+
+    // Bottom rail license and contact chips.
+    canvas.fill_rounded_rect(
+        1616.0,
+        884.0,
+        240.0,
+        40.0,
+        RectStyle {
+            rx: 8.0,
+            fill: Some([0x0D, 0x11, 0x17, 0xFF]),
+            stroke: Some([0x4A, 0xDE, 0x80, 0xFF]),
+            stroke_w: 1.2,
+        },
+    );
+    canvas.draw_vector_text(
+        "APACHE-2.0 CORE",
+        1736.0,
+        909.0,
+        TextStyle {
+            size: 13.0,
+            color: [0x4A, 0xDE, 0x80, 0xFF],
+            anchor: "middle",
+            mono: true,
+            bold: true,
+        },
+    );
+    canvas.draw_vector_text(
+        &loaded.deck.contact_email,
+        1736.0,
+        958.0,
+        TextStyle {
+            size: 13.5,
+            color: [0xCB, 0xD5, 0xE1, 0xFF],
+            anchor: "middle",
+            mono: true,
+            bold: false,
+        },
+    );
+
+    // Disclaimer footer.
+    let mut disc_size = 14.5f32;
+    while disc_size > 11.0
+        && Canvas::measure_vector_text(&loaded.deck.disclaimer, disc_size, false, false) > 1480.0
+    {
+        disc_size -= 0.5;
+    }
+    canvas.draw_vector_text(
+        &loaded.deck.disclaimer,
+        40.0,
+        1038.0,
+        TextStyle {
+            size: disc_size,
+            color: [0x94, 0xA3, 0xB8, 0xFF],
+            anchor: "start",
+            mono: false,
+            bold: false,
+        },
+    );
+    canvas.draw_vector_text(
+        "sharbh.dev/investors/",
+        1880.0,
+        1038.0,
+        TextStyle {
+            size: 15.0,
+            color: [0xEA, 0x58, 0x0C, 0xFF],
+            anchor: "end",
+            mono: true,
+            bold: true,
+        },
+    );
+
+    // Bottom progress bar.
+    canvas.fill_rounded_rect(
+        0.0,
+        1070.0,
+        FRAME_WIDTH as f32,
+        10.0,
+        RectStyle {
+            rx: 0.0,
+            fill: Some([0x1E, 0x29, 0x3B, 0xFF]),
+            stroke: None,
+            stroke_w: 0.0,
+        },
+    );
+    let progress_w = (FRAME_WIDTH as f32) * (num as f32 / total.max(1) as f32);
+    canvas.fill_rounded_rect(
+        0.0,
+        1070.0,
+        progress_w,
+        10.0,
+        RectStyle {
+            rx: 0.0,
+            fill: Some([0xEA, 0x58, 0x0C, 0xFF]),
+            stroke: None,
+            stroke_w: 0.0,
+        },
+    );
+
     encode_rgba_png(canvas.width, canvas.height, &canvas.rgba)
 }
 

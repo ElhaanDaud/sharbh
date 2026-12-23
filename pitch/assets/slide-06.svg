@@ -1,19 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="t6">
   <title id="t6">Shipped 0.0.1 evidence artifacts</title>
   <rect width="1280" height="720" rx="20" fill="#0D1117"/>
-  <rect x="80" y="100" width="340" height="230" rx="14" fill="#161D29" stroke="#4ADE80" stroke-width="2"/>
-  <text x="250" y="175" text-anchor="middle" fill="#4ADE80" font-family="ui-monospace, monospace" font-size="20">CLEAN-ROOM</text>
-  <text x="250" y="235" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="26" font-weight="700">Tool Audits</text>
-  <text x="250" y="280" text-anchor="middle" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="18">Public license wall</text>
-  <rect x="470" y="100" width="340" height="230" rx="14" fill="#161D29" stroke="#38BDF8" stroke-width="2"/>
-  <text x="640" y="175" text-anchor="middle" fill="#38BDF8" font-family="ui-monospace, monospace" font-size="20">GROUNDED</text>
-  <text x="640" y="235" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="26" font-weight="700">Research Catalog</text>
-  <text x="640" y="280" text-anchor="middle" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="18">Citation audit in CI</text>
-  <rect x="860" y="100" width="340" height="230" rx="14" fill="#161D29" stroke="#EA580C" stroke-width="2"/>
-  <text x="1030" y="175" text-anchor="middle" fill="#EA580C" font-family="ui-monospace, monospace" font-size="20">ZERO JS</text>
-  <text x="1030" y="235" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="26" font-weight="700">Static Portal</text>
-  <text x="1030" y="280" text-anchor="middle" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="18">Pure-Rust SSG</text>
-  <rect x="80" y="390" width="1120" height="220" rx="14" fill="#070A0F" stroke="#F59E0B" stroke-width="2"/>
-  <text x="640" y="475" text-anchor="middle" fill="#F59E0B" font-family="ui-monospace, monospace" font-size="22" font-weight="700">HONEST 0.0.1 DISCLOSURE</text>
-  <text x="640" y="535" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="28">Zero revenue · Zero customers · Pre-incorporation</text>
+  <rect x="70" y="76" width="266" height="292" rx="16" fill="#161D29" stroke="#4ADE80" stroke-width="2.5"/>
+  <rect x="108" y="108" width="190" height="28" rx="6" fill="#0A2416" stroke="#4ADE80" stroke-width="1"/>
+  <text x="203" y="127" text-anchor="middle" fill="#4ADE80" font-family="ui-monospace, monospace" font-size="13" font-weight="700">CLEAN-ROOM</text>
+  <text x="203" y="206" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="27" font-weight="700">Tool Audits</text>
+  <text x="203" y="256" text-anchor="middle" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="18">Apache-2.0 allowlist</text>
+  <text x="203" y="288" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="14">Automated CI wall</text>
+  <rect x="362" y="76" width="266" height="292" rx="16" fill="#161D29" stroke="#38BDF8" stroke-width="2.5"/>
+  <rect x="400" y="108" width="190" height="28" rx="6" fill="#08202E" stroke="#38BDF8" stroke-width="1"/>
+  <text x="495" y="127" text-anchor="middle" fill="#38BDF8" font-family="ui-monospace, monospace" font-size="13" font-weight="700">GROUNDED</text>
+  <text x="495" y="206" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="27" font-weight="700">Literature</text>
+  <text x="495" y="256" text-anchor="middle" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="18">Peer-reviewed catalog</text>
+  <text x="495" y="288" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="14">Citation audit in CI</text>
+  <rect x="654" y="76" width="266" height="292" rx="16" fill="#161D29" stroke="#EA580C" stroke-width="2.5"/>
+  <rect x="692" y="108" width="190" height="28" rx="6" fill="#2A1105" stroke="#EA580C" stroke-width="1"/>
+  <text x="787" y="127" text-anchor="middle" fill="#EA580C" font-family="ui-monospace, monospace" font-size="13" font-weight="700">ZERO JS</text>
+  <text x="787" y="206" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="27" font-weight="700">Static Portal</text>
+  <text x="787" y="256" text-anchor="middle" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="18">Pure-Rust SSG + CSP</text>
+  <text x="787" y="288" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="14">Live on sharbh.dev</text>
+  <rect x="946" y="76" width="264" height="292" rx="16" fill="#161D29" stroke="#F59E0B" stroke-width="2.5"/>
+  <rect x="983" y="108" width="190" height="28" rx="6" fill="#261A06" stroke="#F59E0B" stroke-width="1"/>
+  <text x="1078" y="127" text-anchor="middle" fill="#F59E0B" font-family="ui-monospace, monospace" font-size="13" font-weight="700">SSH-SIGNED</text>
+  <text x="1078" y="206" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="27" font-weight="700">Pitch Release</text>
+  <text x="1078" y="256" text-anchor="middle" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="18">PPTX + PDF + Media</text>
+  <text x="1078" y="288" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="14">Off-Git checksums</text>
+  <rect x="70" y="420" width="1140" height="224" rx="16" fill="#070A0F" stroke="#F59E0B" stroke-width="2.5"/>
+  <rect x="490" y="454" width="300" height="34" rx="8" fill="#261A06" stroke="#F59E0B" stroke-width="1.5"/>
+  <text x="640" y="476" text-anchor="middle" fill="#F59E0B" font-family="ui-monospace, monospace" font-size="15" font-weight="700">HONEST 0.0.1 DISCLOSURE</text>
+  <text x="640" y="544" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="30" font-weight="700">Zero revenue · Zero customers · Pre-incorporation</text>
+  <text x="640" y="590" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="18">All commercial figures and performance budgets stay clearly labeled until verified.</text>
 </svg>

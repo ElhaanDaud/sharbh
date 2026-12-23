@@ -1,25 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="t9">
-  <title id="t9">Evidence-gated milestone sequence</title>
+  <title id="t9">Evidence-gated milestone sequence M0 through M4</title>
   <rect width="1280" height="720" rx="20" fill="#0D1117"/>
-  <line x1="120" y1="360" x2="1160" y2="360" stroke="#64748B" stroke-width="4"/>
-  <circle cx="170" cy="360" r="36" fill="#4ADE80"/>
-  <text x="170" y="368" text-anchor="middle" fill="#0D1117" font-family="ui-monospace, monospace" font-size="20" font-weight="700">0</text>
-  <text x="170" y="445" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="22" font-weight="700">Hygiene</text>
-  <text x="170" y="478" text-anchor="middle" fill="#4ADE80" font-family="ui-monospace, monospace" font-size="16">0.0.1 active</text>
-  <circle cx="405" cy="360" r="36" fill="#38BDF8"/>
-  <text x="405" y="368" text-anchor="middle" fill="#0D1117" font-family="ui-monospace, monospace" font-size="20" font-weight="700">1</text>
-  <text x="405" y="295" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="22" font-weight="700">CLI Pilot</text>
-  <text x="405" y="262" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="16">Measured proxy</text>
-  <circle cx="640" cy="360" r="36" fill="#F59E0B"/>
-  <text x="640" y="368" text-anchor="middle" fill="#0D1117" font-family="ui-monospace, monospace" font-size="20" font-weight="700">2</text>
-  <text x="640" y="445" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="22" font-weight="700">0.1.0 GA</text>
-  <text x="640" y="478" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="16">Multi-surface</text>
-  <circle cx="875" cy="360" r="36" fill="#EA580C"/>
-  <text x="875" y="368" text-anchor="middle" fill="#0D1117" font-family="ui-monospace, monospace" font-size="20" font-weight="700">3</text>
-  <text x="875" y="295" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="22" font-weight="700">VPC Pilots</text>
-  <text x="875" y="262" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="16">Design partners</text>
-  <circle cx="1110" cy="360" r="36" fill="#64748B"/>
-  <text x="1110" y="368" text-anchor="middle" fill="#F8FAFC" font-family="ui-monospace, monospace" font-size="20" font-weight="700">4</text>
-  <text x="1110" y="445" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="22" font-weight="700">Labs Gates</text>
-  <text x="1110" y="478" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="16">Stop-loss check</text>
+  <rect x="64" y="88" width="1152" height="544" rx="18" fill="#161D29" stroke="#334155" stroke-width="2"/>
+  <text x="640" y="146" text-anchor="middle" fill="#F59E0B" font-family="ui-monospace, monospace" font-size="16" font-weight="700">PROOF-GATED EXECUTION SEQUENCE · NO SKIPPED EXITS</text>
+  <line x1="168" y1="362" x2="1112" y2="362" stroke="#64748B" stroke-width="4"/>
+  <circle cx="176" cy="362" r="40" fill="#4ADE80"/>
+  <text x="176" y="370" text-anchor="middle" fill="#0D1117" font-family="ui-monospace, monospace" font-size="22" font-weight="700">M0</text>
+  <text x="176" y="454" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="22" font-weight="700">Hygiene</text>
+  <text x="176" y="486" text-anchor="middle" fill="#4ADE80" font-family="ui-monospace, monospace" font-size="15">0.0.1 active</text>
+  <text x="176" y="514" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="14">Specs + audits</text>
+  <circle cx="408" cy="362" r="40" fill="#38BDF8"/>
+  <text x="408" y="370" text-anchor="middle" fill="#0D1117" font-family="ui-monospace, monospace" font-size="22" font-weight="700">M1</text>
+  <text x="408" y="274" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="22" font-weight="700">CLI Pilot</text>
+  <text x="408" y="242" text-anchor="middle" fill="#38BDF8" font-family="ui-monospace, monospace" font-size="15">Cedar proxy</text>
+  <text x="408" y="214" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="14">Measured bench</text>
+  <circle cx="640" cy="362" r="40" fill="#F59E0B"/>
+  <text x="640" y="370" text-anchor="middle" fill="#0D1117" font-family="ui-monospace, monospace" font-size="22" font-weight="700">M2</text>
+  <text x="640" y="454" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="22" font-weight="700">0.1.0 GA</text>
+  <text x="640" y="486" text-anchor="middle" fill="#F59E0B" font-family="ui-monospace, monospace" font-size="15">Multi-surface</text>
+  <text x="640" y="514" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="14">Signed binaries</text>
+  <circle cx="872" cy="362" r="40" fill="#EA580C"/>
+  <text x="872" y="370" text-anchor="middle" fill="#0D1117" font-family="ui-monospace, monospace" font-size="22" font-weight="700">M3</text>
+  <text x="872" y="274" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="22" font-weight="700">VPC Pilots</text>
+  <text x="872" y="242" text-anchor="middle" fill="#EA580C" font-family="ui-monospace, monospace" font-size="15">3 partners</text>
+  <text x="872" y="214" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="14">Entity at LOI</text>
+  <circle cx="1104" cy="362" r="40" fill="#64748B"/>
+  <text x="1104" y="370" text-anchor="middle" fill="#F8FAFC" font-family="ui-monospace, monospace" font-size="22" font-weight="700">M4</text>
+  <text x="1104" y="454" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="22" font-weight="700">Labs Gates</text>
+  <text x="1104" y="486" text-anchor="middle" fill="#CBD5E1" font-family="ui-monospace, monospace" font-size="15">Stop-loss check</text>
+  <text x="1104" y="514" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="14">Public review</text>
+  <text x="640" y="592" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="17">Next stage unlocks only after the prior exit receipt passes public verification.</text>
 </svg>

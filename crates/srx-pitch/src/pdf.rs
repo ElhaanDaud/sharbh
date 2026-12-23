@@ -293,6 +293,7 @@ fn emit_svg_op(out: &mut String, op: SvgOp) {
             fill,
             stroke,
             stroke_w,
+            dashed,
         } => {
             if fill.is_none() && stroke.is_none() {
                 return;
@@ -302,6 +303,9 @@ fn emit_svg_op(out: &mut String, op: SvgOp) {
             let pw = w * HERO_SCALE;
             let ph = h * HERO_SCALE;
             let pr = (rx * HERO_SCALE).max(0.0).min(pw * 0.5).min(ph * 0.5);
+            if dashed {
+                let _ = write!(out, "q [3 2] 0 d ");
+            }
             if let Some(fc) = fill {
                 let _ = write!(out, "{} rg ", fmt_rgb(fc));
             }
@@ -316,15 +320,20 @@ fn emit_svg_op(out: &mut String, op: SvgOp) {
             append_rounded_rect_path(out, px, py, pw, ph, pr);
             match (fill.is_some(), stroke.is_some()) {
                 (true, true) => {
-                    let _ = writeln!(out, "B");
+                    let _ = write!(out, "B");
                 }
                 (true, false) => {
-                    let _ = writeln!(out, "f");
+                    let _ = write!(out, "f");
                 }
                 (false, true) => {
-                    let _ = writeln!(out, "S");
+                    let _ = write!(out, "S");
                 }
                 (false, false) => {}
+            }
+            if dashed {
+                let _ = writeln!(out, " Q");
+            } else {
+                let _ = writeln!(out);
             }
         }
         SvgOp::Circle {
@@ -403,17 +412,31 @@ fn emit_svg_op(out: &mut String, op: SvgOp) {
             y2,
             stroke,
             stroke_w,
+            dashed,
         } => {
-            let _ = writeln!(
-                out,
-                "{} RG {:.2} w {:.2} {:.2} m {:.2} {:.2} l S",
-                fmt_rgb(stroke),
-                (stroke_w * HERO_SCALE).max(0.35),
-                map_x(x1),
-                map_y(y1),
-                map_x(x2),
-                map_y(y2),
-            );
+            if dashed {
+                let _ = writeln!(
+                    out,
+                    "q [3 2] 0 d {} RG {:.2} w {:.2} {:.2} m {:.2} {:.2} l S Q",
+                    fmt_rgb(stroke),
+                    (stroke_w * HERO_SCALE).max(0.35),
+                    map_x(x1),
+                    map_y(y1),
+                    map_x(x2),
+                    map_y(y2),
+                );
+            } else {
+                let _ = writeln!(
+                    out,
+                    "{} RG {:.2} w {:.2} {:.2} m {:.2} {:.2} l S",
+                    fmt_rgb(stroke),
+                    (stroke_w * HERO_SCALE).max(0.35),
+                    map_x(x1),
+                    map_y(y1),
+                    map_x(x2),
+                    map_y(y2),
+                );
+            }
         }
         SvgOp::Polygon { points, fill } => {
             if let Some(&(fx, fy)) = points.first() {

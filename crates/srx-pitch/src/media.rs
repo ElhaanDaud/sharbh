@@ -2,7 +2,7 @@
 
 use crate::deck::LoadedPitch;
 use crate::error::PitchError;
-use crate::svg_render::render_svg_to_png;
+use crate::svg_render::render_slide_frame_png;
 use srx_research::sha256::sha256_hex;
 use std::fmt::Write as _;
 use std::fs;
@@ -11,6 +11,10 @@ use std::process::Command;
 
 /// Hard raw byte ceiling per Cloudflare Pages pitch media file (`8 MiB`).
 pub const MAX_PAGES_MEDIA_BYTES: u64 = 8 * 1024 * 1024;
+const SOFT_VIDEO_CAP_BYTES: u64 = 7_800_000;
+const VIDEO_FPS: u32 = 12;
+const XFADE_DUR: f64 = 0.40;
+const TAIL_PAD_SEC: &str = "0.55";
 
 #[derive(Debug, Clone)]
 pub struct RenderedMediaManifest {
@@ -332,8 +336,9 @@ fn render_media_inner(
             actual_durations.push(sc.duration_sec as f64);
         }
     } else {
-        // Normalize every clip to 48 kHz mono PCM WAV with 0.45 s tail pause and probe exact duration.
+        // Normalize every clip to EBU R128 (-16 LUFS), 48 kHz mono PCM WAV with 0.55 s tail pause.
         let mut audio_concat = String::new();
+        let af_filter = format!("loudnorm=I=-16:TP=-1.5:LRA=11,apad=pad_dur={TAIL_PAD_SEC}");
         for (idx, clip) in clips.iter().enumerate() {
             let norm_name = format!("norm-{:02}.wav", idx + 1);
             let norm_path = work_dir.join(&norm_name);
@@ -349,7 +354,7 @@ fn render_media_inner(
                 "-ar",
                 "48000",
                 "-af",
-                "apad=pad_dur=0.45",
+                &af_filter,
                 "-c:a",
                 "pcm_s16le",
                 &norm_path.to_string_lossy(),
@@ -361,10 +366,9 @@ fn render_media_inner(
         let audio_list = work_dir.join("audio.txt");
         fs::write(&audio_list, audio_concat.as_bytes())?;
 
-        // Render timeless hero PNG frames matched to probed audio durations.
+        // Render composed 1920x1080 frames matched to probed post-loudnorm durations.
         let mut poster_bytes = Vec::new();
-        let frames_list =
-            write_frames_list(loaded, work_dir, &actual_durations, &mut poster_bytes)?;
+        let frame_paths = write_slide_frames(loaded, work_dir, &mut poster_bytes)?;
 
         let tmp_m4a = work_dir.join("sharbh-pitch.m4a");
         let tmp_opus = work_dir.join("sharbh-pitch.opus");
@@ -381,7 +385,7 @@ fn render_media_inner(
             "-c:a",
             "aac",
             "-b:a",
-            "96k",
+            "128k",
             "-movflags",
             "+faststart",
             &tmp_m4a.to_string_lossy(),
@@ -399,44 +403,10 @@ fn render_media_inner(
             "-c:a",
             "libopus",
             "-b:a",
-            "64k",
+            "96k",
             &tmp_opus.to_string_lossy(),
         ])?;
-        run_ffmpeg(&[
-            "-y",
-            "-v",
-            "error",
-            "-f",
-            "concat",
-            "-safe",
-            "0",
-            "-i",
-            &frames_list.to_string_lossy(),
-            "-i",
-            &tmp_m4a.to_string_lossy(),
-            "-c:v",
-            "libx264",
-            "-r",
-            "2",
-            "-fps_mode",
-            "cfr",
-            "-g",
-            "4",
-            "-profile:v",
-            "main",
-            "-level",
-            "4.0",
-            "-pix_fmt",
-            "yuv420p",
-            "-crf",
-            "28",
-            "-c:a",
-            "copy",
-            "-shortest",
-            "-movflags",
-            "+faststart",
-            &tmp_mp4.to_string_lossy(),
-        ])?;
+        encode_xfade_mp4_within_cap(&frame_paths, &actual_durations, Some(&tmp_m4a), &tmp_mp4)?;
 
         audio_m4a_name = Some(write_content_addressed(
             out_dir,
@@ -463,38 +433,8 @@ fn render_media_inner(
     }
 
     let mut poster_bytes = Vec::new();
-    let frames_list = write_frames_list(loaded, work_dir, &actual_durations, &mut poster_bytes)?;
-    run_ffmpeg(&[
-        "-y",
-        "-v",
-        "error",
-        "-f",
-        "concat",
-        "-safe",
-        "0",
-        "-i",
-        &frames_list.to_string_lossy(),
-        "-c:v",
-        "libx264",
-        "-r",
-        "2",
-        "-fps_mode",
-        "cfr",
-        "-g",
-        "4",
-        "-profile:v",
-        "main",
-        "-level",
-        "4.0",
-        "-pix_fmt",
-        "yuv420p",
-        "-crf",
-        "28",
-        "-movflags",
-        "+faststart",
-        "-an",
-        &tmp_mp4.to_string_lossy(),
-    ])?;
+    let frame_paths = write_slide_frames(loaded, work_dir, &mut poster_bytes)?;
+    encode_xfade_mp4_within_cap(&frame_paths, &actual_durations, None, &tmp_mp4)?;
 
     let video_mp4 = write_content_addressed(out_dir, "sharbh-pitch.mp4", &fs::read(&tmp_mp4)?)?;
     let vtt = generate_webvtt_scaled(loaded, &actual_durations);
@@ -511,30 +451,156 @@ fn render_media_inner(
     })
 }
 
-fn write_frames_list(
+fn write_slide_frames(
     loaded: &LoadedPitch,
     work_dir: &Path,
-    durations: &[f64],
     poster_bytes: &mut Vec<u8>,
-) -> Result<PathBuf, PitchError> {
-    let mut concat_txt = String::new();
+) -> Result<Vec<PathBuf>, PitchError> {
+    let total = loaded.deck.slides.len();
+    let mut paths = Vec::with_capacity(total);
     for (idx, slide) in loaded.deck.slides.iter().enumerate() {
-        let png = render_svg_to_png(&slide.svg_content)?;
+        let png = render_slide_frame_png(loaded, slide, idx + 1, total)?;
         if idx == 0 {
             *poster_bytes = png.clone();
         }
-        let frame_name = format!("frame-{:02}.png", idx + 1);
-        fs::write(work_dir.join(&frame_name), &png)?;
-        let dur = durations.get(idx).copied().unwrap_or(20.0);
-        let _ = writeln!(concat_txt, "file '{frame_name}'\nduration {dur:.3}");
+        let frame_path = work_dir.join(format!("frame-{:02}.png", idx + 1));
+        fs::write(&frame_path, &png)?;
+        paths.push(frame_path);
     }
-    if let Some(last_idx) = loaded.deck.slides.len().checked_sub(1) {
-        let last_name = format!("frame-{:02}.png", last_idx + 1);
-        let _ = writeln!(concat_txt, "file '{last_name}'");
+    Ok(paths)
+}
+
+fn encode_xfade_mp4_within_cap(
+    frame_paths: &[PathBuf],
+    durations: &[f64],
+    audio_path: Option<&Path>,
+    out_mp4: &Path,
+) -> Result<(), PitchError> {
+    for crf in [24u8, 27u8, 30u8, 33u8] {
+        encode_xfade_mp4(frame_paths, durations, audio_path, out_mp4, crf)?;
+        let len = fs::metadata(out_mp4)?.len();
+        if len <= SOFT_VIDEO_CAP_BYTES {
+            return Ok(());
+        }
     }
-    let frames_list = work_dir.join("frames.txt");
-    fs::write(&frames_list, concat_txt.as_bytes())?;
-    Ok(frames_list)
+    Ok(())
+}
+
+fn encode_xfade_mp4(
+    frame_paths: &[PathBuf],
+    durations: &[f64],
+    audio_path: Option<&Path>,
+    out_mp4: &Path,
+    crf: u8,
+) -> Result<(), PitchError> {
+    if frame_paths.is_empty() {
+        return Err(PitchError::MediaTool(
+            "Cannot encode video with zero slide frames.".to_owned(),
+        ));
+    }
+    let fps_str = VIDEO_FPS.to_string();
+    let crf_str = crf.to_string();
+    let mut args: Vec<String> = vec!["-y".to_owned(), "-v".to_owned(), "error".to_owned()];
+
+    let fade = if durations.len() > 1 {
+        durations
+            .iter()
+            .copied()
+            .fold(XFADE_DUR, |acc, d| acc.min((d * 0.4).max(0.05)))
+    } else {
+        0.0
+    };
+
+    for (idx, frame) in frame_paths.iter().enumerate() {
+        let base_dur = durations.get(idx).copied().unwrap_or(20.0).max(0.5);
+        let input_dur = if idx == 0 { base_dur } else { base_dur + fade };
+        args.push("-loop".to_owned());
+        args.push("1".to_owned());
+        args.push("-framerate".to_owned());
+        args.push(fps_str.clone());
+        args.push("-t".to_owned());
+        args.push(format!("{input_dur:.3}"));
+        args.push("-i".to_owned());
+        args.push(frame.to_string_lossy().into_owned());
+    }
+
+    if let Some(audio) = audio_path {
+        args.push("-i".to_owned());
+        args.push(audio.to_string_lossy().into_owned());
+    }
+
+    if frame_paths.len() > 1 {
+        let mut fc = String::new();
+        for idx in 0..frame_paths.len() {
+            let _ = write!(fc, "[{idx}:v]format=yuv420p,setsar=1[v{idx}];");
+        }
+        let mut cumulative = durations.first().copied().unwrap_or(20.0).max(0.5);
+        let mut prev_label = "v0".to_owned();
+        for (idx, dur) in durations.iter().enumerate().skip(1) {
+            let offset = (cumulative - fade).max(0.05);
+            let out_label = if idx + 1 == frame_paths.len() {
+                "vout".to_owned()
+            } else {
+                format!("x{idx}")
+            };
+            let _ = write!(
+                fc,
+                "[{prev_label}][v{idx}]xfade=transition=fade:duration={fade:.3}:offset={offset:.3}[{out_label}]"
+            );
+            if idx + 1 < frame_paths.len() {
+                fc.push(';');
+            }
+            cumulative += dur.max(0.5);
+            prev_label = out_label;
+        }
+        args.push("-filter_complex".to_owned());
+        args.push(fc);
+        args.push("-map".to_owned());
+        args.push("[vout]".to_owned());
+    } else {
+        args.push("-map".to_owned());
+        args.push("0:v".to_owned());
+    }
+
+    if audio_path.is_some() {
+        let audio_idx = frame_paths.len();
+        args.push("-map".to_owned());
+        args.push(format!("{audio_idx}:a"));
+    }
+
+    args.extend([
+        "-c:v".to_owned(),
+        "libx264".to_owned(),
+        "-r".to_owned(),
+        fps_str,
+        "-fps_mode".to_owned(),
+        "cfr".to_owned(),
+        "-g".to_owned(),
+        "48".to_owned(),
+        "-tune".to_owned(),
+        "stillimage".to_owned(),
+        "-profile:v".to_owned(),
+        "main".to_owned(),
+        "-level".to_owned(),
+        "4.0".to_owned(),
+        "-pix_fmt".to_owned(),
+        "yuv420p".to_owned(),
+        "-crf".to_owned(),
+        crf_str,
+    ]);
+    if audio_path.is_some() {
+        args.extend(["-c:a".to_owned(), "copy".to_owned(), "-shortest".to_owned()]);
+    } else {
+        args.push("-an".to_owned());
+    }
+    args.extend([
+        "-movflags".to_owned(),
+        "+faststart".to_owned(),
+        out_mp4.to_string_lossy().into_owned(),
+    ]);
+
+    let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    run_ffmpeg(&arg_refs)
 }
 
 pub fn write_content_addressed(
