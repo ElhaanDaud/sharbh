@@ -1713,7 +1713,7 @@ Partitioned `RpcEnvelope::kind: u16` ranges:
 
 | Range | Domain / Owner | Reserved Notable IDs |
 | :--- | :--- | :--- |
-| `0x0000..=0x00FF` | Handshake and `srx-pty` control | `0x0001..=0x0009` `CMD_*`; `0x000A` `CMD_OPEN_VIEWPORT_SHM`; `0x000B` `CMD_REBIND_VIEWPORT_SHM`; `0x000C` `CMD_ADOPT_HANDOVER`; `0x0010..=0x005F` `daemon_rpc.rs` |
+| `0x0000..=0x00FF` | Handshake and `srx-pty` control | `0x0001..=0x0009` `CMD_*`; `0x000A` `CMD_OPEN_VIEWPORT_SHM`; `0x000B` `CMD_REBIND_VIEWPORT_SHM`; `0x000C` `CMD_ADOPT_HANDOVER`; `0x0010..=0x005F` `daemon_rpc.rs`; `0x0076` `CMD_AUDIT_EXPORT`; `0x0077` `CMD_DIAG_BUNDLE` |
 | `0x0100..=0x01FF` | Kernel, Task DAG, leases, inbox, plan | `0x0110..=0x0113` `PROJECT_*` / `ACTIVITY_*`; `0x0120` `TAB_REF_RESOLVE`; `0x0130..=0x013F` `PLAN_*` (`LIST`, `GET`, `MUTATE`, `PROPOSE`, `DISPATCH`, `SYNC`, `DELTA`) |
 | `0x0200..=0x02FF` | Policy, receipts, sandbox, proxy | `0x0210..=0x0217` `PreviewProxy` and `SessionGrant`; `ApprovalReceipt`, `DeclassificationReceipt`, `SessionTierOverride` |
 | `0x0300..=0x03FF` | Agent loop, turns, `CAS`, LLM, MCP | `/context` and `read_cas_span`; `0x0310..=0x0313` `CMD_LEASE_*` / `CMD_PRESSURE_UPDATE`; `0x0314..=0x031E` `CMD_LLM_POOL_SYNC` / `CMD_AUDIT_ENVELOPE` / `CMD_BUILD_STATE` / `CMD_LLM_*`; `0x031F..=0x0323` `CMD_WORKER_*`; `0x0324..=0x0328` `CMD_SUP_*` / `CMD_LLM_CANCEL` |
@@ -1736,6 +1736,14 @@ Split version skew contract:
 * **Local UDS and Named Pipe workers (`N-1`):** Same `proto_major` with `|peer.minor - local.minor| <= 1` negotiates the lower `minor`. `|peer.minor - local.minor| >= 2` returns `ProtoError::VersionMismatch`.
 * **Remote App Store and MDM surfaces (`N-4` `CompatMode`):** Mobile, tablet, and TV clients within `|peer.minor - local.minor| <= 4` stay active for core approval, status, and revocation RPCs. New enum variants on `N-4`-facing messages carry optional `ext_bytes` TLV extensions so older decoders skip unknown non-critical tags instead of failing closed.
 * Any `proto_major` mismatch closes the connection and emits a drain-or-restart operator notice.
+
+### 3.3.1 Enterprise Audit and Strict-Allowlist Diagnostics (`daemon_rpc.rs`)
+
+Two `Apache-2.0` control-plane RPCs expose tamper-evident audit exports and zero-leakage diagnostics with zero license checks:
+
+* **`CMD_AUDIT_EXPORT` (`0x0076`):** Accepts `AuditExportReq` (`tables`, `since_seq` default `0`, `until_seq`, `change_id_hex`, `max_rows` default `1000`). Returns `AuditExportResp` (`schema_version`, `tables: Vec<AuditTableSummaryDto>`, `rows: Vec<AuditExportRowDto>`, `truncated`). Each `AuditTableSummaryDto` carries `table`, `row_count`, `head_seq`, and `head_hash_hex`. Each `AuditExportRowDto` carries `table`, `seq`, `created_ns`, `prev_row_hash_hex`, `row_hash_hex`, and secret-scrubbed `record_json`.
+* **`CMD_DIAG_BUNDLE` (`0x0077`):** Returns strict-allowlist `DiagBundleDto` (`#[serde(deny_unknown_fields)]`) containing only numeric counters, enum codes, booleans, versions, and SHA-256 digests (`schema_version`, `srx_version`, `os`, `arch`, `autonomy_mode`, `sandbox_tier`, `egress_tier`, `org_mdm_active`, `org_mdm_sha256`, `policy_bundle_sha256`, `advisory_db_sha256`, `audit_db_present`, `audit_chain_ok`, `audit_table_counts`, `audit_head_hashes`, `sandbox_backend`, `recommended_tier`, `egress_enforcement`, `can_enforce_airgap_alone`, `same_uid_ptrace_isolated`, `has_kvm`, `landlock_abi`, `has_bwrap`, `has_seatbelt`, `has_apple_container`, `windows_job_objects`, `cedar_schema_valid`, `kdf_min_memory_kib`).
+* **`DaemonStatus` active digests (`crates/srxd/src/lib.rs`):** Exposes `org_mdm_sha256: Option<String>`, `policy_bundle_version: String`, `policy_bundle_sha256: String`, and `advisory_db_sha256: Option<String>` with `#[serde(default)]` for backward compatibility.
 
 ### 3.4 FD Passing and `SCM_RIGHTS` Ring Buffers
 

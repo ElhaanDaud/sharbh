@@ -5,13 +5,13 @@
 * **Version:** `0.0.1`
 * **Status:** Proposed (Pre-Revenue)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Concept Brief](./sharbh.md) | [GTM Strategy](./gtm.md) | [Venture Readiness](./venture.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Web Platform](./portal.md) | [Core Principles](../principles/README.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [Shulni Business Model](https://github.com/SharbhDev/shulni/blob/main/design/business.md) | [Prangri Business Model](https://github.com/SharbhDev/prangri/blob/main/design/business.md) | [DEFERRED.md](../DEFERRED.md) | [Governance](../GOVERNANCE.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Concept Brief](./sharbh.md) | [GTM Strategy](./gtm.md) | [Venture Readiness](./venture.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Web Platform](./portal.md) | [Core Principles](../principles/README.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Shulni Business Model](https://github.com/SharbhDev/shulni/blob/main/design/business.md) | [Prangri Business Model](https://github.com/SharbhDev/prangri/blob/main/design/business.md) | [DEFERRED.md](../DEFERRED.md) | [Governance](../GOVERNANCE.md) | [Workspace Rules](../AGENTS.md)
 
 <!-- srx:sync:start:design_index_stats -->
 * **Total Tool Dossiers:** 648 (7 manual source-level audits + 641 track dossiers)
 * **Verdict Breakdown:** `Supersede`: 259 | `Foundation`: 65 | `Interop`: 252 | `Disqualified`: 72
 * **Roadmap Partition:** `38 + 3 + 0 + 3 = 44` crates (`v0.1.0` through `v1.0.0`)
-* **Core Artifacts:** 15 principles | 10 crate specs | 19 ADRs | 20 feature docs (16 subsystem) | 219 papers
+* **Core Artifacts:** 15 principles | 10 crate specs | 20 ADRs | 20 feature docs (16 subsystem) | 219 papers
 <!-- srx:sync:end:design_index_stats -->
 
 > [!NOTE]
@@ -438,7 +438,7 @@ Local `srxd` threats live in [Concept Brief](./sharbh.md). Gateway threats live 
 
 * **Pros:** Grants explicit inbound patents from external contributors, simplifying full-codebase commercial indemnity.
 * **Cons:** Requires amending [P-01](../principles/cleanroom.md), `LICENSE`, and `AGENTS.md` (completed via [ADR-0019](../adr/0019-licensing.md)).
-* **Status:** Adopted sole `Apache-2.0` via [ADR-0019](../adr/0019-licensing.md); future commercial ADR shifts to `adr/0020-commercial.md`.
+* **Status:** Adopted sole `Apache-2.0` via [ADR-0019](../adr/0019-licensing.md); commercial boundary accepted via [ADR-0020](../adr/0020-commercial.md).
 
 ### Alternative J: GitOps + S3 Object-Lock + DuckDB Instead of Persistent HA Server
 
@@ -464,10 +464,10 @@ Local `srxd` threats live in [Concept Brief](./sharbh.md). Gateway threats live 
 
 Execution stays split across dedicated docs and PRs to preserve single-source boundaries:
 
-1. **Cross-Doc Ownership Sync (Next PR):** Update [GTM Strategy](./gtm.md) §5 (link `business.md` for Target Model pricing), [Dedicated Platforms](./platforms.md) §1 (point commercial pricing to `business.md`), [Concept Brief](./sharbh.md) TCO row, and `AGENTS.md` §3 (`design/business.md` inventory). Reconcile stale crate-partition strings (`34+3+2+5` / `31+3+2+8` / `30+4+2+8`) to the synced [Release Roadmap](./roadmap.md) partition (`36+3+1+4`).
-2. **Standalone `Apache-2.0` Security Fix (`srx-kernel`):** Enforce `P-02` tighten-only `OrgMdm` precedence in `DefaultConfigResolver` and add Windows owner SID/DACL verification inside a dedicated `Apache-2.0` security PR.
-3. **Lightweight `ADR-0014` Seams (`specs/` PRs):** Hoist `DSSE v1 PAE Ed25519` and `TUF` verification into `srx-proto` and `srx-policy` per [ADR-0014](../adr/0014-platforms.md), add `srxd` active-digest fields (`DaemonStatus` lives in `crates/srxd/src/lib.rs`), and spec multi-table `srx-audit.db` export and allowlist `srx diag bundle`.
-4. **Governance & Brand (`TRADEMARKS.md`):** Publish `TRADEMARKS.md` and link `business.md` from [Governance](../GOVERNANCE.md).
+1. **Cross-Doc Ownership Sync (Landed):** Synced [GTM Strategy](./gtm.md) (`Apache-2.0`, `ADR-0019`, `ADR-0020`), [Dedicated Platforms](./platforms.md) §1, [Concept Brief](./sharbh.md) TCO row, `design/venture.md`, and [Release Roadmap](./roadmap.md) (`38+3+0+3`).
+2. **Standalone `Apache-2.0` Security Fix (`srx-kernel`, `srx-proto-sys`, Landed):** Enforced `P-02` tighten-only `OrgMdm` precedence, POSIX `uid == 0` / mode `0o022` checks, and Windows `SYSTEM`/`Administrators` owner SID plus DACL checks.
+3. **Lightweight `ADR-0014` Seams (Landed):** Shipped `AuditExporter` (7-table hash verification in `srx-store`), `CMD_AUDIT_EXPORT` (`0x0076`), `CMD_DIAG_BUNDLE` (`0x0077`), `DaemonStatus` active digests, and `V-INV-21` in-toto DSSE export (`srx audit export`, `srx diag bundle --via-daemon`).
+4. **Governance, Brand, ADR, and CI Gate (Landed):** Published [TRADEMARKS.md](../TRADEMARKS.md), linked `business.md` from [Governance](../GOVERNANCE.md), accepted [ADR-0020](../adr/0020-commercial.md), and added `check_zero_entitlement_boundary` in `cargo xtask validate`.
 5. **Private Repository (`SharbhDev/sharbh-enterprise`):** Create `srx-control` (stateless CI validator) and `srx-mirror` (commercial `srx-advisory.db` and air-gap bundle builder) only after Pilot `#1` LOI triggers the Pre-Pilot `#1` Signing Checklist.
 6. **Optional Post-GA Work:** Evaluate `Sharbh Gateway` P&L/ops ([ADR-0014](../adr/0014-platforms.md)), Phase-2 HA server, remote oracle pools (`srx-oracle`), offline entitlements (`#26+`), and Year-2+ FIPS (`aws-lc-rs/fips` + `deny.toml` + `sbom.rs` exception) strictly behind revenue triggers.
 

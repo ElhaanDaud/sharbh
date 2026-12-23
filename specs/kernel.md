@@ -1884,7 +1884,10 @@ pub enum SysError {
     Unsupported(String),
 }
 
-/// Loads OS root-owned MDM policy (`ConfigLayer::OrgMdm = 4`). Implementation lands in v0.4.0.
+/// Loads OS root-owned MDM policy (`ConfigLayer::OrgMdm = 4`).
+/// Enforces POSIX `uid == 0` and mode `0o022` checks, plus Windows
+/// `SYSTEM`/`Administrators` owner SID and non-admin write-ACE DACL verification
+/// (`crates/srx-proto-sys/src/mdm_acl.rs`, `crates/srx-kernel/src/mdm.rs`).
 pub trait MdmPolicyLoader: Send + Sync {
     fn load_org_policy(&self) -> Result<Option<String>, KernelError>;
 }

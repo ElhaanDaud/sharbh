@@ -1,15 +1,15 @@
 # Sharbh Architecture Decision Records (`adr/`)
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
-* **Date:** 2026-12-19
+* **Date:** 2026-12-23
 * **Version:** `0.0.1`
-* **Status:** All 19 Accepted
+* **Status:** All 20 Accepted
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 
-These nineteen records lock Sharbh's foundation crates and runtime boundaries. Each record documents trade-offs, a first-party library or fork path, future enhancements, rejected options, and an exit trigger.
+These twenty records lock Sharbh's foundation crates and runtime boundaries. Each record documents trade-offs, a first-party library or fork path, future enhancements, rejected options, and an exit trigger.
 
 <!-- srx:sync:start:adr_index_summary -->
-* **Accepted Records:** 19 | **Version:** `0.0.1`
+* **Accepted Records:** 20 | **Version:** `0.0.1`
 
 | ID | Title | Status | Scope |
 | :--- | :--- | :--- | :--- |
@@ -32,6 +32,7 @@ These nineteen records lock Sharbh's foundation crates and runtime boundaries. E
 | [ADR-0017](./0017-airgap.md) | Zero-RF Air-Gap Operation and Offline Transfer Bundles | **Accepted** | Zero-RF `AirgapLocal` verification (`srx doctor --airgap`), `.srx-depot/` offline transfer bundles (`srx-sys --features depot`), `G17.5` `id-MLDSA65-Ed25519-SHA512` detached signing, `StreamingSecretScrubber` + `AirgapExportReceipt`, `KERNEL_V6_USER_VERSION = 6` replay ledger, three-lane `0700` quarantine, and `Shulni`/`Prangri` Trinity boundaries. |
 | [ADR-0018](./0018-proximity.md) | Orthogonal BLE 5 Proximity Mesh | **Accepted** | Default-off desktop GATT-only BLE 5 sync (`srx-proximity` inside `crates/srx-collab`), `ForegroundManual` session-TTL pairing, `WanFrame`/`x25519`/`SSHSIG` reuse, `bao-tree` `1–4 KiB` leaves, zero-GPL `zbus` Linux adapter, `deny.toml` bans, frozen `SRX_MOBILE_ABI_VERSION = 1`, and `Shulni`/`Prangri` Trinity boundaries. |
 | [ADR-0019](./0019-licensing.md) | Sole Apache-2.0 Licensing, DCO, and Sovereignty Boundary | **Accepted** | Sole `Apache-2.0` licensing across all `SharbhDev` OSS repositories (`44` workspace crates + `11` excluded crates), `sn-base` `LLVM-exception`, DCO-only contributions, explicit `REUSE.toml`, `4`-submodule HTTPS allowlist, and provenance notes. |
+| [ADR-0020](./0020-commercial.md) | Commercial Boundary, Zero-Entitlement Open Core, and Act-2 Trinity Gating | **Accepted** | Zero-entitlement `Apache-2.0` workspace boundary, one-way `SharbhDev/sharbh-enterprise` separation, Phase-1 headless seams (`AuditExporter`, `CMD_AUDIT_EXPORT`/`CMD_DIAG_BUNDLE`, `OrgMdm` ACLs, `V-INV-21` DSSE), Act-2 `Shulni`/`Prangri` proof-gate stop-loss, and `cargo xtask validate` enforcement. |
 <!-- srx:sync:end:adr_index_summary -->
 
 ## First-Party Library and Fork Policy
@@ -65,6 +66,7 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | [ADR-0017](./0017-airgap.md) | Zero-RF Air-Gap Operation and Offline Transfer Bundles | **Accepted** | `.srx-depot/` slices (`srx-sys --features depot`), `G17.5` (`3,405 B`), `StreamingSecretScrubber`, `srx-kernel.db` `v6`, `Shulni`/`Prangri` walls | `MIT` | [design/airgap.md](../design/airgap.md) |
 | [ADR-0018](./0018-proximity.md) | Orthogonal BLE 5 Proximity Mesh | **Accepted** | Desktop GATT-only `srx-proximity` (`--features proximity-ble`), `zbus` (`BlueZ`), `WanFrame`/`x25519`/`bao-tree`, `Shulni`/`Prangri` walls | `MIT` | [design/proximity.md](../design/proximity.md) |
 | [ADR-0019](./0019-licensing.md) | Sole Apache-2.0 Licensing and Sovereignty | **Accepted** | Sole `Apache-2.0`, `sn-base` `LLVM-exception`, DCO 1.1, explicit `REUSE.toml`, 4-repo HTTPS allowlist | `Apache-2.0` | [design/sovereignty.md](../design/sovereignty.md) |
+| [ADR-0020](./0020-commercial.md) | Commercial Boundary and Zero-Entitlement Open Core | **Accepted** | Zero-entitlement `validate` gate, one-way `sharbh-enterprise`, Phase-1 seams (`0x0076`/`0x0077`, `DSSE`), Act-2 `M4`/`G14` stop-loss | `Apache-2.0` | [design/business.md](../design/business.md) |
 
 ## Trade-offs and Future Enhancements Matrix
 
@@ -89,6 +91,7 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | [ADR-0017](./0017-airgap.md) | No `X-Wing` mailboxes yet; manual USB handling; external `.a` archive | `.srx-depot/` only, `StreamingSecretScrubber`, local seal before receipt commit, `G17.5` fail-closed | Pure-Rust `srx-sys/src/depot.rs` + narrow `srx-pqc-sys` FFI; `Shulni`/`Prangri` zero-dep walls | `bao-tree` wireless streaming, `X-Wing` mailboxes, `mls-rs` (`v0.4.0`), optical QR |
 | [ADR-0018](./0018-proximity.md) | Desktop-only v1; no background discovery or relay; `0x2A00` hostname leak | `ForegroundManual` only, `inv-13d`/`inv-14a`/`inv-8`, aggregated audit rollups, `deny.toml` bans | Pure-Rust `srx_collab::dtn` + `zbus` (`MIT`); zero-BLE `Prangri` wall | Mobile ABI v2, `CarrierPeer` relay, `L2CAP CoC`, `Shulni` `sn-sys` GATT adapter |
 | [ADR-0019](./0019-licensing.md) | Forks keep perpetual `Apache-2.0` code rights; enterprise revenue shifts to SLA/indemnity | Section 6 `TRADEMARKS.md`, DCO 1.1, explicit `REUSE.toml`, 4-repo HTTPS allowlist | Track A + `srx-font`/`srx-icons` + sibling repos sole `Apache-2.0` | `v0.1.0` custodial Purpose Trust, multi-class trademark filings, `OQ-S3` counsel sign-off |
+| [ADR-0020](./0020-commercial.md) | Trust-based PO reconciliation pre-`$1M` ARR; no DRM lockouts | `validate` zero-entitlement gate, HSM/DSSE bundles, split CI validation vs. signing | One-way `SharbhDev/sharbh-enterprise` consuming `Apache-2.0` crates | Pilot `#1` LOI repo launch, HA `srx-control serve`, Year-2+ FIPS builds |
 
 ## Dependency Map to `/egm-draft` Specs
 
@@ -112,6 +115,8 @@ flowchart LR
     ADR16["ADR-0016: Blob and Torrent Distribution"] --> S16["iroh-blobs + BEP 52 codec + hub_download (librqbit 9.1.0 excluded)"]
     ADR17["ADR-0017: Air-Gap and Offline Bundles"] --> S17["srx-depot + G17.5 + kernel v6 + Shulni/Prangri walls"]
     ADR18["ADR-0018: BLE 5 Proximity Mesh"] --> S18["srx-proximity GATT + zbus + WanFrame + Shulni/Prangri walls"]
+    ADR19["ADR-0019: Sole Apache-2.0 Licensing"] --> S19["LICENSE + DCO + REUSE + 4-repo submodules"]
+    ADR20["ADR-0020: Commercial Boundary"] --> S20["Zero-entitlement gate + Phase-1 seams + Act-2 stop-loss"]
 ```
 
 ## Cross-References
