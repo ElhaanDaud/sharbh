@@ -1,474 +1,379 @@
-# Zero-RF Air-Gap Operation and Offline Transfer Bundles for Sharbh
+# Zero-RF Air-Gap Operation and Offline Transfer Bundles
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Proposed (Ready for /egm-review)
+* **Status:** Proposed (Post-Review Revision)
 * **Date:** 2026-12-23
-* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **Target Release:** `v0.2.0` (`adr/0016-airgap.md`; paired with `v0.3.0+` `design/proximity.md` / `adr/0017-proximity.md`)
-* **Cross-References:** [Workspace Rules](../AGENTS.md) | [Master Architecture](./architecture.md) | [Release Roadmap](./roadmap.md) | [Marketplace](./marketplace.md) | [Blobs](./blobs.md) | [Sovereignty](./sovereignty.md) | [ADR-0002](../adr/0002-crdt.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0011](../adr/0011-inference.md) | [ADR-0015](../adr/0015-plugin.md) | [P-02](../principles/confinement.md) | [P-08](../principles/offline.md) | [P-13](../principles/inference.md)
+* **Standard:** ASD-STE100 Issue 9
+* **Target Release:** `v0.2.0` (proposed `adr/0017-airgap.md`; paired with `v0.3.0+` [proximity.md](./proximity.md) / proposed `adr/0018-proximity.md`)
+* **Cross-References:** [Workspace Rules](../AGENTS.md) | [Proximity Mesh](./proximity.md) | [Blob Distribution](./blobs.md) | [Marketplace](./marketplace.md) | [Unified Plugins](./plugins.md) | [ADR-0002](../adr/0002-crdt.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0015](../adr/0015-plugin.md) | [ADR-0016](../adr/0016-blobs.md) | [P-02](../principles/confinement.md) | [P-04](../principles/determinism.md) | [P-08](../principles/offline.md)
 
 ---
 
 ## Overview
 
-Sharbh defaults to `EgressTier::AirgapLocal` across its daemon, sandbox, collaboration, and local inference specifications. Developers in physically isolated enclaves, regulated labs, or long-duration disconnected environments still lack two core capabilities:
+Air-gapped developer workstations operate with zero IP egress and zero RF radios. Teams still need to move Git repositories, `loro` CRDT snapshots, offline mailboxes, verified model weights, and vendored Cargo crates across physical media.
 
-1. A strict verifier that proves zero-IP and zero-RF isolation before work starts (`srx doctor --airgap`).
-2. A signed, incremental **offline transfer bundle** workflow to move repositories, `loro` CRDT and Git COB plans, offline encrypted mailboxes, verified model weights, and vendored Rust crates across removable media without ad-hoc scripts.
-
-This design keeps `AirgapLocal` strictly zero-IP and zero-RF. It introduces a decoupled policy boundary (`AirgapStrict` locks `(IpEgress::None, ProximityPosture::Disabled)`), fixes the live Linux air-gap probe defect, defines a single streaming Manifest-Over-Bao-BLAKE3 Chunk DAG format (`.srx-depot/` directory plus `< 4 KiB` `SyncFrontier` waterline and optional `<= 3.5 GiB` `SRXB\x01` volumes), adds fail-closed pre-pack secret scanning with single-use `AirgapExportReceipt` enforcement, and routes every import through single-pass `0700` quarantine with three-lane promotion. All changes stay within the frozen `44`-crate workspace cap.
+This document specifies zero-RF `AirgapLocal` verification and signed `.srx-depot/` offline transfer bundles for Sharbh `v0.2.0`. It keeps `srx-audit.db` frozen, stays inside the `44`-crate workspace cap, and separates offline media transfers from `v0.3.0+` [proximity.md](./proximity.md).
 
 ---
 
 ## The Problem
 
-Five verified defects prevent strict air-gap operation and reliable offline data exchange in Sharbh today:
+Five live repository gaps block safe air-gapped operation today:
 
-1. **False-positive Linux air-gap probe and non-failing Tier-2 `srx doctor`:**
-   In [probe.rs](../crates/srx-sandbox-sys/src/probe.rs), line 94 sets `can_enforce_airgap_alone = true` when `landlock_abi >= 4` or `bwrap` exists in `PATH`. Landlock V4 filters only TCP, so UDP, ICMP, raw sockets, and abstract Unix sockets stay open. A `PATH` check misses Ubuntu 24.04 AppArmor `apparmor_restrict_unprivileged_userns = 1` denials. On Tier-2 macOS (`Seatbelt`) and Windows (`AppContainer`), `can_enforce_airgap_alone` is always `false`, yet `srx doctor` exits `0` with SARIF `"note"` and checks zero host network interfaces or radios.
-2. **No structured offline exchange or revocation propagation:**
-   `AirgapLocal` queues outbound mutations (`Degraded-Queued`) and expects later online reconnection. Teams have no signed, incremental format to exchange Git bundles, `loro`/COB snapshots, offline encrypted mailboxes, pinned model weights, Cargo vendor caches, or key revocations (`RevocationFrontier`).
-3. **In-memory archive and ONNX limits break real offline assets:**
-   `DeterministicTarArchive` ([tar.rs](../crates/srx-sys/src/tar.rs)) buffers every file in an in-memory `BTreeMap<String, Vec<u8>>` and limits paths to `100` bytes. That fails on `cargo vendor` trees and multi-GB model weights. `OnnxRuntimeGuard` ([srx-onnx/src/lib.rs](../crates/srx-onnx/src/lib.rs)) caps artifacts at `256 MiB` in RAM, which rejects `Parakeet INT8` (~600 MB). FAT32 removable media reject single files of `4 GiB` or larger. Two-pass verify-then-extract against USB media exposes hosts to BadUSB TOCTOU attacks.
-4. **Secret-scanning blindness and policy gaps on export and import:**
-   `LinearSecretMatcher` ([secrets.rs](../crates/srx-policy/src/secrets.rs)) and `StreamingSecretScrubber` ([scrub.rs](../crates/srx-sandbox/src/scrub.rs)) cannot inspect compressed delta Git packs, binary `loro` snapshots, `.crate` tarballs, binary weights, or encrypted ciphertext. Live [baseline.cedar](../crates/srx-policy/policies/baseline.cedar) ends with `@id("base-permit-safe-defaults") permit (principal, action, resource);`, so new actions execute unless blocked by explicit `forbid` rules. `verify_declassification_receipt` ([engine.rs](../crates/srx-policy/src/engine.rs)) lacks single-use `receipt_id` replay tracking in `srx-audit.db`. `DeclassificationReceipt.signature` is fixed at `[u8; 64]`, which cannot hold `MLDSA65_SIG_BYTES` (`3,309` bytes) from [srx-pqc-sys/src/lib.rs](../crates/srx-pqc-sys/src/lib.rs).
-5. **Unconfined untrusted import surfaces and rewindable provenance:**
-   Importing untrusted Git bundles runs C `git index-pack`. Loading untrusted `ONNX` files exposes `external_data.location` `../../` path traversal. Running `cargo build --offline` on imported vendor crates executes arbitrary `build.rs` and proc-macro code. Sharbh lacks a `0700` quarantine directory and a non-rewindable import ledger (`HolisticCheckpoint` rollback would erase import history).
+1. **False positive in `HostSandboxProbe`:**
+   In [probe.rs](../crates/srx-sandbox-sys/src/probe.rs#L92), Linux computes `can_enforce_airgap_alone` from `has_kvm || landlock_abi >= 4 || has_bwrap`. That check accepts `bwrap` from `PATH` without verifying network-namespace enforcement. On macOS ([probe.rs](../crates/srx-sandbox-sys/src/probe.rs#L177-L203)), `has_apple_container` checks `container` in `PATH` and sets `can_enforce_airgap_alone: has_apple_container`.
+2. **RAM-buffered tar writer and missing streaming open:**
+   [tar.rs](../crates/srx-sys/src/tar.rs) supports `255 B` USTAR paths and `4,096 B` PAX paths, but buffers entries up to `64 MiB` per file and `256 MiB` total in RAM. [srx-onnx/src/lib.rs](../crates/srx-onnx/src/lib.rs) caps model reads at `MAX_ONNX_ARTIFACT_BYTES = 256 MiB`, which rejects `~600 MiB` models before hashing. `OsFs` also lacks a streaming `O_NOFOLLOW` open helper.
+3. **Unprotected outbound bundle exports:**
+   `LinearSecretMatcher` in [secrets.rs](../crates/srx-policy/src/secrets.rs) misses encoded secrets (`%XX`, `\u00XX`, hex, and base64). Without mandatory pre-pack scanning and replay-safe receipts, users can export secrets or binary blobs accidentally.
+4. **No single-pass quarantine for untrusted media:**
+   Removable USB media can deliver malicious Git hooks, tampered crates, or mismatched model weights. [runner.rs](../crates/srx-vcs/src/runner.rs) sets `core.hooksPath` to the null device and allows `protocol.file.allow=user`, so imports still need stricter Git hardening.
+5. **Cross-document ID collisions in earlier drafts:**
+   Live [adr/README.md](../adr/README.md) already accepts `ADR-0016` ([0016-blobs.md](../adr/0016-blobs.md)). Live [baseline.cedar](../crates/srx-policy/policies/baseline.cedar) uses `inv-11a` through `inv-11d` (`ADR-0015`), and [blobs.md](./blobs.md) claims `inv-12a` through `inv-12d`. Live [freeze.md](../features/freeze.md) assigns `FF-173` and `FF-174`. Live [secrets.rs](../crates/srx-policy/src/secrets.rs#L31-L35) already exports `ScrubStatus`.
 
 ---
 
 ## Goals
 
-* **Fail-closed `srx doctor --airgap`:**
-  * Fix `probe.rs` line 94 with a live `CLONE_NEWNET` / `bwrap --unshare-net true` probe.
-  * Inspect host network interfaces and radios with zero interactive macOS TCC popups: Linux `/sys/class/net`, `/proc/net/route`, and `/sys/class/rfkill`; macOS `getifaddrs` (including `awdl0` and `llw0`) and `IOKit` registry (`IOBluetoothHCIController`, `IO80211Interface`); Windows `GetAdaptersAddresses` and WinRT `Radio`.
-  * Return deterministic exit codes (`0` pass, `10` OS confinement failure, `11` active non-loopback NIC or powered RF radio, `12` ambient Sharbh egress configured, `13` probe unknown) and SARIF `error` level.
-  * Exit `10` on Tier-2 macOS and Windows under `--airgap`. Provide an explicit `--advisory` flag for non-gating diagnostics. Label host radio checks `HostRadioAdvisory` (point-in-time observation only).
-* **Strict zero-RF policy boundary:**
-  * Keep `EgressTier` discriminants (`0, 1, 2`) unchanged for wire compatibility.
-  * Decouple `IpEgress::{None, LanVpnMesh, InternetRelay}` and `ProximityPosture::{Disabled, PairedTeamDtn, CarrierRelay}`. Lock `(IpEgress::None, ProximityPosture::Disabled)` under `AirgapStrict`.
-  * Add immutable `Cedar` `forbid` invariants (`inv-11` through `inv-13`, following live `inv-10` and `inv-10a` in [baseline.cedar](../crates/srx-policy/policies/baseline.cedar) and `inv-10b-blob-public-gate` in [blobs.md](./blobs.md)) blocking unapproved bundle export, import, promotion, and any `TrustedRepoHead` attempt to widen egress.
-* **Streaming, FAT32-safe offline transfer bundles:**
-  * Transfer Git bundles, `loro`/COB snapshots, versioned `X-Wing`/`SenderChain` offline mailboxes, verified weights (`SHA-256`, `O_NOFOLLOW`, SPDX allowlist), and vendored Cargo crates over one **Manifest-Over-Bao-BLAKE3 Chunk DAG**.
-  * Support FAT32-safe `.srx-depot/` directories, `< 4 KiB` `X-Wing`-encrypted `SyncFrontier` waterlines, and optional `<= 3.5 GiB` `SRXB\x01` single-file volumes.
-  * Run single-pass copy-and-verify from removable media into `0700` quarantine inside a disposable sandboxed process (`<= 16 MiB` streaming RAM, `<= 256 KiB` hash buffer).
-* **Fail-closed export and `AirgapExportReceipt`:**
-  * Run `LinearSecretMatcher` on reconstructed plaintext pre-compression and pre-encryption. Fail closed on any match with `path:offset` and rule class (zero raw secret bytes logged). Never rewrite Git objects.
-  * Classify binary weights and encrypted ciphertext as `ScrubStatus::OpaqueUnscannable`. Block their export from `AirgapLocal` by default unless `OrgMdm` permits it and an operator signs a single-use `AirgapExportReceipt`.
-  * Attach detached `ADR-0010` hybrid `id-MLDSA65-Ed25519-SHA512` manifest signatures through excluded `-fno-lto` `srx-pqc-sys`. Record consumed `receipt_id` values in `srx-audit.db` before output emission. Check export-receipt TTL only at export creation time.
-* **Three-lane quarantine promotion and revocation freshness:**
-  * Quarantine every import under `$XDG_DATA_HOME/srx/quarantine/<import_id>/` (`0700`, `TrustRank::UntrustedExternal`) and record it in non-rewindable `quarantine_imports` (`srx-kernel.db`).
-  * Embed a signed, monotonically sequenced `RevocationFrontier` snapshot in every bundle manifest with an `OrgMdm` staleness threshold.
-  * Support **Lane A** auto-promotion for assets matching pinned `SHA-256` model hashes or `Cargo.lock` checksums, **Lane B** read-only UI views for `loro`/review/mailbox data with `UntrustedExternal` agent taint pinned, and **Lane C** staging into `refs/sharbh/quarantine/*` for one batch `protectedPath` spotlight receipt.
-* **Workspace and ABI preservation:**
-  * Stay within the frozen `44`-crate workspace cap, the `10`-spec catalog, `#![forbid(unsafe_code)]` core crates, and frozen `SRX_MOBILE_ABI_VERSION = 1`.
+* **Zero-RF verification and live probe fix:**
+  * Keep existing `EgressTier` discriminants (`0`, `1`, `2`) unchanged.
+  * Add `IpEgress::{None = 0, LanVpnMesh = 1, InternetRelay = 2}` orthogonal to `AirgapLocal` policy enforcement.
+  * Note that `AirgapLocal` forbids `v0.3.0+` Proximity Mesh (`inv-13d-airgap-excludes-proximity`), while `IpEgress::None` alone permits `PairedTeamDtn` in [proximity.md](./proximity.md).
+  * Ship fail-closed `srx doctor --airgap` with deterministic exit codes and SARIF output.
+* **Single offline depot format (`.srx-depot/`):**
+  * Ship `.srx-depot/` directories containing immutable `<= 3.5 GiB` regular-file slices verified with `BLAKE3` and `SHA-256`.
+  * Cut the duplicate `SRXB\x01` container format.
+  * Defer `bao-tree` verified streaming to `v0.3.0+` lossy wireless links.
+* **Hybrid PQC manifest signatures:**
+  * Sign every bundle manifest with detached `id-MLDSA65-Ed25519-SHA512` (`G17.5`, `COMPSIG_SIG_BYTES = 3,405` bytes) via `srx-pqc-sys` ([composite.rs](../crates/srx-pqc-sys/src/composite.rs)).
+  * Isolate the `unsafe` FFI wrapper outside `#![forbid(unsafe_code)]` crates `srx` and `srx-sys`.
+* **Pre-pack secret screening and replay-safe receipts:**
+  * Reuse `StreamingSecretScrubber` (`crates/srx-sandbox/src/scrub.rs`) across staged files, Git commit/tag metadata, ref names, `loro` op-log history, and `.crate` archives.
+  * Classify binary or non-UTF-8 payloads as `ExportScanClass::OpaqueUnscannable`.
+  * Require a single-use signed `AirgapExportReceipt` for tainted or `OpaqueUnscannable` exports across all `EgressTier` modes.
+* **Three-lane `0700` quarantine promotion:**
+  * Verify `manifest.toml`, `manifest.sig`, revocation epoch, and free disk quota before copying slice bytes.
+  * Route imports through Lane A (auto-promote exact local pins), Lane B (UI-sanitized review), or Lane C (hardened quarantine staging).
+* **Schema and workspace hygiene:**
+  * Keep `srx-audit.db` frozen (`7` `STRICT` tables, `14` `ABORT` triggers, `user_version = 1`).
+  * Store non-rewindable `consumed_receipts` and `quarantine_imports` in `srx-kernel.db` `KERNEL_V6_USER_VERSION = 6` (after `ADR-0015` `v5`).
+  * Gate `depot.rs` behind non-default Cargo feature `--features depot` so `srxd` links zero transfer dependencies.
 
 ---
 
 ## Non-Goals
 
-* **Bluetooth `ProximityMesh` transport:** Owned separately by `v0.3.0+` `design/proximity.md` and `adr/0017-proximity.md`.
-* **Optical animated QR bulk transfer:** Deferred optional extension (`< 4 KiB` `SyncFrontier` QR remains optional).
-* **`RFC 9420` MLS group `Commit` messages over offline bundles:** `mls-rs` stays in `v0.4.0`. Offline bundles carry versioned `X-Wing`/`SenderChain` envelopes only.
-* **Hardware TEMPEST shielding or continuous OS-kernel RF lockout:** `srx doctor --airgap` reports point-in-time `HostRadioAdvisory` status only.
-* **New workspace crates or bundled third-party binaries:** No 45th crate, no bundled model weights, and no bundled `git` (`GPL-2.0`).
-* **DPI-resistant IP circumvention:** Tor, Snowflake, and Meek for remote internet relays stay out of scope.
+* **Proximity wireless transports:** No BLE, `ProximityPosture`, `CarrierPeer`, `PROXIMITY_V1`, or Bluetooth crate bans in `v0.2.0` (owned by `v0.3.0+` [proximity.md](./proximity.md)).
+* **Duplicate single-file bundle container:** No `SRXB\x01` container format in `v0.2.0`.
+* **Offline encrypted mailboxes:** No `X-Wing`/`SenderChain` offline mailboxes until `srx-pqc-sys` exports encap, decap, and AEAD symbols.
+* **Multi-file ONNX external data:** No protobuf parser for external tensor sidecars in `v0.2.0` Lane A auto-promotion.
+* **Global `baseline.cedar` inversion:** Replacing `base-permit-safe-defaults` requires a separate ADR.
+* **Unrelated drift or downgrade migration:** No `ssh-key` crate, no unrelated `srx-proto` discriminant edits, and no `srx config migrate --downgrade` (`VERSION` is `0.0.1`).
+* **Animated QR transport or `bao-tree`:** Deferred beyond `v0.2.0`.
+
+---
+
+## Glossary of Key Terms
+
+* **`AirgapLocal`:** Strict zero-IP, zero-RF policy mode inside `EgressTier` (`0`).
+* **`COB`:** Collaborative Object stored under Git refs (`ADR-0002`).
+* **`Degraded-Queued`:** Offline queue state when a peer cannot reach `srx-relay`.
+* **`ExportScanClass`:** Bundle scan enum (`Clean`, `MatchedSecret`, `OpaqueUnscannable`), distinct from `srx-policy::secrets::ScrubStatus`.
+* **`HolisticCheckpoint`:** Atomic snapshot across `srx-kernel.db` and `srx-audit.db` (`ADR-0015`).
+* **`OrgMdm`:** Organization-managed device policy layer holding signing authority for export overrides.
+* **`TrustedRepoHead`:** Repo `HEAD` commit verified against pinned `SSHSIG` keys (`ADR-0015`).
+* **`Tier1MicroVm` / `Tier2OsSandbox`:** MicroVM isolation (`KVM`/WHP/`container`) versus OS process sandbox (`Landlock`/Seatbelt/AppContainer).
+* **`TrustRank`:** Ordered peer/input trust level checked by `Cedar` rules.
+* **`actionConsumesTaintedInput` / `humanApproved`:** `Cedar` `SecurityContext` booleans indicating untrusted input lineage and explicit human confirmation.
 
 ---
 
 ## Open Questions
 
-None. All seven architectural decisions from `concepts_brief.md` were resolved before drafting. The `32`-byte `BLAKE3` leaf versus `48`-byte `BLAKE3` XOF manifest commitment split is locked inside Technical Plan Section 3.
+* **Unlanded ADR slots:** `adr/README.md` accepts `0001` through `0016-blobs.md`. Unlanded drafts ([sovereignty.md](./sovereignty.md), [business.md](./business.md)) mention `0016-licensing.md` and `0015-commercial.md`. Maintainers must lock final sequential slot order before merging `adr/0017-airgap.md` (`check_adr_numbering` rejects gaps).
+* **`CapFlags` bit `19`:** Both [blobs.md](./blobs.md) (`BLOB_SWARM_V1`) and [marketplace.md](./marketplace.md) (`MARKET_V1`) claim `1 << 19` while live [version.rs](../crates/srx-proto/src/version.rs) ends at `PLUGIN_V1 = 1 << 18`. This design tentatively proposes `1 << 21` for `AIRGAP_BUNDLE_V1` pending `version.rs` reconciliation.
 
 ---
 
 ## Critical User Journeys (CUJs)
 
-### CUJ 1: Pre-Session Air-Gap Readiness Verification (`srx doctor --airgap`)
+### CUJ 1: Verify Zero-RF Host Readiness Before Air-Gap Session
 
-* **Given:** A developer prepares a workstation for isolated work under `EgressTier::AirgapLocal`. Case A is a Linux host with working `CLONE_NEWNET` and powered-off radios. Case B is a macOS Tier-2 (`Seatbelt`) or Windows (`AppContainer`) host. Case C is a Linux host with active Wi-Fi, Bluetooth, or `awdl0` on macOS.
-* **When:** The developer runs `srx doctor --airgap` (or `srx doctor --airgap --advisory` on Case B).
+* **Given:** A developer switches a workstation to `AirgapLocal`.
+* **When:** The user runs `srx doctor --airgap --sarif`.
 * **Then:**
-  * Case A passes live `CLONE_NEWNET` / `bwrap --unshare-net true` checks, finds zero active non-loopback NICs or powered radios, verifies zero ambient relay/updater egress, logs `AuditCategory::AirgapCheck`, and exits `0`.
-  * Case B prints no interactive macOS TCC popup, marks `can_enforce_airgap_alone == false`, emits SARIF `error`, and exits `10`. With `--advisory`, it prints Tier-2 limits and `HostRadioAdvisory` details clearly without claiming strict air-gap compliance.
-  * Case C detects the active interface or powered radio, writes an `AirgapCheck` audit event, and exits `11`.
+  * The command checks active routes, interfaces, proxy variables, updater settings, and `HostSandboxProbe`.
+  * On Linux with verified `KVM` or `Landlock ABI >= 4` and zero active routes, it exits `0`.
+  * On `Tier2OsSandbox` macOS (Seatbelt without verified `container`) or Windows (AppContainer), it exits `10` unless `--advisory` is passed.
 
-### CUJ 2: Incremental Connected-to-Airgap Transfer (`.srx-depot/` + `SyncFrontier`)
+### CUJ 2: Export Clean Project Snapshot to Removable Media
 
-* **Given:** An air-gapped workstation needs updated repository commits, `plan/` CRDT tasks, revocations, vendored Rust crates, and a pinned `Parakeet INT8` ONNX model (`~600 MB`) via a FAT32 USB drive.
-* **When:** The air-gapped host exports a `< 4 KiB` `X-Wing`-encrypted `SyncFrontier` waterline. A connected staging host runs `srx depot sync` against the USB `.srx-depot/` directory. The developer moves the drive back and runs `srx bundle import`.
+* **Given:** A repository contains clean source commits, `loro` CRDT snapshots, and a single-file pinned model weight.
+* **When:** The user runs `srx bundle export --out /media/usb/depot`.
 * **Then:**
-  * `srx depot sync` emits only incremental Git, `loro`/COB, `RevocationFrontier`, Cargo vendor, and pinned model chunks in `<= 3.5 GiB` FAT32-safe slices under a signed Manifest-Over-Bao-BLAKE3 Chunk DAG.
-  * `srx bundle import` copies and verifies every byte in a single pass (`<= 16 MiB` RAM) into `0700` quarantine, validates `ONNX` external-data paths (rejecting `.pt`/`.pkl`), checks `Cargo.lock` and `deny.toml`, and logs a non-rewindable `quarantine_imports` row.
-  * **Lane A** auto-promotes exact pinned `SHA-256` weights and `Cargo.lock` crates. **Lane B** opens read-only `loro`/review views while pinning `UntrustedExternal` taint at agent execution. **Lane C** stages code/config into `refs/sharbh/quarantine/*` for one batch `protectedPath` spotlight receipt.
+  * `StreamingSecretScrubber` scans all staged files, Git commit/tag metadata, ref names, and `loro` history.
+  * The tool builds `.srx-depot/` locally with `<= 3.5 GiB` slices, `manifest.toml`, and detached `manifest.sig` (`G17.5`, `3,405` bytes).
+  * After local seal succeeds, the tool copies the sealed directory to removable media.
 
-### CUJ 3: Fail-Closed Export from `AirgapLocal` (`AirgapExportReceipt`)
+### CUJ 3: Export Tainted or Binary Payload with Single-Use Receipt
 
-* **Given:** A developer on an air-gapped workstation runs `srx bundle export` to move local commits and an encrypted offline mailbox to removable media. Case A contains an accidental API token inside a Git blob. Case B has clean code commits only. Case C includes an `OpaqueUnscannable` encrypted mailbox.
-* **When:** The developer invokes `srx bundle export`.
+* **Given:** Case A holds clean text derived from tainted input. Case B holds an `OpaqueUnscannable` binary blob.
+* **When:** The user attempts `srx bundle export`.
 * **Then:**
-  * Case A aborts before packing, prints `BundleScrubReport` (`rel_path`, `byte_offset`, `matched_prefix_id`, `token_sha256_prefix_8hex`, zero raw secret bytes), leaves Git objects unmodified, and writes an `AuditCategory::BundleTransfer` denial record.
-  * Case B passes plaintext `SecretMatcher` scanning, consumes one single-use `receipt_id` in `srx-audit.db`, attaches a signed `AirgapExportReceipt` and detached `ADR-0010` hybrid `ML-DSA-65` manifest signature, and writes the bundle atomically via `.staging/<uuid>`.
-  * Case C blocks export by default with an `OpaqueUnscannable` denial unless `OrgMdm` permits it and the operator supplies a fresh, single-use signed `AirgapExportReceipt`.
+  * Both cases fail closed across all `EgressTier` values unless a valid single-use `AirgapExportReceipt` binds `manifest_commitment_xof48`.
+  * Case B additionally requires `OrgMdm` policy authorization (`inv-13b-bundle-export-opaque-block`).
+  * Only after local sealing succeeds does `srx-kernel.db` commit `receipt_id` into `consumed_receipts`.
 
-### CUJ 4: Stale Revocation and Tampered Media Defense
+### CUJ 4: Import and Promote Bundle Across Three Quarantine Lanes
 
-* **Given:** A developer inserts removable media carrying an offline transfer bundle. Case A is signed by a peer key revoked in a newer `RevocationFrontier`. Case B uses a malicious USB controller that serves valid bytes on a first read and altered bytes on a second read.
-* **When:** The developer runs `srx bundle import`.
+* **Given:** An operator inserts removable media containing `.srx-depot/`.
+* **When:** The user runs `srx bundle import --in /media/usb/depot`.
 * **Then:**
-  * Case A rejects the bundle before promotion because the manifest signature fails the monotonic `RevocationFrontier` check (or trips the configured `OrgMdm` staleness limit).
-  * Case B reads each byte exactly once into `0700` quarantine while verifying the `BLAKE3` Bao Merkle tree and `SHA-256` digests in the same pass. Mismatched hashes discard the staged quarantine entry, emit an `AuditCategory::BundleTransfer` failure event, and keep production refs, CAS stores, and `HolisticCheckpoint` untouched.
+  * Sharbh parses capped `manifest.toml`, verifies `manifest.sig`, checks `ADR-0015` revocation epoch, and reserves disk quota before copying slice bytes.
+  * Slices stream once into `$XDG_DATA_HOME/srx/quarantine/<import_id>/` (`0700`) with `BLAKE3` and `SHA-256` verification.
+  * Lane A auto-promotes exact local-pin matches (`Cargo.lock` pre-import checksums or pinned single-file models); Lane B opens ANSI/BiDi-stripped review; Lane C holds untrusted Git bundles under `HardenedGitRunner`.
+
+---
 
 ## Technical Plan (Architecture)
 
-### 1. System Dataflow
+### 1. System Topology and Feature-Gated `depot` Boundary
 
 ```mermaid
 flowchart LR
-    AirgapHost["Air-Gapped Host (srxd, AirgapStrict)"] -->|"1. Export SyncFrontier (under 4 KiB, X-Wing)"| Media["Removable Media (.srx-depot/ or max 3.5 GiB SRXB)"]
-    StagingHost["Connected Staging Host (srx depot sync)"] -->|"2. Write Incremental Bao-BLAKE3 Slices"| Media
-    Media -->|"3. Single-Pass O_NOFOLLOW Read (max 16 MiB RAM)"| Quarantine["Isolated 0700 Quarantine Worker"]
-    Quarantine -->|"4. Verify Bao, SHA-256, ML-DSA-65, RevocationFrontier"| Lanes{"Three-Lane Promotion"}
-    Lanes -->|"Lane A: Pinned SHA-256 or Cargo.lock"| CasStore["WeightCasStore / Offline Vendor Cache"]
-    Lanes -->|"Lane B: UntrustedExternal Taint Pinned"| ReadOnlyUi["Read-Only loro, Review, Mailbox Views"]
-    Lanes -->|"Lane C: Batch protectedPath Spotlight"| RepoRefs["refs/sharbh/quarantine/import_id"]
-    AirgapHost -->|"5. Pre-Pack Plaintext SecretMatcher + AirgapExportReceipt"| Media
+    Cli["srx CLI (bundle export, import, inspect, promote, discard, doctor)"] --> Srxd["srxd Kernel (forbid unsafe_code, zero depot deps)"]
+    Srxd --> Policy["srx-policy (Cedar inv-13a..13d, is_allowed_hub_spdx)"]
+    Srxd --> KernelDb["srx-kernel.db v6 (consumed_receipts, quarantine_imports)"]
+    Srxd --> AuditDb["srx-audit.db v1 (frozen 7 tables, append events)"]
+    Cli --> Depot["srx-sys --features depot (streaming slice IO, O_NOFOLLOW)"]
+    Depot --> Pqc["srx-pqc-bridge (narrow unsafe FFI to srx-pqc-sys G17.5)"]
+    Depot --> Media["Removable Media (.srx-depot/, max 3.5 GiB slices)"]
 ```
+
+`crates/srxd/Cargo.toml` unconditionally depends on `srx-sys`. Gating `depot.rs` behind non-default `--features depot` keeps `srxd` free of transfer code.
 
 ---
 
 ### 2. Decoupled Policy Posture and `Cedar` Invariants
 
-Keep `EgressTier` discriminants (`AirgapLocal = 0`, `LanVpnMesh = 1`, `InternetRelay = 2`) unchanged in [crates/srx-proto/src/policy.rs](../crates/srx-proto/src/policy.rs) so wire encoding remains compatible with existing peers.
+Keep `EgressTier` discriminants (`0`, `1`, `2`) unchanged. Introduce `IpEgress::{None = 0, LanVpnMesh = 1, InternetRelay = 2}` for `v0.3.0+` interoperability:
 
-Add two orthogonal `#[repr(u8)]` enums using `serde_repr`:
+* **`AirgapLocal`** forbids wireless proximity (`inv-13d-airgap-excludes-proximity`).
+* **`IpEgress::None` alone** permits `v0.3.0+` `PairedTeamDtn` when `AirgapLocal` is not set.
+* **`ConfigResolver::apply_layer`** (free function at `config.rs:774`) resolves layers monotonically so untrusted repo config cannot weaken `AirgapLocal`.
 
-* `IpEgress::{None = 0, LanVpnMesh = 1, InternetRelay = 2}`
-* `ProximityPosture::{Disabled = 0, PairedTeamDtn = 1, CarrierRelay = 2}` (runtime BLE transport belongs to `v0.3.0+` `design/proximity.md`)
+Add `BundleExport`, `BundleImport`, and `BundlePromote` actions plus `exportScanClass: String` and `laneAPinnedMatch: Bool` to `Srx::SecurityContext` in [srx.cedarschema](../crates/srx-policy/schema/srx.cedarschema).
 
-The `AirgapStrict` preset locks `(IpEgress::None, ProximityPosture::Disabled)`.
+New `forbid` rules in [baseline.cedar](../crates/srx-policy/policies/baseline.cedar) (clear of `inv-11*` plugins and `inv-12*` blobs):
 
-**Wire and config skew safety:**
-* Assign `CapFlags::AIRGAP_BUNDLE_V1 = 1 << 20` (and reserve `CapFlags::PROXIMITY_V1 = 1 << 21` for `v0.3.0+`) in [crates/srx-proto/src/version.rs](../crates/srx-proto/src/version.rs), preserving live `PQC_ENVELOPE_V2 = 1 << 17`, `ADR-0015` `PLUGIN_V1 = 1 << 18`, and [marketplace.md](./marketplace.md) `MARKET_V1 = 1 << 19`. Carry `ProximityPosture` inside `RpcEnvelope.ext_bytes` TLV rather than inserting positional `postcard` fields.
-* Add `#[serde(default)]` to the new optional field on `SecurityAxes` and `PartialConfig` in [crates/srx-kernel/src/config.rs](../crates/srx-kernel/src/config.rs), plus an `ALTER TABLE sessions` SQLite migration.
-* Update `ConfigResolver::apply_layer`: whenever any layer resolves `AirgapLocal` or `IpEgress::None`, clamp `proximity` to `Disabled`. Reject any `TrustedRepoHead` layer that attempts to enable `proximity` or widen bundle promotion rules.
-* Extend `FORBIDDEN_ALIAS_FLAGS` in [crates/srx-kernel/src/config.rs](../crates/srx-kernel/src/config.rs) with `--proximity`, `--ble`, `--skip-scrub`, `--bundle-promote`, and `--allow-best-effort-airgap`.
+* `inv-13a-bundle-export-scrub-and-receipt`: Across **all** `EgressTier` modes, forbid `BundleExport` when `exportScanClass == "MatchedSecret"` or when `actionConsumesTaintedInput && !context.declassified`.
+* `inv-13b-bundle-export-opaque-block`: Across **all** `EgressTier` modes, forbid `BundleExport` when `exportScanClass == "OpaqueUnscannable"` unless `OrgMdm` override plus single-use `AirgapExportReceipt` (`context.declassified`) are verified.
+* `inv-13c-bundle-promote-quarantine`: Forbid `BundlePromote` for non-human principals (`Agent`, `Worker`, `Plugin`) unless `context.laneAPinnedMatch` is true.
+* `inv-13d-airgap-excludes-proximity`: Reserved interlock forbidding `v0.3.0+` proximity actions whenever `context.axes.egressTier == "AirgapLocal"`.
 
-**`srx.cedarschema` and `baseline.cedar` (`inv-11` through `inv-13`):**
-Live [baseline.cedar](../crates/srx-policy/policies/baseline.cedar) ends with `@id("base-permit-safe-defaults") permit (principal, action, resource);` and already defines `inv-10` and `inv-10a` (`ADR-0010`), while [blobs.md](./blobs.md) reserves `inv-10b-blob-public-gate`. Add `proximityMode: String` to `Srx::Axes`, add `scrubStatus: String`, `exportReceiptValid: Bool`, and `orgMdmAllowsOpaqueExport: Bool` to `Srx::SecurityContext`, and register actions `BundleExport`, `BundleImport`, `BundlePromote` (plus reserved `ProximitySync` and `ProximityRelayMule`). Add immutable `forbid` rules:
-
-* `inv-11-bundle-export-scrub-and-receipt`: forbid `BundleExport` in `AirgapLocal` when `scrubStatus == "MatchedSecret"`, or when `actionConsumesTaintedInput` and `!exportReceiptValid`.
-* `inv-11a-bundle-export-opaque-block`: forbid `BundleExport` in `AirgapLocal` when `scrubStatus == "OpaqueUnscannable"` unless `orgMdmAllowsOpaqueExport && exportReceiptValid`.
-* `inv-12-bundle-import-quarantine-only`: forbid `BundlePromote` from `UntrustedExternal` unless the asset passed Lane A pinned digest verification or Lane C `humanApproved` spotlight receipt.
-* `inv-13-airgap-excludes-proximity`: forbid `ProximitySync` and `ProximityRelayMule` whenever `context.axes.egressTier == "AirgapLocal"`.
+Wire `BundleExport`, `BundleImport`, and `BundlePromote` into existing `inv-3`, `inv-4`, `inv-8`, and `inv-9` rules so tainted inputs, voice-only confirmations, unverified peers, and `Plan`/`Explore` modes cannot bypass policy. Note that `engine.rs` `protectedPath` applies to `WriteFile`/`MutatePlan` today; extend `build_context` and `PolicyContext` explicitly for bundle paths.
 
 ---
 
-### 3. Manifest-Over-Bao-BLAKE3 Chunk DAG and `.srx-depot/` Layout
+### 3. `.srx-depot/` Bundle Format, `manifest.toml`, and `G17.5` Signatures
 
-One logical format serves both FAT32 removable media directories and single-file volumes:
+Ship `.srx-depot/` only (no `SRXB\x01`). Directory layout:
 
-* **Directory layout (`.srx-depot/`):** `manifest.toml`, `manifest.sig`, `frontier.enc`, `chunks/<slice>.bao`, and `chunks/<slice>.data` (each slice `<= 3.5 GiB` to stay below the FAT32 `4 GiB - 1` limit).
-* **Single-file volume (`SRXB\x01`):** Optional `<= 3.5 GiB` framed container carrying the same manifest and Bao chunk stream.
+* `manifest.toml` (capped at `256 KiB`, sorted keys, RFC 8785 / canonical UTF-8 byte serialization for signing)
+* `manifest.sig` (detached `3,405`-byte `G17.5` `id-MLDSA65-Ed25519-SHA512` signature)
+* `slices/part-NNNN.bin` (immutable regular files, `<= 3.5 GiB` each for FAT32 compatibility)
+* `sync-frontier.toml` (optional signed plaintext `< 4 KiB` waterline summary; overflow forces full delta per repo)
 
-**Hash and commitment split (`ADR-0010` alignment):**
-* Streaming chunk verification uses `32`-byte `BLAKE3` leaf hashes (`bao-tree`, `16 KiB`–`64 KiB` leaves) inside a `<= 256 KiB` read buffer (`<= 16 MiB` total worker RSS).
-* Manifest commitment wraps canonical manifest bytes plus the Merkle root with `48`-byte `pqc_commitment_blake3_xof("srx-bundle-manifest-v1", ...)` from [crates/srx-proto/src/auth.rs](../crates/srx-proto/src/auth.rs).
-* Detached signature signs that `48`-byte commitment with `id-MLDSA65-Ed25519-SHA512` through the excluded non-LTO `srx-pqc-sys` archive (`G17.3`).
-* Model weights and `.crate` files compute both `BLAKE3` and `SHA-256` inside the same single-pass read loop.
+Required `manifest.toml` fields:
 
-**Payload classes (separated to avoid copy amplification):**
-* **Daily sync bundle:** Git bundle (`HardenedGitRunner`), `loro`/COB snapshots, versioned `X-Wing`/`SenderChain` offline mailboxes (zero `RFC 9420` MLS `Commit` messages), and signed monotonic `RevocationFrontier` aligned with [marketplace.md](./marketplace.md) `< 4 KiB` emergency revocation delta capsules (`min_seen_epoch`, `RevocationSnapshotStale`, and `srx mirror export/import`).
-* **Immutable artifact pack:** Pinned model weights (`GGUF`, `ONNX`) and vendored Cargo crates (`Cargo.lock`, `deny.toml`).
-* **Incremental waterline (`frontier.enc`):** After each import, the air-gapped host writes a `< 4 KiB` `X-Wing`-encrypted `SyncFrontier` containing Git tip OIDs, `loro` `VersionVector`, CAS prefixes, `Cargo.lock` digest, and pinned model IDs. A connected host runs `srx depot sync` against that file to emit incremental deltas only.
+* `format_version = 1`
+* `bundle_id` (UUID v7 string)
+* `created_unix_ns` (non-negative `i64`)
+* `export_ttl_ns` (strictly `> 0`, default `7` days; reject if `created_unix_ns > now_ns` or `checked_add` overflows)
+* `export_scan_class` (`"Clean"` | `"MatchedSecret"` | `"OpaqueUnscannable"`)
+* `manifest_commitment_xof48` (`48`-byte hex-encoded `BLAKE3` XOF commitment covering canonical manifest bytes, slice digests, and optional `receipt_id`)
+* `crl_epoch` (monotonic `u64` aligned with `ADR-0015` `plugin_taps.crl_epoch`)
+* `slices` (ordered array of `{ name, byte_len, blake3_hex, sha256_hex }`)
+* `entries` (ordered array of `{ kind, path, license_spdx, slice_ref }`)
 
----
-
-### 4. Fail-Closed `srx doctor --airgap` and Live Probe Fix
-
-**Fix Linux false-positive ([crates/srx-sandbox-sys/src/probe.rs](../crates/srx-sandbox-sys/src/probe.rs), line 94):**
-Replace `landlock_abi >= 4 || has_bwrap` with an active, non-destructive namespace test (`CLONE_NEWNET` probe or `bwrap --unshare-net true` returning exit `0`), alongside `has_kvm`. Report Landlock V4 separately as a TCP-only filter (`tcp_only_filter`) so UDP, ICMP, raw sockets, and abstract Unix sockets never count as strict air-gap isolation.
-
-**Unprivileged host interface and radio probes (zero shell subprocesses, zero macOS TCC popups):**
-Wrap OS probes behind an injectable trait for deterministic CI tests:
-
-* **Linux:** read `/sys/class/net` (ignore `lo`, flag non-loopback `operstate == up`), `/proc/net/route`, and `/sys/class/rfkill` (soft and hard block state).
-* **macOS:** call `getifaddrs` (include `awdl0` and `llw0`, exclude `lo0`) and inspect `IOKit` registry properties (`IOBluetoothHCIController`, `IO80211Interface`). Never invoke `CBCentralManager`.
-* **Windows:** call `GetAdaptersAddresses` and `Windows.Devices.Radios.Radio`.
-
-**Output groups and deterministic exit codes:**
-`srx doctor --airgap` reports three sections: `OS Confinement`, `Host Radios (HostRadioAdvisory)`, and `Ambient Egress Config`. Failures emit SARIF `error` level:
-
-| Exit Code | Meaning |
-| :--- | :--- |
-| `0` | Strict confinement passed, zero active non-loopback NIC or powered RF radio, zero ambient egress configured. |
-| `10` | OS confinement failed (`can_enforce_airgap_alone == false`, including Tier-2 macOS `Seatbelt` and Windows `AppContainer`). |
-| `11` | Active non-loopback network interface or powered RF radio detected (`HostRadioAdvisory`). |
-| `12` | Ambient Sharbh relay, proxy, or updater egress configured. |
-| `13` | Probe error or unknown state (fail closed). |
-
-Passing `--advisory` prints full Tier-2 limits and radio observations for diagnostics without claiming strict air-gap compliance.
+**Signature FFI boundary:**
+[srx-pqc-sys](../crates/srx-pqc-sys/src/composite.rs#L3) stays in `[workspace].exclude` (`-fno-lto` archive). Add one narrow `#[allow(unsafe_code)]` FFI wrapper module/binary seam outside `#![forbid(unsafe_code)]` `srx` and `srx-sys`. Call `srx_pqc_compsig_keypair`, `srx_pqc_compsig_sign`, and `srx_pqc_compsig_verify` with domain context `b"SRX-BUNDLE-MANIFEST-V1\0"`. Fail closed if the prebuilt `.a` archive is missing or signature length does not equal `COMPSIG_SIG_BYTES` (`3,405`).
 
 ---
 
-### 5. Pre-Pack `SecretMatcher`, `AirgapExportReceipt`, and Replay Ledger
+### 4. Fail-Closed `srx doctor --airgap` and Live Probe Fixes
 
-Before compression or encryption, `srx bundle export` scans reconstructed plaintext using `LinearSecretMatcher`:
-* Git blobs resolved via `gix`
-* Decoded `loro` text and map values
-* Unpacked `.crate` source files
-* Manifest metadata
+Fix [probe.rs](../crates/srx-sandbox-sys/src/probe.rs):
 
-Classify each item as `ScrubStatus::{Clean, MatchedSecret, OpaqueUnscannable}` and cache `Clean` locally by `(content_blake3, ruleset_hash)`. On `MatchedSecret`, abort before packing, leave Git objects untouched, and emit `BundleScrubReport` (`rel_path`, `byte_offset`, `matched_prefix_id`, `token_sha256_prefix_8hex`, zero raw secret bytes).
+* **Linux (`probe.rs:92`):** Resolve `bwrap` strictly from fixed system paths (`/usr/bin/bwrap`), never arbitrary `PATH`. Do not set `can_enforce_airgap_alone = true` from `bwrap` presence alone unless netns unshare succeeds. Keep `has_kvm` and `landlock_abi >= 4` checks verified directly.
+* **macOS (`probe.rs:177-203`):** Resolve Apple `container` strictly from fixed system paths (`/usr/local/bin/container` or `/usr/bin/container`). Seatbelt alone keeps `can_enforce_airgap_alone = false`.
+* **Windows:** AppContainer and Job Objects keep `can_enforce_airgap_alone = false` (`Tier1MicroVm` required).
 
-Define a dedicated `AirgapExportReceipt` in `srx-proto` (separate from `[u8; 64]` `DeclassificationReceipt` and `120 s` `ApprovalReceipt`):
-* `receipt_id: [u8; 16]`
-* `manifest_commitment_xof48: [u8; 48]`
-* `scrub_status: ScrubStatus`
-* `opaque_override_authorized: bool`
-* `created_ns: i64` and `export_ttl_ns: i64` (validated at export creation time only)
-* `operator_sig_ed25519: [u8; 64]` (paired with detached `id-MLDSA65-Ed25519-SHA512` manifest signature)
+`srx doctor --airgap` composes with existing `Commands::Doctor` flags (`--sarif`, `--json`, `--verify-local`, `--state-dir`). Network and radio checks:
 
-Persist consumed receipts inside `srx-audit.db`:
+* Read Linux `/sys/class/net/*/operstate` and treat both `"up"` and `"unknown"` (used by `tun0`, `wg0`, and `tailscale0`) as active interfaces.
+* Read `/proc/net/ipv6_route` and `/proc/net/route` for default routes.
+* Check ambient egress config/env keys: `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`, `SRX_RELAY_URL`, `SRX_HUB_URL`, `SRX_UPDATE_CHECK`, and `telemetry.otlp.enabled`.
+* Report `HostRadioAdvisory::{Clear, Active, Partial}` using existing OS crates (`windows-sys` on Windows, `IOKit`/interface scan on macOS, `/sys/class/rfkill` on Linux); emit `Partial` if platform radio APIs are unavailable.
 
-```sql
-CREATE TABLE consumed_export_receipts (
-    receipt_id          BLOB PRIMARY KEY, -- 16 bytes
-    manifest_commitment BLOB NOT NULL,    -- 48 bytes (BLAKE3 XOF)
-    consumed_ns         INTEGER NOT NULL
-);
-```
+Deterministic exit-code precedence (`highest` wins):
 
-Commit the row before writing final bundle output to `.staging/<uuid>`.
+| Code | Priority | Condition |
+| :--- | :--- | :--- |
+| `13` | 1 | Active default IPv4/IPv6 route or `"up"`/`"unknown"` non-loopback interface |
+| `10` | 2 | `can_enforce_airgap_alone == false` (`Tier2OsSandbox` without MicroVM); downgrades to warning under `--advisory` (`exit 0`, SARIF `warning`) |
+| `12` | 3 | Ambient relay, proxy, updater, or OTLP egress configured |
+| `11` | 4 | Active local radio detected (`HostRadioAdvisory::Active`) |
+| `0` | 5 | Clean zero-RF air-gap state |
 
 ---
 
-### 6. Single-Pass `0700` Quarantine, Asset Validation, and Three-Lane Promotion
+### 5. Pre-Pack `StreamingSecretScrubber`, `AirgapExportReceipt`, and Replay Ledger
 
-`srx bundle import` spawns a disposable sandboxed worker outside `srxd` (`<= 16 MiB` streaming RAM). It opens media paths with `O_NOFOLLOW`, reads every byte **once** into `$XDG_DATA_HOME/srx/quarantine/<import_id>/` (`0700`), and verifies in that same pass:
-1. `bao-tree` `BLAKE3` Merkle stream and dual `SHA-256` digests.
-2. Detached `id-MLDSA65-Ed25519-SHA512` manifest signature (`srx-pqc-sys`).
-3. Monotonic `RevocationFrontier` sequence and `OrgMdm` staleness limit.
+Replace `LinearSecretMatcher` with `StreamingSecretScrubber` (`crates/srx-sandbox/src/scrub.rs`) to catch percent-encoded (`%XX`), Unicode-escaped (`\u00XX`), hex, and base64 secrets.
 
-Any mismatch deletes the quarantine directory and records an `AuditCategory::BundleTransfer` failure.
+* **Scan scope:** Scan immutable staged OIDs and snapshots (preventing scan-to-pack TOCTOU), including file contents, Git commit/tag metadata, ref names, `loro` op-log history, and unpacked `.crate` entries.
+* **No secret hashing:** Never persist `token_sha256_prefix_8hex` or any secret prefix hash. Do not cache `Clean` scan verdicts without a versioned `ruleset_hash`.
+* **Receipt rules:**
+  * Every export gets detached `manifest.sig`.
+  * Tainted or `OpaqueUnscannable` exports additionally require one single-use `AirgapExportReceipt` containing `receipt_id`, `manifest_commitment_xof48`, `issuer_key_id`, `created_unix_ns`, and `export_ttl_ns`.
+  * Seal `.srx-depot/` locally first. Commit `receipt_id` into `srx-kernel.db` `consumed_receipts` second. Copy the sealed bytes to removable media third. A transient USB write error never burns a receipt.
+* **Frozen `srx-audit.db`:** Do not add tables to `srx-audit.db` (`user_version = 1`, `7` `STRICT` tables, `14` `ABORT` triggers). Emit an immutable `AuditCategory::OfflineTransfer` event row for export, import, promote, discard, and receipt consumption.
 
-**Asset-specific validation inside quarantine:**
-* **`ONNX` models:** parse protobuf inside quarantine, require normalized relative `external_data.location` inside the model directory (reject `..`, symlinks, and absolute paths), reject `.pt` and `.pkl`, stream `SHA-256` into `WeightCasStore` (add `spdx_license` to `WeightSidecar`), and update `OnnxRuntimeGuard` to stream instead of capping at `256 MiB` in RAM.
-* **Vendored Cargo crates:** verify `Cargo.lock` checksums and `deny.toml` SPDX allowlist; Phase B `cargo build --offline` confines `build.rs` writes to `OUT_DIR`.
-* **Git bundles:** run `HardenedGitRunner` (`GIT_CONFIG_NOSYSTEM=1`, empty `core.hooksPath`, `core.fsmonitor=false`, `--`) into an isolated bare repository inside quarantine.
+Store replay state in `srx-kernel.db` (`KERNEL_V6_USER_VERSION = 6`, after `ADR-0015` `v5`):
 
-**Non-rewindable import ledger (`srx-kernel.db`):**
-Track imports in `quarantine_imports(import_id, manifest_commitment, source_label, lane, trust_rank, state, imported_ns, promoted_ns)`, extending the non-rewindable SQLite trust-table class introduced by [ADR-0015](../adr/0015-plugin.md) (`KERNEL_SCHEMA_VERSION = 5` to `6`). Exclude this table from `HolisticCheckpoint` rollback so provenance survives reverts.
-
-**Three-lane promotion:**
-* **Lane A (auto-promote):** exact `SHA-256` match against already-pinned model manifests or `Cargo.lock` checksums.
-* **Lane B (read-only view):** `loro` CRDT, review comments, and decrypted `X-Wing`/`SenderChain` mailboxes render read-only in UI while pinning `TrustRank::UntrustedExternal` at agent execution boundaries.
-* **Lane C (batch spotlight):** repository commits and `.srx/` configs stage into `refs/sharbh/quarantine/<import_id>` until one non-paginated `protectedPath` spotlight receipt executes `BundlePromote`.
+* `consumed_receipts`: non-rewindable `STRICT` table with `receipt_id TEXT PRIMARY KEY CHECK (length(receipt_id) <= 128)`, `manifest_commitment_hex TEXT NOT NULL CHECK (length(manifest_commitment_hex) = 96)`, `consumed_unix_ns INTEGER NOT NULL CHECK (consumed_unix_ns > 0)`, and `BEFORE UPDATE` / `BEFORE DELETE` `ABORT` triggers.
+* `quarantine_imports`: non-rewindable `STRICT` table tracking `import_id`, `bundle_id`, `lane`, `state`, `crl_epoch`, `byte_size`, `created_unix_ns`, and length `CHECK` constraints.
 
 ---
 
-### 7. Audit Observability, Atomic Staging, and Rollback Safety
+### 6. Manifest-First `0700` Quarantine and Three-Lane Promotion
 
-* Extend `AuditCategory` in [crates/srx-kernel/src/audit.rs](../crates/srx-kernel/src/audit.rs) with `BundleTransfer` and `AirgapCheck` (reserve `ProximityDtn` for `v0.3.0+`).
-* Extend `SpanBucket` in [crates/srx-proto/src/surfaces.rs](../crates/srx-proto/src/surfaces.rs) with `OfflineTransferIo`.
-* Emit rotated local JSONL `AdeSpanEvent` logs (`telemetry.otlp.enabled = false`) for every export, import, promotion, denial, and mid-session NIC/radio drift event.
-* Write exports and imports to `.staging/<uuid>`, call `fsync`, and atomically rename. Extend `CheckpointCoordinator::run_orphan_gc` to clean abandoned `.staging/` and incomplete quarantine directories after crashes or mid-transfer media removal.
-* Keep quarantine and depot spools outside `.git/`. Provide `srx config migrate --downgrade` for safe config rollback.
+Drop two-pass `srx bundle verify` (prevents BadUSB TOCTOU). `srx bundle import` executes one ordered sequence:
+
+1. Open and read `manifest.toml` (`<= 256 KiB`, `O_NOFOLLOW`), parse strictly, and check `export_ttl_ns`.
+2. Verify detached `manifest.sig` (`G17.5`, `3,405` bytes) against pinned team trust anchors.
+3. Check `crl_epoch` against `ADR-0015` `plugin_taps.crl_epoch`, `plugin_revocations`, and 3-state `crlState` (`Fresh | Stale | UnboundLocal`).
+4. Reserve required disk quota on the destination mount (avoiding cross-device `EXDEV` failures during promotion).
+5. Stream each slice once through `ConfinedDir` `O_NOFOLLOW` into `$XDG_DATA_HOME/srx/quarantine/<import_id>/` (`0700`), computing `BLAKE3` and `SHA-256` inline.
+6. Delete partial quarantine directories on mismatch or EOF error.
+
+Three promotion lanes:
+
+* **Lane A (auto-promote):** Exact `SHA-256` match against **local pre-import** `Cargo.lock` checksums (never the bundle's copy) or single-file pinned model weights reusing `WeightProvenance.license_spdx`, `srx_policy::hub::is_allowed_hub_spdx`, and `OnnxModelKind::license()`. Reject multi-file ONNX external-data sidecars by default.
+* **Lane B (human review):** Text diffs, `loro` snapshots, and `plan/` updates. Strip ANSI escapes, BiDi override characters, and control bytes before UI display.
+* **Lane C (hardened quarantine):** Git bundles run inside `HardenedGitRunner` with `core.hooksPath=<null_device()>`, `transfer.fsckObjects=true`, empty `core.attributesFile`, disabled `filter.*` smudge/clean drivers, `protocol.file.allow=user`, and `rlimit` caps.
+
+---
 
 ## Alternatives Considered
 
-### Alternative A: Allowing Bluetooth Inside `AirgapLocal` or Linear `EgressTier` Ordering
+### Alternative A: Dual `SRXB\x01` Single-File Container
 
-* **Pros:** Keeps a single flat `EgressTier` enum across existing `Cedar` policies and config structs.
-* **Cons:** Linear ordering (`AirgapLocal < ProximityMesh < LanVpnMesh < InternetRelay`) leaks Bluetooth permission into `LanVpnMesh` and `InternetRelay`. Allowing Bluetooth inside `AirgapLocal` violates `P-02` zero-egress invariants.
-* **Reason for Rejection:** Rejected by author: zero-RF `AirgapLocal` must stay isolated from radio transports, and normal online users must not receive implicit Bluetooth permissions.
+* **Pros:** Offers one file on USB drives for users who prefer single-file copies.
+* **Cons:** Duplicates `.srx-depot/`, adds parser attack surface, and lacks a binary framing specification.
+* **Reason for Rejection:** Ship `.srx-depot/` slices only in `v0.2.0`.
 
-### Alternative B: Plain Directory Plus Detached `srx-manifest.toml` Without Bao Chunk DAG
+### Alternative B: Including `bao-tree` Streaming Verification in `v0.2.0`
 
-* **Pros:** Fewer format concepts and zero `bao-tree` dependency.
-* **Cons:** Cannot resume or verify individual chunks when moving multi-GB weights over flaky media, and diverges from the chunked format needed by `v0.3.0+` `design/proximity.md`.
-* **Reason for Rejection:** Rejected by author: the Manifest-Over-Bao-BLAKE3 Chunk DAG handles both FAT32-safe `.srx-depot/` directories (`<= 3.5 GiB` slices) and chunk-verified streams with one format.
+* **Pros:** Enables mid-file chunk resume over lossy transports.
+* **Cons:** Removable media copies are sequential local reads; pulling `bao-tree` into `srx-sys` adds dependencies before `v0.3.0+` wireless needs exist.
+* **Reason for Rejection:** Verify immutable slices sequentially with `BLAKE3` and `SHA-256`; defer `bao-tree` to [proximity.md](./proximity.md).
 
-### Alternative C: Deferring Offline Mailboxes Until `v0.4.0` (`mls-rs`)
+### Alternative C: Storing `consumed_export_receipts` Inside `srx-audit.db`
 
-* **Pros:** Avoids designing interim mailbox envelopes before `mls-rs 0.58.1` lands.
-* **Cons:** Leaves air-gapped teams without encrypted asynchronous peer messages across `v0.2.0` and `v0.3.0`.
-* **Reason for Rejection:** Rejected by author: `v0.2.0` offline bundles carry versioned `X-Wing` / per-peer `SenderChain` envelopes now, and `v0.4.0` adds optional `mls-rs` application frames later.
+* **Pros:** Keeps all security records inside one database file.
+* **Cons:** Breaks the frozen `srx-audit.db` schema contract (`7` `STRICT` tables, `14` `ABORT` triggers, `user_version = 1`).
+* **Reason for Rejection:** Store non-rewindable `consumed_receipts` in `srx-kernel.db` `v6` and emit append-only `audit_events` rows.
 
-### Alternative D: Running `RFC 9420` MLS Group `Commit` Operations Over Offline Bundles
+### Alternative D: Extending `WeightSidecar` with `spdx_license`
 
-* **Pros:** Reuses one single group-messaging protocol for online and offline sync.
-* **Cons:** Concurrent offline `Commit` operations fork group epochs permanently, `CLB-06` eviction drops delayed older-epoch packets, and `mls-rs` is deferred to `v0.4.0` (`openmls` is banned in [deny.toml](../deny.toml)).
-* **Reason for Rejection:** Rejected after Goldfish review: offline transfers must forbid `MLS` `Commit` messages and propagate revocations through a signed `RevocationFrontier` CRDT instead.
+* **Pros:** Keeps license metadata beside file hashes.
+* **Cons:** `WeightSidecar` ([cas.rs](../crates/srx-llm/src/cas.rs#L89-L96)) intentionally excludes provenance, while sibling `WeightProvenance` (`provenance.json`) already stores `license_spdx`.
+* **Reason for Rejection:** Reuse `WeightProvenance.license_spdx` and `is_allowed_hub_spdx`.
 
-### Alternative E: Allowing `OpaqueUnscannable` Exports With Disclosure Only
+### Alternative E: Two-Pass `srx bundle verify` Before `srx bundle import`
 
-* **Pros:** Lets operators export encrypted mailboxes and binary weights out of `AirgapLocal` with fewer policy steps.
-* **Cons:** `LinearSecretMatcher` cannot inspect ciphertext or binary weights, so unrestricted export creates an unmonitored exfiltration channel.
-* **Reason for Rejection:** Rejected by author: `OpaqueUnscannable` exports stay blocked by default unless `OrgMdm` permits override and an operator signs a single-use `AirgapExportReceipt`.
+* **Pros:** Allows dry-run checks before touching disk.
+* **Cons:** Encourages BadUSB TOCTOU where a device swaps bytes between verification and import.
+* **Reason for Rejection:** Use `srx bundle inspect` for manifest-only checks and single-pass `srx bundle import` for verified staging.
 
-### Alternative F: Manual Confirmation for Every Imported Asset (No Lane A Auto-Promotion)
+---
 
-* **Pros:** Forces a human click on every imported file, including pinned model weights and Cargo crates.
-* **Cons:** Adds confirmation fatigue when syncing verified `Cargo.lock` dependencies and already-pinned `SHA-256` weights.
-* **Reason for Rejection:** Rejected by author: three-lane promotion auto-promotes exact pinned `SHA-256` weights and `Cargo.lock` checksums (Lane A), keeps CRDT/review/mailbox data read-only with pinned `UntrustedExternal` agent taint (Lane B), and gates code/config behind one batch `protectedPath` spotlight receipt (Lane C).
+## Risks and Mitigations
 
-### Alternative G: Exiting `0` With SARIF Warnings in `srx doctor --airgap` on Tier-2 macOS and Windows
+| Risk | Likelihood | Impact | Mitigation |
+| :--- | :--- | :--- | :--- |
+| BadUSB swaps bytes between check and import | Medium | High | Remove `verify`; stream slices once after manifest/signature check into `0700` quarantine. |
+| Encoded secret escapes export scan | Medium | High | Use `StreamingSecretScrubber` over immutable staged snapshots; block `OpaqueUnscannable` without `OrgMdm` + receipt. |
+| Transient USB error burns single-use receipt | High | Low | Seal bundle locally before committing `consumed_receipts` row, then copy to media. |
+| `srx-pqc-sys` archive absent on build host | Medium | High | Fail closed when `.a` is missing; do not fall back to classical-only signatures. |
+| Cross-device `EXDEV` during promotion | Medium | Low | Reserve quota and stage quarantine on the destination mount when possible; otherwise copy atomically with fsync. |
+| `srxd` binary bloats with transfer code | Low | Medium | Gate `depot.rs` behind non-default `--features depot` and assert zero transfer deps in `cargo tree -p srxd`. |
 
-* **Pros:** Gives green exit codes on developer laptops that lack `Tier1MicroVm` or Linux `CLONE_NEWNET`.
-* **Cons:** Reports a non-strict host (`can_enforce_airgap_alone == false`) as air-gap compliant.
-* **Reason for Rejection:** Rejected by author: `srx doctor --airgap` must exit `10` on Tier-2 macOS (`Seatbelt`) and Windows (`AppContainer`). Developers can pass explicit `--advisory` for non-gating diagnostics.
+---
 
-### Alternative H: Reusing In-Memory `DeterministicTarArchive` and `OnnxRuntimeGuard` RAM Caps
+## Strategic Frameworks (`AGENTS.md` §3)
 
-* **Pros:** Reuses existing functions in [crates/srx-sys/src/tar.rs](../crates/srx-sys/src/tar.rs) and [crates/srx-onnx/src/lib.rs](../crates/srx-onnx/src/lib.rs) without changing their internals.
-* **Cons:** `DeterministicTarArchive` buffers all files in RAM with a `100`-byte path limit, failing on `cargo vendor` and multi-GB models. `OnnxRuntimeGuard` buffers up to `256 MiB` in RAM, breaking `Parakeet INT8` (~600 MB).
-* **Reason for Rejection:** Rejected after Goldfish review: streaming single-pass copy-and-verify into `0700` quarantine (`<= 16 MiB` worker RSS) replaces in-memory buffering.
+### SWOT Analysis
 
-### Alternative I: One Combined ADR for Air-Gap Operation and BLE Proximity Mesh
+| Dimension | Assessment |
+| :--- | :--- |
+| **Strengths** | Pure-Rust streaming verification, `G17.5` hybrid PQC signatures, frozen `srx-audit.db`, and reuse of `StreamingSecretScrubber` and `HardenedGitRunner`. |
+| **Weaknesses** | No `X-Wing` offline encrypted mailboxes until `srx-pqc-sys` expands; manual USB workflows require physical media handling. |
+| **Opportunities** | Serves regulated defense, banking, and classified engineering teams blocked from SaaS ADEs. |
+| **Threats** | BadUSB firmware attacks, compromised upstream `.crate` tarballs, and OS-level `Tier2OsSandbox` Mach/XPC bypasses. |
 
-* **Pros:** Places all offline documentation in a single ADR file.
-* **Cons:** Mixes mandatory `v0.2.0` zero-RF security hardening with optional `v0.3.0+` RF-emitting BLE transport, coupling opposite threat postures and release exit triggers.
-* **Reason for Rejection:** Rejected after Goldfish review: split into `adr/0016-airgap.md` (`v0.2.0`) and `adr/0017-proximity.md` (`v0.3.0+`).
+### STRIDE Threat Model
 
-*(Note: Alternatives rejected specifically for `ProximityMesh` — open anonymous crowd-mesh, standard Bluetooth SIG Mesh, `btleplug`/`bluer` GPL `libdbus-1` linkage, and dropping Windows BLE — are recorded in `concepts_brief.md` and belong in `v0.3.0+` `design/proximity.md`.)*
+| Category | Threat | Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Forged bundle manifest on USB drive | Detached `G17.5` `id-MLDSA65-Ed25519-SHA512` signature against pinned team anchors. |
+| **Tampering** | Modified slice bytes or symlink attack | Inline `BLAKE3` + `SHA-256`, `O_NOFOLLOW`, `0700` quarantine, `HardenedGitRunner`. |
+| **Repudiation** | Disputed secret override export | Non-rewindable `consumed_receipts` in `srx-kernel.db` `v6` + `audit_events` row. |
+| **Information Disclosure** | Leaked token inside exported diff or metadata | `StreamingSecretScrubber` + zero secret prefix hashing + `OpaqueUnscannable` block. |
+| **Denial of Service** | Giant manifest or disk-filling slice flood | `256 KiB` manifest cap, `3.5 GiB` slice cap, pre-copy quota reservation, orphan GC. |
+| **Elevation of Privilege** | Malicious repo weakens `AirgapLocal` | Monotonic `ConfigResolver::apply_layer` + immutable `Cedar` `inv-13a`–`inv-13d`. |
+
+### Competitive Positioning and TCO
+
+| Metric | SaaS ADEs | Ad-hoc USB Scripts | Sharbh `.srx-depot/` |
+| :--- | :--- | :--- | :--- |
+| Zero-RF operation | Unavailable | Manual | Built-in (`srx doctor --airgap`) |
+| PQC manifest signing | None | Manual GPG | `G17.5` (`3,405 B` detached sig) |
+| Secret screening | Cloud-side | Rare | Local `StreamingSecretScrubber` |
+| Maintenance cost | SaaS seat fees | High script drift | Single feature-gated Rust module |
+
+### Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Personas:** Classified systems engineer (needs provable zero-RF readiness); air-gap release custodian (needs tamper-evident crate/model import); security auditor (needs `SARIF` reports and non-rewindable receipt logs).
+* **Switching cost:** Low; teams replace fragile shell/rsync scripts with one `srx bundle` CLI and keep standard Git/Cargo artifacts inside `.srx-depot/`.
+
+### Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Detection | Action |
+| :--- | :--- | :--- | :--- |
+| `manifest.sig` invalid | Critical | `srx_pqc_compsig_verify` | Reject before copying any slice bytes. |
+| Slice hash mismatch mid-stream | High | Inline `BLAKE3`/`SHA-256` | Delete `0700` quarantine directory; exit non-zero. |
+| `crlState == Stale` on import | High | `ADR-0015` revocation check | Block Lane A auto-promote; require human decision. |
+| Abandoned `.staging/` temp files | Low | `kernel_db::run_orphan_gc` | Remove files older than TTL with no active lock. |
+
+### Go-to-Market (GTM) Strategy
+
+* Ship `srx doctor --airgap` and `.srx-depot/` as part of the `v0.2.0` MIT core release.
+* Target regulated engineering teams migrating from manual tarball workflows.
+* Highlight verifiable `SARIF` zero-RF checks, `G17.5` PQC signatures, and zero telemetry defaults.
 
 ---
 
 ## Non-Functional Requirements
 
-* **Security and Privacy:** Zero raw secret bytes appear in `BundleScrubReport`, audit rows, or terminal output. Every export requires pre-pack plaintext `SecretMatcher` scanning, single-use `consumed_export_receipts` tracking in `srx-audit.db`, and detached `ADR-0010` `id-MLDSA65-Ed25519-SHA512` signatures. Every import runs single-pass `O_NOFOLLOW` copy-and-verify into `0700` quarantine (`TrustRank::UntrustedExternal`) with zero `HolisticCheckpoint` rollback of `quarantine_imports`. `telemetry.otlp.enabled` stays `false`.
-* **Performance and Memory:** Import and export workers stay outside `srxd` (`< 50 MiB` idle RSS), run with `<= 16 MiB` streaming RAM and `<= 256 KiB` hash buffers, and keep individual removable-media slices at `<= 3.5 GiB` for FAT32 compatibility. `srx doctor --airgap` triggers zero interactive OS permission dialogs and zero shell subprocesses.
-* **Rollout and Rollback:** Ship behind `v0.2.0` (`adr/0016-airgap.md`) inside the frozen `44`-crate workspace cap and `10`-spec catalog. Carry `ProximityPosture` inside `RpcEnvelope.ext_bytes` TLV (`CapFlags::AIRGAP_BUNDLE_V1 = 1 << 20`, reserved `PROXIMITY_V1 = 1 << 21`) and `#[serde(default)]` fields so `v0.1.x` peers stay wire-compatible. Atomic `.staging/<uuid>` writes plus `CheckpointCoordinator::run_orphan_gc` recover from mid-transfer media removal or crashes; `srx config migrate --downgrade` rolls config files back without unknown-field errors.
-
----
-
-### Additional Resources
-
-* [ADR-0002: CRDT Engine](../adr/0002-crdt.md)
-* [ADR-0010: Track A Post-Quantum Cryptography Trust Plane](../adr/0010-pqc.md)
-* [ADR-0011: Local-First Hybrid LLM Inference](../adr/0011-inference.md)
-* [ADR-0015: Unified Plugin Ecosystem and Supply-Chain Boundary](../adr/0015-plugin.md)
-* [Sharbh Marketplace](./marketplace.md) (`srx mirror export/import` and `< 4 KiB` revocation delta capsules)
-* [Content-Verified Blob Distribution](./blobs.md) (`srx-blob` and `inv-10b-blob-public-gate`)
-* [Hostile-Takeover and Copyright-Claim Defense](./sovereignty.md)
-* [P-02: Capability Confinement](../principles/confinement.md)
-* [P-08: Local-First Sovereignty](../principles/offline.md)
-* [P-13: Airgap-Capable Local Inference](../principles/inference.md)
-
-### Future Improvements
-
-* **Optical animated QR bulk transfer:** Add an optional QR encoder/decoder for USB-blocked facilities (`< 4 KiB` `SyncFrontier` QR remains optional in this design).
-* **Mandatory `mls-rs` application frames (`v0.4.0`):** Layer optional `mls-rs 0.58.1` payload framing beneath the offline envelope format while keeping `MLS` `Commit` messages forbidden over offline transfers.
-* **Continuous host radio drift watcher:** Extend point-in-time `HostRadioAdvisory` with optional background polling that alerts and halts sessions when a NIC or radio powers on mid-session.
-
-## Detailed Implementation Plan
-
-All changes stay inside the frozen `44`-crate workspace cap, the `10`-spec catalog, and `#![forbid(unsafe_code)]` core crates. Do not create a 45th crate or new files under `specs/`.
-
-### Target Files to Create or Modify
-
-#### 1. `../Cargo.toml` and `../deny.toml` (Modify)
-* **Type / Scope:** Workspace Dependencies and License Gate.
-* **Proposed Changes:** Add `bao-tree` (`MIT OR Apache-2.0`) and `ssh-key` (`Apache-2.0 OR MIT`) to `[workspace.dependencies]` after `cargo-deny` audits all transitive crates. Keep `openmls` banned and add explicit bans for `libdbus-sys` and `btleplug` / `bluer` to protect `v0.3.0+` builds as well.
-
-#### 2. `../crates/srx-proto/src/policy.rs`, `../crates/srx-proto/src/version.rs`, and `../crates/srx-proto/src/surfaces.rs` (Modify)
-* **Type / Scope:** Wire Protocol Types and Capability Flags (`#![forbid(unsafe_code)]`).
-* **Proposed Changes:**
-  * In `policy.rs`, keep `EgressTier` (`0, 1, 2`) unchanged. Add `IpEgress::{None = 0, LanVpnMesh = 1, InternetRelay = 2}`, `ProximityPosture::{Disabled = 0, PairedTeamDtn = 1, CarrierRelay = 2}`, `ScrubStatus::{Clean = 0, MatchedSecret = 1, OpaqueUnscannable = 2}`, `QuarantineLane::{LaneA = 1, LaneB = 2, LaneC = 3}`, `AirgapExportReceipt`, `BundleScrubReport`, `BundleManifest`, `SyncFrontier`, and `RevocationFrontier`. Reconcile existing drift on `OfflineMutationKind` (match `specs/collab.md`) and `ByoExecutionTier` discriminants (against `crates/srx-sandbox/src/types.rs`).
-  * In `version.rs`, add `CapFlags::AIRGAP_BUNDLE_V1 = 1 << 20` (and reserve `PROXIMITY_V1 = 1 << 21` for `v0.3.0+`) after `PQC_ENVELOPE_V2` (`1 << 17`), `PLUGIN_V1` (`1 << 18`), and `MARKET_V1` (`1 << 19`), and define an `ext_bytes` TLV tag for `ProximityPosture`. Reserve RPC kind constants for bundle export, import, promote, inspect, and discard.
-  * In `surfaces.rs`, add `SpanBucket::OfflineTransferIo` and `PeerRole::CarrierPeer` (reserved for `v0.3.0+` `Cedar` `inv-6b` scoping).
-
-#### 3. `../crates/srx-policy/schema/srx.cedarschema`, `../crates/srx-policy/policies/baseline.cedar`, and `../crates/srx-policy/src/engine.rs` (Modify)
-* **Type / Scope:** Authorization Schema, Invariants, and Receipt Verification.
-* **Proposed Changes:**
-  * In `srx.cedarschema`, add `proximityMode: String` to `Srx::Axes`; add `scrubStatus: String`, `exportReceiptValid: Bool`, and `orgMdmAllowsOpaqueExport: Bool` to `Srx::SecurityContext`; add actions `BundleExport`, `BundleImport`, `BundlePromote`, `ProximitySync`, and `ProximityRelayMule`.
-  * In `baseline.cedar`, add immutable `forbid` invariants `inv-11-bundle-export-scrub-and-receipt`, `inv-11a-bundle-export-opaque-block`, `inv-12-bundle-import-quarantine-only`, and `inv-13-airgap-excludes-proximity` ahead of `base-permit-safe-defaults`.
-  * In `engine.rs`, add `verify_airgap_export_receipt` enforcing single-use `receipt_id` replay checks via an injected store trait, `export_ttl_ns` check at export creation time only, and `OpaqueUnscannable` rejection unless `orgMdmAllowsOpaqueExport` is true.
-
-#### 4. `../crates/srx-store/src/ddl.rs`, `../crates/srx-store/src/audit_db.rs`, and `../crates/srx-store/src/kernel_db.rs` (Modify)
-* **Type / Scope:** SQLite `STRICT` Storage Schemas and Replay Ledgers.
-* **Proposed Changes:**
-  * In `ddl.rs` and `audit_db.rs`, add `consumed_export_receipts(receipt_id BLOB PRIMARY KEY, manifest_commitment BLOB NOT NULL, consumed_ns INTEGER NOT NULL)` and record each consumed `receipt_id` before bundle emission.
-  * In `ddl.rs` and `kernel_db.rs`, add non-rewindable `quarantine_imports(import_id, manifest_commitment, source_label, lane, trust_rank, state, imported_ns, promoted_ns)` excluded from `HolisticCheckpoint` rollback (extending `ADR-0015` `KERNEL_SCHEMA_VERSION = 5` to `6`), plus an `ALTER TABLE sessions` migration adding default `proximity_posture` (`0`).
-
-#### 5. `../crates/srx-kernel/src/config.rs` and `../crates/srx-kernel/src/audit.rs` (Modify)
-* **Type / Scope:** Tighten-Only Config Resolution, Orphan GC, and Audit Events.
-* **Proposed Changes:**
-  * In `config.rs`, add `#[serde(default)]` `proximity_posture` to `SecurityAxes` and `PartialConfig`. Update `ConfigResolver::apply_layer` so any layer setting `AirgapLocal` or `IpEgress::None` clamps `proximity_posture` to `Disabled` and rejects `TrustedRepoHead` attempts to enable `proximity_posture` or widen bundle promotion. Extend `FORBIDDEN_ALIAS_FLAGS` with `--proximity`, `--ble`, `--skip-scrub`, `--bundle-promote`, and `--allow-best-effort-airgap`. Add `migrate_config_downgrade` helper for `srx config migrate --downgrade`.
-  * In `audit.rs`, add `AuditCategory::BundleTransfer` and `AuditCategory::AirgapCheck`. Hook abandoned `.staging/` and incomplete quarantine directory cleanup into `CheckpointCoordinator::run_orphan_gc`.
-
-#### 6. `../crates/srx-sandbox-sys/src/probe.rs` and `../crates/srx-sandbox-sys/src/lib.rs` (Modify)
-* **Type / Scope:** Host Sandbox Confinement and Unprivileged Radio Probes.
-* **Proposed Changes:**
-  * Fix `probe.rs` line 94: replace `landlock_abi >= 4 || has_bwrap` with an active `CLONE_NEWNET` / `bwrap --unshare-net true` probe alongside `has_kvm`, and expose `tcp_only_filter` separately for Landlock V4.
-  * Add an injectable `HostRadioProbe` trait returning `HostRadioAdvisory` with zero shell subprocesses and zero macOS TCC dialogs: Linux `/sys/class/net`, `/proc/net/route`, and `/sys/class/rfkill`; macOS `getifaddrs` (including `awdl0`, `llw0`) and `IOKit` registry (`IOBluetoothHCIController`, `IO80211Interface`); Windows `GetAdaptersAddresses` and WinRT `Radio`.
-
-#### 7. `../crates/srx-sys/src/tar.rs` and `../crates/srx-sys/src/depot.rs` (Modify / Create)
-* **Type / Scope:** Streaming Manifest-Over-Bao-BLAKE3 Chunk DAG and Atomic `.srx-depot/` I/O.
-* **Proposed Changes:**
-  * Keep `DeterministicTarArchive` in `tar.rs` for small deterministic fixtures only; document its `100`-byte path and RAM limits.
-  * Create `depot.rs` implementing streaming single-pass `O_NOFOLLOW` copy-and-verify (`<= 256 KiB` hash buffer, `<= 16 MiB` total worker RSS), `bao-tree` `32`-byte leaf verification, dual single-pass `SHA-256` hashing, `<= 3.5 GiB` FAT32-safe slice projection (`.srx-depot/` and optional `SRXB\x01`), `48`-byte `pqc_commitment_blake3_xof` manifest commitment, and atomic `.staging/<uuid>` + `fsync` + rename.
-
-#### 8. `../crates/srx-llm/src/cas.rs` and `../crates/srx-onnx/src/lib.rs` (Modify)
-* **Type / Scope:** Streaming Offline Model Import and Validation.
-* **Proposed Changes:**
-  * In `cas.rs`, extend `WeightSidecar` with `spdx_license: String` (defaulting legacy sidecars on read) and enforce SPDX allowlist verification during bundle promotion.
-  * In `srx-onnx/src/lib.rs`, replace the `256 MiB` full-file RAM read with streaming `SHA-256` hashing so `Parakeet INT8` (~600 MB) validates inside `<= 16 MiB` worker RSS. Add an `ONNX` protobuf external-data validator inside quarantine that requires normalized relative paths inside the model directory and rejects `..`, symlinks, absolute paths, `.pt`, and `.pkl`.
-
-#### 9. `../crates/srx-vcs/src/runner.rs` and `../crates/srx-vcs/src/lib.rs` (Modify)
-* **Type / Scope:** Hardened Git Bundle Export and Quarantine Import.
-* **Proposed Changes:**
-  * Reuse `HardenedGitRunner` (`GIT_CONFIG_NOSYSTEM=1`, empty `core.hooksPath`, `core.fsmonitor=false`, `--`) to create and unbundle Git bundles into isolated `refs/sharbh/quarantine/<import_id>` bare repositories before Lane C spotlight promotion.
-  * Expose a `gix` blob reader helper feeding pre-pack `LinearSecretMatcher` scanning without touching Git objects.
-
-#### 10. `../crates/srx-pqc-sys/src/lib.rs` (Modify — Verify Interface Only)
-* **Type / Scope:** Track A Detached Hybrid Manifest Signatures (`ADR-0010`, `-fno-lto`).
-* **Proposed Changes:** Reuse existing `id-MLDSA65-Ed25519-SHA512` signing and verification C-ABI entrypoints (`G17.3`) for detached `manifest.sig` files over the `48`-byte manifest commitment; add no new LTO-linked `libcrux-ml-dsa` edge to workspace crates.
-
-#### 11. `../crates/srx/src/main.rs` and `../crates/srx/src/airgap.rs` (Modify / Create)
-* **Type / Scope:** CLI Surface (`srx doctor --airgap`, `srx bundle ...`, `srx depot sync`).
-* **Proposed Changes:**
-  * Add `srx doctor --airgap [--advisory] [--json]` implementing the three output groups (`OS Confinement`, `Host Radios (HostRadioAdvisory)`, `Ambient Egress Config`), deterministic exit codes (`0, 10, 11, 12, 13`), and SARIF `error` emission.
-  * Create `airgap.rs` implementing `srx bundle export`, `srx bundle verify`, `srx bundle inspect`, `srx bundle promote`, `srx bundle discard`, `srx depot sync`, and `srx config migrate --downgrade`, spawning a disposable sandboxed worker outside `srxd` (`<= 16 MiB` RAM) and formatting `BundleScrubReport` with zero raw secret bytes.
-
-#### 12. Tests (`../crates/srx/tests/`, `../crates/srx-policy/tests/`, `../crates/srx-sandbox-sys/tests/`, `../crates/srx-sys/tests/`, `../crates/srx-kernel/tests/`) (Create / Modify)
-* **Type / Scope:** Unit, Integration, and Fault-Injection Test Suites.
-* **Proposed Changes:**
-  * `srx-sandbox-sys`: test `probe.rs` with mocked `CLONE_NEWNET` / Ubuntu AppArmor denial, Landlock V4 TCP-only non-compliance, macOS `awdl0`/`llw0`, and Windows `Radio` states.
-  * `srx-policy`: test `inv-11`, `inv-11a`, `inv-12`, `inv-13` against `base-permit-safe-defaults`, including `OpaqueUnscannable` block and `OrgMdm` override.
-  * `srx-sys`: test BadUSB two-pass byte flip (fails single-pass Bao check), `> 256 MiB` streaming RAM bound, `<= 3.5 GiB` slice boundary metadata, `100+` byte paths, and mid-transfer `.staging/<uuid>` orphan GC.
-  * `srx-kernel`: test `AirgapLocal` clamp of `proximity_posture`, `TrustedRepoHead` widening rejection, non-rewindable `quarantine_imports` survival across `HolisticCheckpoint` rollback, and single-use `consumed_export_receipts` replay denial.
-  * `srx`: end-to-end CLI tests for `CUJ 1` through `CUJ 4` (exit codes `0, 10, 11, 12, 13`, `--advisory`, pre-pack secret abort with zero leaked bytes, `RevocationFrontier` stale/revoked rejection, and Lanes A/B/C promotion).
-
-#### 13. Documentation, ADRs, Specs, and Freeze Ledger (Create / Modify)
-* **Type / Scope:** Normative Docs (zero new files under `../specs/`).
-* **Proposed Changes:**
-  * Create `../design/airgap.md` (finalized copy of this draft, registered in `../design/README.md`) and `../adr/0016-airgap.md` (registered in `../adr/README.md`).
-  * Update `../specs/proto.md`, `../specs/sandbox.md`, `../specs/kernel.md`, `../specs/collab.md`, `../specs/agent.md`, `../specs/surfaces.md`, and `../specs/verify.md` with the matching contracts.
-  * Append `FF-173` through `FF-177` (air-gap doctor, `.srx-depot/` Bao DAG, `AirgapExportReceipt`, three-lane quarantine, `RevocationFrontier` alignment with [marketplace.md](./marketplace.md)) and Section 12 refused items to `../features/freeze.md`.
-  * Declare new Technical Names (`offline transfer bundle`, `AirgapExportReceipt`, `SyncFrontier`, `RevocationFrontier`, `HostRadioAdvisory`, `CarrierPeer`) in `../.srx/ste-glossary.toml` (mirrored in `../design/landscape.md` Section 20).
-
----
-
-### Verification Plan
-
-* **Compilation and Workspace Walls:**
-  * `cargo check --workspace --all-targets`
-  * `cargo tree -p srxd --no-default-features` (confirm zero `bao-tree`, `srx-llm`, `libdbus-sys`, or BLE crates enter `srxd`)
-  * `cargo deny check` (verify `bao-tree`, `ssh-key`, zero `openmls`, zero `libdbus-sys`, zero `openssl-sys`)
-* **Unit and Integration Tests:**
-  * `cargo test -p srx-proto -p srx-policy -p srx-store -p srx-kernel -p srx-sandbox-sys -p srx-sys -p srx-onnx -p srx-llm -p srx-vcs -p srx`
-  * Confirm `CUJ 1`–`CUJ 4` integration tests pass with synthetic `HostRadioProbe` and simulated BadUSB fault injection.
-* **Memory and Security Gates:**
-  * Verify streaming import/export worker stays `<= 16 MiB` RSS and `<= 256 KiB` hash buffer on a synthetic `> 512 MiB` asset.
-  * Confirm zero raw secret canary matches appear in `BundleScrubReport`, `srx-audit.db`, JSONL spans, or stderr.
-  * Confirm `srx doctor --airgap` triggers zero macOS TCC dialogs and exits `10` on Tier-2 macOS/Windows without `--advisory`.
-* **Docs and Repo Hygiene:**
-  * `cargo xtask docs sync && cargo xtask docs check`
-  * `cargo xtask research check`
-  * Verify `srx-docgen` still reports `44` planned crates and `10` normative specs.
+* **Security:** Fail closed on missing `.a` archive, invalid signatures, non-regular files, symlinks, and encoded secrets. Zero secret hashes stored in logs or SQLite.
+* **Performance:** Streaming `O_NOFOLLOW` hashing uses bounded buffers (`<= 16 MiB` RAM) regardless of `3.5 GiB` slice or `600 MiB` model sizes. `srxd` adds `0` bytes of transfer code without `--features depot`.
+* **Compatibility:** `#[serde(default)]` provides forward compatibility only; bump `format_version` for breaking manifest changes.
+* **Telemetry:** `telemetry.otlp.enabled = false`. Local `SpanBucket::OfflineTransferIo = 6` emits timing only, never file paths or payloads.
 
 ---
 
@@ -476,11 +381,95 @@ All changes stay inside the frozen `44`-crate workspace cap, the `10`-spec catal
 
 | Paper | Relation | Domain | Grounding in This Design |
 | :--- | :--- | :--- | :--- |
-| [`10.1109/proc.1975.9939`](https://doi.org/10.1109/proc.1975.9939) | `baseline` | [security](../research/security.md) | Fail-safe defaults and least privilege anchor zero-RF `AirgapLocal` isolation. |
-| [`10.1145/362375.362389`](https://doi.org/10.1145/362375.362389) | `threat` | [security](../research/security.md) | Lampson confinement analysis identifies covert transfer channels across offline media imports. |
-| [`W2967772953`](https://openalex.org/W2967772953) | `adopt` | [security](../research/security.md) | End-to-end supply-chain verification grounds signed offline transfer bundles and attestations. |
-| [`rfc:9162`](https://www.rfc-editor.org/rfc/rfc9162) | `adopt` | [security](../research/security.md) | Verifiable Merkle inclusion logs underpin tamper-evident offline audit bundle chains. |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | `Cedar` enforces monotonic `inv-13a`–`inv-13d` checks across all `EgressTier` values. |
+| [`2609.08371v1`](https://arxiv.org/abs/2609.08371v1) | `adopt` | [security](../research/security.md) | Capability-scoped authority gates offline bundle exports behind explicit receipts. |
 
 ---
 
-*Drafted with EGM*
+## Additional Resources
+
+* [Orthogonal BLE 5 Proximity Mesh](./proximity.md) (`v0.3.0+`, proposed `adr/0018-proximity.md`)
+* [Content-Verified Blob Distribution](./blobs.md) (`ADR-0016`)
+* [Unified Plugin Ecosystem](./plugins.md) (`ADR-0015`)
+* [ADR-0010: Track A PQC Trust Plane](../adr/0010-pqc.md)
+* [P-02: Capability Confinement](../principles/confinement.md)
+
+## Future Improvements
+
+* **Optional `bao-tree` streaming (`v0.3.0+`):** Add incremental leaf verification when lossy wireless links ([proximity.md](./proximity.md)) require mid-file resume.
+* **Encrypted offline mailboxes (`v0.3.0+`/`v0.4.0`):** Add `X-Wing` sealed-sender offline mailboxes once `srx-pqc-sys` exports encap, decap, and AEAD symbols.
+* **Optional `mls-rs` application frames (`v0.4.0`):** Support group-encrypted application frames without running MLS `Commit` frames offline.
+* **Optical QR bootstrap:** Exchange `< 4 KiB` signed `SyncFrontier` waterlines optically when removable media is unavailable.
+
+---
+
+## Detailed Implementation Plan
+
+### Phase 1: Wire Types, Schema, Policy, and Audit Arms
+
+1. **`crates/srx-proto/src/version.rs`, `surfaces.rs`, `policy.rs` (`Modify`):**
+   * Reserve `CapFlags::AIRGAP_BUNDLE_V1 = 1 << 21` (proposed; clear of `1 << 19` `BLOB_SWARM_V1` and `1 << 20` `MARKET_V1`).
+   * Add `EXT_TAG_OFFLINE_DEPOT_ID = 0x0003`.
+   * Reserve `rpc_kind` opcodes `0x0A02..=0x0A08` (`CMD_BUNDLE_EXPORT = 0x0A02`, `CMD_BUNDLE_IMPORT = 0x0A03`, `CMD_BUNDLE_INSPECT = 0x0A04`, `CMD_BUNDLE_PROMOTE = 0x0A05`, `CMD_BUNDLE_DISCARD = 0x0A06`, `CMD_DEPOT_SYNC = 0x0A07`, `CMD_DOCTOR_AIRGAP = 0x0A08`). Keep `0x0A10..=0x0A1A` clear for `ADR-0016` `blobs.md`.
+   * Add `SpanBucket::OfflineTransferIo = 6` and update `ActiveSpanBuckets` (`surfaces.rs:571`).
+   * Add `IpEgress::{None = 0, LanVpnMesh = 1, InternetRelay = 2}`, `ExportScanClass::{Clean = 0, MatchedSecret = 1, OpaqueUnscannable = 2}`, `QuarantineLane::{AutoPinned = 1, HumanReview = 2, Hardened = 3}`, `HostRadioAdvisory::{Clear = 0, Active = 1, Partial = 2}`, and `AirgapExportReceipt`. Keep `srx-policy::secrets::ScrubStatus` unchanged.
+2. **`crates/srx-policy/schema/srx.cedarschema`, `policies/baseline.cedar`, `src/engine.rs` (`Modify`):**
+   * Add `BundleExport`, `BundleImport`, `BundlePromote`, `exportScanClass`, and `laneAPinnedMatch` to schema and `PolicyContext`.
+   * Add `inv-13a` through `inv-13d` and wire bundle actions into `inv-3`, `inv-4`, `inv-8`, and `inv-9`.
+3. **`crates/srx-store/src/ddl.rs`, `src/audit_db.rs`, `src/kernel_db.rs`, `crates/srx-kernel/src/audit.rs` (`Modify`):**
+   * Keep `srx-audit.db` frozen at `user_version = 1`.
+   * Add `AuditCategory::OfflineTransfer` and update exhaustive `match` arms in `audit_db.rs:1407-1442` (`audit_category_name`, `parse_audit_category`).
+   * Add `KERNEL_V6_USER_VERSION = 6` (after `ADR-0015` `v5`) with `STRICT` `consumed_receipts` and `quarantine_imports`, length `CHECK` constraints, and `ABORT` triggers.
+   * Hook `.staging/` TTL cleanup into `kernel_db::run_orphan_gc` with lock checks and `GcReport` output.
+
+### Phase 2: Streaming IO, Probe Fixes, and PQC Seam
+
+4. **`crates/srx-sandbox-sys/src/probe.rs` and `Cargo.toml` (`Modify`):**
+   * Restrict `bwrap` (line `92`) and Apple `container` (lines `177-203`) lookups to fixed system paths.
+   * Add `HostRadioAdvisory` probes using `windows-sys` (already in workspace) on Windows, `/sys/class/rfkill` on Linux, and optional `IOKit`/interface scan on macOS (`Partial` fallback).
+5. **`crates/srx-sys/Cargo.toml`, `src/lib.rs`, `src/depot.rs`, `src/fs.rs` (`Modify` / `Create`):**
+   * Add non-default feature `depot = []`. Gate `src/depot.rs` on `#[cfg(feature = "depot")]` so `srxd` compiles zero depot code.
+   * Add streaming `O_NOFOLLOW` open helper on `ConfinedDir`/`OsFs`.
+   * Implement `.srx-depot/` slice writing, `256 KiB` manifest cap, manifest-first import verification, quota reservation, `EXDEV` handling, and `BLAKE3`/`SHA-256` streaming.
+6. **`crates/srx-llm/src/cas.rs`, `crates/srx-onnx/src/lib.rs`, `crates/srx-vcs/src/runner.rs` (`Modify`):**
+   * Reuse `WeightProvenance.license_spdx`, `is_allowed_hub_spdx`, and `OnnxModelKind::license()`. Leave `WeightSidecar` unchanged.
+   * Decouple `MAX_ONNX_ARTIFACT_BYTES` (`256 MiB`) from streaming hash buffer (`<= 16 MiB` RAM). Reject multi-file ONNX external-data references in Lane A.
+   * Harden `HardenedGitRunner` (`transfer.fsckObjects=true`, empty `core.attributesFile`, disabled `filter.*`, `rlimit` bounds).
+7. **`srx-pqc-sys` narrow FFI wrapper (`Create` / `Modify`):**
+   * Wrap `srx_pqc_compsig_{keypair,sign,verify}` (`G17.5`, `3,405` bytes) inside one narrow `#[allow(unsafe_code)]` seam outside `srx` and `srx-sys`. Fail closed when the `.a` archive is missing.
+
+### Phase 3: CLI Surface and Secret Screening
+
+8. **`crates/srx/Cargo.toml`, `src/main.rs`, `src/airgap.rs` (`Modify` / `Create`):**
+   * Enable `srx-sys/depot` only inside `srx` (`srx-sys` default stays lean).
+   * Implement `srx bundle export`, `srx bundle import`, `srx bundle inspect`, `srx bundle promote`, `srx bundle discard`, and `srx depot sync` (drop `srx bundle verify`).
+   * Extend `Commands::Doctor` with `--airgap` and `--advisory`, reusing existing `--sarif`, `--json`, `--verify-local`, and `--state-dir`.
+   * Wire `StreamingSecretScrubber` (`crates/srx-sandbox/src/scrub.rs`) over immutable staged snapshots, Git metadata, ref names, `loro` history, and `.crate` contents. Strip ANSI/BiDi/control bytes on Lane B output.
+
+### Phase 4: Verification Tests
+
+9. **Named test files (`Create`):**
+   * `crates/srx-policy/tests/airgap_cedar.rs`: `inv-13a`–`inv-13d` across all `EgressTier` values, `inv-3`/`4`/`8`/`9` wiring, and `OrgMdm` receipt overrides.
+   * `crates/srx-store/tests/airgap_ledger.rs`: `consumed_receipts` `ABORT` triggers, `quarantine_imports` constraints, frozen `srx-audit.db` v1 assertion, and `run_orphan_gc` TTL cleanup.
+   * `crates/srx-sys/tests/depot_streaming.rs`: `manifest.toml` cap, bad `G17.5` sig pre-copy rejection, `O_NOFOLLOW` symlink rejection, `EXDEV` fallback, and `<= 16 MiB` RSS streaming test.
+   * `crates/srx/tests/airgap_cli.rs`: `CUJ 1`–`CUJ 4`, `srx doctor --airgap` exit-code precedence (`13 > 10 > 12 > 11 > 0`), `--advisory`, `inspect`, `discard`, `depot sync`, local pre-import `Cargo.lock` pin check, SPDX check, and USB failure preserving receipt.
+
+### Phase 5: Docs, ADR, Specs, and Freeze Ledger
+
+10. **Documentation updates (`Modify` / `Create`):**
+    * `Modify` [design/airgap.md](./airgap.md) (this file) and [design/README.md](./README.md).
+    * `Create` `adr/0017-airgap.md` (after confirming sequential slot order) and register in [adr/README.md](../adr/README.md).
+    * `Modify` [specs/proto.md](../specs/proto.md), [specs/sandbox.md](../specs/sandbox.md), [specs/kernel.md](../specs/kernel.md), [specs/surfaces.md](../specs/surfaces.md), and [specs/verify.md](../specs/verify.md).
+    * `Modify` [features/freeze.md](../features/freeze.md): append `FF-175` through `FF-179` (`IpEgress`/`inv-13*`, `.srx-depot/` format, `StreamingSecretScrubber` + receipts, `srx doctor --airgap` + probe fix, three-lane `0700` quarantine).
+
+### Verification Plan
+
+* `cargo tree -p srxd` (confirm zero `depot` transfer deps or `CoreBluetooth` linkage)
+* `cargo test -p srx-policy --test airgap_cedar`
+* `cargo test -p srx-store --test airgap_ledger`
+* `cargo test -p srx-sys --features depot --test depot_streaming`
+* `cargo test -p srx --test airgap_cli`
+* On macOS, inspect `nm`/`otool -L` on `srxd` and `srx-ui` binaries to confirm zero `CoreBluetooth` or `CBCentralManager` symbols (zero TCC dialogs).
+* Measure streaming import peak RSS (`/usr/bin/time -l` on macOS or `/usr/bin/time -v` on Linux) on a `>= 600 MiB` fixture and verify `<= 16 MiB` delta.
+* `cargo xtask docs sync && cargo xtask docs check`
+* `cargo xtask research check`
