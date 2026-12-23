@@ -964,6 +964,23 @@ enum PolicyAction {
         #[arg(long)]
         json: bool,
     },
+    /// Validate a custom Cedar policy file or OrgMdm JSON policy offline.
+    Validate {
+        /// Path to a custom Cedar policy file checked against the Sharbh schema.
+        #[arg(long)]
+        cedar: Option<PathBuf>,
+        /// Path to an OrgMdm JSON policy file checked for tighten-only validity.
+        #[arg(long)]
+        org_mdm: Option<PathBuf>,
+        /// Optional detached Ed25519 signature file for --org-mdm (64 raw bytes or 128 hex chars).
+        #[arg(long)]
+        org_mdm_sig: Option<PathBuf>,
+        /// Optional pinned 64-hex Ed25519 verifying key paired with --org-mdm-sig.
+        #[arg(long)]
+        verifying_key_hex: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -3452,7 +3469,186 @@ fn cmd_policy(action: PolicyAction, theme_ctx: &CliThemeContext) -> Result<(), S
             }
             Ok(())
         }
+        PolicyAction::Validate {
+            cedar,
+            org_mdm,
+            org_mdm_sig,
+            verifying_key_hex,
+            json,
+        } => cmd_policy_validate(cedar, org_mdm, org_mdm_sig, verifying_key_hex, json),
     }
+}
+
+fn decode_hex_bytes(hex: &str, label: &str) -> Result<Vec<u8>, String> {
+    let trimmed = hex.trim();
+    if trimmed.is_empty() || !trimmed.len().is_multiple_of(2) {
+        return Err(format!("{label} must be an even-length hex string"));
+    }
+    let bytes = trimmed.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len() / 2);
+    for pair in bytes.chunks_exact(2) {
+        let hi = (pair[0] as char)
+            .to_digit(16)
+            .ok_or_else(|| format!("{label} contains non-hex character"))?;
+        let lo = (pair[1] as char)
+            .to_digit(16)
+            .ok_or_else(|| format!("{label} contains non-hex character"))?;
+        out.push(((hi << 4) | lo) as u8);
+    }
+    Ok(out)
+}
+
+fn cmd_policy_validate(
+    cedar: Option<PathBuf>,
+    org_mdm: Option<PathBuf>,
+    org_mdm_sig: Option<PathBuf>,
+    verifying_key_hex: Option<String>,
+    json: bool,
+) -> Result<(), String> {
+    use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+
+    if cedar.is_none() && org_mdm.is_none() {
+        return Err("Specify at least one of --cedar <path> or --org-mdm <path>.".to_owned());
+    }
+    if org_mdm_sig.is_some() != verifying_key_hex.is_some() {
+        return Err("Pass both --org-mdm-sig and --verifying-key-hex together.".to_owned());
+    }
+    if org_mdm_sig.is_some() && org_mdm.is_none() {
+        return Err("--org-mdm-sig requires --org-mdm <path>.".to_owned());
+    }
+
+    let cedar_result = if let Some(ref path) = cedar {
+        let raw = audit::read_bounded_nofollow(
+            path,
+            srx_policy::MAX_CEDAR_POLICY_SOURCE_BYTES as u64,
+            false,
+            "--cedar",
+        )?;
+        let src = std::str::from_utf8(&raw)
+            .map_err(|e| format!("Cedar policy {} is not UTF-8: {e}", path.display()))?;
+        let sha256 = srx_policy::sha256_hex_lower(&raw);
+        let metas = srx_policy::inspect_cedar_policies(src)
+            .map_err(|e| format!("Cedar validation failed: {e}"))?;
+        let forbid_count = metas.iter().filter(|m| m.is_forbid).count();
+        let mut policy_ids: Vec<String> = metas.into_iter().map(|m| m.id).collect();
+        policy_ids.sort();
+        Some(serde_json::json!({
+            "path": path.display().to_string(),
+            "sha256": sha256,
+            "policy_count": policy_ids.len(),
+            "forbid_count": forbid_count,
+            "policy_ids": policy_ids,
+        }))
+    } else {
+        None
+    };
+
+    let org_mdm_result = if let Some(ref path) = org_mdm {
+        let raw = audit::read_bounded_nofollow(
+            path,
+            srx_kernel::MAX_ORG_MDM_POLICY_BYTES as u64,
+            false,
+            "--org-mdm",
+        )?;
+        let src = std::str::from_utf8(&raw)
+            .map_err(|e| format!("OrgMdm policy {} is not UTF-8: {e}", path.display()))?;
+        let sha256 = srx_policy::sha256_hex_lower(&raw);
+        let axes = DefaultConfigResolver
+            .resolve(Some(src), None, None, None, false)
+            .map_err(|e| format!("OrgMdm validation failed: {e}"))?;
+
+        let signature_verified = if let (Some(sig_path), Some(vk_hex)) =
+            (org_mdm_sig.as_deref(), verifying_key_hex.as_deref())
+        {
+            let sig_raw = audit::read_bounded_nofollow(sig_path, 256, false, "--org-mdm-sig")?;
+            let sig_bytes: [u8; 64] = if sig_raw.len() == 64 {
+                sig_raw
+                    .try_into()
+                    .map_err(|_| "invalid 64-byte signature buffer".to_owned())?
+            } else {
+                let sig_text = std::str::from_utf8(&sig_raw)
+                    .map_err(|_| "--org-mdm-sig must be 64 raw bytes or hex text".to_owned())?;
+                let decoded = decode_hex_bytes(sig_text, "--org-mdm-sig")?;
+                if decoded.len() != 64 {
+                    return Err(format!(
+                        "--org-mdm-sig decoded length {} != 64 bytes",
+                        decoded.len()
+                    ));
+                }
+                decoded
+                    .try_into()
+                    .map_err(|_| "invalid decoded signature length".to_owned())?
+            };
+            let vk_decoded = decode_hex_bytes(vk_hex, "--verifying-key-hex")?;
+            if vk_decoded.len() != 32 {
+                return Err(format!(
+                    "--verifying-key-hex decoded length {} != 32 bytes",
+                    vk_decoded.len()
+                ));
+            }
+            let vk_bytes: [u8; 32] = vk_decoded
+                .try_into()
+                .map_err(|_| "invalid decoded verifying key length".to_owned())?;
+            if vk_bytes.iter().all(|&b| b == 0) {
+                return Err("--verifying-key-hex must not be all zeros".to_owned());
+            }
+            let vk = VerifyingKey::from_bytes(&vk_bytes)
+                .map_err(|e| format!("invalid Ed25519 verifying key: {e}"))?;
+            let sig = Signature::from_bytes(&sig_bytes);
+            let mut msg = Vec::with_capacity(srx_kernel::MDM_SIGNATURE_DOMAIN.len() + raw.len());
+            msg.extend_from_slice(srx_kernel::MDM_SIGNATURE_DOMAIN);
+            msg.extend_from_slice(&raw);
+            vk.verify_strict(&msg, &sig)
+                .map_err(|e| format!("OrgMdm Ed25519 signature verification failed: {e}"))?;
+            true
+        } else {
+            false
+        };
+
+        Some(serde_json::json!({
+            "path": path.display().to_string(),
+            "sha256": sha256,
+            "autonomy": format!("{:?}", axes.autonomy),
+            "sandbox": format!("{:?}", axes.sandbox),
+            "egress": format!("{:?}", axes.egress),
+            "signature_verified": signature_verified,
+        }))
+    } else {
+        None
+    };
+
+    if json {
+        let out = serde_json::json!({
+            "ok": true,
+            "cedar": cedar_result,
+            "org_mdm": org_mdm_result,
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?
+        );
+    } else {
+        println!("OK: offline policy validation passed");
+        if let Some(ref c) = cedar_result {
+            println!(
+                "  Cedar:   {} policies ({} forbid) sha256={}",
+                c["policy_count"],
+                c["forbid_count"],
+                c["sha256"].as_str().unwrap_or("")
+            );
+        }
+        if let Some(ref m) = org_mdm_result {
+            println!(
+                "  OrgMdm:  autonomy={} sandbox={} egress={} sig_verified={} sha256={}",
+                m["autonomy"].as_str().unwrap_or(""),
+                m["sandbox"].as_str().unwrap_or(""),
+                m["egress"].as_str().unwrap_or(""),
+                m["signature_verified"],
+                m["sha256"].as_str().unwrap_or("")
+            );
+        }
+    }
+    Ok(())
 }
 
 struct PlanLockGuard<'a> {

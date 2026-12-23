@@ -83,6 +83,13 @@ Keep every `OrgMdm` file at or below `256 KiB` (`262,144` bytes). Deploy via Jam
 
 For detached Ed25519 signature pinning, sign the domain prefix `sharbh-org-mdm-v1\n` concatenated with the raw policy payload. Sharbh rejects unsigned or tampered files when a pinned key is configured.
 
+Validate custom policies offline before deployment:
+
+```text
+srx policy validate --org-mdm org-mdm.json --cedar org-addon.cedar --json
+srx policy validate --org-mdm org-mdm.json --org-mdm-sig org-mdm.sig --verifying-key-hex "$ORG_MDM_PK_HEX" --json
+```
+
 ### Step 4 (Minutes 9–12): Inspect Air-Gap Posture and Audit Integrity
 
 Run the offline posture diagnostic and the confinement report:

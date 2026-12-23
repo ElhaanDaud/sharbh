@@ -474,3 +474,176 @@ fn audit_report_via_daemon_flag_and_missing_socket_failure() -> TestResult {
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+fn extract_pilot_fenced_block(md: &str, lang: &str) -> String {
+    let opener = format!("```{lang}");
+    let mut found = false;
+    let mut buf = Vec::new();
+    for line in md.lines() {
+        let trimmed = line.trim();
+        if !found {
+            if trimmed == opener {
+                found = true;
+            }
+        } else if trimmed == "```" {
+            return buf.join("\n");
+        } else {
+            buf.push(line);
+        }
+    }
+    panic!("missing fenced block '```{lang}' in design/pilot.md");
+}
+
+#[test]
+fn policy_validate_verifies_pilot_kit_cedar_and_signed_org_mdm() -> TestResult {
+    use ed25519_dalek::SigningKey;
+
+    let pilot_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../design/pilot.md");
+    let md = std::fs::read_to_string(&pilot_path)?;
+    let org_mdm_json = extract_pilot_fenced_block(&md, "json");
+    let addon_cedar = extract_pilot_fenced_block(&md, "cedar");
+
+    let base = std::env::temp_dir().join(format!("srx-policy-validate-ok-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&base)?;
+    let mdm_path = base.join("org-mdm.json");
+    let sig_path = base.join("org-mdm.sig");
+    let cedar_path = base.join("org-addon.cedar");
+    std::fs::write(&mdm_path, org_mdm_json.as_bytes())?;
+    std::fs::write(&cedar_path, addon_cedar.as_bytes())?;
+
+    let sk = SigningKey::from_bytes(&[0x33u8; 32]);
+    let pk_hex = hex_lower(&sk.verifying_key().to_bytes());
+    let sig = srx_kernel::sign_mdm_policy_payload(org_mdm_json.as_bytes(), &sk);
+    std::fs::write(&sig_path, hex_lower(&sig))?;
+
+    let out = srx_bin()
+        .args(["policy", "validate", "--cedar"])
+        .arg(&cedar_path)
+        .arg("--org-mdm")
+        .arg(&mdm_path)
+        .arg("--org-mdm-sig")
+        .arg(&sig_path)
+        .args(["--verifying-key-hex", &pk_hex, "--json"])
+        .output()?;
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let parsed: Value = serde_json::from_slice(&out.stdout)?;
+    assert_eq!(parsed["ok"], true);
+    assert_eq!(parsed["cedar"]["policy_count"], 2);
+    assert_eq!(parsed["cedar"]["forbid_count"], 2);
+    assert_eq!(parsed["org_mdm"]["autonomy"], "Manual");
+    assert_eq!(parsed["org_mdm"]["sandbox"], "Tier1MicroVm");
+    assert_eq!(parsed["org_mdm"]["egress"], "AirgapLocal");
+    assert_eq!(parsed["org_mdm"]["signature_verified"], true);
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}
+
+#[test]
+fn policy_validate_rejects_bad_cedar_tier3_override_wrong_key_and_symlinks() -> TestResult {
+    use ed25519_dalek::SigningKey;
+
+    let base = std::env::temp_dir().join(format!("srx-policy-validate-bad-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&base)?;
+
+    // 1. Missing both --cedar and --org-mdm.
+    let empty_out = srx_bin().args(["policy", "validate"]).output()?;
+    assert!(!empty_out.status.success());
+
+    let valid_mdm = base.join("valid-mdm.json");
+    let bad_mdm = base.join("bad-mdm.json");
+    let sig_path = base.join("mdm.sig");
+    let bad_cedar = base.join("bad.cedar");
+    let valid_json = r#"{"autonomy":"Manual","sandbox":"Tier1MicroVm","egress":"AirgapLocal"}"#;
+    std::fs::write(&valid_mdm, valid_json)?;
+    std::fs::write(&bad_mdm, r#"{"autonomy":"Manual","tier3_override":false}"#)?;
+    let sk = SigningKey::from_bytes(&[0x44u8; 32]);
+    let wrong_pk_hex = hex_lower(
+        &SigningKey::from_bytes(&[0x55u8; 32])
+            .verifying_key()
+            .to_bytes(),
+    );
+    let sig = srx_kernel::sign_mdm_policy_payload(valid_json.as_bytes(), &sk);
+    std::fs::write(&sig_path, hex_lower(&sig))?;
+    std::fs::write(
+        &bad_cedar,
+        r#"forbid (principal, action == Srx::Action::"NonExistent", resource);"#,
+    )?;
+
+    // 2. --org-mdm-sig without --verifying-key-hex.
+    assert!(
+        !srx_bin()
+            .args(["policy", "validate", "--org-mdm"])
+            .arg(&valid_mdm)
+            .arg("--org-mdm-sig")
+            .arg(&sig_path)
+            .output()?
+            .status
+            .success()
+    );
+
+    // 3. Forbidden tier3_override key in org-mdm.json.
+    assert!(
+        !srx_bin()
+            .args(["policy", "validate", "--org-mdm"])
+            .arg(&bad_mdm)
+            .output()?
+            .status
+            .success()
+    );
+
+    // 4. Invalid Cedar action rejected against strict schema.
+    assert!(
+        !srx_bin()
+            .args(["policy", "validate", "--cedar"])
+            .arg(&bad_cedar)
+            .output()?
+            .status
+            .success()
+    );
+
+    // 5. Wrong Ed25519 verifying key rejected.
+    assert!(
+        !srx_bin()
+            .args(["policy", "validate", "--org-mdm"])
+            .arg(&valid_mdm)
+            .arg("--org-mdm-sig")
+            .arg(&sig_path)
+            .args(["--verifying-key-hex", &wrong_pk_hex])
+            .output()?
+            .status
+            .success()
+    );
+
+    // 6. Symlinked --cedar and --org-mdm rejected on Unix.
+    #[cfg(unix)]
+    {
+        let sym_mdm = base.join("sym-mdm.json");
+        let sym_cedar = base.join("sym.cedar");
+        std::os::unix::fs::symlink(&valid_mdm, &sym_mdm)?;
+        std::os::unix::fs::symlink(&bad_cedar, &sym_cedar)?;
+        assert!(
+            !srx_bin()
+                .args(["policy", "validate", "--org-mdm"])
+                .arg(&sym_mdm)
+                .output()?
+                .status
+                .success()
+        );
+        assert!(
+            !srx_bin()
+                .args(["policy", "validate", "--cedar"])
+                .arg(&sym_cedar)
+                .output()?
+                .status
+                .success()
+        );
+    }
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}

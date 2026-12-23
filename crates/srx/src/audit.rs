@@ -540,7 +540,7 @@ fn redact_json_value(
     Ok(())
 }
 
-fn read_bounded_nofollow(
+pub(crate) fn read_bounded_nofollow(
     path: &Path,
     max_bytes: u64,
     require_private_mode: bool,
