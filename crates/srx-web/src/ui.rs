@@ -704,7 +704,40 @@ pub fn build_app_css() -> String {
 .srx-ft-num { color: var(--syn-num); }\n\
 .srx-ft-cmt { color: var(--syn-cmt); }\n\
 .srx-ft-prop { color: var(--syn-prop); }\n\
-.srx-ft-op { color: var(--syn-op); }\n",
+.srx-ft-op { color: var(--syn-op); }\n\
+/* --- Pure-CSS 7-View Workspace Switcher, Density & DX Styles --- */\n\
+.ws-nav { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; margin: 0.75rem 0 1rem; padding: 0.35rem; border-radius: 12px; border: 1px solid var(--border); background: var(--panel); position: sticky; top: 56px; z-index: 30; }\n\
+.ws-tab { display: inline-flex; align-items: center; gap: 0.36rem; padding: 0.34rem 0.74rem; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--muted); font-size: 0.78rem; font-weight: 650; cursor: pointer; white-space: nowrap; transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease; }\n\
+.ws-tab:hover { background: var(--elev); color: var(--ink); }\n\
+.ws-view { display: none; }\n\
+:root:has(#view-workbench:checked) .ws-view[data-view=\"workbench\"],\n\
+:root:has(#view-threads:checked) .ws-view[data-view=\"threads\"],\n\
+:root:has(#view-workflows:checked) .ws-view[data-view=\"workflows\"],\n\
+:root:has(#view-diff:checked) .ws-view[data-view=\"diff\"],\n\
+:root:has(#view-control:checked) .ws-view[data-view=\"control\"],\n\
+:root:has(#view-plugins:checked) .ws-view[data-view=\"plugins\"],\n\
+:root:has(#view-settings:checked) .ws-view[data-view=\"settings\"],\n\
+:root:has(#view-all:checked) .ws-view { display: block; }\n\
+:root:has(#view-workbench:checked) .ws-tab[for=\"view-workbench\"],\n\
+:root:has(#view-threads:checked) .ws-tab[for=\"view-threads\"],\n\
+:root:has(#view-workflows:checked) .ws-tab[for=\"view-workflows\"],\n\
+:root:has(#view-diff:checked) .ws-tab[for=\"view-diff\"],\n\
+:root:has(#view-control:checked) .ws-tab[for=\"view-control\"],\n\
+:root:has(#view-plugins:checked) .ws-tab[for=\"view-plugins\"],\n\
+:root:has(#view-settings:checked) .ws-tab[for=\"view-settings\"],\n\
+:root:has(#view-all:checked) .ws-tab[for=\"view-all\"] { background: var(--elev); border-color: var(--border-hi); color: var(--ink); }\n\
+.density-switch { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 999px; border: 1px solid var(--border); background: var(--elev); }\n\
+.density-pill { display: inline-flex; align-items: center; padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.72rem; font-weight: 650; color: var(--muted); cursor: pointer; }\n\
+:root:has(#density-compact:checked) .density-pill[for=\"density-compact\"],\n\
+:root:has(#density-comfortable:checked) .density-pill[for=\"density-comfortable\"],\n\
+:root:has(#density-spacious:checked) .density-pill[for=\"density-spacious\"] { background: var(--cta-bg); color: var(--cta-ink); }\n\
+:root:has(#density-compact:checked) .card { padding: 0.72rem; }\n\
+:root:has(#density-spacious:checked) .card { padding: 1.45rem; }\n\
+.dx-kbd { display: inline-block; padding: 0.12rem 0.42rem; border-radius: 6px; border: 1px solid var(--border-hi); background: var(--elev); font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700; color: var(--accent-hi); }\n\
+.wt-wf-row { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; margin-top: 0.35rem; }\n\
+.thread-card { display: flex; flex-direction: column; gap: 0.45rem; padding: 0.75rem; border-radius: 10px; border: 1px solid var(--border); background: var(--elev); margin-bottom: 0.55rem; }\n\
+.ws-jump { text-decoration: none; cursor: pointer; }\n\
+.ws-jump:hover { border-color: var(--border-hi); color: var(--ink); }\n",
     );
     out
 }
@@ -938,6 +971,9 @@ fn page_shell(title: &str, egress: EgressTier, body: &str) -> String {
 <input class=\"sr-only\" type=\"radio\" name=\"srx-mode\" id=\"mode-auto\" checked>\n\
 <input class=\"sr-only\" type=\"radio\" name=\"srx-mode\" id=\"mode-day\">\n\
 <input class=\"sr-only\" type=\"radio\" name=\"srx-mode\" id=\"mode-night\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"srx-density\" id=\"density-compact\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"srx-density\" id=\"density-comfortable\" checked>\n\
+<input class=\"sr-only\" type=\"radio\" name=\"srx-density\" id=\"density-spacious\">\n\
 <input class=\"sr-only\" type=\"checkbox\" id=\"cvd-safe\">\n\
 {fams}\n\
 <header class=\"site-header\"><div class=\"header-inner\">\n\
@@ -2243,7 +2279,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
     );
     let worker_summary_html = format!(
         "<div class=\"card-spacer\"><h3>{ic_cpu}Workers</h3>{worker_actions_html}\
-<div class=\"audit-list\">{index_row}{verify_row}{relay_row}{mcp_row}</div></div>{ade_summary_html}{plugins_panel_html}"
+<div class=\"audit-list\">{index_row}{verify_row}{relay_row}{mcp_row}</div></div>{ade_summary_html}"
     );
     let swarm_rows = if view.daemon.swarm_events.is_empty() {
         "<div class=\"audit-row\"><span class=\"badge\">No recent swarm events.</span></div>"
@@ -2326,30 +2362,6 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
     } else {
         (String::new(), "", "")
     };
-    let daemon_card = format!(
-        "<div class=\"card card-spacer\">\
-<h2>{ic_server}Live <code>srxd</code> Control Plane {daemon_badge} <span class=\"badge\">SSE: /api/v1/daemon/events/sse</span></h2>\
-<div class=\"btn-row\"><form class=\"file-form\" method=\"post\" action=\"/workspace/browse\">\
-<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
-<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
-<button class=\"btn\" type=\"submit\">Refresh Live State</button>\
-</form></div>\
-<p>{}</p>\
-<div class=\"grid grid-2\">\n\
-<div id=\"srx-approvals\"{approval_panel_cls}><h3>{ic_shield_alert}Approvals</h3>{approval_hint_html}<div class=\"audit-list\">{approval_rows}</div></div>\n\
-<div><h3>{ic_play}Runs</h3>{create_run_form}<div class=\"audit-list\">{run_rows}</div></div>\n\
-</div>\n\
-<div class=\"grid grid-2 card-spacer\">\n\
-<div><h3>{ic_shield_check}Decision Gates</h3><div class=\"audit-list\">{gate_rows}</div></div>\n\
-<div><h3>{ic_phone}Paired Devices</h3>{pair_tv_form}<div class=\"audit-list\">{pair_rows}</div></div>\n\
-</div>\n\
-{worker_summary_html}\
-{swarm_feed_html}\
-<div class=\"card-spacer\"><h3>{ic_worktree}Worktrees</h3>{create_wt_form}<div class=\"audit-list\">{wt_rows}</div>{worktree_diff_html}</div>\
-</div>\n",
-        html_escape(&view.daemon.status_message),
-    );
-
     let usage_badge_html = match &view.daemon.usage_summary {
         Some(u) => {
             let (label, alert) = format_ambient_usage_badge(
@@ -2364,32 +2376,71 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         }
         None => String::new(),
     };
+    let ic_pkg_cta = render_icon_use("package", OpticalSize::Size16, "srx-icon-accent");
+    let ic_palette = render_icon_use("palette", OpticalSize::Size20, "srx-icon-accent");
+    let ic_kbd = render_icon_use("command-palette", OpticalSize::Size20, "srx-icon-accent");
+    let ic_tab_wb = render_icon_use("terminal", OpticalSize::Size16, "");
+    let ic_tab_th = render_icon_use("message-square", OpticalSize::Size16, "");
+    let ic_tab_wf = render_icon_use("workflow", OpticalSize::Size16, "");
+    let ic_tab_df = render_icon_use("file-diff", OpticalSize::Size16, "");
+    let ic_tab_ct = render_icon_use("shield-check", OpticalSize::Size16, "");
+    let ic_tab_pl = render_icon_use("package", OpticalSize::Size16, "");
+    let ic_tab_st = render_icon_use("settings", OpticalSize::Size16, "");
+    let ic_tab_al = render_icon_use("grid", OpticalSize::Size16, "");
+    let safe_mode_badge = if view.daemon.plugins_safe_mode {
+        "<span class=\"badge badge-warn\">Plugins SAFE MODE</span>"
+    } else {
+        ""
+    };
 
     let body = format!(
-        "<section class=\"ws-topbar\">\
+        "<input class=\"sr-only\" type=\"radio\" name=\"srx-view\" id=\"view-workbench\" checked>\n\
+<input class=\"sr-only\" type=\"radio\" name=\"srx-view\" id=\"view-threads\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"srx-view\" id=\"view-workflows\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"srx-view\" id=\"view-diff\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"srx-view\" id=\"view-control\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"srx-view\" id=\"view-plugins\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"srx-view\" id=\"view-settings\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"srx-view\" id=\"view-all\">\n\
+<section class=\"ws-topbar\">\
 <div class=\"ws-topbar-left\">\
 <h1>Sharbh Web Workspace</h1>\
 <div class=\"pills\">\
-<span class=\"badge badge-ok\">Session Active ({})</span>\
-<span class=\"badge badge-info\">SAS: {}</span>\
-<span class=\"badge\">Role: {}</span>\
-<span class=\"badge\">GPU: {}</span>\
-<span class=\"badge\">Workspace: {}</span>\
+<span class=\"badge badge-ok\">Session Active ({active_sessions})</span>\
+<span class=\"badge badge-info\">SAS: {sas_esc}</span>\
+<span class=\"badge\">Role: {role_esc}</span>\
+<span class=\"badge\">GPU: {gpu_esc}</span>\
+<span class=\"badge\">Workspace: {ws_label_esc}</span>\
 {usage_badge_html}\
+{safe_mode_badge}\
 {approval_beacon_html}\
 </div>\
 </div>\
 <div class=\"ws-topbar-actions\">\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/browse\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<button class=\"btn\" type=\"submit\">Refresh</button></form>\
 <form method=\"post\" action=\"/logout\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><button class=\"btn btn-danger\" type=\"submit\">Zeroize &amp; Log Out</button></form>\
 <form method=\"post\" action=\"/workspace/revoke-all\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><button class=\"btn\" type=\"submit\">Revoke All Sessions</button></form>\
 </div>\
 </section>\n\
-{fbar}\
+<nav class=\"ws-nav\" aria-label=\"Workspace Views\">\
+<label class=\"ws-tab\" for=\"view-workbench\" accesskey=\"1\">{ic_tab_wb}Workbench</label>\
+<label class=\"ws-tab\" for=\"view-threads\" accesskey=\"2\">{ic_tab_th}Threads ({t3_count})</label>\
+<label class=\"ws-tab\" for=\"view-workflows\" accesskey=\"3\">{ic_tab_wf}Workflows</label>\
+<label class=\"ws-tab\" for=\"view-diff\" accesskey=\"4\">{ic_tab_df}Diff &amp; Policy</label>\
+<label class=\"ws-tab\" for=\"view-control\" accesskey=\"5\">{ic_tab_ct}Control ({pending_approvals})</label>\
+<label class=\"ws-tab\" for=\"view-plugins\" accesskey=\"6\">{ic_tab_pl}Plugins ({plugin_count})</label>\
+<label class=\"ws-tab\" for=\"view-settings\" accesskey=\"7\">{ic_tab_st}Settings</label>\
+<label class=\"ws-tab\" for=\"view-all\" accesskey=\"0\">{ic_tab_al}All Views</label>\
+</nav>\n\
 {notice_html}\
 {decision_html}\
+<section class=\"ws-view\" data-view=\"workbench\">\n\
 <div class=\"ws-grid\">\n\
 <div class=\"card\">\
-<h2>{ic_explorer}Explorer <span class=\"badge\">{}</span></h2>\
+<h2>{ic_explorer}Explorer <span class=\"badge\">{dir_esc}</span></h2>\
 <form class=\"search-wrap\" method=\"post\" action=\"/workspace/search\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
@@ -2397,7 +2448,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <input type=\"text\" name=\"query\" value=\"{search_q_esc}\" placeholder=\"Search workspace...\">\
 <button class=\"btn\" type=\"submit\">Search</button>\
 </div>\
-<label class=\"scope-chk\"><input type=\"checkbox\" name=\"scope_dir\" value=\"1\"{scope_chk}> Scope to current folder ({})</label>\
+<label class=\"scope-chk\"><input type=\"checkbox\" name=\"scope_dir\" value=\"1\"{scope_chk}> Scope to current folder ({scope_esc})</label>\
 </form>\
 {search_hits_html}\
 <div class=\"file-list\">{file_rows}</div>\
@@ -2407,16 +2458,29 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <div class=\"card card-hi\">{code_panel}</div>\
 </div>\n\
 </div>\n\
-{plan_html}\
-{daemon_card}\
-{diff_card}\
-<div class=\"card card-spacer\">\
-<h2>{ic_history}Live Audit &amp; Telemetry Ledger <span class=\"badge\">{} event(s)</span></h2>\
-<p>Bounded in-memory ring scrubbed with <code>LinearSecretMatcher</code>; zero raw session tokens or secrets stored.</p>\
-{audit_html}\
+</section>\n\
+<section class=\"ws-view\" data-view=\"threads\">\n\
+<div class=\"card\">\
+<h2>{ic_tab_th}Multi-Agent Thread Hub (T3 Code Parity) <span class=\"badge\">Threads: {t3_count}</span> <span class=\"badge\">Pending device approvals: {t3_pending}</span></h2>\
+{t3_hub_html}\
 </div>\n\
-<div class=\"grid grid-2 card-spacer\">\n\
-<div class=\"card card-hi\">\
+</section>\n\
+<section class=\"ws-view\" data-view=\"workflows\">\n\
+{plan_html}\
+<div class=\"card card-spacer\">\
+<h2>{ic_worktree}Worktrees, Runs &amp; Swarm {daemon_badge}</h2>\
+<p>{daemon_status_esc}</p>\
+<div class=\"grid grid-2\">\
+<div><h3>{ic_play}Runs</h3>{create_run_form}<div class=\"audit-list\">{run_rows}</div></div>\
+<div><h3>{ic_worktree}Worktrees</h3>{create_wt_form}<div class=\"audit-list\">{wt_rows}</div></div>\
+</div>\
+{worktree_diff_html}\
+{swarm_feed_html}\
+</div>\n\
+</section>\n\
+<section class=\"ws-view\" data-view=\"diff\">\n\
+{diff_card}\
+<div class=\"card card-hi card-spacer\">\
 <h2>{ic_lock}Live Cedar Policy Evaluator</h2>\
 <p>Evaluate real <code>srx-policy::CedarPolicyEngine</code> rules; submitted inputs remain sticky.</p>\
 <form method=\"post\" action=\"/workspace/policy\">\
@@ -2424,7 +2488,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
 <div class=\"row\">\
 <div><label class=\"field-lbl\" for=\"action\">Action</label><select id=\"action\" name=\"action\">{action_opts}</select></div>\
-<div><label class=\"field-lbl\" for=\"resource_id\">Resource Path / Target</label><input id=\"resource_id\" type=\"text\" name=\"resource_id\" value=\"{}\"></div>\
+<div><label class=\"field-lbl\" for=\"resource_id\">Resource Path / Target</label><input id=\"resource_id\" type=\"text\" name=\"resource_id\" value=\"{res_esc}\"></div>\
 </div>\
 <div class=\"row\">\
 <div><label class=\"field-lbl\" for=\"autonomy\">AutonomyMode</label><select id=\"autonomy\" name=\"autonomy\">{auto_opts}</select></div>\
@@ -2437,16 +2501,30 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <div class=\"btn-row\"><button class=\"btn btn-primary\" type=\"submit\">Evaluate Cedar Policy</button></div>\
 </form>\
 </div>\n\
+</section>\n\
+<section class=\"ws-view\" data-view=\"control\">\n\
 <div class=\"card\">\
-<h2>{ic_link}Peer Handoff &amp; Security Posture</h2>\
-<dl class=\"kv\">\
-<dt>sas_code</dt><dd>{}</dd>\
-<dt>role</dt><dd>{}</dd>\
-<dt>egress_tier</dt><dd>{:?}</dd>\
-<dt>gpu_backend</dt><dd>{}</dd>\
-<dt>storage_secrets</dt><dd>0 (cookies=0, web_storage=0)</dd>\
-<dt>active_sessions</dt><dd>{}</dd>\
-</dl>\
+<h2>{ic_server}Live <code>srxd</code> Control Plane {daemon_badge} <span class=\"badge\">SSE: /api/v1/daemon/events/sse</span></h2>\
+<div class=\"btn-row\"><form class=\"file-form\" method=\"post\" action=\"/workspace/browse\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<button class=\"btn\" type=\"submit\">Refresh Live State</button>\
+</form></div>\
+<p>{daemon_status_esc}</p>\
+<div class=\"grid grid-2\">\n\
+<div id=\"srx-approvals\"{approval_panel_cls}><h3>{ic_shield_alert}Approvals</h3>{approval_hint_html}<div class=\"audit-list\">{approval_rows}</div></div>\n\
+<div><h3>{ic_shield_check}Decision Gates</h3><div class=\"audit-list\">{gate_rows}</div></div>\n\
+</div>\n\
+<div class=\"card-spacer\"><h3>{ic_phone}Paired Devices</h3>{pair_tv_form}<div class=\"audit-list\">{pair_rows}</div></div>\n\
+{worker_summary_html}\
+</div>\n\
+<div class=\"card card-spacer\">\
+<h2>{ic_history}Live Audit &amp; Telemetry Ledger <span class=\"badge\">{audit_count} event(s)</span></h2>\
+<p>Bounded in-memory ring scrubbed with <code>LinearSecretMatcher</code>; zero raw session tokens or secrets stored.</p>\
+{audit_html}\
+</div>\n\
+<div class=\"card card-spacer\">\
+<h2>{ic_link}Peer Handoff</h2>\
 <form method=\"post\" action=\"/workspace/invite\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
@@ -2456,32 +2534,80 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <button class=\"btn btn-primary\" type=\"submit\">Mint /r/&lt;slug&gt; Invite</button>\
 </div>\
 </form>\
-{invite_html}
-</div>\n
-</div>\n
-<section class=\"panel\" aria-label=\"Multi-Agent Thread Hub\">\
-<h2>Multi-Agent Thread Hub (T3 Code Parity)</h2>\
-<p class=\"badge\">Pending device approvals: {t3_pending} · Active threads: {t3_count}</p>\
-{t3_hub_html}\
+{invite_html}\
+</div>\n\
 </section>\n\
-{oc_hub_html}",
-        view.active_sessions,
-        html_escape(&view.session.sas_code),
-        html_escape(&view.session.role),
-        html_escape(&view.session.gpu_backend),
-        html_escape(view.workspace_label),
-        html_escape(dir_label),
-        html_escape(scope_label),
-        view.audit_events.len(),
-        html_escape(&p.resource_id),
-        html_escape(&view.session.sas_code),
-        html_escape(&view.session.role),
-        view.egress,
-        html_escape(&view.session.gpu_backend),
-        view.active_sessions,
+<section class=\"ws-view\" data-view=\"plugins\">\n\
+<div class=\"card\">\
+<h2>{ic_pkg_cta}Plugins &amp; Validated UI Slots <span class=\"badge\">Slots: {slot_count}</span> <a class=\"badge ws-jump\" href=\"/marketplace\">Open Marketplace</a></h2>\
+{plugins_panel_html}\
+</div>\n\
+</section>\n\
+<section class=\"ws-view\" data-view=\"settings\">\n\
+<div class=\"grid grid-2\">\n\
+<div class=\"card card-hi\">\
+<h2>{ic_palette}Appearance, Themes &amp; Density</h2>\
+<p>Pure-CSS 44-state Trinity themes with zero JavaScript and zero storage cookies.</p>\
+<div class=\"pills card-spacer\">\
+<span class=\"badge\">Color Mode</span>\
+<div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\
+<label class=\"mode-opt\" for=\"mode-day\">Day</label>\
+<label class=\"mode-opt\" for=\"mode-auto\">Auto</label>\
+<label class=\"mode-opt\" for=\"mode-night\">Night</label>\
+</div>\
+<span class=\"badge\">Density</span>\
+<div class=\"density-switch\" role=\"group\" aria-label=\"UI Density\">\
+<label class=\"density-pill\" for=\"density-compact\">Compact</label>\
+<label class=\"density-pill\" for=\"density-comfortable\">Comfortable</label>\
+<label class=\"density-pill\" for=\"density-spacious\">Spacious</label>\
+</div>\
+</div>\
+{fbar}\
+</div>\n\
+<div class=\"card\">\
+<h2>{ic_kbd}Keyboard &amp; DX Reference</h2>\
+<dl class=\"kv\">\
+<dt><kbd class=\"dx-kbd\">Alt+1</kbd></dt><dd>Workbench (Explorer + PTY + Code)</dd>\
+<dt><kbd class=\"dx-kbd\">Alt+2</kbd></dt><dd>Multi-Agent Thread Hub</dd>\
+<dt><kbd class=\"dx-kbd\">Alt+3</kbd></dt><dd>Workflows (Plan DAG + Worktrees + Runs)</dd>\
+<dt><kbd class=\"dx-kbd\">Alt+4</kbd></dt><dd>Diff Comparator &amp; Cedar Policy</dd>\
+<dt><kbd class=\"dx-kbd\">Alt+5</kbd></dt><dd>Control Plane (Approvals + Gates + Audit)</dd>\
+<dt><kbd class=\"dx-kbd\">Alt+6</kbd></dt><dd>Plugins &amp; Validated UI Slots</dd>\
+<dt><kbd class=\"dx-kbd\">Alt+7</kbd></dt><dd>Settings, Themes &amp; Security</dd>\
+<dt><kbd class=\"dx-kbd\">Alt+0</kbd></dt><dd>Show All Views</dd>\
+</dl>\
+<p class=\"card-spacer\">CLI: <code>srx doctor</code> &middot; <code>srx thread list</code> &middot; <code>srx plugin install &lt;ref&gt;</code></p>\
+</div>\n\
+</div>\n\
+<div class=\"card card-spacer\">\
+<h2>{ic_lock}Session &amp; Security Posture</h2>\
+<dl class=\"kv\">\
+<dt>sas_code</dt><dd>{sas_esc}</dd>\
+<dt>role</dt><dd>{role_esc}</dd>\
+<dt>egress_tier</dt><dd>{egress:?}</dd>\
+<dt>gpu_backend</dt><dd>{gpu_esc}</dd>\
+<dt>storage_secrets</dt><dd>0 (cookies=0, web_storage=0, js=0B)</dd>\
+<dt>active_sessions</dt><dd>{active_sessions}</dd>\
+</dl>\
+</div>\n\
+<div class=\"card-spacer\">{oc_hub_html}</div>\n\
+</section>\n",
+        active_sessions = view.active_sessions,
+        sas_esc = html_escape(&view.session.sas_code),
+        role_esc = html_escape(&view.session.role),
+        gpu_esc = html_escape(&view.session.gpu_backend),
+        ws_label_esc = html_escape(view.workspace_label),
+        dir_esc = html_escape(dir_label),
+        scope_esc = html_escape(scope_label),
+        audit_count = view.audit_events.len(),
+        res_esc = html_escape(&p.resource_id),
+        egress = view.egress,
+        daemon_status_esc = html_escape(&view.daemon.status_message),
         fbar = family_bar(),
         t3_pending = view.daemon.pending_device_approvals,
         t3_count = view.daemon.threads.len(),
+        plugin_count = view.daemon.plugins.len(),
+        slot_count = view.daemon.plugin_slots.len(),
         t3_hub_html = render_thread_hub_html(view.daemon, &tok, &cur_dir_esc, is_operator),
         oc_hub_html = render_opencode_hub_html(&tok, &cur_dir_esc, is_operator),
     );
@@ -2673,6 +2799,9 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
 <input class=\"sr-only\" type=\"radio\" name=\"srx-mode\" id=\"mode-auto\" checked>\n\
 <input class=\"sr-only\" type=\"radio\" name=\"srx-mode\" id=\"mode-day\">\n\
 <input class=\"sr-only\" type=\"radio\" name=\"srx-mode\" id=\"mode-night\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"srx-density\" id=\"density-compact\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"srx-density\" id=\"density-comfortable\" checked>\n\
+<input class=\"sr-only\" type=\"radio\" name=\"srx-density\" id=\"density-spacious\">\n\
 <input class=\"sr-only\" type=\"checkbox\" id=\"cvd-safe\">\n\
 {fams}\n\
 <main class=\"tv-shell\" data-tv-active-tile=\"{active_tile}\" data-tv-overscan-rect=\"{},{},{},{}\" data-tv-oled-shift=\"{oled_dx},{oled_dy}\">\n\

@@ -3051,3 +3051,69 @@ fn ver_surf_67_file_icon_resolver_uses_syntax_tints_and_demotes_bidi() {
     assert!(bidi.contains("srx-icon-muted"));
     assert!(!bidi.contains("srx-ft-"));
 }
+
+#[test]
+fn ver_surf_67_workspace_exposes_7_views_settings_density_and_zero_js() {
+    let cfg = WebSecurityConfig {
+        bind: "127.0.0.1:0".to_owned(),
+        root_dir: None,
+        workspace_dir: None,
+        state_dir: None,
+        relay_urls: Vec::new(),
+        egress: EgressTier::AirgapLocal,
+        allow_remote: false,
+    };
+    let server =
+        std::sync::Arc::new(WebServer::bind(cfg).unwrap_or_else(|e| panic!("bind failed: {e}")));
+    let addr = server.local_addr();
+    let sprite = srx_web::build_icons_sprite_svg();
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let resp = send_http(addr, "POST", "/pair/local", &[], "");
+    let _ = h.join();
+    assert_eq!(resp.status, 200);
+    assert!(!resp.body.to_ascii_lowercase().contains("<script"));
+    assert!(!resp.body.to_ascii_lowercase().contains("style=\""));
+    assert!(resp.body.contains(r#"href="/marketplace""#));
+    assert!(resp.body.contains("id=\"density-compact\""));
+    assert!(resp.body.contains("id=\"density-comfortable\""));
+    assert!(resp.body.contains("id=\"density-spacious\""));
+    for view in [
+        "workbench",
+        "threads",
+        "workflows",
+        "diff",
+        "control",
+        "plugins",
+        "settings",
+    ] {
+        assert!(
+            resp.body.contains(&format!("data-view=\"{view}\"")),
+            "workspace missing data-view=\"{view}\""
+        );
+    }
+    assert!(resp.body.contains("Keyboard &amp; DX Reference"));
+    assert!(resp.body.contains("Appearance, Themes &amp; Density"));
+
+    for chunk in resp.body.split("/assets/icons.svg#").skip(1) {
+        let sym: String = chunk
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+            .collect();
+        assert!(
+            sprite.contains(&format!("id=\"{sym}\"")),
+            "workspace referenced missing icon symbol '{sym}'"
+        );
+    }
+
+    let css = srx_web::build_app_css();
+    for rule in [
+        ".ws-nav",
+        ".ws-tab",
+        ".ws-view",
+        ".density-switch",
+        ".dx-kbd",
+    ] {
+        assert!(css.contains(rule), "app.css missing '{rule}'");
+    }
+}
