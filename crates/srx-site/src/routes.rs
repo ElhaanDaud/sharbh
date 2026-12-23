@@ -1961,7 +1961,7 @@ fn build_website(
     if trinity_cards_html.is_empty() {
         trinity_cards_html = format!(
             "<div class=\"card card--active\"><div><div class=\"eyebrow\">ACT-1 PRODUCT &middot; sr / srx (Primary Focus)</div><h3>Sharbh</h3><p class=\"muted\">{}</p></div><span class=\"card-foot\">sharbh.dev</span></div>\n\
-<a class=\"card-link\" href=\"https://prangri.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">TRACK B GUI TOOLKIT &middot; pn</div><h3>Prangri</h3><p class=\"muted\">Independent UI toolkit for desktops, thin browsers, TVs, and 512 MiB ARM boards.</p></div><span class=\"card-foot\">prangri.dev {}</span></a>\n\
+<a class=\"card-link\" href=\"https://prangri.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">TRACK B GUI TOOLKIT &middot; pn</div><h3>Prangri</h3><p class=\"muted\">Security-hardened Apache-2.0 Shulni (.sn) UI toolkit for 512 MiB ARM boards, mobile, tablet, 120 Hz desktops, web, and TV.</p></div><span class=\"card-foot\">prangri.dev {}</span></a>\n\
 <a class=\"card-link\" href=\"https://shulni.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">TRACK B SYSTEMS LANGUAGE &middot; sn / .sn</div><h3>Shulni</h3><p class=\"muted\">Independent systems language that compiles explicit effects to strict ISO C11 for constrained hardware.</p></div><span class=\"card-foot\">shulni.dev {}</span></a>\n",
             html_escape(&nar.positioning.tagline),
             icon("arrow-right"),
@@ -2804,7 +2804,7 @@ fn build_website(
 <p class=\"prose\">The <code>44</code>-crate <code>SharbhDev/sharbh</code> workspace stays permanently in stable Rust (<code>ADR-0009</code>, <code>P-11</code>). Host security crates (<code>srxd</code>, <code>srx-kernel</code>, <code>srx-sandbox</code>, <code>srx-pty</code>, and <code>srx-mobile</code>) keep zero Cargo edges to Track B, enforced by the blocking CI <code>K-INV-15</code> check.</p>\n\
 <h2>Gated Act-2 Submodules</h2>\n\
 <div class=\"grid grid-2\">\n\
-<article class=\"card\"><h3>Prangri (<code>pn</code>)</h3><p class=\"muted\"><code>SharbhDev/prangri</code> &mdash; Shulni-exclusive (<code>.sn</code>) UI toolkit (<code>ADR-0003</code>) and <code>512 MiB</code> SBC framebuffer engine across <code>20</code> gates. Zero Track A Cargo edges.</p><p><a class=\"btn\" href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">prangri.dev {}</a></p></article>\n\
+<article class=\"card\"><h3>Prangri (<code>pn</code>)</h3><p class=\"muted\"><code>SharbhDev/prangri</code> &mdash; Security-hardened Apache-2.0 Shulni (<code>.sn</code>) UI toolkit (<code>ADR-0003</code>) for <code>512 MiB</code> ARM boards, mobile, tablet, desktop, web, and TV with Safety Capsules across <code>20</code> gates. Zero Track A Cargo edges.</p><p><a class=\"btn\" href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">prangri.dev {}</a></p></article>\n\
 <article class=\"card\"><h3>Shulni (<code>sn</code> / <code>.sn</code>)</h3><p class=\"muted\"><code>SharbhDev/shulni</code> &mdash; Shulni compiles explicit effects and lexical arenas to strict ISO C11 and <code>WASI 0.3</code>. It powers Prangri UIs, constrained boards, MCUs, and local AI workflows (<code>ADR-0009</code>, <code>G0</code>&ndash;<code>G17</code>). Zero Track A Cargo edges.</p><p><a class=\"btn\" href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">shulni.dev {}</a></p></article>\n\
 </div>\n\
 <h2>Wave 0 Stop-Loss and Tri-State Gates</h2>\n\
