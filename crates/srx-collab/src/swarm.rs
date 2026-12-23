@@ -345,3 +345,240 @@ impl BlobSwarm for LocalBlobSwarm {
         Ok(())
     }
 }
+
+const BLOB_POINTER_SIGN_DOMAIN: &[u8] = b"SRX-BLOB-POINTER-SSHSIG-V1\0";
+
+fn reject_toml_floats_or_dates(val: &toml::Value) -> Result<(), CollabError> {
+    match val {
+        toml::Value::Float(_) | toml::Value::Datetime(_) => Err(CollabError::Transport(
+            "TOML floats and datetimes are forbidden in blob pointer manifests".to_owned(),
+        )),
+        toml::Value::Array(items) => {
+            for item in items {
+                reject_toml_floats_or_dates(item)?;
+            }
+            Ok(())
+        }
+        toml::Value::Table(map) => {
+            for v in map.values() {
+                reject_toml_floats_or_dates(v)?;
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+fn is_lower_hex_len(s: &str, expected_len: usize) -> bool {
+    s.len() == expected_len && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Parses and validates a canonical `.srx/blobs/<name>.toml` pointer manifest (`<= 4 KiB`).
+pub fn parse_blob_pointer_toml(raw: &str) -> Result<srx_proto::BlobPointerManifest, CollabError> {
+    if raw.len() > srx_proto::MAX_BLOB_POINTER_BYTES {
+        return Err(CollabError::PointerTooLarge {
+            bytes: raw.len(),
+            max_bytes: srx_proto::MAX_BLOB_POINTER_BYTES,
+        });
+    }
+    let val: toml::Value = toml::from_str(raw)
+        .map_err(|e| CollabError::Transport(format!("malformed blob pointer TOML: {e}")))?;
+    reject_toml_floats_or_dates(&val)?;
+    let manifest: srx_proto::BlobPointerManifest = val
+        .try_into()
+        .map_err(|e| CollabError::Transport(format!("invalid blob pointer fields: {e}")))?;
+    if manifest.schema_version != srx_proto::BLOB_POINTER_SCHEMA_VERSION {
+        return Err(CollabError::Transport(format!(
+            "unsupported blob pointer schema_version {}",
+            manifest.schema_version
+        )));
+    }
+    validate_blob_name(&manifest.name)?;
+    if !(srx_proto::MIN_BLOB_PIECE_LENGTH..=srx_proto::MAX_BLOB_PIECE_LENGTH)
+        .contains(&manifest.piece_length)
+        || !manifest.piece_length.is_power_of_two()
+    {
+        return Err(CollabError::Transport(format!(
+            "invalid piece_length {}",
+            manifest.piece_length
+        )));
+    }
+    if manifest.file_count == 0 || manifest.file_count > srx_proto::MAX_BLOB_FILE_COUNT {
+        return Err(CollabError::Transport(format!(
+            "invalid file_count {}",
+            manifest.file_count
+        )));
+    }
+    let piece_count = manifest
+        .total_bytes
+        .div_ceil(u64::from(manifest.piece_length));
+    if piece_count > u64::from(srx_proto::MAX_BLOB_PIECE_COUNT) {
+        return Err(CollabError::Transport(format!(
+            "piece count {piece_count} exceeds {}",
+            srx_proto::MAX_BLOB_PIECE_COUNT
+        )));
+    }
+    if !is_lower_hex_len(&manifest.digests.btmh_sha256, 64)
+        || !is_lower_hex_len(&manifest.digests.iroh_blake3, 64)
+    {
+        return Err(CollabError::Transport(
+            "btmh_sha256 and iroh_blake3 must be lowercase 64-hex digests".to_owned(),
+        ));
+    }
+    if let Some(btih) = &manifest.digests.btih_sha1
+        && !is_lower_hex_len(btih, 40)
+    {
+        return Err(CollabError::Transport(
+            "btih_sha1 must be lowercase 40-hex digest".to_owned(),
+        ));
+    }
+    if let Some(file_sha) = &manifest.digests.file_sha256
+        && !is_lower_hex_len(file_sha, 64)
+    {
+        return Err(CollabError::Transport(
+            "file_sha256 must be lowercase 64-hex digest".to_owned(),
+        ));
+    }
+    if let Some(meta_b3) = &manifest.torrent_meta_blake3
+        && !is_lower_hex_len(meta_b3, 64)
+    {
+        return Err(CollabError::Transport(
+            "torrent_meta_blake3 must be lowercase 64-hex digest".to_owned(),
+        ));
+    }
+    Ok(manifest)
+}
+
+/// Serializes a validated [`srx_proto::BlobPointerManifest`] into canonical TOML (`<= 4 KiB`).
+pub fn encode_blob_pointer_toml(
+    manifest: &srx_proto::BlobPointerManifest,
+) -> Result<String, CollabError> {
+    let encoded = toml::to_string(manifest)
+        .map_err(|e| CollabError::Transport(format!("encode blob pointer TOML: {e}")))?;
+    if encoded.len() > srx_proto::MAX_BLOB_POINTER_BYTES {
+        return Err(CollabError::PointerTooLarge {
+            bytes: encoded.len(),
+            max_bytes: srx_proto::MAX_BLOB_POINTER_BYTES,
+        });
+    }
+    Ok(encoded)
+}
+
+/// Serializes manifest fields (excluding `sshsig` and advisory `hints`) to RFC 8785 `JCS`.
+pub fn blob_manifest_signing_jcs(
+    manifest: &srx_proto::BlobPointerManifest,
+) -> Result<String, CollabError> {
+    let mut obj = serde_json::Map::new();
+    obj.insert(
+        "schema_version".to_owned(),
+        serde_json::json!(manifest.schema_version),
+    );
+    obj.insert("name".to_owned(), serde_json::json!(manifest.name));
+    obj.insert("private".to_owned(), serde_json::json!(manifest.private));
+    obj.insert(
+        "total_bytes".to_owned(),
+        serde_json::json!(manifest.total_bytes),
+    );
+    obj.insert(
+        "piece_length".to_owned(),
+        serde_json::json!(manifest.piece_length),
+    );
+    obj.insert(
+        "file_count".to_owned(),
+        serde_json::json!(manifest.file_count),
+    );
+    obj.insert(
+        "artifact_kind".to_owned(),
+        serde_json::to_value(manifest.artifact_kind)
+            .map_err(|e| CollabError::Transport(format!("artifact_kind json: {e}")))?,
+    );
+    obj.insert(
+        "digests".to_owned(),
+        serde_json::to_value(&manifest.digests)
+            .map_err(|e| CollabError::Transport(format!("digests json: {e}")))?,
+    );
+    if let Some(meta) = &manifest.torrent_meta_blake3 {
+        obj.insert("torrent_meta_blake3".to_owned(), serde_json::json!(meta));
+    }
+    srx_kernel::to_jcs(&serde_json::Value::Object(obj))
+        .map_err(|e| CollabError::Transport(format!("JCS canonicalization failed: {e}")))
+}
+
+/// Signs a blob pointer manifest using domain-separated Ed25519 `SSHSIG` armor.
+pub fn sign_blob_pointer_manifest(
+    manifest: &mut srx_proto::BlobPointerManifest,
+    signing_key: &ed25519_dalek::SigningKey,
+) -> Result<(), CollabError> {
+    use ed25519_dalek::Signer;
+    let jcs = blob_manifest_signing_jcs(manifest)?;
+    let mut payload = Vec::with_capacity(BLOB_POINTER_SIGN_DOMAIN.len() + jcs.len());
+    payload.extend_from_slice(BLOB_POINTER_SIGN_DOMAIN);
+    payload.extend_from_slice(jcs.as_bytes());
+    let sig = signing_key.sign(&payload);
+    manifest.sshsig = Some(crate::encode_sshsig_armor(&sig.to_bytes()));
+    Ok(())
+}
+
+/// Verifies a blob pointer manifest's `SSHSIG` against any key in `allowed_keys`.
+pub fn verify_blob_pointer_manifest(
+    manifest: &srx_proto::BlobPointerManifest,
+    allowed_keys: &[ed25519_dalek::VerifyingKey],
+) -> Result<(), CollabError> {
+    let op_id_hex = manifest.digests.iroh_blake3.clone();
+    let Some(armor) = manifest.sshsig.as_deref() else {
+        return Err(CollabError::SignatureInvalid { op_id_hex });
+    };
+    let sig_bytes = crate::decode_sshsig_armor(armor, &op_id_hex)?;
+    let sig = ed25519_dalek::Signature::from_bytes(&sig_bytes);
+    let jcs = blob_manifest_signing_jcs(manifest)?;
+    let mut payload = Vec::with_capacity(BLOB_POINTER_SIGN_DOMAIN.len() + jcs.len());
+    payload.extend_from_slice(BLOB_POINTER_SIGN_DOMAIN);
+    payload.extend_from_slice(jcs.as_bytes());
+    for vk in allowed_keys {
+        if !vk.is_weak() && vk.verify_strict(&payload, &sig).is_ok() {
+            return Ok(());
+        }
+    }
+    Err(CollabError::SignatureInvalid { op_id_hex })
+}
+
+/// Fails closed when a pure-v2 manifest (`btih_sha1 == None`) has zero supported fetch paths.
+pub fn check_v2_peer_wire_support(
+    manifest: &srx_proto::BlobPointerManifest,
+    has_iroh_peer: bool,
+    has_allowlisted_webseed: bool,
+    bt_enabled: bool,
+) -> Result<(), srx_proto::BlobError> {
+    if manifest.digests.btih_sha1.is_none()
+        && !has_iroh_peer
+        && !has_allowlisted_webseed
+        && !bt_enabled
+    {
+        return Err(srx_proto::BlobError::V2WirePeersUnsupported);
+    }
+    Ok(())
+}
+
+/// Strips `user:pass@`, `?query`, `#fragment`, and control/BiDi chars from URLs before logging
+/// or writing audit events (`ADR-0016`).
+pub fn sanitize_url_for_audit(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| !c.is_control() && !crate::is_invisible_format(*c))
+        .collect();
+    let without_frag = cleaned.split('#').next().unwrap_or("");
+    let without_query = without_frag.split('?').next().unwrap_or("");
+    if let Some((scheme, rest)) = without_query.split_once("://") {
+        let (authority, path) = match rest.find('/') {
+            Some(idx) => rest.split_at(idx),
+            None => (rest, ""),
+        };
+        let host_only = match authority.rfind('@') {
+            Some(idx) => &authority[idx + 1..],
+            None => authority,
+        };
+        format!("{scheme}://{host_only}{path}")
+    } else {
+        without_query.to_owned()
+    }
+}

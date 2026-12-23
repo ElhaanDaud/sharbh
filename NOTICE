@@ -44,6 +44,13 @@ Selective upstream attribution (clean-room / permissive ports):
 - Vendored zed-font-kit 0.3.0 (https://github.com/servo/font-kit,
   MIT OR Apache-2.0): modified under vendor/zed-font-kit (src/sources/fs.rs)
   to replace dirs (transitive MPL-2.0 option-ext) with pure std::env lookups.
+- iroh 1.7.0 and iroh-blobs 0.105.0 (https://github.com/n0-computer/iroh,
+  MIT OR Apache-2.0, feature-gated behind blob-iroh in crates/srx-collab):
+  authenticated QUIC peer transport and BLAKE3-verified blob streaming
+  using ring and rustls (tls-ring-ml-kem).
+- webpki-roots >= 0.26.11 (https://github.com/rustls/webpki-roots,
+  CDLA-Permissive-2.0): transitive root certificates pulled by iroh
+  and rustls-platform-verifier under deny.toml crate-scoped exception.
 
 No copyrighted ASD-STE100 Issue 9 specification text or official ASD
 dictionary files are bundled or redistributed with this repository.

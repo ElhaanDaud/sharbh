@@ -629,3 +629,58 @@ impl MappedWeightFile {
         Err(SandboxSysError::Unsupported("unsupported OS".into()))
     }
 }
+
+/// Applies a best-effort OS hint to bypass page cache for staging/sequential blob I/O (`ADR-0016`).
+///
+/// Never call on active `WeightCasStore` `mmap` seeding file descriptors.
+pub fn apply_nocache_hint(file: &std::fs::File) -> Result<(), SandboxSysError> {
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::io::AsRawFd;
+        #[allow(unsafe_code)]
+        // SAFETY: `file.as_raw_fd()` is a live open descriptor owned by `file`.
+        let rc = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_NOCACHE, 1) };
+        if rc != 0 {
+            return Err(SandboxSysError::JailFailed(format!(
+                "fcntl(F_NOCACHE) failed: {}",
+                std::io::Error::last_os_error()
+            )));
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = file;
+    Ok(())
+}
+
+/// Flushes dirty staging bytes (`fdatasync`) before requesting Linux `POSIX_FADV_DONTNEED`.
+///
+/// Never call on active `WeightCasStore` `mmap` seeding file descriptors.
+pub fn flush_and_drop_page_cache(
+    file: &std::fs::File,
+    offset: u64,
+    len: u64,
+) -> Result<(), SandboxSysError> {
+    file.sync_data()
+        .map_err(|e| SandboxSysError::JailFailed(format!("sync_data before drop: {e}")))?;
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::io::AsRawFd;
+        let off = i64::try_from(offset)
+            .map_err(|_| SandboxSysError::JailFailed("page cache offset overflow".into()))?;
+        let length = i64::try_from(len)
+            .map_err(|_| SandboxSysError::JailFailed("page cache length overflow".into()))?;
+        #[allow(unsafe_code)]
+        // SAFETY: `file.as_raw_fd()` is a live open descriptor; `off` and `length` are non-negative.
+        let rc = unsafe {
+            libc::posix_fadvise(file.as_raw_fd(), off, length, libc::POSIX_FADV_DONTNEED)
+        };
+        if rc != 0 {
+            return Err(SandboxSysError::JailFailed(format!(
+                "posix_fadvise(POSIX_FADV_DONTNEED) failed: errno {rc}"
+            )));
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (offset, len);
+    Ok(())
+}

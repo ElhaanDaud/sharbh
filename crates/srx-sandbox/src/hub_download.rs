@@ -340,9 +340,90 @@ fn open_part_file_rw_nofollow(part_path: &Path) -> Result<std::fs::File, Sandbox
     Ok(file)
 }
 
+/// Verifies whether `chunk_bytes` matches `expected_hex` using linear SHA-256 or BEP 52 Merkle hash.
+fn verify_chunk_digest(
+    chunk_bytes: &[u8],
+    expected_hex: &str,
+    bep52_piece_mode: bool,
+    context: &str,
+) -> Result<(), SandboxError> {
+    let digest: [u8; 32] = if bep52_piece_mode {
+        compute_bep52_piece_hash(chunk_bytes)
+    } else {
+        Sha256::digest(chunk_bytes).into()
+    };
+    ct_verify_sha256(digest, expected_hex, context)
+}
+
+/// `BEP 52` Merkle block size (`16 KiB`).
+pub const BEP52_BLOCK_BYTES: usize = 16 * 1024;
+
+fn sha256_pair(left: &[u8; 32], right: &[u8; 32]) -> [u8; 32] {
+    let mut h = Sha256::new();
+    h.update(left);
+    h.update(right);
+    h.finalize().into()
+}
+
+/// Computes the `BEP 52` `16 KiB`-block `SHA-256` Merkle root for one piece.
+pub fn compute_bep52_piece_hash(piece_bytes: &[u8]) -> [u8; 32] {
+    if piece_bytes.is_empty() {
+        return [0u8; 32];
+    }
+    let mut level: Vec<[u8; 32]> = piece_bytes
+        .chunks(BEP52_BLOCK_BYTES)
+        .map(|chunk| Sha256::digest(chunk).into())
+        .collect();
+    if level.len() == 1 {
+        return level[0];
+    }
+    let target_len = level.len().next_power_of_two();
+    level.resize(target_len, [0u8; 32]);
+    while level.len() > 1 {
+        let mut next = Vec::with_capacity(level.len() / 2);
+        for pair in level.as_chunks::<2>().0 {
+            next.push(sha256_pair(&pair[0], &pair[1]));
+        }
+        level = next;
+    }
+    level[0]
+}
+
+/// Reduces piece-layer `SHA-256` hashes into the full-file `BEP 52` Merkle root.
+pub fn compute_bep52_merkle_root_from_pieces(piece_hashes: &[[u8; 32]]) -> [u8; 32] {
+    if piece_hashes.is_empty() {
+        return [0u8; 32];
+    }
+    if piece_hashes.len() == 1 {
+        return piece_hashes[0];
+    }
+    let mut level = piece_hashes.to_vec();
+    let target_len = level.len().next_power_of_two();
+    level.resize(target_len, [0u8; 32]);
+    while level.len() > 1 {
+        let mut next = Vec::with_capacity(level.len() / 2);
+        for pair in level.as_chunks::<2>().0 {
+            next.push(sha256_pair(&pair[0], &pair[1]));
+        }
+        level = next;
+    }
+    level[0]
+}
+
+/// Target descriptor for an allowlisted `BEP 19` WebSeed verified with `BEP 52` Merkle hashes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebSeedBep52Target {
+    pub url: String,
+    pub expected_bytes: u64,
+    pub piece_length: u32,
+    pub piece_hashes: Vec<String>,
+    pub expected_merkle_root: String,
+}
+
 fn prepare_part_file(
     part_path: &Path,
     target: &HubDownloadTarget,
+    bep52_piece_mode: bool,
 ) -> Result<(std::fs::File, usize, u64, Sha256), SandboxError> {
     let chunk_size_u64 = u64::from(target.chunk_size);
     if let Ok(meta) = std::fs::symlink_metadata(part_path) {
@@ -380,8 +461,14 @@ fn prepare_part_file(
                         all_ok = false;
                         break;
                     }
-                    let digest: [u8; 32] = Sha256::digest(&buf).into();
-                    if ct_verify_sha256(digest, expected_chunk, "resume prefix chunk").is_err() {
+                    if verify_chunk_digest(
+                        &buf,
+                        expected_chunk,
+                        bep52_piece_mode,
+                        "resume prefix chunk",
+                    )
+                    .is_err()
+                    {
                         all_ok = false;
                         break;
                     }
@@ -461,6 +548,70 @@ pub async fn download_verified_weight(
     dest_path: &Path,
     policy: &HubDownloadPolicy,
 ) -> Result<HubDownloadResult, SandboxError> {
+    download_verified_inner(
+        target,
+        dest_path,
+        policy,
+        false,
+        Some(&target.expected_sha256),
+    )
+    .await
+}
+
+/// Streams an allowlisted `BEP 19` WebSeed over HTTPS `Range` requests, verifying every piece
+/// with `BEP 52` `16 KiB` `SHA-256` Merkle subtrees before writing to disk (`ADR-0016`).
+pub async fn download_verified_webseed(
+    target: &WebSeedBep52Target,
+    dest_path: &Path,
+    policy: &HubDownloadPolicy,
+) -> Result<HubDownloadResult, SandboxError> {
+    if !(BEP52_BLOCK_BYTES as u32..=MAX_MIRROR_CHUNK_BYTES).contains(&target.piece_length)
+        || !target.piece_length.is_power_of_two()
+    {
+        return Err(SandboxError::PolicyDenied(format!(
+            "WebSeed piece_length {} must be power of 2 in {BEP52_BLOCK_BYTES}..={MAX_MIRROR_CHUNK_BYTES}",
+            target.piece_length
+        )));
+    }
+    let expected_pieces_u64 = target
+        .expected_bytes
+        .div_ceil(u64::from(target.piece_length));
+    let expected_pieces = usize::try_from(expected_pieces_u64)
+        .map_err(|_| SandboxError::PolicyDenied("WebSeed piece count overflow".into()))?;
+    if expected_pieces == 0 || target.piece_hashes.len() != expected_pieces {
+        return Err(SandboxError::PolicyDenied(format!(
+            "WebSeed expected {expected_pieces} piece hashes, got {}",
+            target.piece_hashes.len()
+        )));
+    }
+    let mut decoded = Vec::with_capacity(expected_pieces);
+    for h in &target.piece_hashes {
+        decoded.push(decode_sha256_lower(h)?);
+    }
+    let merkle_root = compute_bep52_merkle_root_from_pieces(&decoded);
+    ct_verify_sha256(
+        merkle_root,
+        &target.expected_merkle_root,
+        "BEP 52 merkle root",
+    )?;
+
+    let adapter = HubDownloadTarget {
+        url: target.url.clone(),
+        expected_sha256: target.expected_merkle_root.clone(),
+        expected_bytes: target.expected_bytes,
+        chunk_size: target.piece_length,
+        chunk_sha256s: target.piece_hashes.clone(),
+    };
+    download_verified_inner(&adapter, dest_path, policy, true, None).await
+}
+
+async fn download_verified_inner(
+    target: &HubDownloadTarget,
+    dest_path: &Path,
+    policy: &HubDownloadPolicy,
+    bep52_piece_mode: bool,
+    expected_linear_sha256: Option<&str>,
+) -> Result<HubDownloadResult, SandboxError> {
     if let Some(ref token) = policy.auth_bearer
         && (token.is_empty()
             || token
@@ -488,7 +639,7 @@ pub async fn download_verified_weight(
     };
     let max_redirects = policy.max_redirects.min(MAX_MIRROR_REDIRECTS);
     let (mut part_file, start_chunk, mut bytes_written, mut full_hasher) =
-        prepare_part_file(&part_path, target)?;
+        prepare_part_file(&part_path, target, bep52_piece_mode)?;
 
     let mut cur_url = target.url.clone();
     let mut send_auth = policy.auth_bearer.is_some();
@@ -722,10 +873,10 @@ pub async fn download_verified_weight(
         };
 
         if let Some(expected_chunk_hex) = target.chunk_sha256s.get(chunk_idx) {
-            let chunk_digest: [u8; 32] = Sha256::digest(&chunk_bytes).into();
-            ct_verify_sha256(
-                chunk_digest,
+            verify_chunk_digest(
+                &chunk_bytes,
                 expected_chunk_hex,
+                bep52_piece_mode,
                 &format!("chunk {chunk_idx}"),
             )?;
         }
@@ -744,7 +895,12 @@ pub async fn download_verified_weight(
         )));
     }
     let full_digest: [u8; 32] = full_hasher.finalize().into();
-    ct_verify_sha256(full_digest, &target.expected_sha256, "full weight file")?;
+    let result_sha256 = if let Some(expected_linear) = expected_linear_sha256 {
+        ct_verify_sha256(full_digest, expected_linear, "full weight file")?;
+        expected_linear.to_owned()
+    } else {
+        target.expected_sha256.clone()
+    };
 
     part_file
         .sync_all()
@@ -769,7 +925,7 @@ pub async fn download_verified_weight(
 
     Ok(HubDownloadResult {
         dest_path: dest_path.to_path_buf(),
-        sha256: target.expected_sha256.clone(),
+        sha256: result_sha256,
         bytes_written,
         chunks_verified: total_chunks,
         chunks_resumed: start_chunk,

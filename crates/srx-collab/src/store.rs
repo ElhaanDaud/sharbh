@@ -104,7 +104,29 @@ CREATE TABLE IF NOT EXISTS mailbox_entries (
     expires_ns INTEGER NOT NULL,
     PRIMARY KEY (sender_node_id, epoch, seq)
 ) STRICT;
+
+CREATE TABLE IF NOT EXISTS blob_manifest_files (
+    manifest_root BLOB NOT NULL CHECK (length(manifest_root) = 32),
+    file_idx INTEGER NOT NULL CHECK (file_idx >= 0),
+    rel_path TEXT NOT NULL CHECK (length(rel_path) > 0 AND length(rel_path) <= 4096),
+    byte_len INTEGER NOT NULL CHECK (byte_len >= 0),
+    cas_digest BLOB NOT NULL CHECK (length(cas_digest) = 32),
+    torrent_meta_blake3 BLOB NULL CHECK (torrent_meta_blake3 IS NULL OR length(torrent_meta_blake3) = 32),
+    PRIMARY KEY (manifest_root, file_idx)
+) STRICT;
 "#;
+
+/// Persisted file-tree row in `srx-collab.db` supporting deterministic `.torrent` export
+/// and multi-file `srx-sys::NativeCowClone` checkout (`ADR-0016`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlobManifestFileRow {
+    pub manifest_root: [u8; 32],
+    pub file_idx: u32,
+    pub rel_path: String,
+    pub byte_len: u64,
+    pub cas_digest: [u8; 32],
+    pub torrent_meta_blake3: Option<[u8; 32]>,
+}
 
 /// Single-writer `srx-collab.db` WAL database storing CRDT snapshots, COBs, peers, and mailboxes.
 pub struct CollabDb {
@@ -394,7 +416,114 @@ impl CollabDb {
         }
     }
 
-    /// Counts user tables in `srx-collab.db` (`4` tables expected).
+    /// Replaces the persisted file-tree rows for one `manifest_root` atomically (`ADR-0016`).
+    pub fn put_blob_manifest_files(&self, rows: &[BlobManifestFileRow]) -> Result<(), CollabError> {
+        let Some(first) = rows.first() else {
+            return Err(CollabError::Storage(
+                "blob manifest file list must not be empty".to_owned(),
+            ));
+        };
+        let root = first.manifest_root;
+        for row in rows {
+            if row.manifest_root != root {
+                return Err(CollabError::Storage(
+                    "all blob manifest rows must share one manifest_root".to_owned(),
+                ));
+            }
+            let _ = crate::bencode::validate_torrent_rel_path(&row.rel_path)?;
+        }
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| CollabError::Storage(format!("begin put_blob_manifest_files: {e}")))?;
+        tx.execute(
+            "DELETE FROM blob_manifest_files WHERE manifest_root = ?1",
+            params![root.as_slice()],
+        )
+        .map_err(|e| CollabError::Storage(format!("clear blob_manifest_files: {e}")))?;
+        for row in rows {
+            let byte_len_i = i64::try_from(row.byte_len)
+                .map_err(|_| CollabError::Storage("byte_len exceeds i64".to_owned()))?;
+            let meta_slice = row.torrent_meta_blake3.as_ref().map(<[u8; 32]>::as_slice);
+            tx.execute(
+                "INSERT INTO blob_manifest_files (
+                    manifest_root, file_idx, rel_path, byte_len, cas_digest, torrent_meta_blake3
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    row.manifest_root.as_slice(),
+                    i64::from(row.file_idx),
+                    row.rel_path,
+                    byte_len_i,
+                    row.cas_digest.as_slice(),
+                    meta_slice,
+                ],
+            )
+            .map_err(|e| CollabError::Storage(format!("insert blob_manifest_files: {e}")))?;
+        }
+        tx.commit()
+            .map_err(|e| CollabError::Storage(format!("commit put_blob_manifest_files: {e}")))?;
+        Ok(())
+    }
+
+    /// Lists persisted file-tree rows for `manifest_root` ordered by `file_idx ASC`.
+    pub fn list_blob_manifest_files(
+        &self,
+        manifest_root: &[u8; 32],
+    ) -> Result<Vec<BlobManifestFileRow>, CollabError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT manifest_root, file_idx, rel_path, byte_len, cas_digest, torrent_meta_blake3
+                 FROM blob_manifest_files
+                 WHERE manifest_root = ?1
+                 ORDER BY file_idx ASC",
+            )
+            .map_err(|e| CollabError::Storage(format!("prepare list_blob_manifest_files: {e}")))?;
+        let rows = stmt
+            .query_map(params![manifest_root.as_slice()], |r| {
+                let root_v: Vec<u8> = r.get(0)?;
+                let idx: i64 = r.get(1)?;
+                let rel_path: String = r.get(2)?;
+                let byte_len: i64 = r.get(3)?;
+                let cas_v: Vec<u8> = r.get(4)?;
+                let meta_v: Option<Vec<u8>> = r.get(5)?;
+                Ok((root_v, idx, rel_path, byte_len, cas_v, meta_v))
+            })
+            .map_err(|e| CollabError::Storage(format!("query list_blob_manifest_files: {e}")))?;
+        let mut out = Vec::new();
+        for item in rows {
+            let (root_v, idx, rel_path, byte_len, cas_v, meta_v) =
+                item.map_err(|e| CollabError::Storage(format!("row blob_manifest_files: {e}")))?;
+            let mr: [u8; 32] = root_v
+                .try_into()
+                .map_err(|_| CollabError::Storage("invalid manifest_root len".to_owned()))?;
+            let cd: [u8; 32] = cas_v
+                .try_into()
+                .map_err(|_| CollabError::Storage("invalid cas_digest len".to_owned()))?;
+            let meta = match meta_v {
+                Some(b) => Some(
+                    b.try_into()
+                        .map_err(|_| CollabError::Storage("invalid meta digest len".to_owned()))?,
+                ),
+                None => None,
+            };
+            let file_idx = u32::try_from(idx)
+                .map_err(|_| CollabError::Storage("invalid file_idx".to_owned()))?;
+            let byte_len_u = u64::try_from(byte_len)
+                .map_err(|_| CollabError::Storage("invalid byte_len".to_owned()))?;
+            out.push(BlobManifestFileRow {
+                manifest_root: mr,
+                file_idx,
+                rel_path,
+                byte_len: byte_len_u,
+                cas_digest: cd,
+                torrent_meta_blake3: meta,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Counts user tables in `srx-collab.db` (`5` tables expected).
     pub fn table_count(&self) -> Result<usize, CollabError> {
         let conn = self.lock()?;
         let count: i64 = conn

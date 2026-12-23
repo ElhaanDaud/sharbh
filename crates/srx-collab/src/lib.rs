@@ -5,8 +5,11 @@
 //! WAN framing, blind mailboxes, `/teleport` manifests, and `W-13` offline sync replay
 //! (`specs/collab.md` §2.2, `FF-105`, `FF-131`).
 
+pub mod bencode;
 pub mod cob;
 pub mod crdt;
+#[cfg(feature = "blob-iroh")]
+pub mod iroh;
 pub mod live;
 pub mod mesh;
 pub mod plan;
@@ -37,21 +40,26 @@ pub use live::{
     reject_zed_cloud_endpoint,
 };
 pub use mesh::{
-    DEFAULT_MAILBOX_TTL_NS, DEFAULT_TRANSFER_TTL_NS, LocalAvRoomTransport, LocalMeshTransport,
-    MAX_MAILBOX_ENTRIES_PER_PEER, MAX_TRANSFER_TTL_NS, MAX_WAN_FRAME_BYTES, SdpGlareRole,
-    SignedSdpOffer, WAN_FRAME_MAGIC, WAN_HEADER_LEN, WAN_PROTO_MAJOR, WAN_PROTO_MINOR, WanFrame,
-    resolve_sdp_glare, sign_sdp_offer, sign_transfer_manifest, validate_proxy_url,
-    verify_sdp_offer, verify_transfer_manifest,
+    DEFAULT_MAILBOX_TTL_NS, DEFAULT_TRANSFER_TTL_NS, HaveBlobMessage, HaveBlobRateLimiter,
+    LocalAvRoomTransport, LocalMeshTransport, MAX_HAVE_BLOB_PER_MIN, MAX_MAILBOX_ENTRIES_PER_PEER,
+    MAX_TRANSFER_TTL_NS, MAX_WAN_FRAME_BYTES, SdpGlareRole, SignedSdpOffer, WAN_FRAME_MAGIC,
+    WAN_HEADER_LEN, WAN_PROTO_MAJOR, WAN_PROTO_MINOR, WanFrame, resolve_sdp_glare, sign_sdp_offer,
+    sign_transfer_manifest, validate_proxy_url, verify_sdp_offer, verify_transfer_manifest,
 };
 pub use plan::{
     MAX_HOT_PROSE_SHARDS, MAX_PLAN_SHARD_BYTES, MAX_TOTAL_PLAN_SHARDS, PlanCrEdge, PlanCrNode,
     PlanShardIndex,
 };
 pub use soak::{CollabSoakStats, MAX_COLLAB_SOAK_CYCLES, run_collab_soak_cycles};
-pub use store::{CollabDb, KernelOfflineSyncReplay, MAX_COLLAB_SNAPSHOT_BYTES};
+pub use store::{
+    BlobManifestFileRow, CollabDb, KernelOfflineSyncReplay, MAX_COLLAB_SNAPSHOT_BYTES,
+};
 pub use swarm::{
     DEFAULT_PIECE_LENGTH, DiscoveryPolicy, LocalBlobSwarm, MAX_PIECE_LENGTH, MAX_SWARM_CAS_ENTRIES,
-    MAX_TORRENT_POINTER_BYTES, MIN_PIECE_LENGTH, compute_bep52_merkle_root,
+    MAX_TORRENT_POINTER_BYTES, MIN_PIECE_LENGTH, blob_manifest_signing_jcs,
+    check_v2_peer_wire_support, compute_bep52_merkle_root, encode_blob_pointer_toml,
+    parse_blob_pointer_toml, sanitize_url_for_audit, sign_blob_pointer_manifest,
+    verify_blob_pointer_manifest,
 };
 
 /// Opaque Ed25519 peer identity mapped to `Cedar` `Srx::Peer` entities.

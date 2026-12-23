@@ -23,9 +23,10 @@ pub use broker::{
 };
 #[cfg(feature = "proxy")]
 pub use hub_download::{
-    HubDownloadPolicy, HubDownloadResult, HubDownloadTarget, HubFetchResult, HubFetchTarget,
-    MAX_MIRROR_CHUNK_BYTES, MAX_MIRROR_REDIRECTS, MAX_MIRROR_RESPONSE_HEADER_BYTES,
-    download_hub_artifact, download_verified_weight,
+    BEP52_BLOCK_BYTES, HubDownloadPolicy, HubDownloadResult, HubDownloadTarget, HubFetchResult,
+    HubFetchTarget, MAX_MIRROR_CHUNK_BYTES, MAX_MIRROR_REDIRECTS, MAX_MIRROR_RESPONSE_HEADER_BYTES,
+    WebSeedBep52Target, compute_bep52_merkle_root_from_pieces, compute_bep52_piece_hash,
+    download_hub_artifact, download_verified_webseed, download_verified_weight,
 };
 
 pub use preview::{LoopbackPreviewProxy, MAX_PREVIEW_ROUTES, PREVIEW_COOKIE_NAME};

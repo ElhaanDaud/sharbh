@@ -589,7 +589,7 @@ fn clb_07_08_mesh_mailboxes_teleport_and_sdp_glare() -> Result<(), Box<dyn std::
 #[test]
 fn w_13_collab_db_and_kernel_offline_sync_replay() -> Result<(), Box<dyn std::error::Error>> {
     let db = CollabDb::open_in_memory()?;
-    assert_eq!(db.table_count()?, 4);
+    assert_eq!(db.table_count()?, 5);
     db.save_snapshot("doc-a", b"snap-v1", 100)?;
     assert_eq!(db.load_snapshot("doc-a")?, Some(b"snap-v1".to_vec()));
     db.upsert_peer(&[0x01; 32], "macbook", "DesktopGui", false, 100)?;

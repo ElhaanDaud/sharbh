@@ -11,8 +11,8 @@ mod sbpl;
 
 pub use env::{is_blocked_env_key, scrub_child_env};
 pub use memory::{
-    MappedWeightFile, available_memory_bytes, current_euid, listener_pid_for_port, proc_pidpath,
-    total_memory_bytes,
+    MappedWeightFile, apply_nocache_hint, available_memory_bytes, current_euid,
+    flush_and_drop_page_cache, listener_pid_for_port, proc_pidpath, total_memory_bytes,
 };
 pub use probe::{HostSandboxProbe, probe_host_sandbox};
 #[cfg(all(target_os = "linux", feature = "jail"))]

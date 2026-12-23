@@ -636,3 +636,51 @@ impl AvRoomTransport for LocalAvRoomTransport {
         Ok(())
     }
 }
+
+/// Maximum `HaveBlob(root)` control messages accepted per peer per 60-second window (`ADR-0016`).
+pub const MAX_HAVE_BLOB_PER_MIN: usize = 4;
+const HAVE_BLOB_WINDOW_NS: i64 = 60 * 1_000_000_000;
+
+/// Direct pinned `HashSeq` root advertisement exchanged on active `srx-collab` room streams.
+///
+/// Replaces room-scoped Bloom-filter gossip (`ADR-0016`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HaveBlobMessage {
+    pub root_blake3: [u8; 32],
+    pub total_bytes: u64,
+    pub sender_node_id: [u8; 32],
+    pub sent_ns: i64,
+}
+
+/// Sliding-window rate limiter capping `HaveBlob` control messages at `4 req/min/peer`.
+#[derive(Default)]
+pub struct HaveBlobRateLimiter {
+    windows: Mutex<BTreeMap<[u8; 32], Vec<i64>>>,
+}
+
+impl HaveBlobRateLimiter {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Records one `HaveBlob` message from `peer_node_id` at `now_ns`, returning `false` when limited.
+    pub fn check_and_record(
+        &self,
+        peer_node_id: [u8; 32],
+        now_ns: i64,
+    ) -> Result<bool, CollabError> {
+        let mut map = self
+            .windows
+            .lock()
+            .map_err(|_| CollabError::Storage("have_blob limiter poisoned".to_owned()))?;
+        let history = map.entry(peer_node_id).or_default();
+        let cutoff = now_ns.saturating_sub(HAVE_BLOB_WINDOW_NS);
+        history.retain(|ts| *ts > cutoff);
+        if history.len() >= MAX_HAVE_BLOB_PER_MIN {
+            return Ok(false);
+        }
+        history.push(now_ns);
+        Ok(true)
+    }
+}

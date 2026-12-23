@@ -26,6 +26,7 @@ fn srx_collab_db_schema_frozen() {
         .filter_map(Result::ok)
         .collect();
     let expected: BTreeSet<String> = [
+        "blob_manifest_files",
         "crdt_snapshots",
         "cob_ops",
         "peer_identities",

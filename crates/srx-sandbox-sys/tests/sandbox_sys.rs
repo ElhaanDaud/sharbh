@@ -142,6 +142,24 @@ fn spawn_and_terminate_process_group() -> Result<(), Box<dyn std::error::Error>>
     Ok(())
 }
 
+#[test]
+fn page_cache_bypass_hints_succeed_on_temp_file() -> Result<(), Box<dyn std::error::Error>> {
+    use std::io::Write;
+    let path = std::env::temp_dir().join(format!("srx-nocache-{}.tmp", std::process::id()));
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(true)
+        .read(true)
+        .write(true)
+        .open(&path)?;
+    srx_sandbox_sys::apply_nocache_hint(&file)?;
+    file.write_all(b"sharbh-staging-test")?;
+    srx_sandbox_sys::flush_and_drop_page_cache(&file, 0, 19)?;
+    drop(file);
+    let _ = std::fs::remove_file(&path);
+    Ok(())
+}
+
 #[cfg(unix)]
 #[test]
 fn euid_and_mapped_weight_file_work() -> Result<(), Box<dyn std::error::Error>> {
