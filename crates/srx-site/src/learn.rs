@@ -382,13 +382,26 @@ pub fn render_games_arcade(
     breadcrumb_prefix: &str,
 ) -> String {
     let total_rounds: usize = scenarios.iter().map(|s| s.rounds.len()).sum();
+    let base = games_base.trim_end_matches('/');
     format!(
         "<p class=\"breadcrumb\">{breadcrumb_prefix}Games</p>\n\
-<div class=\"eyebrow\">{} PURE-CSS ARCADE &middot; 0 B JS &middot; 0 B WASM</div>\n\
+<div class=\"eyebrow\">{} SHARBH TRINITY ARCADE &middot; SCOPED WEBGL2 + PURE-CSS FALLBACK</div>\n\
 <h1>Interactive Sharbh Simulators</h1>\n\
-<p class=\"lead\">Operate a live Cedar Firewall Console, 6-stage Token Compressor, 3-axis Trishula Control Deck, and CAS <code>/undo</code> Time-Machine across <strong>{total_rounds} rounds</strong>.</p>\n{}",
+<p class=\"lead\">Operate a live Cedar Firewall Console, 6-stage Token Compressor, 3-axis Trishula Control Deck, and CAS <code>/undo</code> Time-Machine across <strong>{total_rounds} rounds</strong>.</p>\n{}\
+<section class=\"trinity-arcades\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRINITY 3D WEBGL2 ARCADES</div><h2>Play Across All Three Repositories</h2></div></div>\n\
+<div class=\"grid grid-3\">\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">SHARBH ADE &middot; sr / srx</div><h3>CEDAR: BREACH</h3><p class=\"muted\">Defend an agent sandbox against secret leaks, DNS-rebind SSRF, and voice traps across 3 lanes.</p></div><span class=\"card-foot\">Launch CEDAR: BREACH {}</span></a>\n\
+<a class=\"card-link\" href=\"https://shulni.sharbh.dev/learn/effects/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHULNI COMPILER &middot; sn / .sn</div><h3>EFFECT: BREAKER</h3><p class=\"muted\">Triage sorted effect rows, RP2350 SRAM ceilings, affine Secret handles, and RCT/APT entropy drift.</p></div><span class=\"card-foot\">shulni.sharbh.dev/learn/effects/ {}</span></a>\n\
+<a class=\"card-link\" href=\"https://prangri.sharbh.dev/play/capsule/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">PRANGRI TOOLKIT &middot; pg</div><h3>CAPSULE: OCCLUDE</h3><p class=\"muted\">Defend SafetyCapsuleCard against clipboard spoofs, clickjack veils, contrast drift, and idle timers.</p></div><span class=\"card-foot\">prangri.sharbh.dev/play/capsule/ {}</span></a>\n\
+</div>\n\
+</section>\n",
         icon("gamepad-2"),
-        render_game_cards(scenarios, href, games_base)
+        render_game_cards(scenarios, href, games_base),
+        href(&format!("{base}/cedar/")),
+        icon("arrow-right"),
+        icon("arrow-right"),
+        icon("arrow-right"),
     )
 }
 

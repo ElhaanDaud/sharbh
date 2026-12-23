@@ -1121,3 +1121,26 @@ fn markdown_hardening_blocks_c1_bidi_backslash_and_attr_spoofing() {
         "valid nested relative brand asset must rewrite: {good_nested}"
     );
 }
+
+#[test]
+fn learn_play_hub_links_trinity_arcades() {
+    let root = repo_root();
+    let out = temp_dir("trinity-arcades");
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root,
+        out: out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        arcade_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("build_site failed: {e}"));
+    let html = fs::read_to_string(out.join("learn/play/index.html"))
+        .unwrap_or_else(|e| panic!("read learn/play/index.html failed: {e}"));
+    assert!(html.contains("https://shulni.sharbh.dev/learn/effects/"));
+    assert!(html.contains("https://prangri.sharbh.dev/play/capsule/"));
+    assert!(html.contains("/learn/play/cedar/"));
+    let _ = fs::remove_dir_all(&out);
+}
