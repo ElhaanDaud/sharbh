@@ -327,7 +327,7 @@ fn page_shell_compact(
     }
     mobile_links.push_str(
         "<a href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\">Prangri (GUI)</a>\
-<a href=\"https://shulni.sharbh.dev/\" rel=\"noopener noreferrer\">Shulni (.sn)</a>",
+<a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni (.sn)</a>",
     );
     mobile_links.push_str(
         "<a href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\">GitHub Source</a>",
@@ -401,7 +401,7 @@ fn page_shell_compact(
 <main id=\"content\"><div class=\"container\">\n{body_html}\n</div></main>\n\
 <footer class=\"site-footer\"><div class=\"footer-bottom\"><div class=\"footer-inner\">\
 <span><strong>SHARBH</strong> v{} &middot; <code>{}</code> &middot; Apache-2.0 License</span>\
-<span class=\"nowrap\"><a href=\"{}\">{}</a> &middot; <a href=\"{}\">Docs</a> &middot; <a href=\"https://sharbh.dev/\">sharbh.dev</a> &middot; <a href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\">Prangri</a> &middot; <a href=\"https://shulni.sharbh.dev/\" rel=\"noopener noreferrer\">Shulni</a></span>\
+<span class=\"nowrap\"><a href=\"{}\">{}</a> &middot; <a href=\"{}\">Docs</a> &middot; <a href=\"https://sharbh.dev/\">sharbh.dev</a> &middot; <a href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\">Prangri</a> &middot; <a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni</a></span>\
 </div></div></footer>\n</body>\n</html>\n",
         html_escape(&page_title),
         html_escape(description),
@@ -495,7 +495,7 @@ fn page_shell(
     }
     mobile_links.push_str(
         "<a href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\">Prangri (GUI)</a>\
-<a href=\"https://shulni.sharbh.dev/\" rel=\"noopener noreferrer\">Shulni (.sn)</a>",
+<a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni (.sn)</a>",
     );
     mobile_links.push_str(
         "<a href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\">GitHub Source</a>",
@@ -643,7 +643,7 @@ fn page_shell(
 {footer_labs_li}\
 {footer_investors_li}\
 <li><a href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\">Prangri (GUI)</a></li>\
-<li><a href=\"https://shulni.sharbh.dev/\" rel=\"noopener noreferrer\">Shulni (.sn)</a></li>\
+<li><a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni (.sn)</a></li>\
 <li><a href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\">GitHub Source</a></li>\
 <li><a href=\"{}\">llms.txt</a></li>\
 <li><a href=\"{}\">RSS Changelog</a></li>\
@@ -1128,7 +1128,7 @@ fn build_llms_txt(data: &SiteData, p: &DocPrefix, resolver: &UrlResolver) -> Str
             resolver.canonical(&format!("{}/{}/", p.adr, d.slug))
         ));
     }
-    llms.push_str("\n## Sharbh Trinity Websites\n- [Sharbh (sharbh.dev)](https://sharbh.dev/)\n- [Prangri (prangri.sharbh.dev)](https://prangri.sharbh.dev/)\n- [Shulni (shulni.sharbh.dev)](https://shulni.sharbh.dev/)\n");
+    llms.push_str("\n## Sharbh Trinity Websites\n- [Sharbh (sharbh.dev)](https://sharbh.dev/)\n- [Prangri (prangri.sharbh.dev)](https://prangri.sharbh.dev/)\n- [Shulni (shulni.dev)](https://shulni.dev/)\n");
     llms
 }
 
@@ -1699,9 +1699,9 @@ fn build_website(
 <section class=\"reveal-card\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRINITY</div><h2>Three Repositories, Clear Boundaries</h2></div><a class=\"btn\" href=\"{}\">Brand &amp; Tokens {}</a></div>\n\
 <div class=\"trinity-90-10 reveal-item\">\
-<div class=\"card card--active\"><div><div class=\"eyebrow\">ACT-1 PRODUCT &middot; sr / srx (Primary Focus)</div><h3>Sharbh</h3><p class=\"muted\">Local-first pure-Rust runtime, PTY multiplexer, OS sandbox, and Cedar policy gate. Track A stays permanently in stable Rust.</p></div><span class=\"card-foot\">sharbh.dev</span></div>\
-<a class=\"card-link\" href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHARBH LABS &middot; ACT-2 R&amp;D &middot; pn</div><h3>Prangri</h3><p class=\"muted\">Gated Shulni-exclusive (.sn) UI toolkit and 512 MiB SBC framebuffer engine (ADR-0003); zero Track A Cargo edges.</p></div><span class=\"card-foot\">prangri.sharbh.dev {}</span></a>\
-<a class=\"card-link\" href=\"https://shulni.sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHARBH LABS &middot; ACT-2 R&amp;D &middot; sn / .sn</div><h3>Shulni</h3><p class=\"muted\">Gated edge/SBC systems language and strict ISO C11 bootstrap compiler (ADR-0009); zero Track A Cargo edges.</p></div><span class=\"card-foot\">shulni.sharbh.dev {}</span></a>\
+<div class=\"card card--active\"><div><div class=\"eyebrow\">ACT-1 PRODUCT &middot; sr / srx (Primary Focus)</div><h3>Sharbh</h3><p class=\"muted\">Sharbh runs local code agents across six native surfaces with Cedar policies and OS sandboxes. Track A stays permanently in stable Rust per ADR-0009.</p></div><span class=\"card-foot\">sharbh.dev</span></div>\
+<a class=\"card-link\" href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHARBH LABS &middot; ACT-2 R&amp;D &middot; pn</div><h3>Prangri</h3><p class=\"muted\">Prangri renders UI for desktop, web, TV, and 512 MiB boards behind StranglerSeam. All runtime code targets Shulni (.sn) exclusively per ADR-0003.</p></div><span class=\"card-foot\">prangri.sharbh.dev {}</span></a>\
+<a class=\"card-link\" href=\"https://shulni.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHARBH LABS &middot; ACT-2 R&amp;D &middot; sn / .sn</div><h3>Shulni</h3><p class=\"muted\">Shulni compiles explicit effects and lexical arenas to strict ISO C11 and WASI 0.3. It powers Prangri UIs, constrained boards, MCUs, and local AI workflows.</p></div><span class=\"card-foot\">shulni.dev {}</span></a>\
 </div>\n\
 </section>\n\
 <section id=\"verify-locally\" class=\"reveal-card\">\n\
@@ -2094,7 +2094,7 @@ fn build_website(
 <h2>Gated Act-2 Submodules</h2>\n\
 <div class=\"grid grid-2\">\n\
 <article class=\"card\"><h3>Prangri (<code>pn</code>)</h3><p class=\"muted\"><code>SharbhDev/prangri</code> &mdash; Shulni-exclusive (<code>.sn</code>) UI toolkit (<code>ADR-0003</code>) and <code>512 MiB</code> SBC framebuffer engine across <code>20</code> gates. Zero Track A Cargo edges.</p><p><a class=\"btn\" href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\">prangri.sharbh.dev {}</a></p></article>\n\
-<article class=\"card\"><h3>Shulni (<code>sn</code> / <code>.sn</code>)</h3><p class=\"muted\"><code>SharbhDev/shulni</code> &mdash; edge and MCU systems language with strict ISO C11 bootstrap lowering (<code>ADR-0009</code>, <code>G0</code>&ndash;<code>G17</code>). Zero Track A Cargo edges.</p><p><a class=\"btn\" href=\"https://shulni.sharbh.dev/\" rel=\"noopener noreferrer\">shulni.sharbh.dev {}</a></p></article>\n\
+<article class=\"card\"><h3>Shulni (<code>sn</code> / <code>.sn</code>)</h3><p class=\"muted\"><code>SharbhDev/shulni</code> &mdash; Shulni compiles explicit effects and lexical arenas to strict ISO C11 and <code>WASI 0.3</code>. It powers Prangri UIs, constrained boards, MCUs, and local AI workflows (<code>ADR-0009</code>, <code>G0</code>&ndash;<code>G17</code>). Zero Track A Cargo edges.</p><p><a class=\"btn\" href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">shulni.dev {}</a></p></article>\n\
 </div>\n\
 <h2>Wave 0 Stop-Loss and Tri-State Gates</h2>\n\
 <div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Gate</th><th>Scope</th><th>Strict Runner Command</th><th>Tri-State Output</th></tr></thead><tbody>\

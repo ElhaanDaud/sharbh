@@ -211,6 +211,9 @@ fn print_usage() {
     );
     println!("  check             Run cargo check on shulni workspace (sn-base, sn-sys, srx-sn)");
     println!(
+        "  messaging-parity  Verify byte-identical Trinity descriptions across brand/messaging.yaml files"
+    );
+    println!(
         "  test              Verify .srx/c11-toolchains.yaml digests and run shulni workspace tests"
     );
     println!(
@@ -247,6 +250,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
     match sub {
         "check" => {
             let _ = require_submodule_file(repo_root, SHULNI_WORKSPACE_MANIFEST, "shulni")?;
+            verify_trinity_messaging_parity(repo_root)?;
             run_cargo(
                 repo_root,
                 &[
@@ -257,6 +261,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
                 ],
             )
         }
+        "messaging-parity" => verify_trinity_messaging_parity(repo_root),
         "test" => {
             verify_toolchain_manifest(repo_root)?;
             let _ = require_submodule_file(repo_root, SHULNI_WORKSPACE_MANIFEST, "shulni")?;
@@ -287,6 +292,80 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
             Err(format!("Unknown sn subcommand '{other}'."))
         }
     }
+}
+
+fn unquote_messaging_value(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.len() >= 2 && trimmed.starts_with('"') && trimmed.ends_with('"') {
+        trimmed[1..trimmed.len() - 1]
+            .replace("\\\"", "\"")
+            .replace("\\\\", "\\")
+    } else if trimmed.len() >= 2 && trimmed.starts_with('\'') && trimmed.ends_with('\'') {
+        trimmed[1..trimmed.len() - 1].to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+fn parse_trinity_block(
+    yaml: &str,
+    label: &str,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let mut map = std::collections::BTreeMap::new();
+    let mut in_trinity = false;
+    for line in yaml.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let indent = line.len() - line.trim_start().len();
+        if indent == 0 {
+            in_trinity = trimmed == "trinity:";
+            continue;
+        }
+        if in_trinity && let Some((k, v)) = trimmed.split_once(':') {
+            map.insert(k.trim().to_owned(), unquote_messaging_value(v));
+        }
+    }
+    for key in ["sharbh", "shulni", "prangri"] {
+        if !map.get(key).is_some_and(|v| !v.is_empty()) {
+            return Err(format!("{label}: missing required key 'trinity.{key}'."));
+        }
+    }
+    Ok(map)
+}
+
+pub fn verify_trinity_messaging_parity(repo_root: &Path) -> Result<(), String> {
+    let root_rel = "brand/messaging.yaml";
+    let root_path = repo_root.join(root_rel);
+    let root_raw =
+        fs::read_to_string(&root_path).map_err(|e| format!("Failed reading '{root_rel}': {e}"))?;
+    let expected = parse_trinity_block(&root_raw, root_rel)?;
+
+    let mut checked = 1usize;
+    for sub in ["shulni", "prangri"] {
+        let sub_dir = repo_root.join(sub);
+        let sub_manifest = sub_dir.join("brand/messaging.yaml");
+        if !sub_dir.join("Cargo.toml").is_file() {
+            continue;
+        }
+        let label = format!("{sub}/brand/messaging.yaml");
+        let raw = fs::read_to_string(&sub_manifest)
+            .map_err(|e| format!("Failed reading '{label}': {e}"))?;
+        let actual = parse_trinity_block(&raw, &label)?;
+        for key in ["sharbh", "shulni", "prangri"] {
+            if expected.get(key) != actual.get(key) {
+                return Err(format!(
+                    "Trinity messaging drift in '{label}' key 'trinity.{key}': expected {:?}, got {:?}.",
+                    expected.get(key),
+                    actual.get(key)
+                ));
+            }
+        }
+        checked += 1;
+    }
+    println!("OK: Trinity messaging parity verified across {checked} manifest(s).");
+    Ok(())
 }
 
 fn run_cargo(repo_root: &Path, args: &[&str]) -> Result<(), String> {
@@ -2518,6 +2597,33 @@ tasks:
         assert!(res_strict.err().is_some_and(
             |e| e.contains("Blocked_MissingPrereq") && e.contains("/dev/dri/card0 absent")
         ));
+    }
+
+    #[test]
+    fn trinity_messaging_parity_passes_on_match_and_fails_on_drift() -> Result<(), String> {
+        let base = std::env::temp_dir().join(format!(
+            "srx-trinity-parity-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let matching = "trinity:\n  sharbh: \"S\"\n  shulni: \"L\"\n  prangri: \"P\"\n";
+        let drifted = "trinity:\n  sharbh: \"S\"\n  shulni: \"DIFFERENT\"\n  prangri: \"P\"\n";
+        fs::create_dir_all(base.join("brand")).map_err(|e| e.to_string())?;
+        fs::create_dir_all(base.join("shulni/brand")).map_err(|e| e.to_string())?;
+        fs::write(base.join("brand/messaging.yaml"), matching).map_err(|e| e.to_string())?;
+        fs::write(base.join("shulni/Cargo.toml"), "[workspace]\n").map_err(|e| e.to_string())?;
+        fs::write(base.join("shulni/brand/messaging.yaml"), matching).map_err(|e| e.to_string())?;
+        assert!(verify_trinity_messaging_parity(&base).is_ok());
+
+        fs::write(base.join("shulni/brand/messaging.yaml"), drifted).map_err(|e| e.to_string())?;
+        let err = verify_trinity_messaging_parity(&base)
+            .err()
+            .unwrap_or_default();
+        assert!(err.contains("Trinity messaging drift"), "unexpected: {err}");
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
     }
 
     #[test]

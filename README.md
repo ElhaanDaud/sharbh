@@ -197,8 +197,8 @@ Sharbh uses a strict two-track boundary ([ADR-0009](./adr/0009-shulini.md)). Tra
 | Track / Wing | Repository | Role |
 | :--- | :--- | :--- |
 | **Track A (Center)** | [`SharbhDev/sharbh`](https://github.com/SharbhDev/sharbh) | `44`-crate pure-Rust ADE kernel, six surfaces, policy gate, and verification suite. |
-| **Track B (Right Wing)** | [`SharbhDev/shulni`](https://github.com/SharbhDev/shulni) | **Shulni (`sn` / `.sn`)** systems and AI-native language with strict ISO C11 backend (`G0`–`G17`). |
-| **Track B (Left Wing)** | [`SharbhDev/prangri`](https://github.com/SharbhDev/prangri) | **Prangri (`pn`)** Shulni-exclusive (`.sn`) GPU and low-memory `srx-sbc` GUI toolkit (`ADR-0003`, `10` Rust oracle crates, `20` gates). |
+| **Track B (Right Wing)** | [`SharbhDev/shulni`](https://github.com/SharbhDev/shulni) | **Shulni (`sn` / `.sn`)** systems and UI language compiling explicit effects and lexical arenas to ISO C11 and `WASI 0.3` ([shulni.dev](https://shulni.dev/), `G0`–`G17`). |
+| **Track B (Left Wing)** | [`SharbhDev/prangri`](https://github.com/SharbhDev/prangri) | **Prangri (`pn`)** Shulni-exclusive (`.sn`) UI toolkit for desktop, web, TV, and `512 MiB` SBCs behind `StranglerSeam` (`ADR-0003`, `10` Rust oracle crates, `20` gates). |
 
 <details>
 <summary><strong>Component Memory Budgets (16 GB Host Targets)</strong></summary>
@@ -337,7 +337,7 @@ In classical Indian iconography, **Sharabha** is an eight-armed winged guardian 
   <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trinity panoramic banner showing emerald-green winged Shulni on the viewer-left, marbled emerald-sapphire Sharbh at the center apex, and cosmic sapphire-blue winged Prangri on the viewer-right" width="100%" />
 </p>
 
-The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center) with two wing repositories: [**Prangri**](https://prangri.sharbh.dev/) ([GitHub](https://github.com/SharbhDev/prangri), `pn`, left wing), a Shulni-exclusive (`.sn`) GPU GUI toolkit, and [**Shulni**](https://shulni.sharbh.dev/) ([GitHub](https://github.com/SharbhDev/shulni), `sn` / `.sn`, right wing), a systems and AI-native programming language. See [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) for asset standards and [brand/social/README.md](./brand/social/README.md) for platform brand kits.
+The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center) with two wing repositories: [**Prangri**](https://prangri.sharbh.dev/) ([GitHub](https://github.com/SharbhDev/prangri), `pn`, left wing), a Shulni-exclusive (`.sn`) UI toolkit per `ADR-0003`, and [**Shulni**](https://shulni.dev/) ([GitHub](https://github.com/SharbhDev/shulni), `sn` / `.sn`, right wing), a systems and UI language emitting strict ISO C11 and `WASI 0.3`. See [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) for asset standards and [brand/social/README.md](./brand/social/README.md) for platform brand kits.
 
 ---
 
