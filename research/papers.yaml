@@ -1,3 +1,30 @@
+- id: 2612.37651v1
+  canonical_id: arxiv:2612.37651
+  channel: arxiv
+  title: "PurpAgent: Integrating Security Reasoning into Coding Agents"
+  authors:
+    - Yifeng Ding
+    - Zhe Wang
+    - Haoyu Zhai
+    - Xinzhuo Li
+    - Xiaona Zhou
+    - Ismini Lourentzou
+    - Lingming Zhang
+    - Gang Wang
+  published: 2026-12-22
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.CR
+  abs_url: https://arxiv.org/abs/2612.37651v1
+  pdf_url: https://arxiv.org/pdf/2612.37651v1
+  doi: null
+  domain: agents
+  subdomain: security-reasoning
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-agent, srx-sandbox"
+  summary: PurpAgent Harness turns repository evidence into explicit security obligations that guide checks and repair inside the coding trajectory. Mutual supervised fine-tuning trains one 27B model for both builder and review roles.
 - id: 10.1145/3796507
   canonical_id: doi:10.1145/3796507
   channel: doi
@@ -836,6 +863,29 @@
   relation: threat
   sharbh_components: "srx-kernel, srx-store, srx-verify"
   summary: "PromptCrash maps syscalls to tool calls to test crash consistency in coding agents, finding 185 crash bugs across Claude Code and Codex workflows."
+- id: 2612.06202v1
+  canonical_id: arxiv:2612.06202
+  channel: arxiv
+  title: "Compose: Orchestrating Coding Agents for Large-Scale Multi-Repository Code Migrations"
+  authors:
+    - Pantazis Deligiannis
+    - Rahee Ghosh Peshawaria
+    - Gabriela Martinez Sanchez
+    - Galen Hunt
+  published: 2026-12-03
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.SE
+  abs_url: https://arxiv.org/abs/2612.06202v1
+  pdf_url: https://arxiv.org/pdf/2612.06202v1
+  doi: null
+  domain: orchestration
+  subdomain: multi-repo-migration
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-kernel, Refinery"
+  summary: Compose coordinates multi-repository code migrations through a user-derived contract that records goals and constraints. It clusters recurring edits and validation evidence across repositories so reviewers steer later authorized iterations.
 - id: 2611.35056v1
   canonical_id: arxiv:2611.35056
   channel: arxiv
@@ -3253,6 +3303,28 @@
   relation: validate
   sharbh_components: "srx-collab, srx-editor"
   summary: This paper advocates stable character-ID APIs over volatile numeric array indices for collaborative text editors.
+- id: 2609.18886v2
+  canonical_id: arxiv:2609.18886
+  channel: arxiv
+  title: "Fluid Notarization: Verifiable Evolution of Concurrently Edited Structured Documents"
+  authors:
+    - Amos Brocco
+    - Giuliano Gremlich
+    - Roberto Guidi
+  published: 2026-09-16
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.DC
+  abs_url: https://arxiv.org/abs/2609.18886v2
+  pdf_url: https://arxiv.org/pdf/2609.18886v2
+  doi: null
+  domain: crdt
+  subdomain: causal-notarization
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-collab, CrdtStore"
+  summary: Fluid Notarization certifies a causal graph of content-addressed JSON delta-CRDT artifacts rather than isolated document snapshots. Synchronization and conflict resolution stay off-chain while anchors prove provenance and publication order.
 - id: 2608.23740v2
   canonical_id: arxiv:2608.23740
   channel: arxiv
@@ -4066,6 +4138,27 @@
   relation: threat
   sharbh_components: "srx-wasm, srx-sandbox"
   summary: Presents VSGuard to detect malicious IDE extensions that run unsandboxed inside Node.js extension hosts with full user OS privileges.
+- id: 2611.34377v1
+  canonical_id: arxiv:2611.34377
+  channel: arxiv
+  title: "SmartLens: Turning AI Agent Changes into Learning, Review, and Risk Signals in the IDE"
+  authors:
+    - Vahid Etemadi
+    - Gregorio Robles
+  published: 2026-11-25
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.SE
+  abs_url: https://arxiv.org/abs/2611.34377v1
+  pdf_url: https://arxiv.org/pdf/2611.34377v1
+  doi: null
+  domain: editor
+  subdomain: attribution-review
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-editor, srx-ui"
+  summary: "SmartLens attributes pending IDE changes to an agent, the developer, or both and pairs attribution with Git history. It produces learning gaps, review priority ranks, and churn-based hotspot risk signals."
 - id: 2611.33314v1
   canonical_id: arxiv:2611.33314
   channel: arxiv
@@ -4488,6 +4581,28 @@
   relation: threat
   sharbh_components: "srx-oracle, srx-verify"
   summary: Introduces TMin to study reward hacking in terminal agents trained with automated test verifiers under limited compute budgets.
+- id: 2612.04727v1
+  canonical_id: arxiv:2612.04727
+  channel: arxiv
+  title: Residual-Guided Model Selection for Terminal-Based Coding Agents
+  authors:
+    - Chang Zhou
+    - Zhaoling Chen
+    - Qian Zhang
+  published: 2026-12-02
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.SE
+  abs_url: https://arxiv.org/abs/2612.04727v1
+  pdf_url: https://arxiv.org/pdf/2612.04727v1
+  doi: null
+  domain: terminal
+  subdomain: terminal-routing
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-pty, srx-agent"
+  summary: ARFA records command expectations before terminal execution and scores a weighted execution residual to choose the next model tier. Structured handoff also cuts time and tokens in a cross-family ablation.
 - id: 2612.00693v1
   canonical_id: arxiv:2612.00693
   channel: arxiv
@@ -5035,6 +5150,26 @@
   relation: threat
   sharbh_components: srx-relay
   summary: Examines large-scale QUIC handshake flooding attacks showing standard Retry tokens can become a server CPU bottleneck and evaluates DPU offloading.
+- id: 2606.16924v3
+  canonical_id: arxiv:2606.16924
+  channel: arxiv
+  title: "Single-Connection Mixed-Criticality Transport with CATS: Bounded Guarantees, Three Structural Limits, and a QUIC Escape"
+  authors:
+    - Syed Muhammad Aqdas Rizvi
+  published: 2026-06-15
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.NI
+  abs_url: https://arxiv.org/abs/2606.16924v3
+  pdf_url: https://arxiv.org/pdf/2606.16924v3
+  doi: null
+  domain: transport
+  subdomain: mixed-criticality-quic
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-relay, iroh"
+  summary: "CATS analyzes single-connection priority over TCP and identifies three barriers: shared sequence space, shared congestion window, and per-flow QoS. CATS-over-QUIC isolates critical traffic with independent streams and unreliable datagrams."
 - id: 2410.06587v2
   canonical_id: arxiv:2410.06587
   channel: arxiv

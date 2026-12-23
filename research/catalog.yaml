@@ -474,6 +474,21 @@ swept:
     admitted: 6
     rejected: 0
     notes: Targeted peer-reviewed DOI sweep raising all 12 domains to >=17 papers and >=7 peer-reviewed works.
+  - from: 2026-06-01
+    to: 2026-12-23
+    run: 2026-12-23
+    battery: targeted
+    domains:
+      - agents
+      - crdt
+      - editor
+      - orchestration
+      - terminal
+      - transport
+    hits_evaluated: 6
+    admitted: 6
+    rejected: 0
+    notes: Targeted 2026 sweep raising all 12 domains to >=6 recent papers and >=5 adopt papers.
 papers:
   - canonical_id: arxiv:2310.06770
     pinned_id: "2310.06770"
@@ -7339,7 +7354,7 @@ papers:
         sharbh_implication: Build interactive headless key-input regression suites for Sharbh TUI panes inside `srx-pty`.
         target_artifact: specs/pty.md
       - id: C2
-        claim: Headless key-sequence playback detects modal state, focus, and resize defects missed by static snapshot checks.
+        claim: "Headless key-sequence playback detects modal state, focus, and resize defects missed by static snapshot checks."
         evidence: Interactive headless benchmark evaluates stateful TUI transitions across Rust and Go frameworks.
         sharbh_implication: Pair static frame assertions with stateful key-input scripts inside `srx-verify` TUI lanes.
         target_artifact: specs/verify.md
@@ -7482,7 +7497,7 @@ papers:
         target_artifact: specs/collab.md
       - id: C2
         claim: Encoder-decoder ASR models trade higher streaming latency for broad multilingual and noise robustness.
-        evidence: Benchmark comparison of zero-shot Whisper decoding across accented, noisy, and multilingual speech sets.
+        evidence: "Benchmark comparison of zero-shot Whisper decoding across accented, noisy, and multilingual speech sets."
         sharbh_implication: Default to low-latency `Parakeet INT8` TDT for live voice turns and keep Whisper as an offline fallback baseline.
         target_artifact: specs/collab.md
     limitations: Autoregressive encoder-decoder design has higher streaming latency than transducer decoders.
@@ -9242,7 +9257,7 @@ papers:
         target_artifact: specs/agent.md
       - id: C2
         claim: Hierarchical localization before patch sampling cuts irrelevant context and reduces failed edit attempts.
-        evidence: Ablation across file, class/function, and edit-location phases reported in the FSE 2025 Agentless evaluation.
+        evidence: "Ablation across file, class/function, and edit-location phases reported in the FSE 2025 Agentless evaluation."
         sharbh_implication: Use `srx-index` AST skeletons and symbol graphs to narrow scope before requesting file edits.
         target_artifact: design/landscape.md
     limitations: Fixed pipelines handle open-ended multi-command repository exploration less flexibly than interactive agents.
@@ -11169,6 +11184,257 @@ papers:
         sharbh_implication: Pair lightweight DSP noise suppression ahead of `Silero VAD` in `srx-voice` to lower false wake events within a 10–15 MB standby cap.
         target_artifact: specs/collab.md
     limitations: Targets stationary and common background noise; severe overlapping speech still requires multi-speaker turn-taking checks.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: arxiv:2612.37651
+    pinned_id: 2612.37651v1
+    channel: arxiv
+    title: "PurpAgent: Integrating Security Reasoning into Coding Agents"
+    authors:
+      - Yifeng Ding
+      - Zhe Wang
+      - Haoyu Zhai
+      - Xinzhuo Li
+      - Xiaona Zhou
+      - Ismini Lourentzou
+      - Lingming Zhang
+      - Gang Wang
+    published: 2026-12-22
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.CR
+    abs_url: https://arxiv.org/abs/2612.37651v1
+    pdf_url: https://arxiv.org/pdf/2612.37651v1
+    doi: null
+    code_url: null
+    domain: agents
+    subdomain: security-reasoning
+    sharbh_components:
+      - srx-agent
+      - srx-sandbox
+    target_artifacts:
+      - specs/agent.md
+      - specs/sandbox.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: PurpAgent Harness turns repository evidence into explicit security obligations that guide checks and repair inside the coding trajectory. Mutual supervised fine-tuning trains one 27B model for both builder and review roles.
+    claims:
+      - id: C1
+        claim: Explicit security obligations inside agent trajectories lift joint functional and security pass rates over baseline harnesses.
+        evidence: "On SusVibes across seven LLM backends, PurpAgent Harness lifts SecPass by 2.15 to 14.52 percentage points over mini-SWE-agent and raises Secure Apps from 35.0% to 55.0% under third-party red-teaming."
+        sharbh_implication: Emit repository-backed security obligations inside srx-agent trajectories and verify them inside srx-sandbox before patch approval.
+        target_artifact: specs/agent.md
+    limitations: Evaluated on SusVibes and one 27B fine-tuned checkpoint; execution budgets and adaptive exploits outside the red-team suite remain untested.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: arxiv:2612.06202
+    pinned_id: 2612.06202v1
+    channel: arxiv
+    title: "Compose: Orchestrating Coding Agents for Large-Scale Multi-Repository Code Migrations"
+    authors:
+      - Pantazis Deligiannis
+      - Rahee Ghosh Peshawaria
+      - Gabriela Martinez Sanchez
+      - Galen Hunt
+    published: 2026-12-03
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.SE
+    abs_url: https://arxiv.org/abs/2612.06202v1
+    pdf_url: https://arxiv.org/pdf/2612.06202v1
+    doi: null
+    code_url: null
+    domain: orchestration
+    subdomain: multi-repo-migration
+    sharbh_components:
+      - srx-kernel
+      - Refinery
+    target_artifacts:
+      - specs/kernel.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Compose coordinates multi-repository code migrations through a user-derived contract that records goals and constraints. It clusters recurring edits and validation evidence across repositories so reviewers steer later authorized iterations.
+    claims:
+      - id: C1
+        claim: Contract-guided centralized orchestration clusters recurring agent edits to complete large multi-repository migrations with human review feedback.
+        evidence: "Six of ten historical open-source migrations met core requirements on iteration one, and 285 of 350 Microsoft repositories passed build and corpus checks on iteration one across 4,036 edits in 11 groups."
+        sharbh_implication: Encode cross-repository migration contracts inside srx-kernel Task DAGs and cluster recurring diffs for batch review inside Refinery.
+        target_artifact: specs/kernel.md
+    limitations: Evaluated on ten open-source migrations and one Microsoft parser SDK migration; results rely on existing repository build and corpus regression suites.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: arxiv:2612.04727
+    pinned_id: 2612.04727v1
+    channel: arxiv
+    title: Residual-Guided Model Selection for Terminal-Based Coding Agents
+    authors:
+      - Chang Zhou
+      - Zhaoling Chen
+      - Qian Zhang
+    published: 2026-12-02
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.SE
+    abs_url: https://arxiv.org/abs/2612.04727v1
+    pdf_url: https://arxiv.org/pdf/2612.04727v1
+    doi: null
+    code_url: null
+    domain: terminal
+    subdomain: terminal-routing
+    sharbh_components:
+      - srx-pty
+      - srx-agent
+    target_artifacts:
+      - specs/pty.md
+      - specs/agent.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: ARFA records command expectations before terminal execution and scores a weighted execution residual to choose the next model tier. Structured handoff also cuts time and tokens in a cross-family ablation.
+    claims:
+      - id: C1
+        claim: Pre-command expectations and execution-residual routing reduce terminal-agent latency while they preserve or raise solved InterCode NL2Bash tasks.
+        evidence: "Across 100 InterCode NL2Bash tasks, ARFA cuts mean attempt time by 21.5% with Gemma (37 vs 28 solved) and 14.4% with Qwen (42 vs 41 solved) versus always calling the slow model."
+        sharbh_implication: Attach expected-outcome tags to srx-pty command records so srx-agent routes turns via execution residuals and compact structured handoffs.
+        target_artifact: specs/pty.md
+    limitations: Benchmarked on 100 single-shell InterCode NL2Bash tasks and two model pairs; fewer slow-model calls do not always reduce mean task time.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: arxiv:2609.18886
+    pinned_id: 2609.18886v2
+    channel: arxiv
+    title: "Fluid Notarization: Verifiable Evolution of Concurrently Edited Structured Documents"
+    authors:
+      - Amos Brocco
+      - Giuliano Gremlich
+      - Roberto Guidi
+    published: 2026-09-16
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.DC
+    abs_url: https://arxiv.org/abs/2609.18886v2
+    pdf_url: https://arxiv.org/pdf/2609.18886v2
+    doi: null
+    code_url: null
+    domain: crdt
+    subdomain: causal-notarization
+    sharbh_components:
+      - srx-collab
+      - CrdtStore
+    target_artifacts:
+      - specs/collab.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Fluid Notarization certifies a causal graph of content-addressed JSON delta-CRDT artifacts rather than isolated document snapshots. Synchronization and conflict resolution stay off-chain while anchors prove provenance and publication order.
+    claims:
+      - id: C1
+        claim: Notarizing content-addressed delta-CRDT causal graphs preserves deterministic convergence and provides verifiable provenance without full snapshot re-anchoring.
+        evidence: The Melda-based prototype validates collaborative electronic health record evolution by anchoring only compact delta identifiers while CRDT merges execute off-chain.
+        sharbh_implication: Anchor compact content-addressed CrdtStore delta identifiers in AuditStore logs instead of full document snapshots during collaborative sessions.
+        target_artifact: specs/collab.md
+    limitations: "Demonstrated on a prototype health-record scenario; on-chain cost, high-churn graph compaction, and adversarial writer revocation need production evaluation."
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: arxiv:2611.34377
+    pinned_id: 2611.34377v1
+    channel: arxiv
+    title: "SmartLens: Turning AI Agent Changes into Learning, Review, and Risk Signals in the IDE"
+    authors:
+      - Vahid Etemadi
+      - Gregorio Robles
+    published: 2026-11-25
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.SE
+    abs_url: https://arxiv.org/abs/2611.34377v1
+    pdf_url: https://arxiv.org/pdf/2611.34377v1
+    doi: null
+    code_url: null
+    domain: editor
+    subdomain: attribution-review
+    sharbh_components:
+      - srx-editor
+      - srx-ui
+    target_artifacts:
+      - specs/surfaces.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "SmartLens attributes pending IDE changes to an agent, the developer, or both and pairs attribution with Git history. It produces learning gaps, review priority ranks, and churn-based hotspot risk signals."
+    claims:
+      - id: C1
+        claim: "Pending-change AI attribution combined with Git history surfaces developer skill gaps, prioritizes code review, and highlights high-risk hotspots."
+        evidence: "SmartLens attributed 8 of 12 scripted IDE scenarios correctly, flagged up to 253 unfamiliar agent skills across eight open-source repositories, and matched or beat churn for bug-fix risk."
+        sharbh_implication: "Surface pending agent-versus-human attribution, review priority, and unfamiliar-API badges inside srx-editor and srx-ui diff views."
+        target_artifact: specs/surfaces.md
+    limitations: Preliminary evaluation covers 12 scripted IntelliJ scenarios and eight repositories; four attribution blind spots remain and recency drives part of the risk score.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: arxiv:2606.16924
+    pinned_id: 2606.16924v3
+    channel: arxiv
+    title: "Single-Connection Mixed-Criticality Transport with CATS: Bounded Guarantees, Three Structural Limits, and a QUIC Escape"
+    authors:
+      - Syed Muhammad Aqdas Rizvi
+    published: 2026-06-15
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.NI
+    abs_url: https://arxiv.org/abs/2606.16924v3
+    pdf_url: https://arxiv.org/pdf/2606.16924v3
+    doi: null
+    code_url: null
+    domain: transport
+    subdomain: mixed-criticality-quic
+    sharbh_components:
+      - srx-relay
+      - iroh
+    target_artifacts:
+      - specs/collab.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "CATS analyzes single-connection priority over TCP and identifies three barriers: shared sequence space, shared congestion window, and per-flow QoS. CATS-over-QUIC isolates critical traffic with independent streams and unreliable datagrams."
+    claims:
+      - id: C1
+        claim: "Single-connection TCP priority cannot bound tail latency under loss, whereas QUIC unreliable datagrams keep p99.9 latency flat on one flow."
+        evidence: "In ns-3 evaluations across loss, contention, and handover regimes, QUIC unreliable datagrams hold p99.9 latency near 27 ms versus about 307 ms over TCP."
+        sharbh_implication: Map latency-critical steering and heartbeat control frames to QUIC datagrams and separate bulk sync streams inside srx-relay over iroh.
+        target_artifact: specs/collab.md
+    limitations: Results come from ns-3 simulations and a proof of concept; reliable QUIC streams still lack a standardized aggregate-coupled congestion controller.
     cache_pdf_sha256: null
     cache_text_sha256: null
     admitted_on: 2026-12-23

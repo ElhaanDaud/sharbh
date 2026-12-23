@@ -1196,3 +1196,4 @@ pub trait ForgeProvider: Send + Sync + 'static {
 | [`10.1145/3620666.3651335`](https://doi.org/10.1145/3620666.3651335) | `adopt` | [decoding](../research/decoding.md) | SpecInfer tree-based speculative checks accelerate local `srx-llm` decode while outputs stay exact. |
 | [`10.1109/isca59077.2024.00019`](https://doi.org/10.1109/isca59077.2024.00019) | `adopt` | [decoding](../research/decoding.md) | Splitwise phase separation models prompt prefill and token decode inside `srx-llm` residency sizing. |
 | [`10.1109/tpami.2018.2889473`](https://doi.org/10.1109/tpami.2018.2889473) | `adopt` | [memory](../research/memory.md) | HNSW navigable small-world graphs define an ANN scale path beside `sqlite-vec` in `srx-index`. |
+| [`2612.37651v1`](https://arxiv.org/abs/2612.37651v1) | `adopt` | [agents](../research/agents.md) | PurpAgent turns repository evidence into explicit security obligations verified before patch approval. |

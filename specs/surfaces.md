@@ -1381,3 +1381,4 @@ pub trait ComputerControl: Send + Sync {
 | [`2611.33314v1`](https://arxiv.org/abs/2611.33314v1) | `validate` | [editor](../research/editor.md) | Guides cache-friendly next-edit prediction prompts with strict latency budgets. |
 | [`2611.24216v1`](https://arxiv.org/abs/2611.24216v1) | `counterpoint` | [editor](../research/editor.md) | Comprehension drops on generated code; keep diff previews and walkthroughs prominent in `srx-ui`. |
 | [`10.1145/586088.586092`](https://doi.org/10.1145/586088.586092) | `adopt` | [editor](../research/editor.md) | Bounded LR syntax-error repair keeps incremental `srx-editor` recovery below the 16 ms frame budget. |
+| [`2611.34377v1`](https://arxiv.org/abs/2611.34377v1) | `adopt` | [editor](../research/editor.md) | SmartLens grounds pending agent-versus-human attribution, review priority, and hotspot signals in `srx-editor`. |
