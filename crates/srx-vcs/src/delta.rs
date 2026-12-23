@@ -1,6 +1,6 @@
 //! Clean-room `MIT` causal operation-level provenance (`DeltaLog`), virtual worktrees,
 //! line-level `Agent Blame`, anchored review comments, and `ACP v2` event bridge
-//! superseding proprietary `Zed Delta`/`DeltaDB` and `AGPL-3.0` `delta-claude` (`FF-189`, `FF-190`).
+//! superseding proprietary `Zed Delta`/`DeltaDB` and `AGPL-3.0` `delta-claude` (`FF-206`, `FF-207`).
 //!
 //! Pure Rust, `#![forbid(unsafe_code)]`, zero copyleft code, zero raw secret storage.
 

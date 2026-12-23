@@ -14,7 +14,7 @@ The repository stays at the current `VERSION` until Checkpoint `0A` starts.
 
 ```mermaid
 flowchart LR
-    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-203)"]
+    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-207)"]
     R["RSCode (Apache-2.0, 1.151.0.4)"] --> F
     C["OpenCode v2.6.4 (MIT)"] --> F
     Z["Zed (Clean-Room Apache-2.0 Spec)"] --> F
@@ -275,6 +275,10 @@ All rows below use clean-room `Apache-2.0` pure Rust with zero `GPL-3.0`/`AGPL-3
 | `FF-164` | Sandboxed WASM extension ecosystem with symlink-safe tar unpack | Zed `extension`, `extension_host` | `srx-wasm`, `srx-wit`, `srx-ui` | `v0.1.0` | Supersede. Pure-Rust `0G` contract (`ADR-0015`); block tar symlink escapes (`CVE-2026-27976`), enforce fuel caps, defer `wasmtime` AOT to `v0.4.0` (`FF-172`). |
 | `FF-165` | Zed CLI parity (`srx [path[:line[:col]]]`, `--wait`, `--diff`, `--add`, `--new`, `-`) | Zed `cli` | `srx` | `v0.1.0` | Supersede. Validate remote arguments with typed `argv`. |
 | `FF-166` | Managed remote SSH and WSL 2 projects | Zed `remote` | `srx-remote`, `srxd`, `srx-ui` | `v0.1.0` | Supersede. Validate remote SSH env keys (`CVE-2026-44461`) and enforce mutual auth. |
+| `FF-204` | Passive Zed JSONC config importers (`settings.json`, `keymap.json`, `debug.json`, `snippets/*.json`, `themes/*.json`) | Zed `settings`, `keymap`, `debug`, `snippets`, `themes` | `srx-kit`, `srx-ui` | `v0.1.0` | Supersede. Strip unsafe keys, env vars, and cloud URLs. Apply tighten-only merge rules. |
+| `FF-205` | Zed editor styles, Settings UI, workflows, and CLI DX (relative line numbers, Git gutter marks, base keymaps, theme modes, `:line`/`@sym`/`>` palette, `srx zed import`) | Zed `editor`, `workspace`, `command_palette`, `task` | `srx-editor`, `srx-kit`, `srx-ui`, `srx` | `v0.1.0` | Supersede. Gate tasks and debug targets behind workspace trust. Block mutations on TV kiosks. |
+| `FF-206` | Clean-room `DeltaLog` causal sub-commit provenance, `ACP v2` event bridge, and line-level `Agent Blame` | Zed Delta `DeltaDB`, `delta-claude` (`AGPL-3.0` excluded) | `srx-vcs`, `srx-ui` | `v0.1.0` | Supersede. Key provenance on `ChangeId` and `patch_hash`. Store keyed prompt digests only and scrub secrets. |
+| `FF-207` | Virtual worktrees, immutable rewind, anchored review comments, `srx delta`, `srx-web /delta`, and `srx-site /zed/` | Zed Delta threads, virtual worktrees, `delta.dev` | `srx-vcs`, `srx-ui`, `srx`, `srx-web`, `srx-site` | `v0.1.0` | Supersede. Keep immutable ops on rewind. Refuse `delta.dev`, `zed.dev`, and `zed.industries`. Keep web and site at `0 B JS`. |
 
 ### 10.3 Unified Plugin Ecosystem (`ADR-0015`, `FF-167`–`FF-172`)
 

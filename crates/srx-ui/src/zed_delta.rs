@@ -1,6 +1,6 @@
 //! Clean-room `K-INV-15`-compliant headless workbench state for complete Zed config/workflow
 //! parity and Zed Delta (`DeltaDB`) causal provenance, virtual worktrees, `Agent Blame`,
-//! line-anchored review comments, and self-hosted thread sharing (`FF-187`..`FF-190`).
+//! line-anchored review comments, and self-hosted thread sharing (`FF-204`..`FF-207`).
 //!
 //! Pure data only: zero `srx-vcs`, zero `rusqlite`, zero `tokio`, zero `wasmtime`, and zero
 //! proprietary `delta.dev` / `zed.dev` / `zed.industries` endpoints.

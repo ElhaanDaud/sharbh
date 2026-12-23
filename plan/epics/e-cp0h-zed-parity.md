@@ -17,9 +17,9 @@ milestone = "v0.1.0"
 
 ## Scope
 
-Promote full clean-room `MIT` Zed Editor parity into `v0.1.0` (`36` crates, layered atop RSCode Checkpoint `0G`).
+Promote full clean-room `MIT` Zed Editor and Zed Delta parity into `v0.1.0` (`36` crates, layered atop RSCode Checkpoint `0G`).
 Promote `srx-collab` and `srx-remote` into Checkpoint `0H`.
-Refuse all `GPL-3.0`/`AGPL-3.0` crates, Zed Cloud billing, and telemetry.
+Refuse all `GPL-3.0`/`AGPL-3.0` crates (`zed`, `delta-claude`), proprietary `DeltaDB`, Zed Cloud billing, and telemetry.
 
 ## Verification Gates
 

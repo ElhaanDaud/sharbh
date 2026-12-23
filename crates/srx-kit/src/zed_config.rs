@@ -1,6 +1,6 @@
 //! Passive JSONC importers and tighten-only settings mergers for Zed Editor configs
 //! (`settings.json`, `keymap.json`, `debug.json`, `snippets/*.json`, and `themes/*.json`)
-//! (`FF-187`, `FF-188`).
+//! (`FF-204`, `FF-205`).
 //!
 //! Pure Rust, `#![forbid(unsafe_code)]`, zero `gpui`, and `wasm32`-clean.
 
