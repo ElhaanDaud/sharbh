@@ -422,6 +422,16 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Spawn, inspect, message, or stop bounded subagents via srxd.
+    Agents {
+        #[command(subcommand)]
+        action: antigravity_cli::AgentsAction,
+    },
+    /// Draft or digest-confirm `/learn` rules and skills under `.agents/`.
+    Learn {
+        #[command(subcommand)]
+        action: antigravity_cli::LearnAction,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -1405,6 +1415,14 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         } => {
             let use_json = json || cli.output_format.eq_ignore_ascii_case("json");
             antigravity_cli::cmd_fork(session_id, turn, worktree, state_dir, use_json)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Agents { action } => {
+            antigravity_cli::cmd_agents(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Learn { action } => {
+            antigravity_cli::cmd_learn(action)?;
             Ok(ExitCode::SUCCESS)
         }
     }

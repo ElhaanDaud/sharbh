@@ -400,6 +400,182 @@ impl AcpServer {
                 .unwrap_or_else(|| json!({ "profile": profile, "frame_epoch": 1, "elements": [] }));
                 vec![Self::ok_response(id, val)]
             }
+            "subagent/list" => {
+                let val = if let Some(ref dir) = self.config.state_dir {
+                    crate::client::rpc_call_empty::<Vec<srx_proto::SubagentDto>>(
+                        dir,
+                        srx_proto::SocketPlane::Client,
+                        srx_proto::CMD_SUBAGENT_LIST,
+                    )
+                    .ok()
+                    .and_then(|rows| serde_json::to_value(rows).ok())
+                } else {
+                    None
+                }
+                .unwrap_or_else(|| json!([]));
+                vec![Self::ok_response(id, json!({ "subagents": val }))]
+            }
+            "subagent/spawn" => {
+                let type_name = req
+                    .params
+                    .get("type_name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("research")
+                    .to_owned();
+                let role = req
+                    .params
+                    .get("role")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Helper")
+                    .to_owned();
+                let prompt = req
+                    .params
+                    .get("prompt")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Assist task")
+                    .to_owned();
+                let val = if let Some(ref dir) = self.config.state_dir {
+                    crate::client::rpc_call::<_, srx_proto::SubagentDto>(
+                        dir,
+                        srx_proto::SocketPlane::Client,
+                        srx_proto::CMD_SUBAGENT_SPAWN,
+                        &srx_proto::SubagentSpawnReq {
+                            type_name: type_name.clone(),
+                            role: role.clone(),
+                            prompt,
+                            workspace_mode: None,
+                        },
+                    )
+                    .ok()
+                    .and_then(|s| serde_json::to_value(s).ok())
+                } else {
+                    None
+                }
+                .unwrap_or_else(|| {
+                    json!({
+                        "conversation_id": "sa-offline",
+                        "type_name": type_name,
+                        "role": role,
+                        "state": "offline",
+                        "workspace_mode": "inherit",
+                        "inbox_len": 1,
+                        "created_ns": 0,
+                    })
+                });
+                vec![Self::ok_response(id, val)]
+            }
+            "subagent/kill" => {
+                let conversation_id = req
+                    .params
+                    .get("conversation_id")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+                let kill_all = req
+                    .params
+                    .get("kill_all")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let val = if let Some(ref dir) = self.config.state_dir {
+                    crate::client::rpc_call::<_, srx_proto::SubagentKillResp>(
+                        dir,
+                        srx_proto::SocketPlane::Client,
+                        srx_proto::CMD_SUBAGENT_KILL,
+                        &srx_proto::SubagentKillReq {
+                            conversation_id,
+                            kill_all,
+                        },
+                    )
+                    .ok()
+                    .and_then(|r| serde_json::to_value(r).ok())
+                } else {
+                    None
+                }
+                .unwrap_or_else(|| json!({ "killed_count": 0 }));
+                vec![Self::ok_response(id, val)]
+            }
+            "customization/list" => {
+                let val = if let Some(ref dir) = self.config.state_dir {
+                    crate::client::rpc_call_empty::<srx_proto::CustomizationListResp>(
+                        dir,
+                        srx_proto::SocketPlane::Client,
+                        srx_proto::CMD_CUSTOMIZATION_LIST,
+                    )
+                    .ok()
+                    .and_then(|c| serde_json::to_value(c).ok())
+                } else {
+                    None
+                }
+                .unwrap_or_else(|| {
+                    json!({
+                        "rules": [],
+                        "skills": [],
+                        "plugins": [],
+                        "mcp_servers": [],
+                        "hooks": [],
+                        "sidecars": [],
+                    })
+                });
+                vec![Self::ok_response(id, val)]
+            }
+            "learn/draft" => {
+                let kind = req
+                    .params
+                    .get("kind")
+                    .and_then(Value::as_str)
+                    .unwrap_or("rule")
+                    .to_owned();
+                let slug = req
+                    .params
+                    .get("slug")
+                    .and_then(Value::as_str)
+                    .unwrap_or("draft")
+                    .to_owned();
+                let title = req
+                    .params
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Draft Rule")
+                    .to_owned();
+                let body = req
+                    .params
+                    .get("body")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Review before apply.")
+                    .to_owned();
+                let val = if let Some(ref dir) = self.config.state_dir {
+                    crate::client::rpc_call::<_, srx_proto::LearnDraftResp>(
+                        dir,
+                        srx_proto::SocketPlane::Client,
+                        srx_proto::CMD_LEARN_DRAFT,
+                        &srx_proto::LearnDraftReq {
+                            kind: kind.clone(),
+                            slug: slug.clone(),
+                            title: title.clone(),
+                            body: body.clone(),
+                        },
+                    )
+                    .ok()
+                    .and_then(|d| serde_json::to_value(d).ok())
+                } else {
+                    None
+                }
+                .unwrap_or_else(|| {
+                    let target = if kind == "skill" {
+                        format!(".agents/skills/{slug}/SKILL.md")
+                    } else {
+                        format!(".agents/rules/{slug}.md")
+                    };
+                    json!({
+                        "kind": kind,
+                        "slug": slug,
+                        "target_rel_path": target,
+                        "markdown": format!("# {title}\n\n{body}\n"),
+                        "content_sha256_hex": "0".repeat(64),
+                        "redaction_count": 0,
+                    })
+                });
+                vec![Self::ok_response(id, val)]
+            }
             "session/fork" => {
                 let Some(sid) = req.params.get("sessionId").and_then(Value::as_str) else {
                     return vec![Self::err_response(
@@ -515,6 +691,9 @@ mod tests {
             r#"{"jsonrpc":"2.0","id":9,"method":"schedule/list","params":{}}"#,
             r#"{"jsonrpc":"2.0","id":10,"method":"browser/snapshot","params":{"profile":"default"}}"#,
             r#"{"jsonrpc":"2.0","id":11,"method":"session/prompt","params":{"sessionId":"acp-1","prompt":"/btw check lock"}}"#,
+            r#"{"jsonrpc":"2.0","id":12,"method":"subagent/list","params":{}}"#,
+            r#"{"jsonrpc":"2.0","id":13,"method":"customization/list","params":{}}"#,
+            r#"{"jsonrpc":"2.0","id":14,"method":"learn/draft","params":{"kind":"rule","slug":"demo","title":"Demo","body":"Keep tests fast."}}"#,
             r#"not-json"#,
         ]
         .join("\n")
@@ -586,6 +765,19 @@ mod tests {
         );
         assert!(lines.iter().any(|v| {
             v["method"] == "session/update" && v["params"]["update"] == "side_question"
+        }));
+        assert!(
+            lines
+                .iter()
+                .any(|v| v["id"] == 12 && v["result"]["subagents"].is_array())
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|v| v["id"] == 13 && v["result"]["skills"].is_array())
+        );
+        assert!(lines.iter().any(|v| {
+            v["id"] == 14 && v["result"]["target_rel_path"] == ".agents/rules/demo.md"
         }));
         assert!(
             lines

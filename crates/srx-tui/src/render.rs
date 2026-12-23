@@ -397,14 +397,27 @@ fn render_antigravity_overlay(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     let popup = centered_rect(64, 52, area);
     frame.render_widget(Clear, popup);
     let (title, body) = match app.overlay {
-        crate::app::TuiOverlay::Agents => (
-            "Agents & Swarm Monitor (Esc to close)",
-            vec![
+        crate::app::TuiOverlay::Agents => {
+            let mut lines = vec![
                 Line::from(format!("Active Mode: {}", app.active_mode)),
-                Line::from(format!("Sessions: {}", app.sessions.len())),
-                Line::from(format!("Swarm Events: {}", app.swarm_events.len())),
-            ],
-        ),
+                Line::from(format!(
+                    "Sessions: {} | Subagents: {}/16 | Swarm Events: {}",
+                    app.sessions.len(),
+                    app.subagents.len(),
+                    app.swarm_events.len()
+                )),
+            ];
+            for sa in app.subagents.iter().take(8) {
+                lines.push(Line::from(app.scrub_text(&format!(
+                    "  {} [{}] {} ({})",
+                    sa.conversation_id, sa.type_name, sa.role, sa.state
+                ))));
+            }
+            lines.push(Line::from(
+                "Commands: /agents spawn <type> <role> <prompt> | /agents kill <id|all>",
+            ));
+            ("Agents & Swarm Monitor (Esc to close)", lines)
+        }
         crate::app::TuiOverlay::Settings => (
             "Settings (Esc to close)",
             vec![

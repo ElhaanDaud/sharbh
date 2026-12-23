@@ -489,6 +489,35 @@ impl DaemonBridge {
         self.call_json(srx_proto::CMD_BROWSER_ADD_TO_CHAT, req)
     }
 
+    #[cfg(unix)]
+    pub fn subagent_list(&self) -> Result<Vec<srx_proto::SubagentDto>, String> {
+        self.call_json_empty(srx_proto::CMD_SUBAGENT_LIST)
+    }
+
+    #[cfg(unix)]
+    pub fn subagent_spawn(
+        &self,
+        req: &srx_proto::SubagentSpawnReq,
+    ) -> Result<srx_proto::SubagentDto, String> {
+        self.call_json(srx_proto::CMD_SUBAGENT_SPAWN, req)
+    }
+
+    #[cfg(unix)]
+    pub fn subagent_kill(
+        &self,
+        req: &srx_proto::SubagentKillReq,
+    ) -> Result<srx_proto::SubagentKillResp, String> {
+        self.call_json(srx_proto::CMD_SUBAGENT_KILL, req)
+    }
+
+    #[cfg(unix)]
+    pub fn learn_draft(
+        &self,
+        req: &srx_proto::LearnDraftReq,
+    ) -> Result<srx_proto::LearnDraftResp, String> {
+        self.call_json(srx_proto::CMD_LEARN_DRAFT, req)
+    }
+
     #[cfg(not(unix))]
     pub fn plan_graph(&self) -> Result<String, String> {
         Err("live UDS TUI client requires Unix".to_owned())

@@ -7,10 +7,13 @@ use srx_proto::{
     BrowserNavigateReq, BrowserOpenReq, BrowserSelectionPayload, BrowserSnapshotPayload,
     BrowserSnapshotReq, CMD_BROWSER_ACT, CMD_BROWSER_ADD_TO_CHAT, CMD_BROWSER_LOGS,
     CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN, CMD_BROWSER_SNAPSHOT, CMD_CUSTOMIZATION_LIST,
-    CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW,
-    CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_USAGE_SUMMARY, CustomizationListResp,
+    CMD_LEARN_APPLY, CMD_LEARN_DRAFT, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST,
+    CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_SUBAGENT_KILL,
+    CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN, CMD_USAGE_SUMMARY,
+    CustomizationListResp, LearnApplyReq, LearnApplyResp, LearnDraftReq, LearnDraftResp,
     ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq, SessionForkReq,
-    SessionForkResp, SocketPlane, UsageSummaryResp,
+    SessionForkResp, SocketPlane, SubagentDto, SubagentKillReq, SubagentKillResp,
+    SubagentMessageReq, SubagentMessageResp, SubagentSpawnReq, UsageSummaryResp,
 };
 use std::path::PathBuf;
 
@@ -473,4 +476,238 @@ pub fn cmd_fork(
         );
     }
     Ok(())
+}
+
+/// Subcommands for `srx agents`.
+#[derive(Debug, Subcommand)]
+pub enum AgentsAction {
+    /// List active subagents tracked by srxd.
+    List {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Spawn a new bounded subagent.
+    Spawn {
+        #[arg(long, default_value = "research")]
+        type_name: String,
+        #[arg(long)]
+        role: String,
+        #[arg(long)]
+        prompt: String,
+        #[arg(long)]
+        workspace_mode: Option<String>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Send a message to an active subagent inbox.
+    Message {
+        conversation_id: String,
+        message: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+    },
+    /// Kill one subagent or all active subagents.
+    Kill {
+        conversation_id: Option<String>,
+        #[arg(long)]
+        all: bool,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+    },
+}
+
+/// Subcommands for `srx learn`.
+#[derive(Debug, Subcommand)]
+pub enum LearnAction {
+    /// Draft a secret-scrubbed rule or skill with a pinned SHA-256 digest.
+    Draft {
+        /// Artifact kind: rule or skill.
+        #[arg(long)]
+        kind: String,
+        #[arg(long)]
+        slug: String,
+        #[arg(long)]
+        title: String,
+        #[arg(long)]
+        body: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Apply a reviewed rule or skill after confirming its SHA-256 digest.
+    Apply {
+        #[arg(long)]
+        kind: String,
+        #[arg(long)]
+        slug: String,
+        #[arg(long)]
+        markdown: String,
+        #[arg(long)]
+        sha256: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+/// Handles `srx agents <action>`.
+pub fn cmd_agents(action: AgentsAction) -> Result<(), String> {
+    match action {
+        AgentsAction::List { state_dir, json } => {
+            let dir = resolve_state_dir(state_dir);
+            let rows: Vec<SubagentDto> =
+                client::rpc_call_empty(&dir, SocketPlane::Client, CMD_SUBAGENT_LIST)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&rows).map_err(|e| e.to_string())?
+                );
+            } else if rows.is_empty() {
+                println!("No active subagents.");
+            } else {
+                for sa in rows {
+                    println!(
+                        "{}  [{}] {} ({}, inbox={})",
+                        sa.conversation_id, sa.type_name, sa.role, sa.state, sa.inbox_len
+                    );
+                }
+            }
+            Ok(())
+        }
+        AgentsAction::Spawn {
+            type_name,
+            role,
+            prompt,
+            workspace_mode,
+            state_dir,
+            json,
+        } => {
+            let dir = resolve_state_dir(state_dir);
+            let req = SubagentSpawnReq {
+                type_name,
+                role,
+                prompt,
+                workspace_mode,
+            };
+            let sa: SubagentDto =
+                client::rpc_call(&dir, SocketPlane::Client, CMD_SUBAGENT_SPAWN, &req)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&sa).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!("Spawned {} ({})", sa.conversation_id, sa.role);
+            }
+            Ok(())
+        }
+        AgentsAction::Message {
+            conversation_id,
+            message,
+            state_dir,
+        } => {
+            let dir = resolve_state_dir(state_dir);
+            let req = SubagentMessageReq {
+                conversation_id,
+                message,
+            };
+            let resp: SubagentMessageResp =
+                client::rpc_call(&dir, SocketPlane::Client, CMD_SUBAGENT_MESSAGE, &req)?;
+            println!(
+                "Sent message to {} (inbox={})",
+                resp.conversation_id, resp.inbox_len
+            );
+            Ok(())
+        }
+        AgentsAction::Kill {
+            conversation_id,
+            all,
+            state_dir,
+        } => {
+            let dir = resolve_state_dir(state_dir);
+            let req = SubagentKillReq {
+                conversation_id,
+                kill_all: all,
+            };
+            let resp: SubagentKillResp =
+                client::rpc_call(&dir, SocketPlane::Client, CMD_SUBAGENT_KILL, &req)?;
+            println!("Killed {} subagent(s).", resp.killed_count);
+            Ok(())
+        }
+    }
+}
+
+/// Handles `srx learn <action>`.
+pub fn cmd_learn(action: LearnAction) -> Result<(), String> {
+    match action {
+        LearnAction::Draft {
+            kind,
+            slug,
+            title,
+            body,
+            state_dir,
+            json,
+        } => {
+            let dir = resolve_state_dir(state_dir);
+            let req = LearnDraftReq {
+                kind,
+                slug,
+                title,
+                body,
+            };
+            let resp: LearnDraftResp =
+                client::rpc_call(&dir, SocketPlane::Client, CMD_LEARN_DRAFT, &req)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&resp).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!(
+                    "Draft target={} sha256={} redactions={}\n{}",
+                    resp.target_rel_path,
+                    resp.content_sha256_hex,
+                    resp.redaction_count,
+                    resp.markdown
+                );
+            }
+            Ok(())
+        }
+        LearnAction::Apply {
+            kind,
+            slug,
+            markdown,
+            sha256,
+            state_dir,
+            json,
+        } => {
+            let dir = resolve_state_dir(state_dir);
+            let req = LearnApplyReq {
+                kind,
+                slug,
+                markdown,
+                confirmed_sha256_hex: sha256,
+            };
+            let resp: LearnApplyResp =
+                client::rpc_call(&dir, SocketPlane::Client, CMD_LEARN_APPLY, &req)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&resp).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!(
+                    "Applied {} ({} B, sha256={})",
+                    resp.target_rel_path, resp.bytes_written, resp.content_sha256_hex
+                );
+            }
+            Ok(())
+        }
+    }
 }

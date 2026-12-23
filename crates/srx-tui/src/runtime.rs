@@ -334,6 +334,56 @@ pub fn dispatch_submitted_line(
     };
 
     match cmd {
+        "/agents" => {
+            app.overlay = crate::app::TuiOverlay::Agents;
+            #[cfg(unix)]
+            if let Some(b) = bridge {
+                if let Some(spawn_rest) = rest.strip_prefix("spawn ") {
+                    let mut parts = spawn_rest.splitn(3, ' ');
+                    let (Some(ty), Some(role), Some(prompt)) =
+                        (parts.next(), parts.next(), parts.next())
+                    else {
+                        app.push_chat_line(
+                            "[agents] usage: /agents spawn <type> <role> <prompt>",
+                        );
+                        return TuiLoopAction::Continue;
+                    };
+                    match b.subagent_spawn(&srx_proto::SubagentSpawnReq {
+                        type_name: ty.to_owned(),
+                        role: role.to_owned(),
+                        prompt: prompt.to_owned(),
+                        workspace_mode: None,
+                    }) {
+                        Ok(sa) => {
+                            app.push_chat_line(&format!(
+                                "[agents] spawned {} ({})",
+                                sa.conversation_id, sa.role
+                            ));
+                        }
+                        Err(e) => app.push_chat_line(&format!("[agents] {e}")),
+                    }
+                } else if let Some(target) = rest.strip_prefix("kill ") {
+                    let kill_all = target.trim() == "all";
+                    match b.subagent_kill(&srx_proto::SubagentKillReq {
+                        conversation_id: if kill_all {
+                            None
+                        } else {
+                            Some(target.trim().to_owned())
+                        },
+                        kill_all,
+                    }) {
+                        Ok(r) => {
+                            app.push_chat_line(&format!("[agents] killed {}", r.killed_count))
+                        }
+                        Err(e) => app.push_chat_line(&format!("[agents] {e}")),
+                    }
+                }
+                if let Ok(rows) = b.subagent_list() {
+                    app.subagents = rows;
+                }
+            }
+            return TuiLoopAction::Continue;
+        }
         "/search" => {
             let Some(root) = workspace_root else {
                 app.push_chat_line("[search] No workspace directory configured.");
@@ -609,7 +659,32 @@ pub fn dispatch_submitted_line(
                 }
             }
             SlashCommandResult::LearnCmd(arg) => {
-                app.push_chat_line(&format!("[learn] draft ready for review: {arg}"));
+                #[cfg(unix)]
+                if let Some(b) = bridge {
+                    let mut parts = arg.splitn(3, ' ');
+                    let (Some(kind), Some(slug), Some(summary)) =
+                        (parts.next(), parts.next(), parts.next())
+                    else {
+                        app.push_chat_line("[learn] usage: /learn <rule|skill> <slug> <summary>");
+                        return TuiLoopAction::Continue;
+                    };
+                    match b.learn_draft(&srx_proto::LearnDraftReq {
+                        kind: kind.to_owned(),
+                        slug: slug.to_owned(),
+                        title: slug.replace('-', " "),
+                        body: summary.to_owned(),
+                    }) {
+                        Ok(d) => app.push_chat_line(&format!(
+                            "[learn] draft {} sha256={} (redactions={})",
+                            d.target_rel_path,
+                            &d.content_sha256_hex[..d.content_sha256_hex.len().min(12)],
+                            d.redaction_count
+                        )),
+                        Err(e) => app.push_chat_line(&format!("[learn] {e}")),
+                    }
+                } else {
+                    app.push_chat_line(&format!("[learn] draft ready for review: {arg}"));
+                }
             }
             SlashCommandResult::GrillMeCmd(arg) => {
                 app.push_chat_line(&format!("[grill-me] interview topic: {arg}"));

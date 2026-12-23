@@ -329,5 +329,28 @@ mod tests {
             );
             assert_eq!(app.overlay, TuiOverlay::None);
         }
+
+        app.subagents.push(srx_proto::SubagentDto {
+            conversation_id: "sa-test01".to_owned(),
+            type_name: "research".to_owned(),
+            role: "Code Researcher".to_owned(),
+            state: "running".to_owned(),
+            workspace_mode: "inherit".to_owned(),
+            inbox_len: 1,
+            created_ns: 0,
+        });
+        app.overlay = TuiOverlay::Agents;
+        let backend = TestBackend::new(120, 40);
+        let mut terminal = match Terminal::new(backend) {
+            Ok(t) => t,
+            Err(e) => match e {},
+        };
+        match terminal.draw(|f| render_app(f, &app)) {
+            Ok(_) => {}
+            Err(e) => match e {},
+        }
+        let buf = terminal.backend().buffer();
+        let text: String = buf.content().iter().map(|c| c.symbol()).collect();
+        assert!(text.contains("sa-test01"));
     }
 }
