@@ -26,6 +26,7 @@ pub enum SpanBucket {
     Queue = 3,
     HumanWait = 4,
     LocalTool = 5,
+    OfflineTransferIo = 6,
 }
 
 /// Typed internal telemetry span mapped by `srx-telemetry` only.

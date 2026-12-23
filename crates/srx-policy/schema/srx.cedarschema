@@ -27,6 +27,9 @@ namespace Srx {
         crlState: String,
         blobIsPublic: Bool,
         blobPointerPath: Bool,
+        exportScanClass: String,
+        laneAPinnedMatch: Bool,
+        orgMdmOverride: Bool,
     };
 
     entity User;
@@ -68,7 +71,8 @@ namespace Srx {
            SuppressFinding, IngestInbox, MountWidget, ReadWallboard,
            MutatePlan, DispatchPlanTask, PqcKem, PqcSign, Entropy,
            ApproveRepoPlugin, RunPluginHook, MountPluginSlot,
-           FetchBlob, SeedBlob appliesTo {
+           FetchBlob, SeedBlob,
+           BundleExport, BundleImport, BundlePromote, ProximitySync appliesTo {
         principal: [User, Agent, Worker, Plugin, Peer],
         resource: [File, Repo, Tool, Endpoint, SecretSlot, Plugin],
         context: SecurityContext

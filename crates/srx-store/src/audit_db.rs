@@ -3128,6 +3128,7 @@ fn audit_category_name(cat: AuditCategory) -> &'static str {
         AuditCategory::Tombstone => "Tombstone",
         AuditCategory::BlobTransfer => "BlobTransfer",
         AuditCategory::PluginEvent => "PluginEvent",
+        AuditCategory::OfflineTransfer => "OfflineTransfer",
     }
 }
 
@@ -3147,6 +3148,7 @@ fn parse_audit_category(s: &str) -> Result<AuditCategory, KernelError> {
         "Tombstone" => Ok(AuditCategory::Tombstone),
         "BlobTransfer" => Ok(AuditCategory::BlobTransfer),
         "PluginEvent" => Ok(AuditCategory::PluginEvent),
+        "OfflineTransfer" => Ok(AuditCategory::OfflineTransfer),
         other => Err(KernelError::Storage(format!(
             "unknown AuditCategory `{other}`"
         ))),

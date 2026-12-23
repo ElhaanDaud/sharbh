@@ -295,3 +295,115 @@ pub enum OfflineMutationKind {
     SafeApprovalDecision = 4,
     ForgeMetadata = 5,
 }
+
+/// Orthogonal IP egress axis (`ADR-0017`, `ADR-0018`).
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum IpEgress {
+    None = 0,
+    LanVpnMesh = 1,
+    InternetRelay = 2,
+}
+
+/// Pre-pack offline bundle scan classification (`ADR-0017`).
+/// Distinct from `srx_policy::secrets::ScrubStatus`.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum ExportScanClass {
+    Clean = 0,
+    MatchedSecret = 1,
+    OpaqueUnscannable = 2,
+}
+
+impl ExportScanClass {
+    /// Returns the canonical `Cedar` context string representation.
+    pub const fn as_cedar_str(self) -> &'static str {
+        match self {
+            Self::Clean => "Clean",
+            Self::MatchedSecret => "MatchedSecret",
+            Self::OpaqueUnscannable => "OpaqueUnscannable",
+        }
+    }
+}
+
+/// Three-lane `0700` quarantine promotion classification (`ADR-0017`).
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum QuarantineLane {
+    AutoPinned = 1,
+    HumanReview = 2,
+    Hardened = 3,
+}
+
+/// Host RF radio advisory reported by `srx doctor --airgap` (`ADR-0017`).
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum HostRadioAdvisory {
+    Clear = 0,
+    Active = 1,
+    Partial = 2,
+}
+
+/// Single-use signed override receipt authorizing tainted or opaque bundle export (`ADR-0017`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AirgapExportReceipt {
+    pub receipt_id: String,
+    #[serde(with = "crate::codec::fixed_bytes_48")]
+    pub manifest_commitment_xof48: [u8; 48],
+    pub issuer_key_id: String,
+    pub org_mdm_authorized: bool,
+    pub created_unix_ns: i64,
+    pub export_ttl_ns: i64,
+}
+
+impl AirgapExportReceipt {
+    /// Validates receipt TTL positivity, non-future creation time, overflow safety, and expiry.
+    pub fn validate_timing(&self, now_ns: i64) -> bool {
+        if self.export_ttl_ns <= 0 || self.created_unix_ns <= 0 || self.created_unix_ns > now_ns {
+            return false;
+        }
+        match self.created_unix_ns.checked_add(self.export_ttl_ns) {
+            Some(expires_ns) => now_ns <= expires_ns,
+            None => false,
+        }
+    }
+}

@@ -23,6 +23,7 @@ fn bucket_name(bucket: SpanBucket) -> &'static str {
         SpanBucket::Queue => "queue",
         SpanBucket::HumanWait => "human_wait",
         SpanBucket::LocalTool => "local_tool",
+        SpanBucket::OfflineTransferIo => "offline_transfer_io",
     }
 }
 

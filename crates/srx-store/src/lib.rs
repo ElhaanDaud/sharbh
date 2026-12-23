@@ -18,16 +18,16 @@ pub use ddl::{
     KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL, KERNEL_V2_TABLE_COUNT, KERNEL_V2_USER_VERSION,
     KERNEL_V3_DDL, KERNEL_V3_TABLE_COUNT, KERNEL_V3_USER_VERSION, KERNEL_V4_DDL,
     KERNEL_V4_TABLE_COUNT, KERNEL_V4_USER_VERSION, KERNEL_V5_DDL, KERNEL_V5_TABLE_COUNT,
-    KERNEL_V5_USER_VERSION,
+    KERNEL_V5_USER_VERSION, KERNEL_V6_DDL, KERNEL_V6_TABLE_COUNT, KERNEL_V6_USER_VERSION,
 };
 pub use kernel_db::{
     BotMemoryIndexRecord, BotTriggerRecord, CacheLedgerRecord, CloudLeaseRecord,
-    DebugHypothesisRecord, DebugProbeRecord, FileEditIntentRecord, HYPERPLAN_CAS_PIN_TTL_NS,
-    HubTapSyncReport, ImportedTranscriptManifestRecord, KernelStore, LocalAutomationRecord,
-    LocalUsageEventRecord, LocalUsageTotals, MIGRATION_BACKUP_HOLD_NS, PlanExecLinkRecord,
-    PluginHealthRecord, PluginInstalledRecord, PluginReconcileReport, PluginRepoApprovalRecord,
-    PluginRevocationRecord, PluginTapRecord, ResourceGrantRow, UnifiedLoopRunRecord,
-    migration_backup_path, migration_backup_path_for,
+    ConsumedReceiptRecord, DebugHypothesisRecord, DebugProbeRecord, FileEditIntentRecord,
+    HYPERPLAN_CAS_PIN_TTL_NS, HubTapSyncReport, ImportedTranscriptManifestRecord, KernelStore,
+    LocalAutomationRecord, LocalUsageEventRecord, LocalUsageTotals, MIGRATION_BACKUP_HOLD_NS,
+    PlanExecLinkRecord, PluginHealthRecord, PluginInstalledRecord, PluginReconcileReport,
+    PluginRepoApprovalRecord, PluginRevocationRecord, PluginTapRecord, QuarantineImportRecord,
+    ResourceGrantRow, UnifiedLoopRunRecord, migration_backup_path, migration_backup_path_for,
 };
 pub use outbox::{MAX_OUTBOX_DRAIN_BATCH, SqliteOutboxRelay};
 pub use srx_kernel::{SyncQueueEnqueueOutcome, SyncQueueEntry, SyncQueueState, SyncQueueStore};

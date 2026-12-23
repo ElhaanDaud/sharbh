@@ -199,6 +199,7 @@ bitflags! {
         const PLUGIN_V1             = 1 << 18;
         const BLOB_SWARM_V1         = 1 << 19;
         const MARKET_V1             = 1 << 20;
+        const AIRGAP_BUNDLE_V1      = 1 << 21;
     }
 }
 
@@ -207,6 +208,9 @@ pub const EXT_TAG_TRACE_CTX: u16 = 0x0001;
 
 /// Non-critical extension TLV tag carrying 8 raw little-endian bytes (`u64` request correlation ID).
 pub const EXT_TAG_REQ_ID: u16 = 0x0002;
+
+/// Non-critical extension TLV tag identifying an offline `.srx-depot/` bundle session (`ADR-0017`).
+pub const EXT_TAG_OFFLINE_DEPOT_ID: u16 = 0x0003;
 
 /// Maximum grammar constraint payload size in bytes (`4 KiB`).
 pub const MAX_GRAMMAR_BYTES: usize = 4096;
@@ -291,6 +295,14 @@ pub mod rpc_kind {
     pub const CMD_VERIFY_SELF_TEST: u16 = crate::daemon_rpc::CMD_VERIFY_SELF_TEST;
     pub const CMD_VERIFY_STATUS: u16 = crate::daemon_rpc::CMD_VERIFY_STATUS;
     pub const COLLAB_START: u16 = 0x0A01;
+    // Zero-RF air-gap offline bundle operations (`ADR-0017`, `0x0A02..=0x0A08`).
+    pub const CMD_BUNDLE_EXPORT: u16 = 0x0A02;
+    pub const CMD_BUNDLE_IMPORT: u16 = 0x0A03;
+    pub const CMD_BUNDLE_INSPECT: u16 = 0x0A04;
+    pub const CMD_BUNDLE_PROMOTE: u16 = 0x0A05;
+    pub const CMD_BUNDLE_DISCARD: u16 = 0x0A06;
+    pub const CMD_DEPOT_SYNC: u16 = 0x0A07;
+    pub const CMD_DOCTOR_AIRGAP: u16 = 0x0A08;
     // Content-verified blob and torrent distribution (`ADR-0016`, `0x0A10..=0x0A1A`).
     pub const CMD_BLOB_IMPORT: u16 = 0x0A10;
     pub const CMD_BLOB_EXPORT: u16 = 0x0A11;

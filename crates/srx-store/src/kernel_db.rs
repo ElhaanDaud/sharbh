@@ -4,8 +4,8 @@ use crate::ddl::{
     KERNEL_SCHEMA_VERSION, KERNEL_V1_DDL, KERNEL_V1_USER_VERSION, KERNEL_V2_DDL,
     KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL, KERNEL_V2_USER_VERSION, KERNEL_V3_DDL,
     KERNEL_V3_USER_VERSION, KERNEL_V4_DDL, KERNEL_V4_USER_VERSION, KERNEL_V5_DDL,
-    KERNEL_V5_USER_VERSION, apply_pragmas, chmod_sidecars_0600_nofollow, is_invisible_format,
-    open_db_nofollow,
+    KERNEL_V5_USER_VERSION, KERNEL_V6_DDL, KERNEL_V6_USER_VERSION, apply_pragmas,
+    chmod_sidecars_0600_nofollow, is_invisible_format, open_db_nofollow,
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::json;
@@ -515,7 +515,7 @@ impl KernelStore {
                     }
                     if live_ver == 0 {
                         conn.execute_batch(&format!(
-                            "{KERNEL_V1_DDL}\n{KERNEL_V2_DDL}\n{KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL}\n{KERNEL_V3_DDL}\n{KERNEL_V4_DDL}\n{KERNEL_V5_DDL}\nPRAGMA user_version = {KERNEL_SCHEMA_VERSION};"
+                            "{KERNEL_V1_DDL}\n{KERNEL_V2_DDL}\n{KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL}\n{KERNEL_V3_DDL}\n{KERNEL_V4_DDL}\n{KERNEL_V5_DDL}\n{KERNEL_V6_DDL}\nPRAGMA user_version = {KERNEL_SCHEMA_VERSION};"
                         ))
                         .map_err(|e| {
                             KernelError::Storage(format!("kernel v5 init failed: {e}"))
@@ -856,6 +856,82 @@ impl KernelStore {
                                     backup_path_created,
                                     KernelError::Storage(format!(
                                         "kernel v4->v5 commit failed: {e}"
+                                    )),
+                                );
+                            }
+                        }
+                        Err(e) => return restore_backup(conn, backup_path_created, e),
+                    }
+                }
+                let ver_after_v5: u32 =
+                    match conn.pragma_query_value(None, "user_version", |row| row.get(0)) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            return restore_backup(
+                                conn,
+                                backup_path_created,
+                                KernelError::Storage(format!("read user_version failed: {e}")),
+                            );
+                        }
+                    };
+                if ver_after_v5 == KERNEL_V5_USER_VERSION {
+                    if let Err(e) = conn.execute_batch("BEGIN IMMEDIATE;") {
+                        return restore_backup(
+                            conn,
+                            backup_path_created,
+                            KernelError::Storage(format!("kernel v5->v6 begin failed: {e}")),
+                        );
+                    }
+                    let result = (|| -> Result<(), KernelError> {
+                        let live_ver: u32 = conn
+                            .pragma_query_value(None, "user_version", |row| row.get(0))
+                            .map_err(|e| {
+                                KernelError::Storage(format!("read user_version failed: {e}"))
+                            })?;
+                        if live_ver > KERNEL_SCHEMA_VERSION {
+                            return Err(KernelError::Storage(format!(
+                                "unsupported future user_version {live_ver} (max {KERNEL_SCHEMA_VERSION})"
+                            )));
+                        }
+                        if live_ver == KERNEL_V5_USER_VERSION {
+                            conn.execute_batch(&format!(
+                                "{KERNEL_V6_DDL}\nPRAGMA user_version = {KERNEL_V6_USER_VERSION};"
+                            ))
+                            .map_err(|e| {
+                                KernelError::Storage(format!("kernel v5->v6 ddl failed: {e}"))
+                            })?;
+                            if let Some(ref bpath) = backup_path_created {
+                                let bstr = bpath.to_string_lossy().into_owned();
+                                conn.execute(
+                                    "INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?1, ?2)",
+                                    params![MIGRATION_BACKUP_PATH_KEY, bstr],
+                                )
+                                .map_err(|e| {
+                                    KernelError::Storage(format!(
+                                        "store migration backup path: {e}"
+                                    ))
+                                })?;
+                                conn.execute(
+                                    "INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?1, ?2)",
+                                    params![MIGRATION_COMPLETED_NS_KEY, now_ns.to_string()],
+                                )
+                                .map_err(|e| {
+                                    KernelError::Storage(format!(
+                                        "store migration completed_ns: {e}"
+                                    ))
+                                })?;
+                            }
+                        }
+                        Ok(())
+                    })();
+                    match result {
+                        Ok(()) => {
+                            if let Err(e) = conn.execute_batch("COMMIT;") {
+                                return restore_backup(
+                                    conn,
+                                    backup_path_created,
+                                    KernelError::Storage(format!(
+                                        "kernel v5->v6 commit failed: {e}"
                                     )),
                                 );
                             }
@@ -2702,6 +2778,7 @@ fn audit_category_name(cat: srx_kernel::AuditCategory) -> &'static str {
         AuditCategory::Tombstone => "Tombstone",
         AuditCategory::BlobTransfer => "BlobTransfer",
         AuditCategory::PluginEvent => "PluginEvent",
+        AuditCategory::OfflineTransfer => "OfflineTransfer",
     }
 }
 
@@ -2722,6 +2799,7 @@ fn parse_audit_category(s: &str) -> Result<srx_kernel::AuditCategory, KernelErro
         "Tombstone" => Ok(AuditCategory::Tombstone),
         "BlobTransfer" => Ok(AuditCategory::BlobTransfer),
         "PluginEvent" => Ok(AuditCategory::PluginEvent),
+        "OfflineTransfer" => Ok(AuditCategory::OfflineTransfer),
         other => Err(KernelError::Storage(format!(
             "unknown AuditCategory `{other}`"
         ))),
@@ -5768,4 +5846,250 @@ pub struct HubTapSyncReport {
     pub crl_epoch: u64,
     pub revocations_applied: u64,
     pub plugins_revoked: u64,
+}
+
+impl KernelStore {
+    /// Commits a consumed single-use air-gap export receipt (`ADR-0017`, `KERNEL_V6_USER_VERSION = 6`)
+    /// and emits an `AuditCategory::OfflineTransfer` outbox event.
+    pub fn consume_export_receipt(&self, rec: &ConsumedReceiptRecord) -> Result<(), KernelError> {
+        validate_id_128("receipt_id", &rec.receipt_id)?;
+        validate_id_128("issuer_key_id", &rec.issuer_key_id)?;
+        if rec.manifest_commitment_hex.len() != 96
+            || !rec
+                .manifest_commitment_hex
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit())
+        {
+            return Err(KernelError::Storage(
+                "manifest_commitment_hex must be exactly 96 ASCII hex chars".into(),
+            ));
+        }
+        if rec.consumed_unix_ns <= 0 {
+            return Err(KernelError::Storage(
+                "consumed_unix_ns must be positive".into(),
+            ));
+        }
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin consume_export_receipt: {e}")))?;
+        tx.execute(
+            "INSERT INTO consumed_receipts (receipt_id, manifest_commitment_hex, issuer_key_id, consumed_unix_ns)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![
+                rec.receipt_id,
+                rec.manifest_commitment_hex.to_ascii_lowercase(),
+                rec.issuer_key_id,
+                rec.consumed_unix_ns,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("insert consumed_receipts: {e}")))?;
+        Self::enqueue_outbox_tx(
+            &tx,
+            "OfflineTransfer",
+            "kernel",
+            json!({
+                "event": "export_receipt_consumed",
+                "receipt_id": rec.receipt_id,
+                "issuer_key_id": rec.issuer_key_id,
+                "consumed_unix_ns": rec.consumed_unix_ns,
+            }),
+            rec.consumed_unix_ns,
+        )?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit consume_export_receipt: {e}")))?;
+        Ok(())
+    }
+
+    /// Returns `true` if `receipt_id` has already been committed in `consumed_receipts`.
+    pub fn is_export_receipt_consumed(&self, receipt_id: &str) -> Result<bool, KernelError> {
+        validate_id_128("receipt_id", receipt_id)?;
+        let conn = self.lock()?;
+        let exists: Option<i64> = conn
+            .query_row(
+                "SELECT 1 FROM consumed_receipts WHERE receipt_id = ?1",
+                params![receipt_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("query consumed_receipts: {e}")))?;
+        Ok(exists.is_some())
+    }
+
+    /// Inserts or updates a row in `quarantine_imports` (`ADR-0017`, `KERNEL_V6_USER_VERSION = 6`)
+    /// and emits an `AuditCategory::OfflineTransfer` outbox event.
+    pub fn upsert_quarantine_import(
+        &self,
+        rec: &QuarantineImportRecord,
+    ) -> Result<(), KernelError> {
+        validate_id_128("import_id", &rec.import_id)?;
+        validate_id_128("bundle_id", &rec.bundle_id)?;
+        if !(1..=3).contains(&rec.lane) {
+            return Err(KernelError::Storage("lane must be 1, 2, or 3".into()));
+        }
+        if !matches!(
+            rec.state.as_str(),
+            "Staged" | "Verified" | "Promoted" | "Discarded" | "Failed"
+        ) {
+            return Err(KernelError::Storage(format!(
+                "invalid quarantine state `{}`",
+                rec.state
+            )));
+        }
+        if rec.created_unix_ns <= 0 || rec.updated_unix_ns <= 0 {
+            return Err(KernelError::Storage(
+                "quarantine timestamps must be positive".into(),
+            ));
+        }
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin upsert_quarantine_import: {e}")))?;
+        tx.execute(
+            "INSERT INTO quarantine_imports (import_id, bundle_id, lane, state, crl_epoch, byte_size, created_unix_ns, updated_unix_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(import_id) DO UPDATE SET
+                 lane = excluded.lane,
+                 state = excluded.state,
+                 crl_epoch = excluded.crl_epoch,
+                 byte_size = excluded.byte_size,
+                 updated_unix_ns = excluded.updated_unix_ns",
+            params![
+                rec.import_id,
+                rec.bundle_id,
+                i64::from(rec.lane),
+                rec.state,
+                i64::try_from(rec.crl_epoch).map_err(|_| KernelError::Storage("crl_epoch exceeds i64".into()))?,
+                i64::try_from(rec.byte_size).map_err(|_| KernelError::Storage("byte_size exceeds i64".into()))?,
+                rec.created_unix_ns,
+                rec.updated_unix_ns,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("upsert quarantine_imports: {e}")))?;
+        Self::enqueue_outbox_tx(
+            &tx,
+            "OfflineTransfer",
+            "kernel",
+            json!({
+                "event": "quarantine_import_updated",
+                "import_id": rec.import_id,
+                "bundle_id": rec.bundle_id,
+                "lane": rec.lane,
+                "state": rec.state,
+                "crl_epoch": rec.crl_epoch,
+                "byte_size": rec.byte_size,
+            }),
+            rec.updated_unix_ns,
+        )?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit upsert_quarantine_import: {e}")))?;
+        Ok(())
+    }
+
+    /// Loads one quarantine import row by `import_id`.
+    pub fn get_quarantine_import(
+        &self,
+        import_id: &str,
+    ) -> Result<Option<QuarantineImportRecord>, KernelError> {
+        validate_id_128("import_id", import_id)?;
+        let conn = self.lock()?;
+        conn.query_row(
+            "SELECT import_id, bundle_id, lane, state, crl_epoch, byte_size, created_unix_ns, updated_unix_ns
+             FROM quarantine_imports WHERE import_id = ?1",
+            params![import_id],
+            |r| {
+                Ok(QuarantineImportRecord {
+                    import_id: r.get(0)?,
+                    bundle_id: r.get(1)?,
+                    lane: r.get::<_, i64>(2)? as u8,
+                    state: r.get(3)?,
+                    crl_epoch: r.get::<_, i64>(4)? as u64,
+                    byte_size: r.get::<_, i64>(5)? as u64,
+                    created_unix_ns: r.get(6)?,
+                    updated_unix_ns: r.get(7)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(|e| KernelError::Storage(format!("query quarantine_imports: {e}")))
+    }
+
+    /// Lists quarantine import rows, optionally filtered by `state`.
+    pub fn list_quarantine_imports(
+        &self,
+        state_filter: Option<&str>,
+    ) -> Result<Vec<QuarantineImportRecord>, KernelError> {
+        let conn = self.lock()?;
+        let sql = if state_filter.is_some() {
+            "SELECT import_id, bundle_id, lane, state, crl_epoch, byte_size, created_unix_ns, updated_unix_ns
+             FROM quarantine_imports WHERE state = ?1 ORDER BY updated_unix_ns DESC, import_id ASC"
+        } else {
+            "SELECT import_id, bundle_id, lane, state, crl_epoch, byte_size, created_unix_ns, updated_unix_ns
+             FROM quarantine_imports ORDER BY updated_unix_ns DESC, import_id ASC"
+        };
+        let mut stmt = conn
+            .prepare(sql)
+            .map_err(|e| KernelError::Storage(format!("prepare list quarantine_imports: {e}")))?;
+        let map_row = |r: &rusqlite::Row<'_>| -> rusqlite::Result<QuarantineImportRecord> {
+            Ok(QuarantineImportRecord {
+                import_id: r.get(0)?,
+                bundle_id: r.get(1)?,
+                lane: r.get::<_, i64>(2)? as u8,
+                state: r.get(3)?,
+                crl_epoch: r.get::<_, i64>(4)? as u64,
+                byte_size: r.get::<_, i64>(5)? as u64,
+                created_unix_ns: r.get(6)?,
+                updated_unix_ns: r.get(7)?,
+            })
+        };
+        let rows = if let Some(state) = state_filter {
+            stmt.query_map(params![state], map_row)
+        } else {
+            stmt.query_map([], map_row)
+        }
+        .map_err(|e| KernelError::Storage(format!("query list quarantine_imports: {e}")))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(
+                row.map_err(|e| KernelError::Storage(format!("read quarantine_imports row: {e}")))?,
+            );
+        }
+        Ok(out)
+    }
+}
+
+/// Persisted single-use air-gap export receipt (`consumed_receipts`, `ADR-0017`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConsumedReceiptRecord {
+    pub receipt_id: String,
+    pub manifest_commitment_hex: String,
+    pub issuer_key_id: String,
+    pub consumed_unix_ns: i64,
+}
+
+/// Persisted offline bundle quarantine import state (`quarantine_imports`, `ADR-0017`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuarantineImportRecord {
+    pub import_id: String,
+    pub bundle_id: String,
+    pub lane: u8,
+    pub state: String,
+    pub crl_epoch: u64,
+    pub byte_size: u64,
+    pub created_unix_ns: i64,
+    pub updated_unix_ns: i64,
+}
+
+fn validate_id_128(field: &str, value: &str) -> Result<(), KernelError> {
+    if value.is_empty()
+        || value.len() > 128
+        || value
+            .chars()
+            .any(|c| c.is_control() || is_invisible_format(c))
+    {
+        return Err(KernelError::Storage(format!(
+            "{field} must be 1..=128 bytes with zero control or invisible chars"
+        )));
+    }
+    Ok(())
 }

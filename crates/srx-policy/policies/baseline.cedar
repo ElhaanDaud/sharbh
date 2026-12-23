@@ -36,7 +36,8 @@ forbid (
         Srx::Action::"InvokeTool",
         Srx::Action::"InjectSecret",
         Srx::Action::"FetchBlob",
-        Srx::Action::"SeedBlob"
+        Srx::Action::"SeedBlob",
+        Srx::Action::"BundleExport"
     ],
     resource
 ) when {
@@ -130,7 +131,10 @@ forbid (
         Srx::Action::"MutatePlan",
         Srx::Action::"DispatchPlanTask",
         Srx::Action::"FetchBlob",
-        Srx::Action::"SeedBlob"
+        Srx::Action::"SeedBlob",
+        Srx::Action::"BundleExport",
+        Srx::Action::"BundleImport",
+        Srx::Action::"BundlePromote"
     ],
     resource
 ) when {
@@ -215,7 +219,10 @@ forbid (
         Srx::Action::"PromoteTier",
         Srx::Action::"ForcePush",
         Srx::Action::"MutatePlan",
-        Srx::Action::"DispatchPlanTask"
+        Srx::Action::"DispatchPlanTask",
+        Srx::Action::"BundleExport",
+        Srx::Action::"BundleImport",
+        Srx::Action::"BundlePromote"
     ],
     resource
 ) when {
@@ -235,7 +242,10 @@ forbid (
         Srx::Action::"MutatePlan",
         Srx::Action::"DispatchPlanTask",
         Srx::Action::"FetchBlob",
-        Srx::Action::"SeedBlob"
+        Srx::Action::"SeedBlob",
+        Srx::Action::"BundleExport",
+        Srx::Action::"BundleImport",
+        Srx::Action::"BundlePromote"
     ],
     resource
 ) when {
@@ -399,6 +409,51 @@ forbid (
     context.blobPointerPath &&
     (principal is Srx::Agent || principal is Srx::Worker || principal is Srx::Plugin) &&
     !context.humanApproved
+};
+
+// Invariant 13a (`ADR-0017`): Across all egress tiers, forbid BundleExport when a secret matched
+// or when tainted input lacks a verified declassification/export receipt.
+@id("inv-13a-bundle-export-scrub-and-receipt")
+forbid (
+    principal,
+    action == Srx::Action::"BundleExport",
+    resource
+) when {
+    context.exportScanClass == "MatchedSecret" ||
+    (context.actionConsumesTaintedInput && !context.declassified)
+};
+
+// Invariant 13b (`ADR-0017`): Across all egress tiers, forbid opaque unscannable BundleExport
+// unless OrgMdm authorization and a verified receipt are both present.
+@id("inv-13b-bundle-export-opaque-block")
+forbid (
+    principal,
+    action == Srx::Action::"BundleExport",
+    resource
+) when {
+    context.exportScanClass == "OpaqueUnscannable" &&
+    !(context.orgMdmOverride && context.declassified)
+};
+
+// Invariant 13c (`ADR-0017`): Forbid non-human BundlePromote unless Lane A local pin matches.
+@id("inv-13c-bundle-promote-quarantine")
+forbid (
+    principal,
+    action == Srx::Action::"BundlePromote",
+    resource
+) when {
+    (principal is Srx::Agent || principal is Srx::Worker || principal is Srx::Plugin) &&
+    !context.laneAPinnedMatch
+};
+
+// Invariant 13d (`ADR-0017`, `ADR-0018`): Forbid ProximitySync strictly under AirgapLocal.
+@id("inv-13d-airgap-excludes-proximity")
+forbid (
+    principal,
+    action == Srx::Action::"ProximitySync",
+    resource
+) when {
+    context.axes.egressTier == "AirgapLocal"
 };
 
 // Baseline permit allowing safe operations unless a forbid invariant fires.

@@ -275,8 +275,11 @@ pub const KERNEL_V4_USER_VERSION: u32 = 4;
 /// `srx-kernel.db` schema version for `ADR-0015` unified plugin trust tables (`FF-168`).
 pub const KERNEL_V5_USER_VERSION: u32 = 5;
 
-/// Active `srx-kernel.db` schema version (`user_version = 5`).
-pub const KERNEL_SCHEMA_VERSION: u32 = KERNEL_V5_USER_VERSION;
+/// `srx-kernel.db` schema version for `ADR-0017` air-gap replay and quarantine tables.
+pub const KERNEL_V6_USER_VERSION: u32 = 6;
+
+/// Active `srx-kernel.db` schema version (`user_version = 6`).
+pub const KERNEL_SCHEMA_VERSION: u32 = KERNEL_V6_USER_VERSION;
 
 /// Expected total user table count in `srx-kernel.db` at `user_version = 2` (`46 + 6`).
 pub const KERNEL_V2_TABLE_COUNT: usize = 52;
@@ -289,6 +292,9 @@ pub const KERNEL_V4_TABLE_COUNT: usize = 57;
 
 /// Expected total user table count in `srx-kernel.db` at `user_version = 5` (`57 + 5`).
 pub const KERNEL_V5_TABLE_COUNT: usize = 62;
+
+/// Expected total user table count in `srx-kernel.db` at `user_version = 6` (`62 + 2`).
+pub const KERNEL_V6_TABLE_COUNT: usize = 64;
 
 /// `v1 -> v2` `ALTER TABLE` statements and additive `v0.2.0` `STRICT` tables.
 pub const KERNEL_V2_DDL: &str = r#"
@@ -514,6 +520,41 @@ CREATE TABLE plugin_taps (
     crl_expires_ns INTEGER NOT NULL,
     trust_root_sha256 TEXT NOT NULL CHECK (length(trust_root_sha256) > 0)
 ) STRICT;
+"#;
+
+/// Additive `v5 -> v6` non-rewindable air-gap replay and quarantine tables (`ADR-0017`).
+/// Intentionally omits `IF NOT EXISTS` so a corrupt pre-existing table fails the migration
+/// transaction and restores the `VACUUM INTO` backup intact.
+pub const KERNEL_V6_DDL: &str = r#"
+CREATE TABLE consumed_receipts (
+    receipt_id TEXT PRIMARY KEY CHECK (length(receipt_id) > 0 AND length(receipt_id) <= 128),
+    manifest_commitment_hex TEXT NOT NULL CHECK (length(manifest_commitment_hex) = 96),
+    issuer_key_id TEXT NOT NULL CHECK (length(issuer_key_id) > 0 AND length(issuer_key_id) <= 128),
+    consumed_unix_ns INTEGER NOT NULL CHECK (consumed_unix_ns > 0)
+) STRICT;
+
+CREATE TRIGGER trg_consumed_receipts_no_update BEFORE UPDATE ON consumed_receipts
+BEGIN
+    SELECT RAISE(ABORT, 'srx-kernel.db consumed_receipts is append-only');
+END;
+
+CREATE TRIGGER trg_consumed_receipts_no_delete BEFORE DELETE ON consumed_receipts
+BEGIN
+    SELECT RAISE(ABORT, 'srx-kernel.db consumed_receipts is append-only');
+END;
+
+CREATE TABLE quarantine_imports (
+    import_id TEXT PRIMARY KEY CHECK (length(import_id) > 0 AND length(import_id) <= 128),
+    bundle_id TEXT NOT NULL CHECK (length(bundle_id) > 0 AND length(bundle_id) <= 128),
+    lane INTEGER NOT NULL CHECK (lane IN (1, 2, 3)),
+    state TEXT NOT NULL CHECK (state IN ('Staged','Verified','Promoted','Discarded','Failed')),
+    crl_epoch INTEGER NOT NULL CHECK (crl_epoch >= 0),
+    byte_size INTEGER NOT NULL CHECK (byte_size >= 0),
+    created_unix_ns INTEGER NOT NULL CHECK (created_unix_ns > 0),
+    updated_unix_ns INTEGER NOT NULL CHECK (updated_unix_ns > 0)
+) STRICT;
+
+CREATE INDEX idx_quarantine_imports_state ON quarantine_imports (state);
 "#;
 
 /// Opens connection pragmas mandated by `specs/kernel.md` Section 3.1.

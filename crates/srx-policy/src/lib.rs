@@ -38,14 +38,15 @@ pub(crate) const fn is_invisible_format(ch: char) -> bool {
 // Canonical shared contracts re-exported from srx-proto (see specs/proto.md).
 pub use srx_proto::PluginCrlState;
 pub use srx_proto::{
-    ActionRisk, AgentMode, AutonomyMode, ChangeId, ConfigLayer, ContentDigest,
-    DeclassificationReceipt, EgressTier, IdempotencyKey, ReportBoundsError, ReportDraft,
-    ReportKind, ReportReceipt, ReportSymptomKind, ReportValidationResult, SandboxTier, SessionId,
-    SessionTierOverride, Sha256Digest, SurfaceKind, TrustRank,
+    ActionRisk, AgentMode, AirgapExportReceipt, AutonomyMode, ChangeId, ConfigLayer, ContentDigest,
+    DeclassificationReceipt, EgressTier, ExportScanClass, HostRadioAdvisory, IdempotencyKey,
+    IpEgress, QuarantineLane, ReportBoundsError, ReportDraft, ReportKind, ReportReceipt,
+    ReportSymptomKind, ReportValidationResult, SandboxTier, SessionId, SessionTierOverride,
+    Sha256Digest, SurfaceKind, TrustRank,
 };
 
 pub use engine::{
-    CEDAR_BASELINE_POLICIES_SRC, CEDAR_SCHEMA_SRC, CedarPolicyEngine,
+    AirgapEvalAttrs, CEDAR_BASELINE_POLICIES_SRC, CEDAR_SCHEMA_SRC, CedarPolicyEngine,
     MAX_CEDAR_POLICY_SOURCE_BYTES, ParsedCedarPolicyMeta, PluginEntityAttrs, PolicyContext,
     PolicyDecision, PolicyEngine, PolicyError, PolicyRequest, PolicyVerdict,
     inspect_cedar_policies, verify_declassification_receipt, verify_session_tier_override,

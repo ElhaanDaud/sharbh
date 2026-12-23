@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use srx_proto::PluginCrlState;
 use srx_proto::{
     ActionRisk, AgentMode, AutonomyMode, ContentDigest, DeclassificationReceipt, EgressTier,
-    SandboxTier, SessionId, SessionTierOverride, SurfaceKind, TrustRank,
+    ExportScanClass, SandboxTier, SessionId, SessionTierOverride, SurfaceKind, TrustRank,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::str::FromStr;
@@ -86,6 +86,25 @@ pub struct PluginEntityAttrs {
     pub trust_origin: String,
     pub repo_id: String,
     pub granted_caps: BTreeSet<String>,
+}
+
+/// Typed air-gap offline bundle evaluation attributes (`ADR-0017`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AirgapEvalAttrs {
+    pub export_scan_class: ExportScanClass,
+    pub lane_a_pinned_match: bool,
+    pub org_mdm_override: bool,
+}
+
+impl Default for AirgapEvalAttrs {
+    fn default() -> Self {
+        Self {
+            export_scan_class: ExportScanClass::Clean,
+            lane_a_pinned_match: false,
+            org_mdm_override: false,
+        }
+    }
 }
 
 /// Complete security evaluation context passed to `Cedar`.
@@ -410,6 +429,7 @@ impl CedarPolicyEngine {
         declassified: bool,
         crl_state: PluginCrlState,
         blob_is_public: bool,
+        airgap_attrs: AirgapEvalAttrs,
     ) -> Result<Context, PolicyError> {
         let protected_path = if matches!(req.resource_type.as_str(), "File" | "Repo")
             && matches!(req.action.as_str(), "WriteFile" | "MutatePlan")
@@ -516,6 +536,20 @@ impl CedarPolicyEngine {
                 "blobPointerPath".to_owned(),
                 RestrictedExpression::new_bool(blob_pointer_path),
             ),
+            (
+                "exportScanClass".to_owned(),
+                RestrictedExpression::new_string(
+                    airgap_attrs.export_scan_class.as_cedar_str().into(),
+                ),
+            ),
+            (
+                "laneAPinnedMatch".to_owned(),
+                RestrictedExpression::new_bool(airgap_attrs.lane_a_pinned_match),
+            ),
+            (
+                "orgMdmOverride".to_owned(),
+                RestrictedExpression::new_bool(airgap_attrs.org_mdm_override),
+            ),
         ]);
 
         Context::from_pairs(ctx_map).map_err(|e| PolicyError::EntityParse(e.to_string()))
@@ -531,7 +565,14 @@ impl CedarPolicyEngine {
         crl_state: PluginCrlState,
         now_ns: i64,
     ) -> Result<PolicyDecision, PolicyError> {
-        self.evaluate_internal(request, plugin_attrs, crl_state, false, now_ns)
+        self.evaluate_internal(
+            request,
+            plugin_attrs,
+            crl_state,
+            false,
+            AirgapEvalAttrs::default(),
+            now_ns,
+        )
     }
 
     /// Evaluates a policy request with blob publicity classification (`ADR-0016`).
@@ -546,6 +587,24 @@ impl CedarPolicyEngine {
             None,
             PluginCrlState::UnboundLocal,
             blob_is_public,
+            AirgapEvalAttrs::default(),
+            now_ns,
+        )
+    }
+
+    /// Evaluates a policy request with offline bundle air-gap attributes (`ADR-0017`).
+    pub fn evaluate_with_airgap_attrs(
+        &self,
+        request: &PolicyRequest,
+        airgap_attrs: AirgapEvalAttrs,
+        now_ns: i64,
+    ) -> Result<PolicyDecision, PolicyError> {
+        self.evaluate_internal(
+            request,
+            None,
+            PluginCrlState::UnboundLocal,
+            false,
+            airgap_attrs,
             now_ns,
         )
     }
@@ -556,6 +615,7 @@ impl CedarPolicyEngine {
         plugin_attrs: Option<&PluginEntityAttrs>,
         crl_state: PluginCrlState,
         blob_is_public: bool,
+        airgap_attrs: AirgapEvalAttrs,
         now_ns: i64,
     ) -> Result<PolicyDecision, PolicyError> {
         let mut declassified = false;
@@ -582,7 +642,13 @@ impl CedarPolicyEngine {
         let a_uid = make_uid("Action", &request.action)?;
         let r_uid = make_uid(&request.resource_type, &request.resource_id)?;
         let entities = self.build_entities(request, plugin_attrs)?;
-        let context = self.build_context(request, declassified, crl_state, blob_is_public)?;
+        let context = self.build_context(
+            request,
+            declassified,
+            crl_state,
+            blob_is_public,
+            airgap_attrs,
+        )?;
 
         let cedar_req = Request::new(p_uid, a_uid, r_uid, context, Some(&self.schema))
             .map_err(|e| PolicyError::EntityParse(e.to_string()))?;
