@@ -25,6 +25,9 @@ pub const PLUGIN_AGGREGATE_RSS_CAP_BYTES: u64 = 512 * 1024 * 1024;
 pub const PLUGIN_SKILL_ZONE0_MAX_STUBS: usize = 8;
 /// Maximum total tokens across all inline `Zone 0` plugin skill stubs.
 pub const PLUGIN_SKILL_ZONE0_MAX_TOKENS: usize = 600;
+const MAX_PLUGIN_URL_BYTES: usize = 2_048;
+const MAX_PLUGIN_MIRRORS: usize = 64;
+const MAX_PLUGIN_FAULT_REASON_BYTES: usize = 512;
 
 /// Validated plugin lifecycle state transition rules (`design/plugins.md` Section 5).
 pub fn validate_plugin_transition(
@@ -94,7 +97,19 @@ pub fn apply_plugin_fault(rec: &mut PluginFaultRecord, now_ns: i64, reason: &str
         rec.window_start_ns = now_ns;
     }
     rec.last_fault_ns = now_ns;
-    rec.last_reason = Some(reason.to_owned());
+    let mut sanitized = String::new();
+    for ch in reason.chars() {
+        let mapped = match ch {
+            '\r' | '\n' | '\t' => ' ',
+            c if c.is_control() || crate::is_invisible_format(c) => continue,
+            c => c,
+        };
+        if sanitized.len() + mapped.len_utf8() > MAX_PLUGIN_FAULT_REASON_BYTES {
+            break;
+        }
+        sanitized.push(mapped);
+    }
+    rec.last_reason = Some(sanitized);
     if rec.crash_count >= PLUGIN_CRASH_QUARANTINE_LIMIT {
         rec.quarantined_ns = Some(now_ns);
         true
@@ -115,7 +130,15 @@ pub fn can_auto_renew_plugin_update(
         return false;
     }
     let approved: BTreeSet<&str> = approved_caps.iter().map(String::as_str).collect();
-    new_caps.iter().all(|cap| approved.contains(cap.as_str()))
+    new_caps.iter().all(|cap| {
+        !cap.trim().is_empty()
+            && cap.len() <= 128
+            && !cap.contains('*')
+            && !cap
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
+            && approved.contains(cap.as_str())
+    })
 }
 
 /// Applies longest-prefix URL rewriting from `UserGlobal`/`OrgMdm` `[plugins.mirrors]`.
@@ -125,12 +148,26 @@ pub fn resolve_plugin_mirror_url(
     source_url: &str,
     mirrors: &BTreeMap<String, String>,
 ) -> Result<String, KernelError> {
+    if mirrors.len() > MAX_PLUGIN_MIRRORS {
+        return Err(KernelError::ConfigWeakenDenied(format!(
+            "plugin mirror count exceeds limit {MAX_PLUGIN_MIRRORS}"
+        )));
+    }
     validate_plugin_url(source_url, "source_url")?;
     let mut best: Option<(&str, &str)> = None;
     for (prefix, target) in mirrors {
         validate_plugin_url(prefix, "mirror prefix")?;
         validate_plugin_url(target, "mirror target")?;
         if source_url.starts_with(prefix.as_str()) {
+            let rest = &source_url[prefix.len()..];
+            let on_boundary = rest.is_empty()
+                || prefix.ends_with('/')
+                || rest.starts_with('/')
+                || rest.starts_with('?')
+                || rest.starts_with('#');
+            if !on_boundary {
+                continue;
+            }
             let replace = match best {
                 Some((prev_prefix, _)) => prefix.len() > prev_prefix.len(),
                 None => true,
@@ -156,17 +193,43 @@ pub fn resolve_plugin_mirror_url(
 
 fn validate_plugin_url(url: &str, label: &str) -> Result<(), KernelError> {
     if url.is_empty()
+        || url.len() > MAX_PLUGIN_URL_BYTES
         || url
             .chars()
-            .any(|c| c.is_control() || crate::is_invisible_format(c))
+            .any(|c| c.is_whitespace() || c.is_control() || crate::is_invisible_format(c))
+        || url.contains('\\')
     {
         return Err(KernelError::ConfigWeakenDenied(format!(
-            "{label} contains empty or forbidden characters"
+            "{label} contains empty, oversized, or forbidden characters"
         )));
     }
-    if !(url.starts_with("https://") || url.starts_with("file://")) {
+    let path_part = if let Some(rest) = url.strip_prefix("https://") {
+        let (authority, tail) = match rest.find(['/', '?', '#']) {
+            Some(idx) => rest.split_at(idx),
+            None => (rest, ""),
+        };
+        if authority.is_empty() || authority.contains('@') {
+            return Err(KernelError::ConfigWeakenDenied(format!(
+                "{label} has empty host or embedded credentials"
+            )));
+        }
+        tail
+    } else if let Some(rest) = url.strip_prefix("file://") {
+        rest
+    } else {
         return Err(KernelError::ConfigWeakenDenied(format!(
             "{label} must use https:// or file:// scheme"
+        )));
+    };
+    if path_part
+        .split(['?', '#'])
+        .next()
+        .unwrap_or("")
+        .split('/')
+        .any(|seg| seg == "..")
+    {
+        return Err(KernelError::ConfigWeakenDenied(format!(
+            "{label} must not contain '..' path segments"
         )));
     }
     Ok(())
@@ -343,5 +406,70 @@ mod tests {
         );
         assert!(resolve_plugin_mirror_url("http://insecure.example/a", &mirrors).is_err());
         assert!(resolve_plugin_mirror_url("https://ok.example/\u{202E}bad", &mirrors).is_err());
+
+        // Boundary matching: non-boundary prefixes must not rewrite.
+        let mut boundary_mirrors = BTreeMap::new();
+        boundary_mirrors.insert(
+            "https://github.com".to_owned(),
+            "https://mirror.corp/gh".to_owned(),
+        );
+        boundary_mirrors.insert(
+            "https://github.com/SharbhDev".to_owned(),
+            "https://mirror.corp/sharbh".to_owned(),
+        );
+        assert_eq!(
+            resolve_plugin_mirror_url("https://github.com.evil.org/repo", &boundary_mirrors).ok(),
+            Some("https://github.com.evil.org/repo".to_owned())
+        );
+        assert_eq!(
+            resolve_plugin_mirror_url("https://github.com/SharbhDev-evil/repo", &boundary_mirrors)
+                .ok(),
+            Some("https://mirror.corp/gh/SharbhDev-evil/repo".to_owned())
+        );
+
+        // Userinfo, backslash, traversal, whitespace, and > 64 mirrors rejected.
+        for bad_url in [
+            "https://user@github.com/org/repo",
+            "https://github.com/org\\repo",
+            "https://github.com/org/../secret",
+            "https://github.com/org repo",
+        ] {
+            assert!(resolve_plugin_mirror_url(bad_url, &mirrors).is_err());
+        }
+        let too_many: BTreeMap<String, String> = (0..65)
+            .map(|i| {
+                (
+                    format!("https://m{i}.example/"),
+                    format!("https://t{i}.example/"),
+                )
+            })
+            .collect();
+        assert!(resolve_plugin_mirror_url("https://ok.example/a", &too_many).is_err());
+
+        // Capability hygiene rejects wildcards, empty, and BiDi even if approved.
+        let bad_approved = vec!["*".to_owned(), String::new(), "fs.read\u{202E}".to_owned()];
+        for bad in &bad_approved {
+            assert!(!can_auto_renew_plugin_update(
+                &bad_approved,
+                std::slice::from_ref(bad),
+                ActionRisk::ReadOnly
+            ));
+        }
+
+        // Fault reason sanitization & length cap.
+        let mut rec = PluginFaultRecord {
+            plugin_id: "acme/lint".to_owned(),
+            bundle_cas_digest: "blake3:cc".to_owned(),
+            crash_count: 0,
+            window_start_ns: 0,
+            last_fault_ns: 0,
+            quarantined_ns: None,
+            last_reason: None,
+        };
+        let noisy = format!("boom\x1b\u{202E}{}", "a".repeat(700));
+        let _ = apply_plugin_fault(&mut rec, 1_000, &noisy);
+        let stored = rec.last_reason.unwrap_or_default();
+        assert!(!stored.contains('\x1b') && !stored.contains('\u{202E}'));
+        assert!(stored.len() <= MAX_PLUGIN_FAULT_REASON_BYTES);
     }
 }
