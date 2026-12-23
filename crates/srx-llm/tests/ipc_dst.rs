@@ -2261,3 +2261,68 @@ async fn pipe_cli_kv_quant_q8_0_overrides_default_and_reports_telemetry() {
     let _ = child.wait();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn pipe_cli_kv_quant_q4_0_overrides_default_and_reports_telemetry() {
+    let dir = temp_test_dir("gguf-q4");
+    let gguf_path = dir.join("tiny-llama-q4.gguf");
+    write_tiny_real_llama_gguf(&gguf_path);
+
+    let load_timeout = if cfg!(feature = "local-infer-metal") {
+        Duration::from_secs(90)
+    } else {
+        Duration::from_secs(30)
+    };
+    let (mut child, client) = spawn_local_worker_with_args(&["--kv-quant", "q4_0"]);
+    assert!(
+        tokio::time::timeout(
+            load_timeout,
+            client.load(gguf_path.to_string_lossy().into_owned())
+        )
+        .await
+        .unwrap_or_else(|_| panic!("load real gguf (q4_0) timed out after {load_timeout:?}"))
+        .unwrap_or_else(|e| panic!("load real gguf (q4_0): {e}"))
+    );
+    let (kv_backend, kv_quant, kv_bytes) = client.last_kv_telemetry();
+    assert_eq!(kv_backend.as_deref(), Some("native"));
+    assert_eq!(kv_quant.as_deref(), Some("Q4_0"));
+    assert!(
+        kv_bytes.is_some(),
+        "expected kv_cache_bytes reported on real GGUF q4_0 load"
+    );
+
+    let (_req_id, mut rx) = client
+        .infer_stream(WorkerInferReq {
+            req_id: 43,
+            model_label: "local".to_owned(),
+            prompt: "hello".to_owned(),
+            max_tokens: 4,
+            grammar: GrammarConstraint::None,
+            intent: ModelIntent::Quick,
+            cache_retention: CacheRetention::Default,
+        })
+        .await
+        .unwrap_or_else(|e| panic!("infer_stream (q4_0): {e}"));
+
+    let mut out = String::new();
+    let mut saw_done = false;
+    while let Some(item) = tokio::time::timeout(Duration::from_secs(30), rx.recv())
+        .await
+        .unwrap_or_else(|_| panic!("q4_0 infer_stream timed out"))
+    {
+        let chunk = item.unwrap_or_else(|e| panic!("q4_0 chunk error: {e}"));
+        out.push_str(&chunk.text_delta);
+        if chunk.done {
+            saw_done = true;
+            break;
+        }
+    }
+    assert!(saw_done, "expected terminal chunk on q4_0 stream");
+    assert!(!out.is_empty(), "expected non-empty output on q4_0 stream");
+
+    drop(client);
+    let _ = child.kill();
+    let _ = child.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+}

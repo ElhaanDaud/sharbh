@@ -201,12 +201,6 @@ where
             s.strip_prefix("--kv-quant=").map(ToOwned::to_owned)
         };
         if let Some(raw) = raw_opt {
-            let norm = raw.trim().to_ascii_lowercase();
-            if matches!(norm.as_str(), "q4_0" | "q4") {
-                eprintln!(
-                    "srx-llm-local: q4_0 KV cache is not yet implemented in native backend; using uncompressed KV"
-                );
-            }
             return Some(KvQuant::parse_str(&raw));
         }
     }
@@ -879,6 +873,11 @@ mod tests {
             Some(KvQuant::Q8_0)
         );
         assert_eq!(parse_cli_kv_quant(["--kv-quant=q8_0"]), Some(KvQuant::Q8_0));
+        assert_eq!(
+            parse_cli_kv_quant(["--kv-quant", "q4_0"]),
+            Some(KvQuant::Q4_0)
+        );
+        assert_eq!(parse_cli_kv_quant(["--kv-quant=q4"]), Some(KvQuant::Q4_0));
         assert_eq!(
             parse_cli_kv_quant(["--kv-quant", "f16"]),
             Some(KvQuant::Uncompressed)

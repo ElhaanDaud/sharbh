@@ -44,13 +44,16 @@ pub enum KvQuant {
     Uncompressed,
     /// Symmetric per-head-token 8-bit quantization (`U8` shifted by `+128` plus per-token scale).
     Q8_0,
+    /// Symmetric per-head-token 4-bit nibble-packed quantization (two 4-bit lanes per `U8` plus per-token scale).
+    Q4_0,
 }
 
 impl KvQuant {
-    /// Parses a KV quantization mode string (`q8_0` or `q8`; anything else selects `Uncompressed`).
+    /// Parses a KV quantization mode string (`q8_0`/`q8` or `q4_0`/`q4`; anything else selects `Uncompressed`).
     pub fn parse_str(raw: &str) -> Self {
         match raw.trim().to_ascii_lowercase().as_str() {
             "q8_0" | "q8" => Self::Q8_0,
+            "q4_0" | "q4" => Self::Q4_0,
             _ => Self::Uncompressed,
         }
     }
@@ -73,6 +76,7 @@ fn bytes_per_token(
     let per_vec_bytes: u64 = match quant {
         KvQuant::Uncompressed => (head_dim as u64).checked_mul(kv_dtype.size_in_bytes() as u64)?,
         KvQuant::Q8_0 => (head_dim as u64).checked_add(kv_dtype.size_in_bytes() as u64)?,
+        KvQuant::Q4_0 => ((head_dim / 2) as u64).checked_add(kv_dtype.size_in_bytes() as u64)?,
     };
     (2u64)
         .checked_mul(n_layers as u64)?
@@ -111,6 +115,61 @@ fn quantize_q8_0(t: &Tensor, scale_dtype: DType) -> candle_core::Result<(Tensor,
 fn dequantize_q8_0(q_u8: &Tensor, scale: &Tensor, out_dtype: DType) -> candle_core::Result<Tensor> {
     let centered = (q_u8.to_dtype(out_dtype)? - 128.0)?;
     centered.broadcast_mul(scale)
+}
+
+fn quantize_q4_0(t: &Tensor, scale_dtype: DType) -> candle_core::Result<(Tensor, Tensor)> {
+    let t_f32 = if t.dtype() == DType::F32 {
+        t.clone()
+    } else {
+        t.to_dtype(DType::F32)?
+    };
+    let (b, h, s, d) = t_f32.dims4()?;
+    if !d.is_multiple_of(2) {
+        candle_core::bail!("q4_0 kv requires even head_dim, got {d}");
+    }
+    let half_d = d / 2;
+    let min_scale = if scale_dtype == DType::F16 {
+        6.5e-5f32
+    } else {
+        1e-8f32
+    };
+    let abs_max = t_f32.abs()?.max_keepdim(3)?;
+    let scale_f32 = (abs_max / 7.0)?.clamp(min_scale, f32::MAX)?;
+    let q_f32 = (t_f32
+        .broadcast_div(&scale_f32)?
+        .round()?
+        .clamp(-7.0f32, 7.0f32)?
+        + 8.0)?;
+    let pairs = q_f32.reshape((b, h, s, half_d, 2))?;
+    let lo = pairs.narrow(4, 0, 1)?.squeeze(4)?;
+    let hi = pairs.narrow(4, 1, 1)?.squeeze(4)?;
+    let packed_u8 = ((hi * 16.0)? + lo)?.to_dtype(DType::U8)?.contiguous()?;
+    let scale = if scale_dtype == DType::F32 {
+        scale_f32.contiguous()?
+    } else {
+        scale_f32.to_dtype(scale_dtype)?.contiguous()?
+    };
+    Ok((packed_u8, scale))
+}
+
+fn dequantize_q4_0(
+    packed_u8: &Tensor,
+    scale: &Tensor,
+    out_dtype: DType,
+) -> candle_core::Result<Tensor> {
+    let (b, h, s, half_d) = packed_u8.dims4()?;
+    let p_f32 = packed_u8.to_dtype(DType::F32)?;
+    let hi = (p_f32.clone() / 16.0)?.floor()?;
+    let lo = (p_f32 - (&hi * 16.0)?)?;
+    let pairs = Tensor::cat(&[&lo.unsqueeze(4)?, &hi.unsqueeze(4)?], 4)?;
+    let q_f32 = pairs.reshape((b, h, s, half_d * 2))?;
+    let centered = (q_f32 - 8.0)?;
+    let centered_out = if out_dtype == DType::F32 {
+        centered
+    } else {
+        centered.to_dtype(out_dtype)?
+    };
+    centered_out.broadcast_mul(scale)
 }
 
 /// Computes a memory-bounded `Slot 1` maximum token count from model geometry and host budget.
@@ -225,6 +284,11 @@ impl KvSlot {
         quant: KvQuant,
         device: Device,
     ) -> Self {
+        let quant = if quant == KvQuant::Q4_0 && !head_dim.is_multiple_of(2) {
+            KvQuant::Q8_0
+        } else {
+            quant
+        };
         Self {
             n_layers,
             n_kv_head,
@@ -315,6 +379,28 @@ impl KvSlot {
                     )?,
                     Tensor::zeros(
                         (1, self.n_kv_head, new_cap, self.head_dim),
+                        DType::U8,
+                        &self.device,
+                    )?,
+                    Some(Tensor::zeros(
+                        (1, self.n_kv_head, new_cap, 1),
+                        self.dtype,
+                        &self.device,
+                    )?),
+                    Some(Tensor::zeros(
+                        (1, self.n_kv_head, new_cap, 1),
+                        self.dtype,
+                        &self.device,
+                    )?),
+                ),
+                KvQuant::Q4_0 => (
+                    Tensor::zeros(
+                        (1, self.n_kv_head, new_cap, self.head_dim / 2),
+                        DType::U8,
+                        &self.device,
+                    )?,
+                    Tensor::zeros(
+                        (1, self.n_kv_head, new_cap, self.head_dim / 2),
                         DType::U8,
                         &self.device,
                     )?,
@@ -433,6 +519,26 @@ impl KvSlot {
                     dequantize_q8_0(&v_q_view, &v_s_view, self.dtype)?,
                 ))
             }
+            KvQuant::Q4_0 => {
+                let (Some(k_scale_buf), Some(v_scale_buf)) = (&layer.k_scale, &layer.v_scale)
+                else {
+                    candle_core::bail!("q4_0 kv layer {layer_idx} missing scale buffer");
+                };
+                let (q_k, s_k) = quantize_q4_0(k, self.dtype)?;
+                let (q_v, s_v) = quantize_q4_0(v, self.dtype)?;
+                layer.k.slice_set(&q_k, 2, offset)?;
+                layer.v.slice_set(&q_v, 2, offset)?;
+                k_scale_buf.slice_set(&s_k, 2, offset)?;
+                v_scale_buf.slice_set(&s_v, 2, offset)?;
+                let k_q_view = layer.k.narrow(2, 0, end)?;
+                let v_q_view = layer.v.narrow(2, 0, end)?;
+                let k_s_view = k_scale_buf.narrow(2, 0, end)?;
+                let v_s_view = v_scale_buf.narrow(2, 0, end)?;
+                Ok((
+                    dequantize_q4_0(&k_q_view, &k_s_view, self.dtype)?,
+                    dequantize_q4_0(&v_q_view, &v_s_view, self.dtype)?,
+                ))
+            }
         }
     }
 
@@ -523,8 +629,10 @@ impl KvSlot {
 
     /// Returns the telemetry label for this slot's KV element dtype.
     pub fn quant_label(&self) -> &'static str {
-        if self.quant == KvQuant::Q8_0 {
-            return "Q8_0";
+        match self.quant {
+            KvQuant::Q8_0 => return "Q8_0",
+            KvQuant::Q4_0 => return "Q4_0",
+            KvQuant::Uncompressed => {}
         }
         match self.dtype {
             DType::F16 => "F16",
@@ -786,6 +894,33 @@ mod tests {
         let f32_q8 = super::bytes_per_token(36, 8, 128, DType::F32, super::KvQuant::Q8_0)
             .unwrap_or_else(|| panic!("f32_q8 overflow"));
         assert!(f32_q8 * 3 < f32_unc);
+
+        let tight_budget = (3_200u64) * 1024 * 1024;
+        let t_unc = compute_slot1_max_tokens(36, 8, 128, DType::F16, weights, tight_budget, 32_768);
+        let t_q8 = super::compute_slot1_max_tokens_with_quant(
+            36,
+            8,
+            128,
+            DType::F16,
+            super::KvQuant::Q8_0,
+            weights,
+            tight_budget,
+            32_768,
+        );
+        let t_q4 = super::compute_slot1_max_tokens_with_quant(
+            36,
+            8,
+            128,
+            DType::F16,
+            super::KvQuant::Q4_0,
+            weights,
+            tight_budget,
+            32_768,
+        );
+        assert!(
+            t_q4 > t_q8 && t_q8 > t_unc,
+            "expected q4 ({t_q4}) > q8 ({t_q8}) > unc ({t_unc})"
+        );
     }
 
     #[test]
@@ -871,5 +1006,113 @@ mod tests {
         let eph = arena.new_ephemeral_slot(64);
         assert_eq!(eph.quant(), super::KvQuant::Q8_0);
         assert_eq!(eph.quant_label(), "Q8_0");
+    }
+
+    #[test]
+    fn kv_slot_q4_0_roundtrip_growth_truncate_and_ephemeral() {
+        #[cfg(feature = "local-infer-metal")]
+        let (dev, dtype, tol) = (
+            Device::new_metal(0).unwrap_or(Device::Cpu),
+            DType::F16,
+            0.20f32,
+        );
+        #[cfg(not(feature = "local-infer-metal"))]
+        let (dev, dtype, tol) = (Device::Cpu, DType::F32, 0.20f32);
+
+        let mut unc_slot = KvSlot::new(1, 2, 4, 1_024, dtype, dev.clone());
+        let mut q8_slot =
+            KvSlot::new_with_quant(1, 2, 4, 1_024, dtype, super::KvQuant::Q8_0, dev.clone());
+        let mut q4_slot =
+            KvSlot::new_with_quant(1, 2, 4, 1_024, dtype, super::KvQuant::Q4_0, dev.clone());
+        assert_eq!(q4_slot.quant_label(), "Q4_0");
+        assert!(unc_slot.ensure_capacity(2).is_ok());
+        assert!(q8_slot.ensure_capacity(2).is_ok());
+        assert!(q4_slot.ensure_capacity(2).is_ok());
+        assert!(
+            q4_slot.allocated_bytes() < q8_slot.allocated_bytes()
+                && q8_slot.allocated_bytes() < unc_slot.allocated_bytes(),
+            "expected q4 ({}) < q8 ({}) < unc ({})",
+            q4_slot.allocated_bytes(),
+            q8_slot.allocated_bytes(),
+            unc_slot.allocated_bytes()
+        );
+
+        let f16_unc = super::bytes_per_token(36, 8, 128, DType::F16, super::KvQuant::Uncompressed)
+            .unwrap_or_else(|| panic!("f16_unc overflow"));
+        let f16_q4 = super::bytes_per_token(36, 8, 128, DType::F16, super::KvQuant::Q4_0)
+            .unwrap_or_else(|| panic!("f16_q4 overflow"));
+        assert!(f16_q4 * 7 < f16_unc * 2);
+
+        let f32_unc = super::bytes_per_token(36, 8, 128, DType::F32, super::KvQuant::Uncompressed)
+            .unwrap_or_else(|| panic!("f32_unc overflow"));
+        let f32_q4 = super::bytes_per_token(36, 8, 128, DType::F32, super::KvQuant::Q4_0)
+            .unwrap_or_else(|| panic!("f32_q4 overflow"));
+        assert!(f32_q4 * 7 < f32_unc);
+
+        // Odd head_dim falls back cleanly to Q8_0 without panicking.
+        let odd_slot =
+            KvSlot::new_with_quant(1, 2, 5, 128, dtype, super::KvQuant::Q4_0, dev.clone());
+        assert_eq!(odd_slot.quant(), super::KvQuant::Q8_0);
+        assert_eq!(odd_slot.quant_label(), "Q8_0");
+
+        let vals: Vec<f32> = vec![
+            0.0, 0.0, 0.0, 0.0, -1.5, -0.5, 0.75, 1.5, 0.0, 0.0, 0.0, 0.0, 1.25, -1.0, 0.25, -0.75,
+        ];
+        let k_in = Tensor::from_vec(vals.clone(), (1, 2, 2, 4), &dev)
+            .unwrap_or_else(|e| panic!("k_in: {e}"))
+            .to_dtype(dtype)
+            .unwrap_or_else(|e| panic!("k_in cast: {e}"));
+        let v_in = k_in.clone();
+
+        let (k_out, _) = q4_slot
+            .append_layer(0, &k_in, &v_in, 0)
+            .unwrap_or_else(|e| panic!("q4 append: {e}"));
+        q4_slot.commit_tokens(&[11, 22], 0);
+        let got: Vec<f32> = k_out
+            .to_dtype(DType::F32)
+            .unwrap_or_else(|e| panic!("k_out f32: {e}"))
+            .flatten_all()
+            .unwrap_or_else(|e| panic!("k_out flat: {e}"))
+            .to_vec1()
+            .unwrap_or_else(|e| panic!("k_out vec: {e}"));
+        for (idx, (a, b)) in vals.iter().zip(got.iter()).enumerate() {
+            if *a == 0.0 {
+                assert_eq!(*b, 0.0, "zero element {idx} drifted to {b}");
+            } else {
+                assert!((a - b).abs() <= tol, "idx {idx}: {a} vs {b} (tol {tol})");
+            }
+        }
+
+        // Geometric growth must preserve packed nibble values and scales.
+        assert!(q4_slot.ensure_capacity(600).is_ok());
+        let extra =
+            Tensor::ones((1, 2, 1, 4), dtype, &dev).unwrap_or_else(|e| panic!("extra: {e}"));
+        let (k_after, _) = q4_slot
+            .append_layer(0, &extra, &extra, 2)
+            .unwrap_or_else(|e| panic!("q4 append after grow: {e}"));
+        let got_after: Vec<f32> = k_after
+            .narrow(2, 0, 2)
+            .unwrap_or_else(|e| panic!("narrow: {e}"))
+            .to_dtype(DType::F32)
+            .unwrap_or_else(|e| panic!("f32: {e}"))
+            .flatten_all()
+            .unwrap_or_else(|e| panic!("flat: {e}"))
+            .to_vec1()
+            .unwrap_or_else(|e| panic!("vec: {e}"));
+        for (idx, (a, b)) in vals.iter().zip(got_after.iter()).enumerate() {
+            assert!((a - b).abs() <= tol, "post-grow idx {idx}: {a} vs {b}");
+        }
+
+        // O(1) truncate keeps allocated capacity intact.
+        let bytes_before = q4_slot.allocated_bytes();
+        q4_slot.truncate(1);
+        assert_eq!(q4_slot.valid_len(), 1);
+        assert_eq!(q4_slot.allocated_bytes(), bytes_before);
+
+        // Ephemeral slot preserves Q4_0 mode.
+        let arena = KvArena::new_with_quant(1, 2, 4, 128, 256, dtype, super::KvQuant::Q4_0, dev);
+        let eph = arena.new_ephemeral_slot(64);
+        assert_eq!(eph.quant(), super::KvQuant::Q4_0);
+        assert_eq!(eph.quant_label(), "Q4_0");
     }
 }

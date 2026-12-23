@@ -601,3 +601,90 @@ fn gqa_q8_0_kv_matches_uncompressed_generation_and_reduces_bytes() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn gqa_q4_0_kv_runs_cleanly_across_arches_and_reduces_bytes() {
+    let dir = temp_dir("q4-0");
+    for arch in ["llama", "qwen2", "qwen3"] {
+        let gguf_path = dir.join(format!("{arch}.gguf"));
+        write_synthetic_gguf(&gguf_path, arch);
+
+        let unc = LoadedGgufModel::load_with_backend_and_quant(
+            &gguf_path,
+            KvBackend::Native,
+            KvQuant::Uncompressed,
+        )
+        .unwrap_or_else(|e| panic!("load unc {arch}: {e}"));
+        let mut q8 = LoadedGgufModel::load_with_backend_and_quant(
+            &gguf_path,
+            KvBackend::Native,
+            KvQuant::Q8_0,
+        )
+        .unwrap_or_else(|e| panic!("load q8 {arch}: {e}"));
+        let mut q4 = LoadedGgufModel::load_with_backend_and_quant(
+            &gguf_path,
+            KvBackend::Native,
+            KvQuant::Q4_0,
+        )
+        .unwrap_or_else(|e| panic!("load q4 {arch}: {e}"));
+
+        let run = |m: &mut LoadedGgufModel, req_id: u64, prompt: &str| {
+            let mut text = String::new();
+            let mut usage = None;
+            m.generate_stream(
+                &WorkerInferReq {
+                    req_id,
+                    model_label: arch.to_owned(),
+                    prompt: prompt.to_owned(),
+                    max_tokens: 4,
+                    grammar: GrammarConstraint::None,
+                    intent: ModelIntent::Quick,
+                    cache_retention: CacheRetention::Default,
+                },
+                &CancelToken::new(),
+                |ch| {
+                    text.push_str(&ch.text_delta);
+                    if let Some(u) = ch.usage {
+                        usage = Some(u);
+                    }
+                },
+            )
+            .unwrap_or_else(|e| panic!("run {arch} req {req_id}: {e}"));
+            (
+                text,
+                usage.unwrap_or_else(|| panic!("missing usage {arch} req {req_id}")),
+            )
+        };
+
+        let (q4_t1, q4_u1) = run(&mut q4, 1, "hello_world");
+        let (q4_t2, q4_u2) = run(&mut q4, 2, "hello_worlda");
+        assert!(!q4_t1.is_empty(), "{arch} q4 turn1 empty");
+        assert!(!q4_t2.is_empty(), "{arch} q4 turn2 empty");
+        assert_eq!(q4_u2.cached_input_tokens, q4_u1.input_tokens);
+
+        // Warm Q8_0 and Uncompressed lazily so allocated_bytes are comparable.
+        let mut unc = unc;
+        let _ = run(&mut unc, 1, "hello_world");
+        let _ = run(&mut q8, 1, "hello_world");
+
+        let unc_stats = unc
+            .kv_stats()
+            .unwrap_or_else(|| panic!("missing unc kv_stats {arch}"));
+        let q8_stats = q8
+            .kv_stats()
+            .unwrap_or_else(|| panic!("missing q8 kv_stats {arch}"));
+        let q4_stats = q4
+            .kv_stats()
+            .unwrap_or_else(|| panic!("missing q4 kv_stats {arch}"));
+        assert_eq!(q4_stats.kv_quant, "Q4_0");
+        assert!(
+            q4_stats.kv_cache_bytes < q8_stats.kv_cache_bytes
+                && q8_stats.kv_cache_bytes < unc_stats.kv_cache_bytes,
+            "{arch}: expected q4 ({}) < q8 ({}) < unc ({})",
+            q4_stats.kv_cache_bytes,
+            q8_stats.kv_cache_bytes,
+            unc_stats.kv_cache_bytes
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
