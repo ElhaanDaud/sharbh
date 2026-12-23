@@ -26,6 +26,7 @@ mod report;
 mod t3_cli;
 mod update;
 mod workers;
+mod zed_dx;
 
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use sha2::{Digest, Sha256};
@@ -295,6 +296,16 @@ enum OrchCommands {
     Icons {
         #[command(subcommand)]
         action: Box<icons::IconsAction>,
+    },
+    /// Passively import Zed Editor configs, keymaps, debug targets, snippets, and themes.
+    Zed {
+        #[command(subcommand)]
+        action: Box<zed_dx::ZedCommand>,
+    },
+    /// Clean-room Zed Delta thread sharing and `.zed/` security audit commands.
+    Delta {
+        #[command(subcommand)]
+        action: Box<zed_dx::DeltaCommand>,
     },
     /// Run a read-only two-stage blind hyperplan over IPC (zero srx-agent linkage).
     Hyperplan {
@@ -1681,6 +1692,22 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             OrchCommands::Theme { action } => cmd_theme(*action, &theme_ctx),
             OrchCommands::Font { action } => cmd_font(*action, &theme_ctx),
             OrchCommands::Icons { action } => icons::cmd_icons(*action, theme_ctx.icon_mode),
+            OrchCommands::Zed { action } => {
+                let code = zed_dx::run_zed(*action);
+                if code == 0 {
+                    Ok(ExitCode::SUCCESS)
+                } else {
+                    Ok(ExitCode::from(u8::try_from(code).unwrap_or(1)))
+                }
+            }
+            OrchCommands::Delta { action } => {
+                let code = zed_dx::run_delta(*action);
+                if code == 0 {
+                    Ok(ExitCode::SUCCESS)
+                } else {
+                    Ok(ExitCode::from(u8::try_from(code).unwrap_or(1)))
+                }
+            }
             OrchCommands::Hyperplan {
                 state_dir,
                 apply,
