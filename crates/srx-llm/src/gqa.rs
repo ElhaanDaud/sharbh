@@ -73,8 +73,9 @@ impl ArchSpec {
             );
         }
         let head_count = meta_u32_req(ct, &format!("{prefix}.attention.head_count"))? as usize;
-        let head_count_kv =
-            meta_u32_req(ct, &format!("{prefix}.attention.head_count_kv"))? as usize;
+        let head_count_kv = meta_u32(ct, &format!("{prefix}.attention.head_count_kv"))
+            .map(|v| v as usize)
+            .unwrap_or(head_count);
         if head_count == 0
             || head_count > MAX_GQA_HEADS
             || head_count_kv == 0

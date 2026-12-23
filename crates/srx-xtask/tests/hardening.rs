@@ -332,6 +332,16 @@ fn bench_http_json_and_file_hardening() {
     assert!(!evaluate_pass(&nan_rss));
     assert!(!evaluate_parity(&nan_rss, &base_report).passed);
 
+    let mut nan_kv = base_report.clone();
+    nan_kv.kv_cache_mib = Some(f64::NAN);
+    assert!(!evaluate_pass(&nan_kv));
+    assert!(!evaluate_parity(&nan_kv, &base_report).passed);
+
+    let mut neg_kv = base_report.clone();
+    neg_kv.kv_cache_mib = Some(-1.0);
+    assert!(!evaluate_pass(&neg_kv));
+    assert!(!evaluate_parity(&neg_kv, &base_report).passed);
+
     let mut nan_decode = base_report.clone();
     nan_decode.decode_tok_per_s = f64::NAN;
     assert!(!evaluate_pass(&nan_decode));

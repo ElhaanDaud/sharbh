@@ -325,6 +325,7 @@ pub struct ParityReport {
     pub candidate_peak_rss_mib: Option<f64>,
     pub baseline_peak_rss_mib: Option<f64>,
     pub rss_ratio: Option<f64>,
+    pub candidate_kv_cache_mib: Option<f64>,
     pub valid_tool_json_pct: f64,
     pub semantic_accuracy_pct: f64,
     pub oom_kills: u64,
@@ -2265,10 +2266,14 @@ pub fn evaluate_pass(r: &BenchReport) -> bool {
         r.cancel_p95_ms,
         r.soft_unload_p95_ms,
         r.reap_max_ms,
+        r.kv_cache_mib,
     ] {
         if opt.is_some_and(|v| !v.is_finite()) {
             return false;
         }
+    }
+    if r.kv_cache_mib.is_some_and(|v| v < 0.0) {
+        return false;
     }
     if r.per_intent
         .values()
@@ -2687,6 +2692,12 @@ pub fn evaluate_parity(candidate: &BenchReport, baseline: &BenchReport) -> Parit
     if candidate.oom_kills > 0 {
         failures.push(format!("oom_kills {} > 0", candidate.oom_kills));
     }
+    if candidate
+        .kv_cache_mib
+        .is_some_and(|v| !v.is_finite() || v < 0.0)
+    {
+        failures.push("candidate kv_cache_mib must be finite and >= 0".to_owned());
+    }
 
     let passed = failures.is_empty();
     ParityReport {
@@ -2696,6 +2707,7 @@ pub fn evaluate_parity(candidate: &BenchReport, baseline: &BenchReport) -> Parit
         candidate_peak_rss_mib: candidate.peak_rss_mib,
         baseline_peak_rss_mib: baseline.peak_rss_mib,
         rss_ratio,
+        candidate_kv_cache_mib: candidate.kv_cache_mib,
         valid_tool_json_pct: candidate.valid_tool_json_pct,
         semantic_accuracy_pct: candidate.semantic_accuracy_pct,
         oom_kills: candidate.oom_kills,
@@ -2718,13 +2730,14 @@ pub fn format_parity_json(r: &ParityReport) -> String {
         s
     };
     format!(
-        "{{\"candidate_decode_tok_per_s\":{:.2},\"baseline_decode_tok_per_s\":{:.2},\"decode_ratio\":{},\"candidate_peak_rss_mib\":{},\"baseline_peak_rss_mib\":{},\"rss_ratio\":{},\"valid_tool_json_pct\":{:.2},\"semantic_accuracy_pct\":{:.2},\"oom_kills\":{},\"passed\":{},\"failures\":{failures_json}}}",
+        "{{\"candidate_decode_tok_per_s\":{:.2},\"baseline_decode_tok_per_s\":{:.2},\"decode_ratio\":{},\"candidate_peak_rss_mib\":{},\"baseline_peak_rss_mib\":{},\"rss_ratio\":{},\"candidate_kv_cache_mib\":{},\"valid_tool_json_pct\":{:.2},\"semantic_accuracy_pct\":{:.2},\"oom_kills\":{},\"passed\":{},\"failures\":{failures_json}}}",
         r.candidate_decode_tok_per_s,
         r.baseline_decode_tok_per_s,
         opt_f64_json(r.decode_ratio),
         opt_f64_json(r.candidate_peak_rss_mib),
         opt_f64_json(r.baseline_peak_rss_mib),
         opt_f64_json(r.rss_ratio),
+        opt_f64_json(r.candidate_kv_cache_mib),
         r.valid_tool_json_pct,
         r.semantic_accuracy_pct,
         r.oom_kills,

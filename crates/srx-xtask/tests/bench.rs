@@ -371,8 +371,10 @@ fn round_trips_report_json_and_evaluates_parity_thresholds() {
     cand.peak_rss_mib = Some(4200.0); // 1.05x
     let ok = evaluate_parity(&cand, &baseline);
     assert!(ok.passed, "expected parity pass, got {:?}", ok.failures);
+    assert_eq!(ok.candidate_kv_cache_mib, Some(42.5));
     let p_json = format_parity_json(&ok);
     assert!(parse_json(&p_json).is_ok(), "invalid parity JSON: {p_json}");
+    assert!(p_json.contains("\"candidate_kv_cache_mib\":42.50"));
     assert!(p_json.contains("\"passed\":true"));
 
     // Decode ratio < 0.85 fails.

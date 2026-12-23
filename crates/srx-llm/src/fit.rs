@@ -124,6 +124,8 @@ pub struct GgufHeaderSummary {
     pub context_length: Option<u32>,
     pub expert_count: Option<u32>,
     pub expert_used_count: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sliding_window: Option<u32>,
 }
 
 /// Memory-budget fit verdict for a model at a target context length.
@@ -143,7 +145,7 @@ pub enum KvQuantMode {
     F16,
     /// Symmetric per-head-token 8-bit KV cache (`U8` + `F16` scale; `SRX_LLM_LOCAL_KV_QUANT=q8_0`).
     Q8_0,
-    /// 4-bit compressed KV cache (`4` bits/element + `F16` scale; external TurboQuant/`llama-server`).
+    /// 4-bit compressed KV cache (`4` bits/element + per-token scale; `srx-llm-local` and `llama-server`).
     Q4_0,
 }
 
@@ -2049,6 +2051,7 @@ pub fn parse_gguf_header(path: &Path) -> Result<GgufHeaderSummary, LlmError> {
     let context_length = find_arch_u32("context_length");
     let expert_count = find_arch_u32("expert_count");
     let expert_used_count = find_arch_u32("expert_used_count");
+    let sliding_window = find_arch_u32("attention.sliding_window").filter(|&v| v > 0);
 
     let q_label = file_type.map_or("unknown", quant_label).to_owned();
     Ok(GgufHeaderSummary {
@@ -2067,6 +2070,7 @@ pub fn parse_gguf_header(path: &Path) -> Result<GgufHeaderSummary, LlmError> {
         context_length,
         expert_count,
         expert_used_count,
+        sliding_window,
     })
 }
 
@@ -2237,6 +2241,7 @@ fn is_interesting_arch_suffix(key: &str) -> bool {
         || key.ends_with(".attention.head_count")
         || key.ends_with(".attention.head_count_kv")
         || key.ends_with(".attention.key_length")
+        || key.ends_with(".attention.sliding_window")
         || key.ends_with(".context_length")
         || key.ends_with(".expert_count")
         || key.ends_with(".expert_used_count")
@@ -2976,6 +2981,7 @@ mod tests {
             context_length: Some(32_768),
             expert_count: None,
             expert_used_count: None,
+            sliding_window: None,
         };
         let f16 = predict_fit_from_summary_with_kv_quant(&summary, 16_384, 4_500, KvQuantMode::F16);
         let q8 = predict_fit_from_summary_with_kv_quant(&summary, 16_384, 4_500, KvQuantMode::Q8_0);
@@ -3124,5 +3130,44 @@ mod tests {
         assert!(profile.total_ram_mib > 0);
         assert!(profile.bandwidth_gb_s.is_finite() && profile.bandwidth_gb_s > 0.0);
         assert!(profile.active_build_budget_mib <= profile.idle_budget_mib);
+    }
+
+    #[test]
+    fn parses_sliding_window_metadata_and_ignores_zero() {
+        let p_swa = tmp_path("swa-4096");
+        write_synthetic_gguf(
+            &p_swa,
+            3,
+            10,
+            &[
+                ("general.architecture", KvVal::Str("llama")),
+                ("llama.block_count", KvVal::U32(4)),
+                ("llama.embedding_length", KvVal::U32(256)),
+                ("llama.attention.head_count", KvVal::U32(4)),
+                ("llama.attention.head_count_kv", KvVal::U32(2)),
+                ("llama.attention.sliding_window", KvVal::U32(4096)),
+            ],
+        );
+        let s_swa = parse_gguf_header(&p_swa).unwrap_or_else(|e| panic!("parse swa: {e}"));
+        let _ = std::fs::remove_file(&p_swa);
+        assert_eq!(s_swa.sliding_window, Some(4096));
+
+        let p_zero = tmp_path("swa-zero");
+        write_synthetic_gguf(
+            &p_zero,
+            3,
+            10,
+            &[
+                ("general.architecture", KvVal::Str("llama")),
+                ("llama.block_count", KvVal::U32(4)),
+                ("llama.embedding_length", KvVal::U32(256)),
+                ("llama.attention.head_count", KvVal::U32(4)),
+                ("llama.attention.head_count_kv", KvVal::U32(2)),
+                ("llama.attention.sliding_window", KvVal::U32(0)),
+            ],
+        );
+        let s_zero = parse_gguf_header(&p_zero).unwrap_or_else(|e| panic!("parse swa zero: {e}"));
+        let _ = std::fs::remove_file(&p_zero);
+        assert_eq!(s_zero.sliding_window, None);
     }
 }

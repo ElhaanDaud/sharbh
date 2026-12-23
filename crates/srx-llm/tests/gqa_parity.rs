@@ -891,3 +891,135 @@ fn gqa_sliding_window_masks_tokens_outside_window_and_matches_chunked_decode() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn gqa_mha_defaults_head_count_kv_when_omitted() {
+    use srx_llm::gqa::GqaModel;
+    use srx_llm::kv::KvSlot;
+
+    const VOCAB: usize = 64;
+    const HEAD_DIM: usize = 32;
+    const HEADS: usize = 2;
+    const Q_DIM: usize = HEADS * HEAD_DIM; // 64
+    const HIDDEN: usize = 64;
+    const INTER: usize = 128;
+
+    let dir = temp_dir("mha-default-kv");
+    let path = dir.join("llama-mha.gguf");
+    let (vocab_vals, token_types) = tiny_vocab_values(VOCAB);
+
+    // Intentionally omit `llama.attention.head_count_kv` per GGUF MHA convention.
+    let metadata: Vec<(String, gguf_file::Value)> = vec![
+        (
+            "general.architecture".to_owned(),
+            gguf_file::Value::String("llama".to_owned()),
+        ),
+        (
+            "llama.attention.head_count".to_owned(),
+            gguf_file::Value::U32(HEADS as u32),
+        ),
+        ("llama.block_count".to_owned(), gguf_file::Value::U32(1)),
+        (
+            "llama.embedding_length".to_owned(),
+            gguf_file::Value::U32(HIDDEN as u32),
+        ),
+        ("llama.context_length".to_owned(), gguf_file::Value::U32(64)),
+        (
+            "llama.attention.layer_norm_rms_epsilon".to_owned(),
+            gguf_file::Value::F32(1e-5),
+        ),
+        (
+            "llama.rope.freq_base".to_owned(),
+            gguf_file::Value::F32(10_000.0),
+        ),
+        (
+            "llama.rope.dimension_count".to_owned(),
+            gguf_file::Value::U32(HEAD_DIM as u32),
+        ),
+        (
+            "tokenizer.ggml.model".to_owned(),
+            gguf_file::Value::String("gpt2".to_owned()),
+        ),
+        (
+            "tokenizer.ggml.pre".to_owned(),
+            gguf_file::Value::String("gpt2".to_owned()),
+        ),
+        (
+            "tokenizer.ggml.tokens".to_owned(),
+            gguf_file::Value::Array(vocab_vals),
+        ),
+        (
+            "tokenizer.ggml.merges".to_owned(),
+            gguf_file::Value::Array(Vec::new()),
+        ),
+        (
+            "tokenizer.ggml.token_type".to_owned(),
+            gguf_file::Value::Array(token_types),
+        ),
+        (
+            "tokenizer.ggml.bos_token_id".to_owned(),
+            gguf_file::Value::U32(0),
+        ),
+        (
+            "tokenizer.ggml.eos_token_id".to_owned(),
+            gguf_file::Value::U32(1),
+        ),
+    ];
+    let metadata_refs: Vec<(&str, &gguf_file::Value)> =
+        metadata.iter().map(|(k, v)| (k.as_str(), v)).collect();
+    let named: Vec<(&str, QTensor)> = vec![
+        ("token_embd.weight", det_q8(VOCAB, HIDDEN, 0.1)),
+        ("output_norm.weight", norm_f32(HIDDEN, 0.2)),
+        ("blk.0.attn_norm.weight", norm_f32(HIDDEN, 0.3)),
+        ("blk.0.ffn_norm.weight", norm_f32(HIDDEN, 0.4)),
+        ("blk.0.attn_q.weight", det_q8(Q_DIM, HIDDEN, 0.5)),
+        ("blk.0.attn_k.weight", det_q8(Q_DIM, HIDDEN, 0.6)),
+        ("blk.0.attn_v.weight", det_q8(Q_DIM, HIDDEN, 0.7)),
+        ("blk.0.attn_output.weight", det_q8(HIDDEN, Q_DIM, 0.8)),
+        ("blk.0.ffn_gate.weight", det_q8(INTER, HIDDEN, 0.9)),
+        ("blk.0.ffn_up.weight", det_q8(INTER, HIDDEN, 1.0)),
+        ("blk.0.ffn_down.weight", det_q8(HIDDEN, INTER, 1.1)),
+        ("output.weight", det_q8(VOCAB, HIDDEN, 0.15)),
+    ];
+    let tensor_refs: Vec<(&str, &QTensor)> = named.iter().map(|(k, v)| (*k, v)).collect();
+    let mut file =
+        std::fs::File::create(&path).unwrap_or_else(|e| panic!("create {}: {e}", path.display()));
+    gguf_file::write(&mut file, &metadata_refs, &tensor_refs)
+        .unwrap_or_else(|e| panic!("write gguf {}: {e}", path.display()));
+    drop(file);
+
+    #[cfg(feature = "local-infer-metal")]
+    let device = Device::new_metal(0).unwrap_or(Device::Cpu);
+    #[cfg(not(feature = "local-infer-metal"))]
+    let device = Device::Cpu;
+    let kv_dtype = if device.is_metal() {
+        DType::F16
+    } else {
+        DType::F32
+    };
+
+    let mut reader =
+        std::fs::File::open(&path).unwrap_or_else(|e| panic!("open {}: {e}", path.display()));
+    let ct = gguf_file::Content::read(&mut reader)
+        .unwrap_or_else(|e| panic!("read gguf {}: {e}", path.display()));
+    let model = GqaModel::from_gguf("llama", &ct, &mut reader, &device)
+        .unwrap_or_else(|e| panic!("load MHA GqaModel: {e}"));
+    assert_eq!(model.spec().head_count, HEADS);
+    assert_eq!(model.spec().head_count_kv, HEADS);
+
+    let mut slot = KvSlot::new(
+        model.spec().block_count,
+        model.spec().head_count_kv,
+        model.spec().head_dim,
+        16,
+        kv_dtype,
+        device.clone(),
+    );
+    let logits = model
+        .forward_last_logits(&mut slot, &[2u32, 3, 4], 0)
+        .and_then(|t| t.to_vec1::<f32>())
+        .unwrap_or_else(|e| panic!("MHA forward: {e}"));
+    assert_eq!(logits.len(), VOCAB);
+    assert!(logits.iter().all(|v| v.is_finite()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
