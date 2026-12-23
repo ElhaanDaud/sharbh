@@ -79,7 +79,7 @@ Only primary taglines and HTTPS pointers appear here. Full bios and boilerplates
 | Pillar | Phonetics (IPA) | Tagline | OG Title | Canonical File |
 | :--- | :--- | :--- | :--- | :--- |
 | **Sharbh** | `SHAHRB` (`/ʃɑːrb/`) | `Run agents locally. Keep secrets contained.` (`43`) | `51` | `brand/VOICE.md` |
-| **Shulni** | `SHOOL-nee` (`/ˈʃuːlniː/`) | `Declare every effect. Compile to strict ISO C11.` (`48`) | `56` | `https://github.com/SharbhDev/shulni/blob/main/brand/VOICE.md` |
+| **Shulni** | `SHOOL-nee` (`/ˈʃuːlniː/`) | `Explicit systems code with zero hidden state.` (`45`) | `47` | `https://github.com/SharbhDev/shulni/blob/main/brand/VOICE.md` |
 | **Prangri** | `PRAHN-gree` (`/ˈprɑːŋɡriː/`) | `Render .sn UI on desktop, web, TV, and ARM.` (`43`) | `52` | `https://github.com/SharbhDev/prangri/blob/main/brand/VOICE.md` |
 
 * `Prangri` keeps `.sn` in its headline to match `prangri/adr/0003-shulni-exclusive.md`. State inside `prangri/brand/VOICE.md` that `v0.0.1` runs on bootstrap test crates in Rust before native `.sn` ports.
@@ -92,7 +92,7 @@ Each `brand/VOICE.md` uses one flat table for active surfaces: `Surface | Max Ch
 | Surface Key | Limit | Count Unit | Register and Rule |
 | :--- | :--- | :--- | :--- |
 | `og_title` | `60` | Unicode scalars | Measure after `<Name>: ` prefix and HTML entity escape (`&amp;`, `&quot;`, `&#39;`). `Register A`. |
-| `slogan_readme` | `60` | Unicode scalars | Use bare `Tagline` (`43`, `48`, `43` chars) as README subtitle and CLI summary. |
+| `slogan_readme` | `60` | Unicode scalars | Use bare `Tagline` (`43`, `45`, `43` chars) as README subtitle and CLI summary. |
 | `og_description` | `155` | Unicode scalars | Measure after HTML entity escape and prerelease tag (`v0.1.0-alpha.10`, `15` chars). `Register B (pending Register A export)` on current mythic assets. |
 | `bio_x` | `160` | X weighted chars | Emoji and CJK count as `2`; any `t.co` URL counts as `23`. Reserve `>= 15` chars for prerelease tags. |
 | `bio_linkedin_co` | `120` | Unicode scalars | Company tagline. Omit version tags so the line stays evergreen. |
