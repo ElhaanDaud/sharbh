@@ -51,13 +51,16 @@ jobs:
         run: cargo xtask track check
 
       - name: Open or update pull request on changes
+        id: publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if git diff --quiet features/ledger.yaml features/unified.md; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
             echo "No new features, pain points, or requests detected."
             exit 0
           fi
+          echo "has_changes=true" >> "$GITHUB_OUTPUT"
           git config user.name "sharbh-watch-bot"
           git config user.email "sarvex.jatasra@gmail.com"
           git checkout -B chore/feature-watch
@@ -74,9 +77,29 @@ jobs:
           if gh pr view chore/feature-watch >/dev/null 2>&1; then
             gh pr edit chore/feature-watch --body "$BODY"
           else
-            gh pr create \
+            PR_ERR="$(mktemp)"
+            trap 'rm -f "$PR_ERR"' EXIT
+            if ! gh pr create \
               --title "chore(features): pending upstream features, pain points, and requests" \
               --head chore/feature-watch \
               --base main \
-              --body "$BODY"
+              --body "$BODY" 2>"$PR_ERR"; then
+              cat "$PR_ERR" >&2
+              if grep -qi "not permitted to create or approve pull requests" "$PR_ERR"; then
+                echo "::warning::GitHub Actions PR creation is disabled in repository settings; branch chore/feature-watch was pushed and updates were uploaded as an artifact. Open PR manually: https://github.com/${{ github.repository }}/pull/new/chore/feature-watch"
+              else
+                exit 1
+              fi
+            fi
           fi
+
+      - name: Upload feature-watch ledger updates
+        if: steps.publish.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: feature-watch-updates
+          path: |
+            features/ledger.yaml
+            features/unified.md
+          retention-days: 14
+          if-no-files-found: warn
