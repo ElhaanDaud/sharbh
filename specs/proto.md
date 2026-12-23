@@ -6,7 +6,7 @@
 * **Status:** Normative (Pre-Code Freeze)
 * **Standard:** ASD-STE100 Issue 9
 * **Owned Crates:** `srx-proto`, `srx-proto-sys`, `srx-wit`
-* **Frozen ADRs:** [ADR-0004: Text Buffer Line](../adr/0004-buffer.md) | [ADR-0006: Agent Runtime and Transport](../adr/0006-transport.md) | [ADR-0007: PTC and Extension Boundary](../adr/0007-sandbox.md)
+* **Frozen ADRs:** [ADR-0004: Text Buffer Line](../adr/0004-buffer.md) | [ADR-0006: Agent Runtime and Transport](../adr/0006-transport.md) | [ADR-0007: PTC and Extension Boundary](../adr/0007-sandbox.md) | [ADR-0011: Local-First Hybrid LLM Inference](../adr/0011-inference.md)
 * **Cross-References:** [ADR Index](../adr/README.md) | [Sharbh Concept Brief](../design/sharbh.md) | [Compute Spec](../features/compute.md) | [Defaults Spec](../features/defaults.md) | [Security Spec](../features/security.md) | [Terminal Spec](../features/terminal.md) | [VCS Spec](../features/vcs.md) | [Verification Spec](../features/verification.md) | [WASM/WASI Dossier](../dossiers/wasm-wasi/README.md)
 
 This document defines the wire protocol, typed contracts, peer authentication, and `WASI 0.3` WIT interfaces for `srx-proto` and `srx-wit`.
@@ -1702,7 +1702,7 @@ Capability bits in `client_caps` and `session_caps`:
 * Request correlation uses non-critical TLV `EXT_TAG_REQ_ID` (`0x0002`, 8 raw LE bytes for `u64`).
 * `FrameFlags::WORKER_LARGE_INLINE` (`1 << 7`) allows inline `SocketPlane::Worker` frames up to `MAX_FRAME_BYTES` (`16 MiB`) with `handshake == false`.
 * `#![no_std]` handshake and worker codec helpers: `ServerHandshakeReply`, `encode_handshake_msg`, `decode_handshake_msg`, `encode_worker_frame`, `decode_worker_frame_header`, and `decode_worker_frame`.
-* `srx_proto::llm` defines shared identity and enum types (`AccountHandle`, `BlobDigest`, `CacheRetention`, `CacheMissReason`, `ModelIntent`, `PressureLevel`, `LeaseState`, `LlmEngineMode`, `StandardProfile`, `WORKER_ID_*_BYTES`) and strict `#[serde(deny_unknown_fields)]` RPC/audit DTOs (`MemoryPressureSample`, `ResourceRequestDto`, `ResourceGrantDto`, `LlmUsage`, `StreamChunk`, `LlmInferRequest`, `LlmInferChunk`, `LlmStatusResponse`, `RouteExplainRequest`, `RouteExplainResponse`, `ModelImportRequest`, `ModelImportResponse`, `ResetQuarantineRequest`, `RollbackRequest`, `DoctorLocalResponse`, `SpawnLlamaResp`, `HeadroomReport`, `ErrorPayload`, `RouteDecisionDto`, `WorkerHealthDto`, `ComputeReceiptDto`).
+* `srx_proto::llm` defines shared identity and enum types (`AccountHandle`, `BlobDigest`, `CacheRetention`, `CacheMissReason`, `ModelIntent`, `PressureLevel`, `LeaseState`, `LlmEngineMode`, `StandardProfile`, `WORKER_ID_*_BYTES`) and strict `#[serde(deny_unknown_fields)]` RPC/audit DTOs (`MemoryPressureSample`, `ResourceRequestDto`, `ResourceGrantDto`, `LlmUsage`, `StreamChunk`, `LlmInferRequest`, `LlmInferChunk`, `LlmStatusResponse`, `RouteExplainRequest`, `RouteExplainResponse`, `ModelImportRequest`, `ModelImportResponse`, `ResetQuarantineRequest`, `RollbackRequest`, `DoctorLocalResponse`, `SpawnLlamaResp`, `HeadroomReport`, `ErrorPayload`, `RouteDecisionDto`, `WorkerHealthDto`, `ComputeReceiptDto`). Additive optional fields (`LlmInferRequest.prefix_hash`, plus `kv_backend`, `kv_quant`, and `kv_cache_bytes` on `HeadroomReport` and `LlmStatusResponse`) omit `None` on serialization for backward compatibility.
 
 Partitioned `RpcEnvelope::kind: u16` ranges:
 

@@ -3626,11 +3626,14 @@ fn cmd_llm(action: LlmAction) -> ExitCode {
                 }
             } else {
                 println!(
-                    "mode={} local_infer={} active_engine={} active_device={} active_grants={}",
+                    "mode={} local_infer={} active_engine={} active_device={} kv_backend={} kv_quant={} kv_cache_bytes={} active_grants={}",
                     resp.mode,
                     resp.local_infer,
                     resp.active_engine.as_deref().unwrap_or("none"),
                     resp.active_device.as_deref().unwrap_or("none"),
+                    resp.kv_backend.as_deref().unwrap_or("none"),
+                    resp.kv_quant.as_deref().unwrap_or("none"),
+                    resp.kv_cache_bytes.unwrap_or(0),
                     resp.active_grants
                 );
             }

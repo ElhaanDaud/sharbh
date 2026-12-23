@@ -1,4 +1,4 @@
-//! Offline `models.dev` snapshot with 38 provider names and 10 model entries.
+//! Offline `models.dev` snapshot with 39 provider names and 12 model entries.
 
 use crate::{BlobDigest, ModelCatalog};
 use sha2::{Digest, Sha256};
@@ -14,7 +14,7 @@ pub struct CatalogEntry {
     pub output_micros_per_mtok: u64,
 }
 
-/// Offline list of 38 provider names (no outbound metadata requests).
+/// Offline list of 39 provider names (no outbound metadata requests).
 pub const STATIC_PROVIDERS: &[&str] = &[
     "anthropic",
     "openai",
@@ -31,6 +31,7 @@ pub const STATIC_PROVIDERS: &[&str] = &[
     "cohere",
     "groq",
     "cerebras",
+    "verda",
     "fireworks",
     "together",
     "openrouter",
@@ -105,6 +106,20 @@ const STATIC_MODELS: &[CatalogEntry] = &[
         context_window: 128_000,
         input_micros_per_mtok: 100_000,
         output_micros_per_mtok: 300_000,
+    },
+    CatalogEntry {
+        provider: "cerebras",
+        model_id: "qwen-3-32b",
+        context_window: 131_072,
+        input_micros_per_mtok: 400_000,
+        output_micros_per_mtok: 800_000,
+    },
+    CatalogEntry {
+        provider: "verda",
+        model_id: "qwen3-coder-30b-a3b",
+        context_window: 131_072,
+        input_micros_per_mtok: 150_000,
+        output_micros_per_mtok: 600_000,
     },
     CatalogEntry {
         provider: "ollama",

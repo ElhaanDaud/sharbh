@@ -1412,6 +1412,16 @@ async fn e2e_candle_real_gguf_quantized_infer_and_llguidance_mask() {
         "cpu"
     };
     assert_eq!(client.last_device().as_deref(), Some(expected_dev));
+    let (kv_backend, kv_quant, kv_bytes) = client.last_kv_telemetry();
+    assert_eq!(kv_backend.as_deref(), Some("native"));
+    assert!(
+        matches!(kv_quant.as_deref(), Some("F16" | "F32")),
+        "unexpected kv_quant: {kv_quant:?}"
+    );
+    assert!(
+        kv_bytes.is_some(),
+        "expected kv_cache_bytes reported on real GGUF load"
+    );
 
     let hdr = srx_llm::fit::parse_gguf_header(&gguf_path)
         .unwrap_or_else(|e| panic!("parse_gguf_header: {e}"));
@@ -2155,4 +2165,27 @@ fn worker_infer_req_cache_retention_wire_compat() {
     let roundtrip: WorkerInferReq =
         serde_json::from_str(&eph_json).unwrap_or_else(|e| panic!("roundtrip none: {e}"));
     assert_eq!(roundtrip.cache_retention, CacheRetention::None);
+}
+
+#[test]
+fn headroom_and_status_kv_telemetry_wire_compat() {
+    let legacy_hr = r#"{"metal_recommended_mib":12000,"used_mib":2048}"#;
+    let hr: srx_proto::HeadroomReport =
+        serde_json::from_str(legacy_hr).unwrap_or_else(|e| panic!("legacy headroom: {e}"));
+    assert_eq!(hr.kv_backend, None);
+    assert_eq!(hr.kv_quant, None);
+    assert_eq!(hr.kv_cache_bytes, None);
+    let hr_out = serde_json::to_string(&hr).unwrap_or_else(|e| panic!("ser headroom: {e}"));
+    assert!(!hr_out.contains("kv_backend"));
+    assert!(!hr_out.contains("kv_quant"));
+    assert!(!hr_out.contains("kv_cache_bytes"));
+
+    let legacy_st = r#"{"mode":"local_infer","local_infer":true,"active_engine":"srx-llm-local","resident_model_sha256":null,"pressure_level":null,"active_grants":1}"#;
+    let st: srx_proto::LlmStatusResponse =
+        serde_json::from_str(legacy_st).unwrap_or_else(|e| panic!("legacy status: {e}"));
+    assert_eq!(st.kv_backend, None);
+    assert_eq!(st.kv_quant, None);
+    assert_eq!(st.kv_cache_bytes, None);
+    let st_out = serde_json::to_string(&st).unwrap_or_else(|e| panic!("ser status: {e}"));
+    assert!(!st_out.contains("kv_backend"));
 }

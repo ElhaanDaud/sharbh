@@ -6,7 +6,7 @@
 * **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Owners:** `srx-agent`, `srx-pty`, `srx-index`, `srx-llm`
-* **ADRs:** [ADR-0003](../adr/0003-search.md), [ADR-0006](../adr/0006-transport.md)
+* **ADRs:** [ADR-0003](../adr/0003-search.md), [ADR-0006](../adr/0006-transport.md), [ADR-0011](../adr/0011-inference.md)
 * **References:** [Feature Matrix](./matrix.md) | [Headroom](../dossiers/headroom/README.md) | [RTK](../dossiers/rtk/README.md) | [Context Mode](../dossiers/context-mode/README.md) | [Caveman](../dossiers/caveman/README.md) | [LLMLingua](../dossiers/llmlingua/README.md) | [Repomix](../dossiers/repomix/README.md) | [Code2Prompt](../dossiers/code2prompt/README.md)
 
 Sharbh cuts input and output token waste inside pure Rust. It replaces separate Node.js, Python, and CLI proxy chains with one policy-aware pipeline.
@@ -29,7 +29,9 @@ flowchart LR
 ### Stage 1: Prefix Cache Stabilizer (`CacheAligner` Equivalent)
 * Move volatile timestamps, request IDs, and ephemeral environment headers out of the prompt prefix into the live tail.
 * Keep system instructions, repository trees, and `SKILL.md` stub lists byte-stable across turns.
-* Track `cached_input_tokens` and `cache_miss_reason` per provider in `srx-audit.db`.
+* Project byte-stable prefixes onto Anthropic top-level `system` + `cache_control` breakpoints and OpenAI `prompt_cache_key`, merging `message_start` and `message_delta` usage counts (`cache_creation_input_tokens` billed at `1.25x`).
+* Isolate local inference prefixes in volatile RAM two-slot `KvArena` (`Slot 0` for `EditPredict`, `Slot 1` for foreground) with `O(1)` longest-common-prefix reuse and an ephemeral scratch slot for `CacheRetention::None`.
+* Track `cached_input_tokens`, `cache_creation_input_tokens`, `cache_miss_reason`, `kv_slot_id`, and `prefix_hash_hex` per call inside redacted `compute_receipts.ext_jcs` and `srx-audit.db`.
 
 ### Stage 2: PTY Shell Filter (`RTK` Equivalent)
 * Filter verbose `OSC 133` command blocks (`cargo test`, `pytest`, `git status`, `npm test`, `docker logs`) inside `srx-pty`.

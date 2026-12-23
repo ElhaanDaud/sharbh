@@ -264,8 +264,13 @@ fn v_llm_07_08_grammar_and_airgap_gate() {
     ));
 
     let catalog = StaticModelCatalog::new();
-    assert_eq!(catalog.provider_count(), 38);
+    assert_eq!(catalog.provider_count(), 39);
     assert_eq!(catalog.context_window("claude-sonnet-4"), Some(200_000));
+    assert_eq!(catalog.provider_for_model("qwen-3-32b"), Some("cerebras"));
+    assert_eq!(
+        catalog.provider_for_model("qwen3-coder-30b-a3b"),
+        Some("verda")
+    );
     assert_eq!(
         catalog.catalog_digest(),
         StaticModelCatalog::new().catalog_digest()

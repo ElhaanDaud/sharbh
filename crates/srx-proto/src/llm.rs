@@ -278,6 +278,12 @@ pub struct LlmStatusResponse {
     pub active_grants: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_device: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kv_backend: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kv_quant: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kv_cache_bytes: Option<u64>,
 }
 
 /// Wire DTO for `CMD_LLM_ROUTE_EXPLAIN` request.
@@ -364,6 +370,12 @@ pub struct HeadroomReport {
     pub used_mib: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_device: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kv_backend: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kv_quant: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kv_cache_bytes: Option<u64>,
 }
 
 /// Structured error payload carried on `FrameFlags::ERROR` frames.

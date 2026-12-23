@@ -6,7 +6,7 @@
 * **Status:** Normative (Pre-Code Freeze)
 * **Standard:** ASD-STE100 Issue 9
 * **Owned Crates:** `srx-agent`, `srx-llm`, `srx-index`, `srx-index-sys`, `srx-onnx`, `srx-dream`, `srx-debug`, `srx-bots`
-* **Frozen ADRs:** [ADR-0003](../adr/0003-search.md), [ADR-0006](../adr/0006-transport.md), [ADR-0007](../adr/0007-sandbox.md)
+* **Frozen ADRs:** [ADR-0003](../adr/0003-search.md), [ADR-0006](../adr/0006-transport.md), [ADR-0007](../adr/0007-sandbox.md), [ADR-0011](../adr/0011-inference.md)
 * **Cross-References:** [Proto Spec](./proto.md) | [Kernel Spec](./kernel.md) | [Sandbox Spec](./sandbox.md) | [Verify Spec](./verify.md) | [ADR Index](../adr/README.md) | [Token Optimization](../features/tokens.md) | [Auth Rotation](../features/auth.md) | [Compute Fabric](../features/compute.md) | [Frontier Parity](../features/frontier.md) | [Sensible Defaults](../features/defaults.md) | [Security Gate](../features/security.md) | [Orchestration](../features/orchestration.md) | [Sharbh Concept Brief](../design/sharbh.md) | [`opencode-ai` Dossier](../dossiers/opencode-ai/README.md) | [OpenCode Dossier](../dossiers/opencode/README.md) | [`rmcp` Dossier](../dossiers/rmcp/README.md) | [ACP Dossier](../dossiers/acp/README.md) | [`adebench` Dossier](../dossiers/adebench-memory/README.md) | [Command Code Dossier](../dossiers/command-code/README.md) | [Zed Delta Dossier](../dossiers/zed-delta/README.md) | [Constrained Decoding Research](../research/decoding.md) | [Memory Research](../research/memory.md) | [Workspace Rules](../AGENTS.md)
 
 This document defines normative contracts for eight pure-Rust worker crates inside Sharbh. All crates target Rust Edition `2024`, Cargo resolver `3`, stable `1.100.x`, and rolling MSRV `1.92.0+`.
@@ -52,7 +52,7 @@ No crate links `openssl-sys`, `native-tls`, or `aws-lc-rs`. Network clients use 
 | Crate | Primary Role | Idle RSS Budget | Lazy Spawn Rule | Primary Backend |
 | :--- | :--- | :--- | :--- | :--- |
 | `srx-agent` | Agent loop, prompt budget, `CAS` pipeline, `MCP` and `ACP` adapters | `<40 MB` | Start on first session turn | First-party Rust + `rmcp 3.15.x` + `ACP v2` |
-| `srx-llm` | Unified transport, account pool, fallback ladder, local engines | `<25 MiB` + VRAM lease | Start on first model call | Phase 1 `Interop` (`hyper 1.x`); Phase 2 `srx-llm-local` (`mistralrs-core`, `llguidance`) |
+| `srx-llm` | Unified transport, account pool, fallback ladder, local engines | `<25 MiB` + VRAM lease | Start on first model call | Phase 1 `Interop` (`hyper 1.x`); Phase 2 `srx-llm-local` (`candle-core`, `candle-nn`, `gqa.rs`, `kv.rs`, `llguidance`) |
 | `srx-index` | Hybrid search, `Codemap`, `Auto-Wiki`, LRU LSP pool | `<30 MB` (LSP separate) | Start on first search or symbol query | Bundled SQLite FTS5 + `sqlite-vec` + `Tree-sitter` + `SCIP` |
 | `srx-dream` | Sleep-time consolidation and `.srx/taste.md` extraction | `0 MB` idle (`Batch`) | Start only when host is idle | First-party Rust over `srx-index` and `srx-vcs` |
 | `srx-debug` | `DAP` temporary probes and hypothesis verification | `0 MB` idle | Start on explicit debug request | First-party Rust over `DAP` adapter |
@@ -73,8 +73,8 @@ flowchart TD
     Agent -->|"srx-mcp (rmcp 3.15.x)"| Gate["AgentPolicyGate (Cedar)"]
     Gate --> Sandbox["srx-sandbox (Landlock / Seatbelt / microVM)"]
     Llm -->|".no_auth() local CA"| Proxy["Host Credential Proxy (OS Keyring)"]
-    Proxy --> Cloud["38 opencode-ai Providers"]
-    Llm --> Local["mistral.rs + llguidance / llama-server / mlx-lm"]
+    Proxy --> Cloud["39 Offline Catalog Providers"]
+    Llm --> Local["candle gqa.rs + kv.rs + llguidance / llama-server / mlx-lm"]
     Index --> Sqlite["srx-index.db (FTS5 + sqlite-vec)"]
     Index --> Refs["Git refs/sharbh/wiki/branch-slug"]
     Dream --> Index
@@ -145,7 +145,7 @@ Cross-agent discovery scans `.srx/agents`, `.claude/agents`, `.codex/agents`, an
 
 ### 1.5 `srx-llm` Execution Model
 
-`srx-llm` wraps `opencode-ai` (`MIT`, `packages/ai-rs/`) as the single `LlmTransport` backend per [ADR-0006](../adr/0006-transport.md). It enables only requested provider features from the 38-provider matrix.
+`srx-llm` wraps `opencode-ai` (`MIT`, `packages/ai-rs/`) as the single `LlmTransport` backend per [ADR-0006](../adr/0006-transport.md). It enables only requested provider features from the 39-provider offline catalog (`verda` added).
 
 `srx-llm` invokes `.no_auth()` on every remote transport client. Traffic routes solely through the host scoped credential-injecting reverse proxy (or opt-in local-CA mode). Worker processes never call `.from_env()` for provider secrets.
 
@@ -172,7 +172,7 @@ Intent fallback ladders map task intents onto ordered model lists:
 * **`EditPredict`:** Low-latency local inline edit predictions (`<=2K` context, `3B–4B Q4` default) with `<=50 ms` cancel.
 * **`Local-Private`:** Zero-egress local engine forced automatically under `EgressTier::AirgapLocal` and forbidden from cloud escalation under every tier.
 
-Phase 1 runs `Interop` local engines (`llama-server`, `Ollama`, `mlx-lm`, `lm-studio`, `vllm`) behind `HyperLocalClient` (`hyper 1.x` over TCP or `TokioIo` UDS). Phase 2 gates the optional `srx-llm-local` `[[bin]]` (`mistralrs-core` and `llguidance` behind `--features local-infer`, separate `target/local-infer`) on 16 GiB parity gates against `llama-server` (and `mlx-lm` on Apple Silicon). Speculative draft-conditioned decoding follows research in [`2603.03305v2`](https://arxiv.org/abs/2603.03305v2).
+Phase 1 runs `Interop` local engines (`llama-server`, `Ollama`, `mlx-lm`, `lm-studio`, `vllm`, `SGLang`, `oMLX`, `vllm-mlx`, `Docker Model Runner`, `KTransformers`, `RamaLama`, and `ik_llama.cpp`) behind `HyperLocalClient` (`hyper 1.x` over TCP or `TokioIo` UDS). Phase 2 gates the optional `srx-llm-local` `[[bin]]` (`candle-core 0.11.1`, `candle-nn 0.11.1`, first-party `gqa.rs`/`kv.rs`, `tokenizers`, and `llguidance` behind `--features local-infer`, separate `target/local-infer`) on 16 GiB parity gates against `llama-server` (and `mlx-lm` on Apple Silicon). Published `mistralrs-core 0.8.1` requires `hf-hub` and `reqwest`, so Sharbh excludes it per [ADR-0011](../adr/0011-inference.md). Speculative draft-conditioned decoding follows research in [`2603.03305v2`](https://arxiv.org/abs/2603.03305v2).
 
 `LlmTransport::stream()` returns an incremental `mpsc` receiver of `Result<StreamChunk, LlmError>` with `CancelToken` and delivers final `LlmUsage` on the terminal chunk. On capability, grammar, or verification stalls in `InternetRelay`, `CloudEscalationCard` gates escalation on `LinearSecretMatcher` and a signed `DeclassificationReceipt`. User configuration uses `schema_version = 1` under `[llm]` (`engine`, `standard_profile`, `weight_cache_quota_gib`, `llama_server_path`).
 
@@ -974,7 +974,7 @@ Precedence follows the four canonical `ConfigLayer` values in [kernel.md](./kern
 | `V-LLM-02` | `srx-llm` | `opencode-ai-replay` + `tear-pbt` | HTTP `429` with `Retry-After` and HTTP `529` | Account enters `Cooldown`; rotates with jitter |
 | `V-LLM-03` | `srx-llm` | Integration | HTTP `402` billing cap | Account enters `Quarantined` immediately; zero `429` retry loop |
 | `V-LLM-04` | `srx-llm` | Cache affinity test | 20 healthy turns on same `prefix_hash` | `sticky-cache` pins identical `AccountHandle` for all 20 turns |
-| `V-LLM-05` | `srx-llm` | Fault injection | VRAM broker revokes lease; worker stalls `6 s` | Waits `5 s` soft ack before forced termination |
+| `V-LLM-05` | `srx-llm` | Fault injection | VRAM broker revokes lease; worker stalls `6 s` | Waits `2 s` soft unload grace and finishes forced reap inside `5 s` |
 | `V-LLM-06` | `srx-llm` | Security CI (`cargo tree` + grep) | Inspect dependency tree and child `/proc/<pid>/environ` | Zero `openssl-sys`, zero `.from_env()`, zero plaintext keys |
 | `V-LLM-07` | `srx-llm` | Local decode benchmark | Malformed partial tokens under `llguidance` | `100%` schema-valid JSON or explicit `GrammarRejected` |
 | `V-LLM-08` | `srx-llm` | Airgap test | `EgressTier::AirgapLocal` active with cloud key configured | Remote calls return `AirgapBlocked`; falls back to `LocalPrivate` |
@@ -997,11 +997,14 @@ Precedence follows the four canonical `ConfigLayer` values in [kernel.md](./kern
 | `V-AGT-18` | `srx-agent` | CLI test | Pipe `git diff` into `srx -p` and run `srx run --json --schema` | Emits schema-valid output with deterministic exit codes `0..5` |
 | `V-AGT-19` | `srx-agent` | Policy test | Attempt DAP expression mutation via `srx-debug` without approval | Blocked by `AgentPolicyGate`; `cross_agent_discovery` defaults `false` |
 | `V-AGT-20` | `srx-agent` | Crash test | Kill agent mid-tool with open `tool_exec_journal` row | Recovery reconciles `dispatched` state without duplicate side effects |
-| `V-LLM-09` | `srx-llm` | Security test | Call patched `opencode-ai` `.no_auth()` on Bedrock, Azure, and Vertex | Zero ambient env reads; zero unproxied metadata GET; 38-provider `models.dev` snapshot active |
+| `V-LLM-09` | `srx-llm` | Security test | Call patched `opencode-ai` `.no_auth()` on Bedrock, Azure, and Vertex | Zero ambient env reads; zero unproxied metadata GET; 39-provider `models.dev` snapshot active |
 | `V-LLM-10` | `srx-llm` | Broker DST | Race 8 sessions on rotating OAuth refresh token via `srx-proxy --broker` | Single OS-keyring holder (`oo7` Linux) serializes refresh with `token_epoch` (RFC 9700) |
 | `V-LLM-11` | `srx-llm` | Stream cancel | Cancel active `LlmTransport::stream(..., cancel)` mid-token | Stream aborts cleanly; `idempotency_key` prevents duplicate billing |
 | `V-LLM-12` | `srx-llm` | 16 GB residency | Request `14B Q4` on simulated `16 GB` unified-memory host | Denied cleanly; enforces `Q8_0` KV and Two-Tier Residency with `30 s` hysteresis |
 | `V-LLM-13` | `srx-llm` | Onboarding probe | Run `<150 ms` `LocalEndpointProbe` across loopback `11434/8080/1234/8000` | Detects engines in parallel; `/setup` shows explicit `AirgapLocal` consent |
+| `V-LLM-14` | `srx-llm` | Cache wire test | Anthropic multi-turn SSE with `cache_control` and OpenAI `prompt_cache_key` | Merges `message_start`/`message_delta` usage; bills `cache_creation_input_tokens` at `1.25x` |
+| `V-LLM-15` | `srx-llm` | KV & grammar parity | Warm `Slot 1`, run `CacheRetention::None` `/btw`, and run `JsonSchema` decode | `Slot 1` prefix stays intact (`CacheRetentionNone` logged); `pick_argmax_tensor_vob` avoids full-vocab readbacks |
+| `V-LLM-16` | `srx-llm` | Telemetry contract | Load real GGUF in `srx-llm-local` and run `Quick` + `EditPredict` | `HeadroomReport`/`LlmStatusResponse` expose `kv_backend`, `kv_quant`, `kv_cache_bytes`; all intents emit redacted `ComputeReceiptDto` |
 | `V-IDX-07` | `srx-index` | Abstention test | Query unknown symbols against `bge-small` INT8 + FTS5 hybrid index | Pre-RRF cosine/BM25 floors prevent rank-1 noise hits (`10/10` Abstention) |
 | `V-IDX-08` | `srx-index` | CQRS rebuild | Drop `srx-index.db` and rebuild from `srx-kernel.db` canonical tables | Restores `imported_transcript_manifests` (`trust_rank = 0`) and `memory_facts` via shadow swap |
 | `V-IDX-09` | `srx-index` | Trigger safety | Verify `PRAGMA trusted_schema = OFF` with explicit Rust FTS5 writes | Zero SQL triggers needed; FTS5 updates commit inside `BEGIN IMMEDIATE` |

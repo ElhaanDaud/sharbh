@@ -53,6 +53,12 @@ pub enum WorkerEvent {
         used_mib: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         active_device: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kv_backend: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kv_quant: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kv_cache_bytes: Option<u64>,
     },
 }
 
@@ -297,12 +303,18 @@ pub fn encode_worker_event(
             metal_recommended_mib,
             used_mib,
             active_device,
+            kv_backend,
+            kv_quant,
+            kv_cache_bytes,
         } => (
             FrameFlags::empty(),
             serde_json::to_vec(&HeadroomReport {
                 metal_recommended_mib: *metal_recommended_mib,
                 used_mib: *used_mib,
                 active_device: active_device.clone(),
+                kv_backend: kv_backend.clone(),
+                kv_quant: kv_quant.clone(),
+                kv_cache_bytes: *kv_cache_bytes,
             }),
         ),
     };
@@ -383,6 +395,9 @@ pub fn decode_worker_event(
                 metal_recommended_mib: rep.metal_recommended_mib,
                 used_mib: rep.used_mib,
                 active_device: rep.active_device,
+                kv_backend: rep.kv_backend,
+                kv_quant: rep.kv_quant,
+                kv_cache_bytes: rep.kv_cache_bytes,
             }
         }
         other => {
@@ -432,6 +447,8 @@ pub async fn read_raw_worker_frame<R: AsyncRead + Unpin>(
     Ok(frame)
 }
 
+type KvTelemetrySnapshot = (Option<String>, Option<String>, Option<u64>);
+
 /// Async multiplexed client over `srx-llm-local`'s `stdin`/`stdout` pipes.
 #[derive(Clone)]
 pub struct WorkerPipeClient {
@@ -441,6 +458,7 @@ pub struct WorkerPipeClient {
     pending_oneshot: OneshotWaiters,
     last_headroom: Arc<Mutex<Option<(u32, u32)>>>,
     last_device: Arc<Mutex<Option<String>>>,
+    last_kv_telemetry: Arc<Mutex<KvTelemetrySnapshot>>,
 }
 
 impl WorkerPipeClient {
@@ -455,6 +473,8 @@ impl WorkerPipeClient {
         let pending_oneshot: OneshotWaiters = Arc::new(Mutex::new(HashMap::new()));
         let last_headroom: Arc<Mutex<Option<(u32, u32)>>> = Arc::new(Mutex::new(None));
         let last_device: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+        let last_kv_telemetry: Arc<Mutex<KvTelemetrySnapshot>> =
+            Arc::new(Mutex::new((None, None, None)));
 
         tokio::spawn(async move {
             let mut send_seq = 0u64;
@@ -473,6 +493,7 @@ impl WorkerPipeClient {
         let oneshot_bg = Arc::clone(&pending_oneshot);
         let headroom_bg = Arc::clone(&last_headroom);
         let device_bg = Arc::clone(&last_device);
+        let kv_bg = Arc::clone(&last_kv_telemetry);
         tokio::spawn(async move {
             let mut recv_seq = StreamSeqTracker::new();
             while let Ok(frame) = read_raw_worker_frame(&mut reader).await {
@@ -487,6 +508,9 @@ impl WorkerPipeClient {
                             metal_recommended_mib,
                             used_mib,
                             active_device,
+                            kv_backend,
+                            kv_quant,
+                            kv_cache_bytes,
                         },
                     ) => {
                         if let Ok(mut g) = headroom_bg.lock() {
@@ -494,6 +518,9 @@ impl WorkerPipeClient {
                         }
                         if let Ok(mut g) = device_bg.lock() {
                             *g = active_device;
+                        }
+                        if let Ok(mut g) = kv_bg.lock() {
+                            *g = (kv_backend, kv_quant, kv_cache_bytes);
                         }
                     }
                     (CMD_WORKER_INFER, WorkerEvent::Chunk { chunk }) => {
@@ -549,6 +576,7 @@ impl WorkerPipeClient {
             pending_oneshot,
             last_headroom,
             last_device,
+            last_kv_telemetry,
         }
     }
 
@@ -636,6 +664,15 @@ impl WorkerPipeClient {
     /// Returns the latest active compute device (`"metal"`, `"cpu"`, or `"stub"`) emitted by `CMD_WORKER_HEADROOM`.
     pub fn last_device(&self) -> Option<String> {
         self.last_device.lock().ok().and_then(|g| g.clone())
+    }
+
+    /// Returns the latest `(kv_backend, kv_quant, kv_cache_bytes)` emitted by `CMD_WORKER_HEADROOM`.
+    pub fn last_kv_telemetry(&self) -> KvTelemetrySnapshot {
+        self.last_kv_telemetry
+            .lock()
+            .ok()
+            .map(|g| g.clone())
+            .unwrap_or((None, None, None))
     }
 
     async fn call_oneshot(&self, req: WorkerRequest) -> Result<WorkerEvent, LlmError> {

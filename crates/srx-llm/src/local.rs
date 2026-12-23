@@ -139,6 +139,22 @@ impl Drop for StreamCleanupGuard {
     }
 }
 
+type KvTelemetry = (Option<String>, Option<String>, Option<u64>);
+
+fn collect_kv_telemetry(model: Option<&LoadedGgufModel>) -> KvTelemetry {
+    match model {
+        Some(m) => {
+            let stats = m.kv_stats();
+            (
+                Some(m.backend_label().to_owned()),
+                stats.as_ref().map(|s| s.kv_quant.clone()),
+                stats.as_ref().map(|s| s.kv_cache_bytes),
+            )
+        }
+        None => (None, None, None),
+    }
+}
+
 impl WorkerState {
     async fn send(&self, kind: u16, req_id: Option<u64>, event: WorkerEvent) {
         let _ = self
@@ -151,7 +167,7 @@ impl WorkerState {
             .await;
     }
 
-    async fn emit_headroom(&self, used_mib: u32, active_device: Option<String>) {
+    async fn emit_headroom(&self, used_mib: u32, active_device: Option<String>, kv: KvTelemetry) {
         self.send(
             CMD_WORKER_HEADROOM,
             None,
@@ -159,6 +175,9 @@ impl WorkerState {
                 metal_recommended_mib: recommended_working_set_mib(),
                 used_mib,
                 active_device,
+                kv_backend: kv.0,
+                kv_quant: kv.1,
+                kv_cache_bytes: kv.2,
             },
         )
         .await;
@@ -243,7 +262,7 @@ async fn main() -> ExitCode {
                             return;
                         }
                     };
-                    let (used_mib, active_device) = if !is_stub_gguf_path(p) {
+                    let (used_mib, active_device, kv_telemetry) = if !is_stub_gguf_path(p) {
                         match fs::symlink_metadata(p) {
                             Ok(meta)
                                 if meta.file_type().is_symlink() || !meta.file_type().is_file() =>
@@ -314,6 +333,7 @@ async fn main() -> ExitCode {
                                 }
                                 let mib = (model.weight_bytes / (1024 * 1024)).max(1) as u32;
                                 let dev_label = model.device_label().to_owned();
+                                let kv_tel = collect_kv_telemetry(Some(&model));
                                 eprintln!(
                                     "srx-llm-local: loaded gguf arch={} backend={} device={} vocab={} bytes={}",
                                     model.arch,
@@ -328,7 +348,7 @@ async fn main() -> ExitCode {
                                 if let Ok(mut g) = st.loaded_model.lock() {
                                     *g = Some(model);
                                 }
-                                (mib, Some(dev_label))
+                                (mib, Some(dev_label), kv_tel)
                             }
                             Ok(Err(err)) => {
                                 eprintln!(
@@ -442,9 +462,10 @@ async fn main() -> ExitCode {
                         if let Ok(mut g) = st.mapped.lock() {
                             *g = mapped_opt;
                         }
-                        (mib, Some("stub".to_owned()))
+                        (mib, Some("stub".to_owned()), (None, None, None))
                     };
-                    st.emit_headroom(used_mib, active_device).await;
+                    st.emit_headroom(used_mib, active_device, kv_telemetry)
+                        .await;
                     st.send(
                         CMD_WORKER_LOAD,
                         Some(req_id),
@@ -528,16 +549,23 @@ async fn main() -> ExitCode {
                         model.clear_kv_cache();
                     }
                 }
-                let dev_after_revoke = if revoke.grace_ms > 0 {
-                    None
+                let (dev_after_revoke, kv_after_revoke) = if revoke.grace_ms > 0 {
+                    (None, (None, None, None))
                 } else {
                     state
                         .loaded_model
                         .lock()
                         .ok()
-                        .and_then(|g| g.as_ref().map(|m| m.device_label().to_owned()))
+                        .map(|g| {
+                            let dev = g.as_ref().map(|m| m.device_label().to_owned());
+                            let kv = collect_kv_telemetry(g.as_ref());
+                            (dev, kv)
+                        })
+                        .unwrap_or((None, (None, None, None)))
                 };
-                state.emit_headroom(0, dev_after_revoke).await;
+                state
+                    .emit_headroom(0, dev_after_revoke, kv_after_revoke)
+                    .await;
                 state
                     .send(
                         CMD_WORKER_LEASE_REVOKE,

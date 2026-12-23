@@ -263,6 +263,9 @@ async fn run_status(args: &[String], as_json: bool) -> ExitCode {
         pressure_level: None,
         active_grants: 0,
         active_device: None,
+        kv_backend: None,
+        kv_quant: None,
+        kv_cache_bytes: None,
     };
     println!(
         "{}",
@@ -1214,6 +1217,12 @@ mod serve_impl {
         }
     }
 
+    struct KvStatusSnapshot {
+        kv_backend: Option<String>,
+        kv_quant: Option<String>,
+        kv_cache_bytes: Option<u64>,
+    }
+
     struct ServeState {
         client: SrxdWorkerClient,
         cas: WeightCasStore,
@@ -1228,7 +1237,19 @@ mod serve_impl {
         active_grants: Mutex<HashMap<[u8; 16], [u8; 16]>>,
         last_pressure: Mutex<Option<PressureLevel>>,
         active_device: Mutex<Option<String>>,
+        kv_telemetry: Mutex<KvStatusSnapshot>,
         receipt_buf: Mutex<Vec<ComputeReceiptDto>>,
+    }
+
+    fn clear_worker_telemetry(state: &ServeState) {
+        if let Ok(mut d) = state.active_device.lock() {
+            *d = None;
+        }
+        if let Ok(mut kv) = state.kv_telemetry.lock() {
+            kv.kv_backend = None;
+            kv.kv_quant = None;
+            kv.kv_cache_bytes = None;
+        }
     }
 
     fn now_ns() -> i64 {
@@ -1363,6 +1384,11 @@ mod serve_impl {
             active_grants: Mutex::new(HashMap::new()),
             last_pressure: Mutex::new(None),
             active_device: Mutex::new(None),
+            kv_telemetry: Mutex::new(KvStatusSnapshot {
+                kv_backend: None,
+                kv_quant: None,
+                kv_cache_bytes: None,
+            }),
             receipt_buf: Mutex::new(Vec::new()),
         });
 
@@ -1429,9 +1455,15 @@ mod serve_impl {
             CMD_WORKER_HEADROOM => {
                 if let Ok(rep) =
                     serde_json::from_slice::<srx_proto::HeadroomReport>(&frame.env.body_bytes)
-                    && let Ok(mut g) = state.active_device.lock()
                 {
-                    *g = rep.active_device;
+                    if let Ok(mut g) = state.active_device.lock() {
+                        *g = rep.active_device;
+                    }
+                    if let Ok(mut kv) = state.kv_telemetry.lock() {
+                        kv.kv_backend = rep.kv_backend;
+                        kv.kv_quant = rep.kv_quant;
+                        kv.kv_cache_bytes = rep.kv_cache_bytes;
+                    }
                 }
             }
             CMD_PRESSURE_UPDATE => {
@@ -1466,11 +1498,25 @@ mod serve_impl {
                     .lock()
                     .map(|g| u32::try_from(g.len()).unwrap_or(u32::MAX))
                     .unwrap_or(0);
-                let active_device = if active_engine.is_some() {
-                    state.active_device.lock().ok().and_then(|g| g.clone())
-                } else {
-                    None
-                };
+                let (active_device, kv_backend, kv_quant, kv_cache_bytes) =
+                    if active_engine.is_some() {
+                        let dev = state.active_device.lock().ok().and_then(|g| g.clone());
+                        let (kb, kq, kbytes) = state
+                            .kv_telemetry
+                            .lock()
+                            .ok()
+                            .map(|kv| {
+                                (
+                                    kv.kv_backend.clone(),
+                                    kv.kv_quant.clone(),
+                                    kv.kv_cache_bytes,
+                                )
+                            })
+                            .unwrap_or((None, None, None));
+                        (dev, kb, kq, kbytes)
+                    } else {
+                        (None, None, None, None)
+                    };
                 let resp = LlmStatusResponse {
                     mode: mode.to_owned(),
                     local_infer: current_mode == LlmEngineMode::LocalInfer,
@@ -1479,6 +1525,9 @@ mod serve_impl {
                     pressure_level,
                     active_grants,
                     active_device,
+                    kv_backend,
+                    kv_quant,
+                    kv_cache_bytes,
                 };
                 send_json_reply(&state.client, kind, req_id, &resp).await;
             }
@@ -1723,9 +1772,7 @@ mod serve_impl {
                         .cloned()
                     {
                         *res_guard = None;
-                        if let Ok(mut d) = state.active_device.lock() {
-                            *d = None;
-                        }
+                        clear_worker_telemetry(&state);
                         drop(res_guard);
                         let _: Result<serde_json::Value, _> = state
                             .client
@@ -1869,9 +1916,7 @@ mod serve_impl {
             let mut res_guard = state.resident.lock().await;
             if res_guard.as_ref().is_some_and(|r| r.worker_id == *wid) {
                 *res_guard = None;
-                if let Ok(mut d) = state.active_device.lock() {
-                    *d = None;
-                }
+                clear_worker_telemetry(state);
             }
         }
 
@@ -2452,9 +2497,7 @@ mod serve_impl {
                                     let mut res_guard = state.resident.lock().await;
                                     if res_guard.as_ref().is_some_and(|r| r.worker_id == WORKER_ID_LLM_LOCAL_BYTES) {
                                         *res_guard = None;
-                                        if let Ok(mut d) = state.active_device.lock() {
-                                            *d = None;
-                                        }
+                                        clear_worker_telemetry(&state);
                                     }
                                     drop(res_guard);
                                     if let Ok(mut g) = state.active_grants.lock() {
