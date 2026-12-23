@@ -223,7 +223,7 @@ Full budget details live in [design/architecture.md](./design/architecture.md).
 </details>
 
 <details>
-<summary><strong>Accepted Architecture Decisions (13 ADRs)</strong></summary>
+<summary><strong>Accepted Architecture Decisions (15 ADRs)</strong></summary>
 
 Each external library sits behind a first-party Sharbh trait in [adr/README.md](./adr/README.md):
 
@@ -242,6 +242,8 @@ Each external library sits behind a first-party Sharbh trait in [adr/README.md](
 | [ADR-0011](./adr/0011-inference.md) | Local-first hybrid LLM routing | `srxd`-owned leases, Phase 1 `Interop`, gated Phase 2 `srx-llm-local`. |
 | [ADR-0012](./adr/0012-font.md) | Zero-dependency `srx-font` (`MIT`) | Clean-room `Normal`, `Mono`, and `Symbols` TTFs with TrueType hinting, Extended Latin, Greek/Math, and Devanagari. |
 | [ADR-0013](./adr/0013-arcade.md) | Zero-dependency WebGL2 `srx-arcade` (`MIT`) | Procedural 3D developer arcade (`srx-arcade`, `srx-arcade-sys`) behind a route-scoped CSP airlock. |
+| [ADR-0014](./adr/0014-platforms.md) | Sibling-repo `Sharbh Hub` + `Sharbh Gateway` | `DSSE`+`TUF` manifest trust, `ZdrAssurance`, and Hugging Face / OpenCode Zen & Go `Interop`. |
+| [ADR-0015](./adr/0015-plugin.md) | Unified Plugin Ecosystem (`plugin.toml` + `JCS`) | Staged `v0.1.0`–`v0.4.0` plugins, `BLAKE3` lockfile, `Cedar` templates, and `WASI 0.3` boundary. |
 
 </details>
 

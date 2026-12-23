@@ -21,7 +21,7 @@ Sharbh is a clean-room, pure-Rust, `MIT`-licensed Agentic Development Environmen
 
 Competitors split the workflow across Electron editors, closed-source terminal multiplexers, vendor-locked CLI agents, and cloud-hosted SaaS orchestrators. Each separate layer increases idle memory, supply-chain risk, seat cost, and configuration drift.
 
-Sharbh replaces fragmented wrappers with one local-first control daemon (`srxd`, `<50 MB` idle RSS target), crash-surviving terminal shims (`srx-pty`, `<15 MB` base target), Z3-checked `Cedar` policies, blind `srx-oracle` verification, and native Git 3.0 copy-on-write worktrees.
+Sharbh replaces fragmented wrappers with one local-first control daemon (`srxd`, `<50 MB` idle RSS target), crash-surviving terminal shims (`srx-pty`, `<15 MB` base target), `cvc5`-checked `Cedar` policies (`ADR-0007`), blind `srx-oracle` verification, and native Git 3.0 copy-on-write worktrees.
 
 Sharbh ships with zero mandatory accounts, zero default telemetry, and `AirgapLocal` defaults.
 
@@ -32,7 +32,7 @@ Sharbh ships with zero mandatory accounts, zero default telemetry, and `AirgapLo
 | Persona / ICP | Economic Buyer | Technical Champion | Adoption Trigger | Proof-of-Value Gate | Procurement Path |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Solo Staff Engineer** | Individual developer | Self | Electron RAM bloat (`234-1,674 MiB`), context drift, or surprise token bills | Cold-start `srx` CLI/TUI, `<50 MB` `srxd`, and `AGENTS.md` import | Zero-procurement OSS install (`MIT`) |
-| **Enterprise Air-Gapped / Regulated Team** | CISO / VP Engineering | Principal Security Engineer | Cloud indexing policies, rival CVEs (`CVE-2025-54135`, `CVE-2026-19592`), or license audits | `AirgapLocal` run with `Cedar`+Z3, `ScopedReverseProxy`, and `srx-audit.db` hash chain | Open-source audit plus optional future enterprise support (`Undisclosed`) |
+| **Enterprise Air-Gapped / Regulated Team** | CISO / VP Engineering | Principal Security Engineer | Cloud indexing policies, rival CVEs (`CVE-2025-54135`, `CVE-2026-19592`), or license audits | `AirgapLocal` run with `Cedar`+`cvc5`, `ScopedReverseProxy`, and `srx-audit.db` hash chain | Open-source audit plus optional future enterprise support (`Undisclosed`) |
 | **Parallel Agent Fleet Operator** | Staff / Engineering Manager | Platform Lead | Worktree merge conflicts, lost PTY sessions, or manual PR triage across parallel agents | CoW worktrees (`clonefile`/`FICLONE`), `Refinery` merge queue, and crash-surviving `srx-pty` | Team-wide bottom-up rollout |
 | **Open-Source Maintainer** | Project Lead / Foundation | Core Maintainer | Copyleft contamination risk, noisy AI PR bots, or expensive CI YAML maintenance | `cargo xtask` checks, `cargo deny` gate, `srx-lint` STE-100 rules, and `srx-oracle` | Zero-cost `MIT` adoption |
 | **Embedded / Misery Floor Systems Architect** | Hardware / Systems Lead | Firmware Engineer | Host tools requiring Docker, Node, or Python that break low-RAM devices | Track A pure-Rust CLI plus Track B `Shulni` ISO C11 and `RP2350` budget gates | Open-source adoption with `SHA256SUMS` verification |
@@ -73,7 +73,7 @@ Sharbh delivers provably confined, zero-telemetry, multi-surface agentic develop
 ## 5. Packaging, Licensing, and Monetization Posture
 
 * **Core License Guarantee:** Sharbh core ships unconditionally under `MIT` (`LICENSE`). Sharbh never uses `BSL-1.1`, `AGPL-3.0`, `ELv2`, `SUL-1.0`, or delayed license-conversion clauses.
-* **No Feature Walls:** Security isolation (`srx-sandbox`), Z3-checked `Cedar` policies, blind `srx-oracle` verification, `Refinery` merge queues, and `AirgapLocal` offline mode stay open inside the `MIT` core.
+* **No Feature Walls:** Security isolation (`srx-sandbox`), `cvc5`-checked `Cedar` policies, blind `srx-oracle` verification, `Refinery` merge queues, and `AirgapLocal` offline mode stay open inside the `MIT` core.
 * **Inference and Compute Economics:** Developers bring their own API keys (`BYOK`) via `ByoProxyInjected` keyring custody or run local open-weight models via `mistral.rs`, `Candle`, and `llguidance` at zero token markup.
 * **Optional Commercial Offerings:** Future managed `iroh` relay hosting, signed enterprise support SLAs, compliance attestation packs, and dedicated cluster burst services are `Undisclosed` during pre-ADE `0.0.1`. No pricing, ARR, or customer count is claimed before launch. See [design/business.md](./business.md) for the two-pillar commercial boundary (`Sharbh Enterprise` and optional `Sharbh Gateway`), pricing bands, and permanent `MIT` core pledge.
 * **Standalone Sidecar Fonts:** `sharbh-fonts` distributes dual `Normal` and `Mono` `MIT` Nerd Fonts outside core crate binaries (`0 B` added to `srxd` and `srx-web`).
@@ -88,7 +88,7 @@ Sharbh uses a bottom-up product-led growth (PLG) motion grounded in technical tr
 flowchart LR
     Discover["Discover (sharbh.dev, ADEMark, Homebrew)"] --> Land["Land (srx CLI/TUI + AGENTS.md / MCP)"]
     Land --> Expand["Expand (CoW Worktrees + Refinery + Mobile iroh)"]
-    Expand --> Standardize["Standardize (AirgapLocal + Cedar/Z3 + srx-audit.db)"]
+    Expand --> Standardize["Standardize (AirgapLocal + Cedar/cvc5 + srx-audit.db)"]
     Standardize --> Advocate["Advocate (Public Receipts + OSS Contributions)"]
     Advocate --> Discover
 ```
@@ -96,7 +96,7 @@ flowchart LR
 1. **Discover:** Engineers find Sharbh via `sharbh.dev`, `ADEMark` benchmark proofs, `CEDAR BREACH`, or package managers without creating an account.
 2. **Land (First 5 Minutes):** One signed install boots `srx` CLI/TUI, reads existing `AGENTS.md`, `SKILL.md`, and `MCP` configs, and preserves host terminal habits.
 3. **Expand (Week 1 to Week 4):** Operators adopt CoW worktrees, crash-surviving `srx-pty` sessions, `Refinery` sequential merges, `sharbh-fonts`, and `iroh` QR mobile approvals.
-4. **Standardize (Enterprise Gate):** Security teams adopt `AirgapLocal` defaults, `ScopedReverseProxy` keyring custody, Z3-checked `Cedar` policies, and tamper-evident `srx-audit.db` receipts.
+4. **Standardize (Enterprise Gate):** Security teams adopt `AirgapLocal` defaults, `ScopedReverseProxy` keyring custody, `cvc5`-checked `Cedar` policies, and tamper-evident `srx-audit.db` receipts.
 5. **Advocate:** Maintainers share verified `ADEMark` deltas, clean-room dossiers, and pure-Rust `xtask` patterns back to developer communities.
 
 ---
@@ -108,7 +108,7 @@ Sharbh gates public launch claims strictly to milestones verified in [roadmap.md
 | Release | Readiness Scope | Primary GTM Goal | Concrete Proof Artifact |
 | :--- | :--- | :--- | :--- |
 | **`v0.0.1` (Current)** | Specs, ADRs, principles, brand, fonts, arcade, and dossier catalog | Build architectural credibility and contributor alignment | Public `sharbhdev.github.io/sharbh`, `sharbh.dev`, and zero-violation CI gates |
-| **`v0.1.0`** | First usable multi-surface ADE (`34` crates: 3-OS Desktop, CLI/TUI, Mobile, Relay, Verify/Index, and full pure-Rust RSCode IDE parity) | Win early solo staff engineers and parallel worktree operators | Reproducible `ADEMark` RSS/cold-start numbers (`Checkpoint 0B`) and signed installers |
+| **`v0.1.0`** | First usable multi-surface ADE (`36` crates: 3-OS Desktop, CLI/TUI, Mobile, Relay, Verify/Index, `srx-collab`, `srx-remote`, and pure-Rust RSCode and Zed Editor parity) | Win early solo staff engineers and parallel worktree operators | Reproducible `ADEMark` RSS/cold-start numbers (`Checkpoint 0B`) and signed installers |
 | **`v0.2.0`** | Extended Web, P2P Collab, and optional Cluster burst crates | Expand into small teams replacing SaaS collaboration and cloud PR bots | Zero-SaaS `iroh` CRDT collaboration demos and cluster burst receipts |
 | **`v0.3.0`** | Hosted `app.sharbh.dev` handoff surface and broader surface parity | Remove friction for browser, tablet, and remote reviewers | E2E-encrypted browser pairing paired to self-hosted `srxd` |
 | **`v0.4.0`** | Local voice UX and taint-filtered distillation workflows | Capture hands-free and custom-model power users | On-device `SileroVAD` + `Whisper`/`Parakeet` privacy benchmarks |
@@ -135,7 +135,7 @@ Each row summarizes how Sharbh enters and wins across the 16 tracks cataloged in
 | **Track 11** | Design, Frontend, Mobile, Game Surfaces | Paid design seats and platform SDK lock-in | Multi-surface `srx-design`, `srx-webview`, and `srx-mobile` | Optional `Interop` for `Xcode`, `Unity`, `Godot`, `Figma` | Unify companion review across desktop, phone, tablet, and TV |
 | **Track 12** | CI/CD, Build, and Release Automation | Hosted runner minutes and YAML ecosystems | Typed pure-Rust `cargo xtask` automation | Keep `just`, `uv`, and CI runners via `Interop` | Replace brittle shell scripts with reproducible pure-Rust gates |
 | **Track 13** | Voice Coding and Accessibility | Subscription cloud dictation apps | On-device `SileroVAD` + `Whisper`/`Parakeet` + `Cedar` gates | Opt-in local voice toggle (`v0.4.0`) | Zero audio leaves the machine; forbid voice-only destructive ops |
-| **Track 14** | Formal Verification and Static Analysis | Academic CLIs and enterprise static-analysis licenses | Integrated `Z3` `Cedar` checks + `srx-lint` STE-100 | Run `ruff`, `ty`, `oxc`, `biome` in `srx-sandbox` | Pair fast language-native linters with deterministic audit receipts |
+| **Track 14** | Formal Verification and Static Analysis | Academic CLIs and enterprise static-analysis licenses | Integrated `cvc5` `Cedar` checks + `srx-lint` STE-100 | Run `ruff`, `ty`, `oxc`, `biome` in `srx-sandbox` | Pair fast language-native linters with deterministic audit receipts |
 | **Track 15** | Fine-Tuning and On-Device Routing | Cloud GPU fine-tuning platforms | Taint-filtered distillation JSONL (`srx-provenance`) | Export clean local datasets without holdout leaks | Keep proprietary diffs and secrets out of training weights |
 | **Track 16** | Collab, Git 3.0, Protocols, CNCF | SaaS issue trackers and proprietary Git clouds | Native `loro` CRDT, `iroh` P2P, `Git 3.0` `ChangeId`, optional K8s | Zero-K8s solo laptop default; burst when needed | Replace Notion/Linear seat tax with local-first Git and P2P sync |
 
@@ -169,7 +169,7 @@ All runtime and adoption metrics remain `Unmeasured` during pre-ADE `0.0.1` unti
 | Risk | Severity | Likelihood | Mitigation |
 | :--- | :--- | :--- | :--- |
 | **Pre-code credibility gap (`0.0.1`)** | High | Medium | Ship verified specs, working `srx-font` and `srx-arcade` artifacts, and wait for `Checkpoint 0B` benchmarks before launch claims. |
-| **Incumbent feature bundling (`Cursor`, `Claude Code`, `Codex`)** | High | High | Double down on `MIT` licensing, `AirgapLocal` isolation, Z3-checked `Cedar`, blind `srx-oracle`, and zero Electron bloat. |
+| **Incumbent feature bundling (`Cursor`, `Claude Code`, `Codex`)** | High | High | Double down on `MIT` licensing, `AirgapLocal` isolation, `cvc5`-checked `Cedar`, blind `srx-oracle`, and zero Electron bloat. |
 | **Extension ecosystem gap vs VS Code** | Medium | High | Preserve `LSP`, `DAP`, `MCP`, `ACP`, `SKILL.md`, and `WASI 0.3` compatibility from day one. |
 | **Solo maintainer bottleneck** | High | Medium | Maintain strict pure-Rust `cargo xtask` automation, clear `CONTRIBUTING.md`, and modular crate boundaries to onboard contributors. |
 | **Over-broad surface claims before GA** | Medium | Medium | Gate every public surface announcement strictly behind `design/roadmap.md` exit checks. |
