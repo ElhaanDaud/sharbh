@@ -2842,7 +2842,7 @@ fn build_website(
         );
     }
 
-    let brand_body = render_brand_page(resolver, &p, ctx.target);
+    let brand_body = render_brand_page(resolver, &p, ctx.target, &data.wallpapers);
     insert(
         "/brand/",
         "Brand Kit",
@@ -3942,7 +3942,12 @@ fn render_investors_page(
     out
 }
 
-fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix, target: SiteTarget) -> String {
+fn render_brand_page(
+    resolver: &UrlResolver,
+    p: &DocPrefix,
+    target: SiteTarget,
+    wallpapers: &[crate::ingest::WallpaperEntry],
+) -> String {
     let tokens = [
         (
             "obsidian-canvas",
@@ -4123,7 +4128,9 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix, target: SiteTarget) 
             ));
         }
     }
-    s.push_str("</div>\n<h2>Brand Asset Gallery</h2>\n<div class=\"grid grid-2\">\n");
+    s.push_str(
+        "</div>\n<h2>Brand Asset Gallery</h2>\n<section class=\"brand-carousel\" aria-roledescription=\"carousel\" aria-label=\"Brand Asset Gallery\">\n<div class=\"carousel-track\" tabindex=\"0\">\n",
+    );
     let wide_gallery: &[(&str, &str, &str, bool)] = &[
         (
             "trinity-banner.jpg",
@@ -4175,19 +4182,28 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix, target: SiteTarget) 
             false,
         ),
     ];
-    for (file, label, img_cls, full_width) in wide_gallery {
+    let wide_len = wide_gallery.len();
+    let mut wide_dots = String::new();
+    for (idx, (file, label, img_cls, full_width)) in wide_gallery.iter().enumerate() {
+        let prev = (idx + wide_len - 1) % wide_len;
+        let next = (idx + 1) % wide_len;
         let url = resolver.asset(&format!("brand/{file}"));
         let (w, h) = brand_asset_dimensions(&format!("brand/{file}"));
         let card_cls = if *full_width {
-            "gallery-card gallery-card--full"
+            "carousel-slide gallery-card gallery-card--full"
         } else {
-            "gallery-card"
+            "carousel-slide gallery-card"
         };
         s.push_str(&format!(
-            "<div class=\"{card_cls}\"><img class=\"{img_cls}\" src=\"{url}\" alt=\"{label}\" width=\"{w}\" height=\"{h}\" loading=\"lazy\"><div class=\"gallery-label\"><span>{label}</span><a href=\"{url}\">{file}</a></div></div>\n"
+            "<figure id=\"brand-art-{idx}\" class=\"{card_cls}\"><img class=\"{img_cls}\" src=\"{url}\" alt=\"{label}\" width=\"{w}\" height=\"{h}\" loading=\"lazy\"><figcaption class=\"gallery-label\"><span>{label}</span><span class=\"carousel-actions\"><a class=\"carousel-btn\" href=\"{url}\">{file}</a><a class=\"carousel-btn\" href=\"#brand-art-{prev}\" aria-label=\"Previous slide\">&larr;</a><a class=\"carousel-btn\" href=\"#brand-art-{next}\" aria-label=\"Next slide\">&rarr;</a></span></figcaption></figure>\n"
+        ));
+        wide_dots.push_str(&format!(
+            "<a class=\"carousel-dot\" href=\"#brand-art-{idx}\">{label}</a>"
         ));
     }
-    s.push_str("</div>\n<h3>Emblems &amp; Marks</h3>\n<div class=\"grid-5\">\n");
+    s.push_str(&format!(
+        "</div>\n<nav class=\"carousel-dots\" aria-label=\"Brand artwork slides\">{wide_dots}</nav>\n</section>\n<h3>Emblems &amp; Marks</h3>\n<section class=\"brand-carousel\" aria-roledescription=\"carousel\" aria-label=\"Emblems and Marks\">\n<div class=\"carousel-track\" tabindex=\"0\">\n"
+    ));
     let marks_gallery: &[(&str, &str, &str)] = &[
         ("face.jpg", "Sharbh Face Card", "gallery-img--portrait"),
         ("emblem.jpg", "Sharbh Emblem", "gallery-img--square"),
@@ -4195,71 +4211,105 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix, target: SiteTarget) 
         ("mark.svg", "Sharbh Mark", "gallery-img--square"),
         ("mono.svg", "Sharbh Monochrome", "gallery-img--mono"),
     ];
-    for (file, label, img_cls) in marks_gallery {
+    let mark_len = marks_gallery.len();
+    let mut mark_dots = String::new();
+    for (idx, (file, label, img_cls)) in marks_gallery.iter().enumerate() {
+        let prev = (idx + mark_len - 1) % mark_len;
+        let next = (idx + 1) % mark_len;
         let url = resolver.asset(&format!("brand/{file}"));
         let (w, h) = brand_asset_dimensions(&format!("brand/{file}"));
         s.push_str(&format!(
-            "<div class=\"gallery-card\"><img class=\"{img_cls}\" src=\"{url}\" alt=\"{label}\" width=\"{w}\" height=\"{h}\" loading=\"lazy\"><div class=\"gallery-label\"><span>{label}</span><a href=\"{url}\">{file}</a></div></div>\n"
+            "<figure id=\"brand-mark-{idx}\" class=\"carousel-slide carousel-slide--compact gallery-card\"><img class=\"{img_cls}\" src=\"{url}\" alt=\"{label}\" width=\"{w}\" height=\"{h}\" loading=\"lazy\"><figcaption class=\"gallery-label\"><span>{label}</span><span class=\"carousel-actions\"><a class=\"carousel-btn\" href=\"{url}\">{file}</a><a class=\"carousel-btn\" href=\"#brand-mark-{prev}\" aria-label=\"Previous slide\">&larr;</a><a class=\"carousel-btn\" href=\"#brand-mark-{next}\" aria-label=\"Next slide\">&rarr;</a></span></figcaption></figure>\n"
+        ));
+        mark_dots.push_str(&format!(
+            "<a class=\"carousel-dot\" href=\"#brand-mark-{idx}\">{label}</a>"
         ));
     }
-    s.push_str("</div>\n<h3>Wallpapers</h3>\n");
-    s.push_str(
-        "<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Device</th><th>Resolution</th><th>Artwork</th><th>Download</th></tr></thead><tbody>\n",
-    );
-    let wallpapers: &[(&str, &str, &str, &str)] = &[
-        (
-            "Desktop (16:9)",
-            "2560&times;1440",
-            "Trinity Banner v6c",
-            "desktop-trinity-2560x1440.jpg",
-        ),
-        (
-            "Desktop (16:9)",
-            "2560&times;1440",
-            "Sharbh v19",
-            "desktop-sharbh-2560x1440.jpg",
-        ),
-        (
-            "Ultrawide (21:9)",
-            "3440&times;1440",
-            "Trinity Banner v6c",
-            "ultrawide-trinity-3440x1440.jpg",
-        ),
-        (
-            "Ultrawide (21:9)",
-            "3440&times;1440",
-            "Sharbh v19",
-            "ultrawide-sharbh-3440x1440.jpg",
-        ),
-        (
-            "Mobile (9:19.5)",
-            "1290&times;2796",
-            "Trinity Banner v6c",
-            "mobile-trinity-1290x2796.jpg",
-        ),
-        (
-            "Mobile (9:19.5)",
-            "1290&times;2796",
-            "Sharbh v19",
-            "mobile-sharbh-1290x2796.jpg",
-        ),
-    ];
-    for (device, res, artwork, file) in wallpapers {
-        let link = match target {
+    s.push_str(&format!(
+        "</div>\n<nav class=\"carousel-dots\" aria-label=\"Emblems and marks slides\">{mark_dots}</nav>\n</section>\n<h3>Wallpapers</h3>\n"
+    ));
+    let wp_total = wallpapers.len();
+    let wp_desktop = wallpapers
+        .iter()
+        .filter(|w| w.device_kind == "desktop")
+        .count();
+    let wp_ultrawide = wallpapers
+        .iter()
+        .filter(|w| w.device_kind == "ultrawide")
+        .count();
+    let wp_mobile = wallpapers
+        .iter()
+        .filter(|w| w.device_kind == "mobile")
+        .count();
+    s.push_str(&format!(
+        "<div class=\"wp-stage\">\n\
+<input class=\"carousel-radio\" type=\"radio\" name=\"wp-filter\" id=\"wp-all\" checked>\
+<input class=\"carousel-radio\" type=\"radio\" name=\"wp-filter\" id=\"wp-desktop\">\
+<input class=\"carousel-radio\" type=\"radio\" name=\"wp-filter\" id=\"wp-ultrawide\">\
+<input class=\"carousel-radio\" type=\"radio\" name=\"wp-filter\" id=\"wp-mobile\">\n\
+<div class=\"wp-filter-bar\" role=\"group\" aria-label=\"Filter wallpapers by device\">\
+<label class=\"wp-filter-pill\" for=\"wp-all\">All ({wp_total})</label>\
+<label class=\"wp-filter-pill\" for=\"wp-desktop\">Desktop 16:9 ({wp_desktop})</label>\
+<label class=\"wp-filter-pill\" for=\"wp-ultrawide\">Ultrawide 21:9 ({wp_ultrawide})</label>\
+<label class=\"wp-filter-pill\" for=\"wp-mobile\">Mobile 9:19.5 ({wp_mobile})</label>\
+</div>\n\
+<section class=\"brand-carousel\" aria-roledescription=\"carousel\" aria-label=\"Wallpapers\">\n\
+<div class=\"carousel-track\" tabindex=\"0\">\n"
+    ));
+    let mut wp_dots = String::new();
+    let mut wp_rows = String::new();
+    for (idx, wp) in wallpapers.iter().enumerate() {
+        let prev = if wp_total == 0 {
+            0
+        } else {
+            (idx + wp_total - 1) % wp_total
+        };
+        let next = if wp_total == 0 {
+            0
+        } else {
+            (idx + 1) % wp_total
+        };
+        let file = html_escape(&wp.filename);
+        let label = html_escape(&wp.label);
+        let device = html_escape(&wp.device_label);
+        let res = html_escape(&wp.resolution);
+        let kind = html_escape(&wp.device_kind);
+        let extra = if wp.device_kind == "mobile" {
+            " carousel-slide--mobile"
+        } else {
+            ""
+        };
+        match target {
             SiteTarget::Website => {
-                let url = resolver.asset(&format!("wallpapers/{file}"));
-                format!("<a href=\"{url}\" download=\"{file}\">{file}</a>")
+                let url = html_escape(&resolver.asset(&format!("wallpapers/{}", wp.filename)));
+                s.push_str(&format!(
+                    "<figure id=\"wp-slide-{idx}\" data-wp=\"{kind}\" class=\"carousel-slide{extra} gallery-card\"><img src=\"{url}\" alt=\"{label} — {device} ({res})\" width=\"{}\" height=\"{}\" loading=\"lazy\"><figcaption class=\"gallery-label\"><span>{label} &middot; <code>{res}</code></span><span class=\"carousel-actions\"><a class=\"carousel-btn\" href=\"{url}\" download=\"{file}\">Download</a><a class=\"carousel-btn\" href=\"#wp-slide-{prev}\" aria-label=\"Previous slide\">&larr;</a><a class=\"carousel-btn\" href=\"#wp-slide-{next}\" aria-label=\"Next slide\">&rarr;</a></span></figcaption></figure>\n",
+                    wp.width, wp.height
+                ));
+                wp_rows.push_str(&format!(
+                    "<tr data-wp=\"{kind}\"><td>{device}</td><td class=\"nowrap\"><code>{res}</code></td><td>{label}</td><td><a href=\"{url}\" download=\"{file}\">{file}</a></td></tr>\n"
+                ));
             }
             SiteTarget::GhPages => {
-                format!(
-                    "<a href=\"https://sharbh.dev/assets/wallpapers/{file}\" rel=\"noopener noreferrer\">{file}</a>"
-                )
+                let url = format!("https://sharbh.dev/assets/wallpapers/{file}");
+                s.push_str(&format!(
+                    "<figure id=\"wp-slide-{idx}\" data-wp=\"{kind}\" class=\"carousel-slide{extra} carousel-slide--gh gallery-card\"><div><span class=\"status-pill status-pill--accent\">{device}</span><h3>{label}</h3><p class=\"muted\"><code>{res}</code></p></div><figcaption class=\"gallery-label\"><a href=\"{url}\" rel=\"noopener noreferrer\">{file}</a><span class=\"carousel-actions\"><a class=\"carousel-btn\" href=\"#wp-slide-{prev}\" aria-label=\"Previous slide\">&larr;</a><a class=\"carousel-btn\" href=\"#wp-slide-{next}\" aria-label=\"Next slide\">&rarr;</a></span></figcaption></figure>\n"
+                ));
+                wp_rows.push_str(&format!(
+                    "<tr data-wp=\"{kind}\"><td>{device}</td><td class=\"nowrap\"><code>{res}</code></td><td>{label}</td><td><a href=\"{url}\" rel=\"noopener noreferrer\">{file}</a></td></tr>\n"
+                ));
             }
-        };
-        s.push_str(&format!(
-            "<tr><td>{device}</td><td class=\"nowrap\"><code>{res}</code></td><td>{artwork}</td><td>{link}</td></tr>\n"
+        }
+        wp_dots.push_str(&format!(
+            "<a class=\"carousel-dot\" data-wp=\"{kind}\" href=\"#wp-slide-{idx}\">{label}</a>"
         ));
     }
-    s.push_str("</tbody></table></div>\n");
+    s.push_str(&format!(
+        "</div>\n<nav class=\"carousel-dots\" aria-label=\"Wallpaper slides\">{wp_dots}</nav>\n</section>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Device</th><th>Resolution</th><th>Artwork</th><th>Download</th></tr></thead><tbody>\n{wp_rows}</tbody></table></div>\n</div>\n\
+<h2 id=\"origin\">Why the Name Sharbh?</h2>\n\
+<div class=\"card prose\"><p>In classical Indian iconography, <strong>Sharabha</strong> (<em>Sharabheshwara</em>) is an eight-armed winged guardian that calms unchecked force. In the Sharbh Trinity, Sharbh governs parallel workers through one calm, fail-closed Rust kernel.</p>\
+<p class=\"muted\">Trinity brand kits: <a href=\"https://shulni.dev/brand/\" rel=\"noopener noreferrer\">shulni.dev/brand/</a> &middot; <a href=\"https://prangri.dev/brand/\" rel=\"noopener noreferrer\">prangri.dev/brand/</a>. Exploration drafts and social media packs are excluded from public site builds.</p></div>\n"
+    ));
     s
 }

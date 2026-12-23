@@ -245,6 +245,17 @@ pub struct ContainCatalog {
 }
 
 #[derive(Debug, Clone)]
+pub struct WallpaperEntry {
+    pub filename: String,
+    pub device_kind: String,
+    pub device_label: String,
+    pub resolution: String,
+    pub width: u32,
+    pub height: u32,
+    pub label: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct SiteData {
     pub repo_root: PathBuf,
     pub facts: RepoFacts,
@@ -270,6 +281,7 @@ pub struct SiteData {
     pub attack_proof: Option<AttackProofReceipt>,
     pub pitch_deck: Option<PitchDeck>,
     pub pitch_release: Option<PitchReleaseManifest>,
+    pub wallpapers: Vec<WallpaperEntry>,
 }
 
 fn is_safe_slug(slug: &str) -> bool {
@@ -506,6 +518,7 @@ pub fn ingest_repo(
     };
     let pitch_deck = load_pitch_deck(root)?;
     let pitch_release = load_pitch_release(root)?;
+    let wallpapers = discover_wallpapers(root);
 
     Ok(SiteData {
         repo_root: root.to_path_buf(),
@@ -532,7 +545,111 @@ pub fn ingest_repo(
         attack_proof,
         pitch_deck,
         pitch_release,
+        wallpapers,
     })
+}
+
+fn discover_wallpapers(repo_root: &Path) -> Vec<WallpaperEntry> {
+    let dir = repo_root.join("brand/wallpapers");
+    if !dir.is_dir() {
+        return Vec::new();
+    }
+    let Ok(rd) = fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    let mut entries = Vec::new();
+    for entry in rd.filter_map(Result::ok) {
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if ft.is_symlink() || !ft.is_file() {
+            continue;
+        }
+        let path = entry.path();
+        let ext_ok = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+            matches!(
+                e.to_ascii_lowercase().as_str(),
+                "jpg" | "jpeg" | "png" | "webp"
+            )
+        });
+        if !ext_ok {
+            continue;
+        }
+        let Some(filename) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        entries.push(parse_wallpaper_entry(filename));
+    }
+    entries.sort_by(|a, b| {
+        wallpaper_device_rank(&a.device_kind)
+            .cmp(&wallpaper_device_rank(&b.device_kind))
+            .then_with(|| a.filename.cmp(&b.filename))
+    });
+    entries
+}
+
+fn wallpaper_device_rank(kind: &str) -> u8 {
+    match kind {
+        "desktop" => 0,
+        "ultrawide" => 1,
+        "mobile" => 2,
+        _ => 3,
+    }
+}
+
+fn parse_wallpaper_entry(filename: String) -> WallpaperEntry {
+    let stem = filename
+        .rsplit_once('.')
+        .map_or(filename.as_str(), |(s, _)| s);
+    let parts: Vec<&str> = stem.split('-').collect();
+    let (device_kind, device_label, body_start) = match parts.first().copied() {
+        Some("desktop") => ("desktop", "Desktop (16:9)", 1),
+        Some("ultrawide") => ("ultrawide", "Ultrawide (21:9)", 1),
+        Some("mobile") => ("mobile", "Mobile (9:19.5)", 1),
+        _ => ("other", "Wallpaper", 0),
+    };
+    let (width, height, resolution, body_end) = if let Some(last) = parts.last().copied()
+        && let Some((ws, hs)) = last.split_once('x')
+        && let (Ok(w), Ok(h)) = (ws.parse::<u32>(), hs.parse::<u32>())
+        && w > 0
+        && h > 0
+    {
+        (w, h, format!("{w}×{h}"), parts.len().saturating_sub(1))
+    } else {
+        (2560, 1440, "Custom".to_owned(), parts.len())
+    };
+    let middle = if body_start < body_end {
+        parts[body_start..body_end].join("-")
+    } else {
+        stem.to_owned()
+    };
+    let label = match middle.as_str() {
+        "trinity" => "Converging Trinity".to_owned(),
+        "sharbh" => "Harmonized Sharbh Hero".to_owned(),
+        "shulni" => "Shulni Rising Hero".to_owned(),
+        "prangri" => "Prangri Descending Hero".to_owned(),
+        other => other
+            .split('-')
+            .filter(|w| !w.is_empty())
+            .map(|w| {
+                let mut chars = w.chars();
+                match chars.next() {
+                    Some(c) => format!("{}{}", c.to_ascii_uppercase(), chars.as_str()),
+                    None => String::new(),
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" "),
+    };
+    WallpaperEntry {
+        filename,
+        device_kind: device_kind.to_owned(),
+        device_label: device_label.to_owned(),
+        resolution,
+        width,
+        height,
+        label,
+    }
 }
 
 fn load_pitch_deck(root: &Path) -> Result<Option<PitchDeck>, SiteError> {
