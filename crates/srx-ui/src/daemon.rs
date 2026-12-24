@@ -1825,6 +1825,73 @@ impl DesktopDaemonClient {
         ))
     }
 
+    /// Moves a durable chat session to another repo (`CMD_CHAT_SESSION_MOVE`).
+    #[cfg(unix)]
+    pub fn move_chat_session(
+        &self,
+        req: &srx_proto::ChatSessionMoveReq,
+    ) -> Result<bool, SurfaceError> {
+        let mut client = self.connect()?;
+        let resp: serde_json::Value =
+            call_json(&mut client, srx_proto::CMD_CHAT_SESSION_MOVE, req)?;
+        Ok(resp.get("moved").and_then(|v| v.as_bool()).unwrap_or(false))
+    }
+
+    #[cfg(not(unix))]
+    pub fn move_chat_session(
+        &self,
+        _req: &srx_proto::ChatSessionMoveReq,
+    ) -> Result<bool, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
+    /// Imports a secret-sanitized chat session snapshot (`CMD_CHAT_SESSION_IMPORT`).
+    #[cfg(unix)]
+    pub fn import_chat_session(
+        &self,
+        snapshot: &srx_proto::ChatSessionExportResp,
+    ) -> Result<srx_proto::ChatSessionRecord, SurfaceError> {
+        let mut client = self.connect()?;
+        call_json(&mut client, srx_proto::CMD_CHAT_SESSION_IMPORT, snapshot)
+    }
+
+    #[cfg(not(unix))]
+    pub fn import_chat_session(
+        &self,
+        _snapshot: &srx_proto::ChatSessionExportResp,
+    ) -> Result<srx_proto::ChatSessionRecord, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
+    /// Cancels a pending `session_inbox` entry (`CMD_CHAT_INBOX_CANCEL`).
+    #[cfg(unix)]
+    pub fn cancel_chat_inbox(
+        &self,
+        req: &srx_proto::ChatInboxCancelReq,
+    ) -> Result<bool, SurfaceError> {
+        let mut client = self.connect()?;
+        let resp: serde_json::Value =
+            call_json(&mut client, srx_proto::CMD_CHAT_INBOX_CANCEL, req)?;
+        Ok(resp
+            .get("cancelled")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false))
+    }
+
+    #[cfg(not(unix))]
+    pub fn cancel_chat_inbox(
+        &self,
+        _req: &srx_proto::ChatInboxCancelReq,
+    ) -> Result<bool, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
     #[cfg(not(unix))]
     pub fn list_chat_sessions(&self) -> Result<Vec<srx_proto::ChatSessionRecord>, SurfaceError> {
         Err(SurfaceError::Platform(

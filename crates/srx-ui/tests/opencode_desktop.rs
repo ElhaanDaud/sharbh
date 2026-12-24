@@ -6,9 +6,9 @@
 #[cfg(unix)]
 mod unix_ui_opencode_tests {
     use srx_proto::{
-        AuthProviderReq, ChatCompactReq, ChatPromptReq, ChatRevertReq, ChatSessionCreateReq,
-        DiffCommentAddReq, InboxDeliveryMode, MachineManageReq, PinSyncAction, PinSyncReq,
-        RevertPhaseDto, VoiceSessionReq,
+        AuthProviderReq, ChatCompactReq, ChatInboxCancelReq, ChatPromptReq, ChatRevertReq,
+        ChatSessionCreateReq, ChatSessionMoveReq, DiffCommentAddReq, InboxDeliveryMode,
+        MachineManageReq, PinSyncAction, PinSyncReq, RevertPhaseDto, VoiceSessionReq,
     };
     use srx_ui::{DesktopDaemonClient, OpenCodeDeskState};
     use std::fs;
@@ -214,14 +214,57 @@ mod unix_ui_opencode_tests {
         assert!(exported.sanitized);
         assert!(!exported.sha256_hex.is_empty());
 
+        // Move, import (nodes tainted as UntrustedExternal), and cancel inbox entry.
+        let moved = client
+            .move_chat_session(&ChatSessionMoveReq {
+                session_id: sid.clone(),
+                target_repo_id: "repo-alt".to_owned(),
+            })
+            .unwrap_or_else(|e| panic!("move_chat_session: {e}"));
+        assert!(moved);
+        let imported = client
+            .import_chat_session(&exported)
+            .unwrap_or_else(|e| panic!("import_chat_session: {e}"));
+        let imported_detail = client
+            .get_chat_session(&imported.session_id)
+            .unwrap_or_else(|e| panic!("get imported session: {e}"));
+        assert_eq!(imported_detail.nodes.len(), exported.nodes.len());
+        assert!(
+            imported_detail.nodes.iter().all(|n| n.tainted),
+            "imported nodes must stay tainted"
+        );
+        let queued = client
+            .send_chat_prompt(&ChatPromptReq {
+                session_id: sid.clone(),
+                prompt: "queued desktop prompt".to_owned(),
+                delivery: InboxDeliveryMode::Queue,
+                agent_mode: "Build".to_owned(),
+                model_id: None,
+                attachments: Vec::new(),
+                btw: false,
+            })
+            .unwrap_or_else(|e| panic!("send queued prompt: {e}"));
+        let cancel_id = queued.inbox_id.unwrap_or(1);
+        let _cancelled = client
+            .cancel_chat_inbox(&ChatInboxCancelReq {
+                session_id: sid.clone(),
+                inbox_id: cancel_id,
+            })
+            .unwrap_or_else(|e| panic!("cancel_chat_inbox: {e}"));
+        client
+            .delete_chat_session(&imported.session_id)
+            .unwrap_or_else(|e| panic!("delete imported session: {e}"));
+
         // Project into OpenCodeDeskState and verify full UX/settings parity helpers.
         let mut desk = OpenCodeDeskState {
             sessions: client.list_chat_sessions().unwrap_or_default(),
             pinned_ids: pins.pinned_ids,
             diff_comments: comments,
             machines: added,
+            auth_accounts: stored.accounts,
             ..OpenCodeDeskState::default()
         };
+        assert_eq!(desk.auth_accounts.len(), 1);
         desk.update_viewport_width(640);
         assert_eq!(desk.sessions.len(), 1);
         assert_eq!(desk.pinned_ids.len(), 1);

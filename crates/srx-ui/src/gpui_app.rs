@@ -1122,17 +1122,27 @@ impl SharbhDesktopView {
             if let Ok(machines) = client.list_machines() {
                 self.oc.machines = machines;
             }
+            if let Ok(auth) = client.auth_provider(&srx_proto::AuthProviderReq {
+                action: "list".to_owned(),
+                provider_id: None,
+                account_label: None,
+                keyring_ref: None,
+            }) {
+                self.oc.auth_accounts = auth.accounts;
+            }
             if let Some(sid) = self.oc.active_session_id.clone()
                 && let Ok(detail) = client.get_chat_session(&sid)
             {
                 self.oc.nodes = detail.nodes;
+                self.oc.inbox = detail.inbox;
             }
             self.status_message = format!(
-                "Synced OpenCode state: {} sessions, {} pins, {} comments, {} machines.",
+                "Synced OpenCode state: {} sessions, {} pins, {} comments, {} machines, {} auth refs.",
                 self.oc.sessions.len(),
                 self.oc.pinned_ids.len(),
                 self.oc.diff_comments.len(),
-                self.oc.machines.len()
+                self.oc.machines.len(),
+                self.oc.auth_accounts.len()
             );
             return;
         }
@@ -1150,6 +1160,7 @@ impl SharbhDesktopView {
                 Ok(created) => {
                     self.oc.active_session_id = Some(created.session_id.clone());
                     self.oc.nodes.clear();
+                    self.oc.inbox.clear();
                     if let Ok(sessions) = client.list_chat_sessions() {
                         self.oc.sessions = sessions;
                     }
@@ -1170,6 +1181,7 @@ impl SharbhDesktopView {
             match client.get_chat_session(&session_id) {
                 Ok(detail) => {
                     self.oc.nodes = detail.nodes;
+                    self.oc.inbox = detail.inbox;
                     self.status_message = format!("Opened session {session_id}.");
                 }
                 Err(e) => self.status_message = format!("Open session failed: {e}"),
@@ -1294,6 +1306,57 @@ impl SharbhDesktopView {
         self.status_message = "Offline: select a live session to interrupt.".to_owned();
     }
 
+    pub(crate) fn oc_move_session(&mut self, target_repo_id: String) {
+        #[cfg(unix)]
+        if let (Some(sd), Some(sid)) = (
+            self.shell.daemon_state_dir(),
+            self.oc.active_session_id.clone(),
+        ) {
+            let client = DesktopDaemonClient::new(sd);
+            match client.move_chat_session(&srx_proto::ChatSessionMoveReq {
+                session_id: sid.clone(),
+                target_repo_id: target_repo_id.clone(),
+            }) {
+                Ok(moved) => {
+                    if let Ok(sessions) = client.list_chat_sessions() {
+                        self.oc.sessions = sessions;
+                    }
+                    self.status_message =
+                        format!("Moved session {sid} to {target_repo_id} (moved={moved}).");
+                }
+                Err(e) => self.status_message = format!("Move session failed: {e}"),
+            }
+            return;
+        }
+        self.status_message = "Offline: select a live session to move.".to_owned();
+    }
+
+    pub(crate) fn oc_cancel_inbox(&mut self, inbox_id: i64) {
+        #[cfg(unix)]
+        if let (Some(sd), Some(sid)) = (
+            self.shell.daemon_state_dir(),
+            self.oc.active_session_id.clone(),
+        ) {
+            let client = DesktopDaemonClient::new(sd);
+            match client.cancel_chat_inbox(&srx_proto::ChatInboxCancelReq {
+                session_id: sid.clone(),
+                inbox_id,
+            }) {
+                Ok(cancelled) => {
+                    if let Ok(detail) = client.get_chat_session(&sid) {
+                        self.oc.nodes = detail.nodes;
+                        self.oc.inbox = detail.inbox;
+                    }
+                    self.status_message =
+                        format!("Cancelled inbox item {inbox_id} (cancelled={cancelled}).");
+                }
+                Err(e) => self.status_message = format!("Cancel inbox failed: {e}"),
+            }
+            return;
+        }
+        self.status_message = "Offline: select a live session to cancel inbox items.".to_owned();
+    }
+
     pub(crate) fn oc_export_session(&mut self) {
         #[cfg(unix)]
         if let (Some(sd), Some(sid)) = (
@@ -1327,6 +1390,7 @@ impl SharbhDesktopView {
                 Ok(()) => {
                     self.oc.active_session_id = None;
                     self.oc.nodes.clear();
+                    self.oc.inbox.clear();
                     if let Ok(sessions) = client.list_chat_sessions() {
                         self.oc.sessions = sessions;
                     }

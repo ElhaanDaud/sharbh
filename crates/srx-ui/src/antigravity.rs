@@ -1853,6 +1853,24 @@ mod gpui_views {
                             )
                             .child(
                                 div()
+                                    .id("btn-oc-move")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.oc_move_session("repo-alt".to_owned());
+                                        cx.notify();
+                                    }))
+                                    .child("Move"),
+                            )
+                            .child(
+                                div()
                                     .id("btn-oc-archive")
                                     .px_2()
                                     .py_1()
@@ -1931,7 +1949,7 @@ mod gpui_views {
                                     .child(format!(
                                         "Pins: {} | Queued: {} | Sessions: {}",
                                         self.oc.pinned_ids.len(),
-                                        self.oc.inbox.len(),
+                                        self.oc.inbox.iter().filter(|i| !i.consumed).count(),
                                         self.oc.filtered_sessions().len()
                                     )),
                             ),
@@ -2070,6 +2088,44 @@ mod gpui_views {
                             );
                         }
                         el.child(node_list)
+                    })
+                    .when(self.oc.inbox.iter().any(|i| !i.consumed), |el| {
+                        let mut inbox_list = div().flex().flex_col().gap_1();
+                        for item in self.oc.inbox.iter().filter(|i| !i.consumed).take(6) {
+                            let iid = item.inbox_id;
+                            let btn_id = SharedString::from(format!("oc-cancel-inbox-{iid}"));
+                            inbox_list = inbox_list.child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_2()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .child(format!(
+                                        "Pending #{} [{}] {}",
+                                        item.inbox_id, item.mode, item.payload_json
+                                    ))
+                                    .child(
+                                        div()
+                                            .id(btn_id)
+                                            .cursor_pointer()
+                                            .text_color(rgba8_to_gpui(chrome.status_warn))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.oc_cancel_inbox(iid);
+                                                cx.notify();
+                                            }))
+                                            .child("Cancel"),
+                                    ),
+                            );
+                        }
+                        el.child(inbox_list)
                     })
                     .when(!self.oc.diff_comments.is_empty(), |el| {
                         let mut dc_list = div().flex().flex_col().gap_1();
@@ -3374,7 +3430,28 @@ mod gpui_views {
                             active_page.description()
                         )),
                 )
-                .child(oc_actions);
+                .child(oc_actions)
+                .when(!self.oc.auth_accounts.is_empty(), |el| {
+                    let mut auth_row = div().flex().flex_row().flex_wrap().items_center().gap_1();
+                    for acct in self.oc.auth_accounts.iter().take(8) {
+                        auth_row = auth_row.child(
+                            div()
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.status_pass))
+                                .child(format!(
+                                    "keychain: {}/{} ({} · {})",
+                                    acct.provider, acct.handle_label, acct.auth_kind, acct.status
+                                )),
+                        );
+                    }
+                    el.child(auth_row)
+                });
             for line in self.oc.settings_detail_rows(active_page) {
                 oc_detail = oc_detail.child(
                     div()
