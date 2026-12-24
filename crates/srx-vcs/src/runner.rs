@@ -349,6 +349,7 @@ impl HardenedGitRunner {
             .env("LC_ALL", "C")
             .env("TZ", "UTC")
             .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_ATTR_NOSYSTEM", "1")
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GIT_PROTOCOL", "version=2")
             .env("GIT_PAGER", "cat");
@@ -389,11 +390,122 @@ impl HardenedGitRunner {
             "-c",
             "filter.lfs.process=",
             "-c",
+            "filter.lfs.required=false",
+            "-c",
             "commit.gpgsign=false",
         ]);
+        for filter_name in discover_local_filter_drivers(cwd) {
+            cmd.args([
+                "-c",
+                &format!("filter.{filter_name}.clean="),
+                "-c",
+                &format!("filter.{filter_name}.smudge="),
+                "-c",
+                &format!("filter.{filter_name}.process="),
+                "-c",
+                &format!("filter.{filter_name}.required=false"),
+            ]);
+        }
         cmd.args(args);
         cmd
     }
+}
+
+fn read_regular_config_capped(path: &Path) -> Option<String> {
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() || meta.len() > 256 * 1024 {
+        return None;
+    }
+    std::fs::read_to_string(path).ok()
+}
+
+fn discover_local_filter_drivers(cwd: &Path) -> Vec<String> {
+    const MAX_FILTER_DRIVERS: usize = 64;
+    let dot_git = cwd.join(".git");
+    let mut cfg_paths = Vec::new();
+    let Ok(meta) = std::fs::symlink_metadata(&dot_git) else {
+        return Vec::new();
+    };
+    if meta.file_type().is_symlink() {
+        return Vec::new();
+    }
+    if meta.file_type().is_dir() {
+        cfg_paths.push(dot_git.join("config"));
+    } else if meta.file_type().is_file()
+        && let Some(raw) = read_regular_config_capped(&dot_git)
+        && let Some(rest) = raw
+            .lines()
+            .find_map(|l| l.trim().strip_prefix("gitdir:"))
+            .map(str::trim)
+        && !rest.is_empty()
+    {
+        let git_dir = Path::new(rest);
+        let resolved = if git_dir.is_absolute() {
+            git_dir.to_path_buf()
+        } else {
+            cwd.join(git_dir)
+        };
+        cfg_paths.push(resolved.join("config"));
+        let commondir_path = resolved.join("commondir");
+        if let Some(common_raw) = read_regular_config_capped(&commondir_path) {
+            let common_rel = common_raw.trim();
+            if !common_rel.is_empty() {
+                let common_dir = Path::new(common_rel);
+                let common_abs = if common_dir.is_absolute() {
+                    common_dir.to_path_buf()
+                } else {
+                    resolved.join(common_dir)
+                };
+                cfg_paths.push(common_abs.join("config"));
+            }
+        }
+    }
+
+    let mut names = std::collections::BTreeSet::new();
+    for cfg in cfg_paths {
+        let Some(content) = read_regular_config_capped(&cfg) else {
+            continue;
+        };
+        for line in content.lines() {
+            let trimmed = line.trim();
+            let Some(inner) = trimmed
+                .strip_prefix('[')
+                .and_then(|s| s.strip_suffix(']'))
+                .map(str::trim)
+            else {
+                continue;
+            };
+            let Some((sec, rest)) = inner.split_once(char::is_whitespace) else {
+                continue;
+            };
+            if !sec.eq_ignore_ascii_case("filter") {
+                continue;
+            }
+            let Some(name) = rest
+                .trim()
+                .strip_prefix('"')
+                .and_then(|s| s.strip_suffix('"'))
+            else {
+                continue;
+            };
+            if !name.is_empty()
+                && name.len() <= 128
+                && !name.eq_ignore_ascii_case("lfs")
+                && name
+                    .bytes()
+                    .all(|b| b.is_ascii_graphic() && b != b'=' && b != b'"' && b != b'\\')
+            {
+                names.insert(name.to_owned());
+                if names.len() >= MAX_FILTER_DRIVERS {
+                    break;
+                }
+            }
+        }
+        if names.len() >= MAX_FILTER_DRIVERS {
+            break;
+        }
+    }
+    names.into_iter().collect()
 }
 
 /// Parses `"git version 2.49.0 ..."` into a [`GitVersion`].

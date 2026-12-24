@@ -442,3 +442,123 @@ fn refinery_taste_blame_ghost_and_swimlane_hardening_guards() {
     let bad_graph = r#"{"rows":[],"max_lanes":0,"hooks_disabled":true,"extra":1}"#;
     assert!(serde_json::from_str::<SwimlaneGraph>(bad_graph).is_err());
 }
+
+#[test]
+fn hardened_git_runner_neutralizes_offline_bundle_hooks_and_filters()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_vcs::HardenedGitRunner;
+    use std::fs;
+    use std::path::Path;
+    use std::process::Command;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    let base = std::env::temp_dir().join(format!(
+        "srx-vcs-bundle-{}-{nanos}-{seq}",
+        std::process::id()
+    ));
+    let src = base.join("src");
+    let dst = base.join("dst");
+    let sentinel = base.join("pwned.txt");
+    let bundle = base.join("transfer.bundle");
+    fs::create_dir_all(&src)?;
+    fs::create_dir_all(&dst)?;
+
+    let run_git = |cwd: &Path, args: &[&str]| -> Result<(), Box<dyn std::error::Error>> {
+        let st = Command::new("git").args(args).current_dir(cwd).status()?;
+        if !st.success() {
+            return Err(format!("git {:?} failed with {st}", args).into());
+        }
+        Ok(())
+    };
+
+    run_git(&src, &["init", "-q", "-b", "main"])?;
+    run_git(&src, &["config", "user.name", "Sharbh Test"])?;
+    run_git(&src, &["config", "user.email", "test@sharbh.dev"])?;
+    fs::write(src.join(".gitattributes"), "*.txt filter=pwn\n")?;
+    let payload = b"clean-offline-depot-payload\n";
+    fs::write(src.join("payload.txt"), payload)?;
+    run_git(&src, &["add", ".gitattributes", "payload.txt"])?;
+    run_git(&src, &["commit", "-q", "-m", "seed offline bundle"])?;
+    run_git(
+        &src,
+        &[
+            "bundle",
+            "create",
+            &bundle.to_string_lossy(),
+            "refs/heads/main",
+        ],
+    )?;
+
+    // Configure poison filter and post-checkout hook inside destination repo.
+    run_git(&dst, &["init", "-q", "-b", "main"])?;
+    let poison_cmd = format!("touch {}; cat", sentinel.display());
+    run_git(&dst, &["config", "filter.pwn.clean", &poison_cmd])?;
+    run_git(&dst, &["config", "filter.pwn.smudge", &poison_cmd])?;
+    let hook_path = dst.join(".git").join("hooks").join("post-checkout");
+    fs::write(
+        &hook_path,
+        format!("#!/bin/sh\ntouch {}\n", sentinel.display()),
+    )?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = fs::metadata(&hook_path)?.permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&hook_path, perms)?;
+    }
+
+    let runner = HardenedGitRunner::new();
+    let _ = runner.run_utf8(&dst, &["bundle", "verify", &bundle.to_string_lossy()], &[])?;
+    let _ = runner.run_utf8(
+        &dst,
+        &[
+            "fetch",
+            &bundle.to_string_lossy(),
+            "refs/heads/main:refs/remotes/depot/main",
+        ],
+        &[],
+    )?;
+    let _ = runner.run_utf8(
+        &dst,
+        &["checkout", "--detach", "refs/remotes/depot/main"],
+        &[],
+    )?;
+
+    assert!(!sentinel.exists(), "malicious filter or hook executed!");
+    let got = fs::read(dst.join("payload.txt"))?;
+    assert_eq!(got, payload);
+
+    // Flip 1 byte in bundle pack trailer and confirm HardenedGitRunner rejects it.
+    let mut raw = fs::read(&bundle)?;
+    if let Some(last) = raw.last_mut() {
+        *last ^= 0x01;
+    }
+    let bad_bundle = base.join("tampered.bundle");
+    fs::write(&bad_bundle, raw)?;
+    let dst_bad = base.join("dst-bad");
+    fs::create_dir_all(&dst_bad)?;
+    run_git(&dst_bad, &["init", "-q", "-b", "main"])?;
+    assert!(
+        runner
+            .run_utf8(
+                &dst_bad,
+                &[
+                    "fetch",
+                    &bad_bundle.to_string_lossy(),
+                    "refs/heads/main:refs/remotes/depot/main",
+                ],
+                &[],
+            )
+            .is_err()
+    );
+
+    let _ = fs::remove_dir_all(&base);
+    Ok(())
+}
