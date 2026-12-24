@@ -2058,6 +2058,8 @@ pub fn parse_oci_plugin_ref(raw: &str) -> Result<OciPluginRef, McpError> {
 pub const MAX_ARCHIVE_COMPRESSION_RATIO: u64 = 100;
 /// Hard maximum byte size of a plugin LSP profile TOML file (`64 KiB`).
 pub const MAX_LSP_PROFILE_BYTES: usize = 64 * 1024;
+/// Maximum size of one declarative `.scm` or `.sublime-syntax` overlay (`256 KiB`).
+pub const MAX_LANGUAGE_QUERY_BYTES: usize = 256 * 1024;
 /// Hard maximum argument entries inside a plugin LSP profile.
 pub const MAX_LSP_ARGS: usize = 32;
 /// Hard maximum byte length of a single argument inside a plugin LSP profile.
@@ -2081,6 +2083,143 @@ const FORBIDDEN_LSP_WRAPPERS: &[&str] = &[
     "pnpx",
     "dlx",
 ];
+
+fn has_disguised_binary_header(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\x7fELF")
+        || bytes.starts_with(b"\0asm")
+        || bytes.starts_with(b"MZ")
+        || bytes.starts_with(&[0xFE, 0xED, 0xFA, 0xCE])
+        || bytes.starts_with(&[0xFE, 0xED, 0xFA, 0xCF])
+        || bytes.starts_with(&[0xCE, 0xFA, 0xED, 0xFE])
+        || bytes.starts_with(&[0xCF, 0xFA, 0xED, 0xFE])
+}
+
+fn validate_scm_query_delimiters(rel: &str, raw: &str) -> Result<(), McpError> {
+    let mut depth: i64 = 0;
+    let mut in_string = false;
+    let mut in_comment = false;
+    let mut escaped = false;
+    for ch in raw.chars() {
+        if in_comment {
+            if ch == '\n' {
+                in_comment = false;
+            }
+            continue;
+        }
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match ch {
+            ';' => in_comment = true,
+            '"' => in_string = true,
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth < 0 {
+                    return Err(deny(format!(
+                        "NG-7 violation: unbalanced closing ')' in language query '{rel}'"
+                    )));
+                }
+            }
+            _ => {}
+        }
+    }
+    if in_string {
+        return Err(deny(format!(
+            "NG-7 violation: unterminated string literal in language query '{rel}'"
+        )));
+    }
+    if depth != 0 {
+        return Err(deny(format!(
+            "NG-7 violation: unbalanced parentheses in language query '{rel}'"
+        )));
+    }
+    Ok(())
+}
+
+/// Validates a declarative language plugin bundle on disk (`NG-7`).
+///
+/// Opens every `.scm`, `.sublime-syntax`, and `.toml` LSP profile with `O_NOFOLLOW | O_NONBLOCK`,
+/// rejects disguised binary payloads, NUL/BiDi characters, empty files, and unbalanced `.scm`
+/// query delimiters, and returns parsed [`PluginLspProfile`] entries.
+pub fn validate_language_plugin_bundle(
+    bundle_root: &Path,
+    parsed: &ParsedPluginManifest,
+) -> Result<Vec<PluginLspProfile>, McpError> {
+    validate_language_plugin_manifest(parsed)?;
+    let mut profiles = Vec::new();
+    for rel in &parsed.manifest.languages {
+        validate_safe_bundle_rel_path(rel)?;
+        let full = resolve_confined_bundle_file(bundle_root, rel, "language file")?;
+        let lower = rel.to_ascii_lowercase();
+        let is_toml = lower.ends_with(".toml");
+        let is_scm = lower.ends_with(".scm");
+        let cap = if is_toml {
+            MAX_LSP_PROFILE_BYTES
+        } else {
+            MAX_LANGUAGE_QUERY_BYTES
+        };
+
+        let mut opts = OpenOptions::new();
+        opts.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            opts.custom_flags(
+                crate::customizations::customizations_o_nofollow_flag() | plugin_o_nonblock_flag(),
+            );
+        }
+        let file = opts
+            .open(&full)
+            .map_err(|e| deny(format!("cannot open language file '{rel}': {e}")))?;
+        let opened_meta = file
+            .metadata()
+            .map_err(|e| deny(format!("cannot stat opened language file '{rel}': {e}")))?;
+        if !opened_meta.file_type().is_file() {
+            return Err(deny(format!(
+                "language file '{rel}' must be a regular non-symlink file"
+            )));
+        }
+        if opened_meta.len() > cap as u64 {
+            return Err(deny(format!("language file '{rel}' exceeds {cap} bytes")));
+        }
+        let mut bytes = Vec::with_capacity(usize::try_from(opened_meta.len()).unwrap_or(0));
+        file.take((cap as u64) + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| deny(format!("cannot read language file '{rel}': {e}")))?;
+        if bytes.len() > cap {
+            return Err(deny(format!("language file '{rel}' exceeds {cap} bytes")));
+        }
+        if has_disguised_binary_header(&bytes) {
+            return Err(deny(format!(
+                "NG-7 violation: binary payload disguised as language file '{rel}'"
+            )));
+        }
+        let raw = String::from_utf8(bytes)
+            .map_err(|e| deny(format!("language file '{rel}' is not valid UTF-8: {e}")))?;
+        if raw.contains('\0') || raw.chars().any(is_bidi_or_invisible_control) {
+            return Err(deny(format!(
+                "language file '{rel}' contains forbidden NUL, control, or invisible characters"
+            )));
+        }
+        if raw.trim().is_empty() {
+            return Err(deny(format!("language file '{rel}' must not be empty")));
+        }
+        if is_toml {
+            profiles.push(parse_plugin_lsp_profile(&raw)?);
+        } else if is_scm {
+            validate_scm_query_delimiters(rel, &raw)?;
+        }
+    }
+    Ok(profiles)
+}
 
 /// Validates plugin `languages` contributions against `NG-7` (declarative syntax overlays only).
 ///
@@ -3073,6 +3212,103 @@ themes = ["sub/colors.toml"]
             Err(e) => panic!("parse theme manifest failed: {e}"),
         };
         assert!(validate_theme_plugin_bundle(&bundle, &theme_parsed).is_err());
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn language_plugin_bundle_validates_scm_syntax_lsp_and_rejects_spoofing_and_symlinks() {
+        let base = std::env::temp_dir().join(format!("srx-lang-bundle-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let dir = base.join("bundle");
+        if let Err(e) = fs::create_dir_all(dir.join("queries")) {
+            panic!("mkdir queries failed: {e}");
+        }
+        if let Err(e) = fs::create_dir_all(dir.join("syntax")) {
+            panic!("mkdir syntax failed: {e}");
+        }
+        let manifest_toml = r#"
+schema_version = 1
+id = "acme/lang-ok"
+name = "Lang Ok"
+version = "0.1.0"
+spdx_license = "MIT"
+languages = ["queries/highlights.scm", "syntax/lang.sublime-syntax", "lsp.toml"]
+"#;
+        let parsed = match parse_plugin_toml(manifest_toml, &known(), false) {
+            Ok(p) => p,
+            Err(e) => panic!("parse language manifest failed: {e}"),
+        };
+        let good_scm =
+            "; comment with ) paren\n(identifier) @variable\n(string_literal) @string ; \"(\n";
+        let good_syntax = "%YAML 1.2\n---\nname: Demo\nscope: source.demo\ncontexts:\n  main: []\n";
+        let good_lsp = r#"
+language_id = "demo"
+command = "/usr/local/bin/demo-lsp"
+args = ["--stdio"]
+file_extensions = [".dm"]
+sandbox_tier = "Tier2OsSandbox"
+max_rss_bytes = 67108864
+"#;
+        if let Err(e) = fs::write(dir.join("queries/highlights.scm"), good_scm) {
+            panic!("write scm failed: {e}");
+        }
+        if let Err(e) = fs::write(dir.join("syntax/lang.sublime-syntax"), good_syntax) {
+            panic!("write syntax failed: {e}");
+        }
+        if let Err(e) = fs::write(dir.join("lsp.toml"), good_lsp) {
+            panic!("write lsp failed: {e}");
+        }
+        let profiles = match validate_language_plugin_bundle(&dir, &parsed) {
+            Ok(p) => p,
+            Err(e) => panic!("valid language bundle failed: {e}"),
+        };
+        assert_eq!(profiles.len(), 1);
+        assert_eq!(profiles[0].language_id, "demo");
+
+        // Forbidden LSP wrapper rejected.
+        let bad_lsp = good_lsp.replace("/usr/local/bin/demo-lsp", "sh");
+        if let Err(e) = fs::write(dir.join("lsp.toml"), bad_lsp) {
+            panic!("write bad lsp failed: {e}");
+        }
+        assert!(validate_language_plugin_bundle(&dir, &parsed).is_err());
+        if let Err(e) = fs::write(dir.join("lsp.toml"), good_lsp) {
+            panic!("restore lsp failed: {e}");
+        }
+
+        // ELF binary disguised as .scm rejected with NG-7 violation.
+        if let Err(e) = fs::write(
+            dir.join("queries/highlights.scm"),
+            b"\x7fELF\x02\x01\x01\x00",
+        ) {
+            panic!("write fake elf scm failed: {e}");
+        }
+        let err = match validate_language_plugin_bundle(&dir, &parsed) {
+            Ok(_) => panic!("expected fake ELF rejection"),
+            Err(e) => e.to_string(),
+        };
+        assert!(err.contains("NG-7 violation"), "unexpected err: {err}");
+
+        // Unbalanced .scm parentheses rejected.
+        if let Err(e) = fs::write(dir.join("queries/highlights.scm"), "(identifier @variable") {
+            panic!("write unbalanced scm failed: {e}");
+        }
+        assert!(validate_language_plugin_bundle(&dir, &parsed).is_err());
+
+        // Symlinked .scm file rejected on Unix.
+        #[cfg(unix)]
+        {
+            let target = base.join("outside.scm");
+            if let Err(e) = fs::write(&target, good_scm) {
+                panic!("write outside scm failed: {e}");
+            }
+            let _ = fs::remove_file(dir.join("queries/highlights.scm"));
+            if let Err(e) = std::os::unix::fs::symlink(&target, dir.join("queries/highlights.scm"))
+            {
+                panic!("symlink scm failed: {e}");
+            }
+            assert!(validate_language_plugin_bundle(&dir, &parsed).is_err());
+        }
 
         let _ = fs::remove_dir_all(&base);
     }

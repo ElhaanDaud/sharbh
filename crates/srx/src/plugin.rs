@@ -821,7 +821,7 @@ fn load_and_verify_bundle(path: &Path) -> Result<(srx_mcp::ParsedPluginManifest,
         parse_plugin_toml(&raw, &known, false).map_err(|e| format!("invalid plugin.toml: {e}"))?
     };
     if !parsed.manifest.languages.is_empty() {
-        srx_mcp::validate_language_plugin_manifest(&parsed).map_err(|e| format!("{e}"))?;
+        srx_mcp::validate_language_plugin_bundle(path, &parsed).map_err(|e| format!("{e}"))?;
     }
     if !parsed.manifest.themes.is_empty() {
         srx_mcp::validate_theme_plugin_bundle(path, &parsed).map_err(|e| format!("{e}"))?;

@@ -2378,3 +2378,71 @@ fn plugin_cli_rejects_disguised_native_wasm_component_and_accepts_portable()
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn cli_plugin_validate_enforces_language_bundle_queries_and_lsp_profile()
+-> Result<(), Box<dyn std::error::Error>> {
+    let base = temp_dir("lang-bundle-cli");
+    let dir = base.join("lang-plug");
+    std::fs::create_dir_all(dir.join("queries"))?;
+    let manifest = r#"
+schema_version = 1
+id = "acme/lang-cli"
+name = "Lang CLI"
+version = "0.1.0"
+spdx_license = "MIT"
+languages = ["queries/highlights.scm", "lsp.toml"]
+"#;
+    let good_lsp = r#"
+language_id = "demo"
+command = "/usr/local/bin/demo-lsp"
+args = ["--stdio"]
+file_extensions = [".dm"]
+sandbox_tier = "Tier2OsSandbox"
+max_rss_bytes = 67108864
+"#;
+    std::fs::write(dir.join("plugin.toml"), manifest)?;
+    std::fs::write(
+        dir.join("queries/highlights.scm"),
+        "(identifier) @variable\n",
+    )?;
+    std::fs::write(dir.join("lsp.toml"), good_lsp)?;
+
+    let ok_out = Command::new(srx_bin())
+        .args(["plugin", "validate", dir.to_str().unwrap_or(""), "--json"])
+        .output()?;
+    assert!(
+        ok_out.status.success(),
+        "valid language bundle failed: {}",
+        String::from_utf8_lossy(&ok_out.stderr)
+    );
+    let ok_json: serde_json::Value = serde_json::from_slice(&ok_out.stdout)?;
+    assert_eq!(ok_json["valid"], true);
+
+    std::fs::write(
+        dir.join("lsp.toml"),
+        good_lsp.replace("/usr/local/bin/demo-lsp", "sh"),
+    )?;
+    let bad_lsp_out = Command::new(srx_bin())
+        .args(["plugin", "validate", dir.to_str().unwrap_or(""), "--json"])
+        .output()?;
+    assert!(!bad_lsp_out.status.success());
+
+    std::fs::write(dir.join("lsp.toml"), good_lsp)?;
+    std::fs::write(
+        dir.join("queries/highlights.scm"),
+        b"\x7fELF\x02\x01\x01\x00",
+    )?;
+    let bad_elf_out = Command::new(srx_bin())
+        .args(["plugin", "validate", dir.to_str().unwrap_or(""), "--json"])
+        .output()?;
+    assert!(!bad_elf_out.status.success());
+    let elf_err = String::from_utf8_lossy(&bad_elf_out.stderr);
+    assert!(
+        elf_err.contains("NG-7"),
+        "expected NG-7 error, got {elf_err}"
+    );
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}
