@@ -57,7 +57,9 @@ This domain covers hierarchical agent memory, temporal knowledge graphs, hybrid 
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`imprecision`) | Relation `threat`
 * **Summary:** Investigates stealthy poisoning of long-term agent memory via ordinary emails or web pages, showing interception alone fails to purge already stored poison.
 * **Claim C1:** Input interception alone leaves previously stored poisoned memories active across future agent sessions. **Evidence:** Tracing and repair study addressing persistent cross-session poisoning in LLM agent memory stores. **Sharbh Implication:** Tag stored memories with `TrustRank` provenance and support cascading purge in `srx-kernel.db`. ([`specs/sandbox.md`](../specs/sandbox.md))
+* **Claim C2:** Poisoned memory records propagate stealthily into derived agent summaries across later sessions. **Evidence:** Tracing studies show tainted entries corrupt downstream plans after initial input checks pass. **Sharbh Implication:** Store causal lineage edges in srx-kernel.db so srx-dream purges derived summaries with tainted records. ([`specs/agent.md`](../specs/agent.md))
 * **Limitations:** Evaluates synthetic poisoning scenarios across representative agent memory pipelines.
+* **Local Cache Verification:** PDF SHA-256 `44c89f0e6db71ee6` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2612.11982v1`](https://arxiv.org/abs/2612.11982v1) — FlashMEM: Bridging Agent Memory and Efficient LLM Inference
 

@@ -51,7 +51,9 @@ This domain covers repository-level coding agents, benchmark reliability, test o
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** PurpAgent Harness turns repository evidence into explicit security obligations that guide checks and repair inside the coding trajectory. Mutual supervised fine-tuning trains one 27B model for both builder and review roles.
 * **Claim C1:** Explicit security obligations inside agent trajectories lift joint functional and security pass rates over baseline harnesses. **Evidence:** On SusVibes across seven LLM backends, PurpAgent Harness lifts SecPass by 2.15 to 14.52 percentage points over mini-SWE-agent and raises Secure Apps from 35.0% to 55.0% under third-party red-teaming. **Sharbh Implication:** Emit repository-backed security obligations inside srx-agent trajectories and verify them inside srx-sandbox before patch approval. ([`specs/agent.md`](../specs/agent.md))
+* **Claim C2:** Mutual supervised fine-tuning equips one 27B model to run both builder and security-review roles. **Evidence:** PurpAgent 27B reaches 36.56% FuncPass and 17.74% SecPass, up 11.29 and 6.99 points over its base model. **Sharbh Implication:** Keep security checks independent inside srx-sandbox and cold-context EGM reviewers instead of one trajectory alone. ([`specs/sandbox.md`](../specs/sandbox.md))
 * **Limitations:** Evaluated on SusVibes and one 27B fine-tuned checkpoint; execution budgets and adaptive exploits outside the red-team suite remain untested.
+* **Local Cache Verification:** PDF SHA-256 `48a30441a92247cd` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`10.1145/3796507`](https://doi.org/10.1145/3796507) — Large Language Model-Based Agents for Software Engineering: A Survey
 

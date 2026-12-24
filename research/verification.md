@@ -43,7 +43,9 @@ This domain covers Rust verification harnesses, aliasing semantics, SMT solvers,
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`imprecision`) | Relation `baseline`
 * **Summary:** CuVerFlo builds an agentic harness that generates formally verified Rust CUDA kernels to prevent silent numerical bugs.
 * **Claim C1:** Formal proof harnesses catch silent numerical corruption in agent-authored low-level Rust kernels. **Evidence:** End-to-end Rust CUDA kernel generation and formal verification harness evaluation. **Sharbh Implication:** Require deterministic equivalence checks or formal proofs on agent-generated performance code. ([`specs/verify.md`](../specs/verify.md))
+* **Claim C2:** Proof latency for low-level Rust GPU kernels can exceed interactive developer turnaround budgets. **Evidence:** Formal proof generation inside the CuVerFlo harness requires multi-step solver checks per kernel. **Sharbh Implication:** Run slow mechanized kernel proofs inside asynchronous VerifyLane 2 while VerifyLane 0 stays fast. ([`specs/verify.md`](../specs/verify.md))
 * **Limitations:** Specialized to GPU kernels; proof times may exceed interactive `VerifyLane 0` budgets.
+* **Local Cache Verification:** PDF SHA-256 `617dfb7f55f71ae2` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2612.24169v1`](https://arxiv.org/abs/2612.24169v1) — PL-Bench: Can LLM Agents Construct Mechanized Proofs of Type System Metatheory?
 

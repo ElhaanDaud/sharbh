@@ -77,7 +77,9 @@ This domain covers prompt injection defenses, capability-scoped harnesses, autho
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `baseline`
 * **Summary:** Replays episodes from two prompt-injection benchmarks to audit grader verdicts against independent specifications of each attacker goal.
 * **Claim C1:** State-based benchmark verdicts mostly survive replay audits, while language-model judges can count legitimate actions and attempts as attacks. **Evidence:** Replayed two prompt-injection benchmark suites and compared native graders, trace audits, and LLM judges against pre-declared decisions. **Sharbh Implication:** Grade `srx verify drill` layers (`A1` to `A4`) with deterministic state and trace assertions instead of LLM judges. ([`specs/sandbox.md`](../specs/sandbox.md))
+* **Claim C2:** Native prompt-injection benchmark checks can omit parts of the stated attacker goal. **Evidence:** Replay audits reveal check defects across two released prompt-injection simulator suites. **Sharbh Implication:** Bind each srx verify drill check directly to its formal invariant predicate in design/proof.md. ([`design/proof.md`](../design/proof.md))
 * **Limitations:** Covers only two released prompt-injection simulators, and several native checks test less than the attacker goal demands.
+* **Local Cache Verification:** PDF SHA-256 `f79ee323dc41a19d` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2611.26221v1`](https://arxiv.org/abs/2611.26221v1) — Sightline: Calibrated Data-Flow Summaries for LLM-Integrated Applications
 

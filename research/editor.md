@@ -54,7 +54,9 @@ This domain covers rope buffers, versioned text structures, incremental GLR pars
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** SmartLens attributes pending IDE changes to an agent, the developer, or both and pairs attribution with Git history. It produces learning gaps, review priority ranks, and churn-based hotspot risk signals.
 * **Claim C1:** Pending-change AI attribution combined with Git history surfaces developer skill gaps, prioritizes code review, and highlights high-risk hotspots. **Evidence:** SmartLens attributed 8 of 12 scripted IDE scenarios correctly, flagged up to 253 unfamiliar agent skills across eight open-source repositories, and matched or beat churn for bug-fix risk. **Sharbh Implication:** Surface pending agent-versus-human attribution, review priority, and unfamiliar-API badges inside srx-editor and srx-ui diff views. ([`specs/surfaces.md`](../specs/surfaces.md))
+* **Claim C2:** Churn and AI attribution combined flag unfamiliar APIs and bug-fix hotspots better than churn alone. **Evidence:** SmartLens risk rankings match or beat plain churn on eight open-source repositories, aided partly by recency. **Sharbh Implication:** Pair pending-diff attribution with Git churn to highlight unfamiliar APIs and hotspots inside srx-editor. ([`specs/surfaces.md`](../specs/surfaces.md))
 * **Limitations:** Preliminary evaluation covers 12 scripted IntelliJ scenarios and eight repositories; four attribution blind spots remain and recency drives part of the risk score.
+* **Local Cache Verification:** PDF SHA-256 `bcb639e9e22fdc95` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2611.33314v1`](https://arxiv.org/abs/2611.33314v1) — Building a Unified Inline Code Editing Model for GitHub Copilot
 

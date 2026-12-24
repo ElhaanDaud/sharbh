@@ -1,5 +1,5 @@
 schema: sharbh.research-catalog/v1
-updated: 2026-12-23
+updated: 2026-12-24
 domains:
   - slug: agents
     title: Coding Agents and ADE Benchmarks
@@ -2628,8 +2628,13 @@ papers:
         evidence: End-to-end Rust CUDA kernel generation and formal verification harness evaluation.
         sharbh_implication: Require deterministic equivalence checks or formal proofs on agent-generated performance code.
         target_artifact: specs/verify.md
+      - id: C2
+        claim: Proof latency for low-level Rust GPU kernels can exceed interactive developer turnaround budgets.
+        evidence: Formal proof generation inside the CuVerFlo harness requires multi-step solver checks per kernel.
+        sharbh_implication: Run slow mechanized kernel proofs inside asynchronous VerifyLane 2 while VerifyLane 0 stays fast.
+        target_artifact: specs/verify.md
     limitations: Specialized to GPU kernels; proof times may exceed interactive `VerifyLane 0` budgets.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 617dfb7f55f71ae25071c9689f3c8eaf7864695567c2d0be70023a59f380e1d0
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: doi:10.1145/1571941.1572114
@@ -3223,8 +3228,13 @@ papers:
         evidence: Latency benchmarks on dynamic multi-turn tool-calling workloads.
         sharbh_implication: Benchmark `llguidance` cache hit rates under dynamic MCP tool-schema churn in `srx-llm`.
         target_artifact: specs/agent.md
+      - id: C2
+        claim: Dynamic grammar reuse across multi-turn agent tool calls cuts repeated schema-compilation overhead.
+        evidence: XGrammar-2 evaluates incremental structured-generation reuse as tool schemas change across turns.
+        sharbh_implication: Cache compiled llguidance grammar masks per tool-schema digest inside srx-llm.
+        target_artifact: specs/agent.md
     limitations: Engine comparisons depend on tokenizer size and host CPU-to-GPU overlap.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 6d1938c7d3e18d7643fedad376534af14516642e781fa2dd81ff4d2a7b402ed2
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:2603.03305
@@ -7760,8 +7770,13 @@ papers:
         evidence: Controlled audit comparing naive causal VAD rules against a voice activity projection baseline.
         sharbh_implication: Do not trust single-metric endpointing boards; validate `srx-vad` barge-in on held-out multi-speaker flows.
         target_artifact: specs/collab.md
+      - id: C2
+        claim: TurnBench v1 scoring lets naive causal VAD rules appear stronger than learned turn-taking models.
+        evidence: Simple causal voice-activity heuristics hit near-perfect recall without predictive turn-taking state.
+        sharbh_implication: Test srx-voice turn-taking with randomized pause distributions and adversarial speaker overlaps.
+        target_artifact: specs/collab.md
     limitations: Applies specifically to TurnBench v1 scoring rather than revised turn-taking protocols.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 3647f07062f158e190295729c7a1c5146a63cb624766daa5aa95014cd8e24b66
     cache_text_sha256: null
     admitted_on: 2026-12-21
   - canonical_id: doi:10.1145/3243734.3243804
@@ -7938,8 +7953,13 @@ papers:
         evidence: Benchmark comparison of autonomous coding-agent fuzzers against specialized fuzzing pipelines.
         sharbh_implication: Run agent-authored fuzz harnesses strictly inside isolated `VerifyLane 2` sandboxes with crash receipts.
         target_artifact: adr/0007-sandbox.md
+      - id: C2
+        claim: Autonomous LLM fuzz loops incur higher token cost per execution than compiled in-process mutators.
+        evidence: SWE-Fuzz notes token-cost trade-offs between agent-driven iteration and dedicated mutation engines.
+        sharbh_implication: Let agents author fuzz harnesses once and run sustained mutation inside compiled LibAFL targets.
+        target_artifact: specs/verify.md
     limitations: Autonomous agent fuzz loops carry higher token cost than compiled in-process mutators.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 657f818d761e6acc3f5f43c31a9fd70758c7b4ee6f39f7c32d3c974254257124
     cache_text_sha256: null
     admitted_on: 2026-12-21
   - canonical_id: arxiv:2611.06358
@@ -8743,8 +8763,13 @@ papers:
         evidence: Tracing and repair study addressing persistent cross-session poisoning in LLM agent memory stores.
         sharbh_implication: Tag stored memories with `TrustRank` provenance and support cascading purge in `srx-kernel.db`.
         target_artifact: specs/sandbox.md
+      - id: C2
+        claim: Poisoned memory records propagate stealthily into derived agent summaries across later sessions.
+        evidence: Tracing studies show tainted entries corrupt downstream plans after initial input checks pass.
+        sharbh_implication: Store causal lineage edges in srx-kernel.db so srx-dream purges derived summaries with tainted records.
+        target_artifact: specs/agent.md
     limitations: Evaluates synthetic poisoning scenarios across representative agent memory pipelines.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 44c89f0e6db71ee689eb4809fa3dba4c4ba83b473682afd08a0ac39033169e7e
     cache_text_sha256: null
     admitted_on: 2026-12-21
   - canonical_id: arxiv:2611.36401
@@ -10962,8 +10987,13 @@ papers:
         evidence: "Replayed two prompt-injection benchmark suites and compared native graders, trace audits, and LLM judges against pre-declared decisions."
         sharbh_implication: Grade `srx verify drill` layers (`A1` to `A4`) with deterministic state and trace assertions instead of LLM judges.
         target_artifact: specs/sandbox.md
+      - id: C2
+        claim: Native prompt-injection benchmark checks can omit parts of the stated attacker goal.
+        evidence: Replay audits reveal check defects across two released prompt-injection simulator suites.
+        sharbh_implication: Bind each srx verify drill check directly to its formal invariant predicate in design/proof.md.
+        target_artifact: design/proof.md
     limitations: "Covers only two released prompt-injection simulators, and several native checks test less than the attacker goal demands."
-    cache_pdf_sha256: null
+    cache_pdf_sha256: f79ee323dc41a19d3868c8e7a2868a47e1fda268a8bcd0a0a4b5cf3fa7866a39
     cache_text_sha256: null
     admitted_on: 2026-12-23
   - canonical_id: doi:10.1109/tpds.2017.2697382
@@ -11258,8 +11288,13 @@ papers:
         evidence: "On SusVibes across seven LLM backends, PurpAgent Harness lifts SecPass by 2.15 to 14.52 percentage points over mini-SWE-agent and raises Secure Apps from 35.0% to 55.0% under third-party red-teaming."
         sharbh_implication: Emit repository-backed security obligations inside srx-agent trajectories and verify them inside srx-sandbox before patch approval.
         target_artifact: specs/agent.md
+      - id: C2
+        claim: Mutual supervised fine-tuning equips one 27B model to run both builder and security-review roles.
+        evidence: PurpAgent 27B reaches 36.56% FuncPass and 17.74% SecPass, up 11.29 and 6.99 points over its base model.
+        sharbh_implication: Keep security checks independent inside srx-sandbox and cold-context EGM reviewers instead of one trajectory alone.
+        target_artifact: specs/sandbox.md
     limitations: Evaluated on SusVibes and one 27B fine-tuned checkpoint; execution budgets and adaptive exploits outside the red-team suite remain untested.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 48a30441a92247cdfad037fe8de2522e8cf05194e7b49d7b9ae0cd4dc5dca228
     cache_text_sha256: null
     admitted_on: 2026-12-23
   - canonical_id: arxiv:2612.06202
@@ -11300,8 +11335,13 @@ papers:
         evidence: "Six of ten historical open-source migrations met core requirements on iteration one, and 285 of 350 Microsoft repositories passed build and corpus checks on iteration one across 4,036 edits in 11 groups."
         sharbh_implication: Encode cross-repository migration contracts inside srx-kernel Task DAGs and cluster recurring diffs for batch review inside Refinery.
         target_artifact: specs/kernel.md
+      - id: C2
+        claim: Edit clustering reduces thousands of cross-repository changes into a compact set of reviewable groups.
+        evidence: Across 350 Microsoft repositories, Compose grouped 4,036 edit occurrences into 11 groups for human review.
+        sharbh_implication: Cluster structurally similar worktree diffs before Refinery review gates to speed authorized batch iterations.
+        target_artifact: specs/kernel.md
     limitations: Evaluated on ten open-source migrations and one Microsoft parser SDK migration; results rely on existing repository build and corpus regression suites.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: "0bc1e6a42dfa6ebc194ebdc148b98a40e5e1f8a61bd0c0375160eeba7171ca7f"
     cache_text_sha256: null
     admitted_on: 2026-12-23
   - canonical_id: arxiv:2612.04727
@@ -11342,8 +11382,13 @@ papers:
         evidence: "Across 100 InterCode NL2Bash tasks, ARFA cuts mean attempt time by 21.5% with Gemma (37 vs 28 solved) and 14.4% with Qwen (42 vs 41 solved) versus always calling the slow model."
         sharbh_implication: Attach expected-outcome tags to srx-pty command records so srx-agent routes turns via execution residuals and compact structured handoffs.
         target_artifact: specs/pty.md
+      - id: C2
+        claim: Structured handoffs cut time and token use over bounded visible history in cross-family model routing.
+        evidence: A development ablation solved 28 versus 29 tasks while it spent less time and fewer tokens than history replay.
+        sharbh_implication: Pass compact residual handoff records between fast and slow model tiers inside srx-agent.
+        target_artifact: specs/agent.md
     limitations: Benchmarked on 100 single-shell InterCode NL2Bash tasks and two model pairs; fewer slow-model calls do not always reduce mean task time.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 07136f9c0f27288b2a62dc4e8d5418538c7f928b8ce482d42dc587ebd809bcf7
     cache_text_sha256: null
     admitted_on: 2026-12-23
   - canonical_id: arxiv:2609.18886
@@ -11383,8 +11428,13 @@ papers:
         evidence: The Melda-based prototype validates collaborative electronic health record evolution by anchoring only compact delta identifiers while CRDT merges execute off-chain.
         sharbh_implication: Anchor compact content-addressed CrdtStore delta identifiers in AuditStore logs instead of full document snapshots during collaborative sessions.
         target_artifact: specs/collab.md
+      - id: C2
+        claim: Keeping CRDT synchronization off-chain lets anchors prove publication order without heavy ledger traffic.
+        evidence: Fluid Notarization stores only delta identifiers while peers execute reconstruction and merges locally.
+        sharbh_implication: Keep Loro merge loops local and append only compact delta hashes into AuditStore logs.
+        target_artifact: specs/collab.md
     limitations: "Demonstrated on a prototype health-record scenario; on-chain cost, high-churn graph compaction, and adversarial writer revocation need production evaluation."
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 1acfbc87056c3207daab4cc07baf7a8151ff83ef5710a6a1fe39877f444370a5
     cache_text_sha256: null
     admitted_on: 2026-12-23
   - canonical_id: arxiv:2611.34377
@@ -11423,8 +11473,13 @@ papers:
         evidence: "SmartLens attributed 8 of 12 scripted IDE scenarios correctly, flagged up to 253 unfamiliar agent skills across eight open-source repositories, and matched or beat churn for bug-fix risk."
         sharbh_implication: "Surface pending agent-versus-human attribution, review priority, and unfamiliar-API badges inside srx-editor and srx-ui diff views."
         target_artifact: specs/surfaces.md
+      - id: C2
+        claim: Churn and AI attribution combined flag unfamiliar APIs and bug-fix hotspots better than churn alone.
+        evidence: SmartLens risk rankings match or beat plain churn on eight open-source repositories, aided partly by recency.
+        sharbh_implication: Pair pending-diff attribution with Git churn to highlight unfamiliar APIs and hotspots inside srx-editor.
+        target_artifact: specs/surfaces.md
     limitations: Preliminary evaluation covers 12 scripted IntelliJ scenarios and eight repositories; four attribution blind spots remain and recency drives part of the risk score.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: bcb639e9e22fdc9582a7a5c88536893433a8a16cd84e32dd2f6a44504820ea9c
     cache_text_sha256: null
     admitted_on: 2026-12-23
   - canonical_id: arxiv:2606.16924
@@ -11463,7 +11518,7 @@ papers:
         sharbh_implication: Map latency-critical steering and heartbeat control frames to QUIC datagrams and separate bulk sync streams inside srx-relay over iroh.
         target_artifact: specs/collab.md
     limitations: Results come from ns-3 simulations and a proof of concept; reliable QUIC streams still lack a standardized aggregate-coupled congestion controller.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 53b506d88ed0b24965d9be7397d8332b60e2a52d89c5bcb25bbca0c573700c7e
     cache_text_sha256: null
     admitted_on: 2026-12-23
   - canonical_id: doi:10.1145/2957276.2957310

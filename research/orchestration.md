@@ -90,7 +90,9 @@ This domain covers specification-driven agent workflows, structured multi-agent 
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** Compose coordinates multi-repository code migrations through a user-derived contract that records goals and constraints. It clusters recurring edits and validation evidence across repositories so reviewers steer later authorized iterations.
 * **Claim C1:** Contract-guided centralized orchestration clusters recurring agent edits to complete large multi-repository migrations with human review feedback. **Evidence:** Six of ten historical open-source migrations met core requirements on iteration one, and 285 of 350 Microsoft repositories passed build and corpus checks on iteration one across 4,036 edits in 11 groups. **Sharbh Implication:** Encode cross-repository migration contracts inside srx-kernel Task DAGs and cluster recurring diffs for batch review inside Refinery. ([`specs/kernel.md`](../specs/kernel.md))
+* **Claim C2:** Edit clustering reduces thousands of cross-repository changes into a compact set of reviewable groups. **Evidence:** Across 350 Microsoft repositories, Compose grouped 4,036 edit occurrences into 11 groups for human review. **Sharbh Implication:** Cluster structurally similar worktree diffs before Refinery review gates to speed authorized batch iterations. ([`specs/kernel.md`](../specs/kernel.md))
 * **Limitations:** Evaluated on ten open-source migrations and one Microsoft parser SDK migration; results rely on existing repository build and corpus regression suites.
+* **Local Cache Verification:** PDF SHA-256 `0bc1e6a42dfa6ebc` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2611.35056v1`](https://arxiv.org/abs/2611.35056v1) — Capturing Design Intent Before The Code
 

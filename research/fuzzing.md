@@ -64,7 +64,9 @@ This domain covers automated penetration testing, coverage-guided property-based
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`imprecision`) | Relation `baseline`
 * **Summary:** Introduces SWE-Fuzz, evaluating coding agents operating as autonomous software fuzzers without relying only on customized AFL workflows.
 * **Claim C1:** General coding agents can plan fuzzing campaigns, compile harnesses, and iterate on crashes autonomously. **Evidence:** Benchmark comparison of autonomous coding-agent fuzzers against specialized fuzzing pipelines. **Sharbh Implication:** Run agent-authored fuzz harnesses strictly inside isolated `VerifyLane 2` sandboxes with crash receipts. ([`adr/0007-sandbox.md`](../adr/0007-sandbox.md))
+* **Claim C2:** Autonomous LLM fuzz loops incur higher token cost per execution than compiled in-process mutators. **Evidence:** SWE-Fuzz notes token-cost trade-offs between agent-driven iteration and dedicated mutation engines. **Sharbh Implication:** Let agents author fuzz harnesses once and run sustained mutation inside compiled LibAFL targets. ([`specs/verify.md`](../specs/verify.md))
 * **Limitations:** Autonomous agent fuzz loops carry higher token cost than compiled in-process mutators.
+* **Local Cache Verification:** PDF SHA-256 `657f818d761e6acc` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2612.03700v1`](https://arxiv.org/abs/2612.03700v1) — Secure-Miner: Improving Secure Code Generation for LLMs by Mining Secure Coding Practices
 

@@ -1,7 +1,7 @@
 # Sharbh Research Index
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
-* **Date:** 2026-12-23
+* **Date:** 2026-12-24
 * **Version:** `0.0.1`
 * **Status:** Verified Literature Catalog
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
@@ -55,7 +55,7 @@ flowchart LR
 | File | Purpose |
 | :--- | :--- |
 | [protocol.md](./protocol.md) | Research protocol, Trust Ladder, GRADE rubric, stopping rule, and query packs |
-| [catalog.yaml](./catalog.yaml) | Single authoritative catalog (250 admitted, 311 claims, 60 cached PDFs, 30 rejected, 23 swept windows) |
+| [catalog.yaml](./catalog.yaml) | Single authoritative catalog (250 admitted, 322 claims, 72 cached PDFs, 30 rejected, 23 swept windows) |
 | [receipts.jsonl](./receipts.jsonl) | Append-only PRISMA-S discovery receipt ledger |
 | [papers.yaml](./papers.yaml) | Flat machine-readable paper export (250 entries) |
 | [references.bib](./references.bib) | Deterministic BibTeX bibliography (250 entries) |

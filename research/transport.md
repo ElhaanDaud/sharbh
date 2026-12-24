@@ -84,6 +84,7 @@ This domain covers QUIC transport, HTTP/3 framing, NAT hole punching, and Messag
 * **Summary:** CATS analyzes single-connection priority over TCP and identifies three barriers: shared sequence space, shared congestion window, and per-flow QoS. CATS-over-QUIC isolates critical traffic with independent streams and unreliable datagrams.
 * **Claim C1:** Single-connection TCP priority cannot bound tail latency under loss, whereas QUIC unreliable datagrams keep p99.9 latency flat on one flow. **Evidence:** In ns-3 evaluations across loss, contention, and handover regimes, QUIC unreliable datagrams hold p99.9 latency near 27 ms versus about 307 ms over TCP. **Sharbh Implication:** Map latency-critical steering and heartbeat control frames to QUIC datagrams and separate bulk sync streams inside srx-relay over iroh. ([`specs/collab.md`](../specs/collab.md))
 * **Limitations:** Results come from ns-3 simulations and a proof of concept; reliable QUIC streams still lack a standardized aggregate-coupled congestion controller.
+* **Local Cache Verification:** PDF SHA-256 `53b506d88ed0b249` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2410.06587v2`](https://arxiv.org/abs/2410.06587v2) — Bots can Snoop: Uncovering and Mitigating Privacy Risks of Bots in Group Chats
 

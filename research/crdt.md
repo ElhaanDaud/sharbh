@@ -52,7 +52,9 @@ This domain covers sequence CRDTs, Eg-walker, undo semantics, OT-vs-CRDT trade-o
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** Fluid Notarization certifies a causal graph of content-addressed JSON delta-CRDT artifacts rather than isolated document snapshots. Synchronization and conflict resolution stay off-chain while anchors prove provenance and publication order.
 * **Claim C1:** Notarizing content-addressed delta-CRDT causal graphs preserves deterministic convergence and provides verifiable provenance without full snapshot re-anchoring. **Evidence:** The Melda-based prototype validates collaborative electronic health record evolution by anchoring only compact delta identifiers while CRDT merges execute off-chain. **Sharbh Implication:** Anchor compact content-addressed CrdtStore delta identifiers in AuditStore logs instead of full document snapshots during collaborative sessions. ([`specs/collab.md`](../specs/collab.md))
+* **Claim C2:** Keeping CRDT synchronization off-chain lets anchors prove publication order without heavy ledger traffic. **Evidence:** Fluid Notarization stores only delta identifiers while peers execute reconstruction and merges locally. **Sharbh Implication:** Keep Loro merge loops local and append only compact delta hashes into AuditStore logs. ([`specs/collab.md`](../specs/collab.md))
 * **Limitations:** Demonstrated on a prototype health-record scenario; on-chain cost, high-churn graph compaction, and adversarial writer revocation need production evaluation.
+* **Local Cache Verification:** PDF SHA-256 `1acfbc87056c3207` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2608.23740v2`](https://arxiv.org/abs/2608.23740v2) — AgentRoom: Concurrent Multi-Agent Coding in a CRDT-Backed Shared Workspace
 

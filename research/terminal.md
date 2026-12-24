@@ -58,7 +58,9 @@ This domain covers command-line agent benchmarks, general terminal computer use,
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** ARFA records command expectations before terminal execution and scores a weighted execution residual to choose the next model tier. Structured handoff also cuts time and tokens in a cross-family ablation.
 * **Claim C1:** Pre-command expectations and execution-residual routing reduce terminal-agent latency while they preserve or raise solved InterCode NL2Bash tasks. **Evidence:** Across 100 InterCode NL2Bash tasks, ARFA cuts mean attempt time by 21.5% with Gemma (37 vs 28 solved) and 14.4% with Qwen (42 vs 41 solved) versus always calling the slow model. **Sharbh Implication:** Attach expected-outcome tags to srx-pty command records so srx-agent routes turns via execution residuals and compact structured handoffs. ([`specs/pty.md`](../specs/pty.md))
+* **Claim C2:** Structured handoffs cut time and token use over bounded visible history in cross-family model routing. **Evidence:** A development ablation solved 28 versus 29 tasks while it spent less time and fewer tokens than history replay. **Sharbh Implication:** Pass compact residual handoff records between fast and slow model tiers inside srx-agent. ([`specs/agent.md`](../specs/agent.md))
 * **Limitations:** Benchmarked on 100 single-shell InterCode NL2Bash tasks and two model pairs; fewer slow-model calls do not always reduce mean task time.
+* **Local Cache Verification:** PDF SHA-256 `07136f9c0f27288b` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2612.00693v1`](https://arxiv.org/abs/2612.00693v1) — Can Coding-Agent Leaderboards Tell Whether a Harness Advantage Is Model-Specific? An Audit of Terminal-Bench and SWE-bench
 

@@ -59,7 +59,9 @@ This domain covers linear-complexity conformer encoders, token-and-duration tran
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`imprecision`) | Relation `counterpoint`
 * **Summary:** Audits TurnBench v1 and shows simple causal rules on voice activity reach near-perfect scores without predicting conversational turn-taking.
 * **Claim C1:** Causal voice-activity rules reach 0.984 EOT and 0.997 INT recall under TurnBench v1 scoring. **Evidence:** Controlled audit comparing naive causal VAD rules against a voice activity projection baseline. **Sharbh Implication:** Do not trust single-metric endpointing boards; validate `srx-vad` barge-in on held-out multi-speaker flows. ([`specs/collab.md`](../specs/collab.md))
+* **Claim C2:** TurnBench v1 scoring lets naive causal VAD rules appear stronger than learned turn-taking models. **Evidence:** Simple causal voice-activity heuristics hit near-perfect recall without predictive turn-taking state. **Sharbh Implication:** Test srx-voice turn-taking with randomized pause distributions and adversarial speaker overlaps. ([`specs/collab.md`](../specs/collab.md))
 * **Limitations:** Applies specifically to TurnBench v1 scoring rather than revised turn-taking protocols.
+* **Local Cache Verification:** PDF SHA-256 `3647f07062f158e1` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2608.10405v1`](https://arxiv.org/abs/2608.10405v1) — Never Stop Speaking: a Denial-of-Service Attack on End-to-End Speech Language Models
 

@@ -80,7 +80,9 @@ This domain covers grammar-constrained decoding speed, parser bias correction, d
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`imprecision`) | Relation `validate`
 * **Summary:** XGrammar-2 accelerates dynamic structured generation when tool schemas change across and within agent requests.
 * **Claim C1:** Dynamic agentic tool calls stress static grammar-compilation caches and require fast incremental updates. **Evidence:** Latency benchmarks on dynamic multi-turn tool-calling workloads. **Sharbh Implication:** Benchmark `llguidance` cache hit rates under dynamic MCP tool-schema churn in `srx-llm`. ([`specs/agent.md`](../specs/agent.md))
+* **Claim C2:** Dynamic grammar reuse across multi-turn agent tool calls cuts repeated schema-compilation overhead. **Evidence:** XGrammar-2 evaluates incremental structured-generation reuse as tool schemas change across turns. **Sharbh Implication:** Cache compiled llguidance grammar masks per tool-schema digest inside srx-llm. ([`specs/agent.md`](../specs/agent.md))
 * **Limitations:** Engine comparisons depend on tokenizer size and host CPU-to-GPU overlap.
+* **Local Cache Verification:** PDF SHA-256 `6d1938c7d3e18d76` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2502.05111v2`](https://arxiv.org/abs/2502.05111v2) — Flexible and Efficient Grammar-Constrained Decoding
 
