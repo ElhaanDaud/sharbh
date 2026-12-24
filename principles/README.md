@@ -16,7 +16,7 @@ This directory is the single normative constitution of Sharbh. Each principle go
 | Directory or File | Normative Role | What Belongs There |
 | :--- | :--- | :--- |
 | `principles/` | Constitution | Durable invariants, conflict precedence, and verified literature backing. |
-| `adr/` | Technical choices | Library selections, trade-offs, fork paths, and exit triggers (`ADR-0001`–`0020`). |
+| `adr/` | Technical choices | Library selections, trade-offs, fork paths, and exit triggers (`ADR-0001` onward). |
 | `specs/` | Crate contracts | Rust traits, wire frames, SQLite DDL, invariants, and test gates. |
 | `features/` | UX behavior | Subsystem flows, sensible defaults table, freeze ledger, and wishlist. |
 | `AGENTS.md` | Workflow rules | Clean-room rules, Git identity, worktrees, and doc sync commands. |

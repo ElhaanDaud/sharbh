@@ -61,4 +61,4 @@ flowchart TD
 
 ## Next Stage
 
-All nine normative Rust crate specifications live in [specs/README.md](../specs/README.md). Release milestones and crate partitions live in [design/roadmap.md](../design/roadmap.md).
+All ten normative specifications (nine Track A pure-Rust crate specs and one excluded Track B compiler spec) live in [specs/README.md](../specs/README.md). Release milestones and crate partitions live in [design/roadmap.md](../design/roadmap.md).

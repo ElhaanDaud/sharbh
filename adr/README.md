@@ -70,6 +70,8 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | [ADR-0018](./0018-proximity.md) | Orthogonal BLE 5 Proximity Mesh | **Accepted** | Desktop GATT-only `srx-proximity` (`--features proximity-ble`), `zbus` (`BlueZ`), `WanFrame`/`x25519`/`bao-tree`, `Shulni`/`Prangri` walls | `Apache-2.0` / `MIT` deps | [design/proximity.md](../design/proximity.md) |
 | [ADR-0019](./0019-licensing.md) | Sole Apache-2.0 Licensing and Sovereignty | **Accepted** | Sole `Apache-2.0`, `sn-base` `LLVM-exception`, DCO 1.1, explicit `REUSE.toml`, 4-repo HTTPS allowlist | `Apache-2.0` | [design/sovereignty.md](../design/sovereignty.md) |
 | [ADR-0020](./0020-commercial.md) | Commercial Boundary and Zero-Entitlement Open Core | **Accepted** | Zero-entitlement `validate` gate, one-way `sharbh-enterprise`, Phase-1 seams (`0x0076`/`0x0077`, `DSSE`), Act-2 `M4`/`G14` stop-loss | `Apache-2.0` | [design/business.md](../design/business.md) |
+| [ADR-0021](./0021-morph.md) | Adaptive Fidelity and Morphing UI | **Proposed** | `srx-kit::morph` (`F0`–`F4`), uncapped VRR, dual `UiCore`/`UiEffects` leases, Zone 0–2 graph | `Apache-2.0` | [design/morph.md](../design/morph.md) |
+| [ADR-0022](./0022-mesh.md) | Peer-to-Peer Compute and Inference Mesh | **Accepted** | Default-off `srx-mesh` (`--features compute-mesh`), 3-ALPN mux, `v7` preemption, `Cedar` `inv-15a`–`inv-15f` | `Apache-2.0` / `MIT` deps | [design/mesh.md](../design/mesh.md) |
 | [ADR-0023](./0023-benchmarks.md) | Independent ADE Benchmark Boundary | **Accepted** | Unmounted `<org>/<mark>`, `DynamicTest` tier, zero-stub CI, `Blocked_MissingPrereq`, zero-crypto `srx-site` | `Apache-2.0` / `CC-BY-4.0` | [design/benchmarks.md](../design/benchmarks.md) |
 
 ## Trade-offs and Future Enhancements Matrix
@@ -96,9 +98,11 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | [ADR-0018](./0018-proximity.md) | Desktop-only v1; no background discovery or relay; `0x2A00` hostname leak | `ForegroundManual` only, `inv-13d`/`inv-14a`/`inv-8`, aggregated audit rollups, `deny.toml` bans | Pure-Rust `srx_collab::dtn` + `zbus` (`MIT`); zero-BLE `Prangri` wall | Mobile ABI v2, `CarrierPeer` relay, `L2CAP CoC`, `Shulni` `sn-sys` GATT adapter |
 | [ADR-0019](./0019-licensing.md) | Forks keep perpetual `Apache-2.0` code rights; enterprise revenue shifts to SLA/indemnity | Section 6 `TRADEMARKS.md`, DCO 1.1, explicit `REUSE.toml`, 4-repo HTTPS allowlist | Track A + `srx-font`/`srx-icons` + sibling repos sole `Apache-2.0` | `v0.1.0` custodial Purpose Trust, multi-class trademark filings, `OQ-S3` counsel sign-off |
 | [ADR-0020](./0020-commercial.md) | Trust-based PO reconciliation pre-`$1M` ARR; no DRM lockouts | `validate` zero-entitlement gate, HSM/DSSE bundles, split CI validation vs. signing | One-way `SharbhDev/sharbh-enterprise` consuming `Apache-2.0` crates | Pilot `#1` LOI repo launch, HA `srx-control serve`, Year-2+ FIPS builds |
+| [ADR-0021](./0021-morph.md) | Unprobed OS APIs fail closed to `<= Balanced`; backdrop changes wait for next window | `ProbeHealth::Unsupported` cap, `UiEffects` preemption, Zone 0 opaque lockdown, `INV-SURF-02` | Pure-data `srx-kit::morph` (`forbid`); Stage-2 `Prangri` reuse after `G14`/`M4` | `ShaderPassId` catalog, DXGI/Wayland tearing, `shulni.dev`/`prangri.dev` parity |
+| [ADR-0022](./0022-mesh.md) | Resident `srx-mesh` worker when enabled; preempted turns hold (`exit 75`) | Decoupled `srxd` `SIGKILL`/reap, `60 s` cooldown, `AirgapLocal` block, `16 MiB`/`256 MiB` relay caps | First-party `srx-mesh` inside `srx-collab` (`--features compute-mesh`) + pure `srx-remote` | `Tier1MicroVm` `TeamPeer` compute, wired `--dedicated` pipeline tests, MoE support |
 | [ADR-0023](./0023-benchmarks.md) | External repo waits on `OQ-B1`–`OQ-B3` and `0C`; no built-in site crypto | `DynamicTest` tier, zero-stub CI, `Blocked_MissingPrereq` hooks, `--require-interop` | Unmounted `<org>/<mark>` with sole `Apache-2.0` code and `CC-BY-4.0` data | Phase 1A Track B probes, Phase 1B/2 paper, out-of-process receipt verify |
 
-## Dependency Map to `/egm-draft` Specs
+## Dependency Map to Normative Specs
 
 ```mermaid
 flowchart LR
@@ -123,7 +127,7 @@ flowchart LR
     ADR19["ADR-0019: Sole Apache-2.0 Licensing"] --> S19["LICENSE + DCO + REUSE + 4-repo submodules"]
     ADR20["ADR-0020: Commercial Boundary"] --> S20["Zero-entitlement gate + Phase-1 seams + Act-2 stop-loss"]
     ADR21["ADR-0021: Adaptive Fidelity (Proposed)"] --> S21["srx-kit::morph + VRR + Zone 0-2 + FF-213..216"]
-    ADR22["ADR-0022: Compute and Inference Mesh"] --> S22["srx-mesh + v7 preemption + inv-15a..15e + FF-208..212"]
+    ADR22["ADR-0022: Compute and Inference Mesh"] --> S22["srx-mesh + v7 preemption + inv-15a..15f + FF-208..212"]
     ADR23["ADR-0023: Independent ADE Benchmarks"] --> S23["Unmounted external repo + DynamicTest + Zero-Stub CI"]
 ```
 

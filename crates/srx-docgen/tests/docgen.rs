@@ -1305,3 +1305,74 @@ fn specs_adr_features_and_principles_indexes_cover_all_docs() {
         );
     }
 }
+
+#[test]
+fn adr_readme_decision_tradeoffs_and_mermaid_cover_all_adrs() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let readme = fs::read_to_string(root.join("adr/README.md"))
+        .unwrap_or_else(|e| panic!("read adr/README.md failed: {e}"));
+
+    let mut adrs = Vec::new();
+    let entries =
+        fs::read_dir(root.join("adr")).unwrap_or_else(|e| panic!("read adr/ failed: {e}"));
+    for entry in entries {
+        let entry = entry.unwrap_or_else(|e| panic!("dir entry error: {e}"));
+        let path = entry.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("md") {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if !name.starts_with('0') {
+            continue;
+        }
+        let num = name.split('-').next().unwrap_or(name);
+        adrs.push((name.to_owned(), format!("ADR-{num}:")));
+    }
+    adrs.sort();
+    assert!(!adrs.is_empty(), "expected numbered ADRs in adr/");
+
+    let decision = slice_between(
+        &readme,
+        "## Decision Summary",
+        "## Trade-offs and Future Enhancements Matrix",
+    );
+    let tradeoffs = slice_between(
+        &readme,
+        "## Trade-offs and Future Enhancements Matrix",
+        "## Dependency Map to Normative Specs",
+    );
+    let dep_map = slice_between(
+        &readme,
+        "## Dependency Map to Normative Specs",
+        "## Cross-References",
+    );
+
+    for (label, section) in [
+        ("Decision Summary", decision),
+        ("Trade-offs and Future Enhancements Matrix", tradeoffs),
+    ] {
+        let mut counts = std::collections::BTreeMap::<String, usize>::new();
+        for link in extract_rel_links(section) {
+            if link.starts_with("./") {
+                *counts.entry(link).or_insert(0) += 1;
+            }
+        }
+        for (name, _) in &adrs {
+            let needle = format!("./{name}");
+            let count = counts.get(&needle).copied().unwrap_or(0);
+            assert_eq!(
+                count, 1,
+                "adr/README.md section '{label}' must link '{needle}' exactly once (found {count})"
+            );
+        }
+    }
+
+    for (name, adr_prefix) in &adrs {
+        assert!(
+            dep_map.contains(adr_prefix.as_str()),
+            "adr/README.md Dependency Map missing '{adr_prefix}' for adr/{name}"
+        );
+    }
+}
