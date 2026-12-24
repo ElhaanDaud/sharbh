@@ -374,6 +374,21 @@ pub(crate) fn atomic_write_file(
     let parent = path
         .parent()
         .ok_or_else(|| "write target has no parent directory".to_owned())?;
+    let pmeta = std::fs::symlink_metadata(parent)
+        .map_err(|e| format!("parent directory stat failed: {e}"))?;
+    if pmeta.file_type().is_symlink() || !pmeta.file_type().is_dir() {
+        return Err("write target parent must be a real non-symlink directory".to_owned());
+    }
+    let existing_perms = match std::fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err("write target must be a regular non-symlink file".to_owned());
+            }
+            Some(meta.permissions())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("write target stat failed: {e}")),
+    };
     let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let pid = std::process::id();
     let rs = RandomState::new();
@@ -383,19 +398,40 @@ pub(crate) fn atomic_write_file(
     h.write_i64(current_unix_ns());
     let nonce = h.finish();
     let tmp = parent.join(format!(".srx-tmp-{pid}-{seq}-{nonce:016x}"));
-    let existing_perms = std::fs::symlink_metadata(path)
-        .ok()
-        .map(|m| m.permissions());
     let mut opts = std::fs::OpenOptions::new();
     opts.write(true).create_new(true);
     #[cfg(unix)]
-    if owner_only_0600 {
+    {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
+        opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+        if owner_only_0600 {
+            opts.mode(0o600);
+        }
     }
     let mut file = opts
         .open(&tmp)
         .map_err(|e| format!("temporary file create failed: {e}"))?;
+    let fmeta = file
+        .metadata()
+        .map_err(|e| format!("temporary file stat failed: {e}"))?;
+    if !fmeta.file_type().is_file() {
+        drop(file);
+        let _ = std::fs::remove_file(&tmp);
+        return Err("temporary file is not a regular file".to_owned());
+    }
+    if owner_only_0600 {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if let Err(e) = file.set_permissions(std::fs::Permissions::from_mode(0o600)) {
+                drop(file);
+                let _ = std::fs::remove_file(&tmp);
+                return Err(format!("temporary file chmod 0600 failed: {e}"));
+            }
+        }
+    } else if let Some(perms) = existing_perms {
+        let _ = file.set_permissions(perms);
+    }
     let write_res = file
         .write_all(bytes)
         .and_then(|()| file.sync_all())
@@ -405,14 +441,11 @@ pub(crate) fn atomic_write_file(
         let _ = std::fs::remove_file(&tmp);
         return Err(err);
     }
-    if owner_only_0600 {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
-        }
-    } else if let Some(perms) = existing_perms {
-        let _ = std::fs::set_permissions(&tmp, perms);
+    if let Ok(meta) = std::fs::symlink_metadata(path)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+    {
+        let _ = std::fs::remove_file(&tmp);
+        return Err("write target changed to symlink or non-file before rename".to_owned());
     }
     if let Err(e) = std::fs::rename(&tmp, path) {
         let _ = std::fs::remove_file(&tmp);
@@ -438,4 +471,52 @@ pub(crate) fn compute_snapshot_digest(
         reason: format!("snapshot jcs failed: {e}"),
     })?;
     Ok(crate::sha256_blob(jcs.as_bytes()).0)
+}
+
+#[cfg(test)]
+mod batch_ag_tests {
+    use super::*;
+
+    #[test]
+    fn atomic_write_file_sets_0600_leaves_no_tmp_and_rejects_symlinks() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir =
+            std::env::temp_dir().join(format!("srx-agent-goal-{}-{nanos}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir {}: {e}", dir.display()));
+        let target = dir.join("state.json");
+        atomic_write_file(&target, b"{}", true)
+            .unwrap_or_else(|e| panic!("atomic_write_file: {e}"));
+        assert_eq!(std::fs::read(&target).ok().as_deref(), Some(&b"{}"[..]));
+
+        let leftovers: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap_or_else(|e| panic!("read_dir: {e}"))
+            .filter_map(Result::ok)
+            .filter(|e| e.file_name().to_string_lossy().contains(".srx-tmp-"))
+            .collect();
+        assert!(leftovers.is_empty());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{PermissionsExt, symlink};
+            let mode = std::fs::symlink_metadata(&target)
+                .unwrap_or_else(|e| panic!("stat target: {e}"))
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600);
+
+            let link_file = dir.join("link.json");
+            symlink(&target, &link_file).unwrap_or_else(|e| panic!("symlink file: {e}"));
+            assert!(atomic_write_file(&link_file, b"bad", true).is_err());
+
+            let link_dir = dir.join("linkdir");
+            symlink(&dir, &link_dir).unwrap_or_else(|e| panic!("symlink dir: {e}"));
+            assert!(atomic_write_file(&link_dir.join("out.json"), b"bad", true).is_err());
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

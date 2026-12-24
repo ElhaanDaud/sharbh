@@ -320,23 +320,20 @@ pub fn parse_usage_log_file(
     source: UsageSourceTool,
     path: &Path,
 ) -> Result<UsageParseReport, AgentError> {
+    let pre_meta = std::fs::symlink_metadata(path).map_err(|e| AgentError::PolicyDenied {
+        reason: format!("cannot inspect usage log '{}': {e}", path.display()),
+    })?;
+    if pre_meta.file_type().is_symlink() || !pre_meta.file_type().is_file() {
+        return Err(AgentError::PolicyDenied {
+            reason: "usage log path must be a regular non-symlink file".to_owned(),
+        });
+    }
     let mut opts = OpenOptions::new();
     opts.read(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(libc::O_NOFOLLOW);
-    }
-    #[cfg(not(unix))]
-    {
-        let meta = std::fs::symlink_metadata(path).map_err(|e| AgentError::PolicyDenied {
-            reason: format!("cannot inspect usage log '{}': {e}", path.display()),
-        })?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-            return Err(AgentError::PolicyDenied {
-                reason: "usage log path must be a regular non-symlink file".to_owned(),
-            });
-        }
+        opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
     let file = opts.open(path).map_err(|e| AgentError::PolicyDenied {
         reason: format!("cannot open usage log '{}': {e}", path.display()),
@@ -348,6 +345,15 @@ pub fn parse_usage_log_file(
         return Err(AgentError::PolicyDenied {
             reason: "usage log path must be a regular non-symlink file".to_owned(),
         });
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (meta.dev(), meta.ino()) != (pre_meta.dev(), pre_meta.ino()) {
+            return Err(AgentError::PolicyDenied {
+                reason: "usage log changed between stat and open".to_owned(),
+            });
+        }
     }
     if meta.len() > MAX_USAGE_LOG_BYTES {
         return Err(AgentError::PolicyDenied {
@@ -373,4 +379,31 @@ pub fn parse_usage_log_file(
         reason: "usage log must be valid UTF-8".to_owned(),
     })?;
     Ok(parse_usage_log_str(source, &text))
+}
+
+#[cfg(test)]
+mod batch_ag_tests {
+    use super::*;
+
+    #[test]
+    fn parse_usage_log_file_rejects_symlinks() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            let dir = std::env::temp_dir()
+                .join(format!("srx-agent-usage-{}-{nanos}", std::process::id()));
+            std::fs::create_dir_all(&dir)
+                .unwrap_or_else(|e| panic!("mkdir {}: {e}", dir.display()));
+            let real = dir.join("usage.jsonl");
+            std::fs::write(&real, b"").unwrap_or_else(|e| panic!("write usage: {e}"));
+            let link = dir.join("usage-link.jsonl");
+            symlink(&real, &link).unwrap_or_else(|e| panic!("symlink: {e}"));
+            assert!(parse_usage_log_file(UsageSourceTool::Claude, &link).is_err());
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
 }

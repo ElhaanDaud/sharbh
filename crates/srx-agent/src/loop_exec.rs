@@ -1193,6 +1193,38 @@ fn glob_walk(root: &Path, dir: &Path, pattern: &str, depth: usize, out: &mut Vec
     }
 }
 
+fn is_unsafe_exec_char(c: char) -> bool {
+    c == '\0'
+        || c.is_control()
+        || matches!(
+            c,
+            '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{FEFF}'
+                | '\u{E0000}'..='\u{E007F}'
+        )
+}
+
+fn drain_pipe_capped<R: std::io::Read>(mut reader: R, cap: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(cap.min(64 * 1024));
+    let mut buf = [0u8; 4096];
+    loop {
+        match reader.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                if out.len() < cap {
+                    let take = (cap - out.len()).min(n);
+                    out.extend_from_slice(&buf[..take]);
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        }
+    }
+    out
+}
+
 /// Direct-exec sandboxed [`CommandRunner`] (zero `sh -c` / `cmd.exe /c`, rejects `.bat`/`.cmd`/`.ps1`).
 pub struct OsCommandRunner;
 
@@ -1205,8 +1237,17 @@ impl CommandRunner for OsCommandRunner {
         _sandbox_tier: SandboxTier,
         _egress_tier: EgressTier,
         max_output_bytes: usize,
-        _timeout: std::time::Duration,
+        timeout: std::time::Duration,
     ) -> Result<String, String> {
+        if program.trim().is_empty() || program.chars().any(is_unsafe_exec_char) {
+            return Err("invalid command program (empty, control, NUL, or BiDi char)".to_owned());
+        }
+        if args.iter().any(|a| a.contains('\0')) {
+            return Err("command argument contains NUL byte".to_owned());
+        }
+        if timeout.is_zero() {
+            return Err("command timeout must be non-zero".to_owned());
+        }
         let lower = program.to_ascii_lowercase();
         if [".bat", ".cmd", ".ps1", ".vbs", ".com"]
             .iter()
@@ -1214,18 +1255,70 @@ impl CommandRunner for OsCommandRunner {
         {
             return Err("script wrapper execution blocked (CVE-2024-24576)".to_owned());
         }
-        let output = std::process::Command::new(program)
+        let mut child = std::process::Command::new(program)
             .args(args)
             .current_dir(cwd)
-            .output()
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
             .map_err(|e| format!("spawn '{program}' failed: {e}"))?;
+        let cap = max_output_bytes.saturating_add(1);
+        let stdout_handle = child
+            .stdout
+            .take()
+            .map(|out| std::thread::spawn(move || drain_pipe_capped(out, cap)));
+        let stderr_handle = child
+            .stderr
+            .take()
+            .map(|err| std::thread::spawn(move || drain_pipe_capped(err, cap)));
+        let start = std::time::Instant::now();
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(st)) => break st,
+                Ok(None) => {
+                    if start.elapsed() >= timeout {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        if let Some(h) = stdout_handle {
+                            let _ = h.join();
+                        }
+                        if let Some(h) = stderr_handle {
+                            let _ = h.join();
+                        }
+                        return Err(format!(
+                            "command '{program}' timed out after {} ms",
+                            timeout.as_millis()
+                        ));
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                Err(e) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    if let Some(h) = stdout_handle {
+                        let _ = h.join();
+                    }
+                    if let Some(h) = stderr_handle {
+                        let _ = h.join();
+                    }
+                    return Err(format!("wait '{program}' failed: {e}"));
+                }
+            }
+        };
+        let stdout_bytes = stdout_handle
+            .and_then(|h| h.join().ok())
+            .unwrap_or_default();
+        let stderr_bytes = stderr_handle
+            .and_then(|h| h.join().ok())
+            .unwrap_or_default();
         let mut combined = String::new();
-        combined.push_str(&String::from_utf8_lossy(&output.stdout));
-        if !output.stderr.is_empty() {
+        combined.push_str(&String::from_utf8_lossy(&stdout_bytes));
+        if !stderr_bytes.is_empty() {
             if !combined.is_empty() {
                 combined.push('\n');
             }
-            combined.push_str(&String::from_utf8_lossy(&output.stderr));
+            combined.push_str(&String::from_utf8_lossy(&stderr_bytes));
         }
         if combined.len() > max_output_bytes {
             let mut end = max_output_bytes;
@@ -1234,8 +1327,8 @@ impl CommandRunner for OsCommandRunner {
             }
             combined.truncate(end);
         }
-        if !output.status.success() {
-            return Err(format!("exit {}: {combined}", output.status));
+        if !status.success() {
+            return Err(format!("exit {status}: {combined}"));
         }
         Ok(combined)
     }
@@ -1264,22 +1357,19 @@ fn count_overlapping_matches(haystack: &str, needle: &str) -> usize {
 }
 
 fn open_nofollow_regular(path: &Path, limit: u64, label: &str) -> Result<std::fs::File, String> {
+    let pre_meta =
+        std::fs::symlink_metadata(path).map_err(|e| format!("cannot inspect {label}: {e}"))?;
+    if pre_meta.file_type().is_symlink() || !pre_meta.file_type().is_file() {
+        return Err(format!(
+            "target must be a regular non-symlink file: {label}"
+        ));
+    }
     let mut opts = std::fs::OpenOptions::new();
     opts.read(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(libc::O_NOFOLLOW);
-    }
-    #[cfg(not(unix))]
-    {
-        let meta =
-            std::fs::symlink_metadata(path).map_err(|e| format!("cannot inspect {label}: {e}"))?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-            return Err(format!(
-                "target must be a regular non-symlink file: {label}"
-            ));
-        }
+        opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
     let file = opts
         .open(path)
@@ -1289,6 +1379,13 @@ fn open_nofollow_regular(path: &Path, limit: u64, label: &str) -> Result<std::fs
         .map_err(|e| format!("cannot inspect {label}: {e}"))?;
     if !meta.is_file() {
         return Err(format!("target is not a regular file: {label}"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (meta.dev(), meta.ino()) != (pre_meta.dev(), pre_meta.ino()) {
+            return Err(format!("target changed between stat and open: {label}"));
+        }
     }
     if meta.len() > limit {
         return Err(format!("file exceeds {limit} byte limit: {label}"));
@@ -3600,4 +3697,130 @@ fn entries_tokens(entries: &[TranscriptEntry]) -> u32 {
         .iter()
         .map(|e| approx_tokens(&e.role).saturating_add(approx_tokens(&e.content)))
         .fold(0u32, u32::saturating_add)
+}
+
+#[cfg(test)]
+mod batch_ag_tests {
+    use super::*;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!(
+            "srx-agent-loop-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir {}: {e}", dir.display()));
+        dir
+    }
+
+    #[test]
+    fn os_command_runner_guards_program_output_cap_and_timeout() {
+        let dir = temp_dir("runner");
+        let runner = OsCommandRunner;
+        assert!(
+            runner
+                .run(
+                    "bad.bat",
+                    &[],
+                    &dir,
+                    SandboxTier::Tier2OsSandbox,
+                    EgressTier::AirgapLocal,
+                    1024,
+                    Duration::from_secs(1),
+                )
+                .is_err()
+        );
+        assert!(
+            runner
+                .run(
+                    "",
+                    &[],
+                    &dir,
+                    SandboxTier::Tier2OsSandbox,
+                    EgressTier::AirgapLocal,
+                    1024,
+                    Duration::from_secs(1),
+                )
+                .is_err()
+        );
+        assert!(
+            runner
+                .run(
+                    "echo\x07",
+                    &[],
+                    &dir,
+                    SandboxTier::Tier2OsSandbox,
+                    EgressTier::AirgapLocal,
+                    1024,
+                    Duration::from_secs(1),
+                )
+                .is_err()
+        );
+        assert!(
+            runner
+                .run(
+                    "echo",
+                    &["ok".to_owned()],
+                    &dir,
+                    SandboxTier::Tier2OsSandbox,
+                    EgressTier::AirgapLocal,
+                    1024,
+                    Duration::ZERO,
+                )
+                .is_err()
+        );
+
+        #[cfg(unix)]
+        {
+            let truncated = runner
+                .run(
+                    "/bin/echo",
+                    &["0123456789abcdef".to_owned()],
+                    &dir,
+                    SandboxTier::Tier2OsSandbox,
+                    EgressTier::AirgapLocal,
+                    8,
+                    Duration::from_secs(2),
+                )
+                .unwrap_or_else(|e| panic!("echo failed: {e}"));
+            assert!(truncated.len() <= 8);
+
+            let timed_out = runner.run(
+                "/bin/sleep",
+                &["5".to_owned()],
+                &dir,
+                SandboxTier::Tier2OsSandbox,
+                EgressTier::AirgapLocal,
+                1024,
+                Duration::from_millis(80),
+            );
+            assert!(timed_out.is_err());
+            assert!(timed_out.err().unwrap_or_default().contains("timed out"));
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn open_nofollow_regular_rejects_oversize_and_symlinks() {
+        let dir = temp_dir("open");
+        let ok_file = dir.join("ok.txt");
+        std::fs::write(&ok_file, b"hello").unwrap_or_else(|e| panic!("write ok: {e}"));
+        assert!(open_nofollow_regular(&ok_file, 16, "ok").is_ok());
+        assert!(open_nofollow_regular(&ok_file, 4, "ok").is_err());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let link = dir.join("link.txt");
+            symlink(&ok_file, &link).unwrap_or_else(|e| panic!("symlink: {e}"));
+            assert!(open_nofollow_regular(&link, 16, "link").is_err());
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
