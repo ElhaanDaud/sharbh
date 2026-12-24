@@ -416,3 +416,51 @@ async fn iroh_blob_node_rejects_symlink_store_dir_and_import_file() {
     let _ = node.shutdown().await;
     let _ = std::fs::remove_dir_all(&base);
 }
+
+#[test]
+fn parse_magnet_v2_uri_enforces_bep52_and_rejects_v1_or_unsafe_inputs() {
+    use srx_collab::{MAX_MAGNET_URI_BYTES, parse_magnet_v2_uri};
+
+    let btmh = "ab".repeat(32);
+    let btih = "cd".repeat(20);
+    let valid = format!(
+        "magnet:?xt=urn:btmh:1220{btmh}&dn=eval+corpus.tar&xl=4096&tr=https%3A%2F%2Ftrk.example%2Fann%3Ftok%3D1&ws=https%3A%2F%2Fcdn.example%2Ffile"
+    );
+    let p = parse_magnet_v2_uri(&valid).unwrap_or_else(|e| panic!("valid v2: {e}"));
+    assert_eq!(p.btmh_sha256, btmh);
+    assert_eq!(p.btih_sha1, None);
+    assert_eq!(p.display_name.as_deref(), Some("eval corpus.tar"));
+    assert_eq!(p.total_bytes, Some(4096));
+    assert_eq!(p.trackers.len(), 1);
+    assert_eq!(p.webseeds.len(), 1);
+
+    // Hybrid v2 + v1 accepted.
+    let hybrid = format!(
+        "magnet:?xt=urn:btih:{btih}&xt=urn:btmh:1220{}",
+        btmh.to_ascii_uppercase()
+    );
+    let h = parse_magnet_v2_uri(&hybrid).unwrap_or_else(|e| panic!("hybrid: {e}"));
+    assert_eq!(h.btmh_sha256, btmh);
+    assert_eq!(h.btih_sha1.as_deref(), Some(btih.as_str()));
+
+    // v1-only rejected.
+    assert!(parse_magnet_v2_uri(&format!("magnet:?xt=urn:btih:{btih}")).is_err());
+    // Conflicting duplicate btmh rejected.
+    assert!(
+        parse_magnet_v2_uri(&format!(
+            "magnet:?xt=urn:btmh:1220{btmh}&xt=urn:btmh:1220{}",
+            "ef".repeat(32)
+        ))
+        .is_err()
+    );
+    // Path traversal in dn rejected.
+    assert!(parse_magnet_v2_uri(&format!("magnet:?xt=urn:btmh:1220{btmh}&dn=..%2Fevil")).is_err());
+    // BiDi invisible char rejected.
+    assert!(parse_magnet_v2_uri(&format!("magnet:?xt=urn:btmh:1220{btmh}\u{202E}")).is_err());
+    // Oversized rejected.
+    let huge = format!(
+        "magnet:?xt=urn:btmh:1220{btmh}&tr={}",
+        "a".repeat(MAX_MAGNET_URI_BYTES)
+    );
+    assert!(parse_magnet_v2_uri(&huge).is_err());
+}

@@ -491,7 +491,10 @@ async fn run_worker_pipe_loop(staging_dir: &Path) -> Result<(), String> {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct BtWorkerPeerHint {
+    #[serde(default)]
     peers: Vec<std::net::SocketAddr>,
+    #[serde(default)]
+    trackers: Vec<String>,
     piece_hashes_hex: Vec<String>,
     #[serde(default)]
     seed_after: bool,
@@ -539,24 +542,63 @@ async fn run_bt_worker_pipe_loop(staging_dir: &Path) -> Result<(), String> {
         seed_after: hint.seed_after,
         ..srx_collab::bt::BtSessionConfig::default()
     };
-    let outcome = srx_collab::bt::BtLeechClient::fetch_file_to_staging_slot(
+
+    let mut all_peers = hint.peers.clone();
+    let mut extra_ssrf_blocks = 0u64;
+    let mut sanitized_trackers = Vec::new();
+    for tracker_url in &hint.trackers {
+        match srx_collab::bt::announce_http_tracker_checked(
+            tracker_url,
+            root,
+            *b"-SRX001-000000000000",
+            6881,
+            req.manifest.total_bytes,
+            &cfg,
+        )
+        .await
+        {
+            Ok(ann) => {
+                sanitized_trackers.push(ann.sanitized_url);
+                extra_ssrf_blocks = extra_ssrf_blocks.saturating_add(ann.ssrf_peers_blocked);
+                for peer in ann.peers {
+                    if !all_peers.contains(&peer) {
+                        all_peers.push(peer);
+                    }
+                }
+            }
+            Err(_) => {
+                extra_ssrf_blocks = extra_ssrf_blocks.saturating_add(1);
+                sanitized_trackers.push(srx_collab::sanitize_url_for_audit(tracker_url));
+            }
+        }
+    }
+
+    let mut outcome = srx_collab::bt::BtLeechClient::fetch_file_to_staging_slot(
         root,
         &piece_hashes,
         req.manifest.total_bytes,
         req.manifest.piece_length,
-        &hint.peers,
+        &all_peers,
         &slot_path,
         &cfg,
     )
     .await
     .map_err(|e| format!("bt fetch failed: {e}"))?;
+    outcome.audit.ssrf_tracker_blocks = outcome
+        .audit
+        .ssrf_tracker_blocks
+        .saturating_add(extra_ssrf_blocks);
+    outcome
+        .audit
+        .tracker_hosts_sanitized
+        .extend(sanitized_trackers);
 
     let progress = BlobWorkerProgress {
         transfer_id: req.transfer_id,
         state: BlobStageState::Staged,
         bytes_done: outcome.bytes_downloaded,
         total_bytes: req.manifest.total_bytes,
-        peers: hint.peers.len() as u32,
+        peers: all_peers.len() as u32,
     };
     let p_body = serde_json::to_vec(&progress).map_err(|e| format!("encode progress: {e}"))?;
     emit_frame(

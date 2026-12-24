@@ -73,10 +73,11 @@ pub use store::{
     BlobManifestFileRow, CollabDb, KernelOfflineSyncReplay, MAX_COLLAB_SNAPSHOT_BYTES,
 };
 pub use swarm::{
-    DEFAULT_PIECE_LENGTH, DiscoveryPolicy, LocalBlobSwarm, MAX_PIECE_LENGTH, MAX_SWARM_CAS_ENTRIES,
-    MAX_TORRENT_POINTER_BYTES, MIN_PIECE_LENGTH, blob_manifest_signing_jcs, build_layer_shard_map,
-    check_v2_peer_wire_support, compute_bep52_merkle_root, encode_blob_pointer_toml,
-    parse_blob_pointer_toml, sanitize_url_for_audit, sign_blob_pointer_manifest,
+    DEFAULT_PIECE_LENGTH, DiscoveryPolicy, LocalBlobSwarm, MAX_MAGNET_URI_BYTES, MAX_PIECE_LENGTH,
+    MAX_SWARM_CAS_ENTRIES, MAX_TORRENT_POINTER_BYTES, MIN_PIECE_LENGTH, ParsedMagnetV2,
+    blob_manifest_signing_jcs, build_layer_shard_map, check_v2_peer_wire_support,
+    compute_bep52_merkle_root, encode_blob_pointer_toml, parse_blob_pointer_toml,
+    parse_magnet_v2_uri, sanitize_url_for_audit, sign_blob_pointer_manifest,
     verify_blob_pointer_manifest, verify_layer_shard,
 };
 

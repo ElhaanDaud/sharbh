@@ -876,3 +876,265 @@ async fn leech_rejects_oversized_piece_short_block_keepalive_flood_and_cross_pie
     assert_eq!(outcome.bytes_uploaded, 0);
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[cfg(feature = "blob-iroh")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn worker_bt_public_discovers_peer_via_checked_http_tracker_and_fetches() {
+    use srx_proto::rpc_kind::{CMD_BLOB_WORKER_FETCH, CMD_BLOB_WORKER_PROGRESS};
+    use srx_proto::{
+        BLOB_POINTER_SCHEMA_VERSION, BlobArtifactKind, BlobDigestSet, BlobHints,
+        BlobPointerManifest, BlobStageState, BlobWorkerFetchRequest, BlobWorkerProgress,
+        EXT_TAG_TRACE_CTX, ExtTlvEntry, FRAME_HEADER_LEN, FrameFlags, ProtoVersion, RpcEnvelope,
+        StagedBlobReport, StreamSeqTracker, decode_ext_tlv, decode_worker_frame,
+        decode_worker_frame_header, encode_ext_tlv, encode_worker_frame,
+    };
+    use std::io::{ErrorKind, Read, Write};
+    use std::process::{Command, Stdio};
+
+    let dir = unique_temp_dir("worker-tracker-e2e");
+    let cas_dir = dir.join("cas");
+    let stage_dir = dir.join("stage");
+    fs::create_dir_all(&cas_dir).unwrap_or_else(|e| panic!("mkdir cas: {e}"));
+    fs::create_dir_all(&stage_dir).unwrap_or_else(|e| panic!("mkdir stage: {e}"));
+
+    let piece_len = BEP52_BLOCK_BYTES;
+    let (data, piece_hashes, root) = build_test_payload(piece_len, 2);
+    let to_hex = |b: &[u8]| -> String {
+        let mut s = String::with_capacity(b.len() * 2);
+        for byte in b {
+            use std::fmt::Write;
+            let _ = write!(&mut s, "{byte:02x}");
+        }
+        s
+    };
+    let root_hex = to_hex(&root);
+    let b3_hex = blake3::hash(&data).to_hex().to_string();
+    let p_hexes: Vec<String> = piece_hashes.iter().map(|h| to_hex(h)).collect();
+
+    // Start live BEP 52 peer.
+    let peer_listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind peer: {e}"));
+    let peer_addr = peer_listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("peer addr: {e}"));
+    let peer_data = data.clone();
+    let peer_task = tokio::spawn(async move {
+        let Ok((mut sock, _)) = peer_listener.accept().await else {
+            return;
+        };
+        let mut hs_buf = [0u8; BT_HANDSHAKE_LEN];
+        if sock.read_exact(&mut hs_buf).await.is_err() {
+            return;
+        }
+        let hs = BtHandshake::new_v2(root, [0xD1u8; 20]);
+        let _ = sock.write_all(&hs.encode()).await;
+        let _ = write_bt_message(&mut sock, &BtMessage::Unchoke).await;
+        loop {
+            match tokio::time::timeout(Duration::from_secs(3), read_bt_message(&mut sock)).await {
+                Ok(Ok(BtMessage::Request {
+                    index,
+                    begin,
+                    length,
+                })) => {
+                    let off = index as usize * piece_len + begin as usize;
+                    let block = peer_data[off..off + length as usize].to_vec();
+                    let _ = write_bt_message(
+                        &mut sock,
+                        &BtMessage::Piece {
+                            index,
+                            begin,
+                            block,
+                        },
+                    )
+                    .await;
+                }
+                Ok(Ok(_)) => continue,
+                Ok(Err(_)) | Err(_) => break,
+            }
+        }
+    });
+
+    // Start live HTTP tracker returning [real_peer, 169.254.169.254:80 (IMDS injected!)].
+    let tracker = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind tracker: {e}"));
+    let tracker_addr = tracker
+        .local_addr()
+        .unwrap_or_else(|e| panic!("tracker addr: {e}"));
+    let mut bencoded = Vec::new();
+    bencoded.extend_from_slice(b"d5:peers12:");
+    let IpAddr::V4(v4) = peer_addr.ip() else {
+        panic!("expected IPv4 loopback");
+    };
+    bencoded.extend_from_slice(&v4.octets());
+    bencoded.extend_from_slice(&peer_addr.port().to_be_bytes());
+    bencoded.extend_from_slice(&[169, 254, 169, 254, 0x00, 0x50]);
+    bencoded.push(b'e');
+    let tracker_task = tokio::spawn(async move {
+        let Ok((mut sock, _)) = tracker.accept().await else {
+            return;
+        };
+        let mut req_buf = [0u8; 1024];
+        let _ = sock.read(&mut req_buf).await;
+        let hdr = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            bencoded.len()
+        );
+        let _ = sock.write_all(hdr.as_bytes()).await;
+        let _ = sock.write_all(&bencoded).await;
+        let _ = sock.shutdown().await;
+    });
+
+    let trace_val = [0x77u8; 24];
+    let ext_bytes = encode_ext_tlv(&[ExtTlvEntry {
+        tag: EXT_TAG_TRACE_CTX,
+        flags: 0,
+        value: trace_val.to_vec(),
+    }])
+    .unwrap_or_else(|e| panic!("encode_ext_tlv: {e}"));
+
+    let bin = env!("CARGO_BIN_EXE_srx-blob");
+    let mut child = Command::new(bin)
+        .args([
+            "--mode",
+            "bt-public",
+            "--staging-dir",
+            &stage_dir.to_string_lossy(),
+            "--cas-dir",
+            &cas_dir.to_string_lossy(),
+        ])
+        .env("SRX_BLOB_BT_ALLOW_LOOPBACK", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap_or_else(|e| panic!("spawn srx-blob bt-public: {e}"));
+
+    let mut stdin = child.stdin.take().unwrap_or_else(|| panic!("stdin"));
+    let mut stdout = child.stdout.take().unwrap_or_else(|| panic!("stdout"));
+
+    let manifest = BlobPointerManifest {
+        schema_version: BLOB_POINTER_SCHEMA_VERSION,
+        name: "tracked.bin".to_owned(),
+        private: false,
+        total_bytes: data.len() as u64,
+        piece_length: piece_len as u32,
+        file_count: 1,
+        artifact_kind: BlobArtifactKind::Dataset,
+        digests: BlobDigestSet {
+            btmh_sha256: root_hex,
+            iroh_blake3: b3_hex,
+            btih_sha1: None,
+            file_sha256: None,
+        },
+        torrent_meta_blake3: None,
+        hints: BlobHints::default(),
+        sshsig: None,
+    };
+    let peer_hint_json = serde_json::json!({
+        "peers": [],
+        "trackers": [format!("http://{tracker_addr}/announce?passkey=supersecret")],
+        "piece_hashes_hex": p_hexes,
+        "seed_after": false,
+        "allow_loopback_for_tests": true
+    })
+    .to_string();
+    let w_req = BlobWorkerFetchRequest {
+        transfer_id: [0x55u8; 16],
+        manifest,
+        peer_addr_json: peer_hint_json,
+        staging_dir: stage_dir.to_string_lossy().into_owned(),
+        rel_path: "tracked.bin".to_owned(),
+    };
+    let body = serde_json::to_vec(&w_req).unwrap_or_else(|e| panic!("enc req: {e}"));
+    let env = RpcEnvelope {
+        proto_version: ProtoVersion::CURRENT,
+        kind: CMD_BLOB_WORKER_FETCH,
+        ext_bytes,
+        body_bytes: body,
+    };
+    let wire =
+        encode_worker_frame(FrameFlags::empty(), 0, &env).unwrap_or_else(|e| panic!("enc: {e}"));
+    stdin
+        .write_all(&wire)
+        .and_then(|()| stdin.flush())
+        .unwrap_or_else(|e| panic!("write stdin: {e}"));
+    drop(stdin);
+
+    let mut tracker_seq = StreamSeqTracker::new();
+    let mut saw_staged = false;
+    let mut final_report: Option<StagedBlobReport> = None;
+    loop {
+        let mut hdr_buf = [0u8; FRAME_HEADER_LEN];
+        let mut filled = 0usize;
+        let eof = loop {
+            match stdout.read(&mut hdr_buf[filled..]) {
+                Ok(0) if filled == 0 => break true,
+                Ok(0) => panic!("truncated header"),
+                Ok(n) => {
+                    filled += n;
+                    if filled == FRAME_HEADER_LEN {
+                        break false;
+                    }
+                }
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                Err(e) => panic!("read hdr: {e}"),
+            }
+        };
+        if eof {
+            break;
+        }
+        let hdr = decode_worker_frame_header(&hdr_buf).unwrap_or_else(|e| panic!("hdr: {e}"));
+        let mut fbuf = vec![0u8; FRAME_HEADER_LEN + hdr.payload_len as usize];
+        fbuf[..FRAME_HEADER_LEN].copy_from_slice(&hdr_buf);
+        stdout
+            .read_exact(&mut fbuf[FRAME_HEADER_LEN..])
+            .unwrap_or_else(|e| panic!("read body: {e}"));
+        let (_h, resp_env) =
+            decode_worker_frame(&fbuf, &mut tracker_seq).unwrap_or_else(|e| panic!("dec: {e}"));
+        let tlv = decode_ext_tlv(&resp_env.ext_bytes, &[EXT_TAG_TRACE_CTX])
+            .unwrap_or_else(|e| panic!("tlv: {e}"));
+        assert!(
+            tlv.iter()
+                .any(|e| e.tag == EXT_TAG_TRACE_CTX && e.value == trace_val)
+        );
+        match resp_env.kind {
+            CMD_BLOB_WORKER_PROGRESS => {
+                let p: BlobWorkerProgress = serde_json::from_slice(&resp_env.body_bytes)
+                    .unwrap_or_else(|e| panic!("dec progress: {e}"));
+                if p.state == BlobStageState::Staged {
+                    saw_staged = true;
+                }
+            }
+            CMD_BLOB_WORKER_FETCH => {
+                final_report = Some(
+                    serde_json::from_slice(&resp_env.body_bytes)
+                        .unwrap_or_else(|e| panic!("dec report: {e}")),
+                );
+            }
+            other => panic!("unexpected kind {other:#06x}"),
+        }
+    }
+
+    let status = child.wait().unwrap_or_else(|e| panic!("wait child: {e}"));
+    let _ = tracker_task.await;
+    let _ = peer_task.await;
+    assert!(status.success());
+    assert!(saw_staged);
+    let report = final_report.unwrap_or_else(|| panic!("missing report"));
+    assert_eq!(report.audit.ssrf_tracker_blocks, 1);
+    assert_eq!(report.audit.dht_packets_sent, 0);
+    assert_eq!(report.audit.lsd_packets_sent, 0);
+    assert_eq!(report.audit.pex_peers_exchanged, 0);
+    assert!(
+        report
+            .audit
+            .tracker_hosts_sanitized
+            .iter()
+            .all(|u| !u.contains("supersecret"))
+    );
+    let staged_bytes =
+        fs::read(&report.files[0].staging_slot).unwrap_or_else(|e| panic!("read staged: {e}"));
+    assert_eq!(staged_bytes, data);
+    let _ = fs::remove_dir_all(&dir);
+}

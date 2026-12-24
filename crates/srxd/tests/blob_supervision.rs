@@ -374,8 +374,10 @@ fn gc_dedup_stop_import_export_and_explain_round_trip() {
     };
     let explained = match runtime.explain_target(
         &BlobExplainRequest {
-            target: "magnet:?xt=urn:btmh:1220deadbeef&tr=https://trk.example/ann?tok=leak"
-                .to_owned(),
+            target: format!(
+                "magnet:?xt=urn:btmh:1220{}&tr=https://trk.example/ann?tok=leak",
+                "de".repeat(32)
+            ),
         },
         EgressTier::AirgapLocal,
         &policy,
@@ -387,6 +389,20 @@ fn gc_dedup_stop_import_export_and_explain_round_trip() {
     assert!(!explained.allowed);
     assert_eq!(explained.stripped_hints, 1);
     assert!(!explained.target.contains("leak"));
+
+    let v1_explained = match runtime.explain_target(
+        &BlobExplainRequest {
+            target: format!("magnet:?xt=urn:btih:{}", "11".repeat(20)),
+        },
+        EgressTier::InternetRelay,
+        &policy,
+        1_000,
+    ) {
+        Ok(r) => r,
+        Err(e) => panic!("explain_target v1: {e}"),
+    };
+    assert!(!v1_explained.allowed);
+    assert!(v1_explained.reason.starts_with("invalid_magnet_v2:"));
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -635,8 +651,10 @@ fn explain_caps_crash_id_import_and_export_hardening() {
     };
     let explained = match runtime.explain_target(
         &BlobExplainRequest {
-            target: "MAGNET:?xt=urn:btmh:1220dead&TR=https://a&ws=https://b&tr=https://c"
-                .to_owned(),
+            target: format!(
+                "MAGNET:?xt=urn:btmh:1220{}&TR=https://a&ws=https://b&tr=https://c",
+                "de".repeat(32)
+            ),
         },
         EgressTier::AirgapLocal,
         &policy,

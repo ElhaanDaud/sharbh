@@ -828,3 +828,203 @@ mod layer_shard_tests {
         assert!(build_layer_shard_map("qwen2.5-coder", &digests, &sizes, &short).is_err());
     }
 }
+
+/// Maximum accepted `BEP 52` `magnet:` URI byte length (`4 KiB`).
+pub const MAX_MAGNET_URI_BYTES: usize = 4096;
+
+/// Parsed, fail-closed `BEP 52` BitTorrent v2 `magnet:` URI (`ADR-0016`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParsedMagnetV2 {
+    pub btmh_sha256: String,
+    pub btih_sha1: Option<String>,
+    pub display_name: Option<String>,
+    pub total_bytes: Option<u64>,
+    pub trackers: Vec<String>,
+    pub webseeds: Vec<String>,
+}
+
+fn percent_decode_utf8(raw: &str) -> Result<String, CollabError> {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'%' => {
+                let hi = bytes
+                    .get(i + 1)
+                    .copied()
+                    .ok_or_else(|| CollabError::Transport("truncated percent-escape".to_owned()))?;
+                let lo = bytes
+                    .get(i + 2)
+                    .copied()
+                    .ok_or_else(|| CollabError::Transport("truncated percent-escape".to_owned()))?;
+                let val = (decode_hex_nibble(hi)? << 4) | decode_hex_nibble(lo)?;
+                out.push(val);
+                i += 3;
+            }
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8(out)
+        .map_err(|_| CollabError::Transport("magnet parameter is not valid UTF-8".to_owned()))
+}
+
+fn decode_hex_nibble(b: u8) -> Result<u8, CollabError> {
+    match b {
+        b'0'..=b'9' => Ok(b - b'0'),
+        b'a'..=b'f' => Ok(b - b'a' + 10),
+        b'A'..=b'F' => Ok(b - b'A' + 10),
+        _ => Err(CollabError::Transport(
+            "invalid hex digit in percent-escape".to_owned(),
+        )),
+    }
+}
+
+/// Parses a `BEP 52` v2 (or v2+v1 hybrid) `magnet:` URI, strictly rejecting v1-only `btih`,
+/// conflicting duplicate `btmh` values, oversized URIs, control/BiDi chars, and path traversal.
+pub fn parse_magnet_v2_uri(raw: &str) -> Result<ParsedMagnetV2, CollabError> {
+    if raw.len() > MAX_MAGNET_URI_BYTES {
+        return Err(CollabError::PointerTooLarge {
+            bytes: raw.len(),
+            max_bytes: MAX_MAGNET_URI_BYTES,
+        });
+    }
+    if raw
+        .chars()
+        .any(|c| c.is_control() || crate::is_invisible_format(c))
+    {
+        return Err(CollabError::Transport(
+            "magnet URI contains control or invisible BiDi characters".to_owned(),
+        ));
+    }
+    let Some((scheme, query)) = raw.split_once(":?") else {
+        return Err(CollabError::Transport(
+            "magnet URI must begin with 'magnet:?'".to_owned(),
+        ));
+    };
+    if !scheme.eq_ignore_ascii_case("magnet") {
+        return Err(CollabError::Transport(
+            "magnet URI must begin with 'magnet:?'".to_owned(),
+        ));
+    }
+
+    let mut btmh_sha256: Option<String> = None;
+    let mut btih_sha1: Option<String> = None;
+    let mut display_name: Option<String> = None;
+    let mut total_bytes: Option<u64> = None;
+    let mut trackers = Vec::new();
+    let mut webseeds = Vec::new();
+
+    for pair in query.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (key, raw_val) = match pair.split_once('=') {
+            Some(kv) => kv,
+            None => continue,
+        };
+        let val = percent_decode_utf8(raw_val)?;
+        if val
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+        {
+            return Err(CollabError::Transport(
+                "decoded magnet parameter contains control or invisible chars".to_owned(),
+            ));
+        }
+        match key.to_ascii_lowercase().as_str() {
+            "xt" => {
+                if let Some(hex_part) = val
+                    .strip_prefix("urn:btmh:1220")
+                    .or_else(|| val.strip_prefix("URN:BTMH:1220"))
+                {
+                    if hex_part.len() != 64 || !hex_part.bytes().all(|b| b.is_ascii_hexdigit()) {
+                        return Err(CollabError::Transport(
+                            "BEP 52 xt=urn:btmh:1220 digest must be 64 hex chars".to_owned(),
+                        ));
+                    }
+                    let lower = hex_part.to_ascii_lowercase();
+                    if let Some(prev) = &btmh_sha256 {
+                        if prev != &lower {
+                            return Err(CollabError::Transport(
+                                "conflicting duplicate btmh digests in magnet URI".to_owned(),
+                            ));
+                        }
+                    } else {
+                        btmh_sha256 = Some(lower);
+                    }
+                } else if let Some(hex_part) = val
+                    .strip_prefix("urn:btih:")
+                    .or_else(|| val.strip_prefix("URN:BTIH:"))
+                {
+                    if hex_part.len() != 40 || !hex_part.bytes().all(|b| b.is_ascii_hexdigit()) {
+                        return Err(CollabError::Transport(
+                            "hybrid xt=urn:btih digest must be 40 hex chars".to_owned(),
+                        ));
+                    }
+                    let lower = hex_part.to_ascii_lowercase();
+                    if let Some(prev) = &btih_sha1 {
+                        if prev != &lower {
+                            return Err(CollabError::Transport(
+                                "conflicting duplicate btih digests in magnet URI".to_owned(),
+                            ));
+                        }
+                    } else {
+                        btih_sha1 = Some(lower);
+                    }
+                }
+            }
+            "dn" => {
+                if val.is_empty()
+                    || val.contains('/')
+                    || val.contains('\\')
+                    || val.split('/').any(|s| s == "..")
+                    || val == ".."
+                    || val == "."
+                {
+                    return Err(CollabError::Transport(
+                        "magnet dn display name contains unsafe path characters".to_owned(),
+                    ));
+                }
+                display_name = Some(val);
+            }
+            "xl" => {
+                let parsed: u64 = val
+                    .parse()
+                    .map_err(|_| CollabError::Transport("invalid magnet xl length".to_owned()))?;
+                total_bytes = Some(parsed);
+            }
+            "tr" => {
+                if trackers.len() < 32 {
+                    trackers.push(val);
+                }
+            }
+            "ws" if webseeds.len() < 16 => {
+                webseeds.push(val);
+            }
+            _ => {}
+        }
+    }
+
+    let Some(btmh_sha256) = btmh_sha256 else {
+        return Err(CollabError::Transport(
+            "v1-only or missing BEP 52 xt=urn:btmh:1220<64-hex> magnet URI rejected".to_owned(),
+        ));
+    };
+
+    Ok(ParsedMagnetV2 {
+        btmh_sha256,
+        btih_sha1,
+        display_name,
+        total_bytes,
+        trackers,
+        webseeds,
+    })
+}

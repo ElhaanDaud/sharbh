@@ -1303,16 +1303,34 @@ impl BlobRuntime {
             PolicyVerdict::RequireDeclassification { rule_id, .. } => (false, rule_id),
             PolicyVerdict::Forbid { rule_id } => (false, rule_id),
         };
-        let stripped_hints = lower
-            .split_once('?')
-            .map(|(_, query)| {
-                query
-                    .split('&')
-                    .filter(|part| part.starts_with("tr=") || part.starts_with("ws="))
-                    .count()
-            })
-            .unwrap_or(0);
-        let stripped_hints = u32::try_from(stripped_hints).unwrap_or(u32::MAX);
+        let stripped_hints = if lower.starts_with("magnet:") {
+            match srx_collab::parse_magnet_v2_uri(&req.target) {
+                Ok(parsed) => {
+                    u32::try_from(parsed.trackers.len().saturating_add(parsed.webseeds.len()))
+                        .unwrap_or(u32::MAX)
+                }
+                Err(e) => {
+                    return Ok(BlobExplainResponse {
+                        target: sanitize_url_for_audit(&req.target),
+                        egress_tier,
+                        allowed: false,
+                        reason: format!("invalid_magnet_v2: {e}"),
+                        stripped_hints: 0,
+                    });
+                }
+            }
+        } else {
+            let count = lower
+                .split_once('?')
+                .map(|(_, query)| {
+                    query
+                        .split('&')
+                        .filter(|part| part.starts_with("tr=") || part.starts_with("ws="))
+                        .count()
+                })
+                .unwrap_or(0);
+            u32::try_from(count).unwrap_or(u32::MAX)
+        };
         Ok(BlobExplainResponse {
             target: sanitize_url_for_audit(&req.target),
             egress_tier,

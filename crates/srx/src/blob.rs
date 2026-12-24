@@ -242,7 +242,25 @@ pub fn explain_offline(target: &str) -> Result<BlobExplainResponse, String> {
         PolicyVerdict::RequireDeclassification { rule_id, .. } => (false, rule_id),
         PolicyVerdict::Forbid { rule_id } => (false, rule_id),
     };
-    let stripped_hints = u32::from(target.contains("tr="));
+    let stripped_hints = if target.starts_with("magnet:") {
+        match srx_collab::parse_magnet_v2_uri(target) {
+            Ok(parsed) => {
+                u32::try_from(parsed.trackers.len().saturating_add(parsed.webseeds.len()))
+                    .unwrap_or(u32::MAX)
+            }
+            Err(e) => {
+                return Ok(BlobExplainResponse {
+                    target: sanitize_url_for_audit(target),
+                    egress_tier,
+                    allowed: false,
+                    reason: format!("invalid_magnet_v2: {e}"),
+                    stripped_hints: 0,
+                });
+            }
+        }
+    } else {
+        u32::from(target.contains("tr="))
+    };
     Ok(BlobExplainResponse {
         target: sanitize_url_for_audit(target),
         egress_tier,
@@ -703,9 +721,11 @@ mod tests {
 
     #[test]
     fn explain_offline_denies_public_magnet_and_strips_tracker_hint() {
-        let resp = match explain_offline(
-            "magnet:?xt=urn:btmh:1220abcd&tr=https://trk.example/announce?token=secret",
-        ) {
+        let valid_v2 = format!(
+            "magnet:?xt=urn:btmh:1220{}&tr=https://trk.example/announce?token=secret",
+            "ab".repeat(32)
+        );
+        let resp = match explain_offline(&valid_v2) {
             Ok(r) => r,
             Err(e) => panic!("explain_offline failed: {e}"),
         };
@@ -713,5 +733,13 @@ mod tests {
         assert!(!resp.allowed);
         assert_eq!(resp.stripped_hints, 1);
         assert!(!resp.target.contains("secret"));
+
+        let v1_only = format!("magnet:?xt=urn:btih:{}", "cd".repeat(20));
+        let v1_resp = match explain_offline(&v1_only) {
+            Ok(r) => r,
+            Err(e) => panic!("explain_offline v1 failed: {e}"),
+        };
+        assert!(!v1_resp.allowed);
+        assert!(v1_resp.reason.starts_with("invalid_magnet_v2:"));
     }
 }
