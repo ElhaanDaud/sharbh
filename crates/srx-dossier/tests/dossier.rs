@@ -976,3 +976,20 @@ fn check_rejects_sharbh_mit_core_and_allows_third_party_mit() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn explicit_github_urls_allow_orgs_overlapping_prose_tokens() {
+    assert_eq!(
+        srx_dossier::model::extract_github_repo("https://github.com/apache/apisix"),
+        Some("apache/apisix".to_owned())
+    );
+    assert_eq!(
+        srx_dossier::model::extract_github_repo("https://github.com/cli/cli"),
+        Some("cli/cli".to_owned())
+    );
+    assert_eq!(
+        srx_dossier::model::extract_github_repo("https://github.com/topics/rust"),
+        None
+    );
+    assert!(!srx_dossier::model::is_valid_repo_pair("apache", "mit"));
+}

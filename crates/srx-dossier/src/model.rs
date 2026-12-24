@@ -576,19 +576,35 @@ fn extract_owner_repo_token(line: &str) -> Option<String> {
 }
 
 /// Validate an explicit `github.com/<owner>/<repo>` URL pair.
-/// Allows repo names ending in `.rs`, `.md`, `.js`, etc. (e.g. `EricLBuehler/mistral.rs`).
+/// Allows repo names ending in `.rs`, `.md`, `.js`, etc. (e.g. `EricLBuehler/mistral.rs`)
+/// and real GitHub orgs whose names overlap prose tokens (e.g. `apache/apisix`, `cli/cli`).
 pub fn is_valid_github_url_pair(owner: &str, repo: &str) -> bool {
     is_valid_repo_pair_inner(owner, repo, false)
 }
 
 /// Validate a bare `owner/repo` token extracted from prose or tables.
-/// Rejects file-like suffixes (`.rs`, `.md`, `.ts`, `.json`, `.toml`).
+/// Rejects file-like suffixes (`.rs`, `.md`, `.ts`, `.json`, `.toml`) and prose/license tokens.
 pub fn is_valid_repo_pair(owner: &str, repo: &str) -> bool {
     is_valid_repo_pair_inner(owner, repo, true)
 }
 
-fn is_valid_repo_pair_inner(owner: &str, repo: &str, reject_file_ext: bool) -> bool {
-    const OWNER_DENY: &[&str] = &[
+fn is_valid_repo_pair_inner(owner: &str, repo: &str, strict_prose: bool) -> bool {
+    const GITHUB_RESERVED_OWNERS: &[&str] = &[
+        "topics",
+        "orgs",
+        "users",
+        "settings",
+        "features",
+        "about",
+        "site",
+        "explore",
+        "marketplace",
+        "security",
+        "pricing",
+        "enterprise",
+        "advisories",
+    ];
+    const PROSE_OWNER_DENY: &[&str] = &[
         "http",
         "https",
         "src",
@@ -650,31 +666,21 @@ fn is_valid_repo_pair_inner(owner: &str, repo: &str, reject_file_ext: bool) -> b
         "bin",
         "cmd",
         "pkg",
-        "topics",
-        "orgs",
-        "users",
-        "settings",
-        "features",
-        "about",
-        "site",
-        "explore",
-        "marketplace",
-        "security",
-        "pricing",
-        "enterprise",
-        "advisories",
     ];
-    if owner.eq_ignore_ascii_case("zed") && repo.eq_ignore_ascii_case("jetbrains") {
+    if strict_prose && owner.eq_ignore_ascii_case("zed") && repo.eq_ignore_ascii_case("jetbrains") {
         return false;
     }
     if owner.len() < 2 || repo.len() < 2 {
         return false;
     }
     let owner_lower = owner.to_ascii_lowercase();
-    if OWNER_DENY.contains(&owner_lower.as_str()) {
+    if GITHUB_RESERVED_OWNERS.contains(&owner_lower.as_str()) {
         return false;
     }
-    if reject_file_ext
+    if strict_prose && PROSE_OWNER_DENY.contains(&owner_lower.as_str()) {
+        return false;
+    }
+    if strict_prose
         && (repo.ends_with(".md")
             || repo.ends_with(".rs")
             || repo.ends_with(".ts")
